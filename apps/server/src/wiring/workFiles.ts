@@ -216,7 +216,7 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
       store: serverProjectStore,
       connection: serverConnection,
       thread: (id) => folderThreadProjection.read(id),
-      canOpen: (windowId, threadId) => windowCanOpenThread(windowId, "work-thread", threadId),
+      canOpen: (windowId, threadId) => windowCanOpenThread(windowId, "thread.folder", threadId),
       clock: () => new Date().toISOString(),
     }),
   });
@@ -288,21 +288,21 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
       return windowCanOpenThread(windowId, threadKind, threadId, principal);
     },
     saveToProject: async (input) => {
-      if (input.threadKind === "chat-thread") {
+      if (input.threadKind === "thread.text") {
         return {
           status: "refused",
           reason: "These artifacts do not grant access to files.",
         } satisfies ImageGenerationSaveResult;
       }
       try {
-        if (input.threadKind === "code-thread") {
+        if (input.threadKind === "thread.checkout") {
           const view = await routeCodeService.read(
             input.windowId,
             decodeThreadId(String(input.scopeId)),
           );
           return await saveGeneratedCodeImage({ ...input, view }, roots);
         }
-        if (input.threadKind === "work-thread") {
+        if (input.threadKind === "thread.folder") {
           const thread = await folderThreadService
             .thread(input.windowId, String(input.scopeId))
             .catch(() => undefined);
@@ -433,7 +433,7 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
       async resolve(target, windowId, limit) {
         const { projectId, opaqueRef, kind } = target;
         if (kind === "file") {
-          if (target.boundCodeThreadId !== undefined) {
+          if (target.checkoutThreadId !== undefined) {
             const source = await codeFiles.resolveFile(windowId, target, limit);
             return source === undefined
               ? { ok: false, code: "not-found" }

@@ -28,7 +28,7 @@ const group = (id: string, driverKind: string) =>
 /** A host that answers a thread's Strict value, and where it comes from, as given. */
 function hostSaying(strict: boolean, strictSource: "thread" | "project" | "settings" | "default") {
   const subject = decodeContextSubjectRef({
-    aggregateType: "code-thread",
+    aggregateType: "thread.checkout",
     aggregateId: "82000000-0000-4000-8000-000000000040",
   });
   const sandboxRestrictionsClient: SandboxRestrictionsClient = {

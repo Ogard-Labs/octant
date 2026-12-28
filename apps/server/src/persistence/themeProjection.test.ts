@@ -90,7 +90,7 @@ describe("ThemeProjection", () => {
       .prepare(`
         INSERT INTO event_journal (
           event_id,
-          aggregate_type,
+          stream,
           aggregate_id,
           aggregate_version,
           event_name,
@@ -117,7 +117,7 @@ describe("ThemeProjection", () => {
       );
     store.connection
       .prepare(`
-        INSERT INTO aggregate_heads (aggregate_type, aggregate_id, aggregate_version, last_sequence)
+        INSERT INTO aggregate_heads (stream, aggregate_id, aggregate_version, last_sequence)
         VALUES (?, ?, ?, ?)
       `)
       .run("theme-settings", THEME_SETTINGS_AGGREGATE_ID, 1, 1);

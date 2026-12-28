@@ -448,7 +448,7 @@ function workspaceFor(thread: ReturnType<typeof checkoutThread>) {
     },
     "code",
     decodeWorkspaceTab({
-      kind: "code-overview",
+      kind: "thread",
       id: ids.tab,
       threadId: thread.id,
       mode: "code",
@@ -550,7 +550,7 @@ describe("authorizeAgentRunCreation", () => {
       defaultWindowWorkspace(ids.window),
       "chat",
       decodeWorkspaceTab({
-        kind: "chat-thread",
+        kind: "thread",
         id: ids.tab,
         threadId: thread.id,
         mode: "chat",
@@ -578,7 +578,7 @@ describe("authorizeAgentRunCreation", () => {
       defaultWindowWorkspace(ids.window),
       "chat",
       decodeWorkspaceTab({
-        kind: "chat-thread",
+        kind: "thread",
         id: ids.tab,
         threadId: thread.id,
         mode: "chat",
@@ -609,7 +609,7 @@ describe("authorizeAgentRunCreation", () => {
       defaultWindowWorkspace(ids.window),
       "chat",
       decodeWorkspaceTab({
-        kind: "chat-thread",
+        kind: "thread",
         id: ids.tab,
         threadId: thread.id,
         mode: "chat",
@@ -628,7 +628,7 @@ describe("authorizeAgentRunCreation", () => {
       defaultWindowWorkspace(ids.window),
       "chat",
       decodeWorkspaceTab({
-        kind: "chat-thread",
+        kind: "thread",
         id: ids.tab,
         threadId: thread.id,
         mode: "chat",
@@ -670,7 +670,7 @@ describe("authorizeAgentRunCreation", () => {
       },
       "work",
       decodeWorkspaceTab({
-        kind: "work-thread",
+        kind: "thread",
         id: ids.tab,
         threadId: thread.id,
         mode: "work",
@@ -703,7 +703,7 @@ describe("authorizeAgentRunCreation", () => {
       },
       "work",
       decodeWorkspaceTab({
-        kind: "work-thread",
+        kind: "thread",
         id: ids.tab,
         threadId: thread.id,
         mode: "work",
@@ -749,7 +749,7 @@ describe("authorizeAgentRunCreation", () => {
         },
         "work",
         decodeWorkspaceTab({
-          kind: "work-thread",
+          kind: "thread",
           id: ids.tab,
           threadId: thread.id,
           mode: "work",
@@ -872,7 +872,7 @@ describe("authorizeAgentRunCreation", () => {
       },
       "work",
       decodeWorkspaceTab({
-        kind: "work-thread",
+        kind: "thread",
         id: ids.tab,
         threadId: thread.id,
         mode: "work",
@@ -901,7 +901,7 @@ describe("authorizeAgentRunCreation", () => {
       },
       "code",
       decodeWorkspaceTab({
-        kind: "code-overview",
+        kind: "thread",
         id: ids.tab,
         threadId: thread.id,
         mode: "code",
@@ -986,7 +986,7 @@ describe("authorizeAgentRunCreation", () => {
       },
       "code",
       decodeWorkspaceTab({
-        kind: "code-overview",
+        kind: "thread",
         id: ids.tab,
         threadId: thread.id,
         mode: "code",
@@ -1047,7 +1047,7 @@ describe("authorizeAgentRunCreation", () => {
       },
       "code",
       decodeWorkspaceTab({
-        kind: "code-overview",
+        kind: "thread",
         id: ids.tab,
         threadId: thread.id,
         mode: "code",
@@ -1080,7 +1080,7 @@ describe("layoutContainsAgentRunThread", () => {
     );
     const second = paneWith(
       decodeWorkspaceTab({
-        kind: "code-overview",
+        kind: "thread",
         id: decodeWorkspaceTabId("00000000-0000-4000-8000-00000000a073"),
         threadId: ids.code,
         mode: "code",
@@ -1264,7 +1264,7 @@ describe("a parent at Auto", () => {
       },
       "work",
       decodeWorkspaceTab({
-        kind: "work-thread",
+        kind: "thread",
         id: ids.tab,
         threadId: work.id,
         mode: "work",
@@ -1299,7 +1299,7 @@ describe("a parent at Auto", () => {
       },
       "code",
       decodeWorkspaceTab({
-        kind: "code-overview",
+        kind: "thread",
         id: ids.tab,
         threadId: code.id,
         mode: "code",

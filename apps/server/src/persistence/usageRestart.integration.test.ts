@@ -64,7 +64,7 @@ describe("usage persistence restart", () => {
         pending("context.manifest-created@1", {
           manifest: {
             id: ids.manifest,
-            subject: { aggregateType: "chat-thread", aggregateId: ids.aggregate },
+            subject: { aggregateType: "thread.text", aggregateId: ids.aggregate },
             providerInstanceId: ids.provider,
             modelId: "gpt-4o",
             entries: [

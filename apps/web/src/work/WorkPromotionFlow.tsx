@@ -217,17 +217,17 @@ export function WorkPromotionFlow(props: WorkPromotionFlowProps) {
                           deliveryTarget,
                         })
                         .then((approved) => {
-                          const linkedCodeThreadId = approved?.linkedCodeThreadId;
+                          const linkedCheckoutThreadId = approved?.linkedCheckoutThreadId;
                           if (
                             approved !== undefined &&
-                            linkedCodeThreadId !== undefined &&
+                            linkedCheckoutThreadId !== undefined &&
                             props.onOpenLinkedCheckoutThread !== undefined
                           ) {
                             setApprovedLinks((current) => [
                               ...current,
                               {
                                 proposalId: String(approved.proposalId),
-                                threadId: linkedCodeThreadId,
+                                threadId: linkedCheckoutThreadId,
                                 title: approved.selectedContext.summary,
                                 projectId: approved.targetCodeProjectId,
                               },

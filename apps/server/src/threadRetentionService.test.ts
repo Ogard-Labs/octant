@@ -94,9 +94,9 @@ function openHarness(
     connection
       .prepare(`
       INSERT INTO thread_projection (
-        aggregate_type, thread_id, project_id, lifecycle, schema_version, thread_json,
+        stream, thread_id, project_id, lifecycle, schema_version, thread_json,
         aggregate_version, updated_at, last_sequence
-      ) VALUES ('work-thread', ?, ?, 'active', 1, '{}', 1, ?, 1)
+      ) VALUES ('thread.folder', ?, ?, 'active', 1, '{}', 1, ?, 1)
     `)
       .run(thread.id, thread.projectId, thread.updatedAt);
   const service = new ThreadRetentionService({
@@ -180,10 +180,10 @@ function seedFolderlessThread(
   body: string,
 ): void {
   journal.append({
-    aggregate: { aggregateType: "chat-thread", aggregateId: threadId },
+    aggregate: { aggregateType: "thread.text", aggregateId: threadId },
     expectedVersion: 0,
     events: [
-      pending("chat.thread-created@1", {
+      pending("thread.created@1", {
         kind: "thread-created",
         thread: folderlessThread(threadId, title),
       }),
@@ -310,7 +310,7 @@ describe("ThreadRetentionService", () => {
       (
         connection
           .prepare(
-            "SELECT COUNT(*) AS count FROM event_journal WHERE aggregate_type = 'chat-thread' AND aggregate_id = ?",
+            "SELECT COUNT(*) AS count FROM event_journal WHERE stream = 'thread.text' AND aggregate_id = ?",
           )
           .get(ids.thread) as { readonly count: number }
       ).count,
@@ -335,9 +335,9 @@ describe("ThreadRetentionService", () => {
     connection
       .prepare(
         `INSERT INTO thread_projection (
-          aggregate_type, thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
+          stream, thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
           aggregate_version, updated_at, last_sequence
-        ) VALUES ('code-thread', ?, ?, 'checkout-a', 'active', 1, '{}', 1, ?, 1)`,
+        ) VALUES ('thread.checkout', ?, ?, 'checkout-a', 'active', 1, '{}', 1, ?, 1)`,
       )
       .run(ids.thread, projectId, past);
     service.setWindow(
@@ -363,7 +363,7 @@ describe("ThreadRetentionService", () => {
       .prepare(
         `INSERT INTO event_quarantine (projection_name, global_sequence, event_id, reason, observed_at)
          SELECT 'canvas', global_sequence, event_id, 'projection-application-failed', ?
-         FROM event_journal WHERE aggregate_type = 'canvas' AND aggregate_id = ?`,
+         FROM event_journal WHERE stream = 'canvas' AND aggregate_id = ?`,
       )
       .run(now, canvasId);
     expect(runtime.canvasProjection.getById(decodeCanvasId(canvasId))).toBeDefined();
@@ -382,8 +382,8 @@ describe("ThreadRetentionService", () => {
       count(
         connection,
         `SELECT COUNT(*) AS count FROM event_journal
-         WHERE aggregate_type IN ('project-memory', 'canvas-comments', 'artifact-mirror', 'canvas-refresh')
-            OR (aggregate_type = 'canvas' AND aggregate_id = '${canvasId}')`,
+         WHERE stream IN ('project-memory', 'canvas-comments', 'artifact-mirror', 'canvas-refresh')
+            OR (stream = 'canvas' AND aggregate_id = '${canvasId}')`,
       ),
     ).toBe(0);
     expect(count(connection, "SELECT COUNT(*) AS count FROM project_memory_projection")).toBe(0);
@@ -393,8 +393,8 @@ describe("ThreadRetentionService", () => {
       count(
         connection,
         `SELECT COUNT(*) AS count FROM aggregate_heads
-         WHERE aggregate_type IN ('project-memory', 'canvas-comments', 'artifact-mirror')
-            OR (aggregate_type = 'canvas' AND aggregate_id = '${canvasId}')`,
+         WHERE stream IN ('project-memory', 'canvas-comments', 'artifact-mirror')
+            OR (stream = 'canvas' AND aggregate_id = '${canvasId}')`,
       ),
     ).toBe(0);
     expect(count(connection, "SELECT COUNT(*) AS count FROM event_quarantine")).toBe(0);
@@ -498,7 +498,7 @@ describe("ThreadRetentionService", () => {
       connection
         .prepare(
           `SELECT count(*) AS remaining FROM event_journal
-           WHERE aggregate_type = 'canvas' AND aggregate_id = ?`,
+           WHERE stream = 'canvas' AND aggregate_id = ?`,
         )
         .get(canvasId),
     ).toEqual({ remaining: 0 });
@@ -598,7 +598,7 @@ function appendRaw(
   const inserted = connection
     .prepare(
       `INSERT INTO event_journal (
-        event_id, aggregate_type, aggregate_id, aggregate_version, event_name, event_version,
+        event_id, stream, aggregate_id, aggregate_version, event_name, event_version,
         correlation_id, actor_kind, actor_id, occurred_at, payload_json, host_id
       ) VALUES (?, ?, ?, 1, ?, 1, ?, 'system', ?, ?, ?, 'local')`,
     )
@@ -614,7 +614,7 @@ function appendRaw(
     );
   connection
     .prepare(
-      `INSERT INTO aggregate_heads (aggregate_type, aggregate_id, aggregate_version, last_sequence)
+      `INSERT INTO aggregate_heads (stream, aggregate_id, aggregate_version, last_sequence)
        VALUES (?, ?, 1, ?)`,
     )
     .run(aggregateType, aggregateId, Number(inserted.lastInsertRowid));
@@ -651,9 +651,9 @@ describe("a purged thread's presentation choices", () => {
     connection
       .prepare(
         `INSERT INTO thread_projection (
-          aggregate_type, thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
+          stream, thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
           aggregate_version, updated_at, last_sequence
-        ) VALUES ('code-thread', ?, ?, 'checkout-a', 'active', 1, '{}', 1, ?, 1)`,
+        ) VALUES ('thread.checkout', ?, ?, 'checkout-a', 'active', 1, '{}', 1, ?, 1)`,
       )
       .run(ids.thread, projectId, now);
     await purge(service, "code");
@@ -750,7 +750,7 @@ describe("workflow records in a purge", () => {
     return count(
       connection,
       `SELECT COUNT(*) AS count FROM event_journal
-       WHERE aggregate_type LIKE 'scripted-workflow-%'
+       WHERE stream LIKE 'scripted-workflow-%'
          AND json_extract(payload_json, '$.projectId') = '${project}'`,
     );
   }
@@ -785,7 +785,7 @@ describe("workflow records in a purge", () => {
       count(
         connection,
         `SELECT COUNT(*) AS count FROM event_journal
-         WHERE aggregate_type = 'scripted-workflow-released-turn'`,
+         WHERE stream = 'scripted-workflow-released-turn'`,
       ),
     ).toBe(1);
     expect(log).toEqual([`quiet project:${projectId}`, `end project:${projectId}`]);
@@ -833,14 +833,14 @@ describe("workflow records in a purge", () => {
       count(
         connection,
         `SELECT COUNT(*) AS count FROM event_journal
-         WHERE aggregate_type = 'scripted-workflow-thread-link'`,
+         WHERE stream = 'scripted-workflow-thread-link'`,
       ),
     ).toBe(0);
     expect(
       count(
         connection,
         `SELECT COUNT(*) AS count FROM event_journal
-         WHERE aggregate_type = 'scripted-workflow-released-turn' AND aggregate_id = '${keptThread}'`,
+         WHERE stream = 'scripted-workflow-released-turn' AND aggregate_id = '${keptThread}'`,
       ),
     ).toBe(1);
   });
@@ -874,7 +874,7 @@ describe("workflow records in a purge", () => {
     expect(
       count(
         connection,
-        `SELECT COUNT(*) AS count FROM event_journal WHERE aggregate_type LIKE 'scripted-workflow-%'`,
+        `SELECT COUNT(*) AS count FROM event_journal WHERE stream LIKE 'scripted-workflow-%'`,
       ),
     ).toBe(1);
   });
@@ -952,14 +952,14 @@ describe("workflow records in a purge", () => {
     expect(
       count(
         connection,
-        `SELECT COUNT(*) AS count FROM event_journal WHERE aggregate_type = 'scripted-workflow-run'`,
+        `SELECT COUNT(*) AS count FROM event_journal WHERE stream = 'scripted-workflow-run'`,
       ),
     ).toBe(0);
     expect(
       count(
         connection,
         `SELECT COUNT(*) AS count FROM event_journal
-         WHERE aggregate_type = 'scripted-workflow-released-turn' AND aggregate_id = '${ids.other}'`,
+         WHERE stream = 'scripted-workflow-released-turn' AND aggregate_id = '${ids.other}'`,
       ),
     ).toBe(1);
   });
@@ -1002,7 +1002,7 @@ describe("workflow records in a purge", () => {
     expect(
       count(
         connection,
-        `SELECT COUNT(*) AS count FROM event_journal WHERE aggregate_type = 'scripted-workflow-definition'`,
+        `SELECT COUNT(*) AS count FROM event_journal WHERE stream = 'scripted-workflow-definition'`,
       ),
     ).toBe(1);
 
@@ -1053,7 +1053,7 @@ describe("workflow records in a purge", () => {
     expect(
       count(
         connection,
-        `SELECT COUNT(*) AS count FROM event_journal WHERE aggregate_type = 'scripted-workflow-definition'`,
+        `SELECT COUNT(*) AS count FROM event_journal WHERE stream = 'scripted-workflow-definition'`,
       ),
     ).toBe(1);
     expect(log.filter((line) => line.startsWith("quiet")).length).toBe(

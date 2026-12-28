@@ -54,7 +54,7 @@ const workWindowBytes = 160_000;
 const codeWindowBytes = 65_000;
 const threadId = decodeThreadId("83000000-0000-4000-8000-000000000001");
 const actor = decodeEventActor({ kind: "system", actorId: randomUUID() });
-const aggregate = { aggregateType: "chat-thread", aggregateId: threadId };
+const aggregate = { aggregateType: "thread.text", aggregateId: threadId };
 
 function chatPrompt(sequence: number) {
   return `Investigation step ${sequence}. ${"Compare the recorded result with the expected state and list the outstanding questions. ".repeat(12).trim()}`;
@@ -84,7 +84,7 @@ function seedChat(persistence: PersistenceService) {
     aggregate,
     expectedVersion: 0,
     events: [
-      pending("chat.thread-created@1", {
+      pending("thread.created@1", {
         kind: "thread-created",
         thread: {
           id: threadId,
@@ -213,11 +213,11 @@ function seedProjectHistory(persistence: PersistenceService, total: number) {
     createdAt: now,
     updatedAt: now,
   };
-  append("work-thread", work, 0, "work.thread-created@1", {
+  append("thread.folder", work, 0, "thread.created@1", {
     kind: "thread-created",
     thread: { ...thread, id: work, projectId: workProjectId },
   });
-  append("code-thread", code, 0, "code.thread-created@1", {
+  append("thread.checkout", code, 0, "thread.created@1", {
     kind: "thread-created",
     thread: {
       ...thread,

@@ -796,11 +796,11 @@ export function CheckoutEnvironment(props: CheckoutEnvironmentProps) {
   const sourceCount = props.sources?.length ?? 0;
 
   return (
-    <div className="code-thread-environment">
+    <div className="checkout-environment">
       <ThreadEnvironmentPanel
         {...(props.active === undefined ? {} : { active: props.active })}
         add={add}
-        contextSubjectKey={`code-thread:${String(props.tab.threadId)}`}
+        contextSubjectKey={`thread.checkout:${String(props.tab.threadId)}`}
         {...(folderRows.length === 0 ? {} : { folder: folderRows })}
         git={
           <>
@@ -1002,7 +1002,7 @@ export function CheckoutEnvironment(props: CheckoutEnvironmentProps) {
         threadMove={props.threadMove}
         threadTitle={props.tab.title}
         usage={{
-          subjectType: "code-thread",
+          subjectType: "thread.checkout",
           subjectId: String(props.tab.threadId),
           projectId: project === undefined ? undefined : String(project.id),
           // Another computer's account is not in this window's plan reading.
@@ -1014,7 +1014,7 @@ export function CheckoutEnvironment(props: CheckoutEnvironmentProps) {
           onOpenUsageDashboard: props.onOpenUsageDashboard,
         }}
       />
-      <div className="code-thread-environment__content">
+      <div className="checkout-environment__content">
         <CodeCheckoutProvider
           {...(observed === undefined ? {} : { observation: observed })}
           {...(controller.errorMessage === undefined

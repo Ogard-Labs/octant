@@ -204,7 +204,7 @@ async function setup(
       holding.asked += 1;
       return typeof holding.value === "function" ? await holding.value() : holding.value;
     },
-    isCodeEnabled: () => code.enabled,
+    areCheckoutThreadsEnabled: () => code.enabled,
     journal,
     hostActor: decodeEventActor({
       kind: "system",

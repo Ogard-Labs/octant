@@ -280,7 +280,7 @@ function setup(
     chat: UsageResumePortDependencies["chat"];
     work: Partial<UsageResumePortDependencies["work"]>;
     code: Partial<UsageResumePortDependencies["code"]>;
-    workEnabled: boolean;
+    folderThreadsEnabled: boolean;
   }> = {},
   options: {
     readonly draining?: boolean;
@@ -300,7 +300,7 @@ function setup(
       execute: async () => ({}),
     },
     work: {
-      isEnabled: () => ports.workEnabled ?? true,
+      isEnabled: () => ports.folderThreadsEnabled ?? true,
       readThread: () => folderThread(),
       listTurns: () => [stoppedWorkTurn()],
       startFirstTurn: async () => ({ kind: "accepted", turn: stoppedWorkTurn() }),
@@ -464,7 +464,7 @@ describe("continuing a thread on the account it was handed to", () => {
         work: { listTurns: () => [stoppedWorkTurn(), stoppedWorkTurn(ids.session)] },
       }),
     ).toBe("A newer message took the thread's next turn.");
-    expect(await detail(workStop, { workEnabled: false })).toBe(
+    expect(await detail(workStop, { folderThreadsEnabled: false })).toBe(
       "Folder threads are turned off on this host.",
     );
     expect(

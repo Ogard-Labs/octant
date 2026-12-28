@@ -80,7 +80,7 @@ import { toSafeExportRow } from "./usageExport";
 import { queryUsageRecords, readAllUsageRecords } from "./usageProjection";
 import { openSqlite, type SqliteConnection } from "./sqlitePort";
 import { purgeThreadArtifacts } from "./threadArtifactPurge";
-import { THREAD_AGGREGATE_TYPE_BY_MODE } from "./threadIdentity";
+import { THREAD_STREAM_BY_MODE } from "./threadIdentity";
 import { erasePurgedProjectData, erasePurgedThread } from "./threadPurge";
 import { recognizedManagedWorktreeRoots } from "../code/managedWorktreeService";
 import { ThreadCheckpointProjection } from "./threadCheckpointProjection";
@@ -164,7 +164,7 @@ describe("thread purge sweep", () => {
 
     const remaining = harness.connection
       .prepare(
-        "SELECT aggregate_id, aggregate_version FROM event_journal WHERE aggregate_type = 'browser-session-permission' ORDER BY aggregate_version",
+        "SELECT aggregate_id, aggregate_version FROM event_journal WHERE stream = 'browser-session-permission' ORDER BY aggregate_version",
       )
       .all();
     expect(remaining).toEqual([
@@ -187,10 +187,10 @@ describe("thread purge sweep", () => {
       );
       insertEvent(
         harness.connection,
-        "code-thread-repositories",
+        "checkout-repositories",
         threadId,
         { threadId, repositories: [] },
-        "code.thread-repositories-selected@1",
+        "thread.repositories-selected@1",
       );
       insertEvent(
         harness.connection,
@@ -204,13 +204,13 @@ describe("thread purge sweep", () => {
     expect(
       harness.connection
         .prepare(
-          "SELECT aggregate_id FROM event_journal WHERE aggregate_type IN ('code-check-wait','code-thread-repositories','code-file') ORDER BY aggregate_type",
+          "SELECT aggregate_id FROM event_journal WHERE stream IN ('code-check-wait','checkout-repositories','code-file') ORDER BY stream",
         )
         .all(),
     ).toEqual([
+      { aggregate_id: controlThreadId },
       { aggregate_id: uuidFor(controlThreadId, "wait") },
       { aggregate_id: uuidFor(controlThreadId, "file") },
-      { aggregate_id: controlThreadId },
     ]);
   });
 
@@ -232,7 +232,7 @@ describe("thread purge sweep", () => {
 
     const remaining = harness.connection
       .prepare(
-        "SELECT json_extract(payload_json, '$.threadId') AS threadId FROM event_journal WHERE aggregate_type = 'agent-result-steering'",
+        "SELECT json_extract(payload_json, '$.threadId') AS threadId FROM event_journal WHERE stream = 'agent-result-steering'",
       )
       .all();
     expect(remaining).toEqual([{ threadId: controlThreadId }]);
@@ -637,9 +637,7 @@ describe("thread purge sweep", () => {
     await purgeThread(harness, "code", threads.code.id);
 
     const remaining = harness.connection
-      .prepare(
-        `SELECT aggregate_id FROM event_journal WHERE aggregate_type = 'thread-side-task-reports'`,
-      )
+      .prepare(`SELECT aggregate_id FROM event_journal WHERE stream = 'thread-side-task-reports'`)
       .all() as ReadonlyArray<{ readonly aggregate_id: string }>;
     expect(remaining.map((row) => row.aggregate_id)).toEqual([controlThreadId]);
   });
@@ -666,7 +664,7 @@ describe("thread purge sweep", () => {
     await purgeThread(harness, "code", threads.code.id);
 
     const remaining = harness.connection
-      .prepare(`SELECT aggregate_id FROM event_journal WHERE aggregate_type = 'thread-wakeup'`)
+      .prepare(`SELECT aggregate_id FROM event_journal WHERE stream = 'thread-wakeup'`)
       .all() as ReadonlyArray<{ readonly aggregate_id: string }>;
     expect(remaining.map((row) => row.aggregate_id)).toEqual([keptWakeup]);
   });
@@ -691,9 +689,7 @@ describe("thread purge sweep", () => {
     await purgeThread(harness, "code", threads.code.id);
 
     const remaining = harness.connection
-      .prepare(
-        `SELECT aggregate_id FROM event_journal WHERE aggregate_type = 'coordinator-escalation'`,
-      )
+      .prepare(`SELECT aggregate_id FROM event_journal WHERE stream = 'coordinator-escalation'`)
       .all() as ReadonlyArray<{ readonly aggregate_id: string }>;
     expect(remaining.map((row) => row.aggregate_id)).toEqual([controlThreadId]);
   });
@@ -797,7 +793,7 @@ describe("thread purge sweep", () => {
     await purgeThread(harness, "code", threads.code.id);
 
     const remaining = harness.connection
-      .prepare(`SELECT aggregate_id FROM event_journal WHERE aggregate_type = ?`)
+      .prepare(`SELECT aggregate_id FROM event_journal WHERE stream = ?`)
       .all(THREAD_SECRET_AGGREGATE_TYPE) as ReadonlyArray<{ readonly aggregate_id: string }>;
     expect(remaining.map((row) => row.aggregate_id)).toEqual([controlThreadId]);
   });
@@ -826,7 +822,7 @@ describe("thread purge sweep", () => {
     await purgeThread(harness, "code", threads.code.id);
 
     const journaled = harness.connection
-      .prepare(`SELECT aggregate_id FROM event_journal WHERE aggregate_type = ?`)
+      .prepare(`SELECT aggregate_id FROM event_journal WHERE stream = ?`)
       .all(THREAD_READ_POSITION_AGGREGATE_TYPE) as ReadonlyArray<{
       readonly aggregate_id: string;
     }>;
@@ -907,7 +903,7 @@ describe("thread purge sweep", () => {
         harness.connection
           .prepare(
             `SELECT DISTINCT aggregate_id FROM event_journal
-             WHERE aggregate_type = 'ollama-session-history'`,
+             WHERE stream = 'ollama-session-history'`,
           )
           .all(),
       ).toEqual([{ aggregate_id: otherSession }]);
@@ -915,7 +911,7 @@ describe("thread purge sweep", () => {
         harness.connection
           .prepare(
             `SELECT count(*) AS events FROM event_journal
-             WHERE aggregate_type = 'native-harness-transcript' AND aggregate_id = ?`,
+             WHERE stream = 'native-harness-transcript' AND aggregate_id = ?`,
           )
           .get(otherSession),
       ).toEqual({ events: 2 });
@@ -930,10 +926,10 @@ describe("thread purge sweep", () => {
     seedChatProjection(harness, sharedId, "marker-shared-chat-ledger");
     insertEvent(
       harness.connection,
-      "code-thread",
+      "thread.checkout",
       sharedId,
       { kind: "thread-created", thread: { id: sharedId } },
-      "code.thread-created@1",
+      "thread.created@1",
     );
     seedThreadTraces(harness, threads.code);
     const marked = new ExternalContentIngestionStore({
@@ -1134,7 +1130,7 @@ describe("thread purge sweep", () => {
     const journaled = harness.connection
       .prepare(
         `SELECT COUNT(*) AS count FROM event_journal
-         WHERE aggregate_type = 'project-memory' AND instr(payload_json, ?) > 0`,
+         WHERE stream = 'project-memory' AND instr(payload_json, ?) > 0`,
       )
       .get(thread.id) as { readonly count: number };
     expect(journaled.count).toBe(0);
@@ -1213,7 +1209,7 @@ describe("thread purge sweep", () => {
     });
 
     const remaining = harness.connection
-      .prepare(`SELECT aggregate_type FROM event_journal WHERE payload_json LIKE ?`)
+      .prepare(`SELECT stream FROM event_journal WHERE payload_json LIKE ?`)
       .all(`%${thread.marker}%`);
     expect(remaining).toEqual([]);
   });
@@ -1221,9 +1217,7 @@ describe("thread purge sweep", () => {
   it("erases a Canvas's network switch with the Canvas, with its Project and with its thread", async () => {
     const switched = (harness: Harness) =>
       harness.connection
-        .prepare(
-          "SELECT aggregate_id FROM event_journal WHERE aggregate_type = 'canvas-network-access'",
-        )
+        .prepare("SELECT aggregate_id FROM event_journal WHERE stream = 'canvas-network-access'")
         .all();
 
     const byProject = openHarness();
@@ -1275,7 +1269,7 @@ describe("thread purge sweep", () => {
 
     expect(
       harness.connection
-        .prepare(`SELECT aggregate_id FROM event_journal WHERE aggregate_type = ?`)
+        .prepare(`SELECT aggregate_id FROM event_journal WHERE stream = ?`)
         .all(PROJECT_INSTRUCTIONS_AGGREGATE_TYPE),
     ).toEqual([{ aggregate_id: otherProjectId }]);
     expect(store.contextBlocks({ projectId })).toEqual([]);
@@ -1426,17 +1420,17 @@ describe("thread purge sweep", () => {
     const remaining = () =>
       harness.connection
         .prepare(
-          `SELECT aggregate_type, aggregate_id FROM event_journal
-           WHERE aggregate_type IN (?, ?) ORDER BY aggregate_type, aggregate_id`,
+          `SELECT stream, aggregate_id FROM event_journal
+           WHERE stream IN (?, ?) ORDER BY stream, aggregate_id`,
         )
         .all(CODE_LANGUAGE_SERVER_APPROVAL_AGGREGATE, CODE_LANGUAGE_SERVER_EGRESS_AGGREGATE);
 
     erasePurgedProjectData({ connection: harness.connection, projectId, canvasIds: [] });
 
     expect(remaining()).toEqual([
-      { aggregate_type: CODE_LANGUAGE_SERVER_APPROVAL_AGGREGATE, aggregate_id: otherProjectId },
+      { stream: CODE_LANGUAGE_SERVER_APPROVAL_AGGREGATE, aggregate_id: otherProjectId },
       {
-        aggregate_type: CODE_LANGUAGE_SERVER_EGRESS_AGGREGATE,
+        stream: CODE_LANGUAGE_SERVER_EGRESS_AGGREGATE,
         aggregate_id: launches.get(otherProjectId),
       },
     ]);
@@ -1547,8 +1541,8 @@ describe("thread purge sweep", () => {
     const remaining = () =>
       harness.connection
         .prepare(
-          `SELECT aggregate_type, aggregate_id FROM event_journal
-           WHERE aggregate_type IN (?, ?, ?) ORDER BY aggregate_type, aggregate_id`,
+          `SELECT stream, aggregate_id FROM event_journal
+           WHERE stream IN (?, ?, ?) ORDER BY stream, aggregate_id`,
         )
         .all(
           CODE_DEBUG_CONFIGURATION_AGGREGATE,
@@ -1556,9 +1550,9 @@ describe("thread purge sweep", () => {
           CODE_DEBUG_SESSION_AGGREGATE,
         );
     const other = [
-      { aggregate_type: CODE_DEBUG_CONFIGURATION_AGGREGATE, aggregate_id: otherProjectId },
-      { aggregate_type: CODE_DEBUG_EGRESS_AGGREGATE, aggregate_id: sessions.get(otherProjectId) },
-      { aggregate_type: CODE_DEBUG_SESSION_AGGREGATE, aggregate_id: sessions.get(otherProjectId) },
+      { stream: CODE_DEBUG_CONFIGURATION_AGGREGATE, aggregate_id: otherProjectId },
+      { stream: CODE_DEBUG_EGRESS_AGGREGATE, aggregate_id: sessions.get(otherProjectId) },
+      { stream: CODE_DEBUG_SESSION_AGGREGATE, aggregate_id: sessions.get(otherProjectId) },
     ];
 
     // A thread purge takes the session records that name the thread and
@@ -1570,13 +1564,13 @@ describe("thread purge sweep", () => {
     });
     expect(remaining()).toEqual(
       [
-        { aggregate_type: CODE_DEBUG_CONFIGURATION_AGGREGATE, aggregate_id: projectId },
-        { aggregate_type: CODE_DEBUG_EGRESS_AGGREGATE, aggregate_id: sessions.get(projectId) },
-        { aggregate_type: CODE_DEBUG_SESSION_AGGREGATE, aggregate_id: kept },
+        { stream: CODE_DEBUG_CONFIGURATION_AGGREGATE, aggregate_id: projectId },
+        { stream: CODE_DEBUG_EGRESS_AGGREGATE, aggregate_id: sessions.get(projectId) },
+        { stream: CODE_DEBUG_SESSION_AGGREGATE, aggregate_id: kept },
         ...other,
       ].sort((left, right) =>
-        `${left.aggregate_type}\0${String(left.aggregate_id)}`.localeCompare(
-          `${right.aggregate_type}\0${String(right.aggregate_id)}`,
+        `${left.stream}\0${String(left.aggregate_id)}`.localeCompare(
+          `${right.stream}\0${String(right.aggregate_id)}`,
         ),
       ),
     );
@@ -1833,9 +1827,9 @@ function openHarness(
   connection
     .prepare(`
       INSERT INTO thread_projection (
-        aggregate_type, thread_id, project_id, lifecycle, schema_version, thread_json,
+        stream, thread_id, project_id, lifecycle, schema_version, thread_json,
         aggregate_version, updated_at, last_sequence
-      ) VALUES ('work-thread', ?, ?, 'active', 1, '{}', 1, ?, 1)
+      ) VALUES ('thread.folder', ?, ?, 'active', 1, '{}', 1, ?, 1)
     `)
     .run(threads.work.id, projectId, now);
   const service = new ThreadRetentionService({
@@ -1917,12 +1911,12 @@ function seedTerminalBrowserGrant(harness: Harness, thread: SeededThread): void 
 
 function seedChatProjection(harness: Harness, threadId: string, marker: string): void {
   harness.journal.append({
-    aggregate: { aggregateType: "chat-thread", aggregateId: threadId },
+    aggregate: { aggregateType: "thread.text", aggregateId: threadId },
     expectedVersion: 0,
     events: [
       {
         eventId: randomUUID(),
-        eventName: "chat.thread-created@1",
+        eventName: "thread.created@1",
         eventVersion: 1,
         correlationId: randomUUID(),
         actor: { kind: "system", actorId },
@@ -1960,9 +1954,9 @@ function seedCodeProjection(harness: Harness, threadId: string): void {
   harness.connection
     .prepare(
       `INSERT INTO thread_projection (
-        aggregate_type, thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
+        stream, thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
         aggregate_version, updated_at, last_sequence
-      ) VALUES ('code-thread', ?, ?, ?, 'active', 1, '{}', 1, ?, 1)`,
+      ) VALUES ('thread.checkout', ?, ?, ?, 'active', 1, '{}', 1, ?, 1)`,
     )
     .run(threadId, projectId, `checkout-${threadId}`, now);
 }
@@ -2148,7 +2142,11 @@ function seedAgentRun(harness: Harness, thread: SeededThread): void {
   const runId = uuidFor(thread.mode, "run");
   const childId = uuidFor(thread.mode, "child");
   const subjectType =
-    thread.mode === "chat" ? "chat-thread" : thread.mode === "code" ? "code-thread" : "work-thread";
+    thread.mode === "chat"
+      ? "thread.text"
+      : thread.mode === "code"
+        ? "thread.checkout"
+        : "thread.folder";
   insertEvent(harness.connection, "agent-run", runId, {
     run: { id: runId, parentThreadId: thread.id, task: thread.marker },
   });
@@ -2257,12 +2255,12 @@ function recordProviderSession(
     const head = connection
       .prepare(
         `SELECT coalesce(max(aggregate_version), 0) AS version FROM event_journal
-         WHERE aggregate_type = 'chat-thread' AND aggregate_id = ?`,
+         WHERE stream = 'thread.text' AND aggregate_id = ?`,
       )
       .get(threadId) as { readonly version: number };
     insertEvent(
       connection,
-      "chat-thread",
+      "thread.text",
       threadId,
       { kind: "turn-created", turn: { threadId, attempts: [{ threadId, providerSessionId }] } },
       "fixture.planted@1",
@@ -2318,7 +2316,7 @@ function claudeResumeIdentitySessions(connection: SqliteConnection): ReadonlyArr
   const rows = connection
     .prepare(
       `SELECT DISTINCT aggregate_id FROM event_journal
-       WHERE aggregate_type = 'claude-resume-identity' ORDER BY aggregate_id`,
+       WHERE stream = 'claude-resume-identity' ORDER BY aggregate_id`,
     )
     .all() as ReadonlyArray<{ readonly aggregate_id: string }>;
   return rows.map((row) => row.aggregate_id);
@@ -2367,7 +2365,7 @@ function seedChildRunSession(harness: Harness, thread: SeededThread, sessionId: 
     .run(
       `managed-session:${runId}`,
       runId,
-      THREAD_AGGREGATE_TYPE_BY_MODE[thread.mode],
+      THREAD_STREAM_BY_MODE[thread.mode],
       thread.id,
       JSON.stringify({ binding: "fixture-binding", sessionId }),
       now,
@@ -2378,7 +2376,7 @@ function transcriptSessions(connection: SqliteConnection): ReadonlyArray<string>
   const rows = connection
     .prepare(
       `SELECT DISTINCT aggregate_id FROM event_journal
-       WHERE aggregate_type = 'native-harness-transcript' ORDER BY aggregate_id`,
+       WHERE stream = 'native-harness-transcript' ORDER BY aggregate_id`,
     )
     .all() as ReadonlyArray<{ readonly aggregate_id: string }>;
   return rows.map((row) => row.aggregate_id);
@@ -2414,7 +2412,11 @@ function seedWorktree(directory: string, thread: SeededThread): void {
 
 function seedUsage(connection: SqliteConnection, thread: SeededThread): void {
   const subjectType =
-    thread.mode === "chat" ? "chat-thread" : thread.mode === "code" ? "code-thread" : "work-thread";
+    thread.mode === "chat"
+      ? "thread.text"
+      : thread.mode === "code"
+        ? "thread.checkout"
+        : "thread.folder";
   connection
     .prepare(
       `INSERT INTO usage_record_projection (
@@ -2479,7 +2481,7 @@ function insertEvent(
   connection
     .prepare(
       `INSERT INTO event_journal (
-        event_id, aggregate_type, aggregate_id, aggregate_version, event_name, event_version,
+        event_id, stream, aggregate_id, aggregate_version, event_name, event_version,
         correlation_id, actor_kind, actor_id, occurred_at, payload_json, host_id
       ) VALUES (?, ?, ?, ?, ?, 1, ?, 'system', ?, ?, ?, 'local')`,
     )
@@ -2517,8 +2519,8 @@ function scanHost(
     >;
     for (const row of rows) {
       const where =
-        table.name === "event_journal" && typeof row.aggregate_type === "string"
-          ? `aggregate:${row.aggregate_type}`
+        table.name === "event_journal" && typeof row.stream === "string"
+          ? `aggregate:${row.stream}`
           : `table:${table.name}`;
       const text = JSON.stringify(row);
       for (const needle of needles) {
@@ -2740,8 +2742,8 @@ describe("workflow records in a thread purge", () => {
     return (
       connection
         .prepare(
-          `SELECT aggregate_type || ':' || aggregate_id AS key FROM event_journal
-           WHERE aggregate_type LIKE 'scripted-workflow-%' OR aggregate_type = 'fixture-run-note'
+          `SELECT stream || ':' || aggregate_id AS key FROM event_journal
+           WHERE stream LIKE 'scripted-workflow-%' OR stream = 'fixture-run-note'
            ORDER BY key`,
         )
         .all() as ReadonlyArray<{ readonly key: string }>

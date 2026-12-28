@@ -221,9 +221,9 @@ export function createThreadImageDescriptionHostPort(
   input: ThreadImageDescriptionHostPortInput,
 ): MediaImageDescriptionHostPort {
   const mode: OctantMode =
-    input.threadType === "chat-thread"
+    input.threadType === "thread.text"
       ? "chat"
-      : input.threadType === "work-thread"
+      : input.threadType === "thread.folder"
         ? "work"
         : "code";
   const subjectId = input.readerId ?? input.threadId;
@@ -273,9 +273,9 @@ export function lookToolForThread(
   },
 ): AppManagedToolSet | undefined {
   const mode: OctantMode =
-    input.threadType === "chat-thread"
+    input.threadType === "thread.text"
       ? "chat"
-      : input.threadType === "work-thread"
+      : input.threadType === "thread.folder"
         ? "work"
         : "code";
   const imageDescription = createThreadImageDescriptionHostPort({

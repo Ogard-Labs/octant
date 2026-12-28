@@ -377,7 +377,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
         isWindowLive: (id) =>
           windowAuthorityStore.listWindowIds().some((live) => String(live) === String(id)),
         isPersonPairedDevice: personPairedDevice,
-        workEnabled: () =>
+        folderThreadsEnabled: () =>
           enabledModes(
             persistence.readShellSettings()?.settings ?? defaultShellSettings(),
           ).includes("work"),
@@ -769,10 +769,10 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
         // after the append returns, and a shell started for the thread holds
         // only while that projection agrees; read at once, the archive, Done
         // or delete that should end the shell was not there yet.
-        if (event.aggregateType === "work-thread")
+        if (event.aggregateType === "thread.folder")
           queueMicrotask(() => void projectTerminals.settleAuthorities().catch(() => undefined));
         if (
-          event.aggregateType === "code-thread" ||
+          event.aggregateType === "thread.checkout" ||
           event.aggregateType === "code-checkout" ||
           event.aggregateType === "shell-settings" ||
           event.aggregateType === "window-workspace"
@@ -960,7 +960,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
       if (
         append.events.some(
           (event) =>
-            event.aggregateType === "code-thread" ||
+            event.aggregateType === "thread.checkout" ||
             event.aggregateType === "code-checkout" ||
             event.aggregateType === "code-settings" ||
             event.aggregateType === "window-workspace" ||
@@ -1458,7 +1458,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
       confirmEndpoint: createLiveLocalListenerHoldingProbe({
         ownedProcessRoots: ownedTerminalProcessRoots,
       }),
-      isCodeEnabled: () =>
+      areCheckoutThreadsEnabled: () =>
         enabledModes(persistence.readShellSettings()?.settings ?? defaultShellSettings()).includes(
           "code",
         ),

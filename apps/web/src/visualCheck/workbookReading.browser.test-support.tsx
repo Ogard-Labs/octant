@@ -82,7 +82,7 @@ window.showWorkbook = (mode, dock = mode === "work") => {
     bounds: { worksheets: 2, rows: 600, columns: 26 },
   });
   const threadId = decodeThreadId("20000000-0000-4000-8000-000000000002");
-  const target = { ...base.target, ...(mode === "code" ? { boundCodeThreadId: threadId } : {}) };
+  const target = { ...base.target, ...(mode === "code" ? { checkoutThreadId: threadId } : {}) };
   const checkoutId =
     mode === "code" ? decodeCodeCheckoutId("30000000-0000-4000-8000-000000000003") : undefined;
   const subject = {

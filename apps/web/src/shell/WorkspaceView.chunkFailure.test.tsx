@@ -40,7 +40,7 @@ function props(): WorkspaceViewProps {
   codeControllers.publish(ids.thread as never, {} as never);
   const tab = {
     id: ids.tab,
-    kind: "code-overview",
+    kind: "thread",
     mode: "code",
     threadId: ids.thread,
     title: "Overview",

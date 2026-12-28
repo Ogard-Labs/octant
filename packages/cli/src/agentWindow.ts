@@ -63,29 +63,13 @@ export async function openAgentWindow(
     ...(target.thread === undefined
       ? []
       : [
-          target.mode === "code"
-            ? {
-                kind: "code-overview",
-                id: randomUUID(),
-                threadId: target.thread.id,
-                mode: "code",
-                title: target.thread.title,
-              }
-            : target.mode === "work"
-              ? {
-                  kind: "work-thread",
-                  id: randomUUID(),
-                  threadId: target.thread.id,
-                  mode: "work",
-                  title: target.thread.title,
-                }
-              : {
-                  kind: "chat-thread",
-                  id: randomUUID(),
-                  threadId: target.thread.id,
-                  mode: "chat",
-                  title: target.thread.title,
-                },
+          {
+            kind: "thread",
+            id: randomUUID(),
+            threadId: target.thread.id,
+            mode: target.mode,
+            title: target.thread.title,
+          },
         ]),
   ];
   for (const surface of surfaces) {

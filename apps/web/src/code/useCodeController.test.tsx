@@ -644,7 +644,7 @@ describe("useCodeController", () => {
         displayName: "Draft.docx",
         bounds: { blocks: 1 },
       });
-      const target = { ...base.target, projectId: ids.project, boundCodeThreadId: ids.thread };
+      const target = { ...base.target, projectId: ids.project, checkoutThreadId: ids.thread };
       const manifest = { ...base, target };
       const chunk = buildChunk({
         kind: "document",

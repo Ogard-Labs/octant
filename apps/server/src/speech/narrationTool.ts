@@ -315,7 +315,7 @@ export class ThreadNarration {
     });
     const port: MediaToolHostPort = {
       turn: {
-        mode: input.threadKind === "work-thread" ? "work" : "code",
+        mode: input.threadKind === "thread.folder" ? "work" : "code",
         hasFolder: true,
         unattended: false,
         inPlan: () => input.posture() === "refuse",

@@ -247,7 +247,7 @@ export class JournalGoalStore implements GoalStore {
       code !== undefined ||
       (retained === undefined &&
         this.#journal.latestAggregateEvent({
-          aggregateType: "code-thread",
+          aggregateType: "thread.checkout",
           aggregateId: threadId,
         }) !== undefined)
     ) {

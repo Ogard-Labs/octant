@@ -89,7 +89,7 @@ export function wireFoundations(deps: FoundationsDependencies) {
             afterSequence: cursor.afterSequence,
             limit: cursor.limit,
           }),
-          aggregateType: cursor.aggregateType ?? "work-thread",
+          aggregateType: cursor.aggregateType ?? "thread.folder",
         }),
       projection: folderThreadProjection,
     }),

@@ -79,7 +79,7 @@ export type OctantImportOutcome =
 
 const STORE_FILE = "octant.sqlite3";
 const RECORDED_IMPORT_SQL = `SELECT 1 FROM event_journal
-  WHERE aggregate_type = ? AND event_name = ? AND json_extract(payload_json, '$.importId') = ?
+  WHERE stream = ? AND event_name = ? AND json_extract(payload_json, '$.importId') = ?
   LIMIT 1`;
 const BACKUP_LABEL = "before-octant-import";
 const SNAPSHOT_ATTEMPTS = 3;
@@ -138,6 +138,13 @@ export function importFromOctant(input: {
         dataDirectory: input.nightlyDataDirectory,
         migrations: MIGRATIONS,
         clock: input.clock,
+        verifyUpgrade: (connection) =>
+          new Journal({
+            connection,
+            registry: runtime.events,
+            projections: runtime.projections,
+            clock: input.clock,
+          }).inspectCompatibility(),
       }).connection;
     } catch {
       throw fail("open-nightly");
@@ -403,10 +410,10 @@ function prepareSnapshot(input: {
  */
 function removeExcludedEvents(connection: SqliteConnection): void {
   const rows = connection
-    .prepare("SELECT global_sequence, aggregate_type, event_name FROM event_journal")
+    .prepare("SELECT global_sequence, stream, event_name FROM event_journal")
     .all() as ReadonlyArray<{
     readonly global_sequence: number;
-    readonly aggregate_type: string;
+    readonly stream: string;
     readonly event_name: string;
   }>;
   const remove = connection.prepare("DELETE FROM event_journal WHERE global_sequence = ?");
@@ -414,7 +421,7 @@ function removeExcludedEvents(connection: SqliteConnection): void {
   try {
     connection.transaction(() => {
       for (const row of rows) {
-        if (isExcludedOctantEvent(row.aggregate_type, row.event_name)) {
+        if (isExcludedOctantEvent(row.stream, row.event_name)) {
           remove.run(row.global_sequence);
         }
       }
@@ -434,14 +441,14 @@ function everyKeptEventDecodes(
   registry: ReturnType<typeof createPhase1RuntimeRegistries>["events"],
 ): boolean {
   const page = connection.prepare(`
-    SELECT global_sequence, aggregate_type, event_name, event_version, host_id, payload_json
+    SELECT global_sequence, stream, event_name, event_version, host_id, payload_json
     FROM event_journal WHERE global_sequence > ? ORDER BY global_sequence LIMIT 500
   `);
   let after = 0;
   for (;;) {
     const rows = page.all(after) as ReadonlyArray<{
       readonly global_sequence: number;
-      readonly aggregate_type: string;
+      readonly stream: string;
       readonly event_name: string;
       readonly event_version: number;
       readonly host_id: string;
@@ -450,7 +457,7 @@ function everyKeptEventDecodes(
     if (rows.length === 0) return true;
     for (const row of rows) {
       after = row.global_sequence;
-      if (isExcludedOctantEvent(row.aggregate_type, row.event_name)) continue;
+      if (isExcludedOctantEvent(row.stream, row.event_name)) continue;
       if (row.host_id !== "local") return false;
       try {
         registry.decodePersisted(row.event_name, row.event_version, JSON.parse(row.payload_json));

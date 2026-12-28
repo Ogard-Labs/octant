@@ -17,6 +17,7 @@ import {
   type ContextSubjectRef,
 } from "@octant/contracts";
 import type { SqliteConnection } from "./sqlitePort";
+import { THREAD_STREAM_BY_MODE, threadModeOfStream } from "./threadIdentity";
 
 /**
  * Text an AgentRun derived from the thread it was created under, owned by that
@@ -55,20 +56,12 @@ const RESULT_KIND = "result";
  *
  * Every run in a hierarchy records the same `parentThreadId` — admission
  * refuses a nested child whose parent run belongs to another thread — so one
- * subject covers a whole child tree. The aggregate type comes from the run's
- * own immutable mode, because that thread is a Chat, Work, or Code thread
- * depending on where the child was created: keying this store on a bare thread
- * id would leave every non-Chat subject silently unreachable by its own purge.
+ * subject covers a whole child tree. Use the recorded binding so that
+ * purging the parent finds the run even if an older history shares its ID.
  */
 export function agentRunContentSubject(run: AgentRun): ContextSubjectRef {
-  const aggregateType =
-    run.routingReceipt.mode === "chat"
-      ? "chat-thread"
-      : run.routingReceipt.mode === "code"
-        ? "code-thread"
-        : "work-thread";
   return decodeContextSubjectRef({
-    aggregateType,
+    aggregateType: THREAD_STREAM_BY_MODE[run.routingReceipt.mode],
     aggregateId: String(run.parentThreadId),
   });
 }
@@ -77,16 +70,16 @@ export function isDeletingOrPurgedSubject(
   connection: SqliteConnection,
   subject: ContextSubjectRef,
 ): boolean {
-  // Ordinary Chat deletion retains lifecycle state without a retention tombstone.
+  // A deleted text conversation can retain its lifecycle without a retention tombstone.
   // Late child settlement must not recreate content while deletion runs or after it finishes.
   return (
     connection
-      .prepare("SELECT 1 FROM thread_purge_tombstone WHERE thread_id = ? AND mode || '-thread' = ?")
-      .get(subject.aggregateId, subject.aggregateType) !== undefined ||
-    (subject.aggregateType === "chat-thread" &&
+      .prepare("SELECT 1 FROM thread_purge_tombstone WHERE thread_id = ? AND mode = ?")
+      .get(subject.aggregateId, threadModeOfStream(subject.aggregateType) ?? null) !== undefined ||
+    (subject.aggregateType === "thread.text" &&
       connection
         .prepare(
-          "SELECT 1 FROM chat_thread_projection WHERE thread_id = ? AND lifecycle IN ('deleting', 'deleted')",
+          "SELECT 1 FROM thread_projection WHERE stream = 'thread.text' AND thread_id = ? AND lifecycle IN ('deleting', 'deleted')",
         )
         .get(subject.aggregateId) !== undefined)
   );

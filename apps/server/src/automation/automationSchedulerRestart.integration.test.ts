@@ -346,10 +346,10 @@ describe("automation scheduler restart recovery", () => {
       .prepare(
         `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
          INSERT INTO event_journal (
-           event_id, aggregate_type, aggregate_id, aggregate_version, event_name,
+           event_id, stream, aggregate_id, aggregate_version, event_name,
            event_version, correlation_id, actor_kind, actor_id, occurred_at, payload_json
          )
-         SELECT printf('ee000000-0000-4000-8000-%012d', n.i), source.aggregate_type,
+         SELECT printf('ee000000-0000-4000-8000-%012d', n.i), source.stream,
            printf('ef000000-0000-4000-8000-%012d', n.i), 1, source.event_name,
            1, source.correlation_id, source.actor_kind, source.actor_id, source.occurred_at,
            json_set(
@@ -358,7 +358,7 @@ describe("automation scheduler restart recovery", () => {
              '$.run.lifecycle', 'cancelled'
            )
          FROM n, (
-           SELECT * FROM event_journal WHERE aggregate_type = ? AND event_name = 'automation-run-created@1' LIMIT 1
+           SELECT * FROM event_journal WHERE stream = ? AND event_name = 'automation-run-created@1' LIMIT 1
          ) AS source`,
       )
       .run(rows, AUTOMATION_RUN_AGGREGATE_TYPE);

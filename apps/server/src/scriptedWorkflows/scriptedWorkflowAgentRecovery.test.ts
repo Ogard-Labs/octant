@@ -364,8 +364,8 @@ function resumeScheduled(
   providerInstanceId: string,
 ): void {
   persistence.journal.append({
-    aggregate: { aggregateType: "work-thread", aggregateId: step.threadId },
-    expectedVersion: readAggregateVersion(persistence.connection, "work-thread", step.threadId),
+    aggregate: { aggregateType: "thread.folder", aggregateId: step.threadId },
+    expectedVersion: readAggregateVersion(persistence.connection, "thread.folder", step.threadId),
     events: [
       {
         eventId: randomUUID(),
@@ -1408,7 +1408,7 @@ async function windowOpensCodeProject(host: RealWorkflowHost): Promise<void> {
 function harnessResumes(host: RealWorkflowHost, threadId: string): number {
   return rows(
     host,
-    "SELECT event_id FROM event_journal WHERE aggregate_type = ? AND aggregate_id = ? AND event_name = ?",
+    "SELECT event_id FROM event_journal WHERE stream = ? AND aggregate_id = ? AND event_name = ?",
     NATIVE_HARNESS_SESSION_AGGREGATE_TYPE,
     threadId,
     NATIVE_HARNESS_SESSION_EVENT_NAMES.resumed,
@@ -1426,7 +1426,7 @@ async function personOpensThread(host: RealWorkflowHost, threadId: string): Prom
     operation: {
       kind: "switch-project-surface",
       mode: "code",
-      surface: { kind: "code-overview", id: randomUUID(), threadId, mode: "code", title: "Step" },
+      surface: { kind: "thread", id: randomUUID(), threadId, mode: "code", title: "Step" },
     },
   });
 }

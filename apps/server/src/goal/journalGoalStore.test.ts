@@ -126,7 +126,7 @@ function append(
 }
 
 async function codeGoal(journal: Journal) {
-  append(journal, "code-thread", ids.thread, "code.thread-created@1", {
+  append(journal, "thread.checkout", ids.thread, "thread.created@1", {
     kind: "thread-created",
     thread: {
       id: ids.thread,

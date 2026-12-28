@@ -1245,7 +1245,7 @@ export class WorkTurnService {
     }
     const switched = withHandoverSummary(
       selection,
-      this.#handoverSummary("work-thread", thread.id),
+      this.#handoverSummary("thread.folder", thread.id),
     );
     const sourceProvider =
       previous.handoff?.reason === "provider-switch" && previous.status !== "completed"
@@ -1344,7 +1344,7 @@ export class WorkTurnService {
 
   /** The limit rule's summary for the thread, if one is waiting for a move. */
   #handoverSummary(
-    aggregateType: "work-thread",
+    aggregateType: "thread.folder",
     threadId: ThreadId,
   ): { readonly content: string; readonly completedAt: string } | undefined {
     try {
@@ -1596,7 +1596,7 @@ export class WorkTurnService {
     if (
       this.#contextHarness?.compactionRunning(
         decodeContextSubjectRef({
-          aggregateType: "work-thread",
+          aggregateType: "thread.folder",
           aggregateId: String(command.threadId),
         }),
       ) === true
@@ -1743,7 +1743,7 @@ export class WorkTurnService {
       this.isTurnActive(threadId) ||
       this.#adoptingThreads.has(threadId) ||
       this.#contextHarness?.compactionRunning(
-        decodeContextSubjectRef({ aggregateType: "work-thread", aggregateId: threadId }),
+        decodeContextSubjectRef({ aggregateType: "thread.folder", aggregateId: threadId }),
       ) === true
     );
   }
@@ -1767,7 +1767,7 @@ export class WorkTurnService {
     return (
       this.#adoptingThreads.has(String(threadId)) ||
       this.#contextHarness?.compactionRunning(
-        decodeContextSubjectRef({ aggregateType: "work-thread", aggregateId: String(threadId) }),
+        decodeContextSubjectRef({ aggregateType: "thread.folder", aggregateId: String(threadId) }),
       ) === true
     );
   }
@@ -2081,7 +2081,7 @@ export class WorkTurnService {
     if (
       thread?.version !== expected.threadVersion ||
       this.#persistence.journal.latestAggregateEvent?.({
-        aggregateType: "work-thread",
+        aggregateType: "thread.folder",
         aggregateId: command.threadId,
       })?.aggregateVersion !== expected.threadVersion ||
       this.#persistence.readProject(command.authority.projectId)?.version !==
@@ -2641,7 +2641,7 @@ export class WorkTurnService {
       // written is left alone: this message never waits for it.
       this.#contextHarness?.usePreparedCompaction(
         decodeContextSubjectRef({
-          aggregateType: "work-thread",
+          aggregateType: "thread.folder",
           aggregateId: String(command.threadId),
         }),
         {
@@ -2681,7 +2681,7 @@ export class WorkTurnService {
                           previous.failure?.category === "interrupted")) &&
                       this.#contextHarness?.hostCompactedSince(
                         decodeContextSubjectRef({
-                          aggregateType: "work-thread",
+                          aggregateType: "thread.folder",
                           aggregateId: String(command.threadId),
                         }),
                         previous.updatedAt,
@@ -3201,7 +3201,7 @@ export class WorkTurnService {
       const spendAdmission = this.#spendCeiling?.admit({
         reservationId: spendReservationId,
         threadId: String(command.threadId),
-        threadType: "work-thread",
+        threadType: "thread.folder",
         projectId: String(command.authority.projectId),
         turnUpperBoundTokens: this.#safeInputBudgetTokens,
       });
@@ -3580,7 +3580,7 @@ export class WorkTurnService {
       );
     }
     try {
-      this.#append(command.rewindId, 0, "work.thread-rewound@1", {
+      this.#append(command.rewindId, 0, "thread.folder-rewound@1", {
         kind: "thread-rewound",
         rewindId: command.rewindId,
         threadId: command.threadId,
@@ -4344,7 +4344,7 @@ export class WorkTurnService {
             this.#spendCeiling,
             {
               threadId: String(input.command.threadId),
-              threadType: "work-thread",
+              threadType: "thread.folder",
               projectId: String(input.command.authority.projectId),
               providerInstanceId: input.command.authority.providerInstanceId,
             },
@@ -4548,7 +4548,7 @@ export class WorkTurnService {
               onAutomaticCompaction: (sighting: AutomaticCompactionSighting) => {
                 this.#contextHarness?.recordAutomaticCompaction({
                   subject: decodeContextSubjectRef({
-                    aggregateType: "work-thread",
+                    aggregateType: "thread.folder",
                     aggregateId: String(input.command.threadId),
                   }),
                   turnKey: String(input.command.turnId),
@@ -5031,7 +5031,7 @@ export class WorkTurnService {
       imported === undefined ? [] : importedWorkTranscriptContributions(imported, threadId);
     const messages = this.sessionCompactionConversation(threadId);
     const compacted = this.#contextHarness?.compactedConversation(
-      decodeContextSubjectRef({ aggregateType: "work-thread", aggregateId: String(threadId) }),
+      decodeContextSubjectRef({ aggregateType: "thread.folder", aggregateId: String(threadId) }),
     );
     const reusable =
       compacted === undefined
@@ -5377,7 +5377,7 @@ export class WorkTurnService {
       | "work.turn-loop-noticed@1"
       | "work.turn-loop-stopped@1"
       | "work.turn-stall-noticed@1"
-      | "work.thread-rewound@1",
+      | "thread.folder-rewound@1",
     payload: unknown,
     // A person's turn is theirs; a turn the host starts on its own (a routine,
     // a usage-limit resume) is the system's, so the journal tells them apart.

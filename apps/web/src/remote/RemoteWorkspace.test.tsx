@@ -1381,7 +1381,7 @@ describe("RemoteWorkspace", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Backlog coordinator" }));
     await waitFor(() =>
       expect(list).toHaveBeenCalledWith({
-        threadKind: "code-thread",
+        threadKind: "thread.checkout",
         scopeId: String(coordinator.id),
       }),
     );

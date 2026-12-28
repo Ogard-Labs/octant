@@ -24,7 +24,7 @@ window.showSlideBoxes = (mode) => {
   const threadId = decodeThreadId("20000000-0000-4000-8000-000000000002");
   const checkoutId =
     mode === "code" ? decodeCodeCheckoutId("30000000-0000-4000-8000-000000000003") : undefined;
-  const target = { ...base.target, ...(checkoutId && { boundCodeThreadId: threadId }) };
+  const target = { ...base.target, ...(checkoutId && { checkoutThreadId: threadId }) };
   const subject = {
     mode,
     threadId,

@@ -64,12 +64,12 @@ describe("wireWorkRequests service offers", () => {
             [projectThreadId, "Project chat", otherProjectId],
           ] as const) {
             persistence.journal.append({
-              aggregate: { aggregateType: "chat-thread", aggregateId: id },
+              aggregate: { aggregateType: "thread.text", aggregateId: id },
               expectedVersion: 0,
               events: [
                 {
                   eventId: randomUUID(),
-                  eventName: "chat.thread-created@1",
+                  eventName: "thread.created@1",
                   eventVersion: 1,
                   correlationId: randomUUID(),
                   actor,
@@ -154,7 +154,7 @@ describe("wireWorkRequests service offers", () => {
             Schema.decodeUnknownSync(ServiceOffer)({
               kind: "generate",
               offerId,
-              threadKind: "chat-thread",
+              threadKind: "thread.text",
               scopeId,
               prompt,
               variantCount: 1,
@@ -182,11 +182,11 @@ describe("wireWorkRequests service offers", () => {
           // workspace row and depend on `principal` being threaded from the route.
           const windowCanOpenThread = async (
             windowId: WindowId,
-            threadKind: "chat-thread" | "work-thread" | "code-thread",
+            threadKind: "thread.text" | "thread.folder" | "thread.checkout",
             threadId: string,
             principal?: ClientPrincipal,
           ): Promise<boolean> => {
-            if (threadKind !== "chat-thread") return false;
+            if (threadKind !== "thread.text") return false;
             if (principal?.kind === "remote-device") {
               if (
                 !principalActsAsHostPerson(principal) ||

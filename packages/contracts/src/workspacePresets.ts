@@ -37,7 +37,7 @@ export type WorkspacePresetId = typeof WorkspacePresetId.Type;
  * surface the thread could not open on its own.
  */
 export const WorkspacePresetPane = Schema.Literals([
-  "code-overview",
+  "thread",
   "browser",
   "side-chat",
   "files",

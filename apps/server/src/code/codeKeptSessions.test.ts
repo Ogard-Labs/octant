@@ -187,9 +187,9 @@ describe("a kept Code session when its Project's folders change", () => {
       {
         events: [
           {
-            aggregateType: "code-thread",
+            aggregateType: "thread.checkout",
             aggregateId: String(idle.id),
-            eventName: "code.thread-updated@1",
+            eventName: "thread.updated@1",
             payload: {},
           },
         ],

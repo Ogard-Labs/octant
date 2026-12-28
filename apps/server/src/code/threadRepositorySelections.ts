@@ -31,8 +31,8 @@ import {
   type ThreadRepositoryIdentity,
 } from "./threadRepositoryIdentity";
 
-export const REPOSITORY_SELECTION_STREAM = "code-thread-repositories";
-export const REPOSITORIES_SELECTED = "code.thread-repositories-selected@1";
+export const REPOSITORY_SELECTION_STREAM = "checkout-repositories";
+export const REPOSITORIES_SELECTED = "thread.repositories-selected@1";
 
 export function isThreadRepositoryCommand(
   command: CodeCommand,

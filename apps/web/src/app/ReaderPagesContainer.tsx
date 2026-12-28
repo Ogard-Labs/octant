@@ -1024,7 +1024,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
           })
         }
         codeClient={codeClient}
-        {...(settings.workEnabled
+        {...(settings.folderThreadsEnabled
           ? {
               workBoard: {
                 loadBoard: (query: WorkBoardQuery) => folderThreadClient.queryBoard(query),

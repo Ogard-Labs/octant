@@ -86,9 +86,9 @@ describe("ShellService", () => {
         kind: "replace-settings",
         windowId: ids.window,
         expectedVersion: fresh.settingsVersion,
-        settings: { ...defaultShellSettings(), chatEnabled: false },
+        settings: { ...defaultShellSettings(), textThreadsEnabled: false },
       }),
-    ).toMatchObject({ kind: "settings-replaced", settings: { chatEnabled: false } });
+    ).toMatchObject({ kind: "settings-replaced", settings: { textThreadsEnabled: false } });
   });
 
   it("keeps read-only bootstrap from registering a window and revokes registered access", () => {
@@ -123,7 +123,7 @@ describe("ShellService", () => {
         mode: "chat" as const,
         paneId: chatLayout.paneId,
         surface: {
-          kind: "chat-thread" as const,
+          kind: "thread" as const,
           id: "00000000-0000-4000-8000-000000000232" as never,
           threadId,
           mode: "chat" as const,
@@ -365,7 +365,7 @@ describe("ShellService", () => {
         mode: "work",
         paneId: work.paneId,
         surface: {
-          kind: "work-thread",
+          kind: "thread",
           id: "00000000-0000-4000-8000-000000000213" as never,
           threadId,
           mode: "work",
@@ -508,7 +508,7 @@ describe("ShellService", () => {
           mode: "code",
           paneId: code.paneId,
           surface: {
-            kind: "code-overview",
+            kind: "thread",
             id: "00000000-0000-4000-8000-000000000243" as never,
             threadId: remoteThreadId as never,
             mode: "code" as const,
@@ -568,7 +568,7 @@ describe("ShellService", () => {
         mode: "code",
         paneId: code.paneId,
         surface: {
-          kind: "code-overview",
+          kind: "thread",
           id: "00000000-0000-4000-8000-000000000253" as never,
           threadId: serverThreadId as never,
           mode: "code" as const,
@@ -655,7 +655,7 @@ describe("ShellService", () => {
         mode: "work",
         paneId: work.paneId,
         surface: {
-          kind: "work-thread",
+          kind: "thread",
           id: "00000000-0000-4000-8000-000000000263" as never,
           threadId: serverThreadId as never,
           mode: "work" as const,
@@ -1866,9 +1866,9 @@ describe("ShellService", () => {
     });
     const service = new ShellService({ persistence, uuid: uuidSequence(), clock: () => now });
     const settings = decodeShellSettings({
-      chatEnabled: false,
+      textThreadsEnabled: false,
       streamReplies: false,
-      workEnabled: true,
+      folderThreadsEnabled: true,
       sidebarWidth: 320,
       contextSidebarWidth: 360,
       lastContextSurface: "project-memory",
@@ -3104,8 +3104,8 @@ describe("ShellService", () => {
       byMode: { chat: "floating", work: "floating", code: "floating" },
     });
     const settings = decodeShellSettings({
-      chatEnabled: true,
-      workEnabled: true,
+      textThreadsEnabled: true,
+      folderThreadsEnabled: true,
       sidebarWidth: 232,
       contextSidebarWidth: 360,
       lastContextSurface: null,
@@ -3136,8 +3136,8 @@ describe("ShellService", () => {
 
   it("reconciles a Chat-disabled default workspace before an unrelated settings save", () => {
     const current = decodeShellSettings({
-      chatEnabled: false,
-      workEnabled: true,
+      textThreadsEnabled: false,
+      folderThreadsEnabled: true,
       sidebarWidth: 280,
       contextSidebarWidth: 320,
       lastContextSurface: "project-memory",
@@ -3167,8 +3167,8 @@ describe("ShellService", () => {
 
   it("reconciles registered persisted workspaces before a settings disable check", () => {
     const current = decodeShellSettings({
-      chatEnabled: false,
-      workEnabled: true,
+      textThreadsEnabled: false,
+      folderThreadsEnabled: true,
       sidebarWidth: 280,
       contextSidebarWidth: 320,
       lastContextSurface: "project-memory",
@@ -3328,8 +3328,8 @@ describe("ShellService", () => {
 
   it("rejects disabled mode selection and mutation before append while keeping Code available", () => {
     const settings = decodeShellSettings({
-      chatEnabled: false,
-      workEnabled: false,
+      textThreadsEnabled: false,
+      folderThreadsEnabled: false,
       sidebarWidth: 280,
       contextSidebarWidth: 360,
       lastContextSurface: null,
@@ -3385,7 +3385,7 @@ describe("ShellService", () => {
     };
     const settings = decodeShellSettings({
       ...defaultShellSettings(),
-      chatEnabled: false,
+      textThreadsEnabled: false,
     });
     const { persistence, append } = persistenceStub({
       workspace: { workspace: activeChat, aggregateVersion: 1 as never },
@@ -3419,7 +3419,7 @@ describe("ShellService", () => {
     };
     const settings = decodeShellSettings({
       ...defaultShellSettings(),
-      chatEnabled: false,
+      textThreadsEnabled: false,
     });
     const { persistence, append } = persistenceStub({
       workspaceFor: (windowId) =>
@@ -3485,7 +3485,7 @@ describe("ShellService", () => {
         mode: "chat",
         targetPaneId: chat.paneId,
         surface: {
-          kind: "chat-thread",
+          kind: "thread",
           id: "00000000-0000-4000-8000-000000000222" as never,
           threadId,
           mode: "chat",
@@ -3506,7 +3506,7 @@ describe("ShellService", () => {
         layouts: {
           chat: {
             kind: "split",
-            second: { surface: { kind: "chat-thread", threadId } },
+            second: { surface: { kind: "thread", threadId } },
           },
         },
         activePaneIds: { chat: "00000000-0000-4000-8000-000000000225" },
@@ -3634,7 +3634,7 @@ describe("ShellService", () => {
         mode: "chat",
         targetPaneId: chat.paneId,
         surface: {
-          kind: "chat-thread",
+          kind: "thread",
           id: "00000000-0000-4000-8000-000000000227" as never,
           threadId,
           mode: "chat",
@@ -3723,7 +3723,7 @@ describe("ShellService", () => {
   it("rejects a fresh unregistered window identity", () => {
     const settings = decodeShellSettings({
       ...defaultShellSettings(),
-      chatEnabled: false,
+      textThreadsEnabled: false,
     });
     const { persistence, append } = persistenceStub();
     const service = new ShellService({ persistence, uuid: uuidSequence(), clock: () => now });
@@ -3755,7 +3755,7 @@ describe("ShellService", () => {
     };
     const settings = decodeShellSettings({
       ...defaultShellSettings(),
-      chatEnabled: false,
+      textThreadsEnabled: false,
     });
     const { persistence, append } = persistenceStub({
       workspaceFor: (windowId) =>

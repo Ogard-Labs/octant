@@ -28,7 +28,7 @@ describe("workspace tab lifecycle", () => {
       nodeId: "00000000-0000-4000-8000-000000000610",
       orientation: "horizontal",
       ratio: 0.5,
-      first: pane(1, "code-overview"),
+      first: pane(1, "thread"),
       second: pane(2, "code-local-review"),
     });
 
@@ -55,7 +55,7 @@ describe("workspace tab lifecycle", () => {
           nodeId: "00000000-0000-4000-8000-000000000611",
           paneId: "00000000-0000-4000-8000-000000000612",
           surface: {
-            kind: "code-overview",
+            kind: "thread",
             id: "00000000-0000-4000-8000-000000000613",
             threadId,
             mode: "code",
@@ -114,7 +114,7 @@ describe("workspace tab lifecycle", () => {
         orientation: "vertical",
         ratio: 0.5,
         first: pane(1, {
-          kind: "code-overview",
+          kind: "thread",
           id: "00000000-0000-4000-8000-000000000636",
           threadId: threadA,
           mode: "code",
@@ -171,12 +171,10 @@ describe("workspace tab lifecycle", () => {
         },
       }) as { readonly surface: Parameters<typeof workspaceSurfaceTitle>[0] };
 
-    expect(workspaceSurfaceTitle(surface({ kind: "code-overview" }).surface, titles)).toBe(
-      "Renamed",
-    );
+    expect(workspaceSurfaceTitle(surface({ kind: "thread" }).surface, titles)).toBe("Renamed");
     expect(
       workspaceSurfaceTitle(
-        surface({ kind: "code-overview", hostId: "00000000-0000-4000-8000-000000000999" }).surface,
+        surface({ kind: "thread", hostId: "00000000-0000-4000-8000-000000000999" }).surface,
         titles,
       ),
     ).toBe("Original");

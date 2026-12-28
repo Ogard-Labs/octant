@@ -328,7 +328,9 @@ describe("a Code agent step through the real Code runtime", () => {
       expect(started?.["executionPolicy"], level).toBe(access.executionPolicy);
       expect(code(host).providerTurnsOnThread(threadId)).toEqual([operationId]);
       // The host made the thread and ran the turn as itself.
-      expect(new Set(actorsOf(host, "code-thread", threadId)), level).toEqual(new Set(["system"]));
+      expect(new Set(actorsOf(host, "thread.checkout", threadId)), level).toEqual(
+        new Set(["system"]),
+      );
       expect(new Set(actorsOf(host, "code-operation", operationId)), level).toEqual(
         new Set(["system"]),
       );

@@ -1749,7 +1749,7 @@ export function startOctantServer(
         const lesson = await repoLessons.propose(
           { windowId, local: true, current, signal },
           {
-            threadKind: "code-thread",
+            threadKind: "thread.checkout",
             scopeId: decodeImageGenerationScopeId(String(finding.threadId)),
           },
           finding.summary,

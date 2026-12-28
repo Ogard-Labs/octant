@@ -665,7 +665,7 @@ service journals its own authority-relevant acts directly:
 - Approvals and grants: `thread.standing-answer-recorded@1`, `code.language-server-approval-granted@1`,
   `code.debug-configuration-approved@1`, `extension.tool-grant-recorded@1` / `revoked@1`,
   `browser.session-granted@1` / `revoked@1` / `expired@1`, and owner approval audit records.
-- Thread and Project access or posture changes: `code.thread-updated@1`, `work.thread-updated@1`,
+- Thread and Project access or posture changes: `thread.updated@1`,
   `project.code-access-changed@1`, `project.code-permission-mode-changed@1`,
   `project.work-permission-mode-changed@1`, `project.access-limit-changed@1`, and
   `remote-access.security-audit-recorded@1`.

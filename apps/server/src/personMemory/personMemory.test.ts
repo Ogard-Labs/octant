@@ -937,7 +937,7 @@ describe("what person memory does not learn back", () => {
       }),
     );
     h.journal.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: THREAD_2 },
+      aggregate: { aggregateType: "thread.text", aggregateId: THREAD_2 },
       expectedVersion: 0,
       events: [
         {
@@ -1782,9 +1782,7 @@ describe("saving what the person asks to be remembered, at once", () => {
     await remember({ text: "I prefer short answers." });
     const events = (
       h.connection
-        .prepare(
-          "SELECT event_name FROM event_journal WHERE aggregate_type = 'person-memory-entry'",
-        )
+        .prepare("SELECT event_name FROM event_journal WHERE stream = 'person-memory-entry'")
         .all() as ReadonlyArray<{ readonly event_name: string }>
     ).map((row) => row.event_name);
     expect(events.filter((name) => name === "person-memory.entry-saved@1")).toHaveLength(1);
@@ -2263,9 +2261,7 @@ describe("which turns the person typed", () => {
 
     const names = (
       h.connection
-        .prepare(
-          "SELECT event_name FROM event_journal WHERE aggregate_type = 'person-memory-entry'",
-        )
+        .prepare("SELECT event_name FROM event_journal WHERE stream = 'person-memory-entry'")
         .all() as ReadonlyArray<{ readonly event_name: string }>
     ).map((row) => row.event_name);
     expect(names).toEqual(["person-memory.entry-saved@1"]);
@@ -3066,7 +3062,7 @@ describe("person memory and the journal verification watermark", () => {
       h.connection
         .prepare(
           `SELECT count(*) AS n FROM event_journal WHERE aggregate_version != 1
-           AND aggregate_type IN ('person-memory-cut', 'person-memory-typed', 'person-memory-thread')`,
+           AND stream IN ('person-memory-cut', 'person-memory-typed', 'person-memory-thread')`,
         )
         .get(),
     ).toEqual({ n: 0 });
@@ -3123,9 +3119,9 @@ describe("person memory and the journal verification watermark", () => {
     expect(
       h.connection
         .prepare(
-          `SELECT count(*) AS n FROM aggregate_heads WHERE aggregate_type LIKE 'person-memory-%'
+          `SELECT count(*) AS n FROM aggregate_heads WHERE stream LIKE 'person-memory-%'
            AND NOT EXISTS (SELECT 1 FROM event_journal e
-             WHERE e.aggregate_type = aggregate_heads.aggregate_type
+             WHERE e.stream = aggregate_heads.stream
                AND e.aggregate_id = aggregate_heads.aggregate_id)`,
         )
         .get(),
@@ -3197,7 +3193,7 @@ describe("person memory and the journal verification watermark", () => {
         h.connection
           .prepare(
             `SELECT count(*) AS n FROM event_journal
-             WHERE aggregate_type IN ('person-memory-cut', 'person-memory-typed', 'person-memory-thread')
+             WHERE stream IN ('person-memory-cut', 'person-memory-typed', 'person-memory-thread')
                AND json_extract(payload_json, '$.threadId') = ?`,
           )
           .get(threadId) as { readonly n: number }
@@ -3241,7 +3237,7 @@ describe("person memory and the journal verification watermark", () => {
       forget.connection
         .prepare(
           `SELECT count(*) AS n FROM event_journal
-           WHERE aggregate_type IN ('person-memory-cut', 'person-memory-typed', 'person-memory-thread')`,
+           WHERE stream IN ('person-memory-cut', 'person-memory-typed', 'person-memory-thread')`,
         )
         .get(),
     ).toEqual({ n: 0 });

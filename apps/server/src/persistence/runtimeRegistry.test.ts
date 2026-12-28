@@ -24,7 +24,7 @@ describe("createPhase1RuntimeRegistries", () => {
     const job = {
       id: "a1000000-0000-4000-8000-000000000001",
       status: "queued",
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId: "a1000000-0000-4000-8000-000000000003",
       profileInstanceId: "a1000000-0000-4000-8000-000000000004",
       modelId: "gpt-image-2",
@@ -695,18 +695,19 @@ describe("createPhase1RuntimeRegistries", () => {
       updatedAt: now,
     } as const;
 
-    expect(registry.decode("code.thread-created@1", 1, { kind: "thread-created", thread })).toEqual(
-      { kind: "thread-created", thread },
-    );
+    expect(registry.decode("thread.created@1", 1, { kind: "thread-created", thread })).toEqual({
+      kind: "thread-created",
+      thread,
+    });
     expect(() =>
-      registry.decode("code.thread-created@1", 1, {
+      registry.decode("thread.created@1", 1, {
         kind: "thread-created",
         thread,
         rawOutput: "private bytes",
       }),
     ).toThrow(EventPayloadInvalid);
     expect(() =>
-      registry.decodePersisted("code.thread-created@1", 2, {
+      registry.decodePersisted("thread.created@1", 2, {
         kind: "thread-created",
         thread,
       }),
@@ -744,13 +745,13 @@ describe("createPhase1RuntimeRegistries", () => {
 
     // The strict live schema still rejects a write that omits the outcome.
     expect(() =>
-      registry.decode("code.thread-created@1", 1, {
+      registry.decode("thread.created@1", 1, {
         kind: "thread-created",
         thread: preOutcomeThread,
       }),
     ).toThrow(EventPayloadInvalid);
     expect(() =>
-      registry.decode("code.thread-updated@1", 1, {
+      registry.decode("thread.updated@1", 1, {
         kind: "thread-updated",
         thread: preOutcomeThread,
       }),
@@ -759,8 +760,8 @@ describe("createPhase1RuntimeRegistries", () => {
     // Replay tolerates the legacy shape, defaulting the missing outcome so the
     // journal still rebuilds instead of quarantining the event.
     for (const [eventName, kind] of [
-      ["code.thread-created@1", "thread-created"],
-      ["code.thread-updated@1", "thread-updated"],
+      ["thread.created@1", "thread-created"],
+      ["thread.updated@1", "thread-updated"],
     ] as const) {
       const replayed = registry.decodePersisted(eventName, 1, {
         kind,
@@ -795,7 +796,7 @@ describe("createPhase1RuntimeRegistries", () => {
     "replays old and pinned %s updates while a pre-pin host still rejects the added field",
     (mode) => {
       const registry = createPhase1RuntimeRegistries().events;
-      const name = `${mode}.thread-updated@1`;
+      const name = "thread.updated@1";
       const thread = {
         id: "83000000-0000-4000-8000-000000000001",
         providerInstanceId: "83000000-0000-4000-8000-000000000003",
@@ -851,9 +852,10 @@ describe("createPhase1RuntimeRegistries", () => {
     } as const;
 
     // A thread journaled before access existed decodes as ask-first.
-    expect(registry.decode("work.thread-created@1", 1, { kind: "thread-created", thread })).toEqual(
-      { kind: "thread-created", thread: { ...thread, access: "ask-first" } },
-    );
+    expect(registry.decode("thread.created@1", 1, { kind: "thread-created", thread })).toEqual({
+      kind: "thread-created",
+      thread: { ...thread, access: "ask-first" },
+    });
     expect(
       registry.decode("work.settings-updated@1", 1, {
         kind: "settings-updated",
@@ -861,7 +863,7 @@ describe("createPhase1RuntimeRegistries", () => {
       }),
     ).toMatchObject({ settings: { defaultAccess: "auto-accept-edits" } });
     expect(
-      registry.decode("work.thread-updated@1", 1, {
+      registry.decode("thread.updated@1", 1, {
         kind: "thread-updated",
         thread: { ...thread, version: 2, title: "Work registry revised" },
       }),
@@ -870,7 +872,7 @@ describe("createPhase1RuntimeRegistries", () => {
       thread: { ...thread, access: "ask-first", version: 2, title: "Work registry revised" },
     });
     expect(() =>
-      registry.decode("work.thread-created@1", 1, {
+      registry.decode("thread.created@1", 1, {
         kind: "thread-created",
         thread,
         rootPath: "/private/secret",
@@ -1422,8 +1424,8 @@ describe("createPhase1RuntimeRegistries", () => {
 function validSettingsPayload() {
   return {
     settings: {
-      chatEnabled: true,
-      workEnabled: true,
+      textThreadsEnabled: true,
+      folderThreadsEnabled: true,
       sidebarWidth: 280,
       contextSidebarWidth: 360,
       firstRunOnboarding: "pending",
@@ -1555,8 +1557,8 @@ function validSettingsPayload() {
 function legacySettingsPayload() {
   return {
     settings: {
-      chatEnabled: true,
-      workEnabled: true,
+      textThreadsEnabled: true,
+      folderThreadsEnabled: true,
       sidebarWidth: 280,
       sidebarMaterial: "system",
     },

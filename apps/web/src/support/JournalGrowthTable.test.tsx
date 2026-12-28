@@ -27,7 +27,7 @@ describe("JournalGrowthTable", () => {
         generatedAt: "2026-10-16T09:30:00.000Z",
         days,
         kinds: [
-          { kind: "chat-thread", counts: [4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3], total: 9 },
+          { kind: "thread", counts: [4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3], total: 9 },
           {
             kind: "automation",
             counts: Array.from({ length: 14 }, (_, index) => (index === 13 ? 1 : 0)),
@@ -45,7 +45,7 @@ describe("JournalGrowthTable", () => {
     );
     fireEvent.click(summary);
     const rows = screen.getAllByRole("row");
-    expect(within(rows[1] as HTMLElement).getByText("Text conversation")).toBeInTheDocument();
+    expect(within(rows[1] as HTMLElement).getByText("Thread")).toBeInTheDocument();
     expect(within(rows[1] as HTMLElement).getByText("9")).toBeInTheDocument();
     expect(within(rows[2] as HTMLElement).getByText("Automation")).toBeInTheDocument();
     // The sparkline is decorative; each day's count is in the accessible tree.
@@ -65,7 +65,7 @@ describe("JournalGrowthTable", () => {
             generatedAt: "2026-10-16T09:30:00.000Z",
             days,
             kinds: [
-              { kind: "code-thread", counts: spike.map((count) => count * 5), total: 5 },
+              { kind: "thread", counts: spike.map((count) => count * 5), total: 5 },
               { kind: "artifact-mirror", counts: spike, total: 1 },
             ],
             journalHead: 6,
@@ -76,14 +76,12 @@ describe("JournalGrowthTable", () => {
     );
     fireEvent.click(await screen.findByText(/6 events in 2 kinds/));
     expect(screen.queryByRole("columnheader", { name: "14 days" })).toBeNull();
-    expect(screen.getByRole("rowheader", { name: /General thread/ })).toHaveTextContent(
-      /2026-10-16: 5$/,
-    );
+    expect(screen.getByRole("rowheader", { name: /^Thread/ })).toHaveTextContent(/2026-10-16: 5$/);
   });
 
-  it("distinguishes saved scopes without showing internal names or combining counts", async () => {
+  it("shows one thread total and distinguishes the settings for each scope", async () => {
     const kinds = [
-      "work-thread",
+      "thread",
       "work-settings",
       "code-settings",
       "chat-settings",
@@ -106,7 +104,7 @@ describe("JournalGrowthTable", () => {
     render(<JournalGrowthTable client={clientReading(read)} focused />);
     const headings = await screen.findAllByRole("rowheader");
     const names = [
-      "Folder thread",
+      "Thread",
       "Folder thread settings",
       "General thread settings",
       "Text conversation settings",

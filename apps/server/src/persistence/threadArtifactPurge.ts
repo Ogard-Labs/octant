@@ -186,7 +186,7 @@ export async function removeMirrorFiles(
     const rows = connection
       .prepare(
         `SELECT payload_json FROM event_journal
-         WHERE aggregate_type = 'artifact-mirror'
+         WHERE stream = 'artifact-mirror'
            AND (aggregate_id = ?
              OR json_extract(payload_json, '$.canvasId') = ?
              OR json_extract(payload_json, '$.receipt.canvasId') = ?)`,

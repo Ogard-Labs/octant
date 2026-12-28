@@ -52,13 +52,13 @@ export default function DocumentModule(props: Props) {
     composer.canEditOffice &&
     target?.kind === "file" &&
     (subject.mode === "code"
-      ? target.boundCodeThreadId === subject.threadId &&
+      ? target.checkoutThreadId === subject.threadId &&
         subject.checkoutId !== undefined &&
         composer.checkoutId === subject.checkoutId &&
         checkoutPath !== undefined &&
         !checkoutPath.startsWith("/") &&
         !checkoutPath.split("/").some((part) => part.toLowerCase() === ".git")
-      : subject.mode === "work" && target.boundCodeThreadId === undefined) &&
+      : subject.mode === "work" && target.checkoutThreadId === undefined) &&
     target.projectId === subject.projectId &&
     composer.projectId === target.projectId &&
     composer.threadId === subject.threadId &&
@@ -78,8 +78,7 @@ export default function DocumentModule(props: Props) {
     <OfficeEditorScope
       text={
         preview?.denied ||
-        (preview?.manifest &&
-          preview.manifest.target.boundCodeThreadId !== target?.boundCodeThreadId)
+        (preview?.manifest && preview.manifest.target.checkoutThreadId !== target?.checkoutThreadId)
           ? undefined
           : editor
       }
@@ -144,8 +143,8 @@ function LocalDocumentView(props: ViewProps) {
       target.projectId !== props.subject.projectId ||
       target.kind !== "file" ||
       (props.subject.mode === "code"
-        ? target.boundCodeThreadId !== props.subject.threadId || !props.subject.checkoutId
-        : props.subject.mode !== "work" || target.boundCodeThreadId !== undefined)
+        ? target.checkoutThreadId !== props.subject.threadId || !props.subject.checkoutId
+        : props.subject.mode !== "work" || target.checkoutThreadId !== undefined)
     ) {
       return unavailable("document", "This thread can't show the document.");
     }
@@ -207,7 +206,7 @@ function LocalFileDocument(props: ViewProps & { readonly selected: LocalDocument
   useEffect(() => () => clearTimeout(timer.current), [watching]);
   useCodeFileChangeWatch({
     enabled: checkoutPath !== undefined && !checkoutPath.startsWith("/") && watching,
-    threadId: target.boundCodeThreadId,
+    threadId: target.checkoutThreadId,
     checkoutId: props.subject.checkoutId,
     serverUrl: props.serverUrl,
     windowCapability: props.windowCapability,

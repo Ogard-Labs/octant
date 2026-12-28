@@ -84,7 +84,7 @@ function job(status: ImageJob["status"] = "queued"): ImageJob {
   return {
     id: "a3000000-0000-4000-8000-000000000003" as ImageJob["id"],
     status,
-    threadKind: "chat-thread",
+    threadKind: "thread.text",
     scopeId,
     profileInstanceId: profileId,
     modelId: "gpt-image-2" as ImageJob["modelId"],
@@ -161,7 +161,7 @@ function tools(
     remembered = undefined;
   });
   const set = createImageAgentTools({
-    threadKind: "chat-thread",
+    threadKind: "thread.text",
     scopeId,
     port: {
       listInstances: () => instances,
@@ -1090,7 +1090,7 @@ describe("createImageAgentTools", () => {
           : ({ status: "cancelled" } as const),
       );
       const set = createImageAgentTools({
-        threadKind: "chat-thread",
+        threadKind: "thread.text",
         scopeId,
         port: {
           listInstances: () => [profile],
@@ -1107,7 +1107,7 @@ describe("createImageAgentTools", () => {
       // Thread ceiling blocks after consent without calling the provider.
       spendCeiling.execute("local-window", {
         kind: "set-spend-ceiling",
-        scope: { kind: "thread", threadType: "chat-thread", threadId: String(scopeId) },
+        scope: { kind: "thread", threadType: "thread.text", threadId: String(scopeId) },
         expectedVersion: decodeAggregateVersion(0),
         policy: { costBudgetUsdCents: 2 },
         window: { kind: "lifetime" },
@@ -1122,7 +1122,7 @@ describe("createImageAgentTools", () => {
       // Clear thread ceiling; Project ceiling still blocks without calling the provider.
       spendCeiling.execute("local-window", {
         kind: "clear-spend-ceiling",
-        scope: { kind: "thread", threadType: "chat-thread", threadId: String(scopeId) },
+        scope: { kind: "thread", threadType: "thread.text", threadId: String(scopeId) },
         expectedVersion: decodeAggregateVersion(1),
       });
       spendCeiling.execute("local-window", {

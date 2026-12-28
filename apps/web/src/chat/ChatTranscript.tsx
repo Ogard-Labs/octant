@@ -536,7 +536,7 @@ export function ChatTranscript(props: ChatTranscriptProps) {
       className="chat-transcript transcript-scroll"
       estimateSize={160}
       gap={20}
-      compactionSubject={threadCompactionSubject("chat-thread", String(props.view.thread.id))}
+      compactionSubject={threadCompactionSubject("thread.text", String(props.view.thread.id))}
       itemAt={turnEndedAt}
       itemKey={chatTurnKey}
       awaitingRefresh={windowState?.awaitingRefresh === true}

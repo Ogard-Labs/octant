@@ -1811,9 +1811,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
         .workspace-pane:is(
           [data-surface-kind="welcome"],
           [data-surface-kind="draft-thread"],
-          [data-surface-kind="chat-thread"],
-          [data-surface-kind="work-thread"],
-          [data-surface-kind="code-overview"],
+          [data-surface-kind="thread"],
           [data-surface-kind="side-chat"],
           [data-surface-kind="agent-run"],
           [data-surface-kind="project"],
@@ -1824,9 +1822,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
         .workspace-pane:not(
           [data-surface-kind="welcome"],
           [data-surface-kind="draft-thread"],
-          [data-surface-kind="chat-thread"],
-          [data-surface-kind="work-thread"],
-          [data-surface-kind="code-overview"],
+          [data-surface-kind="thread"],
           [data-surface-kind="side-chat"],
           [data-surface-kind="agent-run"],
           [data-surface-kind="project"],
@@ -1888,10 +1884,10 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    the veil over a ground, or the glass itself. */
 .shell--app-backdrop.shell-frame
   .workspace-pane
-  :is(.chat-workspace, .work-thread-workspace, .code-thread-workspace),
+  :is(.chat-workspace, .folder-workspace, .checkout-workspace),
 .shell--material-translucent.shell-frame
   .workspace-pane
-  :is(.chat-workspace, .work-thread-workspace, .code-thread-workspace) {
+  :is(.chat-workspace, .folder-workspace, .checkout-workspace) {
   background: transparent;
 }
 

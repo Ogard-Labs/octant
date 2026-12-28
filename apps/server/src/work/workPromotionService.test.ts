@@ -188,7 +188,7 @@ describe("WorkPromotionService", () => {
     if (result.result.kind !== "work-promotion-proposed") return;
     expect(result.result.proposal.status).toBe("proposed");
     expect(result.result.proposal.proposedCodeExecutionPolicy).toBe("approval-gated");
-    expect(result.result.proposal.linkedCodeThreadId).toBeUndefined();
+    expect(result.result.proposal.linkedCheckoutThreadId).toBeUndefined();
     expect(result.result.proposal.proposedBy).toEqual({ kind: "local-user", actorId: ids.actor });
     expect(result.result.proposal.proposedAt).toBe(clockNow);
     expect(projection.lookup(ids.proposal)?.proposal.status).toBe("proposed");
@@ -202,9 +202,9 @@ describe("WorkPromotionService", () => {
     if (result.status !== "ok") return;
     expect(result.result.kind).toBe("work-promotion-approved");
     if (result.result.kind !== "work-promotion-approved") return;
-    expect(result.result.linkedCodeThreadId).toBe(ids.checkoutThread);
+    expect(result.result.linkedCheckoutThreadId).toBe(ids.checkoutThread);
     expect(result.result.proposal.status).toBe("approved");
-    expect(result.result.proposal.linkedCodeThreadId).toBe(ids.checkoutThread);
+    expect(result.result.proposal.linkedCheckoutThreadId).toBe(ids.checkoutThread);
     expect(result.result.proposal.decidedAt).toBe(clockLater);
     expect(checkoutThreadPort.creations).toHaveLength(1);
     expect(checkoutThreadPort.creations[0]?.proposalId).toBe(ids.proposal);

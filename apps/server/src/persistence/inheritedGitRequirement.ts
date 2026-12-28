@@ -67,7 +67,7 @@ function inheritedGitRequirement(connection: SqliteConnection): boolean {
     .prepare(`
       SELECT occurred_at, json_extract(payload_json, '$.settings.requireGitRepository') AS required
       FROM event_journal
-      WHERE aggregate_type = ? AND aggregate_id = ?
+      WHERE stream = ? AND aggregate_id = ?
         AND json_extract(payload_json, '$.settings.requireGitRepository') IS NOT NULL
       ORDER BY aggregate_version
     `)

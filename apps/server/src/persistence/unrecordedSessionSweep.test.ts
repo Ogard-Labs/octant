@@ -25,7 +25,7 @@ describe("unrecorded session sweep", () => {
     insertHead(connection, "native-harness-transcript", singleUse.sessionId);
 
     const chat = sessionData(connection);
-    insertEvent(connection, "chat-thread", randomUUID(), {
+    insertEvent(connection, "thread.text", randomUUID(), {
       kind: "turn-created",
       turn: { attempts: [{ providerSessionId: chat.sessionId }] },
     });
@@ -45,7 +45,7 @@ describe("unrecorded session sweep", () => {
       .prepare(
         `INSERT INTO agent_run_content_store (
           content_id, run_id, subject_type, subject_id, content_kind, body_text, created_at
-        ) VALUES (?, ?, 'code-thread', ?, 'managed-session', ?, ?)`,
+        ) VALUES (?, ?, 'thread.checkout', ?, 'managed-session', ?, ?)`,
       )
       .run(
         randomUUID(),
@@ -57,7 +57,7 @@ describe("unrecorded session sweep", () => {
     // A resume is looked up by the runtime's own session id, so a thread that
     // kept only the resume cursor still owns the identity.
     const cursorOnly = sessionData(connection);
-    insertEvent(connection, "chat-thread", randomUUID(), {
+    insertEvent(connection, "thread.text", randomUUID(), {
       resumeCursor: { driverKind: "claude", value: cursorOnly.sdkSessionId },
     });
     // A fork reads the turns it copied from its source's transcript.
@@ -169,7 +169,7 @@ function sessionsOf(connection: SqliteConnection, aggregateType: string): Readon
   const rows = connection
     .prepare(
       `SELECT DISTINCT aggregate_id FROM event_journal
-       WHERE aggregate_type = ? ORDER BY aggregate_id`,
+       WHERE stream = ? ORDER BY aggregate_id`,
     )
     .all(aggregateType) as ReadonlyArray<{ readonly aggregate_id: string }>;
   return rows.map((row) => row.aggregate_id);
@@ -186,7 +186,7 @@ function insertEvent(
   connection
     .prepare(
       `INSERT INTO event_journal (
-        event_id, aggregate_type, aggregate_id, aggregate_version, event_name, event_version,
+        event_id, stream, aggregate_id, aggregate_version, event_name, event_version,
         correlation_id, actor_kind, actor_id, occurred_at, payload_json, host_id
       ) VALUES (?, ?, ?, ?, ?, 1, ?, 'system', ?, ?, ?, 'local')`,
     )
@@ -206,9 +206,9 @@ function insertEvent(
 function insertHead(connection: SqliteConnection, aggregateType: string, aggregateId: string) {
   connection
     .prepare(
-      `INSERT INTO aggregate_heads (aggregate_type, aggregate_id, aggregate_version, last_sequence)
-       SELECT aggregate_type, aggregate_id, max(aggregate_version), max(global_sequence)
-       FROM event_journal WHERE aggregate_type = ? AND aggregate_id = ?`,
+      `INSERT INTO aggregate_heads (stream, aggregate_id, aggregate_version, last_sequence)
+       SELECT stream, aggregate_id, max(aggregate_version), max(global_sequence)
+       FROM event_journal WHERE stream = ? AND aggregate_id = ?`,
     )
     .run(aggregateType, aggregateId);
 }

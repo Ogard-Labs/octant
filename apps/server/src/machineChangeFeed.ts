@@ -481,7 +481,7 @@ function topicsForEvent(event: {
   // composer reads that on the follow-up notice: the navigation notice also
   // arrives for every live step of any Code turn.
   if (
-    aggregateType === "code-thread-follow-up" ||
+    aggregateType === "checkout-follow-up" ||
     aggregateType === CODE_PROJECT_PULL_REQUEST_SWITCHES_AGGREGATE ||
     aggregateType === CODE_PROJECT_GITLAB_MERGE_WHEN_READY_AGGREGATE
   )
@@ -547,20 +547,26 @@ function topicsForEvent(event: {
   if (aggregateType === "pending-question-deferral") return ALL_NAVIGATION;
   // Only Work and Code threads close a turn with a decision.
   if (aggregateType === "decision-review") return ["work-navigation", "code-navigation"];
-  if (aggregateType.startsWith("chat-")) {
+  if (aggregateType === "thread.text" || aggregateType.startsWith("chat-")) {
     return isChatStreamDeltaEvent(event) ? [] : ["chat-navigation"];
   }
   // A compaction of a Chat session ends on the thread's context ledger, and
   // its outcome rides the thread's held stream, which wakes on Chat changes.
   if (aggregateType === "context-ledger") {
-    return compactionOutcomeSubjectType(event) === "chat-thread" ? ["chat-navigation"] : [];
+    return compactionOutcomeSubjectType(event) === "thread.text" ? ["chat-navigation"] : [];
   }
-  if (aggregateType.startsWith("work-")) return ["work-navigation"];
+  if (aggregateType === "thread.folder" || aggregateType.startsWith("work-"))
+    return ["work-navigation"];
   if (aggregateType === "code-operation") {
     const kind = codeOperationEventKind(event.payload);
     return kind === undefined || CODE_NAVIGATION_EVENT_KINDS.has(kind) ? ["code-navigation"] : [];
   }
-  if (aggregateType.startsWith("code-")) return ["code-navigation"];
+  if (
+    aggregateType === "thread.checkout" ||
+    aggregateType === "checkout-repositories" ||
+    aggregateType.startsWith("code-")
+  )
+    return ["code-navigation"];
   if (aggregateType.startsWith("extension-")) return ["extensions"];
   // The agent's image tool queues and finishes jobs outside any request the
   // renderer made, so the thread learns of them here rather than on a timer.
@@ -634,7 +640,7 @@ function isChatStreamDeltaEvent(event: {
   readonly eventName?: string;
 }): boolean {
   return (
-    event.aggregateType.startsWith("chat-") &&
+    (event.aggregateType === "thread.text" || event.aggregateType.startsWith("chat-")) &&
     event.eventName !== undefined &&
     CHAT_STREAM_DELTA_EVENT_NAMES.has(event.eventName)
   );

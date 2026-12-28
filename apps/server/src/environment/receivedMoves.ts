@@ -19,7 +19,7 @@ export function receivedMoves(input: {
   const events = connection
     .prepare(
       `SELECT aggregate_id FROM event_journal
-     WHERE aggregate_type = ? AND aggregate_version > 0
+     WHERE stream = ? AND aggregate_version > 0
      ORDER BY global_sequence DESC LIMIT 64`,
     )
     .all(INCOMING_MOVE) as ReadonlyArray<{ readonly aggregate_id: string }>;

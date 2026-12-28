@@ -1,3 +1,4 @@
+import { THREAD_STREAM_BY_MODE } from "@octant/contracts/modes";
 import type { AskPresentationState } from "@octant/theme/status-presentation";
 import "../styles/project-conversation.css";
 import { localDocumentBinding } from "./writtenDocuments";
@@ -1551,7 +1552,7 @@ function taskAccessFor(
         ? {}
         : { sandboxRestrictionsClient: props.sandboxRestrictionsClient }),
       subject: decodeContextSubjectRef({
-        aggregateType: `${thread.mode}-thread`,
+        aggregateType: THREAD_STREAM_BY_MODE[thread.mode],
         aggregateId: thread.threadId,
       }),
       ...(props.onOpenProviderSettings === undefined
@@ -1680,7 +1681,6 @@ function threadAsksFor(
   active: boolean,
 ): ReactNode {
   if (!offersThreadComposer(surface)) return null;
-  if (!("threadId" in surface)) return null;
   const threadId = String(surface.threadId);
   const ownHost = onOwnHost(surface);
   const harness =
@@ -1701,12 +1701,7 @@ function threadAsksFor(
       onReviewMove={active ? props.onReviewMove : undefined}
       serverUrl={props.projectServerUrl ?? globalThis.location.origin}
       thread={{
-        mode:
-          surface.kind === "chat-thread"
-            ? "chat"
-            : surface.kind === "work-thread"
-              ? "work"
-              : "code",
+        mode: surface.mode,
         threadId,
       }}
       {...(props.projectWindowCapability === undefined
@@ -1744,7 +1739,6 @@ function threadAsksFor(
  */
 function subagentsTrayFor(surface: WorkspaceTab, props: WorkspaceViewProps): ReactNode {
   if (!offersThreadComposer(surface)) return null;
-  if (!("threadId" in surface)) return null;
   if (props.nativeHarnessClient === undefined || !onOwnHost(surface)) return null;
   return <ThreadHarnessNotes />;
 }
@@ -1791,7 +1785,7 @@ function coordinatorWorkersSourceFor(
   tab: WorkspaceTab,
   props: WorkspaceViewProps,
 ): CoordinatorWorkersSource | undefined {
-  if (tab.kind !== "code-overview") return undefined;
+  if (tab.kind !== "thread" || tab.mode !== "code") return undefined;
   if ("hostId" in tab && tab.hostId !== undefined) return undefined;
   const threads = props.codeController.navigation ?? [];
   const coordinator = threads.find((thread) => String(thread.threadId) === String(tab.threadId));
@@ -1826,7 +1820,12 @@ function WorkerEscalations({
 
 /** What a coordinator's worker asked, in the worker's own stack; no other thread asks this way. */
 function workerEscalationsFor(surface: WorkspaceTab, props: WorkspaceViewProps): ReactNode {
-  if (surface.kind !== "code-overview" || props.workerRequestSource === undefined) return null;
+  if (
+    surface.kind !== "thread" ||
+    surface.mode !== "code" ||
+    props.workerRequestSource === undefined
+  )
+    return null;
   const thread = (props.codeController.navigation ?? []).find(
     (candidate) => String(candidate.threadId) === String(surface.threadId),
   );
@@ -1850,7 +1849,12 @@ function coordinatorWorkerRequestsFor(
   threadId: string,
   props: WorkspaceViewProps,
 ): ReactNode {
-  if (surface.kind !== "code-overview" || props.workerRequestSource === undefined) return null;
+  if (
+    surface.kind !== "thread" ||
+    surface.mode !== "code" ||
+    props.workerRequestSource === undefined
+  )
+    return null;
   const coordinator = coordinatorWorkersFor(threadId, props);
   if (coordinator === undefined) return null;
   return (
@@ -1869,7 +1873,8 @@ function coordinatorWorkerRequestsFor(
  * them.
  */
 function coordinatorWorkerAsksFor(tab: WorkspaceTab, props: WorkspaceViewProps): ReactNode {
-  if (tab.kind !== "code-overview" || props.workerRequestSource === undefined) return undefined;
+  if (tab.kind !== "thread" || tab.mode !== "code" || props.workerRequestSource === undefined)
+    return undefined;
   if ("hostId" in tab && tab.hostId !== undefined) return undefined;
   const coordinator = coordinatorWorkersFor(String(tab.threadId), props);
   if (coordinator === undefined) return undefined;
@@ -1884,12 +1889,10 @@ function coordinatorWorkerAsksFor(tab: WorkspaceTab, props: WorkspaceViewProps):
   );
 }
 
-function offersThreadComposer(surface: WorkspaceTab): boolean {
-  return (
-    surface.kind === "chat-thread" ||
-    surface.kind === "work-thread" ||
-    surface.kind === "code-overview"
-  );
+function offersThreadComposer(
+  surface: WorkspaceTab,
+): surface is Extract<WorkspaceTab, { kind: "thread" }> {
+  return surface.kind === "thread";
 }
 
 /** The offer to open a thread of another Project, as the active composer's message. */
@@ -1995,7 +1998,9 @@ function renderTab(
           key={tab.id}
           tab={tab}
           moveServer={
-            threadMoveEnvironmentFor(props, "code").isThisComputer && tab.kind === "code-overview"
+            threadMoveEnvironmentFor(props, "code").isThisComputer &&
+            tab.kind === "thread" &&
+            tab.mode === "code"
               ? props.projectServerUrl
               : undefined
           }
@@ -2108,7 +2113,8 @@ function projectViewsFor(surface: WorkspaceTab, props: WorkspaceViewProps) {
       : projectDestinations(project, "overview", props);
   }
   if (
-    surface.kind === "work-thread" &&
+    surface.kind === "thread" &&
+    surface.mode === "work" &&
     props.workProjectConversationIds?.some((id) => String(id) === String(surface.threadId)) === true
   ) {
     const thread = props.folderThreads?.find(
@@ -2124,7 +2130,8 @@ function projectViewsFor(surface: WorkspaceTab, props: WorkspaceViewProps) {
     return project === undefined ? null : projectDestinations(project, "conversation", props);
   }
   if (
-    surface.kind !== "code-overview" ||
+    surface.kind !== "thread" ||
+    surface.mode !== "code" ||
     props.codeController.bootstrap?.projectConversationIds?.some(
       (id) => String(id) === String(surface.threadId),
     ) !== true
@@ -2200,7 +2207,8 @@ function renderCodeTab(
   const coordinatorWorkerAsks = coordinatorWorkerAsksFor(tab, props);
   const coordinatorWorkers = coordinatorWorkersSourceFor(tab, props);
   const projectConversation =
-    tab.kind === "code-overview" &&
+    tab.kind === "thread" &&
+    tab.mode === "code" &&
     props.codeController.bootstrap?.projectConversationIds?.includes(tab.threadId) === true;
   if (projectConversation && project?.lifecycle !== "active") {
     return (
@@ -2495,11 +2503,11 @@ function renderCodeTab(
   // "Browser is active" card beside every surface of one thread. Git keeps
   // the thread's Environment: opened in the thread's place, it otherwise
   // left the Environment panel beside it empty.
-  if (tab.kind !== "code-overview" && tab.kind !== "code-git") {
+  if ((tab.kind !== "thread" || tab.mode !== "code") && tab.kind !== "code-git") {
     return (
       <CodeWorkspaceErrorBoundary key={tab.id}>
-        <div className="code-thread-environment code-thread-environment--surface">
-          <div className="code-thread-environment__content">{content}</div>
+        <div className="checkout-environment checkout-environment--surface">
+          <div className="checkout-environment__content">{content}</div>
         </div>
       </CodeWorkspaceErrorBoundary>
     );
@@ -3071,7 +3079,7 @@ function renderNonCodeTab(
       </NewThreadDraftScope>
     );
   }
-  if (tab.kind === "chat-thread") {
+  if (tab.kind === "thread" && tab.mode === "chat") {
     return (
       <FolderlessWorkspace
         {...(props.projectClient === undefined
@@ -3171,7 +3179,7 @@ function renderNonCodeTab(
       />
     );
   }
-  if (tab.kind === "work-thread") {
+  if (tab.kind === "thread" && tab.mode === "work") {
     const folderThreadClient = props.folderThreadClient;
     if (folderThreadClient === undefined) {
       return (
@@ -4150,11 +4158,11 @@ class CodeWorkspaceErrorBoundary extends Component<
 }
 
 type ThreadBoundCodeTab =
+  | Extract<WorkspaceTab, { readonly kind: "thread"; readonly mode: "code" }>
   | Extract<
       WorkspaceTab,
       {
         readonly kind:
-          | "code-overview"
           | "code-file"
           | "code-terminal"
           | "code-test"
@@ -4168,7 +4176,7 @@ type ThreadBoundCodeTab =
 function isCodeWorkspaceTab(tab: WorkspaceTab): tab is ThreadBoundCodeTab {
   if (tab.kind === "code-pr") return tab.threadId !== undefined;
   return (
-    tab.kind === "code-overview" ||
+    (tab.kind === "thread" && tab.mode === "code") ||
     tab.kind === "code-file" ||
     tab.kind === "code-terminal" ||
     tab.kind === "code-test" ||
@@ -4189,7 +4197,7 @@ function coordinatorProposalsFor(
   codeController: CodeController,
   project: ProjectSummary | undefined,
 ): React.ReactNode {
-  if (tab.kind !== "code-overview" || project?.type !== "code") return undefined;
+  if (tab.kind !== "thread" || tab.mode !== "code" || project?.type !== "code") return undefined;
   // A partial controller (tests, an early render) may hold no navigation yet.
   const coordinator = codeController.navigation?.find(
     (item) => String(item.threadId) === String(tab.threadId) && item.coordinator === true,
@@ -4512,8 +4520,8 @@ interface FolderlessWorkspaceProps {
   readonly projects: ReadonlyArray<ProjectSummary>;
   readonly onCreateProject?: (mode: "chat", name: string) => Promise<ProjectId | undefined>;
   readonly providerController: ProviderController;
-  readonly tab: Extract<WorkspaceTab, { kind: "chat-thread" }>;
-  readonly threadId: Extract<WorkspaceTab, { kind: "chat-thread" }>["threadId"];
+  readonly tab: Extract<WorkspaceTab, { kind: "thread"; mode: "chat" }>;
+  readonly threadId: Extract<WorkspaceTab, { kind: "thread"; mode: "chat" }>["threadId"];
   /** Opens the Agents tool; with a run id, on that subagent. */
   readonly onOpenAgents?: (runId?: string) => void;
   readonly environmentOpen?: boolean;

@@ -59,7 +59,7 @@ const instance: ProviderInstance = {
 const finished: VideoJob = decodeVideoJob({
   id: "d4000000-0000-4000-8000-000000000003",
   status: "completed",
-  threadKind: "work-thread",
+  threadKind: "thread.folder",
   scopeId,
   profileInstanceId: profileId,
   driverKind: "gemini-video",
@@ -87,7 +87,7 @@ const finished: VideoJob = decodeVideoJob({
 const running: VideoJob = decodeVideoJob({
   id: finished.id,
   status: "running",
-  threadKind: "work-thread",
+  threadKind: "thread.folder",
   scopeId,
   profileInstanceId: profileId,
   driverKind: "gemini-video",
@@ -159,7 +159,7 @@ function harness(options: {
     taint: { externalContentIngested: true, ingestedSources: [CREATE_VIDEO_TOOL_NAME] },
   }));
   const set = createVideoAgentTools({
-    threadKind: options.threadKind ?? "work-thread",
+    threadKind: options.threadKind ?? "thread.folder",
     scopeId,
     recordExternalContentIngestion,
     port: {
@@ -301,7 +301,7 @@ describe("octant_create_video on the host", () => {
     expect(declined.enqueue).not.toHaveBeenCalled();
   });
 
-  it.each(["chat-thread", "work-thread", "code-thread"] as const)(
+  it.each(["thread.text", "thread.folder", "thread.checkout"] as const)(
     "records delivered clips and leaves pending or declined replies unmarked in %s",
     async (threadKind) => {
       const prompt = { prompt: "A paper boat on a pond" };
@@ -410,7 +410,7 @@ describe("octant_create_video on the host", () => {
     const save = { operation: "save", jobId: running.id, relativePath: "media/boat.mp4" };
     expect((await slow.call(save)).isError).toBe(true);
     expect(slow.askSave).not.toHaveBeenCalled();
-    job = { ...finished, threadKind: "code-thread" };
+    job = { ...finished, threadKind: "thread.checkout" };
     expect((await slow.call(save)).isError).toBe(true);
     expect(slow.askSave).not.toHaveBeenCalled();
     job = finished;

@@ -249,13 +249,13 @@ const TERMINAL = terminalClient(
 /** A thread as its card shows it: the end of the conversation over its composer. */
 function CardThread(props: { readonly children: ReactNode; readonly ask?: ReactNode }) {
   return (
-    <section aria-label="Thread conversation" className="code-thread-workspace">
-      <div className="code-thread-workspace__conversation transcript-scroll">
-        <div className="code-thread-workspace__transcript thread-column">{props.children}</div>
+    <section aria-label="Thread conversation" className="checkout-workspace">
+      <div className="checkout-workspace__conversation transcript-scroll">
+        <div className="checkout-workspace__transcript thread-column">{props.children}</div>
       </div>
       {props.ask === undefined ? null : <PendingRequests>{props.ask}</PendingRequests>}
       <ThreadComposer
-        className="thread-composer code-thread-workspace__composer thread-column"
+        className="thread-composer checkout-workspace__composer thread-column"
         input={
           <ComposerInput
             aria-label="Follow-up message"
@@ -276,15 +276,12 @@ function liveThread(context: ZenSourceContext): ReactNode {
   if (String(context.threadId) === id(30)) {
     return (
       <CardThread>
-        <article aria-label="Your message" className="code-thread-workspace__message turn-user">
+        <article aria-label="Your message" className="checkout-workspace__message turn-user">
           <div className="bubble">
             <SentMessageText text="Can you check that the invoice email and the PDF show the same total?" />
           </div>
         </article>
-        <article
-          aria-label="Assistant message"
-          className="code-thread-workspace__message turn-agent"
-        >
+        <article aria-label="Assistant message" className="checkout-workspace__message turn-agent">
           <AssistantMessageBody body="I'll check every place that draws a total. Three agents are on it, one for each." />
           <ThreadSubagentsContext value={subagentsRead(AGENTS)}>
             <div className="turn-activity__card">
@@ -307,7 +304,7 @@ function liveThread(context: ZenSourceContext): ReactNode {
         />
       }
     >
-      <article aria-label="Assistant message" className="code-thread-workspace__message turn-agent">
+      <article aria-label="Assistant message" className="checkout-workspace__message turn-agent">
         <AssistantMessageBody
           body={
             "The worker takes jobs now, and the old loop is gone. Two jobs that failed before pass on the first try.\n\n```ts\nawait queue.take(job, { retries: 3 });\n```\n\nI need your answer before I turn it on."

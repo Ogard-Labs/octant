@@ -2,8 +2,8 @@ import type { OctantMode, ProductSurfaceSettings } from "@octant/contracts/modes
 
 export function enabledModes(settings: ProductSurfaceSettings): ReadonlyArray<OctantMode> {
   const modes: Array<OctantMode> = [];
-  if (settings.chatEnabled) modes.push("chat");
-  if (settings.workEnabled) modes.push("work");
+  if (settings.textThreadsEnabled) modes.push("chat");
+  if (settings.folderThreadsEnabled) modes.push("work");
   modes.push("code");
   return modes;
 }

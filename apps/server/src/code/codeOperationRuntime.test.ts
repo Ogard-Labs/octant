@@ -8643,7 +8643,11 @@ describe("CodeOperationRuntime", () => {
           const offer = offers.wait({
             windowId,
             signal: abort.signal,
-            stamp: (offerId) => ({ offerId, threadKind: "code-thread", scopeId: String(threadId) }),
+            stamp: (offerId) => ({
+              offerId,
+              threadKind: "thread.checkout",
+              scopeId: String(threadId),
+            }),
           });
           abort.abort();
           expect(await offer).toEqual({ status: "cancelled" });

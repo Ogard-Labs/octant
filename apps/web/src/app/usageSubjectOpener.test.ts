@@ -20,7 +20,7 @@ describe("opening a thread from a Usage row", () => {
       folderlessThreadRow: () => ({ title: "Archived conversation", projectId: PROJECT }),
     });
 
-    expect(openUsageSubject("chat-thread", THREAD, deps)).toBe(true);
+    expect(openUsageSubject("thread.text", THREAD, deps)).toBe(true);
 
     expect(deps.selectThread).not.toHaveBeenCalled();
     expect(deps.openArchivedThread).toHaveBeenCalledWith({
@@ -32,7 +32,7 @@ describe("opening a thread from a Usage row", () => {
 
   it("opens a thread with no known row under a plain title", () => {
     const deps = openers();
-    openUsageSubject("chat-thread", THREAD, deps);
+    openUsageSubject("thread.text", THREAD, deps);
     expect(deps.openArchivedThread).toHaveBeenCalledWith({
       id: THREAD,
       title: "Thread",
@@ -42,7 +42,7 @@ describe("opening a thread from a Usage row", () => {
 
   it("selects a Chat thread the sidebar lists, so its snooze is acknowledged", () => {
     const deps = openers({ listedFolderlessThreadIds: new Set([THREAD]) });
-    openUsageSubject("chat-thread", THREAD, deps);
+    openUsageSubject("thread.text", THREAD, deps);
     expect(deps.selectThread).toHaveBeenCalledWith("chat", THREAD);
     expect(deps.openArchivedThread).not.toHaveBeenCalled();
   });

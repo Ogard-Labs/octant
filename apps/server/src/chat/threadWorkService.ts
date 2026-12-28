@@ -92,7 +92,7 @@ export class ThreadWorkService {
 
   async execute(input: unknown): Promise<ThreadWorkCommandResult> {
     try {
-      this.#assertChatEnabled();
+      this.#assertTextThreadsEnabled();
       if (this.#isFollowUpCommand(input)) {
         return await this.#executeFollowUp(decodeThreadFollowUpCommand(input));
       }
@@ -103,7 +103,7 @@ export class ThreadWorkService {
   }
 
   async observeTrigger(input: ThreadFollowUpTriggerObservation): Promise<ThreadFollowUp> {
-    this.#assertChatEnabled();
+    this.#assertTextThreadsEnabled();
     this.#assertMutableThread(input.threadId);
     try {
       if (
@@ -377,10 +377,10 @@ export class ThreadWorkService {
     }
   }
 
-  #assertChatEnabled(): void {
+  #assertTextThreadsEnabled(): void {
     this.#assertReady();
     const settings = this.#persistence.readShellSettings()?.settings ?? defaultShellSettings();
-    if (!settings.chatEnabled) {
+    if (!settings.textThreadsEnabled) {
       throw new ThreadWorkServiceError(
         decodeChatFailure({
           category: "unavailable",

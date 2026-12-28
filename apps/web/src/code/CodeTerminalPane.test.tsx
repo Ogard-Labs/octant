@@ -236,7 +236,7 @@ describe("CodeTerminalPane", () => {
 
     await act(async () => runtime.options?.onLink?.({ kind: "path", file }, true));
     expect(editor).toHaveBeenCalledExactlyOnceWith(
-      { kind: "code-thread", threadId: String(scope.threadId) },
+      { kind: "thread.checkout", threadId: String(scope.threadId) },
       file,
     );
     expect(openCitedFile).toHaveBeenCalledOnce();

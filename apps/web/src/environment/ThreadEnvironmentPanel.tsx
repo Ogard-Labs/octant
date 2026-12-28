@@ -54,7 +54,7 @@ export interface ThreadEnvironmentPanelProps {
   readonly active?: boolean;
   /**
    * The thread this panel describes, as the context meter names its subject
-   * (`code-thread:<id>`). With it the usage rows stay the same when a surface
+   * (`thread.checkout:<id>`). With it the usage rows stay the same when a surface
    * without a composer, such as Git, stands in the thread's place.
    */
   readonly contextSubjectKey?: string;

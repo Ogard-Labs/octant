@@ -20,7 +20,7 @@ const technicalMonoSelectors = new Set([
   ".github-settings__device-code",
   // A path the host observed changing is an identifier, not prose: mono is
   // what keeps `research/notes.txt` legible and its segments distinguishable.
-  ".work-thread-workspace__file",
+  ".folder-workspace__file",
   // A suggested server is named by its host and port, which the Browser opens
   // verbatim: an address, set in mono like the paths and branches above.
   // An archived thread's worktree row names its branch and its folder on

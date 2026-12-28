@@ -101,7 +101,7 @@ export class ThreadFinishedReceiptStore {
   readonly #threads = new Map<string, ThreadReceiptRecord>();
   /** Project main and extra folder roots folded in journal order so replay matches the binding active at each event. */
   readonly #projectFolders = new Map<string, ProjectFolderRegistry>();
-  /** Current Work folder scope per Work thread id, populated from work-thread and work-turn journal events. */
+  /** Current Work folder scope per Work thread id, populated from thread.folder and work-turn journal events. */
   readonly #folderThreadFolders = new Map<string, WorkFolderScope>();
   /** Work thread ids that currently hold at least one recorded finished receipt. */
   readonly #folderThreadsWithReceipts = new Set<string>();
@@ -202,13 +202,13 @@ export class ThreadFinishedReceiptStore {
   }
 
   #hydrate(): void {
-    // Phase 1: replay lightweight project, receipt, and work-thread metadata.
+    // Phase 1: replay lightweight project, receipt, and folder thread metadata.
     // When no thread holds a recorded finished receipt, skip replaying the
     // high-volume code-operation, work-turn, and artifact streams altogether.
     for (const envelope of replayAggregateTypesInOrder(this.#journal, [
       "project",
       THREAD_FINISHED_RECEIPT_AGGREGATE_TYPE,
-      "work-thread",
+      "thread.folder",
     ])) {
       this.#applyEnvelope(envelope);
     }
@@ -234,7 +234,7 @@ export class ThreadFinishedReceiptStore {
       for (const envelope of replayAggregateTypesInOrder(this.#journal, [
         "project",
         THREAD_FINISHED_RECEIPT_AGGREGATE_TYPE,
-        "work-thread",
+        "thread.folder",
         "work-turn",
         "work-artifact",
         TOOL_EFFECT_AGGREGATE_TYPE,
@@ -403,9 +403,8 @@ export class ThreadFinishedReceiptStore {
     }
 
     if (
-      envelope.aggregateType === "work-thread" &&
-      (envelope.eventName === "work.thread-created@1" ||
-        envelope.eventName === "work.thread-updated@1") &&
+      envelope.aggregateType === "thread.folder" &&
+      (envelope.eventName === "thread.created@1" || envelope.eventName === "thread.updated@1") &&
       envelope.eventVersion === 1
     ) {
       const extracted = extractFolderThreadFolder(envelope.payload);
@@ -433,7 +432,7 @@ export class ThreadFinishedReceiptStore {
         }
         return;
       }
-      if (envelope.eventName === "work.thread-rewound@1") {
+      if (envelope.eventName === "thread.folder-rewound@1") {
         const threadId = readStringField(envelope.payload, "threadId");
         if (threadId !== undefined) {
           this.#recordFileChange(threadId, { sequence: envelope.globalSequence });

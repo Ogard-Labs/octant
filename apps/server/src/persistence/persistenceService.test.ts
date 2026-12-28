@@ -527,7 +527,7 @@ describe("PersistenceLive", () => {
     seeded
       .prepare(`
         INSERT INTO event_journal (
-          event_id, aggregate_type, aggregate_id, aggregate_version,
+          event_id, stream, aggregate_id, aggregate_version,
           event_name, event_version, correlation_id, actor_kind, actor_id,
           occurred_at, payload_json
         ) VALUES (?, 'claude-resume-identity', ?, 1, 'claude.resume-identity-recorded@1', 1, ?,
@@ -564,7 +564,7 @@ describe("PersistenceLive", () => {
             identities: persistence.connection
               .prepare(
                 `SELECT count(*) AS events FROM event_journal
-                 WHERE aggregate_type = 'claude-resume-identity'`,
+                 WHERE stream = 'claude-resume-identity'`,
               )
               .get(),
           };
@@ -588,8 +588,8 @@ describe("PersistenceLive", () => {
     const seeded = openSqlite(join(directory, "octant.sqlite3"));
     applyMigrations(seeded, MIGRATIONS, () => now);
     const legacySettings = {
-      chatEnabled: false,
-      workEnabled: true,
+      textThreadsEnabled: false,
+      folderThreadsEnabled: true,
       sidebarWidth: 320,
       sidebarMaterial: "opaque",
     } as const;
@@ -711,6 +711,94 @@ describe("PersistenceLive", () => {
     expect(order.at(-1)).toBe("closed:ready");
   });
 
+  it.each(["valid", "incomplete", "wrong binding", "wrong id", "wrong version"] as const)(
+    "verifies the upgraded journal before retiring its backup (%s)",
+    async (scenario) => {
+      const readable = scenario === "valid";
+      const stream = scenario === "wrong binding" ? "chat-thread" : "work-thread";
+      const eventName =
+        scenario === "wrong binding" ? "chat.thread-created@1" : "work.thread-created@1";
+      const directory = temporaryDirectory();
+      const databasePath = join(directory, "octant.sqlite3");
+      const id = randomUUID();
+      const thread = {
+        id: scenario === "wrong id" ? randomUUID() : id,
+        ...(scenario === "wrong binding" ? { access: "ask-first" } : {}),
+        projectId: randomUUID(),
+        title: "Upgrade",
+        lifecycle: "active",
+        providerInstanceId: randomUUID(),
+        modelId: "model",
+        createdAt: now,
+        updatedAt: now,
+        version: scenario === "wrong version" ? 2 : 1,
+      };
+      const seeded = openSqlite(databasePath);
+      const payload = JSON.stringify({
+        kind: "thread-created",
+        thread: scenario === "incomplete" ? { id } : thread,
+      });
+      try {
+        // Start from the last layout before the projections were combined.
+        applyMigrations(
+          seeded,
+          MIGRATIONS.filter(({ version }) => version <= 148),
+          () => now,
+        );
+        seeded
+          .prepare(`INSERT INTO event_journal (
+          event_id, aggregate_type, aggregate_id, aggregate_version, event_name, event_version,
+          correlation_id, actor_kind, actor_id, occurred_at, payload_json, host_id
+        ) VALUES (?, ?, ?, 1, ?, 1, ?, 'system', ?, ?, ?, 'local')`)
+          .run(randomUUID(), stream, id, eventName, randomUUID(), randomUUID(), now, payload);
+      } finally {
+        seeded.close();
+      }
+
+      const result = await startupResult(directory);
+      expect(readHostStartProgressToken(directory)).toBeUndefined();
+      if (readable) {
+        expect(Result.isSuccess(result)).toBe(true);
+        expect(Result.isSuccess(await startupResult(directory))).toBe(true);
+      } else {
+        expect(Result.isFailure(result) && result.failure.category).toBe("migration-incompatible");
+      }
+      const inspected = openSqlite(databasePath);
+      try {
+        expect(
+          inspected.prepare("SELECT max(version) AS version FROM schema_migrations").get(),
+        ).toEqual({ version: readable ? MIGRATIONS.at(-1)?.version : 148 });
+        if (readable) {
+          expect(
+            inspected
+              .prepare("SELECT stream, event_name FROM event_journal WHERE aggregate_id = ?")
+              .all(id),
+          ).toEqual([{ stream: "thread.folder", event_name: "thread.created@1" }]);
+          expect(
+            inspected
+              .prepare(`SELECT thread_id, json_extract(thread_json, '$.access') AS access
+          FROM thread_projection WHERE thread_id = ?`)
+              .get(id),
+          ).toEqual({ thread_id: id, access: "ask-first" });
+        } else {
+          expect(
+            inspected
+              .prepare("SELECT aggregate_type, event_name, payload_json FROM event_journal")
+              .all(),
+          ).toEqual([
+            {
+              aggregate_type: stream,
+              event_name: eventName,
+              payload_json: payload,
+            },
+          ]);
+        }
+      } finally {
+        inspected.close();
+      }
+    },
+  );
+
   it("fails closed for a checksum-incompatible store and closes its connection", async () => {
     const directory = temporaryDirectory();
     const connection = openSqlite(join(directory, "octant.sqlite3"));
@@ -818,7 +906,7 @@ describe("PersistenceLive", () => {
     insertFixtureEvent(seeded);
     seeded
       .prepare(
-        "INSERT INTO aggregate_heads (aggregate_type, aggregate_id, aggregate_version, last_sequence) VALUES (?, ?, ?, ?)",
+        "INSERT INTO aggregate_heads (stream, aggregate_id, aggregate_version, last_sequence) VALUES (?, ?, ?, ?)",
       )
       .run("fixture", "00000000-0000-4000-8000-000000000901", 2, 1);
     seeded
@@ -836,11 +924,11 @@ describe("PersistenceLive", () => {
     expect(inspected.prepare("SELECT * FROM event_journal").all()).toEqual(journalBefore);
     expect(
       inspected
-        .prepare("SELECT aggregate_type, aggregate_id, aggregate_version FROM aggregate_heads")
+        .prepare("SELECT stream, aggregate_id, aggregate_version FROM aggregate_heads")
         .all(),
     ).toEqual([
       {
-        aggregate_type: "fixture",
+        stream: "fixture",
         aggregate_id: "00000000-0000-4000-8000-000000001901",
         aggregate_version: 1,
       },
@@ -1076,7 +1164,7 @@ describe("PersistenceLive", () => {
       sessions.ended(String(page(1).pageId), String(page(1).threadId), "closed-by-person");
       sessions.opened(page(2));
       const remaining = () =>
-        run.prepare(`SELECT aggregate_id FROM event_journal WHERE aggregate_type = 'browser-page'`);
+        run.prepare(`SELECT aggregate_id FROM event_journal WHERE stream = 'browser-page'`);
       expect(remaining().all()).toHaveLength(3);
       expect(watermarkRow(directory)).toMatchObject({ verified_through: 3 });
       run.close();
@@ -1087,9 +1175,7 @@ describe("PersistenceLive", () => {
       expect(watermarkRow(directory)).toMatchObject({ verified_through: 6 });
       const after = openSqlite(join(directory, "octant.sqlite3"));
       expect(
-        after
-          .prepare(`SELECT aggregate_id FROM event_journal WHERE aggregate_type = 'browser-page'`)
-          .all(),
+        after.prepare(`SELECT aggregate_id FROM event_journal WHERE stream = 'browser-page'`).all(),
       ).toEqual([{ aggregate_id: String(page(2).pageId) }]);
       after.close();
       expect(await startupDecodeCount(directory)).toBe(0);
@@ -1128,9 +1214,7 @@ describe("PersistenceLive", () => {
       const rows = () =>
         (
           run
-            .prepare(
-              `SELECT count(*) AS n FROM event_journal WHERE aggregate_type LIKE 'person-memory-%'`,
-            )
+            .prepare(`SELECT count(*) AS n FROM event_journal WHERE stream LIKE 'person-memory-%'`)
             .get() as { readonly n: number }
         ).n;
       expect(rows()).toBe(1 + 3 + 203);
@@ -1147,7 +1231,7 @@ describe("PersistenceLive", () => {
         after
           .prepare(
             `SELECT event_name, count(*) AS n FROM event_journal
-             WHERE aggregate_type LIKE 'person-memory-%' GROUP BY event_name ORDER BY event_name`,
+             WHERE stream LIKE 'person-memory-%' GROUP BY event_name ORDER BY event_name`,
           )
           .all(),
       ).toEqual([
@@ -1514,7 +1598,7 @@ function insertFixtureEvent(
   connection
     .prepare(`
       INSERT INTO event_journal (
-        event_id, aggregate_type, aggregate_id, aggregate_version,
+        event_id, stream, aggregate_id, aggregate_version,
         event_name, event_version, correlation_id, causation_id,
         actor_kind, actor_id, occurred_at, payload_json
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -1538,7 +1622,7 @@ function insertFixtureEvent(
 function seedCurrentAggregateHeadAndCheckpoint(connection: SqliteConnection): void {
   connection
     .prepare(
-      "INSERT INTO aggregate_heads (aggregate_type, aggregate_id, aggregate_version, last_sequence) VALUES (?, ?, ?, ?)",
+      "INSERT INTO aggregate_heads (stream, aggregate_id, aggregate_version, last_sequence) VALUES (?, ?, ?, ?)",
     )
     .run("fixture", "00000000-0000-4000-8000-000000000901", 1, 1);
   connection
@@ -1556,7 +1640,7 @@ function insertLegacyShellState(
   connection
     .prepare(`
       INSERT INTO event_journal (
-        event_id, aggregate_type, aggregate_id, aggregate_version,
+        event_id, stream, aggregate_id, aggregate_version,
         event_name, event_version, correlation_id, causation_id,
         actor_kind, actor_id, occurred_at, payload_json
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -1577,7 +1661,7 @@ function insertLegacyShellState(
     );
   connection
     .prepare(
-      "INSERT INTO aggregate_heads (aggregate_type, aggregate_id, aggregate_version, last_sequence) VALUES (?, ?, ?, ?)",
+      "INSERT INTO aggregate_heads (stream, aggregate_id, aggregate_version, last_sequence) VALUES (?, ?, ?, ?)",
     )
     .run("shell-settings", SHELL_SETTINGS_AGGREGATE_ID, 1, 1);
   connection

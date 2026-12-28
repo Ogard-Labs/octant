@@ -319,7 +319,7 @@ describe("the veil a ground is read under", () => {
 describe("which clicks send a ring", () => {
   it("answers a click on a start screen's empty space and ignores one in a thread when limited to start screens", () => {
     document.body.innerHTML =
-      '<div class="draft-thread"><p id="start">Greeting</p></div><div class="code-thread-workspace"><p id="reply">Reply</p></div>';
+      '<div class="draft-thread"><p id="start">Greeting</p></div><div class="checkout-workspace"><p id="reply">Reply</p></div>';
     const within = ".draft-thread, .work-composer-adapter, .code-composer-adapter";
     expect(acceptsRipple(document.getElementById("start"), within)).toBe(true);
     expect(acceptsRipple(document.getElementById("reply"), within)).toBe(false);

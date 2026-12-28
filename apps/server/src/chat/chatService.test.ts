@@ -406,7 +406,7 @@ function openFixture(options?: {
     readonly providerInstanceId: string;
     readonly modelId: string;
   }>;
-  readonly chatEnabled?: { current: boolean };
+  readonly textThreadsEnabled?: { current: boolean };
   readonly describeImages?: ChatServiceOptions["describeImages"];
   /** How long a Stop on a shared-process provider waits for the runtime to confirm it. */
   readonly stopConfirmationMs?: number;
@@ -570,10 +570,13 @@ function openFixture(options?: {
     canvasProjection: runtime.canvasProjection,
     projections: runtime.projections,
     readShellSettings: () =>
-      options?.chatEnabled === undefined
+      options?.textThreadsEnabled === undefined
         ? undefined
         : {
-            settings: { ...defaultShellSettings(), chatEnabled: options.chatEnabled.current },
+            settings: {
+              ...defaultShellSettings(),
+              textThreadsEnabled: options.textThreadsEnabled.current,
+            },
             aggregateVersion: 1,
           },
     readWindowWorkspace: () => undefined,
@@ -652,7 +655,7 @@ function openFixture(options?: {
     readThreadsWithoutFolder: () => {
       const rows = connection
         .prepare(
-          "SELECT thread_json FROM chat_thread_projection WHERE lifecycle != 'deleted' ORDER BY updated_at DESC",
+          "SELECT thread_json FROM thread_projection WHERE stream = 'thread.text' AND lifecycle != 'deleted' ORDER BY updated_at DESC",
         )
         .all() as Array<{ readonly thread_json: string }>;
       return rows.map((row) => JSON.parse(row.thread_json));
@@ -1838,7 +1841,7 @@ describe("ChatService", () => {
       resolveAppManagedTools: ({ thread, windowId }) =>
         createThreadImageAgentTools({
           windowId,
-          threadKind: "chat-thread",
+          threadKind: "thread.text",
           scopeId: decodeImageGenerationScopeId(thread.id),
           offers,
           kept: {
@@ -1874,7 +1877,7 @@ describe("ChatService", () => {
         narrate: narrationDecision,
       },
       authorizeScope: async (_scope, kind, id) =>
-        kind === "chat-thread" && service.read(decodeThreadId(id)).thread.lifecycle === "active",
+        kind === "thread.text" && service.read(decodeThreadId(id)).thread.lifecycle === "active",
       listImageProfiles: () => listEligibleImageProfiles([profile]),
       windowAuthorityStore,
       now: Date.now,
@@ -1919,7 +1922,7 @@ describe("ChatService", () => {
       const list = async (device: DeviceId) =>
         decodeServiceOffersResponse(
           await (
-            await send(device, `/api/offers?threadKind=chat-thread&scopeId=${created.thread.id}`)
+            await send(device, `/api/offers?threadKind=thread.text&scopeId=${created.thread.id}`)
           )?.json(),
         ).offers;
       await vi.waitFor(async () => expect(await list(first)).toHaveLength(1), { timeout: 10_000 });
@@ -3286,8 +3289,8 @@ describe("ChatService", () => {
   });
 
   it("rejects Chat and work mutations while Chat mode is disabled", async () => {
-    const chatEnabled = { current: true };
-    const { service, persistence } = openFixture({ chatEnabled });
+    const textThreadsEnabled = { current: true };
+    const { service, persistence } = openFixture({ textThreadsEnabled });
     const created = await service.execute({
       kind: "create-chat-thread",
       hostId: "local",
@@ -3295,7 +3298,7 @@ describe("ChatService", () => {
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
     const before = countRows(persistence.connection, "SELECT COUNT(*) AS count FROM event_journal");
-    chatEnabled.current = false;
+    textThreadsEnabled.current = false;
 
     for (const command of [
       {
@@ -4231,7 +4234,7 @@ describe("ChatService", () => {
     expect(priorUserBlock?.text).toContain("Rollout checklist");
     // The journaled context manifest label keeps only the person's words, not file contents.
     const snapshot = contextHarness.inspect(
-      decodeContextSubjectRef({ aggregateType: "chat-thread", aggregateId: created.thread.id }),
+      decodeContextSubjectRef({ aggregateType: "thread.text", aggregateId: created.thread.id }),
     );
     const turnOneEntry = snapshot.next.manifest.entries.find(
       (entry) =>
@@ -4704,7 +4707,7 @@ describe("ChatService", () => {
     });
 
     const subject = decodeContextSubjectRef({
-      aggregateType: "chat-thread",
+      aggregateType: "thread.text",
       aggregateId: created.thread.id,
     });
     const compactionConversation = await service.sessionCompactionConversationWithAttachments(
@@ -7220,7 +7223,7 @@ describe("ChatService", () => {
       const thread = service.read(threadId).thread;
       expect(
         contextHarness.previewSessionCompaction({
-          subject: decodeContextSubjectRef({ aggregateType: "chat-thread", aggregateId: threadId }),
+          subject: decodeContextSubjectRef({ aggregateType: "thread.text", aggregateId: threadId }),
           providerInstanceId: decodeProviderInstanceId(String(thread.providerInstanceId)),
           modelId: decodeProviderModelId(String(thread.modelId)),
           conversation: service.sessionCompactionConversation(threadId),
@@ -7488,8 +7491,8 @@ describe("ChatService", () => {
             SELECT n, '82100000-0000-4000-8000-' || printf('%012d', n),
               strftime('%Y-%m-%dT%H:%M:%fZ', 1700000000 + n, 'unixepoch') FROM rows)
         INSERT INTO thread_projection
-          (aggregate_type, thread_id, project_id, lifecycle, schema_version, thread_json, aggregate_version, updated_at, last_sequence)
-        SELECT 'chat-thread', id, NULL, 'active', 1,
+          (stream, thread_id, project_id, lifecycle, schema_version, thread_json, aggregate_version, updated_at, last_sequence)
+        SELECT 'thread.text', id, NULL, 'active', 1,
           json_set(?, '$.id', id, '$.updatedAt', stamp, '$.title', 'Seeded ' || n), 1, stamp, n FROM keyed
       `)
       .run(JSON.stringify(template.thread));
@@ -8543,7 +8546,7 @@ describe("ChatService", () => {
 
     const replay = persistence.journal.replay.bind(persistence.journal);
     const targetEnvelope = replay({ afterSequence: 0 as GlobalSequence, limit: 100 }).find(
-      (event) => event.eventName === "chat.thread-created@1",
+      (event) => event.eventName === "thread.created@1",
     );
     if (targetEnvelope === undefined) throw new Error("Expected thread-created envelope.");
     const ownPage = (start: number, count: number) =>
@@ -8555,9 +8558,9 @@ describe("ChatService", () => {
     const bySequenceSpy = vi
       .spyOn(persistence.journal, "replayAggregateBySequence")
       .mockImplementation((cursor) => {
-        if (cursor.aggregateType !== "chat-thread") return realBySequence(cursor);
+        if (cursor.aggregateType !== "thread.text") return realBySequence(cursor);
         const ownCalls = bySequenceSpy.mock.calls.filter(
-          ([call]) => call.aggregateType === "chat-thread",
+          ([call]) => call.aggregateType === "thread.text",
         ).length;
         if (ownCalls === 1) return ownPage(1, 100) as never;
         if (cursor.afterSequence !== 100) {
@@ -8573,7 +8576,7 @@ describe("ChatService", () => {
     );
     expect(
       bySequenceSpy.mock.calls.some(
-        ([call]) => call.aggregateType === "chat-thread" && call.afterSequence === 100,
+        ([call]) => call.aggregateType === "thread.text" && call.afterSequence === 100,
       ),
     ).toBe(true);
   });
@@ -9686,8 +9689,8 @@ describe("ChatService", () => {
     const supportIncident = failureEvents.find(
       (event) => event.eventName === "diagnostics.failure-incident-recorded@2",
     );
-    expect(failedAttemptEvent).toMatchObject({ aggregateType: "chat-thread" });
-    expect(supportIncident).toMatchObject({ aggregateType: "chat-thread" });
+    expect(failedAttemptEvent).toMatchObject({ aggregateType: "thread.text" });
+    expect(supportIncident).toMatchObject({ aggregateType: "thread.text" });
     expect(supportIncident?.globalSequence).toBe((failedAttemptEvent?.globalSequence ?? 0) + 1);
 
     const retried = await service.execute({
@@ -10239,7 +10242,7 @@ describe("ChatService", () => {
     // That material has to come back as a journaled summary the provider is
     // actually sent, not simply vanish from the request.
     const snapshot = contextHarness.inspect(
-      decodeContextSubjectRef({ aggregateType: "chat-thread", aggregateId: created.thread.id }),
+      decodeContextSubjectRef({ aggregateType: "thread.text", aggregateId: created.thread.id }),
     );
     const summarized = snapshot.next.plan.entries.filter((entry) => entry.state === "summarized");
     expect(summarized.length).toBeGreaterThan(0);
@@ -10349,7 +10352,7 @@ describe("ChatService", () => {
     }
 
     const snapshot = contextHarness.inspect(
-      decodeContextSubjectRef({ aggregateType: "chat-thread", aggregateId: created.thread.id }),
+      decodeContextSubjectRef({ aggregateType: "thread.text", aggregateId: created.thread.id }),
     );
     const summary = snapshot.summaries.at(-1)!;
     const summaryEntry = snapshot.next.manifest.entries.find(
@@ -10425,7 +10428,7 @@ describe("ChatService", () => {
             ?.attempts.some((attempt) => attempt.outcome === "completed") === true,
       );
       const snapshot = contextHarness.inspect(
-        decodeContextSubjectRef({ aggregateType: "chat-thread", aggregateId: created.thread.id }),
+        decodeContextSubjectRef({ aggregateType: "thread.text", aggregateId: created.thread.id }),
       );
       expect(snapshot.modelLimits).toMatchObject(limits);
     },
@@ -10484,7 +10487,7 @@ describe("ChatService", () => {
           ?.attempts.some((attempt) => attempt.outcome === "completed") === true,
     );
     const snapshot = contextHarness.inspect(
-      decodeContextSubjectRef({ aggregateType: "chat-thread", aggregateId: created.thread.id }),
+      decodeContextSubjectRef({ aggregateType: "thread.text", aggregateId: created.thread.id }),
     );
     expect(snapshot.modelLimits).toMatchObject({
       contextWindow: 64_000,
@@ -10532,7 +10535,7 @@ describe("ChatService", () => {
     // was never said to be small. The planner's emergency estimate must not
     // leave them out, nor spend a provider call summarising them.
     const snapshot = contextHarness.inspect(
-      decodeContextSubjectRef({ aggregateType: "chat-thread", aggregateId: created.thread.id }),
+      decodeContextSubjectRef({ aggregateType: "thread.text", aggregateId: created.thread.id }),
     );
     expect(snapshot.modelLimits.source).toBe("conservative-fallback");
     expect(snapshot.modelLimits.contextWindow).toBe(256_000);
@@ -10719,7 +10722,7 @@ describe("ChatService", () => {
       false,
     );
     const snapshot = contextHarness.inspect(
-      decodeContextSubjectRef({ aggregateType: "chat-thread", aggregateId: created.thread.id }),
+      decodeContextSubjectRef({ aggregateType: "thread.text", aggregateId: created.thread.id }),
     );
     expect(
       snapshot.next.plan.entries.some(
@@ -12911,7 +12914,7 @@ function seedLeftoverStreamingAttempt(
       0,
     );
   persistence.journal.append({
-    aggregate: { aggregateType: "chat-thread", aggregateId: thread.id },
+    aggregate: { aggregateType: "thread.text", aggregateId: thread.id },
     expectedVersion: thread.version,
     events: [
       {
@@ -13069,7 +13072,7 @@ describe("ChatService provider session recovery", () => {
         0,
       );
     persistence.journal.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: thread.id },
+      aggregate: { aggregateType: "thread.text", aggregateId: thread.id },
       expectedVersion: thread.version,
       events: [
         {
@@ -13164,7 +13167,7 @@ describe("ChatService provider session recovery", () => {
         0,
       );
     persistence.journal.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: thread.id },
+      aggregate: { aggregateType: "thread.text", aggregateId: thread.id },
       expectedVersion: thread.version,
       events: [
         {
@@ -13239,7 +13242,7 @@ describe("ChatService provider session recovery", () => {
         0,
       );
     persistence.journal.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: thread.id },
+      aggregate: { aggregateType: "thread.text", aggregateId: thread.id },
       expectedVersion: thread.version,
       events: [
         {
@@ -13273,7 +13276,7 @@ describe("ChatService provider session recovery", () => {
       ) {
         failedOnce = true;
         throw new ConcurrencyConflict({
-          aggregateType: "chat-thread",
+          aggregateType: "thread.text",
           aggregateId: String(thread.id),
           expectedVersion: 0,
           actualVersion: 1,
@@ -13410,7 +13413,7 @@ describe("ChatService provider session recovery", () => {
       if (isAttemptUpdateFor(input, conflicting.thread.id) && conflicts < 2) {
         conflicts += 1;
         throw new ConcurrencyConflict({
-          aggregateType: "chat-thread",
+          aggregateType: "thread.text",
           aggregateId: String(conflicting.thread.id),
           expectedVersion: 0,
           actualVersion: 1,
@@ -13744,8 +13747,8 @@ describe("pinning a Chat thread to the sidebar", () => {
   });
 
   it("refuses a pin at a version the thread has left, for a thread that is gone and while Chat is off, and journals nothing", async () => {
-    const chatEnabled = { current: true };
-    const { service, persistence } = openFixture({ chatEnabled });
+    const textThreadsEnabled = { current: true };
+    const { service, persistence } = openFixture({ textThreadsEnabled });
     const thread = await createThread(service);
     await service.execute({
       kind: "rename-chat-thread",
@@ -13773,7 +13776,7 @@ describe("pinning a Chat thread to the sidebar", () => {
     ).rejects.toMatchObject({
       failure: { category: "invalid", message: "Chat thread was not found." },
     });
-    chatEnabled.current = false;
+    textThreadsEnabled.current = false;
     await expect(
       service.execute({
         kind: "pin-chat-thread",
@@ -14432,7 +14435,7 @@ describe("compacting a Chat session", () => {
       () => service.read(created.thread.id).turns[0]?.attempts[0]?.outcome === "completed",
     );
     const subject = decodeContextSubjectRef({
-      aggregateType: "chat-thread",
+      aggregateType: "thread.text",
       aggregateId: String(created.thread.id),
     });
     const compactionId = decodeContextCompactionId("84000000-0000-4000-8000-0000000000c1");
@@ -14535,7 +14538,7 @@ describe("resuming a Chat attempt around a compaction", () => {
     const { service, contextHarness, fakeDriver, created, resume } = await interruptedAttempt();
     contextHarness.requestCompaction({
       subject: decodeContextSubjectRef({
-        aggregateType: "chat-thread",
+        aggregateType: "thread.text",
         aggregateId: String(created.thread.id),
       }),
       compactionId: decodeContextCompactionId("84000000-0000-4000-8000-0000000000c2"),
@@ -14747,7 +14750,9 @@ describe("agent result delivery", () => {
       }
       expect(
         connection
-          .prepare("SELECT lifecycle FROM chat_thread_projection WHERE thread_id = ?")
+          .prepare(
+            "SELECT lifecycle FROM thread_projection WHERE stream = 'thread.text' AND thread_id = ?",
+          )
           .get(String(created.thread.id)),
       ).toEqual({ lifecycle });
       expect(
@@ -15412,9 +15417,9 @@ describe("a Chat thread made from a thread marked with outside content", () => {
     // There is no moment at which the branch is journaled and its mark is not.
     const order = eventOrder(fixture);
     expect(order.indexOf(`thread.external-content-ingested@1 ${branchThreadId}`)).toBeLessThan(
-      order.indexOf(`chat.thread-created@1 ${branchThreadId}`),
+      order.indexOf(`thread.created@1 ${branchThreadId}`),
     );
-    expect(order.indexOf(`chat.thread-created@1 ${branchThreadId}`)).toBeGreaterThan(-1);
+    expect(order.indexOf(`thread.created@1 ${branchThreadId}`)).toBeGreaterThan(-1);
   });
 
   it("marks a thread restored from a marked thread's turn", async () => {
@@ -15534,7 +15539,7 @@ describe("a Chat thread made from a thread marked with outside content", () => {
     vi.spyOn(journal, "append").mockImplementation((request, options) => {
       const appended = JSON.stringify(request);
       if (
-        appended.includes('"eventName":"chat.thread-created@1"') &&
+        appended.includes('"eventName":"thread.created@1"') &&
         appended.includes(`"aggregateId":"${branchThreadId}"`)
       ) {
         throw new Error("disk full");
@@ -15601,7 +15606,7 @@ describe("a Chat thread made from a thread marked with outside content", () => {
       ]);
       const order = eventOrder(fixture);
       expect(order.indexOf(`thread.external-content-ingested@1 ${followUpThreadId}`)).toBeLessThan(
-        order.indexOf(`chat.thread-created@1 ${followUpThreadId}`),
+        order.indexOf(`thread.created@1 ${followUpThreadId}`),
       );
 
       rebuildProjection({
@@ -16736,7 +16741,7 @@ describe("handing a Chat conversation to a new provider session", () => {
     if (attempt === undefined) throw new Error("Expected an attempt.");
     // A reply the provider began and then lost: the turn kept no answer.
     fixture.persistence.journal.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: threadId },
+      aggregate: { aggregateType: "thread.text", aggregateId: threadId },
       expectedVersion: fixture.service.read(threadId).thread.version,
       events: [
         {
@@ -17153,7 +17158,7 @@ describe("handing a Chat conversation to a new provider session", () => {
       if (tail === undefined || tailTurn === undefined) throw new Error("Expected a tail attempt.");
       // The second reply never finished, so a branch from it copies no attempt.
       fixture.persistence.journal.append({
-        aggregate: { aggregateType: "chat-thread", aggregateId: source.threadId },
+        aggregate: { aggregateType: "thread.text", aggregateId: source.threadId },
         expectedVersion: view.thread.version,
         events: [
           {
@@ -17368,7 +17373,7 @@ describe("person-returned Side Chat admission", () => {
         versions: [
           {
             kind: "aggregate",
-            aggregateType: "chat-thread",
+            aggregateType: "thread.text",
             id: source.thread.id,
             version: source.thread.version,
           },
@@ -17635,7 +17640,7 @@ describe("continuing a Chat answer a restart cut off", () => {
       )
       .run(String(contentId), String(thread.id), "user", body, sha, Buffer.byteLength(body));
     fixture.persistence.journal.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: thread.id },
+      aggregate: { aggregateType: "thread.text", aggregateId: thread.id },
       expectedVersion: thread.version,
       events: [
         {
@@ -18583,7 +18588,7 @@ describe("moving a personal conversation", () => {
     const ask = await confirm();
     const { connection } = box.persistence;
     connection.exec(`CREATE TEMP TRIGGER fail_artifact_receipt BEFORE INSERT ON event_journal
-      WHEN NEW.aggregate_type='personal-thread-move-in' AND json_extract(NEW.payload_json,'$.phase')='active'
+      WHEN NEW.stream='personal-thread-move-in' AND json_extract(NEW.payload_json,'$.phase')='active'
       BEGIN SELECT RAISE(ABORT, 'receipt not durable'); END`);
     expect(await command(ask)).toMatchObject({ status: "pending", canCancel: false });
     expect(box.persistence.readThreadsWithoutFolder()).toHaveLength(0);
@@ -19160,7 +19165,7 @@ describe("moving a personal conversation", () => {
     const connection = box.persistence.connection;
     const prior = connection.pragma("synchronous", { simple: true });
     connection.exec(`CREATE TEMP TRIGGER fail_receipt BEFORE INSERT ON event_journal
-      WHEN NEW.aggregate_type='personal-thread-move-in' AND json_extract(NEW.payload_json,'$.phase')='active'
+      WHEN NEW.stream='personal-thread-move-in' AND json_extract(NEW.payload_json,'$.phase')='active'
       BEGIN SELECT RAISE(ABORT, 'receipt not durable'); END`);
     expect(await command(await confirm())).toMatchObject({ status: "pending", canCancel: false });
     expect(box.persistence.readThreadsWithoutFolder()).toHaveLength(0);

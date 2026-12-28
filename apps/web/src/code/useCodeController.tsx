@@ -1486,7 +1486,7 @@ export function useCodeController(options: CodeControllerOptions) {
    */
   const markThreadRead = useCallback(
     (threadId: ThreadId) => {
-      markInteraction("renderer", "code-thread-read");
+      markInteraction("renderer", "checkout-thread-read");
       void recordSeenActivity(threadId, true);
     },
     [recordSeenActivity],

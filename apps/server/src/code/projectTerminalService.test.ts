@@ -386,14 +386,12 @@ it.runIf(process.platform === "darwin")(
     });
     try {
       expect(
-        (
-          await service.execute(windowId, "local-window", {
-            ...start(),
-            kind: "start-action",
-            actionId: actionId as never,
-          })
-        ).kind,
-      ).toBe("project-terminal");
+        await service.execute(windowId, "local-window", {
+          ...start(),
+          kind: "start-action",
+          actionId: actionId as never,
+        }),
+      ).toMatchObject({ kind: "project-terminal" });
       await vi.waitFor(async () =>
         expect(
           await service.execute(windowId, "local-window", {
@@ -1461,7 +1459,7 @@ describe("Project terminals", () => {
           kind: "preview-action",
           projectId,
           actionId: actionId as never,
-          workThreadId: folderThreadId,
+          folderThreadId,
         },
         deviceActor,
         binding,
@@ -1475,7 +1473,7 @@ describe("Project terminals", () => {
           projectId,
           terminalId,
           actionId: actionId as never,
-          workThreadId: folderThreadId,
+          folderThreadId,
           columns: 100,
           rows: 30,
         },
@@ -2557,7 +2555,7 @@ describe("a person's terminal in a server Work Project", () => {
       { ...start(), folder: "/srv/another" },
       decodeProjectTerminalCommand({
         ...start(),
-        workThreadId: "94000000-0000-4000-8000-000000000003",
+        folderThreadId: "94000000-0000-4000-8000-000000000003",
       }),
     ])
       expect(await service.execute(windowId, "local-window", command)).toMatchObject({
@@ -2747,7 +2745,7 @@ it("starts a Work terminal in its task folder and refuses a withdrawn task witho
   try {
     const command = decodeProjectTerminalCommand({
       ...start(),
-      workThreadId: "94000000-0000-4000-8000-000000000001",
+      folderThreadId: "94000000-0000-4000-8000-000000000001",
     });
     expect(await f.service.execute(windowId, "local-window", command)).toMatchObject({
       kind: "project-terminal",
@@ -2763,7 +2761,7 @@ it("starts a Work terminal in its task folder and refuses a withdrawn task witho
         "local-window",
         decodeProjectTerminalCommand({
           ...start({ terminalId: ids.secondTerminal }),
-          workThreadId: "94000000-0000-4000-8000-000000000001",
+          folderThreadId: "94000000-0000-4000-8000-000000000001",
         }),
       ),
     ).toMatchObject({ kind: "project-terminal-refused" });
@@ -2825,7 +2823,7 @@ describe("provider terminal with a folder grant", () => {
   const providerStart = (overrides: Readonly<Record<string, unknown>> = {}) =>
     decodeProjectTerminalCommand({
       ...start(),
-      workThreadId: folderThreadId,
+      folderThreadId,
       program: "provider",
       ...overrides,
     });
@@ -2914,7 +2912,7 @@ describe("provider terminal with a folder grant", () => {
       await plain.service.execute(
         windowId,
         "local-window",
-        decodeProjectTerminalCommand({ ...start(), workThreadId: folderThreadId }),
+        decodeProjectTerminalCommand({ ...start(), folderThreadId }),
       );
       expect(f.events()[0]).toMatchObject({
         name: "code.project-terminal-started@1",

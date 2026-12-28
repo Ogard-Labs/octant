@@ -319,7 +319,7 @@ describe("createHostControlClient", () => {
       }),
       JSON.stringify({
         kind: "settings",
-        settings: { chatEnabled: true, workEnabled: false, themeMode: "dark" },
+        settings: { textThreadsEnabled: true, folderThreadsEnabled: false, themeMode: "dark" },
       }),
       JSON.stringify({
         kind: "omissions",
@@ -361,7 +361,7 @@ describe("createHostControlClient", () => {
         personMemory: [],
         projectInstructions: [],
         canvases: [],
-        settings: { chatEnabled: true, workEnabled: false, themeMode: "dark" },
+        settings: { textThreadsEnabled: true, folderThreadsEnabled: false, themeMode: "dark" },
         usage: [],
         retention: { windows: [], tombstones: [] },
         omissions: [

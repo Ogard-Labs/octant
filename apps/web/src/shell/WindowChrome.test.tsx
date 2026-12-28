@@ -925,7 +925,7 @@ describe("WindowChrome", () => {
     // The thread's own container stays clear under the veil and under Glass,
     // or it paints a solid slab over both.
     expect(flattened).toContain(
-      ".shell--material-translucent.shell-frame .workspace-pane :is(.chat-workspace, .work-thread-workspace, .code-thread-workspace) { background: transparent; }",
+      ".shell--material-translucent.shell-frame .workspace-pane :is(.chat-workspace, .folder-workspace, .checkout-workspace) { background: transparent; }",
     );
   });
 
@@ -1034,8 +1034,8 @@ describe("WindowChrome", () => {
       "projects-page-layer",
       "pr-page",
       "chat-workspace",
-      "work-thread-workspace",
-      "code-thread-workspace",
+      "folder-workspace",
+      "checkout-workspace",
       "draft-thread",
       "chat-welcome",
       "work-composer-adapter",

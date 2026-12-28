@@ -535,7 +535,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
                   ? {}
                   : { localDocuments: props.localDocuments }),
                 onOpenPreview: (target: PreviewTarget) => {
-                  const { kind, boundCodeThreadId: checkoutThreadId, ...file } = target;
+                  const { kind, checkoutThreadId, ...file } = target;
                   void actions.openPreview({
                     ...file,
                     ...(checkoutThreadId === undefined ? {} : { checkoutThreadId }),

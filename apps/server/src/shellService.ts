@@ -964,15 +964,7 @@ export class ShellService implements ShellServiceApi {
       departedThread: (tab) => {
         const departed = this.#departedThread;
         if (departed === undefined) return false;
-        if (tab.kind === "chat-thread") {
-          return departed({ mode: "chat", threadId: String(tab.threadId) });
-        }
-        if (tab.kind === "code-overview") {
-          return departed({ mode: "code", threadId: String(tab.threadId) });
-        }
-        if (tab.kind === "work-thread") {
-          return departed({ mode: "work", threadId: String(tab.threadId) });
-        }
+        if (tab.kind === "thread") return departed({ mode: tab.mode, threadId: tab.threadId });
         return false;
       },
     };
@@ -1497,7 +1489,7 @@ function resolveTabContext(
       boundRoot: project.type === "chat" ? null : project.binding.canonicalRoot,
     };
   }
-  if (tab.kind === "chat-thread") {
+  if (tab.kind === "thread" && tab.mode === "chat") {
     const thread = persistence.readThreadWithoutFolder(tab.threadId);
     if (thread === undefined) return undefined;
     const projectId = thread.projectId ?? null;
@@ -1514,7 +1506,7 @@ function resolveTabContext(
       boundRoot: null,
     };
   }
-  if (tab.kind === "work-thread") {
+  if (tab.kind === "thread" && tab.mode === "work") {
     const thread = readThreadWithFolderGrant?.(tab.threadId);
     if (thread === undefined) return undefined;
     if (thread.lifecycle === "active" && server.holdsFolderThread?.(thread) === true) {
@@ -1567,7 +1559,7 @@ function resolveTabContext(
     // on the server. Its Git, tests, files, Browser, and Apple surfaces would
     // act on a folder of this host, so none of them resolves.
     if (project === undefined && server.holdsThread(thread)) {
-      return tab.kind === "code-overview" || tab.kind === "code-terminal"
+      return tab.kind === "thread" || tab.kind === "code-terminal"
         ? { host: LOCAL_HOST_ID, mode: "code", projectId: thread.projectId, boundRoot: null }
         : undefined;
     }

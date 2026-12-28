@@ -141,7 +141,7 @@ function JournalGrowthFold(props: {
   );
 }
 
-/** The host counts each journal kind separately, even for earlier threads and their settings. */
+/** The host counts all threads together. Earlier hosts can still report the individual scopes. */
 function kindName(kind: string): string {
   let name = kind;
   for (const mode of ["chat", "work", "code"] as const) {

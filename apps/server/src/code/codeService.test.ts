@@ -354,7 +354,7 @@ describe("a Code Project's highest level", () => {
 
     expect(appended(fixture)).toMatchObject([
       {
-        eventName: "code.thread-updated@1",
+        eventName: "thread.updated@1",
         actor,
         payload: {
           thread: {
@@ -372,7 +372,7 @@ describe("a Code Project's highest level", () => {
         payload: { threadId: String(above.id), from: "full-access", to: "ask-first" },
       },
       {
-        eventName: "code.thread-updated@1",
+        eventName: "thread.updated@1",
         payload: {
           thread: { id: planning.id, executionPolicy: "plan", planReturnPolicy: "approval-gated" },
         },
@@ -393,7 +393,7 @@ describe("a Code Project's highest level", () => {
     });
     fixture.persistence.journal.append.mockImplementationOnce(() => {
       throw new ConcurrencyConflict({
-        aggregateType: "code-thread",
+        aggregateType: "thread.checkout",
         aggregateId: ids.thread,
         expectedVersion: 1,
         actualVersion: 2,
@@ -2169,7 +2169,7 @@ describe("private thread folders and repository selections", () => {
       expect(host.journal.headSequence()).toBe(sequence);
       expect(observe).toHaveBeenCalledTimes(2);
       const fact = host.latest({
-        aggregateType: "code-thread-repositories",
+        aggregateType: "checkout-repositories",
         aggregateId: ids.thread,
       });
       expect(fact?.actor).toEqual(owner.actor);
@@ -3465,7 +3465,7 @@ describe("CodeService commands", () => {
       expect.objectContaining({
         events: [
           expect.objectContaining({
-            eventName: "code.thread-created@1",
+            eventName: "thread.created@1",
             actor: expect.objectContaining({ kind: "system" }),
           }),
         ],
@@ -3572,7 +3572,7 @@ describe("CodeService commands", () => {
             },
           ],
         });
-      append("code-thread", worker.id, 0, "code.thread-created@1", {
+      append("thread.checkout", worker.id, 0, "thread.created@1", {
         kind: "thread-created",
         thread: worker,
       });
@@ -3581,7 +3581,7 @@ describe("CodeService commands", () => {
         title: "Release planning",
         coordinator: true,
       });
-      append("code-thread", planner.id, 0, "code.thread-created@1", {
+      append("thread.checkout", planner.id, 0, "thread.created@1", {
         kind: "thread-created",
         thread: planner,
       });
@@ -4449,11 +4449,11 @@ describe("CodeService commands", () => {
     ).resolves.toEqual({ kind: "thread-created", thread: created });
     expect(fixture.persistence.journal.append).toHaveBeenCalledWith(
       expect.objectContaining({
-        aggregate: { aggregateType: "code-thread", aggregateId: ids.thread },
+        aggregate: { aggregateType: "thread.checkout", aggregateId: ids.thread },
         expectedVersion: 0,
         events: [
           expect.objectContaining({
-            eventName: "code.thread-created@1",
+            eventName: "thread.created@1",
             payload: { kind: "thread-created", thread: created },
           }),
         ],
@@ -4697,7 +4697,7 @@ describe("CodeService commands", () => {
         expectedVersion: 1,
         events: [
           expect.objectContaining({
-            eventName: "code.thread-updated@1",
+            eventName: "thread.updated@1",
             payload: expect.objectContaining({
               kind: "thread-updated",
               thread: expect.objectContaining({
@@ -5482,7 +5482,7 @@ describe("CodeService commands", () => {
         expect.objectContaining({
           events: [
             expect.objectContaining({
-              eventName: "code.thread-updated@1",
+              eventName: "thread.updated@1",
               payload: expect.objectContaining({
                 thread: expect.objectContaining({ executionPolicy: "full-access" }),
               }),
@@ -5744,7 +5744,7 @@ describe("CodeService commands", () => {
       };
 
       expect(await changesBy({ actor: device })).toEqual([
-        ["code.thread-updated@1", device],
+        ["thread.updated@1", device],
         ["guardrail.level-lowered@1", device],
         ["code.settings-updated@1", device],
         ["guardrail.level-lowered@1", device],
@@ -5898,7 +5898,7 @@ describe("CodeService commands", () => {
       expect.objectContaining({
         events: [
           expect.objectContaining({
-            eventName: "code.thread-created@1",
+            eventName: "thread.created@1",
             payload: expect.objectContaining({
               thread: expect.objectContaining({ executionPolicy: "plan" }),
             }),
@@ -5954,7 +5954,7 @@ describe("CodeService commands", () => {
       expect.objectContaining({
         events: [
           expect.objectContaining({
-            eventName: "code.thread-updated@1",
+            eventName: "thread.updated@1",
             payload: expect.objectContaining({
               thread: expect.objectContaining({ browserTaskProfile: "personal" }),
             }),
@@ -6530,11 +6530,11 @@ describe("CodeService commands", () => {
         thread: expect.objectContaining({ coordinatorChoices: choices, version: 2 }),
       });
       expect(journaled(fixture)).toMatchObject({
-        aggregate: { aggregateType: "code-thread", aggregateId: ids.thread },
+        aggregate: { aggregateType: "thread.checkout", aggregateId: ids.thread },
         expectedVersion: 1,
         events: [
           {
-            eventName: "code.thread-updated@1",
+            eventName: "thread.updated@1",
             payload: { thread: { coordinator: true, coordinatorChoices: choices, version: 2 } },
           },
         ],
@@ -6728,7 +6728,7 @@ describe("CodeService commands", () => {
     expect(disabled).toEqual({ kind: "thread-updated", thread: expect.any(Object) });
     const after = fixture.persistence.journal.append.mock.calls
       .map(([request]) => request.events[0])
-      .filter((event) => event.eventName === "code.thread-updated@1")
+      .filter((event) => event.eventName === "thread.updated@1")
       .at(-1)?.payload.thread;
     expect("autoApprove" in after).toBe(false);
   });
@@ -6775,7 +6775,7 @@ describe("CodeService commands", () => {
         expectedVersion: 1,
         events: [
           expect.objectContaining({
-            eventName: "code.thread-updated@1",
+            eventName: "thread.updated@1",
             payload: expect.objectContaining({
               thread: expect.objectContaining({ lifecycle: "archived", version: 2 }),
             }),
@@ -6892,7 +6892,7 @@ describe("CodeService commands", () => {
     const fixture = serviceFixture();
     fixture.persistence.journal.append.mockImplementation(() => {
       throw new ConcurrencyConflict({
-        aggregateType: "code-thread",
+        aggregateType: "thread.checkout",
         aggregateId: String(ids.thread),
         expectedVersion: 1,
         actualVersion: 2,
@@ -6931,7 +6931,7 @@ describe("CodeService replay and files", () => {
     const fixture = serviceFixture({
       threads: [updated],
       events: [
-        eventEnvelope(42, "code.thread-updated@1", { kind: "thread-updated", thread: updated }, 2),
+        eventEnvelope(42, "thread.updated@1", { kind: "thread-updated", thread: updated }, 2),
       ],
     });
     const frames: CodeEventFrame[] = [];
@@ -6942,7 +6942,7 @@ describe("CodeService replay and files", () => {
       { threadId: ids.thread, sequence: 2, event: { kind: "thread-updated", thread: updated } },
     ]);
     expect(fixture.persistence.journal.replayAggregate).toHaveBeenCalledWith({
-      aggregateType: "code-thread",
+      aggregateType: "thread.checkout",
       aggregateId: ids.thread,
       afterVersion: 1,
       limit: 100,
@@ -6950,7 +6950,7 @@ describe("CodeService replay and files", () => {
     expect(fixture.persistence.journal.replay).not.toHaveBeenCalled();
 
     fixture.persistence.journal.replayAggregate.mockReturnValue([
-      eventEnvelope(44, "code.thread-updated@1", { kind: "thread-updated", thread: updated }, 4),
+      eventEnvelope(44, "thread.updated@1", { kind: "thread-updated", thread: updated }, 4),
     ]);
     await expect(async () => {
       for await (const _frame of fixture.service.subscribe(ids.window, ids.thread, 1)) {
@@ -6982,7 +6982,7 @@ describe("CodeService replay and files", () => {
     expect(fixture.persistence.journal.append).toHaveBeenCalledOnce();
     expect(fixture.persistence.journal.append).toHaveBeenCalledWith(
       expect.objectContaining({
-        events: [expect.objectContaining({ eventName: "code.thread-updated@1" })],
+        events: [expect.objectContaining({ eventName: "thread.updated@1" })],
       }),
     );
     expect(sessionAuthority.effectiveThread(ids.window, persisted).executionPolicy).toBe(
@@ -7660,7 +7660,7 @@ describe("CodeService managed thread creation", () => {
     const appended = fixture.persistence.journal.append.mock.calls.map(
       (call) => (call[0] as { events: { eventName: string }[] }).events[0]!.eventName,
     );
-    expect(appended).toEqual(["code.checkout-observed@1", "code.thread-created@1"]);
+    expect(appended).toEqual(["code.checkout-observed@1", "thread.created@1"]);
   });
 
   it("journals the review flow a coordinator's start named on the worker with its lineage, and none on a thread with no coordinator", async () => {
@@ -7682,7 +7682,7 @@ describe("CodeService managed thread creation", () => {
               }
             ).events,
         )
-        .find((event) => event.eventName === "code.thread-created@1")?.payload.thread;
+        .find((event) => event.eventName === "thread.created@1")?.payload.thread;
       return { thread: result.thread, journaled };
     };
 
@@ -8307,7 +8307,7 @@ describe("CodeService managed thread creation", () => {
     const appended = calls.map((call) => call[0]!.events[0]!.eventName);
     expect(appended).toEqual([
       "code.checkout-observed@1",
-      "code.thread-created@1",
+      "thread.created@1",
       "code.checkout-removed@1",
     ]);
   });
@@ -8341,7 +8341,7 @@ describe("CodeService managed thread creation", () => {
     const appended = calls.map((call) => call[0]!.events[0]!.eventName);
     expect(appended).toEqual([
       "code.checkout-observed@1",
-      "code.thread-created@1",
+      "thread.created@1",
       "code.checkout-removed@1",
     ]);
   });
@@ -8565,11 +8565,11 @@ describe("CodeService checkout rebind", () => {
     });
     expect(fixture.persistence.journal.append).toHaveBeenCalledWith(
       expect.objectContaining({
-        aggregate: { aggregateType: "code-thread", aggregateId: ids.thread },
+        aggregate: { aggregateType: "thread.checkout", aggregateId: ids.thread },
         expectedVersion: 1,
         events: [
           expect.objectContaining({
-            eventName: "code.thread-updated@1",
+            eventName: "thread.updated@1",
             payload: expect.objectContaining({
               kind: "thread-updated",
               thread: expect.objectContaining({ checkoutId: superseding.id }),
@@ -8854,7 +8854,7 @@ describe("moving a Code thread to another Project", () => {
     );
     expect(events.map((event) => event.eventName)).toEqual([
       "code.checkout-observed@1",
-      "code.thread-updated@1",
+      "thread.updated@1",
     ]);
     expect(events.every((event) => event.actor.kind === "local-user")).toBe(true);
   });
@@ -8875,7 +8875,7 @@ describe("moving a Code thread to another Project", () => {
       ),
     ).toMatchObject([
       { eventName: "code.checkout-observed@1" },
-      { eventName: "code.thread-updated@1" },
+      { eventName: "thread.updated@1" },
       {
         eventName: "guardrail.level-changed@1",
         payload: { projectId: otherProject, from: "full-access", to: "ask-first" },
@@ -8909,7 +8909,7 @@ describe("moving a Code thread to another Project", () => {
     const names = fixture.persistence.journal.append.mock.calls.map(
       (call) => (call[0] as { events: Array<{ eventName: string }> }).events[0]!.eventName,
     );
-    expect(names).toEqual(["code.thread-updated@1"]);
+    expect(names).toEqual(["thread.updated@1"]);
     // Its shells stay reachable under the same checkout, so they keep running.
     expect(fixture.onThreadCheckoutLeft).not.toHaveBeenCalled();
   });
@@ -10868,7 +10868,7 @@ function eventEnvelope(
   return {
     eventId: "00000000-0000-4000-8000-000000001091" as never,
     globalSequence: sequence as never,
-    aggregateType: "code-thread" as never,
+    aggregateType: "thread.checkout" as never,
     aggregateId: ids.thread as never,
     aggregateVersion: aggregateVersion as never,
     eventName: eventName as never,
@@ -10968,7 +10968,7 @@ describe("completing and snoozing a Code thread", () => {
     const markAppend = fixture.persistence.journal.append.mock.calls.at(-1)?.[0] as {
       events: Array<{ eventName: string; payload: { thread: Record<string, unknown> } }>;
     };
-    expect(markAppend.events[0]?.eventName).toBe("code.thread-updated@1");
+    expect(markAppend.events[0]?.eventName).toBe("thread.updated@1");
     expect(markAppend.events[0]?.payload.thread.markedDoneAt).toBe(now);
     // The delivery target is left exactly as the person confirmed it: the
     // override never rewrites what the thread was asked to deliver.
@@ -11329,7 +11329,7 @@ describe("completing and snoozing a Code thread", () => {
     const append = fixture.persistence.journal.append.mock.calls.at(-1)?.[0] as {
       events: Array<{ eventName: string; payload: { thread: Record<string, unknown> } }>;
     };
-    expect(append.events[0]?.eventName).toBe("code.thread-updated@1");
+    expect(append.events[0]?.eventName).toBe("thread.updated@1");
     expect(append.events[0]?.payload.thread.unlinkedPullRequests).toEqual([
       { owner: "octant", repository: "octant", number: 12, unlinkedAt: now },
     ]);
@@ -11592,7 +11592,7 @@ describe("completing and snoozing a Code thread", () => {
       events: Array<{ eventName: string; payload: { thread: Record<string, unknown> } }>;
     };
     expect(appended.expectedVersion).toBe(1);
-    expect(appended.events[0]?.eventName).toBe("code.thread-updated@1");
+    expect(appended.events[0]?.eventName).toBe("thread.updated@1");
     expect(appended.events[0]?.payload.thread).not.toHaveProperty("completedAt");
     expect(appended.events[0]?.payload.thread).not.toHaveProperty("snooze");
     expect(appended.events[0]?.payload.thread.version).toBe(2);
@@ -11748,7 +11748,7 @@ describe("completing and snoozing a Code thread", () => {
       .mockReturnValueOnce(thread({ completedAt: nowAt, version: 2 as never }));
     raced.persistence.journal.append.mockImplementationOnce(() => {
       throw new ConcurrencyConflict({
-        aggregateType: "code-thread",
+        aggregateType: "thread.checkout",
         aggregateId: String(ids.thread),
         expectedVersion: 1,
         actualVersion: 2,
@@ -11763,7 +11763,7 @@ describe("completing and snoozing a Code thread", () => {
     const stuck = serviceFixture({ threads: [thread({ completedAt: nowAt })] });
     stuck.persistence.journal.append.mockImplementation(() => {
       throw new ConcurrencyConflict({
-        aggregateType: "code-thread",
+        aggregateType: "thread.checkout",
         aggregateId: String(ids.thread),
         expectedVersion: 1,
         actualVersion: 3,
@@ -11890,7 +11890,7 @@ describe("completing and snoozing a Code thread", () => {
         expectedVersion: 1,
         events: [
           expect.objectContaining({
-            eventName: "code.thread-updated@1",
+            eventName: "thread.updated@1",
             // The host's timer writes as the system, not as the person.
             actor: expect.objectContaining({ kind: "system" }),
             payload: expect.objectContaining({
@@ -12167,7 +12167,7 @@ describe("scheduling a Code thread's usage-limit resume", () => {
         expectedVersion: 1,
         events: [
           expect.objectContaining({ eventName: "usage-resume.scheduled@1" }),
-          expect.objectContaining({ eventName: "code.thread-updated@1" }),
+          expect.objectContaining({ eventName: "thread.updated@1" }),
         ],
       }),
     );
@@ -12281,7 +12281,7 @@ describe("scheduling a Code thread's usage-limit resume", () => {
               resume: expect.objectContaining({ turnId: operationId, origin: "default" }),
             },
           }),
-          expect.objectContaining({ eventName: "code.thread-updated@1" }),
+          expect.objectContaining({ eventName: "thread.updated@1" }),
         ],
       }),
     );
@@ -12320,7 +12320,7 @@ describe("scheduling a Code thread's usage-limit resume", () => {
         expectedVersion: 1,
         events: [
           expect.objectContaining({ eventName: "usage-resume.cancelled@1" }),
-          expect.objectContaining({ eventName: "code.thread-updated@1" }),
+          expect.objectContaining({ eventName: "thread.updated@1" }),
         ],
       }),
     );
@@ -12827,12 +12827,12 @@ describe("a Code snooze until checks finish", () => {
       });
       expect(host.observe).not.toHaveBeenCalled();
       host.connection.exec(
-        "CREATE TRIGGER reject_update BEFORE INSERT ON event_journal WHEN NEW.event_name = 'code.thread-updated@1' BEGIN SELECT RAISE(ABORT, 'test rollback'); END;",
+        "CREATE TRIGGER reject_update BEFORE INSERT ON event_journal WHEN NEW.event_name = 'thread.updated@1' BEGIN SELECT RAISE(ABORT, 'test rollback'); END;",
       );
       await expect(host.execute(command)).rejects.toThrow();
       expect(
         host.connection
-          .prepare("SELECT 1 FROM event_journal WHERE aggregate_type = 'code-check-wait'")
+          .prepare("SELECT 1 FROM event_journal WHERE stream = 'code-check-wait'")
           .all(),
       ).toEqual([]);
       expect(host.read(ids.thread)?.snooze).toBeUndefined();
@@ -12867,7 +12867,7 @@ describe("a Code snooze until checks finish", () => {
       expect(
         host.connection
           .prepare(
-            "SELECT actor_kind FROM event_journal WHERE aggregate_type = 'code-check-wait' ORDER BY global_sequence",
+            "SELECT actor_kind FROM event_journal WHERE stream = 'code-check-wait' ORDER BY global_sequence",
           )
           .all(),
       ).toEqual([{ actor_kind: "local-user" }, { actor_kind: "system" }]);
@@ -12906,7 +12906,7 @@ describe("a Code snooze until checks finish", () => {
       });
       expect(
         host.connection
-          .prepare("SELECT actor_kind FROM event_journal WHERE aggregate_type = 'code-check-wait'")
+          .prepare("SELECT actor_kind FROM event_journal WHERE stream = 'code-check-wait'")
           .all(),
       ).toEqual([{ actor_kind: "local-user" }]);
     } finally {
@@ -13040,7 +13040,7 @@ describe("the model a Code thread's agents run on", () => {
       const journaled = lastJournaled(fixture);
       expect(journaled).toMatchObject({
         expectedVersion: version,
-        events: [{ eventName: "code.thread-updated@1" }],
+        events: [{ eventName: "thread.updated@1" }],
       });
       expect(journaled?.events[0]?.payload.thread).toMatchObject({ helperModel: choice });
       fixture.persistence.readThreadWithCheckout.mockReturnValue(

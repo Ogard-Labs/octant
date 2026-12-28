@@ -65,22 +65,22 @@ describe("FolderThreadProjection", () => {
       replay: () => [
         {
           globalSequence: 1,
-          aggregateType: "work-thread",
-          eventName: "work.thread-created@1",
+          aggregateType: "thread.folder",
+          eventName: "thread.created@1",
           eventVersion: 1,
           payload: { kind: "thread-created", thread: thread() },
         },
         {
           globalSequence: 2,
-          aggregateType: "chat-thread",
-          eventName: "chat.thread-created@1",
+          aggregateType: "thread.text",
+          eventName: "thread.created@1",
           eventVersion: 1,
           payload: {},
         },
         {
           globalSequence: 3,
-          aggregateType: "work-thread",
-          eventName: "work.thread-updated@1",
+          aggregateType: "thread.folder",
+          eventName: "thread.updated@1",
           eventVersion: 1,
           payload: {
             kind: "thread-updated",
@@ -114,8 +114,8 @@ describe("FolderThreadProjection", () => {
         return [
           {
             globalSequence: 200_001,
-            aggregateType: "work-thread",
-            eventName: "work.thread-created@1",
+            aggregateType: "thread.folder",
+            eventName: "thread.created@1",
             eventVersion: 1,
             payload: { kind: "thread-created", thread: thread() },
           },
@@ -124,7 +124,7 @@ describe("FolderThreadProjection", () => {
       projection,
       maxScan: 1,
     });
-    expect(askedAggregate).toBe("work-thread");
+    expect(askedAggregate).toBe("thread.folder");
     expect(status).toBe("ok");
     expect(projection.read(ids.thread)?.title).toBe("Draft brief");
   });
@@ -135,8 +135,8 @@ describe("FolderThreadProjection", () => {
       replay: (cursor) =>
         Array.from({ length: 2 }, (_unused, index) => ({
           globalSequence: cursor.afterSequence + index + 1,
-          aggregateType: "work-thread",
-          eventName: "work.thread-created@1",
+          aggregateType: "thread.folder",
+          eventName: "thread.created@1",
           eventVersion: 1,
           payload: {
             kind: "thread-created",
@@ -227,15 +227,15 @@ describe("FolderThreadProjection", () => {
             : [
                 {
                   globalSequence: 1,
-                  aggregateType: "work-thread",
-                  eventName: "work.thread-created@1",
+                  aggregateType: "thread.folder",
+                  eventName: "thread.created@1",
                   eventVersion: 1,
                   payload: { kind: "thread-created", thread: thread() },
                 },
                 {
                   globalSequence: 2,
-                  aggregateType: "work-thread",
-                  eventName: "work.thread-updated@1",
+                  aggregateType: "thread.folder",
+                  eventName: "thread.updated@1",
                   eventVersion: 1,
                   payload: { kind: "thread-updated", thread: { broken: true } },
                 },

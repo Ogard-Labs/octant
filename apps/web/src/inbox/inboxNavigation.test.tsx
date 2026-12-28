@@ -15,7 +15,7 @@ const position = {
 } as const;
 const workspace = workShellBootstrap().workspace;
 const destination = codeShellBootstrap().workspace.layouts.code;
-if (destination.kind !== "pane" || destination.surface.kind !== "code-overview") {
+if (destination.kind !== "pane" || destination.surface.kind !== "thread") {
   throw new Error("Expected a Code thread");
 }
 const thread = destination.surface;

@@ -97,7 +97,7 @@ export class BrowserFlowService {
   /** Every Project's flows as a list shows them, for Settings. */
   summaries(): ReadonlyArray<BrowserFlowSummary> {
     const rows = this.#connection
-      .prepare(`SELECT aggregate_id FROM aggregate_heads WHERE aggregate_type = ?`)
+      .prepare(`SELECT aggregate_id FROM aggregate_heads WHERE stream = ?`)
       .all(BROWSER_FLOW_AGGREGATE_TYPE) as ReadonlyArray<{ readonly aggregate_id: string }>;
     const summaries: BrowserFlowSummary[] = [];
     for (const row of rows) {

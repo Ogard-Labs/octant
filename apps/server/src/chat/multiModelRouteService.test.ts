@@ -77,12 +77,12 @@ function fixture(): {
     clock: () => now,
   });
   journal.append({
-    aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+    aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
     expectedVersion: 0,
     events: [
       {
         eventId: crypto.randomUUID(),
-        eventName: "chat.thread-created@1",
+        eventName: "thread.created@1",
         eventVersion: 1,
         correlationId: ids.correlation,
         actor: { kind: "system", actorId: ids.actor },

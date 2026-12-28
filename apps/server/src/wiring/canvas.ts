@@ -1,3 +1,4 @@
+import { type ThreadStream } from "@octant/contracts/modes";
 import { readToolEnabledThreadWithoutFolder } from "../chat/chatToolAuthority";
 import { resolveCodeCheckoutRoot } from "../code/codeCheckoutRootResolver";
 import type { ExternalLinkedWorktreeBinding } from "../code/externalLinkedWorktreeStore";
@@ -458,11 +459,11 @@ export function wireCanvas(deps: CanvasDependencies) {
       );
       if (artifact === undefined) return { status: "unavailable", reason: "missing" };
       const owner =
-        job.threadKind === "chat-thread"
+        job.threadKind === "thread.text"
           ? readToolEnabledThreadWithoutFolder(persistence, job.scopeId as never)
-          : job.threadKind === "work-thread"
+          : job.threadKind === "thread.folder"
             ? folderThreadProjection.read(job.scopeId as never)
-            : job.threadKind === "code-thread"
+            : job.threadKind === "thread.checkout"
               ? persistence.readThreadWithCheckout(job.scopeId as never)
               : undefined;
       // The host-wide image library belongs to no Project, so no Canvas
@@ -474,7 +475,7 @@ export function wireCanvas(deps: CanvasDependencies) {
       // A Canvas owned by its thread reaches only images that thread made;
       // a Project Canvas reaches those of any thread in its Project.
       if (projectId === null) {
-        if (job.threadKind !== "chat-thread" || String(job.scopeId) !== threadId) {
+        if (job.threadKind !== "thread.text" || String(job.scopeId) !== threadId) {
           return { status: "unavailable", reason: "refused" };
         }
       } else if (owner.projectId === undefined || String(owner.projectId) !== projectId) {
@@ -1379,11 +1380,11 @@ export function wireCanvas(deps: CanvasDependencies) {
     { threadHoldsCanvas },
   );
   const threadOwnershipForScope = (
-    threadKind: "chat-thread" | "work-thread" | "code-thread" | "image-library",
+    threadKind: ThreadStream | "image-library",
     scopeId: string,
   ): { readonly alive: boolean; readonly mode?: OctantMode; readonly projectId?: ProjectId } => {
     if (threadKind === "image-library") return { alive: true };
-    if (threadKind === "chat-thread") {
+    if (threadKind === "thread.text") {
       const thread = readToolEnabledThreadWithoutFolder(persistence, scopeId as never);
       if (
         thread === undefined ||
@@ -1398,7 +1399,7 @@ export function wireCanvas(deps: CanvasDependencies) {
         ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
       };
     }
-    if (threadKind === "work-thread") {
+    if (threadKind === "thread.folder") {
       const thread = folderThreadProjection.read(scopeId as never);
       if (thread === undefined) {
         return { alive: false };
@@ -1630,7 +1631,7 @@ export function wireCanvas(deps: CanvasDependencies) {
         if (!owner.alive) return false;
         if (provenance.projectId === null) {
           return (
-            job.threadKind === "chat-thread" && String(job.scopeId) === String(provenance.threadId)
+            job.threadKind === "thread.text" && String(job.scopeId) === String(provenance.threadId)
           );
         }
         return (

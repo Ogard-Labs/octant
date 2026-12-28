@@ -55,7 +55,7 @@ export function readAccessActivity(
   const rows = connection
     .prepare(
       `SELECT ${JOURNAL_COLUMNS} FROM event_journal
-       WHERE aggregate_type IN ('remote-device', 'remote-host')
+       WHERE stream IN ('remote-device', 'remote-host')
          AND aggregate_version > 0
          AND (event_name IN (?, ?, ?)
            OR (event_name = ? AND json_extract(payload_json, '$.record.eventKind') = 'device-approved'))
@@ -178,21 +178,21 @@ export function readChangeNotices(
   const dismissed = new Set(
     (
       connection
-        .prepare(`SELECT DISTINCT aggregate_id FROM event_journal WHERE aggregate_type = ?`)
+        .prepare(`SELECT DISTINCT aggregate_id FROM event_journal WHERE stream = ?`)
         .all(CHANGE_NOTICE_AGGREGATE_TYPE) as ReadonlyArray<{ readonly aggregate_id: string }>
     ).map((row) => row.aggregate_id),
   );
   const records: Array<ChangeNoticeRecord & { readonly sequence: number }> = [];
 
   const laterThreadChange = connection.prepare(
-    `SELECT 1 FROM event_journal WHERE aggregate_type = ? AND global_sequence > ?
+    `SELECT 1 FROM event_journal WHERE stream = ? AND global_sequence > ?
      AND json_extract(payload_json, '$.surface') = ?
      AND json_extract(payload_json, '$.threadId') = ? LIMIT 1`,
   );
 
   for (const row of newest(
     connection,
-    "aggregate_type = ? AND actor_kind = 'remote-device'",
+    "stream = ? AND actor_kind = 'remote-device'",
     "guardrail-change",
   )) {
     let change;
@@ -238,14 +238,14 @@ export function readChangeNotices(
   // kind cannot push the other's matching row out.
   const keyRequests = newest(
     connection,
-    `aggregate_type = ? AND actor_kind = 'remote-device'
+    `stream = ? AND actor_kind = 'remote-device'
      AND json_extract(payload_json, '$.name') = 'provider-key.change-requested'`,
     PROVIDER_KEY_AGGREGATE_TYPE,
   );
   const keyRows = [
     ...newest(
       connection,
-      `aggregate_type = ? AND json_extract(payload_json, '$.name') = 'provider-key.change-completed'`,
+      `stream = ? AND json_extract(payload_json, '$.name') = 'provider-key.change-completed'`,
       PROVIDER_KEY_AGGREGATE_TYPE,
     ),
   ].reverse();

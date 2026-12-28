@@ -1,3 +1,4 @@
+import { threadModeOfStream } from "../persistence/threadIdentity";
 import { wireBotFoundation } from "../bots/botFoundation";
 import { serverWorkProjectOf } from "../serverProjects/serverFolderThreads";
 import { projectAgentsMayWriteMemory } from "@octant/domain/project-policy";
@@ -221,10 +222,10 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       uuid: randomUUID,
       agentRuns: persistence.agentRunProjection,
       threadExists: (input) => {
-        if (input.threadType === "chat-thread") {
+        if (input.threadType === "thread.text") {
           return persistence.readThreadWithoutFolder(input.threadId as never) !== undefined;
         }
-        if (input.threadType === "code-thread") {
+        if (input.threadType === "thread.checkout") {
           return persistence.readThreadWithCheckout(input.threadId as never) !== undefined;
         }
         return folderThreadProjection.read(input.threadId as never) !== undefined;
@@ -318,23 +319,14 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
     persistence.journal.subscribeCommitted((committed) => {
       if (!threadFolderService.isAutoFileEnabled()) return;
       for (const event of committed.events) {
-        if (event.eventName === "code.thread-created@1") {
-          const threadId = String(event.aggregateId);
-          queueMicrotask(() => {
-            threadFolderService.autoFileNewThreads("code", [threadId]);
-          });
-        } else if (event.eventName === "work.thread-created@1") {
-          const threadId = String(event.aggregateId);
-          queueMicrotask(() => {
-            threadFolderService.autoFileNewThreads("work", [threadId]);
-          });
-        } else if (event.eventName === "chat.thread-created@1") {
-          const threadId = String(event.aggregateId);
-          queueMicrotask(() => {
-            threadFolderService.autoFileNewThreads("work", [threadId]);
-            threadFolderService.autoFileNewThreads("chat", [threadId]);
-          });
-        }
+        if (event.eventName !== "thread.created@1") continue;
+        const mode = threadModeOfStream(event.aggregateType);
+        if (mode === undefined) continue;
+        const threadId = String(event.aggregateId);
+        queueMicrotask(() => {
+          if (mode === "chat") threadFolderService.autoFileNewThreads("work", [threadId]);
+          threadFolderService.autoFileNewThreads(mode, [threadId]);
+        });
       }
     });
     const threadFolderRoutes = createThreadFolderRouteHandler({
@@ -652,10 +644,10 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       readonly scopeId: string;
     }) {
       const threadId = String(scopeId);
-      if (threadKind === "chat-thread") {
+      if (threadKind === "thread.text") {
         return persistence.readThreadWithoutFolder(decodeThreadId(threadId))?.projectId;
       }
-      if (threadKind === "work-thread") {
+      if (threadKind === "thread.folder") {
         return folderThreadProjection.read(decodeThreadId(threadId))?.projectId;
       }
       return persistence.readThreadWithCheckout(decodeThreadId(threadId))?.projectId;

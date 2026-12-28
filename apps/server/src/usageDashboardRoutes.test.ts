@@ -86,7 +86,7 @@ function seedUsageData(journal: Journal): void {
         payload: {
           manifest: {
             id: ids.manifest,
-            subject: { aggregateType: "chat-thread", aggregateId: ids.aggregate },
+            subject: { aggregateType: "thread.text", aggregateId: ids.aggregate },
             providerInstanceId: ids.provider,
             modelId: "gpt-4o",
             entries: [
@@ -192,9 +192,9 @@ function seedProjectScopedUsage(connection: ReturnType<typeof openSqlite>): void
     connection
       .prepare(`
         INSERT INTO thread_projection (
-          aggregate_type, thread_id, project_id, lifecycle, schema_version, thread_json,
+          stream, thread_id, project_id, lifecycle, schema_version, thread_json,
           aggregate_version, updated_at, last_sequence
-        ) VALUES ('chat-thread', ?, ?, 'active', 1, '{}', 1, ?, 1)
+        ) VALUES ('thread.text', ?, ?, 'active', 1, '{}', 1, ?, 1)
       `)
       .run(threadId, projectId, now);
     connection
@@ -204,7 +204,7 @@ function seedProjectScopedUsage(connection: ReturnType<typeof openSqlite>): void
           model_id, request_shape, quality, input_tokens, output_tokens,
           planned_input_tokens, variance_tokens, schema_version,
           attribution_json, observed_at, last_sequence, host_id
-        ) VALUES (?, 'chat-thread', ?, ?, ?, 'chat-turn', 'exact', ?, 50, 95, 5, ?, ?, ?, ?, 'local')
+        ) VALUES (?, 'thread.text', ?, ?, ?, 'chat-turn', 'exact', ?, 50, 95, 5, ?, ?, ?, ?, 'local')
       `)
       .run(
         `64000000-0000-4000-8000-0000000001${index}0`,
@@ -337,7 +337,7 @@ describe("usage dashboard route projection", () => {
     expect(dimensionOf("model")?.rows[0]?.key).toBe("gpt-4o");
     expect(dimensionOf("host")?.rows[0]?.key).toBe("local");
     expect(dimensionOf("mode")?.rows[0]?.key).toBe("chat");
-    expect(dimensionOf("thread")?.rows[0]?.key).toBe(`chat-thread/${ids.aggregate}`);
+    expect(dimensionOf("thread")?.rows[0]?.key).toBe(`thread.text/${ids.aggregate}`);
     expect(dimensionOf("context-category")?.rows[0]?.plannedTokens).toBe(50);
 
     expect(body.detail).toHaveLength(1);
@@ -372,7 +372,7 @@ describe("usage dashboard route projection", () => {
     const thread = await handler(
       makeRequest({
         body: {
-          filter: { subjectAggregateType: "chat-thread", subjectAggregateId: ids.aggregate },
+          filter: { subjectAggregateType: "thread.text", subjectAggregateId: ids.aggregate },
         },
         capability,
       }),

@@ -19,7 +19,7 @@ const checkoutId = decodeCodeCheckoutId("88888888-8888-4888-8888-888888888888");
 
 function fixture(mode: "code" | "work", bytes = source, versionBytes = bytes) {
   const base = buildManifest({ kind: "pdf", displayName: "brief.pdf", bounds: { pages: 2 } });
-  const target = { ...base.target, ...(mode === "code" ? { boundCodeThreadId: threadId } : {}) };
+  const target = { ...base.target, ...(mode === "code" ? { checkoutThreadId: threadId } : {}) };
   const sourceVersion = decodePreviewSourceVersion({
     ...base.sourceVersion,
     contentSha256: createHash("sha256").update(versionBytes).digest("hex"),

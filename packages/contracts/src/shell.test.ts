@@ -54,8 +54,8 @@ const ids = {
 } as const;
 
 const settings = {
-  chatEnabled: true,
-  workEnabled: false,
+  textThreadsEnabled: true,
+  folderThreadsEnabled: false,
   sidebarWidth: 280,
   contextSidebarWidth: 360,
   lastContextSurface: "project-memory",
@@ -1294,35 +1294,19 @@ describe("shell command contracts", () => {
   });
 });
 
-describe("Chat thread workspace tabs", () => {
-  it("decodes a strict Chat thread tab", () => {
-    const folderlessThreadTab = {
-      kind: "chat-thread",
-      id: ids.newTab,
-      threadId: ids.thread,
-      mode: "chat",
-      title: "Hello",
-    } as const;
-
-    expect(decodeWorkspaceTab(folderlessThreadTab).kind).toBe("chat-thread");
-    expect(() =>
-      decodeWorkspaceTab({
-        ...folderlessThreadTab,
-        transcript: "shadow state",
-      }),
-    ).toThrow();
-    expect(() =>
-      decodeWorkspaceTab({
-        ...folderlessThreadTab,
-        mode: "code",
-      }),
-    ).toThrow();
+describe("Thread workspace tabs", () => {
+  it.each(["chat", "work", "code"] as const)("uses one strict thread tab for %s", (mode) => {
+    const tab = { kind: "thread", id: ids.newTab, threadId: ids.thread, mode, title: "Hello" };
+    expect(decodeWorkspaceTab(tab)).toEqual(tab);
+    expect(() => decodeWorkspaceTab({ ...tab, transcript: "shadow state" })).toThrow();
+    expect(() => decodeWorkspaceTab({ ...tab, canonicalPath: "/private/repo" })).toThrow();
+    expect(() => decodeWorkspaceTab({ ...tab, mode: "unknown" })).toThrow();
+    if (mode === "chat") expect(() => decodeWorkspaceTab({ ...tab, hostId: ids.thread })).toThrow();
   });
 });
 
 describe("Code workspace tabs", () => {
   it.each([
-    { kind: "code-overview", threadId: ids.thread },
     { kind: "code-file", threadId: ids.thread, relativePath: "src/index.ts" },
     { kind: "code-terminal", threadId: ids.thread },
     { kind: "code-test", threadId: ids.thread },
@@ -1569,7 +1553,7 @@ describe("workspace context and surface catalog", () => {
     expect(decoded.targetId).toBe(previewTab.targetId);
     expect(decoded.opaqueRef).toBe(previewTab.opaqueRef);
     expect(decoded.viewerState?.page).toBe(3);
-    expect(decoded.boundCodeThreadId).toBeUndefined();
+    expect(decoded.checkoutThreadId).toBeUndefined();
   });
 
   it("decodes a preview tab without optional viewer state and with a Code thread binding", () => {
@@ -1584,13 +1568,13 @@ describe("workspace context and surface catalog", () => {
       targetKind: "file",
       opaqueRef: "opaque-token",
       displayName: "main.ts",
-      boundCodeThreadId: ids.thread,
+      checkoutThreadId: ids.thread,
     } as const;
     const decoded = decodeWorkspaceTab(previewTab);
     expect(decoded.kind).toBe("preview");
     if (decoded.kind !== "preview") throw new Error("unreachable");
     expect(decoded.viewerState).toBeUndefined();
-    expect(decoded.boundCodeThreadId).toBe(ids.thread);
+    expect(decoded.checkoutThreadId).toBe(ids.thread);
   });
 
   it("rejects a preview tab that leaks a host path through opaqueRef or displayName", () => {

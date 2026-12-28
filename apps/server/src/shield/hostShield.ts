@@ -178,7 +178,7 @@ export function createHostShield(deps: HostShieldDependencies): HostShield {
     const code = readThread(threadId);
     if (code !== undefined) {
       return {
-        kind: "code-thread" as const,
+        kind: "thread.checkout" as const,
         thread: code,
         access: {
           executionPolicy: deps.readTurnExecutionPolicy?.(threadId) ?? code.executionPolicy,
@@ -189,7 +189,7 @@ export function createHostShield(deps: HostShieldDependencies): HostShield {
     const work = readThreadWithFolderGrant(threadId);
     if (work === undefined) return undefined;
     return {
-      kind: "work-thread" as const,
+      kind: "thread.folder" as const,
       thread: work,
       access: folderAccessOf(deps.readWorkTurnAccess?.(threadId) ?? work.access),
     };
@@ -298,7 +298,7 @@ export function createHostShield(deps: HostShieldDependencies): HostShield {
           spend: shieldSpend(
             deps.spendCeiling,
             deps.recordUsage,
-            (threadId) => subjectOf(threadId)?.kind ?? "code-thread",
+            (threadId) => subjectOf(threadId)?.kind ?? "thread.checkout",
           ),
         }),
     clock: deps.clock ?? (() => new Date().toISOString()),
@@ -358,7 +358,7 @@ export function createHostShield(deps: HostShieldDependencies): HostShield {
 function shieldSpend(
   spendCeiling: Pick<SpendCeilingService, "admit" | "settle" | "abandon"> | undefined,
   recordUsage: HostShieldDependencies["recordUsage"],
-  threadTypeOf: (threadId: string) => "work-thread" | "code-thread",
+  threadTypeOf: (threadId: string) => "thread.folder" | "thread.checkout",
 ): NonNullable<ConstructorParameters<typeof OctantShield>[0]["spend"]> {
   return {
     admit: ({ threadId, projectId, model }) => {

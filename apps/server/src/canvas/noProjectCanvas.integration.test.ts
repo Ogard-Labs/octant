@@ -38,7 +38,7 @@ const itinerary = "bergen.md";
 type LocalWindow = Awaited<ReturnType<typeof openWindow>>;
 type ThreadSurface =
   | { readonly kind: "draft-thread"; readonly projectId: string }
-  | { readonly kind: "code-overview"; readonly threadId: string };
+  | { readonly kind: "thread"; readonly threadId: string };
 
 function holidayHome() {
   const home = realpathSync(mkdtempSync(join(tmpdir(), "octant-holiday-")));
@@ -196,7 +196,7 @@ async function startHolidayThread(
     }),
   );
   if (created.kind !== "thread-created") throw new Error("Expected a Code thread.");
-  await open({ kind: "code-overview", threadId: created.thread.id });
+  await open({ kind: "thread", threadId: created.thread.id });
   return {
     thread: created.thread,
     folder: scratch.project.binding.canonicalRoot,
@@ -205,7 +205,7 @@ async function startHolidayThread(
 }
 
 async function reopenHolidayThread({ json, open }: LocalWindow, thread: ThreadWithCheckout) {
-  await open({ kind: "code-overview", threadId: thread.id });
+  await open({ kind: "thread", threadId: thread.id });
   // At startup every checkout is waiting. The desktop's authenticated
   // bootstrap observes it again before a document can use its scope.
   expect(await json("/api/code/bootstrap")).toMatchObject({

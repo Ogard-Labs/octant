@@ -1066,7 +1066,7 @@ export class PersonalThreadMoves {
 
   #threadHead(move: Omit<PersonalMove, "moveId">) {
     return this.#options.persistence.journal.latestAggregateEvent({
-      aggregateType: move.code ? "code-thread" : "work-thread",
+      aggregateType: move.code ? "thread.checkout" : "thread.folder",
       aggregateId: move.threadId,
     });
   }
@@ -1295,9 +1295,9 @@ export class PersonalThreadMoves {
     const { connection, journal } = this.#options.persistence;
     const rows = connection
       .prepare(`
-      SELECT aggregate_id FROM event_journal e WHERE aggregate_type=?
+      SELECT aggregate_id FROM event_journal e WHERE stream=?
         AND NOT EXISTS (SELECT 1 FROM event_journal later WHERE
-          later.aggregate_type=e.aggregate_type AND later.aggregate_id=e.aggregate_id
+          later.stream=e.stream AND later.aggregate_id=e.aggregate_id
           AND later.aggregate_version>e.aggregate_version)
         AND json_type(payload_json,'$.move.checkpoint')='object'
         AND json_extract(payload_json,'$.checkpointOutcome') IS NULL
@@ -1357,7 +1357,7 @@ export class PersonalThreadMoves {
     // The original can no longer produce a valid checkpoint after that transfer.
     const transferred = this.#options.persistence.connection
       .prepare(`
-        SELECT 1 FROM event_journal WHERE aggregate_type=?
+        SELECT 1 FROM event_journal WHERE stream=?
           AND json_extract(payload_json,'$.phase')='active'
           AND json_extract(payload_json,'$.move.source')=?
           AND json_extract(payload_json,'$.move.threadId')=?

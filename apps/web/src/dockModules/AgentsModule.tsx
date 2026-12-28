@@ -1,3 +1,4 @@
+import { THREAD_STREAM_BY_MODE } from "@octant/contracts/modes";
 import type { ReactNode } from "react";
 import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
 import { unavailable } from "./moduleState";
@@ -45,7 +46,10 @@ export default function AgentsModule(props: Props) {
             <>
               {/* The thread's figure under the name the composer's popover and
                   the Environment panel give it, not the session's own count. */}
-              <ThreadUsedFact subjectId={subject.threadId} subjectType={`${subject.mode}-thread`} />
+              <ThreadUsedFact
+                subjectId={subject.threadId}
+                subjectType={THREAD_STREAM_BY_MODE[subject.mode]}
+              />
               {networkAccess("row")}
             </>
           }

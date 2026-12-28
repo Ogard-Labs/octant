@@ -15,7 +15,7 @@ const preset = decodeWorkspacePreset({
   displayName: "Design studio",
   summary: "The project, a live preview, and a side conversation.",
   mode: "code",
-  panes: ["code-overview", "browser", "side-chat"],
+  panes: ["thread", "browser", "side-chat"],
   defaultSkills: ["frontend-design"],
 });
 
@@ -111,7 +111,7 @@ describe("workspace preset routes", () => {
       kind: "workspace-preset-applied",
       presetId: "design-studio",
       version: 7,
-      opened: ["code-overview", "browser", "side-chat"],
+      opened: ["thread", "browser", "side-chat"],
       // Reported, not enabled: the preset changed nothing about activation.
       skills: [{ name: "frontend-design", status: "installed-not-enabled" }],
     });

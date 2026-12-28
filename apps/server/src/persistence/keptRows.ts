@@ -1,4 +1,4 @@
-import { threadModeOfAggregateType } from "./threadIdentity";
+import { threadModeOfStream } from "./threadIdentity";
 import {
   decodeCheckoutThreadActivity,
   type Thread,
@@ -280,7 +280,7 @@ export function forgetKeptAggregate(connection: SqliteConnection, aggregate: Eve
   if (kept === undefined) return;
   kept.navigationActivity.committed(aggregate);
   const id = String(aggregate.aggregateId);
-  if (threadModeOfAggregateType(aggregate.aggregateType) !== undefined) {
+  if (threadModeOfStream(aggregate.aggregateType) !== undefined) {
     // Schedules, settlements and cancellations also journal on the thread.
     kept.threads.forget(id);
   } else if (aggregate.aggregateType === "code-planner") kept.threads.plannerChanged();

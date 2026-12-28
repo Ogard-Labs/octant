@@ -77,8 +77,8 @@ export type HostExportCanvas = typeof HostExportCanvas.Type;
  * and provider configuration are unrepresentable.
  */
 export const HostExportSettingsSummary = Schema.Struct({
-  chatEnabled: Schema.Boolean,
-  workEnabled: Schema.Boolean,
+  textThreadsEnabled: Schema.Boolean,
+  folderThreadsEnabled: Schema.Boolean,
   themeMode: Schema.Literals(["system", "light", "dark", "unknown"]),
   streamReplies: Schema.optional(Schema.Boolean),
 });

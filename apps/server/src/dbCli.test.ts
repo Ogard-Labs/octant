@@ -139,7 +139,7 @@ describe("runDatabaseCommand", () => {
     connection.exec(`
       CREATE TABLE event_journal (
         global_sequence INTEGER NOT NULL,
-        aggregate_type TEXT NOT NULL,
+        stream TEXT NOT NULL,
         aggregate_id TEXT NOT NULL,
         aggregate_version INTEGER NOT NULL,
         event_name TEXT NOT NULL

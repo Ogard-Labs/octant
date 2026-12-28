@@ -165,7 +165,7 @@ function panes(layout: WorkspaceLayoutNode): Array<PaneNode> {
  */
 function mintedCheckoutThreadSurface(threadId: ThreadId, title: string): WorkspaceTab {
   return {
-    kind: "code-overview",
+    kind: "thread",
     id: decodeWorkspaceTabId(crypto.randomUUID()),
     mode: "code",
     threadId,
@@ -250,9 +250,9 @@ describe("useShellController", () => {
       modelId: "private-model",
     };
     for (const [mode, kind] of [
-      ["chat", "chat-thread"],
-      ["work", "work-thread"],
-      ["code", "code-overview"],
+      ["chat", "thread"],
+      ["work", "thread"],
+      ["code", "thread"],
     ] as const) {
       await act(async () => {
         expect(await result.current.openThread(mode, saved)).toBe(true);
@@ -285,7 +285,7 @@ describe("useShellController", () => {
 
     expect(result.current.workspace?.activeMode).toBe("chat");
     const threadPanes = panes(result.current.workspace!.layouts.chat).filter(
-      (pane) => pane.surface.kind === "chat-thread" && pane.surface.threadId === threadId,
+      (pane) => pane.surface.kind === "thread" && pane.surface.threadId === threadId,
     );
     expect(threadPanes).toHaveLength(1);
     expect(String(result.current.workspace!.activePaneIds.chat)).toBe(
@@ -353,7 +353,7 @@ describe("useShellController", () => {
         operation: expect.objectContaining({
           kind: "switch-project-surface",
           mode: "chat",
-          surface: expect.objectContaining({ kind: "chat-thread", threadId }),
+          surface: expect.objectContaining({ kind: "thread", threadId }),
         }),
       }),
     );
@@ -368,7 +368,7 @@ describe("useShellController", () => {
         operation: expect.objectContaining({
           kind: "switch-project-surface",
           mode: "chat",
-          surface: expect.objectContaining({ kind: "chat-thread", threadId: projectThreadId }),
+          surface: expect.objectContaining({ kind: "thread", threadId: projectThreadId }),
         }),
       }),
     );
@@ -943,9 +943,7 @@ describe("useShellController", () => {
     );
     await act(async () => result.current.openThread("code", { id: threadId, title: "Browser QA" }));
     expect(
-      panes(result.current.workspace!.layouts.code).some(
-        (pane) => pane.surface.kind === "code-overview",
-      ),
+      panes(result.current.workspace!.layouts.code).some((pane) => pane.surface.kind === "thread"),
     ).toBe(true);
 
     const executeCalls = server.execute.mock.calls.length;
@@ -1034,9 +1032,7 @@ describe("useShellController", () => {
     );
 
     const shown = panes(result.current.workspace!.layouts.code).map((pane) => pane.surface);
-    expect(shown.filter((surface) => surface.kind === "code-overview")).toMatchObject([
-      { threadId },
-    ]);
+    expect(shown.filter((surface) => surface.kind === "thread")).toMatchObject([{ threadId }]);
     expect(shown.filter((surface) => surface.kind === "agent-run")).toMatchObject([
       { title: "Read the changelog", parentThreadId },
     ]);
@@ -1049,10 +1045,10 @@ describe("useShellController", () => {
       result.current.pinInPane(mintedCheckoutThreadSurface(secondThreadId, "Second")),
     );
     const firstPaneId = panes(result.current.workspace!.layouts.code).find(
-      (pane) => pane.surface.kind === "code-overview" && pane.surface.threadId === threadId,
+      (pane) => pane.surface.kind === "thread" && pane.surface.threadId === threadId,
     )?.paneId;
     const secondPaneId = panes(result.current.workspace!.layouts.code).find(
-      (pane) => pane.surface.kind === "code-overview" && pane.surface.threadId === secondThreadId,
+      (pane) => pane.surface.kind === "thread" && pane.surface.threadId === secondThreadId,
     )?.paneId;
     if (firstPaneId === undefined || secondPaneId === undefined) {
       throw new Error("expected both thread panes");
@@ -1075,7 +1071,7 @@ describe("useShellController", () => {
     ).toBe(true);
     expect(
       layoutPanes.some(
-        (pane) => pane.surface.kind === "code-overview" && pane.surface.threadId === secondThreadId,
+        (pane) => pane.surface.kind === "thread" && pane.surface.threadId === secondThreadId,
       ),
     ).toBe(true);
   });
@@ -1463,7 +1459,7 @@ describe("useShellController", () => {
     const allPanes = panes(result.current.workspace!.layouts.code);
     expect(allPanes).toHaveLength(1);
     expect(String(allPanes[0]!.paneId)).toBe(String(draftPane.paneId));
-    expect(allPanes[0]!.surface).toMatchObject({ kind: "code-overview", threadId });
+    expect(allPanes[0]!.surface).toMatchObject({ kind: "thread", threadId });
     expect(allPanes.filter((pane) => pane.surface.kind === "draft-thread")).toEqual([]);
   });
 
@@ -1516,9 +1512,9 @@ describe("useShellController", () => {
       );
       expect(previewPanes).toHaveLength(1);
       const surface = previewPanes[0]!.surface;
-      if (checkoutThreadId === undefined) expect(surface).not.toHaveProperty("boundCodeThreadId");
-      else expect(surface).toMatchObject({ boundCodeThreadId: checkoutThreadId });
-      expect(surface).not.toHaveProperty("checkoutThreadId");
+      if (checkoutThreadId === undefined) expect(surface).not.toHaveProperty("checkoutThreadId");
+      else expect(surface).toMatchObject({ checkoutThreadId });
+      expect(surface).not.toHaveProperty("boundCodeThreadId");
       expect(String(result.current.workspace!.activePaneIds[mode])).toBe(
         String(previewPanes[0]!.paneId),
       );
@@ -1693,9 +1689,7 @@ describe("useShellController", () => {
       allPanes.some((pane) => pane.surface.kind === "canvas" && pane.surface.canvasId === canvasId),
     ).toBe(true);
     expect(
-      allPanes.some(
-        (pane) => pane.surface.kind === "chat-thread" && pane.surface.threadId === threadId,
-      ),
+      allPanes.some((pane) => pane.surface.kind === "thread" && pane.surface.threadId === threadId),
     ).toBe(true);
   });
 
@@ -1839,7 +1833,7 @@ describe("useShellController", () => {
 
     expect(result.current.workspace?.activeMode).toBe("code");
     const overviewPanes = panes(result.current.workspace!.layouts.code).filter(
-      (pane) => pane.surface.kind === "code-overview" && pane.surface.threadId === threadId,
+      (pane) => pane.surface.kind === "thread" && pane.surface.threadId === threadId,
     );
     expect(overviewPanes).toHaveLength(1);
     expect(String(result.current.workspace!.activePaneIds.code)).toBe(
@@ -1879,7 +1873,7 @@ describe("useShellController", () => {
     );
 
     const overviewPanes = panes(result.current.workspace!.layouts.code).filter(
-      (pane) => pane.surface.kind === "code-overview" && pane.surface.threadId === threadId,
+      (pane) => pane.surface.kind === "thread" && pane.surface.threadId === threadId,
     );
     expect(overviewPanes).toHaveLength(1);
     // Activation keeps the committed surface, so the first host binding stays.
@@ -1933,8 +1927,7 @@ describe("useShellController", () => {
     });
     expect(
       panes(result.current.workspace!.layouts.code).some(
-        (pane) =>
-          pane.surface.kind === "code-overview" && pane.surface.title === "Other Project Code",
+        (pane) => pane.surface.kind === "thread" && pane.surface.title === "Other Project Code",
       ),
     ).toBe(false);
   });
@@ -1956,7 +1949,7 @@ describe("useShellController", () => {
 
     expect(result.current.workspace?.activeMode).toBe("work");
     const threadPanes = panes(result.current.workspace!.layouts.work).filter(
-      (pane) => pane.surface.kind === "work-thread" && pane.surface.threadId === threadId,
+      (pane) => pane.surface.kind === "thread" && pane.surface.threadId === threadId,
     );
     expect(threadPanes).toHaveLength(1);
     expect(String(result.current.workspace!.activePaneIds.work)).toBe(
@@ -1993,7 +1986,7 @@ describe("useShellController", () => {
     );
 
     const threadPanes = panes(result.current.workspace!.layouts.work).filter(
-      (pane) => pane.surface.kind === "work-thread" && pane.surface.threadId === threadId,
+      (pane) => pane.surface.kind === "thread" && pane.surface.threadId === threadId,
     );
     expect(threadPanes).toHaveLength(1);
     expect(threadPanes[0]!.surface).not.toHaveProperty("hostId");
@@ -2048,12 +2041,12 @@ describe("useShellController", () => {
       }),
     );
     const entries = result.current.contentTabs.get(pane.paneId)!;
-    expect(entries.map((entry) => entry.kind)).toEqual(["code-overview", "code-file"]);
+    expect(entries.map((entry) => entry.kind)).toEqual(["thread", "code-file"]);
     const file = entries.find((entry) => entry.kind === "code-file")!;
     await act(async () => result.current.closeContentTab(pane.paneId, file.id));
-    expect(firstPane(result.current.workspace!.layouts.code).surface.kind).toBe("code-overview");
+    expect(firstPane(result.current.workspace!.layouts.code).surface.kind).toBe("thread");
     expect(result.current.contentTabs.get(pane.paneId)?.map((entry) => entry.kind)).toEqual([
-      "code-overview",
+      "thread",
     ]);
   });
 
@@ -2207,7 +2200,7 @@ describe("useShellController", () => {
       }),
     );
     const entries = result.current.contentTabs.get(pane.paneId)!;
-    const overview = entries.find((entry) => entry.kind === "code-overview")!;
+    const overview = entries.find((entry) => entry.kind === "thread")!;
     await act(async () => result.current.activateContentTab(pane.paneId, overview.id));
     expect(firstPane(result.current.workspace!.layouts.code).surface.id).toBe(overview.id);
 
@@ -2235,7 +2228,7 @@ describe("useShellController", () => {
       });
       expect(firstPane(result.current.workspace!.layouts.code).surface.id).toBe(overview.id);
       expect(result.current.contentTabs.get(pane.paneId)?.map((entry) => entry.kind)).toEqual([
-        "code-overview",
+        "thread",
         "code-file",
       ]);
 
@@ -2271,7 +2264,7 @@ describe("useShellController", () => {
     );
     const overview = result.current.contentTabs
       .get(pane.paneId)!
-      .find((entry) => entry.kind === "code-overview")!;
+      .find((entry) => entry.kind === "thread")!;
     expect(firstPane(result.current.workspace!.layouts.code).surface.id).not.toBe(overview.id);
 
     let dirty = true;
@@ -2332,7 +2325,7 @@ describe("useShellController", () => {
     );
     const overview = result.current.contentTabs
       .get(pane.paneId)!
-      .find((entry) => entry.kind === "code-overview")!;
+      .find((entry) => entry.kind === "thread")!;
 
     let dirty = true;
     const save = vi.fn(async () => true);
@@ -2498,7 +2491,7 @@ describe("useShellController", () => {
     const filePane = panes(layout).find((candidate) => candidate.surface.kind === "code-file")!;
     const fileTab = filePane.surface;
     const overviewPaneId = panes(layout).find(
-      (candidate) => candidate.surface.kind === "code-overview",
+      (candidate) => candidate.surface.kind === "thread",
     )!.paneId;
     expect(String(overviewPaneId)).not.toBe(String(filePane.paneId));
 
@@ -2556,9 +2549,9 @@ describe("useShellController", () => {
     });
 
     expect(handedOver).toBe(true);
-    expect(firstPane(result.current.workspace!.layouts.code).surface.kind).toBe("code-overview");
+    expect(firstPane(result.current.workspace!.layouts.code).surface.kind).toBe("thread");
     expect(result.current.contentTabs.get(pane.paneId)?.map((entry) => entry.kind)).toEqual([
-      "code-overview",
+      "thread",
       "code-file",
     ]);
   });
@@ -2575,7 +2568,7 @@ describe("useShellController", () => {
       }),
     );
     const entries = result.current.contentTabs.get(pane.paneId)!;
-    const overview = entries.find((entry) => entry.kind === "code-overview")!;
+    const overview = entries.find((entry) => entry.kind === "thread")!;
     const file = entries.find((entry) => entry.kind === "code-file")!;
     // The remembered task tab leaves for a pane of its own; this pane's row
     // still names it.
@@ -2755,7 +2748,7 @@ describe("useShellController", () => {
   it("lays two, three, or four tabs out in one pane in tab order", async () => {
     const chat = (index: number): WorkspaceTab =>
       ({
-        kind: "chat-thread",
+        kind: "thread",
         id: `00000000-0000-4000-8000-00000000097${String(index)}`,
         threadId: `00000000-0000-4000-8000-00000000098${String(index)}`,
         mode: "chat",
@@ -2805,7 +2798,7 @@ describe("useShellController", () => {
   it("moves the first picked tab into the pane the selection lands on", async () => {
     const chat = (index: number): WorkspaceTab =>
       ({
-        kind: "chat-thread",
+        kind: "thread",
         id: `00000000-0000-4000-8000-00000000099${String(index)}`,
         threadId: `00000000-0000-4000-8000-00000000096${String(index)}`,
         mode: "chat",
@@ -2844,9 +2837,9 @@ describe("useShellController", () => {
     await act(async () => result.current.splitPane(chatPane.paneId, "horizontal"));
     const chatLayout = result.current.workspace!.layouts.chat;
     expect(chatLayout.kind).toBe("split");
-    await act(async () => result.current.updateSettings({ chatEnabled: false }));
+    await act(async () => result.current.updateSettings({ textThreadsEnabled: false }));
 
-    expect(result.current.settings?.chatEnabled).toBe(false);
+    expect(result.current.settings?.textThreadsEnabled).toBe(false);
     expect(result.current.workspace?.activeMode).toBe("code");
     expect(result.current.workspace?.layouts.chat).toEqual(chatLayout);
     expect(server.read().workspace.activeMode).toBe("code");
@@ -2855,7 +2848,7 @@ describe("useShellController", () => {
     expect(result.current.errorMessage).toBe("Text conversations are turned off in Settings.");
     expect(server.read().workspace.activeMode).toBe("code");
 
-    await act(async () => result.current.updateSettings({ chatEnabled: true }));
+    await act(async () => result.current.updateSettings({ textThreadsEnabled: true }));
     expect(result.current.workspace?.activeMode).toBe("code");
     expect(result.current.workspace?.layouts.chat).toEqual(chatLayout);
     expect(storageWrite).not.toHaveBeenCalled();
@@ -2922,17 +2915,17 @@ describe("useShellController", () => {
     );
     await waitFor(() => expect(first.result.current.workspace?.activeMode).toBe("chat"));
 
-    await act(async () => first.result.current.updateSettings({ chatEnabled: false }));
+    await act(async () => first.result.current.updateSettings({ textThreadsEnabled: false }));
     expect(client.execute).toHaveBeenNthCalledWith(1, {
       kind: "apply-workspace-operation",
       windowId,
       expectedVersion: 1,
       operation: { kind: "set-active-mode", mode: "code" },
     });
-    expect(first.result.current.settings?.chatEnabled).toBe(false);
+    expect(first.result.current.settings?.textThreadsEnabled).toBe(false);
     expect(first.result.current.workspace?.activeMode).toBe("code");
 
-    await act(async () => first.result.current.updateSettings({ chatEnabled: true }));
+    await act(async () => first.result.current.updateSettings({ textThreadsEnabled: true }));
     expect(first.result.current.workspace?.activeMode).toBe("code");
     first.unmount();
 
@@ -2940,7 +2933,7 @@ describe("useShellController", () => {
       useShellController({ client, serverUrl: "http://127.0.0.1:13773", windowId }),
     );
     await waitFor(() => expect(restarted.result.current.status).toBe("ready"));
-    expect(restarted.result.current.settings?.chatEnabled).toBe(true);
+    expect(restarted.result.current.settings?.textThreadsEnabled).toBe(true);
     expect(restarted.result.current.workspace?.activeMode).toBe("code");
     restarted.unmount();
   });
@@ -3142,7 +3135,7 @@ describe("useShellController", () => {
       result.current.openThread("code", { id: threadId, title: "Gesture thread" }),
     );
     layout = result.current.workspace!.layouts.code;
-    const threadPane = panes(layout).find((pane) => pane.surface.kind === "code-overview");
+    const threadPane = panes(layout).find((pane) => pane.surface.kind === "thread");
     expect(String(threadPane?.paneId)).toBe(String(right!.paneId));
 
     // Clicking the welcome pane is not an activation worth journaling.
@@ -3338,7 +3331,7 @@ describe("useShellController", () => {
     const replaced = panes(result.current.workspace!.layouts.code).find(
       (pane) => String(pane.paneId) === String(targetPane.paneId),
     );
-    expect(replaced?.surface).toMatchObject({ kind: "code-overview", threadId: thirdThreadId });
+    expect(replaced?.surface).toMatchObject({ kind: "thread", threadId: thirdThreadId });
   });
 
   it("moves an already-visible surface instead of duplicating it on a center drop", async () => {
@@ -3357,7 +3350,7 @@ describe("useShellController", () => {
       result.current.openThread("code", { id: secondThreadId, title: "Second" }),
     );
     const targetPane = panes(result.current.workspace!.layouts.code).find(
-      (pane) => pane.surface.kind === "code-overview" && pane.surface.threadId === secondThreadId,
+      (pane) => pane.surface.kind === "thread" && pane.surface.threadId === secondThreadId,
     );
     expect(targetPane).toBeDefined();
 
@@ -3374,7 +3367,7 @@ describe("useShellController", () => {
     expect(layout.kind).toBe("pane");
     const survivor = firstPane(layout);
     expect(String(survivor.paneId)).toBe(String(targetPane!.paneId));
-    expect(survivor.surface).toMatchObject({ kind: "code-overview", threadId: firstThreadId });
+    expect(survivor.surface).toMatchObject({ kind: "thread", threadId: firstThreadId });
     // The committed surface object survives the move, so per-surface state
     // keyed on its id does too.
     expect(String(survivor.surface.id)).toBe(String(sourcePane.surface.id));
@@ -3414,7 +3407,7 @@ describe("useShellController", () => {
       second: { kind: "pane", surface: { threadId: secondThreadId } },
     });
     const pinned = panes(layout).find(
-      (pane) => pane.surface.kind === "code-overview" && pane.surface.threadId === secondThreadId,
+      (pane) => pane.surface.kind === "thread" && pane.surface.threadId === secondThreadId,
     );
     expect(String(result.current.workspace!.activePaneIds.code)).toBe(String(pinned?.paneId));
     expect(result.current.announcement).toBe("Second pinned.");
@@ -3580,7 +3573,7 @@ describe("useShellController", () => {
 
     let write!: Promise<boolean>;
     act(() => {
-      write = result.current.updateSettings({ chatEnabled: false });
+      write = result.current.updateSettings({ textThreadsEnabled: false });
     });
 
     // Recovery reloads and leaves the status `ready` again, so the status
@@ -3588,7 +3581,7 @@ describe("useShellController", () => {
     // next step is durable has to be able to see that it was.
     await expect(write).resolves.toBe(false);
     expect(result.current.status).toBe("ready");
-    expect(result.current.settings?.chatEnabled).toBe(true);
+    expect(result.current.settings?.textThreadsEnabled).toBe(true);
   });
 
   it.each(["workspace", "settings"] as const)(
@@ -3724,7 +3717,7 @@ describe("useShellController", () => {
       workspace: committedWorkspace,
       workspaceVersion: 1 as ShellBootstrap["workspaceVersion"],
     };
-    const committedSettings = { ...defaultShellSettings(), workEnabled: false };
+    const committedSettings = { ...defaultShellSettings(), folderThreadsEnabled: false };
     const client: ShellClient = {
       bootstrap: vi
         .fn<ShellClient["bootstrap"]>()
@@ -3747,7 +3740,7 @@ describe("useShellController", () => {
     await waitFor(() => expect(result.current.workspace?.activeMode).toBe("chat"));
     let settingsIntent!: Promise<boolean>;
     act(() => {
-      settingsIntent = result.current.updateSettings({ workEnabled: false });
+      settingsIntent = result.current.updateSettings({ folderThreadsEnabled: false });
     });
     expect(client.execute).toHaveBeenCalledOnce();
 
@@ -3765,7 +3758,7 @@ describe("useShellController", () => {
       settings: committedSettings,
     });
     expect(result.current.workspace?.activeMode).toBe("chat");
-    expect(result.current.settings?.workEnabled).toBe(false);
+    expect(result.current.settings?.folderThreadsEnabled).toBe(false);
 
     await act(async () =>
       settingsCommand.resolve({
@@ -3851,7 +3844,7 @@ describe("useShellController", () => {
 
   it("cancels queued intents when ambiguous-command reload fails until explicit retry", async () => {
     const firstCommand = deferred<ShellCommandResult>();
-    const committedSettings = { ...defaultShellSettings(), workEnabled: false };
+    const committedSettings = { ...defaultShellSettings(), folderThreadsEnabled: false };
     const client: ShellClient = {
       bootstrap: vi
         .fn<ShellClient["bootstrap"]>()
@@ -3878,7 +3871,7 @@ describe("useShellController", () => {
     });
     let cancelled!: Promise<boolean>;
     act(() => {
-      cancelled = result.current.updateSettings({ workEnabled: false });
+      cancelled = result.current.updateSettings({ folderThreadsEnabled: false });
     });
     await act(async () =>
       firstCommand.reject({ category: "unavailable", message: "Response was lost." }),
@@ -3896,7 +3889,7 @@ describe("useShellController", () => {
     expect(result.current.status).toBe("ready");
     expect(client.execute).toHaveBeenCalledOnce();
 
-    await act(async () => result.current.updateSettings({ workEnabled: false }));
+    await act(async () => result.current.updateSettings({ folderThreadsEnabled: false }));
     expect(client.execute).toHaveBeenCalledTimes(2);
     expect(result.current.settings).toEqual(committedSettings);
   });

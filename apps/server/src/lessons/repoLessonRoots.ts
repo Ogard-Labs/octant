@@ -82,7 +82,7 @@ export function repoLessonRoots(deps: {
         !(await deps.canOpen(windowId, scope.threadKind, String(scope.scopeId)))
       )
         return;
-      if (scope.threadKind === "code-thread") {
+      if (scope.threadKind === "thread.checkout") {
         const id = decodeThreadId(String(scope.scopeId));
         const { checkout: primary, thread } = await deps.code.read(windowId, id);
         const linked = findingCheckout !== undefined && findingCheckout !== String(primary.id);

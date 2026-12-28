@@ -1765,7 +1765,7 @@ describe("managed child waiting for a provider slot", () => {
       );
       const submission = scheduler.submit({
         reservationId,
-        subject: decodeContextSubjectRef({ aggregateType: "chat-thread", aggregateId: threadId }),
+        subject: decodeContextSubjectRef({ aggregateType: "thread.text", aggregateId: threadId }),
         providerInstanceId,
         modelId: decodeProviderModelId("gpt-4o"),
         estimatedTokens: 10,
@@ -2210,7 +2210,7 @@ describe("managed child waiting for a provider slot", () => {
       expect(
         service.execute("local-window", {
           kind: "set-spend-ceiling",
-          scope: { kind: "thread", threadType: "chat-thread", threadId: String(ids.thread) },
+          scope: { kind: "thread", threadType: "thread.text", threadId: String(ids.thread) },
           expectedVersion: decodeAggregateVersion(0),
           policy: { turnBudget: 3 },
           window: { kind: "lifetime" },
@@ -2256,7 +2256,7 @@ describe("managed child waiting for a provider slot", () => {
         const submission = provider.scheduler.submit({
           reservationId: personsTurn,
           subject: decodeContextSubjectRef({
-            aggregateType: "chat-thread",
+            aggregateType: "thread.text",
             aggregateId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
           }),
           providerInstanceId: provider.providerInstanceId,

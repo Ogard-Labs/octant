@@ -353,7 +353,7 @@ describe("the ordinary composer on a paired computer", () => {
 
     await waitFor(() =>
       expect(listVideo).toHaveBeenCalledWith({
-        threadKind: "code-thread",
+        threadKind: "thread.checkout",
         scopeId: checkoutThreadId,
       }),
     );

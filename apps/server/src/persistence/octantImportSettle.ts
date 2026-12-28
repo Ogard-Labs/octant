@@ -1,5 +1,5 @@
 import { FolderThreadEvents, readThreadSnapshot } from "./threadProjection";
-import { threadModeOfAggregateType } from "./threadIdentity";
+import { threadModeOfStream } from "./threadIdentity";
 import {
   GOAL_LOOP_AGGREGATE_TYPE,
   GOAL_LOOP_EVENT_NAMES,
@@ -148,7 +148,7 @@ export function settleOctantInFlightWork(input: {
       input.connection
         .prepare(
           `SELECT coalesce(max(aggregate_version), 0) AS head FROM event_journal
-           WHERE aggregate_type = ? AND aggregate_id = ?`,
+           WHERE stream = ? AND aggregate_id = ?`,
         )
         .get(aggregateType, aggregateId) as { readonly head: number }
     ).head;
@@ -204,7 +204,7 @@ function settleUsageResumes(
       status: "invalidated",
       detail: IMPORTED_RESUME_DETAIL,
     };
-    const route = threadModeOfAggregateType(pending.aggregateType);
+    const route = threadModeOfStream(pending.aggregateType);
     const thread =
       route === undefined ? undefined : readThreadSnapshot(connection, pending.threadId, route);
     const threadUpdate =
@@ -212,7 +212,7 @@ function settleUsageResumes(
         ? []
         : [
             {
-              eventName: `${route}.thread-updated@1`,
+              eventName: "thread.updated@1",
               payload: {
                 kind: "thread-updated",
                 thread: { ...thread, usageResume, version: head + 2, updatedAt: clock() },
@@ -257,9 +257,9 @@ function settleChatAttempts(
         updatedAt: decodeUtcTimestamp(clock()),
       });
       settled += append(
-        "chat-thread",
+        "thread.text",
         String(thread.id),
-        streamHead(connection, "chat-thread", String(thread.id)),
+        streamHead(connection, "thread.text", String(thread.id)),
         [
           {
             eventName: "chat.attempt-updated@1",
@@ -303,7 +303,7 @@ function streamHead(
     connection
       .prepare(
         `SELECT coalesce(max(aggregate_version), 0) AS head FROM event_journal
-         WHERE aggregate_type = ? AND aggregate_id = ?`,
+         WHERE stream = ? AND aggregate_id = ?`,
       )
       .get(aggregateType, aggregateId) as { readonly head: number }
   ).head;
@@ -331,7 +331,7 @@ function streams(
   const rows = connection
     .prepare(
       `SELECT aggregate_id, aggregate_version, event_name, payload_json FROM event_journal
-       WHERE aggregate_type = ? ORDER BY aggregate_id, aggregate_version`,
+       WHERE stream = ? ORDER BY aggregate_id, aggregate_version`,
     )
     .all(aggregateType) as ReadonlyArray<StreamRow>;
   const byAggregate = new Map<string, Array<StreamRow>>();

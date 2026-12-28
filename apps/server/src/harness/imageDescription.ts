@@ -1,3 +1,4 @@
+import { type ThreadStream } from "@octant/contracts/modes";
 import {
   decodeProviderSessionId,
   decodeUtcTimestamp,
@@ -95,7 +96,7 @@ export interface ImageDescriberSources {
 /** Who a describe is spent for. */
 export interface ImageDescriptionScope {
   readonly threadId: string;
-  readonly threadType: "chat-thread" | "work-thread" | "code-thread";
+  readonly threadType: ThreadStream;
 }
 
 export interface ImageDescriptionSpend {

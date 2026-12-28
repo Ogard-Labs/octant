@@ -235,7 +235,7 @@ export function ShellSidebar(props: ShellSidebarProps) {
     "code",
     props.firstPartyPluginsEffective ?? hostFirstPartyPluginsEffective,
   );
-  const chatStatusMessage = !props.settings.chatEnabled
+  const chatStatusMessage = !props.settings.textThreadsEnabled
     ? undefined
     : (props.chatErrorMessage ??
       (props.chatStatus === "loading"

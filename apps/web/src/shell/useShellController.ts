@@ -1721,7 +1721,7 @@ function createWorkspaceMutation(
         displayName: intent.tab.displayName,
         ...(intent.tab.checkoutThreadId === undefined
           ? {}
-          : { boundCodeThreadId: intent.tab.checkoutThreadId }),
+          : { checkoutThreadId: intent.tab.checkoutThreadId }),
       };
       const existing = findVisibleSurfacePane(layout, surface);
       return {
@@ -2204,12 +2204,7 @@ function findAgentRunPane(
 function findThreadPane(layout: WorkspaceLayoutNode, threadId: string): WorkspacePane | undefined {
   if (layout.kind === "pane") {
     const surface = layout.surface;
-    const shown =
-      surface.kind === "chat-thread" ||
-      surface.kind === "work-thread" ||
-      surface.kind === "code-overview"
-        ? String(surface.threadId)
-        : undefined;
+    const shown = surface.kind === "thread" ? String(surface.threadId) : undefined;
     return shown === threadId ? layout : undefined;
   }
   return findThreadPane(layout.first, threadId) ?? findThreadPane(layout.second, threadId);
@@ -2406,12 +2401,12 @@ function windowTargetForSurface(
   projectId: ProjectId | undefined,
 ): { readonly newWindowTarget: ProjectWindowTarget } | Record<string, never> {
   if (projectId === undefined) return {};
-  if (surface.kind === "code-overview" || surface.kind === "work-thread") {
+  if (surface.kind === "thread" && surface.mode !== "chat") {
     return {
       newWindowTarget: {
         kind: "project-thread",
         projectId,
-        mode: surface.kind === "code-overview" ? "code" : "work",
+        mode: surface.mode,
         threadId: String(surface.threadId),
       },
     };
@@ -2538,7 +2533,7 @@ function filesCloseScopeOfSurface(surface: WorkspaceTab): string | undefined {
       String(surface.id),
     );
   }
-  if (surface.kind !== "code-overview") return undefined;
+  if (surface.kind !== "thread" || surface.mode !== "code") return undefined;
   return filesCloseScope(
     surface.hostId === undefined ? undefined : String(surface.hostId),
     String(surface.threadId),
@@ -2547,8 +2542,7 @@ function filesCloseScopeOfSurface(surface: WorkspaceTab): string | undefined {
 
 function boundThreadId(surface: WorkspaceTab): BrowserThreadId | undefined {
   if (
-    surface.kind !== "work-thread" &&
-    surface.kind !== "code-overview" &&
+    (surface.kind !== "thread" || surface.mode === "chat") &&
     surface.kind !== "code-file" &&
     surface.kind !== "code-terminal" &&
     surface.kind !== "code-test" &&
@@ -2570,9 +2564,7 @@ function boundThreadId(surface: WorkspaceTab): BrowserThreadId | undefined {
  */
 function sideChatSource(surface: WorkspaceTab): SideChatSource | undefined {
   if (
-    surface.kind !== "chat-thread" &&
-    surface.kind !== "work-thread" &&
-    surface.kind !== "code-overview" &&
+    surface.kind !== "thread" &&
     surface.kind !== "code-file" &&
     surface.kind !== "code-terminal" &&
     surface.kind !== "code-test" &&

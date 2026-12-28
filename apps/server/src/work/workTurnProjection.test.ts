@@ -536,7 +536,7 @@ describe("a Work turn's steered child results and messages", () => {
         response: "Done.",
         updatedAt: "2026-08-11T12:04:00.000Z",
       }),
-      turnEvent(8, "work.thread-rewound@1", {
+      turnEvent(8, "thread.folder-rewound@1", {
         kind: "thread-rewound",
         rewindId: "66666666-6666-4666-8666-666666666666",
         threadId: ids.thread,

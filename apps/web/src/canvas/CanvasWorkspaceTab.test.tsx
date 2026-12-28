@@ -6022,7 +6022,7 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
           {
             id: "a3000000-0000-4000-8000-000000000101",
             status: "completed",
-            threadKind: "chat-thread",
+            threadKind: "thread.text",
             scopeId: String(canvasFixture.provenance.threadId),
             profileInstanceId: "a3000000-0000-4000-8000-000000000005",
             modelId: "image-model",

@@ -1,3 +1,4 @@
+import { type ThreadStream } from "@octant/contracts/modes";
 import {
   type ImageGenerationCustomSource,
   type ImageGenerationGenerateOffer,
@@ -161,7 +162,7 @@ const MAX_TOOL_IMAGE_BASE64_LENGTH = 2_097_152;
  * profile and model that settles.
  */
 function buildImageGenerationHostPort(options: {
-  readonly threadKind: "chat-thread" | "work-thread" | "code-thread";
+  readonly threadKind: ThreadStream;
   readonly scopeId: ImageGenerationScopeId;
   readonly port: ImageAgentToolPort;
 }): MediaImageGenerationHostPort {
@@ -185,14 +186,14 @@ function buildImageGenerationHostPort(options: {
 }
 
 export function createImageAgentTools(options: {
-  readonly threadKind: "chat-thread" | "work-thread" | "code-thread";
+  readonly threadKind: ThreadStream;
   readonly scopeId: ImageGenerationScopeId;
   readonly port: ImageAgentToolPort;
 }): AppManagedToolSet | undefined {
   const mode =
-    options.threadKind === "chat-thread"
+    options.threadKind === "thread.text"
       ? "chat"
-      : options.threadKind === "work-thread"
+      : options.threadKind === "thread.folder"
         ? "work"
         : "code";
   const mediaPort: MediaToolHostPort = {
@@ -212,7 +213,7 @@ export function createImageAgentTools(options: {
 
 async function executeHostImageGeneration(
   options: {
-    readonly threadKind: "chat-thread" | "work-thread" | "code-thread";
+    readonly threadKind: ThreadStream;
     readonly scopeId: ImageGenerationScopeId;
     readonly port: ImageAgentToolPort;
   },
@@ -706,7 +707,7 @@ function waitForTerminal(
  */
 export interface ThreadImageGenerationHostPortInput {
   readonly windowId: WindowId;
-  readonly threadKind: "chat-thread" | "work-thread" | "code-thread";
+  readonly threadKind: ThreadStream;
   readonly scopeId: ImageGenerationScopeId;
   readonly offers: Pick<ImageGenerationOfferService, "offer">;
   readonly kept: Pick<KeptImageGenerationChoices, "remembered" | "forget" | "asksAgain">;
@@ -749,7 +750,7 @@ function threadImageAgentToolPort(input: ThreadImageGenerationHostPortInput): Im
         });
       }
       // A Chat thread has no folder, so it is never asked to save.
-      if (threadKind === "chat-thread") return { status: "cancelled" };
+      if (threadKind === "thread.text") return { status: "cancelled" };
       return input.offers.offer({
         windowId: input.windowId,
         offer: { ...offer, threadKind, scopeId },
@@ -770,10 +771,10 @@ function threadImageAgentToolPort(input: ThreadImageGenerationHostPortInput): Im
     readsImages: input.readsImages,
     ...(input.imageSources === undefined ? {} : { imageSources: input.imageSources }),
     ...(input.refusal === undefined ? {} : { refusal: input.refusal }),
-    ...(input.save === undefined || threadKind === "chat-thread"
+    ...(input.save === undefined || threadKind === "thread.text"
       ? {}
       : { save: savesUnaskedOutsideStrict(input.save, input.strict) }),
-    ...(input.iconSets === undefined || threadKind === "chat-thread"
+    ...(input.iconSets === undefined || threadKind === "thread.text"
       ? {}
       : { iconSets: input.iconSets }),
   };

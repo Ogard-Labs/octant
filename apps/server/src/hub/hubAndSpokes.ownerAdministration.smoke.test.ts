@@ -427,7 +427,7 @@ describe("one unlock covering five minutes of administration", () => {
       [
         HUB_OWNER_ROUTES.postureChange,
         {
-          subject: { kind: "code-thread", threadId: THREAD },
+          subject: { kind: "thread.checkout", threadId: THREAD },
           posture: "full-access",
           persistence: "current-session",
         },
@@ -566,10 +566,10 @@ describe("one unlock covering five minutes of administration", () => {
 });
 
 describe("owner routes for a Project's or thread's posture", () => {
-  const subject = { kind: "code-thread", threadId: THREAD } as const;
+  const subject = { kind: "thread.checkout", threadId: THREAD } as const;
   const seed = (host: HubTestHost) =>
     host.postures.seed({
-      subject: { kind: "code-thread", threadId: decodeThreadId(THREAD) },
+      subject: { kind: "thread.checkout", threadId: decodeThreadId(THREAD) },
       posture: "approval-gated",
       version: "a".repeat(64),
       persistence: "current-session",
@@ -1057,7 +1057,7 @@ describe("owner posture routes with the production Code and Project services", (
               kind: "checkout-observed",
               checkout,
             });
-            seed("code-thread", THREAD, "code.thread-created@1", {
+            seed("thread.checkout", THREAD, "thread.created@1", {
               kind: "thread-created",
               thread,
             });
@@ -1088,7 +1088,7 @@ describe("owner posture routes with the production Code and Project services", (
               updatedAt: timestamp,
             });
             seed("project", String(workProject.id), "project.created@1", { project: workProject });
-            seed("work-thread", String(folderThread.id), "work.thread-created@1", {
+            seed("thread.folder", String(folderThread.id), "thread.created@1", {
               kind: "thread-created",
               thread: folderThread,
             });
@@ -1155,7 +1155,7 @@ describe("owner posture routes with the production Code and Project services", (
               ]),
             });
             vi.spyOn(a.postures, "change").mockImplementation(host.change);
-            const subject = { kind: "code-thread", threadId: thread.id } as const;
+            const subject = { kind: "thread.checkout", threadId: thread.id } as const;
             const reading = await host.read(subject);
             if (reading.status !== "read") throw new Error("Missing Code reading");
             const request = {
@@ -1264,7 +1264,10 @@ describe("owner posture routes with the production Code and Project services", (
             ).toEqual({ status: "refused", kind: "posture-stale" });
             const beforeVersion = decodeOwnerPosture(reading.posture).version;
             expect(after.posture.version).not.toBe(beforeVersion);
-            const workReading = await host.read({ kind: "work-thread", threadId: folderThread.id });
+            const workReading = await host.read({
+              kind: "thread.folder",
+              threadId: folderThread.id,
+            });
             if (workReading.status !== "read") throw new Error("Missing Work reading");
             const workRequest = {
               subject: workReading.posture.subject,
@@ -1303,7 +1306,7 @@ describe("owner posture routes with the production Code and Project services", (
               version: 2,
             });
             const beforeWorkProjectChange = await host.read({
-              kind: "work-thread",
+              kind: "thread.folder",
               threadId: folderThread.id,
             });
             if (beforeWorkProjectChange.status !== "read") throw new Error("Missing Work target");
@@ -1452,7 +1455,7 @@ describe("owner routes for a Code thread's wake switches", () => {
               thread(coordinatorId, "Coordinator", { coordinator: true, messageWake: true }),
               thread(workerId, "Worker", { coordinatorThreadId: coordinatorId }),
             ])
-              seed("code-thread", String(created.id), "code.thread-created@1", {
+              seed("thread.checkout", String(created.id), "thread.created@1", {
                 kind: "thread-created",
                 thread: created,
               });

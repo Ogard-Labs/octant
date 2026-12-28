@@ -172,7 +172,7 @@ function hostProps(): ShellDialogHostProps {
       onOpenProviderSettings: vi.fn(),
       onRescan: vi.fn(),
       onSelectModel: vi.fn(),
-      workEnabled: true,
+      folderThreadsEnabled: true,
       workModelGroups: [],
       codeModelGroups: [],
       projects: [],

@@ -2063,8 +2063,8 @@ export type CodeRuntimeWorkUpdated = typeof CodeRuntimeWorkUpdated.Type;
 
 export const CODE_EVENT_SCHEMAS = {
   "code.settings-updated@1": CodeSettingsUpdated,
-  "code.thread-created@1": CheckoutThreadCreated,
-  "code.thread-updated@1": CheckoutThreadUpdated,
+  "thread.created@1": CheckoutThreadCreated,
+  "thread.updated@1": CheckoutThreadUpdated,
   "code.checkout-observed@1": CodeCheckoutObserved,
   "code.checkout-removed@1": CodeCheckoutRemoved,
   "code.file-reference-updated@1": CodeFileReferenceUpdated,
@@ -2271,12 +2271,12 @@ export type ThreadMovedToWorktreeResult = typeof ThreadMovedToWorktreeResult.Typ
 
 /**
  * The record of one move, appended on the thread's own aggregate just before
- * the `code.thread-updated@1` that carries its new checkout (the thread's
+ * the `thread.updated@1` that carries its new checkout (the thread's
  * version advances by two, as for other paired thread events). It says where
  * the thread came from and what was copied, for the audit trail, the "moved"
  * notice and the next turn's handoff.
  */
-export const CHECKOUT_THREAD_MOVED_TO_WORKTREE = "code.thread-moved-to-worktree@1";
+export const CHECKOUT_THREAD_MOVED_TO_WORKTREE = "thread.moved-to-worktree@1";
 export const ThreadMovedToWorktree = Schema.Struct({
   kind: Schema.Literal("thread-moved-to-worktree"),
   threadId: ThreadId,
@@ -2485,7 +2485,7 @@ export type CheckoutThreadView = typeof CheckoutThreadView.Type;
  *
  * A thread's aggregate version cannot answer this. Provider turns are journaled
  * on the `code-operation` aggregate, so a turn that runs and finishes moves
- * nothing on the `code-thread` aggregate: version and `updatedAt` both stand
+ * nothing on the `thread.checkout` aggregate: version and `updatedAt` both stand
  * still. A client comparing those would report a thread that worked for an hour
  * as untouched. This sequence moves with the operation events themselves, so it
  * is the one a read cursor can be compared against.
@@ -2908,11 +2908,11 @@ export function decodeCodePersistenceEventPayload(
   switch (eventName) {
     case "code.settings-updated@1":
       return decodeCodeSettingsUpdated(payload);
-    case "code.thread-created@1":
+    case "thread.created@1":
       // Replay must tolerate pre-outcome journals: decode through the
       // persisted variant, which defaults a missing delivery `outcomeKind`.
       return decodePersistedCheckoutThreadCreated(payload);
-    case "code.thread-updated@1":
+    case "thread.updated@1":
       return decodePersistedCheckoutThreadUpdated(payload);
     case "code.checkout-observed@1":
       return decodeCodeCheckoutObserved(payload);

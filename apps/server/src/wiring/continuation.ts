@@ -1,3 +1,4 @@
+import { type ThreadStream } from "@octant/contracts/modes";
 import {
   readToolEnabledThreadWithoutFolder,
   readToolEnabledChatView,
@@ -244,13 +245,13 @@ export function wireContinuation(deps: ContinuationDependencies) {
         execute: (input, executionContext) => chatService.execute(input, executionContext),
         compacting: (threadId) =>
           contextHarness.compactionRunning(
-            decodeContextSubjectRef({ aggregateType: "chat-thread", aggregateId: threadId }),
+            decodeContextSubjectRef({ aggregateType: "thread.text", aggregateId: threadId }),
           ),
       },
       work: {
         compacting: (threadId) =>
           contextHarness.compactionRunning(
-            decodeContextSubjectRef({ aggregateType: "work-thread", aggregateId: threadId }),
+            decodeContextSubjectRef({ aggregateType: "thread.folder", aggregateId: threadId }),
           ),
         isEnabled: () =>
           enabledModes(
@@ -274,7 +275,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
         readThread: (threadId) => persistence.readThreadWithCheckout(threadId),
         compacting: (threadId) =>
           contextHarness.compactionRunning(
-            decodeContextSubjectRef({ aggregateType: "code-thread", aggregateId: threadId }),
+            decodeContextSubjectRef({ aggregateType: "thread.checkout", aggregateId: threadId }),
           ),
         readRuntimeWorks: (threadId) => persistence.readCodeRuntimeWorks(threadId),
         ...(routeCodeService.readOperationContents === undefined
@@ -311,9 +312,9 @@ export function wireContinuation(deps: ContinuationDependencies) {
     };
     const usageResumeService = new UsageResumeService({
       ownedTurn: (aggregateType, record) =>
-        (aggregateType === "work-thread" || aggregateType === "code-thread") &&
+        (aggregateType === "thread.folder" || aggregateType === "thread.checkout") &&
         scriptedWorkflowStopOwnership(persistence.scriptedWorkflowProjection, {
-          mode: aggregateType === "work-thread" ? "work" : "code",
+          mode: aggregateType === "thread.folder" ? "work" : "code",
           threadId: record.threadId,
           turnId: record.turnId,
         }) === "owned",
@@ -542,7 +543,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
           readThread: (threadId) => persistence.readThreadWithCheckout(threadId),
           compacting: (threadId) =>
             contextHarness.compactionRunning(
-              decodeContextSubjectRef({ aggregateType: "code-thread", aggregateId: threadId }),
+              decodeContextSubjectRef({ aggregateType: "thread.checkout", aggregateId: threadId }),
             ),
           ...(routeCodeService.stageEvidence === undefined
             ? {}
@@ -677,7 +678,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
           busy: (threadId) =>
             deps.codeOperationRuntime?.turnInProgress?.(String(threadId)) === true ||
             contextHarness.compactionRunning(
-              decodeContextSubjectRef({ aggregateType: "code-thread", aggregateId: threadId }),
+              decodeContextSubjectRef({ aggregateType: "thread.checkout", aggregateId: threadId }),
             ),
           ...(routeCodeService.stageEvidence === undefined
             ? {}
@@ -722,10 +723,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
     // the mark on that turn is what keeps a replayed delivery from minting a
     // second one, and a parent that can never take the reports settles them
     // as refused rather than retrying forever.
-    const compacting = (
-      aggregateType: "chat-thread" | "work-thread" | "code-thread",
-      threadId: string,
-    ): boolean =>
+    const compacting = (aggregateType: ThreadStream, threadId: string): boolean =>
       contextHarness.compactionRunning(
         decodeContextSubjectRef({ aggregateType, aggregateId: threadId }),
       );
@@ -750,7 +748,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
           }),
           (threadId) =>
             chatService.isTurnActive(decodeThreadId(threadId)) ||
-            compacting("chat-thread", threadId),
+            compacting("thread.text", threadId),
         ),
         work: noteRunningParent(
           createWorkSideTaskReportDeliveryPort({
@@ -768,7 +766,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
               .listForThread(decodeThreadId(threadId))
               .at(-1)?.status;
             return (
-              status === "accepted" || status === "running" || compacting("work-thread", threadId)
+              status === "accepted" || status === "running" || compacting("thread.folder", threadId)
             );
           },
         ),
@@ -777,7 +775,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
             uuid: randomUUID,
             readThread: (threadId) => persistence.readThreadWithCheckout(threadId),
             busy: (threadId) => codeTurnInProgress(String(threadId)),
-            compacting: (threadId) => compacting("code-thread", String(threadId)),
+            compacting: (threadId) => compacting("thread.checkout", String(threadId)),
             turnDeliveryMarks: (threadId) => {
               const history = deps.codeBoardEventStore.historyForThread(decodeThreadId(threadId));
               if (history.status !== "ok") throw new Error("Code delivery history is unavailable.");
@@ -802,7 +800,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
                   };
                 })()),
           }),
-          (threadId) => codeTurnInProgress(threadId) || compacting("code-thread", threadId),
+          (threadId) => codeTurnInProgress(threadId) || compacting("thread.checkout", threadId),
         ),
       },
       onError: (message, error) => console.error(`[side-task-report] ${message}`, error),

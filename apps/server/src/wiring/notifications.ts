@@ -198,9 +198,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
           if (layout.paneId !== shownPaneId) return false;
           const { surface } = layout;
           return (
-            (surface.kind === "chat-thread" ||
-              surface.kind === "work-thread" ||
-              surface.kind === "code-overview") &&
+            surface.kind === "thread" &&
             surface.threadId === threadId &&
             (!("hostId" in surface) || !surface.hostId || surface.hostId === LOCAL_HOST_ID)
           );

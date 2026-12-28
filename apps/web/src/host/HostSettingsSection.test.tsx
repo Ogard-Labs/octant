@@ -1267,7 +1267,11 @@ describe("HostSettingsSection", () => {
                 projects: [],
                 projectMemory: [],
                 canvases: [],
-                settings: { chatEnabled: true, workEnabled: false, themeMode: "dark" },
+                settings: {
+                  textThreadsEnabled: true,
+                  folderThreadsEnabled: false,
+                  themeMode: "dark",
+                },
                 usage: [],
                 retention: { windows: [], tombstones: [] },
                 omissions: [

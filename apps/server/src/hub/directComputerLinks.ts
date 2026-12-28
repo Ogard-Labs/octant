@@ -261,11 +261,11 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
       `SELECT e.aggregate_id, e.aggregate_version, e.payload_json,
        u.aggregate_version AS use_version, u.payload_json AS use_json
      FROM event_journal e
-     JOIN aggregate_heads h ON h.aggregate_type=e.aggregate_type AND h.aggregate_id=e.aggregate_id
+     JOIN aggregate_heads h ON h.stream=e.stream AND h.aggregate_id=e.aggregate_id
        AND h.aggregate_version=e.aggregate_version
-     LEFT JOIN aggregate_heads a ON a.aggregate_type=? AND a.aggregate_id=e.aggregate_id
-     LEFT JOIN event_journal u ON u.aggregate_type=a.aggregate_type AND u.aggregate_id=a.aggregate_id
-       AND u.aggregate_version=a.aggregate_version WHERE e.aggregate_type=?`,
+     LEFT JOIN aggregate_heads a ON a.stream=? AND a.aggregate_id=e.aggregate_id
+     LEFT JOIN event_journal u ON u.stream=a.stream AND u.aggregate_id=a.aggregate_id
+       AND u.aggregate_version=a.aggregate_version WHERE e.stream=?`,
     )
     .all(useAggregateType, aggregateType) as ReadonlyArray<{
     readonly aggregate_id: string;

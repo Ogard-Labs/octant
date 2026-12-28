@@ -85,7 +85,7 @@ const codeEventNames = new Set<string>([
   "code.planner-proposal-updated@1",
 ]);
 
-export const CODE_FOLLOW_UP_AGGREGATE_TYPE = "code-thread-follow-up";
+export const CODE_FOLLOW_UP_AGGREGATE_TYPE = "checkout-follow-up";
 export const CODE_OPERATION_AGGREGATE_TYPE = "code-operation";
 export const CODE_PLANNER_AGGREGATE_TYPE = "code-planner";
 export const CODE_PLANNER_PROPOSAL_AGGREGATE_TYPE = "code-planner-proposal";
@@ -98,13 +98,13 @@ export class CodeProjection implements Projection {
     connection.exec(`
       DELETE FROM code_planner_proposal_projection;
       DELETE FROM code_planner_projection;
-      DELETE FROM code_thread_activity_projection;
-      DELETE FROM code_thread_follow_up_projection;
+      DELETE FROM checkout_activity_projection;
+      DELETE FROM checkout_follow_up_projection;
       DELETE FROM code_review_projection;
       DELETE FROM code_runtime_projection;
       DELETE FROM code_file_projection;
       DELETE FROM code_checkout_projection;
-      DELETE FROM thread_projection WHERE aggregate_type = 'code-thread';
+      DELETE FROM thread_projection WHERE stream = 'thread.checkout';
       DELETE FROM code_settings_projection;
     `);
   }
@@ -142,14 +142,14 @@ export class CodeProjection implements Projection {
           );
         return;
       }
-      case "code.thread-created@1":
-      case "code.thread-updated@1": {
-        assertEnvelope(event.aggregateType === "code-thread");
+      case "thread.created@1":
+      case "thread.updated@1": {
+        if (event.aggregateType !== "thread.checkout") return;
         // Replay through the persisted variant so pre-outcome journals (which
         // embed a delivery target without an `outcomeKind`) still decode,
         // defaulting the missing kind. New events always carry a confirmed one.
         const thread = decodeProjection(() =>
-          event.eventName === "code.thread-created@1"
+          event.eventName === "thread.created@1"
             ? decodePersistedCheckoutThreadCreated(event.payload).thread
             : decodePersistedCheckoutThreadUpdated(event.payload).thread,
         );
@@ -330,9 +330,7 @@ export function readCodePlannerAggregateVersion(
   projectId: ProjectId,
 ): number {
   const row = connection
-    .prepare(
-      "SELECT aggregate_version FROM aggregate_heads WHERE aggregate_type = ? AND aggregate_id = ?",
-    )
+    .prepare("SELECT aggregate_version FROM aggregate_heads WHERE stream = ? AND aggregate_id = ?")
     .get(CODE_PLANNER_AGGREGATE_TYPE, projectId) as
     | { readonly aggregate_version: number }
     | undefined;
@@ -420,15 +418,15 @@ function upsertThreadActivity(
 ): void {
   connection
     .prepare(`
-      INSERT INTO code_thread_activity_projection (
+      INSERT INTO checkout_activity_projection (
         thread_id, schema_version, last_sequence, last_turn_at
       )
       VALUES (?, ?, ?, ?)
       ON CONFLICT (thread_id) DO UPDATE SET
         schema_version = excluded.schema_version,
         last_sequence = excluded.last_sequence,
-        last_turn_at = coalesce(excluded.last_turn_at, code_thread_activity_projection.last_turn_at)
-      WHERE excluded.last_sequence > code_thread_activity_projection.last_sequence
+        last_turn_at = coalesce(excluded.last_turn_at, checkout_activity_projection.last_turn_at)
+      WHERE excluded.last_sequence > checkout_activity_projection.last_sequence
     `)
     .run(threadId, CODE_PROJECTION_SCHEMA_VERSION, globalSequence, turnAt);
 }
@@ -440,7 +438,7 @@ function upsertFollowUp(
 ): void {
   connection
     .prepare(`
-      INSERT INTO code_thread_follow_up_projection (
+      INSERT INTO checkout_follow_up_projection (
         thread_id, schema_version, follow_up_json, state, aggregate_version, last_sequence
       ) VALUES (?, ?, ?, ?, ?, ?)
       ON CONFLICT (thread_id) DO UPDATE SET
@@ -449,7 +447,7 @@ function upsertFollowUp(
         state = excluded.state,
         aggregate_version = excluded.aggregate_version,
         last_sequence = excluded.last_sequence
-      WHERE excluded.aggregate_version >= code_thread_follow_up_projection.aggregate_version
+      WHERE excluded.aggregate_version >= checkout_follow_up_projection.aggregate_version
     `)
     .run(
       followUp.threadId,
@@ -467,7 +465,7 @@ export function readCheckoutThreadFollowUp(
 ): CheckoutThreadFollowUp | undefined {
   const row = connection
     .prepare(
-      "SELECT schema_version, follow_up_json FROM code_thread_follow_up_projection WHERE thread_id = ?",
+      "SELECT schema_version, follow_up_json FROM checkout_follow_up_projection WHERE thread_id = ?",
     )
     .get(threadId) as
     | { readonly schema_version: number; readonly follow_up_json: string }
@@ -485,7 +483,7 @@ export function readOpenCodeFollowUpThreadIds(
   if (threadIds.length === 0) return new Set();
   const rows = connection
     .prepare(
-      `SELECT thread_id, schema_version, follow_up_json FROM code_thread_follow_up_projection
+      `SELECT thread_id, schema_version, follow_up_json FROM checkout_follow_up_projection
        WHERE thread_id IN (SELECT value FROM json_each(?)) AND state = 'open'`,
     )
     .all(JSON.stringify(threadIds)) as ReadonlyArray<{
@@ -508,9 +506,7 @@ export function readCodeFollowUpAggregateVersion(
   threadId: ThreadId,
 ): number {
   const row = connection
-    .prepare(
-      "SELECT aggregate_version FROM aggregate_heads WHERE aggregate_type = ? AND aggregate_id = ?",
-    )
+    .prepare("SELECT aggregate_version FROM aggregate_heads WHERE stream = ? AND aggregate_id = ?")
     .get(CODE_FOLLOW_UP_AGGREGATE_TYPE, threadId) as
     | { readonly aggregate_version: number }
     | undefined;
@@ -526,7 +522,7 @@ export function hasProcessedCodeFollowUpTrigger(
     .prepare(`
       SELECT 1 AS found
       FROM event_journal
-      WHERE aggregate_type = ?
+      WHERE stream = ?
         AND aggregate_id = ?
         AND causation_id = ?
       LIMIT 1
@@ -731,7 +727,7 @@ export function codeProjectHasThreadHistory(
   return (
     connection
       .prepare(`
-    SELECT 1 FROM code_thread_projection WHERE project_id = ?
+    SELECT 1 FROM thread_projection WHERE stream = 'thread.checkout' AND project_id = ?
     UNION ALL
     SELECT 1 FROM thread_purge_tombstone WHERE mode = 'code' AND project_id = ?
     LIMIT 1
@@ -759,7 +755,7 @@ export function readCodeCoordinatorThreads(
 ): ReadonlyArray<ThreadWithCheckout> {
   return readCheckoutThreadRows(
     connection,
-    `WHERE json_extract(t.thread_json, '$.coordinatorThreadId') IS NOT NULL
+    `json_extract(t.thread_json, '$.coordinatorThreadId') IS NOT NULL
        OR (t.lifecycle != 'archived' AND (
          json_extract(t.thread_json, '$.coordinator') = 1
          OR t.thread_id IN (SELECT planner_thread_id FROM code_planner_projection)
@@ -778,7 +774,7 @@ export function readSettledThreadsWithCheckout(
 ): ReadonlyArray<ThreadWithCheckout> {
   return readCheckoutThreadRows(
     connection,
-    "WHERE t.lifecycle = 'active' AND json_extract(t.thread_json, '$.completedAt') IS NOT NULL",
+    "t.lifecycle = 'active' AND json_extract(t.thread_json, '$.completedAt') IS NOT NULL",
     [],
   );
 }
@@ -788,7 +784,7 @@ export function readManagedWorktreeThreads(
 ): ReadonlyArray<ThreadWithCheckout> {
   return readCheckoutThreadRows(
     connection,
-    `WHERE t.checkout_id IN (
+    `t.checkout_id IN (
        SELECT checkout_id FROM code_checkout_projection
        WHERE json_extract(checkout_json, '$.kind') = 'managed-worktree'
      )`,
@@ -802,7 +798,7 @@ export function readCheckoutThreadsWithIssueHistory(
   // An unlink leaves history. The pass can still deliver a held notice.
   return readCheckoutThreadRows(
     connection,
-    "WHERE t.thread_id IN (SELECT aggregate_id FROM aggregate_heads WHERE aggregate_type = ?)",
+    "t.thread_id IN (SELECT aggregate_id FROM aggregate_heads WHERE stream = ?)",
     [THREAD_LINKED_ISSUES_AGGREGATE],
   );
 }
@@ -817,10 +813,10 @@ export function readPullRequestSettleCandidates(
   // instead of scanning the entire operation journal for each thread.
   return readCheckoutThreadRows(
     connection,
-    `WHERE t.lifecycle = 'active' AND (
+    `t.lifecycle = 'active' AND (
        t.thread_id IN (SELECT value FROM json_each(?)) OR EXISTS (
          SELECT 1 FROM event_journal INDEXED BY event_journal_thread_result_kind_sequence
-         WHERE aggregate_type = 'code-operation'
+         WHERE stream = 'code-operation'
            AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.threadId') END = +t.thread_id
            AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.event.result.kind') END
              IN ('pull-request-review', 'pull-request-state')
@@ -844,7 +840,7 @@ export function readThreadsWithCheckout(
 export function readListedThreadsWithCheckout(
   connection: SqliteConnection,
 ): ReadonlyArray<ThreadWithCheckout> {
-  return readCheckoutThreadRows(connection, "WHERE t.lifecycle != 'archived'", []);
+  return readCheckoutThreadRows(connection, "t.lifecycle != 'archived'", []);
 }
 
 /**
@@ -858,7 +854,7 @@ export function readCheckoutThreadsWithOwnWorkingDirectory(
 ): ReadonlyArray<ThreadWithCheckout> {
   return readCheckoutThreadRows(
     connection,
-    `WHERE t.lifecycle = 'active'
+    `t.lifecycle = 'active'
        AND json_extract(t.thread_json, '$.workingDirectory') IS NOT NULL
        AND json_extract(t.thread_json, '$.workingDirectory') != '.'`,
     [],
@@ -878,7 +874,7 @@ export function readArchivedThreadsWithCheckout(
   const archive = archivePageSql(page.before);
   return readCheckoutThreadRows(
     connection,
-    `WHERE t.lifecycle = 'archived' ${archive.after}`,
+    `t.lifecycle = 'archived' ${archive.after}`,
     archive.parameters,
     page.limit,
     archive.time,
@@ -887,18 +883,18 @@ export function readArchivedThreadsWithCheckout(
 
 function readCheckoutThreadRows(
   connection: SqliteConnection,
-  where: string,
+  condition: string,
   parameters: ReadonlyArray<string>,
   limit?: number,
   orderTime = "t.updated_at",
 ): ReadonlyArray<ThreadWithCheckout> {
   const rows = connection
     .prepare(`
-      SELECT t.*, 'code-thread' AS aggregate_type, r.resume_json AS ur_resume_json, r.status AS ur_status, r.detail AS ur_detail
-      FROM code_thread_projection AS t
+      SELECT t.*, r.resume_json AS ur_resume_json, r.status AS ur_status, r.detail AS ur_detail
+      FROM thread_projection AS t
       LEFT JOIN usage_resume_projection AS r
-        ON r.aggregate_type = 'code-thread' AND r.aggregate_id = t.thread_id
-      ${where}
+        ON r.stream = t.stream AND r.aggregate_id = t.thread_id
+      WHERE t.stream = 'thread.checkout' ${condition === "" ? "" : `AND (${condition})`}
       ORDER BY ${orderTime} DESC, t.thread_id ASC
       ${limit === undefined ? "" : "LIMIT ?"}
     `)
@@ -923,7 +919,7 @@ export function readCheckoutThreadActivity(
   const kept = keptRowsOf(connection);
   const activity = (
     connection
-      .prepare("SELECT * FROM code_thread_activity_projection ORDER BY thread_id ASC")
+      .prepare("SELECT * FROM checkout_activity_projection ORDER BY thread_id ASC")
       .all() as ReadonlyArray<CheckoutThreadActivityProjectionRow>
   ).map((row, index) => {
     assertCodeProjectionSchema(row.schema_version);
@@ -1037,7 +1033,7 @@ export function readCodeFileReferencesByContentId(
       .prepare(`
         SELECT f.*, t.project_id AS thread_project_id, t.schema_version AS thread_schema_version
         FROM code_file_projection f
-        JOIN code_thread_projection t ON t.thread_id = f.thread_id
+        JOIN thread_projection AS t ON t.stream = 'thread.checkout' AND t.thread_id = f.thread_id
         WHERE f.content_id = ?
         ORDER BY t.updated_at DESC, t.thread_id ASC, f.file_id ASC
       `)
@@ -1227,7 +1223,7 @@ function unsettledOperationHead(
   const stateRow = connection
     .prepare(`
       SELECT aggregate_version FROM event_journal
-      WHERE aggregate_type = 'code-operation' AND aggregate_id = ?
+      WHERE stream = 'code-operation' AND aggregate_id = ?
         AND (json_extract(payload_json, '$.event.kind') IN ('operation-state', 'conversation-turn-started')
           OR (json_extract(payload_json, '$.event.kind') = 'operation-result'
             AND json_extract(payload_json, '$.event.result.kind') IN ('provider-turn-state', 'operation-failed')))
@@ -1255,7 +1251,7 @@ function unsettledOperationHead(
   if (!unsettled) return undefined;
   const head = connection
     .prepare(
-      "SELECT aggregate_version FROM aggregate_heads WHERE aggregate_type = 'code-operation' AND aggregate_id = ?",
+      "SELECT aggregate_version FROM aggregate_heads WHERE stream = 'code-operation' AND aggregate_id = ?",
     )
     .get(work.id) as { readonly aggregate_version: number } | undefined;
   return head?.aggregate_version;
@@ -1440,7 +1436,7 @@ export function reconcileCodeRestart(input: {
     const stateRow = input.connection
       .prepare(`
       SELECT aggregate_version FROM event_journal
-      WHERE aggregate_type = 'code-operation' AND aggregate_id = ?
+      WHERE stream = 'code-operation' AND aggregate_id = ?
         AND (json_extract(payload_json, '$.event.kind') IN ('operation-state', 'conversation-turn-started')
           OR (json_extract(payload_json, '$.event.kind') = 'operation-result'
             AND json_extract(payload_json, '$.event.result.kind') IN ('provider-turn-state', 'operation-failed')))
@@ -1468,7 +1464,7 @@ export function reconcileCodeRestart(input: {
     const head = input.connection
       .prepare(`
       SELECT aggregate_version FROM aggregate_heads
-      WHERE aggregate_type = 'code-operation' AND aggregate_id = ?
+      WHERE stream = 'code-operation' AND aggregate_id = ?
     `)
       .get(work.id) as { readonly aggregate_version: number } | undefined;
     if (head === undefined) continue;

@@ -56,13 +56,13 @@
   white-space: nowrap;
 }
 
-.code-thread-environment__content {
+.checkout-environment__content {
   position: relative;
 }
 
 /* The pane that holds a thread and its Workers panel. A Project conversation's
    own section carries the same name. */
-.code-thread-environment__content:has(> .coordinator-workers-panel) {
+.checkout-environment__content:has(> .coordinator-workers-panel) {
   container: coordinator-pane / inline-size;
 }
 

@@ -394,7 +394,7 @@ describe("settleSpendCeilingReservation", () => {
 describe("decideSpendCeilingCommand", () => {
   const threadScope = {
     kind: "thread" as const,
-    threadType: "chat-thread" as const,
+    threadType: "thread.text" as const,
     threadId,
   };
   const projectScope = { kind: "project" as const, projectId };

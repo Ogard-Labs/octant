@@ -49,7 +49,7 @@ export async function stopKeptSessionsOfChangedCheckoutThreads(
   const purged = new Set<string>();
   const changedProjects = new Set<string>();
   for (const event of append.events) {
-    if (event.aggregateType === "code-thread") threadIds.add(event.aggregateId);
+    if (event.aggregateType === "thread.checkout") threadIds.add(event.aggregateId);
     else if (event.aggregateType === "project") changedProjects.add(event.aggregateId);
     else if (event.eventName === THREAD_RETENTION_EVENT_NAMES.threadPurged) {
       const payload = event.payload as { readonly mode?: unknown; readonly threadId?: unknown };
@@ -77,7 +77,7 @@ export async function stopKeptSessionsOfChangedCheckoutThreads(
       changedProjects.size > 0 &&
       !changedProjects.has(String(thread.projectId)) &&
       !append.events.some(
-        (event) => event.aggregateType === "code-thread" && event.aggregateId === threadId,
+        (event) => event.aggregateType === "thread.checkout" && event.aggregateId === threadId,
       )
     )
       continue;

@@ -59,9 +59,9 @@ function AccountMenuScene() {
 
 function MessageMenuScene() {
   return (
-    <section aria-label="Thread conversation" className="code-thread-workspace">
-      <div className="code-thread-workspace__conversation transcript-scroll">
-        <div className="code-thread-workspace__transcript thread-column">
+    <section aria-label="Thread conversation" className="checkout-workspace">
+      <div className="checkout-workspace__conversation transcript-scroll">
+        <div className="checkout-workspace__transcript thread-column">
           <TurnActionMenu
             actions={[
               { label: "Fork from here", value: "fork" },
@@ -107,10 +107,10 @@ const ADD_ACTIONS: ReadonlyArray<ComposerThreadAction> = [
 
 function AddMenuScene() {
   return (
-    <section aria-label="Thread conversation" className="code-thread-workspace">
-      <div className="code-thread-workspace__conversation transcript-scroll" />
+    <section aria-label="Thread conversation" className="checkout-workspace">
+      <div className="checkout-workspace__conversation transcript-scroll" />
       <ThreadComposer
-        className="thread-composer code-thread-workspace__composer thread-column"
+        className="thread-composer checkout-workspace__composer thread-column"
         input={
           <ComposerInput
             aria-label="Follow-up message"

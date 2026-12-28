@@ -71,7 +71,7 @@ function thread(overrides: Partial<ThreadWithoutFolder> = {}): ThreadWithoutFold
 }
 
 function fixture(options?: {
-  readonly chatEnabled?: boolean;
+  readonly textThreadsEnabled?: boolean;
   readonly lifecycle?: ThreadWithoutFolder["lifecycle"];
 }): {
   persistence: PersistenceService;
@@ -90,10 +90,10 @@ function fixture(options?: {
     journal,
     projections: runtime.projections,
     readShellSettings: () =>
-      options?.chatEnabled === undefined
+      options?.textThreadsEnabled === undefined
         ? undefined
         : {
-            settings: { ...defaultShellSettings(), chatEnabled: options.chatEnabled },
+            settings: { ...defaultShellSettings(), textThreadsEnabled: options.textThreadsEnabled },
             aggregateVersion: 1,
           },
     readWindowWorkspace: () => undefined,
@@ -123,12 +123,12 @@ function fixture(options?: {
     status: () => ({ state: "current", integrity: "ok" }),
   } as unknown as PersistenceService;
   journal.append({
-    aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+    aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
     expectedVersion: 0,
     events: [
       {
         eventId: crypto.randomUUID(),
-        eventName: "chat.thread-created@1",
+        eventName: "thread.created@1",
         eventVersion: 1,
         correlationId: ids.correlation,
         actor: { kind: "system", actorId: ids.actor },
@@ -152,8 +152,8 @@ function itemId(value: keyof typeof ids): ThreadWorkItemId {
 }
 
 describe("ThreadWorkService", () => {
-  it("rejects work mutations while Chat mode is disabled", async () => {
-    const { service, persistence } = fixture({ chatEnabled: false });
+  it("rejects work mutations while text conversations are disabled", async () => {
+    const { service, persistence } = fixture({ textThreadsEnabled: false });
     const before = persistence.connection
       .prepare("SELECT COUNT(*) AS count FROM event_journal")
       .get() as { readonly count: number };
@@ -312,7 +312,7 @@ describe("ThreadWorkService", () => {
           `
             SELECT count(*) AS count
             FROM event_journal
-            WHERE aggregate_type = 'thread-follow-up'
+            WHERE stream = 'thread-follow-up'
               AND aggregate_id = ?
               AND causation_id = ?
           `,
@@ -374,7 +374,7 @@ describe("ThreadWorkService", () => {
           `
             SELECT actor_kind
             FROM event_journal
-            WHERE aggregate_type = 'thread-follow-up'
+            WHERE stream = 'thread-follow-up'
               AND aggregate_id = ?
               AND causation_id = ?
           `,
@@ -387,7 +387,7 @@ describe("ThreadWorkService", () => {
           `
             SELECT actor_kind
             FROM event_journal
-            WHERE aggregate_type = 'thread-work-list'
+            WHERE stream = 'thread-work-list'
               AND aggregate_id = ?
           `,
         )
@@ -400,7 +400,7 @@ describe("ThreadWorkService", () => {
           `
             SELECT actor_kind
             FROM event_journal
-            WHERE aggregate_type = 'thread-follow-up'
+            WHERE stream = 'thread-follow-up'
               AND aggregate_id = ?
               AND causation_id IS NULL
           `,
@@ -423,7 +423,7 @@ describe("ThreadWorkService", () => {
           `
             SELECT count(*) AS count
             FROM event_journal
-            WHERE aggregate_type = 'thread-follow-up'
+            WHERE stream = 'thread-follow-up'
               AND aggregate_id = ?
               AND causation_id = ?
           `,

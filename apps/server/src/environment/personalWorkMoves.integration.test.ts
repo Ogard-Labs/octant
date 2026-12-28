@@ -339,12 +339,12 @@ it("resolves the stored thread before a move and refuses ambiguous or restricted
 
       const restricted = randomUUID();
       db.journal.append({
-        aggregate: { aggregateType: "chat-thread", aggregateId: restricted },
+        aggregate: { aggregateType: "thread.text", aggregateId: restricted },
         expectedVersion: 0,
         events: [
           {
             eventId: randomUUID(),
-            eventName: "chat.thread-created@1",
+            eventName: "thread.created@1",
             eventVersion: 1,
             correlationId: randomUUID(),
             actor,
@@ -381,11 +381,11 @@ it("resolves the stored thread before a move and refuses ambiguous or restricted
         db.connection
           .prepare(`
           INSERT INTO event_journal (
-            event_id, aggregate_type, aggregate_id, aggregate_version, event_name, event_version,
+            event_id, stream, aggregate_id, aggregate_version, event_name, event_version,
             correlation_id, actor_kind, actor_id, occurred_at, payload_json, host_id
-          ) SELECT ?, aggregate_type, ?, aggregate_version, event_name, event_version,
+          ) SELECT ?, stream, ?, aggregate_version, event_name, event_version,
             correlation_id, actor_kind, actor_id, occurred_at, json_set(payload_json, '$.thread.id', ?), host_id
-          FROM event_journal WHERE aggregate_type='chat-thread' AND aggregate_id=?
+          FROM event_journal WHERE stream='thread.text' AND aggregate_id=?
         `)
           .run(randomUUID(), threadId, threadId, restricted);
       });
@@ -862,7 +862,7 @@ async function moveWork(
                   aggregate: { aggregateType: "work-turn", aggregateId: rewindId },
                   expectedVersion: 0,
                   events: [
-                    event("work.thread-rewound@1", {
+                    event("thread.folder-rewound@1", {
                       kind: "thread-rewound",
                       threadId,
                       rewindId,

@@ -1218,10 +1218,10 @@ describe("coordinator host-checked done-when conditions", () => {
     restarted.onCommittedEvents([
       {
         eventId: "81000000-0000-4000-8000-000000000301",
-        eventName: "code.thread-updated@1",
+        eventName: "thread.updated@1",
         eventVersion: 1,
         globalSequence: 1,
-        aggregateType: "code-thread",
+        aggregateType: "thread.checkout",
         aggregateId: COORDINATOR,
         aggregateVersion: 2,
         correlationId: "81000000-0000-4000-8000-000000000302",

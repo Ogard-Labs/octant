@@ -82,7 +82,7 @@ export const OctantImportRecorded = Schema.Struct({
    * is how Nightly knows the thread came from Octant when no receipt says so.
    * Absent in a record written before the field existed.
    */
-  codeThreadIds: Schema.optional(Schema.Array(ThreadIdText)),
+  checkoutThreadIds: Schema.optional(Schema.Array(ThreadIdText)),
 });
 export type OctantImportRecorded = typeof OctantImportRecorded.Type;
 export const decodeOctantImportRecorded = Schema.decodeUnknownSync(

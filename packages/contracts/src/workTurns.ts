@@ -818,7 +818,7 @@ export const WORK_TURN_EVENT_NAMES = [
   "work.turn-loop-noticed@1",
   "work.turn-loop-stopped@1",
   "work.turn-stall-noticed@1",
-  "work.thread-rewound@1",
+  "thread.folder-rewound@1",
 ] as const;
 export type WorkTurnEventName = (typeof WORK_TURN_EVENT_NAMES)[number];
 

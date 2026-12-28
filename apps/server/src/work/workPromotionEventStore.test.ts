@@ -89,10 +89,10 @@ function approvedFrame(version = 2): WorkPromotionFrame {
       proposedBy: { kind: "local-user", actorId: ids.actor },
       proposedAt,
       decidedAt,
-      linkedCodeThreadId: ids.checkoutThread,
+      linkedCheckoutThreadId: ids.checkoutThread,
       version,
     },
-    linkedCodeThreadId: ids.checkoutThread,
+    linkedCheckoutThreadId: ids.checkoutThread,
   });
 }
 
@@ -144,7 +144,7 @@ describe("WorkPromotionEventStore", () => {
     });
     expect(frame.kind).toBe("approved");
     if (frame.kind !== "approved") return;
-    expect(frame.linkedCodeThreadId).toBe(ids.checkoutThread);
+    expect(frame.linkedCheckoutThreadId).toBe(ids.checkoutThread);
   });
 
   it("rejects an append whose frame version is not one greater than the expected head", () => {
@@ -246,7 +246,7 @@ describe("WorkPromotionEventStore", () => {
       .prepare(
         `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 100001)
          INSERT INTO event_journal (
-           event_id, aggregate_type, aggregate_id, aggregate_version, event_name,
+           event_id, stream, aggregate_id, aggregate_version, event_name,
            event_version, correlation_id, actor_kind, actor_id, occurred_at, payload_json
          )
          SELECT printf('other-%d', i), 'code-operation', printf('operation-%d', i), 1,

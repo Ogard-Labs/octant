@@ -230,8 +230,8 @@ function service(
         ),
     },
     readSettings: () => ({
-      chatEnabled: true,
-      workEnabled: true,
+      textThreadsEnabled: true,
+      folderThreadsEnabled: true,
       themeMode: "dark",
       apiKey: SEEDED_CREDENTIAL,
       password: SEEDED_CREDENTIAL,
@@ -477,9 +477,9 @@ describe("host export", () => {
         connection
           .prepare(`
       INSERT INTO thread_projection (
-        aggregate_type, thread_id, project_id, lifecycle, schema_version, thread_json,
+        stream, thread_id, project_id, lifecycle, schema_version, thread_json,
         aggregate_version, updated_at, last_sequence
-      ) VALUES ('work-thread', ?, ?, 'active', 1, '{}', 1, ?, 1)
+      ) VALUES ('thread.folder', ?, ?, 'active', 1, '{}', 1, ?, 1)
     `)
           .run(id, projectId, now);
       const exportThread = vi.fn(
@@ -499,7 +499,11 @@ describe("host export", () => {
         instructions: () => ({ yours: "" }),
         projectInstructions: () => [],
         listCanvases: () => [],
-        readSettings: () => ({ chatEnabled: true, workEnabled: true, themeMode: "dark" }),
+        readSettings: () => ({
+          textThreadsEnabled: true,
+          folderThreadsEnabled: true,
+          themeMode: "dark",
+        }),
         listProjectIds: () => [],
       });
       const collected = [];
@@ -603,7 +607,11 @@ describe("host export", () => {
               },
             },
           ],
-          readSettings: () => ({ chatEnabled: true, workEnabled: true, themeMode: "dark" }),
+          readSettings: () => ({
+            textThreadsEnabled: true,
+            folderThreadsEnabled: true,
+            themeMode: "dark",
+          }),
           listProjectIds: () => [String(projectId)],
         });
         const collected = [];
@@ -787,12 +795,12 @@ describe("live GET /api/host-control/export across multiple and archived Project
       });
 
       journal.append({
-        aggregate: { aggregateType: "chat-thread", aggregateId: ids.unfiledChat },
+        aggregate: { aggregateType: "thread.text", aggregateId: ids.unfiledChat },
         expectedVersion: 0,
         events: [
           {
             eventId: randomUUID(),
-            eventName: "chat.thread-created@1",
+            eventName: "thread.created@1",
             eventVersion: 1,
             correlationId: randomUUID(),
             actor,
@@ -919,12 +927,12 @@ describe("live GET /api/host-control/export across multiple and archived Project
           ],
         });
         journal.append({
-          aggregate: { aggregateType: "code-thread", aggregateId: input.threadId },
+          aggregate: { aggregateType: "thread.checkout", aggregateId: input.threadId },
           expectedVersion: 0,
           events: [
             {
               eventId: randomUUID(),
-              eventName: "code.thread-created@1",
+              eventName: "thread.created@1",
               eventVersion: 1,
               correlationId: randomUUID(),
               actor,
@@ -1062,12 +1070,12 @@ describe("live GET /api/host-control/export across multiple and archived Project
       });
 
       journal.append({
-        aggregate: { aggregateType: "work-thread", aggregateId: ids.folderThreadArchivedProject },
+        aggregate: { aggregateType: "thread.folder", aggregateId: ids.folderThreadArchivedProject },
         expectedVersion: 0,
         events: [
           {
             eventId: randomUUID(),
-            eventName: "work.thread-created@1",
+            eventName: "thread.created@1",
             eventVersion: 1,
             correlationId: randomUUID(),
             actor,

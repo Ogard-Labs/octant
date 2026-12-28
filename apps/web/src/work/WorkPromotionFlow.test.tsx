@@ -39,7 +39,7 @@ describe("WorkPromotionFlow", () => {
         ...pendingProposal,
         status: "approved",
         decidedAt: "2026-07-22T08:05:00.000Z",
-        linkedCodeThreadId: "00000000-0000-4000-8000-000000000910",
+        linkedCheckoutThreadId: "00000000-0000-4000-8000-000000000910",
         version: 2,
       }),
     );
@@ -93,7 +93,7 @@ describe("WorkPromotionFlow", () => {
     );
     await user.click(screen.getByRole("button", { name: "Open linked thread" }));
     expect(onOpenLinkedCheckoutThread).toHaveBeenCalledWith(
-      pendingProposal.linkedCodeThreadId ?? "00000000-0000-4000-8000-000000000910",
+      pendingProposal.linkedCheckoutThreadId ?? "00000000-0000-4000-8000-000000000910",
       pendingProposal.selectedContext.summary,
       targetProjectId,
     );

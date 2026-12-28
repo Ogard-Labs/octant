@@ -1,3 +1,5 @@
+import { decodeThreadUpdated } from "@octant/contracts/thread";
+import { threadRoute } from "@octant/domain/thread-policy";
 /**
  * Wake-ups a thread's agent asks for, owned by the host. The agent's runtime
  * keeps no schedule of its own: its driver hands each request here through
@@ -18,7 +20,6 @@ import {
   ActorId,
   CorrelationId,
   DEFAULT_THREAD_WAKEUPS_WAITING,
-  decodeCheckoutThreadUpdated,
   decodeThreadRetentionThreadPurged,
   decodeThreadWakeupChanged,
   decodeThreadWakeupChangedV2,
@@ -32,7 +33,6 @@ import {
   type MessageSender,
   THREAD_WAKEUP_TURN_HEADING,
   UtcTimestamp,
-  FolderThreadUpdated,
   type EventActor,
   type EventEnvelope,
   type ThreadWakeup,
@@ -64,7 +64,6 @@ const decodeActorId = Schema.decodeUnknownSync(ActorId);
 const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
 const decodeEventId = Schema.decodeUnknownSync(EventId);
 const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
-const decodeFolderThreadUpdated = Schema.decodeUnknownSync(FolderThreadUpdated);
 
 /** What the service asks a mode when a wake-up comes due. */
 export interface ThreadWakeupModePort {
@@ -415,12 +414,14 @@ export class ThreadWakeupService {
   }
 
   #watchThread(event: { readonly eventName: string; readonly payload: unknown }): void {
-    if (event.eventName === "work.thread-updated@1") {
-      const { thread } = decodeFolderThreadUpdated(event.payload);
-      if (thread.lifecycle !== "active") this.#closeThread("work", String(thread.id));
-    } else if (event.eventName === "code.thread-updated@1") {
-      const { thread } = decodeCheckoutThreadUpdated(event.payload);
-      if (thread.lifecycle === "archived") this.#closeThread("code", String(thread.id));
+    if (event.eventName === "thread.updated@1") {
+      const { thread } = decodeThreadUpdated(event.payload);
+      const mode = threadRoute(thread);
+      if (
+        (mode === "work" && thread.lifecycle !== "active") ||
+        (mode === "code" && thread.lifecycle === "archived")
+      )
+        this.#closeThread(mode, thread.id);
     } else if (event.eventName === THREAD_RETENTION_EVENT_NAMES.threadPurged) {
       const purged = decodeThreadRetentionThreadPurged(event.payload);
       if (purged.mode === "work" || purged.mode === "code") {

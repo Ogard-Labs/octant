@@ -73,7 +73,7 @@ export function workspaceFor(
           title: mode,
           mode,
           threadId,
-          kind: mode === "code" ? "code-overview" : "work-thread",
+          kind: "thread",
         }),
       },
     },

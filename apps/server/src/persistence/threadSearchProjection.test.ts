@@ -604,10 +604,10 @@ describe("search across modes", () => {
       store.connection
         .prepare(`
           INSERT INTO event_journal (
-            event_id, aggregate_type, aggregate_id, aggregate_version,
+            event_id, stream, aggregate_id, aggregate_version,
             event_name, event_version, correlation_id, causation_id,
             actor_kind, actor_id, occurred_at, payload_json
-          ) VALUES (?, 'code-thread', ?, 1, 'code.thread-created@1', 1, ?, NULL, 'system', ?, ?, ?)
+          ) VALUES (?, 'thread.checkout', ?, 1, 'thread.created@1', 1, ?, NULL, 'system', ?, ?, ?)
         `)
         .run(
           "84000000-0000-4000-8000-000000009001",
@@ -731,7 +731,7 @@ function openStore() {
     journal,
     registries,
     thread(threadId: string, title: string, updatedAt: string) {
-      append({ aggregateType: "code-thread", aggregateId: threadId }, 0, "code.thread-created@1", {
+      append({ aggregateType: "thread.checkout", aggregateId: threadId }, 0, "thread.created@1", {
         kind: "thread-created",
         thread: {
           id: threadId,
@@ -891,7 +891,7 @@ function openStore() {
     chatTurn(threadId: string, turnId: string, prompt: string) {
       const contentId = "85000000-0000-4000-8000-0000000003a0";
       const digest = createHash("sha256").update(prompt).digest("hex");
-      append({ aggregateType: "chat-thread", aggregateId: threadId }, 0, "chat.thread-created@1", {
+      append({ aggregateType: "thread.text", aggregateId: threadId }, 0, "thread.created@1", {
         kind: "thread-created",
         thread: {
           id: threadId,
@@ -910,7 +910,7 @@ function openStore() {
       eventIndex += 1;
       journal.append(
         {
-          aggregate: { aggregateType: "chat-thread", aggregateId: threadId },
+          aggregate: { aggregateType: "thread.text", aggregateId: threadId },
           expectedVersion: 1,
           events: [
             {
@@ -951,7 +951,7 @@ function openStore() {
     },
     chatDeleted(threadId: string, expectedVersion: number) {
       append(
-        { aggregateType: "chat-thread", aggregateId: threadId },
+        { aggregateType: "thread.text", aggregateId: threadId },
         expectedVersion,
         "chat.deleted@1",
         {
@@ -987,7 +987,7 @@ function openStore() {
       );
     },
     folderThread(threadId: string, title: string, updatedAt: string) {
-      append({ aggregateType: "work-thread", aggregateId: threadId }, 0, "work.thread-created@1", {
+      append({ aggregateType: "thread.folder", aggregateId: threadId }, 0, "thread.created@1", {
         kind: "thread-created",
         thread: {
           id: threadId,

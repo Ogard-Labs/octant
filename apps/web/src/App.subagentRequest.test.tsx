@@ -240,7 +240,7 @@ describe("Review request on a waiting subagent", () => {
           operation: expect.objectContaining({
             kind: "open-surface",
             surface: expect.objectContaining({
-              kind: "code-overview",
+              kind: "thread",
               threadId: lateCheckoutThreadId,
             }),
           }),
@@ -330,7 +330,7 @@ describe("Review request on a waiting subagent", () => {
         expect.objectContaining({
           operation: expect.objectContaining({
             kind: "open-surface",
-            surface: expect.objectContaining({ kind: "work-thread", threadId: folderThreadId }),
+            surface: expect.objectContaining({ kind: "thread", threadId: folderThreadId }),
           }),
         }),
       ),

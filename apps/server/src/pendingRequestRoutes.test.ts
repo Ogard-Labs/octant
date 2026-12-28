@@ -258,7 +258,7 @@ describe("pending request route", () => {
       code: [],
       chat: [],
       workflowQuestions: [{ ...workflowQuestion, mode: "work" }],
-      settings: { ...defaultShellSettings(), workEnabled: false },
+      settings: { ...defaultShellSettings(), folderThreadsEnabled: false },
     });
     const body = await (await route(request(`?reads=${WORKFLOW_QUESTIONS_READ}`)))?.json();
     expect(body.requests).toEqual([]);
@@ -504,7 +504,7 @@ describe("pending request route", () => {
     expect(body.requests[0]).not.toHaveProperty("answer");
 
     const off = fixture({
-      settings: { ...defaultShellSettings(), workEnabled: false },
+      settings: { ...defaultShellSettings(), folderThreadsEnabled: false },
       children: [leadApproval],
     });
     const hidden = await (await off.route(request()))?.json();
@@ -515,7 +515,7 @@ describe("pending request route", () => {
 
   it("lists no subagent row for a mode that is switched off", async () => {
     const { route } = fixture({
-      settings: { ...defaultShellSettings(), workEnabled: false },
+      settings: { ...defaultShellSettings(), folderThreadsEnabled: false },
       children: [workChildApproval, codeChildQuestion],
     });
     const body = await (await route(request()))?.json();
@@ -581,7 +581,7 @@ describe("pending request route", () => {
     );
     const workOff = fixture({
       asks: [toolAsk, chatSignIn],
-      settings: { ...defaultShellSettings(), workEnabled: false },
+      settings: { ...defaultShellSettings(), folderThreadsEnabled: false },
     });
     expect((await (await workOff.route(request()))?.json()).asks).toEqual([chatSignIn]);
   });
@@ -704,7 +704,11 @@ describe("pending request route", () => {
 
   it("asks a disabled mode for nothing and lists nothing from it", async () => {
     const { route, sources } = fixture({
-      settings: { ...defaultShellSettings(), chatEnabled: false, workEnabled: false },
+      settings: {
+        ...defaultShellSettings(),
+        textThreadsEnabled: false,
+        folderThreadsEnabled: false,
+      },
     });
     const response = await route(request());
     expect(await response?.json()).toEqual({ requests: [codeApproval], truncated: false });

@@ -6,7 +6,7 @@ import {
   copyThreadConnectorAppNotes,
   purgeThreadConnectorAppNotes,
 } from "./threadConnectorAppNoteStore";
-import { THREAD_AGGREGATE_TYPE_BY_MODE } from "./threadIdentity";
+import { THREAD_STREAM_BY_MODE } from "./threadIdentity";
 
 /**
  * The interactive app a connector's tool named, kept beside its call so the
@@ -118,7 +118,7 @@ export function writeThreadConnectorApp(
   },
 ): ConnectorAppKeepOutcome {
   const subject = decodeContextSubjectRef({
-    aggregateType: THREAD_AGGREGATE_TYPE_BY_MODE[input.mode],
+    aggregateType: THREAD_STREAM_BY_MODE[input.mode],
     aggregateId: input.threadId,
   });
   // A late call must not bring content back while a deletion runs or after a purge.

@@ -1,3 +1,4 @@
+import { threadModeOfStream } from "../persistence/threadIdentity";
 import { randomUUID } from "node:crypto";
 import {
   UtcTimestamp,
@@ -1336,9 +1337,12 @@ function queueScopeForEvent(
       const current = eventField(eventField(payload, "state"), "scope");
       return current === undefined ? undefined : decodeThreadMessageQueueScope(current);
     }
-    case "chat.thread-created@1":
-    case "chat.thread-updated@1":
-    case "chat.thread-rewound@1":
+    case "thread.created@1":
+    case "thread.updated@1": {
+      const mode = threadModeOfStream(event.aggregateType);
+      return mode === undefined ? undefined : scope(mode, event.aggregateId);
+    }
+    case "thread.transcript-rewound@1":
       return scope("chat", eventField(eventField(payload, "thread"), "id"));
     case "chat.turn-created@1":
       return scope("chat", eventField(eventField(payload, "turn"), "threadId"));
@@ -1352,9 +1356,7 @@ function queueScopeForEvent(
         ? scope("chat", eventField(attempt, "threadId"))
         : undefined;
     }
-    case "work.thread-created@1":
-    case "work.thread-updated@1":
-    case "work.thread-completion-confirmed@1":
+    case "thread.completion-confirmed@1":
       return scope("work", eventField(eventField(payload, "thread"), "id"));
     case "work.turn-accepted@1":
       return scope("work", eventField(payload, "threadId"));
@@ -1366,9 +1368,6 @@ function queueScopeForEvent(
         ? scope("work", eventField(payload, "threadId"))
         : undefined;
     }
-    case "code.thread-created@1":
-    case "code.thread-updated@1":
-      return scope("code", eventField(eventField(payload, "thread"), "id"));
     case "code.runtime-work-updated@1": {
       const work = eventField(payload, "work");
       const state = eventField(work, "state");
@@ -1399,11 +1398,11 @@ function queueScopeForEvent(
       );
       const kind = eventField(subject, "aggregateType");
       const id = eventField(subject, "aggregateId");
-      return kind === "chat-thread"
+      return kind === "thread.text"
         ? scope("chat", id)
-        : kind === "work-thread"
+        : kind === "thread.folder"
           ? scope("work", id)
-          : kind === "code-thread"
+          : kind === "thread.checkout"
             ? scope("code", id)
             : undefined;
     }

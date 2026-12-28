@@ -24,14 +24,13 @@ export function isThreadPullRequestTab(surface: WorkspaceTab): boolean {
 
 function isContent(surface: WorkspaceTab): boolean {
   return (
-    ["chat-thread", "work-thread", "code-overview", "code-file", "preview", "canvas"].includes(
-      surface.kind,
-    ) || isThreadPullRequestTab(surface)
+    ["thread", "code-file", "preview", "canvas"].includes(surface.kind) ||
+    isThreadPullRequestTab(surface)
   );
 }
 
 function isConversation(surface: WorkspaceTab): boolean {
-  return ["chat-thread", "work-thread", "code-overview"].includes(surface.kind);
+  return surface.kind === "thread";
 }
 
 /**

@@ -305,7 +305,7 @@ export function wireDevices(deps: DevicesDependencies) {
     const unsubscribeOwnership = persistence.journal.subscribeCommitted(({ events }) => {
       if (
         !events.some((event) =>
-          ["code-thread", "code-checkout", "project", "thread-retention"].includes(
+          ["thread.checkout", "code-checkout", "project", "thread-retention"].includes(
             event.aggregateType,
           ),
         )

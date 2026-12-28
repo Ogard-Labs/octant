@@ -83,7 +83,7 @@ export function createHistoricalLimitedArrivalReader(
 ): (threadId: string) => { readonly memberId: string } | undefined {
   const selectArrival = connection.prepare(
     `SELECT event_name, event_version, payload_json FROM event_journal
-     WHERE aggregate_type = ? AND aggregate_version > 0 AND event_name IN (?, ?)
+     WHERE stream = ? AND aggregate_version > 0 AND event_name IN (?, ?)
        AND json_extract(payload_json, '$.thread.threadId') = ?
      ORDER BY global_sequence DESC LIMIT 1`,
   );

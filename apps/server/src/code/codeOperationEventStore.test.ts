@@ -535,7 +535,7 @@ describe("CodeOperationEventStore", () => {
     expect(replay).not.toHaveBeenCalled();
     const plan = fixture.connection
       .prepare(`EXPLAIN QUERY PLAN SELECT global_sequence FROM event_journal
-      WHERE aggregate_type = ? AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.threadId') END = ?
+      WHERE stream = ? AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.threadId') END = ?
       AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.event.kind') END = ? ORDER BY global_sequence DESC LIMIT 1`)
       .all("code-operation", String(threadId), "provider-session-ready");
     expect(JSON.stringify(plan)).toContain("event_journal_thread_kind_sequence");

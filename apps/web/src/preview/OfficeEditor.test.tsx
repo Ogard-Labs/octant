@@ -55,7 +55,7 @@ function forMode(mode: "work" | "code", manifest: PreviewManifest): PreviewManif
     ? manifest
     : {
         ...manifest,
-        target: { ...manifest.target, boundCodeThreadId: threadId },
+        target: { ...manifest.target, checkoutThreadId: threadId },
       };
 }
 
@@ -76,7 +76,7 @@ function fixture(
     text,
   };
   const subject = {
-    ...(target.boundCodeThreadId
+    ...(target.checkoutThreadId
       ? { mode: "code" as const, checkoutId }
       : { mode: "work" as const }),
     projectId: target.projectId,

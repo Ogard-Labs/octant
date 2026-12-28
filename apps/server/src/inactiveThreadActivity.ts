@@ -38,7 +38,7 @@ export function readCheckoutThreadActivityTimes(connection: Reader): ReadonlyMap
   return times(
     connection,
     `SELECT thread_id, last_turn_at AS occurred_at
-       FROM code_thread_activity_projection
+       FROM checkout_activity_projection
       WHERE last_turn_at IS NOT NULL`,
   );
 }
@@ -51,7 +51,7 @@ export function readCheckoutThreadActivityTime(
   return time(
     connection,
     `SELECT last_turn_at AS occurred_at
-       FROM code_thread_activity_projection
+       FROM checkout_activity_projection
       WHERE thread_id = ?`,
     threadId,
   );

@@ -41,11 +41,12 @@ function physicalFileIdentity(path: string): string | undefined {
 function activeThread(
   node: WorkspaceLayoutNode,
   id: PaneId,
-): Extract<WorkspaceTab, { kind: "work-thread" | "code-overview" }> | undefined {
+): Extract<WorkspaceTab, { kind: "thread"; mode: "work" | "code" }> | undefined {
   if (node.kind === "split") return activeThread(node.first, id) ?? activeThread(node.second, id);
   const { surface } = node;
   return node.paneId === id &&
-    (surface.kind === "work-thread" || surface.kind === "code-overview") &&
+    surface.kind === "thread" &&
+    surface.mode !== "chat" &&
     (surface.hostId === undefined || surface.hostId === LOCAL_HOST_ID)
     ? surface
     : undefined;
@@ -75,7 +76,7 @@ export function createOfficeScope(input: {
     path: string,
     checkout?: CodeCheckoutIdentity,
   ): string | undefined => {
-    const mode = target.boundCodeThreadId === undefined ? "work" : "code";
+    const mode = target.checkoutThreadId === undefined ? "work" : "code";
     const workspace = persistence.readWindowWorkspace(windowId)?.workspace;
     if (
       isRoutineHostScope(windowId) ||
@@ -121,7 +122,7 @@ export function createOfficeScope(input: {
       return;
     if ("checkoutId" in thread) {
       if (
-        thread.id !== target.boundCodeThreadId ||
+        thread.id !== target.checkoutThreadId ||
         checkout?.id !== thread.checkoutId ||
         checkout.repositoryId !== thread.repositoryId ||
         checkout.kind === "remote-root" ||

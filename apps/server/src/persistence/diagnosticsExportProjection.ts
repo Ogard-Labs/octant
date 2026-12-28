@@ -80,7 +80,7 @@ export class DiagnosticsExportProjection implements Projection {
       // quarantine the projection.
       if (
         event.eventVersion !== 1 ||
-        !["diagnostics-incident", "chat-thread", "rootless-thread"].includes(event.aggregateType)
+        !["diagnostics-incident", "thread.text", "rootless-thread"].includes(event.aggregateType)
       ) {
         throw new Error("Diagnostics incident event envelope is inconsistent.");
       }

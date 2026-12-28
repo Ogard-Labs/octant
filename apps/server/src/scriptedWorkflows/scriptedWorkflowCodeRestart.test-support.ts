@@ -44,7 +44,7 @@ export async function openCheckoutThreadInWindow(
     operation: {
       kind: "switch-project-surface",
       mode: "code",
-      surface: { kind: "code-overview", id: randomUUID(), threadId, mode: "code", title: "Step" },
+      surface: { kind: "thread", id: randomUUID(), threadId, mode: "code", title: "Step" },
     },
   });
 }

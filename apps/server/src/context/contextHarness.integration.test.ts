@@ -304,7 +304,7 @@ describe("ContextHarnessService integration", () => {
         serviceLimits: serviceLimits(),
       }),
     ).toBeUndefined();
-    expect(published?.snapshot.subject.aggregateType).toBe("work-thread");
+    expect(published?.snapshot.subject.aggregateType).toBe("thread.folder");
     expect(published?.snapshot.modelLimits.contextWindow).toBe(1000);
     expect(published?.context).toEqual(plan.context);
     expect(fixture.service.inspect(plan.manifest.subject).next.manifest.entries).toEqual(

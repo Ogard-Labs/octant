@@ -540,9 +540,9 @@ function sameVerifiedThreadImageKey(
 
 function parseThreadKind(value: string | null): ImageJobThreadKind | undefined {
   if (
-    value === "chat-thread" ||
-    value === "work-thread" ||
-    value === "code-thread" ||
+    value === "thread.text" ||
+    value === "thread.folder" ||
+    value === "thread.checkout" ||
     value === "image-library"
   ) {
     return value;

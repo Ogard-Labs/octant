@@ -360,7 +360,8 @@ function observed(threadId: string, targetThreadId: string, action = "read") {
 
 function threadUpdated(thread: ThreadWithCheckout) {
   return {
-    eventName: "code.thread-updated@1",
+    aggregateType: "thread.checkout",
+    eventName: "thread.updated@1",
     payload: { kind: "thread-updated", thread },
   };
 }

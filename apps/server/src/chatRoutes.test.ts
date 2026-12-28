@@ -1545,8 +1545,8 @@ async function withStoredChats(
                 1784000000 + CASE WHEN n BETWEEN ? AND ? THEN ? ELSE n END, 'unixepoch')
             FROM rows)
         INSERT INTO thread_projection
-          (aggregate_type, thread_id, project_id, lifecycle, schema_version, thread_json, aggregate_version, updated_at, last_sequence)
-        SELECT 'chat-thread', id, NULL, 'active', 1,
+          (stream, thread_id, project_id, lifecycle, schema_version, thread_json, aggregate_version, updated_at, last_sequence)
+        SELECT 'thread.text', id, NULL, 'active', 1,
           json_set(?, '$.id', id, '$.updatedAt', stamp), ?, stamp, n FROM keyed
         ORDER BY n DESC
       `)

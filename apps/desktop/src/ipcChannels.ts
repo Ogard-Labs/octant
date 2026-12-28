@@ -521,8 +521,8 @@ export function decodeTerminalPathOpenRequest(value: unknown): TerminalPathOpenR
   }
   const place = value.place;
   const decodedPlace =
-    place.kind === "code-thread" && hasExactKeys(place, ["kind", "threadId"])
-      ? ({ kind: "code-thread", threadId: requireBridgeUuid(place.threadId) } as const)
+    place.kind === "thread.checkout" && hasExactKeys(place, ["kind", "threadId"])
+      ? ({ kind: "thread.checkout", threadId: requireBridgeUuid(place.threadId) } as const)
       : place.kind === "project" && hasExactKeys(place, ["kind", "projectId"])
         ? ({ kind: "project", projectId: requireBridgeUuid(place.projectId) } as const)
         : place.kind === "project" && hasExactKeys(place, ["kind", "projectId", "terminalId"])

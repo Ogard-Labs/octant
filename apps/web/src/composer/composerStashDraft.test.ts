@@ -16,8 +16,8 @@ const chat: ComposerStashLocation = {
   host: "host",
   mode: "chat",
   projectId: "chat-project",
-  composerId: "chat-thread",
-  threadId: "chat-thread",
+  composerId: "thread.text",
+  threadId: "thread.text",
 };
 
 const target: ComposerStashTarget = {

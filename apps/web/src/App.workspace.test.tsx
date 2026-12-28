@@ -1930,7 +1930,7 @@ describe("App", () => {
           ([command]) =>
             command.kind === "apply-workspace-operation" &&
             command.operation.kind === "open-surface" &&
-            command.operation.surface.kind === "code-overview" &&
+            command.operation.surface.kind === "thread" &&
             String(command.operation.surface.threadId) === String(checkoutThreadId),
         ),
       ).toBe(true),
@@ -1983,7 +1983,7 @@ describe("App", () => {
         ([command]) =>
           command.kind === "apply-workspace-operation" &&
           command.operation.kind === "open-surface" &&
-          command.operation.surface.kind === "code-overview" &&
+          command.operation.surface.kind === "thread" &&
           String(command.operation.surface.threadId) === String(checkoutThreadId),
       ),
     ).toBe(false);
@@ -2688,7 +2688,7 @@ describe("App", () => {
       mode: "code",
       targetPaneId: firstPane.paneId,
       surface: {
-        kind: "code-overview",
+        kind: "thread",
         id: "00000000-0000-4000-8000-000000000914" as never,
         threadId: secondThreadId,
         mode: "code",
@@ -3395,7 +3395,7 @@ describe("App", () => {
         mode: "code",
         targetPaneId: layout.paneId,
         surface: {
-          kind: "code-overview",
+          kind: "thread",
           mode: "code",
           id: "00000000-0000-4000-8000-000000000818",
           threadId: otherId,
@@ -3477,7 +3477,7 @@ describe("App", () => {
         mode: "code",
         targetPaneId: layout.paneId,
         surface: {
-          kind: "code-overview",
+          kind: "thread",
           mode: "code",
           id: "00000000-0000-4000-8000-000000000808",
           threadId: otherId,
@@ -3572,7 +3572,7 @@ describe("App", () => {
         mode: "code",
         targetPaneId: layout.paneId,
         surface: {
-          kind: "code-overview",
+          kind: "thread",
           mode: "code",
           id: "00000000-0000-4000-8000-000000000808",
           threadId: otherId,
@@ -4003,7 +4003,7 @@ describe("App", () => {
       mode: "code",
       targetPaneId: firstPane.paneId,
       surface: {
-        kind: "code-overview",
+        kind: "thread",
         id: "00000000-0000-4000-8000-000000000914" as never,
         threadId: secondThreadId,
         mode: "code",

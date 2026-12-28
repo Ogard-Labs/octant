@@ -11,11 +11,11 @@ import { ThreadGuardrailLevel } from "./GuardrailLevelIndicator";
 import { TaskAccessContext } from "./TaskAccessDetails";
 
 const subject = decodeContextSubjectRef({
-  aggregateType: "code-thread",
+  aggregateType: "thread.checkout",
   aggregateId: "82000000-0000-4000-8000-000000000002",
 });
 const otherSubject = decodeContextSubjectRef({
-  aggregateType: "work-thread",
+  aggregateType: "thread.folder",
   aggregateId: "82000000-0000-4000-8000-000000000003",
 });
 function facts(extra: Partial<TaskAccessSnapshot> = {}) {

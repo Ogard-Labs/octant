@@ -625,12 +625,12 @@ function ThreadScene(props: {
 }) {
   const brief = props.brief === true;
   return (
-    <section aria-label="Thread conversation" className="code-thread-workspace">
-      <div className="code-thread-workspace__conversation transcript-scroll">
-        <div className="code-thread-workspace__transcript thread-column">
+    <section aria-label="Thread conversation" className="checkout-workspace">
+      <div className="checkout-workspace__conversation transcript-scroll">
+        <div className="checkout-workspace__transcript thread-column">
           {props.long === true
             ? Array.from({ length: 24 }, (_, turn) => (
-                <article className="code-thread-workspace__message turn-agent" key={turn}>
+                <article className="checkout-workspace__message turn-agent" key={turn}>
                   <p>
                     Step {turn + 1}: read the composer, the draft store and the send path, ran the
                     focused tests, and noted what each one covers before changing anything.
@@ -638,7 +638,7 @@ function ThreadScene(props: {
                 </article>
               ))
             : null}
-          <article aria-label="Your message" className="code-thread-workspace__message turn-user">
+          <article aria-label="Your message" className="checkout-workspace__message turn-user">
             <div className="bubble">
               <p>
                 {brief
@@ -648,7 +648,7 @@ function ThreadScene(props: {
               {props.sent}
             </div>
           </article>
-          <article className="code-thread-workspace__message turn-agent">
+          <article className="checkout-workspace__message turn-agent">
             {brief ? null : <TurnActivityRows activity={THREAD_TURN_ACTIVITY} running />}
             <p>
               {brief
@@ -673,7 +673,7 @@ function ThreadScene(props: {
         )}
       </PendingRequests>
       <ThreadComposer
-        className="thread-composer code-thread-workspace__composer thread-column"
+        className="thread-composer checkout-workspace__composer thread-column"
         {...(props.chips === undefined ? {} : { chips: props.chips })}
         {...(props.place === undefined
           ? {}
@@ -1132,7 +1132,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
         providerSetup={FIRST_RUN_SETUP}
         readiness={FIRST_RUN_READINESS}
         scanning={false}
-        workEnabled
+        folderThreadsEnabled
         workModelGroups={[]}
       />
     ),

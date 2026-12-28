@@ -180,15 +180,15 @@ const LABELS: Readonly<Record<string, string>> = {
   "chat-navigation": "A Chat navigation read",
   "code-archived-page": "The first page of archived Code threads",
   "work-archived-page": "The first page of archived Work threads",
-  "code-thread": "The phone's read of one Code thread",
+  "thread.checkout": "The phone's read of one Code thread",
   "code-conversation-window": "The phone's newest-turns read of a long Code thread",
   "code-operation-events": "The phone's read of a running Code turn's frames",
-  "work-thread": "The phone's read of one Work thread",
+  "thread.folder": "The phone's read of one Work thread",
   "work-turns-window": "The phone's newest-turns read of a Work thread",
   "chat-bootstrap": "The phone's Chat inbox list read",
   "work-bootstrap": "The phone's Work inbox list read",
   "thread-list": "The phone's one-read list of a computer's current threads",
-  "chat-thread": "The phone's read of one Chat thread",
+  "thread.text": "The phone's read of one Chat thread",
   "chat-window": "The phone's newest-turns read of a Chat thread",
 };
 

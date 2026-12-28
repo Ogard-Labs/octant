@@ -174,7 +174,7 @@ async function streamTurns(persistence: PersistenceService, times: TransactionTi
   });
   const threads = persistence.connection
     .prepare(
-      "SELECT thread_id FROM code_thread_projection WHERE lifecycle = 'active' ORDER BY thread_id LIMIT ?",
+      "SELECT thread_id FROM thread_projection WHERE stream = 'thread.checkout' AND lifecycle = 'active' ORDER BY thread_id LIMIT ?",
     )
     .all(STREAMS) as ReadonlyArray<{ readonly thread_id: string }>;
   const streams = threads.map((row) => {

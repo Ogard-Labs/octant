@@ -157,7 +157,7 @@ function readSshKeys(snapshot: SqliteConnection, add: Add): void {
     const rows = snapshot
       .prepare(
         `SELECT event_name, payload_json FROM event_journal
-         WHERE aggregate_type = 'shield-servers' ORDER BY global_sequence`,
+         WHERE stream = 'shield-servers' ORDER BY global_sequence`,
       )
       .all() as ReadonlyArray<{ readonly event_name: unknown; readonly payload_json: unknown }>;
     for (const row of rows) {
@@ -189,7 +189,7 @@ function readRememberedThreadSecrets(snapshot: SqliteConnection, add: Add): void
     const rows = snapshot
       .prepare(
         `SELECT payload_json FROM event_journal
-         WHERE aggregate_type = 'thread-secret-memory' ORDER BY global_sequence`,
+         WHERE stream = 'thread-secret-memory' ORDER BY global_sequence`,
       )
       .all() as ReadonlyArray<{ readonly payload_json: unknown }>;
     for (const row of rows) {
@@ -209,7 +209,7 @@ function readCloudMachineCredentials(snapshot: SqliteConnection, add: Add): void
     const rows = snapshot
       .prepare(
         `SELECT event_name, payload_json FROM event_journal
-         WHERE aggregate_type = 'cloud-machines' ORDER BY global_sequence`,
+         WHERE stream = 'cloud-machines' ORDER BY global_sequence`,
       )
       .all() as ReadonlyArray<{ readonly event_name: unknown; readonly payload_json: unknown }>;
     for (const row of rows) {

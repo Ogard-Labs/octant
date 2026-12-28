@@ -751,10 +751,10 @@ export function createAgentRunSessionRuntime(
     if (options.spendCeiling !== undefined && spendReservationId !== undefined) {
       const threadType =
         run.workspaceReceipt.kind === "work-root"
-          ? ("work-thread" as const)
+          ? ("thread.folder" as const)
           : run.workspaceReceipt.kind === "code-worktree"
-            ? ("code-thread" as const)
-            : ("chat-thread" as const);
+            ? ("thread.checkout" as const)
+            : ("thread.text" as const);
       // A Chat child's workspace names no Project, but its route records the
       // parent thread's: without it a Project ceiling never gated a Chat child.
       const projectId =

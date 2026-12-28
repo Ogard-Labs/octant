@@ -66,9 +66,9 @@ export function authorizePreviewTarget(input: PreviewAuthorityInput): PreviewAut
     // Fail closed: a Code target bound to a thread requires the active
     // thread to be supplied and to match. A bound target with no active
     // thread is denied so restored/remote requests cannot cross worktrees.
-    if (input.target.boundCodeThreadId !== undefined) {
+    if (input.target.checkoutThreadId !== undefined) {
       if (input.activeThreadId === undefined) return "deny";
-      if (input.target.boundCodeThreadId !== input.activeThreadId) return "deny";
+      if (input.target.checkoutThreadId !== input.activeThreadId) return "deny";
     }
   }
   if (input.mode === "chat") {

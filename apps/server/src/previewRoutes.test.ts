@@ -432,9 +432,7 @@ describe("Preview routes", () => {
   });
 
   it("resolves a local Code file choice only for the matching visible thread and Project", async () => {
-    const codeFile = vi.fn(async () =>
-      makeTarget({ boundCodeThreadId: checkoutThreadId, displayName: "notes.pdf" }),
-    );
+    const codeFile = vi.fn(async () => makeTarget({ checkoutThreadId, displayName: "notes.pdf" }));
     const store = new WindowAuthorityStore();
     store.register({ windowId, capability, now: 0 });
     const handle = createPreviewRouteHandler({
@@ -464,7 +462,7 @@ describe("Preview routes", () => {
       );
     expect(await (await send(choice))?.json()).toMatchObject({
       kind: "file",
-      boundCodeThreadId: checkoutThreadId,
+      checkoutThreadId,
     });
     expect((await send({ ...choice, threadId: otherHostId }))?.status).toBe(403);
     expect((await send({ ...choice, relativePath: "../notes.pdf" }))?.status).toBe(400);
@@ -490,13 +488,13 @@ describe("Preview routes", () => {
             "content-type": "application/json",
             "x-octant-window-capability": capability,
           },
-          body: JSON.stringify({ target: makeTarget({ boundCodeThreadId: checkoutThreadId }) }),
+          body: JSON.stringify({ target: makeTarget({ checkoutThreadId }) }),
         }),
       );
       const allowedBody = await allowed?.json();
       expect(allowedBody).toMatchObject({
         kind: "ready",
-        manifest: { target: { boundCodeThreadId: checkoutThreadId } },
+        manifest: { target: { checkoutThreadId } },
       });
 
       const deniedRoute = createRoute(codeService, { projectType: "code" });
@@ -507,7 +505,7 @@ describe("Preview routes", () => {
             "content-type": "application/json",
             "x-octant-window-capability": capability,
           },
-          body: JSON.stringify({ target: makeTarget({ boundCodeThreadId: checkoutThreadId }) }),
+          body: JSON.stringify({ target: makeTarget({ checkoutThreadId }) }),
         }),
       );
       expect(await denied?.json()).toEqual({ kind: "unauthorized", targetId });
@@ -836,7 +834,7 @@ describe("Preview routes", () => {
 
     // Code thread-bound target resolves through checkoutThreadResolver and refuses archived/other-project threads.
     projectType = "code";
-    const codeTarget = makeTarget({ boundCodeThreadId: checkoutThreadId });
+    const codeTarget = makeTarget({ checkoutThreadId });
     const codeOpened = await (await sendAs("open", { target: codeTarget }, "host-person"))?.json();
     expect(codeOpened).toMatchObject({ kind: "ready" });
     expect(
@@ -862,7 +860,7 @@ describe("Preview routes", () => {
       await (
         await sendAs(
           "open",
-          { target: makeTarget({ boundCodeThreadId: "00000000-0000-4000-8000-000000000999" }) },
+          { target: makeTarget({ checkoutThreadId: "00000000-0000-4000-8000-000000000999" }) },
           "host-person",
         )
       )?.json(),
@@ -892,8 +890,8 @@ describe("resolvePreviewActiveContext", () => {
   it("derives the active Project and Code thread from the active pane's surface", () => {
     const bootstrap = decodeShellBootstrap({
       settings: {
-        chatEnabled: true,
-        workEnabled: true,
+        textThreadsEnabled: true,
+        folderThreadsEnabled: true,
         sidebarWidth: 280,
         contextSidebarWidth: 360,
         lastContextSurface: null,
@@ -991,7 +989,7 @@ describe("resolvePreviewActiveContext", () => {
               hostId,
               opaqueRef: "token",
               displayName: "report.pdf",
-              boundCodeThreadId: checkoutThreadId,
+              checkoutThreadId,
             },
           },
         },
@@ -999,7 +997,7 @@ describe("resolvePreviewActiveContext", () => {
     });
     const target = {
       projectId,
-      boundCodeThreadId: checkoutThreadId,
+      checkoutThreadId,
       targetId,
       hostId,
       opaqueRef: decodePreviewOpaqueRef("token"),
@@ -1024,8 +1022,8 @@ describe("resolvePreviewActiveContext", () => {
     const makeSplitBootstrap = (activeCodePaneId: string) =>
       decodeShellBootstrap({
         settings: {
-          chatEnabled: true,
-          workEnabled: true,
+          textThreadsEnabled: true,
+          folderThreadsEnabled: true,
           sidebarWidth: 280,
           contextSidebarWidth: 360,
           lastContextSurface: null,
@@ -1130,7 +1128,7 @@ describe("resolvePreviewActiveContext", () => {
     expect(
       resolvePreviewActiveContext(activeA, {
         projectId: projectB,
-        boundCodeThreadId: threadInB,
+        checkoutThreadId: threadInB,
       }),
     ).toEqual({
       mode: "code",
@@ -1142,7 +1140,7 @@ describe("resolvePreviewActiveContext", () => {
     expect(
       resolvePreviewActiveContext(activeA, {
         projectId: projectB,
-        boundCodeThreadId: otherThreadInB,
+        checkoutThreadId: otherThreadInB,
       }),
     ).toEqual({
       mode: "code",

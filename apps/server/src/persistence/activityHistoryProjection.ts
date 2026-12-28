@@ -1,15 +1,10 @@
-import { Schema } from "effect";
+import { decodeThreadCreated, decodeThreadUpdated } from "@octant/contracts/thread";
+import { threadRoute } from "@octant/domain/thread-policy";
 import {
   decodeAgentRunRequested,
   decodeAgentRunStatusChanged,
   decodeChatAttemptUpdated,
-  decodeFolderlessThreadCreated,
-  decodeFolderlessThreadUpdated,
-  decodeCheckoutThreadCreated,
-  decodeCheckoutThreadUpdated,
   decodeWorkTurnUpdated,
-  FolderThreadCreated,
-  FolderThreadUpdated,
   type ActivityFinish,
   type ActivityKind,
   type ActivityRunSource,
@@ -24,9 +19,6 @@ import {
 import type { EventEnvelope } from "@octant/contracts";
 import type { Projection } from "./projection";
 import type { SqliteConnection } from "./sqlitePort";
-
-const decodeFolderThreadCreated = Schema.decodeUnknownSync(FolderThreadCreated);
-const decodeFolderThreadUpdated = Schema.decodeUnknownSync(FolderThreadUpdated);
 
 // The only Code streaming frames the history reads; anything else is skipped
 // before its payload is decoded, which keeps every streamed token frame out
@@ -138,9 +130,9 @@ export class ActivityHistoryProjection implements Projection {
   readonly dependencies: ReadonlyArray<string> = ["aggregate-heads"];
   readonly derived = true;
   readonly aggregateTypes: ReadonlyArray<string> = [
-    "chat-thread",
-    "code-thread",
-    "work-thread",
+    "thread.text",
+    "thread.checkout",
+    "thread.folder",
     "work-turn",
     "code-operation",
     "agent-run",
@@ -160,34 +152,13 @@ export class ActivityHistoryProjection implements Projection {
       case CODE_HOME_DELIVERY_OBSERVED:
         this.#deliveryObserved(connection, decodeActivityDeliveryObserved(event.payload));
         return;
-      case "chat.thread-created@1": {
-        const thread = decodeFolderlessThreadCreated(event.payload).thread;
-        this.#threadSeen(connection, "chat", thread.id, thread.projectId ?? null);
-        return;
-      }
-      case "chat.thread-updated@1": {
-        const thread = decodeFolderlessThreadUpdated(event.payload).thread;
-        this.#threadSeen(connection, "chat", thread.id, thread.projectId ?? null);
-        return;
-      }
-      case "code.thread-created@1": {
-        const thread = decodeCheckoutThreadCreated(event.payload).thread;
-        this.#threadSeen(connection, "code", thread.id, thread.projectId);
-        return;
-      }
-      case "code.thread-updated@1": {
-        const thread = decodeCheckoutThreadUpdated(event.payload).thread;
-        this.#threadSeen(connection, "code", thread.id, thread.projectId);
-        return;
-      }
-      case "work.thread-created@1": {
-        const thread = decodeFolderThreadCreated(event.payload).thread;
-        this.#threadSeen(connection, "work", thread.id, thread.projectId);
-        return;
-      }
-      case "work.thread-updated@1": {
-        const thread = decodeFolderThreadUpdated(event.payload).thread;
-        this.#threadSeen(connection, "work", thread.id, thread.projectId);
+      case "thread.created@1":
+      case "thread.updated@1": {
+        const { thread } =
+          event.eventName === "thread.created@1"
+            ? decodeThreadCreated(event.payload)
+            : decodeThreadUpdated(event.payload);
+        this.#threadSeen(connection, threadRoute(thread), thread.id, thread.projectId ?? null);
         return;
       }
       case "code.operation-event-recorded@1": {

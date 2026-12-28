@@ -13,7 +13,7 @@ import type { SessionCompactionService } from "./sessionCompaction";
 import { TurnEndCompactions, type TurnEndRules } from "./turnEndCompaction";
 
 const subject = decodeContextSubjectRef({
-  aggregateType: "code-thread",
+  aggregateType: "thread.checkout",
   aggregateId: "11111111-1111-4111-8111-111111111111",
 });
 const windowId = decodeWindowId("82000000-0000-4000-8000-000000000001");
@@ -23,7 +23,7 @@ type Start = Parameters<SessionCompactionService["start"]>;
 type Prepare = Parameters<SessionCompactionService["prepare"]>;
 type Preparation = ReturnType<SessionCompactionService["prepare"]>;
 const chatSubject = decodeContextSubjectRef({
-  aggregateType: "chat-thread",
+  aggregateType: "thread.text",
   aggregateId: "22222222-2222-4222-8222-222222222222",
 });
 type Fill = ReturnType<SessionCompactionService["windowFill"]>;

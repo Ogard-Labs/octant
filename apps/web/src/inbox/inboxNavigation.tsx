@@ -56,9 +56,7 @@ function atDestination(
     );
   }
   return (
-    (surface.kind === "chat-thread" ||
-      surface.kind === "work-thread" ||
-      surface.kind === "code-overview") &&
+    surface.kind === "thread" &&
     String(surface.threadId) === visit.threadId &&
     (!("hostId" in surface) || (surface.hostId ?? LOCAL_HOST_ID) === LOCAL_HOST_ID)
   );

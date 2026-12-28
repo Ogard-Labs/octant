@@ -157,19 +157,19 @@ describe("Chat authority on replay", () => {
     ({ before, after }) => {
       const connection = openConnection();
       const store = journal(connection);
-      const aggregate = { aggregateType: "chat-thread", aggregateId: ids.thread };
+      const aggregate = { aggregateType: "thread.text", aggregateId: ids.thread };
       const created = thread(before);
       store.append({
         aggregate,
         expectedVersion: 0,
-        events: [pending("chat.thread-created@1", { kind: "thread-created", thread: created })],
+        events: [pending("thread.created@1", { kind: "thread-created", thread: created })],
       });
       expect(() =>
         store.append({
           aggregate,
           expectedVersion: 1,
           events: [
-            pending("chat.thread-updated@1", {
+            pending("thread.updated@1", {
               kind: "thread-updated",
               thread: thread({ ...after, version: 2 }),
             }),
@@ -200,9 +200,9 @@ it("projects Chat sidebar choices and only the parent identity of a branch", () 
   });
   for (const created of [restricted, branch]) {
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: created.id },
+      aggregate: { aggregateType: "thread.text", aggregateId: created.id },
       expectedVersion: 0,
-      events: [pending("chat.thread-created@1", { kind: "thread-created", thread: created })],
+      events: [pending("thread.created@1", { kind: "thread-created", thread: created })],
     });
   }
   const rows = readChatNavigation(connection);
@@ -228,8 +228,8 @@ describe("ChatProjection at scale", () => {
           SELECT n, '82100000-0000-4000-8000-' || printf('%012d', n),
             strftime('%Y-%m-%dT%H:%M:%fZ', 1784000000 + n, 'unixepoch') FROM rows)
       INSERT INTO thread_projection
-        (aggregate_type, thread_id, project_id, lifecycle, schema_version, thread_json, aggregate_version, updated_at, last_sequence)
-      SELECT 'chat-thread', id, NULL, 'active', 1,
+        (stream, thread_id, project_id, lifecycle, schema_version, thread_json, aggregate_version, updated_at, last_sequence)
+      SELECT 'thread.text', id, NULL, 'active', 1,
         json_set(?, '$.id', id, '$.updatedAt', stamp), 1, stamp, n FROM keyed
     `)
       .run(from, to, template);
@@ -318,9 +318,9 @@ describe("ChatProjection", () => {
         }),
       ]) {
         store.append({
-          aggregate: { aggregateType: "chat-thread", aggregateId: created.id },
+          aggregate: { aggregateType: "thread.text", aggregateId: created.id },
           expectedVersion: 0,
-          events: [pending("chat.thread-created@1", { kind: "thread-created", thread: created })],
+          events: [pending("thread.created@1", { kind: "thread-created", thread: created })],
         });
       }
       expect(readThreadsWithoutFolder(connection)).toHaveLength(3);
@@ -338,15 +338,15 @@ describe("ChatProjection", () => {
     const visible = [thread(), thread({ id: ids.threadB })];
     for (const created of [hidden, archived, ...visible.toReversed()]) {
       store.append({
-        aggregate: { aggregateType: "chat-thread", aggregateId: created.id },
+        aggregate: { aggregateType: "thread.text", aggregateId: created.id },
         expectedVersion: 0,
-        events: [pending("chat.thread-created@1", { kind: "thread-created", thread: created })],
+        events: [pending("thread.created@1", { kind: "thread-created", thread: created })],
       });
     }
     // Decoding either excluded row would reject the entire answer.
     connection
       .prepare(
-        "UPDATE thread_projection SET schema_version = 2 WHERE aggregate_type = 'chat-thread' AND thread_id IN (?, ?)",
+        "UPDATE thread_projection SET schema_version = 2 WHERE stream = 'thread.text' AND thread_id IN (?, ?)",
       )
       .run(hidden.id, archived.id);
     expect(readChatBootstrapThreads(connection, [hidden.id])).toEqual(visible);
@@ -368,9 +368,9 @@ describe("ChatProjection", () => {
       thread({ id: ids.threadB, lifecycle: "deleted" }),
     ]) {
       store.append({
-        aggregate: { aggregateType: "chat-thread", aggregateId: created.id },
+        aggregate: { aggregateType: "thread.text", aggregateId: created.id },
         expectedVersion: 0,
-        events: [pending("chat.thread-created@1", { kind: "thread-created", thread: created })],
+        events: [pending("thread.created@1", { kind: "thread-created", thread: created })],
       });
     }
     const idsOf = (rows: ReadonlyArray<ThreadWithoutFolder>) => rows.map((row) => String(row.id));
@@ -395,9 +395,9 @@ describe("ChatProjection", () => {
     const elsewhere = thread({ id: ids.threadB, lifecycle: "archived" });
     for (const created of [inProject, elsewhere]) {
       store.append({
-        aggregate: { aggregateType: "chat-thread", aggregateId: created.id },
+        aggregate: { aggregateType: "thread.text", aggregateId: created.id },
         expectedVersion: 0,
-        events: [pending("chat.thread-created@1", { kind: "thread-created", thread: created })],
+        events: [pending("thread.created@1", { kind: "thread-created", thread: created })],
       });
     }
 
@@ -414,9 +414,9 @@ describe("ChatProjection", () => {
     const store = journal(connection);
     for (const created of [thread(), thread({ id: ids.threadB, lifecycle: "archived" })]) {
       store.append({
-        aggregate: { aggregateType: "chat-thread", aggregateId: created.id },
+        aggregate: { aggregateType: "thread.text", aggregateId: created.id },
         expectedVersion: 0,
-        events: [pending("chat.thread-created@1", { kind: "thread-created", thread: created })],
+        events: [pending("thread.created@1", { kind: "thread-created", thread: created })],
       });
     }
     connection
@@ -506,10 +506,10 @@ describe("ChatProjection", () => {
       ],
     });
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 0,
       events: [
-        pending("chat.thread-created@1", {
+        pending("thread.created@1", {
           kind: "thread-created",
           thread: created,
         }),
@@ -517,7 +517,7 @@ describe("ChatProjection", () => {
     });
     store.append(
       {
-        aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+        aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
         expectedVersion: 1,
         events: [
           pending("chat.turn-created@1", {
@@ -605,7 +605,7 @@ describe("ChatProjection", () => {
 
     connection
       .prepare(
-        "UPDATE thread_projection SET schema_version = 2 WHERE aggregate_type = 'chat-thread' AND thread_id = ?",
+        "UPDATE thread_projection SET schema_version = 2 WHERE stream = 'thread.text' AND thread_id = ?",
       )
       .run(ids.thread);
     expect(() => readThreadsWithoutFolder(connection)).toThrow(
@@ -616,7 +616,7 @@ describe("ChatProjection", () => {
     );
     connection
       .prepare(
-        "UPDATE thread_projection SET schema_version = 1 WHERE aggregate_type = 'chat-thread' AND thread_id = ?",
+        "UPDATE thread_projection SET schema_version = 1 WHERE stream = 'thread.text' AND thread_id = ?",
       )
       .run(ids.thread);
     connection
@@ -637,13 +637,13 @@ describe("ChatProjection", () => {
     const contentDigest = digest(body);
 
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 0,
-      events: [pending("chat.thread-created@1", { kind: "thread-created", thread: created })],
+      events: [pending("thread.created@1", { kind: "thread-created", thread: created })],
     });
     store.append(
       {
-        aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+        aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
         expectedVersion: 1,
         events: [
           pending("chat.turn-created@1", {
@@ -681,7 +681,7 @@ describe("ChatProjection", () => {
     expect(readThread(connection, created.id)?.version).toBe(2);
     expect(readThreadWithoutFolder(connection, created.id)?.version).toBe(1);
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 2,
       events: [
         pending("chat.deletion-requested@1", {
@@ -713,7 +713,7 @@ describe("ChatProjection", () => {
     );
 
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 3,
       events: [
         pending("chat.deleted@1", {
@@ -766,9 +766,9 @@ describe("ChatProjection", () => {
     const store = journal(connection);
 
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 0,
-      events: [pending("chat.thread-created@1", { kind: "thread-created", thread: thread() })],
+      events: [pending("thread.created@1", { kind: "thread-created", thread: thread() })],
     });
 
     connection
@@ -846,9 +846,9 @@ describe("ChatProjection", () => {
       });
 
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 0,
-      events: [pending("chat.thread-created@1", { kind: "thread-created", thread: thread() })],
+      events: [pending("thread.created@1", { kind: "thread-created", thread: thread() })],
     });
     const attempt = {
       id: ids.attempt,
@@ -866,7 +866,7 @@ describe("ChatProjection", () => {
     };
     store.append(
       {
-        aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+        aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
         expectedVersion: 1,
         events: [
           pending("chat.turn-created@1", {
@@ -903,7 +903,7 @@ describe("ChatProjection", () => {
     steer();
     // The turn ends after the result entered it; the card stays.
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 2,
       events: [
         pending("chat.attempt-updated@1", {
@@ -948,9 +948,9 @@ describe("ChatProjection", () => {
         actorId: ids.actor,
       });
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 0,
-      events: [pending("chat.thread-created@1", { kind: "thread-created", thread: thread() })],
+      events: [pending("thread.created@1", { kind: "thread-created", thread: thread() })],
     });
     const attempt = {
       id: ids.attempt,
@@ -968,7 +968,7 @@ describe("ChatProjection", () => {
     };
     store.append(
       {
-        aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+        aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
         expectedVersion: 1,
         events: [
           pending("chat.turn-created@1", {
@@ -1005,7 +1005,7 @@ describe("ChatProjection", () => {
     steer();
     // The turn ends after the result entered it; the card stays.
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 2,
       events: [
         pending("chat.attempt-updated@1", {
@@ -1033,13 +1033,13 @@ describe("ChatProjection", () => {
   describe("a message the person steered into a running turn", () => {
     function seedRunningTurn(store: Journal) {
       store.append({
-        aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+        aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
         expectedVersion: 0,
-        events: [pending("chat.thread-created@1", { kind: "thread-created", thread: thread() })],
+        events: [pending("thread.created@1", { kind: "thread-created", thread: thread() })],
       });
       store.append(
         {
-          aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+          aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
           expectedVersion: 1,
           events: [
             pending("chat.turn-created@1", {
@@ -1143,13 +1143,13 @@ describe("ChatProjection", () => {
     const store = journal(connection);
 
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 0,
-      events: [pending("chat.thread-created@1", { kind: "thread-created", thread: thread() })],
+      events: [pending("thread.created@1", { kind: "thread-created", thread: thread() })],
     });
     store.append(
       {
-        aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+        aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
         expectedVersion: 1,
         events: [
           pending("chat.turn-created@1", {
@@ -1199,7 +1199,7 @@ describe("ChatProjection", () => {
       },
     );
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 2,
       events: [
         pending("chat.attempt-updated@1", {
@@ -1257,13 +1257,13 @@ describe("ChatProjection", () => {
     };
 
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 0,
-      events: [pending("chat.thread-created@1", { kind: "thread-created", thread: thread() })],
+      events: [pending("thread.created@1", { kind: "thread-created", thread: thread() })],
     });
     store.append(
       {
-        aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+        aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
         expectedVersion: 1,
         events: [
           pending("chat.turn-created@1", {
@@ -1309,7 +1309,7 @@ describe("ChatProjection", () => {
       };
       store.append(
         {
-          aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+          aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
           expectedVersion: 2 + index,
           events: [
             pending("chat.attempt-updated@1", {
@@ -1369,7 +1369,7 @@ describe("ChatProjection", () => {
     const researchId = "82000000-0000-4000-8000-000000000071";
     store.append(
       {
-        aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+        aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
         expectedVersion: 2 + deltas.length,
         events: [
           pending("chat.attempt-updated@1", {
@@ -1446,10 +1446,10 @@ describe("ChatProjection", () => {
       ],
     });
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 3 + deltas.length,
       events: [
-        pending("chat.thread-rewound@1", {
+        pending("thread.transcript-rewound@1", {
           kind: "thread-rewound",
           thread: thread({ version: 4 + deltas.length }),
           rewindId: "82000000-0000-4000-8000-000000000074",
@@ -1484,7 +1484,7 @@ describe("ChatProjection", () => {
         },
       });
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 4 + deltas.length,
       events: [attachment("finalized")],
     });
@@ -1495,13 +1495,13 @@ describe("ChatProjection", () => {
       ]),
     ).toEqual([[ids.turn, "prompt"]]);
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 5 + deltas.length,
       events: [attachment("purged")],
     });
     expect(searchThreads(connection, "budget-q3", visible, 50).matches).toEqual([]);
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 6 + deltas.length,
       events: [
         pending("chat.deleted@1", { kind: "deleted", threadId: ids.thread, deletedAt: now }),
@@ -1540,13 +1540,13 @@ describe("ChatProjection", () => {
     };
 
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 0,
-      events: [pending("chat.thread-created@1", { kind: "thread-created", thread: thread() })],
+      events: [pending("thread.created@1", { kind: "thread-created", thread: thread() })],
     });
     store.append(
       {
-        aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+        aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
         expectedVersion: 1,
         events: [
           pending("chat.turn-created@1", {
@@ -1582,7 +1582,7 @@ describe("ChatProjection", () => {
     );
     store.append(
       {
-        aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+        aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
         expectedVersion: 2,
         events: [
           pending("chat.attempt-updated@1", {
@@ -1613,7 +1613,7 @@ describe("ChatProjection", () => {
     deltas.slice(1).forEach(({ contentId, body }, index) => {
       store.append(
         {
-          aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+          aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
           expectedVersion: 3 + index,
           events: [
             pending("chat.attempt-response-appended@1", {
@@ -1716,13 +1716,13 @@ describe("ChatProjection", () => {
       },
     });
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 0,
-      events: [pending("chat.thread-created@1", { kind: "thread-created", thread: thread() })],
+      events: [pending("thread.created@1", { kind: "thread-created", thread: thread() })],
     });
     store.append(
       {
-        aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+        aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
         expectedVersion: 1,
         events: [
           pending("chat.turn-created@1", {
@@ -1762,7 +1762,7 @@ describe("ChatProjection", () => {
       const before = boundBytes;
       store.append(
         {
-          aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+          aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
           expectedVersion: 1 + index,
           events: [
             pending("chat.attempt-response-appended@1", {
@@ -1793,7 +1793,7 @@ describe("ChatProjection", () => {
     // The settling attempt carries every reference; folding it in leaves the
     // same reply, and so does rebuilding the projection from the journal.
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 2 + deltaCount,
       events: [
         pending("chat.attempt-updated@1", {
@@ -1821,13 +1821,13 @@ describe("ChatProjection", () => {
     };
 
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 0,
-      events: [pending("chat.thread-created@1", { kind: "thread-created", thread: thread() })],
+      events: [pending("thread.created@1", { kind: "thread-created", thread: thread() })],
     });
     store.append(
       {
-        aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+        aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
         expectedVersion: 1,
         events: [
           pending("chat.turn-created@1", {
@@ -1873,7 +1873,7 @@ describe("ChatProjection", () => {
       },
     );
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 2,
       events: [
         pending("chat.attempt-updated@1", {
@@ -1905,7 +1905,7 @@ describe("ChatProjection", () => {
     });
     store.append(
       {
-        aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+        aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
         expectedVersion: 3,
         events: [appended],
       },
@@ -1925,7 +1925,7 @@ describe("ChatProjection", () => {
 
     const step = (aggregateVersion: number, state: string, at: string) => {
       store.append({
-        aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+        aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
         expectedVersion: aggregateVersion,
         events: [
           pending("chat.attempt-tool-step@1", {
@@ -1943,7 +1943,7 @@ describe("ChatProjection", () => {
     step(4, "started", "2026-07-19T12:00:03.000Z");
     step(5, "completed", "2026-07-19T12:00:04.000Z");
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 6,
       events: [
         pending("chat.attempt-tool-step@1", {
@@ -1958,7 +1958,7 @@ describe("ChatProjection", () => {
     });
     // The turn's final whole-attempt snapshot restates the same totals.
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 7,
       events: [
         pending("chat.attempt-updated@1", {
@@ -2027,13 +2027,13 @@ describe("ChatProjection", () => {
     const refA = { contentId: ids.content, digest: digest("a"), byteLength: 1 };
 
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 0,
-      events: [pending("chat.thread-created@1", { kind: "thread-created", thread: thread() })],
+      events: [pending("thread.created@1", { kind: "thread-created", thread: thread() })],
     });
     store.append(
       {
-        aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+        aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
         expectedVersion: 1,
         events: [
           pending("chat.turn-created@1", {
@@ -2079,7 +2079,7 @@ describe("ChatProjection", () => {
       },
     );
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 2,
       events: [
         pending("chat.turn-loop-noticed@1", {
@@ -2094,7 +2094,7 @@ describe("ChatProjection", () => {
       ],
     });
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 3,
       events: [
         pending("chat.turn-stall-noticed@1", {
@@ -2108,7 +2108,7 @@ describe("ChatProjection", () => {
       ],
     });
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 4,
       events: [
         pending("chat.turn-loop-stopped@1", {
@@ -2155,13 +2155,13 @@ describe("ChatProjection", () => {
     };
 
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 0,
-      events: [pending("chat.thread-created@1", { kind: "thread-created", thread: thread() })],
+      events: [pending("thread.created@1", { kind: "thread-created", thread: thread() })],
     });
     store.append(
       {
-        aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+        aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
         expectedVersion: 1,
         events: [
           pending("chat.turn-created@1", {
@@ -2207,7 +2207,7 @@ describe("ChatProjection", () => {
       },
     );
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 2,
       events: [
         pending("chat.attempt-updated@1", {
@@ -2239,7 +2239,7 @@ describe("ChatProjection", () => {
     });
     store.append(
       {
-        aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+        aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
         expectedVersion: 3,
         events: [appended],
       },
@@ -2278,9 +2278,9 @@ describe("ChatProjection", () => {
     const store = journal(connection);
 
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 0,
-      events: [pending("chat.thread-created@1", { kind: "thread-created", thread: thread() })],
+      events: [pending("thread.created@1", { kind: "thread-created", thread: thread() })],
     });
     store.append({
       aggregate: { aggregateType: "thread-work-list", aggregateId: ids.thread },
@@ -2395,14 +2395,14 @@ describe("ChatProjection", () => {
     });
 
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 0,
-      events: [pending("chat.thread-created@1", { kind: "thread-created", thread: first })],
+      events: [pending("thread.created@1", { kind: "thread-created", thread: first })],
     });
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.threadB },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.threadB },
       expectedVersion: 0,
-      events: [pending("chat.thread-created@1", { kind: "thread-created", thread: second })],
+      events: [pending("thread.created@1", { kind: "thread-created", thread: second })],
     });
     const body = "survives projection rebuild";
     writeChatContent(connection, {
@@ -2435,9 +2435,14 @@ describe("ChatProjection", () => {
       recorded: ThreadWithoutFolder,
     ) =>
       store.append({
-        aggregate: { aggregateType: "chat-thread", aggregateId: recorded.id },
+        aggregate: { aggregateType: "thread.text", aggregateId: recorded.id },
         expectedVersion,
-        events: [pending(`chat.${kind}@1`, { kind, thread: recorded })],
+        events: [
+          pending(kind === "thread-created" ? "thread.created@1" : "thread.updated@1", {
+            kind,
+            thread: recorded,
+          }),
+        ],
       });
     record(0, "thread-created", thread());
     record(1, "thread-updated", thread({ pinned: true, version: 2 }));
@@ -2475,9 +2480,9 @@ describe("ChatProjection", () => {
     const store = journal(connection);
     const threadId = decodeThreadId(ids.thread);
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 0,
-      events: [pending("chat.thread-created@1", { kind: "thread-created", thread: thread() })],
+      events: [pending("thread.created@1", { kind: "thread-created", thread: thread() })],
     });
     expect(readThreadWithoutFolder(connection, threadId)?.title).toBe("Provider-neutral Chat");
     expect(readThreadsWithoutFolder(connection).map((entry) => entry.title)).toEqual([
@@ -2491,7 +2496,7 @@ describe("ChatProjection", () => {
       .prepare(
         `UPDATE thread_projection
          SET thread_json = json_set(thread_json, '$.title', 'Renamed in place')
-         WHERE aggregate_type = 'chat-thread' AND thread_id = ?`,
+         WHERE stream = 'thread.text' AND thread_id = ?`,
       )
       .run(ids.thread);
 
@@ -2528,9 +2533,9 @@ describe("ChatProjection", () => {
       const connection = openConnection();
       const store = journal(connection);
       store.append({
-        aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+        aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
         expectedVersion: 0,
-        events: [pending("chat.thread-created@1", { kind: "thread-created", thread: thread() })],
+        events: [pending("thread.created@1", { kind: "thread-created", thread: thread() })],
       });
       for (let index = 0; index < count; index += 1) {
         const prompt = options.bodyOf?.(index) ?? `Message ${String(index)}`;
@@ -2538,7 +2543,7 @@ describe("ChatProjection", () => {
         const revised = options.supersedes?.get(index);
         store.append(
           {
-            aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+            aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
             expectedVersion: index + 1,
             events: [
               pending("chat.turn-created@1", {
@@ -2776,7 +2781,7 @@ describe("ChatProjection", () => {
       const branch = seedThread(2, { outcomeAt: new Map([[1, "failed"]]) });
       branch
         .prepare(
-          "UPDATE thread_projection SET thread_json = json_set(thread_json, '$.branchedFrom', json(?)) WHERE aggregate_type = 'chat-thread'",
+          "UPDATE thread_projection SET thread_json = json_set(thread_json, '$.branchedFrom', json(?)) WHERE stream = 'thread.text'",
         )
         .run(
           JSON.stringify({

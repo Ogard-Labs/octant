@@ -260,7 +260,7 @@ const FINISHED_RECEIPT: ThreadFinishedReceipt = {
 
 function UserTurn(props: { readonly text: string; readonly at: string }) {
   return (
-    <article aria-label="Your message" className="code-thread-workspace__message turn-user">
+    <article aria-label="Your message" className="checkout-workspace__message turn-user">
       <div className="bubble">
         <SentMessageText text={props.text} />
       </div>
@@ -281,16 +281,16 @@ function CodeTranscriptScene() {
   const startedAt = beforeNow(14);
   const liveCommand = runningCommand(RUNNING_ACTIVITY, startedAt);
   return (
-    <section aria-label="Thread conversation" className="code-thread-workspace">
-      <div className="code-thread-workspace__conversation transcript-scroll">
-        <div className="code-thread-workspace__transcript thread-column">
+    <section aria-label="Thread conversation" className="checkout-workspace">
+      <div className="checkout-workspace__conversation transcript-scroll">
+        <div className="checkout-workspace__transcript thread-column">
           <UserTurn
             at={beforeNow(180)}
             text="The composer loses focus after I send. Find the cause, fix it and prove it."
           />
           <article
             aria-label="Assistant message"
-            className="code-thread-workspace__message turn-agent"
+            className="checkout-workspace__message turn-agent"
           >
             <TurnActivityRows activity={SETTLED_ACTIVITY} running={false} settled />
             <AssistantMessageBody body={REPLY} />
@@ -307,7 +307,7 @@ function CodeTranscriptScene() {
           <UserTurn at={beforeNow(20)} text="Run the whole suite as well." />
           <article
             aria-label="Assistant message"
-            className="code-thread-workspace__message turn-agent"
+            className="checkout-workspace__message turn-agent"
           >
             <TurnHeader outcome="running" startedAt={startedAt} />
             <TurnActivityRows activity={RUNNING_ACTIVITY} running liveCommand={liveCommand} />
@@ -321,7 +321,7 @@ function CodeTranscriptScene() {
         </div>
       </div>
       <ThreadComposer
-        className="thread-composer code-thread-workspace__composer thread-column"
+        className="thread-composer checkout-workspace__composer thread-column"
         input={
           <ComposerInput
             aria-label="Follow-up message"
@@ -421,12 +421,12 @@ function ReadingReferencesScene() {
       <ThreadReferencesContext value={REFERENCED_THREAD_LISTS}>
         <PullRequestCatalogContext value={REFERENCE_CATALOG}>
           <MarkdownFileActionsContext value={{ openCitedFile: noop }}>
-            <section aria-label="Thread conversation" className="code-thread-workspace">
-              <div className="code-thread-workspace__conversation transcript-scroll">
-                <div className="code-thread-workspace__transcript thread-column">
+            <section aria-label="Thread conversation" className="checkout-workspace">
+              <div className="checkout-workspace__conversation transcript-scroll">
+                <div className="checkout-workspace__transcript thread-column">
                   <article
                     aria-label="Your message"
-                    className="code-thread-workspace__message turn-user"
+                    className="checkout-workspace__message turn-user"
                   >
                     <div className="bubble">
                       <SentMessageText
@@ -437,7 +437,7 @@ function ReadingReferencesScene() {
                   </article>
                   <article
                     aria-label="Assistant message"
-                    className="code-thread-workspace__message turn-agent"
+                    className="checkout-workspace__message turn-agent"
                   >
                     <AssistantMessageBody body={REFERENCES_REPLY} />
                   </article>
@@ -552,20 +552,20 @@ function ControlRecipesScene() {
 
 function MessageQueueScene() {
   return (
-    <section aria-label="Thread conversation" className="code-thread-workspace">
-      <div className="code-thread-workspace__conversation transcript-scroll">
-        <div className="code-thread-workspace__transcript thread-column">
+    <section aria-label="Thread conversation" className="checkout-workspace">
+      <div className="checkout-workspace__conversation transcript-scroll">
+        <div className="checkout-workspace__transcript thread-column">
           <UserTurn at={beforeNow(180)} text="Why did the composer tests fail on main?" />
           <article
             aria-label="Assistant message"
-            className="code-thread-workspace__message turn-agent"
+            className="checkout-workspace__message turn-agent"
           >
             <TurnHeader outcome="interrupted" reason="The provider stopped before it replied." />
           </article>
         </div>
       </div>
       <ThreadComposer
-        className="thread-composer code-thread-workspace__composer thread-column"
+        className="thread-composer checkout-workspace__composer thread-column"
         input={
           <ComposerInput
             aria-label="Follow-up message"
@@ -619,9 +619,9 @@ const QUEUED_MESSAGES: QueueState = {
 function ComposerPillsScene() {
   usePublishThreadTaskList(SURFACE_IDS.thread, PILL_TASKS);
   return (
-    <section aria-label="Thread conversation" className="code-thread-workspace">
-      <div className="code-thread-workspace__conversation transcript-scroll">
-        <div className="code-thread-workspace__transcript thread-column">
+    <section aria-label="Thread conversation" className="checkout-workspace">
+      <div className="checkout-workspace__conversation transcript-scroll">
+        <div className="checkout-workspace__transcript thread-column">
           <UserTurn at={beforeNow(180)} text="Round the total the same way everywhere." />
         </div>
       </div>
@@ -630,7 +630,7 @@ function ComposerPillsScene() {
       >
         <ThreadSubagentOpenContext value={noop}>
           <ThreadComposer
-            className="thread-composer code-thread-workspace__composer thread-column"
+            className="thread-composer checkout-workspace__composer thread-column"
             input={
               <ComposerInput
                 aria-label="Follow-up message"
@@ -702,15 +702,15 @@ const FOLLOW_UP_OFFERS: ComposerOffers = {
 /** A finished turn whose reply offered what to do next, as cards over the composer. */
 function FollowUpCardsScene() {
   return (
-    <section aria-label="Thread conversation" className="code-thread-workspace">
-      <div className="code-thread-workspace__conversation transcript-scroll">
-        <div className="code-thread-workspace__transcript thread-column">
+    <section aria-label="Thread conversation" className="checkout-workspace">
+      <div className="checkout-workspace__conversation transcript-scroll">
+        <div className="checkout-workspace__transcript thread-column">
           <UserTurn at={beforeNow(180)} text="Round the total the same way everywhere." />
         </div>
       </div>
       <FollowUpSuggestionContext value={FOLLOW_UP_OFFERS}>
         <ThreadComposer
-          className="thread-composer code-thread-workspace__composer thread-column"
+          className="thread-composer checkout-workspace__composer thread-column"
           input={
             <ComposerInput
               aria-label="Follow-up message"
@@ -1657,7 +1657,7 @@ function ThreadAutoFixOfferScene() {
       }),
   }));
   return (
-    <section className="code-thread-workspace" aria-label="Thread conversation">
+    <section className="checkout-workspace" aria-label="Thread conversation">
       <div className="thread-column">
         <ThreadWatchHandoff
           client={client}
@@ -1877,13 +1877,13 @@ const CONNECTOR_APP_TURN: ConnectorAppTurn = {
 /** A step whose connector answered with an app, running in the thread's own column. */
 function ConnectorAppScene() {
   return (
-    <section aria-label="Thread workspace" className="code-thread-workspace">
-      <div className="code-thread-workspace__conversation transcript-scroll">
-        <div className="code-thread-workspace__transcript thread-column">
+    <section aria-label="Thread workspace" className="checkout-workspace">
+      <div className="checkout-workspace__conversation transcript-scroll">
+        <div className="checkout-workspace__transcript thread-column">
           <UserTurn at={beforeNow(180)} text="What is the weather in Oslo today?" />
           <article
             aria-label="Assistant message"
-            className="code-thread-workspace__message turn-agent"
+            className="checkout-workspace__message turn-agent"
           >
             <TurnActivityRows
               activity={{
@@ -2326,9 +2326,9 @@ function BrowserNewPageScene() {
 function BrowserCapturesScene() {
   const [client] = useState(browserCapturesClient);
   return (
-    <section aria-label="Thread conversation" className="code-thread-workspace">
-      <div className="code-thread-workspace__conversation transcript-scroll">
-        <div className="code-thread-workspace__transcript thread-column">
+    <section aria-label="Thread conversation" className="checkout-workspace">
+      <div className="checkout-workspace__conversation transcript-scroll">
+        <div className="checkout-workspace__transcript thread-column">
           <BrowserCaptureList
             className="thread-column"
             client={client}
@@ -2438,7 +2438,7 @@ export const SURFACE_RENDERERS: ReadonlyArray<SurfaceRenderer> = [
     // The thread's chip loads with its own chunk and the issues resolve after
     // a debounce, so the picture waits for all three.
     settled: drawn(
-      '.code-thread-workspace:has(.turn-user .inline-reference):has(a.inline-reference[href*="linear.app"]):has(a.inline-reference[href*="/issues/12"])',
+      '.checkout-workspace:has(.turn-user .inline-reference):has(a.inline-reference[href*="linear.app"]):has(a.inline-reference[href*="/issues/12"])',
     ),
   },
   { id: "control-recipes", render: () => <ControlRecipesScene /> },

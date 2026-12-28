@@ -116,10 +116,10 @@ export class ThreadLinkedIssueStore {
       const rows = this.#connection
         .prepare(
           `SELECT head.aggregate_id, head.aggregate_version
-           FROM (SELECT aggregate_type FROM aggregate_heads WHERE aggregate_type = ? LIMIT 1) AS links
+           FROM (SELECT stream FROM aggregate_heads WHERE stream = ? LIMIT 1) AS links
            CROSS JOIN json_each(?) AS thread
            CROSS JOIN aggregate_heads AS head
-             ON head.aggregate_type = links.aggregate_type AND head.aggregate_id = thread.value`,
+             ON head.stream = links.stream AND head.aggregate_id = thread.value`,
         )
         .all(
           THREAD_LINKED_ISSUES_AGGREGATE,

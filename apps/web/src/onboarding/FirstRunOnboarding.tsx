@@ -103,7 +103,7 @@ export interface FirstRunOnboardingProps {
   readonly providerClient?: ProviderClient | undefined;
 
   /** Whether Work is offered. Code is always available. */
-  readonly workEnabled: boolean;
+  readonly folderThreadsEnabled: boolean;
   readonly workModelGroups: ReadonlyArray<PickerGroup>;
   readonly codeModelGroups: ReadonlyArray<PickerGroup>;
   /** The model a new task in each mode starts with today, when one was chosen. */
@@ -195,7 +195,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
   // and model defaults, while a newly added folder uses the usual engine.
   const folders = [
     ...projectsForMode(props.projects, "code"),
-    ...(props.workEnabled ? projectsForMode(props.projects, "work") : []),
+    ...(props.folderThreadsEnabled ? projectsForMode(props.projects, "work") : []),
   ];
   const selectedFolder =
     folders.find((project) => project.id === chosenProjectId) ??

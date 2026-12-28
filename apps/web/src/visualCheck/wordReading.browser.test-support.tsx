@@ -26,7 +26,7 @@ window.showWordLists = (mode) => {
   const threadId = decodeThreadId("20000000-0000-4000-8000-000000000002");
   const target = {
     ...manifest.target,
-    ...(mode === "code" ? { boundCodeThreadId: threadId } : {}),
+    ...(mode === "code" ? { checkoutThreadId: threadId } : {}),
   };
   const outcome = { kind: "limited-fidelity", manifest: { ...manifest, target } } as const;
   const client: PreviewClient = {

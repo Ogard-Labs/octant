@@ -5338,7 +5338,7 @@ describe("ChatWorkspace", () => {
     await waitFor(() =>
       expect(enqueue).toHaveBeenCalledWith(
         expect.objectContaining({
-          threadKind: "chat-thread",
+          threadKind: "thread.text",
           scopeId: threadId,
           prompt: "A quiet forest",
         }),
@@ -5403,7 +5403,7 @@ describe("ChatWorkspace", () => {
                 {
                   id: jobId,
                   status: "completed",
-                  threadKind: "chat-thread",
+                  threadKind: "thread.text",
                   scopeId: threadId,
                   profileInstanceId: providerId,
                   modelId: "gpt-image-2",

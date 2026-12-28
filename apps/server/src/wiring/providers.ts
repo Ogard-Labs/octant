@@ -3153,13 +3153,13 @@ export function wireProviders(deps: ProvidersDependencies) {
       actor: { kind: "system", actorId: OCTANT_LOCAL_ACTOR_ID },
       spendCeiling: spendCeilingService,
       resolveThreadProjectId: ({ threadType, threadId }) => {
-        if (threadType === "chat-thread") {
+        if (threadType === "thread.text") {
           const projectId = persistence.readThreadWithoutFolder(
             decodeThreadId(threadId),
           )?.projectId;
           return projectId === undefined ? undefined : String(projectId);
         }
-        if (threadType === "code-thread") {
+        if (threadType === "thread.checkout") {
           const projectId = persistence.readThreadWithCheckout(decodeThreadId(threadId))?.projectId;
           return projectId === undefined ? undefined : String(projectId);
         }
@@ -3187,13 +3187,13 @@ export function wireProviders(deps: ProvidersDependencies) {
       actor: { kind: "system", actorId: OCTANT_LOCAL_ACTOR_ID },
       spendCeiling: spendCeilingService,
       resolveThreadProjectId: ({ threadType, threadId }) => {
-        if (threadType === "chat-thread") {
+        if (threadType === "thread.text") {
           const projectId = persistence.readThreadWithoutFolder(
             decodeThreadId(threadId),
           )?.projectId;
           return projectId === undefined ? undefined : String(projectId);
         }
-        if (threadType === "code-thread") {
+        if (threadType === "thread.checkout") {
           const projectId = persistence.readThreadWithCheckout(decodeThreadId(threadId))?.projectId;
           return projectId === undefined ? undefined : String(projectId);
         }

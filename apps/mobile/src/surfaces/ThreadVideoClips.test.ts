@@ -67,7 +67,7 @@ async function verifySave(platform: string) {
     {
       id: "e4000000-0000-4000-8000-000000000003",
       status: "completed",
-      threadKind: "work-thread",
+      threadKind: "thread.folder",
       scopeId: threadId,
       profileInstanceId: "e4000000-0000-4000-8000-000000000001",
       driverKind: "gemini-video",
@@ -112,7 +112,7 @@ async function verifySave(platform: string) {
             hostId: "host",
             transport,
             threadId,
-            threadKind: "work-thread",
+            threadKind: "thread.folder",
           }),
         }),
       ),

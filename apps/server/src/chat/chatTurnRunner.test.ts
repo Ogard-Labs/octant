@@ -46,7 +46,7 @@ function nextReservationId() {
   );
 }
 const subject = decodeContextSubjectRef({
-  aggregateType: "chat-thread",
+  aggregateType: "thread.text",
   aggregateId: String(threadId),
 });
 

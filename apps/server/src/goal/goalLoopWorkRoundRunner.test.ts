@@ -45,7 +45,7 @@ function harness(
     readonly start?: GoalLoopWorkTurnPort["startFirstTurn"];
     readonly frames?: AsyncGenerator<WorkTurnStreamFrame>;
     readonly usage?: WorkTurnUsageStore;
-    readonly workEnabled?: () => boolean;
+    readonly folderThreadsEnabled?: () => boolean;
   } = {},
 ) {
   const usage = options.usage ?? new WorkTurnUsageStore();
@@ -62,7 +62,7 @@ function harness(
   const run = createGoalLoopWorkRoundRunner({
     turns,
     usage,
-    workEnabled: options.workEnabled ?? (() => true),
+    folderThreadsEnabled: options.folderThreadsEnabled ?? (() => true),
     command: (input) => ({
       kind: "start-work-thread-turn",
       requestId: `77777777-0000-4000-8000-00000000000${(n += 1)}`,
@@ -247,7 +247,7 @@ describe("createGoalLoopWorkRoundRunner", () => {
   it("refuses the round's turn when Work is turned off before the turn is admitted", async () => {
     let workOn = true;
     const h = harness({
-      workEnabled: () => workOn,
+      folderThreadsEnabled: () => workOn,
       start: vi.fn(async (_scopeId, _command, options) => {
         // Work is turned off while the turn is being prepared; the turn path
         // asks the admission predicate again just before admitting.

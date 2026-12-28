@@ -18,7 +18,7 @@ function job(status: VideoJob["status"], id: string): VideoJob {
   return decodeVideoJob({
     id,
     status,
-    threadKind: "work-thread",
+    threadKind: "thread.folder",
     scopeId,
     profileInstanceId: "f4000000-0000-4000-8000-000000000001",
     driverKind: "gemini-video",
@@ -50,7 +50,7 @@ describe("ThreadVideoClips", () => {
   it("stops waiting for the paired clip when switching threads during a native range read", async () => {
     const finished = {
       ...job("completed", "f4000000-0000-4000-8000-000000000003"),
-      threadKind: "code-thread" as const,
+      threadKind: "thread.checkout" as const,
     };
     const nextScope = decodeImageGenerationScopeId("f4000000-0000-4000-8000-000000000007");
     const running = {
@@ -111,7 +111,7 @@ describe("ThreadVideoClips", () => {
     const loadClip = vi.spyOn(client, "clipUrl");
     const viewer = (activeScope: ImageGenerationScopeId) => (
       <VideoClientContext.Provider value={client}>
-        <ThreadVideoClips scopeId={activeScope} threadKind="code-thread" />
+        <ThreadVideoClips scopeId={activeScope} threadKind="thread.checkout" />
       </VideoClientContext.Provider>
     );
     const { rerender } = render(viewer(scopeId));
@@ -149,7 +149,7 @@ describe("ThreadVideoClips", () => {
     };
     const { container } = render(
       <VideoClientContext.Provider value={client}>
-        <ThreadVideoClips scopeId={scopeId} threadKind="work-thread" />
+        <ThreadVideoClips scopeId={scopeId} threadKind="thread.folder" />
       </VideoClientContext.Provider>,
     );
     await userEvent.click(await screen.findByRole("button", { name: "Try again" }));
@@ -171,7 +171,7 @@ describe("ThreadVideoClips", () => {
     };
     const { container } = render(
       <VideoClientContext.Provider value={client}>
-        <ThreadVideoClips scopeId={scopeId} threadKind="work-thread" />
+        <ThreadVideoClips scopeId={scopeId} threadKind="thread.folder" />
       </VideoClientContext.Provider>,
     );
     await waitFor(() => expect(container.querySelector("video")).not.toBeNull());
@@ -211,7 +211,7 @@ describe("ThreadVideoClips", () => {
     try {
       render(
         <VideoClientContext.Provider value={client}>
-          <ThreadVideoClips scopeId={scopeId} threadKind="work-thread" />
+          <ThreadVideoClips scopeId={scopeId} threadKind="thread.folder" />
         </VideoClientContext.Provider>,
       );
       await waitFor(() =>
@@ -260,7 +260,7 @@ describe("ThreadVideoClips", () => {
     try {
       render(
         <VideoClientContext.Provider value={client}>
-          <ThreadVideoClips scopeId={scopeId} threadKind="work-thread" />
+          <ThreadVideoClips scopeId={scopeId} threadKind="thread.folder" />
         </VideoClientContext.Provider>,
       );
       await waitFor(() =>
@@ -295,7 +295,7 @@ describe("ThreadVideoClips", () => {
     try {
       render(
         <VideoClientContext.Provider value={client}>
-          <ThreadVideoClips scopeId={scopeId} threadKind="work-thread" />
+          <ThreadVideoClips scopeId={scopeId} threadKind="thread.folder" />
         </VideoClientContext.Provider>,
       );
       await waitFor(() =>
@@ -327,7 +327,7 @@ describe("ThreadVideoClips", () => {
     try {
       const view = render(
         <VideoClientContext.Provider value={client}>
-          <ThreadVideoClips scopeId={scopeId} threadKind="work-thread" />
+          <ThreadVideoClips scopeId={scopeId} threadKind="thread.folder" />
         </VideoClientContext.Provider>,
       );
       await waitFor(() => expect(client.clipUrl).toHaveBeenCalled());
@@ -345,7 +345,7 @@ describe("ThreadVideoClips", () => {
     const client = { list: vi.fn(async () => ({ jobs: [] })), clipUrl: vi.fn() };
     const { container } = render(
       <VideoClientContext.Provider value={client}>
-        <ThreadVideoClips scopeId={scopeId} threadKind="work-thread" />
+        <ThreadVideoClips scopeId={scopeId} threadKind="thread.folder" />
       </VideoClientContext.Provider>,
     );
     await waitFor(() => expect(client.list).toHaveBeenCalled());

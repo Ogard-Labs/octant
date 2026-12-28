@@ -131,7 +131,7 @@ export class TurnEndCompactions {
     ) {
       // Octant Harness prepares a Code thread's summary inside its own
       // session, at a step boundary, and swaps it in at a later one.
-      if (String(input.subject.aggregateType) === "code-thread") return "skipped";
+      if (String(input.subject.aggregateType) === "thread.checkout") return "skipped";
       const prepared = this.#options.compactions.prepare?.(command, decided.cause);
       if (prepared?.kind === "preparing" || prepared?.kind === "already-prepared") {
         return "started";

@@ -1295,7 +1295,7 @@ describe("FolderWorkspace", () => {
     } as unknown as CanvasThreadReferenceCard;
     const oldCompaction = {
       compactionId: "30000000-0000-4000-8000-000000000001",
-      subject: { aggregateType: "work-thread", aggregateId: String(threadId) },
+      subject: { aggregateType: "thread.folder", aggregateId: String(threadId) },
       executor: {
         kind: "runtime" as const,
         driverKind: "codex" as const,
@@ -1322,7 +1322,7 @@ describe("FolderWorkspace", () => {
       completedAt: "2026-08-01T19:00:00.000Z",
     };
     const compactionState = compactionStateFixture(
-      { aggregateType: "work-thread", aggregateId: String(threadId) } as never,
+      { aggregateType: "thread.folder", aggregateId: String(threadId) } as never,
       {
         completedCompactions: [oldCompaction as never],
       },
@@ -1354,7 +1354,7 @@ describe("FolderWorkspace", () => {
           names: { provider: () => undefined, model: () => undefined },
         }}
         status="not-planned"
-        subjectKey={`work-thread:${String(threadId)}`}
+        subjectKey={`thread.folder:${String(threadId)}`}
       >
         <ComposerContextMeterGate enabled>
           <FolderWorkspace
@@ -3507,9 +3507,12 @@ describe("FolderWorkspace", () => {
       return { transcript, transcriptWindow };
     }
 
+    // Page requests are the only reads under test. Use the ordinary change
+    // feed with no new revisions so the fallback poll cannot add a read.
     function renderPaged(turnClient: object) {
       return render(
         <FolderWorkspace
+          changeRevision={0}
           initialThread={folderThread()}
           threadClient={{ execute: vi.fn() } as unknown as FolderThreadClient}
           threadId={threadId}
@@ -3570,6 +3573,7 @@ describe("FolderWorkspace", () => {
       const onTurnRevealed = vi.fn();
       render(
         <FolderWorkspace
+          changeRevision={0}
           initialThread={folderThread()}
           onTurnRevealed={onTurnRevealed}
           revealTurnId={"turn-3" as never}
@@ -3594,6 +3598,7 @@ describe("FolderWorkspace", () => {
       const onTurnRevealed = vi.fn();
       render(
         <FolderWorkspace
+          changeRevision={0}
           initialThread={folderThread()}
           onTurnRevealed={onTurnRevealed}
           revealTurnId={"turn-rewound" as never}
@@ -4349,7 +4354,7 @@ describe("FolderWorkspace", () => {
       const commits: Array<string> = [];
 
       render(
-        <Profiler id="work-thread-workspace" onRender={(_, phase) => commits.push(phase)}>
+        <Profiler id="folder-workspace" onRender={(_, phase) => commits.push(phase)}>
           <FolderWorkspace
             threadClient={threadClient}
             threadId={threadId}
@@ -5625,7 +5630,7 @@ describe("FolderWorkspace", () => {
     await waitFor(() =>
       expect(enqueue).toHaveBeenCalledWith(
         expect.objectContaining({
-          threadKind: "work-thread",
+          threadKind: "thread.folder",
           scopeId: String(threadId),
           prompt: "A quiet forest",
         }),
@@ -5795,7 +5800,7 @@ function completedGeneratedJob() {
   return {
     id: jobId,
     status: "completed",
-    threadKind: "work-thread",
+    threadKind: "thread.folder",
     scopeId: String(threadId),
     profileInstanceId: providerId,
     modelId: "gpt-image-2",

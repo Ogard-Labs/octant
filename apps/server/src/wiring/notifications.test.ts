@@ -798,7 +798,7 @@ it("releases only unanswered requests outside the open native conversation", asy
         first: {
           kind: "pane",
           paneId: workspace.activePaneIds.code,
-          surface: { kind: "code-overview", threadId: code },
+          surface: { kind: "thread", threadId: code },
         },
         second: { kind: "pane", paneId: otherPane, surface: { kind: "home" } },
       },

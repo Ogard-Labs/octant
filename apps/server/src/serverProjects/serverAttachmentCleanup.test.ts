@@ -185,12 +185,12 @@ function appendServerCheckoutThread(
     updatedAt: NOW,
   });
   journal.append({
-    aggregate: { aggregateType: "code-thread", aggregateId: threadId },
+    aggregate: { aggregateType: "thread.checkout", aggregateId: threadId },
     expectedVersion: 0,
     events: [
       {
         eventId: randomUUID(),
-        eventName: "code.thread-created@1",
+        eventName: "thread.created@1",
         eventVersion: 1,
         correlationId: randomUUID(),
         actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
@@ -243,9 +243,9 @@ function makeRetention(input: {
     input.connection
       .prepare(`
       INSERT INTO thread_projection (
-        aggregate_type, thread_id, project_id, lifecycle, schema_version, thread_json,
+        stream, thread_id, project_id, lifecycle, schema_version, thread_json,
         aggregate_version, updated_at, last_sequence
-      ) VALUES ('work-thread', ?, ?, 'active', 1, '{}', 1, ?, 1)
+      ) VALUES ('thread.folder', ?, ?, 'active', 1, '{}', 1, ?, 1)
     `)
       .run(thread.id, thread.projectId, thread.updatedAt);
   return new ThreadRetentionService({

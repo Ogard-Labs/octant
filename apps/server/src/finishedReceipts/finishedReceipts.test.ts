@@ -83,8 +83,8 @@ function openTestJournal() {
     .register("project.binding-relinked@1", 1, Schema.Unknown)
     .register("code.operation-event-recorded@1", 1, Schema.Unknown)
     .register("code.file-reference-updated@1", 1, Schema.Unknown)
-    .register("work.thread-created@1", 1, Schema.Unknown)
-    .register("work.thread-updated@1", 1, Schema.Unknown)
+    .register("thread.created@1", 1, Schema.Unknown)
+    .register("thread.updated@1", 1, Schema.Unknown)
     .register("work.turn-accepted@1", 1, Schema.Unknown)
     .register("work.turn-updated@1", 1, Schema.Unknown)
     .register("work.artifact-mutation-recorded@1", 1, Schema.Unknown)
@@ -1286,12 +1286,12 @@ describe("octant_report_finished tool and receipt store", () => {
         readonly workingDirectory?: string;
       }) => {
         journal.append({
-          aggregate: { aggregateType: "work-thread", aggregateId: decodeAggregateId(input.id) },
+          aggregate: { aggregateType: "thread.folder", aggregateId: decodeAggregateId(input.id) },
           expectedVersion: decodeAggregateVersion(0),
           events: [
             {
               eventId: decodeEventId(randomUUID()),
-              eventName: "work.thread-created@1",
+              eventName: "thread.created@1",
               eventVersion: 1,
               correlationId: decodeCorrelationId(randomUUID()),
               actor: ACTOR,
@@ -1300,6 +1300,8 @@ describe("octant_report_finished tool and receipt store", () => {
                 kind: "thread-created",
                 thread: {
                   id: input.id,
+                  version: 1,
+                  access: "ask-first",
                   projectId: input.projectId,
                   ...(input.workingFolderId === undefined
                     ? {}
@@ -1558,12 +1560,12 @@ describe("octant_report_finished tool and receipt store", () => {
 
       const registerFolderThread = (id: string, workingFolderId?: string) => {
         journal.append({
-          aggregate: { aggregateType: "work-thread", aggregateId: decodeAggregateId(id) },
+          aggregate: { aggregateType: "thread.folder", aggregateId: decodeAggregateId(id) },
           expectedVersion: decodeAggregateVersion(0),
           events: [
             {
               eventId: decodeEventId(randomUUID()),
-              eventName: "work.thread-created@1",
+              eventName: "thread.created@1",
               eventVersion: 1,
               correlationId: decodeCorrelationId(randomUUID()),
               actor: ACTOR,
@@ -1572,6 +1574,8 @@ describe("octant_report_finished tool and receipt store", () => {
                 kind: "thread-created",
                 thread: {
                   id,
+                  version: 1,
+                  access: "ask-first",
                   projectId: String(PROJECT_ID),
                   ...(workingFolderId === undefined ? {} : { workingFolderId }),
                   workingDirectory: ".",
@@ -1827,12 +1831,12 @@ describe("octant_report_finished tool and receipt store", () => {
 
       const registerFolderThread = (id: string, workingFolderId?: string) => {
         journal.append({
-          aggregate: { aggregateType: "work-thread", aggregateId: decodeAggregateId(id) },
+          aggregate: { aggregateType: "thread.folder", aggregateId: decodeAggregateId(id) },
           expectedVersion: decodeAggregateVersion(0),
           events: [
             {
               eventId: decodeEventId(randomUUID()),
-              eventName: "work.thread-created@1",
+              eventName: "thread.created@1",
               eventVersion: 1,
               correlationId: decodeCorrelationId(randomUUID()),
               actor: ACTOR,
@@ -1841,6 +1845,8 @@ describe("octant_report_finished tool and receipt store", () => {
                 kind: "thread-created",
                 thread: {
                   id,
+                  version: 1,
+                  access: "ask-first",
                   projectId: String(PROJECT_ID),
                   ...(workingFolderId === undefined ? {} : { workingFolderId }),
                   workingDirectory: "docs",

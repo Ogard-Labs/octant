@@ -2257,7 +2257,7 @@ export class ContextHarnessService {
   #aggregateVersion(aggregateId: string): number {
     const row = this.#persistence.connection
       .prepare(
-        "SELECT aggregate_version FROM aggregate_heads WHERE aggregate_type = ? AND aggregate_id = ?",
+        "SELECT aggregate_version FROM aggregate_heads WHERE stream = ? AND aggregate_id = ?",
       )
       .get("context-ledger", aggregateId) as { readonly aggregate_version: number } | undefined;
     return row?.aggregate_version ?? 0;

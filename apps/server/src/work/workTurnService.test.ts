@@ -1980,7 +1980,7 @@ describe("WorkTurnService", () => {
       expect(
         contextHarness.inspect(
           decodeContextSubjectRef({
-            aggregateType: "work-thread",
+            aggregateType: "thread.folder",
             aggregateId: String(ids.thread),
           }),
         ).latestUsage,
@@ -2029,7 +2029,7 @@ describe("WorkTurnService", () => {
       await fixture.waitForIdle();
       expect(run).toHaveBeenCalledOnce();
       const subject = decodeContextSubjectRef({
-        aggregateType: "work-thread",
+        aggregateType: "thread.folder",
         aggregateId: String(ids.thread),
       });
       const runInput = run.mock.calls[0]?.[0];
@@ -2052,7 +2052,7 @@ describe("WorkTurnService", () => {
         connection
           .prepare(
             `SELECT COUNT(*) AS count FROM event_journal
-             WHERE aggregate_type = 'context-ledger' AND event_name LIKE 'context.compaction-%'`,
+             WHERE stream = 'context-ledger' AND event_name LIKE 'context.compaction-%'`,
           )
           .get(),
       ).toEqual({ count: 1 });
@@ -2139,7 +2139,7 @@ describe("WorkTurnService", () => {
         connection
           .prepare(
             `SELECT input_tokens, output_tokens, cost_usd_micros, cost_kind
-            FROM usage_record_projection WHERE subject_type = 'work-thread' AND subject_id = ?`,
+            FROM usage_record_projection WHERE subject_type = 'thread.folder' AND subject_id = ?`,
           )
           .all(String(ids.thread)),
       ).toEqual([
@@ -2225,7 +2225,7 @@ describe("WorkTurnService", () => {
       expect(sent.at(-1)?.some((block) => block.text === prompt(1))).toBe(true);
 
       const subject = decodeContextSubjectRef({
-        aggregateType: "work-thread",
+        aggregateType: "thread.folder",
         aggregateId: String(ids.thread),
       });
       // A turn is not accepted while a compaction runs: its plan would fail the
@@ -2261,7 +2261,7 @@ describe("WorkTurnService", () => {
         harness: contextHarness,
         threads: {
           // The same Work service calls the host wires for a Work thread.
-          "work-thread": {
+          "thread.folder": {
             read: () => ({
               mode: "work",
               projectId: String(ids.project),
@@ -2443,7 +2443,7 @@ describe("WorkTurnService", () => {
           connection
             .prepare(
               `SELECT input_tokens, output_tokens, quality, cost_usd_micros, cost_kind
-              FROM usage_record_projection WHERE subject_type = 'work-thread' AND subject_id = ?`,
+              FROM usage_record_projection WHERE subject_type = 'thread.folder' AND subject_id = ?`,
             )
             .all(String(ids.thread));
         // A cancel settles the turn before its provider run has unwound, so
@@ -6679,7 +6679,7 @@ describe("WorkTurnService", () => {
         expect(
           contextHarness.previewSessionCompaction({
             subject: decodeContextSubjectRef({
-              aggregateType: "work-thread",
+              aggregateType: "thread.folder",
               aggregateId: String(ids.thread),
             }),
             providerInstanceId: decodeProviderInstanceId(ids.provider),
@@ -8421,7 +8421,7 @@ describe("WorkTurnService", () => {
                   turns: fixture.service,
                   usage: new WorkTurnUsageStore(),
                   command: () => command,
-                  workEnabled: current,
+                  folderThreadsEnabled: current,
                   uuid: () => ids.request,
                 })({ threadId: ids.thread, objective: command.prompt })
               : undefined;

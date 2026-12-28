@@ -1015,8 +1015,8 @@ describe("Code persistence contracts", () => {
   it("exports the complete deterministic Code journal registry", () => {
     expect(codeContracts.CODE_EVENT_NAMES).toEqual([
       "code.settings-updated@1",
-      "code.thread-created@1",
-      "code.thread-updated@1",
+      "thread.created@1",
+      "thread.updated@1",
       "code.checkout-observed@1",
       "code.checkout-removed@1",
       "code.file-reference-updated@1",
@@ -1042,11 +1042,11 @@ describe("Code persistence contracts", () => {
         },
       }),
     ).toMatchObject({ kind: "settings-updated" });
-    expect(decode("code.thread-created@1", { kind: "thread-created", thread })).toEqual({
+    expect(decode("thread.created@1", { kind: "thread-created", thread })).toEqual({
       kind: "thread-created",
       thread,
     });
-    expect(decode("code.thread-updated@1", { kind: "thread-updated", thread })).toEqual({
+    expect(decode("thread.updated@1", { kind: "thread-updated", thread })).toEqual({
       kind: "thread-updated",
       thread,
     });
@@ -1152,8 +1152,8 @@ describe("Code persistence contracts", () => {
 
     const decode = codeContracts.decodeCodePersistenceEventPayload;
     for (const [eventName, kind] of [
-      ["code.thread-created@1", "thread-created"],
-      ["code.thread-updated@1", "thread-updated"],
+      ["thread.created@1", "thread-created"],
+      ["thread.updated@1", "thread-updated"],
     ] as const) {
       expect(decode(eventName, { kind, thread: worker })).toEqual({ kind, thread: worker });
       expect(decode(eventName, { kind, thread })).toEqual({ kind, thread });
@@ -1217,8 +1217,8 @@ describe("Code persistence contracts", () => {
 
     const decode = codeContracts.decodeCodePersistenceEventPayload;
     for (const [eventName, kind] of [
-      ["code.thread-created@1", "thread-created"],
-      ["code.thread-updated@1", "thread-updated"],
+      ["thread.created@1", "thread-created"],
+      ["thread.updated@1", "thread-updated"],
     ] as const) {
       expect(decode(eventName, { kind, thread: coordinator })).toEqual({
         kind,
@@ -1268,7 +1268,7 @@ describe("Code persistence contracts", () => {
   it("replays pre-outcome thread journals by defaulting a missing delivery outcome", () => {
     // Compatibility rule: delivery outcome kinds were introduced after Code
     // threads already persisted delivery targets. Historical
-    // `code.thread-created@1` / `code.thread-updated@1` events embed a delivery
+    // `thread.created@1` / `thread.updated@1` events embed a delivery
     // target with no `outcomeKind`. Replaying them must never fail; the missing
     // kind decodes as `CODE_DELIVERY_OUTCOME_REPLAY_DEFAULT` so the thread is
     // treated as targeting the committed work it already carried a branch and
@@ -1286,8 +1286,8 @@ describe("Code persistence contracts", () => {
     const legacyThread = { ...thread, deliveryTarget: deliveryTargetWithoutOutcome } as const;
 
     for (const [eventName, kind] of [
-      ["code.thread-created@1", "thread-created"],
-      ["code.thread-updated@1", "thread-updated"],
+      ["thread.created@1", "thread-created"],
+      ["thread.updated@1", "thread-updated"],
     ] as const) {
       expect(decode(eventName, { kind, thread: legacyThread })).toEqual({
         kind,
@@ -1306,7 +1306,7 @@ describe("Code persistence contracts", () => {
     // The persisted decode still rejects unknown outcome kinds and excess
     // fields: it only tolerates the single missing-field compatibility case.
     expect(() =>
-      decode("code.thread-created@1", {
+      decode("thread.created@1", {
         kind: "thread-created",
         thread: {
           ...thread,

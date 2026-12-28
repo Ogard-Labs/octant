@@ -26,7 +26,7 @@ export interface CodeSettingsProjectionRow {
 
 /**
  * How far a thread's journaled operation activity has advanced. Kept apart from
- * `code_thread_projection` because it is driven by a different aggregate: a
+ * `thread_projection` because it is driven by a different aggregate: a
  * provider turn is journaled on `code-operation`, so it never touches the
  * thread row's `aggregate_version` or `updated_at`.
  */

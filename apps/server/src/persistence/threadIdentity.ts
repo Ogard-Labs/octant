@@ -1,19 +1,15 @@
+import { THREAD_STREAM_BY_MODE } from "@octant/contracts/modes";
 import type { OctantMode } from "@octant/contracts";
 import type { SqliteConnection } from "./sqlitePort";
 
-/** Journal namespaces retained for existing events and scoped references. */
-export const THREAD_AGGREGATE_TYPE_BY_MODE: Readonly<Record<OctantMode, string>> = {
-  chat: "chat-thread",
-  work: "work-thread",
-  code: "code-thread",
-};
+export { THREAD_STREAM_BY_MODE };
 
-const MODE_BY_THREAD_AGGREGATE_TYPE = new Map<string, OctantMode>(
-  (["chat", "work", "code"] as const).map((mode) => [THREAD_AGGREGATE_TYPE_BY_MODE[mode], mode]),
+const MODE_BY_THREAD_STREAM = new Map<string, OctantMode>(
+  (["chat", "work", "code"] as const).map((mode) => [THREAD_STREAM_BY_MODE[mode], mode]),
 );
 
-export function threadModeOfAggregateType(aggregateType: string): OctantMode | undefined {
-  return MODE_BY_THREAD_AGGREGATE_TYPE.get(aggregateType);
+export function threadModeOfStream(aggregateType: string): OctantMode | undefined {
+  return MODE_BY_THREAD_STREAM.get(aggregateType);
 }
 
 /**
@@ -31,18 +27,18 @@ export function readThreadIdModes(
 ): ReadonlyArray<OctantMode> {
   const rows = connection
     .prepare(
-      `SELECT DISTINCT aggregate_type FROM event_journal
-       WHERE aggregate_type IN (?, ?, ?) AND aggregate_id = ?`,
+      `SELECT DISTINCT stream FROM event_journal
+       WHERE stream IN (?, ?, ?) AND aggregate_id = ?`,
     )
     .all(
-      THREAD_AGGREGATE_TYPE_BY_MODE.chat,
-      THREAD_AGGREGATE_TYPE_BY_MODE.work,
-      THREAD_AGGREGATE_TYPE_BY_MODE.code,
+      THREAD_STREAM_BY_MODE.chat,
+      THREAD_STREAM_BY_MODE.work,
+      THREAD_STREAM_BY_MODE.code,
       threadId,
-    ) as ReadonlyArray<{ readonly aggregate_type: string }>;
+    ) as ReadonlyArray<{ readonly stream: string }>;
   const modes: OctantMode[] = [];
   for (const row of rows) {
-    const mode = threadModeOfAggregateType(row.aggregate_type);
+    const mode = threadModeOfStream(row.stream);
     if (mode !== undefined) modes.push(mode);
   }
   return modes;
@@ -62,11 +58,11 @@ export function threadIdHeldByAnotherMode(
 export const UNIQUE_THREAD_SOURCE_SQL = `
   NOT EXISTS (
     SELECT 1 FROM thread_projection other
-    WHERE other.thread_id = t.thread_id AND other.aggregate_type <> t.aggregate_type
+    WHERE other.thread_id = t.thread_id AND other.stream <> t.stream
   ) AND NOT EXISTS (
     SELECT 1 FROM event_journal j
-    WHERE j.aggregate_type IN ('chat-thread', 'work-thread', 'code-thread')
-      AND j.aggregate_id = t.thread_id AND j.aggregate_type <> t.aggregate_type
+    WHERE j.stream IN ('thread.text', 'thread.folder', 'thread.checkout')
+      AND j.aggregate_id = t.thread_id AND j.stream <> t.stream
   )`;
 
 /** Resolve the compatible history reader for a whole page in a single query.
@@ -79,15 +75,15 @@ export function readThreadRoutes(
   if (threadIds.length === 0) return routes;
   const rows = connection
     .prepare(`
-    SELECT t.aggregate_type, t.thread_id FROM thread_projection t
+    SELECT t.stream, t.thread_id FROM thread_projection t
     WHERE t.thread_id IN (SELECT value FROM json_each(?)) AND ${UNIQUE_THREAD_SOURCE_SQL}
   `)
     .all(JSON.stringify([...new Set(threadIds)])) as ReadonlyArray<{
-    readonly aggregate_type: string;
+    readonly stream: string;
     readonly thread_id: string;
   }>;
   for (const row of rows) {
-    const mode = threadModeOfAggregateType(row.aggregate_type);
+    const mode = threadModeOfStream(row.stream);
     if (mode !== undefined) routes.set(row.thread_id, mode);
   }
   return routes;
@@ -101,6 +97,6 @@ export function readThreadProject(
   threadId: string,
 ): { readonly project_id: string | null } | undefined {
   return connection
-    .prepare("SELECT project_id FROM thread_projection WHERE aggregate_type = ? AND thread_id = ?")
+    .prepare("SELECT project_id FROM thread_projection WHERE stream = ? AND thread_id = ?")
     .get(aggregateType, threadId) as { readonly project_id: string | null } | undefined;
 }

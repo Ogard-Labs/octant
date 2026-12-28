@@ -6,7 +6,7 @@ function offer(overrides: Partial<Record<string, unknown>> = {}): VideoGenerateO
   return decodeVideoGenerateOffer({
     offerId: "c4000000-0000-4000-8000-000000000001",
     kind: "video-generate",
-    threadKind: "work-thread",
+    threadKind: "thread.folder",
     scopeId: "c4000000-0000-4000-8000-000000000002",
     prompt: "A paper boat on a pond",
     images: [],
@@ -89,7 +89,7 @@ describe("video offer answers", () => {
     expect("remember" in kept && kept.remember).toBeTypeOf("function");
     if ("remember" in kept) await kept.remember?.(undefined);
     expect(remember).toHaveBeenCalledWith(
-      { threadKind: "work-thread", scopeId: pending.scopeId },
+      { threadKind: "thread.folder", scopeId: pending.scopeId },
       { profileInstanceId: pending.profileInstanceId, modelId: pending.model.modelId },
       undefined,
     );

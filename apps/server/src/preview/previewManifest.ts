@@ -68,7 +68,7 @@ export function producePreviewManifest(input: ProducePreviewManifestInput): Prev
     kind: record.kind,
     opaqueRef: record.opaqueRef,
     displayName: basename(record.relativePath),
-    ...(input.checkoutThreadId === undefined ? {} : { boundCodeThreadId: input.checkoutThreadId }),
+    ...(input.checkoutThreadId === undefined ? {} : { checkoutThreadId: input.checkoutThreadId }),
   });
 
   let bytes = input.confinedRead;

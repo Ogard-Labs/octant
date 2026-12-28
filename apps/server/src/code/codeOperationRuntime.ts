@@ -3377,7 +3377,7 @@ export function createCodeOperationRuntime(
           const spendAdmission = options.spendCeiling.admit({
             reservationId: spendReservationId,
             threadId: String(thread.id),
-            threadType: "code-thread",
+            threadType: "thread.checkout",
             projectId: String(thread.projectId),
             turnUpperBoundTokens: WORK_TURN_SAFE_INPUT_TOKENS,
           });
@@ -9886,7 +9886,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       spendCeiling,
       {
         threadId: String(active.thread.id),
-        threadType: "code-thread",
+        threadType: "thread.checkout",
         projectId: String(active.thread.projectId),
         providerInstanceId: active.thread.providerInstanceId,
       },

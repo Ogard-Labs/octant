@@ -86,7 +86,7 @@ function mount(
       names={
         new Map([
           [`provider/${provider}`, "Claude Code"],
-          [`chat-thread/${folderlessThread}`, "Quarterly report"],
+          [`thread.text/${folderlessThread}`, "Quarterly report"],
         ])
       }
     >
@@ -159,7 +159,7 @@ describe("the Diagnostics page", () => {
     expect(models).toHaveTextContent("50 tok/s / 50 tok/s");
     const failed = screen.getByRole("row", { name: /Rate limited · Balance ••••/ });
     await userEvent.click(within(failed).getByRole("button", { name: /Open the thread/ }));
-    expect(onOpenSubject).toHaveBeenCalledWith("chat-thread", folderlessThread);
+    expect(onOpenSubject).toHaveBeenCalledWith("thread.text", folderlessThread);
     await userEvent.click(screen.getByRole("button", { name: "Copy diagnostics report as JSON" }));
     expect(copyText).toHaveBeenCalledWith(JSON.stringify(current, null, 2));
 
@@ -229,7 +229,7 @@ describe("the Diagnostics page", () => {
     expect(within(failed).getByText("Failed")).toBeInTheDocument();
     await userEvent.click(within(failed).getByRole("button", { name: /Open the thread/ }));
 
-    expect(onOpenSubject).toHaveBeenCalledWith("chat-thread", folderlessThread);
+    expect(onOpenSubject).toHaveBeenCalledWith("thread.text", folderlessThread);
   });
 
   it("says a speed no turn measured is unavailable rather than zero", async () => {

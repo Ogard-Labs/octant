@@ -23,7 +23,7 @@ describe("MachineChangeFeed", () => {
     feed.publishCommitted({
       events: [
         { aggregateType: "work-turn" },
-        { aggregateType: "work-thread" },
+        { aggregateType: "thread.folder" },
         {
           aggregateType: "code-operation",
           payload: { event: { kind: "operation-state" } },
@@ -41,7 +41,7 @@ describe("MachineChangeFeed", () => {
       },
     });
     feed.publishCommitted({
-      events: [{ aggregateType: "work-settings" }, { aggregateType: "work-thread" }],
+      events: [{ aggregateType: "work-settings" }, { aggregateType: "thread.folder" }],
     });
     await expect(stream.next()).resolves.toMatchObject({
       value: { sequence: 2, topics: ["work-navigation"], workSettingsChanged: true },
@@ -115,8 +115,8 @@ describe("MachineChangeFeed", () => {
     const feed = new MachineChangeFeed();
     const controller = new AbortController();
     const stream = feed.subscribe({ afterSequence: 0, signal: controller.signal });
-    const chat = { aggregateType: "chat-thread", aggregateId: "thread-1" };
-    const work = { aggregateType: "work-thread", aggregateId: "thread-2" };
+    const chat = { aggregateType: "thread.text", aggregateId: "thread-1" };
+    const work = { aggregateType: "thread.folder", aggregateId: "thread-2" };
 
     feed.publishCommitted({
       events: [
@@ -648,7 +648,7 @@ describe("MachineChangeFeed", () => {
     const stream = feed.subscribe({ afterSequence: 0, signal: controller.signal });
 
     feed.publishCommitted({
-      events: [{ aggregateType: "chat-thread", eventName: "chat.deleted@1" }],
+      events: [{ aggregateType: "thread.text", eventName: "chat.deleted@1" }],
     });
     feed.publishCommitted({
       events: [
@@ -706,7 +706,22 @@ describe("MachineChangeFeed", () => {
     controller.abort();
   });
 
-  it.each([CODE_PROJECT_PULL_REQUEST_SWITCHES_AGGREGATE, "code-thread-follow-up"])(
+  it.each(["thread.checkout", "checkout-repositories"])(
+    "refreshes checkout navigation when %s changes",
+    async (aggregateType) => {
+      const feed = new MachineChangeFeed();
+      const controller = new AbortController();
+      const stream = feed.subscribe({ afterSequence: 0, signal: controller.signal });
+      feed.publishCommitted({ events: [{ aggregateType }] });
+      expect(feed.head()).toBe(1);
+      await expect(stream.next()).resolves.toMatchObject({
+        value: { kind: "changed", topics: ["code-navigation"] },
+      });
+      controller.abort();
+    },
+  );
+
+  it.each([CODE_PROJECT_PULL_REQUEST_SWITCHES_AGGREGATE, "checkout-follow-up"])(
     "tells follow-up readers when %s changes",
     async (aggregateType) => {
       const feed = new MachineChangeFeed();
@@ -905,8 +920,8 @@ describe("MachineChangeFeed", () => {
 
     feed.publishCommitted({
       events: [
-        { aggregateType: "chat-thread", eventName: "chat.attempt-response-appended@1" },
-        { aggregateType: "chat-thread", eventName: "chat.attempt-tool-step@1" },
+        { aggregateType: "thread.text", eventName: "chat.attempt-response-appended@1" },
+        { aggregateType: "thread.text", eventName: "chat.attempt-tool-step@1" },
       ],
     });
 

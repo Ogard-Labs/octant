@@ -549,7 +549,7 @@ function createEvidenceFixture(options: {
   }): void => {
     const head = options.connection
       .prepare(
-        "SELECT aggregate_version AS v FROM aggregate_heads WHERE aggregate_type = 'remote-host' AND aggregate_id = ?",
+        "SELECT aggregate_version AS v FROM aggregate_heads WHERE stream = 'remote-host' AND aggregate_id = ?",
       )
       .get(options.hostId) as { v: number } | undefined;
     const occurredAt = nowIso();

@@ -1,3 +1,4 @@
+import { type ThreadStream } from "@octant/contracts/modes";
 import { isDeepStrictEqual } from "node:util";
 import { activeSandboxPolicy } from "../process/sandboxRuntimePolicy";
 import {
@@ -594,7 +595,7 @@ export function createNativeHarnessComposition(
   };
   /** The lead's room left, read from its own thread in whichever mode it runs. */
   const contextRemainingFor = (
-    aggregateType: "chat-thread" | "work-thread" | "code-thread",
+    aggregateType: ThreadStream,
     threadId: string,
   ): Pick<NativeHarnessToolPorts, "contextRemaining"> =>
     contextRemaining === undefined
@@ -1625,7 +1626,7 @@ export function createNativeHarnessComposition(
           // Research is the user's grant for a Chat thread to reach the web,
           // whether by fetching a page or by searching.
           ...(thread.researchEnabled ? webPorts() : {}),
-          ...contextRemainingFor("chat-thread", threadId),
+          ...contextRemainingFor("thread.text", threadId),
           // A Side Chat is not a lead, so it is not handed its journal either.
           ...(sideChat
             ? {}
@@ -1689,7 +1690,7 @@ export function createNativeHarnessComposition(
           readsImages: () => options.readsImages?.(thread) === true,
           ...(shell === undefined ? {} : { shell }),
           ...webPorts(),
-          ...contextRemainingFor("work-thread", threadId),
+          ...contextRemainingFor("thread.folder", threadId),
           ...journalLookupFor({
             mode: "work",
             providerInstanceId: thread.providerInstanceId,
@@ -1759,7 +1760,7 @@ export function createNativeHarnessComposition(
           readsImages: () => options.readsImages?.(thread) === true,
           ...(shell === undefined ? {} : { shell }),
           ...webPorts(),
-          ...contextRemainingFor("code-thread", threadId),
+          ...contextRemainingFor("thread.checkout", threadId),
           ...(secrets === undefined
             ? {}
             : journalLookupFor({
@@ -1818,7 +1819,7 @@ export function createNativeHarnessComposition(
           readsImages: () => options.readsImages?.(thread) === true,
           shell,
           ...webPorts(),
-          ...contextRemainingFor("code-thread", threadId),
+          ...contextRemainingFor("thread.checkout", threadId),
           ...(secrets === undefined
             ? {}
             : journalLookupFor({
@@ -1873,7 +1874,7 @@ export function createNativeHarnessComposition(
           readsImages: () => options.readsImages?.(thread) === true,
           shell,
           ...webPorts(),
-          ...contextRemainingFor("work-thread", threadId),
+          ...contextRemainingFor("thread.folder", threadId),
           ...journalLookupFor({
             mode: "work",
             providerInstanceId: thread.providerInstanceId,

@@ -1,3 +1,4 @@
+import { isThreadStream } from "@octant/contracts/modes";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { UsageName, useUsageModelFilter } from "./UsageName";
@@ -815,7 +816,7 @@ function DetailSection(props: {
                     if (
                       props.onOpenSubject === undefined ||
                       subjectId === null ||
-                      !row.subjectType.endsWith("-thread")
+                      !isThreadStream(row.subjectType)
                     ) {
                       return <UsageName kind={row.subjectType} id={subjectId} />;
                     }

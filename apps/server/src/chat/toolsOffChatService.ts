@@ -135,9 +135,9 @@ export class ToolsOffChatService {
     );
     this.#authorize(thread.id);
     persistence.journal.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: thread.id },
+      aggregate: { aggregateType: "thread.text", aggregateId: thread.id },
       expectedVersion: 0,
-      events: [this.#event("chat.thread-created@1", { kind: "thread-created", thread })],
+      events: [this.#event("thread.created@1", { kind: "thread-created", thread })],
     });
     return thread;
   }
@@ -151,7 +151,7 @@ export class ToolsOffChatService {
     // Only persisted account and model facts may be read before this point.
     // In particular never probe an unknown provider to find out if it works.
     const endpoint = this.#endpoint(stored);
-    const version = readAggregateVersion(persistence.connection, "chat-thread", threadId);
+    const version = readAggregateVersion(persistence.connection, "thread.text", threadId);
     const thread = { ...stored, version };
     const view = persistence.readFolderlessThreadView(threadId);
     if (
@@ -194,7 +194,7 @@ export class ToolsOffChatService {
     const first = turn.attempts[0];
     if (first === undefined) throw new Error("A new turn requires an attempt.");
     const attempt = transitionChatAttempt(first, { outcome: "streaming", updatedAt: createdAt });
-    const aggregate = { aggregateType: "chat-thread", aggregateId: threadId };
+    const aggregate = { aggregateType: "thread.text", aggregateId: threadId };
     this.#authorize(threadId);
     const accepted = this.#options.hostDrain.accept({ mode: "chat", threadId });
     if (accepted.status === "refused") return refuse("unavailable", accepted.message);
@@ -212,7 +212,7 @@ export class ToolsOffChatService {
             aggregate,
             expectedVersion,
             events: [
-              this.#event("chat.thread-updated@1", {
+              this.#event("thread.updated@1", {
                 kind: "thread-updated",
                 thread: {
                   ...thread,
@@ -242,7 +242,7 @@ export class ToolsOffChatService {
               latest.modelId !== thread.modelId ||
               current.contextWindow !== endpoint.contextWindow ||
               current.maxOutputTokens !== endpoint.maxOutputTokens ||
-              readAggregateVersion(persistence.connection, "chat-thread", threadId) !== version + 2
+              readAggregateVersion(persistence.connection, "thread.text", threadId) !== version + 2
             ) {
               refuse("stale", "This conversation changed before sending.");
             }
@@ -349,7 +349,7 @@ export class ToolsOffChatService {
     }
     if (
       localPersonAuthorized(threadId) !== true ||
-      !(persistence.readShellSettings()?.settings ?? defaultShellSettings()).chatEnabled ||
+      !(persistence.readShellSettings()?.settings ?? defaultShellSettings()).textThreadsEnabled ||
       (threadId !== undefined && threadMoveHeld(persistence.journal, threadId))
     ) {
       refuse("unauthorized", "This conversation is unavailable.");
@@ -383,7 +383,7 @@ export class ToolsOffChatService {
     const ceilingVersion = () =>
       readSpendCeiling(this.#options.persistence.connection, {
         kind: "thread",
-        threadType: "chat-thread",
+        threadType: "thread.text",
         threadId: thread.id,
       })?.version;
     const admittedVersion = ceilingVersion();
@@ -401,7 +401,7 @@ export class ToolsOffChatService {
     const spendId = decodeSpendCeilingReservationId(reservationId);
     const submission = scheduler.submit({
       reservationId,
-      subject: decodeContextSubjectRef({ aggregateType: "chat-thread", aggregateId: thread.id }),
+      subject: decodeContextSubjectRef({ aggregateType: "thread.text", aggregateId: thread.id }),
       providerInstanceId: thread.providerInstanceId,
       modelId: thread.modelId,
       estimatedTokens,
@@ -415,7 +415,7 @@ export class ToolsOffChatService {
     try {
       const admission = spendCeiling.admit({
         reservationId: spendId,
-        threadType: "chat-thread",
+        threadType: "thread.text",
         threadId: thread.id,
         turnUpperBoundTokens: estimatedTokens,
         estimatedCostUsdMicros: "unknown",

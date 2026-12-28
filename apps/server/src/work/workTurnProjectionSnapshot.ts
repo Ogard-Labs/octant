@@ -112,7 +112,7 @@ function countWorkTurnRows(connection: SqliteConnection): number {
   const types = [...WORK_TURN_SNAPSHOT_AGGREGATE_TYPES];
   const row = connection
     .prepare(
-      `SELECT count(*) AS value FROM event_journal WHERE aggregate_type IN (${types.map(() => "?").join(", ")})`,
+      `SELECT count(*) AS value FROM event_journal WHERE stream IN (${types.map(() => "?").join(", ")})`,
     )
     .get(...types) as { readonly value: number };
   return row.value;

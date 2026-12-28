@@ -216,9 +216,9 @@ describe("thread tool-call record store", () => {
     connection
       .prepare(
         `INSERT INTO thread_projection (
-          aggregate_type, thread_id, lifecycle, schema_version, thread_json, aggregate_version, updated_at,
+          stream, thread_id, lifecycle, schema_version, thread_json, aggregate_version, updated_at,
           last_sequence
-        ) VALUES ('chat-thread', ?, 'deleting', 1, '{}', 1, ?, 1)`,
+        ) VALUES ('thread.text', ?, 'deleting', 1, '{}', 1, ?, 1)`,
       )
       .run(threadId, now);
 
@@ -235,18 +235,21 @@ describe("thread tool-call record store", () => {
     expect(readThreadToolCallRecords(connection, chat)).toEqual([]);
   });
 
-  it("keeps no record for a thread a purge already erased", () => {
-    const connection = open();
-    connection
-      .prepare(
-        `INSERT INTO thread_purge_tombstone (mode, thread_id, purged_at, last_sequence)
-         VALUES ('work', ?, ?, 1)`,
-      )
-      .run(threadId, now);
-    expect(writeThreadToolCallPart(connection, part())).toEqual({
-      status: "refused",
-      reason: "thread-gone",
-    });
-    expect(readThreadToolCallRecords(connection, turn)).toEqual([]);
-  });
+  it.each(["chat", "work"] as const)(
+    "keeps no late tool result after a purge of %s history",
+    (mode) => {
+      const connection = open();
+      connection
+        .prepare(
+          `INSERT INTO thread_purge_tombstone (mode, thread_id, purged_at, last_sequence)
+         VALUES (?, ?, ?, 1)`,
+        )
+        .run(mode, threadId, now);
+      expect(writeThreadToolCallPart(connection, part({ mode }))).toEqual({
+        status: "refused",
+        reason: "thread-gone",
+      });
+      expect(readThreadToolCallRecords(connection, { ...turn, mode })).toEqual([]);
+    },
+  );
 });

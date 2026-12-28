@@ -38,12 +38,7 @@ export function workspaceSurfaceTitle(
   if (surface.kind === "code-terminal") {
     return runningPrograms?.get(String(surface.id)) ?? surface.title;
   }
-  if (
-    (surface.kind === "chat-thread" ||
-      surface.kind === "work-thread" ||
-      surface.kind === "code-overview") &&
-    !("hostId" in surface && surface.hostId !== undefined)
-  ) {
+  if (surface.kind === "thread" && !("hostId" in surface && surface.hostId !== undefined)) {
     return liveThreadTitles?.get(String(surface.threadId)) ?? surface.title;
   }
   if (surface.kind === "welcome") return workspaceWelcomeTitle(surface.mode, surface.title);
@@ -60,7 +55,7 @@ export function activeFolderlessThreadTabId(
     // and its tools stay on that thread while the subagent is in front.
     return decodeThreadId(String(surface.parentThreadId));
   }
-  return surface?.kind === "chat-thread" ? surface.threadId : undefined;
+  return surface?.kind === "thread" && surface.mode === "chat" ? surface.threadId : undefined;
 }
 
 export function activeDraftProjectId(
@@ -149,7 +144,8 @@ function localCheckoutThreadTabId(surface: WorkspaceTab | undefined): ThreadId |
   if (surface !== undefined && "hostId" in surface && surface.hostId !== undefined)
     return undefined;
   switch (surface?.kind) {
-    case "code-overview":
+    case "thread":
+      return surface.mode === "code" ? surface.threadId : undefined;
     case "code-file":
     case "code-terminal":
     case "code-test":
@@ -179,7 +175,7 @@ export function activeFolderThreadTabId(
   if (surface?.kind === "agent-run" && surface.mode === "work") {
     return String(surface.parentThreadId);
   }
-  return surface?.kind === "work-thread" && surface.hostId === undefined
+  return surface?.kind === "thread" && surface.mode === "work" && surface.hostId === undefined
     ? String(surface.threadId)
     : undefined;
 }
@@ -220,10 +216,7 @@ export function openThreadIds(layout: WorkspaceLayoutNode): ReadonlyArray<string
  * say what happened to it.
  */
 export function openConversationIds(layout: WorkspaceLayoutNode): ReadonlyArray<string> {
-  return threadIdsIn(
-    layout,
-    ({ kind }) => kind === "chat-thread" || kind === "work-thread" || kind === "code-overview",
-  );
+  return threadIdsIn(layout, ({ kind }) => kind === "thread");
 }
 
 function threadIdsIn(

@@ -130,12 +130,12 @@ describe("queued turn admission", () => {
         restartContinuationOff: true,
       });
       store.journal.append({
-        aggregate: { aggregateType: "chat-thread", aggregateId: restricted.id },
+        aggregate: { aggregateType: "thread.text", aggregateId: restricted.id },
         expectedVersion: 0,
         events: [
           {
             eventId: randomUUID(),
-            eventName: "chat.thread-created@1",
+            eventName: "thread.created@1",
             eventVersion: 1,
             correlationId: randomUUID(),
             actor: { kind: "local-user", actorId: windowId },

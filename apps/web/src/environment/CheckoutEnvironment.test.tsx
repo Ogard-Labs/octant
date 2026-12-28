@@ -42,14 +42,14 @@ const codeProjectId = decodeProjectId("00000000-0000-4000-8000-000000000901");
 const tabId = decodeWorkspaceTabId("30000000-0000-4000-8000-00000000000a");
 const checkoutThreadId = decodeThreadId("00000000-0000-4000-8000-000000000701");
 
-function codeTab(): Extract<WorkspaceTab, { readonly kind: "code-overview" }> {
+function codeTab(): Extract<WorkspaceTab, { readonly kind: "thread"; readonly mode: "code" }> {
   return decodeWorkspaceTab({
-    kind: "code-overview",
+    kind: "thread",
     id: tabId,
     threadId: checkoutThreadId,
     mode: "code",
     title: "Issue 204",
-  }) as Extract<WorkspaceTab, { readonly kind: "code-overview" }>;
+  }) as Extract<WorkspaceTab, { readonly kind: "thread"; readonly mode: "code" }>;
 }
 
 function codeProject(id: ProjectId = codeProjectId): ProjectSummary {
@@ -2153,7 +2153,7 @@ describe("CheckoutEnvironment branch and move actions", () => {
       <ComposerContextMeterProvider
         fallback={{ limits: [], contextTokens: 54_200, contextWindow: 258_000 }}
         status="ready"
-        subjectKey="code-thread:order"
+        subjectKey="thread.checkout:order"
       >
         <ComposerContextMeterGate enabled>
           <CheckoutEnvironment
@@ -2420,7 +2420,7 @@ describe("CheckoutEnvironment branch and move actions", () => {
       <ComposerContextMeterProvider
         fallback={{ limits: [], contextTokens: 54_200, contextWindow: 258_000 }}
         status="ready"
-        subjectKey="code-thread:actions"
+        subjectKey="thread.checkout:actions"
       >
         <ComposerContextMeterGate enabled>
           <CheckoutEnvironment

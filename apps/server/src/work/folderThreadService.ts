@@ -232,7 +232,7 @@ export interface FolderThreadServiceDependencies {
       readonly integrity: string;
     };
     readonly readShellSettings: () =>
-      | { readonly settings: { readonly workEnabled: boolean } }
+      | { readonly settings: { readonly folderThreadsEnabled: boolean } }
       | undefined;
     readonly readProject: (projectId: ProjectId) => Project | undefined;
     readonly readProviderInstance: (instanceId: ProviderInstanceId) => ProviderInstance | undefined;
@@ -578,7 +578,7 @@ export class FolderThreadService {
       this.#append(
         current.id,
         current.version,
-        "work.thread-updated@1",
+        "thread.updated@1",
         { kind: "thread-updated", thread: updated },
         actor,
       );
@@ -645,7 +645,7 @@ export class FolderThreadService {
         this.#append(
           current.id,
           current.version,
-          "work.thread-updated@1",
+          "thread.updated@1",
           { kind: "thread-updated", thread: updated },
           input.actor,
         );
@@ -714,7 +714,7 @@ export class FolderThreadService {
       this.#append(
         latest.id,
         latest.version,
-        "work.thread-updated@1",
+        "thread.updated@1",
         { kind: "thread-updated", thread: updated },
         actor,
       );
@@ -851,7 +851,7 @@ export class FolderThreadService {
     this.#append(
       current.id,
       current.version,
-      "work.thread-updated@1",
+      "thread.updated@1",
       { kind: "thread-updated", thread: updated },
       actor,
     );
@@ -1404,7 +1404,7 @@ export class FolderThreadService {
     this.#append(
       latest.id,
       latest.version,
-      "work.thread-updated@1",
+      "thread.updated@1",
       { kind: "thread-updated", thread: settled },
       "system",
     );
@@ -1711,7 +1711,7 @@ export class FolderThreadService {
               this.#append(
                 created.id,
                 0,
-                "work.thread-created@1",
+                "thread.created@1",
                 { kind: "thread-created", thread: created },
                 isRoutineHostScope(authenticatedWindowId) ? "system" : actor,
               );
@@ -1832,7 +1832,7 @@ export class FolderThreadService {
       if (command.kind === "pin-work-thread") {
         // Server Projects do not pass through the local Work Project list.
         const settings = this.#persistence.readShellSettings()?.settings ?? defaultShellSettings();
-        if (!settings.workEnabled)
+        if (!settings.folderThreadsEnabled)
           throw this.#failure("unavailable", "Folder threads are turned off.");
         if (current.lifecycle === "deleting")
           throw this.#failure("invalid", "Thread is being deleted.");
@@ -1893,7 +1893,7 @@ export class FolderThreadService {
         this.#append(
           current.id,
           command.expectedVersion,
-          "work.thread-completion-confirmed@1",
+          "thread.completion-confirmed@1",
           {
             kind: "thread-completion-confirmed",
             thread: confirmed,
@@ -1985,7 +1985,7 @@ export class FolderThreadService {
         this.#append(
           current.id,
           command.expectedVersion,
-          "work.thread-updated@1",
+          "thread.updated@1",
           { kind: "thread-updated", thread: updated },
           actor,
         );
@@ -2043,7 +2043,7 @@ export class FolderThreadService {
           command.expectedVersion,
           [
             [USAGE_RESUME_SCHEDULED, { resume: record }],
-            ["work.thread-updated@1", { kind: "thread-updated", thread: updated }],
+            ["thread.updated@1", { kind: "thread-updated", thread: updated }],
           ],
           actor,
         );
@@ -2072,7 +2072,7 @@ export class FolderThreadService {
           command.expectedVersion,
           [
             [USAGE_RESUME_CANCELLED, { resume: scheduled.record }],
-            ["work.thread-updated@1", { kind: "thread-updated", thread: updated }],
+            ["thread.updated@1", { kind: "thread-updated", thread: updated }],
           ],
           actor,
         );
@@ -2095,7 +2095,7 @@ export class FolderThreadService {
           version: command.expectedVersion + 1,
           updatedAt: decodeTimestamp(this.#clock()),
         });
-        this.#append(current.id, command.expectedVersion, "work.thread-updated@1", {
+        this.#append(current.id, command.expectedVersion, "thread.updated@1", {
           kind: "thread-updated",
           thread: updated,
         });
@@ -2116,7 +2116,7 @@ export class FolderThreadService {
         this.#append(
           current.id,
           command.expectedVersion,
-          "work.thread-updated@1",
+          "thread.updated@1",
           {
             kind: "thread-updated",
             thread: updated,
@@ -2147,7 +2147,7 @@ export class FolderThreadService {
         this.#append(
           current.id,
           command.expectedVersion,
-          "work.thread-updated@1",
+          "thread.updated@1",
           { kind: "thread-updated", thread: updated },
           actor,
         );
@@ -2172,7 +2172,7 @@ export class FolderThreadService {
         this.#append(
           current.id,
           command.expectedVersion,
-          "work.thread-updated@1",
+          "thread.updated@1",
           {
             kind: "thread-updated",
             thread: updated,
@@ -2198,7 +2198,7 @@ export class FolderThreadService {
           this.#append(
             current.id,
             command.expectedVersion,
-            "work.thread-updated@1",
+            "thread.updated@1",
             {
               kind: "thread-updated",
               thread: updated,
@@ -2235,7 +2235,7 @@ export class FolderThreadService {
         this.#append(
           current.id,
           command.expectedVersion,
-          "work.thread-updated@1",
+          "thread.updated@1",
           {
             kind: "thread-updated",
             thread: updated,
@@ -2299,7 +2299,7 @@ export class FolderThreadService {
           this.#append(
             current.id,
             command.expectedVersion,
-            "work.thread-updated@1",
+            "thread.updated@1",
             {
               kind: "thread-updated",
               thread: updated,
@@ -2497,7 +2497,7 @@ export class FolderThreadService {
       this.#append(
         current.id,
         command.expectedVersion,
-        "work.thread-updated@1",
+        "thread.updated@1",
         {
           kind: "thread-updated",
           thread: updated,
@@ -2652,7 +2652,7 @@ export class FolderThreadService {
       this.#append(
         current.id,
         current.version,
-        "work.thread-updated@1",
+        "thread.updated@1",
         { kind: "thread-updated", thread: updated },
         actor,
       );
@@ -2791,7 +2791,7 @@ export class FolderThreadService {
         this.#append(
           created.id,
           0,
-          "work.thread-created@1",
+          "thread.created@1",
           { kind: "thread-created", thread: created },
           isRoutineHostScope(authenticatedWindowId)
             ? "system"
@@ -3123,7 +3123,7 @@ export class FolderThreadService {
       version: current.version + 1,
       updatedAt: decodeTimestamp(this.#clock()),
     });
-    this.#append(current.id, current.version, "work.thread-updated@1", {
+    this.#append(current.id, current.version, "thread.updated@1", {
       kind: "thread-updated",
       thread: updated,
     });
@@ -3162,7 +3162,7 @@ export class FolderThreadService {
     this.#append(
       current.id,
       current.version,
-      "work.thread-updated@1",
+      "thread.updated@1",
       { kind: "thread-updated", thread: updated },
       "system",
     );
@@ -3234,7 +3234,7 @@ export class FolderThreadService {
     this.#append(
       latest.id,
       latest.version,
-      "work.thread-updated@1",
+      "thread.updated@1",
       { kind: "thread-updated", thread: updated },
       "system",
     );
@@ -3268,7 +3268,7 @@ export class FolderThreadService {
     this.#append(
       current.id,
       current.version,
-      "work.thread-updated@1",
+      "thread.updated@1",
       { kind: "thread-updated", thread: updated },
       "system",
     );
@@ -3304,7 +3304,7 @@ export class FolderThreadService {
     this.#append(
       current.id,
       current.version,
-      "work.thread-updated@1",
+      "thread.updated@1",
       { kind: "thread-updated", thread: updated },
       "system",
     );
@@ -3465,7 +3465,7 @@ export class FolderThreadService {
         this.#append(
           created.id,
           0,
-          "work.thread-created@1",
+          "thread.created@1",
           { kind: "thread-created", thread: created },
           actor,
         );
@@ -3662,13 +3662,7 @@ export class FolderThreadService {
         : undefined;
     let steered: ReadonlyArray<ThreadMessageSteered> = [];
     const journalFork = () => {
-      this.#append(
-        fork.id,
-        0,
-        "work.thread-created@1",
-        { kind: "thread-created", thread: fork },
-        actor,
-      );
+      this.#append(fork.id, 0, "thread.created@1", { kind: "thread-created", thread: fork }, actor);
       for (const copy of copies) {
         this.#appendTurn(copy.accepted.requestId, 0, "work.turn-accepted@1", copy.accepted);
         this.#appendTurn(copy.accepted.requestId, 1, "work.turn-updated@1", copy.updated);
@@ -3786,10 +3780,7 @@ export class FolderThreadService {
   #append(
     threadId: ThreadId,
     expectedVersion: number,
-    eventName:
-      | "work.thread-created@1"
-      | "work.thread-updated@1"
-      | "work.thread-completion-confirmed@1",
+    eventName: "thread.created@1" | "thread.updated@1" | "thread.completion-confirmed@1",
     payload: unknown,
     // Everything a person asks for is theirs; only the host's own timer
     // writes as the system, so a journal reader can tell the two apart.
@@ -3797,7 +3788,7 @@ export class FolderThreadService {
   ): void {
     this.#persistence.journal.append({
       aggregate: {
-        aggregateType: "work-thread",
+        aggregateType: "thread.folder",
         aggregateId: String(threadId),
       },
       expectedVersion,
@@ -3833,7 +3824,7 @@ export class FolderThreadService {
   ): void {
     this.#persistence.journal.append({
       aggregate: {
-        aggregateType: "work-thread",
+        aggregateType: "thread.folder",
         aggregateId: String(threadId),
       },
       expectedVersion,

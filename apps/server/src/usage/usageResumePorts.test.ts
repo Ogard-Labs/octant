@@ -290,7 +290,7 @@ function dependencies(
     readonly journal?: UsageResumePortDependencies["journal"];
     readonly chat?: UsageResumePortDependencies["chat"];
     readonly work?: Omit<UsageResumePortDependencies["work"], "isEnabled">;
-    readonly workEnabled?: boolean;
+    readonly folderThreadsEnabled?: boolean;
     readonly code?: UsageResumePortDependencies["code"];
     readonly agentRun?: UsageResumePortDependencies["agentRun"];
   } = {},
@@ -306,7 +306,7 @@ function dependencies(
       execute: async () => ({}),
     },
     work: {
-      isEnabled: () => overrides.workEnabled ?? true,
+      isEnabled: () => overrides.folderThreadsEnabled ?? true,
       ...(overrides.work ?? {
         readThread: () => undefined,
         listTurns: () => [],
@@ -417,7 +417,7 @@ describe("usage-resume ports", () => {
     }));
     const ports = createUsageResumePorts(
       dependencies({
-        workEnabled: false,
+        folderThreadsEnabled: false,
         work: {
           readThread: () => folderThread(),
           listTurns: () => [waitingWorkTurn()],

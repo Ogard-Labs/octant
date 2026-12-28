@@ -288,9 +288,9 @@ const CANVAS_TOOL_DIALOGS = [
 
 /** Whose pictures a Canvas's thread holds, by the thread's mode. */
 const IMAGE_THREAD_KINDS: Readonly<Record<string, ImageJobThreadKind | undefined>> = {
-  chat: "chat-thread",
-  work: "work-thread",
-  code: "code-thread",
+  chat: "thread.text",
+  work: "thread.folder",
+  code: "thread.checkout",
 };
 type CanvasToolDialog = (typeof CANVAS_TOOL_DIALOGS)[number];
 

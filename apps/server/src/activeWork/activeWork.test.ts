@@ -408,8 +408,8 @@ describe("a host's active work", () => {
   it("reads no mode the host switched off", async () => {
     const settings = {
       ...defaultShellSettings(),
-      chatEnabled: false,
-      workEnabled: false,
+      textThreadsEnabled: false,
+      folderThreadsEnabled: false,
     } satisfies ProductSurfaceSettings;
     const read: string[] = [];
     await service({

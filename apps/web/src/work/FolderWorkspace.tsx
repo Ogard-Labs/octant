@@ -721,12 +721,12 @@ function WorkTurnHeader(props: {
         />
       )}
       <DescribedImagesNote
-        className="work-thread-workspace__handoff"
+        className="folder-workspace__handoff"
         images={props.turn.describedImages}
       />
       {props.turn.strictKept === undefined ||
       !showsStrictNotice(props.turn.strictKept, props.previousStrictKept) ? null : (
-        <p className="work-thread-workspace__handoff" role="note">
+        <p className="folder-workspace__handoff" role="note">
           {strictKeptSentence(props.turn.strictKept)}
         </p>
       )}
@@ -3430,7 +3430,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
   // below the transcript shows the rest.
   const threadImages = useGeneratedImageJobs({
     client: props.imageGenerationClient ?? props.imageResults,
-    threadKind: "work-thread",
+    threadKind: "thread.folder",
     scopeId: decodeImageGenerationScopeId(String(props.threadId)),
   });
   const canvasClient = props.canvasClient;
@@ -3741,7 +3741,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
       <ThreadConnectionLostContext value={connectionLost}>
         <section
           aria-label="Thread workspace"
-          className="work-thread-workspace"
+          className="folder-workspace"
           {...(connectionLost && windowSaysConnection ? { "data-connection-lost": "true" } : {})}
         >
           <h1 className="sr-only">{props.title}</h1>
@@ -3782,10 +3782,10 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
           >
             <TranscriptWindow
               ariaLabel="Thread transcript"
-              className="work-thread-workspace__conversation transcript-scroll"
+              className="folder-workspace__conversation transcript-scroll"
               estimateSize={92}
               gap={20}
-              compactionSubject={threadCompactionSubject("work-thread", String(props.threadId))}
+              compactionSubject={threadCompactionSubject("thread.folder", String(props.threadId))}
               itemAt={workRowHappenedAt}
               itemKey={workRowKey}
               isMessage={(row) => row.kind === "message"}
@@ -3861,7 +3861,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                             onSaveToProject={saveGeneratedImage}
                             profiles={imageProfiles}
                             scopeId={decodeImageGenerationScopeId(String(props.threadId))}
-                            threadKind="work-thread"
+                            threadKind="thread.folder"
                           />
                         )}
                         {row.key === artifactsOfferRow ? (
@@ -3881,7 +3881,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                   handoff === undefined ? (
                     content
                   ) : (
-                    <div className="code-thread-workspace__row">
+                    <div className="checkout-workspace__row">
                       <TranscriptHandoff
                         entry={handoff}
                         providerGroups={props.providerGroups ?? []}
@@ -3891,7 +3891,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                   );
                 if (row.kind === "empty") {
                   return (
-                    <p className="work-thread-workspace__opening">
+                    <p className="folder-workspace__opening">
                       {props.projectConversation === true
                         ? PROJECT_COORDINATOR_INTRO
                         : "Describe what to make. Files stay in this thread’s folder."}
@@ -4136,7 +4136,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                   return (
                     <section
                       aria-label="Files this turn changed"
-                      className="work-thread-workspace__files"
+                      className="folder-workspace__files"
                     >
                       <h3 className="oct-section-label">
                         {/* A watcher that failed reports no paths and marks itself
@@ -4149,9 +4149,9 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                             ? "1 file changed while this ran"
                             : `${String(row.wrote.paths.length)} files changed while this ran`}
                       </h3>
-                      <ul className="work-thread-workspace__file-list">
+                      <ul className="folder-workspace__file-list">
                         {row.wrote.paths.map((path) => (
-                          <li className="work-thread-workspace__file" key={path}>
+                          <li className="folder-workspace__file" key={path}>
                             <FileText aria-hidden="true" size={16} />
                             <span>{path}</span>
                           </li>
@@ -4257,7 +4257,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                   />
                   {(imageClient === undefined || props.imageGenerationProfiles === undefined) &&
                   props.browserAutomationClient === undefined ? null : (
-                    <div className="work-thread-workspace__transcript-trail">
+                    <div className="folder-workspace__transcript-trail">
                       {imageClient === undefined ||
                       props.imageGenerationProfiles === undefined ? null : (
                         <GeneratedImageJobs
@@ -4271,7 +4271,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                           onSaveToProject={saveGeneratedImage}
                           profiles={props.imageGenerationProfiles}
                           scopeId={decodeImageGenerationScopeId(String(props.threadId))}
-                          threadKind="work-thread"
+                          threadKind="thread.folder"
                         />
                       )}
                       {props.browserAutomationClient === undefined ? null : (
@@ -4323,7 +4323,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
           {lessonSource?.threadId !== String(props.threadId) || repoLesson === undefined ? null : (
             <TeachRepoDialog
               client={repoLesson}
-              threadKind="work-thread"
+              threadKind="thread.folder"
               scopeId={decodeImageGenerationScopeId(String(props.threadId))}
               excerpt={lessonSource.excerpt}
               onClose={() => setLessonSource(undefined)}
@@ -4332,7 +4332,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
           <div className="thread-column thread-foot">
             <ThreadVideoClips
               scopeId={decodeImageGenerationScopeId(String(props.threadId))}
-              threadKind="work-thread"
+              threadKind="thread.folder"
             />
           </div>
           {/* A server's sign-in is a notice of the composer's, not a card in
@@ -4478,7 +4478,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
               keptIn="project"
               profiles={props.imageGenerationProfiles ?? []}
               scopeId={decodeImageGenerationScopeId(String(props.threadId))}
-              threadKind="work-thread"
+              threadKind="thread.folder"
               turnActive={turnRunning}
             />
             {readOnly ? null : props.coordinatorAsks}
@@ -4826,7 +4826,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                       presentation="menu"
                       profiles={props.imageGenerationProfiles}
                       scopeId={decodeImageGenerationScopeId(String(props.threadId))}
-                      threadKind="work-thread"
+                      threadKind="thread.folder"
                     />
                   )}
                 </>

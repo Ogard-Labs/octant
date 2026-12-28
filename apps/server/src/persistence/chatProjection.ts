@@ -129,9 +129,9 @@ export interface ProjectedChatSettings {
 
 const chatEventNames = new Set([
   "chat.settings-updated@1",
-  "chat.thread-created@1",
-  "chat.thread-updated@1",
-  "chat.thread-rewound@1",
+  "thread.created@1",
+  "thread.updated@1",
+  "thread.transcript-rewound@1",
   "chat.turn-created@1",
   "chat.attempt-updated@1",
   "chat.attempt-response-appended@1",
@@ -168,7 +168,7 @@ export class ChatProjection implements Projection {
       DELETE FROM chat_streamed_response_projection;
       DELETE FROM chat_attempt_projection;
       DELETE FROM chat_turn_projection;
-      DELETE FROM thread_projection WHERE aggregate_type = 'chat-thread';
+      DELETE FROM thread_projection WHERE stream = 'thread.text';
       DELETE FROM chat_settings_projection;
     `);
   }
@@ -181,13 +181,15 @@ export class ChatProjection implements Projection {
       case "chat.settings-updated@1":
         this.#applySettings(connection, event);
         return;
-      case "chat.thread-created@1":
+      case "thread.created@1":
+        if (event.aggregateType !== "thread.text") return;
         this.#applyThreadCreated(connection, event);
         return;
-      case "chat.thread-updated@1":
+      case "thread.updated@1":
+        if (event.aggregateType !== "thread.text") return;
         this.#applyThreadUpdated(connection, event);
         return;
-      case "chat.thread-rewound@1":
+      case "thread.transcript-rewound@1":
         this.#applyThreadRewound(connection, event);
         return;
       case "chat.turn-created@1":
@@ -338,7 +340,7 @@ export class ChatProjection implements Projection {
   }
 
   #applyThreadCreated(connection: SqliteConnection, event: EventEnvelope): void {
-    assertEnvelope(event.aggregateType === "chat-thread");
+    assertEnvelope(event.aggregateType === "thread.text");
     const thread = decodeProjection(() => decodeFolderlessThreadCreated(event.payload).thread);
     assertEnvelope(String(thread.id) === String(event.aggregateId));
     this.#upsertThread(connection, thread, event, true);
@@ -352,7 +354,7 @@ export class ChatProjection implements Projection {
   }
 
   #applyThreadUpdated(connection: SqliteConnection, event: EventEnvelope): void {
-    assertEnvelope(event.aggregateType === "chat-thread");
+    assertEnvelope(event.aggregateType === "thread.text");
     const thread = decodeProjection(() => decodeFolderlessThreadUpdated(event.payload).thread);
     assertEnvelope(
       String(thread.id) === String(event.aggregateId) && thread.version === event.aggregateVersion,
@@ -375,7 +377,7 @@ export class ChatProjection implements Projection {
    * rewritten, so the first rewind stays the record.
    */
   #applyThreadRewound(connection: SqliteConnection, event: EventEnvelope): void {
-    assertEnvelope(event.aggregateType === "chat-thread");
+    assertEnvelope(event.aggregateType === "thread.text");
     const rewound = decodeProjection(() => decodeFolderlessThreadRewound(event.payload));
     assertEnvelope(
       String(rewound.thread.id) === String(event.aggregateId) &&
@@ -413,7 +415,7 @@ export class ChatProjection implements Projection {
   }
 
   #applyTurnCreated(connection: SqliteConnection, event: EventEnvelope): void {
-    assertEnvelope(event.aggregateType === "chat-thread");
+    assertEnvelope(event.aggregateType === "thread.text");
     const turn = decodeProjection(() => decodeChatTurnCreated(event.payload).turn);
     assertEnvelope(String(turn.threadId) === String(event.aggregateId));
     upsertTurn(connection).run(
@@ -444,7 +446,7 @@ export class ChatProjection implements Projection {
   }
 
   #applyAttemptUpdated(connection: SqliteConnection, event: EventEnvelope): void {
-    assertEnvelope(event.aggregateType === "chat-thread");
+    assertEnvelope(event.aggregateType === "thread.text");
     const attempt = decodeProjection(() => decodeChatAttemptUpdated(event.payload).attempt);
     assertEnvelope(String(attempt.threadId) === String(event.aggregateId));
     // The event's attempt supersedes the stored row, so what the index holds
@@ -476,7 +478,7 @@ export class ChatProjection implements Projection {
    * whole attempt event carries the references and removes the rows.
    */
   #applyAttemptResponseAppended(connection: SqliteConnection, event: EventEnvelope): void {
-    assertEnvelope(event.aggregateType === "chat-thread");
+    assertEnvelope(event.aggregateType === "thread.text");
     const appended = decodeProjection(() => decodeChatAttemptResponseAppended(event.payload));
     assertEnvelope(String(appended.threadId) === String(event.aggregateId));
     const owner = connection
@@ -544,7 +546,7 @@ export class ChatProjection implements Projection {
    * alone.
    */
   #applyAttemptToolStep(connection: SqliteConnection, event: EventEnvelope): void {
-    assertEnvelope(event.aggregateType === "chat-thread");
+    assertEnvelope(event.aggregateType === "thread.text");
     const changed = decodeProjection(() => decodeChatAttemptToolStepChanged(event.payload));
     assertEnvelope(String(changed.threadId) === String(event.aggregateId));
     const row = connection
@@ -591,7 +593,7 @@ export class ChatProjection implements Projection {
     event: EventEnvelope,
     outcome: "noticed" | "stopped",
   ): void {
-    assertEnvelope(event.aggregateType === "chat-thread");
+    assertEnvelope(event.aggregateType === "thread.text");
     const recorded = decodeProjection(() =>
       outcome === "noticed"
         ? decodeChatTurnLoopNoticed(event.payload)
@@ -629,7 +631,7 @@ export class ChatProjection implements Projection {
   }
 
   #applyTurnStallNotice(connection: SqliteConnection, event: EventEnvelope): void {
-    assertEnvelope(event.aggregateType === "chat-thread");
+    assertEnvelope(event.aggregateType === "thread.text");
     const recorded = decodeProjection(() => decodeChatTurnStallNoticed(event.payload));
     assertEnvelope(String(recorded.threadId) === String(event.aggregateId));
     const row = connection
@@ -727,7 +729,7 @@ export class ChatProjection implements Projection {
     assertEnvelope(
       (event.aggregateType === CHAT_TURN_ROUTE_AGGREGATE_TYPE &&
         String(decision.turnId) === String(event.aggregateId)) ||
-        (event.aggregateType === "chat-thread" &&
+        (event.aggregateType === "thread.text" &&
           String(decision.threadId) === String(event.aggregateId)),
     );
     upsertTurnRouteDecision(connection).run(
@@ -742,7 +744,7 @@ export class ChatProjection implements Projection {
   }
 
   #applyAttachmentUpdated(connection: SqliteConnection, event: EventEnvelope): void {
-    assertEnvelope(event.aggregateType === "chat-thread");
+    assertEnvelope(event.aggregateType === "thread.text");
     const attachment = decodeProjection(
       () => decodeChatAttachmentUpdated(event.payload).attachment,
     );
@@ -759,7 +761,7 @@ export class ChatProjection implements Projection {
   }
 
   #applyCitationRecorded(connection: SqliteConnection, event: EventEnvelope): void {
-    assertEnvelope(event.aggregateType === "chat-thread");
+    assertEnvelope(event.aggregateType === "thread.text");
     const citation = decodeProjection(() => decodeChatCitationRecorded(event.payload).citation);
     assertEnvelope(String(citation.threadId) === String(event.aggregateId));
     upsertCitation(connection).run(
@@ -803,7 +805,7 @@ export class ChatProjection implements Projection {
   }
 
   #applyDeletionRequested(connection: SqliteConnection, event: EventEnvelope): void {
-    assertEnvelope(event.aggregateType === "chat-thread");
+    assertEnvelope(event.aggregateType === "thread.text");
     const payload = decodeProjection(() => decodeChatDeletionRequested(event.payload));
     assertEnvelope(String(payload.threadId) === String(event.aggregateId));
     const thread = readRawThread(connection, payload.threadId);
@@ -825,7 +827,7 @@ export class ChatProjection implements Projection {
   }
 
   #applyDeleted(connection: SqliteConnection, event: EventEnvelope): void {
-    assertEnvelope(event.aggregateType === "chat-thread");
+    assertEnvelope(event.aggregateType === "thread.text");
     const payload = decodeProjection(() => decodeChatDeleted(event.payload));
     assertEnvelope(String(payload.threadId) === String(event.aggregateId));
     const thread = readRawThread(connection, payload.threadId);
@@ -896,7 +898,7 @@ export function writeChatContent(
 export function purgeThreadContent(connection: SqliteConnection, threadId: string): void {
   connection.prepare("DELETE FROM chat_content_store WHERE thread_id = ?").run(threadId);
   const subject = decodeContextSubjectRef({
-    aggregateType: "chat-thread",
+    aggregateType: "thread.text",
     aggregateId: threadId,
   });
   // Compaction summaries are generated from this thread's own messages, so
@@ -966,8 +968,8 @@ export function readFolderlessThreadIdsWithRunningAttempts(
   const rows = connection
     .prepare(`
       SELECT t.thread_id
-      FROM chat_thread_projection AS t
-      WHERE t.lifecycle != 'deleted'
+      FROM thread_projection AS t
+      WHERE t.stream = 'thread.text' AND t.lifecycle != 'deleted'
         AND t.thread_id IN (
           SELECT thread_id FROM chat_attempt_projection
           WHERE json_extract(attempt_json, '$.outcome') IN ('queued', 'streaming')
@@ -989,15 +991,15 @@ export function readChatBootstrapThreads(
 ): ReadonlyArray<ThreadWithoutFolder> {
   const rows = connection
     .prepare(`
-      SELECT t.*, 'chat-thread' AS aggregate_type, NULL AS checkout_id,
+      SELECT t.*,
              coalesce(h.aggregate_version, 0) AS head_version,
              r.resume_json AS ur_resume_json, r.status AS ur_status, r.detail AS ur_detail
-      FROM chat_thread_projection AS t
+      FROM thread_projection AS t
       LEFT JOIN aggregate_heads AS h
-        ON h.aggregate_type = 'chat-thread' AND h.aggregate_id = t.thread_id
+        ON h.stream = t.stream AND h.aggregate_id = t.thread_id
       LEFT JOIN usage_resume_projection AS r
-        ON r.aggregate_type = 'chat-thread' AND r.aggregate_id = t.thread_id
-      WHERE t.lifecycle = 'active'
+        ON r.stream = t.stream AND r.aggregate_id = t.thread_id
+      WHERE t.stream = 'thread.text' AND t.lifecycle = 'active'
         AND t.thread_id NOT IN (SELECT value FROM json_each(?))
       ORDER BY t.updated_at DESC, t.thread_id ASC
     `)
@@ -1018,12 +1020,12 @@ export function readThreadsWithoutFolder(
     return listThreadSnapshots(connection, "chat").map(requireConversation);
   const rows = connection
     .prepare(`
-      SELECT t.*, 'chat-thread' AS aggregate_type, NULL AS checkout_id,
+      SELECT t.*,
              r.resume_json AS ur_resume_json, r.status AS ur_status, r.detail AS ur_detail
-      FROM chat_thread_projection AS t
+      FROM thread_projection AS t
       LEFT JOIN usage_resume_projection AS r
-        ON r.aggregate_type = 'chat-thread' AND r.aggregate_id = t.thread_id
-      WHERE t.lifecycle = 'active' AND json_extract(t.thread_json, '$.completedAt') IS NOT NULL
+        ON r.stream = t.stream AND r.aggregate_id = t.thread_id
+      WHERE t.stream = 'thread.text' AND t.lifecycle = 'active' AND json_extract(t.thread_json, '$.completedAt') IS NOT NULL
       ORDER BY t.updated_at DESC, t.thread_id ASC
     `)
     .all() as ReadonlyArray<ListedThreadRow>;
@@ -1063,12 +1065,12 @@ export function readArchivedThreadsWithoutFolder(
   const archive = archivePageSql(options.before);
   const rows = connection
     .prepare(`
-      SELECT t.*, 'chat-thread' AS aggregate_type, NULL AS checkout_id,
+      SELECT t.*,
              r.resume_json AS ur_resume_json, r.status AS ur_status, r.detail AS ur_detail
-      FROM chat_thread_projection AS t
+      FROM thread_projection AS t
       LEFT JOIN usage_resume_projection AS r
-        ON r.aggregate_type = 'chat-thread' AND r.aggregate_id = t.thread_id
-      WHERE t.lifecycle = 'archived'
+        ON r.stream = t.stream AND r.aggregate_id = t.thread_id
+      WHERE t.stream = 'thread.text' AND t.lifecycle = 'archived'
         ${where.map((condition) => `AND ${condition.sql}`).join("\n        ")}
         ${archive.after}
       ORDER BY ${archive.time} DESC, t.thread_id ASC
@@ -1158,7 +1160,7 @@ export function readChatNavigation(
   const rows = connection
     .prepare(`
       SELECT thread.thread_id, thread.aggregate_version, thread.schema_version, thread.thread_json,
-             'chat-thread' AS aggregate_type, NULL AS checkout_id, thread.lifecycle, thread.project_id, thread.updated_at,
+             thread.stream, thread.checkout_id, thread.lifecycle, thread.project_id, thread.updated_at,
              (SELECT max(last_sequence) FROM (
                SELECT thread.last_sequence AS last_sequence
                UNION ALL SELECT last_sequence FROM chat_turn_projection
@@ -1252,10 +1254,10 @@ export function readChatNavigation(
                ORDER BY stopped.sequence DESC
                LIMIT 1
              ) AS latest_failed_attempt
-      FROM chat_thread_projection AS thread
+      FROM thread_projection AS thread
       LEFT JOIN thread_follow_up_projection AS follow_up
         ON follow_up.thread_id = thread.thread_id
-      WHERE thread.lifecycle = 'active'
+      WHERE thread.stream = 'thread.text' AND thread.lifecycle = 'active'
         ${where.map((condition) => `AND ${condition.sql}`).join("\n        ")}
       ORDER BY thread.updated_at DESC, thread.thread_id ASC
       ${options.limit === undefined ? "" : "LIMIT ?"}
@@ -1325,7 +1327,7 @@ function readChatLimitedFact(
   assertChatProjectionSchema(row.schema_version);
   const attempt = decodeChatTurn(JSON.parse(row.turn_json)).attempts.at(-1);
   if (attempt === undefined) return undefined;
-  const stop = currentUsageLimitStop(threadWithUsageResume(connection, "chat-thread", thread), {
+  const stop = currentUsageLimitStop(threadWithUsageResume(connection, "thread.text", thread), {
     state: attempt.outcome,
     limit: attempt.usageLimit,
     turnId,
@@ -1616,7 +1618,7 @@ function readFolderlessThreadViewHead(connection: SqliteConnection, thread: Thre
     .prepare(`
       SELECT coalesce(max(last_sequence), 0) AS last_sequence
       FROM (
-        SELECT last_sequence FROM chat_thread_projection WHERE thread_id = ?
+        SELECT last_sequence FROM thread_projection WHERE stream = 'thread.text' AND thread_id = ?
         UNION ALL
         SELECT last_sequence FROM chat_turn_projection WHERE thread_id = ?
         UNION ALL
@@ -1847,8 +1849,8 @@ export function searchFolderlessThreads(
     .prepare(`
       SELECT thread.schema_version, thread.thread_json
       FROM chat_search_projection AS search
-      INNER JOIN chat_thread_projection AS thread
-        ON thread.thread_id = search.thread_id
+      INNER JOIN thread_projection AS thread
+        ON thread.stream = 'thread.text' AND thread.thread_id = search.thread_id
       WHERE search.search_text LIKE '%' || ? || '%'
         AND thread.lifecycle != 'deleted'
       ORDER BY thread.updated_at DESC, thread.thread_id ASC
@@ -1901,8 +1903,8 @@ export function searchChatTranscript(
         thread.thread_json AS thread_json,
         content.body_text AS body_text
       FROM chat_transcript_search_projection AS search
-      INNER JOIN chat_thread_projection AS thread
-        ON thread.thread_id = search.thread_id
+      INNER JOIN thread_projection AS thread
+        ON thread.stream = 'thread.text' AND thread.thread_id = search.thread_id
       INNER JOIN chat_content_store AS content
         ON content.content_id = search.content_id
       WHERE search.search_text LIKE '%' || ? || '%' ESCAPE '\\'
@@ -2013,7 +2015,7 @@ export function hasProcessedFollowUpTrigger(
     .prepare(`
       SELECT 1 AS found
       FROM event_journal
-      WHERE aggregate_type = 'thread-follow-up'
+      WHERE stream = 'thread-follow-up'
         AND aggregate_id = ?
         AND causation_id = ?
       LIMIT 1
@@ -2068,7 +2070,7 @@ export function readAggregateVersion(
     .prepare(`
       SELECT aggregate_version
       FROM aggregate_heads
-      WHERE aggregate_type = ? AND aggregate_id = ?
+      WHERE stream = ? AND aggregate_id = ?
     `)
     .get(aggregateType, aggregateId) as { readonly aggregate_version: number } | undefined;
   return (row?.aggregate_version ?? 0) as AggregateVersion;

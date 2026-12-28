@@ -2670,10 +2670,10 @@ export class CodeService {
         "system",
       );
       this.#append(
-        "code-thread",
+        "thread.checkout",
         current.id,
         current.version,
-        "code.thread-updated@1",
+        "thread.updated@1",
         { kind: "thread-updated", thread },
         "system",
       );
@@ -3193,10 +3193,10 @@ export class CodeService {
     };
     this.#inUnit(() => {
       this.#append(
-        "code-thread",
+        "thread.checkout",
         current.id,
         current.version,
-        "code.thread-updated@1",
+        "thread.updated@1",
         {
           kind: "thread-updated",
           thread: next,
@@ -3263,10 +3263,10 @@ export class CodeService {
     };
     this.#inUnit(() => {
       this.#append(
-        "code-thread",
+        "thread.checkout",
         current.id,
         current.version,
-        "code.thread-updated@1",
+        "thread.updated@1",
         { kind: "thread-updated", thread: next },
         actor,
       );
@@ -3554,10 +3554,10 @@ export class CodeService {
         );
       }
       this.#append(
-        "code-thread",
+        "thread.checkout",
         stamped.id,
         0,
-        "code.thread-created@1",
+        "thread.created@1",
         { kind: "thread-created", thread: stamped },
         actor,
       );
@@ -4228,10 +4228,10 @@ export class CodeService {
             actor,
           );
         this.#append(
-          "code-thread",
+          "thread.checkout",
           current.id,
           command.expectedVersion,
-          "code.thread-updated@1",
+          "thread.updated@1",
           {
             kind: "thread-updated",
             thread: next,
@@ -5333,10 +5333,10 @@ export class CodeService {
             inheritedMark ?? terminalSession?.mark,
             () => {
               this.#append(
-                "code-thread",
+                "thread.checkout",
                 thread.id,
                 0,
-                "code.thread-created@1",
+                "thread.created@1",
                 { kind: "thread-created", thread },
                 isRoutineHostScope(authenticatedWindowId) ? "system" : actor,
               );
@@ -5637,10 +5637,10 @@ export class CodeService {
           "system",
         );
         this.#append(
-          "code-thread",
+          "thread.checkout",
           owned.id,
           0,
-          "code.thread-created@1",
+          "thread.created@1",
           { kind: "thread-created", thread: owned },
           actor,
         );
@@ -5658,10 +5658,10 @@ export class CodeService {
         // A routine's run is never the person, on the checkout as on a
         // worktree: its thread is journaled as the host's.
         this.#append(
-          "code-thread",
+          "thread.checkout",
           thread.id,
           0,
-          "code.thread-created@1",
+          "thread.created@1",
           {
             kind: "thread-created",
             thread,
@@ -5751,10 +5751,10 @@ export class CodeService {
       updatedAt: decodeTimestamp(this.#clock()),
     });
     this.#append(
-      "code-thread",
+      "thread.checkout",
       current.id,
       command.expectedVersion,
-      "code.thread-updated@1",
+      "thread.updated@1",
       { kind: "thread-updated", thread: next },
       actor,
     );
@@ -5785,7 +5785,7 @@ export class CodeService {
       updatedAt,
     });
     this.#inUnit(() => {
-      this.#append("code-thread", current.id, command.expectedVersion, "code.thread-updated@1", {
+      this.#append("thread.checkout", current.id, command.expectedVersion, "thread.updated@1", {
         kind: "thread-updated",
         thread: next,
       });
@@ -5825,10 +5825,10 @@ export class CodeService {
     });
     this.#inUnit(() => {
       this.#append(
-        "code-thread",
+        "thread.checkout",
         current.id,
         command.expectedVersion,
-        "code.thread-updated@1",
+        "thread.updated@1",
         { kind: "thread-updated", thread: next },
         executionContext?.actor,
       );
@@ -5907,12 +5907,12 @@ export class CodeService {
       updatedAt,
     });
     this.#appendBoth(
-      "code-thread",
+      "thread.checkout",
       current.id,
       command.expectedVersion,
       [
         [USAGE_RESUME_SCHEDULED, { resume: record }],
-        ["code.thread-updated@1", { kind: "thread-updated", thread: next }],
+        ["thread.updated@1", { kind: "thread-updated", thread: next }],
       ],
       actor,
     );
@@ -5938,12 +5938,12 @@ export class CodeService {
       updatedAt,
     });
     this.#appendBoth(
-      "code-thread",
+      "thread.checkout",
       current.id,
       command.expectedVersion,
       [
         [USAGE_RESUME_CANCELLED, { resume: scheduled.record }],
-        ["code.thread-updated@1", { kind: "thread-updated", thread: next }],
+        ["thread.updated@1", { kind: "thread-updated", thread: next }],
       ],
       actor,
     );
@@ -5994,10 +5994,10 @@ export class CodeService {
       updatedAt,
     });
     this.#append(
-      "code-thread",
+      "thread.checkout",
       current.id,
       command.expectedVersion,
-      "code.thread-updated@1",
+      "thread.updated@1",
       {
         kind: "thread-updated",
         thread: rebound,
@@ -6042,10 +6042,10 @@ export class CodeService {
     }
     this.#inUnit(() => {
       this.#append(
-        "code-thread",
+        "thread.checkout",
         current.id,
         command.expectedVersion,
-        "code.thread-updated@1",
+        "thread.updated@1",
         {
           kind: "thread-updated",
           thread: next,
@@ -6120,10 +6120,10 @@ export class CodeService {
       });
       try {
         this.#append(
-          "code-thread",
+          "thread.checkout",
           current.id,
           current.version,
-          "code.thread-updated@1",
+          "thread.updated@1",
           { kind: "thread-updated", thread: next },
           actorKind,
         );
@@ -6185,10 +6185,10 @@ export class CodeService {
     const updatedAt = decodeTimestamp(this.#clock());
     const next = decodeThreadWithCheckout(editThread(current, { kind: "archive" }, updatedAt));
     this.#append(
-      "code-thread",
+      "thread.checkout",
       current.id,
       current.version,
-      "code.thread-updated@1",
+      "thread.updated@1",
       { kind: "thread-updated", thread: next },
       "system",
     );
@@ -6262,10 +6262,10 @@ export class CodeService {
         })),
     });
     this.#append(
-      "code-thread",
+      "thread.checkout",
       current.id,
       current.version,
-      "code.thread-updated@1",
+      "thread.updated@1",
       { kind: "thread-updated", thread: next },
       "system",
     );
@@ -6327,10 +6327,10 @@ export class CodeService {
       editThread(current, { kind: "settle", by: settledBy }, updatedAt),
     );
     this.#append(
-      "code-thread",
+      "thread.checkout",
       current.id,
       current.version,
-      "code.thread-updated@1",
+      "thread.updated@1",
       { kind: "thread-updated", thread: next },
       "system",
     );
@@ -6389,7 +6389,7 @@ export class CodeService {
     let threadCursor = afterSequence;
     while (!signal?.aborted) {
       const events = this.#persistence.journal.replayAggregate({
-        aggregateType: "code-thread",
+        aggregateType: "thread.checkout",
         aggregateId: threadId,
         afterVersion: threadCursor,
         limit: 100,
@@ -7924,10 +7924,10 @@ export class CodeService {
     );
     this.#inUnit(() => {
       this.#append(
-        "code-thread",
+        "thread.checkout",
         current.id,
         command.expectedVersion,
-        "code.thread-updated@1",
+        "thread.updated@1",
         {
           kind: "thread-updated",
           thread: moved,
@@ -8498,7 +8498,7 @@ export class CodeService {
           { kind: "checkout-observed", checkout: moved },
         );
         this.#appendBoth(
-          "code-thread",
+          "thread.checkout",
           current.id,
           command.expectedVersion,
           [
@@ -8515,7 +8515,7 @@ export class CodeService {
                 movedAt: observedAt,
               },
             ],
-            ["code.thread-updated@1", { kind: "thread-updated", thread: next }],
+            ["thread.updated@1", { kind: "thread-updated", thread: next }],
           ],
           actor ?? "local-user",
         );
@@ -8725,7 +8725,7 @@ export class CodeService {
           "code.checkout-observed@1",
           { kind: "checkout-observed", checkout: continued },
         );
-        this.#appendBoth("code-thread", current.id, latest.version, [
+        this.#appendBoth("thread.checkout", current.id, latest.version, [
           [
             CHECKOUT_THREAD_MOVED_TO_WORKTREE,
             {
@@ -8739,7 +8739,7 @@ export class CodeService {
               movedAt: observedAt,
             },
           ],
-          ["code.thread-updated@1", { kind: "thread-updated", thread: next }],
+          ["thread.updated@1", { kind: "thread-updated", thread: next }],
         ]);
       });
     } catch {
@@ -8919,10 +8919,10 @@ export class CodeService {
       updatedAt: decodeTimestamp(this.#clock()),
     });
     this.#append(
-      "code-thread",
+      "thread.checkout",
       latest.id,
       latest.version,
-      "code.thread-updated@1",
+      "thread.updated@1",
       { kind: "thread-updated", thread: next },
       "system",
     );
@@ -8953,10 +8953,10 @@ export class CodeService {
       updatedAt: decodeTimestamp(this.#clock()),
     });
     this.#append(
-      "code-thread",
+      "thread.checkout",
       current.id,
       current.version,
-      "code.thread-updated@1",
+      "thread.updated@1",
       { kind: "thread-updated", thread: next },
       "system",
     );
@@ -8996,11 +8996,14 @@ export class CodeService {
     threadId: ThreadId,
     event: EventEnvelope,
   ): CodeEventFrame | undefined {
-    if (event.aggregateType !== "code-thread" || String(event.aggregateId) !== String(threadId)) {
+    if (
+      event.aggregateType !== "thread.checkout" ||
+      String(event.aggregateId) !== String(threadId)
+    ) {
       return undefined;
     }
     // Session grants live outside the journal; frames must match reads.
-    if (event.eventName === "code.thread-created@1") {
+    if (event.eventName === "thread.created@1") {
       const created = decodeCheckoutThreadCreated(event.payload);
       return decodeCodeEventFrame({
         threadId,
@@ -9011,7 +9014,7 @@ export class CodeService {
         },
       });
     }
-    if (event.eventName === "code.thread-updated@1") {
+    if (event.eventName === "thread.updated@1") {
       const updated = decodeCheckoutThreadUpdated(event.payload);
       return decodeCodeEventFrame({
         threadId,
@@ -9264,10 +9267,10 @@ export class CodeService {
       try {
         this.#inUnit(() => {
           this.#append(
-            "code-thread",
+            "thread.checkout",
             current.id,
             current.version,
-            "code.thread-updated@1",
+            "thread.updated@1",
             { kind: "thread-updated", thread: next },
             actor,
           );

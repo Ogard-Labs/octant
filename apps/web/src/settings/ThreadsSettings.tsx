@@ -127,9 +127,9 @@ function ThreadVisibilitySettings(props: ThreadsSettingsProps) {
       settingId="enable-chat"
     >
       <OctantSwitch
-        checked={settings.chatEnabled}
+        checked={settings.textThreadsEnabled}
         label="Show text conversations"
-        onCheckedChange={(checked) => props.onSettingsChange({ chatEnabled: checked })}
+        onCheckedChange={(checked) => props.onSettingsChange({ textThreadsEnabled: checked })}
       />
     </SettingRow>
   );
@@ -142,9 +142,9 @@ function ThreadVisibilitySettings(props: ThreadsSettingsProps) {
       settingId="enable-work"
     >
       <OctantSwitch
-        checked={settings.workEnabled}
+        checked={settings.folderThreadsEnabled}
         label="Show folder threads"
-        onCheckedChange={(checked) => props.onSettingsChange({ workEnabled: checked })}
+        onCheckedChange={(checked) => props.onSettingsChange({ folderThreadsEnabled: checked })}
       />
     </SettingRow>
   );
@@ -213,11 +213,11 @@ function ThreadVisibilitySettings(props: ThreadsSettingsProps) {
 }
 
 function threadVisibilitySummary(
-  settings: Pick<ShellSettings, "chatEnabled" | "workEnabled">,
+  settings: Pick<ShellSettings, "textThreadsEnabled" | "folderThreadsEnabled">,
 ): string {
-  if (settings.chatEnabled && settings.workEnabled) return "Both shown";
-  if (settings.chatEnabled) return "Folder threads hidden";
-  return settings.workEnabled ? "Text conversations hidden" : "Both hidden";
+  if (settings.textThreadsEnabled && settings.folderThreadsEnabled) return "Both shown";
+  if (settings.textThreadsEnabled) return "Folder threads hidden";
+  return settings.folderThreadsEnabled ? "Text conversations hidden" : "Both hidden";
 }
 
 /** One switch for each rule that settles a thread on its own. */

@@ -17,7 +17,7 @@ import { draftKeepNotices } from "../composer/draftKeepNotices";
 import { useDismissibleMessage } from "../composer/useDismissibleMessage";
 import { useThreadNotices } from "../shell/threadNotices";
 import { threadDraftScope, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
-import "../styles/code-thread.css";
+import "../styles/checkout-workspace.css";
 import { settledThreadNotice } from "../composer/settledThreadNotice";
 import {
   ARCHIVED_THREAD_SEND_REASON,
@@ -1105,7 +1105,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     },
     attachDroppedThread: threadMentions.attachDroppedThread,
   });
-  const mentionListId = `code-thread-mentions-${String(props.threadId)}`;
+  const mentionListId = `checkout-thread-mentions-${String(props.threadId)}`;
 
   // `@` names a file or folder in the checkout this thread is already bound to.
   // The path travels as ordinary prompt text; the host still decides what the
@@ -1204,7 +1204,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   // below the transcript shows the rest.
   const threadImages = useGeneratedImageJobs({
     client: view === undefined ? undefined : (props.imageGenerationClient ?? props.imageResults),
-    threadKind: "code-thread",
+    threadKind: "thread.checkout",
     scopeId: decodeImageGenerationScopeId(String(props.threadId)),
   });
 
@@ -1423,7 +1423,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   const harnessAsk = useThreadHarnessAsk();
   if (connectionLost && view === undefined) {
     return (
-      <section aria-label="Thread conversation" className="code-thread-workspace">
+      <section aria-label="Thread conversation" className="checkout-workspace">
         <OctantEmpty
           action={{ label: "Retry", onClick: props.controller.retry }}
           eyebrow="Workspace"
@@ -1439,7 +1439,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   if (view === undefined) {
     const unavailable = props.controller.errorCategory;
     return (
-      <section aria-label="Thread conversation" className="code-thread-workspace">
+      <section aria-label="Thread conversation" className="checkout-workspace">
         <OctantEmpty
           {...(unavailable === undefined
             ? {}
@@ -1860,7 +1860,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     );
   const pendingMessage =
     awaitedPrompt === undefined ? null : (
-      <article aria-label="Your message" className="code-thread-workspace__message turn-user">
+      <article aria-label="Your message" className="checkout-workspace__message turn-user">
         <div className="bubble">
           <TrackerReferenceText asParagraph text={awaitedPrompt} />
         </div>
@@ -2681,7 +2681,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
       <ThreadConnectionLostContext value={connectionLost}>
         <section
           aria-label="Thread conversation"
-          className="code-thread-workspace"
+          className="checkout-workspace"
           {...(connectionLost && windowSaysConnection ? { "data-connection-lost": "true" } : {})}
         >
           {/* In the pane's header where one is drawn; where none is (a Zen
@@ -2718,7 +2718,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
           {props.controller.turnStatus === "waiting" ? (
             props.controller.turnUsageLimit === undefined &&
             (readOnly || props.controller.turnErrorCategory !== "tools-changed") ? (
-              <div className="code-thread-workspace__waiting thread-column" role="status">
+              <div className="checkout-workspace__waiting thread-column" role="status">
                 <StatusMark state={waitingState} />
                 <span>
                   {props.controller.providerRequests.length === 0 &&
@@ -2777,7 +2777,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
           {messages.length === 0 && pendingMessage === null && props.projectReport !== undefined ? (
             <TranscriptWindow
               ariaLabel="Project conversation"
-              className="code-thread-workspace__conversation transcript-scroll"
+              className="checkout-workspace__conversation transcript-scroll"
               items={[]}
               itemKey={String}
               renderItem={() => null}
@@ -2786,7 +2786,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
               align="start"
               role="log"
               trail={
-                <div className="code-thread-workspace__transcript thread-column">
+                <div className="checkout-workspace__transcript thread-column">
                   {props.controller.conversationHistory === "loading" ? (
                     <OctantEmpty state="loading" title="Loading conversation" />
                   ) : (
@@ -2804,11 +2804,11 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
             />
           ) : messages.length === 0 && pendingMessage === null ? (
             <div
-              className="code-thread-workspace__conversation transcript-scroll"
+              className="checkout-workspace__conversation transcript-scroll"
               role="log"
               aria-live="polite"
             >
-              <div className="code-thread-workspace__transcript code-thread-workspace__transcript--empty thread-column">
+              <div className="checkout-workspace__transcript checkout-workspace__transcript--empty thread-column">
                 {props.controller.conversationHistory === "loading" ? (
                   <OctantEmpty state="loading" title="Loading conversation" />
                 ) : readOnly ? (
@@ -2919,10 +2919,13 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                     {props.projectReport}
                   </>
                 }
-                className="code-thread-workspace__conversation transcript-scroll"
+                className="checkout-workspace__conversation transcript-scroll"
                 estimateSize={96}
                 gap={20}
-                compactionSubject={threadCompactionSubject("code-thread", String(props.threadId))}
+                compactionSubject={threadCompactionSubject(
+                  "thread.checkout",
+                  String(props.threadId),
+                )}
                 itemAt={messageHappenedAt}
                 itemKey={codeMessageKey}
                 awaitingRefresh={props.controller.conversationHistory === "loading"}
@@ -2941,7 +2944,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                   loadedTurns: loadedOperationIds,
                 }}
                 {...(onTurnRevealed === undefined ? {} : { onRevealed: () => onTurnRevealed() })}
-                listClassName="code-thread-workspace__transcript thread-column"
+                listClassName="checkout-workspace__transcript thread-column"
                 {...(confirmingRestore === undefined
                   ? {}
                   : { pinnedKeys: [confirmingRestore.anchorId] })}
@@ -2992,7 +2995,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                               onSaveToProject={saveGeneratedImage}
                               profiles={imageProfiles}
                               scopeId={decodeImageGenerationScopeId(String(props.threadId))}
-                              threadKind="code-thread"
+                              threadKind="thread.checkout"
                             />
                           )}
                           {message.id === artifactsOfferRow ? (
@@ -3099,7 +3102,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                           />
                         )}
                         <DescribedImagesNote
-                          className="code-thread-workspace__handoff"
+                          className="checkout-workspace__handoff"
                           images={message.describedImages}
                         />
                       </>
@@ -3138,7 +3141,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                       ? turnWorkedFor("completed", message.startedAt, message.at)
                       : undefined;
                   return (
-                    <div className="code-thread-workspace__row">
+                    <div className="checkout-workspace__row">
                       {handoffEntry === undefined ? null : (
                         <TranscriptHandoff entry={handoffEntry} providerGroups={providerGroups} />
                       )}
@@ -3159,14 +3162,14 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                       {message.role === "assistant" &&
                       message.strictKept !== undefined &&
                       showsStrictNotice(message.strictKept, previousAssistant?.strictKept) ? (
-                        <p className="code-thread-workspace__handoff" role="note">
+                        <p className="checkout-workspace__handoff" role="note">
                           {strictKeptSentence(message.strictKept)}
                         </p>
                       ) : null}
                       {message.role === "assistant"
                         ? (message.forkMergeBacks ?? []).map((mergeBack) => (
                             <div
-                              className="code-thread-workspace__handoff"
+                              className="checkout-workspace__handoff"
                               key={`${String(mergeBack.forkThreadId)}:${String(mergeBack.throughOperationId)}`}
                               role="note"
                             >
@@ -3200,7 +3203,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                     : "Assistant message"
                         }
                         sender={sentBy}
-                        className={`code-thread-workspace__message ${hostDelivered ? "turn-child-result" : sentBy !== undefined ? "turn-sender" : message.role === "user" ? "turn-user" : "turn-agent"}`}
+                        className={`checkout-workspace__message ${hostDelivered ? "turn-child-result" : sentBy !== undefined ? "turn-sender" : message.role === "user" ? "turn-user" : "turn-agent"}`}
                       >
                         <TurnActionMenu
                           location={
@@ -3632,7 +3635,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                           message.operationId !== undefined &&
                           message.status === "completed" &&
                           checkpoints.available ? (
-                            <footer className="code-thread-workspace__checkpoint">
+                            <footer className="checkout-workspace__checkpoint">
                               <ThreadCheckpointControls
                                 busy={checkpoints.busy}
                                 {...(markedCheckpoint === undefined
@@ -3730,7 +3733,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                       />
                       <SteeredHelperQuestions steered={message.steeredQuestions} />
                       <SteeredMessages
-                        className="code-thread-workspace__message"
+                        className="checkout-workspace__message"
                         steered={message.steeredMessages}
                       />
                       {message.role === "assistant" && message.operationId !== undefined ? (
@@ -3822,7 +3825,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                 onSaveToProject={saveGeneratedImage}
                 profiles={props.imageGenerationProfiles}
                 scopeId={decodeImageGenerationScopeId(String(thread.id))}
-                threadKind="code-thread"
+                threadKind="thread.checkout"
               />
             </div>
           )}
@@ -3835,7 +3838,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
             )}
             <ThreadVideoClips
               scopeId={decodeImageGenerationScopeId(String(props.threadId))}
-              threadKind="code-thread"
+              threadKind="thread.checkout"
             />
           </div>
           {/* A server's sign-in is a notice of the composer's, not a card in
@@ -3920,7 +3923,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                   ) : (
                     <ProviderQuestionCard
                       key={request.requestId}
-                      className="code-thread-workspace__provider-request"
+                      className="checkout-workspace__provider-request"
                       draftIdentity={{
                         scope: `code:${String(thread.id)}`,
                         requestId: request.requestId,
@@ -3983,14 +3986,14 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
               keptIn="project"
               profiles={props.imageGenerationProfiles ?? []}
               scopeId={decodeImageGenerationScopeId(String(props.threadId))}
-              threadKind="code-thread"
+              threadKind="thread.checkout"
               turnActive={busy}
             />
           </PendingRequests>
           {lessonSource?.threadId !== String(props.threadId) || repoLesson === undefined ? null : (
             <TeachRepoDialog
               client={repoLesson}
-              threadKind="code-thread"
+              threadKind="thread.checkout"
               scopeId={decodeImageGenerationScopeId(String(props.threadId))}
               excerpt={lessonSource.excerpt}
               onClose={() => setLessonSource(undefined)}
@@ -4210,7 +4213,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                     })}
               />
             }
-            className="thread-composer code-thread-workspace__composer thread-column"
+            className="thread-composer checkout-workspace__composer thread-column"
             chips={
               <>
                 {/*
@@ -4262,8 +4265,8 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
               </>
             }
             label={{
-              className: "code-thread-workspace__message-field",
-              htmlFor: `code-thread-composer-${String(thread.id)}`,
+              className: "checkout-workspace__message-field",
+              htmlFor: `checkout-thread-composer-${String(thread.id)}`,
               text: "Follow-up message",
               textClassName: "visually-hidden",
             }}
@@ -4302,7 +4305,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                 autoFocus={!readOnly}
                 aria-expanded={atMenu.open || slash.open || mention.listed || pathMentionOpen}
                 className="composer-input window-no-drag"
-                id={`code-thread-composer-${String(thread.id)}`}
+                id={`checkout-thread-composer-${String(thread.id)}`}
                 onChange={(event) => {
                   draftRevisionRef.current += 1;
                   setDraft(event.currentTarget.value);
@@ -4405,7 +4408,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                       presentation="menu"
                       profiles={props.imageGenerationProfiles}
                       scopeId={decodeImageGenerationScopeId(String(thread.id))}
-                      threadKind="code-thread"
+                      threadKind="thread.checkout"
                     />
                   )}
                   {plan == null || plan.status === "withdrawn" ? (
@@ -4747,7 +4750,7 @@ function RestoreFilesConfirm(props: {
     decide();
   };
   return (
-    <footer className="code-thread-workspace__restore" ref={root}>
+    <footer className="checkout-workspace__restore" ref={root}>
       <span>Put the files back the way they were before this message?</span>
       <OctantButton
         disabled={props.restoring}

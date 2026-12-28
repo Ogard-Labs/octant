@@ -141,7 +141,7 @@ export default function CodeWorkspaceTab(props: {
   // CodeWorkspace owns the auto-wake request and placeholder; here we only
   // read wake readiness so file and test fetches wait until the machine runs.
   const serverTabWakeStatus = useCloudMachineProjectWakeStatus({
-    project: props.tab.kind === "code-overview" ? undefined : serverProject,
+    project: props.tab.kind === "thread" ? undefined : serverProject,
     autoWake: false,
   });
   const serverTabReady = serverProject === undefined || serverTabWakeStatus === undefined;

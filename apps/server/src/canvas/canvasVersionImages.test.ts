@@ -693,10 +693,10 @@ describe("Canvas version Project image digests", () => {
 
     // Simulate purge erasing the aggregate rows from SQLite and evicting the cache.
     connection
-      .prepare("DELETE FROM aggregate_heads WHERE aggregate_type = ? AND aggregate_id = ?")
+      .prepare("DELETE FROM aggregate_heads WHERE stream = ? AND aggregate_id = ?")
       .run(CANVAS_VERSION_IMAGES_AGGREGATE_TYPE, canvasId);
     connection
-      .prepare("DELETE FROM event_journal WHERE aggregate_type = ? AND aggregate_id = ?")
+      .prepare("DELETE FROM event_journal WHERE stream = ? AND aggregate_id = ?")
       .run(CANVAS_VERSION_IMAGES_AGGREGATE_TYPE, canvasId);
     store.evict([canvasId]);
 

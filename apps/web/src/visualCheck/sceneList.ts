@@ -466,7 +466,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     // The same transcript at its end: the finished receipt and the turn still running.
     id: "code-transcript-end",
     narrow: true,
-    scrollTo: ".code-thread-workspace__transcript > article:last-of-type",
+    scrollTo: ".checkout-workspace__transcript > article:last-of-type",
     waitFor: ".code-block__pre .mtk1",
   },
   {

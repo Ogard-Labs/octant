@@ -307,16 +307,8 @@ function sanitizeLayout(value: unknown, mode: "chat" | "work" | "code"): unknown
 function sanitizeSurface(value: unknown, mode: "chat" | "work" | "code"): unknown {
   if (!isRecord(value) || typeof value.kind !== "string") return value;
   const welcomeInPlace = () => welcomePersistedSurface(mode, value.id);
-  if (value.kind === "draft-thread") {
+  if (value.kind === "thread" || value.kind === "draft-thread") {
     if (value.mode !== mode) return welcomeInPlace();
-    return decodeOrWelcome(value, welcomeInPlace);
-  }
-  if (value.kind === "work-thread") {
-    if (mode !== "work") return welcomeInPlace();
-    return decodeOrWelcome(value, welcomeInPlace);
-  }
-  if (value.kind === "chat-thread") {
-    if (mode !== "chat") return welcomeInPlace();
     return decodeOrWelcome(value, welcomeInPlace);
   }
   if (value.kind.startsWith("code-")) {
@@ -325,7 +317,7 @@ function sanitizeSurface(value: unknown, mode: "chat" | "work" | "code"): unknow
     // thread itself so the transcript stays in the pane.
     if (value.kind === "code-diff") {
       const { relativePath: _relativePath, ...rest } = value;
-      return decodeOrWelcome({ ...rest, kind: "code-overview" }, welcomeInPlace);
+      return decodeOrWelcome({ ...rest, kind: "thread" }, welcomeInPlace);
     }
     return decodeOrWelcome(value, welcomeInPlace);
   }

@@ -18,7 +18,7 @@ const root: RepoLessonRoot = {
   current: () => true,
 };
 const scope = {
-  threadKind: "work-thread",
+  threadKind: "thread.folder",
   scopeId: decodeImageGenerationScopeId(projectId),
 } as const;
 

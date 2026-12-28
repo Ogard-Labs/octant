@@ -1,3 +1,4 @@
+import { THREAD_STREAM_BY_MODE } from "@octant/contracts/modes";
 import { createHash, randomBytes } from "node:crypto";
 import { decodeImageGenerationScopeId, type WindowId } from "@octant/contracts";
 import {
@@ -53,7 +54,7 @@ export function createThreadVideoArchives(options: {
         .listByScope(scope)
         .flatMap((job) =>
           String(job.scopeId) === threadId &&
-          job.threadKind === `${mode}-thread` &&
+          job.threadKind === THREAD_STREAM_BY_MODE[mode] &&
           job.status === "completed" &&
           job.clip !== undefined
             ? [{ jobId: job.id, clip: job.clip }]
@@ -166,7 +167,7 @@ async function* archiveChunks(
     if (
       job?.clip === undefined ||
       String(job.scopeId) !== archive.request.threadId ||
-      job.threadKind !== `${archive.request.mode}-thread` ||
+      job.threadKind !== THREAD_STREAM_BY_MODE[archive.request.mode] ||
       String(job.clip.clipId) !== String(entry.clip.clipId) ||
       job.clip.hash !== entry.clip.hash ||
       job.clip.size !== entry.clip.size

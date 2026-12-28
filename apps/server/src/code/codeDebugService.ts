@@ -1269,7 +1269,7 @@ export class CodeDebugService {
   }
 
   /**
-   * Ends every session that should no longer run. Committed `code-thread`,
+   * Ends every session that should no longer run. Committed `thread.checkout`,
    * `code-checkout`, extension, and approval events run it at once, and a
    * timer every minute.
    */
@@ -1298,7 +1298,7 @@ export class CodeDebugService {
   }
 
   /**
-   * Ends sessions as soon as a committed `code-thread`, `code-checkout`,
+   * Ends sessions as soon as a committed `thread.checkout`, `code-checkout`,
    * extension, or confirmation event could have withdrawn what let them
    * start. The sweep runs after the committing call has finished, not inside
    * its append: a window that moves a thread out of its own session grant of
@@ -2325,7 +2325,7 @@ export class CodeDebugService {
 
 /** The aggregates whose committed events can end a running session. */
 const AUTHORITY_AGGREGATES: ReadonlySet<string> = new Set([
-  "code-thread",
+  "thread.checkout",
   "code-checkout",
   "code-settings",
   EXTENSION_AGGREGATE_TYPE,

@@ -171,7 +171,7 @@ async function openThreadInWindow(host: RealWorkflowHost, threadId: string): Pro
         mode: "work",
         paneId: layout.paneId,
         surface: {
-          kind: "work-thread",
+          kind: "thread",
           id: randomUUID(),
           threadId,
           mode: "work",

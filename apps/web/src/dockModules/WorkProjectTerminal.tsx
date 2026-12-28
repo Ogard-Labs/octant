@@ -76,7 +76,7 @@ export function WorkProjectTerminal(props: {
           terminalId,
           columns: 100,
           rows: 30,
-          workThreadId: folderThreadId,
+          folderThreadId,
         });
         if (started.kind === "project-terminal-refused") {
           forget();

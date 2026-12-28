@@ -251,7 +251,7 @@ function otherTurnSubmission(capacityScheduler: ReturnType<typeof scheduler>) {
   return capacityScheduler.submit({
     reservationId: "77777777-7777-4777-8777-777777777777" as never,
     subject: decodeContextSubjectRef({
-      aggregateType: "code-thread",
+      aggregateType: "thread.checkout",
       aggregateId: "88888888-8888-4888-8888-888888888888",
     }),
     providerInstanceId: providerInstanceId as never,
@@ -2163,7 +2163,7 @@ describe("createAgentRunSessionRuntime", () => {
     );
     expect(admit).toHaveBeenCalledWith(
       expect.objectContaining({
-        threadType: "chat-thread",
+        threadType: "thread.text",
         projectId: "88888888-8888-4888-8888-888888888888",
       }),
     );

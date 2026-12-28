@@ -58,7 +58,7 @@ export function createOwnerPostureHost(options: {
   };
 }): OwnerPostureHost {
   const snapshot = (subject: OwnerPostureSubject): OwnerPostureRead => {
-    if (subject.kind === "work-thread") {
+    if (subject.kind === "thread.folder") {
       if (options.work === undefined) return { status: "refused", kind: "unsupported" };
       const thread = options.work.readThread(subject.threadId);
       const project = thread === undefined ? undefined : options.readProject(thread.projectId);
@@ -85,8 +85,10 @@ export function createOwnerPostureHost(options: {
       };
     }
     const thread =
-      subject.kind === "code-thread" ? options.readThreadWithCheckout(subject.threadId) : undefined;
-    if (subject.kind === "code-thread" && thread === undefined)
+      subject.kind === "thread.checkout"
+        ? options.readThreadWithCheckout(subject.threadId)
+        : undefined;
+    if (subject.kind === "thread.checkout" && thread === undefined)
       return { status: "refused", kind: "not-found" };
     const projectId =
       thread?.projectId ?? (subject.kind === "project" ? subject.projectId : undefined);
@@ -135,12 +137,12 @@ export function createOwnerPostureHost(options: {
           targets.push({ title: project.name, posture: result.posture });
       }
       for (const thread of options.readThreadsWithCheckout()) {
-        const result = snapshot({ kind: "code-thread", threadId: thread.id });
+        const result = snapshot({ kind: "thread.checkout", threadId: thread.id });
         if (result.status === "read")
           targets.push({ title: thread.title, posture: result.posture });
       }
       for (const thread of options.work?.readThreads() ?? []) {
-        const result = snapshot({ kind: "work-thread", threadId: thread.id });
+        const result = snapshot({ kind: "thread.folder", threadId: thread.id });
         if (result.status === "read")
           targets.push({ title: thread.title, posture: result.posture });
       }
@@ -157,7 +159,7 @@ export function createOwnerPostureHost(options: {
       try {
         // No await between the authoritative snapshot and the synchronous
         // service transaction: another command cannot change the target here.
-        if (request.subject.kind === "work-thread") {
+        if (request.subject.kind === "thread.folder") {
           if (options.work === undefined) return { status: "refused", kind: "unsupported" };
           const current = options.work.readThread(request.subject.threadId);
           if (current === undefined) return { status: "refused", kind: "not-found" };
@@ -169,7 +171,7 @@ export function createOwnerPostureHost(options: {
           });
         } else if (!("persistence" in request)) {
           return { status: "refused", kind: "unsupported" };
-        } else if (request.subject.kind === "code-thread") {
+        } else if (request.subject.kind === "thread.checkout") {
           if (options.code === undefined) return { status: "refused", kind: "unsupported" };
           const current = options.readThreadWithCheckout(request.subject.threadId);
           if (current === undefined) return { status: "refused", kind: "not-found" };

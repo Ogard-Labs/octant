@@ -12,7 +12,7 @@ const preset = decodeWorkspacePreset({
   displayName: "Design studio",
   summary: "A browser, an overview and a side chat for design work.",
   mode: "code",
-  panes: ["code-overview", "browser", "side-chat"],
+  panes: ["thread", "browser", "side-chat"],
   defaultSkills: [],
 });
 

@@ -361,9 +361,9 @@ describe("ActivityHistoryProjection", () => {
     try {
       append(
         journal,
-        "code-thread",
+        "thread.checkout",
         ids.checkoutThread,
-        "code.thread-created@1",
+        "thread.created@1",
         checkoutThreadPayload(),
       );
       append(
@@ -427,12 +427,12 @@ describe("ActivityHistoryProjection", () => {
     try {
       append(
         journal,
-        "chat-thread",
+        "thread.text",
         ids.folderlessThread,
-        "chat.thread-created@1",
+        "thread.created@1",
         folderlessThreadPayload(),
       );
-      append(journal, "chat-thread", ids.folderlessThread, "chat.turn-created@1", {
+      append(journal, "thread.text", ids.folderlessThread, "chat.turn-created@1", {
         kind: "turn-created",
         turn: {
           id: ids.turn,
@@ -446,7 +446,7 @@ describe("ActivityHistoryProjection", () => {
       });
       append(
         journal,
-        "chat-thread",
+        "thread.text",
         ids.folderlessThread,
         "chat.attempt-updated@1",
         chatAttempt({ outcome: "streaming" }),
@@ -454,7 +454,7 @@ describe("ActivityHistoryProjection", () => {
       expect(runFacts(connection)).toHaveLength(0);
       append(
         journal,
-        "chat-thread",
+        "thread.text",
         ids.folderlessThread,
         "chat.attempt-updated@1",
         chatAttempt({ outcome: "completed", updatedAt: later }),
@@ -477,9 +477,9 @@ describe("ActivityHistoryProjection", () => {
     try {
       append(
         journal,
-        "chat-thread",
+        "thread.text",
         ids.folderlessThread,
-        "chat.thread-created@1",
+        "thread.created@1",
         folderlessThreadPayload(),
       );
       append(journal, "work-turn", ids.request, "work.turn-updated@1", {
@@ -552,7 +552,7 @@ describe("ActivityHistoryProjection", () => {
     const workRequestId = "83000000-0000-4000-8000-000000000052";
     const workTurnId = "83000000-0000-4000-8000-000000000053";
     try {
-      append(journal, "work-thread", folderThreadId, "work.thread-created@1", {
+      append(journal, "thread.folder", folderThreadId, "thread.created@1", {
         kind: "thread-created",
         thread: {
           id: folderThreadId,
@@ -621,9 +621,9 @@ describe("ActivityHistoryProjection", () => {
     try {
       append(
         journal,
-        "code-thread",
+        "thread.checkout",
         ids.checkoutThread,
-        "code.thread-created@1",
+        "thread.created@1",
         checkoutThreadPayload(),
       );
       append(
@@ -669,9 +669,9 @@ describe("ActivityHistoryProjection", () => {
     try {
       append(
         journal,
-        "code-thread",
+        "thread.checkout",
         ids.checkoutThread,
-        "code.thread-created@1",
+        "thread.created@1",
         checkoutThreadPayload(),
       );
       append(
@@ -734,9 +734,9 @@ describe("ActivityHistoryProjection", () => {
     try {
       append(
         journal,
-        "code-thread",
+        "thread.checkout",
         ids.checkoutThread,
-        "code.thread-created@1",
+        "thread.created@1",
         checkoutThreadPayload(),
       );
       append(

@@ -1,3 +1,4 @@
+import { THREAD_STREAM_BY_MODE } from "@octant/contracts/modes";
 import { ConversationInputTransfer } from "../attachments/conversationInputTransfer";
 import { ChatAttachmentStore } from "./chatAttachmentStore";
 import { randomUUID } from "node:crypto";
@@ -1256,7 +1257,7 @@ describe("Chat lifecycle integration", () => {
     );
     const contextSnapshot = fixture.contextHarness.inspect(
       decodeContextSubjectRef({
-        aggregateType: "chat-thread",
+        aggregateType: "thread.text",
         aggregateId: String(created.thread.id),
       }),
     );
@@ -1415,15 +1416,15 @@ describe("Chat lifecycle integration", () => {
       connection
         .prepare(
           `INSERT INTO event_journal (
-            event_id, aggregate_type, aggregate_id, aggregate_version, event_name, event_version,
+            event_id, stream, aggregate_id, aggregate_version, event_name, event_version,
             correlation_id, actor_kind, actor_id, occurred_at, payload_json, host_id
           ) VALUES (?, ?, ?, 1, ?, 1, ?, 'system', ?, ?, ?, 'local')`,
         )
         .run(
           randomUUID(),
-          `${mode}-thread`,
+          THREAD_STREAM_BY_MODE[mode],
           heldId,
-          `${mode}.thread-created@1`,
+          "thread.created@1",
           randomUUID(),
           ids.actor,
           now,

@@ -279,7 +279,7 @@ export function createImportedCheckoutThreadProvenance(
         importedAfterVersion = envelope.aggregateVersion;
         if (envelope.eventName !== OCTANT_IMPORT_RECORDED) continue;
         try {
-          for (const id of decodeOctantImportRecorded(envelope.payload).codeThreadIds ?? []) {
+          for (const id of decodeOctantImportRecorded(envelope.payload).checkoutThreadIds ?? []) {
             importedThreadIds.add(id);
           }
         } catch {
@@ -298,7 +298,7 @@ export function createImportedCheckoutThreadProvenance(
         if (!importedThreadIds.has(threadId)) return false;
       }
       const moves = journal.replayAggregateType({
-        aggregateType: "code-thread",
+        aggregateType: "thread.checkout",
         eventName: CHECKOUT_THREAD_MOVED_TO_WORKTREE,
         payloadPrefix: { path: "threadId", prefix: threadId },
         afterSequence: 0,

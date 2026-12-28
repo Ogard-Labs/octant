@@ -39,9 +39,10 @@ Desktop Settings has independent visibility switches for the first two.
 Hiding either scope preserves its data. **Side Chat** names a separate feature.
 
 The API routes `chat`, `work` and `code` identify the existing formats for
-these bindings. Versioned commands, saved settings, journal streams and
-links keep their spelling. Opening a row restores its history and layout
-and checks its current Project, files and permissions.
+these bindings. Versioned commands and links retain their spelling. On the
+first start after upgrade the host [migrates the saved threads and settings](journal-and-replay.md#thread-snapshots).
+Opening a row restores its history and layout and checks its current
+Project, files and permissions.
 
 - **No folder.** A thread can belong to a memory-scoped Project or have
   no Project. It has no filesystem or shell authority. Safe research tools
@@ -603,7 +604,7 @@ revision. Forgetting retires the marker and leaves it readable.
   writing turn cannot conflict with it and does not refuse it.
 - **The journal stays authoritative.** Removed turns are never deleted. The
   rewind's own completed result (`thread-rewound` for Code,
-  `work.thread-rewound@1` for Work) is the record that removes them: every
+  `thread.folder-rewound@1` for Work) is the record that removes them: every
   conversation read, the transcript, a fork point, a handoff, the context plan,
   and export leave out each turn that started at or after the rewind's first
   removed turn and before the rewind was journaled. Replay folds the same
@@ -681,7 +682,7 @@ revision. Forgetting retires the marker and leaves it readable.
     Project is not active, on a stale version, and for a turn that is not part
     of the active conversation. Nothing changes until the person answers.
   - **The journal stays authoritative.** The rewind appends one
-    `chat.thread-rewound@1` event, which names the removed turns and carries the
+    `thread.transcript-rewound@1` event, which names the removed turns and carries the
     thread's next version. The projection marks each removed turn `rewound`;
     the turn and its attempts stay journaled. `activeChatTurns` leaves a
     rewound turn out as it does a superseded one, so the transcript, the window

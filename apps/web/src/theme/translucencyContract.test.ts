@@ -1071,9 +1071,7 @@ describe("the ground behind a thread and Home", () => {
     "draft-thread": "ground",
     settings: "veil",
     project: "veil",
-    "chat-thread": "veil",
-    "work-thread": "veil",
-    "code-overview": "veil",
+    thread: "veil",
     "side-chat": "veil",
     "agent-run": "veil",
     "code-file": "solid",
@@ -1109,7 +1107,9 @@ describe("the ground behind a thread and Home", () => {
   };
 
   it("keys every rule on a pane kind the contract writes", () => {
-    const written = WorkspaceTab.members.map((member) => String(member.fields.kind.literal)).sort();
+    const written = [
+      ...new Set(WorkspaceTab.members.map((member) => String(member.fields.kind.literal))),
+    ].sort();
     expect(Object.keys(STANDS_ON).sort()).toEqual(written);
     for (const name of readdirSync(styles, { recursive: true, encoding: "utf8" })) {
       if (!name.endsWith(".css")) continue;
@@ -1135,7 +1135,7 @@ describe("the ground behind a thread and Home", () => {
     // never to give it a plate of its own.
     const named = [...surface.matchAll(/([^{}]*)\{/g)]
       .map((match) => match[1] ?? "")
-      .filter((selector) => kindsIn(selector).includes("chat-thread"));
+      .filter((selector) => kindsIn(selector).includes("thread"));
     expect(named).toHaveLength(1);
     expect(named[0]).toContain("> .workspace-layer::before");
   });
@@ -1240,21 +1240,21 @@ describe("the ground behind a thread and Home", () => {
       const pane = kind as WorkspaceTab["kind"];
       expect(stage({ panes: [pane] }), kind).toBe(stands !== "solid");
       // A tool beside a thread shares the one fill, so both stand on it.
-      expect(stage({ panes: ["code-overview", pane] }), `${kind} beside a thread`).toBe(
+      expect(stage({ panes: ["thread", pane] }), `${kind} beside a thread`).toBe(
         stands !== "solid",
       );
     }
     // A page covers whatever is open under it.
-    expect(stage({ panes: ["chat-thread"], page: "inbox-layer" })).toBe(true);
+    expect(stage({ panes: ["thread"], page: "inbox-layer" })).toBe(true);
     expect(stage({ panes: ["browser"], page: "agents-center-layer" })).toBe(true);
     expect(stage({ panes: ["browser"], page: "inbox-layer", material: "translucent" })).toBe(true);
-    expect(stage({ panes: ["chat-thread"], material: "translucent" })).toBe(true);
+    expect(stage({ panes: ["thread"], material: "translucent" })).toBe(true);
     // So does Settings, and what it keeps out of sight afterwards does not.
     expect(stage({ panes: ["browser"], settings: "open" })).toBe(true);
     expect(stage({ panes: ["browser"], settings: "open", material: "translucent" })).toBe(true);
     expect(stage({ panes: ["browser"], settings: "kept" })).toBe(false);
     // A hidden stage under something that lays no veil keeps its fill.
-    expect(stage({ panes: ["chat-thread"], hidden: true })).toBe(false);
+    expect(stage({ panes: ["thread"], hidden: true })).toBe(false);
   });
 
   it("lays one veil on each surface: a pane that shows the ground takes the pane's, and a page leaves the panes under it clear", () => {

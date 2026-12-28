@@ -229,7 +229,7 @@ export interface RemoteServerGrantServiceOptions {
     signal?: AbortSignal,
   ) => Promise<LocalListenerHolding>;
   /** Whether Code is on; a grant is a Code thread's, so it closes when Code is off. */
-  readonly isCodeEnabled: () => boolean;
+  readonly areCheckoutThreadsEnabled: () => boolean;
   /** Optional server Project relayed previews owned by person-paired devices. */
   readonly serverProjectPreviews?: Pick<ServerPreviewTunnels, "hasRelayGrant" | "openRelayStream">;
   readonly relayLimits?: Partial<RemoteServerRelayLimits>;
@@ -964,7 +964,7 @@ export class RemoteServerGrantService {
   observeCommitted(append: CommittedAppend): void {
     for (const event of append.events) {
       try {
-        if (event.eventName === "code.thread-updated@1" && event.aggregateType === "code-thread") {
+        if (event.eventName === "thread.updated@1" && event.aggregateType === "thread.checkout") {
           const { thread } = decodeCheckoutThreadUpdated(event.payload);
           if (thread.lifecycle !== "active") this.closeThread(String(thread.id), "thread-archived");
         } else if (event.eventName === THREAD_RETENTION_EVENT_NAMES.threadPurged) {
@@ -1047,7 +1047,7 @@ export class RemoteServerGrantService {
   > {
     const grant = this.#grantFor(input.grantId, input.principal);
     if (grant === undefined) return closedGrant();
-    if (!this.#options.isCodeEnabled()) {
+    if (!this.#options.areCheckoutThreadsEnabled()) {
       this.#closeGrant(grant, "code-disabled");
       return closedGrant();
     }
@@ -1085,7 +1085,7 @@ export class RemoteServerGrantService {
   ): Extract<RemoteServerRelayOutcome, { readonly kind: "refused" | "session-ended" }> | undefined {
     if (!input.stillAuthorized()) return { kind: "session-ended" };
     if (this.#grants.get(String(grant.grantId)) !== grant) return closedGrant();
-    if (!this.#options.isCodeEnabled()) {
+    if (!this.#options.areCheckoutThreadsEnabled()) {
       this.#closeGrant(grant, "code-disabled");
       return closedGrant();
     }

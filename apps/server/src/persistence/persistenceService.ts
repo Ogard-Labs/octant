@@ -555,26 +555,9 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
   const startProgress =
     windows === undefined ? createHostStartProgressWriter(store.directory) : undefined;
   startProgress?.report("migrating", 0, 0);
-  let migration: ReturnType<typeof migrateStoreWithBackup>;
-  try {
-    migration = migrateStoreWithBackup({
-      databasePath: store.databasePath,
-      dataDirectory: store.directory,
-      migrations: MIGRATIONS,
-      clock,
-      openConnection,
-      onProgress: (phase, done, total) => startProgress?.report(phase, done, total),
-      ...(windows === undefined ? {} : { windowsFiles: windows.files }),
-    });
-  } catch (error) {
-    // The record promises a start that is working; a refused start must not
-    // leave it behind for the next desktop to read as progress.
-    startProgress?.clear();
-    throw error;
-  }
-  const connection = migration.connection;
-
-  try {
+  // Reuse the normal startup scan. On an upgrade it must finish while the
+  // verified backup is still available, before the host accepts any work.
+  const inspectJournal = (connection: SqliteConnection, migratedThisStart: boolean) => {
     // After migrations, so a new index starts with statistics too.
     try {
       refreshPlannerStatistics(connection, { initial: true });
@@ -584,21 +567,12 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
     const runtime = createPhase1RuntimeRegistries();
     const projections = runtime.projections;
     const journal = new Journal({ connection, registry: runtime.events, projections, clock });
-    // A committed append rewrote the rows of the aggregates it touched.
-    let publishedHead = 0;
-    journal.subscribeCommitted(({ events, firstSequence, lastSequence }) => {
-      // A gap or a reused sequence leaves the list's intervening writes unknown.
-      if (firstSequence !== publishedHead + 1) forgetKeptRows(connection);
-      for (const event of events) forgetKeptAggregate(connection, event);
-      publishedHead = lastSequence;
-    });
     // Rows an earlier start already found compatible are skipped, but only by
     // the same bundled build on an unmigrated schema. A migrating start, a
     // source run or an unreadable build scans everything. The fingerprint is
     // taken after the migrations, so a migrating start still records the
     // watermark once its scan has proved the journal; without that, the start
     // after every nightly update that migrated paid a second full scan.
-    const migratedThisStart = migration.status.appliedVersions.length > 0;
     const fingerprint = fingerprintFor(
       options.buildIdentity ?? defaultBuildIdentity,
       runtime.events,
@@ -619,6 +593,60 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       (done, total) => startProgress?.report("verifying", done, total),
       turns?.accept,
     );
+    return {
+      runtime,
+      projections,
+      journal,
+      fingerprint,
+      scannedHead,
+      verifiedThrough,
+      turns,
+      compatibility,
+    };
+  };
+  let upgraded: ReturnType<typeof inspectJournal> | undefined;
+  let migration: ReturnType<typeof migrateStoreWithBackup>;
+  try {
+    migration = migrateStoreWithBackup({
+      databasePath: store.databasePath,
+      dataDirectory: store.directory,
+      migrations: MIGRATIONS,
+      clock,
+      openConnection,
+      verifyUpgrade: (connection) => {
+        upgraded = inspectJournal(connection, true);
+        return upgraded.compatibility;
+      },
+      onProgress: (phase, done, total) => startProgress?.report(phase, done, total),
+      ...(windows === undefined ? {} : { windowsFiles: windows.files }),
+    });
+  } catch (error) {
+    // The record promises a start that is working; a refused start must not
+    // leave it behind for the next desktop to read as progress.
+    startProgress?.clear();
+    throw error;
+  }
+  const connection = migration.connection;
+
+  try {
+    const {
+      runtime,
+      projections,
+      journal,
+      fingerprint,
+      scannedHead,
+      verifiedThrough,
+      turns,
+      compatibility,
+    } = upgraded ?? inspectJournal(connection, false);
+    // A committed append rewrote the rows of the aggregates it touched.
+    let publishedHead = 0;
+    journal.subscribeCommitted(({ events, firstSequence, lastSequence }) => {
+      // A gap or a reused sequence leaves the list's intervening writes unknown.
+      if (firstSequence !== publishedHead + 1) forgetKeptRows(connection);
+      for (const event of events) forgetKeptAggregate(connection, event);
+      publishedHead = lastSequence;
+    });
     if (!compatibility.compatible) {
       clearJournalWatermark(connection);
       quarantineIncompatibleJournal({

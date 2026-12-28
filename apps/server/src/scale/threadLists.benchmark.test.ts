@@ -110,7 +110,7 @@ it.skipIf(!enabled)(
               kind: "switch-project-surface",
               mode: "code",
               surface: {
-                kind: "code-overview",
+                kind: "thread",
                 mode: "code",
                 threadId: decodeThreadId(threadId),
                 id: decodeWorkspaceTabId(randomUUID()),

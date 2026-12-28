@@ -461,7 +461,7 @@ describe("fleet activity route", () => {
   it("leaves a waiting subagent out of the menu bar when its mode is off", async () => {
     const boundWindow = decodeWindowId("00000000-0000-4000-8000-000000000802");
     const { route } = fixture({
-      settings: { ...defaultShellSettings(), workEnabled: false },
+      settings: { ...defaultShellSettings(), folderThreadsEnabled: false },
       pending: [],
       boundProjectWindows: [boundWindow],
       childPending: async () => [waitingChild("child-approval", "2026-10-06T08:02:00.000Z")],
@@ -492,7 +492,11 @@ describe("fleet activity route", () => {
 
   it("asks a disabled mode for nothing", async () => {
     const { route, sources } = fixture({
-      settings: { ...defaultShellSettings(), chatEnabled: false, workEnabled: false },
+      settings: {
+        ...defaultShellSettings(),
+        textThreadsEnabled: false,
+        folderThreadsEnabled: false,
+      },
       chat: [{ threadId: "chat-1", title: "Trip plan" }],
     });
     const body = await (await route(request()))?.json();

@@ -659,7 +659,7 @@ export class PullRequestGuideService {
       spend?.admit({
         reservationId,
         threadId: String(thread.id),
-        threadType: "code-thread",
+        threadType: "thread.checkout",
         projectId: String(thread.projectId),
         countsAsTurn: true,
       }).status === "refused"

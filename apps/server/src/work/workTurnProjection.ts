@@ -805,7 +805,7 @@ function applyWorkTurnEnvelope(projection: WorkTurnProjection, event: JournalHyd
     projection.applyJournaled(event.payload as WorkTurnLoopStopped, aggregateVersion);
   } else if (event.eventName === "work.turn-stall-noticed@1") {
     projection.applyJournaled(event.payload as WorkTurnStallNoticed, aggregateVersion);
-  } else if (event.eventName === "work.thread-rewound@1") {
+  } else if (event.eventName === "thread.folder-rewound@1") {
     projection.applyJournaled(event.payload as FolderThreadRewound, aggregateVersion);
   }
 }

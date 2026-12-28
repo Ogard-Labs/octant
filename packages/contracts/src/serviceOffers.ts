@@ -27,7 +27,7 @@ export const SERVICE_OFFER_DECISION_MAX_BYTES = 8_192;
 export const TranscriptionOffer = Schema.Struct({
   kind: Schema.Literal("transcribe"),
   offerId: ServiceOfferId,
-  threadKind: Schema.Literals(["work-thread", "code-thread"]),
+  threadKind: Schema.Literals(["thread.folder", "thread.checkout"]),
   scopeId: ImageGenerationScopeId,
   requestedAt: UtcTimestamp,
   relativePath: CodeRelativePath.check(Schema.isMaxLength(512)),
@@ -47,7 +47,7 @@ export const decodeTranscriptionOffer = Schema.decodeUnknownSync(
 export const NarrationOffer = Schema.Struct({
   kind: Schema.Literal("narrate"),
   offerId: ServiceOfferId,
-  threadKind: Schema.Literals(["work-thread", "code-thread"]),
+  threadKind: Schema.Literals(["thread.folder", "thread.checkout"]),
   scopeId: ImageGenerationScopeId,
   requestedAt: UtcTimestamp,
   excerpt: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(300)),

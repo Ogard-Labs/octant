@@ -1,4 +1,5 @@
-import { THREAD_AGGREGATE_TYPE_BY_MODE } from "./threadIdentity";
+import { type ThreadStream } from "@octant/contracts/modes";
+import { THREAD_STREAM_BY_MODE } from "./threadIdentity";
 import {
   AGENT_RUN_TURN_REQUEST_SHAPE,
   AGENT_RUN_USAGE_AGGREGATE_TYPE,
@@ -48,11 +49,11 @@ const usageEventNames = new Set(["context.usage-reconciled@1"]);
 /** Maps a usage subject aggregate type to a domain mode when derivable. */
 export function deriveModeFromSubjectType(subjectType: string): string | undefined {
   switch (subjectType) {
-    case "chat-thread":
+    case "thread.text":
       return "chat";
-    case "work-thread":
+    case "thread.folder":
       return "work";
-    case "code-thread":
+    case "thread.checkout":
     // Spend of a Code Project that no thread made, such as a suggested branch name.
     case "code-project":
       return "code";
@@ -119,7 +120,7 @@ export class UsageProjection implements Projection {
       aggregateType:
         event.aggregateType === PROVIDER_CLOUD_USAGE_AGGREGATE_TYPE ||
         event.aggregateType === PULL_REQUEST_REVIEW_USAGE_AGGREGATE_TYPE
-          ? "code-thread"
+          ? "thread.checkout"
           : event.aggregateType === WORKTREE_BRANCH_SUGGESTION_USAGE_AGGREGATE_TYPE
             ? "code-project"
             : event.aggregateType === AGENT_RUN_USAGE_AGGREGATE_TYPE
@@ -293,7 +294,7 @@ export class CodeUsageProjection implements Projection {
     const start = connection
       .prepare(`
       SELECT payload_json, global_sequence FROM event_journal
-      WHERE aggregate_type = 'code-operation' AND aggregate_id = ?
+      WHERE stream = 'code-operation' AND aggregate_id = ?
         AND event_name = 'code.operation-event-recorded@1' AND global_sequence < ?
         AND json_extract(payload_json, '$.event.kind') = 'conversation-turn-started'
       ORDER BY global_sequence DESC LIMIT 1
@@ -324,7 +325,7 @@ export class CodeUsageProjection implements Projection {
           model_id, request_shape, quality, input_tokens, output_tokens,
           planned_input_tokens, variance_tokens, schema_version,
           attribution_json, observed_at, last_sequence, host_id, planning_available
-        ) VALUES (?, 'code-thread', ?, ?, ?, 'code-provider-turn', 'unavailable', 0, 0, 0, 0, ?, '[]', ?, ?, ?, 0)
+        ) VALUES (?, 'thread.checkout', ?, ?, ?, 'code-provider-turn', 'unavailable', 0, 0, 0, 0, ?, '[]', ?, ?, ?, 0)
         ON CONFLICT (reconciliation_id) DO NOTHING
       `)
         .run(
@@ -360,7 +361,7 @@ export class CodeUsageProjection implements Projection {
         cost_usd_micros, cost_kind,
         planned_input_tokens, variance_tokens, schema_version,
         attribution_json, observed_at, last_sequence, host_id, planning_available
-      ) VALUES (?, 'code-thread', ?, ?, ?, 'code-provider-turn', 'exact', ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, '[]', ?, ?, ?, 0)
+      ) VALUES (?, 'thread.checkout', ?, ?, ?, 'code-provider-turn', 'exact', ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, '[]', ?, ?, ?, 0)
       ON CONFLICT (reconciliation_id) DO UPDATE SET
         quality = excluded.quality,
         input_tokens = excluded.input_tokens,
@@ -405,7 +406,7 @@ function providerSessionReady(
     connection
       .prepare(`
       SELECT 1 AS present FROM event_journal
-      WHERE aggregate_type = 'code-operation' AND aggregate_id = ?
+      WHERE stream = 'code-operation' AND aggregate_id = ?
         AND event_name = 'code.operation-event-recorded@1'
         AND global_sequence > ? AND global_sequence < ?
         AND json_extract(payload_json, '$.event.kind') = 'provider-session-ready'
@@ -482,14 +483,12 @@ export interface UsageQueryFilter {
 
 /** Usage receipts retain the source stream. Every receipt now resolves its
  * current Project through the same indexed thread row. */
-const PROJECT_THREADS = Object.entries(THREAD_AGGREGATE_TYPE_BY_MODE).map(
-  ([mode, subjectType]) => ({
-    mode,
-    subjectType,
-    threads: (match: (projectColumn: string) => string) =>
-      `SELECT thread_id FROM thread_projection WHERE aggregate_type = '${subjectType}' AND ${match("project_id")}`,
-  }),
-);
+const PROJECT_THREADS = Object.entries(THREAD_STREAM_BY_MODE).map(([mode, subjectType]) => ({
+  mode,
+  subjectType,
+  threads: (match: (projectColumn: string) => string) =>
+    `SELECT thread_id FROM thread_projection WHERE stream = '${subjectType}' AND ${match("project_id")}`,
+}));
 
 /**
  * The owning Project of every Project-bearing usage subject type, as one SQL
@@ -520,7 +519,7 @@ function projectBearingSubjectTerms(
       ({ mode, threads }) => `(subject_type = 'agent-run'
     AND subject_id IN (
       SELECT aggregate_id FROM event_journal
-      WHERE aggregate_type = 'agent-run'
+      WHERE stream = 'agent-run'
         AND event_name = 'agent.run-requested@1'
         AND json_extract(payload_json, '$.run.routingReceipt.mode') = '${mode}'
         AND json_extract(payload_json, '$.run.parentThreadId') IN (${threads(match)})
@@ -535,8 +534,8 @@ function projectBearingSubjectTerms(
       ({ subjectType, threads }) => `(subject_type IN ('image-job', 'video-job')
     AND subject_id IN (
       SELECT aggregate_id FROM event_journal
-      WHERE ((aggregate_type = 'image-job' AND event_name = 'image.job-queued@1')
-        OR (aggregate_type = 'video-job' AND event_name = 'video.job-queued@1'))
+      WHERE ((stream = 'image-job' AND event_name = 'image.job-queued@1')
+        OR (stream = 'video-job' AND event_name = 'video.job-queued@1'))
         AND json_extract(payload_json, '$.job.threadKind') = '${subjectType}'
         AND json_extract(payload_json, '$.job.scopeId') IN (${threads(match)})
     ))`,
@@ -732,19 +731,21 @@ export function usageModeCondition(
         ? `
     OR (subject_type IN ('image-job', 'video-job') AND subject_id IN (
       SELECT aggregate_id FROM event_journal
-      WHERE ((aggregate_type = 'image-job' AND event_name = 'image.job-queued@1')
-        OR (aggregate_type = 'video-job' AND event_name = 'video.job-queued@1'))
+      WHERE ((stream = 'image-job' AND event_name = 'image.job-queued@1')
+        OR (stream = 'video-job' AND event_name = 'video.job-queued@1'))
         AND json_extract(payload_json, '$.job.threadKind') = ?
     ))`
         : ""
     }
     OR (subject_type = 'agent-run' AND subject_id IN (
       SELECT aggregate_id FROM event_journal
-      WHERE aggregate_type = 'agent-run'
+      WHERE stream = 'agent-run'
         AND event_name = 'agent.run-requested@1'
         AND json_extract(payload_json, '$.run.routingReceipt.mode') = ?
     )))`,
-    params: imageJobs ? [`${mode}-thread`, `${mode}-thread`, mode] : [`${mode}-thread`, mode],
+    params: imageJobs
+      ? [THREAD_STREAM_BY_MODE[mode], THREAD_STREAM_BY_MODE[mode], mode]
+      : [THREAD_STREAM_BY_MODE[mode], mode],
   };
 }
 
@@ -858,12 +859,12 @@ function decodeUsageRow(row: UsageRecordProjectionRow): UsageRecord {
 function shieldReviewedThreadType(
   connection: SqliteConnection,
   threadId: string,
-): "work-thread" | "code-thread" {
+): "thread.folder" | "thread.checkout" {
   const isWork =
     connection
       .prepare(
         `SELECT 1 AS present FROM event_journal
-         WHERE aggregate_type = 'work-thread' AND aggregate_id = ? LIMIT 1`,
+         WHERE stream = 'thread.folder' AND aggregate_id = ? LIMIT 1`,
       )
       .get(threadId) !== undefined ||
     connection
@@ -871,23 +872,20 @@ function shieldReviewedThreadType(
         `SELECT 1 AS present FROM thread_purge_tombstone WHERE mode = 'work' AND thread_id = ?`,
       )
       .get(threadId) !== undefined;
-  return isWork ? "work-thread" : "code-thread";
+  return isWork ? "thread.folder" : "thread.checkout";
 }
 
 /** Which mode's thread a distillation was for, by the thread's own history or its tombstone. */
-function distilledThreadType(
-  connection: SqliteConnection,
-  threadId: string,
-): "chat-thread" | "work-thread" | "code-thread" {
+function distilledThreadType(connection: SqliteConnection, threadId: string): ThreadStream {
   for (const [mode, type] of [
-    ["chat", "chat-thread"],
-    ["work", "work-thread"],
+    ["chat", "thread.text"],
+    ["work", "thread.folder"],
   ] as const) {
     const present =
       connection
         .prepare(
           `SELECT 1 AS present FROM event_journal
-           WHERE aggregate_type = ? AND aggregate_id = ? LIMIT 1`,
+           WHERE stream = ? AND aggregate_id = ? LIMIT 1`,
         )
         .get(type, threadId) !== undefined ||
       connection
@@ -895,7 +893,7 @@ function distilledThreadType(
         .get(mode, threadId) !== undefined;
     if (present) return type;
   }
-  return "code-thread";
+  return "thread.checkout";
 }
 
 /**
@@ -914,7 +912,7 @@ function subjectPurged(
       connection
         .prepare(
           `SELECT 1 AS present FROM event_journal
-           WHERE aggregate_type = 'agent-run' AND aggregate_id = ?
+           WHERE stream = 'agent-run' AND aggregate_id = ?
              AND event_name = 'agent.run-requested@1'`,
         )
         .get(String(subject.aggregateId)) === undefined
@@ -931,11 +929,11 @@ function subjectPurged(
 
 function usageSubjectMode(aggregateType: string): "chat" | "work" | "code" | undefined {
   switch (aggregateType) {
-    case "chat-thread":
+    case "thread.text":
       return "chat";
-    case "work-thread":
+    case "thread.folder":
       return "work";
-    case "code-thread":
+    case "thread.checkout":
       return "code";
     default:
       return undefined;
@@ -967,8 +965,8 @@ export function readImageJobThread(
       `SELECT json_extract(payload_json, '$.job.threadKind') AS thread_kind,
          json_extract(payload_json, '$.job.scopeId') AS scope_id
        FROM event_journal
-       WHERE ((aggregate_type = 'image-job' AND event_name = 'image.job-queued@1')
-           OR (aggregate_type = 'video-job' AND event_name = 'video.job-queued@1'))
+       WHERE ((stream = 'image-job' AND event_name = 'image.job-queued@1')
+           OR (stream = 'video-job' AND event_name = 'video.job-queued@1'))
          AND aggregate_id = ?`,
     )
     .get(jobId) as

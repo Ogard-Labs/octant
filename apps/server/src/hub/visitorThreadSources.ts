@@ -231,7 +231,7 @@ function codeMessagesSteered(
     .prepare(`
       SELECT event_name, event_version, payload_json
       FROM event_journal
-      WHERE aggregate_type = ?
+      WHERE stream = ?
         AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.threadId') END = ?
       ORDER BY global_sequence DESC
       LIMIT ?

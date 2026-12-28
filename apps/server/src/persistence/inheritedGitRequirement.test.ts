@@ -165,7 +165,7 @@ describe("a Git requirement stored while it was on by default", () => {
       .prepare(
         `UPDATE event_journal
          SET payload_json = json_remove(payload_json, '$.settings.requireGitRepository')
-         WHERE aggregate_type = 'code-settings' AND aggregate_version = 1`,
+         WHERE stream = 'code-settings' AND aggregate_version = 1`,
       )
       .run();
     stored.close();

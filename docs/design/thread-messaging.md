@@ -234,7 +234,7 @@ approved by the maintainer on 2026-10-12. This section is the effective rule.
 - **Waking an idle recipient.** Every Code thread has a **Wake when a message
   arrives** switch in its header menu and its row's context menu. It is off by
   default, only a person sets it (a window on the host or a device the host's own person paired, journaled as that device; never an agent, a routine, or a peer; maintainer decision, 2026-11-12; an owner device the host honors as its person sets it as a paired device does (maintainer decision, 2026-11-30), and one the person requires an unlock of sets it through the owner routes `code-threads/wake/read` and `code-threads/wake/change` with its own fresh unlock),
-  and each change is journaled as the thread's own `code.thread-updated@1`
+  and each change is journaled as the thread's own `thread.updated@1`
   (command `set-code-thread-message-wake`). When a
   message is admitted for a thread with the switch on and the thread is idle,
   the host starts one turn to carry it, so agents can coordinate without a
@@ -536,7 +536,7 @@ worker thread under the rules in
   (maintainer decision, 2026-11-13): off by default, set by a person from the
   thread's row menu at a local window (command
   `set-work-thread-message-wake`, journaled as the thread's own
-  `work.thread-updated@1`; a paired device is refused today, as for Code's
+  `thread.updated@1`; a paired device is refused today, as for Code's
   switch). With it on, a message for an idle Work thread starts one host turn
   to carry it, under the same decision and the same bounds as Code (30 wake
   turns a thread in any hour, 10 rounds by hop count), counted in the same

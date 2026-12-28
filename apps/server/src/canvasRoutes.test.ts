@@ -903,7 +903,7 @@ describe("resolveCanvasActiveContext", () => {
               nodeId: "00000000-0000-4000-8000-000000000904" as never,
               paneId: splitPaneId,
               surface: {
-                kind: "chat-thread",
+                kind: "thread",
                 id: "00000000-0000-4000-8000-000000000903" as never,
                 mode: "chat",
                 title: "Second project thread",
@@ -1006,7 +1006,7 @@ describe("resolveCanvasActiveContext", () => {
               nodeId: "00000000-0000-4000-8000-000000000904" as never,
               paneId: "00000000-0000-4000-8000-000000000902" as never,
               surface: {
-                kind: "chat-thread",
+                kind: "thread",
                 id: "00000000-0000-4000-8000-000000000903" as never,
                 mode: "chat",
                 title: "Second project thread",

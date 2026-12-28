@@ -227,7 +227,7 @@ export function gitHandovers(options: {
       if (command.kind === "list-handovers") {
         const heads = connection
           .prepare(
-            "SELECT aggregate_id FROM event_journal WHERE aggregate_type=? GROUP BY aggregate_id HAVING MAX(aggregate_version)=1 ORDER BY MAX(global_sequence) DESC LIMIT 32",
+            "SELECT aggregate_id FROM event_journal WHERE stream=? GROUP BY aggregate_id HAVING MAX(aggregate_version)=1 ORDER BY MAX(global_sequence) DESC LIMIT 32",
           )
           .all(aggregateType) as readonly { readonly aggregate_id: string }[];
         const items = [];

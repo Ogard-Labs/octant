@@ -86,9 +86,13 @@ import {
   ChatDeleted,
   ChatDeletionRequested,
   ChatSettingsUpdated,
-  FolderlessThreadCreated,
+  ThreadCreated,
+  ThreadUpdated,
+  FolderThreadCreated,
+  FolderThreadUpdated,
+  PersistedCheckoutThreadCreated,
+  PersistedCheckoutThreadUpdated,
   FolderlessThreadRewound,
-  FolderlessThreadUpdated,
   ChatTurnCreated,
   ChatTurnLoopNoticed,
   ChatTurnLoopStopped,
@@ -191,16 +195,10 @@ import {
   CheckoutThreadFollowUpUpdated,
   PersistedCheckoutThreadFollowUpUpdated,
   CodeSettingsUpdated,
-  CheckoutThreadCreated,
   CodeCheckWaitRecorded,
   CodeProjectConversationBound,
   ThreadRepositoriesSelected,
-  CheckoutThreadUpdated,
-  PersistedCheckoutThreadCreated,
-  PersistedCheckoutThreadUpdated,
   WorkArtifactMutationFrame,
-  FolderThreadCreated,
-  FolderThreadUpdated,
   FolderThreadCompletionConfirmed,
   WorkSettingsUpdated,
   WORK_COORDINATOR_EVENT_NAMES,
@@ -914,9 +912,23 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register("thread.git-handover@1", 1, GitHandoverRecord)
     .register("thread.personal-history@1", 1, PersonalMoveHistory)
     .register("chat.settings-updated@1", 1, ChatSettingsUpdated)
-    .register("chat.thread-created@1", 1, FolderlessThreadCreated)
-    .register("chat.thread-updated@1", 1, FolderlessThreadUpdated)
-    .register("chat.thread-rewound@1", 1, FolderlessThreadRewound)
+    // A folder writer can omit its default access. A checkout writer must
+    // always confirm a delivery outcome. Only replay can supply the old one.
+    .register("thread.created@1", 1, Schema.Union([ThreadCreated, FolderThreadCreated]), {
+      persistedSchema: Schema.Union([
+        ThreadCreated,
+        FolderThreadCreated,
+        PersistedCheckoutThreadCreated,
+      ]),
+    })
+    .register("thread.updated@1", 1, Schema.Union([ThreadUpdated, FolderThreadUpdated]), {
+      persistedSchema: Schema.Union([
+        ThreadUpdated,
+        FolderThreadUpdated,
+        PersistedCheckoutThreadUpdated,
+      ]),
+    })
+    .register("thread.transcript-rewound@1", 1, FolderlessThreadRewound)
     .register("chat.turn-created@1", 1, ChatTurnCreated)
     .register("chat.attempt-updated@1", 1, ChatAttemptUpdated)
     .register("chat.attempt-response-appended@1", 1, ChatAttemptResponseAppended)
@@ -944,14 +956,8 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register("code.settings-updated@1", 1, CodeSettingsUpdated)
     .register("code.project-conversation-bound@1", 1, CodeProjectConversationBound)
     .register(WORK_PROJECT_CONVERSATION_BOUND_EVENT, 1, WorkProjectConversationBound)
-    .register("code.thread-repositories-selected@1", 1, ThreadRepositoriesSelected)
+    .register("thread.repositories-selected@1", 1, ThreadRepositoriesSelected)
     .register("code.check-wait-recorded@1", 1, CodeCheckWaitRecorded)
-    .register("code.thread-created@1", 1, CheckoutThreadCreated, {
-      persistedSchema: PersistedCheckoutThreadCreated,
-    })
-    .register("code.thread-updated@1", 1, CheckoutThreadUpdated, {
-      persistedSchema: PersistedCheckoutThreadUpdated,
-    })
     .register("code.checkout-observed@1", 1, CodeCheckoutObserved)
     .register("code.checkout-removed@1", 1, CodeCheckoutRemoved)
     .register(CHECKOUT_THREAD_MOVED_TO_WORKTREE, 1, ThreadMovedToWorktree)
@@ -1132,9 +1138,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register(DIAGNOSTICS_FAILURE_INCIDENT_RECORDED, 1, DiagnosticsFailureIncidentRecorded)
     .register(DIAGNOSTICS_EXPORT_RECEIPT_RECORDED, 1, DiagnosticsExportReceiptRecorded)
     .register(SUPPORT_BUNDLE_EXPORTED_EVENT, 1, SupportBundleExported)
-    .register("work.thread-created@1", 1, FolderThreadCreated)
-    .register("work.thread-updated@1", 1, FolderThreadUpdated)
-    .register("work.thread-completion-confirmed@1", 1, FolderThreadCompletionConfirmed)
+    .register("thread.completion-confirmed@1", 1, FolderThreadCompletionConfirmed)
     .register("work.settings-updated@1", 1, WorkSettingsUpdated)
     .register(WORK_COORDINATOR_EVENT_NAMES.designationUpdated, 1, WorkCoordinatorDesignationUpdated)
     .register(WORK_COORDINATOR_EVENT_NAMES.proposalUpdated, 1, WorkCoordinatorProposalUpdated)
@@ -1143,7 +1147,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register("work.turn-loop-noticed@1", 1, WorkTurnLoopNoticed)
     .register("work.turn-loop-stopped@1", 1, WorkTurnLoopStopped)
     .register("work.turn-stall-noticed@1", 1, WorkTurnStallNoticed)
-    .register("work.thread-rewound@1", 1, FolderThreadRewound)
+    .register("thread.folder-rewound@1", 1, FolderThreadRewound)
     .register("work.artifact-mutation-recorded@1", 1, WorkArtifactMutationFrame)
     .register("work.promotion-recorded@1", 1, WorkPromotionFrame)
     .register("work.research-recorded@1", 1, WorkResearchFrame)

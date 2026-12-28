@@ -126,7 +126,7 @@ export function ProjectActionsSheet(props: ProjectActionsSheetProps) {
           },
         }
       : folderThreadId !== undefined
-        ? { workThreadId: decodeThreadId(folderThreadId) }
+        ? { folderThreadId: decodeThreadId(folderThreadId) }
         : {};
 
   const handleSelectAction = async (action: ProjectAction) => {
@@ -176,7 +176,7 @@ export function ProjectActionsSheet(props: ProjectActionsSheetProps) {
         columns: PHONE_COLUMNS,
         rows: PHONE_ROWS,
         ...(preview.action.thread === undefined ? {} : { thread: preview.action.thread }),
-        ...(folderThreadId === undefined ? {} : { workThreadId: decodeThreadId(folderThreadId) }),
+        ...(folderThreadId === undefined ? {} : { folderThreadId: decodeThreadId(folderThreadId) }),
         projectVersion: preview.projectVersion,
         ...(preview.action.server === undefined
           ? {}

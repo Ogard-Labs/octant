@@ -40,8 +40,8 @@ export class ZenThreadCatalog {
 
     const entries: ZenThreadCatalogEntry[] = [];
     const routes: OctantMode[] = ["code"];
-    if (settings.chatEnabled) routes.push("chat");
-    if (settings.workEnabled) routes.push("work");
+    if (settings.textThreadsEnabled) routes.push("chat");
+    if (settings.folderThreadsEnabled) routes.push("work");
     for (const thread of this.dependencies.readThreads(routes)) {
       if (thread.toolsOff || thread.lifecycle === "deleting" || thread.lifecycle === "deleted")
         continue;

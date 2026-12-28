@@ -2457,7 +2457,7 @@ export class HostUpdateService {
       const rows = this.#options.connection
         .prepare(
           `SELECT payload_json FROM event_journal
-           WHERE aggregate_type = ? AND event_name = ?
+           WHERE stream = ? AND event_name = ?
            ORDER BY global_sequence DESC
            LIMIT ?`,
         )

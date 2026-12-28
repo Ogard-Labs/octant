@@ -255,7 +255,7 @@ describe("a thread started with No project", () => {
     const observeCodeProjectRepository = vi.fn(async () => undefined);
     const fixture = fixtureService({
       scratchFolders: port(),
-      settings: { chatEnabled: true, workEnabled: false },
+      settings: { textThreadsEnabled: true, folderThreadsEnabled: false },
       initializeGitRepository,
       observeCodeProjectRepository,
     });
@@ -524,7 +524,7 @@ describe("a thread started with No project", () => {
   it("refuses while Work is off, and makes nothing on disk", async () => {
     const fixture = fixtureService({
       scratchFolders: port(),
-      settings: { chatEnabled: true, workEnabled: false },
+      settings: { textThreadsEnabled: true, folderThreadsEnabled: false },
     });
     await expect(
       fixture.service.executeProject(windowId, create(scratchId), person),
@@ -1056,7 +1056,9 @@ describe("ProjectService", () => {
   });
 
   it("rejects disabled modes and archived mutations", async () => {
-    const fixture = fixtureService({ settings: { chatEnabled: false, workEnabled: false } });
+    const fixture = fixtureService({
+      settings: { textThreadsEnabled: false, folderThreadsEnabled: false },
+    });
     const archived = fixtureService({ projects: [{ ...chatProject(), lifecycle: "archived" }] });
     await expect(
       fixture.service.executeProject(windowId, {
@@ -1495,7 +1497,7 @@ describe("ProjectService", () => {
     const disabledChat = fixtureService({
       projects: [chatProject(), workProject()],
       memory: [activeMemory()],
-      settings: { chatEnabled: false, workEnabled: true },
+      settings: { textThreadsEnabled: false, folderThreadsEnabled: true },
     });
     await expect(
       disabledChat.service.executeMemory({
@@ -1522,7 +1524,7 @@ describe("ProjectService", () => {
     const disabledWork = fixtureService({
       projects: [chatProject(), workProject()],
       memory: [activeMemory()],
-      settings: { chatEnabled: true, workEnabled: false },
+      settings: { textThreadsEnabled: true, folderThreadsEnabled: false },
     });
     await expect(
       disabledWork.service.executeMemory({
@@ -3199,7 +3201,7 @@ function fixtureService(
     hookProjectWindow?: typeof windowId;
     receipts?: BindingReceiptStore;
     nowMs?: number;
-    settings?: { chatEnabled: boolean; workEnabled: boolean };
+    settings?: { textThreadsEnabled: boolean; folderThreadsEnabled: boolean };
     appendError?: Error;
     sortProjects?: boolean;
     memory?: MemoryEntry[];
@@ -3290,7 +3292,7 @@ function fixtureService(
     }),
     readShellSettings: () => ({
       settings: {
-        ...(options.settings ?? { chatEnabled: true, workEnabled: true }),
+        ...(options.settings ?? { textThreadsEnabled: true, folderThreadsEnabled: true }),
         sidebarWidth: 280,
         contextSidebarWidth: 360,
         lastContextSurface: null,

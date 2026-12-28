@@ -1,3 +1,4 @@
+import { THREAD_STREAM_BY_MODE } from "@octant/contracts/modes";
 import { threadRoute } from "@octant/domain/thread-policy";
 import { randomUUID } from "node:crypto";
 import {
@@ -164,7 +165,7 @@ export function createThreadTitleGenerator(input: {
     const instance = eligibleEndpoint();
     if (instance === undefined) return;
 
-    const threadType = `${mode}-thread` as const;
+    const threadType = THREAD_STREAM_BY_MODE[mode];
     const unchangedThread = () => {
       const currentChoice = selectedModel();
       const current = readThread(mode, threadId);
@@ -282,7 +283,7 @@ export function createThreadTitleGenerator(input: {
       events: [
         {
           eventId: decodeEventId(randomUUID()),
-          eventName: `${mode}.thread-updated@1`,
+          eventName: "thread.updated@1",
           eventVersion: 1,
           correlationId: decodeCorrelationId(randomUUID()),
           hostId: LOCAL_HOST_ID,

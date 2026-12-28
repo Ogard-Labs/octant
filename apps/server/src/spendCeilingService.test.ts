@@ -163,9 +163,9 @@ function seedFolderlessThread(
   connection
     .prepare(
       `INSERT INTO thread_projection (
-        aggregate_type, thread_id, project_id, lifecycle, schema_version, thread_json,
+        stream, thread_id, project_id, lifecycle, schema_version, thread_json,
         aggregate_version, updated_at, last_sequence
-      ) VALUES ('chat-thread', ?, ?, 'active', 1, '{}', 1, ?, 1)`,
+      ) VALUES ('thread.text', ?, ?, 'active', 1, '{}', 1, ?, 1)`,
     )
     .run(threadId, projectId, now);
 }
@@ -180,7 +180,7 @@ function seedChildRun(
   connection
     .prepare(
       `INSERT INTO event_journal (
-        event_id, aggregate_type, aggregate_id, aggregate_version, event_name,
+        event_id, stream, aggregate_id, aggregate_version, event_name,
         event_version, correlation_id, actor_kind, actor_id, occurred_at, payload_json
       ) VALUES (?, 'agent-run', ?, 1, 'agent.run-requested@1', 1, ?, 'system', ?, ?, ?)`,
     )
@@ -211,7 +211,7 @@ describe("SpendCeilingService", () => {
     connection
       .prepare(
         `INSERT INTO event_journal (
-          event_id, aggregate_type, aggregate_id, aggregate_version, event_name,
+          event_id, stream, aggregate_id, aggregate_version, event_name,
           event_version, correlation_id, actor_kind, actor_id, occurred_at, payload_json
         ) VALUES (?, 'image-job', ?, 1, 'image.job-queued@1', 1, ?, 'system', ?, ?, ?)`,
       )
@@ -221,7 +221,7 @@ describe("SpendCeilingService", () => {
         crypto.randomUUID(),
         ids.provider,
         now,
-        JSON.stringify({ job: { id: jobId, threadKind: "chat-thread", scopeId: ids.thread } }),
+        JSON.stringify({ job: { id: jobId, threadKind: "thread.text", scopeId: ids.thread } }),
       );
     // A provider that reports no token counts leaves an unavailable row.
     insertUsage(connection, {
@@ -244,7 +244,7 @@ describe("SpendCeilingService", () => {
     const admission = service.admit({
       reservationId: ids.reservationA,
       threadId: ids.thread,
-      threadType: "chat-thread",
+      threadType: "thread.text",
       projectId: ids.project,
       turnUpperBoundTokens: 100,
     });
@@ -285,7 +285,7 @@ describe("SpendCeilingService", () => {
     const { service } = openService();
     const set = service.execute("local-window", {
       kind: "set-spend-ceiling",
-      scope: { kind: "thread", threadType: "chat-thread", threadId: ids.thread },
+      scope: { kind: "thread", threadType: "thread.text", threadId: ids.thread },
       expectedVersion: decodeAggregateVersion(0),
       policy: { tokenBudget: 1_000 },
       window: { kind: "lifetime" },
@@ -295,7 +295,7 @@ describe("SpendCeilingService", () => {
     const first = service.admit({
       reservationId: ids.reservationA,
       threadId: ids.thread,
-      threadType: "chat-thread",
+      threadType: "thread.text",
       turnUpperBoundTokens: 600,
     });
     expect(first).toMatchObject({ status: "admitted", reservedTokens: 600 });
@@ -303,7 +303,7 @@ describe("SpendCeilingService", () => {
     const second = service.admit({
       reservationId: ids.reservationB,
       threadId: ids.thread,
-      threadType: "chat-thread",
+      threadType: "thread.text",
       turnUpperBoundTokens: 600,
     });
     expect(second.status).toBe("refused");
@@ -316,7 +316,7 @@ describe("SpendCeilingService", () => {
     const { connection, service } = openService();
     service.execute("local-window", {
       kind: "set-spend-ceiling",
-      scope: { kind: "thread", threadType: "chat-thread", threadId: ids.thread },
+      scope: { kind: "thread", threadType: "thread.text", threadId: ids.thread },
       expectedVersion: decodeAggregateVersion(0),
       policy: { tokenBudget: 1_000 },
       window: { kind: "lifetime" },
@@ -331,7 +331,7 @@ describe("SpendCeilingService", () => {
     const admission = service.admit({
       reservationId: ids.reservationA,
       threadId: ids.thread,
-      threadType: "chat-thread",
+      threadType: "thread.text",
       turnUpperBoundTokens: 200,
       childSubjectIds: [ids.child],
     });
@@ -344,14 +344,14 @@ describe("SpendCeilingService", () => {
     const { connection, service } = openService();
     service.execute("local-window", {
       kind: "set-spend-ceiling",
-      scope: { kind: "thread", threadType: "code-thread", threadId: ids.thread },
+      scope: { kind: "thread", threadType: "thread.checkout", threadId: ids.thread },
       expectedVersion: decodeAggregateVersion(0),
       policy: { tokenBudget: 1_000 },
       window: { kind: "lifetime" },
     });
     insertUsage(connection, {
       id: "73000000-0000-4000-8000-000000000102",
-      subjectType: "code-thread",
+      subjectType: "thread.checkout",
       subjectId: ids.thread,
       tokens: { input: 500, output: 300, reasoning: 250 },
       sequence: 1,
@@ -359,7 +359,7 @@ describe("SpendCeilingService", () => {
     const admission = service.admit({
       reservationId: ids.reservationA,
       threadId: ids.thread,
-      threadType: "code-thread",
+      threadType: "thread.checkout",
       turnUpperBoundTokens: 200,
     });
     expect(admission.status).toBe("admitted");
@@ -374,7 +374,7 @@ describe("SpendCeilingService", () => {
       const { connection, service } = openService();
       service.execute("local-window", {
         kind: "set-spend-ceiling",
-        scope: { kind: "thread", threadType: "code-thread", threadId: ids.thread },
+        scope: { kind: "thread", threadType: "thread.checkout", threadId: ids.thread },
         expectedVersion: decodeAggregateVersion(0),
         policy: { tokenBudget: 1_000 },
         window: { kind: "lifetime" },
@@ -383,7 +383,7 @@ describe("SpendCeilingService", () => {
       // 500 input, 200 of answer and 150 of reasoning: 850 spent.
       insertUsage(connection, {
         id,
-        subjectType: "code-thread",
+        subjectType: "thread.checkout",
         subjectId: ids.thread,
         tokens: { input: 500, output, reasoning: 150 },
         sequence: 1,
@@ -396,7 +396,7 @@ describe("SpendCeilingService", () => {
         service.admit({
           reservationId,
           threadId: ids.thread,
-          threadType: "code-thread",
+          threadType: "thread.checkout",
           turnUpperBoundTokens,
         });
       expect(admit(ids.reservationA, 250)).toMatchObject({
@@ -412,7 +412,7 @@ describe("SpendCeilingService", () => {
     const ledger = { connection, journal, clock: () => now, uuid: () => crypto.randomUUID() };
     service.execute("local-window", {
       kind: "set-spend-ceiling",
-      scope: { kind: "thread", threadType: "code-thread", threadId: ids.thread },
+      scope: { kind: "thread", threadType: "thread.checkout", threadId: ids.thread },
       expectedVersion: decodeAggregateVersion(0),
       policy: { tokenBudget: 1_000 },
       window: { kind: "lifetime" },
@@ -433,7 +433,7 @@ describe("SpendCeilingService", () => {
         service.snapshot({
           principalKind: "local-window",
           threadId: ids.thread,
-          threadType: "code-thread",
+          threadType: "thread.checkout",
         }),
         "thread",
       ),
@@ -441,14 +441,14 @@ describe("SpendCeilingService", () => {
     const admission = service.admit({
       reservationId: ids.reservationA,
       threadId: ids.thread,
-      threadType: "code-thread",
+      threadType: "thread.checkout",
       turnUpperBoundTokens: 200,
       countsAsTurn: false,
     });
     expect(admission.status).toBe("refused");
   });
 
-  it.each(["chat-thread", "work-thread", "code-thread"] as const)(
+  it.each(["thread.text", "thread.folder", "thread.checkout"] as const)(
     "counts each prediction for its %s, including requests with unknown spend",
     (threadType) => {
       const { connection, journal, service } = openService();
@@ -456,7 +456,7 @@ describe("SpendCeilingService", () => {
       connection
         .prepare(
           `INSERT INTO event_journal (
-          event_id, aggregate_type, aggregate_id, aggregate_version, event_name,
+          event_id, stream, aggregate_id, aggregate_version, event_name,
           event_version, correlation_id, actor_kind, actor_id, occurred_at, payload_json
         ) VALUES (?, ?, ?, 1, ?, 1, ?, 'system', ?, ?, '{}')`,
         )
@@ -464,7 +464,7 @@ describe("SpendCeilingService", () => {
           crypto.randomUUID(),
           threadType,
           ids.thread,
-          threadType.split("-")[0] + ".thread-created@1",
+          "thread.created@1",
           crypto.randomUUID(),
           "local",
           now,
@@ -519,7 +519,7 @@ describe("SpendCeilingService", () => {
     const ledger = { connection, journal, clock: () => now, uuid: () => crypto.randomUUID() };
     service.execute("local-window", {
       kind: "set-spend-ceiling",
-      scope: { kind: "thread", threadType: "code-thread", threadId: ids.thread },
+      scope: { kind: "thread", threadType: "thread.checkout", threadId: ids.thread },
       expectedVersion: decodeAggregateVersion(0),
       policy: { tokenBudget: 1_000 },
       window: { kind: "lifetime" },
@@ -537,7 +537,7 @@ describe("SpendCeilingService", () => {
         service.snapshot({
           principalKind: "local-window",
           threadId: ids.thread,
-          threadType: "code-thread",
+          threadType: "thread.checkout",
         }),
         "thread",
       ),
@@ -546,7 +546,7 @@ describe("SpendCeilingService", () => {
       service.admit({
         reservationId: ids.reservationA,
         threadId: ids.thread,
-        threadType: "code-thread",
+        threadType: "thread.checkout",
         turnUpperBoundTokens: 200,
         countsAsTurn: false,
       }).status,
@@ -558,7 +558,7 @@ describe("SpendCeilingService", () => {
     const ledger = { connection, journal, clock: () => now, uuid: () => crypto.randomUUID() };
     service.execute("local-window", {
       kind: "set-spend-ceiling",
-      scope: { kind: "thread", threadType: "code-thread", threadId: ids.thread },
+      scope: { kind: "thread", threadType: "thread.checkout", threadId: ids.thread },
       expectedVersion: decodeAggregateVersion(0),
       policy: { tokenBudget: 1_000 },
       window: { kind: "lifetime" },
@@ -571,7 +571,7 @@ describe("SpendCeilingService", () => {
       },
       {
         threadId: ids.thread,
-        threadType: "code-thread",
+        threadType: "thread.checkout",
         providerInstanceId: ids.provider as never,
       },
       () => crypto.randomUUID(),
@@ -589,7 +589,7 @@ describe("SpendCeilingService", () => {
         service.snapshot({
           principalKind: "local-window",
           threadId: ids.thread,
-          threadType: "code-thread",
+          threadType: "thread.checkout",
         }),
         "thread",
       ),
@@ -600,12 +600,12 @@ describe("SpendCeilingService", () => {
           "SELECT subject_type, subject_id FROM usage_record_projection WHERE request_shape = ?",
         )
         .get("background-summary"),
-    ).toEqual({ subject_type: "code-thread", subject_id: ids.thread });
+    ).toEqual({ subject_type: "thread.checkout", subject_id: ids.thread });
     expect(
       service.admit({
         reservationId: ids.reservationA,
         threadId: ids.thread,
-        threadType: "code-thread",
+        threadType: "thread.checkout",
         turnUpperBoundTokens: 400,
         countsAsTurn: false,
       }).status,
@@ -616,7 +616,7 @@ describe("SpendCeilingService", () => {
         { admit: (request) => service.admit(request), settle: (input) => service.settle(input) },
         {
           threadId: ids.thread,
-          threadType: "code-thread",
+          threadType: "thread.checkout",
           providerInstanceId: ids.provider as never,
         },
         () => crypto.randomUUID(),
@@ -649,7 +649,7 @@ describe("SpendCeilingService", () => {
       service.admit({
         reservationId: ids.reservationA,
         threadId: ids.reservationA,
-        threadType: "code-thread",
+        threadType: "thread.checkout",
         projectId,
         turnUpperBoundTokens: 200,
         countsAsTurn: false,
@@ -665,14 +665,14 @@ describe("SpendCeilingService", () => {
     connection
       .prepare(
         `INSERT INTO event_journal (
-          event_id, aggregate_type, aggregate_id, aggregate_version, event_name,
+          event_id, stream, aggregate_id, aggregate_version, event_name,
           event_version, correlation_id, actor_kind, actor_id, occurred_at, payload_json
-        ) VALUES (?, 'work-thread', ?, 1, 'work.thread-created@1', 1, ?, 'system', ?, ?, '{}')`,
+        ) VALUES (?, 'thread.folder', ?, 1, 'thread.created@1', 1, ?, 'system', ?, ?, '{}')`,
       )
       .run(crypto.randomUUID(), ids.thread, crypto.randomUUID(), "local", now);
     service.execute("local-window", {
       kind: "set-spend-ceiling",
-      scope: { kind: "thread", threadType: "work-thread", threadId: ids.thread },
+      scope: { kind: "thread", threadType: "thread.folder", threadId: ids.thread },
       expectedVersion: decodeAggregateVersion(0),
       policy: { tokenBudget: 1_000 },
       window: { kind: "lifetime" },
@@ -693,7 +693,7 @@ describe("SpendCeilingService", () => {
         service.snapshot({
           principalKind: "local-window",
           threadId: ids.thread,
-          threadType: "work-thread",
+          threadType: "thread.folder",
         }),
         "thread",
       ),
@@ -701,7 +701,7 @@ describe("SpendCeilingService", () => {
     const admission = service.admit({
       reservationId: ids.reservationA,
       threadId: ids.thread,
-      threadType: "work-thread",
+      threadType: "thread.folder",
       turnUpperBoundTokens: 200,
       countsAsTurn: false,
     });
@@ -752,7 +752,7 @@ describe("SpendCeilingService", () => {
     const admission = service.admit({
       reservationId: ids.reservationA,
       threadId: ids.thread,
-      threadType: "chat-thread",
+      threadType: "thread.text",
       projectId: ids.project,
       turnUpperBoundTokens: 200,
     });
@@ -765,14 +765,14 @@ describe("SpendCeilingService", () => {
     const { connection, service } = openService();
     service.execute("local-window", {
       kind: "set-spend-ceiling",
-      scope: { kind: "thread", threadType: "chat-thread", threadId: ids.thread },
+      scope: { kind: "thread", threadType: "thread.text", threadId: ids.thread },
       expectedVersion: decodeAggregateVersion(0),
       policy: { tokenBudget: 1_000 },
       window: { kind: "lifetime" },
     });
     insertUsage(connection, {
       id: "73000000-0000-4000-8000-000000000102",
-      subjectType: "chat-thread",
+      subjectType: "thread.text",
       subjectId: ids.thread,
       tokens: { input: 0, output: 0 },
       quality: "unavailable",
@@ -781,7 +781,7 @@ describe("SpendCeilingService", () => {
     const admission = service.admit({
       reservationId: ids.reservationA,
       threadId: ids.thread,
-      threadType: "chat-thread",
+      threadType: "thread.text",
       turnUpperBoundTokens: 10,
     });
     expect(admission.status).toBe("refused");
@@ -809,7 +809,7 @@ describe("SpendCeilingService", () => {
     ): void {
       insertUsage(connection, {
         id: input.id,
-        subjectType: "chat-thread",
+        subjectType: "thread.text",
         subjectId: ids.thread,
         tokens: { input: 0, output: 0 },
         quality: "unavailable",
@@ -822,7 +822,7 @@ describe("SpendCeilingService", () => {
       const { connection, service } = openService({ notMeasuredProvider });
       service.execute("local-window", {
         kind: "set-spend-ceiling",
-        scope: { kind: "thread", threadType: "chat-thread", threadId: ids.thread },
+        scope: { kind: "thread", threadType: "thread.text", threadId: ids.thread },
         expectedVersion: decodeAggregateVersion(0),
         policy: { tokenBudget: 1_000, costBudgetUsdCents: 25_00 },
         window: { kind: "lifetime" },
@@ -844,14 +844,14 @@ describe("SpendCeilingService", () => {
         service.admit({
           reservationId: ids.reservationA,
           threadId: ids.thread,
-          threadType: "chat-thread",
+          threadType: "thread.text",
           turnUpperBoundTokens: 100,
         }).status,
       ).toBe("admitted");
       const snapshot = service.snapshot({
         principalKind: "local-window",
         threadId: ids.thread,
-        threadType: "chat-thread",
+        threadType: "thread.text",
       });
       expect(remainingOf(snapshot, "thread")).toMatchObject({
         committedTokens: 0,
@@ -865,7 +865,7 @@ describe("SpendCeilingService", () => {
       const { connection, service } = openService({ notMeasuredProvider });
       service.execute("local-window", {
         kind: "set-spend-ceiling",
-        scope: { kind: "thread", threadType: "chat-thread", threadId: ids.thread },
+        scope: { kind: "thread", threadType: "thread.text", threadId: ids.thread },
         expectedVersion: decodeAggregateVersion(0),
         policy: { tokenBudget: 1_000, costBudgetUsdCents: 25_00 },
         window: { kind: "lifetime" },
@@ -885,7 +885,7 @@ describe("SpendCeilingService", () => {
       const admission = service.admit({
         reservationId: ids.reservationA,
         threadId: ids.thread,
-        threadType: "chat-thread",
+        threadType: "thread.text",
         turnUpperBoundTokens: 100,
       });
       expect(admission).toMatchObject({
@@ -898,7 +898,7 @@ describe("SpendCeilingService", () => {
           service.snapshot({
             principalKind: "local-window",
             threadId: ids.thread,
-            threadType: "chat-thread",
+            threadType: "thread.text",
           }),
           "thread",
         )?.notMeasuredProviders,
@@ -922,7 +922,7 @@ describe("SpendCeilingService", () => {
       });
       insertUsage(connection, {
         id: "73000000-0000-4000-8000-000000000422",
-        subjectType: "chat-thread",
+        subjectType: "thread.text",
         subjectId: ids.thread,
         tokens: { input: 800, output: 100 },
         sequence: 2,
@@ -937,7 +937,7 @@ describe("SpendCeilingService", () => {
       const admission = service.admit({
         reservationId: ids.reservationA,
         threadId: ids.thread,
-        threadType: "chat-thread",
+        threadType: "thread.text",
         projectId: ids.project,
         turnUpperBoundTokens: 200,
       });
@@ -951,7 +951,7 @@ describe("SpendCeilingService", () => {
       const { connection, service } = openService({ notMeasuredProvider });
       service.execute("local-window", {
         kind: "set-spend-ceiling",
-        scope: { kind: "thread", threadType: "chat-thread", threadId: ids.thread },
+        scope: { kind: "thread", threadType: "thread.text", threadId: ids.thread },
         expectedVersion: decodeAggregateVersion(0),
         policy: { costBudgetUsdCents: 25_00 },
         window: { kind: "lifetime" },
@@ -960,7 +960,7 @@ describe("SpendCeilingService", () => {
       // from a provider whose unreported turns are left out.
       insertUsage(connection, {
         id: "73000000-0000-4000-8000-000000000431",
-        subjectType: "chat-thread",
+        subjectType: "thread.text",
         subjectId: ids.thread,
         tokens: { input: 100, output: 0 },
         sequence: 1,
@@ -970,7 +970,7 @@ describe("SpendCeilingService", () => {
       const admission = service.admit({
         reservationId: ids.reservationA,
         threadId: ids.thread,
-        threadType: "chat-thread",
+        threadType: "thread.text",
         turnUpperBoundTokens: 100,
       });
       expect(admission).toMatchObject({
@@ -984,7 +984,7 @@ describe("SpendCeilingService", () => {
     const { service } = openService();
     service.execute("local-window", {
       kind: "set-spend-ceiling",
-      scope: { kind: "thread", threadType: "chat-thread", threadId: ids.thread },
+      scope: { kind: "thread", threadType: "thread.text", threadId: ids.thread },
       expectedVersion: decodeAggregateVersion(0),
       policy: { tokenBudget: 1_000 },
       window: { kind: "lifetime" },
@@ -992,7 +992,7 @@ describe("SpendCeilingService", () => {
     const admission = service.admit({
       reservationId: ids.reservationA,
       threadId: ids.thread,
-      threadType: "chat-thread",
+      threadType: "thread.text",
     });
     expect(admission.status).toBe("refused");
     if (admission.status !== "refused") return;
@@ -1003,7 +1003,7 @@ describe("SpendCeilingService", () => {
     const { service } = openService();
     service.execute("local-window", {
       kind: "set-spend-ceiling",
-      scope: { kind: "thread", threadType: "chat-thread", threadId: ids.thread },
+      scope: { kind: "thread", threadType: "thread.text", threadId: ids.thread },
       expectedVersion: decodeAggregateVersion(0),
       policy: { tokenBudget: 1_000 },
       window: { kind: "lifetime" },
@@ -1012,7 +1012,7 @@ describe("SpendCeilingService", () => {
       service.admit({
         reservationId: ids.reservationA,
         threadId: ids.thread,
-        threadType: "chat-thread",
+        threadType: "thread.text",
         turnUpperBoundTokens: 100,
       }).status,
     ).toBe("admitted");
@@ -1020,7 +1020,7 @@ describe("SpendCeilingService", () => {
     const next = service.admit({
       reservationId: ids.reservationB,
       threadId: ids.thread,
-      threadType: "chat-thread",
+      threadType: "thread.text",
       turnUpperBoundTokens: 10,
     });
     expect(next.status).toBe("refused");
@@ -1032,7 +1032,7 @@ describe("SpendCeilingService", () => {
     const { connection, service } = openService();
     service.execute("local-window", {
       kind: "set-spend-ceiling",
-      scope: { kind: "thread", threadType: "chat-thread", threadId: ids.thread },
+      scope: { kind: "thread", threadType: "thread.text", threadId: ids.thread },
       expectedVersion: decodeAggregateVersion(0),
       policy: { tokenBudget: 1_000 },
       window: { kind: "lifetime" },
@@ -1048,7 +1048,7 @@ describe("SpendCeilingService", () => {
     const admission = service.admit({
       reservationId: ids.reservationA,
       threadId: ids.thread,
-      threadType: "chat-thread",
+      threadType: "thread.text",
       turnUpperBoundTokens: 100,
     });
     expect(admission.status).toBe("admitted");
@@ -1058,7 +1058,7 @@ describe("SpendCeilingService", () => {
     const first = openService();
     first.service.execute("local-window", {
       kind: "set-spend-ceiling",
-      scope: { kind: "thread", threadType: "chat-thread", threadId: ids.thread },
+      scope: { kind: "thread", threadType: "thread.text", threadId: ids.thread },
       expectedVersion: decodeAggregateVersion(0),
       policy: { tokenBudget: 1_000 },
       window: { kind: "lifetime" },
@@ -1067,7 +1067,7 @@ describe("SpendCeilingService", () => {
       first.service.admit({
         reservationId: ids.reservationA,
         threadId: ids.thread,
-        threadType: "chat-thread",
+        threadType: "thread.text",
         turnUpperBoundTokens: 900,
       }).status,
     ).toBe("admitted");
@@ -1092,7 +1092,7 @@ describe("SpendCeilingService", () => {
     const admission = restarted.admit({
       reservationId: ids.reservationB,
       threadId: ids.thread,
-      threadType: "chat-thread",
+      threadType: "thread.text",
       turnUpperBoundTokens: 900,
     });
     expect(admission.status).toBe("admitted");
@@ -1104,7 +1104,7 @@ describe("SpendCeilingService", () => {
     expect(
       service.execute("local-window", {
         kind: "set-spend-ceiling",
-        scope: { kind: "thread", threadType: "chat-thread", threadId: ids.thread },
+        scope: { kind: "thread", threadType: "thread.text", threadId: ids.thread },
         expectedVersion: decodeAggregateVersion(0),
         policy: { tokenBudget: 1_000 },
         window: { kind: "lifetime" },
@@ -1114,7 +1114,7 @@ describe("SpendCeilingService", () => {
       service.admit({
         reservationId: ids.reservationA,
         threadId: ids.thread,
-        threadType: "chat-thread",
+        threadType: "thread.text",
         turnUpperBoundTokens: 100,
       }).status,
     ).toBe("admitted");
@@ -1122,12 +1122,12 @@ describe("SpendCeilingService", () => {
     const snapshot = service.snapshot({
       principalKind: "local-window",
       threadId: ids.thread,
-      threadType: "chat-thread",
+      threadType: "thread.text",
     });
     expect("thread" in snapshot && snapshot.thread?.version).toBe(2);
     const raise = service.execute("local-window", {
       kind: "raise-spend-ceiling",
-      scope: { kind: "thread", threadType: "chat-thread", threadId: ids.thread },
+      scope: { kind: "thread", threadType: "thread.text", threadId: ids.thread },
       expectedVersion: decodeAggregateVersion(2),
       tokenBudget: 5_000,
     });
@@ -1139,7 +1139,7 @@ describe("SpendCeilingService", () => {
     expect(
       service.execute("local-window", {
         kind: "set-spend-ceiling",
-        scope: { kind: "thread", threadType: "chat-thread", threadId: ids.thread },
+        scope: { kind: "thread", threadType: "thread.text", threadId: ids.thread },
         expectedVersion: decodeAggregateVersion(0),
         policy: { costBudgetUsdCents: 25_00 },
         window: { kind: "lifetime" },
@@ -1147,7 +1147,7 @@ describe("SpendCeilingService", () => {
     ).toBe("set");
     insertUsage(connection, {
       id: "73000000-0000-4000-8000-000000000301",
-      subjectType: "chat-thread",
+      subjectType: "thread.text",
       subjectId: ids.thread,
       tokens: { input: 100, output: 0 },
       sequence: 1,
@@ -1156,7 +1156,7 @@ describe("SpendCeilingService", () => {
     const admission = service.admit({
       reservationId: ids.reservationA,
       threadId: ids.thread,
-      threadType: "chat-thread",
+      threadType: "thread.text",
       turnUpperBoundTokens: 100,
     });
     expect(admission).toMatchObject({
@@ -1170,7 +1170,7 @@ describe("SpendCeilingService", () => {
     expect(
       service.execute("local-window", {
         kind: "set-spend-ceiling",
-        scope: { kind: "thread", threadType: "chat-thread", threadId: ids.thread },
+        scope: { kind: "thread", threadType: "thread.text", threadId: ids.thread },
         expectedVersion: decodeAggregateVersion(0),
         policy: { costBudgetUsdCents: 25_00 },
         window: { kind: "lifetime" },
@@ -1178,7 +1178,7 @@ describe("SpendCeilingService", () => {
     ).toBe("set");
     insertUsage(connection, {
       id: "73000000-0000-4000-8000-000000000302",
-      subjectType: "chat-thread",
+      subjectType: "thread.text",
       subjectId: ids.thread,
       tokens: { input: 100, output: 0 },
       sequence: 1,
@@ -1186,7 +1186,7 @@ describe("SpendCeilingService", () => {
     const admission = service.admit({
       reservationId: ids.reservationA,
       threadId: ids.thread,
-      threadType: "chat-thread",
+      threadType: "thread.text",
       turnUpperBoundTokens: 100,
     });
     expect(admission).toMatchObject({
@@ -1198,7 +1198,7 @@ describe("SpendCeilingService", () => {
     const snapshot = service.snapshot({
       principalKind: "local-window",
       threadId: ids.thread,
-      threadType: "chat-thread",
+      threadType: "thread.text",
     });
     expect(remainingOf(snapshot, "thread")).toMatchObject({ ceilingUsdCents: 25_00 });
     expect(remainingOf(snapshot, "thread")).not.toHaveProperty("remainingUsdCents");
@@ -1240,7 +1240,7 @@ describe("SpendCeilingService", () => {
     const { connection, journal, service } = openService();
     const scope = {
       kind: "thread" as const,
-      threadType: "chat-thread" as const,
+      threadType: "thread.text" as const,
       threadId: ids.thread,
     };
     service.execute("local-window", {
@@ -1252,7 +1252,7 @@ describe("SpendCeilingService", () => {
     });
     insertUsage(connection, {
       id: "73000000-0000-4000-8000-000000000303",
-      subjectType: "chat-thread",
+      subjectType: "thread.text",
       subjectId: ids.thread,
       tokens: { input: 100, output: 0 },
       sequence: 1,
@@ -1262,7 +1262,7 @@ describe("SpendCeilingService", () => {
     const before = service.snapshot({
       principalKind: "local-window",
       threadId: ids.thread,
-      threadType: "chat-thread",
+      threadType: "thread.text",
     });
     expect(before).toMatchObject({
       threadRemaining: { ceilingUsdCents: 25_00, usedUsdCents: 10_40, remainingUsdCents: 14_59 },
@@ -1299,7 +1299,7 @@ describe("SpendCeilingService", () => {
       restarted.snapshot({
         principalKind: "local-window",
         threadId: ids.thread,
-        threadType: "chat-thread",
+        threadType: "thread.text",
       }),
     ).toMatchObject({
       thread: { policy: { costBudgetUsdCents: 40_00 } },
@@ -1312,7 +1312,7 @@ describe("SpendCeilingService", () => {
     expect(
       service.execute("local-window", {
         kind: "set-spend-ceiling",
-        scope: { kind: "thread", threadType: "chat-thread", threadId: ids.thread },
+        scope: { kind: "thread", threadType: "thread.text", threadId: ids.thread },
         expectedVersion: decodeAggregateVersion(0),
         policy: { tokenBudget: 1_000 },
         window: { kind: "calendar", period: "day", timeZone: "UTC" },
@@ -1320,7 +1320,7 @@ describe("SpendCeilingService", () => {
     ).toBe("set");
     insertUsage(connection, {
       id: "73000000-0000-4000-8000-000000000201",
-      subjectType: "chat-thread",
+      subjectType: "thread.text",
       subjectId: ids.thread,
       tokens: { input: 800, output: 0 },
       sequence: 1,
@@ -1328,7 +1328,7 @@ describe("SpendCeilingService", () => {
     });
     insertUsage(connection, {
       id: "73000000-0000-4000-8000-000000000202",
-      subjectType: "chat-thread",
+      subjectType: "thread.text",
       subjectId: "73000000-0000-4000-8000-000000000099",
       tokens: { input: 900, output: 0 },
       sequence: 2,
@@ -1337,7 +1337,7 @@ describe("SpendCeilingService", () => {
     const admission = service.admit({
       reservationId: ids.reservationA,
       threadId: ids.thread,
-      threadType: "chat-thread",
+      threadType: "thread.text",
       turnUpperBoundTokens: 200,
     });
     expect(admission).toMatchObject({ status: "admitted", reservedTokens: 200 });
@@ -1347,7 +1347,7 @@ describe("SpendCeilingService", () => {
     const { service, journal } = openService();
     const set = service.execute("local-window", {
       kind: "set-spend-ceiling",
-      scope: { kind: "thread", threadType: "chat-thread", threadId: ids.thread },
+      scope: { kind: "thread", threadType: "thread.text", threadId: ids.thread },
       expectedVersion: decodeAggregateVersion(0),
       policy: { tokenBudget: 100 },
       window: { kind: "lifetime" },
@@ -1355,21 +1355,21 @@ describe("SpendCeilingService", () => {
     expect(set.kind).toBe("set");
     const raise = service.execute("local-window", {
       kind: "raise-spend-ceiling",
-      scope: { kind: "thread", threadType: "chat-thread", threadId: ids.thread },
+      scope: { kind: "thread", threadType: "thread.text", threadId: ids.thread },
       expectedVersion: decodeAggregateVersion(1),
       tokenBudget: 5_000,
     });
     expect(raise.kind).toBe("raised");
     const clear = service.execute("local-window", {
       kind: "clear-spend-ceiling",
-      scope: { kind: "thread", threadType: "chat-thread", threadId: ids.thread },
+      scope: { kind: "thread", threadType: "thread.text", threadId: ids.thread },
       expectedVersion: decodeAggregateVersion(2),
     });
     expect(clear.kind).toBe("cleared");
     expect(
       service.execute("remote-device", {
         kind: "set-spend-ceiling",
-        scope: { kind: "thread", threadType: "chat-thread", threadId: ids.thread },
+        scope: { kind: "thread", threadType: "thread.text", threadId: ids.thread },
         expectedVersion: decodeAggregateVersion(3),
         policy: { tokenBudget: 100 },
         window: { kind: "lifetime" },
@@ -1381,7 +1381,7 @@ describe("SpendCeilingService", () => {
   it("sets a new ceiling after a clear, on thread and Project scopes", () => {
     const { service } = openService();
     const scopes = [
-      { kind: "thread", threadType: "work-thread", threadId: ids.thread },
+      { kind: "thread", threadType: "thread.folder", threadId: ids.thread },
       { kind: "project", projectId: decodeProjectId(ids.project) },
     ] as const;
     for (const scope of scopes) {
@@ -1436,7 +1436,7 @@ describe("SpendCeilingService", () => {
     });
     const turn = {
       threadId: ids.thread,
-      threadType: "work-thread" as const,
+      threadType: "thread.folder" as const,
       projectId: ids.project,
     };
     expect(first.service.admit({ ...turn, reservationId: ids.reservationA }).status).toBe(
@@ -1492,13 +1492,13 @@ describe("SpendCeilingService", () => {
   it("counts turns settled before a turn ceiling was set, charged their elapsed time", () => {
     let clock = now;
     const { service } = openService({ clock: () => clock });
-    const turn = { threadId: ids.thread, threadType: "chat-thread" as const };
+    const turn = { threadId: ids.thread, threadType: "thread.text" as const };
     service.admit({ ...turn, reservationId: ids.reservationA });
     clock = "2026-09-09T12:00:30.000Z";
     service.settle({ reservationId: ids.reservationA });
     service.execute("local-window", {
       kind: "set-spend-ceiling",
-      scope: { kind: "thread", threadType: "chat-thread", threadId: ids.thread },
+      scope: { kind: "thread", threadType: "thread.text", threadId: ids.thread },
       expectedVersion: decodeAggregateVersion(0),
       policy: { turnBudget: 2, runTimeBudgetSeconds: 3_600 },
       window: { kind: "lifetime" },
@@ -1508,7 +1508,7 @@ describe("SpendCeilingService", () => {
         service.snapshot({
           principalKind: "local-window",
           threadId: ids.thread,
-          threadType: "chat-thread",
+          threadType: "thread.text",
         }),
         "thread",
       ),
@@ -1533,7 +1533,7 @@ describe("SpendCeilingService", () => {
     const first = service.admit({
       reservationId: ids.reservationA,
       threadId: ids.thread,
-      threadType: "chat-thread",
+      threadType: "thread.text",
       projectId: ids.project,
       estimatedCostUsdCents: 6,
       countsAsTurn: false,
@@ -1551,7 +1551,7 @@ describe("SpendCeilingService", () => {
     const second = service.admit({
       reservationId: ids.reservationB,
       threadId: ids.thread,
-      threadType: "chat-thread",
+      threadType: "thread.text",
       projectId: ids.project,
       estimatedCostUsdCents: 6,
       countsAsTurn: false,
@@ -1572,7 +1572,7 @@ describe("SpendCeilingService", () => {
     const retried = service.admit({
       reservationId: ids.reservationB,
       threadId: ids.thread,
-      threadType: "chat-thread",
+      threadType: "thread.text",
       projectId: ids.project,
       estimatedCostUsdCents: 6,
       countsAsTurn: false,
@@ -1595,7 +1595,7 @@ describe("SpendCeilingService", () => {
     connection
       .prepare(
         `INSERT INTO event_journal (
-          event_id, aggregate_type, aggregate_id, aggregate_version, event_name,
+          event_id, stream, aggregate_id, aggregate_version, event_name,
           event_version, correlation_id, actor_kind, actor_id, occurred_at, payload_json
         ) VALUES (?, 'image-job', ?, 1, 'image.job-queued@1', 1, ?, 'system', ?, ?, ?)`,
       )
@@ -1605,7 +1605,7 @@ describe("SpendCeilingService", () => {
         crypto.randomUUID(),
         ids.provider,
         now,
-        JSON.stringify({ job: { id: jobId, threadKind: "chat-thread", scopeId: ids.thread } }),
+        JSON.stringify({ job: { id: jobId, threadKind: "thread.text", scopeId: ids.thread } }),
       );
     insertUsage(connection, {
       id: "73000000-0000-4000-8000-0000000000d2",
@@ -1620,7 +1620,7 @@ describe("SpendCeilingService", () => {
 
     service.execute("local-window", {
       kind: "set-spend-ceiling",
-      scope: { kind: "thread", threadType: "chat-thread", threadId: ids.thread },
+      scope: { kind: "thread", threadType: "thread.text", threadId: ids.thread },
       expectedVersion: decodeAggregateVersion(0),
       policy: { costBudgetUsdCents: 10 },
       window: { kind: "lifetime" },
@@ -1636,7 +1636,7 @@ describe("SpendCeilingService", () => {
     const snapshot = service.snapshot({
       principalKind: "local-window",
       threadId: ids.thread,
-      threadType: "chat-thread",
+      threadType: "thread.text",
       projectId: ids.project,
     });
     expect(remainingOf(snapshot, "thread")).toMatchObject({
@@ -1653,7 +1653,7 @@ describe("SpendCeilingService", () => {
     const refused = service.admit({
       reservationId: ids.reservationA,
       threadId: ids.thread,
-      threadType: "chat-thread",
+      threadType: "thread.text",
       projectId: ids.project,
       estimatedCostUsdCents: 4,
       countsAsTurn: false,
@@ -1675,7 +1675,7 @@ describe("SpendCeilingService", () => {
     const { service } = openService();
     service.execute("local-window", {
       kind: "set-spend-ceiling",
-      scope: { kind: "thread", threadType: "work-thread", threadId: ids.thread },
+      scope: { kind: "thread", threadType: "thread.folder", threadId: ids.thread },
       expectedVersion: decodeAggregateVersion(0),
       policy: { turnBudget: 1 },
       window: { kind: "lifetime" },
@@ -1684,7 +1684,7 @@ describe("SpendCeilingService", () => {
       service.admit({
         reservationId: ids.reservationA,
         threadId: ids.thread,
-        threadType: "work-thread",
+        threadType: "thread.folder",
       }).status,
     ).toBe("admitted");
 
@@ -1692,7 +1692,7 @@ describe("SpendCeilingService", () => {
     const shieldLike = service.admit({
       reservationId: ids.reservationB,
       threadId: ids.thread,
-      threadType: "work-thread",
+      threadType: "thread.folder",
       countsAsTurn: false,
     });
     expect(shieldLike).toMatchObject({
@@ -1723,7 +1723,7 @@ describe("SpendCeilingService", () => {
     const first = service.admit({
       reservationId: ids.reservationA,
       threadId: ids.thread,
-      threadType: "chat-thread",
+      threadType: "thread.text",
       projectId: ids.project,
       estimatedCostUsdMicros: 40_000,
       countsAsTurn: false,
@@ -1735,7 +1735,7 @@ describe("SpendCeilingService", () => {
     // Move the Chat thread from Project A to Project B while the image job is still in flight.
     connection
       .prepare(
-        "UPDATE thread_projection SET project_id = ? WHERE aggregate_type = 'chat-thread' AND thread_id = ?",
+        "UPDATE thread_projection SET project_id = ? WHERE stream = 'thread.text' AND thread_id = ?",
       )
       .run(projectB, ids.thread);
 
@@ -1756,7 +1756,7 @@ describe("SpendCeilingService", () => {
     const refusedOnB = service.admit({
       reservationId: ids.reservationB,
       threadId: ids.thread,
-      threadType: "chat-thread",
+      threadType: "thread.text",
       projectId: projectB,
       estimatedCostUsdMicros: 40_000,
       countsAsTurn: false,
@@ -1781,9 +1781,9 @@ describe("SpendCeilingService", () => {
     connection
       .prepare(`
       INSERT INTO thread_projection (
-        aggregate_type, thread_id, project_id, lifecycle, schema_version,
+        stream, thread_id, project_id, lifecycle, schema_version,
         thread_json, aggregate_version, updated_at, last_sequence
-      ) VALUES ('work-thread', ?, ?, 'active', 1, '{}', 1, ?, 1)
+      ) VALUES ('thread.folder', ?, ?, 'active', 1, '{}', 1, ?, 1)
     `)
       .run(ids.thread, ids.project, now);
     service.execute("local-window", {
@@ -1804,7 +1804,7 @@ describe("SpendCeilingService", () => {
     const first = service.admit({
       reservationId: ids.reservationA,
       threadId: ids.thread,
-      threadType: "work-thread",
+      threadType: "thread.folder",
       projectId: ids.project,
       estimatedCostUsdMicros: 40_000,
       countsAsTurn: false,
@@ -1816,7 +1816,7 @@ describe("SpendCeilingService", () => {
     connection
       .prepare(`
       UPDATE thread_projection SET project_id = ?, aggregate_version = 2, last_sequence = 2
-      WHERE aggregate_type = 'work-thread' AND thread_id = ?
+      WHERE stream = 'thread.folder' AND thread_id = ?
     `)
       .run(projectB, ids.thread);
 
@@ -1837,7 +1837,7 @@ describe("SpendCeilingService", () => {
       service.admit({
         reservationId: ids.reservationB,
         threadId: ids.thread,
-        threadType: "work-thread",
+        threadType: "thread.folder",
         projectId: projectB,
         estimatedCostUsdMicros: 40_000,
         countsAsTurn: false,
@@ -1858,7 +1858,7 @@ describe("SpendCeilingService", () => {
     connection
       .prepare(
         `INSERT INTO event_journal (
-          event_id, aggregate_type, aggregate_id, aggregate_version, event_name,
+          event_id, stream, aggregate_id, aggregate_version, event_name,
           event_version, correlation_id, actor_kind, actor_id, occurred_at, payload_json
         ) VALUES (?, 'image-job', ?, 1, 'image.job-queued@1', 1, ?, 'system', ?, ?, ?)`,
       )
@@ -1868,7 +1868,7 @@ describe("SpendCeilingService", () => {
         crypto.randomUUID(),
         ids.provider,
         now,
-        JSON.stringify({ job: { id: jobId, threadKind: "work-thread", scopeId: ids.thread } }),
+        JSON.stringify({ job: { id: jobId, threadKind: "thread.folder", scopeId: ids.thread } }),
       );
     insertUsage(connection, {
       id: "73000000-0000-4000-8000-000000000197",
@@ -1898,7 +1898,7 @@ describe("SpendCeilingService", () => {
       service.admit({
         reservationId: ids.reservationB,
         threadId: ids.thread,
-        threadType: "work-thread",
+        threadType: "thread.folder",
         projectId: projectB,
         estimatedCostUsdMicros: 40_000,
         countsAsTurn: false,
@@ -1924,7 +1924,7 @@ describe("SpendCeilingService", () => {
       connection
         .prepare(
           `INSERT INTO event_journal (
-            event_id, aggregate_type, aggregate_id, aggregate_version, event_name,
+            event_id, stream, aggregate_id, aggregate_version, event_name,
             event_version, correlation_id, actor_kind, actor_id, occurred_at, payload_json
           ) VALUES (?, 'image-job', ?, 1, 'image.job-queued@1', 1, ?, 'system', ?, ?, ?)`,
         )
@@ -1934,7 +1934,7 @@ describe("SpendCeilingService", () => {
           crypto.randomUUID(),
           ids.provider,
           now,
-          JSON.stringify({ job: { id: jobId, threadKind: "chat-thread", scopeId: ids.thread } }),
+          JSON.stringify({ job: { id: jobId, threadKind: "thread.text", scopeId: ids.thread } }),
         );
       insertUsage(connection, {
         id: `73000000-0000-4000-8000-0000000001${jobSuffix}`,
@@ -1949,7 +1949,7 @@ describe("SpendCeilingService", () => {
     }
     service.execute("local-window", {
       kind: "set-spend-ceiling",
-      scope: { kind: "thread", threadType: "chat-thread", threadId: ids.thread },
+      scope: { kind: "thread", threadType: "thread.text", threadId: ids.thread },
       expectedVersion: decodeAggregateVersion(0),
       policy: { costBudgetUsdCents: 21 },
       window: { kind: "lifetime" },
@@ -1961,7 +1961,7 @@ describe("SpendCeilingService", () => {
         service.snapshot({
           principalKind: "local-window",
           threadId: ids.thread,
-          threadType: "chat-thread",
+          threadType: "thread.text",
         }),
         "thread",
       ),
@@ -1970,7 +1970,7 @@ describe("SpendCeilingService", () => {
     const fourth = service.admit({
       reservationId: ids.reservationA,
       threadId: ids.thread,
-      threadType: "chat-thread",
+      threadType: "thread.text",
       estimatedCostUsdMicros: 53_000,
       countsAsTurn: false,
       skipTurnAndRunTimeCeiling: true,
@@ -1991,7 +1991,7 @@ describe("SpendCeilingService", () => {
       service.admit({
         reservationId: ids.reservationB,
         threadId: ids.thread,
-        threadType: "chat-thread",
+        threadType: "thread.text",
         estimatedCostUsdMicros: 45_000,
         countsAsTurn: false,
         skipTurnAndRunTimeCeiling: true,
@@ -2003,7 +2003,7 @@ describe("SpendCeilingService", () => {
         service.snapshot({
           principalKind: "local-window",
           threadId: ids.thread,
-          threadType: "chat-thread",
+          threadType: "thread.text",
         }),
         "thread",
       ),
@@ -2127,14 +2127,14 @@ describe("notMeasuredProvider", () => {
       });
       service.execute("local-window", {
         kind: "set-spend-ceiling",
-        scope: { kind: "thread", threadType: "chat-thread", threadId: ids.thread },
+        scope: { kind: "thread", threadType: "thread.text", threadId: ids.thread },
         expectedVersion: decodeAggregateVersion(0),
         policy: dimension === "tokens" ? { tokenBudget: 1_000 } : { costBudgetUsdCents: 25_00 },
         window: { kind: "lifetime" },
       });
       insertUsage(connection, {
         id: "73000000-0000-4000-8000-000000000511",
-        subjectType: "chat-thread",
+        subjectType: "thread.text",
         subjectId: ids.thread,
         providerInstanceId: providerId,
         tokens: { input: quality === "historical unreported" ? 0 : 100, output: 0 },
@@ -2148,7 +2148,7 @@ describe("notMeasuredProvider", () => {
             service.snapshot({
               principalKind: "local-window",
               threadId: ids.thread,
-              threadType: "chat-thread",
+              threadType: "thread.text",
             }),
             "thread",
           ),
@@ -2161,7 +2161,7 @@ describe("notMeasuredProvider", () => {
         service.admit({
           reservationId: ids.reservationA,
           threadId: ids.thread,
-          threadType: "chat-thread",
+          threadType: "thread.text",
           turnUpperBoundTokens: 100,
         }),
       ).toMatchObject({
@@ -2202,7 +2202,7 @@ describe("notMeasuredProvider", () => {
       });
       service.execute("local-window", {
         kind: "set-spend-ceiling",
-        scope: { kind: "thread", threadType: "code-thread", threadId: ids.thread },
+        scope: { kind: "thread", threadType: "thread.checkout", threadId: ids.thread },
         expectedVersion: decodeAggregateVersion(0),
         policy: dimension === "tokens" ? { tokenBudget: 1_000 } : { costBudgetUsdCents: 25_00 },
         window: { kind: "lifetime" },
@@ -2210,7 +2210,7 @@ describe("notMeasuredProvider", () => {
       const unreported = (id: string, sequence: number) =>
         insertUsage(connection, {
           id,
-          subjectType: "code-thread",
+          subjectType: "thread.checkout",
           subjectId: ids.thread,
           providerInstanceId: providerId,
           tokens: { input: 0, output: 0 },
@@ -2226,7 +2226,7 @@ describe("notMeasuredProvider", () => {
         service.admit({
           reservationId,
           threadId: ids.thread,
-          threadType: "code-thread",
+          threadType: "thread.checkout",
           turnUpperBoundTokens: 100,
         });
       // The reviewed release measured guarded turns then too, so the turn counts.
@@ -2241,7 +2241,7 @@ describe("notMeasuredProvider", () => {
           service.snapshot({
             principalKind: "local-window",
             threadId: ids.thread,
-            threadType: "code-thread",
+            threadType: "thread.checkout",
           }),
           "thread",
         ),

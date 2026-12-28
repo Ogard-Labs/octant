@@ -1,11 +1,5 @@
 import type { AggregateReference, CommittedAppend } from "@octant/contracts";
 
-const THREAD_UPDATED_EVENTS = new Set([
-  "chat.thread-updated@1",
-  "work.thread-updated@1",
-  "code.thread-updated@1",
-]);
-
 /**
  * A Code thread's `waiting` and `interrupted` are a turn's state after a
  * restart, not the thread leaving the lists, so only these count.
@@ -34,7 +28,7 @@ export function threadsArchivedBy(append: CommittedAppend): ReadonlyArray<string
       if (typeof deleted.threadId === "string") threadIds.add(deleted.threadId);
       continue;
     }
-    if (!THREAD_UPDATED_EVENTS.has(event.eventName)) continue;
+    if (event.eventName !== "thread.updated@1") continue;
     const { thread } = event.payload as {
       readonly thread?: { readonly id?: unknown; readonly lifecycle?: unknown };
     };
@@ -58,11 +52,11 @@ export function threadsFinishedBy(append: CommittedAppend): ReadonlyArray<Aggreg
   const finished = new Map<string, AggregateReference>();
   for (const event of append.events) {
     const aggregateType = String(event.aggregateType);
-    if (aggregateType !== "chat-thread" && aggregateType !== "work-thread") continue;
+    if (aggregateType !== "thread.text" && aggregateType !== "thread.folder") continue;
     const ended =
       event.eventName === "chat.deleted@1" ||
-      event.eventName === "work.thread-completion-confirmed@1" ||
-      (THREAD_UPDATED_EVENTS.has(event.eventName) &&
+      event.eventName === "thread.completion-confirmed@1" ||
+      (event.eventName === "thread.updated@1" &&
         threadLeftTheLists(
           String(
             (event.payload as { readonly thread?: { readonly lifecycle?: unknown } }).thread

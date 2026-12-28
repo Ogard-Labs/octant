@@ -1,3 +1,4 @@
+import { isThreadStream } from "@octant/contracts/modes";
 import { randomBytes } from "node:crypto";
 import {
   decodeImageGenerationScopeId,
@@ -360,9 +361,7 @@ export function parseRange(
 }
 
 function parseThreadKind(value: string | null): VideoJobThreadKind | undefined {
-  return value === "chat-thread" || value === "work-thread" || value === "code-thread"
-    ? value
-    : undefined;
+  return isThreadStream(value) ? value : undefined;
 }
 
 function parseScopeId(value: string | null): ImageGenerationScopeId | undefined {

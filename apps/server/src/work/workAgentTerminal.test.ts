@@ -272,7 +272,7 @@ describe("a Work thread's terminal", () => {
     // the service apply the change to its projection.
     for (const listener of listeners)
       listener({
-        events: [{ aggregateType: "work-thread", eventName: "work.thread-updated@1" } as never],
+        events: [{ aggregateType: "thread.folder", eventName: "thread.updated@1" } as never],
       });
     now.set("archived", undefined);
     now.set("moved", "/work/b/docs");

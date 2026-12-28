@@ -57,7 +57,7 @@ export interface CreateGoalLoopWorkRoundRunnerOptions {
    * in for the mode switch; it is rechecked at the turn's admission so Work
    * turned off while the round was being prepared still refuses the turn.
    */
-  readonly workEnabled: () => boolean;
+  readonly folderThreadsEnabled: () => boolean;
   readonly uuid: () => string;
   readonly now?: () => number;
 }
@@ -112,7 +112,7 @@ export function createGoalLoopWorkRoundRunner(
           input.authority?.executionPolicy === "auto-accept-edits"
             ? "auto-accept-edits"
             : "ask-first",
-        admissionCurrent: options.workEnabled,
+        admissionCurrent: options.folderThreadsEnabled,
       });
       if (accepted.kind !== "accepted") {
         return {

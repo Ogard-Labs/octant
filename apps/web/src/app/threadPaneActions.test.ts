@@ -46,7 +46,7 @@ it("pins the matching Project in a split without waking it or closing a reader",
   const { actions, controller, wakeIfDue, closeWorkspaceReaders } = windowActions();
   actions.pinThreadInPane("code", threadId);
   expect(controller.pinInPane).toHaveBeenCalledWith(
-    expect.objectContaining({ kind: "code-overview", mode: "code", threadId, title: "Code" }),
+    expect.objectContaining({ kind: "thread", mode: "code", threadId, title: "Code" }),
     projectId,
   );
   expect(wakeIfDue.code).not.toHaveBeenCalled();

@@ -252,7 +252,7 @@ export class PreviewService {
     const code = authority.mode === "code";
     if (
       (!code && authority.mode !== "work") ||
-      code !== (request.target.boundCodeThreadId !== undefined) ||
+      code !== (request.target.checkoutThreadId !== undefined) ||
       (code && !authority.localWindowId) ||
       authority.posture === "plan" ||
       request.target.kind !== "file" ||
@@ -344,9 +344,9 @@ export class PreviewService {
         relativePath: resolution.relativePath,
       },
       ...(resolution.confinedRead === undefined ? {} : { confinedRead: resolution.confinedRead }),
-      ...(input.target.boundCodeThreadId === undefined
+      ...(input.target.checkoutThreadId === undefined
         ? {}
-        : { checkoutThreadId: input.target.boundCodeThreadId }),
+        : { checkoutThreadId: input.target.checkoutThreadId }),
       budget: this.#budget,
     });
     if (!manifest.ok) {
@@ -440,9 +440,9 @@ export class PreviewService {
         input.afterSequence === 0 &&
         input.confirmPdfRead !== undefined &&
         resolution.current !== undefined &&
-        ((input.authority.mode === "work" && input.target.boundCodeThreadId === undefined) ||
+        ((input.authority.mode === "work" && input.target.checkoutThreadId === undefined) ||
           (input.authority.mode === "code" &&
-            input.target.boundCodeThreadId !== undefined &&
+            input.target.checkoutThreadId !== undefined &&
             Buffer.isBuffer(resolution.confinedRead)));
       const reply = await this.#produceChunks({
         localDocument,
@@ -550,9 +550,9 @@ export class PreviewService {
         relativePath: resolution.relativePath,
       },
       ...(resolution.confinedRead === undefined ? {} : { confinedRead: resolution.confinedRead }),
-      ...(input.target.boundCodeThreadId === undefined
+      ...(input.target.checkoutThreadId === undefined
         ? {}
-        : { checkoutThreadId: input.target.boundCodeThreadId }),
+        : { checkoutThreadId: input.target.checkoutThreadId }),
       budget: this.#budget,
     });
     if (!manifest.ok) {

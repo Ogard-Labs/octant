@@ -394,8 +394,8 @@ export function searchCodeTranscript(
       SELECT search.thread_id, search.operation_id,
         ${codeTranscriptText("search", "body_text")} AS body_text
       FROM code_transcript_search_projection AS search
-      INNER JOIN code_thread_projection AS thread
-        ON thread.thread_id = search.thread_id
+      INNER JOIN thread_projection AS thread
+        ON thread.stream = 'thread.checkout' AND thread.thread_id = search.thread_id
       WHERE search.rewound = 0
         AND ${codeTranscriptText("search", "search_text")} LIKE '%' || ? || '%' ESCAPE '\\'
         AND search.thread_id IN (SELECT value FROM json_each(?))

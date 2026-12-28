@@ -64,7 +64,7 @@ describe("thread board pull-request join", () => {
               originProjectId: projectId,
               targetCodeProjectId: projectId,
             },
-            linkedCodeThreadId: checkoutThreadId,
+            linkedCheckoutThreadId: checkoutThreadId,
           },
         ],
       ]),

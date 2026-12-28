@@ -1409,7 +1409,7 @@ export class PullRequestReviewService {
               const admitted = this.#runtime.spendCeiling.admit({
                 reservationId,
                 threadId: String(thread.id),
-                threadType: "code-thread",
+                threadType: "thread.checkout",
                 projectId: String(thread.projectId),
                 countsAsTurn: true,
               });

@@ -1909,7 +1909,7 @@ describe("Code launch evidence through the real Code runtime", () => {
         kind: "switch-project-surface",
         mode: "code",
         surface: {
-          kind: "code-overview",
+          kind: "thread",
           id: randomUUID(),
           threadId,
           mode: "code",

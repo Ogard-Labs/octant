@@ -144,7 +144,8 @@ function catalog(
   return new ZenThreadCatalog({
     localHostId: LOCAL_HOST_ID,
     localHostDisplayName: "This computer",
-    readSettings: () => options.settings ?? { chatEnabled: true, workEnabled: true },
+    readSettings: () =>
+      options.settings ?? { textThreadsEnabled: true, folderThreadsEnabled: true },
     readProjects: async () => options.projects ?? projectBootstrap(),
     readThreads: () => [
       folderThread(),
@@ -198,7 +199,7 @@ describe("ZenThreadCatalog", () => {
   it("omits disabled modes and inaccessible project/thread metadata", async () => {
     const projects = projectBootstrap();
     const entries = await catalog({
-      settings: { chatEnabled: true, workEnabled: false },
+      settings: { textThreadsEnabled: true, folderThreadsEnabled: false },
       projects: {
         ...projects,
         availability: projects.availability.map((availability) =>

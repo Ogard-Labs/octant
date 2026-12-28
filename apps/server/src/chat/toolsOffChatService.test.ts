@@ -752,7 +752,7 @@ describe("Tools off host commands", () => {
     const terminal = vi.spyOn(capacityScheduler, "recordTerminal");
     spend.execute("local-window", {
       kind: "set-spend-ceiling",
-      scope: { kind: "thread", threadType: "chat-thread", threadId: thread.id },
+      scope: { kind: "thread", threadType: "thread.text", threadId: thread.id },
       expectedVersion: decodeAggregateVersion(0),
       policy: { tokenBudget: 8_192, turnBudget: 1 },
       window: { kind: "lifetime" },
@@ -778,7 +778,7 @@ describe("Tools off host commands", () => {
     const records = readAllUsageRecords(persistence.connection);
     expect(records).toMatchObject([
       {
-        subject: { aggregateType: "chat-thread", aggregateId: thread.id },
+        subject: { aggregateType: "thread.text", aggregateId: thread.id },
         requestShape: "tools-off-chat-turn",
         quality: "exact",
         inputTokens: 4,
@@ -796,7 +796,7 @@ describe("Tools off host commands", () => {
       spend.snapshot({
         principalKind: "local-window",
         threadId: thread.id,
-        threadType: "chat-thread",
+        threadType: "thread.text",
       }),
     ).toMatchObject({ threadRemaining: { committedTokens: 6, reservedTokens: 0, usedTurns: 1 } });
   });
@@ -878,7 +878,7 @@ describe("Tools off host commands", () => {
       if (!events.some((event) => event.eventName === "chat.turn-created@1")) return;
       spend.execute("local-window", {
         kind: "set-spend-ceiling",
-        scope: { kind: "thread", threadType: "chat-thread", threadId: thread.id },
+        scope: { kind: "thread", threadType: "thread.text", threadId: thread.id },
         expectedVersion: decodeAggregateVersion(0),
         policy: { tokenBudget: 1, turnBudget: 1 },
         window: { kind: "lifetime" },
@@ -899,7 +899,7 @@ describe("Tools off host commands", () => {
       spend.snapshot({
         principalKind: "local-window",
         threadId: thread.id,
-        threadType: "chat-thread",
+        threadType: "thread.text",
       }),
     ).toMatchObject({ threadRemaining: { reservedTokens: 0, usedTurns: 0 } });
     expect((await send(message(ordinary.read(thread.id).thread)))?.status).toBe(503);
@@ -937,7 +937,7 @@ describe("Tools off host commands", () => {
     expect(fetch).toHaveBeenCalledOnce();
     expect(readAllUsageRecords(persistence.connection)).toMatchObject([
       {
-        subject: { aggregateType: "chat-thread", aggregateId: thread.id },
+        subject: { aggregateType: "thread.text", aggregateId: thread.id },
         quality: "unavailable",
       },
     ]);

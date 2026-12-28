@@ -48,7 +48,7 @@ export function compactSupersededCheckoutObservations(
     const candidates = connection
       .prepare(`
         SELECT aggregate_id FROM event_journal
-        WHERE aggregate_type = ? AND event_name = ?
+        WHERE stream = ? AND event_name = ?
         GROUP BY aggregate_id
         HAVING count(*) > 1
         ORDER BY aggregate_id
@@ -100,7 +100,7 @@ function compactAggregate(
       SELECT global_sequence, aggregate_version, event_id, event_name, event_version,
              host_id, actor_kind, actor_id, actor_json, payload_json
       FROM event_journal
-      WHERE aggregate_type = ? AND aggregate_id = ?
+      WHERE stream = ? AND aggregate_id = ?
       ORDER BY aggregate_version ASC
     `)
     .all(CHECKOUT_AGGREGATE, aggregateId) as ReadonlyArray<CheckoutEventRow>;
@@ -155,7 +155,7 @@ function compactAggregate(
 
   // Renumber ascending: every new version is at most the row's old version and
   // any smaller number is already held by an earlier survivor that has moved,
-  // so the UNIQUE(aggregate_type, aggregate_id, aggregate_version) constraint
+  // so the UNIQUE(stream, aggregate_id, aggregate_version) constraint
   // never sees a transient collision.
   const removedSequences = new Set(redundant.map((event) => event.global_sequence));
   const survivors = rows.filter((event) => !removedSequences.has(event.global_sequence));
@@ -170,7 +170,7 @@ function compactAggregate(
   const headVersion = survivors.length;
   connection
     .prepare(
-      "UPDATE aggregate_heads SET aggregate_version = ? WHERE aggregate_type = ? AND aggregate_id = ?",
+      "UPDATE aggregate_heads SET aggregate_version = ? WHERE stream = ? AND aggregate_id = ?",
     )
     .run(headVersion, CHECKOUT_AGGREGATE, aggregateId);
   if (projectionVersion !== undefined) {
@@ -200,7 +200,7 @@ function aggregateHasQuarantine(connection: SqliteConnection, aggregateId: strin
         SELECT 1 AS present
         FROM event_quarantine
         JOIN event_journal ON event_journal.global_sequence = event_quarantine.global_sequence
-        WHERE event_journal.aggregate_type = ? AND event_journal.aggregate_id = ?
+        WHERE event_journal.stream = ? AND event_journal.aggregate_id = ?
         LIMIT 1
       `)
       .get(CHECKOUT_AGGREGATE, aggregateId) !== undefined
@@ -214,7 +214,7 @@ function headAgreesWithTail(
 ): boolean {
   const head = connection
     .prepare(
-      "SELECT aggregate_version, last_sequence FROM aggregate_heads WHERE aggregate_type = ? AND aggregate_id = ?",
+      "SELECT aggregate_version, last_sequence FROM aggregate_heads WHERE stream = ? AND aggregate_id = ?",
     )
     .get(CHECKOUT_AGGREGATE, aggregateId) as
     | { readonly aggregate_version: number; readonly last_sequence: number }

@@ -87,13 +87,11 @@ function openTestJournal() {
   const registry = registerPersonMemoryEvents(registerFinishedReceiptEvents(new EventRegistry()))
     .register("project.created@1", 1, Schema.Unknown)
     .register("project.renamed@1", 1, Schema.Unknown)
-    .register("work.thread-created@1", 1, Schema.Unknown)
-    .register("work.thread-updated@1", 1, Schema.Unknown)
+    .register("thread.created@1", 1, Schema.Unknown)
+    .register("thread.updated@1", 1, Schema.Unknown)
     .register("work.turn-accepted@1", 1, Schema.Unknown)
     .register("work.turn-updated@1", 1, Schema.Unknown)
-    .register("work.thread-rewound@1", 1, Schema.Unknown)
-    .register("code.thread-created@1", 1, Schema.Unknown)
-    .register("code.thread-updated@1", 1, Schema.Unknown)
+    .register("thread.folder-rewound@1", 1, Schema.Unknown)
     .register("code.operation-event-recorded@1", 1, Schema.Unknown)
     .register(TOOL_EFFECT_EVENT_NAMES.intended, 1, Schema.Unknown)
     .register(TOOL_EFFECT_EVENT_NAMES.settled, 1, Schema.Unknown);
@@ -239,13 +237,15 @@ describe("replayable run case journal projection", () => {
       const workTurn1 = randomUUID();
       const workTurn2 = randomUUID();
       appendEvent(journal, {
-        aggregateType: "work-thread",
+        aggregateType: "thread.folder",
         aggregateId: folderThreadId,
         expectedVersion: 0,
-        eventName: "work.thread-created@1",
+        eventName: "thread.created@1",
         payload: {
           thread: {
             id: folderThreadId,
+            version: 1,
+            access: "ask-first",
             projectId: String(WORK_PROJECT_ID),
             title: "Quarterly report",
             providerInstanceId: String(PROVIDER_A),
@@ -305,13 +305,15 @@ describe("replayable run case journal projection", () => {
       const codeOp1 = randomUUID();
       const codeOp2 = randomUUID();
       appendEvent(journal, {
-        aggregateType: "code-thread",
+        aggregateType: "thread.checkout",
         aggregateId: checkoutThreadId,
         expectedVersion: 0,
-        eventName: "code.thread-created@1",
+        eventName: "thread.created@1",
         payload: {
           thread: {
             id: checkoutThreadId,
+            version: 1,
+            checkoutId: randomUUID(),
             projectId: String(CODE_PROJECT_ID),
             title: "Parser fix",
             providerInstanceId: String(PROVIDER_A),
@@ -502,13 +504,15 @@ describe("replayable run case journal projection", () => {
       ] as const) {
         const turnId = randomUUID();
         appendEvent(journal, {
-          aggregateType: "work-thread",
+          aggregateType: "thread.folder",
           aggregateId: threadId,
           expectedVersion: 0,
-          eventName: "work.thread-created@1",
+          eventName: "thread.created@1",
           payload: {
             thread: {
               id: threadId,
+              version: 1,
+              access: "ask-first",
               projectId: String(WORK_PROJECT_ID),
               title: prompt,
               providerInstanceId: String(PROVIDER_A),
@@ -623,13 +627,15 @@ describe("replayable run case journal projection", () => {
       const folderThreadId = randomUUID();
       const turnId = randomUUID();
       appendEvent(journal, {
-        aggregateType: "work-thread",
+        aggregateType: "thread.folder",
         aggregateId: folderThreadId,
         expectedVersion: 0,
-        eventName: "work.thread-created@1",
+        eventName: "thread.created@1",
         payload: {
           thread: {
             id: folderThreadId,
+            version: 1,
+            access: "ask-first",
             projectId: String(WORK_PROJECT_ID),
             title: "Folder edit test",
             providerInstanceId: String(PROVIDER_A),
@@ -742,7 +748,7 @@ describe("replayable run case journal projection", () => {
         aggregateType: "work-turn",
         aggregateId: randomUUID(),
         expectedVersion: 0,
-        eventName: "work.thread-rewound@1",
+        eventName: "thread.folder-rewound@1",
         payload: {
           kind: "thread-rewound",
           rewindId: randomUUID(),

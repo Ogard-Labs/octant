@@ -1272,7 +1272,7 @@ function pushRegistrationEvents(harness: Harness): ReadonlyArray<{
 }> {
   return harness.connection
     .prepare(
-      "SELECT event_name, payload_json FROM event_journal WHERE aggregate_type = 'remote-push-registration' ORDER BY global_sequence",
+      "SELECT event_name, payload_json FROM event_journal WHERE stream = 'remote-push-registration' ORDER BY global_sequence",
     )
     .all() as ReadonlyArray<{ readonly event_name: string; readonly payload_json: string }>;
 }

@@ -1013,7 +1013,7 @@ const PICTURE_FILLS = ["steelblue", "darkseagreen", "sienna"] as const;
 const PICTURE_JOBS: ReadonlyArray<ImageJob> = PICTURE_FILLS.map((_fill, index): ImageJob => ({
   id: `a3000000-0000-4000-8000-00000000010${String(index)}` as never,
   status: "completed",
-  threadKind: "chat-thread",
+  threadKind: "thread.text",
   scopeId: "a3000000-0000-4000-8000-000000000002" as never,
   profileInstanceId: "a3000000-0000-4000-8000-000000000005" as never,
   modelId: "image-model" as never,
@@ -1060,7 +1060,7 @@ function ImagePickerScene() {
         onPick={() => undefined}
         results={PICTURE_RESULTS}
         scopeId={"a3000000-0000-4000-8000-000000000002" as ImageGenerationScopeId}
-        threadKind="chat-thread"
+        threadKind="thread.text"
       />
     </OctantDialog>
   );

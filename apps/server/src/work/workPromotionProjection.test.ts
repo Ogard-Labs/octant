@@ -50,10 +50,10 @@ function approvedFrame(version = 2) {
       proposedBy: { kind: "local-user", actorId: ids.actor },
       proposedAt,
       decidedAt,
-      linkedCodeThreadId: ids.checkoutThread,
+      linkedCheckoutThreadId: ids.checkoutThread,
       version,
     },
-    linkedCodeThreadId: ids.checkoutThread,
+    linkedCheckoutThreadId: ids.checkoutThread,
   });
 }
 
@@ -83,7 +83,7 @@ describe("WorkPromotionProjection", () => {
     const entry = projection.lookup(ids.proposal);
     expect(entry).toBeDefined();
     expect(entry?.proposal.status).toBe("proposed");
-    expect(entry?.proposal.linkedCodeThreadId).toBeUndefined();
+    expect(entry?.proposal.linkedCheckoutThreadId).toBeUndefined();
   });
 
   it("applies an approved frame and records the linked thread ID", () => {
@@ -92,7 +92,7 @@ describe("WorkPromotionProjection", () => {
     projection.apply(approvedFrame());
     const entry = projection.lookup(ids.proposal);
     expect(entry?.proposal.status).toBe("approved");
-    expect(entry?.proposal.linkedCodeThreadId).toBe(ids.checkoutThread);
+    expect(entry?.proposal.linkedCheckoutThreadId).toBe(ids.checkoutThread);
     expect(entry).toStrictEqual({ proposalId: ids.proposal, proposal: approvedFrame().proposal });
   });
 
@@ -102,7 +102,7 @@ describe("WorkPromotionProjection", () => {
     projection.apply(dismissedFrame());
     const entry = projection.lookup(ids.proposal);
     expect(entry?.proposal.status).toBe("dismissed");
-    expect(entry?.proposal.linkedCodeThreadId).toBeUndefined();
+    expect(entry?.proposal.linkedCheckoutThreadId).toBeUndefined();
   });
 
   it("replays frames idempotently to identical state", () => {
@@ -130,7 +130,7 @@ describe("WorkPromotionProjection", () => {
     projection.apply(proposedFrame());
     const entry = projection.lookup(ids.proposal);
     expect(entry?.proposal.status).toBe("approved");
-    expect(entry?.proposal.linkedCodeThreadId).toBe(ids.checkoutThread);
+    expect(entry?.proposal.linkedCheckoutThreadId).toBe(ids.checkoutThread);
   });
 
   it("ignores a stale proposed frame applied after a dismissed frame", () => {

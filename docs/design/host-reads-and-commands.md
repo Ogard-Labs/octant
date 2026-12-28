@@ -306,8 +306,7 @@ thread's own mode, on that mode's command route. The behavior rule is in
 | Restore    | `change-chat-thread-lifecycle` (`active`)   | `change-work-thread-lifecycle` (`active`)   | `change-code-thread-lifecycle` (`active`)   |
 
 Each carries the thread id and the version the client last saw, and a pin
-carries `pinned`. The host journals the mode's ordinary thread update
-(`chat.thread-updated@1`, `work.thread-updated@1`, `code.thread-updated@1`),
+carries `pinned`. The host journals one `thread.updated@1` event,
 which holds the whole thread, so a replay rebuilds the pin and the lifecycle
 with no event of their own. Unpinning drops `pinned` from the record. A row
 reads its pin from the reads that list it: the Work and Code navigation and

@@ -405,10 +405,10 @@ describe("the shell's edges and gaps", () => {
     );
     // The column and every transcript piece take the property as their width...
     expect(rule(octant, ".thread-column")).toContain("width: var(--oct-thread-column)");
-    expect(rule(shell, ".work-thread-workspace__transcript")).toContain(
+    expect(rule(shell, ".folder-workspace__transcript")).toContain(
       "width: var(--oct-thread-column)",
     );
-    expect(rule(shell, ".work-thread-workspace__transcript-trail")).toContain(
+    expect(rule(shell, ".folder-workspace__transcript-trail")).toContain(
       "width: var(--oct-thread-column)",
     );
     // ...and none re-derives it from the measure and the gutter.

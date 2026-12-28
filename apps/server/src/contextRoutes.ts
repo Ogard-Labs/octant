@@ -1,3 +1,4 @@
+import { type ThreadStream } from "@octant/contracts/modes";
 import type { EventActor } from "@octant/contracts";
 import { Schema } from "effect";
 import { boundPrincipalIsRestricted } from "./principalRouteContext";
@@ -70,7 +71,7 @@ export interface ContextRouteDependencies {
    */
   readonly windowCanOpenThread: (
     windowId: WindowId,
-    threadKind: "chat-thread" | "work-thread" | "code-thread",
+    threadKind: ThreadStream,
     threadId: string,
   ) => Promise<boolean>;
   /**
@@ -91,9 +92,9 @@ export function createContextRouteHandler(dependencies: ContextRouteDependencies
     subject: ContextSubjectRef,
   ): Promise<boolean> => {
     const threadKind = String(subject.aggregateType);
-    return threadKind === "chat-thread" ||
-      threadKind === "work-thread" ||
-      threadKind === "code-thread"
+    return threadKind === "thread.text" ||
+      threadKind === "thread.folder" ||
+      threadKind === "thread.checkout"
       ? dependencies.windowCanOpenThread(windowId, threadKind, String(subject.aggregateId))
       : false;
   };

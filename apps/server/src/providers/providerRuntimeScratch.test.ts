@@ -196,9 +196,7 @@ describe.skipIf(process.platform === "win32")("thread runtime scratch", () => {
     const root = join(data, RUNTIME_SCRATCH_DIRECTORY);
     writeFileSync(join(root, "beside.txt"), "beside");
 
-    journal.emit(
-      append("code.thread-updated@1", { thread: { id: archived, lifecycle: "archived" } }),
-    );
+    journal.emit(append("thread.updated@1", { thread: { id: archived, lifecycle: "archived" } }));
     journal.emit(append("chat.deleted@1", { threadId: deleted }));
     journal.emit(
       append(PERSON_MEMORY_THREAD_UNTRACED, {
@@ -214,9 +212,7 @@ describe.skipIf(process.platform === "win32")("thread runtime scratch", () => {
         leavesNoTrace: false,
       }),
     );
-    journal.emit(
-      append("work.thread-updated@1", { thread: { id: running, lifecycle: "running" } }),
-    );
+    journal.emit(append("thread.updated@1", { thread: { id: running, lifecycle: "running" } }));
 
     await until(() => [archived, deleted, marked].every((id) => !existsSync(folders.get(id)!)));
     expect(readdirSync(root).sort()).toEqual(["beside.txt", unmarked, running].sort());

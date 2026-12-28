@@ -2543,7 +2543,7 @@ html:not([data-octant-reduced-transparency="true"]) .shell--material-translucent
    child it sat in the pane's top corner, flush to both edges, and read as a
    card that had lost its place. A loading line keeps the top, where the
    content it stands in for will start. */
-:is(.code-thread-workspace, .work-thread-workspace, .chat-workspace)
+:is(.checkout-workspace, .folder-workspace, .chat-workspace)
   > .shell-state:not(.shell-state--page, [data-state="loading"]) {
   margin: auto;
 }
@@ -4098,7 +4098,7 @@ html[data-octant-increased-contrast="true"] .workspace-split .workspace-pane[dat
    the list keeps a share of the pane and scrolls inside it. Work lists them
    inside its transcript, which already scrolls. */
 .chat-workspace__conversation > .generated-image-list,
-.code-thread-workspace > .thread-foot--images {
+.checkout-workspace > .thread-foot--images {
   flex: 0 1 auto;
   min-height: 0;
   max-height: min(50vh, 32rem);

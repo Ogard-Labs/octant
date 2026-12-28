@@ -2257,7 +2257,7 @@ export function wireRemote(deps: RemoteDependencies) {
     host: {
       workerProjects: () => {
         const launch = deps.folderThreadActionsSlot?.current?.launchHost;
-        const workEnabled = enabledModes(
+        const folderThreadsEnabled = enabledModes(
           persistence.readShellSettings()?.settings ?? defaultShellSettings(),
         ).includes("work");
         return {
@@ -2274,7 +2274,7 @@ export function wireRemote(deps: RemoteDependencies) {
               (project) =>
                 launch !== undefined &&
                 project.lifecycle === "active" &&
-                (project.type === "code" || (project.type === "work" && workEnabled)) &&
+                (project.type === "code" || (project.type === "work" && folderThreadsEnabled)) &&
                 !deps.resolveProjectStrict(String(project.id)) &&
                 launch.newThreadLevel(ROUTINE_HOST_SCOPE_ID, String(project.id)) !== undefined &&
                 launch.admitEntry(ROUTINE_HOST_SCOPE_ID, String(project.id), {
@@ -3757,8 +3757,8 @@ export function wireRemote(deps: RemoteDependencies) {
         const shell = persistence.readShellSettings()?.settings ?? defaultShellSettings();
         const themeMode = persistence.readThemeSettings()?.settings.mode;
         return {
-          chatEnabled: shell.chatEnabled,
-          workEnabled: shell.workEnabled,
+          textThreadsEnabled: shell.textThreadsEnabled,
+          folderThreadsEnabled: shell.folderThreadsEnabled,
           themeMode: themeMode ?? "unknown",
           ...(shell.streamReplies === undefined ? {} : { streamReplies: shell.streamReplies }),
         };

@@ -78,7 +78,7 @@ function fixture() {
     version += 1;
     connection
       .prepare(
-        `INSERT INTO event_journal (event_id, aggregate_type, aggregate_id, aggregate_version,
+        `INSERT INTO event_journal (event_id, stream, aggregate_id, aggregate_version,
            event_name, event_version, correlation_id, actor_kind, actor_id, occurred_at, payload_json)
          VALUES (?, ?, ?, ?, ?, 1, ?, 'system', 'system', ?, ?)`,
       )
@@ -87,13 +87,13 @@ function fixture() {
         aggregateType,
         aggregateId,
         // One aggregate per row keeps versions of each aggregate valid.
-        aggregateType === "chat-thread" ||
+        aggregateType === "thread.text" ||
           aggregateType === "context-ledger" ||
           aggregateType === "native-harness-transcript"
           ? (
               connection
                 .prepare(
-                  "SELECT COUNT(*) AS n FROM event_journal WHERE aggregate_type = ? AND aggregate_id = ?",
+                  "SELECT COUNT(*) AS n FROM event_journal WHERE stream = ? AND aggregate_id = ?",
                 )
                 .get(aggregateType, aggregateId) as { n: number }
             ).n + 1
@@ -105,7 +105,7 @@ function fixture() {
       );
   };
   const chatTurn = (at: string, session: string, resumed: boolean) =>
-    insert("chat-thread", THREAD, "chat.turn-created@1", at, {
+    insert("thread.text", THREAD, "chat.turn-created@1", at, {
       kind: "turn-created",
       turn: {
         threadId: THREAD,
@@ -342,7 +342,7 @@ describe("when a long-lived thread sees newer entries", () => {
     // The retry adds an attempt on a new session to the turn the thread has.
     f.setNow("2026-11-01T12:00:00.000Z");
     const retried = f.access.blockFor(f.scope({ startsFreshSession: true }));
-    f.insert("chat-thread", THREAD, "chat.attempt-updated@1", "2026-11-01T12:00:01.000Z", {
+    f.insert("thread.text", THREAD, "chat.attempt-updated@1", "2026-11-01T12:00:01.000Z", {
       kind: "attempt-updated",
       attempt: { providerSessionId: "session-b" },
     });
@@ -515,7 +515,7 @@ describe("when a thread was last active", () => {
   it("reads the end of the newest turn, not only when the last message began, through one indexed row", () => {
     const f = fixture();
     f.chatTurn("2026-11-01T10:30:00.000Z", "session-a", false);
-    f.insert("chat-thread", THREAD, "chat.attempt-updated@1", "2026-11-01T11:00:00.000Z", {
+    f.insert("thread.text", THREAD, "chat.attempt-updated@1", "2026-11-01T11:00:00.000Z", {
       kind: "attempt-updated",
       attempt: { providerSessionId: "session-a" },
     });
@@ -542,19 +542,19 @@ describe("when a thread was last active", () => {
 
     expect(
       latestEventAt(f.connection, {
-        aggregateType: "chat-thread",
+        aggregateType: "thread.text",
         aggregateId: THREAD,
         eventName: "chat.turn-created@1",
       }),
     ).toBe("2026-11-01T10:30:00.000Z");
-    expect(latestEventAt(f.connection, { aggregateType: "chat-thread", aggregateId: THREAD })).toBe(
+    expect(latestEventAt(f.connection, { aggregateType: "thread.text", aggregateId: THREAD })).toBe(
       "2026-11-01T11:00:00.000Z",
     );
     expect(latestEventAt(f.connection, { aggregateType: "code-operation", threadId: THREAD })).toBe(
       "2026-11-01T10:40:00.000Z",
     );
     expect(
-      latestEventAt(f.connection, { aggregateType: "chat-thread", aggregateId: "nobody" }),
+      latestEventAt(f.connection, { aggregateType: "thread.text", aggregateId: "nobody" }),
     ).toBeUndefined();
   });
 

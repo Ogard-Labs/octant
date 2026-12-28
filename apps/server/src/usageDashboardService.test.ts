@@ -72,7 +72,7 @@ function seedUsageRow(connection: SqliteConnection, overrides: SeedOverrides = {
     `)
     .run(
       overrides.reconciliationId ?? "67000000-0000-4000-8000-00000000000a",
-      overrides.subjectType ?? "chat-thread",
+      overrides.subjectType ?? "thread.text",
       overrides.subjectId === undefined ? ids.folderlessThread : overrides.subjectId,
       ids.provider,
       overrides.modelId ?? "gpt-4o",
@@ -99,9 +99,9 @@ function seedFolderlessThread(
   connection
     .prepare(`
       INSERT INTO thread_projection (
-        aggregate_type, thread_id, project_id, lifecycle, schema_version, thread_json,
+        stream, thread_id, project_id, lifecycle, schema_version, thread_json,
         aggregate_version, updated_at, last_sequence
-      ) VALUES ('chat-thread', ?, ?, 'active', 1, '{}', 1, ?, 1)
+      ) VALUES ('thread.text', ?, ?, 'active', 1, '{}', 1, ?, 1)
     `)
     .run(threadId, projectId, now);
 }
@@ -110,9 +110,9 @@ function seedCheckoutThread(connection: SqliteConnection, projectId: string): vo
   connection
     .prepare(`
       INSERT INTO thread_projection (
-        aggregate_type, thread_id, project_id, checkout_id, lifecycle, schema_version,
+        stream, thread_id, project_id, checkout_id, lifecycle, schema_version,
         thread_json, aggregate_version, updated_at, last_sequence
-      ) VALUES ('code-thread', ?, ?, 'checkout-1', 'active', 1, '{}', 1, ?, 1)
+      ) VALUES ('thread.checkout', ?, ?, 'checkout-1', 'active', 1, '{}', 1, ?, 1)
     `)
     .run(ids.checkoutThread, projectId, now);
 }
@@ -121,9 +121,9 @@ function seedFolderThread(connection: SqliteConnection, threadId: string, projec
   connection
     .prepare(`
     INSERT INTO thread_projection (
-      aggregate_type, thread_id, project_id, lifecycle, schema_version,
+      stream, thread_id, project_id, lifecycle, schema_version,
       thread_json, aggregate_version, updated_at, last_sequence
-    ) VALUES ('work-thread', ?, ?, 'active', 1, '{}', 1, ?, 1)
+    ) VALUES ('thread.folder', ?, ?, 'active', 1, '{}', 1, ?, 1)
   `)
     .run(threadId, projectId, now);
 }
@@ -225,7 +225,7 @@ describe("readUsageDashboard", () => {
 
   it("declares Project attribution partial once a subject cannot be placed", () => {
     const connection = connect();
-    seedUsageRow(connection, { subjectType: "work-thread", subjectId: "work-1" });
+    seedUsageRow(connection, { subjectType: "thread.folder", subjectId: "work-1" });
 
     const dashboard = read(connection);
     expect(
@@ -237,7 +237,7 @@ describe("readUsageDashboard", () => {
     const connection = connect();
     seedFolderThread(connection, ids.folderThread, ids.project);
     seedUsageRow(connection, {
-      subjectType: "work-thread",
+      subjectType: "thread.folder",
       subjectId: ids.folderThread,
     });
 
@@ -270,7 +270,7 @@ describe("readUsageDashboard", () => {
     connection
       .prepare(`
         INSERT INTO event_journal (
-          event_id, aggregate_type, aggregate_id, aggregate_version, event_name,
+          event_id, stream, aggregate_id, aggregate_version, event_name,
           event_version, correlation_id, actor_kind, actor_id, occurred_at, payload_json
         ) VALUES (?, 'agent-run', ?, 1, 'agent.run-requested@1', 1, ?, 'system', ?, ?, ?)
       `)
@@ -306,13 +306,13 @@ describe("readUsageDashboard", () => {
     const libraryJob = "67000000-0000-4000-8000-0000000000ab";
     seedFolderThread(connection, ids.folderThread, ids.project);
     for (const [jobId, threadKind, scopeId] of [
-      [imageJob, "work-thread", ids.folderThread],
+      [imageJob, "thread.folder", ids.folderThread],
       [libraryJob, "image-library", "67000000-0000-4000-8000-0000000000ac"],
     ] as const) {
       connection
         .prepare(`
           INSERT INTO event_journal (
-            event_id, aggregate_type, aggregate_id, aggregate_version, event_name,
+            event_id, stream, aggregate_id, aggregate_version, event_name,
             event_version, correlation_id, actor_kind, actor_id, occurred_at, payload_json
           ) VALUES (?, 'image-job', ?, 1, 'image.job-queued@1', 1, ?, 'system', ?, ?, ?)
         `)
@@ -355,7 +355,7 @@ describe("readUsageDashboard", () => {
     seedUsageRow(connection);
     seedUsageRow(connection, {
       reconciliationId: "67000000-0000-4000-8000-00000000000b",
-      subjectType: "code-thread",
+      subjectType: "thread.checkout",
       subjectId: ids.checkoutThread,
       sequence: 2,
     });
@@ -455,7 +455,7 @@ describe("readUsageDashboard", () => {
     seedUsageRow(connection);
     seedUsageRow(connection, {
       reconciliationId: "67000000-0000-4000-8000-00000000000d",
-      subjectType: "work-thread",
+      subjectType: "thread.folder",
       subjectId: "work-1",
       sequence: 2,
     });
@@ -481,7 +481,7 @@ describe("readUsageDashboard", () => {
     });
     seedUsageRow(connection, {
       reconciliationId: "67000000-0000-4000-8000-00000000000f",
-      subjectType: "code-thread",
+      subjectType: "thread.checkout",
       subjectId: null,
       sequence: 3,
     });

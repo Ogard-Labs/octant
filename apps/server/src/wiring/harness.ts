@@ -1,3 +1,4 @@
+import { THREAD_STREAM_BY_MODE } from "@octant/contracts/modes";
 import { hasThreadFolder } from "@octant/domain/thread-policy";
 import { projectGithubLaunch, ProjectGithubLoginUnavailable } from "../github/projectGithubLaunch";
 import type { ProjectGithubAccounts } from "../github/projectGithubAccounts";
@@ -1199,7 +1200,7 @@ export function wireHarness(deps: HarnessDependencies) {
         return (
           readSpendCeiling(persistence.connection, {
             kind: "thread",
-            threadType: `${scope.mode}-thread`,
+            threadType: THREAD_STREAM_BY_MODE[scope.mode],
             threadId: scope.threadId,
           }) === undefined &&
           (scope.projectId === undefined ||

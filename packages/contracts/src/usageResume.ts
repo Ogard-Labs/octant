@@ -12,7 +12,7 @@ import { ProviderInstanceId, ProviderUsageLimit } from "./providers";
  * turn identity, provider instance, and the reset fact the adapter reported.
  *
  * Ids stay unbranded strings: the same record shape is journaled on the
- * `chat-thread`, `work-thread`, and `code-thread` aggregates, whose turn keys
+ * `thread.text`, `thread.folder`, and `thread.checkout` aggregates, whose turn keys
  * brand differently per mode (Chat `turnId` + `attemptId`, Work `turnId`,
  * Code `operationId`).
  */

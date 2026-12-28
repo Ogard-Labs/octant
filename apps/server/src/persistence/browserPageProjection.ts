@@ -170,7 +170,7 @@ function deleteClosedPages(connection: SqliteConnection): BrowserPageCompactionR
     const closed = connection
       .prepare(
         `SELECT DISTINCT aggregate_id FROM event_journal
-         WHERE aggregate_type = ? AND event_name = ?`,
+         WHERE stream = ? AND event_name = ?`,
       )
       .all(BROWSER_PAGE_AGGREGATE_TYPE, BROWSER_PAGE_CLOSED) as ReadonlyArray<{
       readonly aggregate_id: string;
@@ -181,15 +181,15 @@ function deleteClosedPages(connection: SqliteConnection): BrowserPageCompactionR
         .prepare(
           `DELETE FROM event_quarantine WHERE global_sequence IN (
              SELECT global_sequence FROM event_journal
-             WHERE aggregate_type = ? AND aggregate_id = ?)`,
+             WHERE stream = ? AND aggregate_id = ?)`,
         )
         .run(BROWSER_PAGE_AGGREGATE_TYPE, aggregate_id);
       const removed = connection
-        .prepare(`DELETE FROM event_journal WHERE aggregate_type = ? AND aggregate_id = ?`)
+        .prepare(`DELETE FROM event_journal WHERE stream = ? AND aggregate_id = ?`)
         .run(BROWSER_PAGE_AGGREGATE_TYPE, aggregate_id);
       eventsRemoved += removed.changes;
       connection
-        .prepare(`DELETE FROM aggregate_heads WHERE aggregate_type = ? AND aggregate_id = ?`)
+        .prepare(`DELETE FROM aggregate_heads WHERE stream = ? AND aggregate_id = ?`)
         .run(BROWSER_PAGE_AGGREGATE_TYPE, aggregate_id);
     }
     if (closed.length > 0) clampCheckpointsToJournalHead(connection);

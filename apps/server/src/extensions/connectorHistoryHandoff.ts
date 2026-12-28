@@ -1,3 +1,4 @@
+import { THREAD_STREAM_BY_MODE } from "@octant/contracts/modes";
 import {
   THREAD_EXTERNAL_CONTENT_AGGREGATE,
   THREAD_EXTERNAL_CONTENT_EVENT_NAMES,
@@ -208,7 +209,7 @@ function readConnectorHistory(
     .prepare(
       `WITH history AS (
         SELECT event_name, global_sequence, payload_json FROM event_journal
-        WHERE aggregate_type = ? AND aggregate_id = ? AND global_sequence < ?
+        WHERE stream = ? AND aggregate_id = ? AND global_sequence < ?
       ), bindings AS (
         SELECT json_extract(payload_json, '$.provenance.connectorSource') AS source, global_sequence
         FROM history WHERE event_name = ?
@@ -262,7 +263,7 @@ function historyEnd(connection: SqliteConnection, slice: HistorySlice): number |
       row = connection
         .prepare(`
         SELECT MAX(global_sequence) AS sequence FROM event_journal
-        WHERE aggregate_type = 'chat-thread' AND aggregate_id = ?
+        WHERE stream = 'thread.text' AND aggregate_id = ?
           AND global_sequence < ? AND aggregate_version <= ?
           AND ((event_name = 'chat.turn-created@1' AND json_extract(payload_json, '$.turn.id') = ?)
             OR (event_name = 'chat.attempt-updated@1' AND json_extract(payload_json, '$.attempt.turnId') = ?))
@@ -273,7 +274,7 @@ function historyEnd(connection: SqliteConnection, slice: HistorySlice): number |
       row = connection
         .prepare(`
         SELECT MAX(global_sequence) AS sequence FROM event_journal
-        WHERE aggregate_type = 'work-turn' AND aggregate_id = ? AND global_sequence < ?
+        WHERE stream = 'work-turn' AND aggregate_id = ? AND global_sequence < ?
           AND event_name = 'work.turn-updated@1' AND json_extract(payload_json, '$.threadId') = ?
           AND json_extract(payload_json, '$.status') IN ('completed', 'cancelled', 'failed')
       `)
@@ -283,7 +284,7 @@ function historyEnd(connection: SqliteConnection, slice: HistorySlice): number |
       row = connection
         .prepare(`
         SELECT MAX(global_sequence) AS sequence FROM event_journal
-        WHERE aggregate_type = 'code-operation' AND aggregate_id = ? AND global_sequence < ?
+        WHERE stream = 'code-operation' AND aggregate_id = ? AND global_sequence < ?
           AND event_name = ? AND json_extract(payload_json, '$.threadId') = ?
           AND (
             (json_extract(payload_json, '$.event.kind') = 'operation-state'
@@ -312,12 +313,12 @@ function copiedChatTurn(
       json_extract(payload_json, '$.turn.supersedes') AS supersedes,
       EXISTS (
         SELECT 1 FROM event_journal AS rewind, json_each(rewind.payload_json, '$.removedTurnIds') AS removed
-        WHERE rewind.aggregate_type = 'chat-thread' AND rewind.aggregate_id = turns.aggregate_id
-          AND rewind.event_name = 'chat.thread-rewound@1' AND rewind.aggregate_version <= ?
+        WHERE rewind.stream = 'thread.text' AND rewind.aggregate_id = turns.aggregate_id
+          AND rewind.event_name = 'thread.transcript-rewound@1' AND rewind.aggregate_version <= ?
           AND removed.value = json_extract(turns.payload_json, '$.turn.id')
       ) AS rewound
     FROM event_journal AS turns
-    WHERE aggregate_type = 'chat-thread' AND aggregate_id = ? AND aggregate_version <= ?
+    WHERE stream = 'thread.text' AND aggregate_id = ? AND aggregate_version <= ?
       AND event_name = 'chat.turn-created@1'
     ORDER BY aggregate_version
   `)
@@ -346,7 +347,7 @@ function inheritedPoint(
     const copy = connection
       .prepare(`
       SELECT json_extract(payload_json, '$.carriedFrom.requestId') AS source
-      FROM event_journal WHERE aggregate_type = 'work-turn' AND aggregate_id = ?
+      FROM event_journal WHERE stream = 'work-turn' AND aggregate_id = ?
         AND event_name = 'work.turn-accepted@1' AND json_extract(payload_json, '$.threadId') = ?
         AND json_extract(payload_json, '$.carriedFrom.threadId') = ?
     `)
@@ -368,7 +369,7 @@ function inheritedPoint(
     const copy = connection
       .prepare(`
       SELECT aggregate_version - 1 AS sequence FROM event_journal
-      WHERE aggregate_type = 'chat-thread' AND aggregate_id = ? AND event_name = 'chat.turn-created@1'
+      WHERE stream = 'thread.text' AND aggregate_id = ? AND event_name = 'chat.turn-created@1'
         AND aggregate_version BETWEEN 2 AND ? AND json_extract(payload_json, '$.turn.id') = ?
     `)
       .get(slice.threadId, ancestor.copiedTurnCount + 1, slice.through.id);
@@ -390,7 +391,7 @@ function deliveredMerges(
     .prepare(`
     SELECT global_sequence AS sequence, json_extract(payload_json, '$.event.forkThreadId') AS source,
       json_extract(payload_json, '$.event.throughOperationId') AS turn
-    FROM event_journal WHERE aggregate_type = 'code-operation' AND event_name = ?
+    FROM event_journal WHERE stream = 'code-operation' AND event_name = ?
       AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.threadId') END = ?
       AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.event.kind') END = 'fork-context-delivered'
       AND global_sequence < ? AND aggregate_id <> ?
@@ -430,11 +431,11 @@ function deliveredSideChatSources(
       WITH receipts AS (
         SELECT global_sequence AS sequence, json_extract(attempt.value, '$.sideChatSourceReceipt') AS receipt
         FROM event_journal, json_each(payload_json, '$.turn.attempts') AS attempt
-        WHERE aggregate_type = 'chat-thread' AND aggregate_id = ? AND global_sequence < ?
+        WHERE stream = 'thread.text' AND aggregate_id = ? AND global_sequence < ?
           AND event_name = 'chat.turn-created@1'
         UNION ALL
         SELECT global_sequence, json_extract(payload_json, '$.attempt.sideChatSourceReceipt')
-        FROM event_journal WHERE aggregate_type = 'chat-thread' AND aggregate_id = ?
+        FROM event_journal WHERE stream = 'thread.text' AND aggregate_id = ?
           AND global_sequence < ? AND event_name = 'chat.attempt-updated@1'
       ), snapshots AS (
         SELECT json_extract(receipt, '$.sourceThreadId') AS source,
@@ -446,11 +447,20 @@ function deliveredSideChatSources(
       )
       SELECT source, sequence, EXISTS (
         SELECT 1 FROM event_journal
-        WHERE aggregate_type = sources.mode || '-thread' AND aggregate_id = sources.source
+        WHERE stream = CASE sources.mode WHEN 'chat' THEN ? WHEN 'work' THEN ? WHEN 'code' THEN ? END
+          AND aggregate_id = sources.source
           AND aggregate_version = 1 AND global_sequence < sources.sequence
       ) AS readable FROM sources ORDER BY source, mode
     `)
-    .all(threadId, before, threadId, before);
+    .all(
+      threadId,
+      before,
+      threadId,
+      before,
+      THREAD_STREAM_BY_MODE.chat,
+      THREAD_STREAM_BY_MODE.work,
+      THREAD_STREAM_BY_MODE.code,
+    );
   const sources: HistorySlice[] = [];
   for (const row of rows) {
     const sequence = journalSequence(row);
@@ -529,9 +539,9 @@ export function createConnectorHistoryPolicy(options: {
         options.connection
           .prepare(`
         SELECT MIN(global_sequence) AS sequence FROM event_journal
-        WHERE aggregate_type = ? AND aggregate_id = ? AND event_name = ?
+        WHERE stream = ? AND aggregate_id = ? AND event_name = ?
       `)
-          .get(`${through.mode}-thread`, threadId, `${through.mode}.thread-created@1`),
+          .get(THREAD_STREAM_BY_MODE[through.mode], threadId, "thread.created@1"),
       );
       pending.push({
         threadId: ancestor.threadId,

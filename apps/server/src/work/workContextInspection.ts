@@ -46,7 +46,7 @@ export function publishWorkContext(input: {
   const modelLimits = resolveEffectiveModelLimits(modelLimitObservations);
   const activeScope = {
     mode: { referenceId: "mode:work", revision: 1 },
-    project: { referenceId: `work-thread:${manifest.subject.aggregateId}`, revision: 1 },
+    project: { referenceId: `thread.folder:${manifest.subject.aggregateId}`, revision: 1 },
     host: { referenceId: "host:local", revision: 1 },
     model: { referenceId: `model:${manifest.modelId}`, revision: 1 },
   };

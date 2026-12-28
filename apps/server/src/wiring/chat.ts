@@ -621,7 +621,7 @@ export function wireChat(deps: ChatDependencies) {
               }),
               createThreadVideoAgentTools({
                 windowId: ROUTINE_HOST_SCOPE_ID,
-                threadKind: "chat-thread",
+                threadKind: "thread.text",
                 scopeId: decodeImageGenerationScopeId(String(thread.id)),
                 offers: videoOffers,
                 kept: keptVideoChoices,
@@ -725,7 +725,7 @@ export function wireChat(deps: ChatDependencies) {
             describeImages: ({ thread, images, signal }) =>
               describeTurnImages(imageDescriber, {
                 signal,
-                scope: { threadId: String(thread.id), threadType: "chat-thread" },
+                scope: { threadId: String(thread.id), threadType: "thread.text" },
                 projectId: thread.projectId,
                 threadModel: modelLabelOf(
                   { persistence, providerRuntimeRegistry },
@@ -747,7 +747,7 @@ export function wireChat(deps: ChatDependencies) {
         const chatImageSources = chatImageSourcesFor(thread);
         const chatImagePortInput = {
           windowId,
-          threadKind: "chat-thread" as const,
+          threadKind: "thread.text" as const,
           scopeId: decodeImageGenerationScopeId(String(thread.id)),
           offers: imageGenerationOffers,
           kept: keptImageChoices,
@@ -765,7 +765,7 @@ export function wireChat(deps: ChatDependencies) {
         };
         const chatVideoPortInput = {
           windowId,
-          threadKind: "chat-thread" as const,
+          threadKind: "thread.text" as const,
           scopeId: decodeImageGenerationScopeId(String(thread.id)),
           offers: videoOffers,
           kept: keptVideoChoices,
@@ -798,7 +798,7 @@ export function wireChat(deps: ChatDependencies) {
             : {
                 describer: imageDescriber,
                 threadId: String(thread.id),
-                threadType: "chat-thread" as const,
+                threadType: "thread.text" as const,
                 projectId: thread.projectId,
                 threadModel: modelLabelOf(
                   { persistence, providerRuntimeRegistry },

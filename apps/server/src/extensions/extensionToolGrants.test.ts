@@ -26,7 +26,10 @@ import {
   type ExtensionEffectiveSnapshot,
 } from "@octant/contracts/extension-rpc";
 import type { ConnectorAccessMode } from "@octant/contracts/extension-events";
-import { EXTENSION_TOOL_GRANT_EVENT_NAMES } from "@octant/contracts/extension-events";
+import {
+  EXTENSION_TOOL_GRANT_AGGREGATE,
+  EXTENSION_TOOL_GRANT_EVENT_NAMES,
+} from "@octant/contracts/extension-events";
 import type { ExtensionLifecycleEvent } from "@octant/contracts/extension-events";
 import { AGENT_PLUGINS_MCP_SCHEMA } from "@octant/plugin-host/agent-plugins";
 import { Schema } from "effect";
@@ -45,12 +48,11 @@ import {
 } from "../persistence/extensionProjection";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
-import { ExtensionToolGrantProjection } from "../persistence/extensionToolGrantProjection";
 import {
-  catchUpProjection,
-  ProjectionRegistry,
-  rebuildProjection,
-} from "../persistence/projection";
+  ExtensionToolGrantProjection,
+  extensionToolGrantId,
+} from "../persistence/extensionToolGrantProjection";
+import { catchUpProjection, rebuildProjection } from "../persistence/projection";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite } from "../persistence/sqlitePort";
 import { isRoutineHostScope, ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
@@ -2275,25 +2277,6 @@ describe("an MCP tool a person always allows in a Project", () => {
       MIGRATIONS.filter((migration) => migration.version < 98),
       () => now,
     );
-    const runtime = createPhase1RuntimeRegistries();
-    // The table as it stood then cannot hold a row as it is written now, so
-    // the grant reaches the journal alone, as an upgraded host finds it.
-    const journal = new Journal({
-      connection,
-      registry: runtime.events,
-      projections: runtime.projections
-        .all()
-        .filter((projection) => !(projection instanceof ExtensionToolGrantProjection))
-        .reduce((registry, projection) => registry.register(projection), new ProjectionRegistry()),
-      clock: () => now,
-    });
-    const grants = new ExtensionToolGrantStore({
-      journal,
-      connection,
-      uuid: randomUUID,
-      clock: () => now,
-      actor: { kind: "local-user", actorId } as never,
-    });
     const subject = {
       projectId: projectA,
       extensionId,
@@ -2301,16 +2284,44 @@ describe("an MCP tool a person always allows in a Project", () => {
       componentId: "mcp-notes",
       mcpToolName: "search",
     };
-    expect(
-      grants.record({
-        ...subject,
-        version: "1.0.0",
-        digest: `sha256:${"c".repeat(64)}`,
-        definitionDigest: `sha256:${"d".repeat(64)}`,
-      }),
-    ).toBe("recorded");
-
+    // A v97 store records this grant in the journal alone. Seed it in
+    // that schema, then let the upgraded host catch up its projection.
+    connection
+      .prepare(`INSERT INTO event_journal (
+        event_id, aggregate_type, aggregate_id, aggregate_version, event_name,
+        event_version, correlation_id, actor_kind, actor_id, occurred_at, payload_json
+      ) VALUES (?, ?, ?, 1, ?, 1, ?, 'local-user', ?, ?, ?)`)
+      .run(
+        randomUUID(),
+        EXTENSION_TOOL_GRANT_AGGREGATE,
+        projectA,
+        EXTENSION_TOOL_GRANT_EVENT_NAMES.recorded,
+        randomUUID(),
+        actorId,
+        now,
+        JSON.stringify({
+          grantId: extensionToolGrantId(subject),
+          ...subject,
+          version: "1.0.0",
+          digest: `sha256:${"c".repeat(64)}`,
+          definitionDigest: `sha256:${"d".repeat(64)}`,
+        }),
+      );
     applyMigrations(connection, MIGRATIONS, () => now);
+    const runtime = createPhase1RuntimeRegistries();
+    const journal = new Journal({
+      connection,
+      registry: runtime.events,
+      projections: runtime.projections,
+      clock: () => now,
+    });
+    const grants = new ExtensionToolGrantStore({
+      journal,
+      connection,
+      uuid: randomUUID,
+      clock: () => now,
+      actor: decodeEventActor({ kind: "local-user", actorId }),
+    });
     catchUpProjection({
       connection,
       journal,

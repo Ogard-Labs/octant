@@ -265,7 +265,7 @@ export function wakeScriptedWorkflowRunsOnThreads(input: {
     const woken = new Set<string>();
     for (const event of append.events) {
       let threadId: string | undefined;
-      if (event.aggregateType === "work-thread") {
+      if (event.aggregateType === "thread.folder") {
         threadId = event.aggregateId;
       } else if (event.aggregateType === "work-turn") {
         threadId = input.threadOfTurn(event.aggregateId);

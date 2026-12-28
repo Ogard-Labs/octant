@@ -236,11 +236,11 @@ it("marks the Work and Code thread a finished clip was delivered to, and no othe
               confirmedAt: now,
             },
           });
-          append("work-thread", folderThread.id, "work.thread-created@1", {
+          append("thread.folder", folderThread.id, "thread.created@1", {
             kind: "thread-created",
             thread: folderThread,
           });
-          append("code-thread", checkoutThread.id, "code.thread-created@1", {
+          append("thread.checkout", checkoutThread.id, "thread.created@1", {
             kind: "thread-created",
             thread: checkoutThread,
           });
@@ -316,8 +316,8 @@ it("marks the Work and Code thread a finished clip was delivered to, and no othe
           expect(
             clips.enqueue.mock.calls.map(([input]) => [input.threadKind, String(input.scopeId)]),
           ).toEqual([
-            ["work-thread", String(folderThread.id)],
-            ["code-thread", String(checkoutThread.id)],
+            ["thread.folder", String(folderThread.id)],
+            ["thread.checkout", String(checkoutThread.id)],
           ]);
         }),
       ).pipe(Effect.provide(makePersistenceLive({ dataDirectory: directory }))),

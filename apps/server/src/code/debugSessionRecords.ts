@@ -199,7 +199,7 @@ export function readDebugSessionCounts(
       `SELECT event_name AS name, json_extract(payload_json, '$.endReason') AS reason,
          count(*) AS events
        FROM event_journal INDEXED BY event_journal_occurred_at
-       WHERE occurred_at >= ? AND aggregate_type = ?
+       WHERE occurred_at >= ? AND stream = ?
        GROUP BY name, reason`,
     )
     .all(since, CODE_DEBUG_SESSION_AGGREGATE) as ReadonlyArray<{

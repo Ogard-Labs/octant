@@ -43,7 +43,7 @@ declare global {
 // The real reader and PDF.js worker, using an in-memory answer from the
 // same three-page document as the attachment check. No host is needed.
 window.showPdf = (mode) => {
-  const target = { ...base.target, ...(mode === "code" ? { boundCodeThreadId: threadId } : {}) };
+  const target = { ...base.target, ...(mode === "code" ? { checkoutThreadId: threadId } : {}) };
   let current = original;
   let opened = false;
   const manifest = () => ({

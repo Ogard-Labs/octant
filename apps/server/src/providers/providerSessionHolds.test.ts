@@ -30,7 +30,7 @@ function insertEvent(connection: SqliteConnection, payload: unknown): void {
   connection
     .prepare(
       `INSERT INTO event_journal (
-        event_id, aggregate_type, aggregate_id, aggregate_version, event_name, event_version,
+        event_id, stream, aggregate_id, aggregate_version, event_name, event_version,
         correlation_id, actor_kind, actor_id, occurred_at, payload_json, host_id
       ) VALUES (?, 'fixture', ?, 1, 'fixture.planted@1', 1, ?, 'system', ?, ?, ?, 'local')`,
     )

@@ -84,7 +84,7 @@ function readStarter(connection: SqliteConnection, attemptId: string): EventActo
   const rows = connection
     .prepare(
       `SELECT actor_kind, actor_id, actor_json, payload_json FROM event_journal
-       WHERE aggregate_type = ? AND aggregate_id = ? AND aggregate_version > 0
+       WHERE stream = ? AND aggregate_id = ? AND aggregate_version > 0
          AND event_name = ? AND instr(payload_json, ?) > 0
        ORDER BY global_sequence DESC`,
     )
@@ -116,7 +116,7 @@ function readAcknowledgments(
   const rows = connection
     .prepare(
       `SELECT payload_json FROM event_journal
-       WHERE aggregate_type = ? AND aggregate_id = ? AND aggregate_version > 0
+       WHERE stream = ? AND aggregate_id = ? AND aggregate_version > 0
          AND event_name = ?
        ORDER BY global_sequence ASC`,
     )

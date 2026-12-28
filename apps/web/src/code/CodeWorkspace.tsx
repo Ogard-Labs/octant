@@ -305,11 +305,11 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
     view?.checkout.kind === "remote-root"
       ? serverCodeProjectFor(serverCodeProjects, view.thread.projectId)
       : undefined;
-  // CheckoutWorkspace owns wake-on-open for `code-overview`; other server
+  // CheckoutWorkspace owns wake-on-open for the thread pane; other server
   // thread tabs (Terminal, Git, Files, Tests) wake the machine directly and
   // load automatically once running instead of failing into a suspended error.
   const serverTabWakeStatus = useCloudMachineProjectWakeStatus({
-    project: props.tab.kind === "code-overview" ? undefined : serverProject,
+    project: props.tab.kind === "thread" ? undefined : serverProject,
   });
   const hasComposerModeMenu = useHasComposerModeMenu(String(props.tab.threadId));
   const threadForModeMenu = view?.thread;
@@ -340,7 +340,7 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
     );
   }
 
-  if (props.tab.kind === "code-overview") {
+  if (props.tab.kind === "thread") {
     return (
       <CheckoutWorkspace
         transfer={props.transfer}

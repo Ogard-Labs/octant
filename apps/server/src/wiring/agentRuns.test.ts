@@ -68,7 +68,7 @@ function chatWorkspaceHoldingTheChat(): WindowWorkspace {
         nodeId: decodeLayoutNodeId("00000000-0000-4000-8000-00000000b072"),
         paneId: decodePaneId("00000000-0000-4000-8000-00000000b071"),
         surface: decodeWorkspaceTab({
-          kind: "chat-thread",
+          kind: "thread",
           id: decodeWorkspaceTabId("00000000-0000-4000-8000-00000000b070"),
           threadId: ids.chat,
           mode: "chat",

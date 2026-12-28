@@ -1,4 +1,4 @@
-.code-thread-workspace {
+.checkout-workspace {
   position: relative;
   display: flex;
   width: 100%;
@@ -49,7 +49,7 @@
   gap: var(--oct-space-2);
 }
 
-.code-thread-workspace__tool {
+.checkout-workspace__tool {
   display: inline-flex;
   height: auto;
   min-height: var(--oct-control-height-sm);
@@ -59,7 +59,7 @@
   font-size: var(--oct-text-xs);
 }
 
-.code-thread-workspace__waiting {
+.checkout-workspace__waiting {
   display: flex;
   flex: 0 0 auto;
   min-height: 28px;
@@ -72,7 +72,7 @@
 }
 
 /* A provider's question takes the approval row with its answer field. */
-.code-thread-workspace__provider-request > input {
+.checkout-workspace__provider-request > input {
   flex: 1 1 200px;
 }
 
@@ -83,7 +83,7 @@
    sized from its content, a long thread out-pulled the card that asks above
    the composer and left only the card's head ("Permission", no command and
    no answers). */
-.code-thread-workspace__conversation {
+.checkout-workspace__conversation {
   display: flex;
   flex: 1 1 0;
   flex-direction: column;
@@ -94,19 +94,18 @@
    placed rows, so it shrank to the frame's height. The scroll extent then
    ended at the last mounted row rather than at the newest message, and
    scrolling to the end stopped short until more rows mounted. */
-.code-thread-workspace__transcript {
+.checkout-workspace__transcript {
   position: relative;
   flex: none;
   margin: 0 auto;
 }
 
-.code-thread-workspace__conversation:not([data-transcript-window])
-  .code-thread-workspace__transcript {
+.checkout-workspace__conversation:not([data-transcript-window]) .checkout-workspace__transcript {
   display: grid;
   gap: 20px;
 }
 
-.code-thread-workspace__message {
+.checkout-workspace__message {
   min-width: 0;
   color: var(--oct-fg);
 }
@@ -115,25 +114,25 @@
    `.thread-composer`, `.composer-row`, `.composer-notices`, as in Chat and
    Work); this block only pads the pieces the system does not know about. */
 
-.code-thread-workspace__row {
+.checkout-workspace__row {
   display: grid;
   min-width: 0;
 }
 
-.code-thread-workspace__row > .transcript-handoff {
+.checkout-workspace__row > .transcript-handoff {
   margin-bottom: var(--oct-space-5);
 }
 
 /* What a provider switch handed over, under the divider that marks it. */
-.code-thread-workspace__handoff {
+.checkout-workspace__handoff {
   margin: 0 0 var(--oct-space-2);
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
 }
 
-.code-thread-workspace__checkpoint,
-.code-thread-workspace__fork,
-.code-thread-workspace__restore {
+.checkout-workspace__checkpoint,
+.checkout-workspace__fork,
+.checkout-workspace__restore {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -405,7 +404,7 @@
 /* The bar controls' look is the system's `.composer-row` treatment
    (octant.css); nothing to restate here. */
 
-.code-thread-workspace .visually-hidden {
+.checkout-workspace .visually-hidden {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -424,8 +423,8 @@
  * and sits low in the column so it rests above the composer instead of at the
  * top-left of an otherwise blank transcript.
  */
-.code-thread-workspace__conversation:not([data-transcript-window])
-  .code-thread-workspace__transcript--empty {
+.checkout-workspace__conversation:not([data-transcript-window])
+  .checkout-workspace__transcript--empty {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;

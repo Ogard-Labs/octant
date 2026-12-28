@@ -322,7 +322,7 @@ export function createAccessActivityRouteHandler(dependencies: AccessActivityRou
       // Another client dismissed it first, so the notice is gone either way;
       // any other failure is the journal's and is not hidden.
       const recorded = dependencies.connection
-        .prepare("SELECT 1 FROM aggregate_heads WHERE aggregate_type = ? AND aggregate_id = ?")
+        .prepare("SELECT 1 FROM aggregate_heads WHERE stream = ? AND aggregate_id = ?")
         .get(CHANGE_NOTICE_AGGREGATE_TYPE, noticeId);
       if (recorded === undefined) throw error;
     }

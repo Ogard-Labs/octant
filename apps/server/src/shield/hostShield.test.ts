@@ -250,7 +250,7 @@ describe("Octant Shield as the host wires it", () => {
     expect(admit).toHaveBeenCalledWith(
       expect.objectContaining({
         threadId,
-        threadType: "code-thread",
+        threadType: "thread.checkout",
         countsAsTurn: false,
         skipTurnAndRunTimeCeiling: true,
       }),

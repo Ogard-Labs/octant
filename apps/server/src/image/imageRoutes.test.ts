@@ -77,7 +77,7 @@ function queuedJob(): ImageJob {
   return decodeImageJob({
     id: jobId,
     status: "queued",
-    threadKind: "chat-thread",
+    threadKind: "thread.text",
     scopeId,
     profileInstanceId: profileId,
     modelId: "gpt-image-2",
@@ -210,7 +210,7 @@ describe("image routes", () => {
   it("lists jobs for an authorized thread", async () => {
     const { handler } = setup();
     const response = await handler(
-      request(`/api/image/jobs?threadKind=chat-thread&scopeId=${scopeId}`),
+      request(`/api/image/jobs?threadKind=thread.text&scopeId=${scopeId}`),
     );
     const body = decodeImageGenerationJobsResponse(await response!.json());
     expect(body.jobs[0]?.id).toBe(jobId);
@@ -264,7 +264,7 @@ describe("image routes", () => {
         abortSignal: new AbortController().signal,
       });
     const path = `/api/image/thread-artifact?jobId=${jobId}&attachmentId=${attachmentId}`;
-    const list = await get(`/api/image/jobs?threadKind=chat-thread&scopeId=${scopeId}`);
+    const list = await get(`/api/image/jobs?threadKind=thread.text&scopeId=${scopeId}`);
     expect(decodeImageGenerationJobsResponse(await list?.json()).jobs).toEqual([job]);
     const image = await get(path);
     expect(image?.status).toBe(206);
@@ -287,7 +287,7 @@ describe("image routes", () => {
       request("/api/image/jobs", {
         method: "POST",
         body: {
-          threadKind: "chat-thread",
+          threadKind: "thread.text",
           scopeId,
           profileInstanceId: profileId,
           modelId: "gpt-image-2",
@@ -302,7 +302,7 @@ describe("image routes", () => {
     );
   });
 
-  it.each(["work-thread", "code-thread"] as const)(
+  it.each(["thread.folder", "thread.checkout"] as const)(
     "enqueues a %s job only for a thread the window can open",
     async (threadKind) => {
       const allowed = setup();
@@ -353,13 +353,13 @@ describe("image routes", () => {
   it("does not disclose jobs for a thread the window cannot open", async () => {
     const { handler } = setup({ authorized: false });
     const response = await handler(
-      request(`/api/image/jobs?threadKind=chat-thread&scopeId=${scopeId}`),
+      request(`/api/image/jobs?threadKind=thread.text&scopeId=${scopeId}`),
     );
     expect(response?.status).toBe(404);
   });
 
   describe("an agent's image offer", () => {
-    const scope = { threadKind: "code-thread" as const, scopeId: scopeId as never };
+    const scope = { threadKind: "thread.checkout" as const, scopeId: scopeId as never };
     const offer = {
       ...scope,
       kind: "generate" as const,
@@ -371,7 +371,7 @@ describe("image routes", () => {
 
     async function listed(handler: ReturnType<typeof setup>["handler"]) {
       const response = await handler(
-        request(`/api/image/offers?threadKind=code-thread&scopeId=${scopeId}`),
+        request(`/api/image/offers?threadKind=thread.checkout&scopeId=${scopeId}`),
       );
       return decodeImageGenerationOffersResponse(await response!.json()).offers;
     }
@@ -396,7 +396,7 @@ describe("image routes", () => {
       const { handler, offers } = setup();
       const outcome = offers.offer({ windowId: windowId as never, offer });
       const response = await handler(
-        request(`/api/offers?threadKind=code-thread&scopeId=${scopeId}`),
+        request(`/api/offers?threadKind=thread.checkout&scopeId=${scopeId}`),
       );
       expect(response?.status).toBe(200);
       const [waiting] = decodeServiceOffersResponse(await response?.json()).offers;
@@ -416,7 +416,7 @@ describe("image routes", () => {
         stamp: (offerId, requestedAt) =>
           decodeTranscriptionOffer({
             kind: "transcribe",
-            threadKind: "code-thread",
+            threadKind: "thread.checkout",
             scopeId,
             offerId,
             requestedAt,
@@ -426,7 +426,7 @@ describe("image routes", () => {
             modelId: "voice",
           }),
       });
-      const query = `threadKind=code-thread&scopeId=${scopeId}`;
+      const query = `threadKind=thread.checkout&scopeId=${scopeId}`;
       for (const path of ["/api/image/offers?", "/api/offers?referenceImages=1&"]) {
         const response = await handler(request(path + query));
         expect(await response?.json()).toEqual({ offers: [] });
@@ -461,7 +461,7 @@ describe("image routes", () => {
         stamp: (offerId, requestedAt) =>
           decodeNarrationOffer({
             kind: "narrate",
-            threadKind: "code-thread",
+            threadKind: "thread.checkout",
             scopeId,
             offerId,
             requestedAt,
@@ -474,7 +474,7 @@ describe("image routes", () => {
             format: "mp3",
           }),
       });
-      const query = `threadKind=code-thread&scopeId=${scopeId}`;
+      const query = `threadKind=thread.checkout&scopeId=${scopeId}`;
       for (const path of [
         "/api/image/offers?",
         "/api/offers?referenceImages=1&",
@@ -526,7 +526,7 @@ describe("image routes", () => {
         windowId: windowId as never,
         offer: { ...offer, references },
       });
-      const query = `threadKind=code-thread&scopeId=${scopeId}`;
+      const query = `threadKind=thread.checkout&scopeId=${scopeId}`;
       expect(await listed(handler)).toEqual([]);
       const oldClient = await handler(request(`/api/offers?${query}`));
       expect(decodeServiceOffersResponse(await oldClient?.json()).offers).toEqual([]);
@@ -586,7 +586,9 @@ describe("image routes", () => {
       const send = (request: Request) =>
         dispatch({ request, principal, abortSignal: new AbortController().signal });
       const listed = await send(
-        new Request(`https://octant.example/api/offers?threadKind=code-thread&scopeId=${scopeId}`),
+        new Request(
+          `https://octant.example/api/offers?threadKind=thread.checkout&scopeId=${scopeId}`,
+        ),
       );
       expect(listed?.status).toBe(200);
       const [waiting] = serviceOffers.list(deviceScope, scope);
@@ -819,7 +821,7 @@ describe("image routes", () => {
           fileCount: 11,
         },
       });
-      const query = `threadKind=code-thread&scopeId=${scopeId}`;
+      const query = `threadKind=thread.checkout&scopeId=${scopeId}`;
       expect(await listed(handler)).toEqual([]);
       const oldClient = await handler(request(`/api/offers?${query}&referenceImages=1`));
       expect(decodeServiceOffersResponse(await oldClient?.json()).offers).toEqual([]);
@@ -833,7 +835,7 @@ describe("image routes", () => {
     it("does not list offers for a thread the window cannot open", async () => {
       const { handler } = setup({ authorized: false });
       const response = await handler(
-        request(`/api/image/offers?threadKind=code-thread&scopeId=${scopeId}`),
+        request(`/api/image/offers?threadKind=thread.checkout&scopeId=${scopeId}`),
       );
       expect(response?.status).toBe(404);
     });
@@ -909,7 +911,7 @@ describe("image routes", () => {
       // Thread ceiling refuses first.
       spendCeiling.execute("local-window", {
         kind: "set-spend-ceiling",
-        scope: { kind: "thread", threadType: "chat-thread", threadId: scopeId },
+        scope: { kind: "thread", threadType: "thread.text", threadId: scopeId },
         expectedVersion: decodeAggregateVersion(0),
         policy: { costBudgetUsdCents: 2 },
         window: { kind: "lifetime" },
@@ -918,7 +920,7 @@ describe("image routes", () => {
         request("/api/image/jobs", {
           method: "POST",
           body: {
-            threadKind: "chat-thread",
+            threadKind: "thread.text",
             scopeId,
             profileInstanceId: profileId,
             modelId: "gpt-image-2",
@@ -936,7 +938,7 @@ describe("image routes", () => {
       // Clear thread ceiling; Project ceiling still refuses.
       spendCeiling.execute("local-window", {
         kind: "clear-spend-ceiling",
-        scope: { kind: "thread", threadType: "chat-thread", threadId: scopeId },
+        scope: { kind: "thread", threadType: "thread.text", threadId: scopeId },
         expectedVersion: decodeAggregateVersion(1),
       });
       spendCeiling.execute("local-window", {
@@ -950,7 +952,7 @@ describe("image routes", () => {
         request("/api/image/jobs", {
           method: "POST",
           body: {
-            threadKind: "chat-thread",
+            threadKind: "thread.text",
             scopeId,
             profileInstanceId: profileId,
             modelId: "gpt-image-2",
@@ -1246,7 +1248,7 @@ describe("image routes", () => {
         }),
       });
       const queued = await jobs.enqueue({
-        threadKind: "chat-thread",
+        threadKind: "thread.text",
         scopeId: scopeId as never,
         profileInstanceId: profile.id,
         modelId: "gpt-image-2" as never,

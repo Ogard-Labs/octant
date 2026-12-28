@@ -20,7 +20,7 @@ export const CURATED_WORKSPACE_PRESETS: ReadonlyArray<WorkspacePreset> = [
     // origin. Nothing here names an origin, because the server is not running
     // yet when the preset is applied.
     scaffoldId: "web-app",
-    panes: ["code-overview", "browser", "side-chat"],
+    panes: ["thread", "browser", "side-chat"],
     defaultSkills: ["frontend-design", "accessibility-review"],
   }),
 ];

@@ -1,3 +1,4 @@
+import { ThreadStream } from "./modes";
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { UtcTimestamp } from "./events";
@@ -40,7 +41,7 @@ export type ImageOfferReference = typeof ImageOfferReference.Type;
 export const ImageGenerationGenerateOffer = Schema.Struct({
   offerId: ImageGenerationOfferId,
   kind: Schema.Literal("generate"),
-  threadKind: Schema.Literals(["chat-thread", "work-thread", "code-thread"]),
+  threadKind: ThreadStream,
   scopeId: ImageGenerationScopeId,
   prompt: Schema.Trimmed.check(
     Schema.isNonEmpty(),
@@ -75,7 +76,7 @@ export const MAX_ICON_SET_FILES = 11;
 export const ImageGenerationSaveOffer = Schema.Struct({
   offerId: ImageGenerationOfferId,
   kind: Schema.Literal("save"),
-  threadKind: Schema.Literals(["work-thread", "code-thread"]),
+  threadKind: Schema.Literals(["thread.folder", "thread.checkout"]),
   scopeId: ImageGenerationScopeId,
   jobId: ImageJobId,
   attachmentId: ImageArtifactId,

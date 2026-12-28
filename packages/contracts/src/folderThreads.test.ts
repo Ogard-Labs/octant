@@ -363,16 +363,16 @@ describe("work thread contracts", () => {
     expect(result.kind).toBe("thread-created");
   });
 
-  it("decodes work-thread workspace tab and rejects wrong mode", () => {
+  it("decodes a folder thread pane and rejects remote binding on a text conversation", () => {
     const tab = {
-      kind: "work-thread",
+      kind: "thread",
       id: ids.tab,
       threadId: ids.thread,
       mode: "work",
       title: "Release notes",
     } as const;
-    expect(decodeWorkspaceTab(tab).kind).toBe("work-thread");
-    expect(() => decodeWorkspaceTab({ ...tab, mode: "chat" })).toThrow();
+    expect(decodeWorkspaceTab(tab).kind).toBe("thread");
+    expect(() => decodeWorkspaceTab({ ...tab, mode: "chat", hostId: "remote" })).toThrow();
   });
 });
 

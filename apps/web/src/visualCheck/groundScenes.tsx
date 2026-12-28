@@ -61,7 +61,7 @@ const WINDOW_ID = "00000000-0000-4000-8000-000000000301";
  * stylesheet clears the pane fill by kind, so a fixture with a kind of its own
  * drew a ground the window never showed.
  */
-const THREAD_PANE_KIND = "code-overview" satisfies WorkspaceTab["kind"];
+const THREAD_PANE_KIND = "thread" satisfies WorkspaceTab["kind"];
 const START_PANE_KIND = "draft-thread" satisfies WorkspaceTab["kind"];
 
 /** The photo a person uploaded, read from a picture that ships in the repo. */

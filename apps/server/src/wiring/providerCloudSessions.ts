@@ -193,7 +193,7 @@ export function wireProviderCloudSessions(
           const budget = input.spendCeilingService.snapshot({
             principalKind,
             threadId,
-            threadType: "code-thread",
+            threadType: "thread.checkout",
             projectId,
           });
           return "kind" in budget || budget.thread !== undefined || budget.project !== undefined;

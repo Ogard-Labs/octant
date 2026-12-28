@@ -180,7 +180,7 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
         // a plain click, one with no editor, or one on a server thread, whose
         // files the editor here cannot open, opens the thread's Files tab.
         if (modified && editor !== undefined && !onServer)
-          return editor({ kind: "code-thread", threadId }, file);
+          return editor({ kind: "thread.checkout", threadId }, file);
         if (fileActions === undefined) return NO_FILE_VIEW_NOTICE;
         fileActions.openCitedFile(file);
         return undefined;

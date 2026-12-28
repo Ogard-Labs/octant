@@ -175,7 +175,7 @@ describe("planWorkTurnContext", () => {
     expect(planned.kind).toBe("ok");
     if (planned.kind !== "ok") return;
     expect(planned.manifest.subject).toEqual({
-      aggregateType: "work-thread",
+      aggregateType: "thread.folder",
       aggregateId: threadId,
     });
     expect(planned.manifest.entries).toEqual(

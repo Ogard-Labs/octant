@@ -18,14 +18,16 @@ const providerId = "00000000-0000-4000-8000-000000000902";
 const tabA = chatTab("30000000-0000-4000-8000-00000000000a");
 const tabB = chatTab("30000000-0000-4000-8000-00000000000b");
 
-function chatTab(id: string): Extract<WorkspaceTab, { readonly kind: "chat-thread" }> {
+function chatTab(
+  id: string,
+): Extract<WorkspaceTab, { readonly kind: "thread"; readonly mode: "chat" }> {
   return decodeWorkspaceTab({
-    kind: "chat-thread",
+    kind: "thread",
     id,
     threadId,
     mode: "chat",
     title: "Release plan",
-  }) as Extract<WorkspaceTab, { readonly kind: "chat-thread" }>;
+  }) as Extract<WorkspaceTab, { readonly kind: "thread"; readonly mode: "chat" }>;
 }
 
 function chatProject(): ProjectSummary {

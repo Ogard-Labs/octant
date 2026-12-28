@@ -115,11 +115,11 @@ function captureDirectory(root: string, threadId: BrowserThreadId, captureId: st
 function journalRows(connection: SqliteConnection) {
   return connection
     .prepare(
-      `SELECT aggregate_type, aggregate_id, aggregate_version, event_name, actor_kind, payload_json
-       FROM event_journal WHERE aggregate_type = 'browser-capture' ORDER BY global_sequence`,
+      `SELECT stream, aggregate_id, aggregate_version, event_name, actor_kind, payload_json
+       FROM event_journal WHERE stream = 'browser-capture' ORDER BY global_sequence`,
     )
     .all() as ReadonlyArray<{
-    readonly aggregate_type: string;
+    readonly stream: string;
     readonly aggregate_id: string;
     readonly aggregate_version: number;
     readonly event_name: string;
@@ -642,7 +642,7 @@ describe("BrowserCaptureService steps", () => {
     connection
       .prepare(
         `SELECT aggregate_id, event_name, actor_kind, payload_json
-         FROM event_journal WHERE aggregate_type = 'browser-step' ORDER BY global_sequence`,
+         FROM event_journal WHERE stream = 'browser-step' ORDER BY global_sequence`,
       )
       .all() as ReadonlyArray<{
       readonly aggregate_id: string;

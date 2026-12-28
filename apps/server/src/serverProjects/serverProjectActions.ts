@@ -149,7 +149,7 @@ export function createServerProjectActions(options: {
       const action = project.actions?.find((row) => row.id === command.actionId);
       if (action === undefined || action.preparesWorktrees === true)
         return refused("This server Project has no such runnable saved action.");
-      const { workThreadId: folderThreadId } = command;
+      const { folderThreadId } = command;
       if (command.thread !== undefined && folderThreadId !== undefined)
         return refused("Choose one thread for this action.");
       if (project.mode === "work" ? command.thread !== undefined : folderThreadId !== undefined)
@@ -234,7 +234,7 @@ export function createServerProjectActions(options: {
                 ? undefined
                 : {
                     ...("folderThreadId" in task
-                      ? { workThreadId: task.folderThreadId }
+                      ? { folderThreadId: task.folderThreadId }
                       : { threadId: task.threadId, checkoutId: task.checkoutId }),
                     authority: task.authorityRevision,
                   },
@@ -249,7 +249,7 @@ export function createServerProjectActions(options: {
         ...(task === undefined
           ? {}
           : "folderThreadId" in task
-            ? { workThreadId: task.folderThreadId }
+            ? { folderThreadId: task.folderThreadId }
             : {
                 thread: {
                   threadId: task.threadId,

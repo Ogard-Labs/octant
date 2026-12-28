@@ -2141,7 +2141,7 @@ describe("a routine run that waits for provider capacity", () => {
       const reservationId = nextUuid() as never;
       const submission = capacity.submit({
         reservationId,
-        subject: { aggregateType: "chat-thread", aggregateId: nextUuid() } as never,
+        subject: { aggregateType: "thread.text", aggregateId: nextUuid() } as never,
         providerInstanceId: AUTOMATION_TEST_IDS.providerInstance as never,
         modelId: "approved-model" as never,
         estimatedTokens: 0,

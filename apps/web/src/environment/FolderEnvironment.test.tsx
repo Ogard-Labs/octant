@@ -18,14 +18,14 @@ const projectId = decodeProjectId("00000000-0000-4000-8000-000000000901");
 const threadId = decodeThreadId("00000000-0000-4000-8000-000000000701");
 const tabId = decodeWorkspaceTabId("30000000-0000-4000-8000-00000000000b");
 
-function workTab(): Extract<WorkspaceTab, { readonly kind: "work-thread" }> {
+function workTab(): Extract<WorkspaceTab, { readonly kind: "thread"; readonly mode: "work" }> {
   return decodeWorkspaceTab({
-    kind: "work-thread",
+    kind: "thread",
     id: tabId,
     threadId,
     mode: "work",
     title: "Research brief",
-  }) as Extract<WorkspaceTab, { readonly kind: "work-thread" }>;
+  }) as Extract<WorkspaceTab, { readonly kind: "thread"; readonly mode: "work" }>;
 }
 
 function workProject(): ProjectSummary {

@@ -166,7 +166,7 @@ describe("ServerBrowserAuthorityResolver", () => {
         chat: {
           kind: "pane",
           surface: {
-            kind: "chat-thread",
+            kind: "thread",
             id: "80000000-0000-4000-8000-000000000001",
             threadId,
             mode: "chat",
@@ -176,7 +176,7 @@ describe("ServerBrowserAuthorityResolver", () => {
         work: {
           kind: "pane",
           surface: {
-            kind: "work-thread",
+            kind: "thread",
             id: "80000000-0000-4000-8000-000000000002",
             threadId: "90000000-0000-4000-8000-000000000099",
             mode: "work",
@@ -187,7 +187,7 @@ describe("ServerBrowserAuthorityResolver", () => {
         code: {
           kind: "pane",
           surface: {
-            kind: "code-overview",
+            kind: "thread",
             id: "80000000-0000-4000-8000-000000000003",
             threadId,
             mode: "code",
@@ -257,7 +257,7 @@ describe("ServerBrowserAuthorityResolver", () => {
       nodeId,
       paneId,
       surface: {
-        kind: "work-thread",
+        kind: "thread",
         id,
         threadId: thread,
         mode: "work",

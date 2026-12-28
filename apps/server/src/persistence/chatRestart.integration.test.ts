@@ -51,12 +51,12 @@ describe("chat persistence restart", () => {
     const contentDigest = createHash("sha256").update(body).digest("hex");
 
     firstJournal.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 0,
       events: [
         {
           eventId: "83000000-0000-4000-8000-000000000100",
-          eventName: "chat.thread-created@1",
+          eventName: "thread.created@1",
           eventVersion: 1,
           correlationId: ids.correlation,
           actor: { kind: "system", actorId: ids.actor },
@@ -82,7 +82,7 @@ describe("chat persistence restart", () => {
     });
     firstJournal.append(
       {
-        aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+        aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
         expectedVersion: 1,
         events: [
           {
@@ -125,7 +125,7 @@ describe("chat persistence restart", () => {
       },
     );
     firstJournal.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 2,
       events: [
         {

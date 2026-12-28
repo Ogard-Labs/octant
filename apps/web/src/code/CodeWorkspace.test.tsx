@@ -939,13 +939,13 @@ describe("CodeWorkspace", () => {
     expect(screen.getByText(/This file cannot be read yet/i)).toBeVisible();
   });
 
-  it("opens the conversation workspace for code-overview tabs instead of the summary card", () => {
+  it("opens the conversation workspace for thread tabs instead of the summary card", () => {
     render(
       <CodeWorkspace
         client={codeClient()}
         controller={controller("approval-gated")}
         createUuid={uuidFactory()}
-        tab={tab("code-overview", "Composition")}
+        tab={tab("thread", "Composition")}
       />,
     );
 

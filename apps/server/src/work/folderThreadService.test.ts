@@ -75,12 +75,12 @@ describe("owner Work access recovery", () => {
         clock: () => now,
       });
       journal.append({
-        aggregate: { aggregateType: "work-thread", aggregateId: ids.thread },
+        aggregate: { aggregateType: "thread.folder", aggregateId: ids.thread },
         expectedVersion: 0,
         events: [
           {
             eventId: ids.project,
-            eventName: "work.thread-created@1",
+            eventName: "thread.created@1",
             eventVersion: 1,
             correlationId: ids.project,
             actor: { kind: "system", actorId: ids.project },
@@ -572,7 +572,7 @@ describe("FolderThreadService", () => {
         expect.objectContaining({
           events: [
             expect.objectContaining({
-              eventName: "work.thread-created@1",
+              eventName: "thread.created@1",
               payload: {
                 kind: "thread-created",
                 thread: expect.objectContaining({ offeredExtensionIds: [marked] }),
@@ -626,7 +626,7 @@ describe("FolderThreadService", () => {
       expect.objectContaining({
         events: [
           expect.objectContaining({
-            eventName: "work.thread-created@1",
+            eventName: "thread.created@1",
             payload: {
               kind: "thread-created",
               thread: expect.objectContaining({ fullAccessRunFlag: true }),
@@ -725,11 +725,11 @@ describe("FolderThreadService", () => {
     ).resolves.toEqual({ kind: "thread-created", thread: thread() });
     expect(fixture.persistence.journal.append).toHaveBeenCalledWith(
       expect.objectContaining({
-        aggregate: { aggregateType: "work-thread", aggregateId: ids.thread },
+        aggregate: { aggregateType: "thread.folder", aggregateId: ids.thread },
         expectedVersion: 0,
         events: [
           expect.objectContaining({
-            eventName: "work.thread-created@1",
+            eventName: "thread.created@1",
             actor: {
               kind: "local-user",
               actorId: "00000000-0000-4000-8000-000000000002",
@@ -904,7 +904,7 @@ describe("FolderThreadService", () => {
       expect.objectContaining({
         events: [
           expect.objectContaining({
-            eventName: "work.thread-created@1",
+            eventName: "thread.created@1",
             actor: { kind: "system", actorId: "00000000-0000-4000-8000-000000000002" },
           }),
         ],
@@ -1077,7 +1077,7 @@ describe("FolderThreadService", () => {
       expectedVersion: 1,
       access: "full-access",
     });
-    expect(inUnit).toEqual(["work.thread-updated@1", "guardrail.level-lowered@1"]);
+    expect(inUnit).toEqual(["thread.updated@1", "guardrail.level-lowered@1"]);
   });
 
   it.each([true, false])(
@@ -1296,7 +1296,7 @@ describe("FolderThreadService", () => {
     expect(left.status === "changed" ? left.thread.planReturnAccess : "kept").toBeUndefined();
     const updated = fixture.persistence.journal.append.mock.calls
       .map(([request]) => request.events[0])
-      .filter((event) => event.eventName === "work.thread-updated@1");
+      .filter((event) => event.eventName === "thread.updated@1");
     expect(updated.at(-1)?.actor).toEqual(device);
     // The answer came after the thread already left Plan: nothing moves again.
     expect(
@@ -1358,7 +1358,7 @@ describe("FolderThreadService", () => {
     expect(actorsOf(paired)).toEqual([
       ["work.settings-updated@1", device],
       ["guardrail.level-lowered@1", device],
-      ["work.thread-updated@1", device],
+      ["thread.updated@1", device],
       ["guardrail.level-lowered@1", device],
     ]);
 
@@ -1842,12 +1842,12 @@ describe("FolderThreadService", () => {
         clock: () => now,
       });
       journal.append({
-        aggregate: { aggregateType: "work-thread", aggregateId: ids.thread },
+        aggregate: { aggregateType: "thread.folder", aggregateId: ids.thread },
         expectedVersion: 0,
         events: [
           {
             eventId: "72000000-0000-4000-8000-000000000070" as never,
-            eventName: "work.thread-created@1",
+            eventName: "thread.created@1",
             eventVersion: 1,
             correlationId: "72000000-0000-4000-8000-000000000071" as never,
             actor: { kind: "local-user", actorId: "72000000-0000-4000-8000-000000000076" as never },
@@ -2069,7 +2069,7 @@ describe("FolderThreadService", () => {
       expect.objectContaining({
         events: [
           expect.objectContaining({
-            eventName: "work.thread-updated@1",
+            eventName: "thread.updated@1",
             payload: expect.objectContaining({
               thread: expect.objectContaining({ browserTaskProfile: "personal" }),
             }),
@@ -2109,7 +2109,7 @@ describe("FolderThreadService", () => {
       expect.objectContaining({
         events: [
           expect.objectContaining({
-            eventName: "work.thread-updated@1",
+            eventName: "thread.updated@1",
             payload: expect.objectContaining({
               thread: expect.objectContaining({ documentDelivery: "native-artifacts" }),
             }),
@@ -2147,7 +2147,7 @@ describe("FolderThreadService", () => {
         expect.objectContaining({
           events: [
             expect.objectContaining({
-              eventName: "work.thread-updated@1",
+              eventName: "thread.updated@1",
               payload: expect.objectContaining({ thread: expect.objectContaining({ access }) }),
             }),
           ],
@@ -2325,12 +2325,12 @@ describe("FolderThreadService", () => {
         clock: () => now,
       });
       journal.append({
-        aggregate: { aggregateType: "work-thread", aggregateId: ids.thread },
+        aggregate: { aggregateType: "thread.folder", aggregateId: ids.thread },
         expectedVersion: 0,
         events: [
           {
             eventId: ids.project,
-            eventName: "work.thread-created@1",
+            eventName: "thread.created@1",
             eventVersion: 1,
             correlationId: ids.project,
             actor: { kind: "system", actorId: ids.project },
@@ -2372,8 +2372,8 @@ describe("FolderThreadService", () => {
         .replay(Schema.decodeUnknownSync(ReplayCursor)({ afterSequence: 0, limit: 100 }))
         .map((event) => event.eventName);
       expect(names).toEqual([
-        "work.thread-created@1",
-        "work.thread-updated@1",
+        "thread.created@1",
+        "thread.updated@1",
         "native-session.history-imported@1",
       ]);
     } finally {
@@ -2440,7 +2440,7 @@ describe("FolderThreadService", () => {
 
     fixture.persistence.journal.append.mockImplementationOnce(() => {
       throw new ConcurrencyConflict({
-        aggregateType: "work-thread",
+        aggregateType: "thread.folder",
         aggregateId: String(ids.thread),
         expectedVersion: 1,
         actualVersion: 2,
@@ -2487,7 +2487,7 @@ describe("FolderThreadService", () => {
         expectedVersion: 1,
         events: [
           expect.objectContaining({
-            eventName: "work.thread-completion-confirmed@1",
+            eventName: "thread.completion-confirmed@1",
             actor: expect.objectContaining({ kind: "local-user" }),
           }),
         ],
@@ -3094,7 +3094,7 @@ describe("FolderThreadService", () => {
         expectedVersion: 1,
         events: [
           expect.objectContaining({
-            eventName: "work.thread-updated@1",
+            eventName: "thread.updated@1",
             payload: expect.objectContaining({
               kind: "thread-updated",
               thread: expect.objectContaining({
@@ -3268,7 +3268,7 @@ function serviceFixture(
   };
   const persistence = {
     status: vi.fn(() => ({ state: "current", integrity: "ok" })),
-    readShellSettings: vi.fn(() => ({ settings: { workEnabled: true } })),
+    readShellSettings: vi.fn(() => ({ settings: { folderThreadsEnabled: true } })),
     readProject: vi.fn(() => options.project ?? workProject()),
     readProviderInstance: vi.fn(() => {
       const driverKind = options.providerDriverKind ?? "openai-compatible";
@@ -3678,13 +3678,13 @@ describe("a Work Project's highest level", () => {
     expect(
       fixture.persistence.journal.append.mock.calls.map((call) => call[0]?.events[0]),
     ).toMatchObject([
-      { eventName: "work.thread-updated@1", actor },
+      { eventName: "thread.updated@1", actor },
       {
         eventName: "guardrail.level-changed@1",
         actor,
         payload: { threadId: String(ids.thread), from: "full-access", to: "ask-first" },
       },
-      { eventName: "work.thread-updated@1" },
+      { eventName: "thread.updated@1" },
     ]);
   });
 });
@@ -3757,7 +3757,7 @@ describe("moving a Work thread to another Project", () => {
     expect(fixture.projection.read(ids.thread)?.projectId).toBe(otherProject);
     const append = fixture.persistence.journal.append.mock.calls[0]?.[0];
     expect(append?.events[0]).toMatchObject({
-      eventName: "work.thread-updated@1",
+      eventName: "thread.updated@1",
       actor: { kind: "local-user" },
       occurredAt: now,
     });
@@ -3778,7 +3778,7 @@ describe("moving a Work thread to another Project", () => {
     expect(
       fixture.persistence.journal.append.mock.calls.map((call) => call[0]?.events[0]),
     ).toMatchObject([
-      { eventName: "work.thread-updated@1" },
+      { eventName: "thread.updated@1" },
       {
         eventName: "guardrail.level-changed@1",
         payload: { projectId: otherProject, from: "full-access", to: "ask-first" },
@@ -4086,12 +4086,12 @@ describe("completing and snoozing a Work thread", () => {
         });
         const created = thread({ createdAt: lastMoved, updatedAt: lastMoved });
         journal.append({
-          aggregate: { aggregateType: "work-thread", aggregateId: ids.thread },
+          aggregate: { aggregateType: "thread.folder", aggregateId: ids.thread },
           expectedVersion: 0,
           events: [
             {
               eventId: ids.project,
-              eventName: "work.thread-created@1",
+              eventName: "thread.created@1",
               eventVersion: 1,
               correlationId: ids.project,
               actor: { kind: "system", actorId: ids.project },
@@ -4160,7 +4160,7 @@ describe("completing and snoozing a Work thread", () => {
         expectedVersion: 1,
         events: [
           expect.objectContaining({
-            eventName: "work.thread-updated@1",
+            eventName: "thread.updated@1",
             actor: expect.objectContaining({ kind: "system" }),
           }),
         ],
@@ -4190,7 +4190,7 @@ describe("pinning a Work thread to the sidebar", () => {
     expect(fixture.persistence.journal.append).toHaveBeenLastCalledWith(
       expect.objectContaining({
         expectedVersion: 1,
-        events: [expect.objectContaining({ eventName: "work.thread-updated@1" })],
+        events: [expect.objectContaining({ eventName: "thread.updated@1" })],
       }),
     );
     expect(lastJournaledThread(fixture)).toMatchObject({ pinned: true });
@@ -4254,7 +4254,9 @@ describe("pinning a Work thread to the sidebar", () => {
         },
       }),
     ]) {
-      fixture.persistence.readShellSettings.mockReturnValue({ settings: { workEnabled: false } });
+      fixture.persistence.readShellSettings.mockReturnValue({
+        settings: { folderThreadsEnabled: false },
+      });
       await expect(fixture.service.execute(ids.window, pin(true))).rejects.toThrow(
         "Folder threads are turned off",
       );
@@ -4362,12 +4364,12 @@ describe("pinning a Work thread to the sidebar", () => {
         clock: () => now,
       });
       journal.append({
-        aggregate: { aggregateType: "work-thread", aggregateId: ids.thread },
+        aggregate: { aggregateType: "thread.folder", aggregateId: ids.thread },
         expectedVersion: 0,
         events: [
           {
             eventId: ids.project,
-            eventName: "work.thread-created@1",
+            eventName: "thread.created@1",
             eventVersion: 1,
             correlationId: ids.project,
             actor: { kind: "system", actorId: ids.project },
@@ -4482,7 +4484,7 @@ describe("scheduling a Work thread's usage-limit resume", () => {
         expectedVersion: 1,
         events: [
           expect.objectContaining({ eventName: "usage-resume.scheduled@1" }),
-          expect.objectContaining({ eventName: "work.thread-updated@1" }),
+          expect.objectContaining({ eventName: "thread.updated@1" }),
         ],
       }),
     );
@@ -4631,7 +4633,7 @@ describe("scheduling a Work thread's usage-limit resume", () => {
         expectedVersion: 1,
         events: [
           expect.objectContaining({ eventName: "usage-resume.cancelled@1" }),
-          expect.objectContaining({ eventName: "work.thread-updated@1" }),
+          expect.objectContaining({ eventName: "thread.updated@1" }),
         ],
       }),
     );
@@ -5712,7 +5714,7 @@ describe("the model a Work thread's agents run on", () => {
           expectedVersion: version,
           events: [
             expect.objectContaining({
-              eventName: "work.thread-updated@1",
+              eventName: "thread.updated@1",
               actor: expect.objectContaining({ kind: "local-user" }),
             }),
           ],

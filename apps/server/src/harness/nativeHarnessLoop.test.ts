@@ -1763,7 +1763,7 @@ describe("fitting a request to the endpoint", () => {
             providerInstanceId: String(instanceId),
             modelId: String(modelId),
             requestShape: "code-turn",
-            subjectType: "code-thread",
+            subjectType: "thread.checkout",
             subjectId: "thread",
             quality: "exact",
             inputTokens: observation?.inputTokens ?? 0,

@@ -1284,7 +1284,7 @@ describe("authenticated product route dispatch", () => {
     expect(
       classifyProductAction(
         new Request(
-          "https://octant.example/api/context/compaction?aggregateType=code-thread&aggregateId=x",
+          "https://octant.example/api/context/compaction?aggregateType=thread.checkout&aggregateId=x",
         ),
       ),
     ).toBe("project.overview.read");

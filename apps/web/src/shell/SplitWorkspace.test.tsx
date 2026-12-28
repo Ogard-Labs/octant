@@ -32,7 +32,7 @@ const splitNodeId = "00000000-0000-4000-8000-000000000610";
 
 function chatTab(index: number) {
   return {
-    kind: "chat-thread" as const,
+    kind: "thread" as const,
     id: `00000000-0000-4000-8000-00000000094${String(index)}`,
     threadId: `00000000-0000-4000-8000-00000000095${String(index)}`,
     mode: "chat" as const,
@@ -84,7 +84,7 @@ function headerControls(pane: HTMLElement): ReadonlyArray<string | null> {
 
 function checkoutThreadTab() {
   return {
-    kind: "code-overview" as const,
+    kind: "thread" as const,
     id: "00000000-0000-4000-8000-000000000961",
     mode: "code" as const,
     threadId: "00000000-0000-4000-8000-000000000962",
@@ -314,7 +314,7 @@ describe("tabs side by side", () => {
 
 describe("a pane's tab bar", () => {
   const tab = (index: number) => ({
-    kind: "chat-thread" as const,
+    kind: "thread" as const,
     id: `00000000-0000-4000-8000-00000000074${String(index)}`,
     threadId: `00000000-0000-4000-8000-00000000075${String(index)}`,
     mode: "chat" as const,
@@ -475,7 +475,7 @@ describe("SplitWorkspace", () => {
         nodeId: "00000000-0000-4000-8000-000000000611",
         paneId: String(firstPaneId),
         surface: {
-          kind: "chat-thread",
+          kind: "thread",
           id: "00000000-0000-4000-8000-000000000613",
           mode: "chat",
           threadId: "00000000-0000-4000-8000-000000000614",
@@ -488,7 +488,7 @@ describe("SplitWorkspace", () => {
         nodeId: "00000000-0000-4000-8000-000000000621",
         paneId: String(firstPaneId),
         surface: {
-          kind: "chat-thread",
+          kind: "thread",
           id: "00000000-0000-4000-8000-000000000623",
           mode: "chat",
           threadId: "00000000-0000-4000-8000-000000000624",
@@ -541,7 +541,7 @@ describe("SplitWorkspace", () => {
     const threadId = "00000000-0000-4000-8000-000000000614";
     const hostId = "22222222-3333-4444-8555-666666666666";
     const surface = {
-      kind: "code-overview",
+      kind: "thread",
       id: "00000000-0000-4000-8000-000000000613",
       mode: "code",
       threadId,
@@ -586,7 +586,7 @@ describe("SplitWorkspace", () => {
       nodeId: "00000000-0000-4000-8000-000000000611",
       paneId: String(firstPaneId),
       surface: {
-        kind: "code-overview",
+        kind: "thread",
         id: "00000000-0000-4000-8000-000000000613",
         mode: "code",
         threadId,
@@ -628,7 +628,7 @@ describe("SplitWorkspace", () => {
         nodeId: "00000000-0000-4000-8000-000000000611",
         paneId: String(firstPaneId),
         surface: {
-          kind: "code-overview",
+          kind: "thread",
           id: "00000000-0000-4000-8000-000000000613",
           mode: "code",
           threadId,
@@ -672,7 +672,7 @@ describe("SplitWorkspace", () => {
       nodeId: "00000000-0000-4000-8000-000000000611",
       paneId: String(firstPaneId),
       surface: {
-        kind: "code-overview",
+        kind: "thread",
         id: "00000000-0000-4000-8000-000000000613",
         mode: "code",
         threadId,
@@ -768,7 +768,7 @@ describe("SplitWorkspace", () => {
       nodeId: "00000000-0000-4000-8000-000000000611",
       paneId: String(firstPaneId),
       surface: {
-        kind: "code-overview",
+        kind: "thread",
         id: "00000000-0000-4000-8000-000000000613",
         mode: "code",
         threadId,
@@ -827,7 +827,7 @@ describe("SplitWorkspace", () => {
       nodeId: "00000000-0000-4000-8000-000000000611",
       paneId: String(firstPaneId),
       surface: {
-        kind: "code-overview",
+        kind: "thread",
         id: "00000000-0000-4000-8000-000000000613",
         mode: "code",
         threadId,
@@ -861,7 +861,7 @@ describe("SplitWorkspace", () => {
       nodeId: "00000000-0000-4000-8000-000000000611",
       paneId: String(firstPaneId),
       surface: {
-        kind: "code-overview",
+        kind: "thread",
         id: "00000000-0000-4000-8000-000000000613",
         mode: "code",
         threadId: "00000000-0000-4000-8000-000000000614",
@@ -1505,7 +1505,7 @@ describe("SplitWorkspace", () => {
         nodeId: split.first.nodeId,
         paneId: split.first.paneId,
         surface: {
-          kind: "work-thread",
+          kind: "thread",
           id: "00000000-0000-4000-8000-000000000613",
           mode: "work",
           threadId: "00000000-0000-4000-8000-000000000614",
@@ -2000,7 +2000,7 @@ async function openPaneMenu(
 
 describe("SplitWorkspace in a window showing several Projects", () => {
   const workTab = (index: number) => ({
-    kind: "work-thread" as const,
+    kind: "thread" as const,
     id: `00000000-0000-4000-8000-00000000070${String(index)}`,
     threadId: `00000000-0000-4000-8000-00000000071${String(index)}`,
     mode: "work" as const,

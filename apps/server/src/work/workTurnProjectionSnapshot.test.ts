@@ -176,7 +176,7 @@ function fixtureJournal(): ReadonlyArray<Row> {
       idleMs: 1_800_000,
       occurredAt: now,
     }),
-    turn(1, "work.thread-rewound@1", {
+    turn(1, "thread.folder-rewound@1", {
       kind: "thread-rewound",
       rewindId,
       threadId: threads.a,
@@ -207,7 +207,7 @@ function fixtureJournal(): ReadonlyArray<Row> {
       updatedAt: later,
     }),
     // The journal ends with a thread rewound and no turn after it.
-    turn(1, "work.thread-rewound@1", {
+    turn(1, "thread.folder-rewound@1", {
       kind: "thread-rewound",
       rewindId: lastRewindId,
       threadId: threads.b,
@@ -496,7 +496,7 @@ describe("the Work turn snapshot", () => {
     const connection = storeWithSnapshotAt(head);
     const insert = connection.prepare(`
       INSERT INTO event_journal (
-        event_id, aggregate_type, aggregate_id, aggregate_version, event_name, event_version,
+        event_id, stream, aggregate_id, aggregate_version, event_name, event_version,
         correlation_id, causation_id, actor_kind, actor_id, occurred_at, payload_json
       ) VALUES (?, ?, ?, 1, 'fixture', 1, ?, NULL, 'system', ?, ?, '{}')
     `);
@@ -504,7 +504,7 @@ describe("the Work turn snapshot", () => {
     insert.run(id("5"), "work-turn", id("6"), id("7"), id("8"), now);
     const snapshot = () => readWorkTurnSnapshot(connection, fingerprint, head);
 
-    connection.prepare("DELETE FROM event_journal WHERE aggregate_type = 'browser-page'").run();
+    connection.prepare("DELETE FROM event_journal WHERE stream = 'browser-page'").run();
     expect(snapshot()).toBeDefined();
     connection.prepare("UPDATE event_journal SET payload_json = '{\"x\":1}'").run();
     expect(snapshot()).toBeUndefined();
@@ -515,7 +515,7 @@ describe("the Work turn snapshot", () => {
       projection: rebuild(journalRows),
       writtenAt: now,
     });
-    connection.prepare("DELETE FROM event_journal WHERE aggregate_type = 'work-turn'").run();
+    connection.prepare("DELETE FROM event_journal WHERE stream = 'work-turn'").run();
     expect(snapshot()).toBeUndefined();
   });
 });
@@ -560,7 +560,7 @@ describe("keeping the Work turn snapshot", () => {
       connection
         .prepare(`
           INSERT INTO event_journal (
-            event_id, aggregate_type, aggregate_id, aggregate_version, event_name, event_version,
+            event_id, stream, aggregate_id, aggregate_version, event_name, event_version,
             correlation_id, causation_id, actor_kind, actor_id, occurred_at, payload_json
           ) VALUES (?, ?, ?, 1, 'fixture', 1, ?, NULL, 'system', ?, ?, '{}')
         `)
@@ -607,7 +607,7 @@ describe("keeping the Work turn snapshot", () => {
         store
           .prepare(`
             INSERT INTO event_journal (
-              event_id, aggregate_type, aggregate_id, aggregate_version, event_name, event_version,
+              event_id, stream, aggregate_id, aggregate_version, event_name, event_version,
               correlation_id, causation_id, actor_kind, actor_id, occurred_at, payload_json
             ) VALUES (?, 'work-turn', ?, 1, 'fixture', 1, ?, NULL, 'system', ?, ?, '{}')
           `)

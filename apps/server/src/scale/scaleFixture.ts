@@ -270,10 +270,10 @@ export function seedScaleStore(
     firstThreadIds.chat ??= id;
     if (isArchived(index)) archived += 1;
     append(
-      "chat-thread",
+      "thread.text",
       id,
       0,
-      "chat.thread-created@1",
+      "thread.created@1",
       {
         kind: "thread-created",
         thread: {
@@ -296,7 +296,7 @@ export function seedScaleStore(
       };
       persistence.journal.append(
         {
-          aggregate: { aggregateType: "chat-thread", aggregateId: id },
+          aggregate: { aggregateType: "thread.text", aggregateId: id },
           expectedVersion: turn + 1,
           events: [
             {
@@ -336,11 +336,11 @@ export function seedScaleStore(
     const projectId = workProjects[index % workProjects.length] ?? "";
     if (isArchived(index)) archived += 1;
     append(
-      "work-thread",
+      "thread.folder",
       id,
       0,
-      "work.thread-created@1",
-      { kind: "thread-created", thread: { ...thread(index, projectId), id } },
+      "thread.created@1",
+      { kind: "thread-created", thread: { ...thread(index, projectId), id, access: "ask-first" } },
       at(index),
     );
     const live = isLive(index);
@@ -409,10 +409,10 @@ export function seedScaleStore(
     const projectId = codeProjects[index % codeProjects.length] ?? "";
     if (isArchived(index)) archived += 1;
     append(
-      "code-thread",
+      "thread.checkout",
       id,
       0,
-      "code.thread-created@1",
+      "thread.created@1",
       {
         kind: "thread-created",
         thread: {

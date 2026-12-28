@@ -240,11 +240,11 @@ export function hydrateFolderThreadProjectionFromJournal(input: {
   try {
     const status = hydrateJournalProjection({
       replay: input.replay,
-      aggregateType: "work-thread",
+      aggregateType: "thread.folder",
       ...(input.maxScan === undefined ? {} : { maxScan: input.maxScan }),
       apply: (envelope) => {
         if (
-          (envelope.aggregateType !== undefined && envelope.aggregateType !== "work-thread") ||
+          (envelope.aggregateType !== undefined && envelope.aggregateType !== "thread.folder") ||
           envelope.eventVersion !== 1
         ) {
           return;
@@ -261,16 +261,16 @@ export function hydrateFolderThreadProjectionFromJournal(input: {
           return;
         }
         if (
-          envelope.eventName !== "work.thread-created@1" &&
-          envelope.eventName !== "work.thread-updated@1" &&
-          envelope.eventName !== "work.thread-completion-confirmed@1"
+          envelope.eventName !== "thread.created@1" &&
+          envelope.eventName !== "thread.updated@1" &&
+          envelope.eventName !== "thread.completion-confirmed@1"
         ) {
           return;
         }
         input.projection.applyDecoded(
-          envelope.eventName === "work.thread-created@1"
+          envelope.eventName === "thread.created@1"
             ? decodeFolderThreadCreated(envelope.payload)
-            : envelope.eventName === "work.thread-updated@1"
+            : envelope.eventName === "thread.updated@1"
               ? decodeFolderThreadUpdated(envelope.payload)
               : decodeFolderThreadCompletionConfirmed(envelope.payload),
         );

@@ -19,7 +19,10 @@ import { EnvironmentRow } from "./EnvironmentGroup";
 import { EnvironmentRoutines } from "./EnvironmentRoutines";
 import { useRoutineAdds } from "./useRoutineAdds";
 
-type FolderlessWorkspaceTab = Extract<WorkspaceTab, { readonly kind: "chat-thread" }>;
+type FolderlessWorkspaceTab = Extract<
+  WorkspaceTab,
+  { readonly kind: "thread"; readonly mode: "chat" }
+>;
 type ChatProject = Extract<ProjectSummary, { readonly type: "chat" }>;
 
 export interface FolderlessEnvironmentProps {
@@ -76,7 +79,7 @@ export function FolderlessEnvironment(props: FolderlessEnvironmentProps) {
       <ThreadEnvironmentPanel
         {...(props.active === undefined ? {} : { active: props.active })}
         add={adds}
-        contextSubjectKey={`chat-thread:${String(props.tab.threadId)}`}
+        contextSubjectKey={`thread.text:${String(props.tab.threadId)}`}
         git={
           <ChatEnvironmentFacts
             available={projection.identity.status === "available"}
@@ -116,7 +119,7 @@ export function FolderlessEnvironment(props: FolderlessEnvironmentProps) {
         threadMove={props.threadMove}
         threadTitle={props.tab.title}
         usage={{
-          subjectType: "chat-thread",
+          subjectType: "thread.text",
           subjectId: String(props.tab.threadId),
           projectId: projectId === undefined ? undefined : String(projectId),
           // Another computer's account is not in this window's plan reading.

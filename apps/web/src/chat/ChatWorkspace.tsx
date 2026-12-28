@@ -775,7 +775,7 @@ function OrdinaryChatWorkspace(
   // the turn that made it, and the list below the transcript shows the rest.
   const threadImages = useGeneratedImageJobs({
     client: props.imageGenerationClient ?? props.imageResults,
-    threadKind: "chat-thread",
+    threadKind: "thread.text",
     scopeId: view === undefined ? undefined : decodeImageGenerationScopeId(String(view.thread.id)),
   });
   // Force stop appears when a Stop pressed on this attempt has not ended it
@@ -2095,7 +2095,7 @@ function OrdinaryChatWorkspace(
                 onEnqueued={threadImages.refresh}
                 profiles={props.imageGenerationProfiles ?? []}
                 scopeId={decodeImageGenerationScopeId(String(thread.id))}
-                threadKind="chat-thread"
+                threadKind="thread.text"
               />
             )}
             {props.browserAutomationClient === undefined ? null : (
@@ -2185,7 +2185,7 @@ function OrdinaryChatWorkspace(
                             onEnqueued={threadImages.refresh}
                             profiles={props.imageGenerationProfiles ?? []}
                             scopeId={decodeImageGenerationScopeId(String(thread.id))}
-                            threadKind="chat-thread"
+                            threadKind="thread.text"
                           />
                         )}
                       </>
@@ -2351,7 +2351,7 @@ function OrdinaryChatWorkspace(
                   ? undefined
                   : decodeImageGenerationScopeId(String(activeThreadId))
               }
-              threadKind="chat-thread"
+              threadKind="thread.text"
             />
           </div>
           <OctantDialogPresence>
@@ -2500,7 +2500,7 @@ function OrdinaryChatWorkspace(
                   ? undefined
                   : decodeImageGenerationScopeId(String(activeThreadId))
               }
-              threadKind="chat-thread"
+              threadKind="thread.text"
               turnActive={turnActive}
             />
           </PendingRequests>

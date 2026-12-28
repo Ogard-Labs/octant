@@ -34,7 +34,7 @@ const RELEASE_BOT: MessageSender = { kind: "outside-agent", name: "Release bot" 
 function Received(props: { readonly sender: MessageSender }) {
   return (
     <MessageArticle
-      className="code-thread-workspace__message turn-sender"
+      className="checkout-workspace__message turn-sender"
       label="Your message"
       sender={props.sender}
     >
@@ -52,9 +52,9 @@ function MessageSendersScene() {
   return (
     <ThreadReferencesContext.Provider value={LISTS}>
       <ReadingThreadContext.Provider value={READING}>
-        <section aria-label="Thread conversation" className="code-thread-workspace">
-          <div className="code-thread-workspace__conversation transcript-scroll">
-            <div className="code-thread-workspace__transcript thread-column">
+        <section aria-label="Thread conversation" className="checkout-workspace">
+          <div className="checkout-workspace__conversation transcript-scroll">
+            <div className="checkout-workspace__transcript thread-column">
               <Received
                 sender={{
                   kind: "thread",
@@ -62,7 +62,7 @@ function MessageSendersScene() {
                   text: "Use the rounded totals in the summary table.\n\nThe raw ones moved to the appendix, and the docs say so now.",
                 }}
               />
-              <article className="code-thread-workspace__message turn-agent">
+              <article className="checkout-workspace__message turn-agent">
                 <TurnActivityRows
                   activity={{
                     reasoning: "",

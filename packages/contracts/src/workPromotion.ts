@@ -71,7 +71,7 @@ export type WorkPromotionCodeExecutionPolicy = typeof WorkPromotionCodeExecution
  * Project whose work became software engineering; the `targetCodeProjectId`
  * is the Code Project the user would promote into. The
  * `proposedCodeExecutionPolicy` is structurally `approval-gated`, so the
- * proposal never silently starts Code with Full access. `linkedCodeThreadId`
+ * proposal never silently starts Code with Full access. `linkedCheckoutThreadId`
  * is absent while the proposal is `proposed` and set when the user approves,
  * binding the proposal to the Code thread created through the ordinary
  * authoritative flow. The proposal never carries the Work binding root,
@@ -89,7 +89,7 @@ export const WorkPromotionProposal = Schema.Struct({
   proposedBy: EventActor,
   proposedAt: UtcTimestamp,
   decidedAt: Schema.optional(UtcTimestamp),
-  linkedCodeThreadId: Schema.optional(ThreadId),
+  linkedCheckoutThreadId: Schema.optional(ThreadId),
   version: AggregateVersion,
 })
   .check(
@@ -97,10 +97,10 @@ export const WorkPromotionProposal = Schema.Struct({
       (proposal) => {
         if (proposal.originProjectId === proposal.targetCodeProjectId) return false;
         if (proposal.status === "proposed") {
-          return proposal.linkedCodeThreadId === undefined && proposal.decidedAt === undefined;
+          return proposal.linkedCheckoutThreadId === undefined && proposal.decidedAt === undefined;
         }
         if (proposal.decidedAt === undefined) return false;
-        return (proposal.linkedCodeThreadId !== undefined) === (proposal.status === "approved");
+        return (proposal.linkedCheckoutThreadId !== undefined) === (proposal.status === "approved");
       },
       { jsonSchema: {} },
     ),
@@ -162,12 +162,12 @@ export const WorkPromotionCommandResult = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("work-promotion-approved"),
     proposal: WorkPromotionProposal,
-    linkedCodeThreadId: ThreadId,
+    linkedCheckoutThreadId: ThreadId,
   }).check(
     Schema.makeFilter(
       (result) =>
         result.proposal.status === "approved" &&
-        result.proposal.linkedCodeThreadId === result.linkedCodeThreadId,
+        result.proposal.linkedCheckoutThreadId === result.linkedCheckoutThreadId,
       { jsonSchema: {} },
     ),
   ),
@@ -228,7 +228,7 @@ export type WorkPromotionList = typeof WorkPromotionList.Type;
  * carries the sanitized proposal snapshot (no host path, no credential, no
  * Work binding authority) plus the transition kind; the approved frame also
  * carries the linked Code thread id, which must match the proposal's
- * `linkedCodeThreadId` and require `status === "approved"`. Projections replay
+ * `linkedCheckoutThreadId` and require `status === "approved"`. Projections replay
  * frames to rebuild proposal state idempotently.
  */
 export const WorkPromotionFrame = Schema.Union([
@@ -239,12 +239,12 @@ export const WorkPromotionFrame = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("approved"),
     proposal: WorkPromotionProposal,
-    linkedCodeThreadId: ThreadId,
+    linkedCheckoutThreadId: ThreadId,
   }).check(
     Schema.makeFilter(
       (frame) =>
         frame.proposal.status === "approved" &&
-        frame.proposal.linkedCodeThreadId === frame.linkedCodeThreadId,
+        frame.proposal.linkedCheckoutThreadId === frame.linkedCheckoutThreadId,
       { jsonSchema: {} },
     ),
   ),

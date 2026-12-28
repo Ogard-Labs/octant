@@ -1,3 +1,4 @@
+import { THREAD_STREAM_BY_MODE } from "@octant/contracts/modes";
 import {
   CodeConversationWindow,
   CodeEnvironmentObservation,
@@ -609,7 +610,7 @@ export function loadMobileContextMeter(
     }
     const request = decodeContextInspectorRequest({
       subject: {
-        aggregateType: input.mode === "chat" ? "chat-thread" : "work-thread",
+        aggregateType: THREAD_STREAM_BY_MODE[input.mode],
         aggregateId: input.threadId,
       },
     });

@@ -92,7 +92,7 @@ function service(
       opened.connection
         .prepare(
           `SELECT event_name, payload_json FROM event_journal
-           WHERE aggregate_type = 'remote-port-forward' ORDER BY global_sequence`,
+           WHERE stream = 'remote-port-forward' ORDER BY global_sequence`,
         )
         .all() as ReadonlyArray<{ readonly event_name: string; readonly payload_json: string }>
     ).map((row) => ({ name: row.event_name, payload: JSON.parse(row.payload_json) }));

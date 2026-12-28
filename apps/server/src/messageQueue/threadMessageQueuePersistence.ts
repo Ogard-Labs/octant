@@ -143,7 +143,7 @@ export class ThreadMessageQueueProjection implements Projection {
   readonly aggregateTypes: ReadonlyArray<string> = [
     "thread-message-queue",
     THREAD_RETENTION_AGGREGATE,
-    "chat-thread",
+    "thread.text",
   ];
   reset(connection: SqliteConnection): void {
     activeScopesByConnection.delete(connection);

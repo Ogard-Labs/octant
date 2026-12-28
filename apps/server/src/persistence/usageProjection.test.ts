@@ -49,12 +49,12 @@ afterEach(() => {
 
 /**
  * A store from before the upgrade that drops the Full access column. Today's
- * views write the turns such a test puts in it, so the store also takes the one
- * later migration the Code view needs for its own table. The upgrade then
+ * views write the turns such a test puts in it, so the store also takes the
+ * later migrations the journal and checkout views require. The upgrade then
  * applies the rest.
  */
 const BEFORE_FULL_ACCESS_COLUMN_DROPPED = MIGRATIONS.filter(
-  (migration) => migration.version <= 110 || migration.name === "record_code_thread_last_turn",
+  (migration) => migration.version <= 110 || [142, 149, 150].includes(migration.version),
 );
 
 function openDatabase(migrations: typeof MIGRATIONS = MIGRATIONS): {
@@ -79,7 +79,7 @@ function openDatabase(migrations: typeof MIGRATIONS = MIGRATIONS): {
 function contextManifestFixture() {
   return {
     id: ids.manifest,
-    subject: { aggregateType: "chat-thread", aggregateId: ids.aggregate },
+    subject: { aggregateType: "thread.text", aggregateId: ids.aggregate },
     providerInstanceId: ids.provider,
     modelId: "gpt-4o",
     entries: [
@@ -194,7 +194,7 @@ function seedChildRunRequest(
   connection
     .prepare(`
       INSERT INTO event_journal (
-        event_id, aggregate_type, aggregate_id, aggregate_version, event_name,
+        event_id, stream, aggregate_id, aggregate_version, event_name,
         event_version, correlation_id, actor_kind, actor_id, occurred_at, payload_json
       ) VALUES (?, 'agent-run', ?, 1, 'agent.run-requested@1', 1, ?, 'system', ?, ?, ?)
     `)
@@ -276,7 +276,7 @@ describe("UsageProjection", () => {
     });
     const expected = [
       expect.objectContaining({
-        subject: { aggregateType: "code-thread", aggregateId: ids.aggregate },
+        subject: { aggregateType: "thread.checkout", aggregateId: ids.aggregate },
         providerInstanceId: ids.provider,
         modelId: "code-model",
         inputTokens: 30,
@@ -774,7 +774,7 @@ describe("UsageProjection", () => {
     });
     service.execute("local-window", {
       kind: "set-spend-ceiling",
-      scope: { kind: "thread", threadType: "code-thread", threadId: ids.aggregate as never },
+      scope: { kind: "thread", threadType: "thread.checkout", threadId: ids.aggregate as never },
       expectedVersion: 0 as never,
       policy: { tokenBudget: 1_000 },
       window: { kind: "lifetime" },
@@ -783,7 +783,7 @@ describe("UsageProjection", () => {
       service.admit({
         reservationId: crypto.randomUUID() as never,
         threadId: ids.aggregate,
-        threadType: "code-thread",
+        threadType: "thread.checkout",
         turnUpperBoundTokens: 100,
       });
     // The settled Full access turn was measured, so its missing report refuses.
@@ -797,7 +797,7 @@ describe("UsageProjection", () => {
   });
 
   it("keeps the rows OpenCode wrote with reasoning apart from output when the upgrade starts counting reasoning inside it", () => {
-    const { connection } = openDatabase(MIGRATIONS.filter((migration) => migration.version <= 110));
+    const { connection } = openDatabase(BEFORE_FULL_ACCESS_COLUMN_DROPPED);
     const openCode = "63000000-0000-4000-8000-0000000000c1";
     connection
       .prepare(
@@ -812,7 +812,7 @@ describe("UsageProjection", () => {
         request_shape, quality, input_tokens, output_tokens, reasoning_tokens,
         planned_input_tokens, variance_tokens, schema_version, attribution_json,
         observed_at, last_sequence, host_id
-      ) VALUES (?, 'chat-thread', ?, ?, 'model', 'chat-turn', 'exact', 10, 5, ?, 10, 0, 2, '[]', ?, 1, 'local')`,
+      ) VALUES (?, 'thread.text', ?, ?, 'model', 'chat-turn', 'exact', 10, 5, ?, 10, 0, 2, '[]', ?, 1, 'local')`,
     );
     row.run(ids.usage, ids.aggregate, openCode, 3, now);
     row.run(ids.usage2, ids.aggregate, openCode, null, now);
@@ -922,7 +922,7 @@ describe("UsageProjection", () => {
     expect(record!.plannedInputTokens).toBe(50);
     expect(record!.varianceTokens).toBe(0);
     expect(record!.quality).toBe("exact");
-    expect(record!.subject.aggregateType).toBe("chat-thread");
+    expect(record!.subject.aggregateType).toBe("thread.text");
     expect("aggregateId" in record!.subject).toBe(true);
     expect((record!.subject as { readonly aggregateId: string }).aggregateId).toBe(ids.aggregate);
   });
@@ -1063,7 +1063,7 @@ describe("queryUsageRecords", () => {
 
     const { records } = queryUsageRecords(
       connection,
-      { subjectAggregateType: "chat-thread", subjectAggregateId: ids.aggregate },
+      { subjectAggregateType: "thread.text", subjectAggregateId: ids.aggregate },
       100,
       0,
       unfiledScope,
@@ -1163,13 +1163,13 @@ describe("usage project scope", () => {
       );
   }
 
-  /** Appends the authoritative `work.thread-created@1` the host records. */
+  /** Appends the authoritative `thread.created@1` the host records. */
   function seedFolderThread(journal: Journal, threadId: string, projectId: string): void {
     journal.append({
-      aggregate: { aggregateType: "work-thread", aggregateId: threadId },
+      aggregate: { aggregateType: "thread.folder", aggregateId: threadId },
       expectedVersion: 0,
       events: [
-        pending("work.thread-created@1", {
+        pending("thread.created@1", {
           kind: "thread-created",
           thread: {
             id: threadId,
@@ -1198,7 +1198,7 @@ describe("usage project scope", () => {
     seedFolderThread(journal, scopeIds.folderThread, scopeIds.project);
     seedUsageRow(connection, {
       reconciliationId: scopeIds.workUsage,
-      subjectType: "work-thread",
+      subjectType: "thread.folder",
       subjectId: scopeIds.folderThread,
       sequence: 10,
     });
@@ -1211,7 +1211,7 @@ describe("usage project scope", () => {
     seedFolderThread(journal, scopeIds.folderThread, scopeIds.project);
     seedUsageRow(connection, {
       reconciliationId: scopeIds.workUsage,
-      subjectType: "work-thread",
+      subjectType: "thread.folder",
       subjectId: scopeIds.folderThread,
       sequence: 10,
     });
@@ -1229,7 +1229,7 @@ describe("usage project scope", () => {
     seedFolderThread(journal, scopeIds.folderThread, scopeIds.project);
     seedUsageRow(connection, {
       reconciliationId: scopeIds.workUsage,
-      subjectType: "work-thread",
+      subjectType: "thread.folder",
       subjectId: scopeIds.folderThread,
       sequence: 10,
     });
@@ -1282,11 +1282,15 @@ describe("usage project scope", () => {
     seedFolderThread(journal, scopeIds.folderThread, scopeIds.project);
     seedUsageRow(connection, {
       reconciliationId: scopeIds.workUsage,
-      subjectType: "work-thread",
+      subjectType: "thread.folder",
       subjectId: scopeIds.folderThread,
       sequence: 10,
     });
-    for (const [index, subjectType] of ["chat-thread", "code-thread", "work-thread"].entries()) {
+    for (const [index, subjectType] of [
+      "thread.text",
+      "thread.checkout",
+      "thread.folder",
+    ].entries()) {
       seedUsageRow(connection, {
         reconciliationId: `63000000-0000-4000-8000-0000000000${20 + index}`,
         subjectType,
@@ -1413,7 +1417,7 @@ describe("usage aggregation", () => {
     expect(aggregation.cumulative).toHaveLength(1);
     expect(aggregation.cumulative[0]!.cumulativeInputTokens).toBe(50);
     expect(aggregation.topConsumers).toHaveLength(1);
-    expect(aggregation.topConsumers[0]!.subjectType).toBe("chat-thread");
+    expect(aggregation.topConsumers[0]!.subjectType).toBe("thread.text");
   });
 
   it("aggregates measured advanced dimensions without treating unknown as zero", () => {

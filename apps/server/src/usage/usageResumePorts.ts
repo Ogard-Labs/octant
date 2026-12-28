@@ -238,7 +238,7 @@ export async function resendChatStoppedAttempt(
         kind: "retry-chat-turn",
         threadId,
         expectedVersion: decodeAggregateVersion(
-          readAggregateVersion(deps.connection, "chat-thread", String(threadId)),
+          readAggregateVersion(deps.connection, "thread.text", String(threadId)),
         ),
         turnId: decodeChatTurnId(stop.turnId),
         attemptId: decodeChatAttemptId(stop.attemptId),
@@ -299,7 +299,7 @@ function chatPort(deps: UsageResumePortDependencies): UsageResumeModePort {
       if (thread === undefined) return undefined;
       const next = settledThread(thread, outcome);
       return {
-        eventName: "chat.thread-updated@1",
+        eventName: "thread.updated@1",
         payload: {
           kind: "thread-updated",
           thread: decodeThreadWithoutFolder({
@@ -468,7 +468,7 @@ function workPort(deps: UsageResumePortDependencies): UsageResumeModePort {
       if (thread === undefined) return undefined;
       const next = settledThread(thread, outcome);
       return {
-        eventName: "work.thread-updated@1",
+        eventName: "thread.updated@1",
         payload: {
           kind: "thread-updated",
           thread: decodeThreadWithFolderGrant({
@@ -702,7 +702,7 @@ function codePort(deps: UsageResumePortDependencies): UsageResumeModePort {
       if (thread === undefined) return undefined;
       const next = settledThread(thread, outcome);
       return {
-        eventName: "code.thread-updated@1",
+        eventName: "thread.updated@1",
         payload: {
           kind: "thread-updated",
           thread: decodeThreadWithCheckout({

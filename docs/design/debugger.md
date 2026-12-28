@@ -204,7 +204,7 @@ trains people to click through).
   active, the thread moves to Plan, its posture changes the session's network
   level, the checkout becomes unavailable, no approval covers the
   configuration and package state any more, the Project is erased, or the host
-  shuts down. Committed `code-thread`, `code-checkout`, extension, and approval
+  shuts down. Committed `thread.checkout`, `code-checkout`, extension, and approval
   events run that check at once.
 - **No restart on its own.** A crashed adapter is not restarted. Restarting
   would run the program again, which only the person may cause.
@@ -602,7 +602,7 @@ the addendum left a choice open.
   the panel offers **Restart** beside the confirmed configuration of the same
   name: an ordinary Start, checked against the confirmation and the thread as
   they stand then, so nothing the ended session held carries over. Every request re-checks
-  these before it runs, and committed `code-thread`, `code-checkout`,
+  these before it runs, and committed `thread.checkout`, `code-checkout`,
   extension, and confirmation events run the check once the call that
   committed them has finished, because a window leaving its own session grant
   of Full access commits the thread's event before it drops the grant. A

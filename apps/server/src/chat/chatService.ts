@@ -455,21 +455,21 @@ const SIDE_CHAT_READ_TOOL_NAMES: ReadonlySet<string> = new Set([
 
 /**
  * The aggregates whose rows can feed one Chat thread's event stream, all keyed
- * by the thread id. Chat frames are not confined to the chat-thread aggregate:
+ * by the thread id. Chat frames are not confined to the thread.text stream:
  * work-list and follow-up updates journal on their own aggregates, and a
  * session's compaction settles on the context ledger.
  */
 const CHAT_STREAM_AGGREGATE_TYPES = [
-  "chat-thread",
+  "thread.text",
   "thread-work-list",
   "thread-follow-up",
 ] as const;
 
 const CHAT_EVENT_NAMES = new Set([
   "chat.settings-updated@1",
-  "chat.thread-created@1",
-  "chat.thread-updated@1",
-  "chat.thread-rewound@1",
+  "thread.created@1",
+  "thread.updated@1",
+  "thread.transcript-rewound@1",
   "chat.turn-created@1",
   "chat.attempt-updated@1",
   "chat.attempt-response-appended@1",
@@ -1434,7 +1434,7 @@ function withFolderlessThreadHeadVersion(
   persistence: Pick<PersistenceService, "connection">,
   thread: ThreadWithoutFolder,
 ): ThreadWithoutFolder {
-  const version = readAggregateVersion(persistence.connection, "chat-thread", thread.id);
+  const version = readAggregateVersion(persistence.connection, "thread.text", thread.id);
   return { ...thread, version };
 }
 
@@ -2368,8 +2368,8 @@ export class ChatService {
         .prepare(
           `SELECT DISTINCT a.thread_id
            FROM chat_attempt_projection AS a
-           INNER JOIN chat_thread_projection AS t
-             ON t.thread_id = a.thread_id
+           INNER JOIN thread_projection AS t
+             ON t.stream = 'thread.text' AND t.thread_id = a.thread_id
            WHERE t.lifecycle = 'active'
              AND json_extract(a.attempt_json, '$.outcome') = 'waiting'
              AND json_extract(a.attempt_json, '$.pendingQuestion') IS NOT NULL`,
@@ -2525,7 +2525,7 @@ export class ChatService {
     executionContext?: ChatServiceExecutionContext,
   ): Promise<ChatCommandResult | ThreadWorkCommandResult> {
     try {
-      this.#assertChatEnabled();
+      this.#assertTextThreadsEnabled();
       const named = threadIdNamedBy(input);
       if (named !== undefined) this.#assertNotMoving(named);
       if (this.#isThreadWorkCommand(input)) {
@@ -2640,7 +2640,7 @@ export class ChatService {
   }
 
   async uploadAttachment(input: ChatAttachmentUploadInput): Promise<ChatAttachment> {
-    this.#assertChatEnabled();
+    this.#assertTextThreadsEnabled();
     const threadId = decodeThreadId(input.threadId);
     return await this.#withThreadAdmission(threadId, () => this.#uploadAttachment(input, threadId));
   }
@@ -2709,10 +2709,10 @@ export class ChatService {
       status: "finalized",
       createdAt: decodeTimestamp(this.#clock()),
     });
-    const version = readAggregateVersion(this.#persistence.connection, "chat-thread", threadId);
+    const version = readAggregateVersion(this.#persistence.connection, "thread.text", threadId);
     try {
       this.#persistence.journal.append({
-        aggregate: { aggregateType: "chat-thread", aggregateId: threadId },
+        aggregate: { aggregateType: "thread.text", aggregateId: threadId },
         expectedVersion: version,
         events: [
           this.#pending("chat.attachment-updated@1", {
@@ -2770,7 +2770,7 @@ export class ChatService {
     rawThreadId: ThreadId,
     rawAttachmentId: ChatAttachmentId,
   ): Promise<ChatAttachment> {
-    this.#assertChatEnabled();
+    this.#assertTextThreadsEnabled();
     const threadId = decodeThreadId(rawThreadId);
     const attachmentId = decodeChatAttachmentId(rawAttachmentId);
     return await this.#withThreadAdmission(threadId, async () => {
@@ -2813,9 +2813,9 @@ export class ChatService {
         });
       }
       const purged = decodeChatAttachment({ ...attachment, status: "purged" });
-      const version = readAggregateVersion(this.#persistence.connection, "chat-thread", threadId);
+      const version = readAggregateVersion(this.#persistence.connection, "thread.text", threadId);
       this.#persistence.journal.append({
-        aggregate: { aggregateType: "chat-thread", aggregateId: threadId },
+        aggregate: { aggregateType: "thread.text", aggregateId: threadId },
         expectedVersion: version,
         events: [
           this.#pending("chat.attachment-updated@1", {
@@ -2936,9 +2936,9 @@ export class ChatService {
     await this.#scratchStore.purge(threadId);
     purgeThreadContent(this.#persistence.connection, String(threadId));
     const deletedAt = decodeTimestamp(this.#clock());
-    const version = readAggregateVersion(this.#persistence.connection, "chat-thread", threadId);
+    const version = readAggregateVersion(this.#persistence.connection, "thread.text", threadId);
     this.#persistence.journal.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: threadId },
+      aggregate: { aggregateType: "thread.text", aggregateId: threadId },
       expectedVersion: version,
       events: [
         this.#pending("chat.deleted@1", {
@@ -3037,10 +3037,10 @@ export class ChatService {
           failure: { code: decodeDiagnosticFailureCode("unavailable") },
         });
         this.#persistence.journal.append({
-          aggregate: { aggregateType: "chat-thread", aggregateId: threadId },
+          aggregate: { aggregateType: "thread.text", aggregateId: threadId },
           expectedVersion: readAggregateVersion(
             this.#persistence.connection,
-            "chat-thread",
+            "thread.text",
             threadId,
           ),
           events: [
@@ -3080,7 +3080,7 @@ export class ChatService {
       }
       if (view === undefined) continue;
       const toolsOff = view.thread.toolsOff === true;
-      let version = readAggregateVersion(this.#persistence.connection, "chat-thread", thread.id);
+      let version = readAggregateVersion(this.#persistence.connection, "thread.text", thread.id);
       const reapAttempt = (attempt: ChatAttempt): void => {
         const disposition = reapsStaleProviderSession({
           attempt,
@@ -3094,7 +3094,7 @@ export class ChatService {
           updatedAt: decodeTimestamp(this.#clock()),
         });
         this.#persistence.journal.append({
-          aggregate: { aggregateType: "chat-thread", aggregateId: thread.id },
+          aggregate: { aggregateType: "thread.text", aggregateId: thread.id },
           expectedVersion: version,
           events: [
             this.#pending("chat.attempt-updated@1", {
@@ -3103,7 +3103,7 @@ export class ChatService {
             }),
           ],
         });
-        version = readAggregateVersion(this.#persistence.connection, "chat-thread", thread.id);
+        version = readAggregateVersion(this.#persistence.connection, "thread.text", thread.id);
         reaped += 1;
         if (toolsOff) return;
         if (disposition.resumable) resumable += 1;
@@ -3119,7 +3119,7 @@ export class ChatService {
               try {
                 version = readAggregateVersion(
                   this.#persistence.connection,
-                  "chat-thread",
+                  "thread.text",
                   thread.id,
                 );
               } catch {
@@ -3132,7 +3132,7 @@ export class ChatService {
             try {
               version = readAggregateVersion(
                 this.#persistence.connection,
-                "chat-thread",
+                "thread.text",
                 thread.id,
               );
               const latest = this.#persistence
@@ -3203,11 +3203,11 @@ export class ChatService {
       }
       const version = readAggregateVersion(
         this.#persistence.connection,
-        "chat-thread",
+        "thread.text",
         first.threadId,
       );
       this.#persistence.journal.append({
-        aggregate: { aggregateType: "chat-thread", aggregateId: first.threadId },
+        aggregate: { aggregateType: "thread.text", aggregateId: first.threadId },
         expectedVersion: version,
         events: grouped.map((attachment) =>
           this.#pending("chat.attachment-updated@1", {
@@ -3274,9 +3274,9 @@ export class ChatService {
     await this.#scratchStore.acquire(thread.id);
     this.#journalNewThread(thread.id, inheritedMark, () =>
       this.#persistence.journal.append({
-        aggregate: { aggregateType: "chat-thread", aggregateId: thread.id },
+        aggregate: { aggregateType: "thread.text", aggregateId: thread.id },
         expectedVersion: 0,
-        events: [this.#pending("chat.thread-created@1", { kind: "thread-created", thread })],
+        events: [this.#pending("thread.created@1", { kind: "thread-created", thread })],
       }),
     );
     if (preparedIssue.status === "ready" && command.issueContext !== undefined) {
@@ -3894,11 +3894,11 @@ export class ChatService {
       });
     }
     this.#persistence.journal.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: threadId },
+      aggregate: { aggregateType: "thread.text", aggregateId: threadId },
       expectedVersion: command.expectedVersion,
       events: [
         this.#pending(
-          "chat.thread-updated@1",
+          "thread.updated@1",
           { kind: "thread-updated", thread: next },
           actor === undefined ? undefined : { actor },
         ),
@@ -4078,7 +4078,7 @@ export class ChatService {
       const routing = await this.#computeTurnRouting(thread, turnId);
       if (routing !== undefined && routing.decision.decision.kind === "waiting") {
         // Durably recorded as the actionable Waiting reason (chat-turn-route
-        // aggregate) before any chat-thread turn/attempt is created, so no
+        // aggregate) before any text turn/attempt is created, so no
         // eligible route still produces a durable actionable Waiting reason.
         // A Waiting parent route never produces a turn.
         await this.#multiModelRoute.persistTurnRoute(routing.decision);
@@ -4193,10 +4193,10 @@ export class ChatService {
       try {
         this.#persistence.journal.append(
           {
-            aggregate: { aggregateType: "chat-thread", aggregateId: thread.id },
+            aggregate: { aggregateType: "thread.text", aggregateId: thread.id },
             expectedVersion: command.expectedVersion,
             events: [
-              this.#pending("chat.thread-updated@1", {
+              this.#pending("thread.updated@1", {
                 kind: "thread-updated",
                 thread: updatedThread,
               }),
@@ -4415,11 +4415,11 @@ export class ChatService {
       try {
         this.#persistence.journal.append(
           {
-            aggregate: { aggregateType: "chat-thread", aggregateId: thread.id },
+            aggregate: { aggregateType: "thread.text", aggregateId: thread.id },
             expectedVersion: command.expectedVersion,
             events: [
               this.#pending(
-                "chat.thread-updated@1",
+                "thread.updated@1",
                 {
                   kind: "thread-updated",
                   thread: updatedThread,
@@ -4683,11 +4683,11 @@ export class ChatService {
       try {
         this.#persistence.journal.append(
           {
-            aggregate: { aggregateType: "chat-thread", aggregateId: thread.id },
+            aggregate: { aggregateType: "thread.text", aggregateId: thread.id },
             expectedVersion: command.expectedVersion,
             events: [
               this.#pending(
-                "chat.thread-updated@1",
+                "thread.updated@1",
                 {
                   kind: "thread-updated",
                   thread: updatedThread,
@@ -4850,9 +4850,9 @@ export class ChatService {
       rewoundAt: timestamp,
     };
     this.#persistence.journal.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: thread.id },
+      aggregate: { aggregateType: "thread.text", aggregateId: thread.id },
       expectedVersion: command.expectedVersion,
-      events: [this.#pending("chat.thread-rewound@1", rewound)],
+      events: [this.#pending("thread.transcript-rewound@1", rewound)],
     });
     return rewound;
   }
@@ -5080,14 +5080,14 @@ export class ChatService {
       this.#persistence.journal.transaction(() => {
         this.#persistence.journal.append(
           {
-            aggregate: { aggregateType: "chat-thread", aggregateId: branch.id },
+            aggregate: { aggregateType: "thread.text", aggregateId: branch.id },
             expectedVersion: 0,
             events: [
-              this.#pending("chat.thread-created@1", { kind: "thread-created", thread: branch }),
+              this.#pending("thread.created@1", { kind: "thread-created", thread: branch }),
               ...branchTurns.map((turn) =>
                 this.#pending("chat.turn-created@1", { kind: "turn-created", turn }),
               ),
-              this.#pending("chat.thread-updated@1", { kind: "thread-updated", thread: settled }),
+              this.#pending("thread.updated@1", { kind: "thread-updated", thread: settled }),
             ],
           },
           {
@@ -5275,10 +5275,10 @@ export class ChatService {
         this.#journalNewThread(threadId, inheritedMark, () =>
           this.#persistence.journal.append(
             {
-              aggregate: { aggregateType: "chat-thread", aggregateId: threadId },
+              aggregate: { aggregateType: "thread.text", aggregateId: threadId },
               expectedVersion: 0,
               events: [
-                this.#pending("chat.thread-created@1", { kind: "thread-created", thread: created }),
+                this.#pending("thread.created@1", { kind: "thread-created", thread: created }),
                 ...turns.map((turn) =>
                   this.#pending("chat.turn-created@1", { kind: "turn-created", turn }),
                 ),
@@ -5294,7 +5294,7 @@ export class ChatService {
                     attachment,
                   }),
                 ),
-                this.#pending("chat.thread-updated@1", { kind: "thread-updated", thread: settled }),
+                this.#pending("thread.updated@1", { kind: "thread-updated", thread: settled }),
               ],
             },
             {
@@ -5499,7 +5499,7 @@ export class ChatService {
   ): { readonly content: string; readonly completedAt: string } | undefined {
     try {
       return this.#contextHarness.handoverSummary(
-        decodeContextSubjectRef({ aggregateType: "chat-thread", aggregateId: String(threadId) }),
+        decodeContextSubjectRef({ aggregateType: "thread.text", aggregateId: String(threadId) }),
         () => this.sessionCompactionConversation(threadId),
       );
     } catch {
@@ -5665,10 +5665,10 @@ export class ChatService {
       try {
         this.#persistence.journal.append(
           {
-            aggregate: { aggregateType: "chat-thread", aggregateId: thread.id },
+            aggregate: { aggregateType: "thread.text", aggregateId: thread.id },
             expectedVersion: command.expectedVersion,
             events: [
-              this.#pending("chat.thread-updated@1", {
+              this.#pending("thread.updated@1", {
                 kind: "thread-updated",
                 thread: updatedThread,
               }),
@@ -5791,7 +5791,7 @@ export class ChatService {
       updatedAt: decodeTimestamp(this.#clock()),
     };
     this.#persistence.journal.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: thread.id },
+      aggregate: { aggregateType: "thread.text", aggregateId: thread.id },
       expectedVersion: command.expectedVersion,
       events: [
         // A default is the host acting on the person's setting, not the person.
@@ -5801,7 +5801,7 @@ export class ChatService {
           origin === "default" ? { actorKind: "system" } : undefined,
         ),
         this.#pending(
-          "chat.thread-updated@1",
+          "thread.updated@1",
           { kind: "thread-updated", thread: updatedThread },
           origin === "default" ? { actorKind: "system" } : undefined,
         ),
@@ -5878,11 +5878,11 @@ export class ChatService {
       ),
     );
     this.#persistence.journal.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: thread.id },
+      aggregate: { aggregateType: "thread.text", aggregateId: thread.id },
       expectedVersion: command.expectedVersion,
       events: [
         this.#pending(
-          "chat.thread-updated@1",
+          "thread.updated@1",
           { kind: "thread-updated", thread: updatedThread },
           actor === undefined ? undefined : { actor },
         ),
@@ -5898,7 +5898,7 @@ export class ChatService {
     this.#assertExpectedThreadVersion(thread, command.expectedVersion);
     const scheduled = readUsageResumeState(
       this.#persistence.connection,
-      "chat-thread",
+      "thread.text",
       String(thread.id),
     );
     if (scheduled === undefined || scheduled.status !== "scheduled") {
@@ -5919,11 +5919,11 @@ export class ChatService {
       updatedAt: decodeTimestamp(this.#clock()),
     };
     this.#persistence.journal.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: thread.id },
+      aggregate: { aggregateType: "thread.text", aggregateId: thread.id },
       expectedVersion: command.expectedVersion,
       events: [
         this.#pending(USAGE_RESUME_CANCELLED, { resume: scheduled.record }),
-        this.#pending("chat.thread-updated@1", { kind: "thread-updated", thread: updatedThread }),
+        this.#pending("thread.updated@1", { kind: "thread-updated", thread: updatedThread }),
       ],
     });
     return { kind: "thread-updated", thread: updatedThread };
@@ -6066,10 +6066,10 @@ export class ChatService {
       try {
         this.#persistence.journal.append(
           {
-            aggregate: { aggregateType: "chat-thread", aggregateId: thread.id },
+            aggregate: { aggregateType: "thread.text", aggregateId: thread.id },
             expectedVersion: command.expectedVersion,
             events: [
-              this.#pending("chat.thread-updated@1", {
+              this.#pending("thread.updated@1", {
                 kind: "thread-updated",
                 thread: updatedThread,
               }),
@@ -6127,10 +6127,10 @@ export class ChatService {
           failure: { code: decodeDiagnosticFailureCode("stop-unconfirmed") },
         });
         this.#persistence.journal.append({
-          aggregate: { aggregateType: "chat-thread", aggregateId: threadId },
+          aggregate: { aggregateType: "thread.text", aggregateId: threadId },
           expectedVersion: readAggregateVersion(
             this.#persistence.connection,
-            "chat-thread",
+            "thread.text",
             threadId,
           ),
           events: [
@@ -6199,9 +6199,9 @@ export class ChatService {
       outcome: "cancelled",
       updatedAt: timestamp,
     });
-    const version = readAggregateVersion(this.#persistence.connection, "chat-thread", thread.id);
+    const version = readAggregateVersion(this.#persistence.connection, "thread.text", thread.id);
     this.#persistence.journal.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: thread.id },
+      aggregate: { aggregateType: "thread.text", aggregateId: thread.id },
       expectedVersion: version,
       events: [
         this.#pending("chat.attempt-updated@1", { kind: "attempt-updated", attempt: cancelled }),
@@ -6261,10 +6261,10 @@ export class ChatService {
         updatedAt: decodeTimestamp(this.#clock()),
       });
       this.#persistence.journal.append({
-        aggregate: { aggregateType: "chat-thread", aggregateId: thread.id },
+        aggregate: { aggregateType: "thread.text", aggregateId: thread.id },
         expectedVersion: readAggregateVersion(
           this.#persistence.connection,
-          "chat-thread",
+          "thread.text",
           thread.id,
         ),
         events: [
@@ -6428,10 +6428,10 @@ export class ChatService {
             failure: { code: decodeDiagnosticFailureCode("unavailable") },
           });
           this.#persistence.journal.append({
-            aggregate: { aggregateType: "chat-thread", aggregateId: thread.id },
+            aggregate: { aggregateType: "thread.text", aggregateId: thread.id },
             expectedVersion: readAggregateVersion(
               this.#persistence.connection,
-              "chat-thread",
+              "thread.text",
               thread.id,
             ),
             events: [
@@ -6541,10 +6541,10 @@ export class ChatService {
         try {
           this.#persistence.journal.append(
             {
-              aggregate: { aggregateType: "chat-thread", aggregateId: thread.id },
+              aggregate: { aggregateType: "thread.text", aggregateId: thread.id },
               expectedVersion: command.expectedVersion,
               events: [
-                this.#pending("chat.thread-updated@1", {
+                this.#pending("thread.updated@1", {
                   kind: "thread-updated",
                   thread: updatedThread,
                 }),
@@ -6611,7 +6611,7 @@ export class ChatService {
     this.#assertNoActiveTurn(this.#persistence.readFolderlessThreadView(thread.id), thread.id);
     const aggregateVersion = readAggregateVersion(
       this.#persistence.connection,
-      "chat-thread",
+      "thread.text",
       thread.id,
     );
     const timestamp = decodeTimestamp(this.#clock());
@@ -6623,10 +6623,10 @@ export class ChatService {
       },
     );
     this.#persistence.journal.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: thread.id },
+      aggregate: { aggregateType: "thread.text", aggregateId: thread.id },
       expectedVersion: command.expectedVersion,
       events: [
-        this.#pending("chat.thread-updated@1", { kind: "thread-updated", thread: deleting }),
+        this.#pending("thread.updated@1", { kind: "thread-updated", thread: deleting }),
         this.#pending("chat.deletion-requested@1", {
           kind: "deletion-requested",
           threadId: thread.id,
@@ -6940,7 +6940,7 @@ export class ChatService {
       // summarized is unchanged; otherwise it is discarded. One still being
       // written is left alone: this message never waits for it.
       this.#contextHarness.usePreparedCompaction(
-        decodeContextSubjectRef({ aggregateType: "chat-thread", aggregateId: String(thread.id) }),
+        decodeContextSubjectRef({ aggregateType: "thread.text", aggregateId: String(thread.id) }),
         {
           conversation: () => this.sessionCompactionConversation(thread.id),
           providerInstanceId: thread.providerInstanceId,
@@ -7380,7 +7380,7 @@ export class ChatService {
         previous.outcome === "cancelled" ||
         previous.outcome === "interrupted") &&
       !this.#contextHarness.hostCompactedSince(
-        decodeContextSubjectRef({ aggregateType: "chat-thread", aggregateId: String(thread.id) }),
+        decodeContextSubjectRef({ aggregateType: "thread.text", aggregateId: String(thread.id) }),
         previous.updatedAt,
       )
     );
@@ -8226,7 +8226,7 @@ export class ChatService {
     // summary stands for them; skipping them here avoids reading their files
     // and keeps the character budget for uncompacted turns.
     const subject = decodeContextSubjectRef({
-      aggregateType: "chat-thread",
+      aggregateType: "thread.text",
       aggregateId: String(thread.id),
     });
     const compacted = this.#contextHarness.compactedConversation(subject);
@@ -8517,7 +8517,7 @@ export class ChatService {
   ): ChatTurnContextPlan {
     const providerInstanceId = decodeProviderInstanceId(thread.providerInstanceId);
     const subject = decodeContextSubjectRef({
-      aggregateType: "chat-thread",
+      aggregateType: "thread.text",
       aggregateId: String(thread.id),
     });
     const work = readThreadWorkState(this.#persistence.connection, thread.id);
@@ -8973,7 +8973,7 @@ export class ChatService {
             providerInstanceId,
             activeScope: {
               mode: { referenceId: "mode:chat", revision: 1 },
-              project: { referenceId: `chat-thread:${thread.id}`, revision: 1 },
+              project: { referenceId: `thread.text:${thread.id}`, revision: 1 },
               host: { referenceId: "host:local", revision: 1 },
               model: { referenceId: `model:${thread.modelId}`, revision: 1 },
             },
@@ -8985,7 +8985,7 @@ export class ChatService {
         providerInstanceId,
         activeScope: {
           mode: { referenceId: "mode:chat", revision: 1 },
-          project: { referenceId: `chat-thread:${thread.id}`, revision: 1 },
+          project: { referenceId: `thread.text:${thread.id}`, revision: 1 },
           host: { referenceId: "host:local", revision: 1 },
           model: { referenceId: `model:${thread.modelId}`, revision: 1 },
         },
@@ -9065,10 +9065,10 @@ export class ChatService {
       if (batch.length === 0) return;
       this.#persistence.journal.append(
         {
-          aggregate: { aggregateType: "chat-thread", aggregateId: input.thread.id },
+          aggregate: { aggregateType: "thread.text", aggregateId: input.thread.id },
           expectedVersion: readAggregateVersion(
             this.#persistence.connection,
-            "chat-thread",
+            "thread.text",
             input.thread.id,
           ),
           events: batch.map(({ attempt, responseRef }) => appendedEvent(attempt, responseRef)),
@@ -9096,7 +9096,7 @@ export class ChatService {
     ) => {
       const version = readAggregateVersion(
         this.#persistence.connection,
-        "chat-thread",
+        "thread.text",
         input.thread.id,
       );
       const referencedContent = attempt.responseRefs
@@ -9112,7 +9112,7 @@ export class ChatService {
       );
       this.#persistence.journal.append(
         {
-          aggregate: { aggregateType: "chat-thread", aggregateId: input.thread.id },
+          aggregate: { aggregateType: "thread.text", aggregateId: input.thread.id },
           expectedVersion: version,
           events: [
             ...batchedEvents,
@@ -9161,10 +9161,10 @@ export class ChatService {
     const persistToolStep = async (attempt: ChatAttempt, step: ThreadToolStep | undefined) => {
       journalAppendedBatch();
       this.#persistence.journal.append({
-        aggregate: { aggregateType: "chat-thread", aggregateId: input.thread.id },
+        aggregate: { aggregateType: "thread.text", aggregateId: input.thread.id },
         expectedVersion: readAggregateVersion(
           this.#persistence.connection,
-          "chat-thread",
+          "thread.text",
           input.thread.id,
         ),
         events: [
@@ -9191,10 +9191,10 @@ export class ChatService {
           ? ("chat.turn-loop-stopped@1" as const)
           : ("chat.turn-loop-noticed@1" as const);
       this.#persistence.journal.append({
-        aggregate: { aggregateType: "chat-thread", aggregateId: input.thread.id },
+        aggregate: { aggregateType: "thread.text", aggregateId: input.thread.id },
         expectedVersion: readAggregateVersion(
           this.#persistence.connection,
-          "chat-thread",
+          "thread.text",
           input.thread.id,
         ),
         events: [
@@ -9213,10 +9213,10 @@ export class ChatService {
     const persistStallNotice = async (attempt: ChatAttempt, notice: TurnStallNotice) => {
       journalAppendedBatch();
       this.#persistence.journal.append({
-        aggregate: { aggregateType: "chat-thread", aggregateId: input.thread.id },
+        aggregate: { aggregateType: "thread.text", aggregateId: input.thread.id },
         expectedVersion: readAggregateVersion(
           this.#persistence.connection,
-          "chat-thread",
+          "thread.text",
           input.thread.id,
         ),
         events: [
@@ -9515,12 +9515,12 @@ export class ChatService {
                     });
                     const version = readAggregateVersion(
                       this.#persistence.connection,
-                      "chat-thread",
+                      "thread.text",
                       input.thread.id,
                     );
                     this.#persistence.journal.append(
                       {
-                        aggregate: { aggregateType: "chat-thread", aggregateId: input.thread.id },
+                        aggregate: { aggregateType: "thread.text", aggregateId: input.thread.id },
                         expectedVersion: version,
                         events: [
                           this.#pending("chat.citation-recorded@1", {
@@ -9692,11 +9692,11 @@ export class ChatService {
       updatedAt: timestamp,
     });
     this.#persistence.journal.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: threadId },
+      aggregate: { aggregateType: "thread.text", aggregateId: threadId },
       expectedVersion: latest.version,
       events: [
         this.#pending(
-          "chat.thread-updated@1",
+          "thread.updated@1",
           { kind: "thread-updated", thread: next },
           {
             actor: host,
@@ -9733,11 +9733,11 @@ export class ChatService {
       updatedAt: timestamp,
     });
     this.#persistence.journal.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: threadId },
+      aggregate: { aggregateType: "thread.text", aggregateId: threadId },
       expectedVersion: current.version,
       events: [
         this.#pending(
-          "chat.thread-updated@1",
+          "thread.updated@1",
           { kind: "thread-updated", thread: next },
           { actor: { kind: "system", actorId: decodeActorId(OCTANT_LOCAL_ACTOR_ID) } },
         ),
@@ -9958,7 +9958,7 @@ export class ChatService {
         envelope.eventName === CONTEXT_COMPACTION_EVENT_NAMES.completed
           ? decodeContextCompactionCompleted(envelope.payload).receipt
           : decodeContextCompactionFailed(envelope.payload);
-      if (String(ended.subject.aggregateType) !== "chat-thread") return undefined;
+      if (String(ended.subject.aggregateType) !== "thread.text") return undefined;
       const compaction = this.#contextHarness.compaction(ended.subject, ended.compactionId);
       // A purge erased it after it ended.
       if (compaction === undefined || compaction.status === "running") return undefined;
@@ -10141,7 +10141,7 @@ export class ChatService {
     }
     const aggregateVersion = readAggregateVersion(
       this.#persistence.connection,
-      "chat-thread",
+      "thread.text",
       threadId,
     );
     return { ...thread, version: aggregateVersion };
@@ -10163,7 +10163,7 @@ export class ChatService {
     }
     const aggregateVersion = readAggregateVersion(
       this.#persistence.connection,
-      "chat-thread",
+      "thread.text",
       threadId,
     );
     return { ...thread, version: aggregateVersion };
@@ -10293,11 +10293,11 @@ export class ChatService {
       updatedAt: decodeTimestamp(this.#clock()),
     });
     this.#persistence.journal.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: threadId },
+      aggregate: { aggregateType: "thread.text", aggregateId: threadId },
       expectedVersion: current.version,
       events: [
         this.#pending(
-          "chat.thread-updated@1",
+          "thread.updated@1",
           { kind: "thread-updated", thread: next },
           { actorKind: "system" },
         ),
@@ -10354,11 +10354,11 @@ export class ChatService {
       editThread(current, { kind: "settle", by: "inactivity" }, updatedAt),
     );
     this.#persistence.journal.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: threadId },
+      aggregate: { aggregateType: "thread.text", aggregateId: threadId },
       expectedVersion: current.version,
       events: [
         this.#pending(
-          "chat.thread-updated@1",
+          "thread.updated@1",
           { kind: "thread-updated", thread: next },
           { actorKind: "system" },
         ),
@@ -10375,11 +10375,11 @@ export class ChatService {
     if (rest === thread) return;
     const { version } = this.#withAggregateHeadVersion(thread);
     this.#persistence.journal.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: threadId },
+      aggregate: { aggregateType: "thread.text", aggregateId: threadId },
       expectedVersion: version,
       events: [
         this.#pending(
-          "chat.thread-updated@1",
+          "thread.updated@1",
           {
             kind: "thread-updated",
             thread: {
@@ -10410,7 +10410,7 @@ export class ChatService {
   #assertNotCompacting(threadId: ThreadId): void {
     if (
       this.#contextHarness.compactionRunning(
-        decodeContextSubjectRef({ aggregateType: "chat-thread", aggregateId: String(threadId) }),
+        decodeContextSubjectRef({ aggregateType: "thread.text", aggregateId: String(threadId) }),
       )
     ) {
       throw new ChatServiceError({
@@ -10461,7 +10461,7 @@ export class ChatService {
   }
 
   idleForMove(threadId: string): boolean {
-    this.#assertChatEnabled();
+    this.#assertTextThreadsEnabled();
     return (
       this.#persistence.readThreadWithoutFolder(decodeThreadId(threadId))?.toolsOff !== true &&
       !this.#hiddenThreadIds().has(threadId) &&
@@ -10471,7 +10471,7 @@ export class ChatService {
   }
 
   providerForMove() {
-    this.#assertChatEnabled();
+    this.#assertTextThreadsEnabled();
     const settings = this.#requireChatSettings();
     const instance = this.#persistence.readProviderInstance(settings.defaultProviderInstanceId);
     if (!instance?.enabled) throw this.#unavailable();
@@ -10553,10 +10553,10 @@ export class ChatService {
     }
   }
 
-  #assertChatEnabled(): void {
+  #assertTextThreadsEnabled(): void {
     this.#assertReady();
     const settings = this.#persistence.readShellSettings()?.settings ?? defaultShellSettings();
-    if (!settings.chatEnabled) {
+    if (!settings.textThreadsEnabled) {
       throw new ChatServiceError({
         category: "unavailable",
         message: "Text conversations are turned off.",

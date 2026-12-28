@@ -40,7 +40,7 @@ import { THREAD_RETENTION_AGGREGATE } from "./threadRetentionProjection";
 import { REPLICA_ARTIFACT_EVENT_NAMES } from "../replica/replicaArtifactEvents";
 import { REPLICA_MEMBERSHIP_AGGREGATE_TYPE } from "../replica/replicaMembershipProjection";
 import type { SqliteConnection } from "./sqlitePort";
-import { THREAD_AGGREGATE_TYPE_BY_MODE, threadModeOfAggregateType } from "./threadIdentity";
+import { THREAD_STREAM_BY_MODE, threadModeOfStream } from "./threadIdentity";
 import { flushDerivedViews } from "./journal";
 import { forgetKeptRows } from "./keptRows";
 
@@ -117,7 +117,7 @@ export function reconcileAggregateHeads(connection: SqliteConnection): void {
   connection.exec(
     `DELETE FROM aggregate_heads WHERE NOT EXISTS (
        SELECT 1 FROM event_journal
-       WHERE event_journal.aggregate_type = aggregate_heads.aggregate_type
+       WHERE event_journal.stream = aggregate_heads.stream
          AND event_journal.aggregate_id = aggregate_heads.aggregate_id
      )`,
   );
@@ -125,17 +125,17 @@ export function reconcileAggregateHeads(connection: SqliteConnection): void {
     `UPDATE aggregate_heads
      SET aggregate_version = (
            SELECT MAX(event_journal.aggregate_version) FROM event_journal
-           WHERE event_journal.aggregate_type = aggregate_heads.aggregate_type
+           WHERE event_journal.stream = aggregate_heads.stream
              AND event_journal.aggregate_id = aggregate_heads.aggregate_id
          ),
          last_sequence = (
            SELECT MAX(event_journal.global_sequence) FROM event_journal
-           WHERE event_journal.aggregate_type = aggregate_heads.aggregate_type
+           WHERE event_journal.stream = aggregate_heads.stream
              AND event_journal.aggregate_id = aggregate_heads.aggregate_id
          )
      WHERE EXISTS (
        SELECT 1 FROM event_journal
-       WHERE event_journal.aggregate_type = aggregate_heads.aggregate_type
+       WHERE event_journal.stream = aggregate_heads.stream
          AND event_journal.aggregate_id = aggregate_heads.aggregate_id
      )`,
   );
@@ -143,7 +143,7 @@ export function reconcileAggregateHeads(connection: SqliteConnection): void {
 
 // Transcript tombstones remain eligible for cleanup. A deleted folder
 // snapshot was never a retention subject. Apply the same rule on both reads.
-const RETAINED_THREAD = "(aggregate_type != 'work-thread' OR lifecycle != 'deleted')";
+const RETAINED_THREAD = "(stream != 'thread.folder' OR lifecycle != 'deleted')";
 
 export function retainedThreadExists(
   connection: SqliteConnection,
@@ -154,9 +154,9 @@ export function retainedThreadExists(
     connection
       .prepare(`
     SELECT 1 FROM thread_projection
-    WHERE thread_id = ? AND aggregate_type = ? AND ${RETAINED_THREAD}
+    WHERE thread_id = ? AND stream = ? AND ${RETAINED_THREAD}
   `)
-      .get(id, THREAD_AGGREGATE_TYPE_BY_MODE[route]) !== undefined
+      .get(id, THREAD_STREAM_BY_MODE[route]) !== undefined
   );
 }
 
@@ -168,19 +168,19 @@ export function listProjectedThreadSubjects(connection: SqliteConnection): Reado
 }> {
   const rows = connection
     .prepare(`
-    SELECT thread_id, aggregate_type, project_id, updated_at
+    SELECT thread_id, stream, project_id, updated_at
     FROM thread_projection
     WHERE ${RETAINED_THREAD}
-    ORDER BY updated_at DESC, thread_id ASC, aggregate_type ASC
+    ORDER BY updated_at DESC, thread_id ASC, stream ASC
   `)
     .all() as ReadonlyArray<{
     readonly thread_id: string;
-    readonly aggregate_type: string;
+    readonly stream: string;
     readonly project_id: string | null;
     readonly updated_at: string;
   }>;
   return rows.map((row) => {
-    const mode = threadModeOfAggregateType(row.aggregate_type);
+    const mode = threadModeOfStream(row.stream);
     if (mode === undefined) throw new Error("Unknown thread stream");
     return {
       mode,
@@ -355,7 +355,7 @@ export function listProjectCanvasIds(
   const rows = connection
     .prepare(
       `SELECT DISTINCT aggregate_id FROM event_journal
-       WHERE aggregate_type = 'canvas'
+       WHERE stream = 'canvas'
          AND json_extract(payload_json, '$.version.definition.provenance.projectId') = ?`,
     )
     .all(projectId) as ReadonlyArray<{ readonly aggregate_id: string }>;
@@ -386,7 +386,7 @@ export function erasePurgedProjectData(input: {
     connection
       .prepare(
         `SELECT 1 AS present FROM event_journal
-         WHERE aggregate_type = ? AND aggregate_id = ? LIMIT 1`,
+         WHERE stream = ? AND aggregate_id = ? LIMIT 1`,
       )
       .get(memoryAggregate.aggregateType, memoryAggregate.aggregateId) !== undefined;
   const aggregates = new Map<string, AggregateKey>([
@@ -512,7 +512,7 @@ function collectOwnedAggregates(
     if (RETAINED_AGGREGATE_TYPES.has(aggregateType) || aggregateId.length === 0) return;
     keys.set(`${aggregateType}:${aggregateId}`, { aggregateType, aggregateId });
   };
-  add(THREAD_AGGREGATE_TYPE_BY_MODE[mode], threadId);
+  add(THREAD_STREAM_BY_MODE[mode], threadId);
   add("native-harness-session", threadId);
   // Launch records name the thread only inside their launch, so the egress
   // aggregate is taken by its id rather than by a payload path.
@@ -626,7 +626,7 @@ function projectOwnedAggregates(
   const rows = connection
     .prepare(
       `SELECT DISTINCT aggregate_id FROM event_journal
-       WHERE aggregate_type = ? AND json_extract(payload_json, '${projectPath}') = ?`,
+       WHERE stream = ? AND json_extract(payload_json, '${projectPath}') = ?`,
     )
     .all(aggregateType, projectId) as ReadonlyArray<{
     readonly aggregate_id: string;
@@ -642,12 +642,12 @@ function aggregatesMatching(
   if (paths.length === 0) return [];
   const clause = paths.map((path) => `json_extract(payload_json, '${path}') = ?`).join(" OR ");
   const rows = connection
-    .prepare(`SELECT DISTINCT aggregate_type, aggregate_id FROM event_journal WHERE ${clause}`)
+    .prepare(`SELECT DISTINCT stream, aggregate_id FROM event_journal WHERE ${clause}`)
     .all(...paths.map(() => value)) as ReadonlyArray<{
-    readonly aggregate_type: string;
+    readonly stream: string;
     readonly aggregate_id: string;
   }>;
-  return rows.map((row) => ({ aggregateType: row.aggregate_type, aggregateId: row.aggregate_id }));
+  return rows.map((row) => ({ aggregateType: row.stream, aggregateId: row.aggregate_id }));
 }
 
 /**
@@ -673,7 +673,7 @@ function childRunSessions(
       `SELECT body_text FROM agent_run_content_store
        WHERE subject_type = ? AND subject_id = ? AND content_kind = 'managed-session'`,
     )
-    .all(THREAD_AGGREGATE_TYPE_BY_MODE[mode], threadId) as ReadonlyArray<{
+    .all(THREAD_STREAM_BY_MODE[mode], threadId) as ReadonlyArray<{
     readonly body_text: string;
   }>;
   const sessions: string[] = [];
@@ -692,7 +692,7 @@ function childRunSessions(
 }
 
 /** The thread records that name the provider sessions its turns ran in. */
-const SESSION_RECORDING_AGGREGATE_TYPES = ["chat-thread", "work-turn", "code-operation"] as const;
+const SESSION_RECORDING_AGGREGATE_TYPES = ["thread.text", "work-turn", "code-operation"] as const;
 
 /**
  * A native-harness transcript is journaled under the provider session id a
@@ -718,18 +718,18 @@ function providerSessionsStartedBy(
   const named = connection.prepare(
     `SELECT DISTINCT tree.value AS session_id
      FROM event_journal, json_tree(event_journal.payload_json) AS tree
-     WHERE event_journal.aggregate_type = ? AND event_journal.aggregate_id = ?
+     WHERE event_journal.stream = ? AND event_journal.aggregate_id = ?
        AND tree.key = 'providerSessionId' AND tree.type = 'text'
      UNION
      SELECT json_extract(payload_json, '$.event.sessionId') AS session_id
      FROM event_journal
-     WHERE aggregate_type = ? AND aggregate_id = ?
+     WHERE stream = ? AND aggregate_id = ?
        AND json_extract(payload_json, '$.event.kind') IN
          ('conversation-turn-started', 'provider-session-ready')`,
   );
   const firstRecorder = connection.prepare(
-    `SELECT aggregate_type, aggregate_id FROM event_journal
-     WHERE aggregate_type IN (${SESSION_RECORDING_AGGREGATE_TYPES.map(() => "?").join(", ")})
+    `SELECT stream, aggregate_id FROM event_journal
+     WHERE stream IN (${SESSION_RECORDING_AGGREGATE_TYPES.map(() => "?").join(", ")})
        AND instr(payload_json, ?) > 0
      ORDER BY global_sequence LIMIT 1`,
   );
@@ -750,9 +750,9 @@ function providerSessionsStartedBy(
   }
   return [...sessions].filter((sessionId) => {
     const first = firstRecorder.get(...SESSION_RECORDING_AGGREGATE_TYPES, sessionId) as
-      | { readonly aggregate_type: string; readonly aggregate_id: string }
+      | { readonly stream: string; readonly aggregate_id: string }
       | undefined;
-    return first !== undefined && keys.has(`${first.aggregate_type}:${first.aggregate_id}`);
+    return first !== undefined && keys.has(`${first.stream}:${first.aggregate_id}`);
   });
 }
 
@@ -776,7 +776,7 @@ function delinkUsageRecords(
        SET subject_id = NULL
        WHERE subject_id = ? AND subject_type = ?`,
     )
-    .run(threadId, THREAD_AGGREGATE_TYPE_BY_MODE[mode]);
+    .run(threadId, THREAD_STREAM_BY_MODE[mode]);
   const delinkRun = connection.prepare(
     `UPDATE usage_record_projection
      SET subject_id = NULL
@@ -822,7 +822,7 @@ function delinkProjectMemoryProvenance(connection: SqliteConnection, threadId: s
   const events = connection
     .prepare(
       `SELECT global_sequence, payload_json FROM event_journal
-       WHERE aggregate_type = 'project-memory' AND instr(payload_json, ?) > 0`,
+       WHERE stream = 'project-memory' AND instr(payload_json, ?) > 0`,
     )
     .all(threadId) as ReadonlyArray<{
     readonly global_sequence: number;
@@ -882,7 +882,7 @@ function purgeDerivedContent(
     }
   }
   const subject = decodeContextSubjectRef({
-    aggregateType: THREAD_AGGREGATE_TYPE_BY_MODE[mode],
+    aggregateType: THREAD_STREAM_BY_MODE[mode],
     aggregateId: threadId,
   });
   purgeContextSubjectContent(connection, subject);
@@ -928,7 +928,7 @@ function eraseReplicaArtifactCopies(
     const queued = connection
       .prepare(
         `SELECT global_sequence FROM event_journal
-         WHERE aggregate_type = ? AND (
+         WHERE stream = ? AND (
            (event_name IN (?, ?, ?, ?) AND json_extract(payload_json, '$.artifact.canvasId') = ?)
            OR (event_name IN (?, ?, ?, ?) AND json_extract(payload_json, '$.backfillId') IN (
              SELECT json_extract(payload_json, '$.backfillId') FROM event_journal
@@ -966,7 +966,7 @@ function eraseReplicaArtifactCopies(
                'instanceId', json_extract(payload_json, '$.instanceId'),
                'sequence', json_extract(payload_json, '$.sequence')
              )
-         WHERE aggregate_type = ? AND event_name = ?
+         WHERE stream = ? AND event_name = ?
            AND json_extract(payload_json, '$.text') IS NOT NULL
            AND json_extract(json_extract(payload_json, '$.text'), '$.artifact.canvasId') = ?`,
       )
@@ -987,7 +987,7 @@ export function deleteJournalEvents(
     const sequences = connection
       .prepare(
         `SELECT global_sequence FROM event_journal
-         WHERE aggregate_type = ? AND aggregate_id = ? AND event_name != ?`,
+         WHERE stream = ? AND aggregate_id = ? AND event_name != ?`,
       )
       .all(aggregate.aggregateType, aggregate.aggregateId, USAGE_EVENT_NAME) as ReadonlyArray<{
       readonly global_sequence: number;
@@ -1000,7 +1000,7 @@ export function deleteJournalEvents(
     connection
       .prepare(
         `DELETE FROM event_journal
-         WHERE aggregate_type = ? AND aggregate_id = ? AND event_name != ?`,
+         WHERE stream = ? AND aggregate_id = ? AND event_name != ?`,
       )
       .run(aggregate.aggregateType, aggregate.aggregateId, USAGE_EVENT_NAME);
   }

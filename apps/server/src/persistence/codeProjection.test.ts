@@ -150,7 +150,9 @@ describe("CodeProjection", () => {
 
       const persisted = JSON.stringify({
         settings: connection.prepare("SELECT * FROM code_settings_projection").all(),
-        threads: connection.prepare("SELECT * FROM code_thread_projection").all(),
+        threads: connection
+          .prepare("SELECT * FROM thread_projection WHERE stream = 'thread.checkout'")
+          .all(),
         checkouts: connection.prepare("SELECT * FROM code_checkout_projection").all(),
         files: connection.prepare("SELECT * FROM code_file_projection").all(),
         runtime: connection.prepare("SELECT * FROM code_runtime_projection").all(),
@@ -345,9 +347,9 @@ describe("CodeProjection", () => {
       appendFixture(journal);
       const migration = MIGRATIONS.find(({ name }) => name === "record_code_thread_last_turn");
       if (migration === undefined) throw new Error("migration missing");
-      const backfill = migration.sql.slice(
-        migration.sql.indexOf("UPDATE code_thread_activity_projection"),
-      );
+      const backfill = migration.sql
+        .slice(migration.sql.indexOf("UPDATE code_thread_activity_projection"))
+        .replaceAll("code_thread_activity_projection", "checkout_activity_projection");
       TURN_AND_OTHER_EVENTS.forEach(([event], index) => {
         appendOperationEvent(
           journal,
@@ -359,7 +361,7 @@ describe("CodeProjection", () => {
         // What the projection keeps as it applies each event is what the
         // migration writes for a store that journaled them before it.
         const projected = lastTurnAtOf(connection);
-        connection.exec("UPDATE code_thread_activity_projection SET last_turn_at = NULL");
+        connection.exec("UPDATE checkout_activity_projection SET last_turn_at = NULL");
         connection.exec(backfill);
         expect(lastTurnAtOf(connection)).toBe(projected);
       });
@@ -667,12 +669,12 @@ describe("reconcileCodeRestart", () => {
                SELECT n, '84000000-0000-4000-8000-' || printf('%012d', n),
                  CASE WHEN n <= 1000 THEN 'active' ELSE 'archived' END FROM rows)
            INSERT INTO thread_projection
-             (aggregate_type, thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
+             (stream, thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
               aggregate_version, updated_at, last_sequence)
-           SELECT 'code-thread', keyed.id, source.project_id, source.checkout_id, keyed.lifecycle, source.schema_version,
+           SELECT 'thread.checkout', keyed.id, source.project_id, source.checkout_id, keyed.lifecycle, source.schema_version,
                   json_set(source.thread_json, '$.id', keyed.id, '$.lifecycle', keyed.lifecycle),
                   source.aggregate_version, source.updated_at, source.last_sequence
-           FROM keyed, code_thread_projection AS source WHERE source.thread_id = ?`,
+           FROM keyed, (SELECT * FROM thread_projection WHERE stream = 'thread.checkout') AS source WHERE source.thread_id = ?`,
         )
         .run(ids.thread);
 
@@ -698,11 +700,11 @@ describe("reconcileCodeRestart", () => {
         connection
           .prepare(
             `INSERT INTO thread_projection
-               (aggregate_type, thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
+               (stream, thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
                 aggregate_version, updated_at, last_sequence)
-             SELECT 'code-thread', ?, project_id, checkout_id, 'archived', schema_version,
+             SELECT 'thread.checkout', ?, project_id, checkout_id, 'archived', schema_version,
                     json_patch(thread_json, ?), aggregate_version, ?, last_sequence
-             FROM code_thread_projection WHERE thread_id = ?`,
+             FROM thread_projection WHERE stream = 'thread.checkout' AND thread_id = ?`,
           )
           .run(
             id,
@@ -749,7 +751,7 @@ describe("reconcileCodeRestart", () => {
 
       const id = (index: number) => `85000000-0000-4000-8000-${String(index).padStart(12, "0")}`;
       const update = connection.prepare(
-        "UPDATE thread_projection SET thread_json = json_patch(thread_json, ?), lifecycle = ? WHERE aggregate_type = 'code-thread' AND thread_id = ?",
+        "UPDATE thread_projection SET thread_json = json_patch(thread_json, ?), lifecycle = ? WHERE stream = 'thread.checkout' AND thread_id = ?",
       );
       update.run(JSON.stringify({ coordinator: true }), "active", id(1));
       update.run(JSON.stringify({ coordinatorThreadId: id(1) }), "active", id(2));
@@ -792,12 +794,12 @@ describe("reconcileCodeRestart", () => {
       expect(readCheckoutThreadsWithIssueHistory(connection)).toEqual([thread]);
       connection
         .prepare(
-          "UPDATE thread_projection SET thread_json = json_set(thread_json, '$.completedAt', ?) WHERE aggregate_type = 'code-thread'",
+          "UPDATE thread_projection SET thread_json = json_set(thread_json, '$.completedAt', ?) WHERE stream = 'thread.checkout'",
         )
         .run(now);
       expect(readSettledThreadsWithCheckout(connection).map((row) => row.id)).toEqual([ids.thread]);
       connection.exec(`
-        UPDATE thread_projection SET lifecycle = 'archived', thread_json = json_set(thread_json, '$.lifecycle', 'archived') WHERE aggregate_type = 'code-thread';
+        UPDATE thread_projection SET lifecycle = 'archived', thread_json = json_set(thread_json, '$.lifecycle', 'archived') WHERE stream = 'thread.checkout';
       `);
       expect(readSettledThreadsWithCheckout(connection)).toEqual([]);
       expect(readManagedWorktreeThreads(connection).map((row) => row.id)).toEqual([ids.thread]);
@@ -877,15 +879,15 @@ describe("reconcileCodeRestart", () => {
         connection
           .prepare(
             `INSERT INTO thread_projection
-               (aggregate_type, thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
+               (stream, thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
                 aggregate_version, updated_at, last_sequence)
-             SELECT 'code-thread', ?, project_id, checkout_id, ?, schema_version,
+             SELECT 'thread.checkout', ?, project_id, checkout_id, ?, schema_version,
                     CASE WHEN ? IS NULL
                       THEN json_remove(json_set(thread_json, '$.id', ?, '$.lifecycle', ?), '$.workingDirectory')
                       ELSE json_set(thread_json, '$.id', ?, '$.lifecycle', ?, '$.workingDirectory', ?)
                     END,
                     aggregate_version, updated_at, last_sequence
-             FROM code_thread_projection WHERE thread_id = ?`,
+             FROM thread_projection WHERE stream = 'thread.checkout' AND thread_id = ?`,
           )
           .run(
             ...[`85000000-0000-4000-8000-${String(index).padStart(12, "0")}`, lifecycle],
@@ -1001,13 +1003,13 @@ describe("reconcileCodeRestart", () => {
         occurredAt: "2026-07-21T00:00:00.000Z",
       };
       journal.append({
-        aggregate: { aggregateType: "code-thread", aggregateId: otherThreadId },
+        aggregate: { aggregateType: "thread.checkout", aggregateId: otherThreadId },
         expectedVersion: 0,
         events: [
           {
             ...common,
             eventId: "81000000-0000-4000-8000-000000000991",
-            eventName: "code.thread-created@1",
+            eventName: "thread.created@1",
             eventVersion: 1,
             payload: {
               kind: "thread-created",
@@ -1082,7 +1084,7 @@ describe("reconcileCodeRestart", () => {
             EXPLAIN QUERY PLAN
             SELECT f.*, t.project_id AS thread_project_id, t.schema_version AS thread_schema_version
             FROM code_file_projection f
-            JOIN code_thread_projection t ON t.thread_id = f.thread_id
+            JOIN (SELECT * FROM thread_projection WHERE stream = 'thread.checkout') t ON t.thread_id = f.thread_id
             WHERE f.content_id = ?
           `,
         )
@@ -1125,12 +1127,12 @@ describe("reconcileCodeRestart", () => {
       if (base === undefined) throw new Error("expected projected thread");
 
       journal.append({
-        aggregate: { aggregateType: "code-thread", aggregateId: ids.thread },
+        aggregate: { aggregateType: "thread.checkout", aggregateId: ids.thread },
         expectedVersion: 2,
         events: [
           {
             eventId: "81000000-0000-4000-8000-000000000201",
-            eventName: "code.thread-updated@1",
+            eventName: "thread.updated@1",
             eventVersion: 1,
             correlationId: ids.correlation,
             actor: { kind: "local-user", actorId: ids.actor },
@@ -1157,12 +1159,12 @@ describe("reconcileCodeRestart", () => {
       const { coordinatorDoneWhen: _cleared, ...withoutCondition } =
         readThreadsWithCheckout(connection)[0] ?? base;
       journal.append({
-        aggregate: { aggregateType: "code-thread", aggregateId: ids.thread },
+        aggregate: { aggregateType: "thread.checkout", aggregateId: ids.thread },
         expectedVersion: 3,
         events: [
           {
             eventId: "81000000-0000-4000-8000-000000000202",
-            eventName: "code.thread-updated@1",
+            eventName: "thread.updated@1",
             eventVersion: 1,
             correlationId: ids.correlation,
             actor: { kind: "local-user", actorId: ids.actor },
@@ -1204,12 +1206,12 @@ describe("reconcileCodeRestart", () => {
         version: 1,
       };
       journal.append({
-        aggregate: { aggregateType: "code-thread", aggregateId: workerId },
+        aggregate: { aggregateType: "thread.checkout", aggregateId: workerId },
         expectedVersion: 0,
         events: [
           {
             eventId: "81000000-0000-4000-8000-000000000302",
-            eventName: "code.thread-created@1",
+            eventName: "thread.created@1",
             eventVersion: 1,
             correlationId: ids.correlation,
             actor: { kind: "system", actorId: ids.actor },
@@ -1406,7 +1408,7 @@ describe("decoded Code thread rows kept between list reads", () => {
       };
       const append = (expectedVersion: number, eventName: string, payload: object) =>
         journal.append({
-          aggregate: { aggregateType: "code-thread", aggregateId: ids.thread },
+          aggregate: { aggregateType: "thread.checkout", aggregateId: ids.thread },
           expectedVersion,
           events: [
             {
@@ -1430,7 +1432,7 @@ describe("decoded Code thread rows kept between list reads", () => {
       expect(navigation()).toEqual(first);
 
       const archive = () =>
-        append(5, "code.thread-updated@1", {
+        append(5, "thread.updated@1", {
           kind: "thread-updated",
           thread: { ...first[0], lifecycle: "archived", version: 6 },
         });
@@ -1460,7 +1462,7 @@ describe("decoded Code thread rows kept between list reads", () => {
       cloneThread(connection, 1);
       connection
         .prepare(
-          "UPDATE thread_projection SET thread_json = thread_json || ? WHERE aggregate_type = 'code-thread'",
+          "UPDATE thread_projection SET thread_json = thread_json || ? WHERE stream = 'thread.checkout'",
         )
         .run(" ".repeat(2_000_000));
       const first = list("navigation");
@@ -1486,7 +1488,7 @@ describe("decoded Code thread rows kept between list reads", () => {
         const writer = openSqlite(join(dataDirectory, "octant.sqlite3"));
         try {
           cloneThread(writer, 1);
-          writer.prepare("UPDATE code_thread_activity_projection SET last_turn_at = ?").run(now);
+          writer.prepare("UPDATE checkout_activity_projection SET last_turn_at = ?").run(now);
           expect(activity()[0]?.lastTurnAt).toBe(now);
           expect(list("navigation")).toHaveLength(2);
         } finally {
@@ -1526,12 +1528,12 @@ describe("decoded Code thread rows kept between list reads", () => {
       const current = readThreadWithCheckout(connection, decodeThreadId(ids.thread));
       if (current === undefined) throw new Error("The fixture thread must exist");
       journal.append({
-        aggregate: { aggregateType: "code-thread", aggregateId: ids.thread },
+        aggregate: { aggregateType: "thread.checkout", aggregateId: ids.thread },
         expectedVersion: current.version,
         events: [
           {
             eventId: "81000000-0000-4000-8000-000000000199",
-            eventName: "code.thread-updated@1",
+            eventName: "thread.updated@1",
             eventVersion: 1,
             correlationId: ids.correlation,
             actor: { kind: "system", actorId: ids.actor },
@@ -1594,11 +1596,11 @@ function cloneThread(connection: ReturnType<typeof openSqlite>, index: number): 
   connection
     .prepare(
       `INSERT INTO thread_projection
-         (aggregate_type, thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
+         (stream, thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
           aggregate_version, updated_at, last_sequence)
-       SELECT 'code-thread', ?, project_id, checkout_id, lifecycle, schema_version,
+       SELECT 'thread.checkout', ?, project_id, checkout_id, lifecycle, schema_version,
               json_set(thread_json, '$.id', ?), aggregate_version, updated_at, last_sequence
-       FROM code_thread_projection WHERE thread_id = ?`,
+       FROM thread_projection WHERE stream = 'thread.checkout' AND thread_id = ?`,
     )
     .run(id, id, ids.thread);
 }
@@ -1715,15 +1717,15 @@ function appendFixture(journal: Journal, options: { readonly remote?: boolean } 
       },
     },
     {
-      aggregate: { aggregateType: "code-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.checkout", aggregateId: ids.thread },
       eventId: "81000000-0000-4000-8000-000000000102",
-      eventName: "code.thread-created@1",
+      eventName: "thread.created@1",
       payload: { kind: "thread-created", thread },
     },
     {
-      aggregate: { aggregateType: "code-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.checkout", aggregateId: ids.thread },
       eventId: "81000000-0000-4000-8000-000000000103",
-      eventName: "code.thread-updated@1",
+      eventName: "thread.updated@1",
       payload: {
         kind: "thread-updated",
         thread: {
@@ -1780,7 +1782,7 @@ function appendFixture(journal: Journal, options: { readonly remote?: boolean } 
       },
     },
   ] as const) {
-    const actualVersion = input.eventName === "code.thread-updated@1" ? 1 : 0;
+    const actualVersion = input.eventName === "thread.updated@1" ? 1 : 0;
     journal.append({
       aggregate: input.aggregate,
       expectedVersion: actualVersion,
@@ -1799,7 +1801,7 @@ function appendFixture(journal: Journal, options: { readonly remote?: boolean } 
 
 /**
  * One provider-turn event on the `code-operation` aggregate. Deliberately
- * touches nothing on `code-thread`, which is the whole point of the case.
+ * touches nothing on `thread.checkout`, which is the whole point of the case.
  */
 function appendOperationEvent(
   journal: Journal,
@@ -1873,7 +1875,7 @@ const TURN_AND_OTHER_EVENTS: ReadonlyArray<readonly [Record<string, unknown>, bo
 function lastTurnAtOf(connection: ReturnType<typeof openSqlite>): string | null | undefined {
   return (
     connection
-      .prepare("SELECT last_turn_at FROM code_thread_activity_projection WHERE thread_id = ?")
+      .prepare("SELECT last_turn_at FROM checkout_activity_projection WHERE thread_id = ?")
       .get(ids.thread) as { readonly last_turn_at: string | null } | undefined
   )?.last_turn_at;
 }
@@ -1881,10 +1883,12 @@ function lastTurnAtOf(connection: ReturnType<typeof openSqlite>): string | null 
 function projectedRows(connection: ReturnType<typeof openSqlite>) {
   return {
     settings: connection.prepare("SELECT * FROM code_settings_projection").all(),
-    threads: connection.prepare("SELECT * FROM code_thread_projection").all(),
+    threads: connection
+      .prepare("SELECT * FROM thread_projection WHERE stream = 'thread.checkout'")
+      .all(),
     checkouts: connection.prepare("SELECT * FROM code_checkout_projection").all(),
     files: connection.prepare("SELECT * FROM code_file_projection").all(),
     runtime: connection.prepare("SELECT * FROM code_runtime_projection").all(),
-    activity: connection.prepare("SELECT * FROM code_thread_activity_projection").all(),
+    activity: connection.prepare("SELECT * FROM checkout_activity_projection").all(),
   };
 }

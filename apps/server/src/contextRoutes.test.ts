@@ -20,7 +20,7 @@ const windowId = decodeWindowId("82000000-0000-4000-8000-000000000001");
 const subjectId = "82000000-0000-4000-8000-000000000002";
 const subjectOf = (aggregateType: string): ContextSubjectRef =>
   decodeContextSubjectRef({ aggregateType, aggregateId: subjectId });
-const subject = subjectOf("chat-thread");
+const subject = subjectOf("thread.text");
 const manifestId = "82000000-0000-4000-8000-000000000003";
 const compactionId = "82000000-0000-4000-8000-000000000005";
 const commandsFor = (commandSubject: ContextSubjectRef) =>
@@ -40,7 +40,7 @@ const commandsFor = (commandSubject: ContextSubjectRef) =>
 
 describe("context routes", () => {
   it("reads task access facts before any context plan through the existing authenticated inspect path", async () => {
-    const task = subjectOf("code-thread");
+    const task = subjectOf("thread.checkout");
     const facts = decodeTaskAccessSnapshot({
       kind: "task-access",
       standing: "active",
@@ -70,7 +70,7 @@ describe("context routes", () => {
   });
 
   it("does not return facts for a different task from a stale upstream cache", async () => {
-    const target = subjectOf("code-thread");
+    const target = subjectOf("thread.checkout");
     const other = decodeContextSubjectRef({
       ...target,
       aggregateId: "82000000-0000-4000-8000-000000000009",
@@ -185,7 +185,7 @@ describe("context routes", () => {
         category: "unauthorized",
         message: "Context subject is not available to this window.",
       });
-      expect(windowCanOpenThread).toHaveBeenCalledWith(windowId, "chat-thread", subjectId);
+      expect(windowCanOpenThread).toHaveBeenCalledWith(windowId, "thread.text", subjectId);
       expect(execute).not.toHaveBeenCalled();
     },
   );
@@ -198,17 +198,17 @@ describe("context routes", () => {
     const response = await route(
       request("/api/context/commands", {
         kind: "compact-session",
-        subject: subjectOf("code-thread"),
+        subject: subjectOf("thread.checkout"),
         compactionId,
       }),
     );
 
     expect(response?.status).toBe(403);
-    expect(windowCanOpenThread).toHaveBeenCalledWith(windowId, "code-thread", subjectId);
+    expect(windowCanOpenThread).toHaveBeenCalledWith(windowId, "thread.checkout", subjectId);
     expect(execute).not.toHaveBeenCalled();
   });
 
-  it.each(["chat-thread", "work-thread", "code-thread"] as const)(
+  it.each(["thread.text", "thread.folder", "thread.checkout"] as const)(
     "runs context commands on a %s the window can open",
     async (aggregateType) => {
       const threadSubject = subjectOf(aggregateType);
@@ -350,7 +350,7 @@ describe("context routes", () => {
       message: "Context subject is not available to this window.",
     };
 
-    it.each(["chat-thread", "work-thread", "code-thread"] as const)(
+    it.each(["thread.text", "thread.folder", "thread.checkout"] as const)(
       "answers a window that can open its %s",
       async (aggregateType) => {
         const threadSubject = subjectOf(aggregateType);
@@ -368,7 +368,7 @@ describe("context routes", () => {
       },
     );
 
-    it.each(["chat-thread", "work-thread", "code-thread"] as const)(
+    it.each(["thread.text", "thread.folder", "thread.checkout"] as const)(
       "refuses a %s in a Project this window cannot open before the service reads it",
       async (aggregateType) => {
         const inspect = vi.fn(() => ({ subject, sequence: 1 }) as never);
@@ -432,7 +432,10 @@ describe("context routes", () => {
       const route = handler({ inspect }, windowCanOpenThread);
       const fromDevice = (threadId: string) => {
         const remote = request("/api/context/inspect", {
-          subject: decodeContextSubjectRef({ aggregateType: "work-thread", aggregateId: threadId }),
+          subject: decodeContextSubjectRef({
+            aggregateType: "thread.folder",
+            aggregateId: threadId,
+          }),
         });
         bindPrincipalRouteContext(remote, {
           principal: { kind: "remote-device" } as never,
@@ -452,7 +455,7 @@ describe("context routes", () => {
       const outOfScope = await route(fromDevice(subjectId));
       expect(outOfScope?.status).toBe(403);
       await expect(outOfScope?.json()).resolves.toEqual(refusal);
-      expect(windowCanOpenThread).toHaveBeenCalledWith(deviceScope, "work-thread", subjectId);
+      expect(windowCanOpenThread).toHaveBeenCalledWith(deviceScope, "thread.folder", subjectId);
       expect(inspect).toHaveBeenCalledTimes(1);
     });
 
@@ -475,9 +478,9 @@ describe("context routes", () => {
         return { status: response?.status, body: await response?.json() };
       };
 
-      const notReadable = await answer("chat-thread", subjectId);
+      const notReadable = await answer("thread.text", subjectId);
       expect(notReadable).toEqual({ status: 403, body: refusal });
-      expect(await answer("chat-thread", unknownId)).toEqual(notReadable);
+      expect(await answer("thread.text", unknownId)).toEqual(notReadable);
       expect(await answer("project", unknownId)).toEqual(notReadable);
       expect(await answer("context-subject", unknownId)).toEqual(notReadable);
       expect(inspect).not.toHaveBeenCalled();
@@ -485,7 +488,7 @@ describe("context routes", () => {
   });
 
   describe("compaction state", () => {
-    const codeSubject = subjectOf("code-thread");
+    const codeSubject = subjectOf("thread.checkout");
     const query = (threadSubject: ContextSubjectRef) =>
       `/api/context/compaction?aggregateType=${String(threadSubject.aggregateType)}&aggregateId=${String(threadSubject.aggregateId)}`;
 
@@ -505,7 +508,7 @@ describe("context routes", () => {
         subject: codeSubject,
         compaction: { status: "refused", reason: "no-session" },
       });
-      expect(windowCanOpenThread).toHaveBeenCalledWith(windowId, "code-thread", subjectId);
+      expect(windowCanOpenThread).toHaveBeenCalledWith(windowId, "thread.checkout", subjectId);
       expect(compactionState).toHaveBeenCalledWith(codeSubject, "local-window");
     });
 
@@ -529,7 +532,7 @@ describe("context routes", () => {
         (await route(read(`${query(codeSubject)}&windowId=${String(windowId)}`)))?.status,
       ).toBe(400);
       expect(
-        (await route(read(`/api/context/compaction?aggregateType=code-thread&aggregateId=x`)))
+        (await route(read(`/api/context/compaction?aggregateType=thread.checkout&aggregateId=x`)))
           ?.status,
       ).toBe(400);
       expect((await route(request(query(codeSubject), {})))?.status).toBe(400);
@@ -577,7 +580,7 @@ function handler(
   }> = {},
   windowCanOpenThread: (
     windowId: WindowId,
-    threadKind: "chat-thread" | "work-thread" | "code-thread",
+    threadKind: "thread.text" | "thread.folder" | "thread.checkout",
     threadId: string,
   ) => Promise<boolean> = async () => true,
   windowCanOpenProject: (windowId: WindowId, projectId: string) => Promise<boolean> = async () =>

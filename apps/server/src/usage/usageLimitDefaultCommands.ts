@@ -1,3 +1,4 @@
+import { THREAD_STREAM_BY_MODE, type ThreadStream } from "@octant/contracts/modes";
 /**
  * The mode commands the usage-limit defaults run: each mode's ordinary
  * schedule-resume and snooze-at-reset commands, sent as the host (the routine
@@ -22,10 +23,7 @@ export interface UsageLimitDefaultCommandPorts {
   /** The routine host scope the commands run under; no window lends them identity. */
   readonly hostScope: WindowId;
   /** The thread aggregate's current version, read when the command is built. */
-  readonly readVersion: (
-    aggregateType: "chat-thread" | "work-thread" | "code-thread",
-    threadId: string,
-  ) => number;
+  readonly readVersion: (aggregateType: ThreadStream, threadId: string) => number;
   readonly chat: {
     readonly execute: (input: unknown, context?: ChatServiceExecutionContext) => Promise<unknown>;
   };
@@ -52,7 +50,7 @@ export function usageLimitDefaultCommands(ports: UsageLimitDefaultCommandPorts):
 } {
   const hostActor = decodeEventActor({ kind: "system", actorId: OCTANT_LOCAL_ACTOR_ID });
   const version = (stop: UsageLimitStop) =>
-    decodeAggregateVersion(ports.readVersion(`${stop.mode}-thread`, stop.threadId));
+    decodeAggregateVersion(ports.readVersion(THREAD_STREAM_BY_MODE[stop.mode], stop.threadId));
   return {
     scheduleResume: async (stop) => {
       const expectedVersion = version(stop);

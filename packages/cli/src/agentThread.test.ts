@@ -923,7 +923,7 @@ describe("a Chat thread in the terminal's window", () => {
       title: "Plain question",
     });
     expect(result).toMatchObject({ kind: "created", mode: "chat", threadId: folderlessThread.id });
-    expect(fake.shell).toEqual([{ mode: "chat", kind: "chat-thread" }]);
+    expect(fake.shell).toEqual([{ mode: "chat", kind: "thread" }]);
   });
 
   it("is opened for a bare thread id that no Work or Code Project holds", async () => {
@@ -932,7 +932,7 @@ describe("a Chat thread in the terminal's window", () => {
       kind: "opened",
       mode: "chat",
     });
-    expect(fake.shell).toEqual([{ mode: "chat", kind: "chat-thread" }]);
+    expect(fake.shell).toEqual([{ mode: "chat", kind: "thread" }]);
     expect(await openAgentThreadById(fake.session, "no-such-thread")).toMatchObject({
       kind: "refused",
     });

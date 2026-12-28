@@ -15,7 +15,7 @@ export function createServerWorkActionTask(options: {
   readonly workspace: (id: WindowId) => WindowReach | undefined;
   readonly isWindowLive: (id: WindowId) => boolean;
   readonly isPersonPairedDevice?: (id: WindowId) => boolean;
-  readonly workEnabled: () => boolean;
+  readonly folderThreadsEnabled: () => boolean;
 }): (
   windowId: WindowId,
   projectId: ProjectId,
@@ -58,7 +58,7 @@ export function createServerWorkActionTask(options: {
         fresh.completionConfirmed !== true &&
         serverWorkProjectOf(options.store, fresh)?.folder === project.folder &&
         authorityOf(fresh) === authorityRevision &&
-        options.workEnabled() &&
+        options.folderThreadsEnabled() &&
         callerReachesProject
       );
     };

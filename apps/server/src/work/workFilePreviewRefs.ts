@@ -30,7 +30,7 @@ export class WorkFilePreviewRefs extends FilePreviewRefs<{
       project.lifecycle !== "active" ||
       project.id !== target.projectId ||
       target.kind !== "file" ||
-      target.boundCodeThreadId !== undefined
+      target.checkoutThreadId !== undefined
     )
       return undefined;
     const record = this.lookup(target);

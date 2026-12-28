@@ -2207,7 +2207,7 @@ describe("RemoteGateway — approval for a window that never finished", () => {
     expect(pushRegistrations.get({ hostId, deviceId: device.deviceId })).toBeUndefined();
     const events = connection
       .prepare(
-        "SELECT event_name, payload_json FROM event_journal WHERE aggregate_type = 'remote-push-registration' ORDER BY global_sequence",
+        "SELECT event_name, payload_json FROM event_journal WHERE stream = 'remote-push-registration' ORDER BY global_sequence",
       )
       .all() as ReadonlyArray<{ readonly event_name: string; readonly payload_json: string }>;
     expect(events.map((event) => event.event_name)).toEqual([
@@ -2381,7 +2381,7 @@ describe("RemoteGateway — approval for a window that never finished", () => {
     const job = decodeVideoJob({
       id: "e4000000-0000-4000-8000-000000000003",
       status: "completed",
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId: "e4000000-0000-4000-8000-000000000002",
       profileInstanceId: "e4000000-0000-4000-8000-000000000001",
       driverKind: "gemini-video",
@@ -2462,7 +2462,7 @@ describe("RemoteGateway — approval for a window that never finished", () => {
     const job = decodeVideoJob({
       id: "e4000000-0000-4000-8000-000000000003",
       status: "completed",
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId: accessibleScope,
       profileInstanceId: "e4000000-0000-4000-8000-000000000001",
       driverKind: "gemini-video",
@@ -2537,7 +2537,7 @@ describe("RemoteGateway — approval for a window that never finished", () => {
 
         const listed = await fetch(
           signedRequest(
-            `/api/video/jobs?scopeId=${accessibleScope}&threadKind=chat-thread`,
+            `/api/video/jobs?scopeId=${accessibleScope}&threadKind=thread.text`,
             nowMs,
             {
               method: "GET",
@@ -2563,7 +2563,7 @@ describe("RemoteGateway — approval for a window that never finished", () => {
         expect(new Uint8Array(await playing.arrayBuffer())).toEqual(bytes);
 
         const forbiddenList = await fetch(
-          signedRequest(`/api/video/jobs?scopeId=${forbiddenScope}&threadKind=chat-thread`, nowMs, {
+          signedRequest(`/api/video/jobs?scopeId=${forbiddenScope}&threadKind=thread.text`, nowMs, {
             method: "GET",
           }),
           lanFacts,

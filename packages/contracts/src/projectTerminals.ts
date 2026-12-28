@@ -93,7 +93,7 @@ const ActionRun = Schema.Struct({
   folder: Schema.String.check(Schema.isMaxLength(4608)),
   branch: Schema.optional(Schema.String.check(Schema.isMaxLength(256))),
   thread: Schema.optional(ActionThread),
-  workThreadId: Schema.optional(ThreadId),
+  folderThreadId: Schema.optional(ThreadId),
   server: Schema.optional(
     Schema.Struct({
       serverId: AggregateId,
@@ -168,7 +168,7 @@ export const ProjectTerminalCommand = Schema.Union([
     actionId: ProjectActionId,
     ...Folder,
     thread: Schema.optional(ActionThread),
-    workThreadId: Schema.optional(ThreadId),
+    folderThreadId: Schema.optional(ThreadId),
   }),
   Schema.Struct({
     kind: Schema.Literal("start-action"),
@@ -177,7 +177,7 @@ export const ProjectTerminalCommand = Schema.Union([
     ...Folder,
     actionId: ProjectActionId,
     thread: Schema.optional(ActionThread),
-    workThreadId: Schema.optional(ThreadId),
+    folderThreadId: Schema.optional(ThreadId),
     projectVersion: Schema.optional(AggregateVersion),
     placementRevision: Schema.optional(
       Schema.String.check(Schema.isPattern(/^sha256:[a-f0-9]{64}$/)),
@@ -185,13 +185,13 @@ export const ProjectTerminalCommand = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("start"),
-    workThreadId: Schema.optional(ThreadId),
+    folderThreadId: Schema.optional(ThreadId),
     ...Target,
     ...TerminalGeometry,
     ...Folder,
     /**
      * Start the Work task's provider's own command-line program, interactively,
-     * instead of a shell. It needs `workThreadId`; the host resolves the
+     * instead of a shell. It needs `folderThreadId`; the host resolves the
      * program, its account folder and its environment from that task's
      * provider, and the command names none of them.
      */

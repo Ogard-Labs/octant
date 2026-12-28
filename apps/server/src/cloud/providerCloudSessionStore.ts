@@ -144,7 +144,7 @@ export class ProviderCloudSessionStore {
       SELECT event_name, payload_json, aggregate_version FROM (
         SELECT event_name, payload_json, aggregate_version, global_sequence,
           row_number() OVER (PARTITION BY aggregate_id ORDER BY aggregate_version DESC) AS rank
-        FROM event_journal WHERE aggregate_type = ?
+        FROM event_journal WHERE stream = ?
           AND (? IS NULL OR json_extract(payload_json, '$.threadId') = ?)
       ) WHERE rank = 1 ORDER BY global_sequence DESC LIMIT 100
     `)
@@ -159,7 +159,7 @@ export class ProviderCloudSessionStore {
         .prepare(`SELECT event_name, payload_json, aggregate_version FROM (
       SELECT event_name, payload_json, aggregate_version,
         row_number() OVER (PARTITION BY aggregate_id ORDER BY aggregate_version DESC) AS rank
-      FROM event_journal WHERE aggregate_type = ?
+      FROM event_journal WHERE stream = ?
     ) WHERE rank = 1 AND json_extract(payload_json, '$.job.state') NOT IN
       ('completed', 'failed', 'cancelled', 'unavailable')
       AND NOT (json_extract(payload_json, '$.job.state') = 'submission-uncertain'
@@ -226,7 +226,7 @@ export class ProviderCloudSessionStore {
   hasCreateDispatch(jobId: string): boolean {
     return (
       this.#connection
-        .prepare(`SELECT 1 FROM event_journal WHERE aggregate_type = ?
+        .prepare(`SELECT 1 FROM event_journal WHERE stream = ?
       AND event_name = 'context.usage-reconciled@1' AND correlation_id = ? LIMIT 1`)
         .get(PROVIDER_CLOUD_USAGE_AGGREGATE_TYPE, jobId) !== undefined
     );
@@ -235,7 +235,7 @@ export class ProviderCloudSessionStore {
   #latest(type: string, id: string): typeof Row.Type | undefined {
     const row = this.#connection
       .prepare(`SELECT event_name, payload_json, aggregate_version FROM event_journal
-      WHERE aggregate_type = ? AND aggregate_id = ? ORDER BY aggregate_version DESC LIMIT 1`)
+      WHERE stream = ? AND aggregate_id = ? ORDER BY aggregate_version DESC LIMIT 1`)
       .get(type, id);
     return row === undefined ? undefined : Schema.decodeUnknownSync(Row)(row);
   }

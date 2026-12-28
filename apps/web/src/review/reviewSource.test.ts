@@ -203,7 +203,7 @@ describe("review source", () => {
   });
 
   it("keeps the other mode's facts when one board cannot be read", async () => {
-    const workEntry: ReviewEntry = { ...codeEntry, mode: "work", threadId: "work-thread" };
+    const workEntry: ReviewEntry = { ...codeEntry, mode: "work", threadId: "draft" };
     const facts = await createReviewSource(
       clients({
         work: {
@@ -215,7 +215,7 @@ describe("review source", () => {
     ).loadFacts([codeEntry, workEntry], new AbortController().signal);
 
     expect(facts.has(`code:${codeEntry.threadId}`)).toBe(true);
-    expect(facts.has("work:work-thread")).toBe(false);
+    expect(facts.has("work:draft")).toBe(false);
   });
 
   it("reads a Work thread's last reply and the files it wrote", async () => {

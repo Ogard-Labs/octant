@@ -59,7 +59,7 @@ describe("the dock's Terminal in a Work window", () => {
         expect.objectContaining({
           kind: "start",
           projectId: WORK_PROJECT,
-          workThreadId: FOLDER_THREAD,
+          folderThreadId: FOLDER_THREAD,
         }),
       ),
     );

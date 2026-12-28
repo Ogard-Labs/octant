@@ -6,7 +6,7 @@ import { OwnerPostureSection } from "./OwnerPostureSection";
 const target = {
   title: "Release task",
   posture: {
-    subject: { kind: "code-thread", threadId: "50000000-0000-4000-8000-000000000001" },
+    subject: { kind: "thread.checkout", threadId: "50000000-0000-4000-8000-000000000001" },
     posture: "approval-gated",
     persistence: "current-session",
     version: "a".repeat(64),
@@ -26,7 +26,7 @@ function fixture(answer: OwnerActionResult, automatic = false, work = false) {
               ? {
                   title: "Work task",
                   posture: {
-                    subject: { kind: "work-thread", threadId: target.posture.subject.threadId },
+                    subject: { kind: "thread.folder", threadId: target.posture.subject.threadId },
                     posture: "ask-first",
                     version: target.posture.version,
                   },
@@ -67,7 +67,7 @@ describe("owner Code recovery controls", () => {
     await user.click(screen.getByRole("option", { name: "Auto" }));
     await user.click(screen.getByRole("button", { name: "Apply level" }));
     expect(changePosture).toHaveBeenCalledWith({
-      subject: { kind: "work-thread", threadId: target.posture.subject.threadId },
+      subject: { kind: "thread.folder", threadId: target.posture.subject.threadId },
       expectedVersion: target.posture.version,
       posture: "auto",
     });

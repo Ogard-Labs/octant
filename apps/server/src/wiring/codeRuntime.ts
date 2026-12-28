@@ -1340,7 +1340,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         readThread()?.toolConstraints ?? thread.toolConstraints ?? [];
       const transcriptionInput = {
         windowId,
-        threadKind: "code-thread" as const,
+        threadKind: "thread.checkout" as const,
         scopeId: decodeImageGenerationScopeId(String(thread.id)),
         inPlan: () => thread.executionPolicy === "plan" || level() === "plan",
         root: currentRoot,
@@ -1348,7 +1348,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       };
       const narrationInput = {
         windowId,
-        threadKind: "code-thread" as const,
+        threadKind: "thread.checkout" as const,
         scopeId: decodeImageGenerationScopeId(String(thread.id)),
         posture: savePosture,
         root: currentRoot,
@@ -1387,7 +1387,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       const codeImagePortInput = {
         windowId,
         unattended: isRoutineHostScope(windowId),
-        threadKind: "code-thread" as const,
+        threadKind: "thread.checkout" as const,
         scopeId: decodeImageGenerationScopeId(String(thread.id)),
         offers: imageGenerationOffers,
         kept: keptImageChoices,
@@ -1432,7 +1432,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       const codeVideoPortInput = {
         windowId,
         unattended: isRoutineHostScope(windowId),
-        threadKind: "code-thread" as const,
+        threadKind: "thread.checkout" as const,
         scopeId: decodeImageGenerationScopeId(String(thread.id)),
         offers: videoOffers,
         kept: keptVideoChoices,
@@ -1474,7 +1474,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       return lookToolForThread({
         describer,
         threadId: String(thread.id),
-        threadType: "code-thread",
+        threadType: "thread.checkout",
         projectId: thread.projectId,
         threadModel: modelLabelOf(
           { persistence, providerRuntimeRegistry },
@@ -1681,10 +1681,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       onThreadArchived((threadId) => codeOperationRuntime?.withdrawThreadAsks?.(threadId));
       const unsubscribeTerminalBrowserGrants = persistence.journal.subscribeCommitted((append) => {
         for (const event of append.events) {
-          if (
-            event.eventName === "code.thread-updated@1" &&
-            event.aggregateType === "code-thread"
-          ) {
+          if (event.eventName === "thread.updated@1" && event.aggregateType === "thread.checkout") {
             // An archive or completion ends the grants a thread holds at once;
             // the next call would find it too, but the record should not wait.
             const thread = persistence.readThreadWithCheckout(decodeThreadId(event.aggregateId));
@@ -2839,13 +2836,13 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             .sessionRollback === "supported",
         compactionRunning: (threadId) =>
           contextHarness.compactionRunning(
-            decodeContextSubjectRef({ aggregateType: "code-thread", aggregateId: threadId }),
+            decodeContextSubjectRef({ aggregateType: "thread.checkout", aggregateId: threadId }),
           ),
         sessionCompactions: {
           record: ({ threadId, ...input }) => {
             contextHarness.recordAutomaticCompaction({
               subject: decodeContextSubjectRef({
-                aggregateType: "code-thread",
+                aggregateType: "thread.checkout",
                 aggregateId: threadId,
               }),
               ...input,
@@ -2853,14 +2850,14 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           },
           compactedAfter: (threadId, globalSequence) =>
             contextHarness.sessionCompactedAfter(
-              decodeContextSubjectRef({ aggregateType: "code-thread", aggregateId: threadId }),
+              decodeContextSubjectRef({ aggregateType: "thread.checkout", aggregateId: threadId }),
               globalSequence,
             ),
         },
         handoverSummary: (thread) =>
           contextHarness.handoverSummary(
             decodeContextSubjectRef({
-              aggregateType: "code-thread",
+              aggregateType: "thread.checkout",
               aggregateId: String(thread.id),
             }),
             () => codeSessionConversation(thread.id) ?? [],
@@ -2888,7 +2885,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
               describeImages: ({ thread, images, signal }) =>
                 describeTurnImages(imageDescriber, {
                   signal,
-                  scope: { threadId: String(thread.id), threadType: "code-thread" },
+                  scope: { threadId: String(thread.id), threadType: "thread.checkout" },
                   projectId: thread.projectId,
                   threadModel: modelLabelOf(
                     { persistence, providerRuntimeRegistry },
@@ -3419,7 +3416,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         readThreadMove: (threadId) => {
           const envelope = persistence.journal
             .replayAggregateType({
-              aggregateType: "code-thread",
+              aggregateType: "thread.checkout",
               eventName: CHECKOUT_THREAD_MOVED_TO_WORKTREE,
               payloadPrefix: { path: "threadId", prefix: String(threadId) },
               afterSequence: 0,
@@ -5087,7 +5084,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             return { status: "gone" };
           }
           const compacting = contextHarness.compactionRunning(
-            decodeContextSubjectRef({ aggregateType: "code-thread", aggregateId: threadId }),
+            decodeContextSubjectRef({ aggregateType: "thread.checkout", aggregateId: threadId }),
           );
           return {
             status: "available",
@@ -5651,7 +5648,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         readThread: (threadId) => persistence.readThreadWithCheckout(threadId),
         isWorkerTurnActive: (threadId) => {
           const compacting = contextHarness.compactionRunning(
-            decodeContextSubjectRef({ aggregateType: "code-thread", aggregateId: threadId }),
+            decodeContextSubjectRef({ aggregateType: "thread.checkout", aggregateId: threadId }),
           );
           return (
             compacting ||

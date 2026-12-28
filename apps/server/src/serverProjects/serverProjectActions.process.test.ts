@@ -170,7 +170,7 @@ describe.skipIf(!canRunThrowawaySshd)("saved actions on a throwaway server", () 
         readThread: (id) => (id === folderThread.id ? folderThread : undefined),
         workspace: () => workspace,
         isWindowLive: () => windowLive,
-        workEnabled: () => true,
+        folderThreadsEnabled: () => true,
       }),
       task: async () => ({
         ...thread,
@@ -243,7 +243,7 @@ describe.skipIf(!canRunThrowawaySshd)("saved actions on a throwaway server", () 
     const target = {
       projectId: project.id,
       actionId: action.id,
-      ...(work ? { workThreadId: folderThread.id } : { thread }),
+      ...(work ? { folderThreadId: folderThread.id } : { thread }),
     };
     const preview = () =>
       service.execute(windowId, "local-window", { kind: "preview-action", ...target });
@@ -674,7 +674,7 @@ describe.skipIf(!canRunThrowawaySshd)("saved actions on a throwaway server", () 
       ).toMatchObject({ kind: "project-terminal-refused" });
       const run = await f.start();
       expect(run.checked.action).toMatchObject({
-        workThreadId: "workThreadId" in f.target ? f.target.workThreadId : undefined,
+        folderThreadId: "folderThreadId" in f.target ? f.target.folderThreadId : undefined,
         folder: f.taskRoot,
         server: { taskExecutionPolicy: "approval-gated", confinement: "none" },
       });

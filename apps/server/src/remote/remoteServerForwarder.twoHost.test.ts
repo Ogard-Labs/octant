@@ -251,7 +251,7 @@ async function startHost(
     readThread: (id) => threads.get(String(id)),
     readOpenGrants: () => readOpenRemoteServerGrants(connection),
     confirmEndpoint: async () => holding.value,
-    isCodeEnabled: () => true,
+    areCheckoutThreadsEnabled: () => true,
     journal,
     hostActor: decodeEventActor({
       kind: "system",

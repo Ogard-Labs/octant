@@ -14,9 +14,12 @@ export function threadSurface(
 ): WorkspaceTab {
   const id = decodeWorkspaceTabId(crypto.randomUUID());
   const { id: threadId, title } = thread;
-  if (mode === "chat") return { kind: "chat-thread", id, threadId, mode, title };
-  const fields = { id, threadId, title, ...(hostId === undefined ? {} : { hostId }) };
-  return mode === "code"
-    ? { kind: "code-overview", mode, ...fields }
-    : { kind: "work-thread", mode, ...fields };
+  return {
+    kind: "thread",
+    id,
+    threadId,
+    title,
+    mode,
+    ...(mode === "chat" || hostId === undefined ? {} : { hostId }),
+  };
 }

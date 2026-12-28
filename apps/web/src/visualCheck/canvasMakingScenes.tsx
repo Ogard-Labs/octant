@@ -42,7 +42,7 @@ const HARBOR_ID = decodeCanvasId("00000000-0000-4000-8000-000000000703");
 const picture = (n: number, mime: string, more: Record<string, string>) => ({
   jobId: `00000000-0000-4000-8000-00000000071${String(n)}`,
   attachmentId: `00000000-0000-4000-8000-00000000072${String(n)}`,
-  threadKind: "chat-thread",
+  threadKind: "thread.text",
   scopeId: "00000000-0000-4000-8000-000000000730",
   mime,
   size: 182_000,

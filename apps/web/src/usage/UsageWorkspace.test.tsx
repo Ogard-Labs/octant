@@ -111,7 +111,7 @@ function dashboard(overrides: Partial<UsageDashboardResponse> = {}): UsageDashbo
         providerInstanceId: provider,
         modelId: "gpt-4o",
         requestShape: "chat-turn",
-        subjectType: "chat-thread",
+        subjectType: "thread.text",
         subjectId: "thread-1",
         mode: "chat",
         quality: "exact",
@@ -434,7 +434,7 @@ describe("UsageWorkspace", () => {
     const { client } = clientReturning(dashboard());
     const onOpenSubject = vi.fn();
     render(
-      <UsageNamesProvider names={new Map([["chat-thread/thread-1", "Holiday plans"]])}>
+      <UsageNamesProvider names={new Map([["thread.text/thread-1", "Holiday plans"]])}>
         <UsageWorkspace client={client} onOpenSubject={onOpenSubject} />
       </UsageNamesProvider>,
     );
@@ -443,7 +443,7 @@ describe("UsageWorkspace", () => {
       expect(screen.getByRole("table", { name: "Usage request detail" })).toBeInTheDocument(),
     );
     await userEvent.click(screen.getByRole("button", { name: "Holiday plans" }));
-    expect(onOpenSubject).toHaveBeenCalledWith("chat-thread", "thread-1");
+    expect(onOpenSubject).toHaveBeenCalledWith("thread.text", "thread-1");
   });
 
   it("names the Project of spend no thread made, without a button that opens nothing", async () => {
@@ -515,7 +515,7 @@ describe("UsageWorkspace", () => {
         client={client}
         initialFilter={
           {
-            subjectAggregateType: "chat-thread",
+            subjectAggregateType: "thread.text",
             subjectAggregateId: "thread-1",
           } as UsageQueryFilter
         }

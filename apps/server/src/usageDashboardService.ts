@@ -1,3 +1,4 @@
+import { THREAD_STREAM_BY_MODE } from "@octant/contracts/modes";
 import { readThreadProject } from "./persistence/threadIdentity";
 import type {
   UsageAttributionEntry,
@@ -272,7 +273,7 @@ function resolveProjectId(
           : resolveProjectId(
               connection,
               cache,
-              `${imageThread.mode}-thread`,
+              THREAD_STREAM_BY_MODE[imageThread.mode],
               imageThread.threadId,
               cacheStats,
             )
@@ -292,7 +293,13 @@ function resolveChildRunProjectId(
 ): string | undefined {
   const parent = readChildRunParent(connection, runId);
   if (parent === undefined) return undefined;
-  return resolveProjectId(connection, cache, `${parent.mode}-thread`, parent.threadId, cacheStats);
+  return resolveProjectId(
+    connection,
+    cache,
+    THREAD_STREAM_BY_MODE[parent.mode],
+    parent.threadId,
+    cacheStats,
+  );
 }
 
 /**
@@ -308,7 +315,7 @@ function readChildRunParent(
       `SELECT json_extract(payload_json, '$.run.routingReceipt.mode') AS mode,
          json_extract(payload_json, '$.run.parentThreadId') AS parent_thread_id
        FROM event_journal
-       WHERE aggregate_type = 'agent-run'
+       WHERE stream = 'agent-run'
          AND aggregate_id = ?
          AND event_name = 'agent.run-requested@1'`,
     )

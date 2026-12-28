@@ -96,7 +96,7 @@ const parentCommit: CommittedAppend = {
   events: [
     {
       eventName: "chat.turn-updated@1",
-      aggregateType: "chat-thread",
+      aggregateType: "thread.text",
       aggregateId: PARENT,
       payload: {},
     } as unknown as EventEnvelope,

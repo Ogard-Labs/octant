@@ -21,7 +21,7 @@ describe("the threads a committed append archived", () => {
     expect(
       threadsArchivedBy(
         append({
-          eventName: `${mode}.thread-updated@1`,
+          eventName: "thread.updated@1",
           payload: { kind: "thread-updated", thread: { id: threadId, lifecycle: "archived" } },
         }),
       ),
@@ -33,7 +33,7 @@ describe("the threads a committed append archived", () => {
       threadsArchivedBy(
         append(
           {
-            eventName: "work.thread-updated@1",
+            eventName: "thread.updated@1",
             payload: { kind: "thread-updated", thread: { id: threadId, lifecycle: "deleting" } },
           },
           {
@@ -50,15 +50,15 @@ describe("the threads a committed append archived", () => {
       threadsArchivedBy(
         append(
           {
-            eventName: "code.thread-updated@1",
+            eventName: "thread.updated@1",
             payload: { kind: "thread-updated", thread: { id: threadId, lifecycle: "active" } },
           },
           {
-            eventName: "code.thread-updated@1",
+            eventName: "thread.updated@1",
             payload: { kind: "thread-updated", thread: { id: threadId, lifecycle: "waiting" } },
           },
           {
-            eventName: "code.thread-updated@1",
+            eventName: "thread.updated@1",
             payload: { kind: "thread-updated", thread: { id: threadId, lifecycle: "interrupted" } },
           },
           {
@@ -77,37 +77,37 @@ describe("the Chat and Work threads a committed append finished", () => {
       threadsFinishedBy(
         append(
           {
-            aggregateType: "chat-thread",
+            aggregateType: "thread.text",
             aggregateId: threadId,
             eventName: "chat.deleted@1",
             payload: { kind: "deleted", threadId },
           },
           {
-            aggregateType: "work-thread",
+            aggregateType: "thread.folder",
             aggregateId: otherThreadId,
-            eventName: "work.thread-completion-confirmed@1",
+            eventName: "thread.completion-confirmed@1",
             payload: { kind: "thread-completion-confirmed", thread: { id: otherThreadId } },
           },
           {
-            aggregateType: "code-thread",
+            aggregateType: "thread.checkout",
             aggregateId: otherThreadId,
-            eventName: "code.thread-updated@1",
+            eventName: "thread.updated@1",
             payload: {
               kind: "thread-updated",
               thread: { id: otherThreadId, lifecycle: "archived" },
             },
           },
           {
-            aggregateType: "work-thread",
+            aggregateType: "thread.folder",
             aggregateId: threadId,
-            eventName: "work.thread-updated@1",
+            eventName: "thread.updated@1",
             payload: { kind: "thread-updated", thread: { id: threadId, lifecycle: "active" } },
           },
         ),
       ),
     ).toEqual([
-      { aggregateType: "chat-thread", aggregateId: threadId },
-      { aggregateType: "work-thread", aggregateId: otherThreadId },
+      { aggregateType: "thread.text", aggregateId: threadId },
+      { aggregateType: "thread.folder", aggregateId: otherThreadId },
     ]);
   });
 });

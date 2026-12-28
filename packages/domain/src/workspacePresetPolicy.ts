@@ -97,9 +97,9 @@ function presetSurface(
   thread: WorkspacePresetThread,
 ): Extract<WorkspaceOperation, { kind: "open-surface" }>["surface"] {
   switch (pane) {
-    case "code-overview":
+    case "thread":
       return {
-        kind: "code-overview",
+        kind: "thread",
         id,
         threadId: thread.threadId,
         mode: "code",

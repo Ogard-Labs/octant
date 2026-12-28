@@ -1,3 +1,4 @@
+import { THREAD_STREAM_BY_MODE } from "@octant/contracts/modes";
 import { readToolEnabledThreadWithoutFolder } from "../chat/chatToolAuthority";
 import { randomUUID } from "node:crypto";
 import {
@@ -81,7 +82,7 @@ export function personMemorySpend(input: {
     const admission = spendCeiling.admit({
       reservationId,
       threadId,
-      threadType: `${mode}-thread`,
+      threadType: THREAD_STREAM_BY_MODE[mode],
       ...(projectId === undefined ? {} : { projectId }),
       turnUpperBoundTokens: reservedTokens,
       estimatedCostUsdMicros: "unknown",
@@ -361,7 +362,7 @@ export function latestEventAt(
       ? connection
           .prepare(
             `SELECT occurred_at AS at FROM event_journal
-             WHERE aggregate_type = ?
+             WHERE stream = ?
                AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.threadId') END = ?
                ${
                  key.exceptKinds === undefined || key.exceptKinds.length === 0
@@ -375,14 +376,14 @@ export function latestEventAt(
         ? connection
             .prepare(
               `SELECT occurred_at AS at FROM event_journal
-               WHERE aggregate_type = ? AND aggregate_id = ?
+               WHERE stream = ? AND aggregate_id = ?
                ORDER BY global_sequence DESC LIMIT 1`,
             )
             .get(key.aggregateType, key.aggregateId)
         : connection
             .prepare(
               `SELECT occurred_at AS at FROM event_journal
-               WHERE aggregate_type = ? AND aggregate_id = ? AND event_name = ?
+               WHERE stream = ? AND aggregate_id = ? AND event_name = ?
                ORDER BY global_sequence DESC LIMIT 1`,
             )
             .get(key.aggregateType, key.aggregateId, key.eventName);
@@ -463,14 +464,14 @@ export function createPersonMemorySweep(input: {
     peek: (threadId) => ({
       lastMessageAt: chatLastMessageAt(
         latestEventAt(persistence.connection, {
-          aggregateType: "chat-thread",
+          aggregateType: "thread.text",
           aggregateId: threadId,
           eventName: "chat.turn-created@1",
         }),
         readNewestThreadMessagesSteered(persistence.journal, threadId, 1),
       ),
       lastActivityAt: latestEventAt(persistence.connection, {
-        aggregateType: "chat-thread",
+        aggregateType: "thread.text",
         aggregateId: threadId,
       }),
       running: input.turnRunning(threadId),

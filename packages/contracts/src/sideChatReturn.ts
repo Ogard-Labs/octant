@@ -14,10 +14,10 @@ export const SideChatSourceVersionFact = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("aggregate"),
     aggregateType: Schema.Literals([
-      "chat-thread",
-      "work-thread",
+      "thread.text",
+      "thread.folder",
       "work-turn",
-      "code-thread",
+      "thread.checkout",
       "code-operation",
     ]),
     id: GuidString,
@@ -35,9 +35,19 @@ export const SideChatSourceReceipt = Schema.Struct({
   contextDigest: Digest,
   threadVersionBefore: Schema.optional(AggregateVersion),
   threadVersionAfter: Schema.optional(AggregateVersion),
-  versions: Schema.Array(SideChatSourceVersionFact).check(
-    Schema.isMaxLength(MAX_SIDE_CHAT_SOURCE_VERSION_FACTS),
-  ),
+  // Earlier replies are linked by a digest over these original facts. Keep
+  // the bytes used to verify them. A newly recorded fact uses ThreadStream.
+  versions: Schema.Array(
+    Schema.Union([
+      SideChatSourceVersionFact,
+      Schema.Struct({
+        kind: Schema.Literal("aggregate"),
+        aggregateType: Schema.Literals(["chat-thread", "work-thread", "code-thread"]),
+        id: GuidString,
+        version: AggregateVersion,
+      }),
+    ]),
+  ).check(Schema.isMaxLength(MAX_SIDE_CHAT_SOURCE_VERSION_FACTS)),
   versionsTruncated: Schema.Boolean,
   transcriptTruncated: Schema.Boolean,
   omissions: Schema.Array(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(512))).check(

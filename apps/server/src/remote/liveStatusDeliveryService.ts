@@ -161,15 +161,13 @@ interface ChannelEnd {
 
 const LIVE_STATUS_TRIGGER_EVENTS: ReadonlySet<string> = new Set([
   "chat.attempt-updated@1",
-  "chat.thread-updated@1",
+  "thread.updated@1",
   "chat.deleted@1",
   "work.turn-accepted@1",
   "work.turn-updated@1",
   "work.request-recorded@1",
-  "work.thread-updated@1",
   "code.runtime-work-updated@1",
   "code.operation-event-recorded@1",
-  "code.thread-updated@1",
   "native-harness-approval-asked@1",
   "native-harness-approval-settled@1",
   "native-harness-question-asked@1",

@@ -108,7 +108,7 @@ const fullCapabilities: PreviewCapabilityFlags = {
 function target(
   overrides: Partial<PreviewTarget> & { kind: PreviewTarget["kind"]; projectId?: string },
 ): PreviewTarget {
-  const { kind, projectId, hostId, boundCodeThreadId, ...rest } = overrides;
+  const { kind, projectId, hostId, checkoutThreadId, ...rest } = overrides;
   return decodePreviewTarget({
     targetId: ids.target,
     projectId: (projectId ?? ids.project) as PreviewTarget["projectId"],
@@ -116,7 +116,7 @@ function target(
     kind,
     opaqueRef: "opaque-ref-token-1",
     displayName: "report.pdf",
-    ...(boundCodeThreadId !== undefined ? { boundCodeThreadId } : {}),
+    ...(checkoutThreadId !== undefined ? { checkoutThreadId } : {}),
     ...rest,
   });
 }
@@ -324,7 +324,7 @@ describe("authorizePreviewHandoff", () => {
         target: target({
           kind: "file",
           projectId: ids.project,
-          boundCodeThreadId: ids.otherThread,
+          checkoutThreadId: ids.otherThread,
         }),
         posture: "full",
         principalKind: "local-window",
@@ -339,7 +339,7 @@ describe("authorizePreviewHandoff", () => {
         target: target({
           kind: "file",
           projectId: ids.project,
-          boundCodeThreadId: ids.checkoutThread,
+          checkoutThreadId: ids.checkoutThread,
         }),
         posture: "full",
         principalKind: "local-window",
@@ -617,7 +617,7 @@ describe("authorizePreviewTarget Code thread scoping", () => {
         activeProjectId: ids.project,
         activeHostId: ids.host,
         activeThreadId: ids.checkoutThread,
-        target: target({ kind: "file", boundCodeThreadId: ids.otherThread }),
+        target: target({ kind: "file", checkoutThreadId: ids.otherThread }),
       }),
     ).toBe("deny");
   });
@@ -630,7 +630,7 @@ describe("authorizePreviewTarget Code thread scoping", () => {
         activeProjectId: ids.project,
         activeHostId: ids.host,
         activeThreadId: ids.checkoutThread,
-        target: target({ kind: "file", boundCodeThreadId: ids.checkoutThread }),
+        target: target({ kind: "file", checkoutThreadId: ids.checkoutThread }),
       }),
     ).toBe("allow");
   });
@@ -785,7 +785,7 @@ describe("authorizePreviewTarget Code thread fail-closed", () => {
         projectType: "code",
         activeProjectId: ids.project,
         activeHostId: ids.host,
-        target: target({ kind: "file", boundCodeThreadId: ids.checkoutThread }),
+        target: target({ kind: "file", checkoutThreadId: ids.checkoutThread }),
       }),
     ).toBe("deny");
   });

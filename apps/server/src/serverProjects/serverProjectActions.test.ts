@@ -57,8 +57,8 @@ it.each(["folder", "checkout"] as const)(
       projectId: project.id,
       actionId: action.id,
     };
-    const expected = binding === "checkout" ? { thread } : { workThreadId: threadId };
-    const wrong = binding === "checkout" ? { workThreadId: threadId } : { thread };
+    const expected = binding === "checkout" ? { thread } : { folderThreadId: threadId };
+    const wrong = binding === "checkout" ? { folderThreadId: threadId } : { thread };
 
     for (const target of [wrong, { ...wrong, ...expected }]) {
       expect(await placeServerAction(windowId, { ...actionInput, ...target })).toMatchObject({
@@ -74,7 +74,7 @@ it.each(["folder", "checkout"] as const)(
       ...expected,
       server: { taskExecutionPolicy: grant.executionPolicy },
     });
-    expect(result.receipt).not.toHaveProperty(binding === "checkout" ? "workThreadId" : "thread");
+    expect(result.receipt).not.toHaveProperty(binding === "checkout" ? "folderThreadId" : "thread");
     expect(result.current()).toBe(true);
     live = false;
     expect(result.current()).toBe(false);

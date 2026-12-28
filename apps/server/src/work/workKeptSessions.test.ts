@@ -120,9 +120,9 @@ const reads = (keeper: OutlivingSessions, project: Project = workProject()) => (
 const updated = (thread: Partial<ThreadWithFolderGrant>) => ({
   events: [
     {
-      aggregateType: "work-thread",
+      aggregateType: "thread.folder",
       aggregateId: String(idle.id),
-      eventName: "work.thread-updated@1",
+      eventName: "thread.updated@1",
       payload: { kind: "thread-updated", thread: { ...idle, ...thread, version: 2 } },
     },
   ],
@@ -157,9 +157,9 @@ describe("a kept Work session when its thread changes", () => {
       {
         events: [
           {
-            aggregateType: "work-thread",
+            aggregateType: "thread.folder",
             aggregateId: String(idle.id),
-            eventName: "work.thread-completion-confirmed@1",
+            eventName: "thread.completion-confirmed@1",
             payload: {
               kind: "thread-completion-confirmed",
               thread: { ...idle, completionConfirmed: true, version: 2 },

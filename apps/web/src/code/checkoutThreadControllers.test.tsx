@@ -1088,7 +1088,7 @@ function ThreadPane(props: {
           tab={
             {
               id: `tab-${String(props.threadId)}`,
-              kind: "code-overview",
+              kind: "thread",
               mode: "code",
               threadId: props.threadId,
               title: "Thread",

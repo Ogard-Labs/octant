@@ -1,3 +1,4 @@
+import { THREAD_STREAM_BY_MODE, isThreadStream, type ThreadStream } from "@octant/contracts/modes";
 import type { EventActor } from "@octant/contracts";
 import { Deferred, Effect, Result, Option, Stream } from "effect";
 import {
@@ -109,7 +110,6 @@ const DEFAULT_RUNTIME_SHUTDOWN_TIMEOUT_MS = 3_000;
  */
 const DEFAULT_RUNTIME_SETTLE_GRACE_MS = 1_000;
 
-type ThreadKind = "chat-thread" | "work-thread" | "code-thread";
 type RuntimeCompactionSupport = "supported" | "unsupported" | "unavailable";
 
 export interface SessionCompactionThread {
@@ -221,7 +221,7 @@ export interface SessionCompactionThreads {
 
 export interface SessionCompactionOptions {
   readonly harness: ContextHarnessService;
-  readonly threads: Partial<Record<ThreadKind, SessionCompactionThreads>>;
+  readonly threads: Partial<Record<ThreadStream, SessionCompactionThreads>>;
   /** Code is always available; only Chat and Work can be turned off. */
   readonly modeEnabled: (mode: "chat" | "work") => boolean;
   /**
@@ -475,7 +475,7 @@ export class SessionCompactionService {
     // hold one that has since closed.
     if (
       principal === "host-policy" &&
-      String(subject.aggregateType) === "code-thread" &&
+      String(subject.aggregateType) === "thread.checkout" &&
       (windowId === undefined || this.#options.windowOpen?.(windowId) === false)
     ) {
       return refused("no-session");
@@ -718,10 +718,7 @@ export class SessionCompactionService {
     | undefined {
     const kind = String(subject.aggregateType);
     const threadId = String(subject.aggregateId);
-    const threads =
-      kind === "chat-thread" || kind === "work-thread" || kind === "code-thread"
-        ? this.#options.threads[kind]
-        : undefined;
+    const threads = isThreadStream(kind) ? this.#options.threads[kind] : undefined;
     const thread = threads?.read(threadId);
     if (threads === undefined || thread === undefined) return undefined;
     const owner = this.#owner(threads, thread);
@@ -781,7 +778,7 @@ export class SessionCompactionService {
     const spend = this.#options.spendCeiling?.admit({
       reservationId: spendReservationId,
       threadId: String(subject.aggregateId),
-      threadType: threadTypeOf(thread),
+      threadType: THREAD_STREAM_BY_MODE[thread.mode],
       ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
       turnUpperBoundTokens: upperBound,
       countsAsTurn: false,
@@ -1305,10 +1302,7 @@ export class SessionCompactionService {
     const { harness } = this.#options;
     const kind = String(subject.aggregateType);
     const threadId = String(subject.aggregateId);
-    const threads =
-      kind === "chat-thread" || kind === "work-thread" || kind === "code-thread"
-        ? this.#options.threads[kind]
-        : undefined;
+    const threads = isThreadStream(kind) ? this.#options.threads[kind] : undefined;
     const thread = threads?.read(threadId);
     const owner = this.#owner(threads, thread);
     // Undefined while the runtime has not been observed: it may compact once
@@ -1407,7 +1401,7 @@ export class SessionCompactionService {
         : this.#options.spendCeiling?.snapshot({
             principalKind: "local-window",
             threadId,
-            threadType: threadTypeOf(thread),
+            threadType: THREAD_STREAM_BY_MODE[thread.mode],
             ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
             ...(compactionBound === undefined ? {} : { turnUpperBoundTokens: compactionBound }),
           });
@@ -1564,14 +1558,6 @@ function upperBoundTokens(planned: ContextInspectorSnapshot | undefined): number
 
 function spentTokens(usage: ReportedCompactionUsage | undefined): number {
   return usage === undefined ? 0 : usage.inputTokens + usage.outputTokens;
-}
-
-function threadTypeOf(thread: SessionCompactionThread): ThreadKind {
-  return thread.mode === "chat"
-    ? "chat-thread"
-    : thread.mode === "work"
-      ? "work-thread"
-      : "code-thread";
 }
 
 function subjectKey(subject: ContextSubjectRef): string {

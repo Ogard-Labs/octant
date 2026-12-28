@@ -359,13 +359,13 @@ export class WorkPromotionService {
       ...entry.proposal,
       status: "approved",
       decidedAt,
-      linkedCodeThreadId: created.checkoutThreadId,
+      linkedCheckoutThreadId: created.checkoutThreadId,
       version: nextVersion,
     });
     const frame: WorkPromotionFrame = {
       kind: "approved",
       proposal: approvedProposal,
-      linkedCodeThreadId: created.checkoutThreadId,
+      linkedCheckoutThreadId: created.checkoutThreadId,
     };
     try {
       this.#eventStore.append({
@@ -396,7 +396,7 @@ export class WorkPromotionService {
     return ok({
       kind: "work-promotion-approved",
       proposal: approvedProposal,
-      linkedCodeThreadId: created.checkoutThreadId,
+      linkedCheckoutThreadId: created.checkoutThreadId,
     });
   }
 

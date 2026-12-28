@@ -911,12 +911,12 @@ describe("durable ordinary thread queue", () => {
     const c = enqueue();
     await f.service.execute(windowId, c);
     f.journal.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: scope.threadId },
+      aggregate: { aggregateType: "thread.text", aggregateId: scope.threadId },
       expectedVersion: 0,
       events: [
         {
           eventId: randomUUID(),
-          eventName: "chat.thread-created@1",
+          eventName: "thread.created@1",
           eventVersion: 1,
           correlationId: randomUUID(),
           actor,
@@ -941,7 +941,7 @@ describe("durable ordinary thread queue", () => {
       ],
     });
     const append = f.journal.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: scope.threadId },
+      aggregate: { aggregateType: "thread.text", aggregateId: scope.threadId },
       expectedVersion: 1,
       events: [
         {
@@ -1069,7 +1069,7 @@ describe("durable ordinary thread queue", () => {
       });
       expect(
         f.connection
-          .prepare("SELECT event_id FROM event_journal WHERE aggregate_type='thread-message-queue'")
+          .prepare("SELECT event_id FROM event_journal WHERE stream='thread-message-queue'")
           .all(),
       ).toEqual([]);
       rebuildProjection({
@@ -1733,7 +1733,7 @@ describe("scoped queue wakes", () => {
     await f.service.onCommittedAppend(
       appendWith([
         { eventName: "thread.message-queue-changed@1", payload: { state: { scope } } },
-        { eventName: "chat.thread-updated@1", payload: { thread: { id: scope.threadId } } },
+        { eventName: "thread.updated@1", payload: { thread: { id: scope.threadId } } },
       ]),
     );
     expect(f.p.admit).toHaveBeenCalledTimes(1);
@@ -2278,7 +2278,7 @@ describe("a paired device at the queue", () => {
     expect(after.items.map((item) => item.payload?.prompt)).toEqual(["from my phone"]);
     const actors = f.connection
       .prepare(
-        "SELECT actor_kind, actor_id FROM event_journal WHERE aggregate_type = 'thread-message-queue' ORDER BY global_sequence",
+        "SELECT actor_kind, actor_id FROM event_journal WHERE stream = 'thread-message-queue' ORDER BY global_sequence",
       )
       .all() as Array<{ actor_kind: string; actor_id: string }>;
     expect(actors.slice(-6)).toEqual(

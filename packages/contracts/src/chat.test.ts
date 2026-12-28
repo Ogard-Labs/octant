@@ -1152,9 +1152,9 @@ describe("chat contracts", () => {
   it("publishes the versioned chat event vocabulary", () => {
     expect(CHAT_EVENT_NAMES).toEqual([
       "chat.settings-updated@1",
-      "chat.thread-created@1",
-      "chat.thread-updated@1",
-      "chat.thread-rewound@1",
+      "thread.created@1",
+      "thread.updated@1",
+      "thread.transcript-rewound@1",
       "chat.turn-created@1",
       "chat.attempt-updated@1",
       "chat.attempt-response-appended@1",

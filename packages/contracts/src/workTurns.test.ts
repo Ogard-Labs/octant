@@ -328,7 +328,7 @@ describe("work turn contracts", () => {
       "work.turn-loop-noticed@1",
       "work.turn-loop-stopped@1",
       "work.turn-stall-noticed@1",
-      "work.thread-rewound@1",
+      "thread.folder-rewound@1",
     ]);
   });
 

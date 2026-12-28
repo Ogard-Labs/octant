@@ -134,9 +134,9 @@ describe("data-rights smoke: export, purge, re-export on a throwaway host", () =
     connection
       .prepare(`
       INSERT INTO thread_projection (
-        aggregate_type, thread_id, project_id, lifecycle, schema_version, thread_json,
+        stream, thread_id, project_id, lifecycle, schema_version, thread_json,
         aggregate_version, updated_at, last_sequence
-      ) VALUES ('work-thread', ?, ?, 'active', 1, '{}', 1, ?, 1)
+      ) VALUES ('thread.folder', ?, ?, 'active', 1, '{}', 1, ?, 1)
     `)
       .run(threads.work.id, projectId, now);
     const evidence = new Map<string, Uint8Array>([
@@ -180,7 +180,7 @@ describe("data-rights smoke: export, purge, re-export on a throwaway host", () =
         readThread: async (_windowId, threadId) => {
           const row = connection
             .prepare(
-              `SELECT project_id, updated_at FROM code_thread_projection WHERE thread_id = ?`,
+              `SELECT project_id, updated_at FROM thread_projection WHERE stream = 'thread.checkout' AND thread_id = ?`,
             )
             .get(threadId) as
             | { readonly project_id: string; readonly updated_at: string }
@@ -254,7 +254,11 @@ describe("data-rights smoke: export, purge, re-export on a throwaway host", () =
       }),
       projectInstructions: () => [{ projectId, instructions: "Ship from main only." }],
       listCanvases: () => [],
-      readSettings: () => ({ chatEnabled: true, workEnabled: true, themeMode: "dark" }),
+      readSettings: () => ({
+        textThreadsEnabled: true,
+        folderThreadsEnabled: true,
+        themeMode: "dark",
+      }),
       listProjectIds: () => [String(projectId)],
     });
 
@@ -364,7 +368,7 @@ describe("data-rights smoke: export, purge, re-export on a throwaway host", () =
     expect([...new Set(pagesNamingThread)].sort()).toEqual(["retention-tombstones"]);
     const usageRows = second.pages.flatMap((page) => (page.kind === "usage" ? page.usage : []));
     expect(usageRows.filter((row) => row.subjectId === null).map((row) => row.subjectType)).toEqual(
-      ["chat-thread"],
+      ["thread.text"],
     );
     expect(usageRows).toHaveLength(Object.keys(threads).length);
     expect(usageRows.reduce((total, row) => total + row.inputTokens, 0)).toBe(9);
@@ -404,12 +408,12 @@ function digest(body: string): string {
 
 function seedFolderlessThread(connection: SqliteConnection, journal: Journal): void {
   journal.append({
-    aggregate: { aggregateType: "chat-thread", aggregateId: threads.chat.id },
+    aggregate: { aggregateType: "thread.text", aggregateId: threads.chat.id },
     expectedVersion: 0,
     events: [
       {
         eventId: randomUUID(),
-        eventName: "chat.thread-created@1",
+        eventName: "thread.created@1",
         eventVersion: 1,
         correlationId: randomUUID(),
         actor: { kind: "system", actorId },
@@ -447,9 +451,9 @@ function seedCheckoutThread(connection: SqliteConnection): void {
   connection
     .prepare(
       `INSERT INTO thread_projection (
-        aggregate_type, thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
+        stream, thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
         aggregate_version, updated_at, last_sequence
-      ) VALUES ('code-thread', ?, ?, ?, 'active', 1, '{}', 1, ?, 1)`,
+      ) VALUES ('thread.checkout', ?, ?, ?, 'active', 1, '{}', 1, ?, 1)`,
     )
     .run(threads.code.id, String(projectId), `checkout-${threads.code.id}`, now);
 }
@@ -505,10 +509,10 @@ function seedUsage(connection: SqliteConnection): void {
   for (const thread of Object.values(threads)) {
     const subjectType =
       thread.mode === "chat"
-        ? "chat-thread"
+        ? "thread.text"
         : thread.mode === "code"
-          ? "code-thread"
-          : "work-thread";
+          ? "thread.checkout"
+          : "thread.folder";
     connection
       .prepare(
         `INSERT INTO usage_record_projection (

@@ -81,7 +81,7 @@ export class CodeFilePreviews {
       projectId: choice.projectId,
       kind: "file",
       displayName: basename(placed.relativePath),
-      boundCodeThreadId: choice.threadId,
+      checkoutThreadId: choice.threadId,
     };
   }
 
@@ -91,7 +91,7 @@ export class CodeFilePreviews {
       windowId === undefined ||
       record?.windowId !== windowId ||
       target.kind !== "file" ||
-      target.boundCodeThreadId !== record.choice.threadId ||
+      target.checkoutThreadId !== record.choice.threadId ||
       target.displayName !== basename(record.choice.relativePath)
     )
       return undefined;

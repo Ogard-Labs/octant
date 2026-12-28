@@ -1,3 +1,5 @@
+import { decodeThreadCreated, decodeThreadUpdated } from "@octant/contracts/thread";
+import { threadRoute } from "@octant/domain/thread-policy";
 import {
   MAX_CHAT_TRANSCRIPT_SEARCH_SNIPPET_LENGTH,
   decodeChatAttemptResponseAppended,
@@ -7,12 +9,8 @@ import {
   decodeChatAttachmentUpdated,
   decodeChatAttemptUpdated,
   decodeChatDeleted,
-  decodeFolderlessThreadCreated,
   decodeFolderlessThreadRewound,
-  decodeFolderlessThreadUpdated,
   decodeChatTurnCreated,
-  decodePersistedCheckoutThreadCreated,
-  decodePersistedCheckoutThreadUpdated,
   decodeNativeSessionHistoryImported,
   decodeThreadMessageSteered,
   NATIVE_SESSION_HISTORY_AGGREGATE_TYPE,
@@ -26,7 +24,6 @@ import {
   type ThreadToolStep,
 } from "@octant/contracts";
 import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
-import { FolderThreadCreated, FolderThreadUpdated } from "@octant/contracts/folder-threads";
 import { Schema } from "effect";
 import {
   THREAD_MESSAGE_STEERED,
@@ -75,9 +72,6 @@ const WRITES_FOR: ReadonlySet<string> = new Set([
   "terminal-output",
   "tool-activity",
 ]);
-
-const decodeFolderThreadCreated = Schema.decodeUnknownSync(FolderThreadCreated);
-const decodeFolderThreadUpdated = Schema.decodeUnknownSync(FolderThreadUpdated);
 
 interface DocumentIdentity {
   readonly mode: ThreadSearchMode;
@@ -143,10 +137,10 @@ export class ThreadSearchProjection implements Projection {
   readonly derived = true as const;
   readonly batched = true as const;
   readonly aggregateTypes: ReadonlyArray<string> = [
-    "chat-thread",
-    "work-thread",
+    "thread.text",
+    "thread.folder",
     "work-turn",
-    "code-thread",
+    "thread.checkout",
     "code-operation",
     "canvas",
     THREAD_MESSAGE_STEERING_AGGREGATE_TYPE,
@@ -191,17 +185,15 @@ export class ThreadSearchProjection implements Projection {
     const statements = this.#statementsFor(connection);
     const index = new SearchIndexWriter(connection, statements, event.globalSequence);
     switch (event.eventName) {
-      case "chat.thread-created@1":
-      case "chat.thread-updated@1": {
-        const thread =
-          event.eventName === "chat.thread-created@1"
-            ? decodeFolderlessThreadCreated(event.payload).thread
-            : decodeFolderlessThreadUpdated(event.payload).thread;
-        if (thread.lifecycle === "deleted") {
-          index.removeThread("chat", String(thread.id));
-          return;
-        }
-        index.setTitle("chat", String(thread.id), thread.title);
+      case "thread.created@1":
+      case "thread.updated@1": {
+        const { thread } =
+          event.eventName === "thread.created@1"
+            ? decodeThreadCreated(event.payload)
+            : decodeThreadUpdated(event.payload);
+        const mode = threadRoute(thread);
+        if (thread.lifecycle === "deleted") index.removeThread(mode, thread.id);
+        else index.setTitle(mode, thread.id, thread.title);
         return;
       }
       case "chat.deleted@1":
@@ -273,22 +265,9 @@ export class ThreadSearchProjection implements Projection {
         );
         return;
       }
-      case "chat.thread-rewound@1": {
+      case "thread.transcript-rewound@1": {
         const rewound = decodeFolderlessThreadRewound(event.payload);
         index.dropInactiveChatTurns(String(rewound.thread.id));
-        return;
-      }
-      case "work.thread-created@1":
-      case "work.thread-updated@1": {
-        const thread =
-          event.eventName === "work.thread-created@1"
-            ? decodeFolderThreadCreated(event.payload).thread
-            : decodeFolderThreadUpdated(event.payload).thread;
-        if (thread.lifecycle === "deleted") {
-          index.removeThread("work", String(thread.id));
-          return;
-        }
-        index.setTitle("work", String(thread.id), thread.title);
         return;
       }
       case "work.turn-accepted@1": {
@@ -340,20 +319,11 @@ export class ThreadSearchProjection implements Projection {
         }
         return;
       }
-      case "work.thread-rewound@1": {
+      case "thread.folder-rewound@1": {
         const rewound = decodeFolderThreadRewound(event.payload);
         for (const requestId of rewound.removedRequestIds) {
           index.removeTurn("work", String(rewound.threadId), String(requestId));
         }
-        return;
-      }
-      case "code.thread-created@1":
-      case "code.thread-updated@1": {
-        const thread =
-          event.eventName === "code.thread-created@1"
-            ? decodePersistedCheckoutThreadCreated(event.payload).thread
-            : decodePersistedCheckoutThreadUpdated(event.payload).thread;
-        index.setTitle("code", String(thread.id), thread.title);
         return;
       }
       case THREAD_MESSAGE_STEERED: {

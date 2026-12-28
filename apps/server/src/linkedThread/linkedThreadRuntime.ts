@@ -141,7 +141,7 @@ export function createLinkedThreadRuntime(
               label: target.label,
               status: "created" as const,
               threadId: target.threadId,
-              resultRefId: `chat-thread:${String(target.threadId)}`,
+              resultRefId: `thread.text:${String(target.threadId)}`,
             });
           } catch {
             results.push({
@@ -151,7 +151,7 @@ export function createLinkedThreadRuntime(
               ...(createdThreadId === undefined ? {} : { threadId: createdThreadId }),
               ...(createdThreadId === undefined
                 ? {}
-                : { resultRefId: `chat-thread:${String(createdThreadId)}` }),
+                : { resultRefId: `thread.text:${String(createdThreadId)}` }),
               reason: "The linked review thread could not be started.",
             });
           }

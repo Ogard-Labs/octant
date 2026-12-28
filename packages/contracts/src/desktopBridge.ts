@@ -256,7 +256,7 @@ export interface CodeCheckoutOpenRequest {
 export interface TerminalPathOpenRequest {
   readonly applicationId: OpenInApplicationId;
   readonly place:
-    | Readonly<{ kind: "code-thread"; threadId: string }>
+    | Readonly<{ kind: "thread.checkout"; threadId: string }>
     | Readonly<{ kind: "project"; projectId: string; terminalId?: string }>;
   readonly path: string;
   readonly line?: number;

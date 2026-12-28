@@ -173,7 +173,7 @@ export function providerKeyJournal(options: {
       const rows = options.connection
         .prepare(
           `SELECT payload_json FROM event_journal
-           WHERE aggregate_type = ? AND aggregate_version > 0 AND event_name = ?
+           WHERE stream = ? AND aggregate_version > 0 AND event_name = ?
            ORDER BY global_sequence ASC`,
         )
         .all(PROVIDER_KEY_AGGREGATE_TYPE, PROVIDER_KEY_EVENT_NAME) as ReadonlyArray<{

@@ -15,7 +15,7 @@ import "../styles/canvas-forms.css";
 import "../styles/canvas-design-player.css";
 import "../styles/canvas-inline.css";
 import "../styles/files-viewer.css";
-import "../styles/code-thread.css";
+import "../styles/checkout-workspace.css";
 import "../styles/thread-goal.css";
 import "../styles/thread-plan.css";
 import "../styles/ship-panel.css";

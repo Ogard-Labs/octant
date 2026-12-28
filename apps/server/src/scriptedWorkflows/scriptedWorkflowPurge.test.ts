@@ -222,9 +222,9 @@ function rows(host: RealWorkflowHost, sql: string, ...args: ReadonlyArray<string
 function workflowRowsNaming(host: RealWorkflowHost, id: string): number {
   return rows(
     host,
-    `SELECT aggregate_type FROM event_journal
-     WHERE aggregate_type LIKE 'scripted-workflow-%'
-       AND aggregate_type != 'scripted-workflow-released-turn'
+    `SELECT stream FROM event_journal
+     WHERE stream LIKE 'scripted-workflow-%'
+       AND stream != 'scripted-workflow-released-turn'
        AND (aggregate_id = ? OR instr(payload_json, ?) > 0)`,
     id,
     id,

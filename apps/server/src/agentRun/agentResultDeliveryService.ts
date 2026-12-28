@@ -1,3 +1,4 @@
+import { THREAD_STREAM_BY_MODE, isThreadStream, type ThreadStream } from "@octant/contracts/modes";
 /**
  * The host's delivery of a finished subagent run's result into its parent
  * thread. A run that reaches a final lifecycle state owes its parent a
@@ -31,8 +32,6 @@ import {
 import type { Journal } from "../persistence/journal";
 import type { AgentRunPersistenceService } from "./agentRunPersistenceService";
 
-export type AgentRunDeliveryAggregateType = "chat-thread" | "work-thread" | "code-thread";
-
 /**
  * What the service asks the mode when a finished run owes a delivery.
  * `inspect` re-reads the parent without side effects; `dispatch` admits the
@@ -62,7 +61,7 @@ export interface AgentResultDeliveryPorts {
 export type AgentResultDeliveryTimerHandle = unknown;
 
 interface PendingDelivery {
-  readonly aggregateType: AgentRunDeliveryAggregateType;
+  readonly aggregateType: ThreadStream;
   readonly aggregateId: string;
   timer: AgentResultDeliveryTimerHandle | undefined;
   evaluating: boolean;
@@ -107,18 +106,8 @@ const owesDelivery = (run: AgentRun): boolean =>
     run.lifecycleStatus === "cancelled") &&
   run.resultDelivery === undefined;
 
-const aggregateTypeFor = (run: AgentRun): AgentRunDeliveryAggregateType | undefined => {
-  switch (run.workspaceReceipt.mode) {
-    case "chat":
-      return "chat-thread";
-    case "work":
-      return "work-thread";
-    case "code":
-      return "code-thread";
-    default:
-      return undefined;
-  }
-};
+const aggregateTypeFor = (run: AgentRun): ThreadStream | undefined =>
+  THREAD_STREAM_BY_MODE[run.workspaceReceipt.mode];
 
 export class AgentResultDeliveryService {
   readonly #options: AgentResultDeliveryServiceOptions;
@@ -186,14 +175,14 @@ export class AgentResultDeliveryService {
    * ends on the thread's context ledger, which names it as the subject.
    */
   #watchParent(event: EventEnvelope): void {
-    const candidates: ReadonlyArray<readonly [AgentRunDeliveryAggregateType, string]> = (() => {
+    const candidates: ReadonlyArray<readonly [ThreadStream, string]> = (() => {
       if (
         event.aggregateType === "code-operation" &&
         event.eventName === "code.operation-event-recorded@1"
       ) {
         try {
           const frame = decodeCodeOperationEventFrame(event.payload);
-          return [["code-thread", String(frame.threadId)] as const];
+          return [["thread.checkout", String(frame.threadId)] as const];
         } catch (error) {
           this.#options.onError?.("Agent-run delivery could not decode a code frame.", error);
           return [];
@@ -210,20 +199,14 @@ export class AgentResultDeliveryService {
               ? decodeContextCompactionCompleted(event.payload).receipt.subject
               : decodeContextCompactionFailed(event.payload).subject;
           const kind = String(subject.aggregateType);
-          return kind === "chat-thread" || kind === "work-thread" || kind === "code-thread"
-            ? [[kind, String(subject.aggregateId)] as const]
-            : [];
+          return isThreadStream(kind) ? [[kind, String(subject.aggregateId)] as const] : [];
         } catch (error) {
           this.#options.onError?.("Agent-run delivery could not decode a compaction.", error);
           return [];
         }
       }
-      if (
-        event.aggregateType === "chat-thread" ||
-        event.aggregateType === "work-thread" ||
-        event.aggregateType === "code-thread"
-      ) {
-        return [[event.aggregateType as AgentRunDeliveryAggregateType, event.aggregateId] as const];
+      if (isThreadStream(event.aggregateType)) {
+        return [[event.aggregateType, event.aggregateId] as const];
       }
       return [];
     })();
@@ -459,13 +442,13 @@ export class AgentResultDeliveryService {
     this.#armTimer(pending);
   }
 
-  #portFor(aggregateType: AgentRunDeliveryAggregateType): AgentResultDeliveryModePort {
+  #portFor(aggregateType: ThreadStream): AgentResultDeliveryModePort {
     switch (aggregateType) {
-      case "chat-thread":
+      case "thread.text":
         return this.#options.ports.chat;
-      case "work-thread":
+      case "thread.folder":
         return this.#options.ports.work;
-      case "code-thread":
+      case "thread.checkout":
         return this.#options.ports.code;
     }
   }

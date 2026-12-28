@@ -97,7 +97,7 @@ export interface PreviewActiveContext {
  */
 export function resolvePreviewActiveContext(
   bootstrap: ShellBootstrap,
-  target?: Pick<PreviewTarget, "projectId" | "boundCodeThreadId"> & Partial<PreviewTarget>,
+  target?: Pick<PreviewTarget, "projectId" | "checkoutThreadId"> & Partial<PreviewTarget>,
 ): PreviewActiveContext {
   const { workspace } = bootstrap;
   const mode = workspace.activeMode;
@@ -113,7 +113,7 @@ export function resolvePreviewActiveContext(
     const activeMatchesTarget =
       active.projectId !== null && String(active.projectId) === String(target.projectId);
     let resolvedThreadId: ThreadId | undefined;
-    if (target.boundCodeThreadId !== undefined) {
+    if (target.checkoutThreadId !== undefined) {
       resolvedThreadId = findVisibleCheckoutThreadInProject(workspace, target.projectId, target);
     } else if (activeMatchesTarget && activePaneThreadId !== undefined) {
       resolvedThreadId = activePaneThreadId;
@@ -148,12 +148,12 @@ function findVisibleCheckoutThreadInProject(
     if (surface.kind === "preview") {
       return surface.mode === "code" &&
         surface.projectId === targetProjectId &&
-        surface.boundCodeThreadId === target?.boundCodeThreadId &&
+        surface.checkoutThreadId === target?.checkoutThreadId &&
         surface.targetKind === target?.kind &&
         surface.targetId === target?.targetId &&
         surface.hostId === target?.hostId &&
         surface.opaqueRef === target?.opaqueRef
-        ? surface.boundCodeThreadId
+        ? surface.checkoutThreadId
         : undefined;
     }
     if (surface.kind === "browser" || !("threadId" in surface) || surface.mode !== "code") {
@@ -172,7 +172,7 @@ function findVisibleCheckoutThreadInProject(
     ) {
       return undefined;
     }
-    if (target?.boundCodeThreadId !== undefined && surface.threadId !== target.boundCodeThreadId) {
+    if (target?.checkoutThreadId !== undefined && surface.threadId !== target.checkoutThreadId) {
       return undefined;
     }
     return surface.threadId;
@@ -591,11 +591,11 @@ async function resolvePersonPreviewAuthority(
   const bootstrap = await dependencies.projects.bootstrap(scopeId);
   const project = bootstrap.active.find((candidate) => candidate.id === target.projectId);
   if (project === undefined || project.type === "chat") return { kind: "unavailable" };
-  if (target.boundCodeThreadId !== undefined) {
+  if (target.checkoutThreadId !== undefined) {
     if (project.type !== "code" || dependencies.checkoutThreadResolver === undefined) {
       return { kind: "unavailable" };
     }
-    const thread = await dependencies.checkoutThreadResolver(target.boundCodeThreadId);
+    const thread = await dependencies.checkoutThreadResolver(target.checkoutThreadId);
     if (thread === undefined || thread.lifecycle !== "active" || thread.projectId !== project.id) {
       return { kind: "unavailable" };
     }
@@ -612,7 +612,7 @@ async function resolvePersonPreviewAuthority(
         projectType: "code",
         activeProjectId: project.id,
         activeHostId: dependencies.hostId,
-        activeThreadId: target.boundCodeThreadId,
+        activeThreadId: target.checkoutThreadId,
         posture,
       },
     };

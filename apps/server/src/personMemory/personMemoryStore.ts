@@ -919,7 +919,7 @@ export class PersonMemoryStore {
     const { connection } = this.#dependencies;
     connection.transaction(() => {
       const forgetHead = connection.prepare(
-        "DELETE FROM aggregate_heads WHERE aggregate_type = ? AND aggregate_id = ?",
+        "DELETE FROM aggregate_heads WHERE stream = ? AND aggregate_id = ?",
       );
       for (const { aggregateType, aggregateId } of aggregates)
         forgetHead.run(aggregateType, aggregateId);
@@ -934,7 +934,7 @@ export class PersonMemoryStore {
   #aggregatesOfType(aggregateType: string): ReadonlyArray<AggregateKey> {
     return (
       this.#dependencies.connection
-        .prepare(`SELECT DISTINCT aggregate_id FROM event_journal WHERE aggregate_type = ?`)
+        .prepare(`SELECT DISTINCT aggregate_id FROM event_journal WHERE stream = ?`)
         .all(aggregateType) as ReadonlyArray<{ readonly aggregate_id: string }>
     ).map((row) => ({ aggregateType, aggregateId: row.aggregate_id }));
   }
@@ -953,7 +953,7 @@ export class PersonMemoryStore {
     const rows = this.#dependencies.connection
       .prepare(
         `SELECT DISTINCT aggregate_id FROM event_journal
-         WHERE aggregate_type = ? AND json_extract(payload_json, '$.threadId') = ?
+         WHERE stream = ? AND json_extract(payload_json, '$.threadId') = ?
            AND json_extract(payload_json, '${modePath}') = ?`,
       )
       .all(aggregateType, String(thread.threadId), thread.mode) as ReadonlyArray<{
@@ -1033,7 +1033,7 @@ export class PersonMemoryStore {
       "SELECT 1 FROM thread_purge_tombstone WHERE mode = ? AND thread_id = ?",
     );
     const deleted = connection.prepare(
-      "SELECT 1 FROM chat_thread_projection WHERE thread_id = ? AND lifecycle = 'deleted'",
+      "SELECT 1 FROM thread_projection WHERE stream = 'thread.text' AND thread_id = ? AND lifecycle = 'deleted'",
     );
     const sources = new Map(
       [...this.#entries.values()].flatMap(({ sources }) =>
@@ -1170,9 +1170,7 @@ function readVersion(
   aggregateId: string,
 ): number {
   const row = connection
-    .prepare(
-      `SELECT aggregate_version FROM aggregate_heads WHERE aggregate_type = ? AND aggregate_id = ?`,
-    )
+    .prepare(`SELECT aggregate_version FROM aggregate_heads WHERE stream = ? AND aggregate_id = ?`)
     .get(aggregateType, aggregateId) as { readonly aggregate_version: number } | undefined;
   return row?.aggregate_version ?? 0;
 }

@@ -12,7 +12,7 @@ export const MAX_REPO_LESSON_EXCERPT = 2_000;
 
 const FileName = Schema.Literals(["AGENTS.md", "CLAUDE.md"]);
 export type RepoLessonFileName = typeof FileName.Type;
-const ThreadKind = Schema.Literals(["work-thread", "code-thread"]);
+const ThreadKind = Schema.Literals(["thread.folder", "thread.checkout"]);
 const Rule = Schema.String.check(Schema.isMaxLength(MAX_REPO_LESSON_RULE));
 const Correction = Schema.Trimmed.check(
   Schema.isNonEmpty(),

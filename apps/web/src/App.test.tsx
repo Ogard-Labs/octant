@@ -427,7 +427,7 @@ describe("App", () => {
             mode: "chat",
             paneId: String(chatLayout.paneId),
             surface: {
-              kind: "chat-thread",
+              kind: "thread",
               id: "00000000-0000-4000-8000-000000000831",
               threadId: oldFolderlessThreadId,
               mode: "chat",
@@ -2526,7 +2526,7 @@ describe("App", () => {
               mode: "chat",
               paneId: String(chatLayout.paneId),
               surface: {
-                kind: "chat-thread",
+                kind: "thread",
                 id: "00000000-0000-4000-8000-000000000976",
                 threadId: oldFolderlessThreadId,
                 mode: "chat",
@@ -2854,7 +2854,10 @@ describe("App", () => {
           projectClient={projects()}
           projectWindowCapability={projectWindowCapability}
           providerClient={providerApi}
-          shellClient={client({ ...state, settings: { ...state.settings, chatEnabled: true } })}
+          shellClient={client({
+            ...state,
+            settings: { ...state.settings, textThreadsEnabled: true },
+          })}
         />,
       );
       const conversation = await screen.findByRole(
@@ -3442,7 +3445,7 @@ describe("App", () => {
         operation: expect.objectContaining({
           kind: "open-surface",
           surface: expect.objectContaining({
-            kind: "chat-thread",
+            kind: "thread",
             threadId: createdFolderlessThreadId,
           }),
         }),
@@ -3457,7 +3460,7 @@ describe("App", () => {
       (_, index) =>
         shellApi.execute.mock.calls[index]?.[0].kind === "apply-workspace-operation" &&
         shellApi.execute.mock.calls[index]?.[0].operation.kind === "open-surface" &&
-        shellApi.execute.mock.calls[index]?.[0].operation.surface.kind === "chat-thread",
+        shellApi.execute.mock.calls[index]?.[0].operation.surface.kind === "thread",
     );
     expect(sendCallOrder).toBeDefined();
     expect(openCallOrder).toBeDefined();
@@ -3641,7 +3644,7 @@ describe("App", () => {
               kind: "switch-project-surface",
               mode: "chat",
               surface: expect.objectContaining({
-                kind: "chat-thread",
+                kind: "thread",
                 threadId: createdFolderlessThreadId,
               }),
             }),
@@ -3775,7 +3778,7 @@ describe("App", () => {
       if (
         command.kind === "apply-workspace-operation" &&
         command.operation.kind === "open-surface" &&
-        command.operation.surface.kind === "chat-thread"
+        command.operation.surface.kind === "thread"
       ) {
         throw {
           category: "invalid",
@@ -3843,7 +3846,7 @@ describe("App", () => {
       if (
         command.kind === "apply-workspace-operation" &&
         command.operation.kind === "open-surface" &&
-        command.operation.surface.kind === "chat-thread"
+        command.operation.surface.kind === "thread"
       ) {
         throw {
           category: "invalid",
@@ -3934,7 +3937,7 @@ describe("App", () => {
       expect.objectContaining({
         operation: expect.objectContaining({
           kind: "open-surface",
-          surface: expect.objectContaining({ kind: "chat-thread" }),
+          surface: expect.objectContaining({ kind: "thread" }),
         }),
       }),
     );
@@ -3950,7 +3953,7 @@ describe("App", () => {
       expect.objectContaining({
         operation: expect.objectContaining({
           kind: "open-surface",
-          surface: expect.objectContaining({ kind: "chat-thread" }),
+          surface: expect.objectContaining({ kind: "thread" }),
         }),
       }),
     );
@@ -4565,7 +4568,7 @@ describe("App", () => {
           kind: "open-surface",
           mode: "work",
           surface: expect.objectContaining({
-            kind: "work-thread",
+            kind: "thread",
             threadId: folderThreadId,
           }),
         }),
@@ -4869,7 +4872,7 @@ describe("App", () => {
           kind: "open-surface",
           mode: "work",
           surface: expect.objectContaining({
-            kind: "work-thread",
+            kind: "thread",
             threadId: folderThreadId,
           }),
         }),
@@ -4953,7 +4956,7 @@ describe("App", () => {
         operation: expect.objectContaining({
           kind: "open-surface",
           mode: "work",
-          surface: expect.objectContaining({ kind: "work-thread" }),
+          surface: expect.objectContaining({ kind: "thread" }),
         }),
       }),
     );
@@ -4970,7 +4973,7 @@ describe("App", () => {
         operation: expect.objectContaining({
           kind: "open-surface",
           mode: "work",
-          surface: expect.objectContaining({ kind: "work-thread" }),
+          surface: expect.objectContaining({ kind: "thread" }),
         }),
       }),
     );
@@ -5093,7 +5096,7 @@ describe("App", () => {
     await waitFor(() =>
       expect(contextApi.inspect).toHaveBeenCalledWith(
         {
-          subject: { aggregateType: "chat-thread", aggregateId: String(createdFolderlessThreadId) },
+          subject: { aggregateType: "thread.text", aggregateId: String(createdFolderlessThreadId) },
         },
         expect.any(AbortSignal),
       ),
@@ -5121,7 +5124,7 @@ describe("App", () => {
     expect(inspect.mock.calls.length).toBe(inspectCalls);
     // The focused thread's compaction state is read from the host for its subject.
     expect(readCompaction).toHaveBeenCalledWith(
-      { aggregateType: "chat-thread", aggregateId: String(createdFolderlessThreadId) },
+      { aggregateType: "thread.text", aggregateId: String(createdFolderlessThreadId) },
       expect.any(AbortSignal),
     );
     expect(within(popover).getByRole("button", { name: "Compact session" })).toBeEnabled();
@@ -5161,7 +5164,7 @@ describe("App", () => {
       />,
     );
     const subject = {
-      aggregateType: "chat-thread",
+      aggregateType: "thread.text",
       aggregateId: String(createdFolderlessThreadId),
     };
     await waitFor(() =>
@@ -5248,7 +5251,7 @@ describe("App", () => {
     await waitFor(() =>
       expect(contextApi.inspect).toHaveBeenCalledWith(
         {
-          subject: { aggregateType: "chat-thread", aggregateId: String(oldFolderlessThreadId) },
+          subject: { aggregateType: "thread.text", aggregateId: String(oldFolderlessThreadId) },
         },
         expect.any(AbortSignal),
       ),
@@ -5870,7 +5873,7 @@ describe("App", () => {
       mode: "chat",
       targetPaneId: layout.paneId,
       surface: {
-        kind: "chat-thread",
+        kind: "thread",
         id: "00000000-0000-4000-8000-000000000894" as never,
         threadId: oldFolderlessThreadId as never,
         mode: "chat",
@@ -6275,7 +6278,7 @@ describe("App", () => {
           mode: "code",
           targetPaneId: layout.paneId,
           surface: {
-            kind: "code-overview",
+            kind: "thread",
             mode: "code",
             id: "00000000-0000-4000-8000-000000000808",
             threadId: otherId,
@@ -6682,7 +6685,7 @@ describe("App", () => {
               title: "Other repo preview",
             }
           : {
-              kind: "code-overview",
+              kind: "thread",
               id: "00000000-0000-4000-8000-000000000641" as never,
               threadId: otherCheckoutThreadId,
               mode: "code",
@@ -6932,7 +6935,7 @@ describe("App", () => {
     const initial = chatShellBootstrap();
     const shell = client({
       ...initial,
-      settings: { ...initial.settings, workEnabled: false },
+      settings: { ...initial.settings, folderThreadsEnabled: false },
     });
     const createScratchProject = vi.fn();
     render(

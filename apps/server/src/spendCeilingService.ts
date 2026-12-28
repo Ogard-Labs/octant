@@ -854,17 +854,17 @@ export class SpendCeilingService {
           })
         : (readSpendCeiling(this.#connection, {
             kind: "thread",
-            threadType: "chat-thread",
+            threadType: "thread.text",
             threadId: scope.scopeId,
           }) ??
           readSpendCeiling(this.#connection, {
             kind: "thread",
-            threadType: "work-thread",
+            threadType: "thread.folder",
             threadId: scope.scopeId,
           }) ??
           readSpendCeiling(this.#connection, {
             kind: "thread",
-            threadType: "code-thread",
+            threadType: "thread.checkout",
             threadId: scope.scopeId,
           }));
     if (current === undefined || current.overrun !== undefined) return;
@@ -879,7 +879,7 @@ export class SpendCeilingService {
   #aggregateVersion(scope: SpendCeilingScope): number {
     const row = this.#connection
       .prepare(
-        "SELECT aggregate_version FROM aggregate_heads WHERE aggregate_type = ? AND aggregate_id = ?",
+        "SELECT aggregate_version FROM aggregate_heads WHERE stream = ? AND aggregate_id = ?",
       )
       .get(SPEND_CEILING_AGGREGATE_TYPE, spendCeilingAggregateId(scope)) as
       | { readonly aggregate_version: number }
@@ -986,8 +986,8 @@ function ledgerWhere(input: {
   if (input.includeImageJobs === true && input.imageJobThread !== undefined) {
     conditions.push(`(subject_type IN ('image-job', 'video-job') AND subject_id IN (
       SELECT aggregate_id FROM event_journal
-      WHERE ((aggregate_type = 'image-job' AND event_name = 'image.job-queued@1')
-        OR (aggregate_type = 'video-job' AND event_name = 'video.job-queued@1'))
+      WHERE ((stream = 'image-job' AND event_name = 'image.job-queued@1')
+        OR (stream = 'video-job' AND event_name = 'video.job-queued@1'))
         AND json_extract(payload_json, '$.job.threadKind') = ?
         AND json_extract(payload_json, '$.job.scopeId') = ?
     ))`);

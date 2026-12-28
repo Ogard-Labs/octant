@@ -240,7 +240,7 @@ export function splitChatShellBootstrap(): ShellBootstrap {
       mode: "chat",
       paneId: String(chatLayout.paneId),
       surface: {
-        kind: "chat-thread",
+        kind: "thread",
         id: "00000000-0000-4000-8000-000000000831",
         threadId: oldFolderlessThreadId,
         mode: "chat",
@@ -257,7 +257,7 @@ export function splitChatShellBootstrap(): ShellBootstrap {
         mode: "chat",
         targetPaneId: String(chatLayout.paneId),
         surface: {
-          kind: "chat-thread",
+          kind: "thread",
           id: "00000000-0000-4000-8000-000000000832",
           threadId: createdFolderlessThreadId,
           mode: "chat",
@@ -291,7 +291,7 @@ export function codeShellBootstrap(): ShellBootstrap {
         mode: "code",
         paneId: String(layout.paneId),
         surface: {
-          kind: "code-overview",
+          kind: "thread",
           id: "00000000-0000-4000-8000-000000000806",
           threadId: checkoutThreadId,
           mode: "code",

@@ -10,8 +10,8 @@ import { createShellClient, ShellClientFailure } from "./shellClient";
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000501");
 const capability = "A".repeat(43);
 const settings = {
-  chatEnabled: true,
-  workEnabled: true,
+  textThreadsEnabled: true,
+  folderThreadsEnabled: true,
   sidebarWidth: 280,
   contextSidebarWidth: 360,
   lastContextSurface: "code-environment" as const,

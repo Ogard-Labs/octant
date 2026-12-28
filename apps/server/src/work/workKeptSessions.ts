@@ -56,7 +56,7 @@ export async function stopKeptSessionsOfChangedFolderThreads(
   const changed = new Map<string, string | undefined>();
   const changedProjects = new Set<string>();
   for (const event of append.events) {
-    if (event.aggregateType === "work-thread") {
+    if (event.aggregateType === "thread.folder") {
       const thread = committedThread(event.payload);
       changed.set(
         event.aggregateId,

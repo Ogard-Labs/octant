@@ -1,3 +1,4 @@
+import { THREAD_STREAM_BY_MODE } from "@octant/contracts/modes";
 import {
   readToolEnabledThreadWithoutFolder,
   readToolEnabledChatView,
@@ -1974,7 +1975,7 @@ export function wireWork(deps: WorkDependencies) {
             : runningLevel().imageSave;
         const transcriptionInput = {
           windowId: input.windowId,
-          threadKind: "work-thread" as const,
+          threadKind: "thread.folder" as const,
           scopeId: decodeImageGenerationScopeId(String(input.thread.id)),
           inPlan: workInPlan,
           root: currentRoot,
@@ -1982,7 +1983,7 @@ export function wireWork(deps: WorkDependencies) {
         };
         const narrationInput = {
           windowId: input.windowId,
-          threadKind: "work-thread" as const,
+          threadKind: "thread.folder" as const,
           scopeId: decodeImageGenerationScopeId(String(input.thread.id)),
           posture: workNarrationPosture,
           root: currentRoot,
@@ -2009,7 +2010,7 @@ export function wireWork(deps: WorkDependencies) {
         const workImagePortInput = {
           windowId: input.windowId,
           unattended: isRoutineHostScope(input.windowId),
-          threadKind: "work-thread" as const,
+          threadKind: "thread.folder" as const,
           scopeId: decodeImageGenerationScopeId(String(input.thread.id)),
           offers: imageGenerationOffers,
           kept: keptImageChoices,
@@ -2051,7 +2052,7 @@ export function wireWork(deps: WorkDependencies) {
         const workVideoPortInput = {
           windowId: input.windowId,
           unattended: isRoutineHostScope(input.windowId),
-          threadKind: "work-thread" as const,
+          threadKind: "thread.folder" as const,
           scopeId: decodeImageGenerationScopeId(String(input.thread.id)),
           offers: videoOffers,
           kept: keptVideoChoices,
@@ -2088,7 +2089,7 @@ export function wireWork(deps: WorkDependencies) {
             : {
                 describer: imageDescriber,
                 threadId: String(input.thread.id),
-                threadType: "work-thread" as const,
+                threadType: "thread.folder" as const,
                 projectId: input.thread.projectId,
                 threadModel: modelLabelOf(
                   { persistence, providerRuntimeRegistry },
@@ -2694,7 +2695,7 @@ export function wireWork(deps: WorkDependencies) {
             }) =>
               describeTurnImages(imageDescriber, {
                 signal,
-                scope: { threadId: String(threadId), threadType: "work-thread" },
+                scope: { threadId: String(threadId), threadType: "thread.folder" },
                 projectId,
                 threadModel: modelLabelOf(
                   { persistence, providerRuntimeRegistry },
@@ -3209,10 +3210,9 @@ export function wireWork(deps: WorkDependencies) {
         executionPolicy: folderAccessOf(thread.access).executionPolicy,
       };
     };
-    // A goal-loop round runs as the host, so no window stands in for the
-    // shell's mode switch: a loop whose Work was turned off pauses, and a
-    // round already being prepared is refused at its turn's admission.
-    const goalLoopWorkEnabled = (): boolean =>
+    // The host runs each round without a window. Disabling folder threads
+    // pauses the loop and blocks a prepared round at turn admission.
+    const goalLoopFolderThreadsEnabled = (): boolean =>
       enabledModes(persistence.readShellSettings()?.settings ?? defaultShellSettings()).includes(
         "work",
       );
@@ -3229,7 +3229,7 @@ export function wireWork(deps: WorkDependencies) {
       readGoal: (threadId) => goalService.read(threadId).goal,
       recordUsage: (input) => chargeGoalForRound(goalService, input),
       threadAuthority: (threadId) => {
-        if (!goalLoopWorkEnabled()) return undefined;
+        if (!goalLoopFolderThreadsEnabled()) return undefined;
         try {
           return workTurnPosture(threadId);
         } catch {
@@ -3255,7 +3255,7 @@ export function wireWork(deps: WorkDependencies) {
       runRound: createGoalLoopWorkRoundRunner({
         turns: workTurnService,
         usage: workTurnUsageStore,
-        workEnabled: goalLoopWorkEnabled,
+        folderThreadsEnabled: goalLoopFolderThreadsEnabled,
         command: ({ threadId, objective }) => {
           const thread = folderThreadProjection.read(threadId as never);
           if (thread === undefined) {
@@ -3881,7 +3881,7 @@ export function wireWork(deps: WorkDependencies) {
       compacting: (scope) =>
         contextHarness.compactionRunning(
           decodeContextSubjectRef({
-            aggregateType: `${scope.mode}-thread`,
+            aggregateType: THREAD_STREAM_BY_MODE[scope.mode],
             aggregateId: scope.threadId,
           }),
         ),

@@ -52,7 +52,7 @@ it("binds each Code preview to the chosen local checkout and window and rechecks
     expect(target).toMatchObject({
       kind: "file",
       displayName: "report.pdf",
-      boundCodeThreadId: choice.threadId,
+      checkoutThreadId: choice.threadId,
     });
     expect(JSON.stringify(target)).not.toContain(root);
     expect(await files.mint(windowId, choice)).toEqual(target);
@@ -61,7 +61,7 @@ it("binds each Code preview to the chosen local checkout and window and rechecks
     expect(
       await files.resolveFile(
         windowId,
-        { ...target, boundCodeThreadId: decodeThreadId(randomUUID()) },
+        { ...target, checkoutThreadId: decodeThreadId(randomUUID()) },
         1_024,
       ),
     ).toBeUndefined();

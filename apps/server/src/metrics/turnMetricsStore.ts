@@ -41,9 +41,9 @@ export function registerTurnMetricsEvents(registry: EventRegistry): EventRegistr
 
 /** The turn kinds a usage subject names, so a read can be narrowed the way a usage read is. */
 const MODE_BY_SUBJECT_TYPE: Readonly<Record<string, OctantMode>> = {
-  "chat-thread": "chat",
-  "work-thread": "work",
-  "code-thread": "code",
+  "thread.text": "chat",
+  "thread.folder": "work",
+  "thread.checkout": "code",
 };
 
 export interface TurnMetricsFilter {

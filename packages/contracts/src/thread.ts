@@ -59,3 +59,15 @@ export const Thread = ThreadRecord.check(
 );
 export type Thread = typeof Thread.Type;
 export const decodeThread = Schema.decodeUnknownSync(Thread, STRICT_DECODE_OPTIONS);
+
+/** Creation and replacement use the same record across every binding. */
+export const ThreadCreated = Schema.Struct({
+  kind: Schema.Literal("thread-created"),
+  thread: Thread,
+});
+export const ThreadUpdated = Schema.Struct({
+  kind: Schema.Literal("thread-updated"),
+  thread: Thread,
+});
+export const decodeThreadCreated = Schema.decodeUnknownSync(ThreadCreated, STRICT_DECODE_OPTIONS);
+export const decodeThreadUpdated = Schema.decodeUnknownSync(ThreadUpdated, STRICT_DECODE_OPTIONS);

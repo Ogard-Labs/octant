@@ -20,15 +20,15 @@ export function openUsageSubject(
   subjectId: string,
   openers: UsageSubjectOpeners,
 ): boolean {
-  if (subjectType === "work-thread") {
+  if (subjectType === "thread.folder") {
     openers.selectThread("work", subjectId);
     return true;
   }
-  if (subjectType === "code-thread") {
+  if (subjectType === "thread.checkout") {
     openers.selectThread("code", subjectId);
     return true;
   }
-  if (subjectType !== "chat-thread") return false;
+  if (subjectType !== "thread.text") return false;
   if (openers.listedFolderlessThreadIds.has(subjectId)) {
     openers.selectThread("chat", subjectId);
     return true;

@@ -345,7 +345,7 @@ design left a choice open.
   window that vanished without closing its documents cannot keep a server
   alive. A server with no open document stops ten minutes after it was last
   used.
-- **Lifecycle stops.** Each committed `code-thread` or `code-checkout` event
+- **Lifecycle stops.** Each committed `thread.checkout` or `code-checkout` event
   runs the stop check at once, and a timed check runs every minute. A server
   stops when its checkout is unavailable, when no active thread is left on its
   checkout, or when its component is no longer effective (drained with

@@ -463,14 +463,14 @@ export const ARTIFACT_LISTING = {
 
 const CHECKOUT_THREAD_ID = decodeThreadId("00000000-0000-4000-8000-000000000701");
 
-export const CODE_TAB: Extract<WorkspaceTab, { readonly kind: "code-overview" }> =
+export const CODE_TAB: Extract<WorkspaceTab, { readonly kind: "thread"; readonly mode: "code" }> =
   decodeWorkspaceTab({
-    kind: "code-overview",
+    kind: "thread",
     id: decodeWorkspaceTabId("30000000-0000-4000-8000-00000000000a"),
     threadId: CHECKOUT_THREAD_ID,
     mode: "code",
     title: "Issue 204",
-  }) as Extract<WorkspaceTab, { readonly kind: "code-overview" }>;
+  }) as Extract<WorkspaceTab, { readonly kind: "thread"; readonly mode: "code" }>;
 
 export const CODE_PROJECT = {
   id: CODE_PROJECT_ID,
@@ -1111,7 +1111,7 @@ export const USAGE_LEDGER = {
   records: [
     {
       reconciliationId: "rec-1",
-      subject: { aggregateType: "chat-thread", aggregateId: "thread-1" },
+      subject: { aggregateType: "thread.text", aggregateId: "thread-1" },
       providerInstanceId: "provider-1",
       modelId: "gpt-4o",
       requestShape: "chat-turn",

@@ -43,7 +43,7 @@ const approvedProposal = {
   ...baseProposedProposal,
   status: "approved",
   decidedAt,
-  linkedCodeThreadId: ids.checkoutThread,
+  linkedCheckoutThreadId: ids.checkoutThread,
   version: 1,
 } as const;
 
@@ -149,7 +149,7 @@ describe("WorkPromotionProposal", () => {
     expect(() =>
       decodeWorkPromotionProposal({
         ...baseProposedProposal,
-        linkedCodeThreadId: ids.checkoutThread,
+        linkedCheckoutThreadId: ids.checkoutThread,
       }),
     ).toThrow();
   });
@@ -171,7 +171,7 @@ describe("WorkPromotionProposal", () => {
         ...baseProposedProposal,
         status: "dismissed",
         decidedAt,
-        linkedCodeThreadId: ids.checkoutThread,
+        linkedCheckoutThreadId: ids.checkoutThread,
         version: 1,
       }),
     ).toThrow();
@@ -200,7 +200,7 @@ describe("WorkPromotionProposal", () => {
       decodeWorkPromotionProposal({
         ...baseProposedProposal,
         status: "approved",
-        linkedCodeThreadId: ids.checkoutThread,
+        linkedCheckoutThreadId: ids.checkoutThread,
         version: 1,
       }),
     ).toThrow();
@@ -273,7 +273,7 @@ describe("WorkPromotionCommandResult", () => {
     const result = {
       kind: "work-promotion-approved",
       proposal: approvedProposal,
-      linkedCodeThreadId: ids.checkoutThread,
+      linkedCheckoutThreadId: ids.checkoutThread,
     } as const;
     expect(decodeWorkPromotionCommandResult(result)).toEqual(result);
   });
@@ -283,7 +283,7 @@ describe("WorkPromotionCommandResult", () => {
       decodeWorkPromotionCommandResult({
         kind: "work-promotion-approved",
         proposal: approvedProposal,
-        linkedCodeThreadId: "55555555-5555-4555-8555-555555555556",
+        linkedCheckoutThreadId: "55555555-5555-4555-8555-555555555556",
       }),
     ).toThrow();
   });
@@ -329,7 +329,7 @@ describe("WorkPromotionFrame", () => {
     const frame = {
       kind: "approved",
       proposal: approvedProposal,
-      linkedCodeThreadId: ids.checkoutThread,
+      linkedCheckoutThreadId: ids.checkoutThread,
     } as const;
     expect(decodeWorkPromotionFrame(frame)).toEqual(frame);
   });
@@ -339,7 +339,7 @@ describe("WorkPromotionFrame", () => {
       decodeWorkPromotionFrame({
         kind: "approved",
         proposal: baseProposedProposal,
-        linkedCodeThreadId: ids.checkoutThread,
+        linkedCheckoutThreadId: ids.checkoutThread,
       }),
     ).toThrow();
   });

@@ -35,7 +35,7 @@ import type {
   UsageQueryFilter,
 } from "@octant/client-runtime";
 
-type FolderWorkspaceTab = Extract<WorkspaceTab, { readonly kind: "work-thread" }>;
+type FolderWorkspaceTab = Extract<WorkspaceTab, { readonly kind: "thread"; readonly mode: "work" }>;
 type WorkProject = Extract<ProjectSummary, { readonly type: "work" }>;
 
 export interface FolderEnvironmentProps {
@@ -233,11 +233,11 @@ export function FolderEnvironment(props: FolderEnvironmentProps) {
   ].filter((row) => row !== null);
 
   return (
-    <div className="code-thread-environment">
+    <div className="checkout-environment">
       <ThreadEnvironmentPanel
         {...(props.active === undefined ? {} : { active: props.active })}
         add={add}
-        contextSubjectKey={`work-thread:${String(props.tab.threadId)}`}
+        contextSubjectKey={`thread.folder:${String(props.tab.threadId)}`}
         {...(folderRows.length === 0 ? {} : { folder: folderRows })}
         mode="work"
         open={environmentOpen}
@@ -287,7 +287,7 @@ export function FolderEnvironment(props: FolderEnvironmentProps) {
         threadMove={props.threadMove}
         threadTitle={props.tab.title}
         usage={{
-          subjectType: "work-thread",
+          subjectType: "thread.folder",
           subjectId: String(props.tab.threadId),
           projectId: project === undefined ? undefined : String(project.id),
           // Another computer's account is not in this window's plan reading.
@@ -299,7 +299,7 @@ export function FolderEnvironment(props: FolderEnvironmentProps) {
           onOpenUsageDashboard: props.onOpenUsageDashboard,
         }}
       />
-      <div className="code-thread-environment__content">
+      <div className="checkout-environment__content">
         <ThreadMovePromptScope
           active={props.active}
           threadId={String(props.tab.threadId)}

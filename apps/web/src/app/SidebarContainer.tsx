@@ -684,10 +684,10 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     personMemoryClient,
   ]);
 
-  const { chatEnabled, workEnabled } = settings;
+  const { textThreadsEnabled, folderThreadsEnabled } = settings;
   const modes = useMemo(
-    () => enabledModes({ chatEnabled, workEnabled }),
-    [chatEnabled, workEnabled],
+    () => enabledModes({ textThreadsEnabled, folderThreadsEnabled }),
+    [textThreadsEnabled, folderThreadsEnabled],
   );
   const projects = useMemo(() => sidebarProjects(allProjects, modes), [allProjects, modes]);
   const showLocal =
@@ -705,7 +705,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
       onRetry: actions.retryCode,
     });
   }
-  if (workEnabled && workStatus !== "ready") {
+  if (folderThreadsEnabled && workStatus !== "ready") {
     pendingThreadSources.push({
       status: workStatus,
       errorMessage: props.workErrorMessage,
@@ -988,7 +988,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                 onSelectionChange: setEnvironmentSelection,
               },
             })}
-        {...(showLocal && chatEnabled
+        {...(showLocal && textThreadsEnabled
           ? {
               ...(chatErrorMessage === undefined ? {} : { chatErrorMessage }),
               ...(chatStatus === "ready" ? {} : { chatStatus }),

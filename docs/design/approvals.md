@@ -1835,7 +1835,7 @@ is granted in place of what was taken away.
   `project.code-permission-mode-changed@1`, which keeps the older
   `codeAccessPersistence` in step so the Project terminal and `octant project
   access` agree); a thread's own change is journaled as
-  `code.thread-updated@1`. A Project that remembered Full access before
+  `thread.updated@1`. A Project that remembered Full access before
   Project modes existed starts its threads in Full access, as it did. Full
   access needs no native confirmation and is always journaled on the thread:
   session-only Full access is gone, and a session grant left from before is

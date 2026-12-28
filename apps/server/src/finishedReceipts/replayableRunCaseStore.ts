@@ -45,9 +45,9 @@ const READ_ONLY_ACTOR = decodeActor({
 
 export const REPLAYABLE_RUN_CASE_AGGREGATE_TYPES = [
   "project",
-  "work-thread",
+  "thread.folder",
   "work-turn",
-  "code-thread",
+  "thread.checkout",
   "code-operation",
   PERSON_MEMORY_UNTRACED_AGGREGATE_TYPE,
   THREAD_FINISHED_RECEIPT_AGGREGATE_TYPE,
@@ -57,7 +57,7 @@ const RECEIPT_STALENESS_AGGREGATE_TYPES = [
   THREAD_FINISHED_RECEIPT_AGGREGATE_TYPE,
   "code-operation",
   "code-file",
-  "work-thread",
+  "thread.folder",
   "work-turn",
   "work-artifact",
   TOOL_EFFECT_AGGREGATE_TYPE,
@@ -151,9 +151,8 @@ class ReplayableRunCaseAccumulator {
     }
 
     if (
-      envelope.aggregateType === "work-thread" &&
-      (envelope.eventName === "work.thread-created@1" ||
-        envelope.eventName === "work.thread-updated@1")
+      envelope.aggregateType === "thread.folder" &&
+      (envelope.eventName === "thread.created@1" || envelope.eventName === "thread.updated@1")
     ) {
       const thread = asRecord(asRecord(envelope.payload)?.thread);
       const threadId = readStringField(thread, "id") ?? envelope.aggregateId;
@@ -188,7 +187,7 @@ class ReplayableRunCaseAccumulator {
         }
         return;
       }
-      if (envelope.eventName === "work.thread-rewound@1") {
+      if (envelope.eventName === "thread.folder-rewound@1") {
         const payload = asRecord(envelope.payload);
         const threadId = readStringField(payload, "threadId");
         const removed = Array.isArray(payload?.removedRequestIds)
@@ -211,9 +210,8 @@ class ReplayableRunCaseAccumulator {
     }
 
     if (
-      envelope.aggregateType === "code-thread" &&
-      (envelope.eventName === "code.thread-created@1" ||
-        envelope.eventName === "code.thread-updated@1")
+      envelope.aggregateType === "thread.checkout" &&
+      (envelope.eventName === "thread.created@1" || envelope.eventName === "thread.updated@1")
     ) {
       const thread = asRecord(asRecord(envelope.payload)?.thread);
       const threadId = readStringField(thread, "id") ?? envelope.aggregateId;
@@ -501,7 +499,7 @@ export class ReplayableRunCaseStore {
 
 interface RawJournalRow {
   readonly global_sequence: number;
-  readonly aggregate_type: string;
+  readonly stream: string;
   readonly aggregate_id: string;
   readonly event_name: string;
   readonly event_version: number;
@@ -550,9 +548,9 @@ function readReplayableRunCasesFromReadOnlySqlite(
 ): ReadonlyArray<ReplayableRunCase> {
   const aggregateList = REPLAYABLE_RUN_CASE_AGGREGATE_TYPES.map((type) => `'${type}'`).join(", ");
   const rows = connection.all(
-    `SELECT global_sequence, aggregate_type, aggregate_id, event_name, event_version, payload_json
+    `SELECT global_sequence, stream, aggregate_id, event_name, event_version, payload_json
      FROM event_journal
-     WHERE aggregate_type IN (${aggregateList})
+     WHERE stream IN (${aggregateList})
      ORDER BY global_sequence ASC`,
   ) as ReadonlyArray<RawJournalRow>;
 
@@ -566,7 +564,7 @@ function readReplayableRunCasesFromReadOnlySqlite(
     }
     accumulator.apply({
       globalSequence: row.global_sequence,
-      aggregateType: row.aggregate_type,
+      aggregateType: row.stream,
       aggregateId: row.aggregate_id,
       eventName: row.event_name,
       eventVersion: row.event_version,
@@ -604,11 +602,11 @@ export function readLatestFinishedReceiptFromDatabase(
   try {
     const aggregateList = RECEIPT_STALENESS_AGGREGATE_TYPES.map((type) => `'${type}'`).join(", ");
     const rows = connection.all(
-      `SELECT global_sequence, event_id, aggregate_type, aggregate_id, aggregate_version,
+      `SELECT global_sequence, event_id, stream, aggregate_id, aggregate_version,
               event_name, event_version, host_id, correlation_id, causation_id,
               actor_kind, actor_id, actor_json, occurred_at, payload_json
        FROM event_journal
-       WHERE aggregate_type IN (${aggregateList})
+       WHERE stream IN (${aggregateList})
        ORDER BY global_sequence ASC`,
     ) as ReadonlyArray<RawFullJournalRow>;
 
@@ -624,9 +622,9 @@ export function readLatestFinishedReceiptFromDatabase(
 
       const envelope = decodeReadOnlyEnvelope(row, payload);
       if (envelope === undefined) continue;
-      const list = envelopesByType.get(row.aggregate_type) ?? [];
+      const list = envelopesByType.get(row.stream) ?? [];
       list.push(envelope);
-      envelopesByType.set(row.aggregate_type, list);
+      envelopesByType.set(row.stream, list);
     }
 
     const readOnlyJournal: Pick<Journal, "append" | "replayAggregateType"> = {
@@ -678,7 +676,7 @@ function decodeReadOnlyEnvelope(
     return decodeEventEnvelope({
       globalSequence: row.global_sequence,
       eventId: row.event_id,
-      aggregateType: row.aggregate_type,
+      aggregateType: row.stream,
       aggregateId: row.aggregate_id,
       aggregateVersion: row.aggregate_version,
       eventName: row.event_name,

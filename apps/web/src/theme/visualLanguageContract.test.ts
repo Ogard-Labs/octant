@@ -139,7 +139,7 @@ describe("the public-block visual language", () => {
 
   it("fades the transcript at its edges and keeps the rail's foot on screen", () => {
     const system = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
-    const code = readFileSync(join(webRoot, "styles/code-thread.css"), "utf8");
+    const code = readFileSync(join(webRoot, "styles/checkout-workspace.css"), "utf8");
     const shell = readFileSync(join(webRoot, "styles/shell.css"), "utf8");
     const rail = readFileSync(join(webRoot, "shell/SidebarRail.tsx"), "utf8");
     // Chat, Work, and Code share one frame, so one fade: text under the pane
@@ -152,7 +152,7 @@ describe("the public-block visual language", () => {
     expect(system).toContain("margin-bottom: calc(-1 * var(--oct-composer-overlap));");
     expect(system).toContain("padding-bottom: calc(32px + var(--oct-composer-overlap, 0px));");
     expect(system).toContain("scroll-padding-bottom: var(--oct-composer-overlap, 0px);");
-    expect(code).not.toMatch(/\.code-thread-workspace__conversation \{[^}]*mask-image/);
+    expect(code).not.toMatch(/\.checkout-workspace__conversation \{[^}]*mask-image/);
     // Only the destinations scroll; Settings and usage stay put, so a short
     // window never cuts the last item through its icon or hides the foot.
     expect(shell).toMatch(/\.sidebar-rail__scroll \{[^}]*overflow-y: auto;[^}]*mask-image:/);
@@ -843,7 +843,7 @@ describe("the public-block visual language", () => {
     // after the shared recipe shipped.
     expect(shell).not.toMatch(/\.code-composer-adapter__card\s*\{[^}]*box-shadow:\s*none/);
     expect(shell).not.toMatch(/\.code-composer-adapter__card\s*>\s*\.composer-row\s*\{/);
-    expect(styles).not.toMatch(/\.code-thread-workspace__composer\s*\{[^}]*box-shadow:\s*none/);
+    expect(styles).not.toMatch(/\.checkout-workspace__composer\s*\{[^}]*box-shadow:\s*none/);
   });
 
   it("keeps a quiet inset edge and the same soft corners as the prompt grows", () => {
@@ -1536,9 +1536,9 @@ describe("the public-block visual language", () => {
     );
     expect(chat).not.toMatch(/\.chat-transcript \.turn-user/);
     expect(chat).not.toMatch(/\.chat-composer__status \{/);
-    expect(styles).not.toMatch(/\.code-thread-workspace__message--user/);
-    expect(styles).not.toMatch(/\.code-thread-workspace__composer \.composer-(?:input|row)\b/);
-    expect(styles).not.toMatch(/\.code-thread-workspace__status \{/);
+    expect(styles).not.toMatch(/\.checkout-workspace__message--user/);
+    expect(styles).not.toMatch(/\.checkout-workspace__composer \.composer-(?:input|row)\b/);
+    expect(styles).not.toMatch(/\.checkout-workspace__status \{/);
     for (const source of transcripts) {
       expect(source).toContain("transcript-scroll");
       expect(source).toContain("turn-user");

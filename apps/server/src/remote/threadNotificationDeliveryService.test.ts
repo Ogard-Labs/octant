@@ -958,9 +958,9 @@ describe("ordinary-thread notifications", () => {
     expect(JSON.stringify(alerts)).not.toContain("Finance");
 
     const written = connection
-      .prepare("SELECT DISTINCT aggregate_type FROM event_journal ORDER BY aggregate_type")
-      .all() as ReadonlyArray<{ readonly aggregate_type: string }>;
-    expect(written.map((row) => row.aggregate_type)).toEqual([
+      .prepare("SELECT DISTINCT stream FROM event_journal ORDER BY stream")
+      .all() as ReadonlyArray<{ readonly stream: string }>;
+    expect(written.map((row) => row.stream)).toEqual([
       "remote-push-delivery",
       "remote-push-registration",
     ]);

@@ -190,7 +190,7 @@ export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
                 rows: startSize.rows,
                 ...(folderThreadId === undefined
                   ? {}
-                  : { workThreadId: decodeThreadId(folderThreadId) }),
+                  : { folderThreadId: decodeThreadId(folderThreadId) }),
               },
         );
         if (startedFor !== generation.current) {

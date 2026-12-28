@@ -83,7 +83,7 @@ const insertLegacyRow = (
 ): void => {
   connection
     .prepare(
-      "INSERT INTO event_journal (event_id, aggregate_type, aggregate_id, aggregate_version, event_name, event_version, host_id, correlation_id, actor_kind, actor_id, occurred_at, payload_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO event_journal (event_id, stream, aggregate_id, aggregate_version, event_name, event_version, host_id, correlation_id, actor_kind, actor_id, occurred_at, payload_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .run(
       row.eventId,
@@ -190,9 +190,9 @@ function seedPopulatedLegacyStore(connection: SqliteConnection): void {
   });
   insertLegacyRow(connection, {
     eventId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-    aggregateType: "chat-thread",
+    aggregateType: "thread.text",
     aggregateId: folderlessThreadId,
-    eventName: "chat.thread-created@1",
+    eventName: "thread.created@1",
     payload: {
       kind: "thread-created",
       thread: {
@@ -212,9 +212,9 @@ function seedPopulatedLegacyStore(connection: SqliteConnection): void {
   });
   insertLegacyRow(connection, {
     eventId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
-    aggregateType: "code-thread",
+    aggregateType: "thread.checkout",
     aggregateId: checkoutThreadId,
-    eventName: "code.thread-created@1",
+    eventName: "thread.created@1",
     payload: {
       kind: "thread-created",
       thread: {
@@ -244,9 +244,9 @@ function seedPopulatedLegacyStore(connection: SqliteConnection): void {
   });
   insertLegacyRow(connection, {
     eventId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
-    aggregateType: "work-thread",
+    aggregateType: "thread.folder",
     aggregateId: folderThreadId,
-    eventName: "work.thread-created@1",
+    eventName: "thread.created@1",
     payload: {
       kind: "thread-created",
       thread: {
@@ -407,10 +407,14 @@ describe("remote native exit evidence: migration and projection rebuild", () => 
       state: "active",
     });
     expect(
-      connection.prepare("SELECT count(*) AS count FROM chat_thread_projection").get(),
+      connection
+        .prepare("SELECT count(*) AS count FROM thread_projection WHERE stream = 'thread.text'")
+        .get(),
     ).toEqual({ count: 1 });
     expect(
-      connection.prepare("SELECT count(*) AS count FROM code_thread_projection").get(),
+      connection
+        .prepare("SELECT count(*) AS count FROM thread_projection WHERE stream = 'thread.checkout'")
+        .get(),
     ).toEqual({ count: 1 });
     connection.close();
   });

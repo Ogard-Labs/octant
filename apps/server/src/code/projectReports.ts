@@ -27,7 +27,7 @@ const reportSource = `
       MAX(global_sequence) AS sequence
     FROM event_journal
     WHERE json_extract(payload_json, '$.projectId') = (SELECT projectId FROM requested)
-      AND aggregate_type = 'thread-finished-receipt'
+      AND stream = 'thread-finished-receipt'
       AND event_name = 'thread.finished-receipt-recorded@1'
       AND json_extract(payload_json, '$.mode') = 'code'
     GROUP BY aggregate_id, json_extract(payload_json, '$.turnId')
@@ -37,9 +37,9 @@ const reportSource = `
     turn.runtime_work_id AS operationId, turn.state, turn.updated_at AS updatedAt,
     max(turn.last_sequence, coalesce(reply.last_sequence, 0), coalesce(rec.sequence, 0)) AS sequence,
     rec.sequence AS receiptSequence, ${codeTranscriptText("reply", "body_text")} AS replyBody
-  FROM code_thread_projection worker
-  JOIN code_thread_projection owner
-    ON owner.thread_id = json_extract(worker.thread_json, '$.coordinatorThreadId')
+  FROM thread_projection AS worker
+  JOIN thread_projection AS owner
+    ON owner.stream = 'thread.checkout' AND owner.thread_id = json_extract(worker.thread_json, '$.coordinatorThreadId')
     AND owner.project_id = worker.project_id
   JOIN code_runtime_projection turn ON turn.thread_id = worker.thread_id
   LEFT JOIN code_transcript_search_projection reply
@@ -47,7 +47,7 @@ const reportSource = `
     AND reply.content_role = 'assistant'
   LEFT JOIN receipts rec ON rec.workerId = worker.thread_id AND rec.operationId = turn.runtime_work_id
     AND turn.state = 'completed'
-  WHERE worker.project_id = (SELECT projectId FROM requested) AND turn.work_kind = 'provider-turn'
+  WHERE worker.stream = 'thread.checkout' AND worker.project_id = (SELECT projectId FROM requested) AND turn.work_kind = 'provider-turn'
     AND turn.state <> 'running' AND COALESCE(reply.rewound, 0) = 0
     AND (turn.state <> 'completed' OR rec.sequence IS NOT NULL OR length(trim(replyBody)) > 0)`;
 

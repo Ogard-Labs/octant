@@ -510,7 +510,7 @@ function openStore(wrap: (connection: SqliteConnection) => SqliteConnection = (o
       updatedAt: string,
       extra: Readonly<Record<string, unknown>> = {},
     ) {
-      append({ aggregateType: "code-thread", aggregateId: threadId }, 0, "code.thread-created@1", {
+      append({ aggregateType: "thread.checkout", aggregateId: threadId }, 0, "thread.created@1", {
         kind: "thread-created",
         thread: {
           ...extra,

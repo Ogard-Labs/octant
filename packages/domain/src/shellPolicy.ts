@@ -215,8 +215,8 @@ export function nextMessageSuggestionsOn(
 
 export function defaultShellSettings(): ShellSettings {
   return {
-    chatEnabled: true,
-    workEnabled: true,
+    textThreadsEnabled: true,
+    folderThreadsEnabled: true,
     // Wide enough for a thread's title to be read rather than guessed: at 232px
     // a two-line row showed about twenty characters of it.
     sidebarWidth: 280,
@@ -1544,10 +1544,7 @@ export function windowAdmitsProject(
  * and other surfaces stay refused with the thread's record gone.
  */
 function opensAsTombstone(tab: WorkspaceTab, resolves: WorkspaceContextResolves): boolean {
-  return (
-    (tab.kind === "chat-thread" || tab.kind === "code-overview" || tab.kind === "work-thread") &&
-    resolves.departedThread?.(tab) === true
-  );
+  return tab.kind === "thread" && resolves.departedThread?.(tab) === true;
 }
 
 export function resolveWorkspaceContext(
@@ -1690,9 +1687,7 @@ export function resolveWorkspaceContext(
     // context must fail closed rather than journaling a durable tab with no
     // authoritative Project binding.
     if (
-      tab.kind === "chat-thread" ||
-      tab.kind === "code-overview" ||
-      tab.kind === "work-thread" ||
+      tab.kind === "thread" ||
       tab.kind === "code-file" ||
       tab.kind === "code-terminal" ||
       tab.kind === "code-test" ||
@@ -2002,15 +1997,15 @@ export function sameWorkspaceSurface(a: WorkspaceTab, b: WorkspaceTab): boolean 
       return (
         b.kind === "project" && a.mode === b.mode && String(a.projectId) === String(b.projectId)
       );
-    case "chat-thread":
-      return b.kind === "chat-thread" && String(a.threadId) === String(b.threadId);
-    case "work-thread":
+    case "thread":
       return (
-        b.kind === "work-thread" &&
-        String(a.threadId) === String(b.threadId) &&
-        sameOptionalId(a.hostId, b.hostId)
+        b.kind === "thread" &&
+        a.mode === b.mode &&
+        a.threadId === b.threadId &&
+        // A checkout can move between hosts. Selecting it again activates
+        // the committed pane without replacing its host binding.
+        (a.mode !== "work" || (b.mode === "work" && sameOptionalId(a.hostId, b.hostId)))
       );
-    case "code-overview":
     case "code-git":
     case "code-local-review":
       return "threadId" in b && String(a.threadId) === String(b.threadId);

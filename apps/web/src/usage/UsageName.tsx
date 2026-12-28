@@ -21,9 +21,9 @@ export function UsageNamesProvider(props: {
 
 const KIND_LABELS: Readonly<Record<string, string>> = {
   provider: "Provider",
-  "chat-thread": THREAD_SCOPE_LABEL.chat,
-  "work-thread": THREAD_SCOPE_LABEL.work,
-  "code-thread": THREAD_SCOPE_LABEL.code,
+  "thread.text": THREAD_SCOPE_LABEL.chat,
+  "thread.folder": THREAD_SCOPE_LABEL.work,
+  "thread.checkout": THREAD_SCOPE_LABEL.code,
   "image-job": "Image job",
   project: "Project",
   "code-project": "Project",

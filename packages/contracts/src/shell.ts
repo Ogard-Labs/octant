@@ -1229,8 +1229,8 @@ export const UsageHistoryDriver = Schema.Literals(USAGE_HISTORY_DRIVERS);
 export type UsageHistoryDriver = typeof UsageHistoryDriver.Type;
 
 export const ShellSettings = Schema.Struct({
-  chatEnabled: Schema.Boolean,
-  workEnabled: Schema.Boolean,
+  textThreadsEnabled: Schema.Boolean,
+  folderThreadsEnabled: Schema.Boolean,
   /**
    * Where Octant puts what nobody gave a home: Work and Code threads started
    * without a Project bind `<folder>/Work` and `<folder>/Code`, and artifact
@@ -2070,22 +2070,27 @@ const ProjectWorkspaceTab = Schema.Struct({
   title: NonEmptyTrimmedString,
 });
 
-const FolderlessWorkspaceTab = Schema.Struct({
-  kind: Schema.Literal("chat-thread"),
+// One surface identity across all threads. The route is a lookup hint only.
+// A text conversation has no remote folder or checkout to bind a host to.
+const threadTabFields = {
+  kind: Schema.Literal("thread"),
   id: WorkspaceTabId,
   threadId: ThreadId,
-  mode: Schema.Literal("chat"),
   title: NonEmptyTrimmedString,
-});
-
-const FolderWorkspaceTab = Schema.Struct({
-  kind: Schema.Literal("work-thread"),
-  id: WorkspaceTabId,
-  threadId: ThreadId,
-  mode: Schema.Literal("work"),
-  title: NonEmptyTrimmedString,
-  hostId: Schema.optional(HostId),
-});
+} as const;
+const ThreadWorkspaceTab = Schema.Union([
+  Schema.Struct({ ...threadTabFields, mode: Schema.Literal("chat") }),
+  Schema.Struct({
+    ...threadTabFields,
+    mode: Schema.Literal("work"),
+    hostId: Schema.optional(HostId),
+  }),
+  Schema.Struct({
+    ...threadTabFields,
+    mode: Schema.Literal("code"),
+    hostId: Schema.optional(HostId),
+  }),
+]);
 
 const CodeWorkspaceTabFields = {
   id: WorkspaceTabId,
@@ -2094,11 +2099,6 @@ const CodeWorkspaceTabFields = {
   title: NonEmptyTrimmedString,
   hostId: Schema.optional(HostId),
 } as const;
-
-const CodeOverviewWorkspaceTab = Schema.Struct({
-  kind: Schema.Literal("code-overview"),
-  ...CodeWorkspaceTabFields,
-});
 
 const CodeFileWorkspaceTab = Schema.Struct({
   kind: Schema.Literal("code-file"),
@@ -2215,7 +2215,7 @@ const SideChatWorkspaceTab = Schema.Struct({
  * through the existing preview contracts; a missing, changed, revoked, or
  * offline source restores as an honest unavailable/stale placeholder.
  *
- * `boundCodeThreadId` carries the optional Code thread binding so the pure
+ * `checkoutThreadId` carries the optional Code thread binding so the pure
  * authority policy can fail closed across worktrees within the same Code
  * Project; the host still enforces worktree containment.
  */
@@ -2231,7 +2231,7 @@ const PreviewWorkspaceTab = Schema.Struct({
   opaqueRef: PreviewOpaqueRef,
   displayName: PreviewDisplayName,
   viewerState: Schema.optional(PreviewViewerState),
-  boundCodeThreadId: Schema.optional(ThreadId),
+  checkoutThreadId: Schema.optional(ThreadId),
 });
 
 // A Canvas tab names the Project the Canvas belongs to, or `null` for a Chat
@@ -2280,9 +2280,7 @@ export const WorkspaceTab = Schema.Union([
   DraftThreadWorkspaceTab,
   SettingsWorkspaceTab,
   ProjectWorkspaceTab,
-  FolderlessWorkspaceTab,
-  FolderWorkspaceTab,
-  CodeOverviewWorkspaceTab,
+  ...ThreadWorkspaceTab.members,
   CodeFileWorkspaceTab,
   CodeTerminalWorkspaceTab,
   CodeTestWorkspaceTab,

@@ -150,7 +150,7 @@ describe("a paired computer's Code start screen", () => {
     await waitFor(() => expect(surfaces.at(-1)?.actsAsHostPerson).toBe(true));
     const paired = videoClients.at(-1);
 
-    await expect(paired?.list({ threadKind: "code-thread", scopeId })).resolves.toEqual({
+    await expect(paired?.list({ threadKind: "thread.checkout", scopeId })).resolves.toEqual({
       jobs: [],
     });
     const createObjectURL = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:paired-clip");

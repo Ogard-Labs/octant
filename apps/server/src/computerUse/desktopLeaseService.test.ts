@@ -1376,7 +1376,7 @@ describe("desktop lease service", () => {
     expect(fake.backend.calls()).not.toContain("acquire");
     expect(
       connection
-        .prepare("SELECT COUNT(*) AS rows FROM event_journal WHERE aggregate_type = ?")
+        .prepare("SELECT COUNT(*) AS rows FROM event_journal WHERE stream = ?")
         .get("desktop-lease"),
     ).toEqual({ rows: 0 });
   });

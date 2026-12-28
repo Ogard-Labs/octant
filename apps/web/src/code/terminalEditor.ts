@@ -6,7 +6,7 @@ import { TerminalOpenerInputsContext } from "./terminalOpenerInputs";
 
 /** The terminal a printed path came from, which names the folder it is relative to. */
 export type TerminalPathPlace =
-  | { readonly kind: "code-thread"; readonly threadId: string }
+  | { readonly kind: "thread.checkout"; readonly threadId: string }
   | { readonly kind: "project"; readonly projectId: string; readonly terminalId?: string };
 
 /**

@@ -909,7 +909,10 @@ function RemoteFolderThreadWithTools(props: {
           />
         )}
       </div>
-      <div className="remote-code-thread" data-tool={activeTool === undefined ? "closed" : "open"}>
+      <div
+        className="remote-checkout-thread"
+        data-tool={activeTool === undefined ? "closed" : "open"}
+      >
         {props.children}
         {activeTool === "browser" && props.browserClient !== undefined ? (
           <RemoteThreadToolPanel onClose={() => setTool(undefined)} title="Browser">
@@ -1463,7 +1466,7 @@ function RemoteCodeConversation(
           </Suspense>
         ) : null}
         <div
-          className="remote-code-thread"
+          className="remote-checkout-thread"
           data-tool={activeTool === undefined ? "closed" : "open"}
         >
           <CheckoutWorkspace

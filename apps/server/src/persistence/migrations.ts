@@ -7,7 +7,7 @@ import {
   MigrationHistoryMismatch,
 } from "./migrationErrors";
 import type { SqliteConnection } from "./sqlitePort";
-import { SPEND_TURN_PROJECTION_SQL } from "./spendCeilingPersistenceSchema";
+import { THREAD_STORAGE_MIGRATION_SQL } from "./threadStorageMigration";
 
 export interface Migration {
   readonly version: number;
@@ -1683,6 +1683,21 @@ CREATE INDEX provider_instance_projection_driver_idx
   ON provider_instance_projection(driver_kind);
 CREATE INDEX provider_instance_projection_enabled_idx
   ON provider_instance_projection(enabled);
+`;
+
+const SPEND_TURN_PROJECTION_SQL = `
+CREATE TABLE spend_turn_projection (
+  reservation_id TEXT PRIMARY KEY NOT NULL,
+  thread_type TEXT NOT NULL CHECK(thread_type IN ('chat-thread', 'work-thread', 'code-thread')),
+  thread_id TEXT NOT NULL,
+  project_id TEXT,
+  started_at TEXT NOT NULL,
+  settled_at TEXT NOT NULL,
+  run_time_ms INTEGER NOT NULL CHECK(run_time_ms >= 0),
+  last_sequence INTEGER NOT NULL CHECK(last_sequence > 0)
+) STRICT;
+CREATE INDEX spend_turn_thread_idx ON spend_turn_projection (thread_id, settled_at);
+CREATE INDEX spend_turn_project_idx ON spend_turn_projection (project_id, settled_at);
 `;
 
 export const MIGRATIONS: ReadonlyArray<Migration> = [
@@ -3523,6 +3538,11 @@ CREATE INDEX validation_evidence_authority_idx
         FROM thread_projection WHERE aggregate_type = 'code-thread';
     `,
   },
+  {
+    version: 150,
+    name: "upgrade_saved_threads",
+    sql: THREAD_STORAGE_MIGRATION_SQL,
+  },
 ];
 
 interface AppliedMigrationRow {
@@ -3592,7 +3612,7 @@ export function applyMigrations(
   connection: SqliteConnection,
   migrations: ReadonlyArray<Migration>,
   clock: () => string,
-  onApplied?: (applied: number, pending: number) => void,
+  onProgress?: (applied: number, pending: number) => void,
 ): MigrationStatus {
   assertMigrationsApplicable(connection, migrations);
 
@@ -3616,7 +3636,14 @@ export function applyMigrations(
 
     try {
       connection.transaction(() => {
-        connection.exec(migration.sql);
+        // Long migrations mark complete SQL batches so startup can report
+        // progress even while the event loop is blocked. One transaction and
+        // one checksum cover every batch. Only the commit advances the count.
+        const batches = migration.sql.split(/^ *-- migration-progress$/m);
+        for (const [index, sql] of batches.entries()) {
+          if (index > 0) onProgress?.(appliedVersions.length, pending.length);
+          connection.exec(sql);
+        }
         insertHistory.run(migration.version, migration.name, checksum(migration.sql), clock());
       })();
     } catch {
@@ -3624,7 +3651,7 @@ export function applyMigrations(
     }
 
     appliedVersions.push(migration.version);
-    onApplied?.(appliedVersions.length, pending.length);
+    onProgress?.(appliedVersions.length, pending.length);
   }
 
   return {

@@ -1,3 +1,4 @@
+import { ThreadStream } from "./modes";
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AggregateVersion, UtcTimestamp } from "./events";
@@ -176,7 +177,7 @@ export const VIDEO_JOB_STATUSES = [
 export const VideoJobStatus = Schema.Literals(VIDEO_JOB_STATUSES);
 export type VideoJobStatus = typeof VideoJobStatus.Type;
 
-export const VideoJobThreadKind = Schema.Literals(["chat-thread", "work-thread", "code-thread"]);
+export const VideoJobThreadKind = ThreadStream;
 export type VideoJobThreadKind = typeof VideoJobThreadKind.Type;
 
 /**

@@ -2745,13 +2745,13 @@ function LaunchedShell(
     () => coveredReads.over(chatReads),
     [chatReads, coveredReads],
   );
-  const chatSearchEnabled = controller.settings?.chatEnabled === true;
-  const workSearchEnabled = controller.settings?.workEnabled === true;
+  const chatSearchEnabled = controller.settings?.textThreadsEnabled === true;
+  const workSearchEnabled = controller.settings?.folderThreadsEnabled === true;
   const searchableModes = useMemo(
     () =>
       enabledModes({
-        chatEnabled: chatSearchEnabled,
-        workEnabled: workSearchEnabled,
+        textThreadsEnabled: chatSearchEnabled,
+        folderThreadsEnabled: workSearchEnabled,
       }),
     [chatSearchEnabled, workSearchEnabled],
   );
@@ -4253,13 +4253,13 @@ function LaunchedShell(
   const contextSubject = useMemo(() => {
     if (activeMode === "chat" && activeFolderlessThreadId !== undefined) {
       return decodeContextSubjectRef({
-        aggregateType: "chat-thread",
+        aggregateType: "thread.text",
         aggregateId: String(activeFolderlessThreadId),
       });
     }
     if (activeMode === "work" && activeFolderThreadId !== undefined) {
       return decodeContextSubjectRef({
-        aggregateType: "work-thread",
+        aggregateType: "thread.folder",
         aggregateId: String(activeFolderThreadId),
       });
     }
@@ -4269,7 +4269,7 @@ function LaunchedShell(
       activeCheckoutThreadDisplayReady
     ) {
       return decodeContextSubjectRef({
-        aggregateType: "code-thread",
+        aggregateType: "thread.checkout",
         aggregateId: String(activeCheckoutThreadId),
       });
     }
@@ -5269,10 +5269,8 @@ function LaunchedShell(
       dockThreadKey === undefined ||
       document.target.projectId !== activeProjectId ||
       (activeMode === "code"
-        ? document.target.boundCodeThreadId !== activeCheckoutThreadId || dockServerCheckout
-        : activeMode !== "work" ||
-          document.target.boundCodeThreadId !== undefined ||
-          dockServerWork)
+        ? document.target.checkoutThreadId !== activeCheckoutThreadId || dockServerCheckout
+        : activeMode !== "work" || document.target.checkoutThreadId !== undefined || dockServerWork)
     )
       return;
     setSelectedDocuments((current) => updateLocalDocuments(current, scope, document));
@@ -6393,11 +6391,11 @@ function LaunchedShell(
   );
   const workCreateThreadAvailable = workProviderChoice !== undefined;
   const enabledProjectTypes = new Set(
-    enabledModes(controller.settings ?? { chatEnabled: true, workEnabled: true }),
+    enabledModes(controller.settings ?? { textThreadsEnabled: true, folderThreadsEnabled: true }),
   );
   const textOnlyGroups = useMemo(() => toolsOffGroups(chatProviderGroups), [chatProviderGroups]);
   const toolsOffStart =
-    controller.settings?.chatEnabled === true &&
+    controller.settings?.textThreadsEnabled === true &&
     String(createHostId) === String(LOCAL_HOST_ID) &&
     chatController.status === "ready" &&
     chatController.sendToolsOffTurn !== undefined
@@ -8736,7 +8734,7 @@ function LaunchedShell(
     isDesktop: props.hostBridge !== undefined,
     windowCapability: props.projectWindowCapability,
     loadCodeBoard,
-    loadWorkBoard: controller.settings?.workEnabled === true ? loadWorkBoard : undefined,
+    loadWorkBoard: controller.settings?.folderThreadsEnabled === true ? loadWorkBoard : undefined,
     needsYouAskClients,
     otherComputerAsks,
     pairedWaiting,
@@ -12269,7 +12267,7 @@ function LaunchedShell(
           (thread) =>
             String(thread.id) === String(activeFolderThreadId) && thread.projectId === projectId,
         )
-          ? { workThreadId: decodeThreadId(String(activeFolderThreadId)) }
+          ? { folderThreadId: decodeThreadId(String(activeFolderThreadId)) }
           : {}),
         ...(folder === undefined ? {} : { folder }),
         // The host refuses it without the Work task, so nothing is guessed.
@@ -12328,7 +12326,7 @@ function LaunchedShell(
         workNavigation.bootstrap?.threads.some(
           (thread) => thread.id === activeFolderThreadId && thread.projectId === projectId,
         )
-          ? { workThreadId: decodeThreadId(String(activeFolderThreadId)) }
+          ? { folderThreadId: decodeThreadId(String(activeFolderThreadId)) }
           : {}),
         ...(folder === undefined ? {} : { folder }),
         ...(activeMode !== "code" ||
@@ -12555,9 +12553,9 @@ function LaunchedShell(
       : {
           onCloneRepositories: () => openProjectCreate("code", { source: "github", bulk: true }),
         }),
-    ...(enabledModes(controller.settings ?? { chatEnabled: true, workEnabled: true }).includes(
-      "code",
-    )
+    ...(enabledModes(
+      controller.settings ?? { textThreadsEnabled: true, folderThreadsEnabled: true },
+    ).includes("code")
       ? { onAddFolders: () => openProjectCreate("code", { severalFolders: true }) }
       : {}),
     ...(nextWaiting === undefined ? {} : { onJumpToNextWaiting: jumpToNextWaiting }),
@@ -13571,7 +13569,7 @@ function LaunchedShell(
                             () => false,
                           ) ?? Promise.resolve(false))
                         : controller.updateSettings({ automaticUpdateChecks: allowed }),
-              workEnabled: controller.settings?.workEnabled ?? true,
+              folderThreadsEnabled: controller.settings?.folderThreadsEnabled ?? true,
               workModel:
                 workSettings.status === "unsupported" ? rawDraftSelection : firstRunWorkModel,
               // Code's saved default, whatever mode the window shows: the

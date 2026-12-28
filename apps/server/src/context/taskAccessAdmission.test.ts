@@ -26,7 +26,7 @@ const scope = decodeWindowId("82000000-0000-4000-8000-000000000001");
 const project = decodeProjectId("82000000-0000-4000-8000-000000000020");
 const otherProject = decodeProjectId("82000000-0000-4000-8000-000000000021");
 const subject = decodeContextSubjectRef({
-  aggregateType: "code-thread",
+  aggregateType: "thread.checkout",
   aggregateId: "82000000-0000-4000-8000-000000000002",
 });
 const capability = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";

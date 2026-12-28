@@ -147,12 +147,12 @@ describe("startOctantServer", () => {
           const threadId = randomUUID();
           const now = new Date().toISOString();
           (yield* Persistence).journal.append({
-            aggregate: { aggregateType: "chat-thread", aggregateId: threadId },
+            aggregate: { aggregateType: "thread.text", aggregateId: threadId },
             expectedVersion: 0,
             events: [
               {
                 eventId: randomUUID(),
-                eventName: "chat.thread-created@1",
+                eventName: "thread.created@1",
                 eventVersion: 1,
                 correlationId: randomUUID(),
                 actor: { kind: "system", actorId: randomUUID() },
@@ -176,7 +176,7 @@ describe("startOctantServer", () => {
               },
             ],
           });
-          const offersPath = (id: string) => `/api/offers?threadKind=chat-thread&scopeId=${id}`;
+          const offersPath = (id: string) => `/api/offers?threadKind=thread.text&scopeId=${id}`;
           const list = yield* Effect.promise(() => fromPaired(offersPath(threadId)));
           expect(list?.status).toBe(200);
           expect(
@@ -1205,8 +1205,8 @@ describe("startOctantServer", () => {
                     windowId,
                     expectedVersion: 1,
                     settings: {
-                      chatEnabled: false,
-                      workEnabled: false,
+                      textThreadsEnabled: false,
+                      folderThreadsEnabled: false,
                       sidebarWidth: 320,
                       contextSidebarWidth: 360,
                       lastContextSurface: "project-memory",
@@ -1238,8 +1238,8 @@ describe("startOctantServer", () => {
           );
           expect(yield* Effect.promise(() => committedBootstrap.json())).toMatchObject({
             settings: {
-              chatEnabled: false,
-              workEnabled: false,
+              textThreadsEnabled: false,
+              folderThreadsEnabled: false,
               sidebarWidth: 320,
               contextSidebarWidth: 360,
               lastContextSurface: "project-memory",

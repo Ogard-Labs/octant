@@ -2223,7 +2223,7 @@ export class CoordinatorService {
   /** Feed committed journal appends: an admitted agent message may wake its recipient. */
   onCommittedEvents(events: ReadonlyArray<EventEnvelope>): void {
     for (const event of events) {
-      if (event.eventName === "code.thread-updated@1") {
+      if (event.eventName === "thread.updated@1" && event.aggregateType === "thread.checkout") {
         this.#onThreadUpdated(event.payload);
         continue;
       }

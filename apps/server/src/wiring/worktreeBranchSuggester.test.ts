@@ -84,7 +84,7 @@ describe("createHostWorktreeBranchSuggester", () => {
     expect(admit).toHaveBeenCalledWith(
       expect.objectContaining({
         projectId: String(input.projectId),
-        threadType: "code-thread",
+        threadType: "thread.checkout",
         countsAsTurn: false,
         estimatedCostUsdMicros: "unknown",
         turnUpperBoundTokens: 4_000,

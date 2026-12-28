@@ -744,7 +744,7 @@ export function ChatComposer(props: ChatComposerProps) {
           presentation="menu"
           profiles={props.imageGeneration.profiles}
           scopeId={props.imageGeneration.scopeId}
-          threadKind="chat-thread"
+          threadKind="thread.text"
         />
       )}
       <ChatResearchControl

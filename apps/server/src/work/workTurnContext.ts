@@ -148,7 +148,7 @@ export function planWorkTurnContext(input: {
   const manifest = decodeContextManifest({
     id: input.uuid(),
     subject: decodeContextSubjectRef({
-      aggregateType: "work-thread",
+      aggregateType: "thread.folder",
       aggregateId: String(input.threadId),
     }),
     providerInstanceId,

@@ -715,7 +715,7 @@ describe("managed Code thread creation (composer submit -> worktree -> thread bi
     const appended = journal.append.mock.calls.map(
       (call) => (call[0] as { events: { eventName: string }[] }).events[0]!.eventName,
     );
-    expect(appended).toEqual(["code.checkout-observed@1", "code.thread-created@1"]);
+    expect(appended).toEqual(["code.checkout-observed@1", "thread.created@1"]);
     // The receipt transitioned to ready only after HEAD confirmation.
     expect(receipts.transition).toHaveBeenCalledWith(
       "60000000-0000-4000-8000-000000000020",
@@ -735,7 +735,7 @@ describe("managed Code thread creation (composer submit -> worktree -> thread bi
         await clone();
       },
       cloneDependencies: async () => {
-        const bound = host.eventOrder().includes(`code.thread-created@1 ${threadId}`);
+        const bound = host.eventOrder().includes(`thread.created@1 ${threadId}`);
         steps.push(bound ? "bound" : "unbound");
         await Promise.resolve();
         steps.push("cloned");
@@ -1106,7 +1106,7 @@ describe("a thread made from a thread marked with outside content", () => {
     // There is no moment at which the fork is journaled and its mark is not.
     const order = host.eventOrder();
     expect(order.indexOf(`thread.external-content-ingested@1 ${threadId}`)).toBeLessThan(
-      order.indexOf(`code.thread-created@1 ${threadId}`),
+      order.indexOf(`thread.created@1 ${threadId}`),
     );
   });
 
@@ -1202,9 +1202,7 @@ describe("a thread made from a thread marked with outside content", () => {
         failure: { message: expect.stringContaining("outside content") },
       });
       expect(git.removeWorktree).toHaveBeenCalled();
-      expect(host.eventOrder().some((event) => event.startsWith("code.thread-created@1"))).toBe(
-        false,
-      );
+      expect(host.eventOrder().some((event) => event.startsWith("thread.created@1"))).toBe(false);
       expect(host.marked(String(threadId))).toBe(false);
     }
   });
@@ -1215,9 +1213,9 @@ describe("a thread made from a thread marked with outside content", () => {
     host.connection
       .prepare(
         `INSERT INTO event_journal (
-          event_id, aggregate_type, aggregate_id, aggregate_version, event_name, event_version,
+          event_id, stream, aggregate_id, aggregate_version, event_name, event_version,
           correlation_id, actor_kind, actor_id, occurred_at, payload_json, host_id
-        ) VALUES (?, 'chat-thread', ?, 1, 'chat.thread-created@1', 1, ?, 'system', ?, ?, ?, 'local')`,
+        ) VALUES (?, 'thread.text', ?, 1, 'thread.created@1', 1, ?, 'system', ?, ?, ?, 'local')`,
       )
       .run(
         host.uuid(),
@@ -1236,21 +1234,14 @@ describe("a thread made from a thread marked with outside content", () => {
     });
     const chatMark = host.marks(String(threadId)).map((event) => event.payload);
     expect(chatMark).toHaveLength(1);
+    const beforeFork = host.eventOrder();
     const { codeService, git } = forkingHarness(host);
 
     await expect(codeService.execute(windowId, forkCommand)).rejects.toMatchObject({
       failure: { category: "conflict", message: "That thread ID is already in use." },
     });
     expect(git.addWorktree).not.toHaveBeenCalled();
-    expect(
-      host
-        .eventOrder()
-        .some(
-          (event) =>
-            event.startsWith("code.thread-created@1") ||
-            event.startsWith("code.checkout-observed@1"),
-        ),
-    ).toBe(false);
+    expect(host.eventOrder()).toEqual(beforeFork);
     expect(host.marks(String(threadId)).map((event) => event.payload)).toEqual(chatMark);
   });
 
@@ -1259,7 +1250,7 @@ describe("a thread made from a thread marked with outside content", () => {
     host.markSource();
     const failingJournal: CodePersistencePort["journal"] = {
       append: (request) => {
-        if (JSON.stringify(request).includes('"eventName":"code.thread-created@1"')) {
+        if (JSON.stringify(request).includes('"eventName":"thread.created@1"')) {
           throw new Error("disk full");
         }
         return host.journal.append(request);
@@ -1356,7 +1347,7 @@ describe("a thread confirmed from a marked planner thread's proposal", () => {
     // There is no moment at which the thread is journaled and its mark is not.
     const order = host.eventOrder();
     expect(order.indexOf(`thread.external-content-ingested@1 ${threadId}`)).toBeLessThan(
-      order.indexOf(`code.thread-created@1 ${threadId}`),
+      order.indexOf(`thread.created@1 ${threadId}`),
     );
 
     rebuildProjection({
@@ -1416,9 +1407,7 @@ describe("a thread confirmed from a marked planner thread's proposal", () => {
         failure: { message: expect.stringContaining("outside content") },
       });
       expect(git.removeWorktree).toHaveBeenCalled();
-      expect(host.eventOrder().some((event) => event.startsWith("code.thread-created@1"))).toBe(
-        false,
-      );
+      expect(host.eventOrder().some((event) => event.startsWith("thread.created@1"))).toBe(false);
       expect(host.marked(String(threadId))).toBe(false);
       expect(planner.readView(windowId, projectId).proposals[0]?.proposal.status).toBe("pending");
     }
@@ -1540,12 +1529,12 @@ describe("moving a thread into its own worktree", () => {
     expect(result.outcome.thread.version).toBe(5);
     const appended = journal.append.mock.calls.map(([request]) => request);
     const threadAppend = appended.find(
-      (request) => request.aggregate.aggregateType === "code-thread",
+      (request) => request.aggregate.aggregateType === "thread.checkout",
     );
     expect(threadAppend?.expectedVersion).toBe(3);
     expect(threadAppend?.events.map((event: { eventName: string }) => event.eventName)).toEqual([
       CHECKOUT_THREAD_MOVED_TO_WORKTREE,
-      "code.thread-updated@1",
+      "thread.updated@1",
     ]);
     expect(threadAppend?.events[0]?.payload).toMatchObject({
       fromCheckoutId: sharedCheckoutId,
@@ -1663,7 +1652,7 @@ describe("moving a thread into its own worktree", () => {
     expect(fixture.branchExists()).toBe(false);
     expect(
       fixture.journal.append.mock.calls.some(
-        ([request]) => request.aggregate.aggregateType === "code-thread",
+        ([request]) => request.aggregate.aggregateType === "thread.checkout",
       ),
     ).toBe(false);
   });
@@ -1915,7 +1904,7 @@ describe("continuing a Code thread imported from Octant", () => {
   const threadAppend = (journal: ReturnType<typeof harness>["journal"]) =>
     journal.append.mock.calls
       .map(([request]) => request)
-      .find((request) => request.aggregate.aggregateType === "code-thread");
+      .find((request) => request.aggregate.aggregateType === "thread.checkout");
 
   it("makes a new branch and a worktree in Nightly's own folder, and writes nothing in Octant's", async () => {
     const fixture = continuing({ octantFolder: "dirty" });
@@ -1942,7 +1931,7 @@ describe("continuing a Code thread imported from Octant", () => {
     const append = threadAppend(fixture.journal);
     expect(append?.events.map((event: { eventName: string }) => event.eventName)).toEqual([
       CHECKOUT_THREAD_MOVED_TO_WORKTREE,
-      "code.thread-updated@1",
+      "thread.updated@1",
     ]);
     const moved = append?.events[0]?.payload;
     expect(moved).toMatchObject({
@@ -2169,7 +2158,7 @@ describe("continuing a Code thread imported from Octant on the Project's own che
     expect(fixture.applySourceFiles).not.toHaveBeenCalled();
     const append = fixture.journal.append.mock.calls
       .map(([request]) => request)
-      .find((request) => request.aggregate.aggregateType === "code-thread");
+      .find((request) => request.aggregate.aggregateType === "thread.checkout");
     expect(append?.events[0]?.payload).toMatchObject({
       fromCheckoutId: sharedCheckoutId,
       toCheckoutId: String(result.checkoutId),
@@ -2204,7 +2193,7 @@ describe("continuing a Code thread imported from Octant on the Project's own che
 
 describe("which Code threads came from Octant", () => {
   const imported = "60000000-0000-4000-8000-000000000090";
-  const record = (codeThreadIds?: ReadonlyArray<string>) => ({
+  const record = (checkoutThreadIds?: ReadonlyArray<string>) => ({
     aggregateVersion: 1,
     eventName: "data.octant-import-recorded@1",
     payload: {
@@ -2214,7 +2203,7 @@ describe("which Code threads came from Octant", () => {
       conflicts: [],
       heldBack: [],
       counts: { events: 1, threads: 1, contentRows: 0, settled: 0 },
-      ...(codeThreadIds === undefined ? {} : { codeThreadIds }),
+      ...(checkoutThreadIds === undefined ? {} : { checkoutThreadIds }),
     },
   });
   const provenance = (records: ReadonlyArray<unknown>, moves: ReadonlyArray<unknown> = []) =>

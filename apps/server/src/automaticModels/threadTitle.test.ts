@@ -180,15 +180,15 @@ function fixture(
     updatedAt: now,
   });
   function writeTitle(title: string) {
-    const expectedVersion = readAggregateVersion(connection, "chat-thread", thread.id);
+    const expectedVersion = readAggregateVersion(connection, "thread.text", thread.id);
     const created = expectedVersion === 0;
     journal.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: thread.id },
+      aggregate: { aggregateType: "thread.text", aggregateId: thread.id },
       expectedVersion,
       events: [
         {
           eventId: randomUUID(),
-          eventName: created ? "chat.thread-created@1" : "chat.thread-updated@1",
+          eventName: created ? "thread.created@1" : "thread.updated@1",
           eventVersion: 1,
           correlationId: randomUUID(),
           actor: { kind: "local-user", actorId: randomUUID() },
@@ -219,12 +219,12 @@ function fixture(
         });
   if (folderThread !== undefined) {
     journal.append({
-      aggregate: { aggregateType: "work-thread", aggregateId: folderThread.id },
+      aggregate: { aggregateType: "thread.folder", aggregateId: folderThread.id },
       expectedVersion: 0,
       events: [
         {
           eventId: randomUUID(),
-          eventName: "work.thread-created@1",
+          eventName: "thread.created@1",
           eventVersion: 1,
           correlationId: randomUUID(),
           actor: { kind: "local-user", actorId: randomUUID() },
@@ -340,13 +340,13 @@ function fixture(
     setTokenCeiling: () =>
       spendCeiling.execute("local-window", {
         kind: "set-spend-ceiling",
-        scope: { kind: "thread", threadType: "chat-thread", threadId: thread.id },
+        scope: { kind: "thread", threadType: "thread.text", threadId: thread.id },
         expectedVersion: decodeAggregateVersion(0),
         policy: { tokenBudget: 100_000, maxTokensPerTurn: 10_000 },
         window: { kind: "lifetime" },
       }),
     admitLastTurn: () => {
-      const scope = { kind: "thread", threadType: "chat-thread", threadId: thread.id } as const;
+      const scope = { kind: "thread", threadType: "thread.text", threadId: thread.id } as const;
       spendCeiling.execute("local-window", {
         kind: "set-spend-ceiling",
         scope,
@@ -401,7 +401,7 @@ describe("Model-backed thread titles", () => {
     expect(test.readUsage()).toMatchObject([
       {
         requestShape: "thread-title",
-        subject: { aggregateType: "chat-thread" },
+        subject: { aggregateType: "thread.text" },
         inputTokens: 19,
       },
     ]);

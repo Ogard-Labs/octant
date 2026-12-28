@@ -54,7 +54,7 @@ function Harness(props: {
       {...(props.onSetPinned === undefined ? {} : { onSetPinned: props.onSetPinned })}
       snapshot={props.snapshot ?? contextFixture()}
       status={props.status ?? "ready"}
-      subjectKey={props.subjectKey ?? "chat-thread:a"}
+      subjectKey={props.subjectKey ?? "thread.text:a"}
     >
       <ComposerContextMeterGate enabled={props.visible ?? true}>
         <div>
@@ -186,7 +186,7 @@ describe("ComposerContextMeter", () => {
       <ComposerContextMeterProvider
         fallback={{ limits: [] }}
         status="not-planned"
-        subjectKey="code-thread:acp"
+        subjectKey="thread.checkout:acp"
         usageReporting="not-reported"
       >
         <ComposerContextMeterGate enabled>
@@ -223,7 +223,7 @@ describe("ComposerContextMeter", () => {
           },
         }}
         status="ready"
-        subjectKey="work-thread:acp"
+        subjectKey="thread.folder:acp"
         usageReporting="not-reported"
       >
         <ComposerContextMeterGate enabled>
@@ -250,7 +250,7 @@ describe("ComposerContextMeter", () => {
             limits: [{ window: "five_hour", status: "warning", utilization: 0.91 }],
           }}
           status="not-planned"
-          subjectKey="code-thread:unused"
+          subjectKey="thread.checkout:unused"
         >
           <ComposerContextMeterGate enabled>
             <ComposerContextMeter />
@@ -484,10 +484,10 @@ describe("ComposerContextMeter", () => {
   it("closes a popover that belonged to the previous pane when the subject changes", async () => {
     const user = userEvent.setup();
     function Switching() {
-      const [subjectKey, setSubjectKey] = useState("chat-thread:a");
+      const [subjectKey, setSubjectKey] = useState("thread.text:a");
       return (
         <Harness subjectKey={subjectKey}>
-          <button onClick={() => setSubjectKey("chat-thread:b")} type="button">
+          <button onClick={() => setSubjectKey("thread.text:b")} type="button">
             Switch pane
           </button>
         </Harness>
@@ -517,7 +517,7 @@ describe("ComposerContextMeter", () => {
 
   it("goes on keeping the place of a ring that has nothing to show yet once its pane is chosen", () => {
     const pane = (enabled: boolean | undefined) => (
-      <ComposerContextMeterProvider status="not-planned" subjectKey="chat-thread:a">
+      <ComposerContextMeterProvider status="not-planned" subjectKey="thread.text:a">
         <ComposerContextMeterGate enabled={enabled}>
           <ComposerContextMeter />
         </ComposerContextMeterGate>
@@ -564,11 +564,11 @@ describe("ComposerContextMeter", () => {
 
   it("closes the context inspector when the subject changes", async () => {
     const user = userEvent.setup();
-    const { rerender } = render(<Harness subjectKey="chat-thread:a" />);
+    const { rerender } = render(<Harness subjectKey="thread.text:a" />);
     await user.click(screen.getByRole("button", { name: /Show context usage/i }));
     await user.click(screen.getByRole("button", { name: "Inspect context" }));
     expect(await screen.findByRole("dialog", { name: "Context inspector" })).toBeVisible();
-    rerender(<Harness subjectKey="chat-thread:b" />);
+    rerender(<Harness subjectKey="thread.text:b" />);
     expect(screen.queryByRole("dialog", { name: "Context inspector" })).not.toBeInTheDocument();
   });
 
@@ -587,14 +587,14 @@ describe("ComposerContextMeter", () => {
       </ComposerContextMeterProvider>
     );
     const ring = () => document.querySelector(".composer-context-meter__ring");
-    const { rerender } = render(meter(undefined, "chat-thread:a"));
+    const { rerender } = render(meter(undefined, "thread.text:a"));
     expect(ring()).toBeNull();
-    rerender(meter({ limits: [], contextTokens: 0, contextWindow: 1_000 }, "chat-thread:a"));
+    rerender(meter({ limits: [], contextTokens: 0, contextWindow: 1_000 }, "thread.text:a"));
     expect(ring()).toBeNull();
-    rerender(meter({ limits: [], contextTokens: 10, contextWindow: 1_000 }, "chat-thread:a"));
+    rerender(meter({ limits: [], contextTokens: 10, contextWindow: 1_000 }, "thread.text:a"));
     expect(ring()).not.toBeNull();
 
-    rerender(meter(undefined, "chat-thread:b"));
+    rerender(meter(undefined, "thread.text:b"));
     expect(ring()).toBeNull();
     await user.click(screen.getByRole("button", { name: "Shortcut" }));
     expect(screen.getByRole("dialog", { name: "Context usage" })).toHaveTextContent(
@@ -619,7 +619,7 @@ describe("ComposerContextMeter", () => {
           limits: [],
         }}
         status="not-planned"
-        subjectKey="code-thread:a"
+        subjectKey="thread.checkout:a"
       >
         <ComposerContextMeterGate enabled>
           <ComposerContextMeter />
@@ -655,7 +655,7 @@ describe("ComposerContextMeter", () => {
           limits: [],
         }}
         status="not-planned"
-        subjectKey="code-thread:a"
+        subjectKey="thread.checkout:a"
       >
         <ComposerContextMeterGate enabled>
           <ComposerContextMeter />
@@ -675,7 +675,7 @@ describe("ComposerContextMeter", () => {
         <ComposerContextMeterProvider
           fallback={fallback}
           status="not-planned"
-          subjectKey="code-thread:a"
+          subjectKey="thread.checkout:a"
         >
           <ComposerContextMeterGate enabled>
             <ComposerContextMeter />
@@ -795,7 +795,7 @@ describe("ComposerContextMeter", () => {
             },
           }}
           status="not-planned"
-          subjectKey="code-thread:a"
+          subjectKey="thread.checkout:a"
         >
           <ComposerContextMeterGate enabled>
             <ComposerContextMeter />
@@ -833,7 +833,7 @@ describe("ComposerContextMeter", () => {
           limits: [],
         }}
         status="not-planned"
-        subjectKey="code-thread:a"
+        subjectKey="thread.checkout:a"
       >
         <ComposerContextMeterGate enabled>
           <ComposerContextMeter />
@@ -853,7 +853,7 @@ describe("ComposerContextMeter", () => {
       <ComposerContextMeterProvider
         fallback={{ contextWindow: 200_000, contextTokens: 120_000, limits: [] }}
         status="not-planned"
-        subjectKey="code-thread:a"
+        subjectKey="thread.checkout:a"
       >
         <ComposerContextMeterGate enabled>
           <ComposerContextMeter />
@@ -879,7 +879,7 @@ describe("ComposerContextMeter", () => {
           limits: [],
         }}
         status="not-planned"
-        subjectKey="code-thread:a"
+        subjectKey="thread.checkout:a"
       >
         <ComposerContextMeterGate enabled>
           <ComposerContextMeter />
@@ -911,7 +911,7 @@ describe("ComposerContextMeter", () => {
           ],
         }}
         status="not-planned"
-        subjectKey="code-thread:a"
+        subjectKey="thread.checkout:a"
       >
         <ComposerContextMeterGate enabled>
           <ComposerContextMeter />
@@ -933,7 +933,7 @@ describe("ComposerContextMeter", () => {
       <ComposerContextMeterProvider
         fallback={{ inputTokens: 165_600, outputTokens: 5_580, limits: [] }}
         status="not-planned"
-        subjectKey="code-thread:a"
+        subjectKey="thread.checkout:a"
       >
         <ComposerContextMeterGate enabled>
           <ComposerContextMeter />
@@ -974,7 +974,7 @@ describe("ComposerContextMeter", () => {
             <ComposerContextMeterProvider
               fallback={fallback}
               status="not-planned"
-              subjectKey="code-thread:a"
+              subjectKey="thread.checkout:a"
             >
               <ComposerContextMeterGate enabled>
                 <ComposerContextMeter />
@@ -1031,7 +1031,7 @@ describe("ComposerContextMeter", () => {
           ],
         }}
         status="not-planned"
-        subjectKey="code-thread:a"
+        subjectKey="thread.checkout:a"
       >
         <ComposerContextMeterGate enabled>
           <ComposerContextMeter />
@@ -1087,7 +1087,7 @@ describe("ComposerContextMeter", () => {
           ],
         }}
         status="not-planned"
-        subjectKey="code-thread:a"
+        subjectKey="thread.checkout:a"
       >
         <ComposerContextMeterGate enabled>
           <ComposerContextMeter />
@@ -1118,7 +1118,7 @@ describe("ComposerContextMeter", () => {
           ],
         }}
         status="not-planned"
-        subjectKey="code-thread:a"
+        subjectKey="thread.checkout:a"
       >
         <ComposerContextMeterGate enabled>
           <ComposerContextMeter />
@@ -1145,7 +1145,7 @@ describe("ComposerContextMeter", () => {
           limits: [{ window: "seven_day", status: "warning", utilization: 0.87 }],
         }}
         status="not-planned"
-        subjectKey="code-thread:a"
+        subjectKey="thread.checkout:a"
       >
         <ComposerContextMeterGate enabled>
           <ComposerContextMeter />
@@ -1164,7 +1164,7 @@ describe("ComposerContextMeter", () => {
           limits: [{ window: "seven_day", status: "exhausted", utilization: 1 }],
         }}
         status="not-planned"
-        subjectKey="code-thread:a"
+        subjectKey="thread.checkout:a"
       >
         <ComposerContextMeterGate enabled>
           <ComposerContextMeter />
@@ -1198,7 +1198,7 @@ describe("ComposerContextMeter", () => {
           limits: [{ window: "seven_day", status: "allowed", utilization: 0.12 }],
         }}
         status="not-planned"
-        subjectKey="code-thread:a"
+        subjectKey="thread.checkout:a"
       >
         <ComposerContextMeterGate enabled>
           <ComposerContextMeter />
@@ -1248,7 +1248,7 @@ describe("ComposerContextMeter", () => {
           limits: [],
         }}
         status="not-planned"
-        subjectKey="code-thread:a"
+        subjectKey="thread.checkout:a"
       >
         <ComposerContextMeterGate enabled>
           <ComposerContextMeter />
@@ -1270,7 +1270,7 @@ describe("ComposerContextMeter", () => {
       <ComposerContextMeterProvider
         fallback={{ contextWindow: 200_000, contextTokens: 170_000, limits: [] }}
         status="not-planned"
-        subjectKey="code-thread:a"
+        subjectKey="thread.checkout:a"
       >
         <ComposerContextMeterGate enabled>
           <ComposerContextMeter />
@@ -1307,7 +1307,7 @@ describe("ComposerContextMeter", () => {
             ],
           }}
           status="not-planned"
-          subjectKey="code-thread:a"
+          subjectKey="thread.checkout:a"
         >
           <ComposerContextMeterGate enabled>
             <ComposerContextMeter />
@@ -1339,7 +1339,7 @@ describe("ComposerContextMeter", () => {
           limits: [{ window: "five_hour", status: "warning", utilization: 0.91 }],
         }}
         status="not-planned"
-        subjectKey="code-thread:a"
+        subjectKey="thread.checkout:a"
       >
         <ComposerContextMeterGate enabled>
           <ComposerContextMeter />
@@ -1379,7 +1379,7 @@ describe("ComposerContextMeter", () => {
               }}
               providerInstanceId={String(account)}
               status="not-planned"
-              subjectKey="code-thread:a"
+              subjectKey="thread.checkout:a"
             >
               <ComposerContextMeterGate enabled>
                 <ComposerContextMeter />
@@ -1428,7 +1428,7 @@ describe("ComposerContextMeter", () => {
               providerInstanceId={String(account)}
               snapshot={{ ...base, serviceLimits: { ...base.serviceLimits, quota: thread } }}
               status="ready"
-              subjectKey="code-thread:a"
+              subjectKey="thread.checkout:a"
             >
               <ComposerContextMeterGate enabled>
                 <ComposerContextMeter />
@@ -1461,7 +1461,7 @@ describe("ComposerContextMeter", () => {
           fallback={{ limits: [{ window: "seven_day", status: "allowed", utilization: 0.64 }] }}
           providerInstanceId="10000000-0000-4000-8000-000000000002"
           status="not-planned"
-          subjectKey="code-thread:a"
+          subjectKey="thread.checkout:a"
         >
           <ComposerContextMeterGate enabled>
             <ComposerContextMeter />
@@ -1486,7 +1486,7 @@ describe("ComposerContextMeter", () => {
         fallback={{ contextWindow: 200_000, contextTokens: 50_000, limits: [] }}
         onOpenUsage={onOpenUsage}
         status="not-planned"
-        subjectKey="code-thread:a"
+        subjectKey="thread.checkout:a"
       >
         <ComposerContextMeterGate enabled>
           <ComposerContextMeter />
@@ -1547,7 +1547,7 @@ describe("Compact session", () => {
           ? { snapshot: props.snapshot ?? contextFixture() }
           : { fallback: props.fallback })}
         status={props.fallback === undefined ? "ready" : "not-planned"}
-        subjectKey="chat-thread:a"
+        subjectKey="thread.text:a"
       >
         <ComposerContextMeterGate enabled>
           {props.meter === false ? null : <ComposerContextMeter />}

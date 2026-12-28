@@ -182,9 +182,9 @@ const RETRY_WORDS = {
 } as const;
 
 const SUBJECT_TYPE: Readonly<Record<OctantMode, string>> = {
-  chat: "chat-thread",
-  work: "work-thread",
-  code: "code-thread",
+  chat: "thread.text",
+  work: "thread.folder",
+  code: "thread.checkout",
 };
 
 type DiagnosticsRequest = Parameters<UsageClient["diagnostics"]>[0];

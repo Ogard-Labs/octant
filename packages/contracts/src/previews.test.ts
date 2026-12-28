@@ -592,13 +592,13 @@ describe("PreviewTarget Code thread binding", () => {
   it("round-trips a Code target carrying a bound thread id", () => {
     const codeTarget = {
       ...fileTarget,
-      boundCodeThreadId: "55555555-5555-4555-8555-555555555555",
+      checkoutThreadId: "55555555-5555-4555-8555-555555555555",
     };
     expect(decodePreviewTarget(codeTarget)).toEqual(codeTarget);
   });
 
   it("rejects a bound thread id that is not a UUID", () => {
-    expect(() => decodePreviewTarget({ ...fileTarget, boundCodeThreadId: "not-a-uuid" })).toThrow();
+    expect(() => decodePreviewTarget({ ...fileTarget, checkoutThreadId: "not-a-uuid" })).toThrow();
   });
 });
 

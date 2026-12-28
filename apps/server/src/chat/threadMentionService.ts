@@ -957,7 +957,7 @@ export function createFolderlessThreadMentionDirectory(input: {
       if (view.thread?.version !== undefined)
         options?.observeVersion?.({
           kind: "aggregate",
-          aggregateType: "chat-thread",
+          aggregateType: "thread.text",
           id: String(threadId),
           version: view.thread.version,
         });

@@ -35,11 +35,11 @@ describe("the editor a printed path opens in", () => {
     await waitFor(() => expect(result.current).toBeDefined());
 
     await expect(
-      result.current?.({ kind: "code-thread", threadId: "t" }, { path: "bin/run", line: 2 }),
+      result.current?.({ kind: "thread.checkout", threadId: "t" }, { path: "bin/run", line: 2 }),
     ).resolves.toBeUndefined();
     expect(open).toHaveBeenCalledExactlyOnceWith({
       applicationId: "zed",
-      place: { kind: "code-thread", threadId: "t" },
+      place: { kind: "thread.checkout", threadId: "t" },
       path: "bin/run",
       line: 2,
     });

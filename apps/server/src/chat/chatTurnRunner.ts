@@ -865,7 +865,7 @@ export class ChatTurnRunner {
       const spendAdmission = spendCeiling?.admit({
         reservationId: spendReservationId,
         threadId: String(input.thread.id),
-        threadType: "chat-thread",
+        threadType: "thread.text",
         ...(input.thread.projectId === undefined
           ? {}
           : { projectId: String(input.thread.projectId) }),
@@ -1259,7 +1259,7 @@ export class ChatTurnRunner {
         spendCeiling,
         {
           threadId: String(input.thread.id),
-          threadType: "chat-thread",
+          threadType: "thread.text",
           ...(input.thread.projectId === undefined
             ? {}
             : { projectId: String(input.thread.projectId) }),

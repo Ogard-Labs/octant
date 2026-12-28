@@ -153,7 +153,7 @@ export function OwnerPosturePanel({ spokes }: { readonly spokes: ReadonlyArray<O
             false,
             requested === selected.posture.posture,
           )}
-          {selected.posture.subject.kind === "code-thread" && host !== undefined ? (
+          {selected.posture.subject.kind === "thread.checkout" && host !== undefined ? (
             <OwnerThreadWakeControls
               key={`${host.memberId}:${String(selected.posture.subject.threadId)}`}
               client={host.client}

@@ -77,7 +77,7 @@ describe("AggregateHeadsProjection", () => {
     expect(
       connection
         .prepare(
-          "SELECT aggregate_version, last_sequence FROM aggregate_heads WHERE aggregate_type = ? AND aggregate_id = ?",
+          "SELECT aggregate_version, last_sequence FROM aggregate_heads WHERE stream = ? AND aggregate_id = ?",
         )
         .get("fixture", ids.aggregate),
     ).toEqual({ aggregate_version: 1, last_sequence: 1 });

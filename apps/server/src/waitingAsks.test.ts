@@ -46,7 +46,7 @@ describe("waiting asks", () => {
     const offer = Schema.decodeUnknownSync(ServiceOffer)({
       kind: "generate",
       offerId: "00000000-0000-4000-8000-000000000b01",
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId: folderlessThread,
       requestedAt: "2026-11-13T08:02:00.000Z",
       prompt: "Private image prompt",
@@ -313,7 +313,7 @@ describe("waiting asks", () => {
           Schema.decodeUnknownSync(ServiceOffer)({
             kind: "narrate",
             offerId: "00000000-0000-4000-8000-000000000e01",
-            threadKind: "work-thread",
+            threadKind: "thread.folder",
             scopeId: folderThread,
             requestedAt: "2026-11-13T08:05:00.000Z",
             excerpt: "Confidential draft intro",

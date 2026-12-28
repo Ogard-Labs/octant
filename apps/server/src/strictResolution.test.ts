@@ -40,29 +40,29 @@ describe("Strict resolution", () => {
     };
     const resolve = createStrictResolver({
       checkoutThread: (threadId) =>
-        threadId === "code-thread"
+        threadId === "thread.checkout"
           ? { projectId: "project", strict: state.checkoutThreadStrict }
           : undefined,
       folderThread: (threadId) =>
-        threadId === "work-thread" ? { projectId: "project" } : undefined,
+        threadId === "thread.folder" ? { projectId: "project" } : undefined,
       project: () => ({ type: "code", defaultStrict: state.projectStrict }),
       codeSettings: () => ({ defaultStrict: state.codeDefault }),
       workSettings: () => ({ defaultStrict: state.workDefault }),
     });
 
-    expect(resolve("code-thread")).toBe(false);
+    expect(resolve("thread.checkout")).toBe(false);
     state.codeDefault = true;
-    expect(resolve("code-thread")).toBe(true);
-    expect(resolve("work-thread")).toBe(false);
+    expect(resolve("thread.checkout")).toBe(true);
+    expect(resolve("thread.folder")).toBe(false);
     state.projectStrict = false;
-    expect(resolve("code-thread")).toBe(false);
+    expect(resolve("thread.checkout")).toBe(false);
     state.checkoutThreadStrict = true;
-    expect(resolve("code-thread")).toBe(true);
+    expect(resolve("thread.checkout")).toBe(true);
     // A Chat thread has no switch of its own and follows either default.
-    expect(resolve("chat-thread")).toBe(true);
+    expect(resolve("thread.text")).toBe(true);
     state.codeDefault = false;
-    expect(resolve("chat-thread")).toBe(false);
+    expect(resolve("thread.text")).toBe(false);
     state.workDefault = true;
-    expect(resolve("chat-thread")).toBe(true);
+    expect(resolve("thread.text")).toBe(true);
   });
 });

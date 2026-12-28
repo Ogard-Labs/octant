@@ -55,7 +55,7 @@ const LAUNCH_REFUSED = "scripted-workflow-run-launch-refused@1";
 const OUTPUT_ACCEPTED = "scripted-workflow-run-output-accepted@1";
 const TURN_ENDED = "scripted-workflow-run-turn-ended@1";
 const STEP_SETTLED = "scripted-workflow-run-step-settled@1";
-const THREAD_CREATED = "work.thread-created@1";
+const THREAD_CREATED = "thread.created@1";
 const TOOL_ANSWERED = "tool-effect-settled@1";
 
 const hosts: RealWorkflowHost[] = [];
@@ -733,7 +733,7 @@ describe("named restart cases through the real Work runtime", () => {
 
 const CODE_OPERATION_EVENT = "code.operation-event-recorded@1";
 const CODE_CHECKOUT_OBSERVED = "code.checkout-observed@1";
-const CHECKOUT_THREAD_CREATED = "code.thread-created@1";
+const CHECKOUT_THREAD_CREATED = "thread.created@1";
 const codeEvent = (kind: string) => `"event":{"kind":"${kind}"`;
 const CODE_STARTED = codeEvent("conversation-turn-started");
 const CODE_RESULT = codeEvent("operation-result");

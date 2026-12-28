@@ -1049,7 +1049,7 @@ describe("standalone computers", () => {
     for (const host of [laptop, studio]) {
       expect(host.direct.inventory().links[0]).toMatchObject({ version: 1, lastUsedAt: last });
       const rows = host.connection
-        .prepare("SELECT payload_json FROM event_journal WHERE aggregate_type = ?")
+        .prepare("SELECT payload_json FROM event_journal WHERE stream = ?")
         .all("direct-computer-link-use") as ReadonlyArray<{ readonly payload_json: string }>;
       expect(rows.map((row) => JSON.parse(row.payload_json))).toEqual([
         { linkVersion: 1, lastUsedAt: first },
@@ -1739,7 +1739,7 @@ describe("cross-computer thread status, read, and wait over a hub", () => {
     // contain no transcript text, and survive projection replay cleanly!
     const readerEvents = spokeA.connection
       .prepare(
-        `SELECT event_name, payload_json FROM event_journal WHERE aggregate_type = ? ORDER BY global_sequence ASC`,
+        `SELECT event_name, payload_json FROM event_journal WHERE stream = ? ORDER BY global_sequence ASC`,
       )
       .all(SIBLING_THREAD_OBSERVATION_AGGREGATE) as Array<{
       readonly event_name: string;
@@ -1756,7 +1756,7 @@ describe("cross-computer thread status, read, and wait over a hub", () => {
 
     const askedEvents = spokeB.connection
       .prepare(
-        `SELECT event_name, payload_json FROM event_journal WHERE aggregate_type = ? ORDER BY global_sequence ASC`,
+        `SELECT event_name, payload_json FROM event_journal WHERE stream = ? ORDER BY global_sequence ASC`,
       )
       .all(HUB_THREADS_READ_AGGREGATE) as Array<{
       readonly event_name: string;
@@ -2485,7 +2485,7 @@ describe("another computer's agents starting and steering threads here", () => {
     const rows = (connection: typeof spokeA.connection, aggregateType: string) =>
       connection
         .prepare(
-          `SELECT payload_json FROM event_journal WHERE aggregate_type = ? ORDER BY global_sequence ASC`,
+          `SELECT payload_json FROM event_journal WHERE stream = ? ORDER BY global_sequence ASC`,
         )
         .all(aggregateType) as Array<{ readonly payload_json: string }>;
     const sent = rows(spokeA.connection, THREAD_MEMBER_ACTIONS_AGGREGATE).map(
@@ -2510,7 +2510,7 @@ describe("another computer's agents starting and steering threads here", () => {
     // for the thread id it named, which need not exist.
     const refusedStreams = spokeB.connection
       .prepare(
-        `SELECT aggregate_id, payload_json FROM event_journal WHERE aggregate_type = ? ORDER BY global_sequence ASC`,
+        `SELECT aggregate_id, payload_json FROM event_journal WHERE stream = ? ORDER BY global_sequence ASC`,
       )
       .all(HUB_THREAD_ACTION_AGGREGATE) as Array<{
       readonly aggregate_id: string;

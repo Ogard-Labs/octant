@@ -700,9 +700,9 @@ describe("ProjectProjection", () => {
       events: [event("project.created@1", { project: scratch })],
     });
     journal.append({
-      aggregate: { aggregateType: "code-thread", aggregateId: thread.id },
+      aggregate: { aggregateType: "thread.checkout", aggregateId: thread.id },
       expectedVersion: 0,
-      events: [event("code.thread-created@1", { kind: "thread-created", thread })],
+      events: [event("thread.created@1", { kind: "thread-created", thread })],
     });
     expect(readProject(connection, scratch.id)).toEqual(scratch);
     const promoted = promoteScratchProject(scratch, "App", scratch.updatedAt);
@@ -737,7 +737,7 @@ describe("ProjectProjection", () => {
     });
     connection
       .prepare(`INSERT INTO event_journal (
-      event_id, aggregate_type, aggregate_id, aggregate_version, event_name, event_version,
+      event_id, stream, aggregate_id, aggregate_version, event_name, event_version,
       correlation_id, causation_id, actor_kind, actor_id, occurred_at, payload_json
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(

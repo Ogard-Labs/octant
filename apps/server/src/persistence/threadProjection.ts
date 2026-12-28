@@ -18,8 +18,8 @@ import { Schema } from "effect";
 import type { Projection } from "./projection";
 import type { SqliteConnection } from "./sqlitePort";
 import {
-  THREAD_AGGREGATE_TYPE_BY_MODE,
-  threadModeOfAggregateType,
+  THREAD_STREAM_BY_MODE,
+  threadModeOfStream,
   UNIQUE_THREAD_SOURCE_SQL,
 } from "./threadIdentity";
 import { decodeUsageResumeRow, readUsageResumeState } from "./usageResumeProjection";
@@ -37,7 +37,7 @@ export function projectThread(
   >,
 ): void {
   if (
-    THREAD_AGGREGATE_TYPE_BY_MODE[threadRoute(thread)] !== event.aggregateType ||
+    THREAD_STREAM_BY_MODE[threadRoute(thread)] !== event.aggregateType ||
     String(thread.id) !== String(event.aggregateId) ||
     thread.version !== event.aggregateVersion
   )
@@ -45,10 +45,10 @@ export function projectThread(
   connection
     .prepare(`
     INSERT INTO thread_projection (
-      thread_id, aggregate_type, project_id, checkout_id, lifecycle, schema_version,
+      thread_id, stream, project_id, checkout_id, lifecycle, schema_version,
       thread_json, aggregate_version, updated_at, last_sequence
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT (thread_id, aggregate_type) DO UPDATE SET
+    ON CONFLICT (thread_id, stream) DO UPDATE SET
       project_id = excluded.project_id,
       checkout_id = excluded.checkout_id,
       lifecycle = excluded.lifecycle,
@@ -58,7 +58,7 @@ export function projectThread(
       updated_at = excluded.updated_at,
       last_sequence = excluded.last_sequence
     WHERE excluded.aggregate_version > thread_projection.aggregate_version
-       OR (excluded.aggregate_type = 'chat-thread'
+       OR (excluded.stream = 'thread.text'
            AND excluded.aggregate_version = thread_projection.aggregate_version
            AND excluded.last_sequence >= thread_projection.last_sequence)
   `)
@@ -86,19 +86,19 @@ const completed = Schema.decodeUnknownSync(FolderThreadCompletionConfirmed, STRI
 export class FolderThreadEvents implements Projection {
   readonly name = "thread-folder-snapshots";
   readonly dependencies = ["aggregate-heads"];
-  readonly aggregateTypes = ["work-thread"];
+  readonly aggregateTypes = ["thread.folder"];
 
   reset(connection: SqliteConnection): void {
-    connection.exec("DELETE FROM thread_projection WHERE aggregate_type = 'work-thread'");
+    connection.exec("DELETE FROM thread_projection WHERE stream = 'thread.folder'");
   }
   apply(connection: SqliteConnection, event: EventEnvelope): void {
-    if (event.aggregateType !== "work-thread" || event.eventVersion !== 1) return;
+    if (event.aggregateType !== "thread.folder" || event.eventVersion !== 1) return;
     switch (event.eventName) {
-      case "work.thread-created@1":
+      case "thread.created@1":
         return projectThread(connection, created(event.payload).thread, event);
-      case "work.thread-updated@1":
+      case "thread.updated@1":
         return projectThread(connection, updated(event.payload).thread, event);
-      case "work.thread-completion-confirmed@1":
+      case "thread.completion-confirmed@1":
         return projectThread(connection, completed(event.payload).thread, event);
     }
   }
@@ -106,7 +106,7 @@ export class FolderThreadEvents implements Projection {
 
 export interface ThreadRow {
   readonly thread_id: string;
-  readonly aggregate_type: string;
+  readonly stream: string;
   readonly project_id: string | null;
   readonly checkout_id: string | null;
   readonly lifecycle: string;
@@ -130,7 +130,7 @@ export function decodeThreadRow(connection: SqliteConnection, row: ThreadRow): T
     {
       schemaVersion: row.schema_version,
       aggregateVersion: row.aggregate_version,
-      columns: [row.aggregate_type, row.project_id, row.checkout_id, row.lifecycle, row.updated_at],
+      columns: [row.stream, row.project_id, row.checkout_id, row.lifecycle, row.updated_at],
       text: row.thread_json,
     },
     () => immutableProjection(decodeRecord(row)),
@@ -152,7 +152,7 @@ function decodeRecord(row: ThreadRow): Thread {
     (thread.checkoutId ?? null) !== row.checkout_id ||
     thread.lifecycle !== row.lifecycle ||
     thread.updatedAt !== row.updated_at ||
-    threadRoute(thread) !== threadModeOfAggregateType(row.aggregate_type)
+    threadRoute(thread) !== threadModeOfStream(row.stream)
   )
     throw new Error("Inconsistent thread projection");
   return thread;
@@ -161,7 +161,7 @@ function decodeRecord(row: ThreadRow): Thread {
 const SNAPSHOT_COLUMNS = `t.*, r.resume_json AS ur_resume_json, r.status AS ur_status, r.detail AS ur_detail`;
 const SNAPSHOT_SOURCE = `thread_projection t
   LEFT JOIN usage_resume_projection r
-    ON r.aggregate_type = t.aggregate_type AND r.aggregate_id = t.thread_id`;
+    ON r.stream = t.stream AND r.aggregate_id = t.thread_id`;
 
 /** An ID without a legacy namespace may resolve only to one journal stream.
  * Even a stream whose projection is missing must prevent a mistaken match. */
@@ -171,7 +171,7 @@ export function readThread(connection: SqliteConnection, id: ThreadId): Thread |
     SELECT ${SNAPSHOT_COLUMNS}, h.aggregate_version AS head_version
     FROM ${SNAPSHOT_SOURCE}
     LEFT JOIN aggregate_heads h
-      ON h.aggregate_type = t.aggregate_type AND h.aggregate_id = t.thread_id
+      ON h.stream = t.stream AND h.aggregate_id = t.thread_id
     WHERE t.thread_id = ? AND ${UNIQUE_THREAD_SOURCE_SQL}
   `)
     .get(id) as (ListedThreadRow & { readonly head_version: AggregateVersion | null }) | undefined;
@@ -180,7 +180,7 @@ export function readThread(connection: SqliteConnection, id: ThreadId): Thread |
   // Turns and attachments can advance the stream between full snapshots.
   // Commands must compare against the live head, after validating the snapshot
   // against its own version. A replay never rewrites the stored snapshot here.
-  return row.aggregate_type === "chat-thread" && row.head_version !== null
+  return row.stream === "thread.text" && row.head_version !== null
     ? { ...thread, version: row.head_version }
     : thread;
 }
@@ -196,9 +196,9 @@ export function readThreadSnapshot(
   const row = connection
     .prepare(`
       SELECT ${SNAPSHOT_COLUMNS} FROM ${SNAPSHOT_SOURCE}
-      WHERE t.thread_id = ? AND t.aggregate_type = ?
+      WHERE t.thread_id = ? AND t.stream = ?
     `)
-    .get(id, THREAD_AGGREGATE_TYPE_BY_MODE[route]) as ListedThreadRow | undefined;
+    .get(id, THREAD_STREAM_BY_MODE[route]) as ListedThreadRow | undefined;
   if (row === undefined) return undefined;
   return options?.storedOnly ? decodeThreadRow(connection, row) : listedThread(connection, row);
 }
@@ -233,13 +233,13 @@ export function listThreadSnapshots(
   routes: OctantMode | ReadonlyArray<OctantMode>,
 ): ReadonlyArray<Thread> {
   const streams = (typeof routes === "string" ? [routes] : routes).map(
-    (route) => THREAD_AGGREGATE_TYPE_BY_MODE[route],
+    (route) => THREAD_STREAM_BY_MODE[route],
   );
   if (streams.length === 0) return [];
   const rows = connection
     .prepare(`
     SELECT ${SNAPSHOT_COLUMNS} FROM ${SNAPSHOT_SOURCE}
-    WHERE t.aggregate_type IN (${streams.map(() => "?").join(", ")})
+    WHERE t.stream IN (${streams.map(() => "?").join(", ")})
       AND t.lifecycle != 'deleted'
     ORDER BY t.updated_at DESC, t.thread_id ASC
   `)

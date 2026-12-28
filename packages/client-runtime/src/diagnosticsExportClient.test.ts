@@ -159,7 +159,7 @@ describe("createDiagnosticsExportClient", () => {
     const growth = {
       generatedAt: "2026-10-16T09:30:00.000Z",
       days,
-      kinds: [{ kind: "chat-thread", counts: Array.from({ length: 14 }, () => 1), total: 14 }],
+      kinds: [{ kind: "thread", counts: Array.from({ length: 14 }, () => 1), total: 14 }],
       journalHead: 14,
       databaseBytes: 8192,
     };

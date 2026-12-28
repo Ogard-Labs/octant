@@ -180,14 +180,14 @@ export function whileChildHolds(
 /** Committed facts that can end what a child run was offered its tools under. */
 export const CHILD_AUTHORITY_AGGREGATES: ReadonlySet<string> = new Set([
   "agent-run",
-  "chat-thread",
+  "thread.text",
   "code-checkout",
-  "code-thread",
+  "thread.checkout",
   "project",
   "provider-instance",
   "shell-settings",
   "window-workspace",
-  "work-thread",
+  "thread.folder",
 ]);
 
 /**

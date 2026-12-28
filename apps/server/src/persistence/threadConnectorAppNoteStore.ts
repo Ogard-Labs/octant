@@ -3,7 +3,7 @@ import { decodeContextSubjectRef, type ProviderContextBlock } from "@octant/cont
 import { frameExternalContentForModel } from "../context/externalContentFraming";
 import { isDeletingOrPurgedSubject } from "./agentRunContentStore";
 import type { SqliteConnection } from "./sqlitePort";
-import { THREAD_AGGREGATE_TYPE_BY_MODE } from "./threadIdentity";
+import { THREAD_STREAM_BY_MODE } from "./threadIdentity";
 
 /**
  * The note a connector app left for the model, one per app call. A store and
@@ -51,7 +51,7 @@ export function writeThreadConnectorAppNote(
     return { status: "refused", reason: "too-large" };
   }
   const subject = decodeContextSubjectRef({
-    aggregateType: THREAD_AGGREGATE_TYPE_BY_MODE[input.mode],
+    aggregateType: THREAD_STREAM_BY_MODE[input.mode],
     aggregateId: input.threadId,
   });
   // A late note must not bring content back while a deletion runs or after a purge.

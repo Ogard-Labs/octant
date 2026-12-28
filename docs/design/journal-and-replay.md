@@ -121,17 +121,37 @@ a turn or attachment has advanced the stream since the last snapshot.
 
 The host and clients use the same thread ID for every binding. A narrower
 reader checks for the required folder grant or checkout before exposing
-its fields. Versioned event tags and serialized reference keys retain
-their spelling. Older clients also match exact host replies to recognize
-thread deletion, retry creation safely and handle a terminal held elsewhere.
-Keep these values at the protocol boundary and translate them for display.
+its fields. The stored aggregate type is `thread`. Its stream key
+(`thread.text`, `thread.folder` or `thread.checkout`) scopes versions,
+replay and lookups. Creating or editing a thread writes `thread.created@1`
+or `thread.updated@1`. Only the actual grants in the validated snapshot
+can authorize operations. Replaying a stream replaces only its snapshots.
 
-Upgrading copies the existing snapshots and preserves the keys referenced
-by transcript rows. A checkpoint catches up folder snapshots from the
-journal on first open. Scoped SQL views keep the transcript and checkout
-queries working. They share the same stored records. Replaying a stream
-replaces only its snapshots. Workflow reconciliation keeps the ordered
-lifecycle facts it needs.
+On the first host start after upgrade, the [migration runner](#persistence)
+verifies a backup before changing the store. Migration 149 consolidates
+snapshots and preserves transcript keys. Migration 150 converts the journal,
+heads, snapshots, workspace panes, terminal actions, visibility settings,
+usage and spending references together. It removes the temporary views.
+Existing IDs, versions, order, checkout bindings and event authors survive.
+Missing folder access and delivery outcomes receive only the defaults their
+original readers used. A projection checkpoint catches up folder snapshots
+from the journal.
+
+The upgrade changes known fields on their owning records. Message bodies,
+provider data, signed receipts and historical digests stay intact. Original
+attachments and continuation receipts keep their existing locations. The
+host reads an original file from the same directory used to finalize it and
+checks the saved size and digest before passing it on.
+
+Before retiring the backup, the host checks the migrated journal, including
+the ID, version and resource binding of each recorded thread. The maintenance CLI
+and import follow the same rule when they open a store first. A failed
+upgrade or journal check restores the pre-upgrade store. The host refuses
+new writes while an interruption marker remains, since recovery would undo
+them on the next start. A later start skips completed migrations.
+Each browser upgrades its own cached tab references on load and saves the
+new format on the next write. Released commands, links and exact replies
+needed by older clients remain at the protocol boundary.
 
 New IDs are unique across all routes. Older stores can have an ID in two
 streams. The snapshot key includes the original stream so both histories
@@ -174,7 +194,7 @@ creation commit atomically. Window access to the Project guards resolution.
 owns dispatch, reporting, and lifecycle.
 
 Each change to a plain-folder thread's repository selection appends a bounded
-`code.thread-repositories-selected@1` snapshot to the `code-thread-repositories`
+`thread.repositories-selected@1` snapshot to the `checkout-repositories`
 stream keyed by thread ID. The envelope records the requesting person or
 paired device and the selection version. The snapshot pins the thread version,
 Project, binding revision, primary checkout and selected repository identities.
@@ -622,16 +642,16 @@ flowchart LR
   and a purge or a projection rebuild drops every kept row of the store.
 - **Migrations.** Ordered, forward-only, checksum-verified, applied in
   transactions before the server reports ready. A changed checksum or an
-  unknown newer migration fails closed; a store backup is taken before a
-  migration runs, and only then: a start with no pending migration takes none.
+  unknown newer migration blocks startup. The host takes a backup only
+  when there are pending migrations.
   On macOS the pre-migration snapshot is a copy-on-write clone of the main file
   (taken after a `wal_checkpoint(TRUNCATE)`) checked with `quick_check` plus the
   migration-history and journal-head checks, which takes about constant time
-  (maintainer decision, 2026-12-13). The tradeoff: `VACUUM INTO` rebuilds
-  indexes, so a clone can carry index-to-table damage into a restore; the
-  snapshot is transient, retired after a successful upgrade, and used only to
-  undo an interrupted migration, and that restore still runs the full
-  `integrity_check`. The host clones only a volume `df -T apfs` lists, because
+  (maintainer decision, 2026-12-13). A clone can preserve damaged indexes
+  that `VACUUM INTO` would rebuild. The host retires the snapshot after a
+  successful upgrade. Restoring it after a failed or interrupted migration
+  still runs the full `integrity_check`. The host clones only a volume
+  `df -T apfs` lists, because
   `cp -c` quietly byte-copies on one that cannot clone. Such a volume, Linux,
   and Windows keep `VACUUM INTO`; manual backups, imports, and restores keep it and the full
   check. A backup the running host takes (through the host-control backup route

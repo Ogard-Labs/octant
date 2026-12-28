@@ -294,10 +294,10 @@ export const decodeOwnerAdministrationSession = Schema.decodeUnknownSync(
  */
 const CodeOwnerPostureSubject = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("project"), projectId: ProjectId }),
-  Schema.Struct({ kind: Schema.Literal("code-thread"), threadId: ThreadId }),
+  Schema.Struct({ kind: Schema.Literal("thread.checkout"), threadId: ThreadId }),
 ]);
 const WorkOwnerPostureSubject = Schema.Struct({
-  kind: Schema.Literal("work-thread"),
+  kind: Schema.Literal("thread.folder"),
   threadId: ThreadId,
 });
 export const OwnerPostureSubject = Schema.Union([CodeOwnerPostureSubject, WorkOwnerPostureSubject]);

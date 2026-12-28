@@ -38,12 +38,12 @@ const codeApproval = {
   mode: "code",
   kind: "approval",
   projectId: "project-code",
-  threadId: "code-thread",
+  threadId: "delivery-1",
   threadTitle: "Fix the flaky build",
   text: "Run: bun run test",
   approves: "tool-call",
   requestedAt: at(4),
-  answer: { threadId: "code-thread", checkoutId: "checkout-1", approvalId: "approval-1" },
+  answer: { threadId: "delivery-1", checkoutId: "checkout-1", approvalId: "approval-1" },
 } as unknown as ThreadPendingRequest;
 
 const codeQuestion = {
@@ -66,7 +66,7 @@ const workApproval = {
   mode: "work",
   kind: "approval",
   projectId: "project-work",
-  threadId: "work-thread",
+  threadId: "draft-1",
   threadTitle: "Quarterly notes",
   text: "Delete: old-draft.md",
   approves: "tool-call",
@@ -77,13 +77,13 @@ const workApproval = {
 const chatQuestion = {
   mode: "chat",
   kind: "question",
-  threadId: "chat-thread",
+  threadId: "notes-1",
   threadTitle: "Trip ideas",
   text: "Which month are you travelling?",
   options: [],
   requestedAt: at(1),
   answer: {
-    threadId: "chat-thread",
+    threadId: "notes-1",
     expectedVersion: 3,
     turnId: "turn-1",
     attemptId: "attempt-1",
@@ -400,7 +400,7 @@ describe("Needs you on Home", () => {
       source({
         pendingRequestClient: reader([codeQuestion, codeApproval, chatQuestion]),
         threadProviders: new Map([
-          ["thread:code:code-thread", { displayName: "Codex", driverKind: "codex" }],
+          ["thread:code:delivery-1", { displayName: "Codex", driverKind: "codex" }],
         ]),
       }),
     );
@@ -507,7 +507,7 @@ describe("Needs you on Home", () => {
     renderNeedsYou(
       source({
         answerClients: answerClients as never,
-        coordinatorTitles: new Map([["code-thread", "Release coordinator"]]),
+        coordinatorTitles: new Map([["delivery-1", "Release coordinator"]]),
         pendingRequestClient: reader([codeApproval, workApproval]),
       }),
     );
@@ -527,7 +527,7 @@ describe("Needs you on Home", () => {
     expect(answerClients.codeClient.executeOperation).toHaveBeenCalledExactlyOnceWith({
       kind: "answer-provider-approval",
       operationId: expect.any(String),
-      threadId: "code-thread",
+      threadId: "delivery-1",
       checkoutId: "checkout-1",
       approvalId: "approval-1",
       decision: "approved",
@@ -897,7 +897,7 @@ describe("Needs you on Home", () => {
       askId: "ask-tool",
       mode: "work",
       projectId: "project-work",
-      threadId: "work-thread",
+      threadId: "draft-1",
       threadTitle: "Quarterly notes",
       requestedAt: at(6),
       text: "Run search_issues from Linear?",
@@ -908,7 +908,7 @@ describe("Needs you on Home", () => {
       kind: "browser-sign-in",
       askId: "ask-sign-in",
       mode: "chat",
-      threadId: "chat-thread",
+      threadId: "notes-1",
       threadTitle: "Trip ideas",
       requestedAt: at(3),
       text: "Sign in at https://example.com",
@@ -964,7 +964,7 @@ describe("Needs you on Home", () => {
       askId: "0a000000-0000-4000-8000-000000000001",
       mode: "code",
       projectId: "project-code",
-      threadId: "code-thread",
+      threadId: "delivery-1",
       threadTitle: "Fix the flaky build",
       requestedAt: at(2),
       text: "Run search_issues from Linear?",
@@ -1007,7 +1007,7 @@ describe("Needs you on Home", () => {
       askId: "0a000000-0000-4000-8000-000000000002",
       mode: "code",
       projectId: "project-code",
-      threadId: "code-thread",
+      threadId: "delivery-1",
       threadTitle: "Fix the flaky build",
       requestedAt: at(2),
       text: "A program in a terminal, not this thread's agent, asks to open https://example.com in the Browser",
@@ -1173,7 +1173,7 @@ describe("Needs you on Home with other computers", () => {
     // Answered on its own computer: the row carries no answer buttons here.
     expect(within(card).queryByRole("button", { name: "Allow once" })).toBeNull();
     await user.click(row);
-    expect(onOpenOtherComputerAsk).toHaveBeenCalledWith("studio-host", "code-thread");
+    expect(onOpenOtherComputerAsk).toHaveBeenCalledWith("studio-host", "delivery-1");
     await user.click(
       within(card).getByRole("button", { name: "Open Fix the flaky build on Studio" }),
     );
@@ -1200,7 +1200,7 @@ describe("Needs you on Home with other computers", () => {
           {
             hostId: cached.hostId,
             computer: cached.computer,
-            threadId: "code-thread",
+            threadId: "delivery-1",
             title: "Current title",
           },
         ],
@@ -1214,7 +1214,7 @@ describe("Needs you on Home with other computers", () => {
     expect(within(card).queryByText("Pick a database")).toBeNull();
     expect(within(card).getByText("2")).toBeInTheDocument();
     await user.click(within(card).getByText("Current title"));
-    expect(onOpenOtherComputerAsk).toHaveBeenCalledExactlyOnceWith("studio-host", "code-thread");
+    expect(onOpenOtherComputerAsk).toHaveBeenCalledExactlyOnceWith("studio-host", "delivery-1");
     await user.click(screen.getByRole("button", { name: "Open Inbox" }));
     expect(onOpenInbox).toHaveBeenCalledOnce();
   });

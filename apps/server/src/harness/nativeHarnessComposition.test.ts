@@ -1069,9 +1069,9 @@ describe("native harness composition", () => {
     });
 
     it.each([
-      ["chat", "chat-thread"],
-      ["work", "work-thread"],
-      ["code", "code-thread"],
+      ["chat", "thread.text"],
+      ["work", "thread.folder"],
+      ["code", "thread.checkout"],
     ] as const)(
       "answers both tools from the %s thread's own state",
       async (mode, aggregateType) => {

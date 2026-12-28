@@ -406,7 +406,7 @@ describe("updated native session tools", () => {
     const action = await screen.findByRole("button", { name: "Continue with updated tools" });
     expect(noticePill()).toContainElement(action);
     expect(action.closest(".thread-composer__surface")).toBeNull();
-    expect(container.querySelector(".code-thread-workspace__waiting")).toBeNull();
+    expect(container.querySelector(".checkout-workspace__waiting")).toBeNull();
     expect(screen.getByLabelText("Follow-up message")).toHaveValue("Use updated tools");
     expect(code.sendFollowUp).not.toHaveBeenCalled();
     fireEvent.drop(screen.getByLabelText("Follow-up message"), {
@@ -1637,7 +1637,7 @@ describe("CheckoutWorkspace", () => {
               displayName: "Design studio",
               summary: "Open the workspace for design.",
               mode: "code",
-              panes: ["code-overview"],
+              panes: ["thread"],
               defaultSkills: [],
             },
           ],
@@ -4017,11 +4017,12 @@ describe("CheckoutWorkspace", () => {
   });
 
   it("keeps the transcript top-aligned like a conversation instead of bottom-anchoring it", () => {
-    const styles = readFileSync(resolve(process.cwd(), "src/styles/code-thread.css"), "utf8");
-    expect(styles).toMatch(/\.code-thread-workspace__transcript\s*\{[^}]*margin:\s*0 auto;/);
-    expect(styles).not.toMatch(
-      /\.code-thread-workspace__transcript\s*\{[^}]*margin:\s*auto auto 0;/,
+    const styles = readFileSync(
+      resolve(process.cwd(), "src/styles/checkout-workspace.css"),
+      "utf8",
     );
+    expect(styles).toMatch(/\.checkout-workspace__transcript\s*\{[^}]*margin:\s*0 auto;/);
+    expect(styles).not.toMatch(/\.checkout-workspace__transcript\s*\{[^}]*margin:\s*auto auto 0;/);
   });
 
   it("saves reasoning for an existing Code thread through the authoritative command", async () => {
@@ -5825,7 +5826,7 @@ describe("CheckoutWorkspace", () => {
 
     const tasks = screen.getByRole("region", { name: "Agent tasks" });
     expect(tasks).toBeVisible();
-    expect(tasks.closest(".code-thread-workspace__row")).not.toBeNull();
+    expect(tasks.closest(".checkout-workspace__row")).not.toBeNull();
     expect(screen.getByText("1 of 2 tasks completed")).toBeVisible();
     expect(screen.getByRole("list", { name: "Task list" })).toBeVisible();
   });
@@ -6086,7 +6087,10 @@ describe("CheckoutWorkspace", () => {
       screen.getByText("It is open.").compareDocumentPosition(offers) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).not.toBe(0);
-    const styles = readFileSync(resolve(process.cwd(), "src/styles/code-thread.css"), "utf8");
+    const styles = readFileSync(
+      resolve(process.cwd(), "src/styles/checkout-workspace.css"),
+      "utf8",
+    );
     expect(styles).toMatch(
       /\n\.pull-request-offers \{[^}]*background: var\(--octant-card,[^}]*border-radius: var\(--oct-radius-md\);/,
     );
@@ -6163,7 +6167,7 @@ describe("CheckoutWorkspace", () => {
     );
     const inline = await screen.findByRole("region", { name: "Images from this turn" });
     // Inside the transcript, after the reply, not in the list below it.
-    expect(inline.closest(".code-thread-workspace__transcript")).not.toBeNull();
+    expect(inline.closest(".checkout-workspace__transcript")).not.toBeNull();
     expect(screen.queryByRole("region", { name: "Generated images" })).toBeNull();
   });
 
@@ -6293,7 +6297,7 @@ describe("CheckoutWorkspace", () => {
     await waitFor(() =>
       expect(enqueue).toHaveBeenCalledWith(
         expect.objectContaining({
-          threadKind: "code-thread",
+          threadKind: "thread.checkout",
           scopeId: String(threadId),
           prompt: "A quiet forest",
         }),
@@ -6395,7 +6399,7 @@ function completedGeneratedJob() {
   return {
     id: jobId,
     status: "completed",
-    threadKind: "code-thread",
+    threadKind: "thread.checkout",
     scopeId: String(threadId),
     profileInstanceId: providerId,
     modelId: "gpt-image-2",

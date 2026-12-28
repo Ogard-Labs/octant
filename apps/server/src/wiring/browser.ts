@@ -697,8 +697,8 @@ export function wireBrowser(deps: BrowserDependencies) {
             "project",
             "provider-instance",
             "agent-profile",
-            "code-thread",
-            "work-thread",
+            "thread.checkout",
+            "thread.folder",
           ].includes(event.aggregateType),
         )
       )

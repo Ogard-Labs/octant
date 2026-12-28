@@ -1,3 +1,4 @@
+import { decodeThreadUpdated } from "@octant/contracts/thread";
 /**
  * The host's one-shot recovery for a thread a provider stopped on a usage
  * limit. The person opted in on the exact stopped run; the record journals on
@@ -15,9 +16,7 @@ import {
   CONTEXT_COMPACTION_EVENT_NAMES,
   decodeAgentRunStatusChanged,
   decodeChatAttemptUpdated,
-  decodeFolderlessThreadUpdated,
   decodeChatTurnCreated,
-  decodeCheckoutThreadUpdated,
   decodeContextCompactionCompleted,
   decodeContextCompactionFailed,
   decodeUsageResumeScheduled,
@@ -28,7 +27,6 @@ import {
   USAGE_RESUME_SCHEDULED,
   USAGE_RESUME_SETTLED,
   UtcTimestamp,
-  FolderThreadUpdated,
   type CommittedAppend,
   type EventEnvelope,
   type UsageResumeRecord,
@@ -48,11 +46,14 @@ const decodeActorId = Schema.decodeUnknownSync(ActorId);
 const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
 const decodeEventId = Schema.decodeUnknownSync(EventId);
 const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
-const decodeFolderThreadUpdated = Schema.decodeUnknownSync(FolderThreadUpdated);
 
 export type UsageResumeSettledOutcome = "dispatched" | "invalidated" | "failed";
 
-export type UsageResumeAggregateType = "chat-thread" | "work-thread" | "code-thread" | "agent-run";
+export type UsageResumeAggregateType =
+  | "thread.text"
+  | "thread.folder"
+  | "thread.checkout"
+  | "agent-run";
 
 /**
  * What the scheduler asks the mode at reset time. `inspect` re-reads the
@@ -147,9 +148,9 @@ const pendingKey = (aggregateType: string, aggregateId: string) =>
   `${aggregateType}::${aggregateId}`;
 
 const asUsageResumeAggregateType = (aggregateType: string): UsageResumeAggregateType | undefined =>
-  aggregateType === "chat-thread" ||
-  aggregateType === "work-thread" ||
-  aggregateType === "code-thread" ||
+  aggregateType === "thread.text" ||
+  aggregateType === "thread.folder" ||
+  aggregateType === "thread.checkout" ||
   aggregateType === "agent-run"
     ? aggregateType
     : undefined;
@@ -236,13 +237,13 @@ export class UsageResumeService {
   #watchSupersede(event: EventEnvelope): void {
     try {
       switch (event.eventName) {
-        case "chat.thread-created@1":
+        case "thread.created@1":
           // A new thread can never carry the recorded stop.
           break;
-        case "chat.thread-updated@1": {
-          const pending = this.#pending.get(pendingKey("chat-thread", event.aggregateId));
+        case "thread.updated@1": {
+          const pending = this.#pending.get(pendingKey(event.aggregateType, event.aggregateId));
           if (pending === undefined) break;
-          const { thread } = decodeFolderlessThreadUpdated(event.payload);
+          const { thread } = decodeThreadUpdated(event.payload);
           if (thread.lifecycle !== "active") {
             void this.#invalidate(pending, "The thread is no longer active.");
           } else if (
@@ -253,7 +254,7 @@ export class UsageResumeService {
           break;
         }
         case "chat.turn-created@1": {
-          const pending = this.#pending.get(pendingKey("chat-thread", event.aggregateId));
+          const pending = this.#pending.get(pendingKey("thread.text", event.aggregateId));
           if (pending === undefined) break;
           const { turn } = decodeChatTurnCreated(event.payload);
           if (String(turn.id) !== String(pending.record.turnId)) {
@@ -262,7 +263,7 @@ export class UsageResumeService {
           break;
         }
         case "chat.attempt-updated@1": {
-          const pending = this.#pending.get(pendingKey("chat-thread", event.aggregateId));
+          const pending = this.#pending.get(pendingKey("thread.text", event.aggregateId));
           if (pending === undefined) break;
           const { attempt } = decodeChatAttemptUpdated(event.payload);
           if (String(attempt.turnId) !== String(pending.record.turnId)) break;
@@ -278,21 +279,8 @@ export class UsageResumeService {
           }
           break;
         }
-        case "work.thread-updated@1": {
-          const pending = this.#pending.get(pendingKey("work-thread", event.aggregateId));
-          if (pending === undefined) break;
-          const { thread } = decodeFolderThreadUpdated(event.payload);
-          if (thread.lifecycle !== "active") {
-            void this.#invalidate(pending, "The thread is no longer active.");
-          } else if (
-            String(thread.providerInstanceId) !== String(pending.record.providerInstanceId)
-          ) {
-            void this.#invalidate(pending, "The thread's provider changed.");
-          }
-          break;
-        }
         case "work.turn-accepted@1": {
-          const pending = this.#pending.get(pendingKey("work-thread", event.aggregateId));
+          const pending = this.#pending.get(pendingKey("thread.folder", event.aggregateId));
           if (pending === undefined) break;
           const accepted = decodeWorkTurnAccepted(event.payload);
           if (String(accepted.turnId) !== String(pending.record.turnId)) {
@@ -301,7 +289,7 @@ export class UsageResumeService {
           break;
         }
         case "work.turn-updated@1": {
-          const pending = this.#pending.get(pendingKey("work-thread", event.aggregateId));
+          const pending = this.#pending.get(pendingKey("thread.folder", event.aggregateId));
           if (pending === undefined) break;
           const updated = decodeWorkTurnUpdated(event.payload);
           if (
@@ -309,19 +297,6 @@ export class UsageResumeService {
             updated.status !== "waiting"
           ) {
             void this.#invalidate(pending, "The recorded turn left its waiting stop.");
-          }
-          break;
-        }
-        case "code.thread-updated@1": {
-          const pending = this.#pending.get(pendingKey("code-thread", event.aggregateId));
-          if (pending === undefined) break;
-          const { thread } = decodeCheckoutThreadUpdated(event.payload);
-          if (thread.lifecycle !== "active") {
-            void this.#invalidate(pending, "The thread is no longer active.");
-          } else if (
-            String(thread.providerInstanceId) !== String(pending.record.providerInstanceId)
-          ) {
-            void this.#invalidate(pending, "The thread's provider changed.");
           }
           break;
         }
@@ -351,7 +326,7 @@ export class UsageResumeService {
           // the frame names the thread so a new turn on a scheduled thread
           // still supersedes the recorded stop.
           const frame = decodeCodeOperationEventFrame(event.payload);
-          const pending = this.#pending.get(pendingKey("code-thread", String(frame.threadId)));
+          const pending = this.#pending.get(pendingKey("thread.checkout", String(frame.threadId)));
           if (pending === undefined) break;
           if (
             frame.event.kind === "operation-result" &&
@@ -605,11 +580,11 @@ export class UsageResumeService {
 
   #portFor(aggregateType: UsageResumeAggregateType): UsageResumeModePort {
     switch (aggregateType) {
-      case "chat-thread":
+      case "thread.text":
         return this.#options.ports.chat;
-      case "work-thread":
+      case "thread.folder":
         return this.#options.ports.work;
-      case "code-thread":
+      case "thread.checkout":
         return this.#options.ports.code;
       case "agent-run":
         return this.#options.ports.agentRun;

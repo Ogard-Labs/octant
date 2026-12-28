@@ -21,7 +21,7 @@ export function isFolderlessThread(thread: Thread): thread is ThreadWithoutFolde
 }
 
 /** Only for existing journal namespaces, transports, and saved references. */
-export function threadRoute(thread: Thread): OctantMode {
-  if (hasThreadCheckout(thread)) return "code";
-  return hasThreadFolder(thread) ? "work" : "chat";
+export function threadRoute(thread: Pick<Thread, "id" | "checkoutId" | "access">): OctantMode {
+  if (thread.checkoutId !== undefined) return "code";
+  return thread.access !== undefined ? "work" : "chat";
 }

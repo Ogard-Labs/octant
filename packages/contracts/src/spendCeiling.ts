@@ -1,3 +1,4 @@
+import { ThreadStream } from "./modes";
 import { Schema } from "effect";
 import { GuidString, NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AggregateVersion, EventActor, UtcTimestamp } from "./events";
@@ -12,11 +13,7 @@ const NonNegativeInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 export const SpendCeilingReservationId = brandedUuid("SpendCeilingReservationId");
 export type SpendCeilingReservationId = typeof SpendCeilingReservationId.Type;
 
-export const SpendCeilingThreadType = Schema.Literals([
-  "chat-thread",
-  "work-thread",
-  "code-thread",
-]);
+export const SpendCeilingThreadType = ThreadStream;
 export type SpendCeilingThreadType = typeof SpendCeilingThreadType.Type;
 
 export const SpendCeilingScope = Schema.Union([

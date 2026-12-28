@@ -132,7 +132,7 @@ function baseProps(): FirstRunOnboardingProps {
     onOpenProviderSettings: vi.fn(),
     onRescan: vi.fn(),
     scanning: false,
-    workEnabled: true,
+    folderThreadsEnabled: true,
     workModelGroups: [],
     codeModelGroups: [],
     onSelectModel: vi.fn(async () => true),
@@ -800,7 +800,7 @@ describe("FirstRunOnboarding", () => {
   it("excludes existing Work folders when Work is turned off", async () => {
     const user = userEvent.setup();
     const props = mount({
-      workEnabled: false,
+      folderThreadsEnabled: false,
       projects: [{ ...codeProject, name: "Notes", type: "work" }],
     });
 

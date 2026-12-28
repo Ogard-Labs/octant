@@ -245,9 +245,10 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
       );
     }
     for (const thread of folderlessThreads ?? [])
-      names.set(`chat-thread/${thread.id}`, thread.title);
-    for (const thread of folderThreads ?? []) names.set(`work-thread/${thread.id}`, thread.title);
-    for (const thread of checkoutThreads ?? []) names.set(`code-thread/${thread.id}`, thread.title);
+      names.set(`thread.text/${thread.id}`, thread.title);
+    for (const thread of folderThreads ?? []) names.set(`thread.folder/${thread.id}`, thread.title);
+    for (const thread of checkoutThreads ?? [])
+      names.set(`thread.checkout/${thread.id}`, thread.title);
     return names;
   }, [
     allProjects,

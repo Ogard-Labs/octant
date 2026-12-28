@@ -128,7 +128,7 @@ function setup(
     eventName: string,
     payload: unknown,
     occurredAt = time,
-    aggregateType = "code-thread",
+    aggregateType = "thread.checkout",
   ) => {
     const sequence = rows.length + 1;
     rows.push(
@@ -173,7 +173,7 @@ function setup(
       "chat.attempt-updated@1",
       { attempt: { threadId, ...attempt } },
       time,
-      "chat-thread",
+      "thread.text",
     );
   };
   const call = (
@@ -536,7 +536,7 @@ describe("Octant MCP Events: stopped turns, settled asks and pull request wakes"
       "work.turn-updated@1",
       { threadId, turnId: "work-turn-" + status, status, ...(carried ? { carried } : {}) },
       time,
-      "work-thread",
+      "thread.folder",
     );
   const operation = (host: ReturnType<typeof setup>, thread: string, event: unknown) =>
     host.append(thread, "code.operation-event-recorded@1", { threadId: thread, event });

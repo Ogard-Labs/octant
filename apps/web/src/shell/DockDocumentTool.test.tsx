@@ -138,7 +138,7 @@ it.each(["work", "code"] as const)(
     const manifest = buildManifest({ kind: "document", displayName: "draft.docx" });
     const target = {
       ...manifest.target,
-      ...(mode === "code" ? { boundCodeThreadId: threadId } : {}),
+      ...(mode === "code" ? { checkoutThreadId: threadId } : {}),
     };
     const chunk = buildChunk({
       kind: "document",

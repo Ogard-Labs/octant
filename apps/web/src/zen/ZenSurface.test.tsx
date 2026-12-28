@@ -2248,7 +2248,7 @@ describe("ZenSurface live thread cards", () => {
         renderLiveThread={({ entry }) => ({
           status: "streaming",
           surface: (
-            <div className="code-thread-workspace__composer" style={{ zIndex: 2 }}>
+            <div className="checkout-workspace__composer" style={{ zIndex: 2 }}>
               {entry.title}
             </div>
           ),

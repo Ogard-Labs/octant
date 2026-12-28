@@ -1,3 +1,4 @@
+import { isThreadStream } from "@octant/contracts/modes";
 /**
  * The host's delivery of owed side-task reports into their offering thread.
  * A turn that ends in a side-task child owes its parent a journaled turn
@@ -399,19 +400,13 @@ export function parentThreadsACommitMayFree(
           ? decodeContextCompactionCompleted(event.payload).receipt.subject
           : decodeContextCompactionFailed(event.payload).subject;
       const kind = String(subject.aggregateType);
-      return kind === "chat-thread" || kind === "work-thread" || kind === "code-thread"
-        ? [String(subject.aggregateId)]
-        : [];
+      return isThreadStream(kind) ? [String(subject.aggregateId)] : [];
     } catch (error) {
       onError?.("Delivery could not decode a compaction.", error);
       return [];
     }
   }
-  if (
-    event.aggregateType === "chat-thread" ||
-    event.aggregateType === "work-thread" ||
-    event.aggregateType === "code-thread"
-  ) {
+  if (isThreadStream(event.aggregateType)) {
     return [event.aggregateId];
   }
   return [];

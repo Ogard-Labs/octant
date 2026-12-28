@@ -55,10 +55,10 @@ const now = "2026-07-18T21:00:00.000Z";
 const providerInstanceId = decodeProviderInstanceId("82000000-0000-4000-8000-000000000001");
 const modelId = decodeProviderModelId("model-a");
 const threadId = "82000000-0000-4000-8000-000000000002";
-const subject = decodeContextSubjectRef({ aggregateType: "chat-thread", aggregateId: threadId });
+const subject = decodeContextSubjectRef({ aggregateType: "thread.text", aggregateId: threadId });
 const compactionId = decodeContextCompactionId("82000000-0000-4000-8000-000000000003");
 const workSubject = decodeContextSubjectRef({
-  aggregateType: "work-thread",
+  aggregateType: "thread.folder",
   aggregateId: threadId,
 });
 const activeScope = {
@@ -312,7 +312,7 @@ describe("compacting a session on request", () => {
   it("refuses a rule on a Code thread with no open window before journaling anything", () => {
     const world = createWorld();
     const codeSubject = decodeContextSubjectRef({
-      aggregateType: "code-thread",
+      aggregateType: "thread.checkout",
       aggregateId: "82000000-0000-4000-8000-0000000000c1",
     });
     expect(world.service.start(command(codeSubject), "host-policy")).toEqual({
@@ -708,7 +708,7 @@ describe("compacting a session on request", () => {
       name: "a Code thread",
       reason: "runtime-cannot-compact",
       arrange: planSession,
-      target: decodeContextSubjectRef({ aggregateType: "code-thread", aggregateId: threadId }),
+      target: decodeContextSubjectRef({ aggregateType: "thread.checkout", aggregateId: threadId }),
     },
     { name: "a thread that has sent nothing", reason: "no-session", arrange: () => undefined },
     {
@@ -794,7 +794,7 @@ describe("compacting a session on request", () => {
         planSession(world);
         const set = world.spend.execute("local-window", {
           kind: "set-spend-ceiling",
-          scope: { kind: "thread", threadType: "chat-thread", threadId },
+          scope: { kind: "thread", threadType: "thread.text", threadId },
           expectedVersion: decodeAggregateVersion(0),
           policy: { tokenBudget: 100 },
           window: { kind: "lifetime" },
@@ -969,7 +969,7 @@ describe("compacting a session on request", () => {
     planSession(world);
     world.spend.execute("local-window", {
       kind: "set-spend-ceiling",
-      scope: { kind: "thread", threadType: "chat-thread", threadId },
+      scope: { kind: "thread", threadType: "thread.text", threadId },
       expectedVersion: decodeAggregateVersion(0),
       policy: { tokenBudget: 100 },
       window: { kind: "lifetime" },
@@ -1226,14 +1226,14 @@ describe("compacting a host-planned thread in the background", () => {
 
   it("drops a prepared summary when its thread is done or archived", async () => {
     const workSubject = decodeContextSubjectRef({
-      aggregateType: "work-thread",
+      aggregateType: "thread.folder",
       aggregateId: "82000000-0000-4000-8000-0000000000f1",
     });
     const append = (ref: ContextSubjectRef, eventName: string, payload: unknown): CommittedAppend =>
       ({
         events: [{ ...ref, eventName, payload }],
       }) as unknown as CommittedAppend;
-    const archived = append(subject, "chat.thread-updated@1", {
+    const archived = append(subject, "thread.updated@1", {
       kind: "thread-updated",
       thread: { id: threadId, lifecycle: "archived" },
     });
@@ -1272,7 +1272,7 @@ describe("compacting a host-planned thread in the background", () => {
     expect(done.harness.beginPreparation(workSubject)).toBe(true);
     finish(
       done,
-      append(workSubject, "work.thread-completion-confirmed@1", {
+      append(workSubject, "thread.completion-confirmed@1", {
         kind: "thread-completion-confirmed",
         thread: { id: workSubject.aggregateId, lifecycle: "active" },
       }),
@@ -1293,7 +1293,7 @@ describe("compacting a host-planned thread in the background", () => {
     planSession(world);
     world.spend.execute("local-window", {
       kind: "set-spend-ceiling",
-      scope: { kind: "thread", threadType: "chat-thread", threadId },
+      scope: { kind: "thread", threadType: "thread.text", threadId },
       expectedVersion: decodeAggregateVersion(0),
       policy: { tokenBudget: 100 },
       window: { kind: "lifetime" },
@@ -1316,7 +1316,7 @@ describe("compacting a host-planned thread in the background", () => {
 describe("compacting a session a runtime keeps", () => {
   describe("when the person returns after the prompt cache expired", () => {
     const codeSubject = decodeContextSubjectRef({
-      aggregateType: "code-thread",
+      aggregateType: "thread.checkout",
       aggregateId: threadId,
     });
     const lastTurnEnded = "2026-07-18T18:00:00.000Z";
@@ -1325,7 +1325,7 @@ describe("compacting a session a runtime keeps", () => {
     function returnWorld(rule: "when-you-return" | "before-cache-expiry" | "never") {
       const world = createRuntimeWorld(
         { answer: { kind: "compacted", tokensBefore: 160_000, tokensAfter: 40_000 } },
-        "code-thread",
+        "thread.checkout",
         () => conversation,
         {
           claudeQuietCompaction: () => rule,
@@ -1498,7 +1498,7 @@ describe("compacting a session a runtime keeps", () => {
     const budget = world.harness.inspect(subject).next.plan.safeInputBudget;
     world.spend.execute("local-window", {
       kind: "set-spend-ceiling",
-      scope: { kind: "thread", threadType: "chat-thread", threadId },
+      scope: { kind: "thread", threadType: "thread.text", threadId },
       expectedVersion: decodeAggregateVersion(0),
       // Room for the compaction alone, not for the summary beside it.
       policy: { tokenBudget: budget + 1_000 },
@@ -1857,7 +1857,7 @@ describe("compacting a session a runtime keeps", () => {
       arrange: (world) => {
         world.spend.execute("local-window", {
           kind: "set-spend-ceiling",
-          scope: { kind: "thread", threadType: "chat-thread", threadId },
+          scope: { kind: "thread", threadType: "thread.text", threadId },
           expectedVersion: decodeAggregateVersion(0),
           policy: { tokenBudget: 100 },
           window: { kind: "lifetime" },
@@ -1886,7 +1886,7 @@ describe("compacting a session a runtime keeps", () => {
 
   describe("a Code thread", () => {
     const codeSubject = decodeContextSubjectRef({
-      aggregateType: "code-thread",
+      aggregateType: "thread.checkout",
       aggregateId: threadId,
     });
 
@@ -1896,7 +1896,7 @@ describe("compacting a session a runtime keeps", () => {
           answer: { kind: "compacted", tokensAfter: 300 },
           usage: { inputTokens: 50, outputTokens: 20 },
         },
-        "code-thread",
+        "thread.checkout",
       );
       world.state.thread = { mode: "code", projectId, providerInstanceId, modelId };
 
@@ -1930,7 +1930,7 @@ describe("compacting a session a runtime keeps", () => {
     it("takes the window a compaction since the latest usage report left as its starting point", async () => {
       const world = createRuntimeWorld(
         { answer: { kind: "compacted", tokensAfter: 300 } },
-        "code-thread",
+        "thread.checkout",
       );
       world.state.thread = { mode: "code", projectId, providerInstanceId, modelId };
       world.service.start(command(codeSubject), "local-window", windowId);
@@ -1959,7 +1959,7 @@ describe("compacting a session a runtime keeps", () => {
     it("writes a handover summary for a Code thread the limit rule compacts", async () => {
       const world = createRuntimeWorld(
         { answer: { kind: "compacted" }, handover: "Finish the index next." },
-        "code-thread",
+        "thread.checkout",
       );
       world.state.thread = { mode: "code", projectId, providerInstanceId, modelId };
       world.service.start(command(codeSubject), "host-policy", windowId, {
@@ -1981,7 +1981,7 @@ describe("compacting a session a runtime keeps", () => {
     it("still compacts a Code thread whose conversation cannot be read for a handover", async () => {
       const world = createRuntimeWorld(
         { answer: { kind: "compacted" }, handover: "Unused." },
-        "code-thread",
+        "thread.checkout",
         () => {
           throw new Error("The store refuses a scan this long.");
         },
@@ -2000,7 +2000,7 @@ describe("compacting a session a runtime keeps", () => {
     });
 
     it("reads a Code thread's window from its model when no report names one", () => {
-      const world = createRuntimeWorld({ answer: { kind: "compacted" } }, "code-thread");
+      const world = createRuntimeWorld({ answer: { kind: "compacted" } }, "thread.checkout");
       world.state.thread = { mode: "code", projectId, providerInstanceId, modelId };
       world.state.model = decodeProviderModel({
         id: String(modelId),
@@ -2020,7 +2020,7 @@ describe("compacting a session a runtime keeps", () => {
     });
 
     it("calls an older usage report only an upper bound once a compaction left no figure", async () => {
-      const world = createRuntimeWorld({ answer: { kind: "compacted" } }, "code-thread");
+      const world = createRuntimeWorld({ answer: { kind: "compacted" } }, "thread.checkout");
       world.state.thread = { mode: "code", projectId, providerInstanceId, modelId };
       world.service.start(command(codeSubject), "local-window", windowId);
       await world.service.settled();
@@ -2043,7 +2043,7 @@ describe("compacting a session a runtime keeps", () => {
     });
 
     it("refuses a session that never reported an exchange", () => {
-      const world = createRuntimeWorld({ answer: { kind: "compacted" } }, "code-thread");
+      const world = createRuntimeWorld({ answer: { kind: "compacted" } }, "thread.checkout");
       world.state.thread = { mode: "code", projectId, providerInstanceId, modelId };
       world.state.occupancy = undefined;
 
@@ -2055,7 +2055,7 @@ describe("compacting a session a runtime keeps", () => {
     });
 
     it("tells a window whether its Code thread compacts, who would compact it, and how the latest one went", async () => {
-      const world = createRuntimeWorld({ hang: true }, "code-thread");
+      const world = createRuntimeWorld({ hang: true }, "thread.checkout");
       world.state.thread = { mode: "code", projectId, providerInstanceId, modelId };
 
       expect(world.service.state(codeSubject, "local-window")).toEqual({
@@ -2115,7 +2115,7 @@ describe("journaling a runtime's own compactions", () => {
     fixture.connection
       .prepare(
         `SELECT event_name FROM event_journal
-         WHERE aggregate_type = 'context-ledger' AND event_name LIKE 'context.compaction-%'`,
+         WHERE stream = 'context-ledger' AND event_name LIKE 'context.compaction-%'`,
       )
       .all() as ReadonlyArray<{ readonly event_name: string }>;
 
@@ -2171,7 +2171,7 @@ describe("journaling a runtime's own compactions", () => {
   it("reads the window before from what the host knows when the runtime gave no figure", () => {
     const fixture = createFixture();
     const codeSubject = decodeContextSubjectRef({
-      aggregateType: "code-thread",
+      aggregateType: "thread.checkout",
       aggregateId: "82000000-0000-4000-8000-000000000099",
     });
     const unmeasured = { position: 1 } as const;
@@ -2434,7 +2434,7 @@ function createWorld(providerOptions: FakeProviderOptions = {}) {
   });
   const service = new SessionCompactionService({
     harness: fixture.harness,
-    threads: { "chat-thread": threadsFor(), "work-thread": threadsFor() },
+    threads: { "thread.text": threadsFor(), "thread.folder": threadsFor() },
     modeEnabled: () => state.modeEnabled,
     windowOpen: (windowId) => String(windowId) !== CLOSED_WINDOW,
     conversationOwner: () => (state.ownership === "provider" ? "runtime" : "host"),
@@ -2759,7 +2759,7 @@ function codexInstance() {
 /** A thread whose runtime keeps its session, on a fake runtime connection. */
 function createRuntimeWorld(
   runtimeOptions: FakeRuntimeOptions = {},
-  kind: "chat-thread" | "code-thread" = "chat-thread",
+  kind: "thread.text" | "thread.checkout" = "thread.text",
   readConversation: () => ReadonlyArray<SessionConversationMessage> = () => conversation,
   serviceOptions: Partial<SessionCompactionOptions> = {},
 ) {
@@ -2808,7 +2808,7 @@ function createRuntimeWorld(
         },
         runtimeSessions: {
           exists: () => state.hasSession,
-          ...(kind === "code-thread" ? { occupancy: () => state.occupancy } : {}),
+          ...(kind === "thread.checkout" ? { occupancy: () => state.occupancy } : {}),
           open: async (_threadId: string, window: WindowId | undefined) => {
             opened.push(window);
             return runtimeSession;

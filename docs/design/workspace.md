@@ -5888,7 +5888,7 @@ only, with no telemetry and no copy kept by the shell.
   ends a terminal still recorded as running as `host-restarted`, since its
   process did not survive.
 - **Provider terminals.** A Code thread's `start-terminal`, and a Work task's
-  Project terminal `start` (with its `workThreadId`), may ask for
+  Project terminal `start` (with its `folderThreadId`), may ask for
   `program: "provider"`. The host then resolves the thread's provider's own
   command-line program with the account binary, folder and launch environment
   its turns use at the thread's Strict value, and runs it in place of the

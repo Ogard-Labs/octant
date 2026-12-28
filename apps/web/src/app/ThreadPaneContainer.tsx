@@ -550,14 +550,8 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     readiness: nativeHarnessReadinessById(modelRoleProviderOptions(providerController)),
   });
   const threadMenuItems = (surface: WorkspaceTab, active: boolean): ReactNode => {
-    if (
-      surface.kind !== "work-thread" &&
-      surface.kind !== "code-overview" &&
-      surface.kind !== "chat-thread"
-    )
-      return undefined;
-    const mode =
-      surface.kind === "code-overview" ? "code" : surface.kind === "work-thread" ? "work" : "chat";
+    if (surface.kind !== "thread") return undefined;
+    const { mode } = surface;
     const move =
       active && props.hostBridge && workspace.contextByMode[mode].host === "local" ? (
         <OctantContextMenuGroup>
@@ -570,7 +564,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
           </OctantContextMenuItem>
         </OctantContextMenuGroup>
       ) : undefined;
-    if (surface.kind === "work-thread") {
+    if (mode === "work") {
       const folderThread = workNavigation.bootstrap?.threads.find(
         (candidate) => String(candidate.id) === String(surface.threadId),
       );
@@ -600,7 +594,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
         </OctantContextMenuGroup>
       );
     }
-    if (surface.kind === "chat-thread") return move;
+    if (mode === "chat") return move;
     const row = navigation.codeProjectThreads.find(
       (thread) => String(thread.threadId) === String(surface.threadId),
     );
@@ -614,9 +608,9 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     );
   };
   // A coordinator's pane header offers its Workers panel; a worker's names its
-  // coordinator and the way back. Code reads Code threads; Work reads Work threads.
+  // coordinator and the way back. Each lookup uses the pane’s binding.
   const threadHeader = (surface: WorkspaceTab): ReactNode => {
-    if (surface.kind === "work-thread") {
+    if (surface.kind === "thread" && surface.mode === "work") {
       const rows = navigation.workPaneThreads;
       const row = rows.find((thread) => String(thread.threadId) === String(surface.threadId));
       if (row === undefined) return undefined;
@@ -668,7 +662,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
         />
       );
     }
-    if (surface.kind !== "code-overview") return undefined;
+    if (surface.kind !== "thread" || surface.mode !== "code") return undefined;
     const rows = navigation.codeProjectThreads;
     const row = rows.find((thread) => String(thread.threadId) === String(surface.threadId));
     if (row === undefined) {

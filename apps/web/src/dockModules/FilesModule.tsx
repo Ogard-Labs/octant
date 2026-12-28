@@ -100,7 +100,7 @@ export default function FilesModule(props: Props) {
             if (
               target.kind !== "file" ||
               target.projectId !== projectId ||
-              target.boundCodeThreadId !== explorer.threadId ||
+              target.checkoutThreadId !== explorer.threadId ||
               target.displayName !== pathBasename(relativePath)
             ) {
               throw new Error("The preview did not match the selected file.");

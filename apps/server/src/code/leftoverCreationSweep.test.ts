@@ -118,7 +118,7 @@ function journal(aggregateType: string, aggregateId: string): void {
   connection
     .prepare(
       `INSERT INTO event_journal (
-        event_id, aggregate_type, aggregate_id, aggregate_version, event_name, event_version,
+        event_id, stream, aggregate_id, aggregate_version, event_name, event_version,
         correlation_id, actor_kind, actor_id, occurred_at, payload_json, host_id
       ) VALUES (?, ?, ?, 1, 'fixture.planted@1', 1, ?, 'system', ?, ?, '{}', 'local')`,
     )
@@ -127,13 +127,13 @@ function journal(aggregateType: string, aggregateId: string): void {
 
 /** Records the thread, then erases it the way a person's purge does. */
 async function purgeThread(): Promise<void> {
-  journal("code-thread", String(threadId));
+  journal("thread.checkout", String(threadId));
   connection
     .prepare(
       `INSERT INTO thread_projection (
-        aggregate_type, thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
+        stream, thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
         aggregate_version, updated_at, last_sequence
-      ) VALUES ('code-thread', ?, ?, ?, 'archived', 1, '{}', 1, ?, 1)`,
+      ) VALUES ('thread.checkout', ?, ?, ?, 'archived', 1, '{}', 1, ?, 1)`,
     )
     .run(String(threadId), projectId, checkoutId, now);
   const runtime = createPhase1RuntimeRegistries();
@@ -217,7 +217,7 @@ describe("leftover creation checkouts at host start", () => {
   it("leaves a checkout whose thread is on record", async () => {
     const made = await fixture();
     const receipt = await made.receipts.create(made.receiptInput);
-    journal("code-thread", String(threadId));
+    journal("thread.checkout", String(threadId));
 
     await made.sweep();
 

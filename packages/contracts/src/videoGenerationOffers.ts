@@ -63,7 +63,7 @@ export type VideoGenerateOffer = typeof VideoGenerateOffer.Type;
 export const VideoSaveOffer = Schema.Struct({
   offerId: ImageGenerationOfferId,
   kind: Schema.Literal("video-save"),
-  threadKind: Schema.Literals(["work-thread", "code-thread"]),
+  threadKind: Schema.Literals(["thread.folder", "thread.checkout"]),
   scopeId: ImageGenerationScopeId,
   jobId: VideoJobId,
   clipId: VideoClipId,

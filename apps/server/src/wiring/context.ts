@@ -1,3 +1,5 @@
+import { THREAD_STREAM_BY_MODE, type ThreadStream } from "@octant/contracts/modes";
+import { threadModeOfStream } from "../persistence/threadIdentity";
 import { readToolEnabledThreadWithoutFolder } from "../chat/chatToolAuthority";
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -184,12 +186,12 @@ export function wireContext(deps: ContextDependencies) {
   // under a live tool authority, which an archived thread no longer has.
   const windowCanOpenThread = async (
     windowId: WindowId,
-    threadKind: "chat-thread" | "work-thread" | "code-thread",
+    threadKind: ThreadStream,
     threadId: string,
     principal?: ClientPrincipal,
   ): Promise<boolean> => {
     try {
-      if (threadKind === "chat-thread") {
+      if (threadKind === "thread.text") {
         const thread = assertReadableThreadWithoutFolder(persistence, decodeThreadId(threadId));
         if (thread.toolsOff === true) return false;
         // A paired browser has no desktop layout. Read the same thread that its authenticated Chat Open admits.
@@ -215,7 +217,7 @@ export function wireContext(deps: ContextDependencies) {
           thread,
         });
       }
-      if (threadKind === "work-thread") {
+      if (threadKind === "thread.folder") {
         // Bootstrap leaves archived threads out; a put-away thread still opens.
         return (
           (await folderThreadService.thread(windowId, threadId).catch(() => undefined)) !==
@@ -237,14 +239,14 @@ export function wireContext(deps: ContextDependencies) {
     principal?: ClientPrincipal,
   ): Promise<boolean> => {
     const id = String(threadId);
-    let threadKind: "chat-thread" | "work-thread" | "code-thread" | undefined;
+    let threadKind: ThreadStream | undefined;
     try {
       if (persistence.readThreadWithoutFolder(decodeThreadId(id)) !== undefined) {
-        threadKind = "chat-thread";
+        threadKind = "thread.text";
       } else if (persistence.readThreadWithCheckout(decodeThreadId(id)) !== undefined) {
-        threadKind = "code-thread";
+        threadKind = "thread.checkout";
       } else if (folderThreadProjection.read(decodeThreadId(id)) !== undefined) {
-        threadKind = "work-thread";
+        threadKind = "thread.folder";
       }
     } catch {
       return false;
@@ -351,7 +353,7 @@ export function wireContext(deps: ContextDependencies) {
       ).claudeQuietCompaction,
     harness: contextHarness,
     threads: {
-      "chat-thread": {
+      "thread.text": {
         read: (threadId) => {
           const thread = readToolEnabledThreadWithoutFolder(persistence, decodeThreadId(threadId));
           return thread === undefined ||
@@ -407,7 +409,7 @@ export function wireContext(deps: ContextDependencies) {
           },
         },
       },
-      "work-thread": {
+      "thread.folder": {
         read: (threadId) => {
           const thread = folderThreadProjection.read(decodeThreadId(threadId));
           if (
@@ -500,7 +502,7 @@ export function wireContext(deps: ContextDependencies) {
       ...(codeCompactionSessions === undefined
         ? {}
         : {
-            "code-thread": {
+            "thread.checkout": {
               read: (threadId) => {
                 const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
                 if (thread === undefined || thread.lifecycle !== "active") return undefined;
@@ -646,7 +648,8 @@ export function wireContext(deps: ContextDependencies) {
     // the turn's end hands the rule a cache only then.
     nextRun: (subject) => {
       const threadId = String(subject.aggregateId);
-      const mode = String(subject.aggregateType).replace(/-thread$/, "");
+      const mode = threadModeOfStream(subject.aggregateType);
+      if (mode === undefined) return undefined;
       return nextThreadRun(
         mode,
         threadId,
@@ -678,7 +681,7 @@ export function wireContext(deps: ContextDependencies) {
   });
   observeTurnEnded((scope, turn) => {
     const subject = decodeContextSubjectRef({
-      aggregateType: `${scope.mode}-thread`,
+      aggregateType: THREAD_STREAM_BY_MODE[scope.mode],
       aggregateId: scope.threadId,
     });
     // The rules of the account that ran the turn: its own choice, else the default.
@@ -783,13 +786,13 @@ export function wireContext(deps: ContextDependencies) {
     projectCodeTrusted: (subject) => {
       const id = String(subject.aggregateId);
       const strict = deps.resolveThreadStrict(id);
-      if (subject.aggregateType === "code-thread") {
+      if (subject.aggregateType === "thread.checkout") {
         const code = persistence.readThreadWithCheckout(decodeThreadId(id));
         if (code === undefined) return false;
         const active = codeOperationRuntime?.threadWithActiveTurnPosture?.(code) ?? code;
         return appToolLevelForThread(persistence, active, strict).projectCodeTrusted === true;
       }
-      if (subject.aggregateType === "work-thread") {
+      if (subject.aggregateType === "thread.folder") {
         const work = folderThreadProjection.read(decodeThreadId(id));
         if (work === undefined) return false;
         const runningAccess = workTurnService.runningTurnAccess(id);

@@ -91,8 +91,8 @@ export function hostExportOmissions(unrepresentableRecords = 0): ReadonlyArray<H
 }
 
 export interface HostExportSettingsSource {
-  readonly chatEnabled: boolean;
-  readonly workEnabled: boolean;
+  readonly textThreadsEnabled: boolean;
+  readonly folderThreadsEnabled: boolean;
   readonly themeMode: HostExportSettingsSummary["themeMode"];
   readonly streamReplies?: boolean;
   /** Present only so a caller cannot sneak a credential past the type. Never copied. */
@@ -106,8 +106,8 @@ export function projectHostExportSettings(
   source: HostExportSettingsSource,
 ): HostExportSettingsSummary {
   return decodeHostExportSettingsSummary({
-    chatEnabled: source.chatEnabled,
-    workEnabled: source.workEnabled,
+    textThreadsEnabled: source.textThreadsEnabled,
+    folderThreadsEnabled: source.folderThreadsEnabled,
     themeMode: source.themeMode,
     ...(source.streamReplies === undefined ? {} : { streamReplies: source.streamReplies }),
   });

@@ -1203,13 +1203,17 @@ describe("SettingsView", () => {
     expect(work.getByRole("group", { name: "Default access for folder threads" })).toBeVisible();
 
     await user.click(work.getByRole("switch", { name: "Show folder threads" }));
-    expect(props.onSettingsChange).toHaveBeenCalledWith({ workEnabled: false });
+    expect(props.onSettingsChange).toHaveBeenCalledWith({ folderThreadsEnabled: false });
   });
 
   it("keeps visibility controls available when both scopes are hidden", async () => {
     const user = userEvent.setup();
     const { props } = renderSettings({
-      settings: { ...defaultShellSettings(), chatEnabled: false, workEnabled: false },
+      settings: {
+        ...defaultShellSettings(),
+        textThreadsEnabled: false,
+        folderThreadsEnabled: false,
+      },
     });
     navigateTo("Threads");
     expect(screen.getByText("Both hidden")).toBeVisible();
@@ -1217,7 +1221,7 @@ describe("SettingsView", () => {
     const show = screen.getByRole("switch", { name: "Show text conversations" });
     expect(show).not.toBeChecked();
     await user.click(show);
-    expect(props.onSettingsChange).toHaveBeenCalledWith({ chatEnabled: true });
+    expect(props.onSettingsChange).toHaveBeenCalledWith({ textThreadsEnabled: true });
   });
 
   it.each([
@@ -3112,7 +3116,7 @@ describe("SettingsView", () => {
     // Embedded, it adds no second page title to Settings.
     expect(screen.queryByRole("heading", { name: "Diagnostics" })).toBeNull();
     fireEvent.click(within(turns).getByRole("button", { name: /Open the thread/ }));
-    expect(onOpenUsageSubject).toHaveBeenCalledWith("work-thread", threadId);
+    expect(onOpenUsageSubject).toHaveBeenCalledWith("thread.folder", threadId);
   });
 
   it("draws the Usage dashboard under the page's one title", async () => {
@@ -3121,7 +3125,7 @@ describe("SettingsView", () => {
         records: [
           {
             reconciliationId: "rec-1",
-            subject: { aggregateType: "chat-thread", aggregateId: "thread-1" },
+            subject: { aggregateType: "thread.text", aggregateId: "thread-1" },
             providerInstanceId: "provider-1",
             modelId: "gpt-4o",
             requestShape: "chat-turn",

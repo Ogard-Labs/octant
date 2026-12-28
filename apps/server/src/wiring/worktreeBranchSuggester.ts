@@ -90,7 +90,7 @@ export function createHostWorktreeBranchSuggester(deps: {
         reservationId,
         // A draft has no thread yet, so only the Project's ceilings can apply.
         threadId: reservationId,
-        threadType: "code-thread",
+        threadType: "thread.checkout",
         projectId: String(input.projectId),
         turnUpperBoundTokens: SUGGESTION_TOKEN_BOUND,
         // The selected gateway can set its own prices for any model ID.

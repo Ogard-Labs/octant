@@ -465,7 +465,11 @@ describe("ShellSidebar", () => {
           onShowAll: vi.fn(),
         }}
         projectSection={null}
-        settings={{ ...defaultShellSettings(), chatEnabled: false, workEnabled: false }}
+        settings={{
+          ...defaultShellSettings(),
+          textThreadsEnabled: false,
+          folderThreadsEnabled: false,
+        }}
         workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
       />,
     );
@@ -519,7 +523,11 @@ describe("ShellSidebar", () => {
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
         projectSection={null}
-        settings={{ ...defaultShellSettings(), chatEnabled: false, workEnabled: false }}
+        settings={{
+          ...defaultShellSettings(),
+          textThreadsEnabled: false,
+          folderThreadsEnabled: false,
+        }}
         workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
       />,
     );

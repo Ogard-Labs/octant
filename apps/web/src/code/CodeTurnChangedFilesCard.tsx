@@ -1,4 +1,4 @@
-import "../styles/code-thread.css";
+import "../styles/checkout-workspace.css";
 import type { CodeCheckoutId } from "@octant/contracts/code";
 import type { CodeTurnChangedFile, CodeTurnChangedFiles } from "@octant/contracts/code-operations";
 import type { CodeTurnReviewPreview, ThreadFinishedReceipt } from "@octant/contracts";

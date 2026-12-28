@@ -419,7 +419,7 @@ describe("SideTaskReportDeliveryService", () => {
           payload: { kind: "thread-purged", mode: "chat", threadId: child, purgedAt: now },
         },
         {
-          aggregateType: "chat-thread",
+          aggregateType: "thread.text",
           aggregateId: sibling,
           eventName: "chat.deleted@1",
           payload: { kind: "deleted", threadId: sibling, deletedAt: now },

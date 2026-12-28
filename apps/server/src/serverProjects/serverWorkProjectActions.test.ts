@@ -49,7 +49,7 @@ it("binds Work action authority to the live window's exact server task and inval
     readThread: (id) => (id === thread.id ? thread : undefined),
     workspace: (id) => (id === windowId ? workspace : undefined),
     isWindowLive: (id) => id === windowId && live,
-    workEnabled: () => enabled,
+    folderThreadsEnabled: () => enabled,
   });
   const admitted = await resolve(windowId, project.id, thread.id);
   expect(admitted).toMatchObject({

@@ -564,7 +564,7 @@ describe("ComposerModelPicker", () => {
     const receipt = decodeContextCompactionReceipt({
       compactionId: "60000000-0000-4000-8000-000000000009",
       subject: {
-        aggregateType: "chat-thread",
+        aggregateType: "thread.text",
         aggregateId: "61000000-0000-4000-8000-000000000001",
       },
       executor: { kind: "runtime", driverKind: "codex", providerInstanceId: providerA },
@@ -580,7 +580,7 @@ describe("ComposerModelPicker", () => {
     render(
       <ComposerContextMeterProvider
         status="ready"
-        subjectKey="chat-thread:61000000-0000-4000-8000-000000000001"
+        subjectKey="thread.text:61000000-0000-4000-8000-000000000001"
       >
         <ComposerModelPicker
           ariaLabel="Overview model"

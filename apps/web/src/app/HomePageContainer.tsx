@@ -92,10 +92,10 @@ export function HomePageContainer({
   const workingNowModes = useMemo(
     () =>
       enabledModes({
-        chatEnabled: boardSources.settings?.chatEnabled === true,
-        workEnabled: boardSources.settings?.workEnabled === true,
+        textThreadsEnabled: boardSources.settings?.textThreadsEnabled === true,
+        folderThreadsEnabled: boardSources.settings?.folderThreadsEnabled === true,
       }),
-    [boardSources.settings?.chatEnabled, boardSources.settings?.workEnabled],
+    [boardSources.settings?.textThreadsEnabled, boardSources.settings?.folderThreadsEnabled],
   );
   const { actions, codeClient, workingNowProviders, workingNowThreads } = boardSources;
   // Pull requests and Failing checks read the same snapshot; sharing the read

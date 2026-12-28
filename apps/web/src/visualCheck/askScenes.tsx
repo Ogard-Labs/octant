@@ -188,7 +188,7 @@ function AskFamily() {
         summary="Run the composer tests?"
       />
       <ProviderQuestionCard
-        className="code-thread-workspace__provider-request"
+        className="checkout-workspace__provider-request"
         onAnswer={noop}
         options={[{ label: "Keep each thread's draft" }, { label: "Clear the draft on switch" }]}
         prompt="Should the editor keep its draft when you switch threads?"

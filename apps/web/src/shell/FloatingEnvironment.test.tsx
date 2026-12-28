@@ -290,7 +290,7 @@ describe("the floating Environment card", () => {
       );
       const card = within(layer).getByRole("region", { name: "Environment" });
       expect(within(card).getByRole("button", { name: "Back to Git" })).toBeVisible();
-      pane.dataset.surfaceKind = "chat-thread";
+      pane.dataset.surfaceKind = "thread";
       pane.dataset.paneTitle = "Why does the list jump";
       await waitFor(() =>
         expect(within(card).getByRole("button", { name: "Back to thread" })).toBeVisible(),

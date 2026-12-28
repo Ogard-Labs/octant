@@ -976,7 +976,7 @@ export class ProjectTerminalService {
     command: Extract<ProjectTerminalCommand, { kind: "preview-action" | "start-action" }>,
     deviceBinding?: ProjectTerminalDeviceBinding,
   ) {
-    const { workThreadId: folderThreadId } = command;
+    const { folderThreadId } = command;
     const authority = this.#authority(windowId, command.projectId);
     if (authority.kind === "allowed-on-server")
       return (
@@ -1030,7 +1030,7 @@ export class ProjectTerminalService {
       return refused("authority-revoked", "This Project changed. Review its action again.");
     const receipt: ActionReceipt = {
       actionId: action.id,
-      ...(folderThreadId === undefined ? {} : { workThreadId: folderThreadId }),
+      ...(folderThreadId === undefined ? {} : { folderThreadId }),
       name: action.name,
       folder: action.directory === "." ? folder : `${folder}/${action.directory}`,
       ...(checkout?.branch === undefined || folder !== checkout.root
@@ -1140,7 +1140,7 @@ export class ProjectTerminalService {
     },
     device?: { readonly actor: EventActorValue; readonly binding?: ProjectTerminalDeviceBinding },
   ): Promise<ProjectTerminalResult> {
-    const { workThreadId: folderThreadId } = command;
+    const { folderThreadId } = command;
     const authority = this.#authority(windowId, command.projectId);
     if (authority.kind === "refused") return refused(authority.reason, authority.message);
     if (this.#owners.has(String(command.terminalId))) {
@@ -1515,7 +1515,7 @@ export class ProjectTerminalService {
         "unavailable",
         "Under Strict, turn on Developer tools for this Project to open its terminal.",
       );
-    if (command.folder !== undefined || (work && command.workThreadId !== undefined)) {
+    if (command.folder !== undefined || (work && command.folderThreadId !== undefined)) {
       return refused("unavailable", "That folder is not one of this Project's folders.");
     }
     if (this.#startingServerWork.has(String(command.terminalId)))
@@ -1735,7 +1735,7 @@ export class ProjectTerminalService {
           }),
       shared,
       ...(startedIn === undefined ? {} : { startedIn }),
-      ...(command.workThreadId === undefined ? {} : { folderThreadId: command.workThreadId }),
+      ...(command.folderThreadId === undefined ? {} : { folderThreadId: command.folderThreadId }),
       typist: openedBy,
       sizes: new Map([[openedBy, { columns: command.columns, rows: command.rows }]]),
     };

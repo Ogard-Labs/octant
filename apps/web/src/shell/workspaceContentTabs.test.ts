@@ -25,7 +25,7 @@ function open(workspace: WindowWorkspace, index: number): WindowWorkspace {
       mode: "chat",
       paneId: String(layout.paneId),
       surface: {
-        kind: "chat-thread",
+        kind: "thread",
         id: `00000000-0000-4000-8000-00000000091${String(index)}`,
         threadId: THREADS[index],
         mode: "chat",
@@ -48,6 +48,31 @@ function tabsAfter(opens: ReadonlyArray<number>) {
 }
 
 describe("what a pane keeps in its row", () => {
+  it("upgrades old kept tabs without adopting a different pane's authority", () => {
+    const workspace = open(chatShellBootstrap().workspace, 0);
+    const pane = workspace.layouts.chat;
+    if (pane.kind !== "pane") throw new Error("Expected one pane");
+    const saved = (kind: string) =>
+      JSON.stringify({
+        version: 1,
+        contexts: workspace.contextByMode,
+        panes: [{ paneId: pane.paneId, mode: "chat", tabs: [{ ...pane.surface, kind }] }],
+      });
+    const upgraded = decodeWorkspaceContent(saved("chat-thread"), workspace);
+    expect(upgraded.get(pane.paneId)).toEqual([pane.surface]);
+    const rewritten = encodeWorkspaceContent(workspace, upgraded, new Set());
+    expect(JSON.parse(rewritten)).toMatchObject({
+      version: 2,
+      panes: expect.arrayContaining([
+        expect.objectContaining({
+          tabs: [expect.objectContaining({ kind: "thread", threadId: THREADS[0] })],
+        }),
+      ]),
+    });
+    expect(decodeWorkspaceContent(rewritten, workspace).get(pane.paneId)).toEqual([pane.surface]);
+    expect(decodeWorkspaceContent(saved("work-thread"), workspace).size).toBe(0);
+  });
+
   it("restores a kept reference only in the same authority context and omits a temporary preview", () => {
     const first = open(chatShellBootstrap().workspace, 0);
     const second = open(first, 1);
@@ -120,7 +145,7 @@ describe("what a pane keeps in its row", () => {
     const codePane = base.layouts.code;
     if (codePane.kind !== "pane") throw new Error("Expected one Code pane.");
     const threadId = "00000000-0000-4000-8000-000000000940";
-    const surface = (kind: "code-overview" | "code-pr", id: string, title: string) =>
+    const surface = (kind: "thread" | "code-pr", id: string, title: string) =>
       decodeWorkspaceTab({
         kind,
         id,
@@ -150,7 +175,7 @@ describe("what a pane keeps in its row", () => {
       );
     const conversation = openSurface(
       base,
-      surface("code-overview", "00000000-0000-4000-8000-000000000942", "Fix flakes"),
+      surface("thread", "00000000-0000-4000-8000-000000000942", "Fix flakes"),
     );
     const withPullRequest = openSurface(
       conversation,
@@ -167,7 +192,7 @@ describe("what a pane keeps in its row", () => {
     // conversation's reference and keeps the pull request the person opened.
     const back = openSurface(
       withPullRequest,
-      surface("code-overview", "00000000-0000-4000-8000-000000000942", "Fix flakes"),
+      surface("thread", "00000000-0000-4000-8000-000000000942", "Fix flakes"),
     );
     const stored = encodeWorkspaceContent(
       back,

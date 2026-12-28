@@ -606,7 +606,7 @@ describe("what the panes of a split keep beside the dock", () => {
       nodeId: `00000000-0000-4000-8000-00000000070${String(id)}`,
       paneId: `00000000-0000-4000-8000-00000000071${String(id)}`,
       surface: {
-        kind: "chat-thread",
+        kind: "thread",
         id: `00000000-0000-4000-8000-00000000072${String(id)}`,
         threadId: `00000000-0000-4000-8000-00000000073${String(id)}`,
         mode: "chat",

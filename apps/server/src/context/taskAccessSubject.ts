@@ -43,7 +43,7 @@ export interface TaskAccessSubjectDependencies {
 export function createTaskAccessSubjectReader(deps: TaskAccessSubjectDependencies) {
   return (subject: ContextSubjectRef, windowId: WindowId): TaskAccessSubjectFacts | undefined => {
     const id = String(subject.aggregateId);
-    if (subject.aggregateType === "code-thread") {
+    if (subject.aggregateType === "thread.checkout") {
       const thread = deps.code(decodeThreadId(id));
       if (thread === undefined || !deps.canAccessCodeProject(windowId, thread.projectId))
         return undefined;
@@ -84,7 +84,7 @@ export function createTaskAccessSubjectReader(deps: TaskAccessSubjectDependencie
             }),
       };
     }
-    if (subject.aggregateType !== "work-thread") return undefined;
+    if (subject.aggregateType !== "thread.folder") return undefined;
     const thread = deps.work(decodeThreadId(id));
     if (thread === undefined) return undefined;
     const onServer = deps.holdsServerFolderThread?.(thread) === true;

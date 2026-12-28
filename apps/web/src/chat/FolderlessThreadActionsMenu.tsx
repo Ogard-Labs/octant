@@ -36,7 +36,7 @@ import { buildChatMarkdownExport } from "./chatMarkdownExport";
 import { useChatTurnSender } from "./chatTurnSender";
 import { MoveToAccountDialog, type MoveToAccountDialogProps } from "./MoveToAccountDialog";
 import { MoveToProjectDialog, type MoveToProjectDialogProps } from "./MoveToProjectDialog";
-import "./chat-thread-actions.css";
+import "./folderless-thread-actions.css";
 
 export interface FolderlessThreadActionsMenuProps {
   readonly view: FolderlessThreadView;

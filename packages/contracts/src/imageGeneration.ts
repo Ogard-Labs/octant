@@ -1,3 +1,4 @@
+import { ThreadStream } from "./modes";
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AggregateVersion, UtcTimestamp } from "./events";
@@ -106,12 +107,7 @@ export const ImageArtifactRecord = Schema.Struct({
 });
 export type ImageArtifactRecord = typeof ImageArtifactRecord.Type;
 
-export const ImageJobThreadKind = Schema.Literals([
-  "chat-thread",
-  "work-thread",
-  "code-thread",
-  "image-library",
-]);
+export const ImageJobThreadKind = Schema.Literals([...ThreadStream.literals, "image-library"]);
 export type ImageJobThreadKind = typeof ImageJobThreadKind.Type;
 
 export const ImageJob = Schema.Struct({

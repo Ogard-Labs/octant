@@ -157,7 +157,7 @@ async function fixture() {
     windowCanOpenThread: async (_scope, kind, id) => {
       const current = projection.read(thread.id);
       const allowed =
-        kind === "work-thread" &&
+        kind === "thread.folder" &&
         id === String(thread.id) &&
         current?.lifecycle === "active" &&
         serverWorkProjectOf(store, current) !== undefined;
@@ -167,7 +167,10 @@ async function fixture() {
     },
     now: () => 1,
   });
-  const subject = decodeContextSubjectRef({ aggregateType: "work-thread", aggregateId: thread.id });
+  const subject = decodeContextSubjectRef({
+    aggregateType: "thread.folder",
+    aggregateId: thread.id,
+  });
   const client = createContextClient({
     baseUrl: "http://127.0.0.1",
     windowCapability: capability,
