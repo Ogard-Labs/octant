@@ -1455,7 +1455,7 @@ is granted in place of what was taken away.
     would tune, and each refused or lost real work.
   - **Routines.** A file routine's 64-run activity window can be cleared or
     raised, and a setting, on by default (maintainer decision, 2026-11-25),
-    **Start agent-created routines active at Full access** starts a routine
+    **Start agent-created automations active at Full access** starts a routine
     an agent suggests at Full access enabled; off, it starts paused. The window is raised (up to 1,024 runs)
     or cleared on the routine's detail and journaled with the routine, so
     replay rebuilds the same overflow.

@@ -907,7 +907,8 @@ conversation that has read outside content waits for a card. Below Full
 access a suggested one starts paused, or waits for a card under Strict. The row
 says what on does and keeps the rest behind its info mark. Next is the switch
 **Confirm automations an agent repeats in its own thread**, off: on, the person
-is asked first; off, the automation starts at once with that turn's access, except
+is asked first; off, the automation starts at once with that turn's access (at Full
+access the switch above decides whether it starts), except
 under Strict, which asks either way. Plan never creates
 one, and under Strict it always waits for the card. Each change is the
 ordinary journaled settings replacement a local window or a device the host's

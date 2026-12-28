@@ -151,9 +151,10 @@ describe("Octant's own limits in Settings", () => {
     });
     expect(
       screen.getByText(
-        "An automation an agent sets up by itself at Full access starts running right away.",
+        "Lets an automation an agent sets up by itself at Full access start right away.",
       ),
     ).toBeInTheDocument();
+    expect(screen.getByText(/Below Full access it waits for you either way\./)).toBeInTheDocument();
   });
 
   it("shows the switch that makes an agent's in-thread routine wait for a card", async () => {
@@ -170,10 +171,9 @@ describe("Octant's own limits in Settings", () => {
     });
     expect(toggle).not.toBeChecked();
     expect(
-      screen.getByText(
-        "Asks you before an agent sets up something that repeats in its own thread.",
-      ),
+      screen.getByText("Makes agents ask you before they repeat something in their own thread."),
     ).toBeInTheDocument();
+    expect(screen.getByText(/With Strict on, agents ask either way\./)).toBeInTheDocument();
     await userEvent.setup().click(toggle);
     expect(onSettingsChange).toHaveBeenLastCalledWith({ agentInThreadRoutinesWaitForCard: true });
   });

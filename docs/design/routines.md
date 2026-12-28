@@ -769,7 +769,7 @@ host that could miss the handoff evidence.
   turn whose level cannot be read also waits on the card, since the routine
   would store no level and follow whatever level its thread is raised to. The host
   setting **Confirm automations an agent repeats in its own thread**
-  (`agentInThreadRoutinesWaitForCard`, off by default, Settings › Limits)
+  (`agentInThreadRoutinesWaitForCard`, off by default, Settings › Orchestration)
   makes it wait on the card at every level for a person who wants one. A turn
   the host runs is still refused (`automation-recursion`). No hard line needs
   naming for the card, since outside Strict only the person's own setting
@@ -779,7 +779,7 @@ host that could miss the handoff evidence.
   (maintainer decision, 2026-11-12): it takes the same path a routine the
   person asked for takes and is created active, with approval-gated
   authority of its own, and shown in the thread by the receipt below. The
-  setting **Start agent-created routines active at Full access** is on by
+  setting **Start agent-created automations active at Full access** is on by
   default (maintainer decision, 2026-11-25); off, the routine is created
   paused in its first journaled event and runs only after the person enables
   it ([Octant's own limits become settings](approvals.md#approval-policies); built). Below Full

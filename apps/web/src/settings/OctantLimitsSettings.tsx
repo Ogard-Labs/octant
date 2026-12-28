@@ -666,8 +666,8 @@ export function AgentAutomationSettings(props: LimitSettingsProps) {
     <SettingsSection title="Automations">
       <div className="setgroup">
         <SettingRow
-          description="An automation an agent sets up by itself at Full access starts running right away."
-          more="Off, it waits for you to turn it on. One you asked for is on from the start either way. Below Full access, one an agent suggests starts paused, or asks with a card when Strict is on. The same goes for a thread that has read outside content, unless it runs at Full access with this on."
+          description="Lets an automation an agent sets up by itself at Full access start right away."
+          more="Off, it waits for you to turn it on. Below Full access it waits for you either way. One you asked for starts at once, unless its thread has Plan access, uses Strict or has read outside content. Then it counts as the agent's own. One that repeats in the agent's own thread has its own rule, in the switch below."
           focused={props.focusedSetting === settingId("agent-routines-start-active")}
           label="Start agent-created automations active at Full access"
           scope="host"
@@ -682,8 +682,8 @@ export function AgentAutomationSettings(props: LimitSettingsProps) {
           />
         </SettingRow>
         <SettingRow
-          description="Asks you before an agent sets up something that repeats in its own thread."
-          more="Off, it starts at once with the access of the turn that made it. With Strict on, Octant asks either way."
+          description="Makes agents ask you before they repeat something in their own thread."
+          more="Off, the automation starts at once with the access of the turn that made it, and at Full access the switch above decides that. With Strict on, agents ask either way. With Plan access they cannot set one up."
           focused={props.focusedSetting === settingId("agent-in-thread-routines-card")}
           label="Confirm automations an agent repeats in its own thread"
           scope="host"
