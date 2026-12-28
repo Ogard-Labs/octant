@@ -1046,15 +1046,15 @@ export type CodeProjectPullRequestActionRecordedV2 =
  * pull request's head revision (including fork pull requests safely without
  * mutating the primary checkout) and links the pull request to that thread.
  */
-export const CodeProjectPullRequestImplementationThreadCommand = Schema.Struct({
+export const CheckoutProjectPullRequestImplementationThreadCommand = Schema.Struct({
   ...GithubPullRequestTarget,
   providerInstanceId: Schema.optional(ProviderInstanceId),
   modelId: Schema.optional(ProviderModelId),
 });
-export type CodeProjectPullRequestImplementationThreadCommand =
-  typeof CodeProjectPullRequestImplementationThreadCommand.Type;
+export type CheckoutProjectPullRequestImplementationThreadCommand =
+  typeof CheckoutProjectPullRequestImplementationThreadCommand.Type;
 
-export const CodeProjectPullRequestImplementationThreadOutcome = Schema.Union([
+export const CheckoutProjectPullRequestImplementationThreadOutcome = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("created"),
     threadId: ThreadId,
@@ -1083,10 +1083,10 @@ export const CodeProjectPullRequestImplementationThreadOutcome = Schema.Union([
     message: Schema.optional(boundedText(512)),
   }),
 ]);
-export type CodeProjectPullRequestImplementationThreadOutcome =
-  typeof CodeProjectPullRequestImplementationThreadOutcome.Type;
+export type CheckoutProjectPullRequestImplementationThreadOutcome =
+  typeof CheckoutProjectPullRequestImplementationThreadOutcome.Type;
 
-export const CodeProjectPullRequestLinkedThread = Schema.Struct({
+export const CheckoutProjectPullRequestLinkedThread = Schema.Struct({
   threadId: ThreadId,
   title: boundedNonEmptyText(512),
   /**
@@ -1099,7 +1099,8 @@ export const CodeProjectPullRequestLinkedThread = Schema.Struct({
   /** The primary checkout for Redraft, only when this thread records the person's Create. */
   openedByPerson: Schema.optional(Schema.Struct({ checkoutId: CodeCheckoutId })),
 });
-export type CodeProjectPullRequestLinkedThread = typeof CodeProjectPullRequestLinkedThread.Type;
+export type CheckoutProjectPullRequestLinkedThread =
+  typeof CheckoutProjectPullRequestLinkedThread.Type;
 
 /**
  * One failing check from the rollup the pull-request list already fetched.
@@ -1241,7 +1242,7 @@ export const CodeProjectPullRequestRow = Schema.Struct({
    * identity existed or for unlinked repository pull requests.
    */
   linkId: Schema.optional(PullRequestLinkId),
-  linkedThreads: Schema.Array(CodeProjectPullRequestLinkedThread).check(
+  linkedThreads: Schema.Array(CheckoutProjectPullRequestLinkedThread).check(
     Schema.isMaxLength(MAX_CODE_PROJECT_PULL_REQUEST_LINKED_THREADS),
   ),
 }).check(RepositoryFitsForge);
@@ -1429,7 +1430,7 @@ export const CodeProjectPullRequestDetailView = Schema.Struct({
   query: CodeProjectPullRequestDetailQuery,
   detail: CodeProjectPullRequestDetail,
   freshness: CodeProjectPullRequestFreshness,
-  linkedThreads: Schema.Array(CodeProjectPullRequestLinkedThread).check(
+  linkedThreads: Schema.Array(CheckoutProjectPullRequestLinkedThread).check(
     Schema.isMaxLength(MAX_CODE_PROJECT_PULL_REQUEST_LINKED_THREADS),
   ),
   generatedAt: UtcTimestamp,
@@ -1484,11 +1485,11 @@ export const decodeCodeProjectPullRequestActionOutcome = Schema.decodeUnknownSyn
   CodeProjectPullRequestActionOutcome,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeCodeProjectPullRequestImplementationThreadCommand = Schema.decodeUnknownSync(
-  CodeProjectPullRequestImplementationThreadCommand,
+export const decodeCheckoutProjectPullRequestImplementationThreadCommand = Schema.decodeUnknownSync(
+  CheckoutProjectPullRequestImplementationThreadCommand,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeCodeProjectPullRequestImplementationThreadOutcome = Schema.decodeUnknownSync(
-  CodeProjectPullRequestImplementationThreadOutcome,
+export const decodeCheckoutProjectPullRequestImplementationThreadOutcome = Schema.decodeUnknownSync(
+  CheckoutProjectPullRequestImplementationThreadOutcome,
   STRICT_DECODE_OPTIONS,
 );

@@ -17,7 +17,7 @@ import type { SiblingThreadSnapshot, SiblingThreadSource } from "./siblingThread
  * the projected folder threads, the runtime activity that files a thread on the
  * Work board, the thread's turns, and the Work `#thread` mention read.
  */
-export interface WorkSiblingThreadEvidence {
+export interface FolderSiblingThreadEvidence {
   /** Every projected folder thread; a deleted one is closed and never listed. */
   readonly threads: () => ReadonlyArray<ThreadWithFolderGrant>;
   readonly thread: (threadId: ThreadId) => ThreadWithFolderGrant | undefined;
@@ -34,8 +34,8 @@ export interface WorkSiblingThreadEvidence {
  * A `read` shows exactly what a `#thread` mention of the same thread from that
  * window would, and nothing a mention from it would refuse.
  */
-export function workSiblingThreadSource(
-  evidence: WorkSiblingThreadEvidence,
+export function folderSiblingThreadSource(
+  evidence: FolderSiblingThreadEvidence,
   windowId: WindowId,
 ): SiblingThreadSource {
   const snapshot = (thread: ThreadWithFolderGrant): SiblingThreadSnapshot => ({
@@ -49,7 +49,7 @@ export function workSiblingThreadSource(
       thread.completedAt !== undefined ||
       thread.completionConfirmed === true,
     title: thread.title,
-    ...workSiblingThreadState(thread, evidence),
+    ...folderSiblingThreadState(thread, evidence),
   });
   return {
     thread: (threadId) => {
@@ -77,9 +77,9 @@ export function workSiblingThreadSource(
  * decide is `waiting-for-person`; anything else is `idle`. `stateChangedAt` is
  * the newest change among its turns, or its creation when it has never run.
  */
-export function workSiblingThreadState(
+export function folderSiblingThreadState(
   thread: ThreadWithFolderGrant,
-  evidence: Pick<WorkSiblingThreadEvidence, "activity" | "turnUpdates">,
+  evidence: Pick<FolderSiblingThreadEvidence, "activity" | "turnUpdates">,
 ): { readonly state: SiblingThreadState; readonly stateChangedAt: string } {
   const activity = evidence.activity(thread.id);
   const state: SiblingThreadState = activity.executing

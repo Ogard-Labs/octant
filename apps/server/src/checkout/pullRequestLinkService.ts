@@ -22,7 +22,7 @@ import {
   decodeCodePullRequestLinkDisplayUpdatedV2,
   decodeCodePullRequestLinkForgeIdsBackfilled,
   decodeCodePullRequestLinkMergedInto,
-  decodeCodePullRequestLinkThreadAttached,
+  decodeCheckoutPullRequestLinkThreadAttached,
   decodeGithubPullRequestNodeId,
   decodePullRequestLinkId,
   GithubRepositoryNodeId,
@@ -955,7 +955,7 @@ export class PullRequestLinkService implements PullRequestLinkOwner {
       const key = String(threadId);
       if (knownThreads.has(key)) continue;
       knownThreads.add(key);
-      const payload = decodeCodePullRequestLinkThreadAttached({
+      const payload = decodeCheckoutPullRequestLinkThreadAttached({
         linkId: current.linkId,
         threadId,
       });
@@ -1346,7 +1346,7 @@ export function decodePullRequestLinkEnvelopeEvent(
       case CODE_PULL_REQUEST_LINK_THREAD_ATTACHED:
         return {
           kind: "thread-attached",
-          payload: decodeCodePullRequestLinkThreadAttached(payload),
+          payload: decodeCheckoutPullRequestLinkThreadAttached(payload),
         };
       case CODE_PULL_REQUEST_LINK_FORGE_IDS_BACKFILLED:
         return {

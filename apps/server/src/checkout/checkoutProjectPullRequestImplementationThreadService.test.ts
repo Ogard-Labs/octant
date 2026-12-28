@@ -17,9 +17,9 @@ import {
 } from "@octant/contracts";
 import {
   choosePullRequestWorktreeBranch,
-  CodeProjectPullRequestImplementationThreadService,
+  CheckoutProjectPullRequestImplementationThreadService,
   createNodePullRequestImplementationThreadGitPort,
-} from "./codeProjectPullRequestImplementationThreadService";
+} from "./checkoutProjectPullRequestImplementationThreadService";
 
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000901");
 const projectId = decodeProjectId("10000000-0000-4000-8000-000000000001");
@@ -66,7 +66,7 @@ function git(cwd: string, args: readonly string[]): string {
   }).trim();
 }
 
-describe("CodeProjectPullRequestImplementationThreadService", () => {
+describe("CheckoutProjectPullRequestImplementationThreadService", () => {
   it("picks a fork-safe branch name for cross-repository pull requests and avoids local collisions", () => {
     expect(
       choosePullRequestWorktreeBranch({
@@ -105,7 +105,7 @@ describe("CodeProjectPullRequestImplementationThreadService", () => {
       status: "created" as const,
       link: {} as never,
     }));
-    const service = new CodeProjectPullRequestImplementationThreadService({
+    const service = new CheckoutProjectPullRequestImplementationThreadService({
       authority: {
         authorizePullRequest: async () => ({
           status: "authorized",
@@ -205,7 +205,7 @@ describe("CodeProjectPullRequestImplementationThreadService", () => {
 
   it("refuses restricted callers and closed or merged pull requests before fetching Git", async () => {
     const fetchPullRequestHead = vi.fn();
-    const service = new CodeProjectPullRequestImplementationThreadService({
+    const service = new CheckoutProjectPullRequestImplementationThreadService({
       authority: {
         authorizePullRequest: async () => ({
           status: "authorized",

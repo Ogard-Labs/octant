@@ -32,9 +32,9 @@ import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import {
-  codeDebugThreadKey,
+  checkoutDebugThreadKey,
   fileBreakpoints,
-  useCodeDebugThreadState,
+  useCheckoutDebugThreadState,
   type CodeDebugWindowState,
 } from "./codeDebugWindowState";
 import { useCodeDebugWindowStore } from "./CodeDebugWindowProvider";
@@ -106,8 +106,8 @@ export function RunDebugPanel(props: RunDebugPanelProps) {
   const { client, threadId, checkoutId, onOpenFile } = props;
   const windowStore = useCodeDebugWindowStore();
   const store = props.store ?? windowStore;
-  const key = codeDebugThreadKey(String(threadId), String(checkoutId));
-  const thread = useCodeDebugThreadState(key, store);
+  const key = checkoutDebugThreadKey(String(threadId), String(checkoutId));
+  const thread = useCheckoutDebugThreadState(key, store);
   const admission = useMemo(
     () => ({ client, store, key, fileClient: props.fileClient, projectId: props.projectId }),
     [client, store, key, props.fileClient, props.projectId],

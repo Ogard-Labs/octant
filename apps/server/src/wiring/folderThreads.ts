@@ -193,9 +193,9 @@ import { createFolderThreadMentionDirectory } from "../folderless/threadMentionS
 import { createThreadsTools } from "../siblingThreads/siblingThreadTools";
 import type { FolderThreadsToolsFor } from "../siblingThreads/threadsToolCaller";
 import {
-  workSiblingThreadSource,
-  workSiblingThreadState,
-} from "../siblingThreads/workSiblingThreadSource";
+  folderSiblingThreadSource,
+  folderSiblingThreadState,
+} from "../siblingThreads/folderSiblingThreadSource";
 import { createFolderThreadReadPort } from "../siblingThreads/folderThreadReadPort";
 import {
   formatPendingQuestionResponse,
@@ -1472,9 +1472,9 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       octantInstructionBlocks: ({ thread }) =>
         octantInstructions.contextBlocks({
           projectId: String(thread.projectId),
-          orchestrates: isWorkCoordinatorThread(String(thread.id)),
+          orchestrates: isFolderCoordinatorThread(String(thread.id)),
         }),
-      isCoordinatorThread: (threadId) => isWorkCoordinatorThread(threadId),
+      isCoordinatorThread: (threadId) => isFolderCoordinatorThread(threadId),
       coordinatorContext: (threadId) => workCoordinatorService.contextFor(threadId),
       markTurnTyped: ({ threadId, projectId, turnId }) =>
         personMemoryAccess.markTurnTyped({
@@ -3711,7 +3711,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       // every open folder and checkout thread this window can reach plus connected hub
       // members), to read and to message: a folder turn carries the messages its
       // siblings left it.
-      const fallbackWorkSource = workSiblingThreadSource(
+      const fallbackWorkSource = folderSiblingThreadSource(
         {
           threads: () => folderThreadProjection.list(),
           thread: (threadId) => folderThreadProjection.read(threadId),
@@ -4368,7 +4368,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       adoptNativeSession: (windowId, threadId, nativeSessionId, actor) =>
         folderTurnService.adoptNativeSession(windowId, threadId, nativeSessionId, actor),
     });
-    const isWorkCoordinatorThread = (threadId: string): boolean => {
+    const isFolderCoordinatorThread = (threadId: string): boolean => {
       let thread: ThreadWithFolderGrant | undefined;
       try {
         thread = folderThreadProjection.read(decodeThreadId(threadId));
@@ -4516,7 +4516,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       threadState: (threadId) => {
         const thread = folderThreadProjection.read(threadId);
         if (thread === undefined) return undefined;
-        return workSiblingThreadState(thread, {
+        return folderSiblingThreadState(thread, {
           activity: observeFolderThreadRuntime,
           turnUpdates: (id) => folderTurnProjection.listForThread(id),
         }).state;

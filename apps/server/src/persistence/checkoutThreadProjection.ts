@@ -727,7 +727,7 @@ export function readCheckoutSettings(
 }
 
 /** Erasure clears the thread projection but does not release the private folder. */
-export function codeProjectHasThreadHistory(
+export function checkoutProjectHasThreadHistory(
   connection: SqliteConnection,
   projectId: ProjectId,
 ): boolean {
@@ -757,7 +757,7 @@ export function readThreadWithCheckout(
  * planner designation on an idle store. Keep archived workers for notices,
  * start counts and history. The service still checks current authority.
  */
-export function readCodeCoordinatorThreads(
+export function readCheckoutCoordinatorThreads(
   connection: SqliteConnection,
 ): ReadonlyArray<ThreadWithCheckout> {
   return readCheckoutThreadRows(

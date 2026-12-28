@@ -226,7 +226,7 @@ describe("Finished on Home and in the sidebar", () => {
   const hiddenWorker = { threadId: "worker", title: "A worker", unread: true };
 
   /** What the sidebar draws of these rows, and what Home is handed of the same ones. */
-  function bothLists(codeSidebarThreads: ReadonlyArray<ThreadNavigationItem>) {
+  function bothLists(checkoutSidebarThreads: ReadonlyArray<ThreadNavigationItem>) {
     const { local } = sidebarThreads({
       allProjects: [],
       readyModes: ["chat", "work", "code"],
@@ -235,7 +235,7 @@ describe("Finished on Home and in the sidebar", () => {
       navigation: {
         markedFolderlessThreadNavigation: chat,
         folderProjectThreads: work,
-        codeSidebarThreads,
+        checkoutSidebarThreads,
         withProviderMark: (row) => row,
       },
     });
@@ -252,9 +252,9 @@ describe("Finished on Home and in the sidebar", () => {
         [
           ...listed("chat", chat),
           ...listed("work", work),
-          ...listed("code", [...codeSidebarThreads, hiddenWorker]),
+          ...listed("code", [...checkoutSidebarThreads, hiddenWorker]),
         ],
-        codeSidebarThreads,
+        checkoutSidebarThreads,
       ),
     };
   }

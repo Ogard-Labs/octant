@@ -15,7 +15,7 @@ import { decodeCodeRepositoryTestDefinition } from "@octant/contracts/code-test-
 import type { HostResourceSnapshot } from "@octant/contracts/host-resources";
 import type { ReactNode } from "react";
 import { CodeTestPane, type CodeTestPaneProps } from "../checkout/CodeTestPane";
-import { codeDebugThreadKey, CodeDebugWindowState } from "../debug/codeDebugWindowState";
+import { checkoutDebugThreadKey, CodeDebugWindowState } from "../debug/codeDebugWindowState";
 import { RunDebugPanel } from "../debug/RunDebugPanel";
 import { VitalsView } from "../dockModules/VitalsModule";
 import { ThreadTaskBoard } from "../dockModules/ThreadTaskBoard";
@@ -254,7 +254,7 @@ const checkoutLine = (path: string, line: number) => ({
 });
 
 function Debug(props: { readonly paused: boolean }) {
-  const key = codeDebugThreadKey(String(THREAD), String(CHECKOUT));
+  const key = checkoutDebugThreadKey(String(THREAD), String(CHECKOUT));
   const store = new CodeDebugWindowState();
   if (props.paused) {
     store.toggleBreakpoint(key, TOTAL, 14);

@@ -14,7 +14,7 @@ import { describeWorkerOutcome, type WorkerOutcome } from "../coordinator/worker
 const HOUR_MS = 60 * 60_000;
 
 /** What the wake decision reads of a folder thread. */
-export interface WorkMessageWakeThread {
+export interface FolderMessageWakeThread {
   readonly lifecycle: string;
   /** The thread's Wake when a message arrives switch. */
   readonly messageWake: boolean;
@@ -29,7 +29,7 @@ export interface WorkMessageWakeThread {
 
 export interface WorkMessageWakePorts {
   /** A folder thread this host holds, or `undefined` (a checkout thread is not woken here). */
-  readonly readThread: (threadId: string) => WorkMessageWakeThread | undefined;
+  readonly readThread: (threadId: string) => FolderMessageWakeThread | undefined;
   /** Whether a turn on the thread is accepted, running, or waiting on the person. */
   readonly turnActive: (threadId: string) => boolean;
   /** The id of the thread's latest turn, if it has one. */

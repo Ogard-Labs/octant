@@ -22,14 +22,14 @@ import { resolve } from "node:path";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { codeDebugThreadKey, CodeDebugWindowState } from "./codeDebugWindowState";
+import { checkoutDebugThreadKey, CodeDebugWindowState } from "./codeDebugWindowState";
 import { RunDebugPanel } from "./RunDebugPanel";
 
 const threadId = decodeThreadId("20000000-0000-4000-8000-000000000001");
 const checkoutId = decodeCodeCheckoutId("30000000-0000-4000-8000-000000000001");
 const sessionId = "80000000-0000-4000-8000-000000000001";
 const adapter = "10000000-0000-4000-8000-000000000001/adapter";
-const key = codeDebugThreadKey(String(threadId), String(checkoutId));
+const key = checkoutDebugThreadKey(String(threadId), String(checkoutId));
 const fast = { running: 5, stopped: 5 };
 
 const configuration = decodeCodeDebugConfiguration({

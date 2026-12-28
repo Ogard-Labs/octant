@@ -9,7 +9,7 @@ import {
   type CodeProjectPullRequestDetailObserved,
   type CodeProjectPullRequestForge,
   type CodeProjectPullRequestFreshness,
-  type CodeProjectPullRequestLinkedThread,
+  type CheckoutProjectPullRequestLinkedThread,
   type CodeProjectPullRequestMergeMethod,
   type CodeProjectPullRequestMergeOutcome,
   type CodeProjectPullRequestSwitchOutcome,
@@ -59,7 +59,7 @@ export function PullRequestSwitches(props: {
   readonly compact?: boolean;
   readonly detail: CodeProjectPullRequestDetailObserved;
   readonly freshness: CodeProjectPullRequestFreshness;
-  readonly linkedThreads: ReadonlyArray<CodeProjectPullRequestLinkedThread>;
+  readonly linkedThreads: ReadonlyArray<CheckoutProjectPullRequestLinkedThread>;
   readonly mergeMethod: CodeProjectPullRequestMergeMethod;
   readonly switches: CodeProjectPullRequestSwitchesView;
   readonly onMergeWhenReady?: (

@@ -1220,7 +1220,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
             projectId: target.projectId,
           });
         }}
-        onOpenWorkBoardThread={(target) => {
+        onOpenFolderBoardThread={(target) => {
           const thread = folderThreads?.find(
             (candidate) => String(candidate.id) === String(target.threadId),
           );

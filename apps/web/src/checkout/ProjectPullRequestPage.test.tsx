@@ -10,7 +10,7 @@ import {
   type CodeProjectPullRequestActionCommand,
   type CodeProjectPullRequestDetailObserved,
   type CodeProjectPullRequestDetailQuery,
-  type CodeProjectPullRequestLinkedThread,
+  type CheckoutProjectPullRequestLinkedThread,
   type CodeProjectPullRequestSwitchesView,
   type CodeProjectPullRequestStackMergeCommand,
   type CodeProjectPullRequestStackRebaseCommand,
@@ -51,12 +51,12 @@ const sampleDiff = [
   "+const answer = 42;",
 ].join("\n");
 
-const linkedThreadOne: CodeProjectPullRequestLinkedThread = {
+const linkedThreadOne: CheckoutProjectPullRequestLinkedThread = {
   threadId: decodeThreadId("20000000-0000-4000-8000-000000000001"),
   title: "Fix refresh loop",
 };
 
-const linkedThreadTwo: CodeProjectPullRequestLinkedThread = {
+const linkedThreadTwo: CheckoutProjectPullRequestLinkedThread = {
   threadId: decodeThreadId("20000000-0000-4000-8000-000000000002"),
   title: "Follow-up polish",
 };
@@ -66,7 +66,7 @@ function detailView(
   overrides: {
     readonly diff?: string;
     readonly diffTruncated?: boolean;
-    readonly linkedThreads?: ReadonlyArray<CodeProjectPullRequestLinkedThread>;
+    readonly linkedThreads?: ReadonlyArray<CheckoutProjectPullRequestLinkedThread>;
     readonly baseBranch?: string;
     readonly headBranch?: string;
     readonly headSha?: string;

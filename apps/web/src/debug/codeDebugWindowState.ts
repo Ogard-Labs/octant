@@ -31,7 +31,7 @@ import {
  * except breakpoint configuration is persisted; restored locations must be
  * matched against an authorized file read before reaching an adapter.
  */
-export interface CodeDebugThreadState {
+export interface CheckoutDebugThreadState {
   /** Breakpoint lines by checkout-relative path, one-based and ascending. */
   readonly breakpoints: ReadonlyMap<CodeRelativePath, ReadonlyArray<number>>;
   readonly breakpointFiles?: ReadonlyMap<CodeRelativePath, CodeBreakpointFileState>;
@@ -45,8 +45,8 @@ export interface CodeDebugThreadState {
   };
 }
 
-const EMPTY: CodeDebugThreadState = { breakpoints: new Map() };
-const PERSISTENT_EMPTY: CodeDebugThreadState = {
+const EMPTY: CheckoutDebugThreadState = { breakpoints: new Map() };
+const PERSISTENT_EMPTY: CheckoutDebugThreadState = {
   breakpoints: new Map(),
   breakpointFiles: new Map(),
 };
@@ -78,7 +78,7 @@ export interface CodeBreakpointFileState {
 }
 
 /** One thread on one checkout: a thread bound to another checkout is another place. */
-export function codeDebugThreadKey(threadId: string, checkoutId: string): string {
+export function checkoutDebugThreadKey(threadId: string, checkoutId: string): string {
   return JSON.stringify([threadId, checkoutId]);
 }
 
@@ -86,7 +86,7 @@ export function codeDebugThreadKey(threadId: string, checkoutId: string): string
 export type BreakpointToggle = "added" | "removed" | "file-full" | "files-full" | "invalid-line";
 
 export class CodeDebugWindowState {
-  readonly #threads = new Map<string, CodeDebugThreadState>();
+  readonly #threads = new Map<string, CheckoutDebugThreadState>();
   readonly #listeners = new Set<() => void>();
   readonly #editorDrafts = new Map<
     string,
@@ -135,7 +135,7 @@ export class CodeDebugWindowState {
     this.#persistence = persistence;
   }
 
-  read(key: string): CodeDebugThreadState {
+  read(key: string): CheckoutDebugThreadState {
     const held = this.#threads.get(key);
     if (held !== undefined) return held;
     const restored = this.#restore(key);
@@ -143,7 +143,7 @@ export class CodeDebugWindowState {
     return restored;
   }
 
-  #restore(key: string): CodeDebugThreadState {
+  #restore(key: string): CheckoutDebugThreadState {
     const scope = this.#persistence;
     if (scope === undefined) return EMPTY;
     const saved = readCodeBreakpointConfiguration(scope.storage, scope, key);
@@ -343,20 +343,20 @@ export class CodeDebugWindowState {
     this.#write(key, { ...current, currentFile: path });
   }
 
-  setStopped(key: string, stopped: CodeDebugThreadState["stopped"]): void {
+  setStopped(key: string, stopped: CheckoutDebugThreadState["stopped"]): void {
     const current = this.read(key);
     if (current.stopped?.path === stopped?.path && current.stopped?.line === stopped?.line) return;
     const { stopped: _previous, ...rest } = current;
     this.#write(key, stopped === undefined ? rest : { ...rest, stopped });
   }
 
-  setSession(key: string, session: CodeDebugThreadState["session"]): void {
+  setSession(key: string, session: CheckoutDebugThreadState["session"]): void {
     const current = this.read(key);
     const { session: _previous, ...rest } = current;
     this.#write(key, session === undefined ? rest : { ...rest, session });
   }
 
-  #write(key: string, next: CodeDebugThreadState, changed = false): void {
+  #write(key: string, next: CheckoutDebugThreadState, changed = false): void {
     const scope = this.#persistence;
     if (changed && scope !== undefined) {
       const result = writeCodeBreakpointConfiguration(
@@ -382,7 +382,7 @@ export class CodeDebugWindowState {
 
 /** The breakpoints a Start or a `set-breakpoints` carries, in the contract's shape. */
 export function fileBreakpoints(
-  state: CodeDebugThreadState,
+  state: CheckoutDebugThreadState,
 ): ReadonlyArray<CodeDebugFileBreakpoints> {
   return [...activeBreakpoints(state)].map(([path, lines]) => ({
     path,
@@ -391,8 +391,8 @@ export function fileBreakpoints(
 }
 
 export function activeBreakpoints(
-  state: CodeDebugThreadState,
-): CodeDebugThreadState["breakpoints"] {
+  state: CheckoutDebugThreadState,
+): CheckoutDebugThreadState["breakpoints"] {
   return state.breakpointFiles === undefined
     ? state.breakpoints
     : new Map(
@@ -454,10 +454,10 @@ function fileState(
 /** The window's one store: the editor and the Run and debug panel share it. */
 export const codeDebugWindowState = new CodeDebugWindowState();
 
-export function useCodeDebugThreadState(
+export function useCheckoutDebugThreadState(
   key: string,
   store: CodeDebugWindowState = codeDebugWindowState,
-): CodeDebugThreadState {
+): CheckoutDebugThreadState {
   return useSyncExternalStore(
     (listener) => store.subscribe(listener),
     () => store.read(key),

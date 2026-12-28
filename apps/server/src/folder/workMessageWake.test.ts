@@ -5,7 +5,7 @@ import {
 } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import type { CoordinatorHostTurn } from "../coordinator/coordinatorCountStore";
-import { WorkMessageWake, type WorkMessageWakeThread } from "./workMessageWake";
+import { WorkMessageWake, type FolderMessageWakeThread } from "./workMessageWake";
 
 const A = "71000000-0000-4000-8000-0000000000a1";
 const B = "71000000-0000-4000-8000-0000000000b2";
@@ -27,7 +27,7 @@ function sent(sender: string, recipient: string): EventEnvelope {
 }
 
 function harness() {
-  const threads = new Map<string, WorkMessageWakeThread>();
+  const threads = new Map<string, FolderMessageWakeThread>();
   const busy = new Set<string>();
   const latestTurn = new Map<string, string>();
   const wakes: Array<{ readonly threadId: string; readonly at: number }> = [];
@@ -73,7 +73,7 @@ function harness() {
   };
 }
 
-const idle = (overrides: Partial<WorkMessageWakeThread> = {}): WorkMessageWakeThread => ({
+const idle = (overrides: Partial<FolderMessageWakeThread> = {}): FolderMessageWakeThread => ({
   lifecycle: "active",
   messageWake: true,
   completed: false,

@@ -290,8 +290,8 @@ export type AutomationDependencies = {
   Pick<WorkspaceWiring, "projectService"> &
   Pick<
     CheckoutRuntimeWiring,
-    | "codeCompletedThreadSource"
-    | "codeInactiveThreadSource"
+    | "checkoutCompletedThreadSource"
+    | "checkoutInactiveThreadSource"
     | "checkoutThreadKeptForOpenPullRequest"
     | "checkoutThreadService"
     | "contributeCodeTools"
@@ -390,8 +390,8 @@ export function wireAutomation(deps: AutomationDependencies) {
     hostDrain,
     folderlessThreadService,
     contributeFolderlessTools,
-    codeCompletedThreadSource,
-    codeInactiveThreadSource,
+    checkoutCompletedThreadSource,
+    checkoutInactiveThreadSource,
     checkoutThreadKeptForOpenPullRequest,
     threadWakeups,
     checkoutThreadService,
@@ -944,7 +944,7 @@ export function wireAutomation(deps: AutomationDependencies) {
   // provider-backed first-turn runtime through the ordinary thread
   // and turn services.
   /** The mode a checkout Project's new threads start in now. */
-  const codeProjectNewThreadMode = (projectId: ProjectId) => {
+  const checkoutProjectNewThreadMode = (projectId: ProjectId) => {
     const project = persistence.readProject(projectId);
     const settings = persistence.readCheckoutSettings()?.settings;
     return defaultPermissionModeFor({
@@ -1066,7 +1066,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     uuid: randomUUID,
     // Read at each run, so a routine opted into its Project's level runs at
     // the level that Project's new threads start at then.
-    projectLevel: codeProjectNewThreadMode,
+    projectLevel: checkoutProjectNewThreadMode,
   });
   const automationWorkDispatch = createAutomationFolderDispatchPort({
     readTurn: (requestId) => folderTurnProjection.lookup(requestId),
@@ -1402,7 +1402,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     try {
       if (mode === THREAD_ROUTE.checkout)
         return folderThreadAccessOfPermissionMode(
-          codeProjectNewThreadMode(decodeProjectId(projectId)),
+          checkoutProjectNewThreadMode(decodeProjectId(projectId)),
         );
       if (mode !== THREAD_ROUTE.folder) return undefined;
       const project = persistence.readProject(decodeProjectId(projectId));
@@ -1890,7 +1890,7 @@ export function wireAutomation(deps: AutomationDependencies) {
   // that can archive on the host's behalf.
   const completedThreadArchiveSweep = new CompletedThreadArchiveSweep({
     sources: [
-      codeCompletedThreadSource,
+      checkoutCompletedThreadSource,
       {
         mode: THREAD_ROUTE.text,
         threads: () =>
@@ -1955,9 +1955,9 @@ export function wireAutomation(deps: AutomationDependencies) {
   });
   const inactiveThreadSettleSweep = new InactiveThreadSettleSweep({
     sources: [
-      codeInactiveThreadSource === undefined
+      checkoutInactiveThreadSource === undefined
         ? undefined
-        : { ...codeInactiveThreadSource, held: quietThreadHeld(THREAD_ROUTE.checkout) },
+        : { ...checkoutInactiveThreadSource, held: quietThreadHeld(THREAD_ROUTE.checkout) },
       {
         mode: THREAD_ROUTE.text,
         threads: () =>

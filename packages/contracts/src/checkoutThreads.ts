@@ -2118,13 +2118,13 @@ export const CodeWorktreeSourcePreviewed = Schema.Struct({
   preview: CodeWorktreeSourcePreview,
 });
 export type CodeWorktreeSourcePreviewed = typeof CodeWorktreeSourcePreviewed.Type;
-export const CodeManagedThreadCreated = Schema.Struct({
+export const ManagedCheckoutThreadCreated = Schema.Struct({
   kind: Schema.Literal("managed-thread-created"),
   thread: ThreadWithCheckout,
   checkout: CodeCheckoutIdentity,
   provenance: CodeWorktreeSourceProvenance,
 });
-export type CodeManagedThreadCreated = typeof CodeManagedThreadCreated.Type;
+export type ManagedCheckoutThreadCreated = typeof ManagedCheckoutThreadCreated.Type;
 export const CodeWorktreeRemoteFactsRetrieved = Schema.Struct({
   kind: Schema.Literal("worktree-remote-facts-retrieved"),
   projectId: ProjectId,
@@ -2432,7 +2432,7 @@ export const CheckoutThreadCommandResult = Schema.Union([
   CodePublicEvent,
   CodeCheckoutPrepared,
   CodeWorktreeSourcePreviewed,
-  CodeManagedThreadCreated,
+  ManagedCheckoutThreadCreated,
   CodeWorktreeRemoteFactsRetrieved,
   CodeWorktreeRefsListed,
   CodeWorktreeBranchNamesListed,
@@ -2610,7 +2610,7 @@ export type CheckoutThreadNavigationRuntime = typeof CheckoutThreadNavigationRun
  * designation on every read, so it is not a field of the journaled thread;
  * an older host omits it, and a reader treats an absent list as no planner.
  */
-const CodePlannerThreadIds = Schema.optional(Schema.Array(ThreadId));
+const CheckoutPlannerThreadIds = Schema.optional(Schema.Array(ThreadId));
 
 export const CheckoutThreadBootstrap = Schema.Struct({
   settings: CheckoutSettings,
@@ -2638,7 +2638,7 @@ export const CheckoutThreadBootstrap = Schema.Struct({
   runtime: Schema.Array(CheckoutThreadNavigationRuntime).pipe(
     Schema.withDecodingDefaultType(Effect.sync(() => [])),
   ),
-  plannerThreadIds: CodePlannerThreadIds,
+  plannerThreadIds: CheckoutPlannerThreadIds,
   projectConversationIds: Schema.optional(Schema.Array(ThreadId)),
 });
 export type CheckoutThreadBootstrap = typeof CheckoutThreadBootstrap.Type;
@@ -2658,7 +2658,7 @@ export const CheckoutThreadNavigation = Schema.Struct({
   runtime: Schema.Array(CheckoutThreadNavigationRuntime).pipe(
     Schema.withDecodingDefaultType(Effect.sync(() => [])),
   ),
-  plannerThreadIds: CodePlannerThreadIds,
+  plannerThreadIds: CheckoutPlannerThreadIds,
   projectConversationIds: Schema.optional(Schema.Array(ThreadId)),
 });
 export type CheckoutThreadNavigation = typeof CheckoutThreadNavigation.Type;
@@ -2770,8 +2770,8 @@ export const decodeCodeWorktreeSourceProvenance = Schema.decodeUnknownSync(
   CodeWorktreeSourceProvenance,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeCodeManagedThreadCreated = Schema.decodeUnknownSync(
-  CodeManagedThreadCreated,
+export const decodeManagedCheckoutThreadCreated = Schema.decodeUnknownSync(
+  ManagedCheckoutThreadCreated,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeCodeWorktreeRemoteFacts = Schema.decodeUnknownSync(

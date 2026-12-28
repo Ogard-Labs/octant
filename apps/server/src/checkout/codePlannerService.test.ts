@@ -9,7 +9,7 @@ import {
   decodeThreadWithCheckout,
   decodeCodePlannerProposalOutcome,
   decodeProjectId,
-  type CodePlannerThreadCreation,
+  type CheckoutPlannerThreadCreation,
   type ThreadWithCheckout,
   type Project,
   type ProjectId,
@@ -67,7 +67,7 @@ interface FixtureOptions {
 
 function fixture(options?: FixtureOptions): {
   service: CodePlannerService;
-  created: Array<CodePlannerThreadCreation>;
+  created: Array<CheckoutPlannerThreadCreation>;
   contexts: Array<unknown>;
   persistence: PersistenceService;
   createdThreads: Map<string, ThreadWithCheckout>;
@@ -101,7 +101,7 @@ function fixture(options?: FixtureOptions): {
     readThreadWithCheckout: (threadId: ThreadId) => createdThreads.get(String(threadId)),
     readThreadsWithCheckout: () => [...createdThreads.values()],
   } as unknown as PersistenceService;
-  const created: Array<CodePlannerThreadCreation> = [];
+  const created: Array<CheckoutPlannerThreadCreation> = [];
   const contexts: Array<unknown> = [];
   const service = new CodePlannerService({
     persistence,

@@ -144,7 +144,7 @@ export function workVisitorState(
  * activity. Only the fields named here are read; a turn's tool steps, files,
  * attachments and response record are never looked at.
  */
-export interface WorkVisitorThreads {
+export interface FolderVisitorThreads {
   readonly thread: (
     threadId: ThreadId,
   ) => Pick<ThreadWithFolderGrant, "title" | "lifecycle" | "providerHandoff"> | undefined;
@@ -178,7 +178,7 @@ function finishedWords(live: string): string {
   return (/^[\s\S]*\s/.exec(live)?.[0] ?? "").replace(TRAILING_SCHEME, "");
 }
 
-function readWork(work: WorkVisitorThreads | undefined, threadId: string): VisitorThreadRead {
+function readWork(work: FolderVisitorThreads | undefined, threadId: string): VisitorThreadRead {
   if (work === undefined) return MISSING;
   let id;
   try {
@@ -415,7 +415,7 @@ function readFolderlessThread(connection: SqliteConnection, threadId: string): V
 export function visitorThreadSource(
   connection: () => SqliteConnection,
   checkoutActivity: CheckoutTurnActivity,
-  work?: WorkVisitorThreads,
+  work?: FolderVisitorThreads,
 ): VisitorThreadSource {
   return {
     read: (mode, threadId) =>

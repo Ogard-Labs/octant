@@ -7,7 +7,7 @@ import {
   CodeProjectPullRequestSwitchesView,
   CodeProjectPullRequestSwitchOutcome,
   CodeProjectPullRequestView,
-  CodeProjectPullRequestImplementationThreadOutcome,
+  CheckoutProjectPullRequestImplementationThreadOutcome,
   ForgeAccounts,
   type ForgeAccount,
   GithubAuthenticationSnapshot,
@@ -540,7 +540,7 @@ export async function actOnMobilePullRequest(
 }
 
 export type MobilePullRequestImplementationThreadResult =
-  | CodeProjectPullRequestImplementationThreadOutcome
+  | CheckoutProjectPullRequestImplementationThreadOutcome
   | { readonly status: "refused"; readonly reason: "not-authorized"; readonly hostMessage?: string }
   | {
       readonly status: "unavailable";
@@ -599,7 +599,7 @@ export async function startMobilePullRequestImplementationThread(
     };
   }
   try {
-    return decodeHostAnswer(CodeProjectPullRequestImplementationThreadOutcome)(
+    return decodeHostAnswer(CheckoutProjectPullRequestImplementationThreadOutcome)(
       await response.json(),
     );
   } catch {

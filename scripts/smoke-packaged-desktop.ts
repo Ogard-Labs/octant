@@ -252,7 +252,7 @@ async function smokePackagedExistingCodeDataRestart(env: NodeJS.ProcessEnv): Pro
     for (const repository of repositories) await initializeRepository(repository);
     const desktopBridgeSecret = randomBytes(32).toString("base64url");
     const seeded = await withPackagedNodeServer(env, desktopBridgeSecret, (serverUrl) =>
-      seedCodeProjectsAndThread(serverUrl, desktopBridgeSecret, repositories),
+      seedCheckoutProjectsAndThread(serverUrl, desktopBridgeSecret, repositories),
     );
     await withPackagedNodeServer(env, desktopBridgeSecret, async (serverUrl) => {
       const window = await registerWindowAuthority(serverUrl, desktopBridgeSecret);
@@ -339,7 +339,7 @@ async function withPackagedNodeServer<T>(
   }
 }
 
-async function seedCodeProjectsAndThread(
+async function seedCheckoutProjectsAndThread(
   serverUrl: string,
   desktopBridgeSecret: string,
   repositories: readonly [string, string],

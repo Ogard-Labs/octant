@@ -6,7 +6,10 @@ import {
 } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
 import type { WorkBoardRuntimeActivity } from "../folder/folderBoardService";
-import { workSiblingThreadSource, type WorkSiblingThreadEvidence } from "./workSiblingThreadSource";
+import {
+  folderSiblingThreadSource,
+  type FolderSiblingThreadEvidence,
+} from "./folderSiblingThreadSource";
 
 const created = "2026-11-01T06:00:00.000Z";
 const projectA = "a2000000-0000-4000-8000-000000000001";
@@ -37,7 +40,7 @@ function evidenceFor(
   threads: ReadonlyArray<ThreadWithFolderGrant>,
   activity: Readonly<Record<string, Partial<WorkBoardRuntimeActivity>>> = {},
   turns: Readonly<Record<string, ReadonlyArray<string>>> = {},
-): WorkSiblingThreadEvidence {
+): FolderSiblingThreadEvidence {
   return {
     threads: () => threads,
     thread: (threadId) => threads.find((thread) => String(thread.id) === String(threadId)),
@@ -54,7 +57,7 @@ describe("Work sibling-thread source", () => {
     const interrupted = folderThread("a2000000-0000-4000-8000-000000000013");
     const decided = folderThread("a2000000-0000-4000-8000-000000000014");
     const fresh = folderThread("a2000000-0000-4000-8000-000000000015");
-    const source = workSiblingThreadSource(
+    const source = folderSiblingThreadSource(
       evidenceFor(
         [running, asking, interrupted, decided, fresh],
         {
@@ -96,7 +99,7 @@ describe("Work sibling-thread source", () => {
       lifecycle: "deleting",
     });
     const elsewhere = folderThread("a2000000-0000-4000-8000-000000000026", { projectId: projectB });
-    const source = workSiblingThreadSource(
+    const source = folderSiblingThreadSource(
       evidenceFor([open, done, completed, archived, deleting, elsewhere]),
       windowId,
     );
@@ -117,7 +120,7 @@ describe("Work sibling-thread source", () => {
   it("reads a transcript through the Work mention read for the turn's window", async () => {
     const target = folderThread("a2000000-0000-4000-8000-000000000031");
     const evidence = evidenceFor([target]);
-    const source = workSiblingThreadSource(evidence, windowId);
+    const source = folderSiblingThreadSource(evidence, windowId);
     const observeAnswerProvider = vi.fn();
 
     await source.readTranscript(decodeSiblingThreadId(String(target.id)), {

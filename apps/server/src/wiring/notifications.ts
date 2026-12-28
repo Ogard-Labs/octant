@@ -183,7 +183,8 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
           coordinator:
             checkoutThread.coordinator === true ||
             (needsCoordinator &&
-              (String(persistence.readCodePlannerThreadId(checkoutThread.projectId)) === threadId ||
+              (String(persistence.readCheckoutPlannerThreadId(checkoutThread.projectId)) ===
+                threadId ||
                 (checkoutThread.lifecycle === "active" &&
                   checkoutThread.coordinatorThreadId === undefined &&
                   projectConversationId(persistence.journal, checkoutThread.projectId) ===

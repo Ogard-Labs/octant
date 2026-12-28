@@ -646,7 +646,7 @@ export interface CheckoutThreadPersistencePort {
     visibleThreadIds: ReadonlySet<string>,
   ) => CheckoutTranscriptSearchRows;
   /** The thread a checkout Project designated as its planner; absent where the host keeps none. */
-  readonly readCodePlannerThreadId?: (projectId: ProjectId) => ThreadId | undefined;
+  readonly readCheckoutPlannerThreadId?: (projectId: ProjectId) => ThreadId | undefined;
   readonly readCheckoutThreadActivity: () => ReadonlyArray<CheckoutThreadActivity>;
   readonly readCheckoutThreadActivityTime: (threadId: ThreadId) => UtcTimestamp | undefined;
   readonly readCheckoutRuntimeWorks: (
@@ -2600,7 +2600,7 @@ export class CheckoutThreadService {
   #visiblePlanners(threads: ReadonlyArray<ThreadWithCheckout>): {
     readonly plannerThreadIds?: ReadonlyArray<ThreadId>;
   } {
-    const read = this.#persistence.readCodePlannerThreadId;
+    const read = this.#persistence.readCheckoutPlannerThreadId;
     if (read === undefined) return {};
     const plannerByProject = new Map<string, ThreadId | undefined>();
     const plannerThreadIds = threads
@@ -2649,7 +2649,7 @@ export class CheckoutThreadService {
 
   /** Whether a thread is its Project's designated planner, which reads as a coordinator. */
   #isDesignatedPlanner(thread: ThreadWithCheckout): boolean {
-    const planner = this.#persistence.readCodePlannerThreadId?.(thread.projectId);
+    const planner = this.#persistence.readCheckoutPlannerThreadId?.(thread.projectId);
     return planner !== undefined && String(planner) === String(thread.id);
   }
 

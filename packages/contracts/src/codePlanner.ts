@@ -239,18 +239,18 @@ export type CodePlannerCommandOutcome = typeof CodePlannerCommandOutcome.Type;
  * the exact contracts the create dialog already sends, so confirming a
  * proposal takes no shortcut the user could not take by hand.
  */
-export const CodePlannerThreadCreation = Schema.Union([
+export const CheckoutPlannerThreadCreation = Schema.Union([
   CreateManagedCheckoutThreadCommand,
   CreateCheckoutThreadCommand,
 ]);
-export type CodePlannerThreadCreation = typeof CodePlannerThreadCreation.Type;
+export type CheckoutPlannerThreadCreation = typeof CheckoutPlannerThreadCreation.Type;
 
 export const CodePlannerProposalCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("confirm-planner-work-proposal"),
     proposalId: CodePlannerProposalId,
     expectedVersion: AggregateVersion,
-    creation: CodePlannerThreadCreation,
+    creation: CheckoutPlannerThreadCreation,
   }),
   Schema.Struct({
     kind: Schema.Literal("decline-planner-work-proposal"),

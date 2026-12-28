@@ -1,7 +1,7 @@
 import { THREAD_ROUTE, THREAD_NAVIGATION_TOPIC } from "@octant/contracts/thread-protocol";
 import { threadMoveHeld } from "../persistence/threadMoveOwnership";
 import {
-  codeProjectHasThreadHistory,
+  checkoutProjectHasThreadHistory,
   readManagedWorktreeThreads,
   readSettledThreadsWithCheckout,
 } from "../persistence/checkoutThreadProjection";
@@ -1834,7 +1834,7 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
             canAccessProject: canAccessCheckoutProject,
           },
           checkouts,
-          hasThreadHistory: (id) => codeProjectHasThreadHistory(persistence.connection, id),
+          hasThreadHistory: (id) => checkoutProjectHasThreadHistory(persistence.connection, id),
           threadRepositories: {
             diff: readThreadRepositoryDiff,
             updateIndex: updateThreadRepositoryIndex,
@@ -2116,7 +2116,7 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
       // What the Code service lends the host's completed-thread timer. Only the
       // in-process service can archive on the host's behalf; an injected route
       // service is a test double and lends nothing.
-      const codeCompletedThreadSource =
+      const checkoutCompletedThreadSource =
         checkoutThreadService instanceof CheckoutThreadService
           ? {
               mode: THREAD_ROUTE.checkout,
@@ -2126,7 +2126,7 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
             }
           : undefined;
       // What the Code service lends the host's quiet-thread timer.
-      const codeInactiveThreadSource =
+      const checkoutInactiveThreadSource =
         checkoutThreadService instanceof CheckoutThreadService
           ? {
               mode: THREAD_ROUTE.checkout,
@@ -2138,7 +2138,7 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
                 checkoutThreadService.settleInactiveThread(decodeThreadId(threadId), input),
             }
           : undefined;
-      return { codeCompletedThreadSource, codeInactiveThreadSource, checkoutThreadService };
+      return { checkoutCompletedThreadSource, checkoutInactiveThreadSource, checkoutThreadService };
     };
     const projectPullRequestPorts = createProjectPullRequestPorts(
       options.ghExecutable,

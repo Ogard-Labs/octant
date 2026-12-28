@@ -23,7 +23,7 @@ import {
 } from "./filesCloseGuard";
 import type { MonacoAdapterRuntime } from "./MonacoEditorAdapter";
 import { MonacoEditorPane, type CodeEditorFileProjection } from "./MonacoEditorPane";
-import { codeDebugThreadKey, codeDebugWindowState } from "../debug/codeDebugWindowState";
+import { checkoutDebugThreadKey, codeDebugWindowState } from "../debug/codeDebugWindowState";
 import { CodeDebugWindowState, fileBreakpoints } from "../debug/codeDebugWindowState";
 import { CodeDebugWindowStoreContext } from "../debug/CodeDebugWindowProvider";
 import { decodeProjectId } from "@octant/contracts/projects";
@@ -174,7 +174,7 @@ describe("MonacoEditorPane", () => {
     );
     await waitFor(() => expect(firstRuntime.options?.onToggleBreakpoint).toBeDefined());
     act(() => firstRuntime.options?.onToggleBreakpoint?.(3));
-    const key = codeDebugThreadKey(ids.thread, ids.checkout);
+    const key = checkoutDebugThreadKey(ids.thread, ids.checkout);
     await waitFor(() =>
       expect(firstRuntime.setDebugDecorations).toHaveBeenLastCalledWith({ breakpoints: [3] }),
     );
@@ -263,7 +263,7 @@ describe("MonacoEditorPane", () => {
       await waitFor(() => expect(first.options?.onToggleBreakpoint).toBeDefined());
       act(() => first.options?.onToggleBreakpoint?.(1));
       act(() => first.options?.onChange("unsaved changes"));
-      const key = codeDebugThreadKey(ids.thread, ids.checkout);
+      const key = checkoutDebugThreadKey(ids.thread, ids.checkout);
       await waitFor(() =>
         expect(store.read(key).breakpointFiles?.get(file.path)?.reason).toBe("unsaved"),
       );
@@ -311,7 +311,7 @@ describe("MonacoEditorPane", () => {
       <MonacoEditorPane client={client()} file={textFile()} loadRuntime={fixture.loadRuntime} />,
     );
     await waitFor(() => expect(fixture.options?.onToggleBreakpoint).toBeDefined());
-    const key = codeDebugThreadKey(ids.thread, ids.checkout);
+    const key = checkoutDebugThreadKey(ids.thread, ids.checkout);
 
     act(() => fixture.options?.onToggleBreakpoint?.(3));
     expect(codeDebugWindowState.read(key).breakpoints.get("src/index.ts" as never)).toEqual([3]);
@@ -341,7 +341,7 @@ describe("MonacoEditorPane", () => {
       <MonacoEditorPane client={client()} file={textFile()} loadRuntime={fixture.loadRuntime} />,
     );
     await waitFor(() => expect(fixture.options?.onToggleBreakpoint).toBeDefined());
-    const key = codeDebugThreadKey(ids.thread, ids.checkout);
+    const key = checkoutDebugThreadKey(ids.thread, ids.checkout);
     const path = "src/index.ts" as never;
     const others = Array.from({ length: MAX_CODE_DEBUG_BREAKPOINT_FILES }, (_, index) => {
       return `src/other-${index}.ts` as never;

@@ -18,7 +18,7 @@ import {
   FolderBoardService,
   type WorkBoardEvidence,
   type WorkBoardRuntimeActivity,
-  type WorkBoardThread,
+  type FolderBoardThread,
 } from "./folderBoardService";
 import {
   FolderTurnProjection,
@@ -76,8 +76,8 @@ function thread(overrides: {
 }
 
 function boardThread(
-  overrides: Partial<WorkBoardThread> & { readonly thread: ThreadWithFolderGrant },
-): WorkBoardThread {
+  overrides: Partial<FolderBoardThread> & { readonly thread: ThreadWithFolderGrant },
+): FolderBoardThread {
   return {
     thread: overrides.thread,
     project: overrides.project ?? { id: overrides.thread.projectId, name: "Project A" },
@@ -112,9 +112,9 @@ function idleRuntime(): WorkBoardRuntimeActivity {
 }
 
 function service(input: {
-  readonly threads: readonly WorkBoardThread[];
+  readonly threads: readonly FolderBoardThread[];
   readonly runtime?: (threadId: ThreadId) => WorkBoardRuntimeActivity;
-  readonly evidence?: (entry: WorkBoardThread) => WorkBoardEvidence;
+  readonly evidence?: (entry: FolderBoardThread) => WorkBoardEvidence;
 }): FolderBoardService {
   return new FolderBoardService({
     threads: { list: () => input.threads },

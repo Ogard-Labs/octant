@@ -27,7 +27,7 @@ const input: Parameters<typeof sidebarThreads>[0] = {
       { threadId: "brief", title: "Write", projectId: work.id },
       { threadId: "lead", title: "Coordinate", projectId: work.id, coordinator: true },
     ],
-    codeSidebarThreads: [
+    checkoutSidebarThreads: [
       { threadId: "scratch-code", title: "Experiment", projectId: scratch.id },
       { threadId: "build", title: "Build", projectId: serverProject.projectId },
       { threadId: "worker", title: "Child", projectId: code.id, coordinatorThreadId: "parent" },

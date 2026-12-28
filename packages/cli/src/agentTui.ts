@@ -2,7 +2,7 @@ import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   readCodeRequests,
   answerCodeRequest,
-  codeApprovalOpensThread,
+  checkoutApprovalOpensThread,
   codeRequestId,
   type AgentCodeRequest,
 } from "./agentCodeRequests";
@@ -1336,7 +1336,7 @@ class AgentScreen {
           ? ""
           : `Request status unavailable: ${this.#requestReadRefusal}\n`) +
         (request.kind === "approval"
-          ? (codeApprovalOpensThread(request) ?? "y allow once · n deny — then Enter")
+          ? (checkoutApprovalOpensThread(request) ?? "y allow once · n deny — then Enter")
           : request.options.map((option, index) => `${index + 1}. ${option.label}`).join("\n") +
             "\nType an answer, then Enter.");
       this.#panel.visible = true;

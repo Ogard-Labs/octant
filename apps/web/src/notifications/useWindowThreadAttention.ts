@@ -42,7 +42,7 @@ export function useWindowThreadAttention(input: WindowAttentionInput) {
     folderlessThreads,
     folderThreads,
     checkoutThreads,
-    codeProviderRequestsByThreadId,
+    checkoutProviderRequestsByThreadId,
     pending,
     paired,
     pairedWaitsWithoutDetails,
@@ -55,9 +55,11 @@ export function useWindowThreadAttention(input: WindowAttentionInput) {
         folderlessThreads,
         folderThreads,
         checkoutThreads,
-        ...(codeProviderRequestsByThreadId === undefined ? {} : { codeProviderRequestsByThreadId }),
+        ...(checkoutProviderRequestsByThreadId === undefined
+          ? {}
+          : { checkoutProviderRequestsByThreadId }),
       }),
-    [folderlessThreads, folderThreads, checkoutThreads, codeProviderRequestsByThreadId],
+    [folderlessThreads, folderThreads, checkoutThreads, checkoutProviderRequestsByThreadId],
   );
 
   const wakeTimes = useMemo(

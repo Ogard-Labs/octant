@@ -21,7 +21,7 @@ import type {
   CodeProjectPullRequestDetailRefreshCommand,
   CodeProjectPullRequestDetailView,
   CodeProjectPullRequestFreshness,
-  CodeProjectPullRequestLinkedThread,
+  CheckoutProjectPullRequestLinkedThread,
   CodeProjectPullRequestMergeCommand,
   CodeProjectPullRequestMergeMethod,
   CodeProjectPullRequestMergeOutcome,
@@ -62,7 +62,7 @@ import {
   threadOnlyViewedPullRequest,
   threadOpenedPullRequestByPerson,
   threadUnlinkedPullRequest,
-  type CodeProjectLinkedThreadFact,
+  type CheckoutProjectLinkedThreadFact,
 } from "@octant/domain/code-project-pull-request-policy";
 import { isRecognisedGithubHost } from "@octant/domain/github-remote-identity";
 import type { PullRequestLinkRecord } from "@octant/domain/pull-request-identity-policy";
@@ -299,8 +299,8 @@ export function journalPullRequestMerge(
  * Per-window authority stays where threads are read: boards and thread views
  * filter by their own window-visible thread lists before joining these rows.
  */
-export interface CodeProjectLinkedThreadSource {
-  list(): Promise<ReadonlyArray<CodeProjectLinkedThreadFact>>;
+export interface CheckoutProjectLinkedThreadSource {
+  list(): Promise<ReadonlyArray<CheckoutProjectLinkedThreadFact>>;
 }
 
 export type PullRequestSnapshotListener = (
@@ -389,7 +389,7 @@ export class CodeProjectPullRequestService {
         signal: AbortSignal,
       ) => Promise<RequiredChecksState>)
     | undefined;
-  readonly #threads: CodeProjectLinkedThreadSource;
+  readonly #threads: CheckoutProjectLinkedThreadSource;
   readonly #clock: () => string;
   readonly #cacheStats: CacheStatsRecorder | undefined;
   readonly #snapshotStore: CodeProjectPullRequestSnapshotStore | undefined;
@@ -505,7 +505,7 @@ export class CodeProjectPullRequestService {
      * have closed. Absent, observations are shown but not recorded.
      */
     readonly recordDelivery?: (observation: ActivityDeliveryObserved) => void;
-    readonly threads: CodeProjectLinkedThreadSource;
+    readonly threads: CheckoutProjectLinkedThreadSource;
     readonly clock?: () => string;
     readonly cacheStats?: CacheStatsRecorder;
     readonly snapshotStore?: CodeProjectPullRequestSnapshotStore;
@@ -829,7 +829,7 @@ export class CodeProjectPullRequestService {
 
   #boardSnapshot(
     projects: ReadonlyArray<CodeProjectPullRequestConnection>,
-    threads: ReadonlyArray<CodeProjectLinkedThreadFact>,
+    threads: ReadonlyArray<CheckoutProjectLinkedThreadFact>,
   ): BoardSnapshot {
     const cachedRows = this.#authorizedRows(projects);
     // Cached rows carry the linked threads of their last refresh. The journal
@@ -2797,7 +2797,7 @@ export class CodeProjectPullRequestService {
   #row(
     project: Extract<CodeProjectPullRequestConnection, { kind: "connected" }>,
     row: ForgeActivePullRequestRow,
-    threads: ReadonlyArray<CodeProjectLinkedThreadFact>,
+    threads: ReadonlyArray<CheckoutProjectLinkedThreadFact>,
     resolved?: {
       readonly owner: string;
       readonly name: string;
@@ -2883,7 +2883,7 @@ export class CodeProjectPullRequestService {
 
   #knownRows(
     projects: ReadonlyArray<CodeProjectPullRequestConnection>,
-    threads: ReadonlyArray<CodeProjectLinkedThreadFact>,
+    threads: ReadonlyArray<CheckoutProjectLinkedThreadFact>,
   ): ReadonlyArray<CodeProjectPullRequestRow> {
     const rows: CodeProjectPullRequestRow[] = [];
     const threadById = new Map(threads.map((thread) => [thread.threadId, thread] as const));
@@ -3014,7 +3014,7 @@ export class CodeProjectPullRequestService {
   #rowFromObserved(
     project: Extract<CodeProjectPullRequestConnection, { kind: "connected" }>,
     observed: Extract<ForgePullRequestReviewResult, { readonly status: "observed" }>,
-    threads: ReadonlyArray<CodeProjectLinkedThreadFact>,
+    threads: ReadonlyArray<CheckoutProjectLinkedThreadFact>,
     knownObservedAt: string,
     recordedLink?: PullRequestLinkRecord,
   ): CodeProjectPullRequestRow {
@@ -3364,7 +3364,7 @@ export class CodeProjectPullRequestService {
     repository: Extract<CodeProjectPullRequestConnection, { kind: "connected" }>,
     row: ForgeActivePullRequestRow,
     linkedThreads: ReadonlyArray<{ readonly threadId: ThreadId; readonly title: string }>,
-    allThreads: ReadonlyArray<CodeProjectLinkedThreadFact>,
+    allThreads: ReadonlyArray<CheckoutProjectLinkedThreadFact>,
     signal: AbortSignal,
   ): Promise<PullRequestLinkRecord | undefined> {
     if (this.#pullRequestLinks === undefined) return undefined;
@@ -3415,7 +3415,7 @@ export class CodeProjectPullRequestService {
     repository: Extract<CodeProjectPullRequestConnection, { kind: "connected" }>,
     observed: Extract<ForgePullRequestReviewResult, { status: "observed" }>,
     linkedThreads: ReadonlyArray<{ readonly threadId: ThreadId; readonly title: string }>,
-    allThreads: ReadonlyArray<CodeProjectLinkedThreadFact>,
+    allThreads: ReadonlyArray<CheckoutProjectLinkedThreadFact>,
     signal: AbortSignal,
   ): Promise<PullRequestLinkRecord | undefined> {
     if (this.#pullRequestLinks === undefined) return undefined;
@@ -3581,7 +3581,7 @@ export class CodeProjectPullRequestService {
   #linkedThreads(
     project: Extract<CodeProjectPullRequestConnection, { kind: "connected" }>,
     detail: Extract<CodeProjectPullRequestDetail, { readonly state: "observed" }>,
-    threads: ReadonlyArray<CodeProjectLinkedThreadFact>,
+    threads: ReadonlyArray<CheckoutProjectLinkedThreadFact>,
     extra?: {
       readonly pullRequestNodeId?: string;
       readonly recordedLink?: PullRequestLinkRecord;
@@ -3616,8 +3616,8 @@ export class CodeProjectPullRequestService {
       readonly pullRequestNodeId?: string;
       readonly recordedLink?: PullRequestLinkRecord;
     },
-    threads: ReadonlyArray<CodeProjectLinkedThreadFact>,
-  ): ReadonlyArray<CodeProjectPullRequestLinkedThread> {
+    threads: ReadonlyArray<CheckoutProjectLinkedThreadFact>,
+  ): ReadonlyArray<CheckoutProjectPullRequestLinkedThread> {
     const link =
       target.recordedLink ??
       this.#resolveLink({
@@ -3639,14 +3639,14 @@ export class CodeProjectPullRequestService {
           : { pullRequestNodeId: target.pullRequestNodeId }),
       });
     const threadById = new Map(threads.map((thread) => [thread.threadId, thread] as const));
-    const matched: CodeProjectPullRequestLinkedThread[] = [];
+    const matched: CheckoutProjectPullRequestLinkedThread[] = [];
     const seen = new Set<string>();
     const pullRequest = {
       repository: { owner: target.owner, name: target.name },
       number: target.number,
       headBranch: target.headBranch,
     };
-    const add = (fact: CodeProjectLinkedThreadFact) => {
+    const add = (fact: CheckoutProjectLinkedThreadFact) => {
       if (
         seen.has(fact.threadId) ||
         matched.length >= MAX_CODE_PROJECT_PULL_REQUEST_LINKED_THREADS
@@ -3696,10 +3696,10 @@ export class CodeProjectPullRequestService {
    * writes to it.
    */
   #linkedThread(
-    thread: CodeProjectLinkedThreadFact,
+    thread: CheckoutProjectLinkedThreadFact,
     projectId: ProjectId,
     pullRequest: Parameters<typeof threadOnlyViewedPullRequest>[1],
-  ): CodeProjectPullRequestLinkedThread {
+  ): CheckoutProjectPullRequestLinkedThread {
     const same: Parameters<typeof threadOnlyViewedPullRequest>[2] = (left, right) =>
       this.#areSameRepository(projectId, left, right);
     const viewedOnly = threadOnlyViewedPullRequest(thread, pullRequest, same);
@@ -3719,7 +3719,7 @@ export class CodeProjectPullRequestService {
     canonicalOwner: string,
     canonicalName: string,
     linkedThreads: ReadonlyArray<{ readonly threadId: ThreadId; readonly title: string }>,
-    allThreads: ReadonlyArray<CodeProjectLinkedThreadFact>,
+    allThreads: ReadonlyArray<CheckoutProjectLinkedThreadFact>,
   ): { readonly owner: string; readonly name: string } | undefined {
     const differs = (owner: string, name: string) =>
       owner.toLowerCase() !== canonicalOwner.toLowerCase() ||
@@ -3740,7 +3740,7 @@ export class CodeProjectPullRequestService {
   async #reconcileRenamedProjectRepositories(
     projectId: ProjectId,
     canonical: { readonly nodeId: string; readonly owner: string; readonly name: string },
-    threads: ReadonlyArray<CodeProjectLinkedThreadFact>,
+    threads: ReadonlyArray<CheckoutProjectLinkedThreadFact>,
     signal: AbortSignal,
   ): Promise<void> {
     if (
@@ -3797,7 +3797,7 @@ export class CodeProjectPullRequestService {
 
   /** A person's unlink of a pull request, matched across a repository rename. */
   #unlinkedFrom(
-    thread: CodeProjectLinkedThreadFact,
+    thread: CheckoutProjectLinkedThreadFact,
     projectId: ProjectId,
     pullRequest: Parameters<typeof threadUnlinkedPullRequest>[1],
   ): boolean {

@@ -33,7 +33,7 @@ interface RemoteTodoProjects {
   readonly threadRows: ReadonlyArray<RemoteTodoThreadRows>;
 }
 
-function codeTodoThreadRows(
+function checkoutTodoThreadRows(
   navigation: CheckoutThreadNavigation,
   ids: ReadonlySet<string>,
 ): ReadonlyArray<ThreadNavigationItem> {
@@ -90,7 +90,7 @@ async function linkedRows(
       );
     }
     case THREAD_ROUTE.checkout:
-      return codeTodoThreadRows(await clients.forTodos(), ids);
+      return checkoutTodoThreadRows(await clients.forTodos(), ids);
     case THREAD_ROUTE.folder: {
       const { threads, runtime } = await clients.folderThread.navigation();
       return buildFolderThreadNavigation(

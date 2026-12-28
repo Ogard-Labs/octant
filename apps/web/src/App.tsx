@@ -4037,16 +4037,16 @@ function LaunchedShell(
   // Navigation leaves archived threads out, so a tab restored on one has no row
   // to name it until its own thread is read.
   const readUnlistedThreadWithCheckout = checkoutThreadController.readUnlistedThread;
-  const codeListedThreads = checkoutThreadController.bootstrap?.threads;
+  const checkoutListedThreads = checkoutThreadController.bootstrap?.threads;
   useEffect(() => {
-    if (codeListedThreads === undefined) return;
+    if (checkoutListedThreads === undefined) return;
     for (const threadId of openCheckoutThreadIds) void readUnlistedThreadWithCheckout(threadId);
-  }, [codeListedThreads, openCheckoutThreadIds, readUnlistedThreadWithCheckout]);
+  }, [checkoutListedThreads, openCheckoutThreadIds, readUnlistedThreadWithCheckout]);
   const activeCheckoutThreadFacts = useCheckoutThreadShellFacts(
     checkoutThreadControllers,
     activeCheckoutThreadId,
   );
-  const codeProviderRequestsByThreadId = useOpenCheckoutThreadProviderRequests(
+  const checkoutProviderRequestsByThreadId = useOpenCheckoutThreadProviderRequests(
     checkoutThreadControllers,
     openCheckoutThreadIds,
   );
@@ -4201,7 +4201,7 @@ function LaunchedShell(
     folderlessThreads: folderlessThreadController.navigation,
     folderThreads: folderThreadNavigation.navigation,
     checkoutThreads: checkoutThreadController.navigation,
-    codeProviderRequestsByThreadId,
+    checkoutProviderRequestsByThreadId,
     pending: answeredRead.read,
     paired: otherComputerAsks,
     pairedWaitsWithoutDetails,
@@ -6506,7 +6506,7 @@ function LaunchedShell(
       sessionCompaction,
     ],
   );
-  const workCreateThreadAvailable = workProviderChoice !== undefined;
+  const canCreateFolderThread = workProviderChoice !== undefined;
   const enabledProjectTypes = new Set(
     enabledModes(controller.settings ?? { textThreadsEnabled: true, folderThreadsEnabled: true }),
   );
@@ -7932,7 +7932,7 @@ function LaunchedShell(
               now: snoozeClockNow,
               awaitingInput:
                 thread.awaitingInput === true ||
-                (codeProviderRequestsByThreadId[String(thread.threadId)]?.length ?? 0) > 0,
+                (checkoutProviderRequestsByThreadId[String(thread.threadId)]?.length ?? 0) > 0,
             }),
           }))
         : [];
@@ -7947,11 +7947,11 @@ function LaunchedShell(
       }),
     });
     const folderProjectThreads = listedFolderThreads.map(restingFolderThread);
-    const workPaneThreads = folderThreadNavigation.navigation.map(restingFolderThread);
+    const folderPaneThreads = folderThreadNavigation.navigation.map(restingFolderThread);
     // Workers the person has not asked to see in the sidebar stay out of the
     // list but still count on their coordinator's row. Everything else that
     // reads checkout threads (Needs you, search, the Agents dock) keeps the full list.
-    const { threads: codeSidebarThreads, hiddenProjectWorkers } = sidebarThreadsWithWorkers(
+    const { threads: checkoutSidebarThreads, hiddenProjectWorkers } = sidebarThreadsWithWorkers(
       checkoutProjectThreads,
       checkoutThreadController.bootstrap?.settings,
       checkoutThreadController.bootstrap?.projectConversationIds,
@@ -7959,8 +7959,8 @@ function LaunchedShell(
     const sidebarThreadGroups = sidebarThreadGroupsForMode({
       activeMode,
       checkoutThreads: coordinatorFilter
-        ? coordinatorThreads(codeSidebarThreads)
-        : codeSidebarThreads,
+        ? coordinatorThreads(checkoutSidebarThreads)
+        : checkoutSidebarThreads,
       folderThreads: folderProjectThreads,
     });
 
@@ -7996,7 +7996,7 @@ function LaunchedShell(
     for (const thread of checkoutProjectThreads.map(withProviderMark)) {
       rememberThreadProvider(thread);
     }
-    for (const thread of workPaneThreads.map(withProviderMark)) {
+    for (const thread of folderPaneThreads.map(withProviderMark)) {
       rememberThreadProvider(thread);
     }
     const markedThreadGroups =
@@ -8033,7 +8033,7 @@ function LaunchedShell(
     >();
     for (const rows of [
       checkoutProjectThreads,
-      workPaneThreads,
+      folderPaneThreads,
       markedFolderlessThreadNavigation,
     ]) {
       for (const thread of rows) {
@@ -8053,7 +8053,7 @@ function LaunchedShell(
           .map((t) => String(t.projectId)),
       ]),
       checkoutProjectThreads,
-      codeSidebarThreads,
+      checkoutSidebarThreads,
       hiddenProjectWorkers,
       liveThreadTitles,
       markedFolderlessThreadNavigation,
@@ -8062,7 +8062,7 @@ function LaunchedShell(
       runningThreadIds,
       needsPersonByThreadId,
       withProviderMark,
-      workPaneThreads,
+      folderPaneThreads,
       folderProjectThreads,
     };
   }, [
@@ -8074,7 +8074,7 @@ function LaunchedShell(
     checkoutThreadController.status,
     listedCheckoutThreads,
     listedFolderThreads,
-    codeProviderRequestsByThreadId,
+    checkoutProviderRequestsByThreadId,
     coordinatorFilter,
     snoozeClockNow,
     providerController.instances,
@@ -8185,7 +8185,7 @@ function LaunchedShell(
     [workingNowThreads],
   );
   const finishedThreads = useMemo(
-    () => sidebarFinishedThreads(workingNowThreads, navigationModel.codeSidebarThreads),
+    () => sidebarFinishedThreads(workingNowThreads, navigationModel.checkoutSidebarThreads),
     [navigationModel, workingNowThreads],
   );
   // Pinned Code rows have their own checkout details on Home.
@@ -9263,11 +9263,13 @@ function LaunchedShell(
     return Math.max(
       listed,
       navigationModel.needsPersonByThreadId.has(id) ? 1 : 0,
-      activeMode === THREAD_ROUTE.checkout ? (codeProviderRequestsByThreadId[id]?.length ?? 0) : 0,
+      activeMode === THREAD_ROUTE.checkout
+        ? (checkoutProviderRequestsByThreadId[id]?.length ?? 0)
+        : 0,
     );
   }, [
     activeMode,
-    codeProviderRequestsByThreadId,
+    checkoutProviderRequestsByThreadId,
     dockEnvironmentOpen,
     dockThreadId,
     navigationModel.needsPersonByThreadId,
@@ -9771,7 +9773,7 @@ function LaunchedShell(
   const {
     checkoutProjectThreads,
     markedFolderlessThreadNavigation,
-    workPaneThreads,
+    folderPaneThreads,
     folderProjectThreads,
   } = navigationModel;
 
@@ -9829,7 +9831,7 @@ function LaunchedShell(
       mode === THREAD_ROUTE.checkout
         ? navigationModel.checkoutProjectThreads
         : mode === THREAD_ROUTE.folder
-          ? navigationModel.workPaneThreads
+          ? navigationModel.folderPaneThreads
           : folderlessThreadController.status === "ready"
             ? navigationModel.markedFolderlessThreadNavigation
             : [];
@@ -9849,7 +9851,7 @@ function LaunchedShell(
   }
 
   function wakeFolderThreadIfDue(navigationId: string) {
-    if (workPaneThreads.find((row) => row.threadId === navigationId)?.woke === true) {
+    if (folderPaneThreads.find((row) => row.threadId === navigationId)?.woke === true) {
       void runWorkRestCommand(navigationId, "wake the thread", (expectedVersion) => ({
         kind: THREAD_COMMAND.folder.wake,
         threadId: decodeThreadId(navigationId),
@@ -12676,7 +12678,7 @@ function LaunchedShell(
     read: () =>
       (
         [
-          [THREAD_ROUTE.checkout, navigationModel.codeSidebarThreads],
+          [THREAD_ROUTE.checkout, navigationModel.checkoutSidebarThreads],
           [THREAD_ROUTE.text, navigationModel.markedFolderlessThreadNavigation],
           [THREAD_ROUTE.folder, navigationModel.folderProjectThreads],
         ] as const
@@ -13491,7 +13493,7 @@ function LaunchedShell(
                         threadStatsSummary={threadStatsSummary}
                         {...(welcomeBackdrop === undefined ? {} : { welcomeGround: true })}
                         windowCapability={props.projectWindowCapability}
-                        workCreateThreadAvailable={workCreateThreadAvailable}
+                        canCreateFolderThread={canCreateFolderThread}
                         folderThreadNavigation={folderThreadNavigation}
                         workPromotionController={workPromotionController}
                         folderProviderGroups={folderProviderGroups}

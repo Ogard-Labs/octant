@@ -10,14 +10,14 @@ import {
 } from "@octant/contracts/checkout-threads";
 import { decodeProjectId } from "@octant/contracts/projects";
 import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
-import { CodeDebugWindowState, codeDebugThreadKey } from "./codeDebugWindowState";
+import { CodeDebugWindowState, checkoutDebugThreadKey } from "./codeDebugWindowState";
 import { useCodeBreakpointValidation } from "./useCodeBreakpointValidation";
 const threadId = decodeThreadId("20000000-0000-4000-8000-000000000001");
 const checkoutId = decodeCodeCheckoutId("30000000-0000-4000-8000-000000000001");
 const projectId = decodeProjectId("50000000-0000-4000-8000-000000000001");
 const fileId = decodeCodeFileId("60000000-0000-4000-8000-000000000001");
 const path = decodeCodeProjectFilePath("src/main.js");
-const key = codeDebugThreadKey(threadId, checkoutId);
+const key = checkoutDebugThreadKey(threadId, checkoutId);
 const metadata = decodeCodeFileMetadata({
   identity: { device: "1", inode: "2" },
   byteLength: 8,
@@ -139,7 +139,7 @@ describe("authorized saved-file validation lifetime", () => {
         useCodeBreakpointValidation({
           client: f.client,
           store: f.store,
-          threadKey: codeDebugThreadKey(thread, checkoutId),
+          threadKey: checkoutDebugThreadKey(thread, checkoutId),
           threadId: thread,
           checkoutId,
           projectId,
@@ -156,7 +156,7 @@ describe("authorized saved-file validation lifetime", () => {
       f.release(bytes());
     });
     expect(f.store.read(key).breakpoints.size).toBe(0);
-    expect(f.store.read(codeDebugThreadKey(nextThread, checkoutId)).breakpoints.size).toBe(0);
+    expect(f.store.read(checkoutDebugThreadKey(nextThread, checkoutId)).breakpoints.size).toBe(0);
     expect(f.store.read(key).session).toBeUndefined();
   });
   it("invalidates a previous match when its currently authorized Project reader is unavailable", async () => {

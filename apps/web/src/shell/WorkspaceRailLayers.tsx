@@ -114,7 +114,7 @@ export interface WorkspaceRailLayersProps {
   readonly boardConflicts?: CheckoutBoardProps["conflicts"];
   readonly boardProjects: ReadonlyArray<ThreadBoardProjectRef>;
   readonly onOpenCodeBoardThread: (target: CheckoutThreadOpenTarget) => void;
-  readonly onOpenWorkBoardThread: (target: FolderThreadOpenTarget) => void;
+  readonly onOpenFolderBoardThread: (target: FolderThreadOpenTarget) => void;
   readonly onSelectProjectPullRequest?: (row: CodeProjectPullRequestRow) => void;
   readonly onStartPullRequestThread?: (row: CodeProjectPullRequestRow) => void;
   readonly onOpenProjects?: () => void;
@@ -362,7 +362,7 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
               }
               {...(props.workBoard === undefined
                 ? {}
-                : { work: { ...props.workBoard, onOpenThread: props.onOpenWorkBoardThread } })}
+                : { work: { ...props.workBoard, onOpenThread: props.onOpenFolderBoardThread } })}
               projects={props.boardProjects}
               onStartThread={props.onStartThread}
               onOpenThread={props.onOpenCodeBoardThread}

@@ -1,7 +1,7 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   decodeThreadWithCheckout,
-  type CodePlannerThreadCreation,
+  type CheckoutPlannerThreadCreation,
   type CodePlannerView,
 } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
@@ -44,7 +44,7 @@ const review = {
   },
   proposalVersion: 3,
 } as CodePlannerView["proposals"][number];
-const creation: CodePlannerThreadCreation = { kind: THREAD_COMMAND.checkout.create, thread };
+const creation: CheckoutPlannerThreadCreation = { kind: THREAD_COMMAND.checkout.create, thread };
 function attemptStorage() {
   const values = new Map<string, string>();
   return {

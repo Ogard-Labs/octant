@@ -36,9 +36,9 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import {
-  codeDebugThreadKey,
+  checkoutDebugThreadKey,
   activeBreakpoints,
-  type CodeDebugThreadState,
+  type CheckoutDebugThreadState,
   type CodeDebugWindowState,
 } from "./codeDebugWindowState";
 import { useCodeDebugWindowStore } from "./CodeDebugWindowProvider";
@@ -76,7 +76,7 @@ export interface DebugSessionViewProps {
 export function DebugSessionView(props: DebugSessionViewProps) {
   const windowStore = useCodeDebugWindowStore();
   const store = props.store ?? windowStore;
-  const key = codeDebugThreadKey(String(props.threadId), String(props.checkoutId));
+  const key = checkoutDebugThreadKey(String(props.threadId), String(props.checkoutId));
   const { onShowLocation } = props;
   const [child, setChild] = useState<CodeDebugChildId>();
   const [view, controls] = useCodeDebugSession({
@@ -309,7 +309,7 @@ function useBreakpointSync(
   key: string,
   controls: DebugSessionControls,
 ): void {
-  const sent = useRef<CodeDebugThreadState["breakpoints"]>(activeBreakpoints(store.read(key)));
+  const sent = useRef<CheckoutDebugThreadState["breakpoints"]>(activeBreakpoints(store.read(key)));
   const ask = useRef(controls.ask);
   ask.current = controls.ask;
   useEffect(

@@ -315,7 +315,7 @@ export interface ThreadPaneContainerProps {
   readonly threadStatsSummary: ReturnType<typeof useThreadTurnMetrics>;
   readonly welcomeGround?: boolean;
   readonly windowCapability: string;
-  readonly workCreateThreadAvailable: boolean;
+  readonly canCreateFolderThread: boolean;
   readonly folderThreadNavigation: ReturnType<typeof useFolderThreadNavigation>;
   readonly workPromotionController: ReturnType<typeof useWorkPromotionController>;
   readonly folderProviderGroups: ReturnType<typeof buildModelPickerGroups>;
@@ -414,7 +414,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     threadStatsSummary,
     welcomeGround,
     windowCapability,
-    workCreateThreadAvailable,
+    canCreateFolderThread,
     folderThreadNavigation,
     workPromotionController,
     folderProviderGroups,
@@ -624,7 +624,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
   // coordinator and the way back. Each lookup uses the pane’s binding.
   const threadHeader = (surface: WorkspaceTab): ReactNode => {
     if (surface.kind === "thread" && surface.mode === THREAD_ROUTE.folder) {
-      const rows = navigation.workPaneThreads;
+      const rows = navigation.folderPaneThreads;
       const row = rows.find((thread) => String(thread.threadId) === String(surface.threadId));
       if (row === undefined) return undefined;
       if (row.coordinator === true) {
@@ -1163,7 +1163,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       {...(activeMode === THREAD_ROUTE.text && draftError !== undefined
                         ? { folderlessWelcomeError: draftError }
                         : {})}
-                      workCreateThreadAvailable={workCreateThreadAvailable}
+                      canCreateFolderThread={canCreateFolderThread}
                       workMutationClient={workMutationClient}
                       folderThreadClient={folderThreadClient}
                       folderThreads={folderThreadNavigation.bootstrap?.threads ?? []}
@@ -1173,7 +1173,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                             folderProjectConversationIds:
                               folderThreadNavigation.bootstrap.projectConversationIds,
                           })}
-                      folderThreadNavigationRows={navigation.workPaneThreads}
+                      folderThreadNavigationRows={navigation.folderPaneThreads}
                       onRefreshFolderThreads={() => void folderThreadNavigation.refresh()}
                       onFolderThreadUpdated={folderThreadNavigation.applyThread}
                       folderTurnClient={folderTurnClient}

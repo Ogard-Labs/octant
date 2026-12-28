@@ -11,7 +11,7 @@ import {
   type CodePullRequestLinkDisplayUpdated,
   type CodePullRequestLinkForgeIdsBackfilled,
   type CodePullRequestLinkMergedInto,
-  type CodePullRequestLinkThreadAttached,
+  type CheckoutPullRequestLinkThreadAttached,
   type ThreadId,
   type GithubPullRequestNodeId,
   type GithubRepositoryNodeId,
@@ -95,7 +95,7 @@ export interface PullRequestLinkDisplayIdentity {
 /** The link events apply functions see: created and display-updated in their neutral form. */
 export type PullRequestLinkJournalEvent =
   | { readonly kind: "created"; readonly payload: PullRequestLinkCreatedIdentity }
-  | { readonly kind: "thread-attached"; readonly payload: CodePullRequestLinkThreadAttached }
+  | { readonly kind: "thread-attached"; readonly payload: CheckoutPullRequestLinkThreadAttached }
   | {
       readonly kind: "forge-ids-backfilled";
       readonly payload: CodePullRequestLinkForgeIdsBackfilled;
@@ -106,7 +106,7 @@ export type PullRequestLinkJournalEvent =
 /** The link events as `@1` writes them. */
 export type PullRequestLinkV1JournalEvent =
   | { readonly kind: "created"; readonly payload: CodePullRequestLinkCreated }
-  | { readonly kind: "thread-attached"; readonly payload: CodePullRequestLinkThreadAttached }
+  | { readonly kind: "thread-attached"; readonly payload: CheckoutPullRequestLinkThreadAttached }
   | {
       readonly kind: "forge-ids-backfilled";
       readonly payload: CodePullRequestLinkForgeIdsBackfilled;

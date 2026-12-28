@@ -107,8 +107,8 @@ import {
   decodeCodeProjectPullRequestActionOutcome,
   decodeCodeProjectPullRequestActionContext,
   decodeCodeProjectPullRequestActionContextQuery,
-  decodeCodeProjectPullRequestImplementationThreadCommand,
-  decodeCodeProjectPullRequestImplementationThreadOutcome,
+  decodeCheckoutProjectPullRequestImplementationThreadCommand,
+  decodeCheckoutProjectPullRequestImplementationThreadOutcome,
   decodeCodeProjectPullRequestMergeCommand,
   decodeCodeProjectPullRequestMergeOutcome,
   decodeCodeProjectPullRequestStackMergeCommand,
@@ -175,8 +175,8 @@ import {
   type CodeProjectPullRequestActionOutcome,
   type CodeProjectPullRequestActionContext,
   type CodeProjectPullRequestActionContextQuery,
-  type CodeProjectPullRequestImplementationThreadCommand,
-  type CodeProjectPullRequestImplementationThreadOutcome,
+  type CheckoutProjectPullRequestImplementationThreadCommand,
+  type CheckoutProjectPullRequestImplementationThreadOutcome,
   type CodeProjectPullRequestMergeCommand,
   type CodeProjectPullRequestStackMergeCommand,
   type CodeProjectPullRequestStackMergeOutcome,
@@ -597,11 +597,11 @@ export interface CheckoutThreadRouteService {
   /** Starts a dedicated PR-branch worktree checkout thread and links the PR. */
   readonly startProjectPullRequestImplementationThread?: (
     authenticatedWindowId: WindowId,
-    command: CodeProjectPullRequestImplementationThreadCommand,
+    command: CheckoutProjectPullRequestImplementationThreadCommand,
     signal: AbortSignal,
     caller: "local-window" | "remote-device",
     actor?: EventActor,
-  ) => Promise<CodeProjectPullRequestImplementationThreadOutcome>;
+  ) => Promise<CheckoutProjectPullRequestImplementationThreadOutcome>;
   /** A pull request's Merge when ready and Auto-fix switches. */
   readonly queryProjectPullRequestSwitches?: (
     authenticatedWindowId: WindowId,
@@ -3049,9 +3049,9 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
           }
           const value = parseJson(await readBoundedBytes(request, jsonLimit));
           refuseRendererAuthoredIdentity(value);
-          let command: CodeProjectPullRequestImplementationThreadCommand;
+          let command: CheckoutProjectPullRequestImplementationThreadCommand;
           try {
-            command = decodeCodeProjectPullRequestImplementationThreadCommand(value);
+            command = decodeCheckoutProjectPullRequestImplementationThreadCommand(value);
           } catch {
             throw new CheckoutThreadRouteRejected(
               "Project pull request thread command is invalid.",
@@ -3059,7 +3059,7 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
             );
           }
           return jsonResponse(
-            decodeCodeProjectPullRequestImplementationThreadOutcome(
+            decodeCheckoutProjectPullRequestImplementationThreadOutcome(
               await dependencies.service.startProjectPullRequestImplementationThread(
                 authenticatedWindowId,
                 command,

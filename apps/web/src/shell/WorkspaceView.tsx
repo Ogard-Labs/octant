@@ -576,7 +576,7 @@ export interface WorkspaceViewProps {
   readonly pullRequestReviewClient?: import("@octant/client-runtime").PullRequestReviewClient;
   readonly spendCeilingShown?: boolean;
   readonly onOpenUsageDashboard?: (filter: UsageQueryFilter) => void;
-  readonly workCreateThreadAvailable?: boolean;
+  readonly canCreateFolderThread?: boolean;
   readonly onCommitResize: (splitNodeId: LayoutNodeId, ratio: number) => void;
   readonly onFocus: (paneId: PaneId) => void;
   readonly onPinCheckoutThread?: (threadId: string, pinned: boolean) => void;
@@ -3972,7 +3972,7 @@ function renderNonCodeTab(
                       availability?.status === "available" && project.lifecycle === "active"
                     }
                     createThreadAvailable={
-                      props.workCreateThreadAvailable === true &&
+                      props.canCreateFolderThread === true &&
                       props.onCreateFolderThread !== undefined &&
                       availability?.status === "available" &&
                       project.lifecycle === "active"

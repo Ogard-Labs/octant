@@ -1572,10 +1572,11 @@ export const decodeCodeProjectGithubProfileChanged = Schema.decodeUnknownSync(
 );
 
 /** Journaled so every window sees the same Project habit after a change. */
-export const CodeProjectNewThreadWorkspaceChanged = Schema.Struct({
+export const CheckoutProjectNewThreadWorkspaceChanged = Schema.Struct({
   project: CheckoutProject,
 });
-export type CodeProjectNewThreadWorkspaceChanged = typeof CodeProjectNewThreadWorkspaceChanged.Type;
+export type CheckoutProjectNewThreadWorkspaceChanged =
+  typeof CheckoutProjectNewThreadWorkspaceChanged.Type;
 /**
  * Journaled once per user toggle so the opt-in survives a host restart. The
  * background cadence itself never journals: per-poll observations stay in the
@@ -1822,7 +1823,7 @@ export const decodeCodeProjectAutoReviewerChanged = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 export const decodeCodeProjectNewThreadWorkspaceChanged = Schema.decodeUnknownSync(
-  CodeProjectNewThreadWorkspaceChanged,
+  CheckoutProjectNewThreadWorkspaceChanged,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeCodeProjectPullRequestBackgroundRefreshChanged = Schema.decodeUnknownSync(

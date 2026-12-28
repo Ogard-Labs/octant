@@ -9,7 +9,7 @@ import {
   codeVisitorState,
   visitorThreadSource,
   workVisitorState,
-  type WorkVisitorThreads,
+  type FolderVisitorThreads,
 } from "./visitorThreadSources";
 
 const ran = (outcome: FolderlessAttemptOutcome) => ({ outcome, usageLimitStop: false });
@@ -85,7 +85,7 @@ describe("a folder thread as a visitor reads it", () => {
     throw new Error("A Work read uses no database.");
   };
 
-  function folderThreads(overrides: Partial<WorkVisitorThreads> = {}): WorkVisitorThreads {
+  function folderThreads(overrides: Partial<FolderVisitorThreads> = {}): FolderVisitorThreads {
     const turn = {
       requestId: decodeFolderTurnRequestId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
       turnId: "turn-1",

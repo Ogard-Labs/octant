@@ -35,7 +35,7 @@ export interface WorkCoordinatorProjectFacts {
   readonly lifecycle: ProjectLifecycle;
 }
 
-export interface WorkCoordinatorThreadFacts {
+export interface FolderCoordinatorThreadFacts {
   readonly id: ThreadId;
   readonly projectId: ProjectId;
   readonly lifecycle: "active" | "archived" | "deleting" | "deleted";
@@ -101,7 +101,7 @@ export type WorkCoordinatorDesignationDecision =
 
 export function decideWorkCoordinatorDesignation(input: {
   readonly project: WorkCoordinatorProjectFacts | undefined;
-  readonly thread: WorkCoordinatorThreadFacts | undefined;
+  readonly thread: FolderCoordinatorThreadFacts | undefined;
   readonly currentDesignation: WorkCoordinatorDesignation | undefined;
   /**
    * False when an existing designated coordinator thread was archived, deleted,
@@ -164,7 +164,7 @@ export function decideWorkCoordinatorUndesignation(input: {
  * moved into another Project loses any designation tied to its former Project.
  */
 export function readsAsWorkCoordinator(input: {
-  readonly thread: WorkCoordinatorThreadFacts | undefined;
+  readonly thread: FolderCoordinatorThreadFacts | undefined;
   readonly designation: WorkCoordinatorDesignation | undefined;
 }): boolean {
   const { thread, designation } = input;

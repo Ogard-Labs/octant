@@ -807,7 +807,7 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
       // this handle empty and the pane with nothing to drag it by.
       <GripVertical aria-hidden="true" size={16} />
     ) : null;
-  let codePaneThreadId: ThreadId | undefined;
+  let checkoutPaneThreadId: ThreadId | undefined;
   if (
     "mode" in surface &&
     surface.mode === THREAD_ROUTE.checkout &&
@@ -815,9 +815,9 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
     surface.threadId !== undefined
   ) {
     try {
-      codePaneThreadId = decodeThreadId(String(surface.threadId));
+      checkoutPaneThreadId = decodeThreadId(String(surface.threadId));
     } catch {
-      codePaneThreadId = undefined;
+      checkoutPaneThreadId = undefined;
     }
   }
   const pullRequestActions = usePullRequestActions();
@@ -825,12 +825,12 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
     pullRequest === undefined ? null : (
       <PullRequestChip
         className="workspace-pane__pull-request"
-        linkedToThread={codePaneThreadId !== undefined}
+        linkedToThread={checkoutPaneThreadId !== undefined}
         number={pullRequest.identity.number}
         pullRequest={pullRequest.identity}
         state={pullRequest.state}
         stopContextMenuPropagation
-        {...(codePaneThreadId === undefined ? {} : { threadId: codePaneThreadId })}
+        {...(checkoutPaneThreadId === undefined ? {} : { threadId: checkoutPaneThreadId })}
         {...(pullRequest.checks === undefined ? {} : { checks: pullRequest.checks })}
         {...(selectPullRequest === undefined
           ? {}

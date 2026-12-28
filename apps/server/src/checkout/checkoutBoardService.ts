@@ -40,7 +40,7 @@ const ALL_BOARD_STATUSES: readonly CodeBoardStatus[] = ["ready", "in-progress", 
  * (which never influences runtime status). Client unread is not a server card
  * field.
  */
-export interface CodeBoardThread {
+export interface CheckoutBoardThread {
   readonly thread: ThreadWithCheckout;
   readonly project: { readonly id: ProjectId; readonly name: string };
   readonly checkout: CodeCheckoutIdentity | undefined;
@@ -50,8 +50,8 @@ export interface CodeBoardThread {
   readonly withoutDelivery?: boolean;
 }
 
-export interface CodeBoardThreadSource {
-  list(): readonly CodeBoardThread[] | Promise<readonly CodeBoardThread[]>;
+export interface CheckoutBoardThreadSource {
+  list(): readonly CheckoutBoardThread[] | Promise<readonly CheckoutBoardThread[]>;
 }
 
 /**
@@ -240,7 +240,7 @@ export interface CodeBoardOutsideContentSource {
 }
 
 export interface CheckoutBoardServiceDependencies {
-  readonly threads: CodeBoardThreadSource;
+  readonly threads: CheckoutBoardThreadSource;
   readonly metadata: CodeBoardMetadataSource;
   readonly runtime: CodeBoardRuntimeSource;
   readonly pullRequests: CodeBoardPullRequestSource;
@@ -262,7 +262,7 @@ export interface CheckoutBoardServiceDependencies {
  * grouping is a pure client projection over this ordered result.
  */
 export class CheckoutBoardService {
-  readonly #threads: CodeBoardThreadSource;
+  readonly #threads: CheckoutBoardThreadSource;
   readonly #metadata: CodeBoardMetadataSource;
   readonly #runtime: CodeBoardRuntimeSource;
   readonly #pullRequests: CodeBoardPullRequestSource;
@@ -390,7 +390,7 @@ export type ThreadListBoardCard = Pick<
 >;
 
 type BoardList = Pick<CheckoutThreadNavigation, "threads" | "plannerThreadIds">;
-type ThreadListBoardEntry = Pick<CodeBoardThread, "thread" | "checkout">;
+type ThreadListBoardEntry = Pick<CheckoutBoardThread, "thread" | "checkout">;
 
 export function readsAsCoordinator(
   thread: ThreadWithCheckout,
@@ -463,7 +463,7 @@ function threadListBoardCard(
 }
 
 function buildCard(
-  entry: CodeBoardThread,
+  entry: CheckoutBoardThread,
   metadata: CheckoutThreadOperationalMetadata,
   activity: CodeBoardRuntimeActivity,
   pullRequestSnapshot: ThreadBoardPullRequestSnapshot,

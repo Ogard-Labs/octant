@@ -101,7 +101,7 @@ import {
   FolderlessTurnRouteDecided,
   CodeProjectAccessChanged,
   CodeProjectGithubProfileChanged,
-  CodeProjectNewThreadWorkspaceChanged,
+  CheckoutProjectNewThreadWorkspaceChanged,
   CodeProjectPermissionModeChanged,
   CodeProjectAutoReviewerChanged,
   CodeProjectAgentDefaultBranchPushChanged,
@@ -126,7 +126,7 @@ import {
   CODE_PULL_REQUEST_LINK_CREATED,
   CodePullRequestLinkCreated,
   CODE_PULL_REQUEST_LINK_THREAD_ATTACHED,
-  CodePullRequestLinkThreadAttached,
+  CheckoutPullRequestLinkThreadAttached,
   CODE_PULL_REQUEST_LINK_FORGE_IDS_BACKFILLED,
   CodePullRequestLinkForgeIdsBackfilled,
   CODE_PULL_REQUEST_LINK_DISPLAY_UPDATED,
@@ -768,7 +768,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register(
       "project.code-new-thread-workspace-changed@1",
       1,
-      CodeProjectNewThreadWorkspaceChanged,
+      CheckoutProjectNewThreadWorkspaceChanged,
     )
     .register(
       "project.code-pull-request-background-refresh-changed@1",
@@ -809,7 +809,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register(CODE_PROJECT_PULL_REQUEST_AUTO_FIX_RECORDED, 1, CodeProjectPullRequestAutoFixRecorded)
     .register(CODE_PROJECT_PULL_REQUEST_WATCH_RECORDED, 1, CodeProjectPullRequestWatchRecorded)
     .register(CODE_PULL_REQUEST_LINK_CREATED, 1, CodePullRequestLinkCreated)
-    .register(CODE_PULL_REQUEST_LINK_THREAD_ATTACHED, 1, CodePullRequestLinkThreadAttached)
+    .register(CODE_PULL_REQUEST_LINK_THREAD_ATTACHED, 1, CheckoutPullRequestLinkThreadAttached)
     .register(CODE_PULL_REQUEST_LINK_FORGE_IDS_BACKFILLED, 1, CodePullRequestLinkForgeIdsBackfilled)
     .register(CODE_PULL_REQUEST_LINK_DISPLAY_UPDATED, 1, CodePullRequestLinkDisplayUpdated)
     .register(CODE_PULL_REQUEST_LINK_MERGED_INTO, 1, CodePullRequestLinkMergedInto)

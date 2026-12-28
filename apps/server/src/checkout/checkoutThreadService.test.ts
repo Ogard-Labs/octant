@@ -984,7 +984,7 @@ describe("CheckoutThreadService reads", () => {
     const other = thread({ id: ids.unauthorizedThread, projectId: ids.unauthorizedProject });
     const fixture = serviceFixture({ threads: [planner, other] });
     Object.assign(fixture.persistence, {
-      readCodePlannerThreadId: (projectId: unknown) =>
+      readCheckoutPlannerThreadId: (projectId: unknown) =>
         String(projectId) === String(ids.project) ? planner.id : undefined,
     });
     const navigation = await fixture.service.navigation(ids.window);
@@ -6438,7 +6438,7 @@ describe("CheckoutThreadService commands", () => {
       threads: [coordinatorThread, plannerThread],
     });
     Object.assign(plannerFixture.persistence, {
-      readCodePlannerThreadId: (projectId: unknown) =>
+      readCheckoutPlannerThreadId: (projectId: unknown) =>
         String(projectId) === String(ids.project) ? plannerThreadId : undefined,
     });
     plannerFixture.persistence.readThreadWithCheckout.mockImplementation((id) =>
@@ -6530,11 +6530,11 @@ describe("CheckoutThreadService commands", () => {
         expectedVersion: 1,
         coordinator: true,
       });
-    Object.assign(fixture.persistence, { readCodePlannerThreadId: () => planner.id });
+    Object.assign(fixture.persistence, { readCheckoutPlannerThreadId: () => planner.id });
     await expect(make()).rejects.toMatchObject({
       failure: { category: "invalid", message: expect.stringContaining("at most 4 coordinators") },
     });
-    Object.assign(fixture.persistence, { readCodePlannerThreadId: () => undefined });
+    Object.assign(fixture.persistence, { readCheckoutPlannerThreadId: () => undefined });
     await expect(make()).resolves.toMatchObject({ kind: "thread-updated" });
   });
 
@@ -6789,7 +6789,7 @@ describe("CheckoutThreadService commands", () => {
       });
 
       const planner = coordinatorFixture();
-      Object.assign(planner.persistence, { readCodePlannerThreadId: () => ids.thread });
+      Object.assign(planner.persistence, { readCheckoutPlannerThreadId: () => ids.thread });
       await expect(planner.service.execute(ids.window, change(choices))).rejects.toMatchObject({
         failure: {
           category: "invalid",
@@ -13235,7 +13235,7 @@ describe("the model a checkout thread's agents run on", () => {
     expect(coordinator.persistence.journal.append).not.toHaveBeenCalled();
 
     const planner = knownProviderFixture();
-    Object.assign(planner.persistence, { readCodePlannerThreadId: () => ids.thread });
+    Object.assign(planner.persistence, { readCheckoutPlannerThreadId: () => ids.thread });
     await expect(
       planner.service.execute(ids.window, change({ kind: "thread-model" }), undefined, person),
     ).rejects.toMatchObject({ failure: { category: "invalid", message: COORDINATOR } });

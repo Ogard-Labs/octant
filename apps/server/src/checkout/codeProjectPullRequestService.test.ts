@@ -6,7 +6,7 @@ import {
 } from "@octant/contracts";
 import { decodeThreadId } from "@octant/contracts/thread-id";
 import type { ActivityDeliveryObserved } from "@octant/contracts/code-home-activity";
-import type { CodeProjectLinkedThreadFact } from "@octant/domain/code-project-pull-request-policy";
+import type { CheckoutProjectLinkedThreadFact } from "@octant/domain/code-project-pull-request-policy";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -106,7 +106,7 @@ function serviceFixture(options: {
     signal: AbortSignal,
   ) => Promise<ForgePullRequestReviewResult>;
   readonly journal?: { readonly append: ReturnType<typeof vi.fn> };
-  readonly threads?: ReadonlyArray<CodeProjectLinkedThreadFact>;
+  readonly threads?: ReadonlyArray<CheckoutProjectLinkedThreadFact>;
   readonly knownPullRequests?: ReadonlyArray<{
     readonly number: number;
     readonly observedAt: string;
@@ -1119,8 +1119,8 @@ describe("CodeProjectPullRequestService", () => {
   it("drops a reader's mark as soon as the thread writes to the pull request, before the next refresh", async () => {
     const readerId = "20000000-0000-4000-8000-0000000000ee";
     const reader = (
-      pullRequestNumbers: NonNullable<CodeProjectLinkedThreadFact["pullRequestNumbers"]>,
-    ): CodeProjectLinkedThreadFact => ({
+      pullRequestNumbers: NonNullable<CheckoutProjectLinkedThreadFact["pullRequestNumbers"]>,
+    ): CheckoutProjectLinkedThreadFact => ({
       threadId: readerId,
       projectId: String(projectA),
       title: "Assess the open pull requests",
@@ -2752,7 +2752,7 @@ describe("CodeProjectPullRequestService", () => {
           checkoutId: "30000000-0000-4000-8000-000000000001",
           deliveryBranch: "feature/manual-refresh",
           pullRequestNumbers: [],
-        }) satisfies CodeProjectLinkedThreadFact,
+        }) satisfies CheckoutProjectLinkedThreadFact,
     );
     const { service } = serviceFixture({
       recordDelivery,

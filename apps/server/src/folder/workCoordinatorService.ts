@@ -63,7 +63,7 @@ import {
   folderAccessOf,
   type OfferedProviderModels,
   type WorkCoordinatorProjectFacts,
-  type WorkCoordinatorThreadFacts,
+  type FolderCoordinatorThreadFacts,
 } from "@octant/domain";
 import { Schema } from "effect";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
@@ -1360,7 +1360,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
     return { id: project.id, type: project.type, lifecycle: project.lifecycle };
   }
 
-  #threadFacts(threadId: ThreadId): WorkCoordinatorThreadFacts | undefined {
+  #threadFacts(threadId: ThreadId): FolderCoordinatorThreadFacts | undefined {
     const thread = this.#options.readThread(threadId);
     if (thread === undefined) return undefined;
     return {

@@ -31,7 +31,7 @@ export interface CodePlannerProjectFacts {
   readonly lifecycle: ProjectLifecycle;
 }
 
-export interface CodePlannerThreadFacts {
+export interface CheckoutPlannerThreadFacts {
   readonly id: ThreadId;
   readonly projectId: ProjectId;
   readonly lifecycle: ThreadLifecycleWithCheckout;
@@ -76,7 +76,7 @@ function requireActiveCodeProject(
 
 export function decideCodePlannerDesignation(input: {
   readonly project: CodePlannerProjectFacts | undefined;
-  readonly thread: CodePlannerThreadFacts | undefined;
+  readonly thread: CheckoutPlannerThreadFacts | undefined;
   readonly currentDesignation: CodePlannerDesignation | undefined;
   /**
    * The designated planner reads as a coordinator
@@ -171,7 +171,7 @@ export type CodePlannerBoardAccessDecision =
  * already running.
  */
 export function decideCodePlannerBoardAccess(input: {
-  readonly thread: CodePlannerThreadFacts | undefined;
+  readonly thread: CheckoutPlannerThreadFacts | undefined;
   readonly designation: CodePlannerDesignation | undefined;
 }): CodePlannerBoardAccessDecision {
   if (input.thread === undefined || input.thread.lifecycle === "archived") {
@@ -197,7 +197,7 @@ export type CodePlannerProposalSubmissionDecision =
   | CodePlannerRefusal<CodePlannerAccessRefusalReason | "too-many-pending-proposals">;
 
 export function decideCodePlannerProposalSubmission(input: {
-  readonly thread: CodePlannerThreadFacts | undefined;
+  readonly thread: CheckoutPlannerThreadFacts | undefined;
   readonly designation: CodePlannerDesignation | undefined;
   readonly pendingProposals: number;
 }): CodePlannerProposalSubmissionDecision {

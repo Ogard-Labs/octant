@@ -19,9 +19,9 @@ import { Effect } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   CHECKOUT_SETTINGS_AGGREGATE_ID,
-  codeProjectHasThreadHistory,
+  checkoutProjectHasThreadHistory,
   readCodeCheckout,
-  readCodeCoordinatorThreads,
+  readCheckoutCoordinatorThreads,
   readCheckoutThreadsWithIssueHistory,
   readManagedWorktreeThreads,
   readPullRequestSettleCandidates,
@@ -87,9 +87,9 @@ describe("CheckoutThreadProjection", () => {
     const { connection, journal } = openStore();
     try {
       const id = decodeProjectId(ids.project);
-      expect(codeProjectHasThreadHistory(connection, id)).toBe(false);
+      expect(checkoutProjectHasThreadHistory(connection, id)).toBe(false);
       appendFixture(journal);
-      expect(codeProjectHasThreadHistory(connection, id)).toBe(true);
+      expect(checkoutProjectHasThreadHistory(connection, id)).toBe(true);
       erasePurgedThread({
         connection,
         mode: "code",
@@ -100,7 +100,7 @@ describe("CheckoutThreadProjection", () => {
         (mode, thread_id, project_id, purged_at, last_sequence) VALUES ('code', ?, ?, ?, 1)`)
         .run(ids.thread, ids.project, now);
       expect(readThreadsWithCheckout(connection)).toEqual([]);
-      expect(codeProjectHasThreadHistory(connection, id)).toBe(true);
+      expect(checkoutProjectHasThreadHistory(connection, id)).toBe(true);
     } finally {
       connection.close();
     }
@@ -757,7 +757,7 @@ describe("reconcileCheckoutThreadRestart", () => {
       for (let index = 1; index <= 4; index++) cloneThread(connection, index);
       const kept = keptRowsOf(connection).threads;
       const before = kept.decodes;
-      expect(readCodeCoordinatorThreads(connection)).toEqual([]);
+      expect(readCheckoutCoordinatorThreads(connection)).toEqual([]);
       expect(kept.decodes).toBe(before);
 
       const id = (index: number) => `85000000-0000-4000-8000-${String(index).padStart(12, "0")}`;
@@ -772,7 +772,7 @@ describe("reconcileCheckoutThreadRestart", () => {
         id(3),
       );
       const candidates = () =>
-        readCodeCoordinatorThreads(connection).map((thread) => String(thread.id));
+        readCheckoutCoordinatorThreads(connection).map((thread) => String(thread.id));
       expect(candidates()).toEqual([id(1), id(2), id(3)]);
       designatePlanner(journal, id(4));
       expect(candidates()).toEqual([id(1), id(2), id(3), id(4)]);
@@ -1377,7 +1377,7 @@ describe("decoded checkout thread rows kept between list reads", () => {
     withHost(
       ({
         journal,
-        readCodeCoordinatorThreads: candidates,
+        readCheckoutCoordinatorThreads: candidates,
         readListedThreadsWithCheckout: list,
       }) => {
         const emptyStore = candidates();

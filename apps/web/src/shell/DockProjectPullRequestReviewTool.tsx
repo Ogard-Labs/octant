@@ -14,7 +14,7 @@ import type {
   CodeProjectPullRequestDetailRefreshCommand,
   CodeProjectPullRequestDetailView,
   CodeProjectPullRequestForgeTarget,
-  CodeProjectPullRequestLinkedThread,
+  CheckoutProjectPullRequestLinkedThread,
   CodeProjectPullRequestAutoFixCommand,
   CodeProjectPullRequestMergeMethod,
   CodeProjectPullRequestMergeOutcome,
@@ -64,7 +64,7 @@ export interface DockProjectPullRequestReviewToolProps {
    */
   readonly repositoryHost?: string | undefined;
   readonly updatedAt?: string;
-  readonly onOpenLinkedThread?: (thread: CodeProjectPullRequestLinkedThread) => void;
+  readonly onOpenLinkedThread?: (thread: CheckoutProjectPullRequestLinkedThread) => void;
   readonly onOpenReviewThread?: (
     detail: CodeProjectPullRequestDetailObserved,
     question?: string,
@@ -865,7 +865,7 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
           : {
               onAutoFix: (
                 enabled: boolean,
-                threadId: CodeProjectPullRequestLinkedThread["threadId"],
+                threadId: CheckoutProjectPullRequestLinkedThread["threadId"],
               ) => {
                 const set = props.setAutoFix;
                 if (set === undefined) {

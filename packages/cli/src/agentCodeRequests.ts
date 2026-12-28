@@ -34,7 +34,7 @@ export function codeRequestId(request: AgentCodeRequest): string {
  * person never saw. An approval from a host that names neither subject is
  * treated the same way, as the app's lists treat it.
  */
-export function codeApprovalOpensThread(request: AgentCodeRequest): string | undefined {
+export function checkoutApprovalOpensThread(request: AgentCodeRequest): string | undefined {
   if (request.kind !== "approval" || request.approves === "tool-call") return undefined;
   return request.approves === "level-change"
     ? "This asks to move the thread into or out of Plan. Open this thread in the Octant app to read the plan and the level it moves to, and answer there."
@@ -89,7 +89,7 @@ export async function answerCodeRequest(
     checkoutId: request.answer.checkoutId,
   };
   if (request.kind === "approval") {
-    const opensThread = codeApprovalOpensThread(request);
+    const opensThread = checkoutApprovalOpensThread(request);
     if (opensThread !== undefined) return opensThread;
     if (!/^(y|yes|n|no)$/i.test(text)) return "Answer the approval with y or n.";
     body = {

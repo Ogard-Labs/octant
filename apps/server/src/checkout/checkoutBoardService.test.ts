@@ -34,7 +34,7 @@ import {
   type CodeBoardOutsideContentSource,
   type CodeBoardPlanProgressSource,
   type CodeBoardRuntimeActivity,
-  type CodeBoardThread,
+  type CheckoutBoardThread,
 } from "./checkoutBoardService";
 import type { ThreadBoardPullRequestSnapshot } from "./threadBoardPullRequestJoin";
 
@@ -94,8 +94,8 @@ function thread(overrides: {
 }
 
 function boardThread(
-  overrides: Partial<CodeBoardThread> & { readonly thread: ThreadWithCheckout },
-): CodeBoardThread {
+  overrides: Partial<CheckoutBoardThread> & { readonly thread: ThreadWithCheckout },
+): CheckoutBoardThread {
   return {
     thread: overrides.thread,
     project: overrides.project ?? { id: overrides.thread.projectId, name: "Project A" },
@@ -155,7 +155,7 @@ function emptyPullRequestSnapshot(): ThreadBoardPullRequestSnapshot {
 }
 
 function service(options: {
-  readonly threads: readonly CodeBoardThread[];
+  readonly threads: readonly CheckoutBoardThread[];
   readonly runtime?: (threadId: unknown) => CodeBoardRuntimeActivity;
   readonly pullRequests?: ThreadBoardPullRequestSnapshot;
   readonly planProgress?: CodeBoardPlanProgressSource;
@@ -172,7 +172,7 @@ function service(options: {
   });
 }
 
-const allThreads: readonly CodeBoardThread[] = [
+const allThreads: readonly CheckoutBoardThread[] = [
   boardThread({ thread: { ...thread({ id: ids.done }), markedDoneAt: decodeTimestamp(now) } }),
   boardThread({
     thread: thread({

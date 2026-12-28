@@ -591,7 +591,7 @@ function CodeProjectSessions(props: {
         <ul className="code-project-overview__threads">
           {rows.map((row) => (
             <li key={row.threadId}>
-              <CodeProjectThreadRow
+              <CheckoutProjectThreadRow
                 onOpen={() => props.onOpenThread(row.threadId as ThreadId)}
                 {...(props.onRenameThread === undefined
                   ? {}
@@ -611,7 +611,7 @@ function CodeProjectSessions(props: {
   );
 }
 
-function CodeProjectThreadRow(props: {
+function CheckoutProjectThreadRow(props: {
   readonly row: ThreadRowModel;
   readonly onOpen: () => void;
   readonly onRename?: (title: string) => void;

@@ -312,7 +312,7 @@ export function wireCheckoutTooling(deps: CheckoutToolingDependencies) {
   });
   // A Code child run is read by its own id, in its own worktree, at its own
   // level; it has no extra folders, and its parent's Strict value holds for it.
-  const codeOrChildThread = (id: ThreadId) =>
+  const checkoutOrChildThread = (id: ThreadId) =>
     persistence.readThreadWithCheckout(id) ?? childCheckoutThreads.readThread(id);
   const codeOrChildCheckout = (id: CodeCheckoutId) =>
     persistence.readCodeCheckout(id) ?? childCheckoutThreads.readCheckout(id);
@@ -880,7 +880,7 @@ export function wireCheckoutTooling(deps: CheckoutToolingDependencies) {
     });
     const languageService = new CodeLanguageService({
       authority: {
-        readThread: codeOrChildThread,
+        readThread: checkoutOrChildThread,
         readThreads: () => [
           ...persistence.readThreadsWithCheckout(),
           ...childCheckoutThreads.readThreads(),
@@ -1072,7 +1072,7 @@ export function wireCheckoutTooling(deps: CheckoutToolingDependencies) {
     const debugStateRoot = join(persistence.dataDirectory, "code", "debug-session-state");
     const debugService = new CodeDebugService({
       authority: {
-        readThread: codeOrChildThread,
+        readThread: checkoutOrChildThread,
         readCheckout: codeOrChildCheckout,
         canAccessProject: canAccessCheckoutProject,
         effectiveThread: (scopeId, thread) =>

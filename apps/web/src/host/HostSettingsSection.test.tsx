@@ -21,7 +21,7 @@ import {
   supportDetailsText,
 } from "./HostSettingsSection";
 import { composerThreadDrafts } from "../composer/composerThreadDraftStore";
-import { CodeDebugWindowState, codeDebugThreadKey } from "../debug/codeDebugWindowState";
+import { CodeDebugWindowState, checkoutDebugThreadKey } from "../debug/codeDebugWindowState";
 import { CodeDebugWindowStoreContext } from "../debug/CodeDebugWindowProvider";
 import { decodeCodeProjectFilePath } from "@octant/contracts/checkout-threads";
 
@@ -1083,7 +1083,7 @@ describe("HostSettingsSection", () => {
         storage,
       };
       const breakpoints = new CodeDebugWindowState(scope);
-      const key = codeDebugThreadKey(threadId, "30000000-0000-4000-8000-000000000001");
+      const key = checkoutDebugThreadKey(threadId, "30000000-0000-4000-8000-000000000001");
       const path = decodeCodeProjectFilePath("src/main.js");
       breakpoints.toggleBreakpoint(key, path, 3);
       failRemoval = failCleanup;

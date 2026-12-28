@@ -35,7 +35,7 @@ export function sidebarThreads(input: {
     ShellNavigationModel,
     | "markedFolderlessThreadNavigation"
     | "folderProjectThreads"
-    | "codeSidebarThreads"
+    | "checkoutSidebarThreads"
     | "withProviderMark"
   >;
   readonly server: Pick<
@@ -59,7 +59,7 @@ export function sidebarThreads(input: {
   const sources = {
     [THREAD_ROUTE.text]: navigation.markedFolderlessThreadNavigation,
     [THREAD_ROUTE.folder]: navigation.folderProjectThreads,
-    [THREAD_ROUTE.checkout]: navigation.codeSidebarThreads,
+    [THREAD_ROUTE.checkout]: navigation.checkoutSidebarThreads,
   };
   const local: SidebarThread[] = [];
   const remote: SidebarThread[] = [];

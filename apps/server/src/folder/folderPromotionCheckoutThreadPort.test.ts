@@ -7,13 +7,13 @@ import {
   decodeProjectId,
   decodeWindowId,
 } from "@octant/contracts";
-import { createWorkPromotionCheckoutThreadPort } from "./folderPromotionCheckoutThreadPort";
+import { createFolderPromotionCheckoutThreadPort } from "./folderPromotionCheckoutThreadPort";
 
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000801");
 const proposalId = decodeWorkPromotionProposalId("00000000-0000-4000-8000-000000000902");
 const targetProjectId = decodeProjectId("00000000-0000-4000-8000-000000000903");
 
-describe("createWorkPromotionCheckoutThreadPort", () => {
+describe("createFolderPromotionCheckoutThreadPort", () => {
   it("allows approval-gated creation when delivery branchIntent contains a slash", async () => {
     const execute = vi.fn(
       async (_windowId: unknown, command: { kind: string; thread?: unknown }) => {
@@ -44,7 +44,7 @@ describe("createWorkPromotionCheckoutThreadPort", () => {
       },
     );
 
-    const port = createWorkPromotionCheckoutThreadPort({
+    const port = createFolderPromotionCheckoutThreadPort({
       checkoutThreadService: {
         execute: execute as never,
         bootstrap: async () => ({ threads: [], checkouts: [], settings: {} }) as never,
@@ -75,7 +75,7 @@ describe("createWorkPromotionCheckoutThreadPort", () => {
   });
 
   it("still rejects filesystem authority markers in the origin summary", async () => {
-    const port = createWorkPromotionCheckoutThreadPort({
+    const port = createFolderPromotionCheckoutThreadPort({
       checkoutThreadService: {
         execute: async (_windowId, command) => {
           if (command.kind === "prepare-code-project-checkout") {

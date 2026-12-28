@@ -16,7 +16,7 @@ import { decodeCodeFileOpenResultEnvelope } from "@octant/contracts/code-operati
 import { act, render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { CodeDebugWindowState, codeDebugThreadKey } from "./codeDebugWindowState";
+import { CodeDebugWindowState, checkoutDebugThreadKey } from "./codeDebugWindowState";
 import { RunDebugPanel } from "./RunDebugPanel";
 
 const threadId = decodeThreadId("20000000-0000-4000-8000-000000000001");
@@ -24,7 +24,7 @@ const checkoutId = decodeCodeCheckoutId("30000000-0000-4000-8000-000000000001");
 const projectId = decodeProjectId("50000000-0000-4000-8000-000000000001");
 const fileId = decodeCodeFileId("60000000-0000-4000-8000-000000000001");
 const path = decodeCodeProjectFilePath("src/main.js");
-const key = codeDebugThreadKey(threadId, checkoutId);
+const key = checkoutDebugThreadKey(threadId, checkoutId);
 const metadata = decodeCodeFileMetadata({
   identity: { device: "1", inode: "2" },
   byteLength: 8,

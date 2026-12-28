@@ -550,7 +550,7 @@ function threadListActivity(
  * with what a later read needs to join its newest turns onto it. Text and
  * figures only: no turn status, pending request, draft, stream or poll.
  */
-export interface CodeKeptThread {
+export interface KeptCheckoutThread {
   readonly client: CheckoutThreadClient;
   readonly view: CheckoutThreadView;
   readonly conversation: ReadonlyArray<CheckoutConversationMessage>;
@@ -579,7 +579,7 @@ export interface CheckoutThreadControllerOptions {
    * It is drawn until the journal answers the read every open starts; nothing
    * treats it as the thread's current state before that.
    */
-  readonly kept?: CodeKeptThread | undefined;
+  readonly kept?: KeptCheckoutThread | undefined;
   /** Window-owned metadata; a thread slot waits for it instead of bootstrapping. */
   readonly navigation?: { readonly bootstrap: CheckoutThreadBootstrap | undefined };
   readonly client?: CheckoutThreadClient;
@@ -2934,7 +2934,7 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
    * What this thread shows now, for the window to start from when it comes
    * back, or nothing when no read of it has landed or the last one failed.
    */
-  const keepThread = useCallback((): CodeKeptThread | undefined => {
+  const keepThread = useCallback((): KeptCheckoutThread | undefined => {
     const threadKey = String(activeThreadId.current);
     const shown = shownFacts.current;
     const view = shown.activeView;

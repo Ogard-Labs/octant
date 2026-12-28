@@ -20,7 +20,7 @@ export interface ThreadAttentionSources {
   readonly folderThreads: ReadonlyArray<ThreadNavigationItem>;
   readonly checkoutThreads: ReadonlyArray<CheckoutThreadNavigationItem>;
   /** Live provider requests keyed by checkout thread id for every open thread. */
-  readonly codeProviderRequestsByThreadId?: Readonly<
+  readonly checkoutProviderRequestsByThreadId?: Readonly<
     Record<string, ReadonlyArray<CodeProviderRequest>>
   >;
 }
@@ -38,7 +38,7 @@ export function indexThreadAttention(sources: ThreadAttentionSources) {
   const rows: AttentionRow[] = [];
   const activityTimes = new Map<string, number>();
   const wakeTimes: string[] = [];
-  const requests = sources.codeProviderRequestsByThreadId;
+  const requests = sources.checkoutProviderRequestsByThreadId;
   function collect(
     thread: ThreadNavigationItem,
     source: ThreadAttentionSignal["source"],

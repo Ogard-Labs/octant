@@ -16,7 +16,7 @@ export interface ShellNavigationModel {
   readonly unreadProjects: ReadonlySet<string>;
   readonly checkoutProjectThreads: ReadonlyArray<ThreadNavigationItem>;
   /** The Code rows the sidebar lists: workers hidden by Show workers are left out. */
-  readonly codeSidebarThreads: ReadonlyArray<ThreadNavigationItem>;
+  readonly checkoutSidebarThreads: ReadonlyArray<ThreadNavigationItem>;
   readonly liveThreadTitles: ReadonlyMap<string, string>;
   readonly markedFolderlessThreadNavigation: ReadonlyArray<ThreadNavigationItem>;
   readonly markedThreadGroups: ReturnType<typeof sidebarThreadGroupsForMode>;
@@ -34,5 +34,5 @@ export interface ShellNavigationModel {
    */
   readonly folderProjectThreads: ReadonlyArray<ThreadNavigationItem>;
   /** Every Work row, with the Project conversations a pane may show or be asked about. */
-  readonly workPaneThreads: ReadonlyArray<ThreadNavigationItem>;
+  readonly folderPaneThreads: ReadonlyArray<ThreadNavigationItem>;
 }

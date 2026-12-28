@@ -4,8 +4,8 @@ import {
   type ThreadId,
   decodeUtcTimestamp,
   type CodeProjectPullRequestDetailQuery,
-  type CodeProjectPullRequestImplementationThreadCommand,
-  type CodeProjectPullRequestImplementationThreadOutcome,
+  type CheckoutProjectPullRequestImplementationThreadCommand,
+  type CheckoutProjectPullRequestImplementationThreadOutcome,
   type CreateManagedCheckoutThreadCommand,
   type EventActor,
   type PermissionPersistence,
@@ -251,7 +251,7 @@ export function createNodePullRequestImplementationThreadGitPort(): PullRequestI
  * pull request to the new thread. Requires host-person standing (`local-window`
  * or a Full-access host-person-paired device).
  */
-export class CodeProjectPullRequestImplementationThreadService {
+export class CheckoutProjectPullRequestImplementationThreadService {
   readonly #deps: PullRequestImplementationThreadServiceDeps;
 
   constructor(deps: PullRequestImplementationThreadServiceDeps) {
@@ -260,11 +260,11 @@ export class CodeProjectPullRequestImplementationThreadService {
 
   async start(
     windowId: WindowId,
-    command: CodeProjectPullRequestImplementationThreadCommand,
+    command: CheckoutProjectPullRequestImplementationThreadCommand,
     signal: AbortSignal,
     caller: CodeProjectPullRequestCaller,
     actor?: EventActor,
-  ): Promise<CodeProjectPullRequestImplementationThreadOutcome> {
+  ): Promise<CheckoutProjectPullRequestImplementationThreadOutcome> {
     if (caller !== "local-window") {
       return { status: "refused", reason: "not-authorized" };
     }

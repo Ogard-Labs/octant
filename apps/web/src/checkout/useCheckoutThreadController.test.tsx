@@ -40,7 +40,7 @@ import {
 import {
   createCheckoutThreadReadCursorStore,
   useCheckoutThreadController,
-  type CodeKeptThread,
+  type KeptCheckoutThread,
 } from "./useCheckoutThreadController";
 import { createComposerThreadDraftStore } from "../composer/composerThreadDraftStore";
 import { sendLineNotesAsFollowUp } from "../dockModules/ReviewModule";
@@ -6858,7 +6858,7 @@ describe("useCheckoutThreadController conversation window", () => {
         [sourceId]: { turns: source },
       });
       const client = fakeClient(host.client);
-      let kept: CodeKeptThread | undefined;
+      let kept: KeptCheckoutThread | undefined;
       if (opening === "a fork the window comes back to") {
         const first = renderHook(() =>
           useCheckoutThreadController({

@@ -20,7 +20,7 @@ import type { SiblingThreadSnapshot, SiblingThreadSource } from "./siblingThread
  * questions, the decision a finished turn closed with, and the `#thread`
  * mention read.
  */
-export interface CodeSiblingThreadEvidence {
+export interface CheckoutSiblingThreadEvidence {
   /**
    * Every persisted checkout thread. A deleted thread's row is erased with it, and
    * a child run never has one, so neither can be listed or resolved.
@@ -41,8 +41,8 @@ export interface CodeSiblingThreadEvidence {
  * runs for. A `read` shows exactly what a `#thread` mention of the same thread
  * from that window would, and nothing a mention from it would refuse.
  */
-export function codeSiblingThreadSource(
-  evidence: CodeSiblingThreadEvidence,
+export function checkoutSiblingThreadSource(
+  evidence: CheckoutSiblingThreadEvidence,
   windowId: WindowId,
 ): SiblingThreadSource {
   const snapshot = (thread: ThreadWithCheckout): SiblingThreadSnapshot => ({
@@ -51,7 +51,7 @@ export function codeSiblingThreadSource(
     mode: THREAD_ROUTE.checkout,
     closed: thread.lifecycle === "archived" || thread.completedAt !== undefined,
     title: thread.title,
-    ...codeSiblingThreadState(thread, evidence),
+    ...checkoutSiblingThreadState(thread, evidence),
   });
   return {
     thread: (threadId) => {
@@ -86,10 +86,10 @@ export function codeSiblingThreadSource(
  * parked on an approval keeps its running record, so its time is when that
  * turn last moved, not when the question was asked.
  */
-export function codeSiblingThreadState(
+export function checkoutSiblingThreadState(
   thread: ThreadWithCheckout,
   evidence: Pick<
-    CodeSiblingThreadEvidence,
+    CheckoutSiblingThreadEvidence,
     "runtimeWorks" | "turnAwaitsPerson" | "decisionPending"
   >,
 ): { readonly state: SiblingThreadState; readonly stateChangedAt: string } {

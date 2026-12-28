@@ -159,7 +159,7 @@ import {
   readCheckoutRuntimeWorkAggregateVersion,
   readCheckoutRuntimeWorks,
   readCheckoutRuntimeWorksForThreads,
-  readCodeCoordinatorThreads,
+  readCheckoutCoordinatorThreads,
   readCheckoutThreadsWithUnconfirmedRemoteSteps,
   readListedThreadsWithCheckout,
   readCodeReviewFinding,
@@ -337,7 +337,7 @@ export interface PersistenceService {
     threadIds: ReadonlyArray<string>,
   ) => ReturnType<typeof readThreadRoutes>;
   readonly readThreadsWithCheckout: () => ReadonlyArray<ThreadWithCheckout>;
-  readonly readCodeCoordinatorThreads: () => ReadonlyArray<ThreadWithCheckout>;
+  readonly readCheckoutCoordinatorThreads: () => ReadonlyArray<ThreadWithCheckout>;
   /** The threads a list shows: those not archived. */
   readonly readListedThreadsWithCheckout: (
     scope?: "navigation" | "listed",
@@ -358,7 +358,7 @@ export interface PersistenceService {
     order?: "turn",
   ) => ThreadSearchRows;
   /** The thread a checkout Project designated as its planner, if any. */
-  readonly readCodePlannerThreadId: (projectId: ProjectId) => ThreadId | undefined;
+  readonly readCheckoutPlannerThreadId: (projectId: ProjectId) => ThreadId | undefined;
   readonly readCheckoutThreadActivity: () => ReadonlyArray<CheckoutThreadActivity>;
   readonly readCheckoutThreadActivityTime: (threadId: ThreadId) => UtcTimestamp | undefined;
   readonly readCodeCheckout: (checkoutId: CodeCheckoutId) => CodeCheckoutIdentity | undefined;
@@ -934,7 +934,7 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
     // were refused, or one put an empty store in place of the other's.
     let earlierBackups: Promise<unknown> = Promise.resolve();
     const listed = () => readListedThreadsWithCheckout(connection);
-    const coordinators = () => readCodeCoordinatorThreads(connection);
+    const coordinators = () => readCheckoutCoordinatorThreads(connection);
     const navigationHead = connection.prepare(
       "SELECT coalesce(max(global_sequence), 0) AS sequence FROM event_journal",
     );
@@ -1037,7 +1037,7 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       readRoutesForThreadId: (threadId) => readRoutesForThreadId(connection, threadId),
       readThreadRoutes: (threadIds) => readThreadRoutes(connection, threadIds),
       readThreadsWithCheckout: () => readThreadsWithCheckout(connection),
-      readCodeCoordinatorThreads: () =>
+      readCheckoutCoordinatorThreads: () =>
         navigationPublished()
           ? keptRowsOf(connection).threads.list("coordinator", connection, coordinators)
           : coordinators(),
@@ -1050,7 +1050,7 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
         searchCheckoutTranscript(connection, query, visibleThreadIds),
       searchThreads: (query, visible, limit, order) =>
         searchThreads(connection, query, visible, limit, order),
-      readCodePlannerThreadId: (projectId) => {
+      readCheckoutPlannerThreadId: (projectId) => {
         const designation = readCodePlannerDesignation(connection, projectId);
         return designation?.kind === "designated" ? designation.plannerThreadId : undefined;
       },

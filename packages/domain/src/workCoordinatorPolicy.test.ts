@@ -15,7 +15,7 @@ import {
   readsAsWorkCoordinator,
   workCoordinatorTurnAccess,
   type WorkCoordinatorProjectFacts,
-  type WorkCoordinatorThreadFacts,
+  type FolderCoordinatorThreadFacts,
 } from "./workCoordinatorPolicy";
 
 const projectA = decodeProjectId("a1000000-0000-4000-8000-000000000001");
@@ -32,7 +32,7 @@ const workProject: WorkCoordinatorProjectFacts = {
   lifecycle: "active",
 };
 
-const activeThread: WorkCoordinatorThreadFacts = {
+const activeThread: FolderCoordinatorThreadFacts = {
   id: threadA,
   projectId: projectA,
   lifecycle: "active",

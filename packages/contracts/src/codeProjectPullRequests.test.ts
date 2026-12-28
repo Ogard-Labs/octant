@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Schema } from "effect";
 import { ForgeAccount, ForgeAccounts } from "./index";
 import {
-  CodeProjectPullRequestLinkedThread,
+  CheckoutProjectPullRequestLinkedThread,
   decodeCodeProjectPullRequestActionCommand,
   decodeCodeProjectPullRequestActionContext,
   decodeCodeProjectPullRequestActionContextQuery,
@@ -19,8 +19,8 @@ import {
   decodeCodeProjectPullRequestQuery,
   decodeCodeProjectPullRequestRefreshCommand,
   decodeCodeProjectPullRequestView,
-  decodeCodeProjectPullRequestImplementationThreadCommand,
-  decodeCodeProjectPullRequestImplementationThreadOutcome,
+  decodeCheckoutProjectPullRequestImplementationThreadCommand,
+  decodeCheckoutProjectPullRequestImplementationThreadOutcome,
 } from "./codeProjectPullRequests";
 
 const projectId = "10000000-0000-4000-8000-000000000001";
@@ -85,7 +85,7 @@ const connectedView = {
 
 describe("Checkout Project pull-request contracts", () => {
   it("decodes linked threads with and without the checkout the person opened from", () => {
-    const decode = Schema.decodeUnknownSync(CodeProjectPullRequestLinkedThread);
+    const decode = Schema.decodeUnknownSync(CheckoutProjectPullRequestLinkedThread);
     const thread = { threadId, title: "Refresh" };
     const openedByPerson = { checkoutId: "30000000-0000-4000-8000-000000000001" };
     expect(decode(thread)).toEqual(thread);
@@ -826,7 +826,7 @@ describe("pull-request action contracts", () => {
 
   it("a work-thread command still names only a GitHub repository", () => {
     expect(() =>
-      decodeCodeProjectPullRequestImplementationThreadCommand({
+      decodeCheckoutProjectPullRequestImplementationThreadCommand({
         ...target,
         forge: "gitlab",
         repositoryOwner: "acme/platform",
@@ -980,9 +980,9 @@ describe("pull-request action contracts", () => {
       candidateReviewers: ["reviewer", "teammate"],
     });
 
-    expect(decodeCodeProjectPullRequestImplementationThreadCommand(target)).toEqual(target);
+    expect(decodeCheckoutProjectPullRequestImplementationThreadCommand(target)).toEqual(target);
     expect(
-      decodeCodeProjectPullRequestImplementationThreadOutcome({
+      decodeCheckoutProjectPullRequestImplementationThreadOutcome({
         status: "created",
         threadId: "60000000-0000-4000-8000-000000000001",
         projectId,

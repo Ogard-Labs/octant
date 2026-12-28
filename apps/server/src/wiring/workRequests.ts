@@ -26,11 +26,11 @@ import { joinFolderBoardPullRequests } from "../checkout/threadBoardPullRequestJ
 import {
   composeWorkBoardEvidence,
   type WorkBoardRuntimeActivity,
-  type WorkBoardThread,
+  type FolderBoardThread,
   FolderBoardService,
 } from "../folder/folderBoardService";
 import { WorkPromotionApplicationService } from "../folder/workPromotionApplicationService";
-import { createWorkPromotionCheckoutThreadPort } from "../folder/folderPromotionCheckoutThreadPort";
+import { createFolderPromotionCheckoutThreadPort } from "../folder/folderPromotionCheckoutThreadPort";
 import { WorkPromotionEventStore } from "../folder/workPromotionEventStore";
 import { createWorkPromotionProjectPort } from "../folder/workPromotionProjectPort";
 import { WorkPromotionProjection } from "../folder/workPromotionProjection";
@@ -250,7 +250,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
   });
   const workPromotionService = new WorkPromotionService({
     projects: workPromotionProjectPort,
-    checkoutThreads: createWorkPromotionCheckoutThreadPort({
+    checkoutThreads: createFolderPromotionCheckoutThreadPort({
       checkoutThreadService: routeCheckoutThreadService,
       clock: () => new Date().toISOString(),
     }),
@@ -655,11 +655,11 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
       String(designation.coordinatorThreadId) === String(thread.id)
     );
   };
-  const workBoardThread = (
+  const folderBoardThread = (
     thread: ThreadWithFolderGrant,
     project: ProjectSummary | undefined,
     followUp: boolean,
-  ): WorkBoardThread => {
+  ): FolderBoardThread => {
     const currentRevisionId =
       project?.type === THREAD_ROUTE.folder ? project.bindingRevisionId : undefined;
     return {
@@ -688,7 +688,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
       threads: {
         list: () =>
           [...threads.values()].map((thread) =>
-            workBoardThread(thread, projectById.get(String(thread.projectId)), false),
+            folderBoardThread(thread, projectById.get(String(thread.projectId)), false),
           ),
       },
       evidence: {
@@ -851,7 +851,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
           }
         }
         const boardThreads = openThreads.map((thread) =>
-          workBoardThread(
+          folderBoardThread(
             thread,
             projectById.get(String(thread.projectId)),
             dueByProject.get(String(thread.projectId)) === true &&

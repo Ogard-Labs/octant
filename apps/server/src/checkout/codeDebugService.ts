@@ -199,7 +199,7 @@ export interface CodeDebugEndedSession {
 }
 
 /** The thread's running session, or that it has none. */
-export type CodeDebugThreadSession =
+export type CheckoutDebugThreadSession =
   | { readonly status: "running"; readonly session: CodeDebugRunningSession }
   /** `last` is how the thread's most recent session ended, while the host remembers it. */
   | { readonly status: "none"; readonly last?: CodeDebugEndedSession }
@@ -527,7 +527,7 @@ export class CodeDebugService {
   threadSession(
     caller: CodeDebugCaller,
     scope: { readonly threadId: ThreadId; readonly checkoutId: CodeCheckoutId },
-  ): CodeDebugThreadSession {
+  ): CheckoutDebugThreadSession {
     if (caller.principal !== "agent" && !actsAsHostPerson(caller.principal))
       return refused("local-host-required");
     const authorized = this.#authorize(caller, scope.threadId, scope.checkoutId);

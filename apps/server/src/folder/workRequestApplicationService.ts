@@ -24,7 +24,7 @@ export interface WorkRequestApplicationProjectsPort {
   bootstrap(windowId: WindowId): Promise<WorkProjectBootstrap>;
 }
 
-export interface WorkRequestApplicationThreadsPort {
+export interface RequestApplicationThreadsPort {
   bootstrap(windowId: WindowId): Promise<{
     readonly threads: ReadonlyArray<{
       readonly id: ThreadId;
@@ -59,7 +59,7 @@ export interface WorkRequestApplicationServiceOptions {
     "lookup" | "listPending" | "listForThread" | "resolve" | "cancel"
   >;
   readonly projects: WorkRequestApplicationProjectsPort;
-  readonly threads: WorkRequestApplicationThreadsPort;
+  readonly threads: RequestApplicationThreadsPort;
 }
 
 /**
@@ -72,7 +72,7 @@ export interface WorkRequestApplicationServiceOptions {
 export class WorkRequestApplicationService {
   readonly #requests: WorkRequestApplicationServiceOptions["requests"];
   readonly #projects: WorkRequestApplicationProjectsPort;
-  readonly #threads: WorkRequestApplicationThreadsPort;
+  readonly #threads: RequestApplicationThreadsPort;
 
   constructor(options: WorkRequestApplicationServiceOptions) {
     this.#requests = options.requests;

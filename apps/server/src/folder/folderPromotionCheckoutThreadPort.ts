@@ -13,7 +13,7 @@ import {
 import type { CheckoutThreadRouteService } from "../checkoutThreadRoutes";
 import type { FolderPromotionCheckoutThreadPort } from "./workPromotionService";
 
-export interface CreateWorkPromotionCheckoutThreadPortOptions {
+export interface CreateFolderPromotionCheckoutThreadPortOptions {
   readonly checkoutThreadService: Pick<CheckoutThreadRouteService, "execute" | "bootstrap">;
   readonly clock: () => string;
 }
@@ -26,8 +26,8 @@ export interface CreateWorkPromotionCheckoutThreadPortOptions {
  * Never passes Work filesystem authority, canonical roots, or binding
  * receipts into checkout thread creation.
  */
-export function createWorkPromotionCheckoutThreadPort(
-  options: CreateWorkPromotionCheckoutThreadPortOptions,
+export function createFolderPromotionCheckoutThreadPort(
+  options: CreateFolderPromotionCheckoutThreadPortOptions,
 ): FolderPromotionCheckoutThreadPort {
   return {
     async createApprovalGatedThread(input) {

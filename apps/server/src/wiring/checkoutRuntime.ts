@@ -121,9 +121,9 @@ import {
   pullRequestAutoFixRoutes,
 } from "../checkout/codeProjectPullRequestSwitchService";
 import {
-  CodeProjectPullRequestImplementationThreadService,
+  CheckoutProjectPullRequestImplementationThreadService,
   createNodePullRequestImplementationThreadGitPort,
-} from "../checkout/codeProjectPullRequestImplementationThreadService";
+} from "../checkout/checkoutProjectPullRequestImplementationThreadService";
 import { PullRequestReviewerRegistry } from "../pullRequestReviewers/pullRequestReviewerRegistry";
 import { createPullRequestReviewHostRuntime } from "../pullRequestReviewers/pullRequestReviewHostRuntime";
 import { createPullRequestReviewRouteHandler } from "../pullRequestReviewers/pullRequestReviewRoutes";
@@ -182,7 +182,7 @@ import { previewBoardBranches } from "../checkout/boardBranchPreview";
 import {
   boardMembers,
   boardRuntimeActivityFromWorks,
-  type CodeBoardThread,
+  type CheckoutBoardThread,
   CheckoutBoardService,
   latestCheckoutTurnEnded,
   readsAsCoordinator,
@@ -213,10 +213,10 @@ import {
 } from "../folderless/threadMentionService";
 import { fileMentionContextBlocks, FileMentionService } from "../fileMentionService";
 import {
-  codeSiblingThreadSource,
-  codeSiblingThreadState,
-  type CodeSiblingThreadEvidence,
-} from "../siblingThreads/codeSiblingThreadSource";
+  checkoutSiblingThreadSource,
+  checkoutSiblingThreadState,
+  type CheckoutSiblingThreadEvidence,
+} from "../siblingThreads/checkoutSiblingThreadSource";
 import {
   hostSiblingThreadSource,
   type HostSiblingThreadsSlot,
@@ -3790,7 +3790,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
       clock: () => new Date().toISOString(),
       redact: (text) => redactSecretsAndPrivateKeys(redactHostSecrets(text)),
     });
-    const { codeCompletedThreadSource, codeInactiveThreadSource, checkoutThreadService } =
+    const { checkoutCompletedThreadSource, checkoutInactiveThreadSource, checkoutThreadService } =
       buildCheckoutThreadService(
         codeOperationRuntime,
         (threadIds) =>
@@ -4239,7 +4239,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         return { wakesPerHour: settings.messageWakesPerHour, rounds: settings.messageWakeRounds };
       },
       readThread: (threadId) => persistence.readThreadWithCheckout(decodeThreadId(threadId)),
-      readThreads: persistence.readCodeCoordinatorThreads,
+      readThreads: persistence.readCheckoutCoordinatorThreads,
       readProjectThreads: (projectId) =>
         persistence
           .readThreadsWithCheckout()
@@ -4334,7 +4334,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         const state =
           thread === undefined || thread.completedAt !== undefined
             ? undefined
-            : codeSiblingThreadState(thread, {
+            : checkoutSiblingThreadState(thread, {
                 runtimeWorks: () => works,
                 turnAwaitsPerson: (id) =>
                   codeOperationRuntime?.turnAwaitsPerson?.(String(id)) === true ||
@@ -4610,7 +4610,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
       // The facts come from the host's own records on every call. The
       // Code runtime, the decision reader, and the mention directory are
       // declared later in this startup; a turn runs only after they exist.
-      const codeEvidenceForThreads: CodeSiblingThreadEvidence = {
+      const checkoutEvidenceForThreads: CheckoutSiblingThreadEvidence = {
         threads: () => persistence.readThreadsWithCheckout(),
         thread: (threadId) => persistence.readThreadWithCheckout(threadId),
         runtimeWorks: (threadId) => persistence.readCheckoutRuntimeWorks(threadId),
@@ -4627,7 +4627,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
             ),
         },
       };
-      const fallback = codeSiblingThreadSource(codeEvidenceForThreads, windowId);
+      const fallback = checkoutSiblingThreadSource(checkoutEvidenceForThreads, windowId);
       const coordinatorToolPort: CoordinatorToolPort = {
         levelOf: (threadId) => coordinatorService.levelOf(threadId),
         isWorkerOfCoordinator: (threadId) => coordinatorService.isWorkerOfCoordinator(threadId),
@@ -4796,7 +4796,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
       ) {
         return { status: "started", turnId: priorId };
       }
-      const state = codeSiblingThreadState(thread, {
+      const state = checkoutSiblingThreadState(thread, {
         runtimeWorks: (candidate) => persistence.readCheckoutRuntimeWorks(candidate),
         turnAwaitsPerson: (candidate) =>
           codeOperationRuntime?.turnAwaitsPerson?.(String(candidate)) === true ||
@@ -4911,7 +4911,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
     };
     const codeBoardOf = (
       windowId: WindowId,
-      boardThreads: ReadonlyArray<Omit<CodeBoardThread, "followUp">>,
+      boardThreads: ReadonlyArray<Omit<CheckoutBoardThread, "followUp">>,
     ) => {
       const listed = boardThreads.filter(
         ({ thread }) =>
@@ -4979,11 +4979,11 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         clock: () => new Date().toISOString(),
       });
     };
-    const codeBoardThread = (
+    const checkoutBoardThread = (
       thread: ThreadWithCheckout,
       projectName: string | undefined,
       checkout: CodeCheckoutIdentity | undefined,
-    ): Omit<CodeBoardThread, "followUp"> => ({
+    ): Omit<CheckoutBoardThread, "followUp"> => ({
       thread,
       project: { id: thread.projectId, name: projectName ?? thread.title },
       checkout,
@@ -5001,7 +5001,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         bootstrap.checkouts.map((checkout) => [String(checkout.id), checkout] as const),
       );
       return boardMembers(bootstrap).map((thread) =>
-        codeBoardThread(
+        checkoutBoardThread(
           thread,
           projectById.get(String(thread.projectId))?.name,
           checkoutById.get(String(thread.checkoutId)),
@@ -5040,7 +5040,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
       const board = await codeBoardOf(
         windowId,
         [...threads.values()].map((thread) => ({
-          ...codeBoardThread(
+          ...checkoutBoardThread(
             thread,
             projectById.get(String(thread.projectId))?.name,
             persistence.readCodeCheckout(thread.checkoutId),
@@ -5335,60 +5335,61 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
     const boardExecuteOperation = boardRouteCheckoutThreadService.executeOperation?.bind(
       boardRouteCheckoutThreadService,
     );
-    const pullRequestFolderThreadService = new CodeProjectPullRequestImplementationThreadService({
-      authority: projectPullRequestService,
-      summary: projectPullRequestSummary,
-      readProject: (projectId) => persistence.readProject(projectId),
-      remotes: { remotes: observeProjectRemotes },
-      git: createNodePullRequestImplementationThreadGitPort(),
-      resolveDefaults: async (windowId, projectId) => {
-        const bootstrap = await boardRouteCheckoutThreadService.bootstrap(windowId);
-        const project = persistence.readProject(projectId);
-        const defaultModel = bootstrap.settings.defaultModel;
-        const fallbackThread = bootstrap.threads.find((entry) => entry.lifecycle === "active");
-        const providerInstanceId =
-          defaultModel?.providerInstanceId ?? fallbackThread?.providerInstanceId;
-        const modelId = defaultModel?.modelId ?? fallbackThread?.modelId;
-        if (providerInstanceId === undefined || modelId === undefined) return undefined;
-        return {
-          providerInstanceId,
-          modelId,
-          executionPolicy: accessWithinProjectLimit(
-            { executionPolicy: bootstrap.settings.defaultExecutionPolicy },
-            project?.type === THREAD_ROUTE.checkout ? project.accessLimit : undefined,
-          ).executionPolicy,
-          permissionPersistence: bootstrap.settings.defaultPermissionPersistence,
-        };
-      },
-      createManagedThread: async (windowId, command, actor, signal) => {
-        try {
-          const result = await boardRouteCheckoutThreadService.execute(
-            windowId,
-            command,
-            signal,
-            actor === undefined ? undefined : { actor },
-          );
-          if (result.kind === "thread-created") {
-            return { status: "created", threadId: result.thread.id };
-          }
-          return { status: "failed", reason: "worktree-failed" };
-        } catch (error) {
-          const message = error instanceof Error ? error.message : undefined;
-          const reason =
-            message !== undefined && /branch.*exists|branch-collision/i.test(message)
-              ? "branch-collision"
-              : "worktree-failed";
+    const pullRequestFolderThreadService =
+      new CheckoutProjectPullRequestImplementationThreadService({
+        authority: projectPullRequestService,
+        summary: projectPullRequestSummary,
+        readProject: (projectId) => persistence.readProject(projectId),
+        remotes: { remotes: observeProjectRemotes },
+        git: createNodePullRequestImplementationThreadGitPort(),
+        resolveDefaults: async (windowId, projectId) => {
+          const bootstrap = await boardRouteCheckoutThreadService.bootstrap(windowId);
+          const project = persistence.readProject(projectId);
+          const defaultModel = bootstrap.settings.defaultModel;
+          const fallbackThread = bootstrap.threads.find((entry) => entry.lifecycle === "active");
+          const providerInstanceId =
+            defaultModel?.providerInstanceId ?? fallbackThread?.providerInstanceId;
+          const modelId = defaultModel?.modelId ?? fallbackThread?.modelId;
+          if (providerInstanceId === undefined || modelId === undefined) return undefined;
           return {
-            status: "failed",
-            reason,
-            ...(message === undefined ? {} : { message }),
+            providerInstanceId,
+            modelId,
+            executionPolicy: accessWithinProjectLimit(
+              { executionPolicy: bootstrap.settings.defaultExecutionPolicy },
+              project?.type === THREAD_ROUTE.checkout ? project.accessLimit : undefined,
+            ).executionPolicy,
+            permissionPersistence: bootstrap.settings.defaultPermissionPersistence,
           };
-        }
-      },
-      pullRequestLinks: pullRequestLinkService,
-      uuid: randomUUID,
-      clock: () => new Date().toISOString(),
-    });
+        },
+        createManagedThread: async (windowId, command, actor, signal) => {
+          try {
+            const result = await boardRouteCheckoutThreadService.execute(
+              windowId,
+              command,
+              signal,
+              actor === undefined ? undefined : { actor },
+            );
+            if (result.kind === "thread-created") {
+              return { status: "created", threadId: result.thread.id };
+            }
+            return { status: "failed", reason: "worktree-failed" };
+          } catch (error) {
+            const message = error instanceof Error ? error.message : undefined;
+            const reason =
+              message !== undefined && /branch.*exists|branch-collision/i.test(message)
+                ? "branch-collision"
+                : "worktree-failed";
+            return {
+              status: "failed",
+              reason,
+              ...(message === undefined ? {} : { message }),
+            };
+          }
+        },
+        pullRequestLinks: pullRequestLinkService,
+        uuid: randomUUID,
+        clock: () => new Date().toISOString(),
+      });
     const branchAccess = (
       windowId: WindowId,
       projectId: ProjectId,
@@ -5890,8 +5891,8 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
       workflowPullRequestObservation,
       codeSessionRoutes,
       outlivingCodeSessions,
-      codeCompletedThreadSource,
-      codeInactiveThreadSource,
+      checkoutCompletedThreadSource,
+      checkoutInactiveThreadSource,
       // The person's Keep threads that have an open pull request choice, for
       // the host's quiet-thread timer: the cache shows an open pull request
       // the thread delivers.
@@ -5913,7 +5914,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
       activeWorkProjects,
       codeActiveWorkForWindow,
       checkoutThreadReads,
-      codeSiblingThreadEvidence: {
+      checkoutSiblingThreadEvidence: {
         threads: () => persistence.readThreadsWithCheckout(),
         thread: (threadId) => persistence.readThreadWithCheckout(threadId),
         runtimeWorks: (threadId) => persistence.readCheckoutRuntimeWorks(threadId),
@@ -5929,7 +5930,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
               options,
             ),
         },
-      } satisfies CodeSiblingThreadEvidence,
+      } satisfies CheckoutSiblingThreadEvidence,
       checkoutTurnDecisions,
       listCodeWorkerRequests,
       mergedThreadPutAway,

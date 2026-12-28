@@ -3149,7 +3149,7 @@ describe("WorkspaceView Work overview", () => {
           promotionReload: async () => undefined,
         })}
         availabilityByProject={new Map()}
-        workCreateThreadAvailable
+        canCreateFolderThread
         onCreateFolderThread={vi.fn(async () => true)}
       />,
     );
@@ -3187,7 +3187,7 @@ describe("WorkspaceView Work overview", () => {
           },
           promotionReload: async () => undefined,
         })}
-        workCreateThreadAvailable
+        canCreateFolderThread
         onCreateFolderThread={onCreateFolderThread}
       />,
     );

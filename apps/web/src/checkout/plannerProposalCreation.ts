@@ -3,7 +3,7 @@ import type {
   CheckoutThreadCommandResult,
   CodePlannerProposalCommand,
   CodePlannerProposalOutcome,
-  CodePlannerThreadCreation,
+  CheckoutPlannerThreadCreation,
   CodePlannerView,
   ThreadWithCheckout,
   ThreadId,
@@ -48,7 +48,7 @@ export async function createPlannerProposalTask(
     readonly thread: (threadId: ThreadId) => Promise<{ readonly thread: ThreadWithCheckout }>;
   },
   review: PlannerProposalReview,
-  creation: CodePlannerThreadCreation,
+  creation: CheckoutPlannerThreadCreation,
   storage: PlannerAttemptStorage | undefined = plannerAttemptStorage(),
 ): Promise<
   | { readonly status: "confirmed"; readonly creation: Created }

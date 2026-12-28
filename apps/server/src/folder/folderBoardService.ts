@@ -32,7 +32,7 @@ const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
  * and projection-filtered context the card needs. Follow-up never influences
  * runtime status. Client unread is not a server card field.
  */
-export interface WorkBoardThread {
+export interface FolderBoardThread {
   readonly thread: ThreadWithFolderGrant;
   readonly project: { readonly id: ProjectId; readonly name: string };
   readonly projectProjectionPresent: boolean;
@@ -42,8 +42,8 @@ export interface WorkBoardThread {
   readonly withoutDelivery?: boolean;
 }
 
-export interface WorkBoardThreadSource {
-  list(): readonly WorkBoardThread[] | Promise<readonly WorkBoardThread[]>;
+export interface FolderBoardThreadSource {
+  list(): readonly FolderBoardThread[] | Promise<readonly FolderBoardThread[]>;
 }
 
 export interface WorkBoardRuntimeActivity {
@@ -83,7 +83,7 @@ export interface WorkBoardEvidence {
 }
 
 export interface WorkBoardEvidenceSource {
-  forThread(entry: WorkBoardThread): WorkBoardEvidence | Promise<WorkBoardEvidence>;
+  forThread(entry: FolderBoardThread): WorkBoardEvidence | Promise<WorkBoardEvidence>;
 }
 
 /**
@@ -192,7 +192,7 @@ export interface WorkBoardPullRequestSource {
 }
 
 export interface FolderBoardServiceDependencies {
-  readonly threads: WorkBoardThreadSource;
+  readonly threads: FolderBoardThreadSource;
   readonly evidence: WorkBoardEvidenceSource;
   readonly runtime: WorkBoardRuntimeSource;
   readonly pullRequests?: WorkBoardPullRequestSource;
@@ -210,7 +210,7 @@ export interface FolderBoardServiceDependencies {
  * non-archived folder thread that matches the active query.
  */
 export class FolderBoardService {
-  readonly #threads: WorkBoardThreadSource;
+  readonly #threads: FolderBoardThreadSource;
   readonly #evidence: WorkBoardEvidenceSource;
   readonly #runtime: WorkBoardRuntimeSource;
   readonly #pullRequests: WorkBoardPullRequestSource;
@@ -270,7 +270,7 @@ export class FolderBoardService {
 }
 
 function buildCard(
-  entry: WorkBoardThread,
+  entry: FolderBoardThread,
   evidence: WorkBoardEvidence,
   activity: WorkBoardRuntimeActivity,
   pullRequestSummaries: ThreadBoardPullRequestSummaries,
@@ -330,7 +330,7 @@ function buildCard(
   };
 }
 
-function recoveryFrom(entry: WorkBoardThread): WorkBoardCard["recovery"] {
+function recoveryFrom(entry: FolderBoardThread): WorkBoardCard["recovery"] {
   const reasons: Array<"project-projection-missing" | "binding-revision-mismatch"> = [];
   if (!entry.projectProjectionPresent) reasons.push("project-projection-missing");
   if (!entry.bindingRevisionCurrent) reasons.push("binding-revision-mismatch");

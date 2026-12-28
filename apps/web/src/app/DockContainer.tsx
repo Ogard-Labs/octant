@@ -401,7 +401,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
     activeMode === THREAD_ROUTE.checkout
       ? checkoutProjectThreads
       : activeMode === THREAD_ROUTE.folder
-        ? navigation.workPaneThreads
+        ? navigation.folderPaneThreads
         : navigation.markedFolderlessThreadNavigation;
   const coordinatorThreadId =
     dockThread?.mode === THREAD_ROUTE.checkout ? dockThread.threadId : undefined;

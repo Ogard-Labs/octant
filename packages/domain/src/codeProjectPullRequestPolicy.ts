@@ -6,7 +6,7 @@ export interface CodeProjectPullRequestRepositoryIdentity {
   readonly name: string;
 }
 
-export interface CodeProjectLinkedThreadFact {
+export interface CheckoutProjectLinkedThreadFact {
   readonly checkoutId: string;
   readonly threadId: string;
   readonly projectId: string;
@@ -52,7 +52,7 @@ export type SameCodeProjectRepository = (
  * own comparison.
  */
 export function threadUnlinkedPullRequest(
-  thread: CodeProjectLinkedThreadFact,
+  thread: CheckoutProjectLinkedThreadFact,
   pullRequest: {
     readonly repository: CodeProjectPullRequestRepositoryIdentity;
     readonly number: number;
@@ -82,7 +82,7 @@ export interface CodeProjectPullRequestMatchTarget {
   readonly title: string;
 }
 
-export interface CodeProjectLinkedThreadEvidence {
+export interface CheckoutProjectLinkedThreadEvidence {
   readonly threadId: string;
   readonly title: string;
 }
@@ -90,7 +90,7 @@ export interface CodeProjectLinkedThreadEvidence {
 /** Redraft uses the thread's primary checkout. A link or a matching head alone
  * is no evidence that the person opened this pull request there. */
 export function threadOpenedPullRequestByPerson(
-  thread: CodeProjectLinkedThreadFact,
+  thread: CheckoutProjectLinkedThreadFact,
   pullRequest: Parameters<typeof threadOnlyViewedPullRequest>[1],
   same: SameCodeProjectRepository = sameRepository,
 ): boolean {
@@ -115,7 +115,7 @@ export function threadOpenedPullRequestByPerson(
  * record of the pull request at all is not one that only read it.
  */
 export function threadOnlyViewedPullRequest(
-  thread: CodeProjectLinkedThreadFact,
+  thread: CheckoutProjectLinkedThreadFact,
   pullRequest: {
     readonly repository: CodeProjectPullRequestRepositoryIdentity;
     readonly number: number;
@@ -150,11 +150,11 @@ export function threadOnlyViewedPullRequest(
  */
 export function matchLinkedThreadsToPullRequest(input: {
   readonly pullRequest: CodeProjectPullRequestMatchTarget;
-  readonly threads: ReadonlyArray<CodeProjectLinkedThreadFact>;
+  readonly threads: ReadonlyArray<CheckoutProjectLinkedThreadFact>;
   readonly sameRepository?: SameCodeProjectRepository;
-}): ReadonlyArray<CodeProjectLinkedThreadEvidence> {
+}): ReadonlyArray<CheckoutProjectLinkedThreadEvidence> {
   const same = input.sameRepository ?? sameRepository;
-  const matches: CodeProjectLinkedThreadEvidence[] = [];
+  const matches: CheckoutProjectLinkedThreadEvidence[] = [];
   for (const thread of input.threads) {
     if (thread.projectId !== input.pullRequest.projectId) continue;
     const ownRepository = same(thread.repository, input.pullRequest.repository);

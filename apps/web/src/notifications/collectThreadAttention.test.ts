@@ -281,7 +281,7 @@ describe("collecting thread attention", () => {
         folderlessThreads: [],
         folderThreads: [],
         checkoutThreads: [asking],
-        codeProviderRequestsByThreadId: {
+        checkoutProviderRequestsByThreadId: {
           "code-a": [{ kind: "user-input", prompt: "Support the older format?" } as never],
         },
       }),
@@ -386,7 +386,7 @@ describe("collecting thread attention", () => {
       collectThreadAttentionSignals({
         folderlessThreads: [],
         folderThreads: [],
-        codeProviderRequestsByThreadId: {
+        checkoutProviderRequestsByThreadId: {
           "code-a": [
             {
               kind: "approval",
@@ -434,7 +434,7 @@ describe("collecting thread attention", () => {
       collectThreadAttentionSignals({
         folderlessThreads: [],
         folderThreads: [],
-        codeProviderRequestsByThreadId: {
+        checkoutProviderRequestsByThreadId: {
           "code-background": [
             {
               kind: "approval",
@@ -479,7 +479,7 @@ describe("collecting thread attention", () => {
       collectThreadAttentionSignals({
         folderlessThreads: [],
         folderThreads: [],
-        codeProviderRequestsByThreadId: {
+        checkoutProviderRequestsByThreadId: {
           "code-a": [],
         },
         checkoutThreads: [],

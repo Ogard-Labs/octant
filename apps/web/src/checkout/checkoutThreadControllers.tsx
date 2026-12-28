@@ -13,19 +13,19 @@ import { isDocumentPath } from "../shell/writtenDocuments";
 import {
   useCheckoutThreadController,
   type CheckoutThreadController,
-  type CodeKeptThread,
+  type KeptCheckoutThread,
   type CheckoutThreadReadCursorStore,
 } from "./useCheckoutThreadController";
 
-type CodeProviderRequestsByThreadId = Readonly<
+type CheckoutProviderRequestsByThreadId = Readonly<
   Record<string, ReadonlyArray<CheckoutThreadController["providerRequests"][number]>>
 >;
 
-const EMPTY_CODE_PROVIDER_REQUESTS_BY_THREAD_ID: CodeProviderRequestsByThreadId = {};
+const EMPTY_CODE_PROVIDER_REQUESTS_BY_THREAD_ID: CheckoutProviderRequestsByThreadId = {};
 
-function sameCodeProviderRequestsByThreadId(
-  left: CodeProviderRequestsByThreadId,
-  right: CodeProviderRequestsByThreadId,
+function sameCheckoutProviderRequestsByThreadId(
+  left: CheckoutProviderRequestsByThreadId,
+  right: CheckoutProviderRequestsByThreadId,
 ): boolean {
   const leftKeys = Object.keys(left);
   if (leftKeys.length !== Object.keys(right).length) return false;
@@ -90,7 +90,7 @@ export interface CheckoutThreadControllerRegistry extends CheckoutThreadControll
   ) => void;
   readonly publish: (threadId: ThreadId, controller: CheckoutThreadController) => void;
   /** What a recently left thread showed, for its next controller to start from. */
-  readonly kept: (threadId: ThreadId) => CodeKeptThread | undefined;
+  readonly kept: (threadId: ThreadId) => KeptCheckoutThread | undefined;
   /** Lets go of what left threads showed unless the window still lists them on this host. */
   readonly keepOnly: (
     client: CheckoutThreadClient,
@@ -108,7 +108,7 @@ export function createCheckoutThreadControllers(): CheckoutThreadControllerRegis
   // Oldest left first.
   const keptByThread = new Map<
     string,
-    { readonly thread: CodeKeptThread; readonly drawn: CheckoutThreadController }
+    { readonly thread: KeptCheckoutThread; readonly drawn: CheckoutThreadController }
   >();
   const keep = (key: string, controller: CheckoutThreadController) => {
     const thread = controller.keepThread?.();
@@ -435,8 +435,8 @@ export function useShownCheckoutThreadController(
 export function useOpenCheckoutThreadProviderRequests(
   controllers: CheckoutThreadControllers,
   threadIds: ReadonlyArray<ThreadId>,
-): CodeProviderRequestsByThreadId {
-  const cachedSnapshotRef = useRef<CodeProviderRequestsByThreadId>(
+): CheckoutProviderRequestsByThreadId {
+  const cachedSnapshotRef = useRef<CheckoutProviderRequestsByThreadId>(
     EMPTY_CODE_PROVIDER_REQUESTS_BY_THREAD_ID,
   );
   const subscribe = useCallback(
@@ -467,7 +467,7 @@ export function useOpenCheckoutThreadProviderRequests(
       cachedSnapshotRef.current = EMPTY_CODE_PROVIDER_REQUESTS_BY_THREAD_ID;
       return EMPTY_CODE_PROVIDER_REQUESTS_BY_THREAD_ID;
     }
-    if (sameCodeProviderRequestsByThreadId(cached, next)) return cached;
+    if (sameCheckoutProviderRequestsByThreadId(cached, next)) return cached;
     cachedSnapshotRef.current = next;
     return next;
   }, [controllers, threadIds]);

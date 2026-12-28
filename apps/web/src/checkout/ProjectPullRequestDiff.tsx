@@ -1,7 +1,7 @@
 import {
   decodeThreadId,
   type ThreadId,
-  type CodeProjectPullRequestLinkedThread,
+  type CheckoutProjectPullRequestLinkedThread,
 } from "@octant/contracts";
 import { useMemo, useState } from "react";
 import { useDiffDisplay } from "./diffDisplayMask";
@@ -39,7 +39,7 @@ function lastLineInHunk(
 export interface PullRequestDiffWithNotesProps {
   readonly diff: string;
   readonly diffTruncated: boolean;
-  readonly linkedThreads: ReadonlyArray<CodeProjectPullRequestLinkedThread>;
+  readonly linkedThreads: ReadonlyArray<CheckoutProjectPullRequestLinkedThread>;
   readonly onSendLineNotes?: (
     threadId: ThreadId,
     message: string,

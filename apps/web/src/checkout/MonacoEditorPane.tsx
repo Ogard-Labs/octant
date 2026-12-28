@@ -87,9 +87,9 @@ import {
   MAX_CODE_DEBUG_BREAKPOINTS_PER_FILE,
 } from "@octant/contracts/code-debug";
 import {
-  codeDebugThreadKey,
+  checkoutDebugThreadKey,
   activeBreakpoints,
-  useCodeDebugThreadState,
+  useCheckoutDebugThreadState,
   type BreakpointToggle,
 } from "../debug/codeDebugWindowState";
 import { useCodeDebugWindowStore } from "../debug/CodeDebugWindowProvider";
@@ -875,8 +875,8 @@ function AvailableEditor(
   // Breakpoints are this window's state for the thread, shared with the Run
   // and debug panel, which sends them at Start and while a session runs.
   const debugStore = useCodeDebugWindowStore();
-  const debugKey = codeDebugThreadKey(String(threadId), String(checkoutId));
-  const debugState = useCodeDebugThreadState(debugKey, debugStore);
+  const debugKey = checkoutDebugThreadKey(String(threadId), String(checkoutId));
+  const debugState = useCheckoutDebugThreadState(debugKey, debugStore);
   const debugEditorOwner = useRef({});
   useEffect(() => {
     let active = true;

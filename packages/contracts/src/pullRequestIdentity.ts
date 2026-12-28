@@ -158,11 +158,12 @@ export type CodePullRequestLinkCreatedV2 = typeof CodePullRequestLinkCreatedV2.T
  * Records an additional checkout thread linked to an existing pull-request link.
  * Forge-neutral already, so it stays `@1` for every forge.
  */
-export const CodePullRequestLinkThreadAttached = Schema.Struct({
+export const CheckoutPullRequestLinkThreadAttached = Schema.Struct({
   linkId: PullRequestLinkId,
   threadId: ThreadId,
 });
-export type CodePullRequestLinkThreadAttached = typeof CodePullRequestLinkThreadAttached.Type;
+export type CheckoutPullRequestLinkThreadAttached =
+  typeof CheckoutPullRequestLinkThreadAttached.Type;
 
 /**
  * Backfills missing github.com forge node IDs onto an existing pull-request
@@ -249,8 +250,8 @@ export const decodeCodePullRequestLinkDisplayUpdatedV2 = Schema.decodeUnknownSyn
   CodePullRequestLinkDisplayUpdatedV2,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeCodePullRequestLinkThreadAttached = Schema.decodeUnknownSync(
-  CodePullRequestLinkThreadAttached,
+export const decodeCheckoutPullRequestLinkThreadAttached = Schema.decodeUnknownSync(
+  CheckoutPullRequestLinkThreadAttached,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeCodePullRequestLinkForgeIdsBackfilled = Schema.decodeUnknownSync(

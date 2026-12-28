@@ -18,7 +18,7 @@
 import type {
   CodeProjectPullRequestConnection,
   CodeProjectPullRequestForgeTarget,
-  CodeProjectPullRequestLinkedThread,
+  CheckoutProjectPullRequestLinkedThread,
   ThreadWithCheckout,
   ThreadId,
   CodeProjectPullRequestDetailQuery,
@@ -149,7 +149,7 @@ export type GitlabDetailRead =
   | { readonly status: "refused" }
   | {
       readonly status: "read";
-      readonly linkedThreads: ReadonlyArray<CodeProjectPullRequestLinkedThread>;
+      readonly linkedThreads: ReadonlyArray<CheckoutProjectPullRequestLinkedThread>;
       readonly observed?: GitlabObservedReview;
       readonly freshness: CodeProjectPullRequestFreshness;
     };
@@ -605,7 +605,7 @@ export class GitlabProjectMergeRequests {
     repository: GitlabProjectRepository,
     numbers: ReadonlySet<number>,
   ) {
-    const byNumber = new Map<number, ReadonlyArray<CodeProjectPullRequestLinkedThread>>();
+    const byNumber = new Map<number, ReadonlyArray<CheckoutProjectPullRequestLinkedThread>>();
     const links = this.#threadLinks;
     if (links === undefined) return byNumber;
     for (const link of links.registry.listForProject(projectId)) {

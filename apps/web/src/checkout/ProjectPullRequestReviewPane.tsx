@@ -9,7 +9,7 @@ import {
   type CodeProjectPullRequestDetailSection,
   type CodeProjectPullRequestForge,
   type CodeProjectPullRequestFreshness,
-  type CodeProjectPullRequestLinkedThread,
+  type CheckoutProjectPullRequestLinkedThread,
   type CodeProjectPullRequestMergeMethod,
   type CodeProjectPullRequestMergeOutcome,
   type CodeProjectPullRequestSwitchOutcome,
@@ -63,8 +63,8 @@ import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 export interface ProjectPullRequestReviewPaneProps {
   readonly detail: CodeProjectPullRequestDetailObserved;
   readonly freshness: CodeProjectPullRequestFreshness;
-  readonly linkedThreads: ReadonlyArray<CodeProjectPullRequestLinkedThread>;
-  readonly onOpenLinkedThread?: (thread: CodeProjectPullRequestLinkedThread) => void;
+  readonly linkedThreads: ReadonlyArray<CheckoutProjectPullRequestLinkedThread>;
+  readonly onOpenLinkedThread?: (thread: CheckoutProjectPullRequestLinkedThread) => void;
   readonly onOpenReviewThread?: (
     detail: CodeProjectPullRequestDetailObserved,
     question?: string,

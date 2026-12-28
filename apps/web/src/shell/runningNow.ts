@@ -37,9 +37,9 @@ export function sidebarFinishedThreads<
   Row extends { readonly mode: ThreadRoute; readonly thread: ThreadNavigationItem },
 >(
   rows: ReadonlyArray<Row>,
-  codeSidebarThreads: ReadonlyArray<ThreadNavigationItem>,
+  checkoutSidebarThreads: ReadonlyArray<ThreadNavigationItem>,
 ): ReadonlyArray<Row> {
-  const listed = new Set(codeSidebarThreads.map(({ threadId }) => threadId));
+  const listed = new Set(checkoutSidebarThreads.map(({ threadId }) => threadId));
   return rows.filter(
     ({ mode, thread }) =>
       isFinishedThread(thread) && (mode !== THREAD_ROUTE.checkout || listed.has(thread.threadId)),

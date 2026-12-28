@@ -10,10 +10,10 @@ import {
 import { describe, expect, it, vi } from "vitest";
 import type { ProjectedCheckoutRuntimeWork } from "../persistence/checkoutThreadProjection";
 import {
-  codeSiblingThreadSource,
-  codeSiblingThreadState,
-  type CodeSiblingThreadEvidence,
-} from "./codeSiblingThreadSource";
+  checkoutSiblingThreadSource,
+  checkoutSiblingThreadState,
+  type CheckoutSiblingThreadEvidence,
+} from "./checkoutSiblingThreadSource";
 
 const created = "2026-10-14T06:00:00.000Z";
 const projectA = decodeProjectId("a1000000-0000-4000-8000-000000000001");
@@ -74,7 +74,7 @@ function evidenceFor(input: {
   readonly works?: Readonly<Record<string, ReadonlyArray<ProjectedCheckoutRuntimeWork>>>;
   readonly parked?: ReadonlyArray<string>;
   readonly decisions?: ReadonlyArray<string>;
-}): CodeSiblingThreadEvidence & {
+}): CheckoutSiblingThreadEvidence & {
   readonly readTranscript: ReturnType<typeof vi.fn>;
 } {
   const readTranscript = vi.fn(async () => [
@@ -127,21 +127,21 @@ describe("Code sibling-thread state", () => {
       decisions: [String(asked.id)],
     });
 
-    expect(codeSiblingThreadState(running, evidence)).toEqual({
+    expect(checkoutSiblingThreadState(running, evidence)).toEqual({
       state: "working",
       stateChangedAt: "2026-10-14T07:00:00.000Z",
     });
-    expect(codeSiblingThreadState(parked, evidence).state).toBe("waiting-for-person");
-    expect(codeSiblingThreadState(unconfirmed, evidence)).toEqual({
+    expect(checkoutSiblingThreadState(parked, evidence).state).toBe("waiting-for-person");
+    expect(checkoutSiblingThreadState(unconfirmed, evidence)).toEqual({
       state: "waiting-for-person",
       stateChangedAt: "2026-10-14T07:03:00.000Z",
     });
-    expect(codeSiblingThreadState(interrupted, evidence).state).toBe("waiting-for-person");
-    expect(codeSiblingThreadState(asked, evidence)).toEqual({
+    expect(checkoutSiblingThreadState(interrupted, evidence).state).toBe("waiting-for-person");
+    expect(checkoutSiblingThreadState(asked, evidence)).toEqual({
       state: "waiting-for-person",
       stateChangedAt: "2026-10-14T07:05:00.000Z",
     });
-    expect(codeSiblingThreadState(pushWaiting, evidence).state).toBe("waiting-for-person");
+    expect(checkoutSiblingThreadState(pushWaiting, evidence).state).toBe("waiting-for-person");
   });
 
   it("reports a thread that never ran as idle since it was created, and lets only the latest turn speak", () => {
@@ -159,11 +159,11 @@ describe("Code sibling-thread state", () => {
       },
     });
 
-    expect(codeSiblingThreadState(fresh, evidence)).toEqual({
+    expect(checkoutSiblingThreadState(fresh, evidence)).toEqual({
       state: "idle",
       stateChangedAt: created,
     });
-    expect(codeSiblingThreadState(finished, evidence)).toEqual({
+    expect(checkoutSiblingThreadState(finished, evidence)).toEqual({
       state: "idle",
       stateChangedAt: "2026-10-14T08:00:00.000Z",
     });
@@ -185,7 +185,7 @@ describe("Code sibling-thread source", () => {
     const elsewhere = checkoutThread("a1000000-0000-4000-8000-000000000035", {
       projectId: projectB,
     });
-    const source = codeSiblingThreadSource(
+    const source = checkoutSiblingThreadSource(
       evidenceFor({ threads: [open, completed, archived, snoozed, elsewhere] }),
       windowId,
     );
@@ -209,7 +209,7 @@ describe("Code sibling-thread source", () => {
   });
 
   it("resolves nothing for an id with no checkout thread row, such as a child run or a deleted thread", () => {
-    const source = codeSiblingThreadSource(
+    const source = checkoutSiblingThreadSource(
       evidenceFor({ threads: [checkoutThread("a1000000-0000-4000-8000-000000000041")] }),
       windowId,
     );
@@ -222,7 +222,7 @@ describe("Code sibling-thread source", () => {
   it("reads a transcript through the mention read for the turn's window", async () => {
     const target = checkoutThread("a1000000-0000-4000-8000-000000000051");
     const evidence = evidenceFor({ threads: [target] });
-    const source = codeSiblingThreadSource(evidence, windowId);
+    const source = checkoutSiblingThreadSource(evidence, windowId);
     const observeAnswerProvider = vi.fn();
 
     await expect(

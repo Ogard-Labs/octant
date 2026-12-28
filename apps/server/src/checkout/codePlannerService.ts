@@ -22,7 +22,7 @@ import {
   type CodePlannerCommandOutcome,
   type CodePlannerDesignation,
   type CodePlannerProposalOutcome,
-  type CodePlannerThreadCreation,
+  type CheckoutPlannerThreadCreation,
   type CodePlannerView,
   type CodePlannerWorkProposal,
   type ThreadId,
@@ -39,7 +39,7 @@ import {
   decideCodePlannerProposalSubmission,
   decideCodePlannerUndesignation,
   type CodePlannerProjectFacts,
-  type CodePlannerThreadFacts,
+  type CheckoutPlannerThreadFacts,
 } from "@octant/domain/code-planner-policy";
 import { readsAsCoordinator, validateCoordinatorAfter } from "@octant/domain";
 import { ACCESS_POSTURE_RANK } from "@octant/domain/checkout-thread-policy";
@@ -98,7 +98,7 @@ export interface CodePlannerServiceOptions {
    */
   readonly createThread: (
     authenticatedWindowId: WindowId,
-    creation: CodePlannerThreadCreation,
+    creation: CheckoutPlannerThreadCreation,
     signal: AbortSignal | undefined,
     executionContext: CheckoutThreadServiceExecutionContext,
   ) => Promise<
@@ -644,7 +644,7 @@ export class CodePlannerService {
       decision.proposal,
       command.creation,
     );
-    const creationCommand: CodePlannerThreadCreation =
+    const creationCommand: CheckoutPlannerThreadCreation =
       dependencyBaseBranch !== undefined &&
       creationWithOptions.kind === THREAD_COMMAND.checkout.createManaged
         ? {
@@ -837,8 +837,8 @@ export class CodePlannerService {
 
   #withProposedModelOptionValues(
     proposal: CodePlannerWorkProposal,
-    creation: CodePlannerThreadCreation,
-  ): CodePlannerThreadCreation {
+    creation: CheckoutPlannerThreadCreation,
+  ): CheckoutPlannerThreadCreation {
     const options = proposal.workerOptions;
     const proposedValues = options?.modelOptionValues;
     if (
@@ -878,7 +878,7 @@ export class CodePlannerService {
    */
   #choiceFor(
     proposal: CodePlannerWorkProposal,
-    creation: CodePlannerThreadCreation,
+    creation: CheckoutPlannerThreadCreation,
   ): Pick<CheckoutThreadServiceExecutionContext, "coordinatorChoice"> {
     const options = proposal.workerOptions;
     if (proposal.fromCoordinator !== true || options?.choice === undefined) return {};
@@ -981,7 +981,7 @@ export class CodePlannerService {
       : { id: project.id, type: project.type, lifecycle: project.lifecycle };
   }
 
-  #threadFacts(threadId: ThreadId): CodePlannerThreadFacts | undefined {
+  #threadFacts(threadId: ThreadId): CheckoutPlannerThreadFacts | undefined {
     const thread = this.#persistence.readThreadWithCheckout(threadId);
     return thread === undefined
       ? undefined
@@ -1094,19 +1094,19 @@ function designationChanged(): CodePlannerCommandOutcome {
   };
 }
 
-function creationProjectId(creation: CodePlannerThreadCreation): ProjectId {
+function creationProjectId(creation: CheckoutPlannerThreadCreation): ProjectId {
   return creation.kind === THREAD_COMMAND.checkout.createManaged
     ? creation.projectId
     : creation.thread.projectId;
 }
 
-function creationLevel(creation: CodePlannerThreadCreation) {
+function creationLevel(creation: CheckoutPlannerThreadCreation) {
   return creation.kind === THREAD_COMMAND.checkout.createManaged
     ? creation.executionPolicy
     : creation.thread.executionPolicy;
 }
 
-function createdThreadId(creation: CodePlannerThreadCreation): ThreadId {
+function createdThreadId(creation: CheckoutPlannerThreadCreation): ThreadId {
   return creation.kind === THREAD_COMMAND.checkout.createManaged
     ? creation.threadId
     : creation.thread.id;
