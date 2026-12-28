@@ -153,6 +153,16 @@ describe("the shell's edges and gaps", () => {
     );
   });
 
+  it("stands Zen's App background and Your picture on the grid of the pictures under them", () => {
+    const zen = source("styles/zen-surface.css");
+    // The button's column was as wide as its longest word, and the label round
+    // the file input had no border, so the two differed in size and height.
+    expect(rule(zen, ".zen-appearance__preset-grid > .zen-appearance__preset")).toContain(
+      "grid-template-columns: minmax(0, 1fr);",
+    );
+    expect(rule(zen, ".zen-appearance__upload")).toContain("border: 1px solid transparent;");
+  });
+
   it("collapses an empty place in the header's actions so it adds no second gap between controls", () => {
     expect(root).toMatch(/\.workspace-pane__actions > :empty,[^{]*\{[^}]*display:\s*none/);
   });

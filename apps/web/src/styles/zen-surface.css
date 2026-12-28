@@ -447,8 +447,12 @@
   text-transform: capitalize;
 }
 
+/* One box for every tile, whether a button or the label round a file input:
+   the column fills it, not the longest word in it, so App background and Your
+   picture stand on the same grid as the pictures under them. */
 .zen-appearance__preset-grid > .zen-appearance__preset {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   height: auto;
   min-width: 0;
@@ -489,9 +493,8 @@
 }
 
 .zen-appearance__upload {
-  display: grid;
-  gap: var(--oct-space-1);
-  padding: var(--oct-space-1);
+  /* The room a button's border takes. */
+  border: 1px solid transparent;
   cursor: default;
 }
 
