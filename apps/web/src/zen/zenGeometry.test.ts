@@ -476,7 +476,7 @@ describe("placeArrivals", () => {
     expect(card).toEqual({ ...added(6), geometry: { x: 64, y: 640, width: 420, height: 260 } });
   });
 
-  it("puts no card's corner on another's, until a small window holds all a space can have", () => {
+  it("puts no note's corner on another's, until a small window holds all a space can have", () => {
     const small = { width: 900, height: 600 };
     let cards: ReadonlyArray<ZenElementPayload> = [];
     for (let onDesk = 0; onDesk < 20; onDesk += 1) {

@@ -345,8 +345,8 @@ function holdRequests(desk: ZenHeldDesk, waiting: ZenRequestRooms): ZenHeldDesk 
  * conversations are the ones a person must be able to read and answer in, so
  * the light cards give their rows' height to them.
  *
- * Every tile is made here, the desk's own and Tidy's, so Tidy makes none lower
- * than the tiles on screen.
+ * Every tile is made here, the desk's own and Tidy's, so the two agree on how
+ * narrow a column may be before there is one fewer.
  */
 export function tileCards(
   cards: ReadonlyArray<ZenElementPayload>,
@@ -495,8 +495,8 @@ const STEP_ASIDE = 32;
  * The new cards on a desk that would stand past the window's edge, each at the
  * nearest place that is whole inside it. The host puts a space's next card below
  * the last ones and knows no window, and the whole desk would be squeezed or
- * tiled for that one. A card may stand over others, but not with its corner on
- * another's, where it would hide it.
+ * tiled for that one. A card may stand over others, and steps aside, as far as
+ * the window goes, from one with its corner on that very spot, which it would hide.
  *
  * There are none where a card the window has drawn before stands past the edge:
  * that desk was arranged in a larger window, and is fitted to this one.

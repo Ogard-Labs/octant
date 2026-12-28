@@ -2596,8 +2596,9 @@ A new card neither squeezes nor tiles a desk that stands whole in its window
 (2026-12-28). The host puts it below the last ones and knows no window, so its
 place can run past the edge. The window then gives that card the nearest place
 that stands whole inside, where a drag would stop, and stores it, once. It may
-stand over others, but never with its corner on another's, and no other card
-moves. On a desk arranged in a larger window it keeps the place it came with.
+stand over others, and steps 32px aside where one has its corner on that very
+spot. No other card moves. On a desk arranged in a larger window it keeps the
+place it came with.
 
 A conversation that waits for an answer has the height to be answered in
 (2026-12-28). On a tiled desk the rows of timers, notes, lists and links give
