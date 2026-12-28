@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import type { LocalUsageHistoryResponse } from "@octant/contracts";
 import { useSettingsDisplay } from "../privacy/displayMask";
 import {
   axisValue,
   historyProviderName,
   historySeries,
+  historySeriesHue,
   HISTORY_SERIES_ORDER,
   dollars,
   formatDay,
@@ -25,6 +26,23 @@ const MAX_BAR = 34;
 /** The page's ground between two parts of a day's bar. */
 const BAR_GAP = 2;
 
+/** A part's own hue, for the stylesheet to draw as the theme's style asks. */
+function seriesStyle(part: HistorySeries): CSSProperties {
+  return { "--usage-series-hue": historySeriesHue(part) } as CSSProperties;
+}
+
+/** The dot that names a part of the chart, in the colour and the texture it is drawn in. */
+export function HistorySwatch(props: { readonly part: HistorySeries }) {
+  return (
+    <span
+      className="provider-history__swatch"
+      data-series={props.part}
+      style={seriesStyle(props.part)}
+      aria-hidden="true"
+    />
+  );
+}
+
 /** The day table carries the same readings for people who cannot use the chart. */
 export function ProviderUsageHistoryChart(props: {
   readonly data: LocalUsageHistoryResponse | undefined;
@@ -33,6 +51,8 @@ export function ProviderUsageHistoryChart(props: {
   readonly loading: boolean;
 }) {
   const display = useSettingsDisplay();
+  // useId yields characters a url(#…) reference cannot carry.
+  const hatchId = `usage-hatch-${useId().replace(/[^A-Za-z0-9_-]/g, "")}`;
   const chart = useRef<HTMLElement>(null);
   const [width, setWidth] = useState(700);
   /** The day being read, by pointer or keyboard. */
@@ -163,8 +183,7 @@ export function ProviderUsageHistoryChart(props: {
         ) : null}
         {others.length < 2 ? null : (
           <span>
-            <span className="provider-history__swatch" data-series="other" aria-hidden="true" />{" "}
-            Other: {others.map((row) => row.name).join(", ")}
+            <HistorySwatch part="other" /> Other: {others.map((row) => row.name).join(", ")}
           </span>
         )}
       </figcaption>
@@ -191,6 +210,24 @@ export function ProviderUsageHistoryChart(props: {
             role="group"
             aria-label={`${props.metric === "tokens" ? "Token usage" : "Cost"} by provider and day. Arrow keys move between days.`}
           >
+            <defs>
+              {HISTORY_SERIES_ORDER.filter((part) => series.some((row) => row.part === part)).map(
+                (part) => (
+                  <pattern
+                    key={part}
+                    id={`${hatchId}-${part}`}
+                    className="provider-history__hatch"
+                    data-series={part}
+                    style={seriesStyle(part)}
+                    patternUnits="userSpaceOnUse"
+                    width={4}
+                    height={4}
+                  >
+                    <path d="M-1 1l2-2M0 4l4-4M3 5l2-2" />
+                  </pattern>
+                ),
+              )}
+            </defs>
             {ticks.map((tick) => (
               <g key={tick}>
                 <line
@@ -255,6 +292,12 @@ export function ProviderUsageHistoryChart(props: {
                         key={segment.part}
                         className="provider-history__segment"
                         data-series={segment.part}
+                        style={
+                          {
+                            ...seriesStyle(segment.part),
+                            "--usage-series-hatch": `url(#${hatchId}-${segment.part})`,
+                          } as CSSProperties
+                        }
                         x={Math.round(x(index) - bar / 2)}
                         y={segment.y}
                         width={bar}

@@ -2514,11 +2514,15 @@ first, with 2px of the page between two parts and a round top on the bar alone (
 narrow bar). A bar is at most 34px wide and narrows as the days grow. A day that
 reported zero is a solid line on the baseline, never the dotted one (2026-12-28:
 separate points per provider left the day's sum to be worked out).
-A provider keeps one of the app's chart series colours, the nearest to its mark that holds
-against its neighbours for every kind of colour vision, whatever else the period
-holds; the dot on its row is the chart's legend. Providers without a colour of their own share
-one quiet part, named **Other** over the plot when there are several. Under Mono the
-parts are steps of the one ink. Round ticks start at zero and cover the largest day. A tick or cost under a cent keeps enough digits
+A part takes its provider's own hue, as its ring and its limit bars do, in the nearest
+shade that can be told from every other provider's, with red-green colour blindness too: any
+provider can be missing from a day, so any two can meet
+([Mono and custom themes](../../DESIGN.md#colour-roles-and-surfaces)). The dot on its row is the
+chart's legend, in the part's colour and texture. Providers without a colour of their own share
+one grey part with a fine diagonal hatch, named **Other** over the plot when there are several.
+Under Mono, increased contrast and forced colours a part is one of three steps of the ink, solid
+or hatched, the same for a provider in every period, so any two differ in the step or the hatch
+(2026-12-28). Round ticks start at zero and cover the largest day. A tick or cost under a cent keeps enough digits
 to distinguish it from zero. Pointing at a day or focusing it shows its
 readings above the plot, washes its column and sets the other bars back. The plot is one tab stop. The arrow keys, Home and
 End move between days, Escape closes the readout, and each day's mark is

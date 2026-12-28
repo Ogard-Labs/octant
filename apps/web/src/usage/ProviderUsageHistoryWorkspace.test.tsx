@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { decodeLocalUsageHistoryResponse, type LocalUsageHistoryResponse } from "@octant/contracts";
+import { contrastRatio, getDefaultToken, mixHex, providerHistoryColorForKind } from "@octant/theme";
 import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { ProviderUsageHistoryWorkspace } from "./ProviderUsageHistoryWorkspace";
 import { HISTORY_SERIES_ORDER } from "./usageHistoryPresentation";
@@ -511,6 +512,34 @@ describe("Local provider usage history", () => {
     expect(screen.getByText(/Other: zeta, alpha/)).toBeVisible();
     // A reading still names every provider.
     expect(screen.getByRole("img", { name: /zeta \$1\.00.*alpha \$1\.00/ })).toBeVisible();
+  });
+
+  it("draws a provider's part and its dot in the provider's own hue, and none for the rest", async () => {
+    const costs = { codex: 1, "claude-code": 1, opencode: 1, "oh-my-pi": 1, pi: 1, zeta: 1 };
+    const { container } = render(
+      <ProviderUsageHistoryWorkspace client={{ load: async () => stacked("2026-09-09", costs) }} />,
+    );
+    await screen.findByText("1 day reported · Sep 9");
+    const hues = (selector: string) =>
+      [...container.querySelectorAll<HTMLElement>(selector)].map((mark) => [
+        mark.dataset.series,
+        mark.style.getPropertyValue("--usage-series-hue"),
+      ]);
+    const own = ["codex", "claude", "opencode", "oh-my-pi", "pi"].map(providerHistoryColorForKind);
+    expect(own).not.toContain(undefined);
+    expect(hues(".provider-history__segment")).toEqual(
+      HISTORY_SERIES_ORDER.map((series, index) => [series, own[index] ?? ""]),
+    );
+    expect(hues(".provider-history__swatch")).toEqual(hues(".provider-history__segment"));
+    // Every part has a hatch of its own to be drawn with, in the same hue.
+    expect(hues("pattern")).toEqual(hues(".provider-history__segment"));
+    for (const segment of container.querySelectorAll<HTMLElement>(".provider-history__segment")) {
+      const id = /^url\(#(.+)\)$/.exec(segment.style.getPropertyValue("--usage-series-hatch"))?.[1];
+      expect(container.querySelector(`pattern[id="${id}"]`)).toHaveAttribute(
+        "data-series",
+        segment.dataset.series,
+      );
+    }
   });
 
   it("marks the day being read and sets the others back", async () => {
@@ -1055,28 +1084,56 @@ describe("Provider usage history chart layout", () => {
     expect(css).toMatch(/\.provider-history__chart > svg \{\s*width: 100%;\s*height: 240px;/);
   });
 
-  it("gives every provider one colour of its own, and a step of the ink under Mono", () => {
+  it("hatches the grey the rest share, in the chart and in their dots", () => {
     const css = readFileSync(resolve(import.meta.dirname, "providerUsageHistory.css"), "utf8");
-    const inksOf = (prefix: string) =>
-      HISTORY_SERIES_ORDER.map(
-        (series) =>
-          new RegExp(
-            `^${prefix}\\.provider-history \\[data-series="${series}"\\] \\{\\s*--usage-series-color: ([^;]+);`,
-            "m",
-          ).exec(css)?.[1],
+    expect(css).toMatch(/--usage-series-color: var\(--usage-series-hue, var\(--oct-meta\)\);/);
+    for (const mark of ["swatch", "segment"]) {
+      expect(css).toMatch(
+        new RegExp(`^\\.provider-history__${mark}\\[data-series="other"\\],`, "m"),
       );
-    // The app's own chart colours, told apart by a contract of their own.
-    expect(inksOf("")).toEqual([
-      "var(--oct-series-3)",
-      "var(--oct-series-2)",
-      "var(--oct-series-1)",
-      "var(--oct-series-4)",
-      "var(--oct-series-5)",
-      "var(--oct-meta)",
-    ]);
-    const mono = inksOf(':root\\[data-octant-style="mono"\\] ');
-    expect(mono).not.toContain(undefined);
-    expect(new Set(mono).size).toBe(HISTORY_SERIES_ORDER.length);
-    for (const ink of mono) expect(ink).toContain("var(--oct-fg)");
+    }
+  });
+
+  it("tells any two parts apart without hue, by the step of the ink or by the hatch", () => {
+    const css = readFileSync(resolve(import.meta.dirname, "providerUsageHistory.css"), "utf8");
+    const forced = css.slice(css.indexOf("@media (forced-colors: active)"));
+    const stepOf = (series: string) =>
+      Number(
+        new RegExp(`\\[data-series="${series}"\\][^{}]*\\{\\s*--usage-series-step: (\\d+)%;`).exec(
+          css,
+        )?.[1],
+      );
+    /** The parts a style hatches beside Other, which is hatched in every style. */
+    const hatchedIn = (source: string, mark: "swatch" | "segment") =>
+      [
+        ...(
+          new RegExp(`\\.provider-history__${mark}:is\\(([^)]*)\\)`).exec(source)?.[1] ?? ""
+        ).matchAll(/data-series="([^"]+)"/g),
+      ].map((match) => match[1]);
+    const hatched = hatchedIn(css, "segment");
+    expect(hatched).toHaveLength(2);
+    // Mono and forced colours hatch the same parts, and so does each part's dot.
+    for (const source of [css, forced]) {
+      expect(hatchedIn(source, "segment")).toEqual(hatched);
+      expect(hatchedIn(source, "swatch")).toEqual(hatched);
+    }
+    const looks = HISTORY_SERIES_ORDER.map((series) => ({
+      series,
+      step: stepOf(series),
+      hatched: series === "other" || hatched.includes(series),
+    }));
+    for (const [index, one] of looks.entries()) {
+      for (const mode of ["light", "dark"] as const) {
+        const page = getDefaultToken("workspace", mode);
+        const drawn = mixHex(page, getDefaultToken("text-primary", mode), one.step / 100);
+        expect(contrastRatio(drawn, page), `${one.series} in ${mode}`).toBeGreaterThanOrEqual(3);
+      }
+      for (const two of looks.slice(index + 1)) {
+        expect(
+          one.hatched !== two.hatched || Math.abs(one.step - two.step) >= 24,
+          `${one.series} and ${two.series}`,
+        ).toBe(true);
+      }
+    }
   });
 });

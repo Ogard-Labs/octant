@@ -400,10 +400,15 @@ style: under Colour it draws in its provider's own colour wherever it stands
 the theme package (`PROVIDER_GLYPH_COLOR_FALLBACKS`); a provider whose own mark
 is black or white has no entry and draws in the text ink, and under Mono every
 logo is an ink mark (maintainer request, 2026-11-16). A provider's usage marks
-(the rail's ring, a limit bar, a history series) take the same colour, and a
-provider whose logo is an ink mark keeps a hue for them from a second table
+(the rail's ring, a limit bar, a series in Settings › Usage) take the same hue, and a
+provider whose logo is an ink mark keeps one for them from a second table
 (`PROVIDER_USAGE_COLOR_FALLBACKS`), so its usage does not draw in the grey of
-every other such provider (maintainer request, 2026-12-09). Increased contrast always draws
+every other such provider (maintainer request, 2026-12-09). The ring and the bar
+take the mark's exact colour. In Settings › Usage any two providers can stand on
+each other, where the exact colours could not all be told apart, so a series takes
+the nearest shade of its hue that holds against every other one, with red-green
+colour blindness too (`PROVIDER_HISTORY_COLOR_FALLBACKS`, light and dark; a test
+measures every pair, 2026-12-28). Increased contrast always draws
 Mono. Bundled presets lean every role toward one hue and carry their accent; a
 custom theme overrides only validated roles, and an incomplete or low-contrast
 import falls back. Every derived surface and wash above is computed from the

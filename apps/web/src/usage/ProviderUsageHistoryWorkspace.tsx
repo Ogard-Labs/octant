@@ -24,7 +24,7 @@ import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggl
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
 import { readableModelId } from "../providers/providerModelLabel";
-import { ProviderUsageHistoryChart } from "./ProviderUsageHistoryChart";
+import { HistorySwatch, ProviderUsageHistoryChart } from "./ProviderUsageHistoryChart";
 import { UsageInfoMark } from "./UsageInfoMark";
 import { UsageTokenBar } from "./UsageTokenBar";
 import { SettingsEmptyRow, SettingsSection } from "../settings/primitives";
@@ -355,11 +355,7 @@ export function ProviderUsageHistoryWorkspace(props: {
                       return (
                         <li key={provider.key}>
                           <span className="provider-history__provider-label">
-                            <span
-                              className="provider-history__swatch"
-                              data-series={historySeries(provider.key)}
-                              aria-hidden="true"
-                            />
+                            <HistorySwatch part={historySeries(provider.key)} />
                             <ProviderGlyph
                               driverKind={display.label(historyProviderDriverKind(provider.key))}
                               displayName={name}
