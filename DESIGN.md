@@ -1423,7 +1423,8 @@ one of these lists shows its rows. Each takes the same 8px step from its own hei
 44px for a checkout Project's threads, 46 or 60px on Home, 52px in a table. The step and the
 room over and under a row's words are two names (`--oct-list-row-step`,
 `--oct-list-row-pad`), set in `octant-bridge.css` alone, and no page row's height is a
-number in code, so a scroll lands where it should at every density. Where a finger
+number in code, so a scroll lands where it should at every density. When Density
+changes, the first thread in view in the sidebar stays where it stood. Where a finger
 points, Compact leaves a page row at its Comfortable height, since a finger needs 44px.
 A one-line Settings row holds a 28px control, and a memory Project's thread is one, so
 neither has anything to give in Compact. The sidebar's threads and its search results
