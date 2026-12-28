@@ -258,6 +258,30 @@ describe("fitDesk", () => {
     expect(fitDesk(desk, TOO_SMALL, insets).tiled).toBe(true);
   });
 
+  it.each([
+    [760, 800],
+    [900, 600],
+    [1024, 768],
+    [1280, 800],
+    [1440, 900],
+  ])("draws the tiles Tidy makes in a %d by %d window, however many the cards", (width, height) => {
+    for (let count = 2; count <= 16; count += 1) {
+      const large = Array.from({ length: count }, (_, index) =>
+        threadElement(`thread-${String(index).padStart(2, "0")}`, index + 1, {
+          x: 40 + (index % 2) * 4000,
+          y: 80 + Math.floor(index / 2) * 520,
+          width: 700,
+          height: 500,
+        }),
+      );
+      const shown = fitDesk(large, { width, height }, insets);
+      expect(shown.tiled).toBe(true);
+      expect(tileCards(inReadingOrder(shown.elements), { width, height }, insets)).toEqual(
+        inReadingOrder(shown.elements).map(({ geometry }) => geometry),
+      );
+    }
+  });
+
   it("leaves a folded card at the foot of the desk, where only its title bar stands", () => {
     const folded = [
       { ...notesElement("folded", 1, baseGeo({ y: 850, height: 400 })), minimized: true },

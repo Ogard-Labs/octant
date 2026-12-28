@@ -2620,12 +2620,14 @@ cannot read. At 760 by 800px a request had stood in a strip 23px high with its
 answers out of view. A timer too low for its keys has them beside the clock.
 
 **Tidy**, top right, re-tiles every window in reading order into the room the
-surface has, by the same heights, and that becomes the arrangement. It leaves the
-spaces bar and the Navigator bar their own edges; the column count follows the
-window count, drops when the area is too narrow for a readable measure, and rises
-where the rows would run past its foot. A space that has never been arranged is
-tiled once when it opens and that tiling is written down as each window's own
-geometry, so nothing jumps when a person first drags one.
+surface has, and that becomes the arrangement. Its tiles are the ones a small
+window draws by itself: by the same heights, and in columns of 310px or more
+(2026-12-28). It leaves the spaces bar and the Navigator bar their own edges; the
+column count follows the window count, drops when the area is too narrow for
+those columns, and rises where the rows would run past its foot, down to columns
+of 200px. A space that has never been arranged is tiled the same way once, when
+it opens, and that tiling is written down as each window's own geometry, so
+nothing jumps when a person first drags one.
 
 A window's title bar is one 42px line: a mark, its name, what places it, and one
 ×. A thread's mark is its Project's, whose tooltip says the computer, the mode
@@ -2694,10 +2696,10 @@ hung from the top corner before).
 One is open at a time: opening another takes its place, and pressing the key of
 the open one closes it. A sheet is as tall as what it holds up to the spaces bar and
 scrolls under its head. On a wall the cards stand beside it; in a window under
-880px wide a card beside it would be narrower than the wall allows, so the wall
-keeps the whole width and the sheet lies over it. In the middle of the desk, a
-sheet covered the windows it was opened for, and four sheets in three places
-each had to be looked for.
+880px wide it would leave them less than 432px, so the wall keeps the whole
+width and the sheet lies over it. In the middle of the desk, a sheet covered the
+windows it was opened for, and four sheets in three places each had to be looked
+for.
 
 The Threads sheet lists threads in the rows every list page uses: the Project's
 mark, the thread's name over its Project, mode and model (in words, with the id

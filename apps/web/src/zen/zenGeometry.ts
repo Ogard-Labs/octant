@@ -289,8 +289,7 @@ export function fitDesk(
 
   const ordered = inReadingOrder(elements);
   const tile = (on: ZenHeldDesk): ZenDeskView => {
-    const options = { ...wall, minTileWidth: LEAST_READ.width };
-    const tiles = tileCards(ordered, desk, options, on.rooms);
+    const tiles = tileCards(ordered, desk, wall, on.rooms);
     return {
       tiled: true,
       shareX: 1,
@@ -345,15 +344,19 @@ function holdRequests(desk: ZenHeldDesk, waiting: ZenRequestRooms): ZenHeldDesk 
  * Cards tiled into the room a desk has, in the order they are given. The
  * conversations are the ones a person must be able to read and answer in, so
  * the light cards give their rows' height to them.
+ *
+ * Every tile is made here, the desk's own and Tidy's, so Tidy makes none lower
+ * than the tiles on screen.
  */
 export function tileCards(
   cards: ReadonlyArray<ZenElementPayload>,
   desk: ZenSize,
-  wall: Omit<ZenWallOptions, "roles" | "needs">,
+  wall: Omit<ZenWallOptions, "minTileWidth" | "roles" | "needs">,
   rooms: ZenRequestRooms = NO_REQUESTS,
 ): ReadonlyArray<ZenGeometry> {
   return planZenWall(cards.length, desk, {
     ...wall,
+    minTileWidth: LEAST_READ.width,
     roles: cards.map(({ kind }): ZenWallRole => {
       if (kind === "thread") return "conversation";
       return READ_KINDS.has(kind) ? "view" : "aside";

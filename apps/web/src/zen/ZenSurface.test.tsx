@@ -1771,6 +1771,49 @@ describe("ZenSurface", () => {
       expect(drawn("Right")).toEqual(right);
     });
 
+    it.each([
+      { count: 9, across: 3, window: [1280, 800], shown: 197, tidied: 197 },
+      { count: 5, across: 5, window: [1024, 768], shown: 288, tidied: 288 },
+      // Squeezed and not tiled, the cards stand up under the spaces bar, which Tidy leaves its room.
+      { count: 5, across: 3, window: [1024, 768], shown: 309, tidied: 288 },
+    ])(
+      "tidies $count conversations, $across across, in a $window window from $shown to $tidied high",
+      async ({ count, across, window: [width = 0, height = 0], shown, tidied }) => {
+        windowOf(width, height);
+        const onStore = vi.fn();
+        const conversation = (index: number): ZenElementPayload => ({
+          elementId: `00000000-0000-4000-8000-00000000094${String(index)}` as ZenElementId,
+          kind: "thread",
+          sourceContext: {
+            hostId: "local-host",
+            mode: "chat",
+            projectId: null,
+            threadKind: "chat",
+            threadId: `00000000-0000-4000-8000-00000000095${String(index)}`,
+          } as never,
+          geometry: {
+            x: 40 + (index % across) * 720,
+            y: 80 + Math.floor(index / across) * 520,
+            width: 700,
+            height: 500,
+          },
+          zIndex: index + 1,
+          minimized: false,
+          locked: false,
+        });
+        const cards = Array.from({ length: count }, (_, index) => conversation(index));
+        render(<StoredDesk cards={cards} onStore={onStore} />);
+        const heights = () =>
+          screen
+            .getAllByRole("group", { name: "Thread" })
+            .map((card) => Number.parseFloat(card.style.height));
+        expect(heights()).toEqual(cards.map(() => shown));
+        fireEvent.click(screen.getByRole("button", { name: "Tidy windows" }));
+        await waitFor(() => expect(onStore).toHaveBeenCalledTimes(count));
+        expect(heights()).toEqual(cards.map(() => tidied));
+      },
+    );
+
     it("opens a folded card inside the arrangement without moving another", () => {
       windowOf(1000, 800);
       const onStore = vi.fn();

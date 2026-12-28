@@ -1800,8 +1800,8 @@ const ZEN_WALL_INSET_TOP = 56;
 const ZEN_WALL_INSET_BOTTOM = 88;
 const ZEN_WALL_INSET_BOTTOM_COLLAPSED = 64;
 /* A sheet: 400px wide at the surface's 16px edge inset, so the wall starts
-   416px in. Below 880px a card beside it would be narrower than the wall's own
-   minimum, so the wall keeps the whole width. */
+   416px in. Below 880px it would leave the wall less than 432px, so the wall
+   keeps the whole width. */
 const ZEN_SHEET_INSET = 416;
 const ZEN_SHEET_MIN_SURFACE = 880;
 
