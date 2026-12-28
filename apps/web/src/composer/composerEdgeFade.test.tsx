@@ -1,4 +1,8 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ComposerInput } from "./ComposerInput";
 import { fadeComposerEdges } from "./composerEdgeFade";
 
 const LINE = 22;
@@ -28,13 +32,15 @@ function writeAt(root: HTMLElement, offset: number): void {
   ] as unknown as DOMRectList);
 }
 
+/** The edges the draft goes on past, and how deep it fades at each. */
 const fades = (root: HTMLElement) =>
-  root.hasAttribute("data-fades")
-    ? [
-        root.style.getPropertyValue("--composer-fade-above"),
-        root.style.getPropertyValue("--composer-fade-below"),
-      ]
-    : undefined;
+  root.dataset.more === undefined
+    ? undefined
+    : [
+        root.dataset.more,
+        root.style.getPropertyValue("--scroll-fade-start"),
+        root.style.getPropertyValue("--scroll-fade-end"),
+      ];
 
 describe("the prompt's edges", () => {
   if (!("getClientRects" in Range.prototype)) {
@@ -46,21 +52,22 @@ describe("the prompt's edges", () => {
   }
   afterEach(() => {
     vi.restoreAllMocks();
+    cleanup();
     document.body.replaceChildren();
   });
 
   it("fades only the edges a long draft goes on past", () => {
     const top = prompt(20, 0);
     fadeComposerEdges(top);
-    expect(fades(top)).toEqual(["0px", "24px"]);
+    expect(fades(top)).toEqual(["end", "0px", "24px"]);
 
     const middle = prompt(20, 100);
     fadeComposerEdges(middle);
-    expect(fades(middle)).toEqual(["24px", "24px"]);
+    expect(fades(middle)).toEqual(["both", "24px", "24px"]);
 
     const end = prompt(20, 20 * LINE - BOX);
     fadeComposerEdges(end);
-    expect(fades(end)).toEqual(["24px", "0px"]);
+    expect(fades(end)).toEqual(["start", "24px", "0px"]);
   });
 
   it("draws nothing over a draft that fits, and clears a fade once it does", () => {
@@ -68,7 +75,7 @@ describe("the prompt's edges", () => {
     fadeComposerEdges(short);
     expect(fades(short)).toBeUndefined();
 
-    short.setAttribute("data-fades", "");
+    short.dataset.more = "both";
     fadeComposerEdges(short);
     expect(fades(short)).toBeUndefined();
   });
@@ -77,17 +84,33 @@ describe("the prompt's edges", () => {
     const root = prompt(20, 100);
     writeAt(root, BOX - LINE);
     fadeComposerEdges(root);
-    expect(fades(root)).toEqual(["24px", "0px"]);
+    expect(fades(root)).toEqual(["both", "24px", "0px"]);
 
     writeAt(root, 10);
     fadeComposerEdges(root);
-    expect(fades(root)).toEqual(["6px", "24px"]);
+    expect(fades(root)).toEqual(["both", "6px", "24px"]);
   });
 
   it("fades as usual when the line being written is scrolled out of sight", () => {
     const root = prompt(20, 100);
     writeAt(root, BOX + 40);
     fadeComposerEdges(root);
-    expect(fades(root)).toEqual(["24px", "24px"]);
+    expect(fades(root)).toEqual(["both", "24px", "24px"]);
+  });
+
+  it("wear the shared fade, which increased contrast and forced colours turn off", () => {
+    render(<ComposerInput aria-label="Message" className="composer-input" value="" />);
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveClass(
+      "composer-input scroll-fade",
+      { exact: true },
+    );
+    const styles = (file: string) => readFileSync(resolve("src/styles", file), "utf8");
+    expect(styles("octant.css")).not.toMatch(/octant-composer-input[^{}]*\{[^}]*mask/);
+    const shared = styles("scroll-fade.css");
+    for (const place of [
+      'html[data-octant-increased-contrast="true"] .scroll-fade[data-more]',
+      "@media (forced-colors: active) { .scroll-fade.scroll-fade[data-more]",
+    ])
+      expect(shared.replace(/\s+/g, " ")).toContain(`${place} { mask: none; }`);
   });
 });

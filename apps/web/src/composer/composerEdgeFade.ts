@@ -1,3 +1,5 @@
+import "../styles/scroll-fade.css";
+
 /** The deepest a fade reaches in from an edge, about one line of the draft. */
 const FADE_PX = 24;
 /** The space kept clear around the caret's line, so its tallest letters stay whole. */
@@ -28,29 +30,29 @@ function caretLine(
 
 /**
  * Fades the prompt's text out at an edge the draft goes on past, so a draft
- * taller than its box reads as one that scrolls. The fade is as deep as what
- * is hidden there, a line at most, and stops short of the line being written.
+ * taller than its box reads as one that scrolls. It is the fade of every box
+ * that scrolls, with depths of its own: as deep as what is hidden there, a line
+ * at most, and stopping short of the line being written.
  */
 export function fadeComposerEdges(root: HTMLElement): void {
   const { clientHeight, scrollHeight, scrollTop } = root;
   let above = Math.min(FADE_PX, scrollTop);
   let below = Math.min(FADE_PX, scrollHeight - clientHeight - scrollTop);
-  if (above >= 1 || below >= 1) {
-    const line = caretLine(root);
-    const box = root.getBoundingClientRect();
-    // A caret scrolled out of sight holds nothing back.
-    if (line !== undefined && line.bottom > box.top && line.top < box.bottom) {
-      above = Math.min(above, line.top - box.top - CARET_CLEARANCE_PX);
-      below = Math.min(below, box.bottom - line.bottom - CARET_CLEARANCE_PX);
-    }
-  }
   if (above < 1 && below < 1) {
-    root.removeAttribute("data-fades");
+    root.removeAttribute("data-more");
     return;
   }
-  root.style.setProperty("--composer-fade-above", `${String(Math.max(0, Math.round(above)))}px`);
-  root.style.setProperty("--composer-fade-below", `${String(Math.max(0, Math.round(below)))}px`);
-  root.setAttribute("data-fades", "");
+  const more = below < 1 ? "start" : above < 1 ? "end" : "both";
+  const line = caretLine(root);
+  const box = root.getBoundingClientRect();
+  // A caret scrolled out of sight holds nothing back.
+  if (line !== undefined && line.bottom > box.top && line.top < box.bottom) {
+    above = Math.min(above, line.top - box.top - CARET_CLEARANCE_PX);
+    below = Math.min(below, box.bottom - line.bottom - CARET_CLEARANCE_PX);
+  }
+  root.setAttribute("data-more", more);
+  root.style.setProperty("--scroll-fade-start", `${String(Math.max(0, Math.round(above)))}px`);
+  root.style.setProperty("--scroll-fade-end", `${String(Math.max(0, Math.round(below)))}px`);
 }
 
 /** Keeps the fades right while the prompt is scrolled, resized and written in. */

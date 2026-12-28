@@ -1,8 +1,9 @@
 /* A box that scrolls says there is more by fading its content over the last
    24px toward the edge it continues past, and draws no fade at an edge it has
-   reached. `markScrollFade` writes which edges those are. It is a mask, so it
-   reads on any ground. Imported by the part that scrolls, never by the
-   start-up styles. */
+   reached. `markScrollFade` writes which edges those are. A box may set how deep
+   each edge fades on itself, as the prompt does (`composerEdgeFade.ts`). It is a
+   mask, so it reads on any ground. Imported by the part that scrolls, never by
+   the start-up styles. */
 .scroll-fade[data-more] {
   --scroll-fade-to: bottom;
   --scroll-fade-start: 0px;

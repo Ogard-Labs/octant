@@ -4791,16 +4791,6 @@ octant-composer-input.composer-input {
   white-space: pre-wrap;
   cursor: text;
 }
-/* Text that goes on past an edge fades there instead of being cut, never on the
-   line being written (composerEdgeFade.ts sets how deep each edge may fade). */
-octant-composer-input.composer-input[data-fades] {
-  mask-image: linear-gradient(
-    transparent,
-    black var(--composer-fade-above),
-    black calc(100% - var(--composer-fade-below)),
-    transparent
-  );
-}
 octant-composer-input.composer-input[data-empty="true"]::before {
   position: absolute;
   inset-inline: var(--oct-space-1);

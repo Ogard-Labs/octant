@@ -1680,6 +1680,7 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
 
     const element = createElement(TAG_NAME, {
       ...ariaAttributes,
+      className: `${attributes.className ?? ""} scroll-fade`.trim(),
       ref: attach,
       role: "textbox",
       "aria-multiline": "true",
