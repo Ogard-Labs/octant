@@ -265,8 +265,8 @@ export function OwnerApprovalAnswerUnlockSwitch(props: {
   return (
     <div className="setgroup">
       <SettingRow
-        description="Asks an owner device to unlock again before each Allow once or Deny here."
-        more="Off, one unlock covers the file and Shell approvals it answers here for five minutes. An owner device you don't require an unlock of can answer without one either way."
+        description="Asks an owner device you require an unlock of to unlock for each Allow once or Deny."
+        more="Off, one unlock covers the file and Shell approvals it answers here for five minutes. An owner device you don't require an unlock of can answer without one either way, and so can any device that may answer in the thread itself."
         label="Owner unlock for each approval answer"
         scope="host"
         settingId="hub-owner-approval-answer-unlock"

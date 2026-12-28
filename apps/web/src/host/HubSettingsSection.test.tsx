@@ -808,8 +808,17 @@ describe("HubSettingsSection owner unlock before a paired merge", () => {
       name: "Owner unlock for each approval answer",
     });
     expect(toggle).not.toBeChecked();
+    // Only the owner routes read this switch: a device that may answer in the thread never asks.
     expect(
-      screen.getByText("Asks an owner device to unlock again before each Allow once or Deny here."),
+      screen.getByText(
+        "Asks an owner device you require an unlock of to unlock for each Allow once or Deny.",
+      ),
+    ).toBeVisible();
+    await user.click(screen.getByLabelText("More about Owner unlock for each approval answer"));
+    expect(
+      await screen.findByText(
+        "Off, one unlock covers the file and Shell approvals it answers here for five minutes. An owner device you don't require an unlock of can answer without one either way, and so can any device that may answer in the thread itself.",
+      ),
     ).toBeVisible();
     await user.click(toggle);
 
