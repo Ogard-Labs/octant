@@ -231,7 +231,7 @@ export function AgentRunSettingsPanel(props: {
           </SettingRow>
           <SettingRow
             label="No time limit at Full access"
-            description="Lets an agent at Full access work for as long as it needs."
+            description="Lets agents of a thread at Full access work for as long as they need."
             more={
               settings?.noWorkingTimeLimitAtFullAccess === undefined
                 ? `${STRICT_KEEPS_LIMIT} ${SILENT_PROVIDER}`
