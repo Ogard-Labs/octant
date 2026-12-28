@@ -29,6 +29,7 @@ export function ProjectPageScene(
         <CodeOverview
           controller={PROJECT_PAGE_CONTROLLER}
           onNewThread={noop}
+          onOpenModelRoles={noop}
           onOpenThread={noop}
           projectId={CODE_PROJECT.id}
           projectName={CODE_PROJECT.name}

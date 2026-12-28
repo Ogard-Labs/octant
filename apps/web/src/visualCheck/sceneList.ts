@@ -223,6 +223,9 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     open: '[data-stage="flow-3-2-0"]',
     waitFor: ".review-flow__stage",
   },
+  // Its first card on a computer with no model roles, where Automatic worker
+  // review asks for a Builder first.
+  { id: "settings-coordinators", narrow: true },
   // The same roles and flows as a paired browser's page draws them.
   { id: "remote-review-flows", narrow: true, waitFor: "[data-stage='flow-0-0-0']" },
   // The Advisor's row among the model endpoints it belongs to.
@@ -240,6 +243,8 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     open: 'button[aria-label="Manage Coordinator and workers"]',
     waitFor: ".code-project-planner__controls",
   },
+  // How its workers start and are reviewed, where no Builder is chosen.
+  { id: "project-page-workers", narrow: true },
   // The reviewer of a Project on GitLab, where it does not run.
   { id: "project-page-reviewer-gitlab" },
   // Which way each computer is reached, and then what one card opens to say.

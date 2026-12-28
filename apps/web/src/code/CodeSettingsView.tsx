@@ -40,6 +40,7 @@ import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
+import { ChooseBuilderFirst } from "./ChooseBuilderFirst";
 import { useFullAccessWarning } from "./FullAccessWarning";
 import { PERMISSION_MODE_OPTIONS } from "./PermissionModePicker";
 import { WORKERS_UNLISTED } from "./coordinatorWorkerListing";
@@ -222,7 +223,7 @@ export interface CodeSettingsViewProps {
     | ((signal?: AbortSignal) => Promise<CodeToolchainInventory>)
     | undefined;
   readonly settings: CodeSettings;
-  /** Opens another Settings page; absent leaves the Coordinators note without its link. */
+  /** Opens another setting; absent leaves the Coordinators card without its links. */
   readonly onOpenSettings?: ((link: SettingsDeepLink) => void) | undefined;
 }
 
@@ -638,20 +639,33 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
             </SettingRow>
             <SettingRow
               description="Has a Reviewer on another provider check a finished worker's changes."
-              more="A Project can make its own choice. It runs only where workers start without asking, and only when Model roles has a model on another provider to use."
+              more="A Project can make its own choice. It runs only where workers start without asking, and only when Model roles has a Builder and a model on another provider to use."
               focused={props.focusedSetting === "code-coordinator-auto-review"}
               label="Automatic worker review"
               scope="mode"
               settingId="code-coordinator-auto-review"
             >
-              <OctantSwitch
-                checked={coordinatorAutoReview}
-                label="Automatic worker review"
-                onCheckedChange={(checked) => {
-                  setCoordinatorAutoReview(checked);
-                  void commit("coordinators", { coordinatorAutoReview: checked });
-                }}
-              />
+              <div className="row">
+                <ChooseBuilderFirst
+                  onOpenModelRoles={
+                    props.onOpenSettings === undefined
+                      ? undefined
+                      : () =>
+                          props.onOpenSettings?.({
+                            section: "orchestration",
+                            setting: "model-roles",
+                          })
+                  }
+                />
+                <OctantSwitch
+                  checked={coordinatorAutoReview}
+                  label="Automatic worker review"
+                  onCheckedChange={(checked) => {
+                    setCoordinatorAutoReview(checked);
+                    void commit("coordinators", { coordinatorAutoReview: checked });
+                  }}
+                />
+              </div>
             </SettingRow>
             <SettingRow
               description="Where else worker threads are listed."

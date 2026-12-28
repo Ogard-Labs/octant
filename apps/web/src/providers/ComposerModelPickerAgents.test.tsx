@@ -26,6 +26,7 @@ const switchOn: AgentsModelSettings = {
   perThread: true,
   settings: "thread-model",
   rolesSetUp: true,
+  builderSetUp: true,
 };
 
 /** A picker over a thread's choice, held as the thread's record would hold it. */

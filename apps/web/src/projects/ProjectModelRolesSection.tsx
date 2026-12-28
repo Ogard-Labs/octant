@@ -25,6 +25,7 @@ import { ModelRoleEditor } from "../harness/ModelRoleEditor";
 import { roleSuggestionModels } from "../harness/modelRoleOptions";
 import { RoleSuggestionPreview } from "../harness/RoleSuggestionPreview";
 import { rolePresentation, slotFromSuggestion, visibleModelRoles } from "../harness/modelRoles";
+import { notifyAgentsModelSettingsChanged } from "../providers/agentsModelSettings";
 import { SettingsSkeletonRows } from "../settings/primitives";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -179,6 +180,7 @@ export function ProjectModelRolesSection(props: ProjectModelRolesSectionProps) {
       });
       if (result.kind === "routing-settings") {
         setLoaded((now) => (now === undefined ? now : { ...now, host: result.settings }));
+        notifyAgentsModelSettingsChanged();
         return true;
       }
       if (result.kind === "routing-refused" && result.reason === "stale-version") {

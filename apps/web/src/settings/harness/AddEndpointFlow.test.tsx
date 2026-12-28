@@ -6,11 +6,12 @@ import {
   type ProviderModel,
   type ProviderObservedState,
 } from "@octant/contracts";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { HostPlatformContext } from "../../platform";
+import { useAgentsModelSettingsReading } from "../../providers/agentsModelSettings";
 import type { ModelToolCheck } from "../../providers/useProviderController";
 import { chooseSelectFieldOption } from "../../test/chooseSelectFieldOption.test-support";
 import { octantSettingsNavigation } from "../octantSettingsNavigation";
@@ -896,6 +897,9 @@ describe("Add endpoint, step by step", () => {
         onRolesSaved: vi.fn(),
       },
     );
+    // What else in the window reads the roles, as a model picker does.
+    const elsewhere = { routing: vi.fn(async () => routingSettings) };
+    renderHook(() => useAgentsModelSettingsReading(elsewhere));
     await waitFor(() => expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled());
     await user.click(screen.getByRole("button", { name: "Continue" }));
 
@@ -936,6 +940,7 @@ describe("Add endpoint, step by step", () => {
     expect(await screen.findByRole("heading", { name: "Added Team gateway" })).toBeVisible();
     // The roles panel reads the table again rather than keep the version it had.
     expect(props.onRolesSaved).toHaveBeenCalledOnce();
+    expect(elsewhere.routing).toHaveBeenCalledTimes(2);
   });
 
   it("reloads the roles and asks again when they changed elsewhere", async () => {

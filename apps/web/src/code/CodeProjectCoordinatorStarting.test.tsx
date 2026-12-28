@@ -115,6 +115,13 @@ describe("CodeProjectCoordinatorStarting", () => {
       within(review).getByText(/^Choose whether a Reviewer checks/),
     ).toHaveAccessibleDescription(/^With On, a Reviewer on another provider checks/);
     expect(review).toHaveTextContent(/With On, a Reviewer on another provider checks/);
+    // This window could not read the model roles, so the sentence holds what a review takes.
+    expect(review).toHaveTextContent(
+      "only when Model roles has a Builder and a model on another provider to use.",
+    );
+    expect(
+      within(review).queryByRole("button", { name: "Choose a Builder first" }),
+    ).not.toBeInTheDocument();
   });
 
   it("says a refused choice under the choice it was made in", async () => {

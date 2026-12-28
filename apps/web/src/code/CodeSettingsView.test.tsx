@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-support";
 import { HostPlatformContext } from "../platform";
+import { AgentsModelSettingsContext } from "../providers/agentsModelSettings";
 import { CodeSettingsView, type CodeSettingsUpdate } from "./CodeSettingsView";
 
 const settings = {
@@ -159,6 +160,38 @@ describe("CodeSettingsView", () => {
       expect.objectContaining({ coordinatorAutoReview: true }),
     );
     expect(review).toBeChecked();
+  });
+
+  it("asks for a Builder beside Automatic worker review, only while none is chosen", async () => {
+    const openSettings = vi.fn();
+    const coordinators = (builderSetUp: boolean) => (
+      <AgentsModelSettingsContext
+        value={{ perThread: false, settings: "thread-model", rolesSetUp: true, builderSetUp }}
+      >
+        <CodeSettingsView
+          onOpenSettings={openSettings}
+          onUpdate={async () => true}
+          part="coordinators"
+          settings={settings as never}
+        />
+      </AgentsModelSettingsContext>
+    );
+    const { rerender } = render(coordinators(false));
+    const row = screen.getByRole("group", { name: "Automatic worker review setting" });
+    await userEvent
+      .setup()
+      .click(within(row).getByRole("button", { name: "Choose a Builder first" }));
+    expect(openSettings).toHaveBeenCalledExactlyOnceWith({
+      section: "orchestration",
+      setting: "model-roles",
+    });
+
+    rerender(coordinators(true));
+    expect(within(row).queryByRole("button", { name: "Choose a Builder first" })).toBeNull();
+    // What else it takes stays with the setting's details.
+    expect(row).toHaveTextContent(
+      "only when Model roles has a Builder and a model on another provider to use.",
+    );
   });
 
   it("saves where workers are listed from one select, nowhere else by default", async () => {

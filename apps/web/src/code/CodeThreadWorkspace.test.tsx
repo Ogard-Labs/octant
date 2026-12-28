@@ -6782,7 +6782,12 @@ it("sends the selected disposable desktop lease as computerUseDestination from t
 });
 
 describe("the Agents row in a Code thread's model picker", () => {
-  const switchOn = { perThread: true, settings: "thread-model", rolesSetUp: true } as const;
+  const switchOn = {
+    perThread: true,
+    settings: "thread-model",
+    rolesSetUp: true,
+    builderSetUp: true,
+  } as const;
 
   /** The workspace over the test thread with these fields on its record. */
   function workspace(
@@ -6794,7 +6799,7 @@ describe("the Agents row in a Code thread's model picker", () => {
     const view = base.activeView as unknown as { readonly thread: Record<string, unknown> };
     return (
       <AgentsModelSettingsContext
-        value={{ settings: "thread-model", rolesSetUp: true, ...settings }}
+        value={{ settings: "thread-model", rolesSetUp: true, builderSetUp: true, ...settings }}
       >
         <CodeThreadWorkspace
           controller={

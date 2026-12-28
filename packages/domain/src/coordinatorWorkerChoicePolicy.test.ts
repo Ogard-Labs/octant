@@ -16,6 +16,7 @@ import {
   type WorkerChoiceRequest,
   type WorkerRoles,
 } from "./coordinatorWorkerChoicePolicy";
+import { builderRoleSetUp } from "./helperModelRoles";
 import {
   providerAvailabilityFromFailure,
   usageLimitFromReading,
@@ -630,6 +631,22 @@ describe("chooseWorkerModel", () => {
     expect(workerRolesConfigured(standard)).toBe(true);
     expect(workerRolesConfigured(roles([slot("deep", [opus])]))).toBe(false);
     expect(workerRolesConfigured(roles([], [slot("default", [sonnet])]))).toBe(true);
+  });
+
+  it("finds a Builder in Settings as the start-up reading of the roles does", () => {
+    const cases: ReadonlyArray<ReadonlyArray<NativeHarnessSlot>> = [
+      [],
+      [slot("slow", [astra])],
+      [slot("default", []), slot("slow", [astra])],
+      [slot("default", [sonnet])],
+    ];
+    expect(cases.map((slots) => builderRoleSetUp({ slots }))).toEqual([false, false, false, true]);
+    expect(cases.map((slots) => workerRolesConfigured(roles(slots)))).toEqual([
+      false,
+      false,
+      false,
+      true,
+    ]);
   });
 });
 

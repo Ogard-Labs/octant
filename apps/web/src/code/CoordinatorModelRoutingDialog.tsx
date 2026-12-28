@@ -34,6 +34,7 @@ import { defaultReviewFlow, findReviewFlow } from "@octant/domain/review-flows-p
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type RefObject } from "react";
 import { ModelRoleEditor } from "../harness/ModelRoleEditor";
 import { rolePresentationIn } from "../harness/modelRoles";
+import { notifyAgentsModelSettingsChanged } from "../providers/agentsModelSettings";
 import { SettingsSkeletonRows } from "../settings/primitives";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -252,6 +253,7 @@ export default function CoordinatorModelRoutingDialog(props: CoordinatorModelRou
           latest.current = { ...latest.current, loaded: next };
           setLoaded(next);
         }
+        notifyAgentsModelSettingsChanged();
         return true;
       }
       if (result.kind === "routing-refused" && result.reason === "stale-version") {

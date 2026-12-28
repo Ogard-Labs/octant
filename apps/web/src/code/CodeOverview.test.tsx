@@ -3,6 +3,7 @@ import { decodeCodeThreadId } from "@octant/contracts/code";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { AgentsModelSettingsContext } from "../providers/agentsModelSettings";
 import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-support";
 import { CodeOverview } from "./CodeOverview";
 import { CoordinatorProposalCards } from "./CoordinatorProposalCards";
@@ -376,6 +377,32 @@ describe("CodeOverview", () => {
     expect(screen.getByRole("heading", { level: 4, name: "Starting workers" })).toBeVisible();
     expect(screen.getByRole("heading", { level: 4, name: "Show workers" })).toBeVisible();
     expect(screen.queryByRole("heading", { name: "Board survey" })).not.toBeInTheDocument();
+  });
+
+  it("asks for a Builder beside the Project's Automatic worker review, only while none is chosen", async () => {
+    const onOpenModelRoles = vi.fn();
+    const value = controller();
+    const page = (builderSetUp: boolean) => (
+      <AgentsModelSettingsContext
+        value={{ perThread: false, settings: "thread-model", rolesSetUp: false, builderSetUp }}
+      >
+        <CodeOverview
+          controller={value}
+          onOpenModelRoles={onOpenModelRoles}
+          onOpenThread={vi.fn()}
+          projectId={ids.project as never}
+          showQuickStart={false}
+        />
+      </AgentsModelSettingsContext>
+    );
+    const { rerender } = render(page(false));
+    fireEvent.click(await screen.findByRole("button", { name: "Manage Workers" }));
+    const review = screen.getByRole("region", { name: "Automatic worker review" });
+    fireEvent.click(within(review).getByRole("button", { name: "Choose a Builder first" }));
+    expect(onOpenModelRoles).toHaveBeenCalledOnce();
+
+    rerender(page(true));
+    expect(within(review).queryByRole("button", { name: "Choose a Builder first" })).toBeNull();
   });
 
   it("keeps the board survey and worker choices in view where the overview is not the Project page", async () => {

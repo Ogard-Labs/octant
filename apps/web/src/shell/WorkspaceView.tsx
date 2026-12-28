@@ -3800,6 +3800,9 @@ function renderNonCodeTab(
                     {...(props.onNewThreadInProject === undefined || project.lifecycle !== "active"
                       ? {}
                       : { onNewThread: () => props.onNewThreadInProject?.(project.id) })}
+                    {...(props.onOpenOrchestrationSettings === undefined
+                      ? {}
+                      : { onOpenModelRoles: props.onOpenOrchestrationSettings })}
                     {...(project.connectedRepository === undefined
                       ? {}
                       : {

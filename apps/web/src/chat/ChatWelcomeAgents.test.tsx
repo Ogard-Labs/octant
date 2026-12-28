@@ -22,6 +22,7 @@ const switchOn: AgentsModelSettings = {
   perThread: true,
   settings: "thread-model",
   rolesSetUp: false,
+  builderSetUp: false,
 };
 
 /** One account whose one model has no settings of its own. */

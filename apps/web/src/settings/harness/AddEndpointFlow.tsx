@@ -28,6 +28,7 @@ import {
   type RefObject,
 } from "react";
 import { hostCredentialStore, thisComputerName, useHostPlatform } from "../../platform";
+import { notifyAgentsModelSettingsChanged } from "../../providers/agentsModelSettings";
 import { ProviderGlyph } from "../../providers/ProviderGlyph";
 import {
   bedrockConfigurationFrom,
@@ -1979,6 +1980,7 @@ function AgentsStep(props: AgentsStepProps) {
           }
           return;
         }
+        notifyAgentsModelSettingsChanged();
         props.onRolesSaved?.();
       }
       props.onDone();

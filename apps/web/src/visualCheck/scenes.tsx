@@ -792,7 +792,7 @@ function AgentsModelPicker() {
   const picked = models[0];
   return (
     <AgentsModelSettingsContext
-      value={{ perThread: true, settings: "thread-model", rolesSetUp: true }}
+      value={{ perThread: true, settings: "thread-model", rolesSetUp: true, builderSetUp: true }}
     >
       <ComposerModelPicker
         agentsChoice={{

@@ -76,6 +76,7 @@ export function CodeProjectCoordination(
       <CodeProjectCoordinatorStarting
         controller={props.controller}
         headingLevel={4}
+        onOpenModelRoles={props.onOpenModelRoles}
         projectId={props.projectId}
       />
       <CodeProjectCoordinatorWorkerListing

@@ -98,6 +98,8 @@ export type CodeOverviewProps =
       readonly errorMessage?: string;
       /** Starts a thread from the Project page when the list is empty. */
       readonly onNewThread?: () => void;
+      /** Opens Model roles in Settings, for a worker review that waits on a Builder. */
+      readonly onOpenModelRoles?: () => void;
       readonly pendingMessage?: string;
       readonly showQuickStart?: boolean;
     };
@@ -434,6 +436,7 @@ function ProjectCodeOverview(props: Extract<CodeOverviewProps, { readonly projec
           <CodeProjectPlanner {...props} />
           <CodeProjectCoordinatorStarting
             controller={props.controller}
+            onOpenModelRoles={props.onOpenModelRoles}
             projectId={props.projectId}
           />
           <CodeProjectCoordinatorWorkerListing
