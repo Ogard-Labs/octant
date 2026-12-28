@@ -1377,8 +1377,21 @@ function layerReadingText(node: DesignHtmlNode & { readonly kind: "element" }): 
 
 /** Tags whose words are theirs even when an inline element wraps them. */
 const TEXT_LAYER_TAGS = new Set([
-  ...["h1", "h2", "h3", "h4", "h5", "h6"],
-  ...["p", "span", "strong", "em", "small", "label", "figcaption", "summary", "button"],
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "p",
+  "span",
+  "strong",
+  "em",
+  "small",
+  "label",
+  "figcaption",
+  "summary",
+  "button",
 ]);
 
 /** A link shows its text too, unless it wraps a whole card of several. */
