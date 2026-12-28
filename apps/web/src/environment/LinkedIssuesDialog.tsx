@@ -16,9 +16,10 @@ export interface LinkedIssuesDialogProps {
 }
 
 /**
- * The issues this thread works on. A linked issue is the only one its agent
- * may update, and the one Octant keeps current when the Project asks; the
- * dialog says so, since linking is what grants that reach.
+ * The issues this thread works on: the ones its pull request names as fixed,
+ * and the ones Octant keeps current when the Project asks. The dialog says
+ * both, since linking is what grants them. An agent may also change issues
+ * that are not linked, as its Project's switch decides.
  */
 export function LinkedIssuesDialog(props: LinkedIssuesDialogProps) {
   const titleId = useId();
@@ -57,9 +58,8 @@ export function LinkedIssuesDialog(props: LinkedIssuesDialogProps) {
     >
       <OctantDialogHeader title="Linked issues" titleId={titleId} />
       <p id={descriptionId}>
-        The agent may update only the issues linked here, and a pull request this thread opens names
-        them as fixed. When the Project keeps linked issues up to date, Octant moves them to In
-        Progress, In Review and Done.
+        A pull request this thread opens names the issues linked here as fixed. When the Project
+        keeps linked issues up to date, Octant moves them to In Progress, In Review and Done.
       </p>
       {props.linkedIssues.length === 0 ? (
         <p>No issue is linked to this thread.</p>

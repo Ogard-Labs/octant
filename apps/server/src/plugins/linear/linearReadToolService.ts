@@ -62,15 +62,15 @@ export const linearReadDefinition = {
 } as const;
 
 /**
- * The same tool on a turn that may update its thread's linked issues: two more
- * operations, each reaching only those issues and asking where the guardrail
- * level says to.
+ * The same tool on a turn that may write issues: create one, move one or
+ * comment on one in this Project's Linear scope, linked to the thread or not,
+ * each asking where the access level and the Project say to.
  */
 export const linearUpdateDefinition = {
   ...linearReadDefinition,
   description: linearReadDefinition.description.replace(
     "this tool cannot read another team or change anything in Linear.",
-    "this tool cannot read another team. create files an issue (and links it), link/unlink/linked manage thread-linked issues, set-state moves an issue, and comment posts on one. Plan refuses writes (linked is read-only); below Full access writes ask the person unless Project settings cover linked updates.",
+    "this tool cannot read another team. create files an issue (and links it), link/unlink/linked manage thread-linked issues, set-state moves an issue, and comment posts on one. Plan refuses writes (linked is read-only); below Full access writes ask the person unless Project settings permit issue updates.",
   ),
   inputSchema: {
     ...linearReadDefinition.inputSchema,
@@ -100,7 +100,7 @@ export const linearUpdateDefinition = {
 } as const;
 
 const LINEAR_UPDATE_HELP =
-  "create takes title and optional description to file an issue in this Project's bound Linear team (and project, if configured) and automatically link it to this thread. link and unlink take identifier (such as ENG-42) to attach or detach a Linear issue on this thread; linked lists issues linked to this thread (Plan-safe). set-state takes identifier and state (name or type, e.g. In Review or completed). comment takes identifier and body (up to 4 KB; credential-shaped text is redacted). Plan refuses writes; below Full access writes ask the person.";
+  "create takes title and optional description to file an issue in this Project's bound Linear team (and project, if configured) and automatically link it to this thread. link and unlink take identifier (such as ENG-42) to attach or detach a Linear issue on this thread; linked lists issues linked to this thread (Plan-safe). set-state takes identifier and state (name or type, e.g. In Review or completed). comment takes identifier and body (up to 4 KB; credential-shaped text is redacted). Plan refuses writes and Full access never asks. Below it a write asks the person unless the Project lets agents create and update issues; under Strict a new or unlinked issue still asks, and so does every write once this thread has read outside content.";
 
 const LINEAR_READ_HELP = [
   "Every operation reads this Code Project's bound Linear team (and Linear project when configured); none takes a team, project, or workspace.",
@@ -125,9 +125,9 @@ export interface LinearReadToolReader {
 }
 
 /**
- * The host's port for an agent's write to one of its thread's linked issues:
- * the links, and one call that decides, asks and writes. Present on a turn
- * whose agent may update them.
+ * The host's port for an agent's write to an issue: the thread's links, and
+ * one call that decides, asks and writes. Present on a turn whose agent may
+ * write issues.
  */
 export interface LinearIssueUpdatePort {
   readonly linked: () => ReadonlyArray<LinkedIssueRef>;
@@ -171,7 +171,7 @@ type IssueUpdateAction = Parameters<LinearIssueUpdatePort["update"]>[0]["action"
 export interface LinearReadToolContext {
   readonly windowId: WindowId;
   readonly thread: CodeThread;
-  /** Present on a turn whose agent may update its thread's linked issues. */
+  /** Present on a turn whose agent may create and update issues. */
   readonly issueUpdates?: LinearIssueUpdatePort;
   readonly readThread: (windowId: WindowId, threadId: CodeThread["id"]) => CodeThread | undefined;
   readonly readProjectLinearTarget: () => ProjectLinearTarget | undefined;

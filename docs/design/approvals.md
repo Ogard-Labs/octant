@@ -696,7 +696,7 @@ mechanisms are:
     Private page a terminal grant has no page tools, uploads, downloads or
     secrets at any level, so nothing there asks. Remembered grants stay for
     Strict. One change reaches Strict too: "Agents may comment on pull
-    requests", "Agents may update linked issues" and "Agents may write Project
+    requests", "Agents may create and update issues" and "Agents may write Project
     memory without asking" read as on until the person turns them off, as
     "Agents may merge" does, so under Strict a Project that never set them no
     longer asks for a pull-request comment, a linked-issue update or a Project

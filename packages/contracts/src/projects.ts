@@ -651,9 +651,9 @@ export const CodeProject = Schema.Struct({
    */
   keepLinkedIssuesCurrent: Schema.optional(Schema.Boolean),
   /**
-   * Agents below Full access change the state of, or comment on, their
-   * thread's linked issues without asking for each act. Absent is on; a
-   * stored `false` makes each act ask.
+   * Agents below Full access create, move, close and comment on issues,
+   * linked to their thread or not, without asking for each act. Absent is on;
+   * a stored `false` makes each act ask.
    */
   agentsMayUpdateIssues: Schema.optional(Schema.Boolean),
   /**
@@ -739,9 +739,9 @@ const CodeProjectSummary = Schema.Struct({
    */
   keepLinkedIssuesCurrent: Schema.optional(Schema.Boolean),
   /**
-   * Agents below Full access change the state of, or comment on, their
-   * thread's linked issues without asking for each act. Absent is on; a
-   * stored `false` makes each act ask.
+   * Agents below Full access create, move, close and comment on issues,
+   * linked to their thread or not, without asking for each act. Absent is on;
+   * a stored `false` makes each act ask.
    */
   agentsMayUpdateIssues: Schema.optional(Schema.Boolean),
   defaultPermissionMode: Schema.optional(PermissionMode),
@@ -1598,7 +1598,7 @@ export const CodeProjectAgentDefaultBranchPushChanged = Schema.Struct({
 });
 export type CodeProjectAgentDefaultBranchPushChanged =
   typeof CodeProjectAgentDefaultBranchPushChanged.Type;
-/** Journaled once per change of either linked-issue choice. */
+/** Journaled once per change of either issue choice. */
 export const CodeProjectIssueUpdatesChanged = Schema.Struct({
   project: CodeProject,
 });

@@ -2151,6 +2151,31 @@ describe("CodeProjectPullRequests", () => {
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
   });
 
+  it("names the switch for issues by all it covers, as the Project's page does", async () => {
+    const user = userEvent.setup();
+    const setUpdates = vi.fn(async (_projectId: unknown, _enabled: boolean) => true);
+    const choice = { enabledFor: () => false, setEnabled: vi.fn(async () => true) };
+    renderWorkspace({
+      agentForgeChoices: {
+        comments: choice,
+        defaultBranchPush: choice,
+        keepLinkedIssuesCurrent: choice,
+        agentsMayUpdateIssues: { enabledFor: () => true, setEnabled: setUpdates },
+      },
+      storage: memoryStorage({ "octant.code.pull-requests.group-by-repository": "true" }),
+    });
+    await screen.findByText("List active pull requests");
+
+    await user.click(screen.getByRole("button", { name: "octant/octant settings" }));
+    const updates = await screen.findByRole("menuitemcheckbox", {
+      name: "Let agents create and update Octant issues",
+    });
+    expect(updates).toHaveAttribute("aria-checked", "true");
+    expect(updates).toHaveTextContent("Agents may create and update issues");
+    await user.click(updates);
+    expect(setUpdates).toHaveBeenCalledWith(expect.anything(), false);
+  });
+
   it("renders no row again when the page renders with the same rows", async () => {
     const load = async () => view();
     const refresh = async () => view();

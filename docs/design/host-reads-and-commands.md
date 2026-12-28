@@ -827,8 +827,8 @@ optional `accountRef` when more than one account is in play) via the host-person
 `project.linear-target-changed@1`. Single-account legacy bindings omit
 `accountRef` so journals remain readable by older builds. For a Code Project
 with a binding and an effective Linear integration, Code agents are offered
-`octant_linear` (`list`, `get`, `search`, `help`, and on linked issues
-`set-state` and `comment`) pinned server-side to that Project's bound account,
+`octant_linear` (its reads, and the issue writes in
+[agent tools](agent-tools.md)) pinned server-side to that Project's bound account,
 team, and optional Linear project; a model-supplied account selector is refused.
 Every call rechecks thread authority, profile allowlists, and live readiness on
 the bound account, withholds issues outside the bound account or scope

@@ -42,6 +42,7 @@ export function ProjectPageScene(
       onArchive={noop}
       onAutoReviewerChange={accepted}
       onBrandKitChange={accepted}
+      onCodeIssueUpdatesChange={accepted}
       onColorChange={accepted}
       onCrossProjectThreadReadsChange={accepted}
       onNewThread={noop}

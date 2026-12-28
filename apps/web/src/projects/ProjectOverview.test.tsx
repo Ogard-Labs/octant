@@ -233,7 +233,7 @@ describe("ProjectOverview", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("offers a Code Project with no GitHub repository both linked-issue switches", async () => {
+  it("offers a Code Project with no GitHub repository both issue switches", async () => {
     const user = userEvent.setup();
     const onCodeIssueUpdatesChange = vi.fn(async () => true);
     const codeProject = {
@@ -262,7 +262,9 @@ describe("ProjectOverview", () => {
     openTab("Settings");
     const keep = screen.getByRole("switch", { name: "Keep linked issues up to date" });
     expect(keep).not.toBeChecked();
-    expect(screen.getByRole("switch", { name: "Agents may update linked issues" })).toBeChecked();
+    expect(
+      screen.getByRole("switch", { name: "Agents may create and update issues" }),
+    ).toBeChecked();
     await user.click(keep);
     expect(onCodeIssueUpdatesChange).toHaveBeenCalledWith(codeProject.id, {
       keepLinkedIssuesCurrent: true,
@@ -270,7 +272,7 @@ describe("ProjectOverview", () => {
   });
 
   it.each([true, false])(
-    "says what agents may do with linked issues so that it holds with the switch set to %s",
+    "says all that agents may do with issues so that it holds with the switch set to %s",
     (agentsMayUpdateIssues) => {
       render(
         <ProjectOverview
@@ -297,18 +299,19 @@ describe("ProjectOverview", () => {
         />,
       );
       openTab("Settings");
-      const toggle = screen.getByRole("switch", { name: "Agents may update linked issues" });
+      const toggle = screen.getByRole("switch", { name: "Agents may create and update issues" });
       if (agentsMayUpdateIssues) expect(toggle).toBeChecked();
       else expect(toggle).not.toBeChecked();
-      // The line names the two levels the switch does not decide; the spoken
-      // text adds the one ask Strict keeps.
+      // The switch covers new issues and ones that are not linked, so neither
+      // text says linked issues only. The line names the two levels the switch
+      // does not decide; the spoken text adds the asks Strict keeps.
       expect(
         screen.getByText(
-          "Let agents move and comment on linked issues without asking you. With Plan access they never do, and with Full access they never ask.",
+          "Let agents create, move, close and comment on GitHub and Linear issues without asking you. With Plan access they never do, and with Full access they never ask.",
         ),
       ).toBeVisible();
       expect(toggle).toHaveAccessibleDescription(
-        /^Let agents move and comment on linked issues without asking you\..*Strict on still asks.*With Full access they never ask, and with Plan access they change nothing\.$/,
+        "Let agents create, move, close and comment on GitHub and Linear issues without asking you, linked to their thread or not. With Strict on they still ask before they create an issue, before they change one that is not linked to their thread, and before any change once the thread has read outside content. With Full access they never ask, and with Plan access they change nothing.",
       );
     },
   );

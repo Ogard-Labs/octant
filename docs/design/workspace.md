@@ -4249,18 +4249,20 @@ Linear issues with no GitHub repository):
   team's own states are always used), and a **Reconnect** button beside the
   switch when the Linear connection may only read (the refused write's
   follow-up line names the remedy instead).
-- **Agents may update linked issues.** The agent's `set-state` and `comment`
-  operations ([agent tools](agent-tools.md)) skip the ask below Full access on
-  a thread that has read no outside content under Strict, as Agents may
-  comment on pull requests does for pull requests. It is on until turned off
-  (maintainer decision, 2026-12-07). A comment that still asks must fit the
+- **Agents may create and update issues.** The agent's writes to GitHub and
+  Linear issues (`create`, `set-state`, `close`, `comment`, `link` and
+  `unlink`, [agent tools](agent-tools.md)) skip the ask below Full access,
+  linked to the thread or not. Under Strict a new issue and one that is not
+  linked still ask, and so does every write once the thread has read outside
+  content. It is on until turned off (maintainer decision, 2026-12-07). Until
+  2026-12-28 the switch was named for linked issues alone, which said less
+  than it covers. A comment that still asks must fit the
   approval, which shows it whole (about 1.9 KB); otherwise it is refused
   before the ask with `comment-too-long-to-approve`. Without an ask a comment
   may be 4 KB: it posts under the person's name with nobody reading it first,
   so it is bounded as the tool's own input is, and a longer report belongs in
   the pull request. Only a window on the host or a device the person paired
-  may allow an ask, and an allowed write is refused if the person unlinked
-  the issue while the ask waited. The Linear plugin's two write operations
+  may allow an ask. The Linear plugin's two write operations
   are the host's alone: the integration route refuses them from every
   client, so no window or device reaches an issue past these checks.
 

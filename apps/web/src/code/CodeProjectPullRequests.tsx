@@ -161,7 +161,7 @@ interface AgentForgeChoices {
   readonly defaultBranchPush: ProjectSetting;
   /** Octant moves the issues linked to the Project's threads; off by default. */
   readonly keepLinkedIssuesCurrent?: ProjectSetting;
-  /** Agents below Full access update their thread's linked issues without asking. */
+  /** Agents below Full access create and update issues without asking. */
   readonly agentsMayUpdateIssues?: ProjectSetting;
 }
 
@@ -1729,11 +1729,11 @@ function ProjectSettingsItems(props: {
       )}
       {props.agentForgeChoices?.agentsMayUpdateIssues === undefined || !github ? null : (
         <OctantMenuCheckboxItem
-          aria-label={`Let agents update ${project.projectName} linked issues`}
+          aria-label={`Let agents create and update ${project.projectName} issues`}
           checked={props.agentForgeChoices.agentsMayUpdateIssues.enabledFor(project.projectId)}
           closeOnClick
           disabled={props.busy}
-          label="Agents may update linked issues"
+          label="Agents may create and update issues"
           onCheckedChange={(enabled) =>
             void props.agentForgeChoices?.agentsMayUpdateIssues?.setEnabled(
               project.projectId,
@@ -1741,7 +1741,7 @@ function ProjectSettingsItems(props: {
             )
           }
         >
-          Agents may update linked issues
+          Agents may create and update issues
         </OctantMenuCheckboxItem>
       )}
       <OctantMenuItem

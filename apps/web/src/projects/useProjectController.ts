@@ -587,10 +587,10 @@ export function useProjectController(options: ProjectControllerOptions) {
   }
 
   /**
-   * Change one of a Code Project's two linked-issue choices: whether Octant
-   * keeps the issues linked to its threads current, and whether agents below
-   * Full access update them without asking. The server accepts either only
-   * from the host's own person.
+   * Change one of a Code Project's two issue choices: whether Octant keeps
+   * the issues linked to its threads current, and whether agents below Full
+   * access create and update issues without asking. The server accepts either
+   * only from the host's own person.
    */
   async function setCodeIssueUpdates(
     projectId: ProjectId,
@@ -602,7 +602,7 @@ export function useProjectController(options: ProjectControllerOptions) {
     if (project?.type !== "code") return false;
     const keep = "keepLinkedIssuesCurrent" in change;
     const enabled = keep ? change.keepLinkedIssuesCurrent : change.agentsMayUpdateIssues;
-    // Agents may update linked issues reads as on until the person turns it off.
+    // Agents may create and update issues reads as on until the person turns it off.
     const current = keep
       ? (project.keepLinkedIssuesCurrent ?? false)
       : (project.agentsMayUpdateIssues ?? true);
@@ -619,8 +619,8 @@ export function useProjectController(options: ProjectControllerOptions) {
           ? "Octant now moves this Project's linked issues as their threads progress."
           : "Octant no longer changes this Project's linked issues."
         : enabled
-          ? "Agents may now update their thread's linked issues without asking."
-          : "Below Full access, agents now ask before each update to a linked issue.",
+          ? "Agents may now create and update issues without asking."
+          : "Below Full access, agents now ask before they create or update an issue.",
     );
   }
 

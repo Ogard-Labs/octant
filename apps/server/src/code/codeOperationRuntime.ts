@@ -983,7 +983,7 @@ export interface CodeOperationRuntimeOptions {
   readonly planner?: CodePlannerToolPort;
   /**
    * Optional Project-fixed GitHub tools composed per active turn: reads, and
-   * updates to the thread's linked issues, which ask through `ask`.
+   * writes to its issues, which ask through `ask`.
    */
   readonly githubReadTools?: (input: CodeTrackerToolInput) => AppManagedToolSet | undefined;
   /** Optional Project-fixed Linear tools composed per active turn, as for GitHub. */

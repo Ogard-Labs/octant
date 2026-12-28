@@ -237,7 +237,7 @@ export interface ProjectOverviewProps {
    */
   readonly onOwnToolchainChange?: (projectId: ProjectId, enabled: boolean) => Promise<boolean>;
   /**
-   * A Code Project's two linked-issue switches. They are here as well as in
+   * A Code Project's two issue switches. They are here as well as in
    * the Pull requests menu, which lists only Projects with a GitHub
    * repository, so a Project working on Linear issues alone reaches them.
    */
@@ -1449,7 +1449,7 @@ function OwnToolchainSetting(props: {
   );
 }
 
-/** The Project's two linked-issue switches, each set only by the host's own person. */
+/** The Project's two issue switches, each set only by the host's own person. */
 function LinkedIssueSettings(props: {
   readonly disabled: boolean;
   readonly keepCurrent: boolean;
@@ -1485,10 +1485,10 @@ function LinkedIssueSettings(props: {
       </div>
       <div className="project-overview-inspector__row">
         <div>
-          <h3>Agents may update linked issues</h3>
+          <h3>Agents may create and update issues</h3>
           <p title={AGENT_ISSUE_UPDATES_COPY}>
-            Let agents move and comment on linked issues without asking you. With Plan access they
-            never do, and with Full access they never ask.
+            Let agents create, move, close and comment on GitHub and Linear issues without asking
+            you. With Plan access they never do, and with Full access they never ask.
           </p>
           <span className="sr-only" id={agentsId}>
             {AGENT_ISSUE_UPDATES_COPY}
@@ -1498,11 +1498,11 @@ function LinkedIssueSettings(props: {
           checked={props.agentsMayUpdate}
           describedBy={agentsId}
           disabled={props.disabled || pending}
-          label="Agents may update linked issues"
+          label="Agents may create and update issues"
           onCheckedChange={(enabled) => change({ agentsMayUpdateIssues: enabled })}
         />
       </div>
-      <SettingFailure failed={failed} setting="the linked issue settings" />
+      <SettingFailure failed={failed} setting="the issue settings" />
     </section>
   );
 }

@@ -1512,7 +1512,7 @@ on an open issue; the computer's own issue browsers stay read-only.
 - **Who.** The person's tap is the approval, so only a local window or a device
   the host's own person paired at Full gets past the route. A device below
   Full, a hub-introduced device and an agent grant are refused before anything
-  decodes. Agents keep their own narrower rule under Linked issues below.
+  decodes. Agents keep their own narrower rule under Issue writes below.
   An answer goes on when the phone's connection drops. The host asks before
   each thing it sends whether that device may still answer, so one revoked
   while the issue was being read is refused `not-authorized` with nothing sent.
@@ -2276,17 +2276,18 @@ take is refused rather than ignored.
   `github-projects`, `github-issue`, `github-pull-request`, or
   `github-search`) before the model receives it, and a read that cannot be
   journaled is withheld.
-- **Linked issues.** On a thread linked to issues, the same family adds
-  `comment` and `close` (as completed) for a linked issue of the delivery
-  repository, and `octant_linear` adds `set-state` and `comment` for a linked
-  Linear issue. Reach is the thread's linked issues only. The server decides
+- **Issue writes.** The same family adds `create`, `comment` and `close` (as
+  completed) for issues of the delivery repository, and `octant_linear` adds
+  `create`, `set-state` and `comment` for issues in the Project's Linear
+  scope, linked to the thread or not. The server decides
   before any call, after the same per-call authorization a read gets: Plan
   refuses, Full access writes, and below it the person is asked with the
-  whole text unless the Project's Agents may update linked
-  issues is on (it is when never set (maintainer decision, 2026-12-07)) and the thread has read no outside content under Strict
+  whole text unless the Project's Agents may create and update issues is on
+  (it is when never set (maintainer decision, 2026-12-07)). Under Strict a new
+  or unlinked issue still asks below Full access, and so does any issue once
+  the thread has read outside content
   (`decideAgentIssueUpdate`, the pull-request comment rule). Only a window
-  on the host or a device the person paired may allow the ask, and the links
-  are read again once it is allowed. The tools reach the host's checks and
+  on the host or a device the person paired may allow the ask. The tools reach the host's checks and
   writes through one injected port (`LinkedIssueUpdatePort`), never the
   tracker services themselves. The Linear plugin's write operations are
   refused on the client-facing integration route for every client, because

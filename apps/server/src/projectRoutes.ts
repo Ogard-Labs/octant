@@ -763,7 +763,7 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
                   : command.kind === "change-code-project-agent-default-branch-push"
                     ? "Whether agents may push to the default branch is set on the host."
                     : command.kind === "change-code-project-issue-updates"
-                      ? "Whether Octant updates linked issues is set on the host."
+                      ? "Whether Octant and agents update issues is set on the host."
                       : command.kind === "change-project-cross-project-thread-reads"
                         ? "Whether agents in other Projects may read threads here is set on the host."
                         : "Whether agents may write Project memory without asking is set on the host.",
