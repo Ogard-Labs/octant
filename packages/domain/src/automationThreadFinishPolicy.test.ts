@@ -90,10 +90,12 @@ describe("thread-finished arming and evaluation policy", () => {
     expect(decideThreadFinishWaitArming({ ...base, activeWaitsForOriginThread: 8 })).toMatchObject({
       kind: "refused",
       reason: "thread-wait-limit",
+      message: "A thread can have at most 8 waits for other threads at once.",
     });
     expect(decideThreadFinishWaitArming({ ...base, activeWaitsForHost: 32 })).toMatchObject({
       kind: "refused",
       reason: "host-wait-limit",
+      message: "This computer can have at most 32 waits for other threads at once.",
     });
   });
 

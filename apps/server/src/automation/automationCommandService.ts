@@ -1340,7 +1340,7 @@ export class AutomationCommandService {
     ) {
       return failure(
         "unsupported",
-        "Attach a one-shot finish wait to an existing scheduled, file, or event automation.",
+        "Only an automation that starts on a schedule, from files or from events can also wait for another thread.",
         { automationId: current.id },
       );
     }
@@ -1456,12 +1456,12 @@ export class AutomationCommandService {
     const current = definition as AutomationDefinition;
     const wait = this.#projection.getFinishWait(current.id);
     if (wait === undefined || String(wait.waitId) !== String(command.waitId)) {
-      return failure("not-found", "That finish wait does not exist on this automation.", {
+      return failure("not-found", "This automation does not have that wait.", {
         automationId: current.id,
       });
     }
     if (wait.state !== "armed" && wait.state !== "missed") {
-      return failure("terminal", "That finish wait is no longer active.", {
+      return failure("terminal", "That wait is already over.", {
         automationId: current.id,
       });
     }
@@ -1508,7 +1508,7 @@ export class AutomationCommandService {
       wait.attestedTurnId === undefined ||
       wait.finishedAt === undefined
     ) {
-      return failure("invalid", "Only a missed finish wait can be run now.", {
+      return failure("invalid", "Only a missed wait can be run now.", {
         automationId: current.id,
       });
     }

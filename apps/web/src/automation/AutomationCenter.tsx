@@ -1379,7 +1379,7 @@ function AutomationDetail(props: {
                               waitId: wait.waitId,
                               runNowRequestId: props.generateId() as never,
                             },
-                            "Missed finish wait started.",
+                            "Run requested.",
                           )
                         }
                         type="button"

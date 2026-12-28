@@ -1279,6 +1279,28 @@ describe("thread-finished follow-ups and routine waits", () => {
       await h.dispatchService.dispatchNow(automationId, runMissed.run.id);
       expect(h.dispatched).toHaveLength(1);
     }
+    for (const [choice, message] of [
+      [
+        {
+          kind: "run-missed-finish-wait",
+          runNowRequestId: decodeAutomationRunNowRequestId(h.uuid()),
+        },
+        "Only a missed wait can be run now.",
+      ],
+      [{ kind: "cancel-finish-wait" }, "That wait is already over."],
+    ] as const) {
+      const late = h.commands.execute(
+        decodeAutomationCommand({
+          ...choice,
+          automationId,
+          expectedVersion: h.projection.getDefinition(automationId)!.version,
+          waitId: wait!.waitId,
+          principal: { kind: "local-window", windowId: String(WINDOW_ID), capabilityGeneration: 0 },
+          origin: { kind: "interactive" },
+        }),
+      );
+      expect(late).toMatchObject({ kind: "automation-command-failed", message });
+    }
 
     // 2. Expired wait transitions to expired after 7 days and never fires.
     const hExpired = createHarness();

@@ -122,7 +122,6 @@ export const AUTOMATIONS_COPY = {
     runConfirmed: t("Run confirmed."),
     runCancelled: t("Run cancellation requested."),
     retried: t("Retry requested as a new run."),
-    waitStarted: t("Missed finish wait started."),
     waitCancelled: t("Thread wait cancelled."),
     inputSkipped: t("The files were skipped and the automation is on again."),
     inputRan: t("The files started one run and the automation is on again."),
