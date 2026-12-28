@@ -53,7 +53,7 @@ const EXAMPLE: Readonly<Record<BlockableToolProvider, string>> = {
 
 /** What the section says the list does, in the person's words. */
 export const BLOCKED_TOOLS_FACT =
-  "Agents cannot use a tool you block here, whatever access their thread has and whether Strict is on or off.";
+  "The provider you choose cannot use a tool you block, at any access level, with or without Strict. A change applies the next time it starts in a thread.";
 
 /**
  * Settings › Permissions › Blocked tools. Empty until the person adds a tool;
@@ -105,7 +105,7 @@ export function BlockedToolsSettings(props: BlockedToolsSettingsProps) {
       });
     } catch {
       setProblem({
-        text: "Type the tool's name as the provider writes it. For a tool from an MCP server, type server__tool.",
+        text: "Type the tool's name as the provider writes it. For a tool from an MCP server, type the server's name, two underscores and the tool's name.",
         field,
       });
       return false;

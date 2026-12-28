@@ -57,20 +57,31 @@ describe("BlockedToolsSettings", () => {
     const { fake } = client(snapshot(), () => ({
       kind: "blocked-tools-refused",
       reason: "unsupported",
-      message:
-        "Codex can block shell, view_image, web_search, or an MCP server's tool as server__tool.",
+      message: "Codex can block only shell, view_image, web_search and tools from MCP servers.",
     }));
     const user = userEvent.setup();
     render(<BlockedToolsSettings client={fake} />);
     await user.type(await screen.findByLabelText("Tool to block"), "apply_patch");
     await user.click(screen.getByRole("button", { name: "Block" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(/as server__tool\.$/);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/tools from MCP servers\.$/);
     // The refusal is the field's own line.
     expect(screen.getByLabelText("Tool to block")).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByLabelText("Tool to block")).toHaveAccessibleDescription(
-      /as server__tool\.$/,
+      /tools from MCP servers\.$/,
     );
     expect(screen.getByLabelText("Tool to block")).toHaveValue("apply_patch");
+  });
+
+  it("says in words how to name a tool from an MCP server, and asks the host nothing", async () => {
+    const { fake, change } = client(snapshot());
+    const user = userEvent.setup();
+    render(<BlockedToolsSettings client={fake} />);
+    await user.type(await screen.findByLabelText("Tool to block"), "create issue");
+    await user.click(screen.getByRole("button", { name: "Block" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "type the server's name, two underscores and the tool's name.",
+    );
+    expect(change).not.toHaveBeenCalled();
   });
 
   it.each([
