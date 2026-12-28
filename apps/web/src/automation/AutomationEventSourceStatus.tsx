@@ -35,6 +35,9 @@ function notRunSentence(count: number, integrationId: string): string {
     : `${count} events did not start a run since this automation was set up or last reviewed, because they did not match it.`;
 }
 
+const AUTOMATION_CHANGED =
+  "The automation changed. Close this review and refresh its current state.";
+
 export function AutomationEventSourceStatus(props: {
   readonly automation: AutomationThreadDefinition;
   readonly source: AutomationEventSourceCheckpoint | undefined;
@@ -75,6 +78,7 @@ export function AutomationEventSourceStatus(props: {
   async function rearm() {
     if (review === undefined || busy || stale || unconfirmed) return;
     setBusy(true);
+    setMessage(undefined);
     const result = await props.execute(
       {
         kind: "update-automation",
@@ -88,6 +92,12 @@ export function AutomationEventSourceStatus(props: {
     setBusy(false);
     if (result.kind === "automation-updated") {
       setReview(undefined);
+      return;
+    }
+    // A refusal turned nothing on and says why. Only an answer that was lost
+    // leaves it unknown whether the automation is on.
+    if (result.kind === "automation-command-failed") {
+      setMessage(result.reason === "stale-version" ? AUTOMATION_CHANGED : result.message);
       return;
     }
     setUnconfirmed(true);
@@ -219,10 +229,7 @@ export function AutomationEventSourceStatus(props: {
               the source.
             </p>
             {message === undefined && !stale ? null : (
-              <OctantAlert tone="warning">
-                {message ??
-                  "The automation changed. Close this review and refresh its current state."}
-              </OctantAlert>
+              <OctantAlert tone="warning">{stale ? AUTOMATION_CHANGED : message}</OctantAlert>
             )}
             <OctantDialogFooter>
               <OctantButton

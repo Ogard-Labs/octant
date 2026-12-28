@@ -1,8 +1,9 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { AutomationEventSourceCheckpoint } from "@octant/contracts";
 import { automationDefinitionFixture } from "@octant/domain/automation-fixtures";
 import { AutomationEventSourceStatus } from "./AutomationEventSourceStatus";
+import type { AutomationCommandOutcome } from "./useAutomationCenterController";
 
 const automation = automationDefinitionFixture({
   trigger: {
@@ -67,5 +68,44 @@ describe("an event automation's page", () => {
   ])("counts %i left-out events from the last review, which a pause does not reset", (n, words) => {
     show({ notRun: n });
     expect(screen.getByText(words)).toBeVisible();
+  });
+
+  it("gives the computer's reason when a review is refused, and says when the answer was lost", async () => {
+    const turnOn = "Turn on and skip the events that wait";
+    let answer: AutomationCommandOutcome = {
+      kind: "automation-command-failed",
+      reason: "blocked",
+      message: "Octant could not check this source. Check its connection.",
+    };
+    show({ execute: async () => answer });
+    fireEvent.click(screen.getByRole("button", { name: "Review and turn on again" }));
+    const dialog = within(screen.getByRole("dialog"));
+
+    fireEvent.click(dialog.getByRole("button", { name: turnOn }));
+    expect(
+      await dialog.findByText("Octant could not check this source. Check its connection."),
+    ).toBeVisible();
+    expect(dialog.queryByText(/could not confirm/u)).toBeNull();
+    // Nothing changed, so the person may choose again once the cause is gone.
+    expect(dialog.getByRole("button", { name: turnOn })).toBeEnabled();
+
+    answer = {
+      kind: "automation-command-failed",
+      reason: "stale-version",
+      message: "Automation definition expected version is stale.",
+    };
+    fireEvent.click(dialog.getByRole("button", { name: turnOn }));
+    expect(
+      await dialog.findByText(
+        "The automation changed. Close this review and refresh its current state.",
+      ),
+    ).toBeVisible();
+
+    answer = { kind: "automation-transport-failed", message: "The connection was lost." };
+    fireEvent.click(dialog.getByRole("button", { name: turnOn }));
+    expect(
+      await dialog.findByText(/^Octant could not confirm that the automation is on again\./u),
+    ).toBeVisible();
+    expect(dialog.getByRole("button", { name: turnOn })).toBeDisabled();
   });
 });
