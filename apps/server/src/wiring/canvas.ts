@@ -1804,7 +1804,7 @@ export function appendArtifactMirrorBundleVersion(input: {
     message:
       result.kind === "denied"
         ? result.message
-        : "The Canvas held the re-import as a suggestion and wrote nothing.",
+        : "The artifact held the re-import as a suggestion and wrote nothing.",
   };
 }
 

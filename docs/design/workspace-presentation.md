@@ -115,7 +115,7 @@ speech bubble. Other marks identify the content, such as a Canvas or file.
 When titles coincide, the tooltip, accessible tab name and close action
 include the kind. Every Canvas tab reads its own name, beside a thread of the
 same name too, and its Canvas mark tells the two apart (a Canvas tab that read
-"Canvas" beside one that read its name named Canvases two ways in one strip). A Canvas kept from another thread names
+"Artifact" beside one that read its name named Canvases two ways in one strip). A Canvas kept from another thread names
 that thread in its tooltip ("Search flow · from the thread Weekly signups"),
 since its tab alone no longer says where it came from. The selected tab uses a medium label on a quiet fill
 with a hairline edge. A pane tab's own button spans the whole tab with
@@ -3289,7 +3289,7 @@ offers an empty Files tab in Chat. A Chat thread's side panel shows for its
 agents or an open tool, or when the toggle in its header asks for it, since the
 panel's + is the only way to its tools. Chat has no bottom panel. With the dock
 closed, the conversation uses the available workspace width. A Chat Canvas opens
-as a content tab beside the thread (**Open Canvas**). Work shares Code's quiet
+as a content tab beside the thread (**Open artifact**). Work shares Code's quiet
 transcript edge, and both keep Browser in the dock. Use
 [Settle](workspace.md#thread-visibility-and-completion) to put a thread aside.
 Work threads with a legacy Done mark offer **Reopen**.

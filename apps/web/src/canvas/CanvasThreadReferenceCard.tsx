@@ -88,7 +88,7 @@ export function CanvasThreadReferenceCard({
       ? "preview"
       : "row";
   const facts = [
-    card.status === "ready" ? (digest?.label ?? "Canvas") : STATUS_WORDS[card.status],
+    card.status === "ready" ? (digest?.label ?? "Artifact") : STATUS_WORDS[card.status],
     ...(digest?.facts ?? []),
     card.actionCount > 0
       ? `${String(card.actionCount)} ${card.actionCount === 1 ? "action" : "actions"}`

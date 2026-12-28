@@ -67,7 +67,7 @@ export function canvasExportBodyByteLength(body: string): number {
 const exportBody = Schema.String.check(
   Schema.isMinLength(1),
   Schema.makeFilter((value) => canvasExportBodyByteLength(value) <= CANVAS_EXPORT_BODY_MAX_BYTES, {
-    message: "A Canvas export body must fit the UTF-8 byte budget.",
+    message: "An artifact export body must fit the UTF-8 byte budget.",
   }),
 );
 
@@ -191,7 +191,7 @@ export const CanvasExportTargetOffer = Schema.Struct({
   formats: Schema.Array(CanvasExportImplementedFormat).check(
     Schema.isMaxLength(5),
     Schema.makeFilter(canvasExportUniqueFormats, {
-      message: "Canvas export formats must be unique.",
+      message: "Artifact export formats must be unique.",
     }),
   ),
   status: CanvasExportTargetStatus,
@@ -876,7 +876,7 @@ export const CanvasHtmlFileResult = Schema.Union([
       Schema.isMinLength(1),
       Schema.makeFilter(
         (value) => canvasExportBodyByteLength(value) <= CANVAS_HTML_FILE_MAX_BYTES,
-        { message: "A Canvas HTML file must fit its byte cap." },
+        { message: "An artifact HTML file must fit its byte cap." },
       ),
     ),
     /** The file holds design markup as written, which Octant does not check for secrets. */
@@ -910,7 +910,7 @@ export const CanvasHtmlFileResult = Schema.Union([
       Schema.makeFilter(
         (value) => canvasExportBodyByteLength(value) <= CANVAS_HTML_FILE_MAX_BYTES * 2,
         {
-          message: "A Canvas binary export must fit its byte cap.",
+          message: "An artifact binary export must fit its byte cap.",
         },
       ),
     ),

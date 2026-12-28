@@ -19,9 +19,9 @@ describe("why a tool failed", () => {
       says: "an answer that holds only its sentence",
       message: failure(
         "mcp__octant__octant_canvas",
-        JSON.stringify({ error: "That Canvas is unavailable." }),
+        JSON.stringify({ error: "That artifact is unavailable." }),
       ),
-      expected: "That Canvas is unavailable.",
+      expected: "That artifact is unavailable.",
     },
     {
       says: "a command's exit code, never what it printed",

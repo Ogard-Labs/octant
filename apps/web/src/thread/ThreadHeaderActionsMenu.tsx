@@ -121,7 +121,7 @@ export function ThreadHeaderActionsMenu(props: {
       .then((outcome) => {
         if (outcome.kind === "prepared") {
           close();
-          setStatus("Private copy saved as a Canvas. Nothing was published.");
+          setStatus("Private copy saved as an artifact. Nothing was published.");
         } else setRefusal(outcome.message);
       })
       .finally(() => setPreparing(false));

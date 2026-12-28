@@ -1239,7 +1239,7 @@ describe("WorkThreadWorkspace", () => {
       cardId: "20000000-0000-4000-8000-000000000011",
       canvasId: "20000000-0000-4000-8000-000000000012",
       versionId: "20000000-0000-4000-8000-000000000013",
-      title: "Turn one canvas",
+      title: "Turn one artifact",
       scope: { hostId: "local", mode: "work", workspace: { kind: "work-root", projectId: null } },
       originThreadId: threadId,
       status: "ready",
@@ -1342,12 +1342,12 @@ describe("WorkThreadWorkspace", () => {
       </ComposerContextMeterProvider>,
     );
 
-    await screen.findByText("Turn one canvas");
+    await screen.findByText("Turn one artifact");
     await waitFor(() => expect(readCompaction).toHaveBeenCalled());
     expect(document.querySelector("[data-compaction-divider]")).toBeNull();
     const transcript = screen.getByRole("region", { name: "Thread workspace" });
     expect(transcript.textContent).toMatch(
-      /Summarize the brief[\s\S]*Turn one canvas[\s\S]*Here is the confined summary\.[\s\S]*Context handoff[\s\S]*Model One[\s\S]*Model Two[\s\S]*Continue on the remote provider/,
+      /Summarize the brief[\s\S]*Turn one artifact[\s\S]*Here is the confined summary\.[\s\S]*Context handoff[\s\S]*Model One[\s\S]*Model Two[\s\S]*Continue on the remote provider/,
     );
   });
 
@@ -2168,7 +2168,7 @@ describe("WorkThreadWorkspace", () => {
     );
 
     await screen.findByRole("button", { name: "Provider and model" });
-    expect(screen.queryByRole("button", { name: "Canvas" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Artifact" })).not.toBeInTheDocument();
   });
 
   it("shows the Canvas the task authored and offers to open it", async () => {

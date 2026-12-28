@@ -87,7 +87,7 @@ describe("the one-time offer of Claude artifacts in a thread", () => {
     expect(screen.getByText("Use Claude artifacts for this thread instead?")).toBeVisible();
     expect(screen.getByText(/under Strict, this thread’s turns run with it on/)).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Use Claude artifacts" }));
-    await userEvent.click(screen.getByRole("button", { name: "Keep Canvas" }));
+    await userEvent.click(screen.getByRole("button", { name: "Keep artifact" }));
     expect(onChoose.mock.calls).toEqual([["native-artifacts"], ["canvas"]]);
   });
 });

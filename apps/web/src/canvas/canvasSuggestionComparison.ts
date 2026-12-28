@@ -125,7 +125,7 @@ export function canvasSuggestionChangesSentence(
 
 /** What a change to the Canvas's own fields does, as a sentence. */
 export function canvasSuggestionFieldsSentence(fields: ReadonlyArray<string>): string {
-  return canvasSuggestionChangesSentence(fields, "the Canvas");
+  return canvasSuggestionChangesSentence(fields, "the artifact");
 }
 
 /**
@@ -404,7 +404,7 @@ export function canvasSuggestionChangeView(
     return {
       kind: "canvas",
       change,
-      label: "The Canvas itself",
+      label: "The artifact itself",
       fields,
       ...(base.title === proposed.title
         ? {}

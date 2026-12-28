@@ -1361,7 +1361,7 @@ describe("createAgentRunSessionRuntime", () => {
       },
     });
     const definitions = [
-      { name: "octant_canvas", description: "Canvas", inputSchema: {} },
+      { name: "octant_canvas", description: "Artifact", inputSchema: {} },
       { name: "read_notes", description: "Read notes", inputSchema: {} },
     ];
     const runtime = createAgentRunSessionRuntime(
@@ -2252,7 +2252,7 @@ describe("createAgentRunSessionRuntime", () => {
           definitions: [
             {
               name: "octant_canvas",
-              description: "Author a Canvas in this run's workspace.",
+              description: "Author an artifact in this run's workspace.",
               inputSchema: { type: "object" },
             },
           ],
@@ -2281,7 +2281,7 @@ describe("createAgentRunSessionRuntime", () => {
           definitions: [
             {
               name: "octant_canvas",
-              description: "Author a Canvas in this run's workspace.",
+              description: "Author an artifact in this run's workspace.",
               inputSchema: { type: "object" },
             },
           ],
@@ -2347,7 +2347,7 @@ describe("createAgentRunSessionRuntime", () => {
           definitions: [
             {
               name: "octant_canvas",
-              description: "Author a Canvas in this run's workspace.",
+              description: "Author an artifact in this run's workspace.",
               inputSchema: { type: "object" },
             },
           ],

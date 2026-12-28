@@ -2362,7 +2362,7 @@ describe("App", () => {
     await openThreadSearchFromPalette(user);
     await user.type(screen.getByRole("combobox", { name: "Search threads" }), "pricing");
     const hit = await screen.findByRole("option", { name: /Ship the pricing page/ });
-    expect(hit).toHaveTextContent("Canvas");
+    expect(hit).toHaveTextContent("Artifact");
     await user.click(hit);
 
     await waitFor(() =>
@@ -2909,7 +2909,7 @@ describe("App", () => {
     const create = vi.fn(async (_request: CanvasCreateRequest): Promise<CanvasCreateResult> => ({
       kind: "denied",
       denialCode: "mode-mismatch",
-      message: "This test stops before the Canvas opens.",
+      message: "This test stops before the artifact opens.",
     }));
     const canvasApi: CanvasClient = {
       ...createLazyCanvasClient({

@@ -79,7 +79,7 @@ describe("Import document on the Create Canvas panel", () => {
     expect(within(result).getByText("“Board update” is ready")).toBeInTheDocument();
     const leftOut = within(result).getByTestId("canvas-import-document-left-out");
     expect(leftOut).toHaveTextContent("2 pictures");
-    expect(leftOut).toHaveTextContent("the part past what one Canvas holds");
+    expect(leftOut).toHaveTextContent("the part past what one artifact holds");
   });
 
   it("sends a Markdown file as text with the typed title and shows the host's refusal", async () => {

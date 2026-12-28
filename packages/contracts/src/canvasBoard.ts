@@ -86,7 +86,7 @@ export const CanvasCommentRowAnchor = Schema.Struct({
 export type CanvasCommentRowAnchor = typeof CanvasCommentRowAnchor.Type;
 
 const FiniteNumber = Schema.Number.check(
-  Schema.makeFilter(Number.isFinite, { message: "Canvas board numbers must be finite." }),
+  Schema.makeFilter(Number.isFinite, { message: "Artifact board numbers must be finite." }),
 );
 const NonNegativeFiniteNumber = FiniteNumber.check(Schema.isGreaterThanOrEqualTo(0));
 

@@ -4091,14 +4091,14 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                         ? [
                             {
                               value: "canvas",
-                              label: "Use Canvas instead of Claude artifacts",
+                              label: "Use Octant artifacts instead of Claude artifacts",
                               disabled: deliveryChanging,
                             },
                           ]
                         : [
                             {
                               value: "native-artifacts",
-                              label: "Use Claude artifacts instead of Canvas",
+                              label: "Use Claude artifacts instead of Octant artifacts",
                               disabled: deliveryChanging,
                             },
                           ]
@@ -4114,7 +4114,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                         <span className="thread-info__value">
                           {thread.documentDelivery === "native-artifacts"
                             ? "Claude artifacts"
-                            : "Canvas"}
+                            : "Artifact"}
                         </span>
                         <ChevronDown aria-hidden="true" size={12} />
                       </>

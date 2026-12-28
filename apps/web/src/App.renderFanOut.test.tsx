@@ -216,6 +216,28 @@ function perEvent(before: Record<Region, number>, after: Record<Region, number>)
   return out;
 }
 
+/**
+ * Waits until the first load has stopped drawing, so that none of it is counted
+ * as the burst's. A busy worker needs longer than any fixed wait. The running
+ * turn's clock redraws the transcript every second, and the pane region around
+ * it, so only what is drawn beside the transcript has to be still.
+ */
+async function firstLoadSettled() {
+  await act(() => vi.dynamicImportSettled());
+  const beside = () => {
+    const { shell: _shell, transcript, threadPane, ...others } = commits;
+    return JSON.stringify([threadPane - transcript, others]);
+  };
+  let drawn = beside();
+  let stillSince = performance.now();
+  while (performance.now() - stillSince < 500) {
+    await act(() => new Promise((resolve) => setTimeout(resolve, 25)));
+    if (beside() === drawn) continue;
+    drawn = beside();
+    stillSince = performance.now();
+  }
+}
+
 describe("render fan-out of a streaming Code turn", () => {
   it("commits only the transcript for a streamed event: not the sidebar, chrome, readers, pane header, dock or its open tool", async () => {
     const { api, release } = streamingCodes();
@@ -256,8 +278,7 @@ describe("render fan-out of a streaming Code turn", () => {
     );
     await waitFor(() => expect(api.subscribe).toHaveBeenCalled());
     await waitFor(() => expect(api.conversation).toHaveBeenCalled());
-    // Let the first load's own reads land before the burst is measured.
-    await act(() => new Promise((resolve) => setTimeout(resolve, 150)));
+    await firstLoadSettled();
     const threadReadsBefore = vi.mocked(api.thread).mock.calls.length;
     const before = snapshot();
 

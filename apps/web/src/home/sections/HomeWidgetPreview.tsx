@@ -137,7 +137,7 @@ export function HomeWidgetPreview(props: { readonly read: HomeWidgetRead | "canv
   return (
     <span aria-hidden="true" className="home-preview">
       {props.read === "canvas-block" ? (
-        <PreviewLine row={{ mark: Pin, title: "A block of a Canvas", end: "" }} />
+        <PreviewLine row={{ mark: Pin, title: "A block of an artifact", end: "" }} />
       ) : (
         <PreviewBody preview={PREVIEWS[props.read]} />
       )}

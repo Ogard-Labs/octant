@@ -127,17 +127,17 @@ export class CanvasTagService {
     try {
       canvasId = decodeCanvasId((requestInput as { canvasId?: unknown } | null)?.canvasId);
     } catch {
-      return denied("malformed-request", "Canvas tag command is malformed.");
+      return denied("malformed-request", "Artifact tag command is malformed.");
     }
     const entry = this.#projection.getById(canvasId);
     if (entry === undefined) {
-      return denied("unavailable", "Canvas is unavailable. Reopen it from the library.");
+      return denied("unavailable", "Artifact is unavailable. Reopen it from the library.");
     }
     if (
       entry.currentVersion.definition.provenance.projectId === null &&
       !this.#threadHoldsCanvas(entry)
     ) {
-      return denied("unavailable", "Canvas is unavailable. Reopen it from its thread.");
+      return denied("unavailable", "Artifact is unavailable. Reopen it from its thread.");
     }
     const state = this.#stateFor(canvasId);
     const admitted = admitCanvasTagCommand(withHostStamp(requestInput, this.#clock()), state);
@@ -149,7 +149,7 @@ export class CanvasTagService {
       this.#append(canvasId, state, event, actor);
     } catch (error) {
       if (error instanceof ConcurrencyConflict || error instanceof DuplicateEventIdentity) {
-        return denied("stale-version", "Canvas tags changed on the host; try again.");
+        return denied("stale-version", "Artifact tags changed on the host; try again.");
       }
       throw error;
     }

@@ -136,7 +136,7 @@ export async function importMobileCanvasHtml(
       message: answer.message,
     };
   }
-  return decode(answer.body, decodeHostAnswer(CanvasHtmlImportResult), "Canvas import");
+  return decode(answer.body, decodeHostAnswer(CanvasHtmlImportResult), "Artifact import");
 }
 
 type PostAnswer =

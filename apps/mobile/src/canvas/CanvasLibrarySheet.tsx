@@ -106,7 +106,7 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
 
   const handleCreateCanvas = async () => {
     if (threadScope === undefined || creatableWorkspace === undefined || createBusy) return;
-    const title = createTitle.trim() || t("Untitled canvas");
+    const title = createTitle.trim() || t("Untitled artifact");
     const prompt = createPrompt.trim();
     setCreateBusy(true);
     setCreateNotice(undefined);
@@ -143,7 +143,7 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
         setCreateNotice(result.message);
       }
     } catch {
-      setCreateNotice(t("Could not create Canvas on this computer."));
+      setCreateNotice(t("Could not create the artifact on this computer."));
     } finally {
       setCreateBusy(false);
     }
@@ -165,7 +165,7 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
         setCreateNotice(result.message);
       }
     } catch {
-      setCreateNotice(t("Could not copy Claude artifact into a Canvas."));
+      setCreateNotice(t("Could not copy the Claude artifact into Artifacts."));
     } finally {
       setCopyingClaudeId(undefined);
     }
@@ -202,7 +202,7 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
           setLibraryTags(listing.tags ?? []);
         }
       } catch {
-        if (active) setError(t("Could not load Canvases from this computer."));
+        if (active) setError(t("Could not load artifacts from this computer."));
       } finally {
         if (active) setLoading(false);
       }
@@ -288,10 +288,10 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
                     testID="mobile-canvas-create-form"
                   >
                     <TextInput
-                      accessibilityLabel={t("Canvas title")}
+                      accessibilityLabel={t("Artifact title")}
                       editable={!createBusy}
                       onChangeText={setCreateTitle}
-                      placeholder={t("Canvas title")}
+                      placeholder={t("Artifact title")}
                       placeholderTextColor={colors.textTertiary}
                       style={[
                         styles.input,
@@ -305,7 +305,7 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
                       editable={!createBusy}
                       multiline
                       onChangeText={setCreatePrompt}
-                      placeholder={t("Optional prompt (leave empty for blank Canvas)")}
+                      placeholder={t("Optional prompt (leave empty for a blank artifact)")}
                       placeholderTextColor={colors.textTertiary}
                       style={[
                         styles.input,
@@ -317,7 +317,7 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
                     <View style={styles.createActions}>
                       <ToolButton
                         disabled={createBusy}
-                        label={createBusy ? t("Creating…") : t("Create Canvas")}
+                        label={createBusy ? t("Creating…") : t("Create artifact")}
                         onPress={() => void handleCreateCanvas()}
                         primary
                         testID="mobile-canvas-create-submit"
@@ -333,7 +333,7 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
                 ) : (
                   <View style={styles.createActions}>
                     <ToolButton
-                      label={t("New Canvas")}
+                      label={t("New artifact")}
                       onPress={() => {
                         setCreateNotice(undefined);
                         setCreatingOpen(true);
@@ -487,7 +487,7 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
                     accessory="none"
                     detail={
                       copyingClaudeId === entry.toolCallId
-                        ? t("Copying to Canvas…")
+                        ? t("Copying into Artifacts…")
                         : `${entry.artifactType} · ${formatScreenshotSafeLabel(entry.projectName)}`
                     }
                     icon="copy-outline"
@@ -500,7 +500,7 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
                         : undefined
                     }
                     testID={`mobile-canvas-claude-${entry.toolCallId}`}
-                    {...(canMutate ? { value: t("Copy to Canvas") } : {})}
+                    {...(canMutate ? { value: t("Copy into Artifacts") } : {})}
                   />
                 ))}
               </ListSection>

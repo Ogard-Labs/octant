@@ -57,7 +57,7 @@ export function CanvasSuggestionNotice(props: {
     >
       <span className="canvas-suggestion-notice__text">
         {suggestion.stale
-          ? "The Canvas changed after the agent suggested changes, so they can only be rejected."
+          ? "The artifact changed after the agent suggested changes, so they can only be rejected."
           : `The agent suggests ${changeCount(suggestion.changes.length)}.`}
         {decided === 0 || suggestion.stale
           ? null
@@ -279,7 +279,7 @@ export function CanvasSuggestionReview(props: CanvasSuggestionReviewProps) {
       <OctantDialogHeader
         description={
           suggestion.stale
-            ? "The Canvas changed after the agent suggested this, so it can only be rejected."
+            ? "The artifact changed after the agent suggested this, so it can only be rejected."
             : "Accept or reject each change. Once every change is decided, what you accepted becomes one version."
         }
         descriptionId={CANVAS_SUGGESTION_REVIEW_DESCRIPTION_ID}
@@ -299,7 +299,7 @@ export function CanvasSuggestionReview(props: CanvasSuggestionReviewProps) {
         ) : null}
         {views === undefined ? (
           <p className="canvas-suggestion-review__note" role="status">
-            {props.baseError ?? "Loading the Canvas the agent started from…"}
+            {props.baseError ?? "Loading the artifact the agent started from…"}
           </p>
         ) : (
           <ol className="canvas-suggestion-review__list">

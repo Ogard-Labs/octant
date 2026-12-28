@@ -14,7 +14,7 @@ export function CanvasNetworkPanel(props: { readonly network: CanvasNetworkAcces
   const { network } = props;
   const allowed = network.allowed === true;
   return (
-    <section aria-label="Canvas network">
+    <section aria-label="Artifact network">
       <OctantAlert
         action={
           <OctantSwitch
@@ -28,7 +28,7 @@ export function CanvasNetworkPanel(props: { readonly network: CanvasNetworkAcces
         title="Allow network"
         tone="warning"
       >
-        While this is on, a running prototype can send anything this Canvas holds to any public
+        While this is on, a running prototype can send anything this artifact holds to any public
         address on the internet, through this computer&apos;s connection. It still cannot reach
         Octant, your files, or your local network.
       </OctantAlert>

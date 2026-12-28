@@ -44,7 +44,7 @@ function document(text: string, revision: string): DesignSystemDocument {
           value: "Geist, sans-serif",
           status: "adjusted",
           carriedValue: "sans-serif",
-          note: "Canvas draws sans-serif; it loads no web font for Geist",
+          note: "Artifact draws sans-serif; it loads no web font for Geist",
         },
         {
           group: "font",
@@ -52,7 +52,7 @@ function document(text: string, revision: string): DesignSystemDocument {
           token: "font-display",
           value: "Brand Sans",
           status: "refused",
-          note: "Canvas loads no web fonts",
+          note: "Artifacts load no web fonts",
         },
       ],
       brand: { "color-primary": "#1a73e8", "font-body": "sans-serif" },
@@ -103,7 +103,7 @@ describe("ProjectDesignSystemSection", () => {
     const type = screen.getByRole("list", { name: "Typography" });
     expect(within(type).getByText("sans-serif")).toBeInTheDocument();
     expect(within(type).getByText(/no web font for Geist/)).toBeInTheDocument();
-    const left = screen.getByRole("list", { name: "Not used by Canvas" });
+    const left = screen.getByRole("list", { name: "Not used in artifacts" });
     expect(within(left).getByText("display")).toBeInTheDocument();
     expect(screen.getByText(/components/)).toBeInTheDocument();
   });

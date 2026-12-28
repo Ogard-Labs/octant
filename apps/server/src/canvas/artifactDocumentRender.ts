@@ -596,7 +596,7 @@ function renderDocument(
     });
   }
   pieces.push(...notesPieces(prose));
-  const title = reading(definition.title) || "Canvas";
+  const title = reading(definition.title) || "Artifact";
   const written = options.pictures === "reading" ? asReading(pieces) : pieces;
   const head = documentHead(definition.document);
   const body =

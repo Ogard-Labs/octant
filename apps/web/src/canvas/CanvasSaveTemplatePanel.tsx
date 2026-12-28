@@ -86,7 +86,7 @@ export function CanvasSaveTemplatePanel(props: CanvasSaveTemplatePanelProps) {
       }}
     >
       <OctantDialogHeader
-        description="A template keeps this Canvas's blocks, slide designs, and look, and stays on this computer. Its comments, versions, and thread stay here."
+        description="A template keeps this artifact's blocks, slide designs, and look, and stays on this computer. Its comments, versions, and thread stay here."
         descriptionId={CANVAS_SAVE_TEMPLATE_DESCRIPTION_ID}
         title="Save as template"
         titleId={CANVAS_SAVE_TEMPLATE_TITLE_ID}
@@ -105,7 +105,7 @@ export function CanvasSaveTemplatePanel(props: CanvasSaveTemplatePanelProps) {
       {omitted.length === 0 ? null : (
         <>
           <p className="canvas-start-from__note">
-            {saving.kind === "saved" ? "Left out" : "Left out, since it belongs to this Canvas"}:
+            {saving.kind === "saved" ? "Left out" : "Left out, since it belongs to this artifact"}:
           </p>
           <ul aria-label="Left out of the template" className="canvas-template-omitted">
             {omitted.map((omission, index) => (
@@ -118,7 +118,7 @@ export function CanvasSaveTemplatePanel(props: CanvasSaveTemplatePanelProps) {
       )}
       {saving.kind === "saved" ? (
         <p className="canvas-design-system-panel__status" role="status">
-          Saved. Start a Canvas from it under Your templates.
+          Saved. Start an artifact from it under Your templates.
         </p>
       ) : saving.kind === "refused" ? (
         <p className="canvas-design-system-panel__status" role="status">

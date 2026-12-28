@@ -233,7 +233,7 @@ export function ChatThreadActionsMenu(props: ChatThreadActionsMenuProps) {
       .then((outcome) => {
         if (outcome.kind === "prepared") {
           closeConfirmation();
-          setStatus("Private copy saved as a Canvas. Nothing was published.");
+          setStatus("Private copy saved as an artifact. Nothing was published.");
         } else setRefusal(outcome.message);
       })
       .finally(() => setPreparing(false));
@@ -311,7 +311,7 @@ export function ChatThreadActionsMenu(props: ChatThreadActionsMenuProps) {
             // The item names what it does: a thread with a Canvas shows it,
             // and only a thread without one starts a new one. "Show canvas"
             // once opened the New Canvas dialog on a thread that had one.
-            label: props.canvas.existing ? "Show canvas" : "New canvas…",
+            label: props.canvas.existing ? "Show artifact" : "New artifact…",
             value: "canvas",
           },
         ]),

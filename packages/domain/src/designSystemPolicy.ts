@@ -169,7 +169,7 @@ function fontToken(
     return {
       ...base,
       status: "refused",
-      note: "Canvas loads no web fonts; add a system face or a generic family such as sans-serif to the stack",
+      note: "Artifacts load no web fonts; add a system face or a generic family such as sans-serif to the stack",
     };
   }
   const carriedValue = kept.join(", ");
@@ -180,7 +180,7 @@ function fontToken(
     carriedValue,
     ...(dropped.length === 0
       ? {}
-      : { note: `Canvas draws ${carriedValue}; it loads no web font for ${dropped.join(", ")}` }),
+      : { note: `Artifacts draw ${carriedValue}; it loads no web font for ${dropped.join(", ")}` }),
   };
 }
 
@@ -298,7 +298,7 @@ export function readDesignSystem(input: {
         token = {
           ...token,
           status: "refused",
-          note: `Canvas carries at most ${String(CANVAS_MAX_DESIGN_BRAND_TOKENS)} tokens`,
+          note: `Artifact carries at most ${String(CANVAS_MAX_DESIGN_BRAND_TOKENS)} tokens`,
         };
       }
       if (token.status !== "refused") {
@@ -365,7 +365,7 @@ export function designSystemInstructions(input: {
   const where = (system: DesignSystemLocation) =>
     system.folder === input.mainFolder ? system.path : `${system.folder}/${system.path}`;
   const lines = [
-    `This Project keeps its design system in ${DESIGN_SYSTEM_FILE_NAME}. Follow it for anything a person sees: user interface code, styles, and components, and every document, deck, design, or diagram you make with Canvas. Use its tokens rather than inventing colours, type, radii, or spacing, and follow its written rules. A ${DESIGN_SYSTEM_FILE_NAME} governs the files under its own folder; the nearest one above a file wins. Change a ${DESIGN_SYSTEM_FILE_NAME} only when the person asks you to.`,
+    `This Project keeps its design system in ${DESIGN_SYSTEM_FILE_NAME}. Follow it for anything a person sees: user interface code, styles, and components, and every document, deck, design, or diagram you make as an artifact. Use its tokens rather than inventing colours, type, radii, or spacing, and follow its written rules. A ${DESIGN_SYSTEM_FILE_NAME} governs the files under its own folder; the nearest one above a file wins. Change a ${DESIGN_SYSTEM_FILE_NAME} only when the person asks you to.`,
   ];
   if (input.primary !== undefined) {
     lines.push(`The Project's design system is ${where(input.primary)}, given below.`);

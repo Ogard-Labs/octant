@@ -134,9 +134,9 @@ export function canvasSelectionAskPrompt(input: {
           }`
         : `slide ${String(part.position)}, "${part.title}", of the deck in block ${String(part.blockId)}, which shows block ${String(part.slideBlockId)}.`;
   return [
-    `In the Canvas "${input.title}" (canvasId ${input.canvasId}, version ${String(input.sequence)}), about ${where}`,
+    `In the artifact "${input.title}" (canvasId ${input.canvasId}, version ${String(input.sequence)}), about ${where}`,
     `Request: ${input.request.trim().slice(0, CANVAS_SELECTION_REQUEST_MAX)}`,
-    "Read the Canvas with the canvas tool first. If the request asks for a change, change only what it is about and keep every other block identical, including block ids and order. If it asks a question, answer in the thread and change nothing.",
+    "Read the artifact with the octant_canvas tool first. If the request asks for a change, change only what it is about and keep every other block identical, including block ids and order. If it asks a question, answer in the thread and change nothing.",
   ].join("\n");
 }
 
@@ -213,4 +213,4 @@ export const CanvasSelectionAttemptsContext = createContext<CanvasSelectionAttem
 export const CanvasSelectionShownContext = createContext(0);
 
 export const CANVAS_SELECTION_STALE_MESSAGE =
-  "The Canvas changed since you selected this. Select it again to ask.";
+  "The artifact changed since you selected this. Select it again to ask.";

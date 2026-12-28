@@ -49,18 +49,18 @@ function reject(code: CanvasShareSnapshotDenialCode, message: string): never {
 
 function parseIso(value: string): number {
   const ms = Date.parse(value);
-  if (!Number.isFinite(ms)) reject("malformed-request", "Canvas share timestamp is invalid.");
+  if (!Number.isFinite(ms)) reject("malformed-request", "Artifact share timestamp is invalid.");
   return ms;
 }
 
 function decodeAuthoritativeTimestamp(value: string, label: string): UtcTimestamp {
   // Mirror contracts UtcTimestamp: millisecond ISO and Date#toISOString canonical form.
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)) {
-    reject("malformed-request", `Canvas share ${label} must be a canonical UtcTimestamp.`);
+    reject("malformed-request", `Artifact share ${label} must be a canonical UtcTimestamp.`);
   }
   const timestamp = new Date(value);
   if (!Number.isFinite(timestamp.getTime()) || timestamp.toISOString() !== value) {
-    reject("malformed-request", `Canvas share ${label} must be a canonical UtcTimestamp.`);
+    reject("malformed-request", `Artifact share ${label} must be a canonical UtcTimestamp.`);
   }
   return value as UtcTimestamp;
 }
@@ -74,64 +74,64 @@ export function validateCanvasShareSnapshotRequest(input: {
   try {
     request = decodeCanvasShareSnapshotRequest(input.request);
   } catch {
-    reject("malformed-request", "Canvas share snapshot request is malformed.");
+    reject("malformed-request", "Artifact share snapshot request is malformed.");
   }
   if (!input.context.sharingEnabled) {
-    reject("sharing-disabled", "Canvas sharing is disabled.");
+    reject("sharing-disabled", "Artifact sharing is disabled.");
   }
   if (
     request.consent.acknowledgedAuthenticatedSnapshot !== true ||
     request.consent.acknowledgedOwnerVisibleAudience !== true
   ) {
-    reject("consent-required", "Authenticated Canvas snapshot requires explicit dual consent.");
+    reject("consent-required", "Authenticated artifact snapshot requires explicit dual consent.");
   }
   if (request.consent.acknowledgedBy.kind !== "local-user") {
-    reject("consent-required", "Canvas snapshot consent must come from a local user.");
+    reject("consent-required", "Artifact snapshot consent must come from a local user.");
   }
   if (input.context.actor === undefined || input.context.actor.kind !== "local-user") {
-    reject("consent-required", "Canvas snapshot requires an authenticated local-user caller.");
+    reject("consent-required", "Artifact snapshot requires an authenticated local-user caller.");
   }
   if (String(request.consent.acknowledgedBy.actorId) !== String(input.context.actor.actorId)) {
     reject(
       "consent-required",
-      "Canvas snapshot consent must match the authenticated local-user caller.",
+      "Artifact snapshot consent must match the authenticated local-user caller.",
     );
   }
   if (String(request.audience.ownerActorId) !== String(input.context.actor.actorId)) {
     reject(
       "unauthorized",
-      "Canvas snapshot ownership must match the authenticated local-user caller.",
+      "Artifact snapshot ownership must match the authenticated local-user caller.",
     );
   }
   if (request.audience.principals.length === 0) {
     reject(
       "audience-required",
-      "Authenticated Canvas snapshot requires an owner-visible audience.",
+      "Authenticated artifact snapshot requires an owner-visible audience.",
     );
   }
   if (String(request.canvasId) !== String(input.current.canvasId)) {
-    reject("scope-mismatch", "Canvas snapshot does not match the Canvas identity.");
+    reject("scope-mismatch", "Artifact snapshot does not match the artifact identity.");
   }
   if (String(request.versionId) !== String(input.current.versionId)) {
-    reject("scope-mismatch", "Canvas snapshot does not match the Canvas version identity.");
+    reject("scope-mismatch", "Artifact snapshot does not match the artifact version identity.");
   }
   if (request.expectedSequence !== input.current.sequence) {
-    reject("stale-version", "Canvas snapshot expected sequence is stale.");
+    reject("stale-version", "Artifact snapshot expected sequence is stale.");
   }
   if (
     request.hostId !== input.context.hostId ||
     request.hostId !== input.current.definition.provenance.hostId
   ) {
-    reject("scope-mismatch", "Canvas snapshot host does not match the authoritative host.");
+    reject("scope-mismatch", "Artifact snapshot host does not match the authoritative host.");
   }
   if (
     String(request.projectId) !== String(input.context.projectId) ||
     String(request.projectId) !== String(input.current.definition.provenance.projectId)
   ) {
-    reject("scope-mismatch", "Canvas snapshot Project does not match the authoritative Project.");
+    reject("scope-mismatch", "Artifact snapshot Project does not match the authoritative Project.");
   }
   if (parseIso(request.expiresAt) <= parseIso(input.context.nowIso)) {
-    reject("expired", "Canvas snapshot expiry must be in the future.");
+    reject("expired", "Artifact snapshot expiry must be in the future.");
   }
   // Consent evidence is authoritative server time; client timestamps cannot claim
   // post-expiry or future consent after the snapshot window.
@@ -140,7 +140,7 @@ export function validateCanvasShareSnapshotRequest(input: {
     "acknowledgedAt",
   );
   if (parseIso(acknowledgedAt) >= parseIso(request.expiresAt)) {
-    reject("expired", "Canvas snapshot consent must occur before expiry.");
+    reject("expired", "Artifact snapshot consent must occur before expiry.");
   }
   return {
     ...request,
@@ -164,7 +164,7 @@ export function createCanvasShareSnapshotRecord(input: {
   try {
     current = decodeCanvasVersion(input.current);
   } catch {
-    reject("malformed-request", "Canvas version for snapshot is malformed.");
+    reject("malformed-request", "Artifact version for snapshot is malformed.");
   }
   const request = validateCanvasShareSnapshotRequest({
     request: input.request,
@@ -232,7 +232,7 @@ export function createCanvasShareSnapshotRecord(input: {
         (error.denialCode === "unsafe-payload" || error.denialCode === "consent-required")
         ? error.denialCode
         : "malformed-request",
-      error instanceof Error ? error.message : "Canvas snapshot payload is unsafe.",
+      error instanceof Error ? error.message : "Artifact snapshot payload is unsafe.",
     );
   }
   const record: CanvasShareSnapshotRecord = {
@@ -263,7 +263,7 @@ export function createCanvasShareSnapshotRecord(input: {
   try {
     return decodeCanvasShareSnapshotRecord(record);
   } catch {
-    reject("unsafe-payload", "This Canvas holds content a shared snapshot cannot carry.");
+    reject("unsafe-payload", "This artifact holds content a shared snapshot cannot carry.");
   }
 }
 
@@ -277,22 +277,22 @@ export function revokeCanvasShareSnapshot(input: {
   try {
     request = decodeCanvasShareSnapshotRevokeRequest(input.request);
   } catch {
-    reject("malformed-request", "Canvas share revoke request is malformed.");
+    reject("malformed-request", "Artifact share revoke request is malformed.");
   }
   if (String(request.snapshotId) !== String(input.record.snapshotId)) {
-    reject("scope-mismatch", "Canvas revoke target does not match the snapshot.");
+    reject("scope-mismatch", "Artifact revoke target does not match the snapshot.");
   }
   if (String(request.canvasId) !== String(input.record.canvasId)) {
-    reject("scope-mismatch", "Canvas revoke target does not match the Canvas.");
+    reject("scope-mismatch", "Artifact revoke target does not match the artifact.");
   }
   if (
     request.hostId !== input.record.hostId ||
     String(request.projectId) !== String(input.record.projectId)
   ) {
-    reject("scope-mismatch", "Canvas revoke host/Project does not match the snapshot.");
+    reject("scope-mismatch", "Artifact revoke host/Project does not match the snapshot.");
   }
   if (input.record.status === "revoked") {
-    reject("revoked", "Canvas snapshot is already revoked.");
+    reject("revoked", "Artifact snapshot is already revoked.");
   }
   if (
     input.actor.kind !== "local-user" ||

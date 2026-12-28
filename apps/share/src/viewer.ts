@@ -119,10 +119,10 @@ function lockedPage(ctx: ServiceContext, id: string, failed: boolean, status: nu
   return page(
     ctx,
     {
-      title: "Password-protected Canvas",
-      description: "Password-protected Canvas",
+      title: "Password-protected artifact",
+      description: "Password-protected artifact",
       path: `/s/${id}`,
-      body: `<h1>Password-protected Canvas</h1><p>Enter the password to view it.</p>${
+      body: `<h1>Password-protected artifact</h1><p>Enter the password to view it.</p>${
         failed ? '<p class="error" role="alert">That password was not right.</p>' : ""
       }<form method="post" action="/s/${e(id)}"><label>Password <input type="password" name="password" autocomplete="current-password" required autofocus></label> <button type="submit">View</button></form>`,
     },
@@ -155,7 +155,7 @@ function reportForm(id: string): string {
   const options = REPORT_REASONS.map(
     ([value, label]) => `<option value="${e(value)}">${e(label)}</option>`,
   ).join("");
-  return `<details class="report"><summary>Report this Canvas</summary><form method="post" action="/s/${e(
+  return `<details class="report"><summary>Report this artifact</summary><form method="post" action="/s/${e(
     id,
   )}/report"><label>Reason <select name="reason">${options}</select></label><label>Details (optional) <textarea name="detail" maxlength="${String(
     CANVAS_PUBLIC_SHARE_REPORT_DETAIL_MAX_CHARS,
@@ -233,7 +233,7 @@ function renderShare(
     ctx,
     {
       title: document.title,
-      description: document.summary ?? "A Canvas shared with Octant.",
+      description: document.summary ?? "An artifact shared with Octant.",
       path: `/s/${id}`,
       body: `<article><h1>${e(document.title)}</h1>${renderDocumentHead(
         document.document,
@@ -271,14 +271,14 @@ async function viewShare(
   }
   const lookup = ctx.store.lookup(id);
   if (lookup.status === "missing") {
-    return notice(ctx, 404, "Not found", "There is no Canvas at this address.");
+    return notice(ctx, 404, "Not found", "There is no artifact at this address.");
   }
   if (lookup.status === "gone") {
     return notice(
       ctx,
       410,
       "Gone",
-      lookup.tombstone.reason === "taken-down" ? "This Canvas was removed." : GONE_MESSAGE,
+      lookup.tombstone.reason === "taken-down" ? "This artifact was removed." : GONE_MESSAGE,
     );
   }
   const { share } = lookup;
@@ -415,7 +415,7 @@ async function reportViaForm(
   }
   return notice(ctx, 200, "Thank you", "Your report was received.", {
     href: `/s/${id}`,
-    label: "Back to Canvas",
+    label: "Back to the artifact",
   });
 }
 
@@ -459,7 +459,7 @@ export function handleViewer(
   const match = /^\/s\/([^/]+)(\/report)?$/.exec(url.pathname);
   if (match === null) return undefined;
   const id = match[1] ?? "";
-  if (!isShareId(id)) return notice(ctx, 404, "Not found", "There is no Canvas at this address.");
+  if (!isShareId(id)) return notice(ctx, 404, "Not found", "There is no artifact at this address.");
   if (match[2] !== undefined) {
     return request.method === "POST" ? reportViaForm(request, ctx, id, client) : undefined;
   }

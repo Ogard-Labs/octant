@@ -242,7 +242,7 @@ async function handleZenCommand(
   }
   if (command.command === "add-element" && command.element.kind === "canvas") {
     return failureResponse(
-      "Zen does not accept caller-supplied canvas cards; a canvas is pinned by naming it.",
+      "Zen does not accept caller-supplied artifact cards; an artifact is pinned by naming it.",
       400,
       origin,
     );
@@ -445,18 +445,18 @@ async function handleZenCanvasPin(
   let windowId: WindowId;
   try {
     if (url.search !== "") {
-      return failureResponse("Zen canvas pin is invalid.", 400, origin);
+      return failureResponse("Zen artifact pin is invalid.", 400, origin);
     }
     windowId = authenticateWindow(request, deps.windowAuthorityStore, now());
   } catch (error) {
-    return authenticationFailure(error, "Zen canvas pin", origin);
+    return authenticationFailure(error, "Zen artifact pin", origin);
   }
   try {
     const body = decodeZenCanvasPinRequest(await request.json());
     return jsonResponse(await deps.zenService.pinCanvas(windowId, body, request.signal), origin);
   } catch (error) {
     if (error instanceof ZenError) return zenFailureResponse(error, origin);
-    return failureResponse("Zen canvas pin is invalid.", 400, origin);
+    return failureResponse("Zen artifact pin is invalid.", 400, origin);
   }
 }
 

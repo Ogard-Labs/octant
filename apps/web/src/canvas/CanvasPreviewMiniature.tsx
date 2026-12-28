@@ -90,7 +90,7 @@ export function CanvasPreviewMiniature(props: {
   }, [canvasId, client, versionId]);
 
   if (loaded.kind === "unavailable") {
-    return <p className="canvas-preview-shot__caption">The previewed Canvas is unavailable.</p>;
+    return <p className="canvas-preview-shot__caption">The previewed artifact is unavailable.</p>;
   }
   return (
     <figure className="canvas-preview-shot">
@@ -116,7 +116,7 @@ export function CanvasPreviewMiniature(props: {
         </>
       ) : (
         <figcaption className="canvas-preview-shot__caption">
-          Loading the previewed Canvas
+          Loading the previewed artifact
         </figcaption>
       )}
     </figure>

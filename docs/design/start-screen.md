@@ -1301,8 +1301,7 @@ ships and never from the person's own data. **Delete** in Yours removes a
 personal widget from both Yours and Home.
 Search matches a widget's name, read label or source. With no match the
 gallery says "No widgets match." **Clear search** empties the field and
-keeps focus in it. Yours with none is one line: "No personal widgets yet. Make
-one or pin a Canvas block." **Add** places the widget at the end of the column it
+keeps focus in it. Yours with none is one line: "No personal widgets yet. Make one or pin an artifact block." **Add** places the widget at the end of the column it
 belongs in. Home holds each widget once and at most 32; when full, the gallery
 says "Home holds 32 widgets. Hide one to add another." and Add is off.
 

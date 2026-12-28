@@ -17,7 +17,7 @@ export function CanvasThreadReferenceCardList(props: CanvasThreadReferenceCardLi
   }
   if (props.cards.length === 0) return null;
   return (
-    <section aria-label="Canvases" className="canvas-ref-list" data-testid="canvas-card-list">
+    <section aria-label="Artifacts" className="canvas-ref-list" data-testid="canvas-card-list">
       {props.cards.map((card) => (
         <CardView
           card={card}

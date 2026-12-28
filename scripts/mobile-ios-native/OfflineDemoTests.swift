@@ -410,21 +410,27 @@ final class OfflineDemoTests: XCTestCase {
         }
     }
 
-    /// The live app from its first screen to Octant Connect's first question.
-    /// Nothing is contacted: the address is only typed.
+    /// The live app from its first screen to the address of a person's own
+    /// Octant Connect. Nothing is contacted: the address is only typed.
     @MainActor
     func testWayInKeepsItsQuestionAndWhatWasTyped() {
         enrollFace()
         app.launch()
         tap(element("mobile-entry-connect"))
+        // The app comes with an address, so it asks for the email first.
+        let another = element("mobile-connect-change-address")
+        unlock(to: another)
         let address = element("mobile-connect-address")
-        unlock(to: address)
+        gesture("connect-another-server", until: address) { tap(another) }
         let question = app.descendants(matching: .any).matching(
             NSPredicate(format: "label == %@", "Where is your Octant Connect?")
         ).firstMatch
         XCTAssertTrue(question.waitForExistence(timeout: 15))
-        let atRest = settledTop(question)
+        // The email's keyboard leaves with it. One still on its way out would
+        // pass for the address's own.
         let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 15))
+        let atRest = settledTop(question)
         gesture("connect-address-tap", until: keyboard) { tap(address) }
         // The page once jumped up behind the bar as the keyboard opened.
         let answering = settledTop(question)

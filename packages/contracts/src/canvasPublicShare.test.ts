@@ -55,7 +55,7 @@ describe("a public share document", () => {
     ).toEqual([waterfall]);
     expect(() =>
       decodeCanvasPublicShareDocument({ ...document, shareSchemaVersion: 28, blocks: [waterfall] }),
-    ).toThrow("Waterfall, bullet, and slope charts require Canvas share version 29.");
+    ).toThrow("Waterfall, bullet, and slope charts require artifact share version 29.");
   });
 
   it("carries a chart's data story only from share version 30", () => {
@@ -85,7 +85,7 @@ describe("a public share document", () => {
     ).toEqual([story]);
     expect(() =>
       decodeCanvasPublicShareDocument({ ...document, shareSchemaVersion: 29, blocks: [story] }),
-    ).toThrow("A chart's data story requires Canvas share version 30.");
+    ).toThrow("A chart's data story requires artifact share version 30.");
   });
 
   it("carries a sheet's summaries only from share version 31", () => {
@@ -121,7 +121,7 @@ describe("a public share document", () => {
     ).toEqual([book]);
     expect(() =>
       decodeCanvasPublicShareDocument({ ...document, shareSchemaVersion: 30, blocks: [book] }),
-    ).toThrow("A sheet's summaries require Canvas share version 31.");
+    ).toThrow("A sheet's summaries require artifact share version 31.");
   });
 
   it("carries a picture on a whiteboard only from share version 32", () => {
@@ -162,7 +162,7 @@ describe("a public share document", () => {
         shareSchemaVersion: 31,
         blocks: [sketch, board],
       }),
-    ).toThrow("A picture on a whiteboard requires Canvas share version 32.");
+    ).toThrow("A picture on a whiteboard requires artifact share version 32.");
   });
 
   it("carries a slide's builds only from share version 33", () => {
@@ -189,7 +189,7 @@ describe("a public share document", () => {
     ).toEqual(blocks);
     expect(() =>
       decodeCanvasPublicShareDocument({ ...document, shareSchemaVersion: 32, blocks }),
-    ).toThrow("A slide's builds require Canvas share version 33.");
+    ).toThrow("A slide's builds require artifact share version 33.");
   });
 
   it("carries a slide that runs script only from share version 34", () => {
@@ -225,7 +225,7 @@ describe("a public share document", () => {
     ).toEqual(blocks);
     expect(() =>
       decodeCanvasPublicShareDocument({ ...document, shareSchemaVersion: 33, blocks }),
-    ).toThrow("A slide that runs script, and its still, require Canvas share version 34.");
+    ).toThrow("A slide that runs script, and its still, require artifact share version 34.");
   });
 
   it("carries reveal.js from the kit from share version 35", () => {
@@ -246,7 +246,7 @@ describe("a public share document", () => {
     ).toEqual(blocks);
     expect(() =>
       decodeCanvasPublicShareDocument({ ...document, shareSchemaVersion: 34, blocks }),
-    ).toThrow("reveal.js in the kit requires Canvas share version 35.");
+    ).toThrow("reveal.js in the kit requires artifact share version 35.");
   });
 
   it("carries a running frame's JSX as plain script from share version 36", () => {
@@ -274,7 +274,7 @@ describe("a public share document", () => {
     ).toEqual(blocks);
     expect(() =>
       decodeCanvasPublicShareDocument({ ...document, shareSchemaVersion: 35, blocks }),
-    ).toThrow("A running frame's JSX carried as plain script requires Canvas share version 36");
+    ).toThrow("A running frame's JSX carried as plain script requires artifact share version 36");
   });
 
   it("carries a range of cells in a format of its own only from share version 37", () => {
@@ -302,7 +302,7 @@ describe("a public share document", () => {
     ).toEqual([sheet]);
     expect(() =>
       decodeCanvasPublicShareDocument({ ...document, shareSchemaVersion: 36, blocks: [sheet] }),
-    ).toThrow("A format on a range of cells requires Canvas share version 37.");
+    ).toThrow("A format on a range of cells requires artifact share version 37.");
   });
 
   it("carries no dashboard filters, which nothing on a public link could set", () => {

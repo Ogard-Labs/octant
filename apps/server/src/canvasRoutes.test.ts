@@ -245,7 +245,7 @@ function createRevisionRoute(
           schemaVersion: CANVAS_SCHEMA_VERSION,
           kind: "heading",
           level: 1,
-          text: "A bounded Canvas",
+          text: "A bounded artifact",
         },
         {
           blockId: "board-1" as never,
@@ -690,7 +690,7 @@ function createBody() {
     mode: "chat",
     workspace: { kind: "chat-virtual", projectId: String(projectId) },
     originThreadId: threadId,
-    title: "Created canvas",
+    title: "Created artifact",
     prompt: "Summarize the current thread.",
     sourceManifest: [],
     requestedAuthority: {
@@ -848,7 +848,7 @@ function seedProjection(
             schemaVersion: CANVAS_SCHEMA_VERSION,
             kind: "heading",
             level: 1,
-            text: "A bounded Canvas",
+            text: "A bounded artifact",
           },
           {
             blockId: "board-1" as never,
@@ -983,8 +983,8 @@ describe("resolveCanvasActiveContext", () => {
         },
       });
     };
-    seedExtra(secondCanvasId, otherProjectId, "Split pane canvas");
-    seedExtra(thirdCanvasId, thirdProjectId, "Unadmitted canvas");
+    seedExtra(secondCanvasId, otherProjectId, "Split pane artifact");
+    seedExtra(thirdCanvasId, thirdProjectId, "Unadmitted artifact");
     const base = bootstrapFor(projectId);
     const leadPane = base.workspace.layouts.chat;
     if (leadPane.kind !== "pane") throw new Error("expected single pane");
@@ -1285,7 +1285,7 @@ describe("canvas routes", () => {
     const projection = new CanvasProjection();
     seedProjection(projection);
     const current = projection.getById(canvasId)?.currentVersion;
-    if (current === undefined) throw new Error("expected a seeded Canvas");
+    if (current === undefined) throw new Error("expected a seeded artifact");
     const versionId = "33333333-3333-4333-8333-333333333333";
     projection.applyVersionAppended({
       canvasId,
@@ -1516,7 +1516,7 @@ describe("canvas routes", () => {
     const projection = new CanvasProjection();
     seedProjection(projection);
     const current = projection.getById(canvasId)?.currentVersion;
-    if (current === undefined) throw new Error("expected a seeded Canvas");
+    if (current === undefined) throw new Error("expected a seeded artifact");
     const versionId = "33333333-3333-4333-8333-333333333333";
     projection.applyVersionAppended({
       canvasId,
@@ -1683,7 +1683,7 @@ describe("canvas routes", () => {
     const projection = new CanvasProjection();
     seedProjection(projection);
     const current = projection.getById(canvasId)?.currentVersion;
-    if (current === undefined) throw new Error("expected a seeded Canvas");
+    if (current === undefined) throw new Error("expected a seeded artifact");
     const versionId = "33333333-3333-4333-8333-333333333333";
     const fonts = [
       { family: "Source Serif 4", source: { kind: "google-font" as const } },
@@ -1803,7 +1803,7 @@ describe("canvas routes", () => {
     const projection = new CanvasProjection();
     seedProjection(projection);
     const current = projection.getById(canvasId)?.currentVersion;
-    if (current === undefined) throw new Error("expected a seeded Canvas");
+    if (current === undefined) throw new Error("expected a seeded artifact");
     const versionId = "33333333-3333-4333-8333-333333333333";
     projection.applyVersionAppended({
       canvasId,
@@ -2362,7 +2362,7 @@ describe("canvas routes", () => {
     const projection = new CanvasProjection();
     seedProjection(projection);
     const current = projection.getById(canvasId)?.currentVersion;
-    if (current === undefined) throw new Error("expected a seeded Canvas");
+    if (current === undefined) throw new Error("expected a seeded artifact");
     const versionId = "33333333-3333-4333-8333-333333333333";
     const checkout = {
       blockId: "checkout" as never,
@@ -3202,7 +3202,7 @@ describe("canvas routes", () => {
       }),
     );
     const result = decodeCanvasCreateResult(JSON.parse(await create!.text()));
-    if (result.kind !== "accepted") throw new Error("expected the Canvas to be made");
+    if (result.kind !== "accepted") throw new Error("expected the artifact to be made");
     const ask = async (command: string, mode = "chat") => {
       const response = await route(
         new Request(
@@ -4348,7 +4348,7 @@ describe("canvas routes", () => {
     expect(recorded).toContain("https://k3x9q2a.sharehtml.org/");
     expect(recorded).not.toMatch(/manageUrl|manage-key/);
     expect(publishedPages).toHaveLength(1);
-    expect(publishedPages[0]).toContain("A bounded Canvas");
+    expect(publishedPages[0]).toContain("A bounded artifact");
     // The page that leaves names no thread, host, or Canvas.
     expect(publishedPages[0]).not.toContain(threadId);
     expect(publishedPages[0]).not.toContain(String(canvasId));
@@ -5726,7 +5726,8 @@ describe("editable Canvas downloads", () => {
       },
     });
     const first = projection.getById(canvasId)?.currentVersion;
-    if (first === undefined || journal === undefined) throw new Error("Expected a seeded Canvas.");
+    if (first === undefined || journal === undefined)
+      throw new Error("Expected a seeded artifact.");
     const budget = decodeCanvasSpreadsheetBlock({
       schemaVersion: CANVAS_SCHEMA_VERSION,
       blockId: "budget",
@@ -5911,7 +5912,7 @@ describe("editable Canvas downloads", () => {
     expect(preview.text).toContain("=literal | 42\n[redacted] | 0");
     const word = readCanvasWordImport(docx, undefined);
     if (!word.ok) throw new Error(word.message);
-    expect(word.parts).toContainEqual({ kind: "heading", level: 1, text: "A bounded Canvas" });
+    expect(word.parts).toContainEqual({ kind: "heading", level: 1, text: "A bounded artifact" });
     expect(word.parts).toContainEqual({ kind: "text", markdown: "Selected budget" });
     expect(word.parts).toContainEqual(
       expect.objectContaining({
@@ -6355,7 +6356,7 @@ describe("canvas export folder routes", () => {
       publishedPages,
     });
     const first = projection.getById(canvasId)?.currentVersion;
-    if (first === undefined) throw new Error("Expected a seeded Canvas.");
+    if (first === undefined) throw new Error("Expected a seeded artifact.");
     projection.applyVersionAppended({
       canvasId,
       version: {
@@ -6400,7 +6401,7 @@ describe("canvas export folder routes", () => {
       !decideExport ||
       !exportHistory
     )
-      throw new Error("Expected the Canvas folder client.");
+      throw new Error("Expected the artifact folder client.");
     const view = await exportFolder(canvasId);
     const { mode, hostId, scope } = view;
     const mount = (await browseFolders({ hostId, mode })).candidates[0];

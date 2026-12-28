@@ -40,7 +40,7 @@ export function formatMobileCanvasChoiceMessage(input: {
     return `- ${question.prompt}: ${labels.length === 0 ? "nothing chosen" : labels.join(", ")}`;
   });
   return [
-    `My answer to "${input.block.prompt}" in the Canvas "${input.canvasTitle}" (canvasId ${input.canvasId}, choice block "${String(input.block.blockId)}"):`,
+    `My answer to "${input.block.prompt}" in the artifact "${input.canvasTitle}" (canvasId ${input.canvasId}, choice block "${String(input.block.blockId)}"):`,
     ...lines,
   ].join("\n");
 }

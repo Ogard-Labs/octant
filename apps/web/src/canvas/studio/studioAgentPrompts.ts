@@ -32,7 +32,7 @@ export const STUDIO_CRITIQUE_RUBRIC = [
 export const STUDIO_CRITIQUE_MAX_FINDINGS = 12;
 
 function designLine(canvas: StudioPromptCanvas): string {
-  return `the design "${canvas.block.title}" (blockId ${canvas.block.blockId}) on the Canvas "${canvas.canvasTitle}" (canvasId ${canvas.canvasId}, version ${String(canvas.sequence)})`;
+  return `the design "${canvas.block.title}" (blockId ${canvas.block.blockId}) on the artifact "${canvas.canvasTitle}" (canvasId ${canvas.canvasId}, version ${String(canvas.sequence)})`;
 }
 
 function frameName(canvas: StudioPromptCanvas, frameId: string): string {
@@ -151,7 +151,7 @@ export function studioAskPrompt(input: {
       : [
           `Attached: a picture of ${pictured.map((frameId) => frameName(canvas, frameId)).join(", ")} with my marks drawn over it, so you can see what they point at. The marks are mine, not the design's.`,
         ]),
-    "Read the Canvas with the canvas tool and preview it to see the frames. Change only what the request and the picks name, with designEdits and layerOps on those frames, and keep every other frame and layer as it is.",
+    "Read the artifact with the octant_canvas tool and preview it to see the frames. Change only what the request and the picks name, with designEdits and layerOps on those frames, and keep every other frame and layer as it is.",
   ].join("\n");
 }
 
@@ -167,8 +167,8 @@ export function studioCritiquePrompt(input: {
   return [
     `Critique ${designLine(canvas)}: ${frames.map((frameId) => frameName(canvas, frameId)).join(", ")}.`,
     `Preview the rendered frames, then review them against this rubric: ${STUDIO_CRITIQUE_RUBRIC.join(", ")}.`,
-    `Leave each finding with the canvas tool's comment operation: one finding per comment, at most ${String(STUDIO_CRITIQUE_MAX_FINDINGS)}, each naming the rubric point, what is wrong, and what to change. Anchor it to the layer it is about, {"kind": "frame", "blockId": "${canvas.block.blockId}", "frameId": "<frameId>", "elementId": "<the layer's data-octant-id>"}, or leave out elementId for a finding about the whole frame.`,
-    "Do not revise the Canvas; the person addresses the comments.",
+    `Leave each finding with the octant_canvas tool's comment operation: one finding per comment, at most ${String(STUDIO_CRITIQUE_MAX_FINDINGS)}, each naming the rubric point, what is wrong, and what to change. Anchor it to the layer it is about, {"kind": "frame", "blockId": "${canvas.block.blockId}", "frameId": "<frameId>", "elementId": "<the layer's data-octant-id>"}, or leave out elementId for a finding about the whole frame.`,
+    "Do not revise the artifact; the person addresses the comments.",
   ].join("\n");
 }
 
@@ -192,8 +192,8 @@ export function studioExplorePrompt(input: {
           : `providerInstanceId ${String(direction.brief.providerInstanceId)}, modelId ${String(direction.brief.modelId)}`;
       return `${String(index + 1)}. "${direction.brief.name}" (directionId ${direction.directionId}, blockId ${direction.blockId}), with ${model}: ${direction.brief.brief.trim()}`;
     }),
-    `Start one agent per direction with the agents tool's delegate, each with compareGroup "${input.compareGroup}" and the provider and model named above. Give each agent the canvasId, its blockId, and its brief, and tell it to revise only that block with the canvas tool, taking the version each revise returns, and to keep every other block as it is.`,
-    "Then wait for them and tell me what each direction became, without choosing one: I compare and adopt them in the Canvas.",
+    `Start one agent per direction with the agents tool's delegate, each with compareGroup "${input.compareGroup}" and the provider and model named above. Give each agent the canvasId, its blockId, and its brief, and tell it to revise only that block with the octant_canvas tool, taking the version each revise returns, and to keep every other block as it is.`,
+    "Then wait for them and tell me what each direction became, without choosing one: I compare and adopt them in the artifact.",
   ].join("\n");
 }
 
@@ -281,6 +281,6 @@ export function studioBuildInCodePrompt(input: {
     input.lookName === undefined
       ? "Take colours, type, and spacing from the design's own styles."
       : `Take colours, type, and spacing from the look "${input.lookName}", mapped onto the Project's own theme.`,
-    "Read the Canvas with the canvas tool and preview the frames first. Use the Project's existing components and conventions; the design's HTML is a picture of the result, not code to copy.",
+    "Read the artifact with the octant_canvas tool and preview the frames first. Use the Project's existing components and conventions; the design's HTML is a picture of the result, not code to copy.",
   ].join("\n");
 }

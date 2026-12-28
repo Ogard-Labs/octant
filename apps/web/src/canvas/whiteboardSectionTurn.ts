@@ -65,13 +65,13 @@ export function whiteboardSectionPrompt(input: {
     });
   const entries = group?.entries ?? [];
   return [
-    `Revise the Canvas "${input.title}" (canvasId ${input.canvasId}, version ${String(input.sequence)}).`,
+    `Revise the artifact "${input.title}" (canvasId ${input.canvasId}, version ${String(input.sequence)}).`,
     `Turn the section "${label}" of the whiteboard ${String(input.block.blockId)} into ${WRITES[input.into]}.`,
     "Put it right after the whiteboard, and keep the whiteboard and every other block as they are, including block ids and order.",
     entries.length === 0
       ? "The section holds no notes yet: say so rather than inventing any."
       : `Its notes, top to bottom: ${entries.map((entry) => `"${entry}"`).join("; ")}.`,
     ...(links.length === 0 ? [] : [`Its connections: ${links.join("; ")}.`]),
-    "Read the Canvas with the canvas tool first, and describe the kind you write before you write it.",
+    "Read the artifact with the octant_canvas tool first, and describe the kind you write before you write it.",
   ].join("\n");
 }

@@ -41,9 +41,9 @@ describe("Octant's composer commands for artifacts", () => {
       name: "deck",
       words: "launch review for the board",
     });
-    expect(request).toBe("Make a slide deck in a new Canvas: launch review for the board");
+    expect(request).toBe("Make a slide deck in a new artifact: launch review for the board");
     expect(composerArtifactRequest({ name: "sheet", words: "" })).toBe(
-      "Make a sheet in a new Canvas.",
+      "Make a sheet in a new artifact.",
     );
     for (const name of ["doc", "sheet", "deck", "design"] as const) {
       expect(composerArtifactRequest({ name, words: "x" })).not.toMatch(/^\s*\//u);
@@ -69,11 +69,11 @@ describe("Octant's composer commands for artifacts", () => {
     });
     expect(admitComposerArtifactPrompt("/deck launch review", () => deck)).toEqual({
       kind: "send",
-      prompt: "Make a slide deck in a new Canvas: launch review",
+      prompt: "Make a slide deck in a new artifact: launch review",
     });
     expect(admitComposerArtifactPrompt("/deck", none)).toEqual({
       kind: "send",
-      prompt: "Make a slide deck in a new Canvas.",
+      prompt: "Make a slide deck in a new artifact.",
     });
     const opened = admitComposerArtifactPrompt(" /deck ", () => deck);
     expect(opened).toMatchObject({
@@ -81,7 +81,7 @@ describe("Octant's composer commands for artifacts", () => {
       reason: "artifact-command",
       command: "deck",
       artifact: deck,
-      request: "Make a slide deck in a new Canvas.",
+      request: "Make a slide deck in a new artifact.",
     });
     expect(opened.kind === "refused" ? opened.message : "").toContain("“Launch review”");
     // A long title is shortened, so the refusal fits every client's line.

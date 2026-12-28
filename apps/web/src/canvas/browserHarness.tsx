@@ -6,7 +6,7 @@ import { CanvasView } from "./CanvasView";
 import { canvasFixture, hostileTextFixture, unsafeLinkFixture } from "./test-fixtures";
 
 const root = document.getElementById("root");
-if (!root) throw new Error("Canvas browser evidence root is missing");
+if (!root) throw new Error("Artifact browser evidence root is missing");
 
 createRoot(root).render(
   <StrictMode>
