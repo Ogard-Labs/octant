@@ -754,8 +754,8 @@ The rules are in [Browser captures](browser-captures.md),
 agent's device open raises the relevant in-app pane once per request. Both use
 one device-first pane that adapts to its container's width: a toolbar (device
 switcher, OS and state in words, Back on Android, Home, Screenshot, Lock when
-wide, and More with Type text, Switch device, Diagnostics, Stop live view, and
-Shut down), at most one line under it (error, then, on the Android emulator, a note
+wide, and More with Type text, the ways a folding device is held, Switch
+device, Diagnostics, Stop live view, and Shut down), at most one line under it (error, then, on the Android emulator, a note
 that an approval is waiting for the person's answer, then the notice that the live view is
 off or lost, then approval, then typing, then any other notice, so Resume or
 Reconnect never waits on an input grant; one sentence and at most one fix,
@@ -768,8 +768,9 @@ more than one device is running and neither the person nor an agent chose one,
 the pane asks which to show; a person's choice holds until the next agent open.
 Setup, nothing running, booting, live, live view lost, interrupted, and stale
 states stay explicit; closing a pane does not shut down its device. Allow input
-is the explicit destination approval, asked per destination from that
-destination's own grant: the line's Allow opens the native confirmation that
+is the explicit destination approval, shown only where a person's own clicks
+still ask ([When a device action asks](device-workbench.md#when-a-device-action-asks))
+and asked per destination from that destination's own grant: the line's Allow opens the native confirmation that
 issues the grant, Not now leaves the screen view only, and clicking the screen or
 a key button cannot grant it. Toolbar Home, Lock, Back, and Type text share the
 ordered input queue with taps and typing. The host owns observation,

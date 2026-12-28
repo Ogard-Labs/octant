@@ -244,6 +244,35 @@ describe("Simulator device helpers", () => {
     helpers.dispose();
   });
 
+  it("says that a device folds only when the helper does", async () => {
+    const fake = fakeChild();
+    const helpers = createSimulatorDeviceHelpers({ helperPath: "/h", spawn: () => fake.child });
+    const screen = { width: 1398, height: 2034 };
+
+    const duo = helpers.send(simulator, { op: "hello" }, 5_000);
+    fake.answer({ id: 1, ok: true, device: { screen, folds: true } });
+    await expect(duo).resolves.toEqual({ status: "delivered", screen, folds: true });
+
+    const other = helpers.send(simulator, { op: "hello" }, 5_000);
+    fake.answer({ id: 2, ok: true, device: { screen, folds: "yes" } });
+    await expect(other).resolves.toEqual({ status: "delivered", screen });
+    helpers.dispose();
+  });
+
+  it("passes on which way the screen faces, and nothing it does not know the name of", async () => {
+    const fake = fakeChild();
+    const helpers = createSimulatorDeviceHelpers({ helperPath: "/h", spawn: () => fake.child });
+
+    const named = helpers.send(simulator, { op: "facing" }, 5_000);
+    fake.answer({ id: 1, ok: true, facing: "landscape-right" });
+    await expect(named).resolves.toEqual({ status: "delivered", facing: "landscape-right" });
+
+    const unknown = helpers.send(simulator, { op: "facing" }, 5_000);
+    fake.answer({ id: 2, ok: true, facing: "sideways" });
+    await expect(unknown).resolves.toEqual({ status: "delivered" });
+    helpers.dispose();
+  });
+
   it("refuses an identifier that is not a Simulator's without starting anything", async () => {
     const spawn = vi.fn();
     const helpers = createSimulatorDeviceHelpers({ helperPath: "/h", spawn });
@@ -561,24 +590,27 @@ describe("Simulator device helpers", () => {
     helpers.dispose();
   });
 
-  it("does not stop a helper that is still typing because a screen lookup had to wait behind it", async () => {
-    vi.useFakeTimers();
-    const fake = fakeChild();
-    const helpers = createSimulatorDeviceHelpers({ helperPath: "/h", spawn: () => fake.child });
-    const typing = helpers.send(simulator, { op: "text", text: "a long passage" }, 120_000);
+  it.each(["hello", "facing"] as const)(
+    "does not stop a helper that is still typing because a screen lookup had to wait behind it: %s",
+    async (op) => {
+      vi.useFakeTimers();
+      const fake = fakeChild();
+      const helpers = createSimulatorDeviceHelpers({ helperPath: "/h", spawn: () => fake.child });
+      const typing = helpers.send(simulator, { op: "text", text: "a long passage" }, 120_000);
 
-    // A live view opens and first asks how big the screen is. That sends
-    // nothing to the device, and it waits behind the text.
-    const lookup = helpers.send(simulator, { op: "hello" }, 5_000);
-    await vi.advanceTimersByTimeAsync(30_000);
-    expect(fake.child.kill).not.toHaveBeenCalled();
-    fake.answer({ id: 1, ok: true });
-    fake.answer({ id: 2, ok: true, screen: { width: 1206, height: 2622 } });
+      // A live view opens and first asks how big the screen is. That sends
+      // nothing to the device, and it waits behind the text.
+      const lookup = helpers.send(simulator, { op }, 5_000);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(fake.child.kill).not.toHaveBeenCalled();
+      fake.answer({ id: 1, ok: true });
+      fake.answer({ id: 2, ok: true, screen: { width: 1206, height: 2622 } });
 
-    await expect(typing).resolves.toEqual({ status: "delivered" });
-    await expect(lookup).resolves.toMatchObject({ status: "delivered" });
-    helpers.dispose();
-  });
+      await expect(typing).resolves.toEqual({ status: "delivered" });
+      await expect(lookup).resolves.toMatchObject({ status: "delivered" });
+      helpers.dispose();
+    },
+  );
 
   it("does not show a returning viewer a frame the stopping stream sent after everyone had left", async () => {
     const fake = fakeChild();

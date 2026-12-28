@@ -97,7 +97,9 @@ export type DeviceAction =
    * The orientation the device is not showing now. Without one the host turns
    * the device away from the way it sits, which only it knows.
    */
-  | { readonly kind: "rotate"; readonly orientation?: "portrait" | "landscape" };
+  | { readonly kind: "rotate"; readonly orientation?: "portrait" | "landscape" }
+  /** The hinge angle of a device that folds: 0 is shut and 180 is flat. */
+  | { readonly kind: "fold"; readonly degrees: number };
 
 /**
  * What a person typed into Open URL, as the address the device would receive,

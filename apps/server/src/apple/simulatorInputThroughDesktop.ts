@@ -1,8 +1,11 @@
+import { DEVICE_HOLD_MIN_MS } from "@octant/contracts";
 import type { SimulatorDeviceInput } from "@octant/contracts/simulator-device";
-import type {
-  AppleProcessResult,
-  AppleToolchainServiceOptions,
-  SimulatorInputRequest,
+import { DEFAULT_LONG_PRESS_MS, DEFAULT_PINCH_MS } from "@octant/domain";
+import {
+  PASTED,
+  type AppleProcessResult,
+  type AppleToolchainServiceOptions,
+  type SimulatorInputRequest,
 } from "./appleToolchainService";
 import type { DesktopSimulatorDevicePort } from "./desktopSimulatorDevicePort";
 
@@ -26,6 +29,7 @@ export function simulatorInputThroughDesktop(
       // which way the Simulator sits now.
       if (result.kind === "delivered") {
         if (result.ui !== undefined) return exited(0, "", JSON.stringify(result.ui));
+        if (result.pasted === true) return exited(0, "", PASTED);
         return exited(0, "", result.orientation ?? "");
       }
       return result.kind === "refused"
@@ -35,6 +39,23 @@ export function simulatorInputThroughDesktop(
       return unavailable(
         "Octant's desktop app could not be reached; Simulator input needs the desktop app.",
       );
+    }
+  };
+}
+
+/** The hinge angle the desktop's helper reads; nothing when it cannot say. */
+export function simulatorFoldThroughDesktop(
+  desktop: Pick<DesktopSimulatorDevicePort, "deliver">,
+): NonNullable<AppleToolchainServiceOptions["readSimulatorFold"]> {
+  return async (simulatorId, timeoutMs, signal) => {
+    try {
+      const result = await desktop.deliver(
+        { kind: "read-fold", udid: String(simulatorId), budgetMs: timeoutMs },
+        signal,
+      );
+      return result.kind === "delivered" ? result.foldDegrees : undefined;
+    } catch {
+      return undefined;
     }
   };
 }
@@ -50,6 +71,15 @@ export function simulatorDeviceInput(
   }
   // A Simulator's identifier is its device UDID; `simctl` is already given it.
   const destination = { udid: String(request.simulatorId), budgetMs: timeoutMs };
+  // An agent names points on a capture or from `describe-ui`, and an element's
+  // centre comes from there too: both are the screen as it is shown. A person's
+  // point is on the live picture, which stays portrait.
+  const pressed = {
+    ...destination,
+    ...(request.upright === true || request.requestedBy?.kind === "agent"
+      ? { upright: true as const }
+      : {}),
+  };
   if (request.kind === "describe-ui") {
     return {
       kind: "input",
@@ -76,6 +106,24 @@ export function simulatorDeviceInput(
       },
     };
   }
+  if (request.kind === "fold" && request.degrees !== undefined) {
+    return { kind: "input", input: { kind: "fold", ...destination, degrees: request.degrees } };
+  }
+  if (request.kind === "pinch" && request.point !== undefined && request.scale !== undefined) {
+    if (request.point.x < 0 || request.point.y < 0) {
+      return { kind: "unavailable", message: "The pinch is off the captured screen." };
+    }
+    return {
+      kind: "input",
+      input: {
+        kind: "pinch",
+        ...pressed,
+        center: { x: request.point.x, y: request.point.y },
+        scale: request.scale,
+        durationMs: request.durationMs ?? DEFAULT_PINCH_MS,
+      },
+    };
+  }
   if (request.kind === "key-press" && request.key !== undefined) {
     return { kind: "input", input: { kind: "key-press", ...destination, key: request.key } };
   }
@@ -88,7 +136,7 @@ export function simulatorDeviceInput(
       kind: "input",
       input: {
         kind: "swipe",
-        ...destination,
+        ...pressed,
         from: { x: request.point.x, y: request.point.y },
         to: { x: request.toPoint.x, y: request.toPoint.y },
         // The pace of a finger flicking a list; slower reads as a drag.
@@ -96,24 +144,38 @@ export function simulatorDeviceInput(
       },
     };
   }
-  // A named element comes first. A tap that names one and also carries a point
+  // A named element comes first. A press that names one and also carries a point
   // asked for the element; tapping the point would record a tap on the element
   // while something else received it. Element targets are resolved through
   // `describe-ui` in `AppleToolchainService` before reaching the helper.
-  if (request.kind === "tap" && request.target !== undefined) {
+  if ((request.kind === "tap" || request.kind === "long-press") && request.target !== undefined) {
     return {
       kind: "unavailable",
       message:
-        "The device helper taps a point on a captured screen; resolve an element target through describe-ui before delivery.",
+        "The device helper presses a point on a captured screen; resolve an element target through describe-ui before delivery.",
     };
   }
-  if (request.kind === "tap" && request.point !== undefined) {
+  if ((request.kind === "tap" || request.kind === "long-press") && request.point !== undefined) {
     if (request.point.x < 0 || request.point.y < 0) {
-      return { kind: "unavailable", message: "The tap point is off the captured screen." };
+      return {
+        kind: "unavailable",
+        message: `The ${request.kind} point is off the captured screen.`,
+      };
+    }
+    if (request.kind === "long-press") {
+      return {
+        kind: "input",
+        input: {
+          kind: "long-press",
+          ...pressed,
+          point: { x: request.point.x, y: request.point.y },
+          holdMs: Math.max(DEVICE_HOLD_MIN_MS, request.durationMs ?? DEFAULT_LONG_PRESS_MS),
+        },
+      };
     }
     return {
       kind: "input",
-      input: { kind: "tap", ...destination, point: { x: request.point.x, y: request.point.y } },
+      input: { kind: "tap", ...pressed, point: { x: request.point.x, y: request.point.y } },
     };
   }
   return { kind: "unavailable", message: "Simulator input request is incomplete." };

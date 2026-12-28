@@ -58,4 +58,10 @@ describe("DeviceHostCapabilities", () => {
     expect(decode({ openUrl: true }).volume).toBeUndefined();
     expect(() => decode({ volume: "yes" })).toThrow();
   });
+
+  it("reads what a foldable, a hold and a pinch need, and when the pane may stop asking", () => {
+    const later = { longPress: true, pinch: true, foldable: ["A-1"], actsWithoutAsking: true };
+    expect(decode(later)).toEqual(later);
+    expect(decode({ openUrl: true }).actsWithoutAsking).toBeUndefined();
+  });
 });

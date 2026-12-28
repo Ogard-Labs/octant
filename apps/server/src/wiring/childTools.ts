@@ -325,6 +325,12 @@ export function wireChildTools(deps: ChildToolsDependencies): {
     head: (threadId) => childCodeThreads.head(threadId),
     // A helper acts for its parent thread, so that thread's Strict decides.
     strict: () => deps.resolveThreadStrict(host.parentThreadId),
+    settledForParent: (windowId, kind) =>
+      deps.codeOperationRuntime?.deviceEffectSettled?.(
+        windowId,
+        decodeCodeThreadId(host.parentThreadId),
+        kind,
+      ) === true,
   });
   const appleArtifacts = join(deps.providerDataDirectory, "apple-runtime", "artifacts");
   const androidArtifacts = join(deps.providerDataDirectory, "android-runtime", "artifacts");

@@ -115,6 +115,22 @@ describe("evaluateAndroidEmulatorRequest", () => {
     ).toMatchObject({ reason: "read-only-policy" });
   });
 
+  it("asks for nothing the host has settled, and settles nothing in Plan", () => {
+    const unasked = { ...tap, approval: { kind: "not-required" as const } };
+    const settled = { ...scope, settled: true };
+    expect(evaluateAndroidEmulatorRequest(unasked, settled, [booted], sdk)).toEqual({
+      kind: "allowed",
+    });
+    expect(
+      evaluateAndroidEmulatorRequest(
+        unasked,
+        { ...settled, executionPolicy: "plan" as const },
+        [booted],
+        sdk,
+      ),
+    ).toMatchObject({ reason: "read-only-policy" });
+  });
+
   it("describes the screen and reads an app's log under Plan, and only on a booted emulator", () => {
     const plan = { ...scope, executionPolicy: "plan" as const, approvalValid: false };
     const read = {

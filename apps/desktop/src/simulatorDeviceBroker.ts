@@ -9,7 +9,14 @@ import {
   type SimulatorDeviceInput,
   type SimulatorDeviceInputResult,
 } from "@octant/contracts/simulator-device";
-import type { DeviceHelperReply, SimulatorDeviceHelpers } from "./simulatorDeviceHelper";
+import { pinchFingers } from "./pinchPath";
+import type {
+  DeviceHelperReply,
+  ScreenFacing,
+  ScreenSize,
+  SimulatorDeviceHelpers,
+} from "./simulatorDeviceHelper";
+import { onDevice, pathOnDevice, shownSize } from "./uprightPoint";
 
 const HEADER = "x-octant-simulator-device-token";
 const PATH = "/v1/simulator-device";
@@ -27,6 +34,8 @@ function result(reply: DeviceHelperReply): SimulatorDeviceInputResult {
     return {
       kind: "delivered",
       ...(reply.orientation === undefined ? {} : { orientation: reply.orientation }),
+      ...(reply.foldDegrees === undefined ? {} : { foldDegrees: reply.foldDegrees }),
+      ...(reply.pasted === undefined ? {} : { pasted: reply.pasted }),
       ...(reply.ui === undefined ? {} : { ui: reply.ui }),
     };
   }
@@ -37,22 +46,18 @@ function result(reply: DeviceHelperReply): SimulatorDeviceInputResult {
 }
 
 /**
- * Turns one workbench input into what the helper understands. A tap arrives as
- * a point on a captured screen; the helper takes fractions of the screen, so
- * the point is divided by the screen size the helper itself reports — the
- * capture and the device share that pixel space.
+ * A Simulator's screen size, asked of its helper once. A Simulator that folds
+ * lights another screen when it does, and anyone can fold it, so its size is
+ * asked for each time.
  */
-type Screen = { readonly width: number; readonly height: number };
-
-/** A Simulator's screen size, asked of its helper once; a device never changes it. */
 function createScreenLookup(helpers: SimulatorDeviceHelpers) {
-  const screens = new Map<string, Screen>();
+  const screens = new Map<string, ScreenSize>();
   const lookup = async (
     udid: string,
     budgetMs: number,
     cancelled?: AbortSignal,
   ): Promise<
-    | { readonly kind: "screen"; readonly screen: Screen }
+    | { readonly kind: "screen"; readonly screen: ScreenSize }
     | Exclude<SimulatorDeviceInputResult, { readonly kind: "delivered" }>
   > => {
     const known = screens.get(udid);
@@ -71,13 +76,19 @@ function createScreenLookup(helpers: SimulatorDeviceHelpers) {
         message: "The Simulator did not report a screen size.",
       };
     }
-    screens.set(udid, described.screen);
+    if (described.screenMayChange !== true) screens.set(udid, described.screen);
     return { kind: "screen", screen: described.screen };
   };
   // A rotation turns the screen, so the size asked of the helper once is stale.
   return Object.assign(lookup, { forget: (udid: string) => screens.delete(udid) });
 }
 
+/**
+ * Turns one workbench input into what the helper understands. A tap arrives as
+ * a point in pixels; the helper takes fractions of the device's screen, so the
+ * point is divided by the screen size the helper itself reports. A point named
+ * on the screen as it is shown is then turned the way the device is.
+ */
 export function createSimulatorInputDelivery(
   helpers: SimulatorDeviceHelpers,
   options: {
@@ -146,6 +157,22 @@ export function createSimulatorInputDelivery(
       if (rotated.kind === "delivered") screenOf.forget(command.udid);
       return rotated;
     }
+    if (command.kind === "fold") {
+      const folded = result(
+        await helpers.send(
+          command.udid,
+          { op: "fold", degrees: command.degrees },
+          budgetMs,
+          cancelled,
+        ),
+      );
+      // Another screen may be lit now, and one that folded part-way counts too.
+      screenOf.forget(command.udid);
+      return folded;
+    }
+    if (command.kind === "read-fold") {
+      return result(await helpers.send(command.udid, { op: "read-fold" }, budgetMs, cancelled));
+    }
     if (command.kind === "key-press") {
       const key = command.key.toLowerCase();
       return result(
@@ -161,12 +188,37 @@ export function createSimulatorInputDelivery(
     }
     const looked = await screenOf(command.udid, budgetMs, cancelled);
     if (looked.kind !== "screen") return looked;
-    const screen = looked.screen;
+    let facing: ScreenFacing = "portrait";
+    if (command.upright === true) {
+      // Asked every time: a turn from anywhere, or another app, changes it.
+      const read = await helpers.send(
+        command.udid,
+        { op: "facing" },
+        Math.max(1, deadline - now()),
+        cancelled,
+      );
+      if (read.status !== "delivered") return result(read);
+      if (read.facing === undefined) {
+        return {
+          kind: "refused",
+          reason: "facing-unknown",
+          message: "The Simulator did not say which way its screen faces; nothing was sent.",
+        };
+      }
+      facing = read.facing;
+    }
+    const screen = shownSize(looked.screen, facing);
     const remainingMs = deadline - now();
-    // A swipe holds the helper for its whole pace. Started with less time than
-    // that, it was stopped part-way with a finger already down on the screen.
-    const neededMs =
-      SHORTEST_USEFUL_BUDGET_MS + (command.kind === "swipe" ? command.durationMs : 0);
+    // A swipe, a pinch and a long press hold the helper for their whole pace.
+    // Started with less time than that, a swipe was stopped part-way with a
+    // finger already down on the screen.
+    const paceMs =
+      command.kind === "tap"
+        ? 0
+        : command.kind === "long-press"
+          ? command.holdMs
+          : command.durationMs;
+    const neededMs = SHORTEST_USEFUL_BUDGET_MS + paceMs;
     if (remainingMs < neededMs) {
       return {
         kind: "unavailable",
@@ -184,9 +236,9 @@ export function createSimulatorInputDelivery(
       message: `The point is outside the ${screen.width}×${screen.height} screen.`,
     };
     if (command.kind === "swipe") {
-      const from = fraction(command.from);
-      const to = fraction(command.to);
-      if (from.x > 1 || from.y > 1 || to.x > 1 || to.y > 1) return offScreen;
+      const path = { from: fraction(command.from), to: fraction(command.to) };
+      if (path.from.x > 1 || path.from.y > 1 || path.to.x > 1 || path.to.y > 1) return offScreen;
+      const { from, to } = pathOnDevice(path, facing);
       return result(
         await helpers.send(
           command.udid,
@@ -203,9 +255,43 @@ export function createSimulatorInputDelivery(
         ),
       );
     }
-    const { x, y } = fraction(command.point);
-    if (x > 1 || y > 1) return offScreen;
-    return result(await helpers.send(command.udid, { op: "tap", x, y }, remainingMs, cancelled));
+    if (command.kind === "pinch") {
+      const center = fraction(command.center);
+      if (center.x > 1 || center.y > 1) return offScreen;
+      const fingers = pinchFingers(command.center, command.scale, screen);
+      if (fingers === undefined) {
+        return {
+          kind: "refused",
+          reason: "no-room-to-pinch",
+          message:
+            "Two fingers do not fit around that point for this much zoom. Pinch nearer the middle of the screen, or by less.",
+        };
+      }
+      return result(
+        await helpers.send(
+          command.udid,
+          {
+            op: "pinch",
+            first: pathOnDevice(fingers.first, facing),
+            second: pathOnDevice(fingers.second, facing),
+            durationMs: command.durationMs,
+          },
+          remainingMs,
+          cancelled,
+        ),
+      );
+    }
+    const point = fraction(command.point);
+    if (point.x > 1 || point.y > 1) return offScreen;
+    const { x, y } = onDevice(point, facing);
+    return result(
+      await helpers.send(
+        command.udid,
+        { op: "tap", x, y, ...(command.kind === "long-press" ? { holdMs: command.holdMs } : {}) },
+        remainingMs,
+        cancelled,
+      ),
+    );
   };
 }
 

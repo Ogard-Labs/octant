@@ -326,7 +326,9 @@
     could answer such a question, which is no more than the device's level
     already lets it do: the native prompt protected no hard line for a
     device, so it is not required of one (principle 6). In a Full-access
-    thread nothing asks. A thread's Apple Simulator and Android Emulator share the same catalogue
+    thread nothing asks, and outside Strict nothing asks a device paired at
+    Full about its person's own clicks in a device pane
+    ([When a device action asks](device-workbench.md#when-a-device-action-asks)). A thread's Apple Simulator and Android Emulator share the same catalogue
     actions, `simulator.operate` (`POST /api/apple/toolchain`,
     `POST /api/android/toolchain`) beside `simulator.observe` (the live screen
     and recorded screenshots on `/api/apple/screen-stream`,

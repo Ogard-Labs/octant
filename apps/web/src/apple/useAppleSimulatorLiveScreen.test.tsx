@@ -293,6 +293,50 @@ describe("the live Simulator screen", () => {
     expect(watchScreen).toHaveBeenCalledTimes(1);
   });
 
+  it("asks for the view again when a fold lights another screen, and measures by its size", async () => {
+    const outer = feed();
+    const inner = feed();
+    const watchScreen = vi
+      .fn()
+      .mockResolvedValueOnce({
+        status: "watching",
+        screen: { width: 1206, height: 2622 },
+        frames: outer.frames,
+      })
+      .mockResolvedValueOnce({
+        status: "watching",
+        screen: { width: 2280, height: 3216 },
+        frames: inner.frames,
+      });
+    const sizes = [
+      { width: 506, height: 1_100 },
+      { width: 780, height: 1_100 },
+      { width: 780, height: 1_100 },
+    ];
+    const folding = vi.fn(async () => ({ ...sizes.shift()!, close: vi.fn() }));
+    const client = clientWatching(watchScreen as AppleToolchainClient["watchScreen"]);
+    const { result } = renderHook(() =>
+      useAppleSimulatorLiveScreen({ client, request, enabled: true, decode: folding }),
+    );
+    outer.push(Uint8Array.from([1]));
+    await waitFor(() =>
+      expect(result.current).toMatchObject({
+        status: "live",
+        screen: { width: 1206, height: 2622 },
+      }),
+    );
+
+    outer.push(Uint8Array.from([2]));
+    await waitFor(() => expect(watchScreen).toHaveBeenCalledTimes(2), { timeout: 3_000 });
+    inner.push(Uint8Array.from([3]));
+    await waitFor(() =>
+      expect(result.current).toMatchObject({
+        status: "live",
+        screen: { width: 2280, height: 3216 },
+      }),
+    );
+  });
+
   it("asks again when a view ends on its own", async () => {
     const first = feed();
     const second = feed();
