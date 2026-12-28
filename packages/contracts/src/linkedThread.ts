@@ -5,7 +5,7 @@ import { AgentRunAuthority } from "./agentRun";
 import { CodeCheckoutId, CodeRepositoryId } from "./code";
 import { AggregateVersion, UtcTimestamp } from "./events";
 import { HostId } from "./host";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { BindingRevisionId, ProjectId } from "./projects";
 import { ProviderInstanceId, ProviderModelId } from "./providers";
 import { ThreadCreationRootId } from "./threadCreation";
@@ -71,7 +71,7 @@ export type LinkedThreadWorkspaceScope = typeof LinkedThreadWorkspaceScope.Type;
 
 export const LinkedThreadScope = Schema.Struct({
   hostId: HostId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   workspace: LinkedThreadWorkspaceScope,
 }).check(
   Schema.makeFilter((scope) => {
@@ -152,7 +152,7 @@ export const LinkedThreadRoutingReceipt = Schema.Struct({
   contextSnapshotId: LinkedThreadContextSnapshotId,
   effectiveAuthorityDigest: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
   hostId: HostId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   projectId: Schema.optional(ProjectId),
 });
 export type LinkedThreadRoutingReceipt = typeof LinkedThreadRoutingReceipt.Type;

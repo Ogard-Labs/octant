@@ -1,4 +1,4 @@
-import { THREAD_STREAM_BY_MODE } from "@octant/contracts/modes";
+import { THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
 import { describe, expect, it } from "vitest";
 import { resolveGuardrail } from "@octant/domain/guardrail-policy";
 import { createTaskAccessFacts } from "./taskAccessFacts";
@@ -54,7 +54,7 @@ const code = decodeThreadWithCheckout({
 });
 const subjectOf = (mode: "work" | "code") =>
   decodeContextSubjectRef({
-    aggregateType: THREAD_STREAM_BY_MODE[mode],
+    aggregateType: THREAD_STREAM_BY_ROUTE[mode],
     aggregateId: mode === "work" ? work.id : code.id,
   });
 

@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { githubLaunchEnvironment } from "../github/ghProfileEnvironment";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import { createHash, randomUUID } from "node:crypto";
@@ -1775,7 +1776,7 @@ export function codexProtectedSignIns(
  */
 export function codexProjectTrustConfig(input: {
   readonly projectFolders: ReadonlyArray<string>;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly executionPolicy: ProviderExecutionPolicy;
 }): Pick<CodexThreadConfig, "projects"> {
   if (input.mode === "chat" || input.executionPolicy === "plan") return {};
@@ -1797,7 +1798,7 @@ export function codexProjectTrustConfig(input: {
  */
 export function codexStrictProjectConfigRefusal(input: {
   readonly projectRoot: string;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly executionPolicy: ProviderExecutionPolicy;
   readonly strict: boolean | undefined;
   readonly nativeSetup: ProviderNativeSetup | undefined;

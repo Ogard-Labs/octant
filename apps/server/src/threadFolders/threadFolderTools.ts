@@ -1,4 +1,4 @@
-import type { OctantMode, WindowId } from "@octant/contracts";
+import type { ThreadRoute, WindowId } from "@octant/contracts";
 import type {
   PlatformThreadFolderHostPort,
   PlatformToolHostPort,
@@ -23,7 +23,7 @@ export {
 
 export interface ThreadFolderToolsInput {
   readonly windowId: WindowId;
-  readonly defaultMode: OctantMode;
+  readonly defaultMode: ThreadRoute;
   readonly sourceThreadId?: string;
   readonly allowed?: () => boolean;
   readonly service: Pick<

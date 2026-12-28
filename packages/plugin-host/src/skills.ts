@@ -1,5 +1,5 @@
 import type { ExtensionSkillCollision, StandaloneSkillRecord } from "@octant/contracts/extensions";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { resolveSkillCollision } from "./collisions";
 
 export interface SkillCatalog {
@@ -43,7 +43,7 @@ function sameReference(left: string | null | undefined, right: string | null | u
 }
 
 export interface SkillAudience {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly projectId: string | null;
   /** `null` for a new-task draft, which has no thread yet. */
   readonly threadRef: string | null;

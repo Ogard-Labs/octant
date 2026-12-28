@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   createContext,
   useCallback,
@@ -27,7 +28,7 @@ import type { ShareStagingFs, ValidatedStagedShare } from "./shareValidation";
 export interface PendingThreadShareHandoff {
   readonly shareId: string;
   readonly hostId: string;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   readonly text: string;
   readonly attachments: ReadonlyArray<PendingAttachment>;
@@ -39,7 +40,7 @@ export interface ShareContextValue {
   /** Consumes a pending share handoff targeted at the currently open thread. */
   readonly takeThreadHandoff: (thread: {
     readonly hostId: string;
-    readonly mode: "chat" | "work" | "code";
+    readonly mode: ThreadRoute;
     readonly threadId: string;
   }) => PendingThreadShareHandoff | undefined;
   /** Deletes the staged share on disk once the person taps Send and it succeeds. */
@@ -232,7 +233,7 @@ export function ShareProvider(props: {
   const takeThreadHandoff = useCallback(
     (thread: {
       readonly hostId: string;
-      readonly mode: "chat" | "work" | "code";
+      readonly mode: ThreadRoute;
       readonly threadId: string;
     }) => {
       const current = pendingHandoffRef.current;

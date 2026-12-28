@@ -26,6 +26,7 @@
  * The armed stops are kept in the host's own table, so that also holds after
  * a restart.
  */
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   decodeChatAttemptUpdated,
   decodeWorkTurnUpdated,
@@ -36,7 +37,7 @@ import {
 import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 
-export type UsageLimitDefaultsMode = "chat" | "work" | "code";
+export type UsageLimitDefaultsMode = ThreadRoute;
 
 /**
  * The stop a default would arm against: the thread, the stopped turn (Chat:

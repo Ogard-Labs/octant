@@ -1,5 +1,5 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
-import { THREAD_STREAM_BY_MODE } from "@octant/contracts/modes";
+import { THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
 import type { AskPresentationState } from "@octant/theme/status-presentation";
 import "../styles/project-conversation.css";
 import { localDocumentBinding } from "./writtenDocuments";
@@ -269,7 +269,7 @@ import type { WorkPromotionController } from "../work/useWorkPromotionController
 import type { CheckoutProviderChoice } from "../code/checkoutThreadCreate";
 import type { DraftThreadWorkspaceProps } from "./DraftThreadWorkspace";
 import { NewThreadLoading } from "./NewThreadLoading";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   ThreadActivityPictureInPicture,
   type ThreadActivityPictureInPictureProps,
@@ -485,9 +485,9 @@ export interface WorkspaceViewProps {
    * unmounts while Settings covers the workspace; without this the composer
    * came back asking to choose a Project again.
    */
-  readonly draftProjectSelection?: Partial<Readonly<Record<OctantMode, ProjectId>>>;
-  readonly onDraftSelectProject?: (mode: OctantMode, projectId: ProjectId) => void;
-  readonly onDraftSelectUnfiled?: (mode: OctantMode) => void;
+  readonly draftProjectSelection?: Partial<Readonly<Record<ThreadRoute, ProjectId>>>;
+  readonly onDraftSelectProject?: (mode: ThreadRoute, projectId: ProjectId) => void;
+  readonly onDraftSelectUnfiled?: (mode: ThreadRoute) => void;
   readonly focusedPaneId?: PaneId;
   readonly hosts?: ReadonlyArray<HostIdentity>;
   readonly selectedCreateHostId?: import("@octant/contracts/host").HostId;
@@ -506,7 +506,7 @@ export interface WorkspaceViewProps {
   readonly layout: WorkspaceLayoutNode;
   readonly memoryRevision?: number;
   readonly onMemoryChanged?: () => void;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   /** A pointer landing in a pane makes it the window's active pane. */
   readonly onActivatePane: (paneId: PaneId) => void;
   readonly onClearFocus: () => void;
@@ -570,7 +570,7 @@ export interface WorkspaceViewProps {
   }) => void;
   /** Opens Review in the dock for this Code thread, keeping the transcript in view. */
   readonly onOpenReview?: (threadId: ThreadId, request?: CodeReviewFileRequest) => void;
-  readonly onOpenCitedFile?: (threadId: string, file: CitedFile, mode?: OctantMode) => void;
+  readonly onOpenCitedFile?: (threadId: string, file: CitedFile, mode?: ThreadRoute) => void;
   /** Selects a pull request named on a pane tab for the dock's Review pane. */
   readonly onSelectPullRequest?: (identity: ThreadBoardPullRequestIdentity) => void;
   /** Opens the rail's complete Pull requests overview across Projects. */
@@ -846,14 +846,14 @@ export interface WorkspaceViewProps {
   /** Opens the dock's Canvas tool on this Canvas, beside the thread that wrote it. */
   readonly onOpenCanvasInSidebar?: (card: CanvasThreadReferenceCard) => void;
   readonly onCanvasReferencesObserved?: (
-    mode: OctantMode,
+    mode: ThreadRoute,
     threadId: string,
     cards: ReadonlyArray<CanvasThreadReferenceCard>,
   ) => void;
   readonly onThreadHandedOff?: (
     threadId: string,
     outcome: ThreadHandOffOutcome,
-    mode?: OctantMode,
+    mode?: ThreadRoute,
   ) => void;
   readonly draftProviderGroups?: ReadonlyArray<import("@octant/domain").PickerGroup>;
   readonly chatProviderGroups?: ReadonlyArray<import("@octant/domain").PickerGroup>;
@@ -942,7 +942,7 @@ export interface WorkspaceViewProps {
     newThreadWorkspace: import("@octant/contracts/projects").CodeNewThreadWorkspace,
   ) => Promise<boolean>;
   readonly onCreateProject?: (
-    mode: "chat" | "work" | "code",
+    mode: ThreadRoute,
     name: string,
     receiptId?: string,
     initializeGit?: boolean,
@@ -1376,7 +1376,7 @@ export function WorkspaceView(props: WorkspaceViewProps) {
 /** New thread in a mode, in the Project its draft was started in, else the window's own. */
 function newThreadTab(
   props: Pick<WorkspaceViewProps, "draftProjectSelection" | "projects" | "workspace">,
-  mode: OctantMode,
+  mode: ThreadRoute,
   id: WorkspaceTab["id"],
 ): Extract<WorkspaceTab, { readonly kind: "draft-thread" }> {
   const contextProjectId = props.workspace.contextByMode[mode].projectId;
@@ -1553,7 +1553,7 @@ function taskAccessFor(
         ? {}
         : { sandboxRestrictionsClient: props.sandboxRestrictionsClient }),
       subject: decodeContextSubjectRef({
-        aggregateType: THREAD_STREAM_BY_MODE[thread.mode],
+        aggregateType: THREAD_STREAM_BY_ROUTE[thread.mode],
         aggregateId: thread.threadId,
       }),
       ...(props.onOpenProviderSettings === undefined
@@ -4291,7 +4291,7 @@ function resolveCodeTabCheckoutId(
  */
 function threadMoveEnvironmentFor(
   props: WorkspaceViewProps,
-  mode: "chat" | "code" | "work",
+  mode: ThreadRoute,
 ): ThreadMoveEnvironment {
   const host = props.workspace.contextByMode[mode].host;
   const isThisComputer = host === "local";

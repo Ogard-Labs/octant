@@ -1,5 +1,5 @@
 import { FolderThreadEvents, readThreadSnapshot } from "./threadProjection";
-import { threadModeOfStream } from "./threadIdentity";
+import { threadRouteForStream } from "./threadIdentity";
 import {
   GOAL_LOOP_AGGREGATE_TYPE,
   GOAL_LOOP_EVENT_NAMES,
@@ -204,7 +204,7 @@ function settleUsageResumes(
       status: "invalidated",
       detail: IMPORTED_RESUME_DETAIL,
     };
-    const route = threadModeOfStream(pending.aggregateType);
+    const route = threadRouteForStream(pending.aggregateType);
     const thread =
       route === undefined ? undefined : readThreadSnapshot(connection, pending.threadId, route);
     const threadUpdate =

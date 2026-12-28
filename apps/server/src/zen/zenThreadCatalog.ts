@@ -1,7 +1,7 @@
 import { hasThreadCheckout, hasThreadFolder, threadRoute } from "@octant/domain/thread-policy";
 import type {
   Thread,
-  OctantMode,
+  ThreadRoute,
   CodeCheckoutIdentity,
   HostId,
   ProductSurfaceSettings,
@@ -18,7 +18,7 @@ export interface ZenThreadCatalogDependencies {
   readonly localHostDisplayName: string;
   readonly readSettings: () => ProductSurfaceSettings;
   readonly readProjects: (windowId: WindowId) => Promise<ProjectBootstrap>;
-  readonly readThreads: (routes: ReadonlyArray<OctantMode>) => ReadonlyArray<Thread>;
+  readonly readThreads: (routes: ReadonlyArray<ThreadRoute>) => ReadonlyArray<Thread>;
   readonly readCodeCheckout: (
     checkoutId: CodeCheckoutIdentity["id"],
   ) => CodeCheckoutIdentity | undefined;
@@ -39,7 +39,7 @@ export class ZenThreadCatalog {
     );
 
     const entries: ZenThreadCatalogEntry[] = [];
-    const routes: OctantMode[] = ["code"];
+    const routes: ThreadRoute[] = ["code"];
     if (settings.textThreadsEnabled) routes.push("chat");
     if (settings.folderThreadsEnabled) routes.push("work");
     for (const thread of this.dependencies.readThreads(routes)) {
@@ -86,7 +86,7 @@ export class ZenThreadCatalog {
   }
 
   private entry(input: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly project: ProjectSummary | undefined;
     readonly projectLabel: string;
     readonly thread: Thread;

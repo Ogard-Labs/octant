@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import "../styles/environment.css";
 import {
   decodeAutomationThreadRoutineRequest,
@@ -43,7 +44,7 @@ function localTimeZone(): string {
 export function EnvironmentRoutineForm(props: {
   readonly threadId: string;
   readonly projectId: string;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly busy: boolean;
   readonly onSubmit: (request: AutomationThreadRoutineRequest) => void;
   readonly onClose: () => void;

@@ -1,5 +1,5 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
-import { type ThreadStream } from "@octant/contracts/modes";
+import { type ThreadStream } from "@octant/contracts/thread-route";
 import {
   readToolEnabledThreadWithoutFolder,
   readToolEnabledChatView,

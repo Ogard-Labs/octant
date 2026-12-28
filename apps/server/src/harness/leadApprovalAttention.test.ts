@@ -10,7 +10,7 @@ import {
   EventActor,
   NATIVE_HARNESS_SESSION_EVENT_NAMES,
   type NativeHarnessInteractionSource,
-  type OctantMode,
+  type ThreadRoute,
   type Questionnaire,
 } from "@octant/contracts";
 import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjection";
@@ -103,7 +103,7 @@ function fixture() {
   const stores = openStores(connection);
   const ask = (
     input: {
-      readonly mode?: OctantMode;
+      readonly mode?: ThreadRoute;
       readonly threadId?: string;
       readonly summary?: string;
       readonly child?: boolean;
@@ -477,7 +477,7 @@ describe("the rows a window lists for a Work lead's waiting question", () => {
   function askQuestion(
     stores: ReturnType<typeof fixture>,
     input: {
-      readonly mode?: OctantMode;
+      readonly mode?: ThreadRoute;
       readonly child?: boolean;
       readonly prompt?: string;
       readonly signal?: AbortSignal;

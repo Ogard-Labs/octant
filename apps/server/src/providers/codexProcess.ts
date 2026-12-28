@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { trackSandboxChild } from "../process/sandboxRuntimePolicy";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import { spawn, type ChildProcess } from "node:child_process";
@@ -150,7 +151,7 @@ export type CodexLaunchAuthority =
       readonly extraFolders?: ReadonlyArray<string>;
       /** Folders read and never written: the thread's attachments folder. */
       readonly readOnlyFolders?: ReadonlyArray<string>;
-      readonly mode: "chat" | "work" | "code";
+      readonly mode: ThreadRoute;
       readonly executionPolicy: ProviderExecutionPolicy;
       /**
        * Opt-in sandbox at Full access: the launch stays under Octant's
@@ -193,7 +194,7 @@ export type CodexLaunchAuthority =
  * profile, and Full access keeps no sandbox unless the thread keeps Octant's.
  */
 export function codexRunsNativeSandbox(input: {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly executionPolicy: ProviderExecutionPolicy;
   readonly strict?: boolean | undefined;
   readonly fullAccessSandbox?: boolean | undefined;

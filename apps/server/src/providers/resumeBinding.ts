@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type {
   ProviderInstanceId,
   ProviderModelId,
@@ -19,7 +20,7 @@ export function providerResumeBinding(input: {
   readonly sessionId: ProviderSessionId;
   readonly projectRoot: string;
   /** A connection acquired without a mode runs Code's posture. */
-  readonly mode: "chat" | "work" | "code" | undefined;
+  readonly mode: ThreadRoute | undefined;
   readonly modelId: ProviderModelId;
 }): ProviderResumeBinding {
   return {
@@ -45,7 +46,7 @@ export function resumeBindingRefuses(
     readonly instanceId: ProviderInstanceId;
     readonly sessionId: ProviderSessionId;
     readonly projectRoot: string;
-    readonly mode: "chat" | "work" | "code" | undefined;
+    readonly mode: ThreadRoute | undefined;
     /** Set only by a driver whose sessions keep the model they were opened with. */
     readonly fixedModelId?: ProviderModelId | undefined;
   },

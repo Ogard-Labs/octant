@@ -1,4 +1,4 @@
-import { threadModeOfStream } from "../persistence/threadIdentity";
+import { threadRouteForStream } from "../persistence/threadIdentity";
 import { wireBotFoundation } from "../bots/botFoundation";
 import { serverWorkProjectOf } from "../serverProjects/serverFolderThreads";
 import { projectAgentsMayWriteMemory } from "@octant/domain/project-policy";
@@ -320,7 +320,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       if (!threadFolderService.isAutoFileEnabled()) return;
       for (const event of committed.events) {
         if (event.eventName !== "thread.created@1") continue;
-        const mode = threadModeOfStream(event.aggregateType);
+        const mode = threadRouteForStream(event.aggregateType);
         if (mode === undefined) continue;
         const threadId = String(event.aggregateId);
         queueMicrotask(() => {

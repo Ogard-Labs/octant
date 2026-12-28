@@ -4,7 +4,7 @@ import {
   decodeWindowId,
   type ChatNavigationThread,
   type ThreadWithCheckout,
-  type OctantMode,
+  type ThreadRoute,
   type SideTaskChildState,
   type ThreadMessageQueueRefusalReason,
   type ThreadWithFolderGrant,
@@ -44,7 +44,7 @@ const CODE_ACTIVE = new Set(["incomplete", "waiting"]);
  */
 export function offeringTurnStanding(
   readers: SideTaskTurnReaders,
-  input: { readonly mode: OctantMode; readonly threadId: string; readonly turnId: string },
+  input: { readonly mode: ThreadRoute; readonly threadId: string; readonly turnId: string },
 ): OfferingTurnStanding {
   if (input.mode === "chat") {
     const offering = (readers.chatTurns(input.threadId) ?? []).find(
@@ -198,7 +198,7 @@ export interface SideTaskChildReaders {
 export function createSideTaskChildStanding(
   readers: SideTaskChildReaders,
 ): (child: {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
 }) => SideTaskChildState | "closed" {
   return ({ mode, threadId }) => {

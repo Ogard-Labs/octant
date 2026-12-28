@@ -1,6 +1,6 @@
 import type {
   HubMemberId,
-  OctantMode,
+  ThreadRoute,
   ProjectId,
   RemoteSiblingThreadReference,
   SiblingThreadAction,
@@ -66,7 +66,7 @@ export interface SiblingThreadCaller {
   readonly threadId: SiblingThreadId;
   /** Absent for a thread outside any Project, which reads nothing. */
   readonly projectId: ProjectId | undefined;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   /**
    * True for every running Work and Code turn on this host: a person's, a
    * routine's, a message wake's, a launched thread's. Absent or false holds
@@ -88,7 +88,7 @@ export interface SiblingThreadCaller {
 export interface SiblingThreadFacts {
   readonly threadId: SiblingThreadId;
   readonly projectId: ProjectId | undefined;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   /** Completed or archived. A deleted thread does not resolve at all. */
   readonly closed: boolean;
   /**
@@ -614,7 +614,7 @@ export function siblingThreadActionIngestsContent(action: SiblingThreadAction): 
  * never alone, so a turn with nothing it may do is offered no tool at all.
  */
 export function threadsToolOperations(input: {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   /** The turn's access posture now; `undefined` where the mode has no Plan. */
   readonly posture: string | undefined;
   readonly profileAllowsRead: boolean;

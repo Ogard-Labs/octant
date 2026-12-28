@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   carriedByRelay,
   fetchMobileCanvasDesignPageHtml,
@@ -34,7 +35,7 @@ export interface ConnectorAppTurn {
   readonly transport: MobileRemoteTransport;
   /** Older hosts serve their page directly at this address. A relay needs none. */
   readonly origin?: string | undefined;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   /** A Chat attempt id, Work turn's request id, or Code operation id. */
   readonly turnId: string;

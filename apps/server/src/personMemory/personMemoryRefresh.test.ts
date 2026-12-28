@@ -5,7 +5,7 @@ import {
   ChatAttempt,
   EventActor,
   decodeUtcTimestamp,
-  type OctantMode,
+  type ThreadRoute,
   type ProviderInstanceId,
   type WindowId,
 } from "@octant/contracts";
@@ -131,7 +131,7 @@ function fixture() {
     });
   };
   const scope = (overrides: Record<string, unknown> = {}) => ({
-    mode: "chat" as OctantMode,
+    mode: "chat" as ThreadRoute,
     threadId: THREAD,
     createdAt: T0,
     providerInstanceId: PROVIDER,

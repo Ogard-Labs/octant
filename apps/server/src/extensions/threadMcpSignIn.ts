@@ -15,7 +15,7 @@ import {
 import { hasThreadFolder, threadRoute } from "@octant/domain/thread-policy";
 import { ExtensionProviderFamily } from "@octant/contracts/extensions";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectId } from "@octant/contracts/projects";
 import { resolveDraftExtensionReference, revalidateExtensionSelection } from "@octant/plugin-host";
 import { Schema } from "effect";
@@ -64,7 +64,7 @@ export function createThreadMcpSignInThreads(records: {
   ) => boolean | undefined;
   readonly pinnedExtensionIds: (projectId: string) => ReadonlyArray<string>;
   readonly platform: string;
-}): (mode: OctantMode, threadId: string) => ThreadMcpSignInThread | undefined {
+}): (mode: ThreadRoute, threadId: string) => ThreadMcpSignInThread | undefined {
   return (mode, threadId) => {
     // Windows Strict runs no Octant-operated tool, in any mode.
     if (records.platform === "win32" && records.strict(threadId)) return undefined;
@@ -104,7 +104,7 @@ export function createThreadMcpSignInReader(options: {
     query: ExtensionEffectiveStateQuery,
   ) => ExtensionEffectiveSnapshot;
   /** Undefined when there is no such thread, or its turns carry no extension tools. */
-  readonly thread: (mode: OctantMode, threadId: string) => ThreadMcpSignInThread | undefined;
+  readonly thread: (mode: ThreadRoute, threadId: string) => ThreadMcpSignInThread | undefined;
   /** The listing of these servers, each named `extensionId/componentId`. */
   readonly connections: (servers: ReadonlySet<string>) => Promise<McpServerConnectionListing>;
 }): (request: ThreadMcpSignInRequest) => Promise<McpServerConnectionListing> {

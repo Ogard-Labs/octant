@@ -1,7 +1,7 @@
 import type { ExtensionSnapshot } from "@octant/contracts/extension-rpc";
 import { ExtensionProviderFamily, ExtensionSelection } from "@octant/contracts/extensions";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { Schema } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -66,7 +66,7 @@ function pack(extensionId: string, slug: string, activation: typeof on = on) {
 
 function fixture(
   options: {
-    readonly mode?: OctantMode;
+    readonly mode?: ThreadRoute;
     readonly linear?: typeof on;
     readonly pins?: ReadonlyArray<string>;
     readonly offers?: ReadonlyArray<string>;
@@ -270,7 +270,7 @@ describe("servers a thread's next turn needs signed in", () => {
 
 describe("what a thread's next turn runs as", () => {
   const records = (
-    route: "work" | "chat" | "code",
+    route: ThreadRoute,
     options: {
       readonly onServer?: boolean;
       readonly strict?: boolean;

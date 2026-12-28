@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { AgentRunId } from "./agentRun";
 import { ThreadId } from "./threadId";
@@ -7,7 +8,7 @@ import {
   MAX_CHECKOUT_THREAD_PULL_REQUEST_WAITS,
 } from "./codeProjectPullRequestSwitches";
 import { UtcTimestamp } from "./events";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ThreadWakeup, ThreadWakeupId, ThreadWakeupMode } from "./threadWakeups";
 
@@ -35,7 +36,7 @@ export const ThreadWorkingSubagentWait = Schema.Struct({
   /** Run id for managed runs, observation id for provider children, child thread id for side tasks. */
   id: Schema.NonEmptyString.check(Schema.isMaxLength(2048)),
   /** The child thread's mode for side-task children, so Open navigates straight there. */
-  childMode: Schema.optional(OctantMode),
+  childMode: Schema.optional(ThreadRoute),
   task: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(512)),
   status: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(64)),
   startedAt: UtcTimestamp,
@@ -82,7 +83,7 @@ export const ThreadWaitCommand = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("stop-pull-request-wait"),
-    mode: Schema.Literal("code"),
+    mode: Schema.Literal(THREAD_ROUTE.checkout),
     threadId: ThreadId,
     wait: Schema.Literals(["watch", "auto-fix"]),
     target: CodeProjectPullRequestForgeTarget,

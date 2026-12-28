@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import {
   answerConnectorAppCalls,
@@ -51,7 +52,7 @@ export interface ConnectorAppTurn {
   readonly client:
     | Pick<CanvasClient, "runConnectorApp" | "callConnectorAppTool" | "askConnectorApp">
     | undefined;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   /** A Chat attempt id, a Work turn's request id, or a Code operation id. */
   readonly turnId: string;

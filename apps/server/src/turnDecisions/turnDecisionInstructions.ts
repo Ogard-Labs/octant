@@ -5,7 +5,7 @@ import {
   MAX_TURN_DECISION_OPTIONS,
   MAX_TURN_DECISION_WHY_LENGTH,
   TURN_DECISION_BLOCK_LANGUAGE,
-  type OctantMode,
+  type ThreadRoute,
   type ProviderContextBlock,
 } from "@octant/contracts";
 
@@ -28,6 +28,6 @@ export const TURN_DECISION_INSTRUCTIONS: ProviderContextBlock = {
 };
 
 /** Chat has no decisions: only Work and Code turns are asked for the block. */
-export function turnDecisionInstructions(mode: OctantMode): ReadonlyArray<ProviderContextBlock> {
+export function turnDecisionInstructions(mode: ThreadRoute): ReadonlyArray<ProviderContextBlock> {
   return mode === "chat" ? [] : [TURN_DECISION_INSTRUCTIONS];
 }

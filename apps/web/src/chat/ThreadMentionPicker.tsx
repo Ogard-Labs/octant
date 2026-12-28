@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { MentionableThreadId, ThreadMentionCandidate } from "@octant/contracts";
 import type { TrackerMentionCandidate } from "@octant/contracts/tracker-mention-search";
 import {
@@ -44,7 +45,7 @@ const TRACKER_CHIP = "tracker:";
 export interface ThreadMentionChip {
   readonly threadId: MentionableThreadId;
   readonly title: string;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly placementLabel: string;
   /** Set when the host refused this thread on the last resolve. */
   readonly unavailableReason?: string;

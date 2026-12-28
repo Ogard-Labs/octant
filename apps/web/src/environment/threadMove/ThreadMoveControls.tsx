@@ -1,5 +1,5 @@
 import "../../styles/thread-move-computer.css";
-import { type MovedThreadReference, VisitorThreadMode } from "@octant/contracts";
+import { type MovedThreadReference, ThreadRoute } from "@octant/contracts";
 import { Share2 } from "../../ui/icons";
 import { lazy, Suspense, useState, type Ref } from "react";
 import {
@@ -54,7 +54,7 @@ function sharingHub(
 ): HubAdministrationBridge["hubAdministrationRequest"] | undefined {
   if (
     !environment.isThisComputer ||
-    !(VisitorThreadMode.literals as ReadonlyArray<string>).includes(mode)
+    !(ThreadRoute.literals as ReadonlyArray<string>).includes(mode)
   ) {
     return undefined;
   }

@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { AutomationClient } from "@octant/client-runtime";
 import type { AutomationSummary } from "@octant/contracts/automation";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -116,7 +117,7 @@ function Panel(props: Omit<ComponentProps<typeof EnvironmentRoutines>, "request"
 function renderRoutines(
   automationClient: AutomationClient,
   options: {
-    readonly mode?: "chat" | "work" | "code";
+    readonly mode?: ThreadRoute;
     readonly onOpenRoutine?: (automationId: string) => void;
     readonly coordinator?: boolean;
   } = {},

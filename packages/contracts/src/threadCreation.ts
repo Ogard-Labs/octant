@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { CodeCheckoutId, CodeRepositoryId } from "./code";
@@ -22,10 +23,10 @@ export const ThreadCreationRootId = brandedUuid("ThreadCreationRootId");
 export type ThreadCreationRootId = typeof ThreadCreationRootId.Type;
 
 export const ThreadCreationAuthority = Schema.Union([
-  Schema.Struct({ kind: Schema.Literal("chat") }),
-  Schema.Struct({ kind: Schema.Literal("work"), rootId: ThreadCreationRootId }),
+  Schema.Struct({ kind: Schema.Literal(THREAD_ROUTE.text) }),
+  Schema.Struct({ kind: Schema.Literal(THREAD_ROUTE.folder), rootId: ThreadCreationRootId }),
   Schema.Struct({
-    kind: Schema.Literal("code"),
+    kind: Schema.Literal(THREAD_ROUTE.checkout),
     bindingRevisionId: BindingRevisionId,
     repositoryId: CodeRepositoryId,
     checkoutId: CodeCheckoutId,
@@ -44,25 +45,25 @@ const ThreadCreationContextFields = {
 export const ValidatedThreadCreationContext = Schema.Union([
   Schema.Struct({
     ...ThreadCreationContextFields,
-    mode: Schema.Literal("chat"),
+    mode: Schema.Literal(THREAD_ROUTE.text),
     projectId: Schema.NullOr(ProjectId),
-    authority: Schema.Struct({ kind: Schema.Literal("chat") }),
+    authority: Schema.Struct({ kind: Schema.Literal(THREAD_ROUTE.text) }),
   }),
   Schema.Struct({
     ...ThreadCreationContextFields,
-    mode: Schema.Literal("work"),
+    mode: Schema.Literal(THREAD_ROUTE.folder),
     projectId: ProjectId,
     authority: Schema.Struct({
-      kind: Schema.Literal("work"),
+      kind: Schema.Literal(THREAD_ROUTE.folder),
       rootId: ThreadCreationRootId,
     }),
   }),
   Schema.Struct({
     ...ThreadCreationContextFields,
-    mode: Schema.Literal("code"),
+    mode: Schema.Literal(THREAD_ROUTE.checkout),
     projectId: ProjectId,
     authority: Schema.Struct({
-      kind: Schema.Literal("code"),
+      kind: Schema.Literal(THREAD_ROUTE.checkout),
       bindingRevisionId: BindingRevisionId,
       repositoryId: CodeRepositoryId,
       checkoutId: CodeCheckoutId,

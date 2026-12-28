@@ -1,4 +1,4 @@
-import type { OctantMode } from "@octant/contracts";
+import type { ThreadRoute } from "@octant/contracts";
 import type { ThreadPendingRequest } from "@octant/contracts/pending-requests";
 import { useEffect, useMemo, useRef } from "react";
 import {
@@ -50,7 +50,7 @@ export interface BoardPendingRequests {
   readonly oldestRequestedAt: ReadonlyMap<string, string> | undefined;
 }
 
-const MODES: Readonly<Record<"work" | "code" | "combined", ReadonlyArray<OctantMode>>> = {
+const MODES: Readonly<Record<"work" | "code" | "combined", ReadonlyArray<ThreadRoute>>> = {
   work: ["work"],
   code: ["code"],
   combined: ["code", "work"],

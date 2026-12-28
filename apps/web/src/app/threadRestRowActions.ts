@@ -1,5 +1,5 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ThreadRowActions } from "../projects/ThreadRowMenu";
 import type { ThreadNavigationItem } from "../shell/navigationModel";
 import type { ShellActions } from "./shellActions";
@@ -93,7 +93,7 @@ export function nextThreadRestChange(): number {
 /** One thread's change, gathered while the sidebar sends a selection's commands. */
 export interface ThreadRestBatchItem {
   readonly actions: ThreadRestShellActions;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   readonly change: ThreadRestChange;
   readonly before: ThreadRestRow | undefined;
@@ -158,7 +158,7 @@ export type ThreadRestShellActions = Pick<
  */
 export function runRestChange(
   actions: ThreadRestShellActions,
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadId: string,
   change: ThreadRestChange,
   before: ThreadRestRow | undefined = actions.threadRestRow(mode, threadId),
@@ -198,7 +198,7 @@ export function runRestChange(
 export function restoreArchivedThread(
   actions: ThreadRestShellActions,
   thread: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly title: string;
     /** A Work task marked Done, which Restore un-marks and its Undo marks again. */
@@ -237,13 +237,13 @@ export const AUTO_SETTLE_ACT = "change automatic settling";
  */
 export function threadRestRowActions(
   actions: ThreadRestShellActions,
-): Record<OctantMode, ThreadRestRowActions> {
-  const run = (mode: OctantMode, threadId: string, change: ThreadRestChange): void => {
+): Record<ThreadRoute, ThreadRestRowActions> {
+  const run = (mode: ThreadRoute, threadId: string, change: ThreadRestChange): void => {
     void runRestChange(actions, mode, threadId, change);
   };
   // Never is a standing choice, not a state change, so it offers no Undo: the
   // same menu item takes it back.
-  const setAutoSettle = (mode: OctantMode, threadId: string, autoSettle: "default" | "never") => {
+  const setAutoSettle = (mode: ThreadRoute, threadId: string, autoSettle: "default" | "never") => {
     const sent =
       mode === "code"
         ? actions.setCheckoutThreadAutoSettle(decodeThreadId(threadId), autoSettle)
@@ -261,7 +261,7 @@ export function threadRestRowActions(
       }
     });
   };
-  const rowActions = (mode: OctantMode): ThreadRestRowActions => ({
+  const rowActions = (mode: ThreadRoute): ThreadRestRowActions => ({
     onPinThread: (threadId, pinned) => run(mode, threadId, { kind: pinned ? "pin" : "unpin" }),
     onSetAutoSettle: (threadId, autoSettle) => setAutoSettle(mode, threadId, autoSettle),
     onCompleteThread: (threadId) => run(mode, threadId, { kind: "settle" }),

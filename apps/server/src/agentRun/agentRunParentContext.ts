@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   decodeConversationInputReference,
   type ConversationInputReference,
@@ -28,7 +29,7 @@ export const MAX_PARENT_CONTEXT_CODE_PAGES = 16;
 
 type SourcePoint = Readonly<Record<string, string | number>>;
 interface ParentContextSource {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   /** Absent for a Chat thread outside any Project. */
   readonly projectId?: string;

@@ -1,4 +1,4 @@
-import { type ThreadStream } from "@octant/contracts/modes";
+import { type ThreadStream } from "@octant/contracts/thread-route";
 import { readToolEnabledThreadWithoutFolder } from "../chat/chatToolAuthority";
 import { resolveCodeCheckoutRoot } from "../code/codeCheckoutRootResolver";
 import type { ExternalLinkedWorktreeBinding } from "../code/externalLinkedWorktreeStore";
@@ -22,7 +22,7 @@ import {
   decodeProjectId,
   type EventActor,
   LOCAL_HOST_ID,
-  type OctantMode,
+  type ThreadRoute,
   type ProjectId,
   ThreadCreationRootId,
   type UtcTimestamp,
@@ -351,7 +351,7 @@ export function wireCanvas(deps: CanvasDependencies) {
   // provenance — a hand-off, for one — derives its scope the same way
   // rather than building a parallel one.
   const resolveCanvasWorkspace = (provenance: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
   }): import("@octant/contracts/canvas-cards").CanvasWorkspaceScope | undefined => {
     if (provenance.mode === "chat") {
@@ -1382,7 +1382,7 @@ export function wireCanvas(deps: CanvasDependencies) {
   const threadOwnershipForScope = (
     threadKind: ThreadStream | "image-library",
     scopeId: string,
-  ): { readonly alive: boolean; readonly mode?: OctantMode; readonly projectId?: ProjectId } => {
+  ): { readonly alive: boolean; readonly mode?: ThreadRoute; readonly projectId?: ProjectId } => {
     if (threadKind === "image-library") return { alive: true };
     if (threadKind === "thread.text") {
       const thread = readToolEnabledThreadWithoutFolder(persistence, scopeId as never);
@@ -1719,12 +1719,12 @@ export function appendArtifactMirrorBundleVersion(input: {
   readonly readProject: (projectId: ProjectId) =>
     | {
         readonly id: ProjectId;
-        readonly type: OctantMode;
+        readonly type: ThreadRoute;
         readonly lifecycle: "active" | "archived";
       }
     | undefined;
   readonly resolveCanvasWorkspace: (provenance: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
   }) => CanvasWorkspaceScope | undefined;
   readonly canvasService: Pick<CanvasService, "revise">;

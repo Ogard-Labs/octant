@@ -7,7 +7,7 @@ import {
   type OctantImportCopy,
   type OctantImportCounts,
   type OctantImportHeldBack,
-  type OctantMode,
+  type ThreadRoute,
 } from "@octant/contracts";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { AggregateHeadsProjection } from "./aggregateHeadsProjection";
@@ -25,7 +25,7 @@ import {
 } from "./octantImportTables";
 import { ProjectionRegistry } from "./projection";
 import type { SqliteConnection } from "./sqlitePort";
-import { threadModeOfStream } from "./threadIdentity";
+import { threadRouteForStream } from "./threadIdentity";
 
 /** A non-thread aggregate both apps changed since the last import: Nightly's stays. */
 export type OctantImportKept = OctantImportHeldBack;
@@ -113,7 +113,7 @@ export function mergeOctantSnapshot(input: {
   const previousCopies = previous?.copies ?? [];
   const copiedThreads = new Set(previousCopies.map((copy) => copy.octantThreadId));
 
-  const octantThreads = octantThreadModes(connection);
+  const octantThreads = threadRoutes(connection);
   const octantSpans = aggregateSpans(connection, "octant");
   const nightlySpans = aggregateSpans(connection, "main");
   const nightlyLastByThread = lastChangeByThread(nightlySpans);
@@ -520,18 +520,18 @@ function settlingEventTails(
   return tails;
 }
 
-function octantThreadModes(
+function threadRoutes(
   connection: SqliteConnection,
-): ReadonlyMap<string, ReadonlyArray<OctantMode>> {
+): ReadonlyMap<string, ReadonlyArray<ThreadRoute>> {
   const rows = connection
     .prepare(
       `SELECT DISTINCT stream, aggregate_id FROM octant.event_journal
        WHERE stream IN ('thread.text', 'thread.folder', 'thread.checkout')`,
     )
     .all() as ReadonlyArray<{ readonly stream: string; readonly aggregate_id: string }>;
-  const modes = new Map<string, Array<OctantMode>>();
+  const modes = new Map<string, Array<ThreadRoute>>();
   for (const row of rows) {
-    const mode = threadModeOfStream(row.stream);
+    const mode = threadRouteForStream(row.stream);
     if (mode === undefined) continue;
     modes.set(row.aggregate_id, [...(modes.get(row.aggregate_id) ?? []), mode]);
   }

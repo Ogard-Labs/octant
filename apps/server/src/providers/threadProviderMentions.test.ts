@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { decodeProviderInstance } from "@octant/contracts";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -60,7 +61,7 @@ function fixture(
   overrides: {
     readonly root?: string;
     readonly worktreePath?: string;
-    readonly projectType?: "code" | "work" | "chat";
+    readonly projectType?: ThreadRoute;
     readonly checkoutKind?: "existing-worktree" | "managed-worktree" | "remote-root";
     readonly codeLifecycle?: ThreadWithCheckout["lifecycle"];
     readonly executionPolicy?: "approval-gated" | "full-access" | "plan";

@@ -1,4 +1,4 @@
-import type { OctantMode } from "@octant/contracts";
+import type { ThreadRoute } from "@octant/contracts";
 import type { ThreadPendingRequest } from "@octant/contracts/pending-requests";
 import {
   createContext,
@@ -85,7 +85,7 @@ export const SidebarPendingRequestsContext = createContext<SidebarPendingRequest
   undefined,
 );
 
-const EVERY_MODE: ReadonlyArray<OctantMode> = ["chat", "work", "code"];
+const EVERY_MODE: ReadonlyArray<ThreadRoute> = ["chat", "work", "code"];
 
 /**
  * Whether a row may answer this request in place. Only an approval the host

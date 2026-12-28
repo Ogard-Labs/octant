@@ -1,4 +1,4 @@
-import { THREAD_STREAM_BY_MODE } from "@octant/contracts/modes";
+import { THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
 import {
   type ThreadStat,
   turnDetail,
@@ -100,7 +100,7 @@ function ThreadRows(props: {
 }) {
   const headingId = useId();
   const panelId = useId();
-  const kind = THREAD_STREAM_BY_MODE[props.row.mode];
+  const kind = THREAD_STREAM_BY_ROUTE[props.row.mode];
   // A note every turn carries ("Speed was not measured…") is said once, under
   // the turns, instead of under each of them.
   const sharedNotes = props.open ? notesOfEveryTurn(props.row.turns) : [];

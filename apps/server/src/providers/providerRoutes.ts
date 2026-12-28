@@ -11,7 +11,7 @@ import {
   type ThreadNativeSetupChoice,
   type ThreadNativeSetupRequest,
   type ThreadProjectCode,
-  type OctantMode,
+  type ThreadRoute,
   type ProviderExecutionPolicy,
   type ProviderFailure,
   type ProviderModelId,
@@ -450,7 +450,7 @@ function decodePackagedSmokeTurn(value: unknown) {
     sessionId: decodeProviderSessionId(value.sessionId),
     modelId: value.modelId as ProviderModelId,
     prompt: value.prompt,
-    ...(value.mode === undefined ? {} : { mode: value.mode as OctantMode }),
+    ...(value.mode === undefined ? {} : { mode: value.mode as ThreadRoute }),
     ...(value.executionPolicy === undefined
       ? {}
       : { executionPolicy: value.executionPolicy as ProviderExecutionPolicy }),

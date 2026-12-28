@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProviderExecutionPolicy } from "@octant/contracts";
 import { actsAsHostPerson, type PrincipalKind } from "./remoteAccessPolicy";
 
@@ -16,7 +17,7 @@ export type ProviderCloudSubmissionDecision =
 export function decideProviderCloudSubmission(input: {
   readonly principalKind: PrincipalKind;
   readonly personOwned: boolean;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly executionPolicy: ProviderExecutionPolicy;
   readonly supported: boolean;
   readonly enabled: boolean;

@@ -1,4 +1,4 @@
-import type { OctantImportCopy, OctantMode } from "@octant/contracts";
+import type { OctantImportCopy, ThreadRoute } from "@octant/contracts";
 import { deterministicUuid } from "../deterministicUuid";
 import {
   isExcludedOctantEvent,
@@ -7,7 +7,7 @@ import {
   THREAD_DELETION_EVENT_NAMES,
 } from "./octantImportTables";
 import type { SqliteConnection } from "./sqlitePort";
-import { THREAD_STREAM_BY_MODE } from "./threadIdentity";
+import { THREAD_STREAM_BY_ROUTE } from "./threadIdentity";
 
 /**
  * A thread both apps changed since the last import arrives as a second,
@@ -123,7 +123,7 @@ export function mergeOctantCopies(input: {
   readonly nightlyMark: number;
   readonly previousCopies: ReadonlyArray<OctantImportCopy>;
   readonly conflicts: ReadonlySet<string>;
-  readonly octantThreads: ReadonlyMap<string, ReadonlyArray<OctantMode>>;
+  readonly octantThreads: ReadonlyMap<string, ReadonlyArray<ThreadRoute>>;
   /** Every Octant aggregate key (JSON `[type, id]`) with the one thread it belongs to, if any. */
   readonly octantThreadOfKey: ReadonlyMap<string, string | undefined>;
   readonly nightlySpans: ReadonlyMap<string, Span>;
@@ -366,7 +366,7 @@ interface PlannedEvent {
 function planCopy(input: {
   readonly rows: ReadonlyArray<JournalRow>;
   readonly thread: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly copyThreadId: string;
   readonly fromSequence: number;
   readonly external: ReadonlySet<string>;
@@ -387,7 +387,7 @@ function planCopy(input: {
   const unitEvents = new Set(input.rows.map((row) => row.event_id));
   const eventId = (id: string) =>
     deterministicUuid(`octant-import-copy:${input.copyThreadId}:event:${id}`);
-  const threadType = THREAD_STREAM_BY_MODE[input.mode];
+  const threadType = THREAD_STREAM_BY_ROUTE[input.mode];
   const next = new Map<string, number>();
   const events: Array<PlannedEvent> = [];
   for (const row of input.rows) {

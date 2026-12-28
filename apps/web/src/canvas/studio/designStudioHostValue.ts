@@ -10,7 +10,7 @@ import {
   MAX_CHAT_TURN_CANVAS_SELECTIONS,
   type CanvasContextSelection,
 } from "@octant/contracts/canvasContext";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { PickerGroup } from "@octant/domain";
 import type { CanvasSelectionWithoutId } from "../canvasCommentAgentTurn";
 import type { DesignStudioAgentOutcome, DesignStudioHost } from "./designStudioHost";
@@ -230,7 +230,7 @@ export interface DesignStudioHostInput {
   readonly canvasId: CanvasContextSelection["canvasId"];
   readonly versionId: CanvasContextSelection["versionId"];
   readonly sequence: number;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly activeBlockId: string;
   readonly onSelectPage: (blockId: string) => void;
   /** Adds a page; absent where the Canvas cannot be edited. */

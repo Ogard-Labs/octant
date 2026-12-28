@@ -16,7 +16,7 @@ import {
   type AutomationMissedRunPolicy,
   type AutomationRunLevel,
   type AutomationThreadFinishCondition,
-  type OctantMode,
+  type ThreadRoute,
   type AutomationScheduledTrigger,
   type ProviderExecutionPolicy,
   type ProviderToolDefinition,
@@ -247,7 +247,7 @@ export function createRoutineProposalTools(input: {
   readonly windowId: WindowId;
   readonly thread: {
     readonly id: string;
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly projectId: string;
   };
   /**
@@ -962,7 +962,7 @@ type ParsedInput =
       readonly prompt?: string;
       readonly targetRoutineId?: AutomationId;
       readonly targetThreadId: ReturnType<typeof decodeAutomationThreadId>;
-      readonly targetMode: OctantMode;
+      readonly targetMode: ThreadRoute;
       readonly targetProjectId: ReturnType<typeof decodeProjectId>;
       readonly condition: AutomationThreadFinishCondition;
       readonly expiresAt: UtcTimestamp;

@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   DEFAULT_ZEN_APPEARANCE,
   DEFAULT_ZEN_VIEWPORT,
@@ -38,7 +39,7 @@ const id = (last: number) => `00000000-0000-4000-8000-0000000009${String(last).p
 
 interface DeskThread {
   readonly title: string;
-  readonly mode: "code" | "work" | "chat";
+  readonly mode: ThreadRoute;
   readonly project: { readonly id: string; readonly name: string } | undefined;
   readonly modelId: string;
   readonly minutesAgo: number;

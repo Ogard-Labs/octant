@@ -4,7 +4,7 @@ import {
   CheckoutThreadView,
   NativeHarnessSessionView,
   ProjectBootstrap,
-  type OctantMode,
+  type ThreadRoute,
   type ProjectSummary,
   type Questionnaire,
   FolderThreadBootstrap,
@@ -145,7 +145,7 @@ export interface AgentPersonRequest {
 
 export interface AgentThreadState {
   readonly threadId: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly title: string;
   readonly projectName?: string;
   /**
@@ -177,7 +177,7 @@ export interface AgentThreadState {
  */
 export async function readAgentThreadState(
   session: OpenedLocalControlSession,
-  opened: { readonly threadId: string; readonly mode: OctantMode; readonly projectName?: string },
+  opened: { readonly threadId: string; readonly mode: ThreadRoute; readonly projectName?: string },
   options: { readonly turns?: number } = {},
 ): Promise<HostRefusal | { readonly kind: "read"; readonly state: AgentThreadState }> {
   const port = agentThreadPort(session, opened.mode, opened.threadId);
@@ -253,7 +253,7 @@ export async function openAndReadAgentThread(
  */
 export async function waitForAgentTurn(
   session: OpenedLocalControlSession,
-  opened: { readonly threadId: string; readonly mode: OctantMode; readonly projectName?: string },
+  opened: { readonly threadId: string; readonly mode: ThreadRoute; readonly projectName?: string },
   options: {
     readonly timeoutMs: number;
     readonly turns?: number;
@@ -417,7 +417,7 @@ export async function answerAgentQuestion(
 
 export interface AgentProjectRow {
   readonly name: string;
-  readonly type: "chat" | "work" | "code";
+  readonly type: ThreadRoute;
   readonly folder?: string;
 }
 
@@ -447,7 +447,7 @@ export function projectRow(project: ProjectSummary): AgentProjectRow {
 
 export interface AgentThreadRow {
   readonly threadId: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly title: string;
   readonly projectName?: string;
   readonly updatedAt: string;
@@ -466,7 +466,7 @@ export async function listRecentAgentThreads(
   const inScope = (projectId: string | undefined) =>
     wanted === undefined || (projectId !== undefined && projectId === wanted);
   const row = (
-    mode: OctantMode,
+    mode: ThreadRoute,
     thread: {
       readonly id: unknown;
       readonly title: string;
@@ -551,7 +551,7 @@ async function harnessQuestions(
 export interface AgentWaitingRequest {
   readonly threadId: string;
   readonly threadTitle: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly kind: string;
   readonly text?: string;
   readonly waitingSince: string;

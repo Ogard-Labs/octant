@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import { decodeCanvasCreateResult } from "@octant/contracts/canvas-cards";
 import { CANVAS_SCHEMA_VERSION } from "@octant/contracts/canvas";
@@ -124,7 +125,7 @@ const TOOL_CALL = {
 };
 
 function bundleFor(
-  mode: "chat" | "work" | "code",
+  mode: ThreadRoute,
   threadId: string,
   toolCalls?: ThreadExportSource["toolCalls"],
 ) {
@@ -1165,7 +1166,7 @@ describe("live GET /api/host-control/export across multiple and archived Project
       });
 
       // Seed windowWithCodeA with ONLY Code Project A open; windowWithNoCodeProject stays open on no Project.
-      const pane = (prefix: string, mode: "chat" | "work" | "code") => ({
+      const pane = (prefix: string, mode: ThreadRoute) => ({
         kind: "pane" as const,
         nodeId: `${prefix}0000000-0000-4000-8000-000000000001`,
         paneId: `${prefix}0000000-0000-4000-8000-000000000002`,

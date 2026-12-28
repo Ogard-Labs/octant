@@ -1,4 +1,4 @@
-import { isThreadStream } from "@octant/contracts/modes";
+import { isThreadStream } from "@octant/contracts/thread-route";
 /**
  * The host's delivery of owed side-task reports into their offering thread.
  * A turn that ends in a side-task child owes its parent a journaled turn

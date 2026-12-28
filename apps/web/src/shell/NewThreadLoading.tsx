@@ -1,6 +1,6 @@
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 
-const ROOTS: Readonly<Record<OctantMode, string>> = {
+const ROOTS: Readonly<Record<ThreadRoute, string>> = {
   chat: "draft-thread",
   work: "work-composer-adapter",
   code: "code-composer-adapter",
@@ -17,7 +17,7 @@ const ROOTS: Readonly<Record<OctantMode, string>> = {
  * cannot see the shape. The bars hold still: a placeholder does not shimmer.
  */
 export function NewThreadLoading(props: {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   /** What is opening, as assistive technology hears it. */
   readonly label?: string;
   /** The root of the screen on its way, where it is not the mode's New thread (Chat's start). */

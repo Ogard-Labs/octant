@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   createHash,
   randomBytes as defaultRandomBytes,
@@ -96,7 +97,7 @@ export interface AgentAccessServiceOptions {
   /** The private listener's origin, certificate pin, and host id, while it is on. */
   readonly listener: () => AgentListenerFacts | undefined;
   /** An active Project's type, or undefined when no active Project has the id. */
-  readonly projectType: (projectId: string) => "chat" | "work" | "code" | undefined;
+  readonly projectType: (projectId: string) => ThreadRoute | undefined;
 }
 
 /** Who made a grant change, for the journal. */

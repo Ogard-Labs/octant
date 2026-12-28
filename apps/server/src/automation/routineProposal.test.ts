@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -93,7 +94,7 @@ const profile = Schema.decodeUnknownSync(AgentProfile)({
   updatedAt: NOW,
 });
 
-function harness(options: { readonly mode?: "chat" | "work" | "code" } = {}) {
+function harness(options: { readonly mode?: ThreadRoute } = {}) {
   const mode = options.mode ?? "work";
   const directory = mkdtempSync(join(tmpdir(), "octant-routine-proposal-"));
   directories.push(directory);

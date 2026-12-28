@@ -1,4 +1,4 @@
-import { THREAD_STREAM_BY_MODE } from "@octant/contracts/modes";
+import { THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -142,7 +142,7 @@ it("composes the real persisted Code and hydrated Work feedback owner through se
                     },
                   });
             append("project", project.id, "project.created@1", { project });
-            append(THREAD_STREAM_BY_MODE[mode], thread.id, "thread.created@1", {
+            append(THREAD_STREAM_BY_ROUTE[mode], thread.id, "thread.created@1", {
               kind: "thread-created",
               thread,
             });

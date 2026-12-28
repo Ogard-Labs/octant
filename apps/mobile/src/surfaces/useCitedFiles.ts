@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { useCallback, useRef, useState } from "react";
 import { Alert } from "react-native";
 import {
@@ -18,7 +19,7 @@ import { tShared } from "../language/translate";
  */
 export function useCitedFiles(input: {
   readonly transport: MobileRemoteTransport | undefined;
-  readonly mode?: "chat" | "work" | "code" | undefined;
+  readonly mode?: ThreadRoute | undefined;
   readonly threadId: string | undefined;
   readonly projectId?: string | undefined;
   readonly checkoutId?: string | undefined;

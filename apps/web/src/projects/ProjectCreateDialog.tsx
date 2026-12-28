@@ -3,7 +3,7 @@ import type { FolderBrowseClient } from "@octant/client-runtime/folder-browse-cl
 import type { GithubClient } from "@octant/client-runtime/github-client";
 import type { GithubCloneClient } from "@octant/client-runtime/github-clone-client";
 import type { GithubRepositoryRow } from "@octant/contracts";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { decodeProjectId, type ProjectId } from "@octant/contracts/projects";
 import { Download, FolderOpen } from "../ui/icons";
 import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
@@ -51,17 +51,17 @@ export interface ProjectCreateDialogProps {
   readonly initialGithubRepository?: GithubRepositoryRow;
   /** Open on adding several folders at once instead of the one-folder form. */
   readonly initialSeveralFolders?: boolean;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly onClose: () => void;
   readonly onCreate: (
-    mode: OctantMode,
+    mode: ThreadRoute,
     name: string,
     receiptId?: string,
     initializeGit?: boolean,
   ) => Promise<ProjectId | undefined>;
   readonly onCreated: (
     projectId: ProjectId,
-    mode: OctantMode,
+    mode: ThreadRoute,
     name: string,
     options?: { readonly bulk?: boolean },
   ) => void;

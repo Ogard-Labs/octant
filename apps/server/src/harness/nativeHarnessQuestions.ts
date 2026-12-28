@@ -10,7 +10,7 @@ import {
   type NativeHarnessQuestion,
   type Questionnaire,
   type NativeHarnessQuestionId,
-  type OctantMode,
+  type ThreadRoute,
   type ProjectId,
   type NativeHarnessSlotCandidate,
   type NativeHarnessInteractionSource,
@@ -78,7 +78,7 @@ export interface NativeHarnessQuestionStoreOptions {
    */
   readonly onAsked?: (input: {
     readonly threadId: string;
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly question: NativeHarnessQuestion;
   }) => void;
   /**
@@ -105,7 +105,7 @@ export class NativeHarnessQuestionStore {
 
   ask(input: {
     readonly threadId: string;
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly projectId?: ProjectId | undefined;
     readonly lead: NativeHarnessSlotCandidate;
     readonly source?: NativeHarnessInteractionSource;

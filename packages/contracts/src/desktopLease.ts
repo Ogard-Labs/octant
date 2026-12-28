@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { GuidString, NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { EventActor, UtcTimestamp } from "./events";
@@ -104,7 +105,7 @@ export const DesktopMachine = Schema.Struct({
 export type DesktopMachine = typeof DesktopMachine.Type;
 
 /** Chat never leases: a Chat Project has no root to send an artifact from. */
-export const DesktopLeaseMode = Schema.Literals(["work", "code"]);
+export const DesktopLeaseMode = Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]);
 export type DesktopLeaseMode = typeof DesktopLeaseMode.Type;
 
 export const DesktopLeaseOwner = Schema.Struct({

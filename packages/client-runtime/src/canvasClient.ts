@@ -53,7 +53,7 @@ import {
   type CanvasShareSnapshotRequest,
   type CanvasShareSnapshotRevokeRequest,
   CanvasThreadReferenceCardsOutcome,
-  type OctantMode,
+  type ThreadRoute,
   type ProjectId,
   CanvasDesignRunOutcome,
   CanvasVideoTicketOutcome,
@@ -405,7 +405,7 @@ export interface CanvasClient {
    */
   recipes?(): Promise<CanvasDocumentRecipeCatalog>;
   threadReferenceCards(input: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly projectId: ProjectId | null;
   }): Promise<CanvasThreadReferenceCardsOutcome>;
@@ -415,7 +415,7 @@ export interface CanvasClient {
    * omits it, and the command always asks the agent instead.
    */
   threadArtifact?(input: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly projectId: ProjectId | null;
     readonly command: ComposerArtifactCommandName;

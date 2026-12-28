@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { harnessRetryStatusText } from "@octant/domain";
@@ -44,7 +45,7 @@ export interface NativeHarnessSessionPanelProps {
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;
   /** The thread's mode, which decides whose questions this panel answers. */
-  readonly mode?: "chat" | "work" | "code";
+  readonly mode?: ThreadRoute;
   readonly watchingOnly?: boolean;
   readonly onCodeFileQuestions?: (requestIds: ReadonlyArray<string>) => void;
   /** The countdown to a provider retry, for the thread's working indicator. */

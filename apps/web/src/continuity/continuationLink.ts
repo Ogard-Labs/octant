@@ -1,9 +1,9 @@
 import { decodeThreadId } from "@octant/contracts/thread-id";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 
 export function readContinuationLink(
   value: string,
-): { readonly mode: OctantMode; readonly threadId: string } | undefined {
+): { readonly mode: ThreadRoute; readonly threadId: string } | undefined {
   try {
     const url = new URL(value);
     const mode = url.searchParams.get("continueMode");
@@ -17,7 +17,7 @@ export function readContinuationLink(
 }
 export function continuationLink(
   origin: string,
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadId: string,
 ): string | undefined {
   try {

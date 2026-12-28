@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { THREAD_HEADERS, THREAD_HEADERS_BY_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   ATTACHMENT_MEDIA_TYPE_PATTERN,
@@ -26,7 +27,7 @@ export const MOBILE_ATTACHMENT_MAX_BYTES = Math.min(
   MAX_CODE_ATTACHMENT_BYTES,
 );
 
-export type MobileAttachmentMode = "chat" | "work" | "code";
+export type MobileAttachmentMode = ThreadRoute;
 export type MobileAttachmentSource = "camera" | "library" | "file";
 
 export interface MobileAttachmentOffer {

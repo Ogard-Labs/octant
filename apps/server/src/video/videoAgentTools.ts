@@ -1,4 +1,4 @@
-import { type ThreadStream } from "@octant/contracts/modes";
+import { type ThreadStream } from "@octant/contracts/thread-route";
 import { randomUUID } from "node:crypto";
 import {
   MAX_VIDEO_REFERENCES,

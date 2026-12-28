@@ -23,7 +23,7 @@ import {
   type AgentRunWorkspaceReceipt,
   type MultiModelPoolCandidate,
   type MultiModelRouteDecisionReceipt,
-  type OctantMode,
+  type ThreadRoute,
   type ProviderContextBlock,
   type ProviderModelCapability,
   type WorktreeReceiptId,
@@ -124,7 +124,7 @@ export interface AgentRunWorktreeReceiptPort {
 export interface AgentRunParentContextPort {
   readonly resolve: (input: {
     readonly parentThreadId: AgentRunParentThreadId;
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
   }) =>
     | ReadonlyArray<ProviderContextBlock>
     | AdmittedParentSelection
@@ -468,7 +468,7 @@ function resolveAdmittedContext(
  */
 export function resolveParentContextSelection(
   port: AgentRunParentContextPort | undefined,
-  input: { readonly parentThreadId: AgentRunParentThreadId; readonly mode: OctantMode },
+  input: { readonly parentThreadId: AgentRunParentThreadId; readonly mode: ThreadRoute },
 ): AdmittedParentSelection {
   const resolved = port?.resolve(input);
   if (resolved !== undefined && "unavailable" in resolved) {

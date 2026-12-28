@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   existsSync,
   mkdirSync,
@@ -1115,7 +1116,7 @@ describe("native harness composition", () => {
         const transcripts = new MemoryNativeHarnessTranscriptStore();
         const own = decodeProviderSessionId("00000000-0000-4000-8000-000000000a21");
         const otherMode = decodeProviderSessionId("00000000-0000-4000-8000-000000000a22");
-        const bind = (bound: "chat" | "work" | "code") => ({
+        const bind = (bound: ThreadRoute) => ({
           instanceId: decodeProviderInstanceId(providerInstanceId),
           modelId: decodeProviderModelId("harness-model"),
           projectRoot: "/nonexistent",

@@ -1,5 +1,5 @@
 import { INDEFINITE_SNOOZE_UNTIL, snoozeWakeLabel, threadShelf, threadWoke } from "@octant/domain";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectThreadsAccess } from "../projects/ProjectThreadsSection";
 import type { ThreadNavigationItem, ThreadRowActivity } from "./navigationModel";
 import type { ThreadSearchListingStatus } from "./ThreadSearchOverlay";
@@ -105,7 +105,7 @@ export function threadSearchContentListingForStatus(
 }
 
 export function projectThreadsAccessForMode(input: {
-  readonly activeMode: OctantMode;
+  readonly activeMode: ThreadRoute;
   readonly chat: {
     readonly status: string;
     readonly errorMessage?: string;
@@ -183,7 +183,7 @@ export function projectThreadsAccessForMode(input: {
 }
 
 export function sidebarThreadGroupsForMode(input: {
-  readonly activeMode: OctantMode;
+  readonly activeMode: ThreadRoute;
   readonly checkoutThreads: ReadonlyArray<ThreadNavigationItem>;
   readonly folderThreads: ReadonlyArray<ThreadNavigationItem>;
 }):

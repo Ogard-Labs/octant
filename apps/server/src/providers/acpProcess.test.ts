@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   chmodSync,
   copyFileSync,
@@ -1111,7 +1112,7 @@ describe("ACP child-server profiles", () => {
       hostAuthenticationPath: join(target.canonicalRoot, "host-auth"),
     });
     const prepare = (level: {
-      readonly mode?: "chat" | "work" | "code";
+      readonly mode?: ThreadRoute;
       readonly executionPolicy: ProviderExecutionPolicy;
       readonly fullAccessSandbox?: boolean;
       readonly strict?: boolean;
@@ -1170,7 +1171,7 @@ describe("ACP child-server profiles", () => {
       projectCode: true,
     } as const;
     const prepareKimi = (level: {
-      readonly mode?: "chat" | "work" | "code";
+      readonly mode?: ThreadRoute;
       readonly executionPolicy: ProviderExecutionPolicy;
       readonly nativeSetup?: ProviderNativeSetup;
     }) => {
@@ -3554,7 +3555,7 @@ describe("Google Antigravity's Agent Platform credentials file", () => {
 
 describe("ACP agents launch without Octant's sandbox in Work and Code outside Strict", () => {
   async function launchFor(input: {
-    readonly mode: "chat" | "work" | "code";
+    readonly mode: ThreadRoute;
     readonly executionPolicy: ProviderExecutionPolicy;
     readonly strict?: boolean;
     readonly fullAccessSandbox?: boolean;

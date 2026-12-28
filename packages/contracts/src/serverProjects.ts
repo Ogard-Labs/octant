@@ -8,6 +8,7 @@
  * never carry a key, a key path, or SSH configuration.
  */
 
+import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { NonEmptyTrimmedString, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { CodeCheckoutId, CodeRepositoryId } from "./code";
@@ -117,7 +118,7 @@ export const ServerProjectName = Schema.Trimmed.check(Schema.isNonEmpty(), Schem
  * the first catalog had, so a Code Project's record stays exactly what it was
  * and an older build never reads a Work Project as Code: it cannot decode one.
  */
-export const ServerProjectMode = Schema.Literal("work");
+export const ServerProjectMode = Schema.Literal(THREAD_ROUTE.folder);
 
 export const ServerProject = Schema.Struct({
   id: ProjectId,

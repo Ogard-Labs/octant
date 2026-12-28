@@ -4,12 +4,12 @@ import type {
   ThreadQuietUpdate,
   WorkArchivedThreads,
 } from "@octant/contracts";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { threadActivityTime } from "@octant/domain/thread-completion-policy";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 export interface ArchivedThreadEntry {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly projectId?: string;
   readonly threadId: string;
   readonly title: string;
@@ -115,7 +115,7 @@ function useArchivePages<T>(
 }
 
 // Match the phone's host order. Within a mode the host already breaks ties by id.
-const MODE_ORDER: Readonly<Record<OctantMode, number>> = { chat: 0, work: 1, code: 2 };
+const MODE_ORDER: Readonly<Record<ThreadRoute, number>> = { chat: 0, work: 1, code: 2 };
 
 function compareArchiveRows(left: ArchiveRow, right: ArchiveRow): number {
   const a = threadActivityTime(left);

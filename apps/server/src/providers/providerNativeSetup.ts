@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type {
   Project,
   ProjectId,
@@ -56,7 +57,7 @@ export interface SessionNativeSetupInput {
   readonly projectId?: ProjectId;
   /** The Chat, Work, or Code thread the session serves; its own choice outranks the account's. */
   readonly threadId?: string;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly executionPolicy: ProviderExecutionPolicy;
 }
 

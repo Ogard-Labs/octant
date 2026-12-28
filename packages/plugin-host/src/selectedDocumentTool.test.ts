@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { describe, expect, it, vi } from "vitest";
 import type { PlatformToolHostPort } from "./ports/platformTools";
 import {
@@ -18,7 +19,7 @@ const selection = {
 } as const;
 const change = { opaqueRef: selection.opaqueRef, revision: selection.revision, text: "New text" };
 
-function fixture(mode: "chat" | "work" | "code", plan = false) {
+function fixture(mode: ThreadRoute, plan = false) {
   const read = vi.fn(async () => selection);
   const replace = vi.fn(async () => ({ status: "replaced", revision: "revision-2" }) as const);
   const turn = {

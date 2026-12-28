@@ -18,7 +18,7 @@ import {
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { DEFAULT_HOME_ACTIVITY } from "@octant/domain/activity-range-policy";
 import { readComputerResources as readLoad } from "../host/computerResources";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { PaneId } from "@octant/contracts/shell";
 import { localHostDisplayName, type createLocalServerClient } from "@octant/client-runtime";
 import { useMemo } from "react";
@@ -102,7 +102,7 @@ export interface HomeStartInput {
     | "startNewThread"
     | "updateSettings"
   >;
-  readonly activeMode: OctantMode;
+  readonly activeMode: ThreadRoute;
   /** Every Project name by id across all modes, for Pinned threads and Routines due today. */
   readonly allProjectNames?: ReadonlyMap<string, string> | undefined;
   /** Off when the Board plugin is switched off: Running cards lead to Activity instead. */
@@ -432,7 +432,7 @@ function buildHomeReadSources(
         });
   const readComputerResources = (hostId: string, signal: AbortSignal) =>
     readLoad(hostResourceClient, hostFederationTransports, computerLaunchHostId, hostId, signal);
-  const openThread = (mode: OctantMode, threadId: string) => {
+  const openThread = (mode: ThreadRoute, threadId: string) => {
     actions.closeWorkspaceReaders();
     actions.selectThread(mode, threadId);
   };

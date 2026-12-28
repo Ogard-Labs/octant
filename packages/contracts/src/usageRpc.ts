@@ -3,7 +3,7 @@ import { NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives
 import { UtcTimestamp } from "./events";
 import { ProviderInstanceId, ProviderModelId } from "./providers";
 import { ContextEntryCategory } from "./context";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { HostId } from "./host";
 import { TurnMetricsSummary } from "./turnMetrics";
 import { UsageQuality, UsageRecord } from "./usage";
@@ -35,7 +35,7 @@ export const UsageQueryFilter = Schema.Struct({
   modelId: Schema.optional(ProviderModelId),
   subjectAggregateType: Schema.optional(NonEmptyTrimmedString),
   subjectAggregateId: Schema.optional(Schema.String),
-  mode: Schema.optional(OctantMode),
+  mode: Schema.optional(ThreadRoute),
   projectId: Schema.optional(Schema.String),
   requestShape: Schema.optional(StableRequestShape),
   category: Schema.optional(ContextEntryCategory),

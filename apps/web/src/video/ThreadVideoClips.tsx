@@ -1,5 +1,5 @@
 import type { VideoGenerationClient } from "@octant/client-runtime/video-generation-client";
-import type { ImageGenerationScopeId, VideoJob, VideoJobThreadKind } from "@octant/contracts";
+import type { ImageGenerationScopeId, VideoJob, ThreadStream } from "@octant/contracts";
 import {
   createContext,
   useCallback,
@@ -40,7 +40,7 @@ function revokeClipUrl(url: string | undefined): void {
  * seeking does not download the whole clip.
  */
 export function ThreadVideoClips(props: {
-  readonly threadKind: VideoJobThreadKind;
+  readonly threadKind: ThreadStream;
   readonly scopeId: ImageGenerationScopeId | undefined;
 }) {
   const client = useContext(VideoClientContext);

@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   decodeThreadBoardPullRequestSummaries,
   decodeWindowId,
@@ -33,7 +34,7 @@ const windowId = decodeWindowId("00000000-0000-4000-8000-000000000a01");
 const NOW = Date.parse("2026-12-13T12:00:00.000Z");
 const HOUR = 3_600_000;
 
-type Mode = "chat" | "work" | "code";
+type Mode = ThreadRoute;
 const MODES: ReadonlyArray<Mode> = ["chat", "work", "code"];
 
 interface Seed {

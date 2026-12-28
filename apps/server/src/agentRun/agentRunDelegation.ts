@@ -21,7 +21,7 @@ import {
   type NativeHarnessCandidateRejectionReason,
   type NativeHarnessRejectedCandidate,
   type NativeHarnessRouteDecision,
-  type OctantMode,
+  type ThreadRoute,
   type PeerCapabilityTarget,
   type Project,
   type ProviderExecutionPolicy,
@@ -196,7 +196,7 @@ export interface AgentRunDelegationOptions {
   readonly orchestration: Pick<AgentRunOrchestrationService, "start"> &
     Partial<Pick<AgentRunOrchestrationService, "resume" | "steer" | "waitsForProviderSlot">>;
   readonly persistence: Pick<AgentRunPersistenceService, "getById">;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly parentThreadId: string;
   readonly windowId: string;
   readonly uuid: () => string;

@@ -1,4 +1,4 @@
-import type { AgentRunAuthority, OctantMode } from "@octant/contracts";
+import type { AgentRunAuthority, ThreadRoute } from "@octant/contracts";
 
 /**
  * Conservative, mode-derived AgentRun authority ceilings.
@@ -21,7 +21,7 @@ import type { AgentRunAuthority, OctantMode } from "@octant/contracts";
  * silently inherits a standing project-default grant it was not explicitly
  * given.
  */
-export function defaultAgentRunAuthorityCeilingForMode(mode: OctantMode): AgentRunAuthority {
+export function defaultAgentRunAuthorityCeilingForMode(mode: ThreadRoute): AgentRunAuthority {
   switch (mode) {
     case "chat":
       return {

@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { decodeProviderRuntimeEvent } from "@octant/contracts";
 import { AGENT_RUN_MAX_ACTIVE_GLOBAL } from "@octant/domain";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -190,7 +191,7 @@ function createHandler(
         | { readonly unavailable: string }
         | undefined;
     };
-    readonly parentMode?: "chat" | "work" | "code";
+    readonly parentMode?: ThreadRoute;
     readonly workspace?: AgentRunControlAdmissionDependencies["workspace"];
     readonly snapshotCanvas?: AgentRunRouteDependencies["snapshotCanvas"];
     readonly resolveCenterContext?: AgentRunRouteDependencies["resolveCenterContext"];
@@ -2568,7 +2569,7 @@ describe("agentRunRoutes", () => {
   const bindingRevision = "88888888-8888-4888-8888-888888888888";
   const projectId = "77777777-7777-4777-8777-777777777777";
 
-  function workspaceStub(mode: "chat" | "work" | "code" = "chat") {
+  function workspaceStub(mode: ThreadRoute = "chat") {
     return {
       prepare: async () =>
         mode === "chat"

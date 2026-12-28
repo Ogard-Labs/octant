@@ -7,7 +7,7 @@ import type { PreviewTextRequest, PreviewTextReply } from "@octant/contracts/pre
 import { randomUUID } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { Schema } from "effect";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ThreadId } from "@octant/contracts/thread-id";
 import type { ProjectId, ProjectType } from "@octant/contracts/projects";
 import {
@@ -95,7 +95,7 @@ function safeParse<T>(parse: () => T | undefined): T | "parse-failed" {
  * read-only, including when Full access is remembered for a Code Project.
  */
 export interface PreviewAuthorityContext {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly projectType: ProjectType;
   readonly activeProjectId: ProjectId;
   readonly activeHostId: PreviewHostId;

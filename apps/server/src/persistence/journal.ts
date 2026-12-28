@@ -45,7 +45,7 @@ import {
 } from "./projection";
 import { replayAggregateTypesInOrder } from "./journalHydration";
 import type { SqliteConnection, SqliteStatement } from "./sqlitePort";
-import { threadIdHeldByAnotherMode, threadModeOfStream } from "./threadIdentity";
+import { threadIdHeldByAnotherRoute, threadRouteForStream } from "./threadIdentity";
 
 export interface JournalAppendOptions {
   readonly beforeEvents?: (connection: SqliteConnection) => void | ReadonlyArray<unknown>;
@@ -142,7 +142,7 @@ function acceptsThreadStream(
     hasThreadBinding(payload) &&
     payload.thread.id === id &&
     payload.thread.version === version &&
-    threadRoute(payload.thread) === threadModeOfStream(stream) &&
+    threadRoute(payload.thread) === threadRouteForStream(stream) &&
     (name !== "thread.completion-confirmed@1" || stream === "thread.folder")
   );
 }
@@ -728,11 +728,11 @@ export class Journal {
         // Checked here, inside the append's transaction, so every path that
         // starts a thread is covered and two creations racing on one id
         // cannot both pass.
-        const threadMode = threadModeOfStream(request.aggregate.aggregateType);
+        const threadMode = threadRouteForStream(request.aggregate.aggregateType);
         if (
           head === undefined &&
           threadMode !== undefined &&
-          threadIdHeldByAnotherMode(this.#connection, threadMode, request.aggregate.aggregateId)
+          threadIdHeldByAnotherRoute(this.#connection, threadMode, request.aggregate.aggregateId)
         ) {
           throw new ThreadIdInUse({
             aggregateType: request.aggregate.aggregateType,

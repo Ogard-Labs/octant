@@ -8,7 +8,7 @@ import { displayLabelText } from "@octant/domain/display-masking-policy";
 import { shortAge } from "@octant/domain/short-age";
 import { desktopDisplayMask } from "./desktopDisplayMask";
 
-export type MenuBarThreadMode = FleetActivityThread["mode"];
+export type MenuBarThreadRoute = FleetActivityThread["mode"];
 
 import type {
   MenuBarNavigatorStatus,
@@ -31,7 +31,7 @@ export function openMenuBarOffer<T>(
 
 export interface MenuBarFleetThread {
   readonly offerWindowId?: string;
-  readonly mode: MenuBarThreadMode;
+  readonly mode: MenuBarThreadRoute;
   readonly threadId: string;
   readonly title: string;
   readonly projectName?: string;

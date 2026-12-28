@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ConversationInputPolicy } from "./conversationInputs";
@@ -15,7 +16,7 @@ import {
   AgentRunWorkspaceRefusalReason,
 } from "./agentRun";
 import { WorktreeReceiptId } from "./code";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { MultiModelPool } from "./multiModelPool";
 import { BindingRevisionId, ProjectId } from "./projects";
 import { ProviderInstanceId, ProviderModelId, ProviderModelOptionValues } from "./providers";
@@ -32,17 +33,17 @@ import { ProviderInstanceId, ProviderModelId, ProviderModelOptionValues } from "
 export const AgentRunCreationWorkspace = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("chat-virtual"),
-    mode: Schema.Literal("chat"),
+    mode: Schema.Literal(THREAD_ROUTE.text),
     receiptId: Schema.optional(AgentRunWorkspaceReceiptId),
   }),
   Schema.Struct({
     kind: Schema.Literal("work-root"),
-    mode: Schema.Literal("work"),
+    mode: Schema.Literal(THREAD_ROUTE.folder),
     receiptId: AgentRunWorkspaceReceiptId,
   }),
   Schema.Struct({
     kind: Schema.Literal("code-worktree"),
-    mode: Schema.Literal("code"),
+    mode: Schema.Literal(THREAD_ROUTE.checkout),
     worktreeReceiptId: WorktreeReceiptId,
   }),
 ]);
@@ -56,19 +57,19 @@ export type AgentRunCreationWorkspace = typeof AgentRunCreationWorkspace.Type;
 export const AgentRunWorkspaceHandle = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("chat-virtual"),
-    mode: Schema.Literal("chat"),
+    mode: Schema.Literal(THREAD_ROUTE.text),
     receiptId: AgentRunWorkspaceReceiptId,
   }),
   Schema.Struct({
     kind: Schema.Literal("work-root"),
-    mode: Schema.Literal("work"),
+    mode: Schema.Literal(THREAD_ROUTE.folder),
     receiptId: AgentRunWorkspaceReceiptId,
     projectId: ProjectId,
     bindingRevisionId: BindingRevisionId,
   }),
   Schema.Struct({
     kind: Schema.Literal("code-worktree"),
-    mode: Schema.Literal("code"),
+    mode: Schema.Literal(THREAD_ROUTE.checkout),
     worktreeReceiptId: WorktreeReceiptId,
     confirmation: Schema.Literals(["prepared", "confirmed"]),
   }),
@@ -116,7 +117,7 @@ export const AgentRunCreationRequest = Schema.Struct({
   compareGroup: Schema.optional(AgentRunCompareGroup),
   role: AgentRunRole,
   task: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(8192)),
-  mode: OctantMode,
+  mode: ThreadRoute,
   providerInstanceId: ProviderInstanceId,
   modelId: ProviderModelId,
   reasoning: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128))),
@@ -184,7 +185,7 @@ export const AgentRunControlRequest = Schema.Struct({
 export type AgentRunControlRequest = typeof AgentRunControlRequest.Type;
 
 export const AgentRunControlResolvedFacts = Schema.Struct({
-  mode: OctantMode,
+  mode: ThreadRoute,
   projectId: Schema.optional(ProjectId),
   allowedRoles: Schema.Array(AgentRunRole),
   providerInstanceId: ProviderInstanceId,

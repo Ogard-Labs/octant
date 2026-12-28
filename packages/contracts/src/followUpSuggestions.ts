@@ -13,7 +13,7 @@
 
 import { Schema } from "effect";
 import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import {
   MAX_NATIVE_HARNESS_FOLLOW_UPS,
   NativeHarnessFollowUpCreation,
@@ -57,7 +57,7 @@ export type FollowUpSuggestedBy = typeof FollowUpSuggestedBy.Type;
  */
 export const ThreadFollowUpSuggestions = Schema.Struct({
   threadId: GuidString,
-  mode: OctantMode,
+  mode: ThreadRoute,
   projectId: Schema.optional(ProjectId),
   suggestedBy: FollowUpSuggestedBy,
   followUps: NativeHarnessFollowUpSet,
@@ -79,7 +79,7 @@ export type ThreadFollowUpSuggestions = typeof ThreadFollowUpSuggestions.Type;
 
 export const ThreadFollowUpsSuggested = Schema.Struct({
   threadId: GuidString,
-  mode: OctantMode,
+  mode: ThreadRoute,
   projectId: Schema.optional(ProjectId),
   suggestedBy: FollowUpSuggestedBy,
   followUps: NativeHarnessFollowUpSet,

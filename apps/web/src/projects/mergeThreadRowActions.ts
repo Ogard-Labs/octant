@@ -1,11 +1,11 @@
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ThreadNavigationItem } from "../shell/navigationModel";
 import type { ThreadGroupsController } from "./threadGroupStore";
 import type { ThreadRowActions } from "./ThreadRowMenu";
 
 /** A Project page can supply one set of commands. The sidebar supplies one per kind. */
 export interface ThreadListActions extends ThreadRowActions {
-  readonly byMode?: Readonly<Record<OctantMode, ThreadRowActions>>;
+  readonly byMode?: Readonly<Record<ThreadRoute, ThreadRowActions>>;
   /** The person's groups, for every row a group can hold. */
   readonly groups?: ThreadGroupsController | undefined;
 }
@@ -37,7 +37,7 @@ export function mergeThreadRowActions(
   };
 }
 
-export type SelectSidebarThread = (threadId: string, mode?: OctantMode) => void;
+export type SelectSidebarThread = (threadId: string, mode?: ThreadRoute) => void;
 
 export function selectThreadFromRow(
   thread: ThreadNavigationItem,

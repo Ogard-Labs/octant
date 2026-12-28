@@ -6,7 +6,7 @@ import {
   MAX_CODE_CONVERSATION_PAGE_SIZE,
   MAX_CODE_EVIDENCE_BATCH_ITEMS,
   FolderlessThreadView,
-  type OctantMode,
+  type ThreadRoute,
   type ThreadWithFolderGrant,
   ChatCommandResult,
   CodeNavigation,
@@ -96,7 +96,7 @@ export interface AgentPendingQuestion {
 
 export interface AgentThreadSnapshot {
   readonly id: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly title: string;
   readonly providerInstanceId: string;
   readonly modelId: string;
@@ -122,7 +122,7 @@ export interface AgentThreadSnapshot {
 }
 
 export interface AgentThreadPort {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   read(): Promise<AgentThreadSnapshot | undefined>;
   send(
@@ -249,7 +249,7 @@ export function snapshotFromChat(view: FolderlessThreadView): AgentThreadSnapsho
 
 export function agentThreadPort(
   session: OpenedLocalControlSession,
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadId: string,
 ): AgentThreadPort {
   if (mode === "work") return folderThreadPort(session, threadId);
@@ -716,7 +716,7 @@ export async function createAgentThread(
   session: OpenedLocalControlSession,
   input: {
     /** `auto` picks the Project whose folder holds the working directory, else Chat. */
-    readonly mode: OctantMode | "auto";
+    readonly mode: ThreadRoute | "auto";
     readonly title: string;
     readonly projectName?: string | undefined;
     readonly cwd?: string | undefined;
@@ -755,7 +755,7 @@ export async function createAgentThread(
   | {
       readonly kind: "created";
       readonly threadId: string;
-      readonly mode: OctantMode;
+      readonly mode: ThreadRoute;
       readonly projectName?: string;
       /** `--access full-access` saved Full access on the Code Project, for every new thread there. */
       readonly projectRemembersFullAccess?: true;
@@ -782,7 +782,7 @@ export async function createAgentThread(
   // thread goes; anywhere else is a Chat thread.
   const folder = input.cwd ?? process.cwd();
   if (project === undefined && input.mode !== "chat") project = projectHolding(active, folder);
-  const mode: OctantMode =
+  const mode: ThreadRoute =
     input.mode !== "auto" ? input.mode : project === undefined ? "chat" : project.type;
   if (mode !== "chat" && (project === undefined || project.type !== mode)) {
     return {
@@ -1101,7 +1101,7 @@ export async function attachAgentThread(
   session: OpenedLocalControlSession,
   input: {
     readonly threadId?: string | undefined;
-    readonly mode: OctantMode | "auto";
+    readonly mode: ThreadRoute | "auto";
     readonly projectName?: string | undefined;
     readonly cwd?: string | undefined;
   },
@@ -1216,7 +1216,7 @@ export async function openAgentThreadById(
   threadId: string,
 ): Promise<
   | HostRefusal
-  | { readonly kind: "opened"; readonly mode: OctantMode; readonly projectName?: string }
+  | { readonly kind: "opened"; readonly mode: ThreadRoute; readonly projectName?: string }
 > {
   const attached = await attachAgentThread(session, { threadId, mode: "auto" });
   if (attached.kind === "refused") return attached;
@@ -1279,7 +1279,7 @@ export function pickAgentModel<T extends { readonly endpoint: string; readonly m
 /** The Work or Code Project whose bound folder holds the directory, deepest match first. */
 export function projectHolding<
   T extends {
-    readonly type: "chat" | "work" | "code";
+    readonly type: ThreadRoute;
     readonly binding?: { readonly canonicalRoot: string };
   },
 >(active: ReadonlyArray<T>, directory: string): T | undefined {

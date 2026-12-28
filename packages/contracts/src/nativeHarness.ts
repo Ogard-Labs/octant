@@ -15,6 +15,7 @@
  * pointer at durable evidence.
  */
 
+import { THREAD_ROUTE } from "./threadProtocol";
 import {
   MAX_QUESTION_HEADER_LENGTH,
   MAX_QUESTION_OPTIONS,
@@ -40,7 +41,7 @@ import {
   ThreadGoalCriterionId,
   ThreadGoalEvidenceRef,
 } from "./goal";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { MAX_TOOL_EGRESS_HOST_LENGTH, ToolEgressPort, ToolEgressRuleHost } from "./toolEgressHost";
 import {
   NativeHarnessJob,
@@ -1068,7 +1069,7 @@ export const NativeHarnessFollowUpCreation = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("new-thread"),
-    mode: OctantMode,
+    mode: ThreadRoute,
     projectId: Schema.optional(ProjectId),
     title: FollowUpTitle,
     /** Present once the thread exists; a preview has none. */
@@ -1076,7 +1077,7 @@ export const NativeHarnessFollowUpCreation = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("new-worktree"),
-    mode: Schema.Literal("code"),
+    mode: Schema.Literal(THREAD_ROUTE.checkout),
     projectId: ProjectId,
     title: FollowUpTitle,
     /** Present once the thread exists; a preview has none. */
@@ -1540,7 +1541,7 @@ export type NativeHarnessSessionStatus = typeof NativeHarnessSessionStatus.Type;
 export const NativeHarnessSession = Schema.Struct({
   id: NativeHarnessSessionId,
   threadId: GuidString,
-  mode: OctantMode,
+  mode: ThreadRoute,
   projectId: Schema.optional(ProjectId),
   /** The lead's slot and the candidate it currently runs on. */
   leadSlotId: NativeHarnessSlotId,

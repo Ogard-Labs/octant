@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   CanvasBlock,
   CanvasImageBlock,
@@ -444,13 +445,13 @@ type ChatCanvasOwner = "project" | "thread";
 type ResolvedCanvasTarget =
   | {
       readonly kind: "ready";
-      readonly mode: "chat" | "work" | "code";
+      readonly mode: ThreadRoute;
       /** Echoed into the request, which the service decodes and reauthorizes. */
       readonly workspace:
         | CanvasWorkspaceScope
         | { readonly kind: "chat-virtual"; readonly projectId: string };
       readonly context: {
-        readonly mode: "chat" | "work" | "code";
+        readonly mode: ThreadRoute;
         /** Null for a Canvas owned by a Chat thread outside a Chat Project. */
         readonly projectId: string | null;
         readonly workspace?: CanvasWorkspaceScope;
@@ -460,7 +461,7 @@ type ResolvedCanvasTarget =
       readonly project:
         | {
             readonly id: string;
-            readonly type: "chat" | "work" | "code";
+            readonly type: ThreadRoute;
             readonly lifecycle: "active";
           }
         | undefined;
@@ -622,10 +623,7 @@ const LAYOUT_GROUP_GUIDE =
  * Project has no folder, so its designs reach only images generated in it,
  * and a Chat thread outside a Project reaches only its own.
  */
-function designAssetGuidance(
-  mode: "chat" | "work" | "code",
-  chatOwner: ChatCanvasOwner = "project",
-): string {
+function designAssetGuidance(mode: ThreadRoute, chatOwner: ChatCanvasOwner = "project"): string {
   const sources =
     mode === "chat"
       ? `Each asset is a generated image made in ${chatOwner === "thread" ? "this thread" : "this Project"}, {"kind": "generated-image", "imageId": "<attachment id of a completed image>"}. This thread has no folder, so a file path is refused.`
@@ -869,7 +867,7 @@ function projectBrandGuidance(projectBrand: CanvasProjectBrand | undefined) {
 
 function describedGuidance(
   kinds: ReadonlyArray<string>,
-  mode: "chat" | "work" | "code",
+  mode: ThreadRoute,
   chatOwner: ChatCanvasOwner = "project",
   projectBrand?: CanvasProjectBrand,
 ): Readonly<Record<string, string>> {
@@ -897,7 +895,7 @@ function describedGuidance(
 }
 
 export function canvasToolDescription(
-  mode: "chat" | "work" | "code",
+  mode: ThreadRoute,
   scope: "thread" | "run" = "thread",
   chatOwner: ChatCanvasOwner = "project",
 ): string {
@@ -1950,7 +1948,7 @@ export function createChildCanvasAgentTools(options: {
   readonly run: {
     readonly id: string;
     readonly parentThreadId: string;
-    readonly mode: "chat" | "work" | "code";
+    readonly mode: ThreadRoute;
     readonly projectId?: string;
     readonly providerInstanceId: CanvasAuthoringThread["providerInstanceId"];
     readonly modelId: CanvasAuthoringThread["modelId"];
@@ -1998,7 +1996,7 @@ async function resolveChildCanvasTarget(options: {
   };
   readonly run: {
     readonly id: string;
-    readonly mode: "chat" | "work" | "code";
+    readonly mode: ThreadRoute;
     readonly projectId?: string;
     readonly parentThreadId: string;
   };
@@ -2042,7 +2040,7 @@ async function resolveChildCanvasTarget(options: {
 }
 
 function canvasToolSet(options: {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly scope: "thread" | "run";
   /** Who owns a Chat thread's Canvases; a Chat Project unless said otherwise. */
   readonly chatOwner?: ChatCanvasOwner;

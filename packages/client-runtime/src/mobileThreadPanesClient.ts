@@ -1,4 +1,4 @@
-import { THREAD_STREAM_BY_MODE } from "@octant/contracts/modes";
+import { type ThreadRoute, THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
 import {
   CodeConversationWindow,
   CodeEnvironmentObservation,
@@ -572,7 +572,7 @@ export type MobileContextMeter =
  */
 export function loadMobileContextMeter(
   transport: MobileRemoteTransport,
-  input: { readonly mode: "chat" | "work" | "code"; readonly threadId: string },
+  input: { readonly mode: ThreadRoute; readonly threadId: string },
 ): Promise<MobilePaneRead<MobileContextMeter>> {
   const failure = "Context could not be read.";
   return attempt(async (): Promise<MobilePaneRead<MobileContextMeter>> => {
@@ -610,7 +610,7 @@ export function loadMobileContextMeter(
     }
     const request = decodeContextInspectorRequest({
       subject: {
-        aggregateType: THREAD_STREAM_BY_MODE[input.mode],
+        aggregateType: THREAD_STREAM_BY_ROUTE[input.mode],
         aggregateId: input.threadId,
       },
     });

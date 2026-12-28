@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "./threadProtocol";
+import { ThreadRoute } from "./threadRoute";
 import { ApprovalAnswerOffers } from "./approvalAnswers";
 import { personDecides } from "./hostAnswer";
 import {
@@ -177,7 +179,7 @@ export type WorkPendingRequestAnswer = typeof WorkPendingRequestAnswer.Type;
 
 const WorkPendingRequestFields = {
   ...PendingRequestFields,
-  mode: Schema.Literal("work"),
+  mode: Schema.Literal(THREAD_ROUTE.folder),
   projectId: ProjectId,
   threadId: ThreadId,
   text: WorkRequestSanitizedText,
@@ -202,7 +204,7 @@ export type CodePendingQuestionAnswer = typeof CodePendingQuestionAnswer.Type;
 
 const CodePendingRequestFields = {
   ...PendingRequestFields,
-  mode: Schema.Literal("code"),
+  mode: Schema.Literal(THREAD_ROUTE.checkout),
   projectId: ProjectId,
   threadId: ThreadId,
 } as const;
@@ -264,7 +266,7 @@ const ChildPendingRequestFields = {
    * answer in. A Chat thread has no dock, so a row for its subagent would send
    * the person to a place with nothing to answer.
    */
-  mode: Schema.Literals(["work", "code"]),
+  mode: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
   projectId: Schema.optional(ProjectId),
   /** The parent thread the subagent works under. */
   threadId: AgentRunParentThreadId,
@@ -321,7 +323,7 @@ const childTextKeepsModeBounds = (request: {
  */
 const LeadApprovalFields = {
   ...PendingRequestFields,
-  mode: Schema.Literals(["chat", "work", "code"]),
+  mode: ThreadRoute,
   kind: Schema.Literal("lead-approval"),
   /** Absent for a Chat thread filed under no Project. */
   projectId: Schema.optional(ProjectId),
@@ -339,7 +341,7 @@ const MAX_LEAD_APPROVAL_TEXT_LENGTH = 240;
  * bound of a Code approval summary, and Chat keeps the harness summary bound.
  */
 const leadTextKeepsModeBounds = (request: {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly text: string;
 }): boolean =>
   request.mode === "work"
@@ -362,7 +364,7 @@ const leadTextKeepsModeBounds = (request: {
  */
 const LeadQuestionFields = {
   ...PendingRequestFields,
-  mode: Schema.Literal("work"),
+  mode: Schema.Literal(THREAD_ROUTE.folder),
   kind: Schema.Literal("lead-question"),
   projectId: ProjectId,
   threadId: ThreadId,
@@ -391,7 +393,7 @@ export const WorkflowQuestionPendingRequest = Schema.Struct({
   attempt: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
   workflow: ScriptedWorkflowName,
   projectId: ProjectId,
-  mode: Schema.Literals(["chat", "work", "code"]),
+  mode: ThreadRoute,
   step: ScriptedWorkflowStepName,
   title: ScriptedWorkflowAskRequest.fields.title,
   detail: ScriptedWorkflowPendingDetail,
@@ -468,7 +470,7 @@ export const PendingRequest = Schema.Union([
     .check(Schema.makeFilter(sameThread, { jsonSchema: {} })),
   Schema.Struct({
     ...PendingRequestFields,
-    mode: Schema.Literal("work"),
+    mode: Schema.Literal(THREAD_ROUTE.folder),
     kind: Schema.Literal("decision"),
     historical: Schema.optional(Schema.Boolean),
     projectId: ProjectId,
@@ -530,7 +532,7 @@ export const PendingRequest = Schema.Union([
   WorkflowQuestionPendingRequest,
   Schema.Struct({
     ...PendingRequestFields,
-    mode: Schema.Literal("chat"),
+    mode: Schema.Literal(THREAD_ROUTE.text),
     kind: Schema.Literal("question"),
     /** Absent for a Chat thread filed under no Project. */
     projectId: Schema.optional(ProjectId),
@@ -617,7 +619,7 @@ export const PENDING_REQUEST_DECISIONS_MEDIA_TYPE = "application/vnd.octant.deci
 export const WaitingAsk = Schema.Struct({
   kind: WaitingAskKind,
   askId: GuidString,
-  mode: Schema.Literals(["chat", "work", "code"]),
+  mode: ThreadRoute,
   /** Absent for a Chat thread filed under no Project. */
   projectId: Schema.optional(ProjectId),
   threadId: GuidString,
@@ -639,7 +641,7 @@ const DecisionKey = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/));
 export const DecisionSuggestion = Schema.Struct({
   ...PendingRequestFields,
   deferralKey: DecisionKey,
-  mode: Schema.Literals(["chat", "work", "code"]),
+  mode: ThreadRoute,
   projectId: Schema.optional(ProjectId),
   threadId: GuidString,
   sourceTurnId: GuidString,

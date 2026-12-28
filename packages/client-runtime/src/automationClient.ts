@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   AUTOMATION_THREAD_FINISHED_READS_FLAG,
   AutomationEventSourceChoices,
@@ -32,7 +33,7 @@ export type AutomationClientCommand = AutomationCommand extends infer T
   : never;
 
 export interface AutomationListInput {
-  readonly mode?: "all" | "chat" | "work" | "code";
+  readonly mode?: "all" | ThreadRoute;
   readonly projectId?: string;
   readonly search?: string;
   readonly limit?: number;

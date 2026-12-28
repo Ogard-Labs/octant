@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { isAcpAgentKind } from "@octant/contracts/acp-agent-profiles";
 import { DEFAULT_WORK_ACCESS } from "@octant/contracts";
 import type {
@@ -255,7 +256,7 @@ export function isWindowsStrictConfinedTurn(input: {
   readonly access: ThreadAccess;
   readonly strict: boolean;
   readonly driverKind?: ProviderDriverKind | undefined;
-  readonly mode?: "chat" | "work" | "code" | undefined;
+  readonly mode?: ThreadRoute | undefined;
 }): boolean {
   return (
     input.platform === "win32" &&
@@ -307,7 +308,7 @@ export type WindowsProviderLaunch =
   | { readonly status: "refused"; readonly reason: string };
 
 export function windowsProviderLaunch(input: {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly executionPolicy: ProviderExecutionPolicy;
   readonly fullAccessSandbox?: boolean | undefined;
   readonly strict?: boolean | undefined;
@@ -347,7 +348,7 @@ export function windowsProviderLaunch(input: {
  * clients and coding workspaces run providers this way.
  */
 export function providerHoldsLevelWithoutSandbox(input: {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly executionPolicy: ProviderExecutionPolicy;
   readonly strict?: boolean | undefined;
   readonly fullAccessSandbox?: boolean | undefined;

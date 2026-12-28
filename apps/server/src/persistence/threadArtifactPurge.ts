@@ -1,6 +1,6 @@
 import { lstat, readdir, readFile, realpath, rm } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
-import type { OctantMode, ThreadPurgeKeptFile } from "@octant/contracts";
+import type { ThreadRoute, ThreadPurgeKeptFile } from "@octant/contracts";
 import { createArtifactMirrorFilePort } from "../canvas/artifactMirrorFilePort";
 import { keepImportedWorktreeRecord } from "../code/importedWorktreeRecords";
 import { THREAD_INDEX_DIRECTORY } from "../code/managedWorktreeReceiptStore";
@@ -22,7 +22,7 @@ import { removeRuntimeScratchFolder } from "../providers/providerRuntimeScratch"
 export interface ThreadArtifactPurgeInput {
   readonly connection: SqliteConnection;
   readonly dataDirectory: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   /**
    * The directories the managed-worktree service keeps one repository's
@@ -59,7 +59,7 @@ export interface ThreadArtifactPurgeInput {
   readonly purgeCodeAttachments: (threadId: string) => Promise<void>;
   /** Removes attached files copied to an SSH server for a server-Project thread, or journals a retry if unreachable. */
   readonly purgeServerAttachments?: (input: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
   }) => Promise<void>;
   readonly purgeGeneratedImages: (threadId: string) => Promise<void>;

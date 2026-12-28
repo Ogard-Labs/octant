@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   decodeLayoutNodeId,
   decodePaneId,
@@ -71,7 +72,7 @@ const ids = {
   checkoutThread: decodeThreadId("00000000-0000-4000-8000-000000000602"),
 };
 
-const welcomeSurface = (id = ids.tabA, mode: "chat" | "work" | "code" = "code") =>
+const welcomeSurface = (id = ids.tabA, mode: ThreadRoute = "code") =>
   decodeWorkspaceTab({ kind: "welcome", id, mode, title: `Surface ${id.slice(-3)}` });
 
 const settingsSurface = (id = ids.tabA) =>

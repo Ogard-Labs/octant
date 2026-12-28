@@ -1,4 +1,4 @@
-import { THREAD_STREAM_BY_MODE } from "@octant/contracts/modes";
+import { THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdirSync, realpathSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -91,7 +91,7 @@ it("admits a local Work or Code connection from the active pane and contacts onl
                 kind: "checkout-observed",
                 checkout,
               });
-            append(THREAD_STREAM_BY_MODE[mode], thread.id, "thread.created@1", {
+            append(THREAD_STREAM_BY_ROUTE[mode], thread.id, "thread.created@1", {
               kind: "thread-created",
               thread,
             });

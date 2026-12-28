@@ -1,4 +1,4 @@
-import { ThreadStream } from "./modes";
+import { ThreadStream } from "./threadRoute";
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { UtcTimestamp } from "./events";

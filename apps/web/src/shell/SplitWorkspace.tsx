@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   NEEDS_YOU_PRESENTATION,
   THREAD_STATUS_PRESENTATION,
@@ -108,7 +109,7 @@ export interface SplitWorkspaceProps {
   readonly activePaneId?: PaneId;
   readonly focusedPaneId?: PaneId;
   readonly layout: WorkspaceLayoutNode;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   /** A pointer landing anywhere in a pane makes it the window's active pane. */
   readonly onActivatePane: (paneId: PaneId) => void;
   readonly onClearFocus: () => void;

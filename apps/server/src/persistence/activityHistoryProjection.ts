@@ -8,7 +8,7 @@ import {
   type ActivityFinish,
   type ActivityKind,
   type ActivityRunSource,
-  type OctantMode,
+  type ThreadRoute,
   type UtcTimestamp,
 } from "@octant/contracts";
 import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
@@ -104,7 +104,7 @@ interface RunRow {
   readonly execution: string;
   readonly thread_id: string | null;
   readonly project_id: string | null;
-  readonly mode: OctantMode | null;
+  readonly mode: ThreadRoute | null;
   readonly terminal_finish: ActivityFinish | null;
   readonly terminal_at: string | null;
   readonly stop_requested: number;
@@ -190,7 +190,7 @@ export class ActivityHistoryProjection implements Projection {
 
   #threadSeen(
     connection: SqliteConnection,
-    mode: OctantMode,
+    mode: ThreadRoute,
     threadId: string,
     projectId: string | null,
   ): void {
@@ -205,7 +205,7 @@ export class ActivityHistoryProjection implements Projection {
 
   #threadProject(
     connection: SqliteConnection,
-    mode: OctantMode,
+    mode: ThreadRoute,
     threadId: string,
   ): string | null | undefined {
     const row = connection
@@ -394,7 +394,7 @@ export class ActivityHistoryProjection implements Projection {
       readonly execution: string;
       readonly threadId?: string;
       readonly projectId?: string | null;
-      readonly mode?: OctantMode;
+      readonly mode?: ThreadRoute;
       readonly occurredAt: string;
       readonly finish: ActivityFinish | undefined;
     },

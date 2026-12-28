@@ -1,6 +1,6 @@
 import { decodeThreadRetentionThreadId } from "@octant/contracts/thread-retention";
 import { agentRunChildBranchIntent } from "../agentRun/agentRunChildWorktreePort";
-import { readThreadIdModes } from "../persistence/threadIdentity";
+import { readRoutesForThreadId } from "../persistence/threadIdentity";
 import { readThreadPurgeTombstone } from "../persistence/threadRetentionProjection";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 import type { ManagedWorktreeReceiptStore } from "./managedWorktreeReceiptStore";
@@ -20,7 +20,7 @@ export function movedThreadBranchIntent(threadId: string): string {
  */
 export function hasThreadRecord(connection: SqliteConnection, threadId: string): boolean {
   return (
-    readThreadIdModes(connection, threadId).length > 0 ||
+    readRoutesForThreadId(connection, threadId).length > 0 ||
     readThreadPurgeTombstone(connection, "code", decodeThreadRetentionThreadId(threadId)) !==
       undefined
   );

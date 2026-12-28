@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { randomBytes } from "node:crypto";
 import {
   decodeAgentRunParentThreadId,
@@ -75,7 +76,7 @@ function paneWith(surface: WorkspaceTab): WorkspaceLayoutNode {
 
 function withSurface(
   workspace: WindowWorkspace,
-  mode: "chat" | "work" | "code",
+  mode: ThreadRoute,
   surface: Parameters<typeof paneWith>[0],
 ): WindowWorkspace {
   return {

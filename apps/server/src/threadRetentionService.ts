@@ -7,7 +7,7 @@ import {
   UtcTimestamp,
   decodeProjectId,
   type EventActor,
-  type OctantMode,
+  type ThreadRoute,
   type ProjectId,
   type PurgeThreadsOutcome,
   type PurgeThreadsRequest,
@@ -33,7 +33,7 @@ import { readProject } from "./persistence/projectProjection";
 import { readAggregateVersion } from "./persistence/chatProjection";
 import type { Journal } from "./persistence/journal";
 import type { SqliteConnection } from "./persistence/sqlitePort";
-import { threadIdHeldByAnotherMode } from "./persistence/threadIdentity";
+import { threadIdHeldByAnotherRoute } from "./persistence/threadIdentity";
 import {
   mirroredFilesStillThere,
   type MirrorFileCandidate,
@@ -117,7 +117,7 @@ export interface ThreadRetentionServiceOptions {
    * before it does; a throw there stops the purge with the thread whole.
    */
   readonly purgeThreadArtifacts?: (input: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: ThreadRetentionThreadId;
     readonly beforeRemoval: () => Promise<void>;
   }) => Promise<ReadonlyArray<MirrorFileCandidate> | void> | void;
@@ -137,7 +137,7 @@ export interface ThreadRetentionServiceOptions {
    */
   readonly forgetThreadPresentation?: (
     threads: ReadonlyArray<{
-      readonly mode: OctantMode;
+      readonly mode: ThreadRoute;
       readonly threadId: ThreadRetentionThreadId;
     }>,
   ) => void;
@@ -225,7 +225,7 @@ export class ThreadRetentionService {
       ...existence,
       ...(request.scope.kind === "thread"
         ? {
-            threadIdHeldByAnotherMode: threadIdHeldByAnotherMode(
+            threadIdHeldByAnotherRoute: threadIdHeldByAnotherRoute(
               this.#connection,
               request.scope.mode,
               String(request.scope.threadId),
@@ -245,7 +245,7 @@ export class ThreadRetentionService {
       now: occurredAt,
     }).filter(
       (subject) =>
-        !threadIdHeldByAnotherMode(this.#connection, subject.mode, String(subject.threadId)),
+        !threadIdHeldByAnotherRoute(this.#connection, subject.mode, String(subject.threadId)),
     );
     const alreadyPurged =
       request.scope.kind === "thread" && existence.threadAlreadyPurged === true
@@ -262,8 +262,10 @@ export class ThreadRetentionService {
           ]
         : [];
     const notDeleted: MirrorFileCandidate[] = [];
-    const erased: Array<{ readonly mode: OctantMode; readonly threadId: ThreadRetentionThreadId }> =
-      [];
+    const erased: Array<{
+      readonly mode: ThreadRoute;
+      readonly threadId: ThreadRetentionThreadId;
+    }> = [];
     // A Project's barrier covers the whole Project, whatever threads the
     // selection picked, and holds until its own records are erased.
     const projectQuiet =
@@ -421,7 +423,7 @@ export class ThreadRetentionService {
     return { threadExists: retainedThreadExists(this.#connection, scope.mode, scope.threadId) };
   }
 
-  #tombstoneProject(mode: OctantMode, threadId: ThreadRetentionThreadId): ProjectId | undefined {
+  #tombstoneProject(mode: ThreadRoute, threadId: ThreadRetentionThreadId): ProjectId | undefined {
     return readThreadPurgeTombstone(this.#connection, mode, threadId)?.projectId;
   }
 

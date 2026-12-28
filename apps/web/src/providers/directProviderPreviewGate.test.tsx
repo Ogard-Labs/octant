@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type {
   ProviderInstance,
   ProviderModel,
@@ -186,7 +187,7 @@ function observed(
 function groups(
   instances: ReadonlyArray<ProviderInstance>,
   observedByInstance: Map<ProviderInstanceId, ProviderObservedState>,
-  mode: "chat" | "work" | "code" = "chat",
+  mode: ThreadRoute = "chat",
   currentSelection?: ModelPickerSelection,
 ): ReadonlyArray<PickerGroup> {
   return buildModelPickerGroups({ instances, observedByInstance, mode, currentSelection });

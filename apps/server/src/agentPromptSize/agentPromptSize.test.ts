@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { describe, expect, it } from "vitest";
 import {
   CANVAS_DELIVERY_INSTRUCTIONS,
@@ -90,7 +91,7 @@ describe("agent prompt size", () => {
   });
 
   it("measures the widest form of a tool whose definition depends on the turn", () => {
-    const schemaOf = (context: "chat" | "work" | "code", name: string) =>
+    const schemaOf = (context: ThreadRoute, name: string) =>
       JSON.stringify(promptTools(context).find((tool) => tool.name === name));
     // A Code thread with linked issues may update them.
     expect(schemaOf("code", "octant_github")).toContain('"close"');

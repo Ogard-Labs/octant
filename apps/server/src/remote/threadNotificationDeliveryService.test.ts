@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -55,7 +56,7 @@ const projects: Record<string, string | undefined> = {
   [folderThread]: "Finance",
   [checkoutThread]: "Octant",
 };
-const modes: Record<string, "chat" | "work" | "code"> = {
+const modes: Record<string, ThreadRoute> = {
   [folderlessThread]: "chat",
   [folderThread]: "work",
   [checkoutThread]: "code",

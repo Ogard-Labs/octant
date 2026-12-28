@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { githubLaunchEnvironment } from "../github/ghProfileEnvironment";
 import { sandboxAuthorityDirectory, trackSandboxChild } from "../process/sandboxRuntimePolicy";
 import { startLinuxControlRelay, type LinuxControlRelay } from "../process/linuxControlRelay";
@@ -129,7 +130,7 @@ export interface OpenCodeProcessStartInput {
   /** Folders read at every level and written at none: the thread's attachments folder. */
   readonly readOnlyFolders?: ReadonlyArray<string>;
   /** Product mode used to derive the OS process policy before launch. */
-  readonly mode?: "chat" | "work" | "code";
+  readonly mode?: ThreadRoute;
   /** Effective thread policy used to derive filesystem/process/network limits. */
   readonly executionPolicy?: ProviderExecutionPolicy;
   /**
@@ -488,7 +489,7 @@ export const OPENCODE_CHAT_PLAN_REFUSAL =
  */
 export function openCodeRefusesTurnHere(input: {
   readonly platform: NodeJS.Platform;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly executionPolicy: ProviderExecutionPolicy;
 }): boolean {
   return (

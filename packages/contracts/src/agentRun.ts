@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "./threadProtocol";
 import { ChildWorktreeSnapshot } from "./childWorktreeSources";
 import {
   GuidString,
@@ -14,7 +15,7 @@ import {
 } from "./conversationInputs";
 import { ThreadId } from "./threadId";
 import { AggregateVersion, UtcTimestamp } from "./events";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { MultiModelRouteDecisionReceipt } from "./multiModelPool";
 import { BindingRevisionId, ProjectId } from "./projects";
 import {
@@ -163,18 +164,18 @@ export type AgentRunAuthority = typeof AgentRunAuthority.Type;
 export const AgentRunWorkspaceReceipt = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("chat-virtual"),
-    mode: Schema.Literal("chat"),
+    mode: Schema.Literal(THREAD_ROUTE.text),
   }),
   Schema.Struct({
     kind: Schema.Literal("work-root"),
-    mode: Schema.Literal("work"),
+    mode: Schema.Literal(THREAD_ROUTE.folder),
     projectId: ProjectId,
     bindingRevisionId: BindingRevisionId,
     canonicalRoot: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(4096)),
   }),
   Schema.Struct({
     kind: Schema.Literal("code-worktree"),
-    mode: Schema.Literal("code"),
+    mode: Schema.Literal(THREAD_ROUTE.checkout),
     projectId: ProjectId,
     checkoutRoot: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(4096)),
     worktreeRoot: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(4096)),
@@ -278,7 +279,7 @@ export const AgentRunRoutingReceipt = Schema.Struct({
   ),
   usageQuality: AgentRunUsageQuality,
   hostId: HostId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   projectId: Schema.optional(ProjectId),
   poolRoute: Schema.optional(AgentRunPoolRoute),
 }).check(
@@ -879,7 +880,7 @@ export const AgentRunCenterSummary = Schema.Struct({
   parentRunId: Schema.optional(AgentRunId),
   /** Present for Code child runs that occupy an isolated worktree thread. */
   childThreadId: Schema.optional(ThreadId),
-  mode: OctantMode,
+  mode: ThreadRoute,
   projectId: Schema.optional(ProjectId),
   role: AgentRunRole,
   task: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(8192)),

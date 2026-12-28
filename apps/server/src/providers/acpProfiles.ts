@@ -11,6 +11,7 @@
  * `@octant/contracts/acp-agent-profiles`; the record below must hold a runtime
  * profile for every row there.
  */
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { providerRunsAsItself, supportsIsolatedAcpSignIn } from "@octant/domain";
 import { existsSync, lstatSync, readdirSync, realpathSync } from "node:fs";
 import { homedir, platform } from "node:os";
@@ -34,7 +35,7 @@ import type { AcpTurnUsageWithoutTotal } from "./acpUsage";
  * agent the person added (`acp-agent`), whose profile is built per instance.
  */
 export type AcpProviderKind = AcpAgentKind | "opencode" | "acp-agent";
-export type AcpSessionMode = "chat" | "work" | "code";
+export type AcpSessionMode = ThreadRoute;
 
 export interface AcpManagedFile {
   readonly path: string;

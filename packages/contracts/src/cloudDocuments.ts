@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { ThreadId } from "./threadId";
 import { CodeCheckoutId } from "./code";
@@ -8,12 +9,12 @@ import { GuidString, NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./sche
 // provider identity must all come from the host, including for a copy.
 export const CloudDocumentContext = Schema.Union([
   Schema.Struct({
-    mode: Schema.Literal("work"),
+    mode: Schema.Literal(THREAD_ROUTE.folder),
     projectId: ProjectId,
     threadId: ThreadId,
   }),
   Schema.Struct({
-    mode: Schema.Literal("code"),
+    mode: Schema.Literal(THREAD_ROUTE.checkout),
     projectId: ProjectId,
     threadId: ThreadId,
     checkoutId: CodeCheckoutId,

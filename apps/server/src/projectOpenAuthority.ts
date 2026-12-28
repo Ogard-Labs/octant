@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectId } from "@octant/contracts";
 
 /**
@@ -13,7 +14,7 @@ export function windowCanOpenProject(input: {
   readonly project:
     | {
         readonly id: ProjectId;
-        readonly type: "chat" | "work" | "code";
+        readonly type: ThreadRoute;
         readonly lifecycle: string;
       }
     | undefined;

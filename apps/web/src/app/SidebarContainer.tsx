@@ -4,7 +4,7 @@ import { couldNot, LazyPartBoundary } from "../shell/windowNotice";
 import { computerGroupId } from "../shell/sidebarFolds";
 import type { ArchivedThreadEntry, ArchiveReaders } from "../shell/archivedThreads";
 import type { ContextHealth } from "@octant/contracts/context";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { decodeProjectId, type ProjectId } from "@octant/contracts/projects";
 import { decodeThreadId, type ThreadId } from "@octant/contracts";
 import { decodePersonMemoryCommand } from "@octant/contracts/person-memory";
@@ -214,7 +214,7 @@ export interface SidebarContainerProps {
   >;
   readonly activeFolderlessThreadId?: ThreadId;
   readonly activeCheckoutThreadId?: ThreadId;
-  readonly activeMode: OctantMode;
+  readonly activeMode: ThreadRoute;
   readonly coordinatorFilter: boolean;
   readonly activeProjectId?: ProjectId;
   readonly activeSidebarDestination?: SidebarNavigationDescriptorId;
@@ -298,12 +298,12 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
   // A row's Share as link asks before it makes anything, as the thread's own
   // menu does: it made the private Canvas at once.
   const [sharing, setSharing] = useState<{
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
   }>();
   // Hand off asks first too, in the same dialog the thread's own menu opens.
   const [handingOff, setHandingOff] = useState<{
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly inProject: boolean;
   }>();
@@ -457,7 +457,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
 
   const rowActions = useMemo(() => {
     const exportThreadFromRow = (
-      mode: OctantMode,
+      mode: ThreadRoute,
     ): ((threadId: string, title: string) => void) | undefined => {
       const client = threadExportClient;
       if (client === undefined) return undefined;
@@ -480,13 +480,13 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
         });
       };
     };
-    const shareThreadFromRow = (mode: OctantMode): Pick<ThreadRowActions, "onShareThread"> => {
+    const shareThreadFromRow = (mode: ThreadRoute): Pick<ThreadRowActions, "onShareThread"> => {
       const prepare = threadExportClient?.shareSnapshot;
       if (!prepare) return {};
       return { onShareThread: (threadId) => setSharing({ mode, threadId }) };
     };
     const handOffThreadFromRow = (
-      mode: OctantMode,
+      mode: ThreadRoute,
     ): ((threadId: string, title: string, projectId: string | undefined) => void) | undefined => {
       if (threadHandOffClient === undefined) return undefined;
       // A text conversation can stand outside a Project, and the dialog says so
@@ -503,7 +503,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
       (outcome: FolderlessThreadRestOutcome): void => {
         if (outcome.status === "refused") actions.setWindowNotice(couldNot(act, outcome.message));
       };
-    const leaveNoTraceFromRow = (mode: OctantMode): Pick<ThreadRowActions, "onLeaveNoTrace"> => {
+    const leaveNoTraceFromRow = (mode: ThreadRoute): Pick<ThreadRowActions, "onLeaveNoTrace"> => {
       const client = personMemoryClient;
       if (client === undefined) return {};
       return {
@@ -722,7 +722,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     [allProjects, readyModes, navigation, server, props.coordinatorFilter],
   );
   const selectThread = useCallback(
-    (threadId: string, mode?: OctantMode) => {
+    (threadId: string, mode?: ThreadRoute) => {
       if (mode === undefined || !readyModes.includes(mode)) return;
       actions.selectThread(mode, threadId);
     },

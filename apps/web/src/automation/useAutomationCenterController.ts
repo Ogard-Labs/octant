@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type {
   AutomationCommandResult,
   AutomationThreadDefinition,
@@ -24,7 +25,7 @@ import { useDebouncedValue } from "../lib/useDebouncedValue";
  * recovery, cancellation) and never invents projection facts.
  */
 
-export type AutomationCenterFilter = "all" | "chat" | "work" | "code";
+export type AutomationCenterFilter = "all" | ThreadRoute;
 
 export type AutomationListState =
   | { readonly status: "loading" }

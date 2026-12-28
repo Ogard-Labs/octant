@@ -33,7 +33,7 @@ import {
 } from "../agentRun/authorizeAgentRunCreation";
 import { DurableBindingReceiptStore } from "../bindingReceiptStore";
 import { MachineChangeFeed } from "../machineChangeFeed";
-import { readThreadIdModes } from "../persistence/threadIdentity";
+import { readRoutesForThreadId } from "../persistence/threadIdentity";
 import { ThreadReadPositionService } from "../threadReads/threadReadPositionService";
 import { decodeBrowserThreadId } from "@octant/contracts/browser-automation";
 import { LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
@@ -232,7 +232,7 @@ export function wireAuthority(deps: AuthorityDependencies) {
     journal: persistence.journal,
     readPositions: (mode) => persistence.readThreadReadPositions(mode),
     threadExists: (mode, threadId) =>
-      readThreadIdModes(persistence.connection, threadId).includes(mode),
+      readRoutesForThreadId(persistence.connection, threadId).includes(mode),
     uuid: randomUUID,
     clock: () => new Date().toISOString(),
     onFlushed: (modes) =>

@@ -1,5 +1,5 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
-import { THREAD_STREAM_BY_MODE } from "@octant/contracts/modes";
+import { THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
 import {
   readToolEnabledThreadWithoutFolder,
   readToolEnabledChatView,
@@ -81,7 +81,7 @@ import {
   type MessageSender,
   PLAN_APPROVED_TURN_PROMPT,
   RUNTIME_STARTED_TURN_PROMPT,
-  type OctantMode,
+  type ThreadRoute,
   type ProjectId,
   type ProviderModelOptionValues,
   type WindowId,
@@ -3035,7 +3035,7 @@ export function wireWork(deps: WorkDependencies) {
       actor,
     }: {
       windowId: WindowId;
-      mode: "chat" | "work" | "code";
+      mode: ThreadRoute;
       threadId: string;
       projectId: ProjectId | null;
       title: string;
@@ -3348,7 +3348,7 @@ export function wireWork(deps: WorkDependencies) {
       sender,
     }: {
       readonly windowId: string;
-      readonly mode: OctantMode;
+      readonly mode: ThreadRoute;
       readonly threadId: string;
       readonly prompt: string;
       /** Who wrote the message; absent only when the person's own words are sent. */
@@ -3805,7 +3805,7 @@ export function wireWork(deps: WorkDependencies) {
      * the same way, as its answerer's message, and is never marked as typed.
      */
     const recordMessageInTurn = (input: {
-      readonly mode: "chat" | "work" | "code";
+      readonly mode: ThreadRoute;
       readonly threadId: string;
       readonly messageId: string;
       readonly body: string;
@@ -3882,7 +3882,7 @@ export function wireWork(deps: WorkDependencies) {
       compacting: (scope) =>
         contextHarness.compactionRunning(
           decodeContextSubjectRef({
-            aggregateType: THREAD_STREAM_BY_MODE[scope.mode],
+            aggregateType: THREAD_STREAM_BY_ROUTE[scope.mode],
             aggregateId: scope.threadId,
           }),
         ),

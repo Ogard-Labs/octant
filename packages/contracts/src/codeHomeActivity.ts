@@ -4,7 +4,7 @@ import { ThreadId } from "./threadId";
 import { UtcTimestamp } from "./events";
 import { GithubRepositoryName, GithubRepositoryOwner } from "./githubCatalogue";
 import { GithubRepositoryHost } from "./githubOnboarding";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { ProjectId } from "./projects";
 
 const encoder = new TextEncoder();
@@ -101,7 +101,7 @@ export const ActivityRunFactMetadata = Schema.Struct({
   source: ActivityRunSource,
   runId: NonEmptyTrimmedString,
   finish: ActivityFinish,
-  mode: OctantMode,
+  mode: ThreadRoute,
 });
 export type ActivityRunFactMetadata = typeof ActivityRunFactMetadata.Type;
 
@@ -229,7 +229,7 @@ export const ActivityRecord = Schema.Union([
     label: NonEmptyTrimmedString,
     source: ActivityRunSource,
     finish: ActivityFinish,
-    mode: OctantMode,
+    mode: ThreadRoute,
     threadId: NonEmptyTrimmedString,
     runId: NonEmptyTrimmedString,
     projectId: Schema.optional(ProjectId),

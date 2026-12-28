@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { describe, expect, it } from "vitest";
 import {
   CANVAS_DECK_KIT_SCHEMA_VERSION,
@@ -1505,7 +1506,7 @@ describe("design frames", () => {
   });
 
   it("refuses a Project file asset in a Chat Canvas, a path that leaves the folder, and a repeated id", () => {
-    const work = (assets: ReadonlyArray<unknown>, mode: "chat" | "work" | "code" = "work") => {
+    const work = (assets: ReadonlyArray<unknown>, mode: ThreadRoute = "work") => {
       try {
         validateCanvasDefinition({
           ...baseDefinition,
@@ -1699,10 +1700,7 @@ describe("design frames", () => {
   });
 
   it("lets an image block show a kept copy or a capture in Work and Code, never in Chat, and reserves kept design assets for inline replies", () => {
-    const shown = (
-      picture: Readonly<Record<string, unknown>>,
-      mode: "chat" | "work" | "code" = "work",
-    ) => {
+    const shown = (picture: Readonly<Record<string, unknown>>, mode: ThreadRoute = "work") => {
       try {
         validateCanvasDefinition({
           ...baseDefinition,
@@ -3969,7 +3967,7 @@ describe("design fields and nested diagram groups", () => {
     brand: { "color-primary": "#1a73e8", "font-heading": "Georgia, serif", "radius-card": "8px" },
     ...overrides,
   });
-  const codeOrChat = (block: unknown, mode: "chat" | "work" | "code") =>
+  const codeOrChat = (block: unknown, mode: ThreadRoute) =>
     ({
       ...baseDefinition,
       provenance: { ...baseDefinition.provenance, mode },

@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { describe, expect, it } from "vitest";
 import { Schema } from "effect";
 import { ThreadWithoutFolder, decodeHostAnswer, ThreadWithFolderGrant } from "@octant/contracts";
@@ -1883,7 +1884,7 @@ function legacyCodeGroup(tabs: ReadonlyArray<Record<string, unknown>>) {
 }
 
 function validWorkspacePayload() {
-  const pane = (prefix: string, mode: "chat" | "work" | "code") => ({
+  const pane = (prefix: string, mode: ThreadRoute) => ({
     kind: "pane" as const,
     nodeId: `${prefix}0000000-0000-4000-8000-000000000001`,
     paneId: `${prefix}0000000-0000-4000-8000-000000000002`,

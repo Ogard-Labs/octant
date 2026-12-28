@@ -4,7 +4,7 @@ import {
   type AggregateId,
   type AggregateVersion,
   type EventEnvelope,
-  type OctantMode,
+  type ThreadRoute,
 } from "@octant/contracts";
 import {
   decodeThreadFolderStateReplaced,
@@ -24,13 +24,13 @@ const decodeAggregateVersion = Schema.decodeUnknownSync(AggregateVersionSchema);
 export const THREAD_FOLDER_AGGREGATE_TYPE = "thread-folders";
 export const THREAD_FOLDER_STATE_REPLACED_EVENT = "thread-folders.state-replaced";
 
-const MODE_AGGREGATE_IDS: Readonly<Record<OctantMode, AggregateId>> = {
+const MODE_AGGREGATE_IDS: Readonly<Record<ThreadRoute, AggregateId>> = {
   chat: decodeAggregateId("00000000-0000-4000-8000-0000000000c1"),
   work: decodeAggregateId("00000000-0000-4000-8000-0000000000c2"),
   code: decodeAggregateId("00000000-0000-4000-8000-0000000000c3"),
 };
 
-export function threadFolderAggregateId(mode: OctantMode): AggregateId {
+export function threadFolderAggregateId(mode: ThreadRoute): AggregateId {
   return MODE_AGGREGATE_IDS[mode];
 }
 
@@ -92,7 +92,7 @@ export class ThreadFolderProjection implements Projection {
 
 export function readThreadFolderState(
   connection: SqliteConnection,
-  mode: OctantMode,
+  mode: ThreadRoute,
 ): ThreadFolderState {
   const row = connection
     .prepare(

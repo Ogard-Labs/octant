@@ -1,4 +1,4 @@
-import { THREAD_STREAM_BY_MODE } from "./persistence/threadIdentity";
+import { THREAD_STREAM_BY_ROUTE } from "./persistence/threadIdentity";
 import {
   HOST_EXPORT_FORMAT,
   decodeHostExportUsageRow,
@@ -572,7 +572,12 @@ export function createLiveHostExportService(input: HostExportLiveDependencies): 
     clock: input.clock,
     threads: {
       listIds: ({ mode, cursor, limit }) =>
-        readIdPage(input.connection, THREAD_STREAM_BY_MODE[mode], offsetOf(cursor), limitOf(limit)),
+        readIdPage(
+          input.connection,
+          THREAD_STREAM_BY_ROUTE[mode],
+          offsetOf(cursor),
+          limitOf(limit),
+        ),
       exportThread: (windowId, mode, threadId) =>
         typeof input.threads.exportThreadForHostExport === "function"
           ? input.threads.exportThreadForHostExport(windowId, "local-window", { mode, threadId })

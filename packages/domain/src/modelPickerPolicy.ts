@@ -1,4 +1,4 @@
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   acpAgentProfile,
   isAcpAgentKind,
@@ -351,7 +351,7 @@ export interface ModelPickerInput {
   readonly instances: ReadonlyArray<ProviderInstance>;
   readonly observedByInstance: ReadonlyMap<ProviderInstanceId, ProviderObservedState>;
   readonly providerOrder?: ReadonlyArray<ProviderInstanceId> | undefined;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly currentSelection?: ModelPickerSelection | undefined;
   readonly hiddenModels?: ReadonlyArray<HiddenProviderModelRef> | undefined;
   readonly hostId?: string | undefined;
@@ -503,7 +503,7 @@ function manualModelOrderOf(instance: ProviderInstance): ReadonlyArray<ProviderM
 
 function sectionModels(
   models: ReadonlyArray<ProviderModel>,
-  mode: OctantMode,
+  mode: ThreadRoute,
   driverKind: ProviderDriverKind,
   verifiedToolModelIds: ReadonlyArray<ProviderModelId>,
   providerCarriesTools: boolean,

@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { THREAD_HEADERS } from "@octant/contracts/thread-protocol";
 import {
   CodeFileOpenResultEnvelope,
@@ -370,7 +371,7 @@ const MAX_SENT_ATTACHMENT_PREVIEW_BYTES = 15 * 1024 * 1024;
  */
 export async function loadMobileSentAttachmentPreview(input: {
   readonly transport: MobileRemoteTransport;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   readonly attachmentId: string;
   readonly displayName: string;

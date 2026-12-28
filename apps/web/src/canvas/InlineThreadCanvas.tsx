@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import "../styles/canvas-inline.css";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import { decodeCanvasActor, decodeCanvasVersionId } from "@octant/contracts/canvas";
@@ -120,7 +121,7 @@ function initialView(canvasId: string, inline: boolean): ThreadCanvasView {
 }
 
 export interface InlineCanvasThreadContext {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   readonly queueClient: ThreadMessageQueueClient;
 }

@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   decodeProviderInstanceId,
   decodeProviderSessionId,
@@ -305,7 +306,7 @@ describe("Azure AI Foundry organization sign-in", () => {
 
 async function runTurn(
   driver: ReturnType<typeof runOnNativeHarness>,
-  mode: "chat" | "work" | "code",
+  mode: ThreadRoute,
   sessionId: string,
 ): Promise<ProviderRuntimeEvent[]> {
   const session = decodeProviderSessionId(sessionId);

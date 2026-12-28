@@ -7,18 +7,18 @@ import {
   type AgentRunCanvasSnapshotResult,
   type CanvasBlock,
   type CanvasWorkspaceScope,
-  type OctantMode,
+  type ThreadRoute,
 } from "@octant/contracts";
 import { CANVAS_CARD_SCHEMA_VERSION } from "@octant/contracts/canvas-cards";
 
 export interface AgentRunForestCanvasProject {
   readonly id: string;
-  readonly type: "chat" | "work" | "code";
+  readonly type: ThreadRoute;
   readonly lifecycle: "active" | "archived";
 }
 
 export interface AgentRunForestCanvasCreateContext {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly projectId: string | null;
   readonly hostId?: string;
   readonly workspace?: CanvasWorkspaceScope;
@@ -26,13 +26,13 @@ export interface AgentRunForestCanvasCreateContext {
 }
 
 export interface CreateAgentRunForestCanvasSnapshotInput {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly parentThreadId: string;
   readonly title: string;
   readonly blocks: ReadonlyArray<CanvasBlock>;
   readonly uuid: () => string;
   readonly resolveWorkspace: (input: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
   }) => CanvasWorkspaceScope | undefined;
   readonly readProject: (projectId: string) => AgentRunForestCanvasProject | undefined;
@@ -50,7 +50,7 @@ export interface CreateAgentRunForestCanvasSnapshotInput {
       readonly versionId: unknown;
       readonly title: string;
       readonly originThreadId: unknown;
-      readonly scope: { readonly mode: OctantMode; readonly workspace: CanvasWorkspaceScope };
+      readonly scope: { readonly mode: ThreadRoute; readonly workspace: CanvasWorkspaceScope };
     };
   };
 }

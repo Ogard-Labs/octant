@@ -7,7 +7,7 @@ import {
   type CodeEnvironmentObservation,
   type CodeTurnChangedFiles,
   type MentionableThreadId,
-  type OctantMode,
+  type ThreadRoute,
   type ProjectId,
   type SideChatSidecar,
   type WindowId,
@@ -164,7 +164,7 @@ export async function resolveSideChatSourceContext(
 
 export type SideChatSourceStateReader = (
   windowId: WindowId,
-  source: { readonly threadId: MentionableThreadId; readonly mode: OctantMode },
+  source: { readonly threadId: MentionableThreadId; readonly mode: ThreadRoute },
 ) => Promise<SideChatSourceStateRead>;
 
 /**

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   act,
   createElement,
@@ -619,7 +620,7 @@ vi.mock("../ui/KeyboardRoom", () => ({
     createElement("div", null, props.children),
 }));
 
-const ROWS: Readonly<Record<"chat" | "work" | "code", MobileInboxRow>> = {
+const ROWS: Readonly<Record<ThreadRoute, MobileInboxRow>> = {
   chat: {
     hostId: "h1",
     mode: "chat",
@@ -795,7 +796,7 @@ it("explains earlier Code pages and keeps one explicit way to jump to the latest
 });
 
 async function renderThread(props: {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly stageBar?: StageBarControls;
   readonly onOpenThread?: (row: MobileInboxRow) => void;
   readonly focusTurnId?: string;

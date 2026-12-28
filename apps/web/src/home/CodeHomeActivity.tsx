@@ -7,7 +7,7 @@ import type {
   ActivityView,
   ActivityRangeChoice,
 } from "@octant/contracts/code-home-activity";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { HomeCardCustomization } from "@octant/contracts/shell";
 import {
   DEFAULT_HOME_ACTIVITY,
@@ -41,7 +41,7 @@ import "./code-home-activity.css";
 /** Where a record's "Open thread" navigates: enough to find the thread in
  * live navigation or reopen it from the archive. */
 export interface ActivityThreadTarget {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   readonly title: string;
   readonly projectId?: string;

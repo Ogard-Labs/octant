@@ -6,7 +6,7 @@ import {
   type ExtensionLanguageServerDeclaration,
   type ExtensionPackageManifest,
 } from "@octant/contracts/extensions";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   isExtensionComponentModeSafe,
   resolveExtensionActivation,
@@ -109,7 +109,7 @@ const bundledActivation: ExtensionActivationState = {
  */
 export function resolveBundledLanguageServerActivation(
   manifest: ExtensionPackageManifest,
-  mode: OctantMode,
+  mode: ThreadRoute,
   patch: Partial<ExtensionActivationContext> = {},
 ): ExtensionEffectiveState {
   const { component } = bundledLanguageServerComponent(manifest);

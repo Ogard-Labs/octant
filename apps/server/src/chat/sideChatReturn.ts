@@ -149,7 +149,7 @@ export function prepareSideChatReturnedText(
 export interface SideChatReturnAdmissionInput {
   readonly references: ReadonlyArray<SideChatDraftReturnReference>;
   readonly readerThreadId: string;
-  readonly mode: import("@octant/contracts").OctantMode;
+  readonly mode: import("@octant/contracts").ThreadRoute;
   readonly windowId?: import("@octant/contracts").WindowId;
 }
 export type SideChatReturnResolver = (input: SideChatReturnAdmissionInput) => Promise<string>;

@@ -1,4 +1,4 @@
-import { THREAD_STREAM_BY_MODE } from "@octant/contracts/modes";
+import { type ThreadRoute, THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
 import {
   useContext,
   useCallback,
@@ -1470,7 +1470,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           minute: "2-digit",
         })}`;
   const usageResume = async (
-    targetMode: "chat" | "work" | "code",
+    targetMode: ThreadRoute,
     thread: { readonly id: unknown; readonly version: number },
     action:
       | { readonly kind: "schedule"; readonly turnId: string; readonly attemptId?: string }
@@ -1497,7 +1497,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     }
   };
   const snoozeUntilReset = async (
-    targetMode: "chat" | "work" | "code",
+    targetMode: ThreadRoute,
     thread: { readonly id: unknown; readonly version: number },
     until: string,
   ) => {
@@ -3722,14 +3722,14 @@ export function ThreadScreen(props: ThreadScreenProps) {
                         key={`images:${selected.hostId}:${selectedHost.credentialGeneration}:${selected.mode}:${selected.threadId}`}
                         refreshKey={turnRefreshKey}
                         threadId={selected.threadId}
-                        threadKind={THREAD_STREAM_BY_MODE[selected.mode]}
+                        threadKind={THREAD_STREAM_BY_ROUTE[selected.mode]}
                         transport={hostHealth === "ready" ? transport : undefined}
                       />
                       <ThreadVideoClips
                         key={`${selected.hostId}:${selectedHost.credentialGeneration}:${selected.mode}:${selected.threadId}`}
                         hostId={selected.hostId}
                         threadId={selected.threadId}
-                        threadKind={THREAD_STREAM_BY_MODE[selected.mode]}
+                        threadKind={THREAD_STREAM_BY_ROUTE[selected.mode]}
                         transport={hostHealth === "ready" ? transport : undefined}
                       />
                     </>
@@ -3901,7 +3901,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                         key={`${selected.hostId}:${selected.mode}:${selected.threadId}`}
                         inProject={selected.projectId !== undefined}
                         threadId={selected.threadId}
-                        threadKind={THREAD_STREAM_BY_MODE[selected.mode]}
+                        threadKind={THREAD_STREAM_BY_ROUTE[selected.mode]}
                         transport={transport}
                       />
                     )}

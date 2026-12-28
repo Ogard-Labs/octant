@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { REMOTE_ACCESS_EVENT_NAMES } from "@octant/contracts/remote-access";
 import { windowAdmitsProject } from "@octant/domain/shell-policy";
 import { BrowserDownloadPermissions } from "../browser/browserDownloadPermissions";
@@ -554,11 +555,7 @@ export function wireBrowser(deps: BrowserDependencies) {
     persistentSessionPermissions = browserSessionGrants;
     const browserDelegatedChildren = delegatedChildren;
     const requestProfileSignIn =
-      (
-        threadId: BrowserThreadId,
-        mode: "code" | "work" | "chat",
-        projectId: ProjectId | undefined,
-      ) =>
+      (threadId: BrowserThreadId, mode: ThreadRoute, projectId: ProjectId | undefined) =>
       async (origin: string, profile: StoredBrowserProfile, signal?: AbortSignal) => {
         if (mode === "chat") return "denied" as const;
         const authority = browserAuthority.resolve(threadId, mode);

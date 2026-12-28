@@ -1,4 +1,4 @@
-import { type ThreadStream } from "@octant/contracts/modes";
+import { type ThreadStream } from "@octant/contracts/thread-route";
 import type { EventActor } from "@octant/contracts";
 import { Schema } from "effect";
 import { boundPrincipalIsRestricted } from "./principalRouteContext";

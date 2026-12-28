@@ -1,4 +1,4 @@
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { resolveSidebarThreadStatus } from "@octant/domain/sidebar-thread-status-policy";
 import {
   threadRowActivity,
@@ -33,7 +33,7 @@ export function isFinishedThread(thread: ThreadNavigationItem): boolean {
  * same threads: a worker the sidebar leaves out is on neither.
  */
 export function sidebarFinishedThreads<
-  Row extends { readonly mode: OctantMode; readonly thread: ThreadNavigationItem },
+  Row extends { readonly mode: ThreadRoute; readonly thread: ThreadNavigationItem },
 >(
   rows: ReadonlyArray<Row>,
   codeSidebarThreads: ReadonlyArray<ThreadNavigationItem>,

@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { directTransport } from "./directMoveTransport";
 import { MoveLinkReview } from "../../host/MoveLinkReview";
 import {
@@ -40,7 +41,7 @@ export function PersonalMoveControls({
   transfer,
   mode,
 }: {
-  readonly mode: "chat" | "code" | "work";
+  readonly mode: ThreadRoute;
   readonly transfer: PersonalMoveControl;
 }) {
   const federation = useHostFederationStack();

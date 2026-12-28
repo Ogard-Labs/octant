@@ -10,7 +10,7 @@ import {
   decodeThreadRetentionThreadId,
   decodeProjectId,
   decodeContextSubjectRef,
-  type OctantMode,
+  type ThreadRoute,
   type ProjectId,
   type ThreadRetentionThreadId,
 } from "@octant/contracts";
@@ -40,7 +40,7 @@ import { THREAD_RETENTION_AGGREGATE } from "./threadRetentionProjection";
 import { REPLICA_ARTIFACT_EVENT_NAMES } from "../replica/replicaArtifactEvents";
 import { REPLICA_MEMBERSHIP_AGGREGATE_TYPE } from "../replica/replicaMembershipProjection";
 import type { SqliteConnection } from "./sqlitePort";
-import { THREAD_STREAM_BY_MODE, threadModeOfStream } from "./threadIdentity";
+import { THREAD_STREAM_BY_ROUTE, threadRouteForStream } from "./threadIdentity";
 import { flushDerivedViews } from "./journal";
 import { forgetKeptRows } from "./keptRows";
 
@@ -52,7 +52,7 @@ export interface AggregateKey {
 /** Erases what a thread owns and returns the journal aggregates it erased. */
 export function erasePurgedThread(input: {
   readonly connection: SqliteConnection;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: ThreadRetentionThreadId;
 }): ReadonlyArray<AggregateKey> {
   const threadId = String(input.threadId);
@@ -147,7 +147,7 @@ const RETAINED_THREAD = "(stream != 'thread.folder' OR lifecycle != 'deleted')";
 
 export function retainedThreadExists(
   connection: SqliteConnection,
-  route: OctantMode,
+  route: ThreadRoute,
   id: ThreadRetentionThreadId,
 ): boolean {
   return (
@@ -156,12 +156,12 @@ export function retainedThreadExists(
     SELECT 1 FROM thread_projection
     WHERE thread_id = ? AND stream = ? AND ${RETAINED_THREAD}
   `)
-      .get(id, THREAD_STREAM_BY_MODE[route]) !== undefined
+      .get(id, THREAD_STREAM_BY_ROUTE[route]) !== undefined
   );
 }
 
 export function listProjectedThreadSubjects(connection: SqliteConnection): ReadonlyArray<{
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: ThreadRetentionThreadId;
   readonly projectId?: ProjectId;
   readonly updatedAt: string;
@@ -180,7 +180,7 @@ export function listProjectedThreadSubjects(connection: SqliteConnection): Reado
     readonly updated_at: string;
   }>;
   return rows.map((row) => {
-    const mode = threadModeOfStream(row.stream);
+    const mode = threadRouteForStream(row.stream);
     if (mode === undefined) throw new Error("Unknown thread stream");
     return {
       mode,
@@ -278,7 +278,7 @@ export interface ThreadFileAnchors {
 /** Canvas and agent-run identities a file purge can resolve before journal erasure. */
 export function listThreadFileAnchors(
   connection: SqliteConnection,
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadId: string,
 ): ThreadFileAnchors {
   const aggregates = collectOwnedAggregates(connection, mode, threadId);
@@ -504,7 +504,7 @@ export function erasePurgedProjectData(input: {
 
 function collectOwnedAggregates(
   connection: SqliteConnection,
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadId: string,
 ): ReadonlyArray<AggregateKey> {
   const keys = new Map<string, AggregateKey>();
@@ -512,7 +512,7 @@ function collectOwnedAggregates(
     if (RETAINED_AGGREGATE_TYPES.has(aggregateType) || aggregateId.length === 0) return;
     keys.set(`${aggregateType}:${aggregateId}`, { aggregateType, aggregateId });
   };
-  add(THREAD_STREAM_BY_MODE[mode], threadId);
+  add(THREAD_STREAM_BY_ROUTE[mode], threadId);
   add("native-harness-session", threadId);
   // Launch records name the thread only inside their launch, so the egress
   // aggregate is taken by its id rather than by a payload path.
@@ -665,7 +665,7 @@ const OLLAMA_SESSION_HISTORY_AGGREGATE_TYPE = "ollama-session-history";
  */
 function childRunSessions(
   connection: SqliteConnection,
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadId: string,
 ): ReadonlyArray<string> {
   const rows = connection
@@ -673,7 +673,7 @@ function childRunSessions(
       `SELECT body_text FROM agent_run_content_store
        WHERE subject_type = ? AND subject_id = ? AND content_kind = 'managed-session'`,
     )
-    .all(THREAD_STREAM_BY_MODE[mode], threadId) as ReadonlyArray<{
+    .all(THREAD_STREAM_BY_ROUTE[mode], threadId) as ReadonlyArray<{
     readonly body_text: string;
   }>;
   const sessions: string[] = [];
@@ -766,7 +766,7 @@ function providerSessionsStartedBy(
  */
 function delinkUsageRecords(
   connection: SqliteConnection,
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadId: string,
   runIds: ReadonlyArray<string>,
 ): void {
@@ -776,7 +776,7 @@ function delinkUsageRecords(
        SET subject_id = NULL
        WHERE subject_id = ? AND subject_type = ?`,
     )
-    .run(threadId, THREAD_STREAM_BY_MODE[mode]);
+    .run(threadId, THREAD_STREAM_BY_ROUTE[mode]);
   const delinkRun = connection.prepare(
     `UPDATE usage_record_projection
      SET subject_id = NULL
@@ -865,7 +865,7 @@ function isObject(value: unknown): value is Record<string, unknown> {
 
 function purgeDerivedContent(
   connection: SqliteConnection,
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadId: string,
 ): void {
   if (mode === "chat") purgeThreadContent(connection, threadId);
@@ -882,7 +882,7 @@ function purgeDerivedContent(
     }
   }
   const subject = decodeContextSubjectRef({
-    aggregateType: THREAD_STREAM_BY_MODE[mode],
+    aggregateType: THREAD_STREAM_BY_ROUTE[mode],
     aggregateId: threadId,
   });
   purgeContextSubjectContent(connection, subject);

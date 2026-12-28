@@ -18,6 +18,7 @@
  * this function takes that standing as an input.
  */
 
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   replicaEntryBundleAgrees,
   type ReplicaArtifactEntry,
@@ -627,7 +628,7 @@ export function replicaArtifactStanding(
 
 /** What a thread here is, as far as taking a synced artifact goes. */
 export interface ReplicaBindingThread {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   /** The thread is active, not archived or closed. */
   readonly active: boolean;
   /** Its Project exists here, is active, and is of the thread's mode. */

@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -64,7 +65,7 @@ const source = {
 
 function agentRun(
   input: {
-    readonly mode?: "chat" | "work" | "code";
+    readonly mode?: ThreadRoute;
     readonly parentThreadId?: string;
     readonly task?: string;
   } = {},

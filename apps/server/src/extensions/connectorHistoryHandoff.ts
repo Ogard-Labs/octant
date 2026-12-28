@@ -1,4 +1,4 @@
-import { THREAD_STREAM_BY_MODE } from "@octant/contracts/modes";
+import { THREAD_STREAM_BY_ROUTE, ThreadStream } from "@octant/contracts/thread-route";
 import {
   THREAD_EXTERNAL_CONTENT_AGGREGATE,
   THREAD_EXTERNAL_CONTENT_EVENT_NAMES,
@@ -452,15 +452,7 @@ function deliveredSideChatSources(
           AND aggregate_version = 1 AND global_sequence < sources.sequence
       ) AS readable FROM sources ORDER BY source, mode
     `)
-    .all(
-      threadId,
-      before,
-      threadId,
-      before,
-      THREAD_STREAM_BY_MODE.chat,
-      THREAD_STREAM_BY_MODE.work,
-      THREAD_STREAM_BY_MODE.code,
-    );
+    .all(threadId, before, threadId, before, ...ThreadStream.literals);
   const sources: HistorySlice[] = [];
   for (const row of rows) {
     const sequence = journalSequence(row);
@@ -541,7 +533,7 @@ export function createConnectorHistoryPolicy(options: {
         SELECT MIN(global_sequence) AS sequence FROM event_journal
         WHERE stream = ? AND aggregate_id = ? AND event_name = ?
       `)
-          .get(THREAD_STREAM_BY_MODE[through.mode], threadId, "thread.created@1"),
+          .get(THREAD_STREAM_BY_ROUTE[through.mode], threadId, "thread.created@1"),
       );
       pending.push({
         threadId: ancestor.threadId,

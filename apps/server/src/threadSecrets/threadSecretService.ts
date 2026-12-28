@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { WaitingAskListener } from "../waitingAsk";
 import type {
   CredentialRequestReference,
@@ -43,7 +44,7 @@ import { lifetimeKey, type ThreadSecretsJournal } from "./threadSecretsJournal";
 
 /** Where the asking thread stands right now. Read again before every side effect. */
 export interface ThreadSecretAuthority {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly strict: boolean;
   /** The thread's own commands run inside a sandbox Octant holds. */
   readonly commandsConfined: boolean;

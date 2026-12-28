@@ -3,7 +3,7 @@ import {
   decodeMemoryEntryId,
   decodeProjectId,
   type ApprovalOutsideContent,
-  type OctantMode,
+  type ThreadRoute,
   type ProjectId,
   type ProjectMemoryView,
   type WindowId,
@@ -18,7 +18,7 @@ import { createProjectMemoryTools } from "./projectMemoryTools";
 
 export interface ProjectMemoryTurnScope {
   readonly windowId: WindowId;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   /** Absent for a Chat thread outside a Project, which is offered no tool. */
   readonly projectId: string | undefined;

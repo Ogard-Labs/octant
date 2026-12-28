@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { fileAnswer, questionTool } from "./managedQuestion.test-support";
 import {
   decodeProviderInstanceId,
@@ -361,7 +362,7 @@ describe("OpenCode driver", () => {
   /** Starts a session offered one of Octant's tools, then sends a turn offering it again. */
   const startAndSendWithTools = async (
     fixture: ReturnType<typeof driverFixture>,
-    start: { readonly strict?: boolean; readonly mode?: "chat" | "work" | "code" } = {},
+    start: { readonly strict?: boolean; readonly mode?: ThreadRoute } = {},
   ) => {
     const tools = [{ name: "octant_browser", inputSchema: { type: "object" } }];
     const result = await Effect.runPromise(

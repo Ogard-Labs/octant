@@ -4,7 +4,7 @@ import { UtcTimestamp } from "./events";
 import { UsageLatencyStats } from "./usageRpc";
 import { UsageReconciliationId } from "./context";
 import { HostId } from "./host";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { ProjectId } from "./projects";
 import { ProviderInstanceId, ProviderModelId } from "./providers";
 import { UsageAttributionEntry, UsageQuality } from "./usage";
@@ -152,7 +152,7 @@ export const UsageDetailRow = Schema.Struct({
   requestShape: StableRequestShape,
   subjectType: NonEmptyTrimmedString,
   subjectId: Schema.NullOr(Schema.String),
-  mode: Schema.optional(OctantMode),
+  mode: Schema.optional(ThreadRoute),
   projectId: Schema.optional(ProjectId),
   quality: UsageQuality,
   inputTokens: NonNegativeInt,

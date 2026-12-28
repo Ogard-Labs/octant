@@ -1,4 +1,4 @@
-import { THREAD_STREAM_BY_MODE } from "@octant/contracts/modes";
+import { THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
 import type { ReactNode } from "react";
 import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
 import { unavailable } from "./moduleState";
@@ -48,7 +48,7 @@ export default function AgentsModule(props: Props) {
                   the Environment panel give it, not the session's own count. */}
               <ThreadUsedFact
                 subjectId={subject.threadId}
-                subjectType={THREAD_STREAM_BY_MODE[subject.mode]}
+                subjectType={THREAD_STREAM_BY_ROUTE[subject.mode]}
               />
               {networkAccess("row")}
             </>

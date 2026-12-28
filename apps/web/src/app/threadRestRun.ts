@@ -1,7 +1,7 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { decodeUtcTimestamp, decodeThreadId, type AggregateVersion } from "@octant/contracts";
 import { reopenMayMarkSettleUndo } from "@octant/domain/thread-completion-policy";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { couldNot } from "../shell/windowNotice";
 import type {
   ThreadRestBatchItem,
@@ -268,7 +268,7 @@ function senders(actions: ThreadRestShellActions) {
     }
   };
   const send: Record<
-    OctantMode,
+    ThreadRoute,
     (threadId: string, change: RestStep, version?: AggregateVersion) => Promise<RestOutcome>
   > = { code: sendCode, chat: sendChat, work: sendWork };
   return send;
@@ -340,7 +340,7 @@ async function undoChange(
  */
 export function runThreadRestChange(input: {
   readonly actions: ThreadRestShellActions;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   readonly change: ThreadRestChange;
   readonly sequence: number;

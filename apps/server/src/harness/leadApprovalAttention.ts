@@ -3,7 +3,7 @@ import {
   type NativeHarnessApproval,
   type NativeHarnessQuestion,
   type NativeHarnessSession,
-  type OctantMode,
+  type ThreadRoute,
   type ThreadPendingRequest,
   type ProjectId,
 } from "@octant/contracts";
@@ -31,7 +31,7 @@ export interface LeadApprovalSources {
  */
 export interface LeadApproval {
   readonly threadId: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly projectId?: ProjectId;
   readonly approval: NativeHarnessApproval;
   readonly lostInRestart: boolean;
@@ -79,7 +79,7 @@ export interface LeadQuestionSources {
 /** The lead's own `ask-user` question a turn is blocked on right now. */
 export interface LeadQuestion {
   readonly threadId: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly projectId?: ProjectId;
   readonly question: NativeHarnessQuestion;
 }
@@ -161,7 +161,7 @@ export interface LeadRowAccess {
    */
   readonly threadFacts: (input: {
     readonly threadId: string;
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
   }) => { readonly title: string; readonly projectId?: ProjectId | undefined } | undefined;
   /**
    * Whether this window may open the thread. That is the project binding, not
@@ -171,7 +171,7 @@ export interface LeadRowAccess {
    */
   readonly authorizeThread: (input: {
     readonly threadId: string;
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly projectId: ProjectId | undefined;
     readonly windowId: string;
   }) => boolean | Promise<boolean>;
@@ -188,7 +188,7 @@ export interface LeadQuestionRowSources extends LeadQuestionSources, LeadRowAcce
  */
 async function findableThread(
   access: LeadRowAccess,
-  input: { readonly threadId: string; readonly mode: OctantMode },
+  input: { readonly threadId: string; readonly mode: ThreadRoute },
   windowId: string,
 ): Promise<{ readonly title: string; readonly projectId?: ProjectId | undefined } | undefined> {
   const facts = access.threadFacts({ threadId: input.threadId, mode: input.mode });
@@ -291,7 +291,7 @@ export async function listLeadQuestionRequests(
  * cut and redacted as a subagent's request is, and Chat keeps the harness
  * summary as written.
  */
-function approvalText(mode: OctantMode, value: string): string | undefined {
+function approvalText(mode: ThreadRoute, value: string): string | undefined {
   if (mode !== "chat") return modeText(mode, "approval", value);
   const text = value.trim();
   return text.length === 0 ? undefined : text;

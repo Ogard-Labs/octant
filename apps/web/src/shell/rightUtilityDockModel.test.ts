@@ -1,4 +1,4 @@
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   decodeWorkspaceLayoutNode,
   MAX_CONTEXT_SIDEBAR_WIDTH,
@@ -520,7 +520,7 @@ describe("resolving what the right utility dock shows", () => {
 
   it.each(["chat", "work", "code"] as const)(
     "does not let a %s Project keep a retired category tab open",
-    (activeMode: OctantMode) => {
+    (activeMode: ThreadRoute) => {
       expect(
         resolveRightUtilityDockSurface({
           activeMode,

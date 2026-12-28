@@ -10,7 +10,7 @@ import {
   type FinishedReceiptCheckCommand,
   type FinishedReceiptDiff,
   type FinishedReceiptItem,
-  type OctantMode,
+  type ThreadRoute,
   type ProviderExecutionPolicy,
   type ProviderToolDefinition,
   type ThreadGoal,
@@ -87,7 +87,7 @@ export const REPORT_FINISHED_TOOL_DEFINITION: ProviderToolDefinition = {
 };
 
 export interface ReportFinishedToolOptions {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   readonly projectId: string;
   readonly turnId?: string | undefined;

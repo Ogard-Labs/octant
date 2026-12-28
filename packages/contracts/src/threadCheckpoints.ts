@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ThreadId } from "./threadId";
@@ -35,12 +36,12 @@ const ThreadCheckpointLabel = Schema.Trimmed.check(
  */
 export const ThreadCheckpointAnchorRequest = Schema.Union([
   Schema.Struct({
-    mode: Schema.Literal("chat"),
+    mode: Schema.Literal(THREAD_ROUTE.text),
     threadId: ThreadId,
     turnId: ChatTurnId,
   }),
   Schema.Struct({
-    mode: Schema.Literal("code"),
+    mode: Schema.Literal(THREAD_ROUTE.checkout),
     threadId: ThreadId,
     operationId: CodeOperationId,
   }),
@@ -57,12 +58,12 @@ export type ThreadCheckpointAnchorRequest = typeof ThreadCheckpointAnchorRequest
  */
 export const ThreadCheckpointAnchor = Schema.Union([
   Schema.Struct({
-    mode: Schema.Literal("chat"),
+    mode: Schema.Literal(THREAD_ROUTE.text),
     threadId: ThreadId,
     turnId: ChatTurnId,
   }),
   Schema.Struct({
-    mode: Schema.Literal("code"),
+    mode: Schema.Literal(THREAD_ROUTE.checkout),
     threadId: ThreadId,
     operationId: CodeOperationId,
     revision: GitObjectId,
@@ -163,11 +164,11 @@ export type ThreadCheckpointRefusalReason = typeof ThreadCheckpointRefusalReason
 /** The thread a restore produced, in the mode the checkpoint was marked in. */
 export const ThreadCheckpointRestore = Schema.Union([
   Schema.Struct({
-    mode: Schema.Literal("chat"),
+    mode: Schema.Literal(THREAD_ROUTE.text),
     threadId: ThreadId,
   }),
   Schema.Struct({
-    mode: Schema.Literal("code"),
+    mode: Schema.Literal(THREAD_ROUTE.checkout),
     threadId: ThreadId,
   }),
 ]);

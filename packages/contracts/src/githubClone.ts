@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "./threadProtocol";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { Schema } from "effect";
 import {
@@ -301,7 +302,7 @@ export type GithubCloneCommand = typeof GithubCloneCommand.Type;
 /** One ordinary Code Project binding receipt reference, live-response only. */
 export const GithubCloneBindingReceipt = Schema.Struct({
   receiptId: Schema.String.check(Schema.makeFilter((value) => /^[A-Za-z0-9_-]{43}$/.test(value))),
-  projectType: Schema.Literal("code"),
+  projectType: Schema.Literal(THREAD_ROUTE.checkout),
   expiresAt: Schema.Int.check(Schema.isGreaterThan(0)),
 });
 export type GithubCloneBindingReceipt = typeof GithubCloneBindingReceipt.Type;

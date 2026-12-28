@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ProjectId } from "./projects";
@@ -57,7 +58,7 @@ export const ThreadNativeSetupRequest = Schema.Union([
      */
     kind: Schema.Literal("project-code"),
     threadId: ThreadNativeSetupThreadId,
-    mode: Schema.Literals(["work", "code"]),
+    mode: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
   }),
   Schema.Struct({
     /**
@@ -69,7 +70,7 @@ export const ThreadNativeSetupRequest = Schema.Union([
     kind: Schema.Literal("mentions"),
     modelsFor: Schema.optional(ProviderInstanceId),
     threadId: ThreadNativeSetupThreadId,
-    mode: Schema.Literals(["work", "code"]),
+    mode: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
   }),
   Schema.Struct({
     /**
@@ -79,7 +80,7 @@ export const ThreadNativeSetupRequest = Schema.Union([
     kind: Schema.Literal("draft-mentions"),
     modelsFor: Schema.optional(ProviderInstanceId),
     projectId: ProjectId,
-    mode: Schema.Literals(["work", "code"]),
+    mode: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
     providerInstanceId: ProviderInstanceId,
     executionPolicy: Schema.optional(ProviderExecutionPolicy),
   }),

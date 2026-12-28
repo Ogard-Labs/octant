@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { composerTextReplaced } from "@octant/client-runtime/typed-composer-text";
 import {
   decodeMentionableThreadId,
@@ -50,7 +51,7 @@ export interface NewTaskCodeCheckoutDraft {
 export interface NewTaskMentionChip {
   readonly threadId: string;
   readonly title: string;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly placementLabel: string;
 }
 
@@ -58,7 +59,7 @@ export function mentionChipsToDraft(
   chips: ReadonlyArray<{
     readonly threadId: string | { readonly [key: string]: unknown };
     readonly title: string;
-    readonly mode: "chat" | "work" | "code";
+    readonly mode: ThreadRoute;
     readonly placementLabel: string;
   }>,
 ): ReadonlyArray<NewTaskMentionChip> {
@@ -73,13 +74,13 @@ export function mentionChipsToDraft(
 export function mentionChipsFromDraft(chips: ReadonlyArray<NewTaskMentionChip>): ReadonlyArray<{
   readonly threadId: ReturnType<typeof decodeMentionableThreadId>;
   readonly title: string;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly placementLabel: string;
 }> {
   const restored: Array<{
     readonly threadId: ReturnType<typeof decodeMentionableThreadId>;
     readonly title: string;
-    readonly mode: "chat" | "work" | "code";
+    readonly mode: ThreadRoute;
     readonly placementLabel: string;
   }> = [];
   for (const chip of chips) {
@@ -315,14 +316,14 @@ function discardNewTaskDraftScope(
  * (maintainer decision, 2026-12-05); keyed by its pane, it was dropped as soon
  * as that pane showed a thread, and pressing New thread again started empty.
  */
-export function newThreadDraftScope(mode: "chat" | "work" | "code"): string {
+export function newThreadDraftScope(mode: ThreadRoute): string {
   return `${mode}:new-thread`;
 }
 
 /** Whether the window's New thread draft in this mode holds anything the person put there. */
 export function newThreadDraftHasContent(
   drafts: NewTaskDrafts | undefined,
-  mode: "chat" | "work" | "code",
+  mode: ThreadRoute,
 ): boolean {
   if (drafts === undefined) return false;
   const scope = newThreadDraftScope(mode);
@@ -339,7 +340,7 @@ export function newThreadDraftHasContent(
 /** A sidebar restore replaces recovery in the same transaction that consumes the saved draft. */
 export function discardNewThreadDraft(
   drafts: NewTaskDrafts | undefined,
-  mode: "chat" | "work" | "code",
+  mode: ThreadRoute,
   recovery: "discard" | "replace" = "discard",
 ): void {
   const scope = newThreadDraftScope(mode);
@@ -354,7 +355,7 @@ export function discardNewThreadDraft(
  */
 export function discardNewTaskDraftForPane(
   drafts: NewTaskDrafts | undefined,
-  mode: "chat" | "work" | "code",
+  mode: ThreadRoute,
   paneId: string,
 ): void {
   if (drafts === undefined) return;
@@ -378,7 +379,7 @@ export interface ProjectOverviewDraftRef {
 }
 
 export interface PaneDraftRef {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly paneId: string;
 }
 

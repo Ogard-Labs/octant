@@ -2,7 +2,7 @@ import {
   decodeThreadId,
   type ThreadId,
   type Thread,
-  type OctantMode,
+  type ThreadRoute,
   type ProjectId,
   type WindowId,
 } from "@octant/contracts";
@@ -35,7 +35,7 @@ export type ThreadReadDecision =
 
 export type ThreadReadAuthority = (
   scopeId: WindowId,
-  thread: { readonly mode: OctantMode; readonly threadId: string },
+  thread: { readonly mode: ThreadRoute; readonly threadId: string },
 ) => Promise<ThreadReadDecision>;
 
 /** The same checks as opening a thread. Folder and checkout reads also need

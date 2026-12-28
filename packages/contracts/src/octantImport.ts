@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 
 const NonNegativeInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 const ThreadIdText = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(255));
@@ -16,14 +16,14 @@ export const OCTANT_IMPORT_RECORDED = "data.octant-import-recorded@1" as const;
 
 /** An Octant thread both apps changed since the last import. */
 export const OctantImportConflict = Schema.Struct({
-  mode: OctantMode,
+  mode: ThreadRoute,
   octantThreadId: ThreadIdText,
 });
 export type OctantImportConflict = typeof OctantImportConflict.Type;
 
 /** The Nightly copy a conflicting Octant thread arrived as. */
 export const OctantImportCopy = Schema.Struct({
-  mode: OctantMode,
+  mode: ThreadRoute,
   octantThreadId: ThreadIdText,
   copyThreadId: ThreadIdText,
 });

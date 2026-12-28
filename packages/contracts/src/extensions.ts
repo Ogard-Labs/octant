@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { GuidString, NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { CanvasExportContribution } from "./canvasExportContribution";
@@ -10,7 +11,7 @@ import {
 } from "./legacyExtensionDeclarations";
 import { AggregateVersion, UtcTimestamp } from "./events";
 import { HostId } from "./host";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { ProjectId } from "./projects";
 import { ToolExtensionId } from "./toolActions";
 import { MAX_VIDEO_REFERENCES, VideoModelCapabilities, type VideoPrice } from "./videoGeneration";
@@ -272,7 +273,7 @@ const ExtensionAppCompatibility = Schema.Struct({
 export const ExtensionCompatibility = Schema.Struct({
   app: Schema.optional(ExtensionAppCompatibility),
   platforms: Schema.Array(ExtensionPlatform).check(Schema.isMinLength(1), Schema.isMaxLength(3)),
-  modes: Schema.Array(OctantMode).check(Schema.isMinLength(1), Schema.isMaxLength(3)),
+  modes: Schema.Array(ThreadRoute).check(Schema.isMinLength(1), Schema.isMaxLength(3)),
   providerFamilies: Schema.Array(ExtensionProviderFamily).check(Schema.isMaxLength(64)),
 });
 export type ExtensionCompatibility = typeof ExtensionCompatibility.Type;
@@ -688,7 +689,7 @@ export const ExtensionPreviewViewerKind = Schema.Literals([
 ]);
 export type ExtensionPreviewViewerKind = typeof ExtensionPreviewViewerKind.Type;
 
-export const ExtensionBoardMode = Schema.Literals(["work", "code"]);
+export const ExtensionBoardMode = Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]);
 export type ExtensionBoardMode = typeof ExtensionBoardMode.Type;
 
 export const ExtensionSidebarDestinationContribution = Schema.Struct({
@@ -696,7 +697,7 @@ export const ExtensionSidebarDestinationContribution = Schema.Struct({
   componentId: ExtensionComponentId,
   destinationId: boundedToken(64),
   label: boundedText(64),
-  modes: Schema.Array(OctantMode).check(Schema.isMinLength(1), Schema.isMaxLength(3)),
+  modes: Schema.Array(ThreadRoute).check(Schema.isMinLength(1), Schema.isMaxLength(3)),
   /** Optional module entry point the renderer loads to render or handle the destination. */
   entryPoint: Schema.optional(entryPointReference),
 });
@@ -721,7 +722,7 @@ export const ExtensionWorkspaceTabContribution = Schema.Struct({
   componentId: ExtensionComponentId,
   tabId: boundedToken(64),
   label: boundedText(64),
-  modes: Schema.Array(OctantMode).check(Schema.isMinLength(1), Schema.isMaxLength(3)),
+  modes: Schema.Array(ThreadRoute).check(Schema.isMinLength(1), Schema.isMaxLength(3)),
 });
 export type ExtensionWorkspaceTabContribution = typeof ExtensionWorkspaceTabContribution.Type;
 
@@ -730,7 +731,7 @@ export const ExtensionThreadPaneContribution = Schema.Struct({
   componentId: ExtensionComponentId,
   paneId: boundedToken(64),
   label: boundedText(64),
-  modes: Schema.Array(OctantMode).check(Schema.isMinLength(1), Schema.isMaxLength(3)),
+  modes: Schema.Array(ThreadRoute).check(Schema.isMinLength(1), Schema.isMaxLength(3)),
 });
 export type ExtensionThreadPaneContribution = typeof ExtensionThreadPaneContribution.Type;
 
@@ -938,7 +939,7 @@ export type ExtensionEffectiveState = typeof ExtensionEffectiveState.Type;
 
 export const ExtensionActivationScope = Schema.Struct({
   hostId: HostId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   projectId: Schema.NullOr(ProjectId),
   threadId: Schema.NullOr(GuidString),
   providerFamily: ExtensionProviderFamily,
@@ -995,7 +996,7 @@ export const ExtensionSkillCollision = Schema.Struct({
 export type ExtensionSkillCollision = typeof ExtensionSkillCollision.Type;
 
 export const StandaloneSkillScope = Schema.Struct({
-  mode: Schema.Literals(["work", "code"]),
+  mode: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
   projectId: ProjectId,
   threadRef: opaqueReference,
 });
@@ -1009,7 +1010,7 @@ export type StandaloneSkillScope = typeof StandaloneSkillScope.Type;
  * snapshot, while it drops an unknown field.
  */
 export const StandaloneSkillProjectScope = Schema.Struct({
-  mode: Schema.Literals(["work", "code"]),
+  mode: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
   projectId: ProjectId,
 });
 export type StandaloneSkillProjectScope = typeof StandaloneSkillProjectScope.Type;

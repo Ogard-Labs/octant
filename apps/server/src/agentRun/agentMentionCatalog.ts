@@ -2,7 +2,7 @@ import {
   decodeAgentRunParentThreadId,
   decodeProjectId,
   type HiddenProviderModelRef,
-  type OctantMode,
+  type ThreadRoute,
   type PeerCapabilityTarget,
   type ProjectId,
   type WindowId,
@@ -47,10 +47,10 @@ interface AgentMentionDependencies {
   readonly persistence: Pick<PersistenceService, "readProject">;
   readonly readWindowReach: WindowReachReader;
   readonly isPersonDevice: (scope: WindowId) => boolean;
-  readonly modeEnabled: (mode: OctantMode) => boolean;
+  readonly modeEnabled: (mode: ThreadRoute) => boolean;
   readonly parentTools: (
     id: string,
-    mode: OctantMode,
+    mode: ThreadRoute,
   ) =>
     | {
         readonly carriesTools: boolean;

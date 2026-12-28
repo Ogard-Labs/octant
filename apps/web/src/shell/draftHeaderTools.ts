@@ -1,4 +1,4 @@
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { createContext } from "react";
 import type { ThreadRestRow, ThreadRestRowActions } from "../app/threadRestRowActions";
 
@@ -24,9 +24,9 @@ export const ThreadHeaderActionsContext = createContext<HTMLElement | null | und
 
 /** What a thread's own header menu needs to offer the row's Pin, Settle, Snooze and Archive. */
 export interface ThreadRestMenu {
-  readonly actions: Readonly<Record<OctantMode, ThreadRestRowActions>>;
+  readonly actions: Readonly<Record<ThreadRoute, ThreadRestRowActions>>;
   /** The thread's row in this window's lists; undefined where it has none, such as a side chat. */
-  readonly row: (mode: OctantMode, threadId: string) => ThreadRestRow | undefined;
+  readonly row: (mode: ThreadRoute, threadId: string) => ThreadRestRow | undefined;
 }
 
 /** Provided where this window's own threads are drawn; absent in the paired web client. */

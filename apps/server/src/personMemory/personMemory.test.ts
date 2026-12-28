@@ -11,7 +11,7 @@ import {
   THREAD_RETENTION_EVENT_NAMES,
   ThreadRetentionThreadPurged,
   decodeUtcTimestamp,
-  type OctantMode,
+  type ThreadRoute,
   type ProviderInstanceId,
   type ProviderModelId,
   type WindowId,
@@ -1246,7 +1246,7 @@ describe("saving what the person asks to be remembered, at once", () => {
       },
     });
     const scope = {
-      mode: "chat" as OctantMode,
+      mode: "chat" as ThreadRoute,
       threadId: THREAD_1,
       createdAt: START,
       windowId: LOCAL as WindowId | undefined,

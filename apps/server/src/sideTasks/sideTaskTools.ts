@@ -12,7 +12,7 @@ import {
   decodeThreadId,
   decodeSideTaskId,
   decodeSideTaskOffer,
-  type OctantMode,
+  type ThreadRoute,
   type ProviderToolDefinition,
   type WindowId,
 } from "@octant/contracts";
@@ -41,13 +41,13 @@ const BOARD_PROMPT_LENGTH = Math.min(
  * What an agent of the offering thread can do, one sentence per mode: the
  * model writes the brief for that reach, not for a thread of its own.
  */
-const AGENT_REACH: Readonly<Record<OctantMode, string>> = {
+const AGENT_REACH: Readonly<Record<ThreadRoute, string>> = {
   chat: "An agent here only reads and researches; it changes nothing.",
   work: "An agent here works in this thread's Project folder.",
   code: "An agent here works in its own worktree from the last commit.",
 };
 
-export function sideTaskDefinition(mode: OctantMode, board: boolean): ProviderToolDefinition {
+export function sideTaskDefinition(mode: ThreadRoute, board: boolean): ProviderToolDefinition {
   return {
     name: SIDE_TASK_TOOL_NAME,
     description: [
@@ -113,7 +113,7 @@ function refused(message: string) {
 export function createSideTaskTools(input: {
   readonly store: Pick<SideTaskStore, "offer">;
   readonly threadId: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly projectId?: string | undefined;
   /**
    * The running turn in the mode's own identity (a Chat turn, a Work turn, or

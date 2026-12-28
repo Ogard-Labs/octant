@@ -38,7 +38,7 @@ import {
   type ProviderModelId,
   type ProviderModelToolCheck,
   type ProviderExecutionPolicy,
-  type OctantMode,
+  type ThreadRoute,
   type AddedAcpAgentConfiguration,
   type AcpAgentProviderInstance,
   type AddedAcpAgentProviderInstance,
@@ -222,7 +222,7 @@ interface PackagedProviderSmokeTurnCommon {
   readonly sessionId: ProviderSessionId;
   readonly modelId: ProviderModelId;
   readonly prompt: string;
-  readonly mode?: OctantMode;
+  readonly mode?: ThreadRoute;
   readonly executionPolicy?: ProviderExecutionPolicy;
 }
 

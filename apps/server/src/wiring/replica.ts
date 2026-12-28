@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { homedir, hostname } from "node:os";
 import { join } from "node:path";
-import { LOCAL_HOST_ID, type OctantMode } from "@octant/contracts";
+import { LOCAL_HOST_ID, type ThreadRoute } from "@octant/contracts";
 import { ConnectLibraryService } from "../connect/library/connectLibraryService";
 import { readHostIdentity } from "../persistence/remoteAccessProjection";
 import {
@@ -291,7 +291,7 @@ export function wireReplica(deps: ReplicaDependencies) {
   };
   const syncedArtifactThreads = (): ReadonlyArray<SyncedArtifactThread> => {
     const facts = (
-      mode: OctantMode,
+      mode: ThreadRoute,
       thread: {
         readonly id: string;
         readonly title: string;

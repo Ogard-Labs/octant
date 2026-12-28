@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   THREAD_SECRET_ENVIRONMENT_PREFIX,
   type ThreadSecretDelivery,
@@ -7,7 +8,7 @@ import {
 } from "@octant/contracts/thread-secrets";
 
 export interface ThreadSecretSetting {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly strict: boolean;
   readonly kind: ThreadSecretKind;
 }

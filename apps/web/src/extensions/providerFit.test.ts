@@ -1,9 +1,10 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ExtensionSnapshot } from "@octant/contracts/extension-rpc";
 import { describe, expect, it } from "vitest";
 import { providerFit } from "./providerFit";
 
 function pkg(
-  modes: ReadonlyArray<"chat" | "work" | "code">,
+  modes: ReadonlyArray<ThreadRoute>,
   providerFamilies: ReadonlyArray<string>,
   components: ReadonlyArray<{ kind: string; capabilities?: ReadonlyArray<string> }>,
 ): ExtensionSnapshot["packages"][number] {

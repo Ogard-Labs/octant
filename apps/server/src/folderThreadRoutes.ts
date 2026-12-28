@@ -1,6 +1,6 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { advertiseListChanges, listChangesQuery, ListChanges } from "./listChanges";
-import type { OctantMode } from "@octant/contracts";
+import type { ThreadRoute } from "@octant/contracts";
 import type { ThreadReadState } from "@octant/domain/thread-read-policy";
 import { THREAD_HELPER_MODEL_REFUSALS } from "@octant/domain/thread-helper-model-policy";
 import { withReadStateForRequest } from "./threadReads/readStateRows";
@@ -133,7 +133,7 @@ export interface FolderThreadRouteDependencies {
    * How far the host's own person has read each thread. Rows go out with it
    * only to that person's windows and devices.
    */
-  readonly readPositions?: (mode: OctantMode) => ReadonlyMap<string, ThreadReadState>;
+  readonly readPositions?: (mode: ThreadRoute) => ReadonlyMap<string, ThreadReadState>;
   readonly service: FolderThreadRouteService;
   readonly windowAuthorityStore: WindowAuthorityStore;
   readonly maxJsonBodySize?: number;

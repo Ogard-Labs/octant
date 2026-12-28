@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { decodeShipTarget, type ShipTarget } from "@octant/contracts";
 import type { ShipClient } from "@octant/client-runtime/ship-client";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { createPlanClient } from "@octant/client-runtime/plan-client";
 import { usePlanController } from "../plan/usePlanController";
 import { describe, expect, it, vi } from "vitest";
@@ -106,7 +106,7 @@ describe("useDockToolCapabilities", () => {
       () => unsubscribe,
     );
     const shipClient = { targets, execute: vi.fn(), subscribeTargetsChanged };
-    const initialProps: { mode: OctantMode; threadId?: string } = {
+    const initialProps: { mode: ThreadRoute; threadId?: string } = {
       mode: "chat",
       threadId: "chat",
     };
@@ -171,7 +171,7 @@ describe("useDockToolCapabilities", () => {
         }),
       {
         initialProps: {
-          mode: "chat" as OctantMode,
+          mode: "chat" as ThreadRoute,
           threadId: "10000000-0000-4000-8000-000000000001",
         },
       },

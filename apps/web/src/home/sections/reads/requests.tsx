@@ -1,7 +1,7 @@
 import { ASK_PRESENTATION, type AskPresentationState } from "@octant/theme/status-presentation";
 import { useEffect, useRef, useState } from "react";
 import { inboxAttentionState, inboxThreadKey } from "../../../inbox/inboxModel";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { PendingRequestRow } from "../../../pendingRequests/PendingRequestRow";
 import {
   canAnswerWaitingAsk,
@@ -86,7 +86,7 @@ export function useWaitingRequestsReading(
   // until the next minute at the latest.
   const [answered, setAnswered] = useState<{ readonly thread: string; readonly at: number }>();
   const answering =
-    <Item extends { readonly mode: OctantMode; readonly threadId: string }, Answer>(
+    <Item extends { readonly mode: ThreadRoute; readonly threadId: string }, Answer>(
       send: (item: Item, reply: Answer) => Promise<PendingRequestAnswerResult>,
     ) =>
     async (item: Item, reply: Answer) => {

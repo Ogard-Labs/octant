@@ -10,7 +10,7 @@
  * - secret redaction and journaled mid-turn conversation delivery,
  * - user confirmation cards below Full access.
  */
-import type { OctantMode, ProviderToolDefinition, ProviderToolImage } from "@octant/contracts";
+import type { ThreadRoute, ProviderToolDefinition, ProviderToolImage } from "@octant/contracts";
 import type {
   ThreadFolderColour,
   ThreadFolderIcon,
@@ -31,7 +31,7 @@ export type PlatformToolConfirmOutcome =
   | "unavailable";
 
 export interface PlatformToolTurnContext {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   /** Live check for whether this turn is currently in Plan mode. */
   readonly inPlan: () => boolean;
   /** Live check for whether this turn is currently at Full access. */
@@ -89,7 +89,7 @@ export interface PlatformProjectsHostPort {
   readonly create: (
     input: {
       readonly title: string;
-      readonly type: "code" | "work" | "chat";
+      readonly type: ThreadRoute;
       readonly workspaceRoot?: string;
       readonly createWorkspaceRootIfMissing?: boolean;
     },
@@ -537,7 +537,7 @@ export interface PlatformThreadFolderSummary {
 export interface PlatformThreadFolderOpenThread {
   readonly threadId: string;
   readonly title: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly projectId?: string;
   readonly projectName?: string;
   readonly branch?: string;
@@ -551,7 +551,7 @@ export interface PlatformThreadFolderOpenThread {
 export type PlatformThreadFolderReadOutcome =
   | {
       readonly status: "ok";
-      readonly mode: OctantMode;
+      readonly mode: ThreadRoute;
       readonly folders: ReadonlyArray<PlatformThreadFolderSummary>;
       readonly threads: ReadonlyArray<PlatformThreadFolderOpenThread>;
     }
@@ -579,7 +579,7 @@ export interface PlatformThreadFolderProposalGroupInput {
 
 /** Structured folder-organization proposal submitted to the host approval card. */
 export interface PlatformThreadFolderProposalInput {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly summary: string;
   readonly groups: ReadonlyArray<PlatformThreadFolderProposalGroupInput>;
 }
@@ -589,7 +589,7 @@ export type PlatformThreadFolderProposalOutcome =
   | {
       readonly status: "proposed";
       readonly proposalId: ThreadFolderProposalId;
-      readonly mode: OctantMode;
+      readonly mode: ThreadRoute;
       readonly summary: string;
       readonly groupCount: number;
       readonly threadCount: number;
@@ -614,9 +614,9 @@ export type PlatformThreadFolderProposalOutcome =
  */
 export interface PlatformThreadFolderHostPort {
   /** Default sidebar mode when the tool call omits `mode` (defaults to `port.turn.mode`). */
-  readonly defaultMode?: OctantMode;
+  readonly defaultMode?: ThreadRoute;
   readonly isAvailable: () => boolean;
-  readonly readOpenThreads: (mode: OctantMode) => PlatformThreadFolderReadOutcome;
+  readonly readOpenThreads: (mode: ThreadRoute) => PlatformThreadFolderReadOutcome;
   readonly createProposal: (
     input: PlatformThreadFolderProposalInput,
   ) => PlatformThreadFolderProposalOutcome;
@@ -650,6 +650,6 @@ export interface PlatformToolHostPort {
 export interface PlatformToolPluginDefinition {
   readonly kind: PlatformToolContributionKind;
   readonly id: string;
-  readonly modes: ReadonlyArray<OctantMode>;
+  readonly modes: ReadonlyArray<ThreadRoute>;
   readonly createTools: (port: PlatformToolHostPort) => PlatformToolSet | undefined;
 }

@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { Fragment, type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
 import { Schema } from "effect";
 import type { HostControlClient } from "@octant/client-runtime/host-control-client";
@@ -765,7 +766,7 @@ function sameRetentionScope(left: RetentionScope, right: RetentionScope): boolea
 export interface PrivacyTarget {
   readonly id: string;
   readonly title: string;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
 }
 
 function privacyProjects(state: DataMapState): ReadonlyArray<PrivacyTarget> {
@@ -823,7 +824,7 @@ function isRetentionScopeKind(value: string): value is RetentionScope["kind"] {
   return value === "host" || value === "project" || value === "thread";
 }
 
-function isThreadMode(value: string): value is "chat" | "work" | "code" {
+function isThreadRoute(value: string): value is ThreadRoute {
   return value === "chat" || value === "work" || value === "code";
 }
 
@@ -849,7 +850,7 @@ function ThreadRetention({
   }>();
   const [state, setState] = useState<ThreadRetentionState | undefined>();
   const [scopeKind, setScopeKind] = useState<RetentionScope["kind"]>("host");
-  const [mode, setMode] = useState<"chat" | "work" | "code">("chat");
+  const [mode, setMode] = useState<ThreadRoute>("chat");
   const [threadQuery, setThreadQuery] = useState("");
   const [threadId, setThreadId] = useState("");
   const [projectQuery, setProjectQuery] = useState("");
@@ -1061,7 +1062,7 @@ function ThreadRetention({
                     className="settings-view__select"
                     id="thread-retention-mode"
                     onValueChange={(value) => {
-                      if (isThreadMode(value)) {
+                      if (isThreadRoute(value)) {
                         setMode(value);
                         const selected = threads.find((thread) => thread.id === threadId);
                         if (selected !== undefined && selected.mode !== value) {

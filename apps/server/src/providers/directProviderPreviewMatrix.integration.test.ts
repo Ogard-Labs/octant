@@ -1,4 +1,4 @@
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { UtcTimestamp } from "@octant/contracts/events";
 import type {
   ProviderDriverKind,
@@ -90,11 +90,11 @@ const DIRECT_PROVIDER_PROFILES: ReadonlyArray<DirectProviderProfile> = [
   },
 ];
 
-const MODES: ReadonlyArray<OctantMode> = ["chat", "work", "code"];
+const MODES: ReadonlyArray<ThreadRoute> = ["chat", "work", "code"];
 
 function modeOutcome(
   profile: DirectProviderProfile,
-  mode: OctantMode,
+  mode: ThreadRoute,
 ): "complete" | "downgraded" | "unavailable" {
   if (mode === "chat") return profile.chatOutcome;
   if (mode === "work") return profile.workOutcome;

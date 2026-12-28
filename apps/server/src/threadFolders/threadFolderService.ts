@@ -6,7 +6,7 @@ import {
   UtcTimestamp,
   type CodeCheckoutIdentity,
   type EventActor,
-  type OctantMode,
+  type ThreadRoute,
   type ShellSettings,
   type WindowId,
   type ThreadWithFolderGrant,
@@ -103,7 +103,7 @@ export class ThreadFolderServiceError extends Error {
 export interface OpenThreadFolderSummary {
   readonly threadId: string;
   readonly title: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly projectId?: string;
   readonly projectName?: string;
   readonly branch?: string;
@@ -125,7 +125,7 @@ export interface ThreadFolderServicePersistence extends Pick<
 > {}
 
 export type ThreadFolderStatusReader = (
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadIds: ReadonlyArray<string>,
   nowIso: string,
 ) => ReadonlyMap<string, Partial<SidebarThreadStatusInput>>;
@@ -140,7 +140,7 @@ export interface ThreadFolderServiceOptions {
 }
 
 export interface CreateFolderProposalInput {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly sourceThreadId?: string;
   readonly summary: string;
   readonly groups: ReadonlyArray<{
@@ -157,7 +157,7 @@ export interface ThreadFolderServiceApi {
   readonly isEnabled: () => boolean;
   readonly isAgentProposalsEnabled: () => boolean;
   readonly isAutoFileEnabled: () => boolean;
-  readonly readState: (mode: OctantMode) => ThreadFolderState;
+  readonly readState: (mode: ThreadRoute) => ThreadFolderState;
   /** `actor` is who asked: a paired device's change names the device. Absent is the local person. */
   readonly execute: (command: ThreadFolderCommand, actor?: EventActor) => ThreadFolderState;
   readonly previewRule: (
@@ -166,14 +166,14 @@ export interface ThreadFolderServiceApi {
   readonly suggestRelated: (
     request: ThreadFolderRelatedSuggestionsRequest,
   ) => ThreadFolderRelatedSuggestionsResponse;
-  readonly listOpenThreads: (mode: OctantMode) => ReadonlyArray<OpenThreadFolderSummary>;
+  readonly listOpenThreads: (mode: ThreadRoute) => ReadonlyArray<OpenThreadFolderSummary>;
   readonly createProposal: (
     windowId: WindowId,
     input: CreateFolderProposalInput,
   ) => ThreadFolderProposal;
   readonly listProposals: (
     windowId: WindowId,
-    mode?: OctantMode,
+    mode?: ThreadRoute,
   ) => ReadonlyArray<ThreadFolderProposal>;
   readonly decideProposal: (
     windowId: WindowId,
@@ -181,7 +181,7 @@ export interface ThreadFolderServiceApi {
   ) => ThreadFolderProposalDecisionResponse;
   readonly undo: (request: ThreadFolderUndoRequest) => ThreadFolderUndoResponse;
   readonly autoFileNewThreads: (
-    mode: OctantMode,
+    mode: ThreadRoute,
     threadIds?: ReadonlyArray<string>,
   ) => ReadonlyArray<string>;
   readonly revokeWindow: (windowId: WindowId) => void;
@@ -203,7 +203,7 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
   readonly #clock: () => string;
   readonly #onChanged?: () => void;
   readonly #proposalsByWindow = new Map<string, Array<ThreadFolderProposal>>();
-  readonly #undoByMode = new Map<OctantMode, Array<ThreadFolderUndoSnapshot>>();
+  readonly #undoByMode = new Map<ThreadRoute, Array<ThreadFolderUndoSnapshot>>();
 
   constructor(options: ThreadFolderServiceOptions) {
     this.#persistence = options.persistence;
@@ -245,7 +245,7 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
     }
   }
 
-  readState(mode: OctantMode): ThreadFolderState {
+  readState(mode: ThreadRoute): ThreadFolderState {
     this.#assertEnabled();
     return this.#persistence.readThreadFolderState(mode);
   }
@@ -386,7 +386,7 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
     };
   }
 
-  listOpenThreads(mode: OctantMode): ReadonlyArray<OpenThreadFolderSummary> {
+  listOpenThreads(mode: ThreadRoute): ReadonlyArray<OpenThreadFolderSummary> {
     this.#assertEnabled();
     const state = this.#persistence.readThreadFolderState(mode);
     const folderById = new Map(state.folders.map((folder) => [String(folder.id), folder]));
@@ -479,7 +479,7 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
     return proposal;
   }
 
-  listProposals(windowId: WindowId, mode?: OctantMode): ReadonlyArray<ThreadFolderProposal> {
+  listProposals(windowId: WindowId, mode?: ThreadRoute): ReadonlyArray<ThreadFolderProposal> {
     if (!this.isEnabled()) return [];
     const proposals = this.#proposalsByWindow.get(String(windowId)) ?? [];
     return mode === undefined
@@ -588,7 +588,7 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
     return { state: committed };
   }
 
-  autoFileNewThreads(mode: OctantMode, threadIds?: ReadonlyArray<string>): ReadonlyArray<string> {
+  autoFileNewThreads(mode: ThreadRoute, threadIds?: ReadonlyArray<string>): ReadonlyArray<string> {
     if (!this.isAutoFileEnabled()) return [];
     const current = this.#persistence.readThreadFolderState(mode);
     const hasEnabledRule = current.folders.some((folder) => folder.rule?.enabled === true);
@@ -685,18 +685,18 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
     }
   }
 
-  #candidateThreads(mode: OctantMode): ReadonlyArray<ThreadFolderCandidateThread> {
+  #candidateThreads(mode: ThreadRoute): ReadonlyArray<ThreadFolderCandidateThread> {
     return this.#candidateThreadsWithMode(mode);
   }
 
   #candidateThreadsWithMode(
-    mode: OctantMode,
-  ): ReadonlyArray<ThreadFolderCandidateThread & { readonly threadMode: OctantMode }> {
+    mode: ThreadRoute,
+  ): ReadonlyArray<ThreadFolderCandidateThread & { readonly threadMode: ThreadRoute }> {
     const projects = new Map(
       this.#persistence.readProjects().map((project) => [String(project.id), project.name]),
     );
     const nowIso = this.#clock();
-    const items: Array<ThreadFolderCandidateThread & { readonly threadMode: OctantMode }> = [];
+    const items: Array<ThreadFolderCandidateThread & { readonly threadMode: ThreadRoute }> = [];
 
     if (mode === "code") {
       const openThreads = this.#persistence

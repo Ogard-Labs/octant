@@ -1,4 +1,4 @@
-import { type ThreadStream } from "@octant/contracts/modes";
+import { type ThreadStream } from "@octant/contracts/thread-route";
 import {
   type ImageGenerationCustomSource,
   type ImageGenerationGenerateOffer,

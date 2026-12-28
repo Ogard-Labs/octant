@@ -85,7 +85,7 @@ import {
   type WebhookSignatureScheme,
   WEBHOOK_PASTED_SECRET_SCHEMES,
   signatureHeaderDroppedMessage,
-  type OctantMode,
+  type ThreadRoute,
   type ProjectId,
   type WorkAccess,
   type WindowId,
@@ -771,7 +771,7 @@ export function wireAutomation(deps: AutomationDependencies) {
   };
 
   const listFinishWaitTargets = async (input: {
-    readonly accessible: ReadonlyMap<string, "chat" | "work" | "code">;
+    readonly accessible: ReadonlyMap<string, ThreadRoute>;
   }) => {
     const candidates: Array<AutomationFinishWaitTargetCandidate> = [];
     const projectName = (projectId: string): string =>
@@ -1357,7 +1357,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     mode,
     threadId,
   }: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
   }): WorkAccess | undefined => {
     try {
@@ -1383,7 +1383,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     mode,
     projectId,
   }: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly projectId: string;
   }): WorkAccess | undefined => {
     try {

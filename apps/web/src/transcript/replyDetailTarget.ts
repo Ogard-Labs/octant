@@ -1,4 +1,4 @@
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ReplyDetailThread } from "@octant/domain/reply-detail-policy";
 
 /**
@@ -9,7 +9,7 @@ import type { ReplyDetailThread } from "@octant/domain/reply-detail-policy";
  * change a thread the person cannot see.
  */
 export function replyDetailThreadInFront(input: {
-  readonly activeMode: OctantMode;
+  readonly activeMode: ThreadRoute;
   readonly folderlessThreadId: string | undefined;
   readonly folderThreadId: string | undefined;
   readonly checkoutThreadId: string | undefined;

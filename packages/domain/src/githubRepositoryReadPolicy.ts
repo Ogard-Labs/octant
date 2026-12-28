@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type {
   GithubAuthenticationState,
   GithubCapability,
@@ -22,7 +23,7 @@ export type GithubAgentReadOperation = Extract<
 
 export interface GithubAgentReadInput {
   readonly operation: GithubAgentReadOperation;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly threadLifecycle: string;
   /** Server-computed comparison of the executing turn against the stored thread. */
   readonly threadAuthority: "current" | "stale";

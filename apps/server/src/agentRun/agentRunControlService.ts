@@ -11,7 +11,7 @@ import {
   type AgentRunWorkspaceHandle,
   type AgentRunWorkspaceReceipt,
   type AgentRunWorkspaceRefusalReason,
-  type OctantMode,
+  type ThreadRoute,
   type ProviderInstanceId,
   type ProviderModelId,
   type ProviderModelOptionValues,
@@ -43,7 +43,7 @@ export interface AgentRunParentRouteFacts {
 }
 
 export interface AgentRunControlParentFacts {
-  readonly parentMode: OctantMode;
+  readonly parentMode: ThreadRoute;
   readonly parentAuthority: AgentRunAuthority;
   readonly liveAuthority: AgentRunAuthority;
   /**
@@ -107,7 +107,7 @@ export class AgentRunControlRefused extends Error {
 }
 
 function workspaceKindFor(
-  mode: OctantMode,
+  mode: ThreadRoute,
   role: AgentRunRole,
 ): AgentRunControlResolvedFacts["workspaceKind"] {
   if (mode === "chat") return "chat-virtual";

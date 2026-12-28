@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ProviderNativeSessionId } from "./providerNativeSession";
@@ -76,7 +77,7 @@ export type ImportedSessionHistory = typeof ImportedSessionHistory.Type;
  */
 export const NativeSessionHistoryImported = Schema.Struct({
   threadId: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
-  mode: Schema.Literals(["work", "code"]),
+  mode: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
   providerInstanceId: ProviderInstanceId,
   nativeSessionId: ProviderNativeSessionId,
   history: ImportedSessionHistory,

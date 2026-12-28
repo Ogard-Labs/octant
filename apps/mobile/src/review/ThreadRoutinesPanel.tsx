@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { useEffect, useRef, useState } from "react";
 import { AppState, View } from "react-native";
 import { Text } from "../ui/Text";
@@ -45,7 +46,7 @@ const commandBase = (routine: MobileThreadRoutine) => ({
 export function ThreadRoutinesPanel(props: {
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly projectId?: string | undefined;
   /** Opens the automation's own page. */
   readonly onOpen?: ((target: AutomationTarget) => void) | undefined;

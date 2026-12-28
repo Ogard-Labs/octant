@@ -1,4 +1,4 @@
-import { ThreadStream } from "./modes";
+import { ThreadStream } from "./threadRoute";
 import { Schema } from "effect";
 import { GuidString, NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AggregateVersion, EventActor, UtcTimestamp } from "./events";
@@ -13,9 +13,6 @@ const NonNegativeInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 export const SpendCeilingReservationId = brandedUuid("SpendCeilingReservationId");
 export type SpendCeilingReservationId = typeof SpendCeilingReservationId.Type;
 
-export const SpendCeilingThreadType = ThreadStream;
-export type SpendCeilingThreadType = typeof SpendCeilingThreadType.Type;
-
 export const SpendCeilingScope = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("project"),
@@ -23,7 +20,7 @@ export const SpendCeilingScope = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("thread"),
-    threadType: SpendCeilingThreadType,
+    threadType: ThreadStream,
     threadId: GuidString,
   }),
 ]);
@@ -206,7 +203,7 @@ export const SPEND_TURN_AGGREGATE_TYPE = "spend-turn";
  */
 export const SpendTurnRecorded = Schema.Struct({
   reservationId: SpendCeilingReservationId,
-  threadType: SpendCeilingThreadType,
+  threadType: ThreadStream,
   threadId: GuidString,
   projectId: Schema.optional(ProjectId),
   startedAt: UtcTimestamp,
@@ -355,10 +352,6 @@ export const SpendCeilingCommandResult = Schema.Union([
 ]);
 export type SpendCeilingCommandResult = typeof SpendCeilingCommandResult.Type;
 
-export const decodeSpendCeilingThreadType = Schema.decodeUnknownSync(
-  SpendCeilingThreadType,
-  STRICT_DECODE_OPTIONS,
-);
 export const decodeSpendCeilingReservationId = Schema.decodeUnknownSync(
   SpendCeilingReservationId,
   STRICT_DECODE_OPTIONS,

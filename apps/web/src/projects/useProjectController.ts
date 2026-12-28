@@ -46,7 +46,7 @@ import {
   type CreatedScratchProject,
   type ProjectClient,
 } from "@octant/client-runtime/project-client";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { failureMessage } from "../lib/failureMessage";
 import type { FolderAddOutcome, ReceiptedFolder } from "./addSeveralFolders";
@@ -97,7 +97,7 @@ export type ProjectSearchStatus = "idle" | "searching" | "success" | "error";
 export type ProjectMemoryStatus = "idle" | "loading" | "ready" | "error" | "conflict-reload";
 
 export interface ProjectControllerOptions {
-  readonly activeMode: OctantMode;
+  readonly activeMode: ThreadRoute;
   readonly activeProjectId?: ProjectId;
   readonly client?: ProjectClient;
   readonly serverUrl?: string;

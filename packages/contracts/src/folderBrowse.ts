@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { HostId } from "./host";
@@ -9,7 +10,7 @@ const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>
 export const FolderCandidateId = brandedUuid("FolderCandidateId");
 export type FolderCandidateId = typeof FolderCandidateId.Type;
 
-export const FolderBrowseMode = Schema.Literals(["work", "code"]);
+export const FolderBrowseMode = Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]);
 export type FolderBrowseMode = typeof FolderBrowseMode.Type;
 
 export const FolderBreadcrumb = Schema.Struct({

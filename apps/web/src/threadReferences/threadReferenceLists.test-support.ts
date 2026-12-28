@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { buildFederatedReadItem } from "@octant/client-runtime/host-federation-merged-reads";
 import type { PairedComputerThreadPayload } from "@octant/client-runtime/paired-computer-reads";
 import { decodeHostId } from "@octant/contracts";
@@ -6,7 +7,7 @@ import type { ThreadReferenceLists } from "./ThreadReferences";
 
 /** A window that lists these threads, in a Project named octant. */
 export function listsOf(
-  lists: Partial<Record<"chat" | "work" | "code", ReadonlyArray<ThreadNavigationItem>>>,
+  lists: Partial<Record<ThreadRoute, ReadonlyArray<ThreadNavigationItem>>>,
   onOpen: ThreadReferenceLists["onOpen"] = () => undefined,
 ): ThreadReferenceLists {
   return {

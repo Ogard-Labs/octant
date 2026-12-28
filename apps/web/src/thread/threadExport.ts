@@ -1,13 +1,13 @@
 import type { CanvasThreadReferenceCard } from "@octant/contracts/canvas-cards";
 import type { ThreadExportClient } from "@octant/client-runtime/thread-export-client";
 import { createThreadExportClient } from "@octant/client-runtime/thread-export-client";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ThreadVideoArchiveDownload } from "@octant/contracts/thread-export";
 import { serializeThreadExportBundle } from "@octant/domain";
 
 export async function prepareThreadLink(
   prepare: NonNullable<ThreadExportClient["shareSnapshot"]>,
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadId: string,
   open: (card: CanvasThreadReferenceCard) => void,
 ): Promise<string> {
@@ -23,7 +23,7 @@ export async function prepareThreadLink(
  */
 export async function prepareThreadSnapshot(
   prepare: NonNullable<ThreadExportClient["shareSnapshot"]>,
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadId: string,
   open: (card: CanvasThreadReferenceCard) => void,
 ): Promise<{ readonly kind: "prepared" } | { readonly kind: "refused"; readonly message: string }> {
@@ -76,7 +76,7 @@ const NOT_EXPORTED = {
  */
 export async function exportThreadBundle(
   client: Pick<ThreadExportClient, "exportThread" | "offerArchive">,
-  input: { readonly mode: OctantMode; readonly threadId: string; readonly title: string },
+  input: { readonly mode: ThreadRoute; readonly threadId: string; readonly title: string },
 ): Promise<
   ThreadVideoArchiveDownload | { readonly kind: "saved" | "not-saved"; readonly message: string }
 > {

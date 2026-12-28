@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { AutomationIntegrationEvent } from "./automationEvents";
 import { ScriptedWorkflowTriggerPlan } from "./scriptedWorkflowTriggers";
@@ -378,12 +379,12 @@ export type ScriptedWorkflowOutsideContentSource = typeof ScriptedWorkflowOutsid
  */
 export const ScriptedWorkflowLaunchIdentity = Schema.Union([
   Schema.Struct({
-    mode: Schema.Literal("work"),
+    mode: Schema.Literal(THREAD_ROUTE.folder),
     requestId: Schema.String.check(Schema.isGUID()),
     turnId: Schema.String.check(Schema.isGUID()),
   }),
   Schema.Struct({
-    mode: Schema.Literal("code"),
+    mode: Schema.Literal(THREAD_ROUTE.checkout),
     operationId: Schema.String.check(Schema.isGUID()),
     sessionId: Schema.String.check(Schema.isGUID()),
   }),
@@ -393,9 +394,12 @@ export type ScriptedWorkflowLaunchIdentity = typeof ScriptedWorkflowLaunchIdenti
 
 /** What the receiver accepted: Work's turn id, or Code's operation and the session it was asked to use. */
 export const ScriptedWorkflowLaunchReceipt = Schema.Union([
-  Schema.Struct({ mode: Schema.Literal("work"), turnId: Schema.String.check(Schema.isGUID()) }),
   Schema.Struct({
-    mode: Schema.Literal("code"),
+    mode: Schema.Literal(THREAD_ROUTE.folder),
+    turnId: Schema.String.check(Schema.isGUID()),
+  }),
+  Schema.Struct({
+    mode: Schema.Literal(THREAD_ROUTE.checkout),
     operationId: Schema.String.check(Schema.isGUID()),
     requestedSessionId: Schema.String.check(Schema.isGUID()),
   }),
@@ -1042,12 +1046,12 @@ export type ScriptedWorkflowReceiptRecorded = typeof ScriptedWorkflowReceiptReco
 /** A turn identity a purge released on a surviving thread. */
 export const ScriptedWorkflowReleasedTurn = Schema.Union([
   Schema.Struct({
-    mode: Schema.Literal("work"),
+    mode: Schema.Literal(THREAD_ROUTE.folder),
     requestId: Schema.String.check(Schema.isGUID()),
     turnId: Schema.String.check(Schema.isGUID()),
   }),
   Schema.Struct({
-    mode: Schema.Literal("code"),
+    mode: Schema.Literal(THREAD_ROUTE.checkout),
     operationId: Schema.String.check(Schema.isGUID()),
   }),
 ]);

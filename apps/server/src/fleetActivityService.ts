@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   isThreadPendingRequest,
   decodeFleetActivity,
@@ -86,7 +87,7 @@ export interface FleetRunningThread {
 
 /** A row before the contract brands its timestamp; the final decode checks every field. */
 interface FleetRow {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   readonly title: string;
   readonly projectName?: string;

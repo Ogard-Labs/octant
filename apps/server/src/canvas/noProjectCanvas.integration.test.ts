@@ -23,7 +23,7 @@ import {
   LOCAL_HOST_ID,
   type CanvasThreadReferenceCard,
   type ThreadWithCheckout,
-  type OctantMode,
+  type ThreadRoute,
 } from "@octant/contracts";
 import { decodeArtifactLibraryListing } from "@octant/contracts/artifact-library";
 import { DEFAULT_FOLDER_ENVIRONMENT } from "@octant/host-runtime";
@@ -94,7 +94,7 @@ async function openWindow({ windowId, json, request }: LocalTestWindow) {
       mode: "code",
       surface: { ...surface, id: randomUUID(), mode: "code", title },
     });
-  async function openInPane(mode: OctantMode, surface: unknown) {
+  async function openInPane(mode: ThreadRoute, surface: unknown) {
     await apply({ kind: "open-surface", mode, paneId: workspace.activePaneIds[mode], surface });
     expect(workspace.layouts[mode]).toMatchObject({ kind: "pane", surface });
   }

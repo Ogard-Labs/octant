@@ -1,5 +1,5 @@
 import type { WindowsTerminalShell } from "@octant/contracts";
-import type { OctantMode, ProviderContextBlock } from "@octant/contracts";
+import type { ThreadRoute, ProviderContextBlock } from "@octant/contracts";
 import { appToolHostLines, type OfferedAppTool } from "../providers/appToolHostLines";
 
 /**
@@ -40,7 +40,7 @@ const ABOUT_OCTANT = [
   "- When octant_canvas is offered, put substantial deliverables (reports, plans, designs) in an artifact document, and lead findings that carry numbers or screenshots in an inline artifact summary above your reply.",
 ].join("\n");
 
-const MODE: Readonly<Record<OctantMode, string>> = {
+const MODE: Readonly<Record<ThreadRoute, string>> = {
   chat: "This thread has no filesystem and no shell. Your tool definitions and the list of Octant tools in this session are exactly what you can call. Check them before saying a tool is unavailable.",
   work: "This thread has a folder. Read, search, and edit files there and run commands with bash at the thread's access level. You may need the person's approval first. Document changes in files the user can open.",
   code: "This thread has a checkout. Read, search, edit, and run commands in the checkout at the thread's access level. Prefer edit over write. Run the repository's own checks before saying work is done.",
@@ -76,7 +76,7 @@ export function harnessTodayInstruction(now: string): string {
 }
 
 export function nativeHarnessInstructions(
-  mode: OctantMode,
+  mode: ThreadRoute,
   host: {
     readonly platform?: NodeJS.Platform;
     readonly windowsShell?: WindowsTerminalShell | undefined;

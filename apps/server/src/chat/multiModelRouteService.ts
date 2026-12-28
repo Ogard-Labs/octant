@@ -8,7 +8,7 @@ import {
   type ChatTurnRouteDecision,
 } from "@octant/contracts";
 import type { HostId } from "@octant/contracts/host";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type {
   MultiModelPoolCandidate,
   MultiModelRouteSelectionRequest,
@@ -43,7 +43,7 @@ export interface ResolveTurnRouteInput {
   readonly turnId: ChatTurnId;
   readonly request: MultiModelRouteSelectionRequest;
   readonly activeHostId: HostId;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly parentRoutingVendorId: MultiModelRoutingVendorId;
   readonly parentCandidate: MultiModelPoolCandidate;
   readonly runtimeFacts: ReadonlyArray<MultiModelCandidateRuntimeFacts>;

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AggregateVersion, UtcTimestamp } from "./events";
@@ -19,7 +20,10 @@ const boundedNonEmptyText = (maximumBytes: number) =>
 export const AutomationNotificationKind = RemotePushNotificationKind;
 export type AutomationNotificationKind = typeof AutomationNotificationKind.Type;
 
-export const AutomationNotificationMode = Schema.Literals(["work", "code"]);
+export const AutomationNotificationMode = Schema.Literals([
+  THREAD_ROUTE.folder,
+  THREAD_ROUTE.checkout,
+]);
 export type AutomationNotificationMode = typeof AutomationNotificationMode.Type;
 
 /** Host-scoped opt-in preferences. Default is fully disabled (privacy-preserving). */

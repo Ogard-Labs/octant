@@ -5,6 +5,7 @@
 // remote asking thread's model. Every authorization or existence refusal collapses
 // into one uniform `unauthorized` outcome so existence never leaks.
 
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   AggregateId,
   MAX_PEER_THREAD_ACT_BODY_BYTES,
@@ -62,7 +63,7 @@ const DEFAULT_MAX_REQUESTS_PER_WINDOW = 60;
 /** One Work or Code Project as the asked host holds it. */
 export interface PeerThreadsProjectFacts {
   readonly id: ProjectId;
-  readonly type: "code" | "work" | "chat";
+  readonly type: ThreadRoute;
   readonly lifecycle: string;
   readonly providerPolicy?: Parameters<typeof effectiveProjectProviderPolicy>[0]["providerPolicy"];
 }

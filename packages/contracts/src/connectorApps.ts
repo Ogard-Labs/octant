@@ -1,3 +1,4 @@
+import { ThreadRoute } from "./threadRoute";
 import { Schema } from "effect";
 import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 
@@ -17,7 +18,7 @@ const boundedNonEmptyText = (maxLength: number) =>
  * carries its digest; nothing the request carries becomes the page.
  */
 export const ConnectorAppRunRequest = Schema.Struct({
-  mode: Schema.Literals(["chat", "work", "code"]),
+  mode: ThreadRoute,
   threadId: GuidString,
   /** A Chat attempt id, a Work turn's request id, or a Code operation id. */
   turnId: boundedNonEmptyText(255),
@@ -105,7 +106,7 @@ export const CONNECTOR_APP_CALLS_IN_FLIGHT_MAX = 16;
 export const CONNECTOR_APP_TOOL_RESULT_MAX_BYTES = CONNECTOR_APP_RESULT_PAYLOAD_MAX_BYTES - 1024;
 
 export const ConnectorAppToolCallRequest = Schema.Struct({
-  mode: Schema.Literals(["chat", "work", "code"]),
+  mode: ThreadRoute,
   threadId: GuidString,
   turnId: boundedNonEmptyText(255),
   /** The call whose kept app asks. */
@@ -203,7 +204,7 @@ export const ConnectorAppPageRequest = Schema.Union([
 export type ConnectorAppPageRequest = typeof ConnectorAppPageRequest.Type;
 
 export const ConnectorAppHostRequest = Schema.Struct({
-  mode: Schema.Literals(["chat", "work", "code"]),
+  mode: ThreadRoute,
   threadId: GuidString,
   turnId: boundedNonEmptyText(255),
   toolCallId: boundedNonEmptyText(255),

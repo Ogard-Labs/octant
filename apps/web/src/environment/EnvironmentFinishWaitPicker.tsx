@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import "../styles/environment.css";
 import type { AutomationClient } from "@octant/client-runtime";
 import type {
@@ -81,7 +82,7 @@ export function EnvironmentFinishWaitPicker(props: {
   readonly client: AutomationClient;
   readonly threadId: string;
   readonly projectId: string;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly existingRoutines: ReadonlyArray<AutomationSummary>;
   readonly busy: boolean;
   readonly onSubmit: (request: AutomationFollowUpRequest) => void;

@@ -1,4 +1,4 @@
-import type { OctantMode } from "@octant/contracts";
+import type { ThreadRoute } from "@octant/contracts";
 import type { OpenedLocalControlSession } from "./localControl";
 
 /**
@@ -58,7 +58,7 @@ const MAX_CODE_PAGES = 8;
  */
 export function followAgentThread(
   session: OpenedLocalControlSession,
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadId: string,
   wake: AgentWake,
   signal: AbortSignal,

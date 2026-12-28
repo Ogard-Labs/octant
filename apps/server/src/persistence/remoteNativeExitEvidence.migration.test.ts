@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -108,7 +109,7 @@ const insertLegacyRow = (
  * strict payload validated in `runtimeRegistry.test.ts`.
  */
 function legacyWorkspaceLayoutPayload(hostId: string): unknown {
-  const group = (prefix: string, mode: "chat" | "work" | "code") => ({
+  const group = (prefix: string, mode: ThreadRoute) => ({
     kind: "group" as const,
     nodeId: `${prefix}0000000-0000-4000-8000-000000000001`,
     groupId: `${prefix}0000000-0000-4000-8000-000000000002`,

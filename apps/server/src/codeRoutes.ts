@@ -2,7 +2,7 @@ import { THREAD_COMMAND, THREAD_HEADERS, THREAD_PROTOCOL } from "@octant/contrac
 import { advertiseListChanges, listChangesQuery, ListChanges } from "./listChanges";
 import { isThreadRepositoryCommand } from "./code/threadRepositorySelections";
 import type { CheckWaitSession } from "./code/codeCheckWaits";
-import type { OctantMode } from "@octant/contracts";
+import type { ThreadRoute } from "@octant/contracts";
 import { codeOperationEventEndsOperation } from "@octant/domain/code-operation-end-policy";
 import type { ThreadReadState } from "@octant/domain/thread-read-policy";
 import { THREAD_HELPER_MODEL_REFUSALS } from "@octant/domain/thread-helper-model-policy";
@@ -802,7 +802,7 @@ export interface CodeRouteDependencies {
    * How far the host's own person has read each thread. Rows go out with it
    * only to that person's windows and devices.
    */
-  readonly readPositions?: (mode: OctantMode) => ReadonlyMap<string, ThreadReadState>;
+  readonly readPositions?: (mode: ThreadRoute) => ReadonlyMap<string, ThreadReadState>;
   /**
    * Marks the thread's running turn as answered from outside its window, when
    * a paired device answers its approval or question, before the turn takes it.

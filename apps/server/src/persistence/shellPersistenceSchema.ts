@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   decodeWorkspaceTab,
   DEFAULT_OPEN_IN_APPLICATIONS,
@@ -240,15 +241,15 @@ function sanitizeStowedLayout(value: unknown): unknown {
   };
 }
 
-function isPersistedMode(value: unknown): value is "chat" | "work" | "code" {
+function isPersistedMode(value: unknown): value is ThreadRoute {
   return value === "chat" || value === "work" || value === "code";
 }
 
-function defaultContextKey(mode: "chat" | "work" | "code"): unknown {
+function defaultContextKey(mode: ThreadRoute): unknown {
   return { host: "local", mode, projectId: null, boundRoot: null };
 }
 
-function sanitizeContextKey(value: unknown, mode: "chat" | "work" | "code"): unknown {
+function sanitizeContextKey(value: unknown, mode: ThreadRoute): unknown {
   if (!isRecord(value)) return defaultContextKey(mode);
   return {
     host: typeof value.host === "string" && value.host.trim().length > 0 ? value.host : "local",
@@ -265,7 +266,7 @@ function firstPersistedPaneId(value: unknown): unknown {
   return value.kind === "split" ? firstPersistedPaneId(value.first) : undefined;
 }
 
-function sanitizeLayout(value: unknown, mode: "chat" | "work" | "code"): unknown {
+function sanitizeLayout(value: unknown, mode: ThreadRoute): unknown {
   if (!isRecord(value)) return value;
   if (value.kind === "split") {
     return {
@@ -304,7 +305,7 @@ function sanitizeLayout(value: unknown, mode: "chat" | "work" | "code"): unknown
   };
 }
 
-function sanitizeSurface(value: unknown, mode: "chat" | "work" | "code"): unknown {
+function sanitizeSurface(value: unknown, mode: ThreadRoute): unknown {
   if (!isRecord(value) || typeof value.kind !== "string") return value;
   const welcomeInPlace = () => welcomePersistedSurface(mode, value.id);
   if (value.kind === "thread" || value.kind === "draft-thread") {
@@ -354,7 +355,7 @@ function decodeOrWelcome(value: Record<string, unknown>, fallback: () => unknown
 
 // Persistence upcasts operate on untyped JSON before any schema decode, so the
 // welcome surface is built raw here with its original routing information.
-function welcomePersistedSurface(mode: "chat" | "work" | "code", id: unknown): unknown {
+function welcomePersistedSurface(mode: ThreadRoute, id: unknown): unknown {
   return { kind: "welcome", id, mode, title: NEW_THREAD_TITLE };
 }
 

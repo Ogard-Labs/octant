@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { GuidString, NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ThreadId } from "./threadId";
@@ -227,7 +228,7 @@ export type NavigatorProposalId = typeof NavigatorProposalId.Type;
 const NavigatorProposalThread = {
   /** The Work or Code thread Navigator named, as the host resolved it. */
   threadId: GuidString,
-  mode: Schema.Literals(["work", "code"]),
+  mode: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
   threadTitle: NonEmptyTrimmedString,
   projectTitle: Schema.optional(NonEmptyTrimmedString),
 };
@@ -237,7 +238,7 @@ const NavigatorProposalNewThread = Schema.Struct({
   /** The Work or Code Project the thread would start in, as the host resolved it. */
   projectId: GuidString,
   projectTitle: NonEmptyTrimmedString,
-  mode: Schema.Literals(["work", "code"]),
+  mode: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
   title: NonEmptyTrimmedString.check(Schema.isMaxLength(MAX_NAVIGATOR_THREAD_TITLE_LENGTH)),
   /** The thread's first message. */
   message: NonEmptyTrimmedString.check(Schema.isMaxLength(MAX_NAVIGATOR_THREAD_MESSAGE_LENGTH)),
@@ -328,7 +329,7 @@ export const NavigatorOpenRequest = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("open-thread"),
     requestId: GuidString,
-    mode: Schema.Literals(["work", "code"]),
+    mode: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
     threadId: GuidString,
   }),
   Schema.Struct({
@@ -359,7 +360,7 @@ export const MAX_NAVIGATOR_FOLLOWED_THREADS = 8;
  * window's own reading, never this record's.
  */
 export const NavigatorFollowedThread = Schema.Struct({
-  mode: Schema.Literals(["work", "code"]),
+  mode: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
   threadId: GuidString,
   title: NonEmptyTrimmedString,
   act: Schema.Literals(["started", "messaged"]),

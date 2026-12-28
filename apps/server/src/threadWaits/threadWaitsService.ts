@@ -7,7 +7,7 @@ import {
   type AgentRun,
   type AgentRunId,
   type EventActor,
-  type OctantMode,
+  type ThreadRoute,
   type SideTaskOffer,
   type ThreadWakeup,
   type ThreadWakeupCommandResult,
@@ -91,7 +91,7 @@ export interface ThreadWaitsSubagentPort {
     readonly startedAt: string;
   }>;
   readonly sideTaskStanding: (child: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
   }) => SideTaskChildStanding;
 }

@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   decodeValidationEvidenceSnapshot,
   decodeValidationPlan,
@@ -19,7 +20,7 @@ export interface ValidationEvidenceProjectionRow {
   readonly schema_version: number;
   readonly plan_id: string;
   readonly host_id: string;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly project_id: string | null;
   readonly root_id: string | null;
   readonly worktree_id: string | null;

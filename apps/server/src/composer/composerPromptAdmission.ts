@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectId } from "@octant/contracts";
 import { artifactKindForBlocks } from "@octant/domain";
 import {
@@ -7,7 +8,7 @@ import {
 } from "@octant/domain/composer-artifact-command";
 import type { CanvasProjection } from "../canvas/canvasProjection";
 
-export type ComposerPromptMode = "chat" | "work" | "code";
+export type ComposerPromptMode = ThreadRoute;
 
 /**
  * The host's check of a message before any provider reads it: `/doc`,

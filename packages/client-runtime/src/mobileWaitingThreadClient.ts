@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { CodeNewThreadWorkspace, ProviderModelOptionValues } from "@octant/contracts";
 import { fetchMobileCodeProjects, openMobileCheckoutThread } from "./mobileCodeCreateClient";
 import { THREAD_RESPONSE_MESSAGES } from "@octant/contracts/thread-responses";
@@ -17,7 +18,7 @@ import {
 
 /** What a thread that waits to be made was asked to be, as the person left it. */
 export interface MobileWaitingThread {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   /** Chosen before the first attempt, so every attempt means the same thread. */
   readonly threadId: string;
   readonly providerInstanceId?: string;

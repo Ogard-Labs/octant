@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { FolderlessThreadView } from "@octant/contracts/chat";
 import { decodeThreadId, type ThreadId } from "@octant/contracts/thread-id";
 import {
@@ -916,7 +917,7 @@ export class ThreadExportService {
   }
 
   #artifacts(
-    mode: "chat" | "work" | "code",
+    mode: ThreadRoute,
     projectId: ProjectId | undefined,
     threadId: string,
   ): ReadonlyArray<ThreadExportArtifactSource> {

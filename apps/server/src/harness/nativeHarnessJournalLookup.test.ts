@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { describe, expect, it } from "vitest";
 import {
   decodeProviderInstanceId,
@@ -16,7 +17,7 @@ const otherInstanceId = decodeProviderInstanceId("00000000-0000-4000-8000-000000
 const sessionId = decodeProviderSessionId("00000000-0000-4000-8000-000000000a01");
 const cursor: ProviderResumeCursor = { driverKind: "openai-compatible", value: String(sessionId) };
 const projectRoot = "/tmp/octant-journal-lookup";
-type Mode = "chat" | "work" | "code";
+type Mode = ThreadRoute;
 
 /** A Chat thread's authority names no Project, root, or worktree: it has no folder to reach. */
 const authorityFor = (mode: Mode) =>

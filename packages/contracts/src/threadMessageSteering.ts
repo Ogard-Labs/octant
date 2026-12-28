@@ -1,3 +1,4 @@
+import { ThreadRoute } from "./threadRoute";
 import { Schema } from "effect";
 import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { UtcTimestamp } from "./events";
@@ -48,7 +49,7 @@ export const ThreadMessagesSteeredIntoTurn = Schema.Array(ThreadMessageSteeredIn
  */
 export const ThreadMessageSteered = Schema.Struct({
   kind: Schema.Literal("thread-message-steered"),
-  mode: Schema.Literals(["chat", "work", "code"]),
+  mode: ThreadRoute,
   threadId: MentionableThreadId,
   turnKey: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
   ...ThreadMessageSteeredIntoTurn.fields,

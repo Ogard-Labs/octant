@@ -8,7 +8,7 @@ import {
   type AggregateVersion,
   type UsageResumeThreadState,
   type EventEnvelope,
-  type OctantMode,
+  type ThreadRoute,
   type Thread,
   type ThreadId,
   decodeThread,
@@ -18,8 +18,8 @@ import { Schema } from "effect";
 import type { Projection } from "./projection";
 import type { SqliteConnection } from "./sqlitePort";
 import {
-  THREAD_STREAM_BY_MODE,
-  threadModeOfStream,
+  THREAD_STREAM_BY_ROUTE,
+  threadRouteForStream,
   UNIQUE_THREAD_SOURCE_SQL,
 } from "./threadIdentity";
 import { decodeUsageResumeRow, readUsageResumeState } from "./usageResumeProjection";
@@ -37,7 +37,7 @@ export function projectThread(
   >,
 ): void {
   if (
-    THREAD_STREAM_BY_MODE[threadRoute(thread)] !== event.aggregateType ||
+    THREAD_STREAM_BY_ROUTE[threadRoute(thread)] !== event.aggregateType ||
     String(thread.id) !== String(event.aggregateId) ||
     thread.version !== event.aggregateVersion
   )
@@ -152,7 +152,7 @@ function decodeRecord(row: ThreadRow): Thread {
     (thread.checkoutId ?? null) !== row.checkout_id ||
     thread.lifecycle !== row.lifecycle ||
     thread.updatedAt !== row.updated_at ||
-    threadRoute(thread) !== threadModeOfStream(row.stream)
+    threadRoute(thread) !== threadRouteForStream(row.stream)
   )
     throw new Error("Inconsistent thread projection");
   return thread;
@@ -190,7 +190,7 @@ export function readThread(connection: SqliteConnection, id: ThreadId): Thread |
 export function readThreadSnapshot(
   connection: SqliteConnection,
   id: string,
-  route: OctantMode,
+  route: ThreadRoute,
   options?: { readonly storedOnly: boolean },
 ): Thread | undefined {
   const row = connection
@@ -198,7 +198,7 @@ export function readThreadSnapshot(
       SELECT ${SNAPSHOT_COLUMNS} FROM ${SNAPSHOT_SOURCE}
       WHERE t.thread_id = ? AND t.stream = ?
     `)
-    .get(id, THREAD_STREAM_BY_MODE[route]) as ListedThreadRow | undefined;
+    .get(id, THREAD_STREAM_BY_ROUTE[route]) as ListedThreadRow | undefined;
   if (row === undefined) return undefined;
   return options?.storedOnly ? decodeThreadRow(connection, row) : listedThread(connection, row);
 }
@@ -230,10 +230,10 @@ function withResume(thread: Thread, usageResume: UsageResumeThreadState | undefi
 
 export function listThreadSnapshots(
   connection: SqliteConnection,
-  routes: OctantMode | ReadonlyArray<OctantMode>,
+  routes: ThreadRoute | ReadonlyArray<ThreadRoute>,
 ): ReadonlyArray<Thread> {
   const streams = (typeof routes === "string" ? [routes] : routes).map(
-    (route) => THREAD_STREAM_BY_MODE[route],
+    (route) => THREAD_STREAM_BY_ROUTE[route],
   );
   if (streams.length === 0) return [];
   const rows = connection

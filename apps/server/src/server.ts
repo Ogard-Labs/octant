@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   readToolEnabledThreadWithoutFolder,
@@ -1935,7 +1936,7 @@ export function startOctantServer(
     type PreviewLead = Pick<NativeHarnessSlotCandidate, "providerInstanceId" | "modelId">;
     const buildInlineHtmlToolDeps = (input: {
       readonly turnId?: string;
-      readonly mode: "code" | "work" | "chat";
+      readonly mode: ThreadRoute;
       readonly threadId: string;
       readonly projectId: string | null;
       readonly workspaceRoot?: string;

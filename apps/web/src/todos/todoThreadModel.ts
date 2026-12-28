@@ -1,4 +1,4 @@
-import type { OctantMode } from "@octant/contracts";
+import type { ThreadRoute } from "@octant/contracts";
 import type { Todo, TodoThreadLink } from "@octant/contracts/todos";
 import {
   NEEDS_YOU_PRESENTATION,
@@ -21,7 +21,7 @@ export interface TodoThreadState {
 
 export function todoThreadKey(link: {
   readonly hostId: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: TodoThreadLink["threadId"] | string;
 }): string {
   return `${link.hostId}:${link.mode}:${String(link.threadId)}`;
@@ -62,7 +62,7 @@ export function todoThreadState(row: ThreadNavigationItem): TodoThreadState {
 export function todoThreadStates(
   hostId: string | undefined,
   rows: ReadonlyArray<{
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly hostId?: string;
     readonly rows: ReadonlyArray<ThreadNavigationItem>;
   }>,

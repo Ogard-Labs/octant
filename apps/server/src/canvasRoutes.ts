@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { isAgentGrantSession, principalActsAsHostPerson } from "./clientPrincipal";
 import type { FoundConnectorApp } from "./connectorAppSource";
 import { eventActorForPrincipal } from "./principalEventActor";
@@ -3224,7 +3225,7 @@ type AuthorizedCanvasContext =
       readonly project:
         | {
             readonly id: string;
-            readonly type: "chat" | "work" | "code";
+            readonly type: ThreadRoute;
             readonly lifecycle: "active" | "archived";
           }
         | undefined;

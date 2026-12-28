@@ -1,3 +1,4 @@
+import { ThreadRoute } from "./threadRoute";
 import { Schema } from "effect";
 import { ThreadLinkedPullRequest, ThreadReviewState } from "./codeOperations";
 import { UtcTimestamp, GlobalSequence } from "./events";
@@ -40,7 +41,7 @@ export const ThreadListCursor = Schema.String.check(
 export type ThreadListCursor = typeof ThreadListCursor.Type;
 
 export const ThreadListRow = Schema.Struct({
-  mode: Schema.Literals(["chat", "work", "code"]),
+  mode: ThreadRoute,
   threadId: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
   title: Schema.String,
   lifecycle: Schema.Literals(["active", "archived"]),

@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { decodeThreadMessageQueueScope, decodeWindowId, type WorkAccess } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { createRestrictedDeviceScope } from "../hostPersonScope";
@@ -12,8 +13,7 @@ const readOnly = decodeWindowId("94000000-0000-4000-8000-000000000004");
 const fromHub = decodeWindowId("94000000-0000-4000-8000-000000000005");
 const unknown = decodeWindowId("94000000-0000-4000-8000-000000000006");
 const threadId = "94000000-0000-4000-8000-000000000010";
-const scopeOf = (mode: "chat" | "work" | "code") =>
-  decodeThreadMessageQueueScope({ mode, threadId });
+const scopeOf = (mode: ThreadRoute) => decodeThreadMessageQueueScope({ mode, threadId });
 
 function setup(levels: SteeredTurnLevels | "none" | "unreadable" = "none") {
   const paired = new Set([phone, approveAndSteer, readOnly, fromHub].map(String));

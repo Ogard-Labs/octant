@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -54,7 +55,7 @@ function openConnection(): SqliteConnection {
 }
 
 interface FixtureOptions {
-  readonly projectType?: "chat" | "work" | "code";
+  readonly projectType?: ThreadRoute;
   readonly projectLifecycle?: "active" | "archived";
   readonly threadLifecycle?: ThreadWithCheckout["lifecycle"];
   readonly threadProjectId?: string;

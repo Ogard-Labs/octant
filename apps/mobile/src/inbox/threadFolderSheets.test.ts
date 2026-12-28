@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { act, createElement, useEffect, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { MobileInboxRow, MobileRemoteTransport } from "@octant/client-runtime";
@@ -61,11 +62,7 @@ vi.mock("../../design-system", async () => ({
 const WORK = "50000000-0000-4000-8000-000000000001";
 const CODE = "60000000-0000-4000-8000-000000000001";
 const LOOSE = "60000000-0000-4000-8000-000000000002";
-const row = (
-  threadId: string,
-  mode: "chat" | "work" | "code",
-  hostId = "studio",
-): MobileInboxRow => ({
+const row = (threadId: string, mode: ThreadRoute, hostId = "studio"): MobileInboxRow => ({
   hostId,
   mode,
   threadId,

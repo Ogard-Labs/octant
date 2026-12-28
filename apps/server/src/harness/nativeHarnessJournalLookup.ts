@@ -2,7 +2,7 @@ import {
   decodeProviderSessionId,
   type NativeHarnessJournalLookupArguments,
   type NativeHarnessTranscriptMessage,
-  type OctantMode,
+  type ThreadRoute,
   type ProviderInstanceId,
   type ProviderResumeCursor,
   type ProviderSessionId,
@@ -229,7 +229,7 @@ export function newestChatAttemptSession(
  * earlier one it replaced is not read.
  */
 export function createThreadJournalLookup(input: {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly transcripts: Pick<NativeHarnessTranscriptStore, "load">;
   readonly latestSession: () => NativeHarnessJournaledSession | undefined;
   readonly providerInstanceId: ProviderInstanceId;

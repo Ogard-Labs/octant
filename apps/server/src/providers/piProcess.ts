@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { githubLaunchEnvironment } from "../github/ghProfileEnvironment";
 import { piPredictionSource } from "./piPromptPrediction";
 import { trackSandboxChild } from "../process/sandboxRuntimePolicy";
@@ -88,7 +89,7 @@ import {
   type ProviderServerAccessPort,
 } from "../network/providerRuntimeNetwork";
 
-export type PiSessionMode = "chat" | "work" | "code";
+export type PiSessionMode = ThreadRoute;
 
 export interface PiLaunchSpec {
   readonly command: string;

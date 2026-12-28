@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { GithubPullRequestNodeId } from "./pullRequestIdentity";
@@ -22,7 +23,7 @@ export type ThreadWakeupId = typeof ThreadWakeupId.Type;
 export const decodeThreadWakeupId = Schema.decodeUnknownSync(ThreadWakeupId, STRICT_DECODE_OPTIONS);
 
 /** A wake-up's thread: Work and Code start turns this way; Chat has none. */
-export const ThreadWakeupMode = Schema.Literals(["work", "code"]);
+export const ThreadWakeupMode = Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]);
 export type ThreadWakeupMode = typeof ThreadWakeupMode.Type;
 
 export { DEFAULT_THREAD_WAKEUPS_WAITING, MAX_THREAD_WAKEUPS_WAITING_SETTING } from "./octantLimits";
@@ -160,7 +161,7 @@ export const decodeThreadWakeupChanged = Schema.decodeUnknownSync(
 export const ThreadWakeupChangedV2 = Schema.Struct({
   wakeup: Schema.Struct({
     ...ThreadWakeup.fields,
-    mode: Schema.Literal("code"),
+    mode: Schema.Literal(THREAD_ROUTE.checkout),
     threadId: ThreadId,
     schedule: GitlabMergeWakeupSchedule,
   }),

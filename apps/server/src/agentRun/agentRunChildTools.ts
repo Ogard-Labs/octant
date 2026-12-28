@@ -1,7 +1,7 @@
 import type {
   AgentRun,
   AgentRunAuthority,
-  OctantMode,
+  ThreadRoute,
   ProjectId,
   ProviderExecutionPolicy,
   ProviderInstanceId,
@@ -25,7 +25,7 @@ export interface AgentRunChildToolHost {
   readonly run: AgentRun;
   /** The child's own identity, which every mark, session and process is kept under. */
   readonly runId: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   /** Where the child's asks are shown; never whom the child acts as. */
   readonly parentThreadId: string;
   readonly projectId: ProjectId | undefined;

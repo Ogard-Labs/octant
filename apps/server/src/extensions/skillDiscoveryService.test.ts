@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { chmod, mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -485,7 +486,7 @@ describe("a Project-root skill stays with its own Project", () => {
     expect(names(catalog.skills)).toEqual(["alpha-notes", "beta-notes", "shared-notes"]);
 
     // The catalog a thread is offered (palette, presets, resolver all filter through it).
-    const offered = (mode: "chat" | "work" | "code", projectId: string | null, threadRef: string) =>
+    const offered = (mode: ThreadRoute, projectId: string | null, threadRef: string) =>
       names(filterSkillCatalogForScope(catalog, { mode, projectId, threadRef }).skills);
     expect(offered("work", String(betaProject), betaThread)).toEqual([
       "beta-notes",

@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { cleanLinkedPrompt } from "@octant/domain/linked-prompt-policy";
 
 /**
@@ -10,7 +11,7 @@ export type MobileThreadFocus = "card" | "composer";
 export interface MobileDeepLinkTarget {
   readonly hostId: string;
   readonly threadId: string;
-  readonly mode?: "chat" | "work" | "code";
+  readonly mode?: ThreadRoute;
   readonly focus?: MobileThreadFocus | "snooze";
 }
 
@@ -19,7 +20,7 @@ export interface MobileDeepLinkTarget {
  * the New thread composer after the normal vault gate. Never auto-sends.
  */
 export interface MobilePromptLinkTarget {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly prompt: string;
   readonly removedHiddenChars: number;
   readonly projectId?: string | undefined;
@@ -229,7 +230,7 @@ export function parseMobilePromptDeepLink(url: string): MobilePromptLinkTarget |
 
 /** Builds a shareable `octant://{mode}/new?...` prompt link. */
 export function buildMobilePromptDeepLink(input: {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly prompt: string;
   readonly projectId?: string | undefined;
   readonly repo?: string | undefined;

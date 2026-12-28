@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   LOCAL_HOST_ID,
   decodeThreadId,
@@ -92,7 +93,7 @@ function fixture(input: {
       current: { inFront, isWindowLive: (id) => id === windowId && input.closed !== true },
     },
   });
-  const admits = (mode: "chat" | "work" | "code", projectId: ProjectId | null) => {
+  const admits = (mode: ThreadRoute, projectId: ProjectId | null) => {
     const reach = readWindowReach(windowId);
     return reach !== undefined && windowAdmitsProject(reach, mode, projectId);
   };

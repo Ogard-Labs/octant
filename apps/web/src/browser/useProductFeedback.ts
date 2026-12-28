@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import {
   createProductFeedbackClient,
@@ -16,7 +17,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 export interface ProductFeedbackOptions {
   readonly threadId: string | undefined;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly serverUrl?: string;
   readonly windowCapability?: string;
   readonly client?: ProductFeedbackClient;

@@ -1,7 +1,7 @@
 import type {
   DiscoveryCandidate,
   DiscoverySnapshot,
-  OctantMode,
+  ThreadRoute,
   ProviderDriverKind,
   ProviderInstance,
   ProviderInstanceId,
@@ -89,7 +89,7 @@ export type ProviderCatalogAgentLoop = "runtime" | "octant-harness" | "none";
 export type ProviderCatalogSandbox = "octant" | "octant-in-plan" | "runtime" | "not-applicable";
 
 export interface ProviderCatalogCapabilities {
-  readonly modes: Readonly<Record<OctantMode, ProviderCatalogModeSupport>>;
+  readonly modes: Readonly<Record<ThreadRoute, ProviderCatalogModeSupport>>;
   readonly agentLoop: ProviderCatalogAgentLoop;
   readonly sandbox: ProviderCatalogSandbox;
 }

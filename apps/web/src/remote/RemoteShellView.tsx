@@ -2,7 +2,7 @@ import "../styles/remote-shell.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { ConnectionDiagnosisNote } from "../host/ConnectionDiagnosisNote";
 import { ContinuityScreenContext } from "../continuity/continuityScreen";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 
 // Loaded with the notices it shows, so the shell's first load carries none of it.
@@ -115,7 +115,7 @@ export function RemoteShellView(props: RemoteShellViewProps) {
   // open it, so opening it again after moving away opens it again, and opening
   // the one already open keeps its composer and staged attachments.
   const [openedThread, setOpenedThread] = useState<{
-    readonly thread: { readonly mode: OctantMode; readonly threadId: string };
+    readonly thread: { readonly mode: ThreadRoute; readonly threadId: string };
     readonly count: number;
   }>();
   const connected = canExecuteRemoteProductMutation(state);

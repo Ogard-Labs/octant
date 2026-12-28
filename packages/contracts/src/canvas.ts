@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "./threadProtocol";
 import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { Schema } from "effect";
 import { UtcTimestamp } from "./events";
@@ -742,18 +743,18 @@ export const CanvasProvenance = Schema.Union([
   // `CANVAS_THREAD_OWNED_SCHEMA_VERSION`). Work and Code always have a Project.
   Schema.Struct({
     ...CanvasProvenanceCommon,
-    mode: Schema.Literal("chat"),
+    mode: Schema.Literal(THREAD_ROUTE.text),
     projectId: Schema.NullOr(ProjectId),
     threadId: ThreadId,
   }),
   Schema.Struct({
     ...CanvasProvenanceCommon,
-    mode: Schema.Literal("work"),
+    mode: Schema.Literal(THREAD_ROUTE.folder),
     threadId: ThreadId,
   }),
   Schema.Struct({
     ...CanvasProvenanceCommon,
-    mode: Schema.Literal("code"),
+    mode: Schema.Literal(THREAD_ROUTE.checkout),
     threadId: ThreadId,
   }),
 ]);
@@ -4474,7 +4475,7 @@ export type CanvasDesignRunOutcome = typeof CanvasDesignRunOutcome.Type;
  * carries becomes the page.
  */
 export const PublishedSnapshotRunRequest = Schema.Struct({
-  mode: Schema.Literals(["work", "code"]),
+  mode: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
   threadId: GuidString,
   toolCallId: boundedNonEmptyText(255),
 });

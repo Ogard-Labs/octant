@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "./threadProtocol";
+import { ThreadRoute } from "./threadRoute";
 import { Schema } from "effect";
 import { decodeHostAnswer } from "./hostAnswer";
 import { PeerCapabilityTarget } from "./peerCapabilityTarget";
@@ -12,7 +14,7 @@ export const AGENT_MENTION_MAX_RESPONSE_BYTES = 1_048_576;
  * filters the answer on this host and never travels to the linked computer.
  */
 export const AgentMentionRequest = Schema.Struct({
-  mode: Schema.Literals(["chat", "work", "code"]),
+  mode: ThreadRoute,
   threadId: Schema.optional(GuidString),
   projectId: Schema.optional(GuidString),
   member: Schema.optional(GuidString),
@@ -33,7 +35,11 @@ export const AgentMentionCatalog = Schema.Struct({
     Schema.isMaxLength(256),
   ),
   projects: Schema.Array(
-    Schema.Struct({ projectId: GuidString, name: label, mode: Schema.Literals(["work", "code"]) }),
+    Schema.Struct({
+      projectId: GuidString,
+      name: label,
+      mode: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
+    }),
   ).check(Schema.isMaxLength(256)),
   targets: Schema.Array(PeerCapabilityTarget).check(Schema.isMaxLength(256)),
 });

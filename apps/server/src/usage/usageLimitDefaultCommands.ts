@@ -1,5 +1,5 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
-import { THREAD_STREAM_BY_MODE, type ThreadStream } from "@octant/contracts/modes";
+import { THREAD_STREAM_BY_ROUTE, type ThreadStream } from "@octant/contracts/thread-route";
 /**
  * The mode commands the usage-limit defaults run: each mode's ordinary
  * schedule-resume and snooze-at-reset commands, sent as the host (the routine
@@ -51,7 +51,7 @@ export function usageLimitDefaultCommands(ports: UsageLimitDefaultCommandPorts):
 } {
   const hostActor = decodeEventActor({ kind: "system", actorId: OCTANT_LOCAL_ACTOR_ID });
   const version = (stop: UsageLimitStop) =>
-    decodeAggregateVersion(ports.readVersion(THREAD_STREAM_BY_MODE[stop.mode], stop.threadId));
+    decodeAggregateVersion(ports.readVersion(THREAD_STREAM_BY_ROUTE[stop.mode], stop.threadId));
   return {
     scheduleResume: async (stop) => {
       const expectedVersion = version(stop);

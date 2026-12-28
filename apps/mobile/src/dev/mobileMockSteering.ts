@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   decodeThreadMessageQueueCommand,
   decodeThreadMessageQueueSnapshot,
@@ -27,7 +28,7 @@ const answer = (value: unknown, status = 200) =>
  * the phone's own controls work against it.
  */
 export function createMockMessageQueue(input: {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   readonly clock: SampleClock;
   /** The running turn took this message. */

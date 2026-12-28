@@ -6,7 +6,7 @@ import { join } from "node:path";
 import {
   decodeAgentRunWorkspaceReceiptId,
   type AgentRunWorkspaceReceiptId,
-  type OctantMode,
+  type ThreadRoute,
 } from "@octant/contracts";
 import type { AgentRunIssuedWorkspaceGrant } from "@octant/domain/agent-run-workspace-policy";
 
@@ -33,7 +33,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function isMode(value: unknown): value is OctantMode {
+function isMode(value: unknown): value is ThreadRoute {
   return value === "chat" || value === "work" || value === "code";
 }
 
@@ -162,7 +162,7 @@ export class AgentRunWorkspaceReceiptStore {
   async findReusable(input: {
     readonly requestId?: string;
     readonly parentThreadId: string;
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly windowId: string;
     readonly now: number;
   }): Promise<StoredAgentRunWorkspaceReceipt | undefined> {

@@ -11,7 +11,7 @@ import {
   CanvasWorkspaceScope,
 } from "./canvasCards";
 import { HostId } from "./host";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 
 /**
@@ -36,7 +36,7 @@ const boundedNonEmptyText = (maxLength: number) =>
   Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(maxLength));
 
 function modeMatchesWorkspace(
-  mode: OctantMode,
+  mode: ThreadRoute,
   workspaceKind: CanvasWorkspaceScope["kind"],
 ): boolean {
   if (mode === "chat") return workspaceKind === "chat-virtual";
@@ -49,7 +49,7 @@ export const CanvasDocumentImportRequest = Schema.Struct({
   kind: Schema.Literal("canvas-document-import"),
   requestId: CanvasCreateRequestId,
   hostId: HostId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   workspace: CanvasWorkspaceScope,
   originThreadId: CanvasOriginThreadId,
   requestedAuthority: AgentRunAuthority,

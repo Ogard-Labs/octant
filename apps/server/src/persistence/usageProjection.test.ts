@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -189,7 +190,7 @@ function seedChildRunRequest(
   connection: SqliteConnection,
   runId: string,
   parentThreadId: string,
-  mode: "chat" | "work" | "code",
+  mode: ThreadRoute,
 ): void {
   connection
     .prepare(`

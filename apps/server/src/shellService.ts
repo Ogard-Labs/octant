@@ -2,7 +2,7 @@ import {
   ActorId,
   type ThreadWithCheckout,
   type ConnectThreadSettingsPart,
-  type OctantMode,
+  type ThreadRoute,
   AggregateVersion,
   CorrelationId,
   type AppReleaseRing,
@@ -124,7 +124,7 @@ const NO_SERVER_CODE_PROJECTS: ServerCodeProjectBindings = {
 /** The server Project a window's mode binds with no folder of this host, if it is one. */
 function isServerProjectFor(
   server: ServerCodeProjectBindings,
-  mode: "chat" | "work" | "code",
+  mode: ThreadRoute,
   projectId: ProjectId,
 ): boolean {
   if (mode === "code") return server.has(projectId);
@@ -619,7 +619,7 @@ export class ShellService implements ShellServiceApi {
    * window to name. Nothing is journaled when none of them had chosen one.
    */
   forgetThreadReplyDetails(
-    threads: ReadonlyArray<{ readonly mode: OctantMode; readonly threadId: string }>,
+    threads: ReadonlyArray<{ readonly mode: ThreadRoute; readonly threadId: string }>,
   ): void {
     this.#assertReady();
     try {
@@ -1044,10 +1044,7 @@ function reconcileProjectTabs(
   workspace: WindowWorkspace,
   persistence: PersistenceService,
 ): WindowWorkspace {
-  const visit = (
-    layout: WorkspaceLayoutNode,
-    mode: "chat" | "work" | "code",
-  ): WorkspaceLayoutNode => {
+  const visit = (layout: WorkspaceLayoutNode, mode: ThreadRoute): WorkspaceLayoutNode => {
     if (layout.kind === "split") {
       return { ...layout, first: visit(layout.first, mode), second: visit(layout.second, mode) };
     }
@@ -1082,7 +1079,7 @@ function reconcilePreviewTabs(
 ): WindowWorkspace {
   const visit = (
     layout: WorkspaceLayoutNode,
-    mode: "chat" | "work" | "code",
+    mode: ThreadRoute,
     activeProjectId: ProjectId | null,
   ): WorkspaceLayoutNode => {
     if (layout.kind === "split") {
@@ -1100,7 +1097,7 @@ function reconcilePreviewTabs(
   };
   const visitPane = (
     layout: WorkspacePane,
-    mode: "chat" | "work" | "code",
+    mode: ThreadRoute,
     activeProjectId: ProjectId | null,
   ): WorkspaceLayoutNode => {
     const surface = layout.surface;
@@ -1133,7 +1130,7 @@ function reconcileCanvasTabs(
 ): WindowWorkspace {
   const visit = (
     layout: WorkspaceLayoutNode,
-    mode: "chat" | "work" | "code",
+    mode: ThreadRoute,
     activeProjectId: ProjectId | null,
   ): WorkspaceLayoutNode => {
     if (layout.kind === "split") {
@@ -1151,7 +1148,7 @@ function reconcileCanvasTabs(
   };
   const visitPane = (
     layout: WorkspacePane,
-    mode: "chat" | "work" | "code",
+    mode: ThreadRoute,
     activeProjectId: ProjectId | null,
   ): WorkspaceLayoutNode => {
     const surface = layout.surface;
@@ -1191,7 +1188,7 @@ function reconcileCanvasTabs(
  */
 function threadOwnedCanvasTabAuthority(
   canvas: ReturnType<PersistenceService["canvasProjection"]["getById"]>,
-  mode: "chat" | "work" | "code",
+  mode: ThreadRoute,
   persistence: PersistenceService,
 ): ReturnType<typeof classifyThreadOwnedCanvasTab> {
   const provenance = canvas?.currentVersion.definition.provenance;
@@ -1218,7 +1215,7 @@ function reconcileContextWithProjects(
   // not reject the layout during reconcileWorkspaceWithSettings.
   const visit = (
     layout: WorkspaceLayoutNode,
-    mode: "chat" | "work" | "code",
+    mode: ThreadRoute,
     staleProjectId: ProjectId | null,
   ): WorkspaceLayoutNode => {
     if (layout.kind === "split") {
@@ -1239,7 +1236,7 @@ function reconcileContextWithProjects(
   };
   const reconcileMode = (
     context: WorkspaceContextKey,
-    mode: "chat" | "work" | "code",
+    mode: ThreadRoute,
     layout: WorkspaceLayoutNode,
   ): { context: WorkspaceContextKey; layout: WorkspaceLayoutNode } => {
     if (context.projectId === null) return { context, layout };
@@ -1302,10 +1299,7 @@ function reconcilePaneContexts(
   persistence: PersistenceService,
   server: ServerCodeProjectBindings,
 ): WindowWorkspace {
-  const visit = (
-    layout: WorkspaceLayoutNode,
-    mode: "chat" | "work" | "code",
-  ): WorkspaceLayoutNode => {
+  const visit = (layout: WorkspaceLayoutNode, mode: ThreadRoute): WorkspaceLayoutNode => {
     if (layout.kind === "split") {
       return { ...layout, first: visit(layout.first, mode), second: visit(layout.second, mode) };
     }
@@ -1359,7 +1353,7 @@ function inferContextFromProjectTabs(
   // surface so activating them cannot bypass the open-surface context guard.
   const quarantineExtraProjects = (
     layout: WorkspaceLayoutNode,
-    mode: "chat" | "work" | "code",
+    mode: ThreadRoute,
     boundProjectId: ProjectId | null,
   ): WorkspaceLayoutNode => {
     if (boundProjectId === null) return layout;
@@ -1377,7 +1371,7 @@ function inferContextFromProjectTabs(
   };
   const inferMode = (
     context: WorkspaceContextKey,
-    mode: "chat" | "work" | "code",
+    mode: ThreadRoute,
     layout: WorkspaceLayoutNode,
   ): { context: WorkspaceContextKey; layout: WorkspaceLayoutNode } => {
     if (context.projectId !== null) return { context, layout };
@@ -1409,7 +1403,7 @@ function inferContextFromProjectTabs(
 
 function firstProjectTab(
   layout: WorkspaceLayoutNode,
-  mode: "chat" | "work" | "code",
+  mode: ThreadRoute,
 ): { readonly projectId: ProjectId } | undefined {
   if (layout.kind === "split") {
     return firstProjectTab(layout.first, mode) ?? firstProjectTab(layout.second, mode);

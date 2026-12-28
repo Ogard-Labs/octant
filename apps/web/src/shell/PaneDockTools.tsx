@@ -1,5 +1,5 @@
 import { decodePaneId, type PaneId } from "@octant/contracts/shell";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { createContext, type RefObject, useContext, useLayoutEffect, useMemo, useRef } from "react";
 import { ASK_PRESENTATION, type AskPresentationState } from "@octant/theme/status-presentation";
 import { useActionShortcut } from "../keybindings/useActionShortcut";
@@ -105,12 +105,12 @@ const RESTING_CAPABILITIES: DockToolCapabilities = {
  * thread's would give a Chat pane beside a Code thread a Code thread's
  * Environment.
  */
-export function restingDockToolButtons(mode: OctantMode): DockToolButtonsModel {
+export function restingDockToolButtons(mode: ThreadRoute): DockToolButtonsModel {
   const capabilities =
     mode === "chat" ? { ...RESTING_CAPABILITIES, chatMode: true } : RESTING_CAPABILITIES;
   const tools = RIGHT_UTILITY_DOCK_SURFACES.filter(
     (surface) =>
-      (surface.modes as ReadonlyArray<OctantMode>).includes(mode) &&
+      (surface.modes as ReadonlyArray<ThreadRoute>).includes(mode) &&
       isDockToolLaunchable(surface.id, capabilities),
   ).map((surface) => ({
     id: surface.id,
@@ -208,7 +208,7 @@ export function PaneDockToolGroup(props: {
   readonly active: boolean;
   readonly paneId: PaneId;
   /** The mode of the thread the pane holds; a pane at rest draws controls only for one. */
-  readonly threadMode?: OctantMode | undefined;
+  readonly threadMode?: ThreadRoute | undefined;
 }) {
   const tools = useContext(PaneDockToolsContext);
   // When the last press on the group began in a pane at rest, or 0.

@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -42,7 +43,7 @@ export interface EscapeSuiteCaseRow {
   readonly resolutionStep: string;
   readonly auditEvent: string;
   readonly relativePath?: string;
-  readonly mode?: "chat" | "work" | "code";
+  readonly mode?: ThreadRoute;
   readonly componentKind?: string;
   readonly declaredCapabilities?: ReadonlyArray<string>;
   readonly action?: string;

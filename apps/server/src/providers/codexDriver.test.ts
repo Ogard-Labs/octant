@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { fileAnswer, questionTool } from "./managedQuestion.test-support";
 import { BROWSER_TOOL_DEFINITION } from "../browser/browserToolDefinition";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -375,7 +376,7 @@ function fixture(
 
 async function acquireConnection(
   driver: ReturnType<typeof makeCodexDriver>,
-  mode?: "chat" | "work" | "code",
+  mode?: ThreadRoute,
   extraFolders?: ReadonlyArray<string>,
 ) {
   const scope = await Effect.runPromise(Scope.make());
@@ -5923,7 +5924,7 @@ describe("Codex execution authority and approvals", () => {
       { id: "host", header: "Host", question: "Which host?", options: null },
     ];
     const open = async (
-      mode: "code" | "work" | "chat",
+      mode: ThreadRoute,
       posture: { readonly strict?: boolean; readonly asksSecretQuestions?: true },
     ) => {
       const f = fixture();

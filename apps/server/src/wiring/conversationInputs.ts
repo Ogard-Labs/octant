@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { readToolEnabledThreadWithoutFolder } from "../chat/chatToolAuthority";
 import { ConversationInputTransfer } from "../attachments/conversationInputTransfer";
 import type { ProviderRuntimeRegistry } from "../providers/providerRuntimeRegistry";
@@ -71,7 +72,7 @@ export function conversationInputSource(
   const work = new WorkAttachmentStore(persistence.dataDirectory);
   const code = new CodeAttachmentStore(persistence.dataDirectory);
   const ownerCurrent = (source: {
-    readonly mode: "chat" | "work" | "code";
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly projectId?: string | null | undefined;
   }): boolean => {

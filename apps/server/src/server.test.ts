@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { ServerPreviewTunnels } from "./serverProjects/serverPreviewTunnel";
 import { createPrivateKey, randomBytes, randomUUID } from "node:crypto";
 import {
@@ -4358,7 +4359,7 @@ function assertResponse(response: Response | undefined): Response {
 describe("sameCanvasSkillScope", () => {
   const alpha = "61000000-0000-4000-8000-000000000001";
   const beta = "61000000-0000-4000-8000-000000000002";
-  function canvas(mode: "chat" | "work" | "code", projectId: string | null) {
+  function canvas(mode: ThreadRoute, projectId: string | null) {
     return {
       mode,
       workspace:

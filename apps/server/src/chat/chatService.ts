@@ -196,7 +196,7 @@ type LinearIssueContextPort = Pick<
 import { LOCAL_HOST_ID, type HostId } from "@octant/contracts/host";
 import type { CanvasContextSelection } from "@octant/contracts/canvasContext";
 import type { PreviewContextSelection } from "@octant/contracts/previews";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   decodeMultiModelRoutingVendorId,
   type MultiModelPool,
@@ -328,7 +328,7 @@ import {
   ThreadIdInUse,
   persistenceFailureMessage,
 } from "../persistence/journalErrors";
-import { readThreadIdModes } from "../persistence/threadIdentity";
+import { readRoutesForThreadId } from "../persistence/threadIdentity";
 import type { PersistenceService } from "../persistence/persistenceService";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 import { ProjectionApplicationFailed } from "../persistence/projection";
@@ -1185,7 +1185,7 @@ export interface ChatServiceOptions {
   readonly linearIssueContext?: LinearIssueContextPort;
   readonly gatherMultiModelRuntimeFacts?: (input: {
     readonly pool: MultiModelPool;
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly activeHostId: HostId;
   }) => Promise<ReadonlyArray<MultiModelCandidateRuntimeFacts>>;
   /**
@@ -1764,7 +1764,7 @@ export class ChatService {
     if (pool === undefined) return undefined;
 
     const activeHostId = LOCAL_HOST_ID;
-    const mode: OctantMode = "chat";
+    const mode: ThreadRoute = "chat";
     // A disabled mixed-vendor pool remains bound to the thread's persisted
     // route.  Do not let the pool's arbitrary first candidate silently
     // become that route: a pool which omits it is invalid rather than an
@@ -10657,7 +10657,7 @@ export class ChatService {
    * append; this check only keeps the refusal ahead of every side effect.
    */
   #assertThreadIdFree(threadId: ThreadId): void {
-    if (readThreadIdModes(this.#persistence.connection, String(threadId)).length > 0) {
+    if (readRoutesForThreadId(this.#persistence.connection, String(threadId)).length > 0) {
       throw new ChatServiceError({ category: "invalid", message: THREAD_ID_IN_USE_MESSAGE });
     }
   }

@@ -1,6 +1,6 @@
 import { decodeThreadId } from "@octant/contracts/thread-id";
 import { decodeProjectId } from "@octant/contracts";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { markInteraction, markInteractionAfterPaint } from "../polling/interactionTrace";
 import { threadSurface } from "../shell/threadSurface";
 import type { useShellController } from "../shell/useShellController";
@@ -13,8 +13,8 @@ interface ThreadRow {
 
 interface ThreadPaneInput {
   readonly controller: Pick<ReturnType<typeof useShellController>, "pinInPane" | "openThread">;
-  readonly rows: Readonly<Record<OctantMode, readonly ThreadRow[]>>;
-  readonly wakeIfDue: Readonly<Record<OctantMode, (threadId: string) => void>>;
+  readonly rows: Readonly<Record<ThreadRoute, readonly ThreadRow[]>>;
+  readonly wakeIfDue: Readonly<Record<ThreadRoute, (threadId: string) => void>>;
   readonly closeWorkspaceReaders: () => void;
 }
 
@@ -27,7 +27,7 @@ export function threadPaneActions({
   wakeIfDue,
   closeWorkspaceReaders,
 }: ThreadPaneInput) {
-  function visit(mode: OctantMode, threadId: string, pin: boolean) {
+  function visit(mode: ThreadRoute, threadId: string, pin: boolean) {
     const thread = rows[mode].find((candidate) => candidate.threadId === threadId);
     if (thread === undefined) return;
     const projectId =
@@ -44,7 +44,7 @@ export function threadPaneActions({
     void controller.openThread(mode, target);
   }
   return {
-    pinThreadInPane: (mode: OctantMode, id: string) => visit(mode, id, true),
-    selectThread: (mode: OctantMode, id: string) => visit(mode, id, false),
+    pinThreadInPane: (mode: ThreadRoute, id: string) => visit(mode, id, true),
+    selectThread: (mode: ThreadRoute, id: string) => visit(mode, id, false),
   };
 }

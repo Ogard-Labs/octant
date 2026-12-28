@@ -1,4 +1,4 @@
-import { type ThreadStream } from "@octant/contracts/modes";
+import { type ThreadStream } from "@octant/contracts/thread-route";
 import { isDeepStrictEqual } from "node:util";
 import { activeSandboxPolicy } from "../process/sandboxRuntimePolicy";
 import {
@@ -14,7 +14,7 @@ import {
   type NativeHarnessCommandHost,
   type NativeHarnessContextRemaining,
   type NativeHarnessSlotCandidate,
-  type OctantMode,
+  type ThreadRoute,
   type ProjectId,
   type ProviderExecutionPolicy,
   type ProviderInstanceId,
@@ -268,7 +268,7 @@ export interface NativeHarnessCompositionOptions {
    */
   readonly secondOpinion?: (scope: {
     readonly threadId: string;
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly projectId?: ProjectId | undefined;
     readonly lead: NativeHarnessSlotCandidate;
   }) => NonNullable<NativeHarnessToolPorts["secondOpinion"]>;
@@ -277,7 +277,7 @@ export interface NativeHarnessCompositionOptions {
    * that cannot resolve them, where the tool is not offered.
    */
   readonly skills?: (scope: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly projectId: ProjectId | null;
     readonly threadVersion: number;
@@ -565,7 +565,7 @@ export function createNativeHarnessComposition(
    */
   const secondOpinion = (scope: {
     readonly threadId: string;
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly projectId?: ProjectId | undefined;
     readonly lead: NativeHarnessSlotCandidate;
     readonly fullAccess: () => boolean;
@@ -672,7 +672,7 @@ export function createNativeHarnessComposition(
   };
   const compose = (input: {
     readonly threadId: string;
-    readonly mode: "chat" | "work" | "code";
+    readonly mode: ThreadRoute;
     readonly ports: NativeHarnessToolPorts;
     readonly executionPolicy?: ProviderExecutionPolicy;
     readonly turnExecutionPolicy?: () => ProviderExecutionPolicy | undefined;
@@ -730,7 +730,7 @@ export function createNativeHarnessComposition(
   const approvalStore = options.approvals;
   // Reuse the same admitted ask, without exposing any of the harness's other
   // tools. The external name also lets a resumed session keep its starting catalog.
-  const externalQuestion = (thread: Thread, mode: OctantMode): AppManagedToolSet | undefined => {
+  const externalQuestion = (thread: Thread, mode: ThreadRoute): AppManagedToolSet | undefined => {
     const questions = options.questions;
     const support = () => options.externalQuestionSupport?.(thread);
     if (!questions || !support()) return undefined;
@@ -769,7 +769,7 @@ export function createNativeHarnessComposition(
   };
   const askUserFor = (scope: {
     readonly parentThreadId: string;
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly projectId?: ProjectId | undefined;
     readonly lead: NativeHarnessSlotCandidate;
     /** The window a Code turn runs in, whose grant its commands' network follows. */
@@ -1201,7 +1201,7 @@ export function createNativeHarnessComposition(
    * resolved, and without them its lead is not offered the tool.
    */
   const journalLookupFor = (input: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly providerInstanceId: ProviderInstanceId;
     readonly latestSession: () => NativeHarnessJournaledSession | undefined;
     readonly secrets: ReadonlyArray<string>;
@@ -1214,7 +1214,7 @@ export function createNativeHarnessComposition(
             transcripts: options.journal.transcripts,
           }),
         };
-  const skillsFor = (mode: OctantMode, thread: Thread): Pick<NativeHarnessToolPorts, "skills"> =>
+  const skillsFor = (mode: ThreadRoute, thread: Thread): Pick<NativeHarnessToolPorts, "skills"> =>
     options.skills === undefined
       ? {}
       : {

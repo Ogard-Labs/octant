@@ -6,7 +6,7 @@ import { ArchivedThreadRestoreContext } from "../composer/archivedThreadNotice";
 import type { PreparationTarget } from "../projects/WorktreePreparationDialog";
 import { HostPullRequestReviewModule } from "../dockModules/HostPullRequestReviewModule";
 import { LOCAL_HOST_ID, type HostId } from "@octant/contracts/host";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/providers";
 import type { ThreadHandOffOutcome } from "@octant/contracts/thread-hand-off";
@@ -217,7 +217,7 @@ export interface ThreadPaneContainerProps {
   /** The account the active thread runs on, whose plan its context popover shows. */
   readonly activeThreadProviderInstanceId?: string;
   readonly activeProject: ProjectController["activeProject"];
-  readonly activeMode: OctantMode;
+  readonly activeMode: ThreadRoute;
   readonly agentProfiles: ReturnType<typeof useAgentProfiles>;
   readonly allProjects: ProjectController["allProjects"];
   readonly availabilityByProject: ProjectController["availabilityByProject"];
@@ -252,7 +252,7 @@ export interface ThreadPaneContainerProps {
   readonly draftError?: string;
   readonly draftPendingMessage?: string;
   readonly draftProjectBinding: RefObject<Promise<void> | undefined>;
-  readonly draftProjectSelection: Partial<Readonly<Record<OctantMode, ProjectId>>>;
+  readonly draftProjectSelection: Partial<Readonly<Record<ThreadRoute, ProjectId>>>;
   readonly draftProviderGroups: ReturnType<typeof buildModelPickerGroups>;
   readonly draftResetRevisions: Readonly<Record<string, number>>;
   readonly pendingSavedDraft?: WorkspaceViewProps["pendingSavedDraft"];
@@ -1337,7 +1337,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       onThreadHandedOff={(
                         threadId: string,
                         outcome: ThreadHandOffOutcome,
-                        mode: OctantMode = "chat",
+                        mode: ThreadRoute = "chat",
                       ) => {
                         if (outcome.kind === "handed-off") {
                           noteHandedOffDocument(mode, threadId, outcome.canvasId);

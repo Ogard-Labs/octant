@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { RemoteConnectionError } from "./remoteConnection";
 import type { RemoteSessionBridge } from "./remoteSessionBridge";
@@ -9,7 +10,7 @@ import {
   decodeHostAnswer,
 } from "@octant/contracts";
 
-export type RemoteProductSurface = "chat" | "work" | "code" | "preview" | "provider" | "settings";
+export type RemoteProductSurface = ThreadRoute | "preview" | "provider" | "settings";
 
 export class RemoteProductMutationFailure extends Error {
   readonly surface: RemoteProductSurface;

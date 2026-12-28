@@ -1,4 +1,4 @@
-import { threadModeOfStream } from "../persistence/threadIdentity";
+import { threadRouteForStream } from "../persistence/threadIdentity";
 import { randomUUID } from "node:crypto";
 import {
   UtcTimestamp,
@@ -1339,7 +1339,7 @@ function queueScopeForEvent(
     }
     case "thread.created@1":
     case "thread.updated@1": {
-      const mode = threadModeOfStream(event.aggregateType);
+      const mode = threadRouteForStream(event.aggregateType);
       return mode === undefined ? undefined : scope(mode, event.aggregateId);
     }
     case "thread.transcript-rewound@1":

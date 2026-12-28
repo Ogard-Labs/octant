@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -101,7 +102,7 @@ function connect(
   transport: NativeHarnessTransport,
   transcripts: NativeHarnessTranscriptStore,
   leadFallback?: NativeHarnessLeadFallback,
-  mode: "chat" | "work" | "code" = "code",
+  mode: ThreadRoute = "code",
   extra: Partial<
     Pick<
       NativeHarnessConnectionOptions,
@@ -148,7 +149,7 @@ const isTerminal = (event: ProviderRuntimeEvent) =>
  * How the model is told that a compaction summary stands for the session's
  * first turns. A Chat lead has no folder, so it is not pointed at one.
  */
-const summaryLead = (turns: number, mode: "chat" | "work" | "code" = "code") =>
+const summaryLead = (turns: number, mode: ThreadRoute = "code") =>
   `${
     turns === 1
       ? "The first turn of this session was summarized and is"
@@ -3230,7 +3231,7 @@ describe("compacting an Octant Harness session", () => {
       ) => Promise<NativeHarnessResponse>;
       readonly thirdTurn?: ReadonlyArray<NativeHarnessResponse>;
       readonly offered?: ReadonlyArray<ProviderToolDefinition>;
-      readonly mode?: "chat" | "work" | "code";
+      readonly mode?: ThreadRoute;
       readonly firstPrompt?: string;
     }) => {
       const transcripts = new MemoryNativeHarnessTranscriptStore();

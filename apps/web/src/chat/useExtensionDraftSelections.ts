@@ -2,7 +2,7 @@ import { isComputerUseSelection } from "@octant/plugin-host/computer-use";
 import { isBrowserUseSelection } from "@octant/plugin-host/browser-use";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import type { ThreadWithoutFolder } from "@octant/contracts/chat";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import type {
   ExtensionEffectiveSnapshot,
@@ -52,7 +52,7 @@ export function useExtensionDraftSelections(options: {
   readonly client?: DraftSelectionClient;
   readonly providerFamily?: ExtensionProviderFamily;
   readonly thread?: ThreadWithoutFolder;
-  readonly mode?: OctantMode;
+  readonly mode?: ThreadRoute;
   readonly projectId?: string | null;
   readonly threadId?: string | null;
   /** Receipts restored with a persisted new-task draft after Settings unmounts. */
@@ -259,7 +259,7 @@ function addressingCatalog(
   snapshot: ExtensionSnapshot,
   effective: ExtensionEffectiveSnapshot,
   scope: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly projectId: string | null;
     readonly threadId: string | null;
   },

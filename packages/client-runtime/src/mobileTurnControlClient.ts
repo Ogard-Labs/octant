@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   type CanvasContextSelection,
@@ -104,7 +105,7 @@ export async function stopMobileCodeTurn(input: {
 }
 
 export interface MobileQueueScope {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly threadId: string;
 }
 

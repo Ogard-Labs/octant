@@ -1,11 +1,11 @@
 import { useContext } from "react";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ThreadNavigationItem } from "../shell/navigationModel";
 import { ThreadReferencesContext, type ThreadReferenceLists } from "./ThreadReferences";
 
 /** A thread this window lists, as any surface that names it can show it. */
 export interface ThreadReference {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly thread: ThreadNavigationItem;
   readonly projectName?: string;
   /** The listed thread this one was forked from. */
@@ -14,7 +14,7 @@ export interface ThreadReference {
 
 /** A thread another of the person's computers lists to this window; only that computer shows it. */
 export interface ThreadElsewhere {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly title: string;
   readonly computer: string;
   readonly open?: () => void;
@@ -52,7 +52,7 @@ function threadReferenceDirectory(lists: ThreadReferenceLists): ThreadReferences
   const projectNames = new Map(lists.projects.map((project) => [String(project.id), project.name]));
   const rows = new Map<
     string,
-    { readonly mode: OctantMode; readonly thread: ThreadNavigationItem }
+    { readonly mode: ThreadRoute; readonly thread: ThreadNavigationItem }
   >();
   for (const mode of ["chat", "work", "code"] as const) {
     for (const thread of lists[mode]) rows.set(thread.threadId, { mode, thread });

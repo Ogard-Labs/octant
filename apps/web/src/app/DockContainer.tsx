@@ -27,7 +27,7 @@ import type {
 } from "@octant/contracts";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import type { ProjectTerminalClient } from "@octant/client-runtime/project-terminal-client";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { buildModelPickerGroups } from "@octant/domain";
 import type { SideChatSidecar } from "@octant/contracts";
@@ -140,7 +140,7 @@ export interface DockContainerProps {
     | "updateSettings"
   >;
   readonly activeBottomSurface?: RightUtilityDockSurfaceDescriptor;
-  readonly activeMode: OctantMode;
+  readonly activeMode: ThreadRoute;
   readonly activeProjectId?: ProjectId;
   readonly appleProjectPath?: string;
   readonly projectExtraFolders?: ReadonlyArray<string>;
@@ -195,7 +195,7 @@ export interface DockContainerProps {
   readonly dockSidecarsByThread: ReadonlyMap<ThreadUtilityDockKey, ThreadId>;
   readonly dockTabs: ReturnType<typeof describeUtilityTabs>;
   readonly dockThread?: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly checkoutId?: CodeCheckoutId;
   };

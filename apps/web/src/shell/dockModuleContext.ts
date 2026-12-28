@@ -33,7 +33,7 @@ import type { ProjectSummary } from "@octant/contracts";
 import type { ProjectTerminalClient } from "@octant/client-runtime/project-terminal-client";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import type { ThreadId } from "@octant/contracts/thread-id";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { ChatReadCursorStore } from "../chat/useChatController";
 import type { CodeController } from "../code/useCodeController";
@@ -60,7 +60,7 @@ export interface ThreadUtilityDockSubject {
   readonly checkoutId?: CodeCheckoutId;
   /** Where the thread runs, as workspace Code thread tabs carry it; absent means this computer. */
   readonly hostId?: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly projectId?: ProjectId;
   readonly threadId: string;
   /** Live title of the thread, handed to thread-scoped bots such as Navigator. */

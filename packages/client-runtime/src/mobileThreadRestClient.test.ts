@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { describe, expect, it } from "vitest";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
@@ -205,10 +206,8 @@ describe("changing a thread's place in the list from the phone", () => {
     const { transport, sent } = recordingTransport(
       () => new Response(JSON.stringify({ message: "No." }), { status: 400 }),
     );
-    const send = (
-      mode: "chat" | "work" | "code",
-      action: Parameters<typeof setMobileThreadRest>[0]["action"],
-    ) => setMobileThreadRest({ transport, row: { mode, threadId, version: 5 }, action });
+    const send = (mode: ThreadRoute, action: Parameters<typeof setMobileThreadRest>[0]["action"]) =>
+      setMobileThreadRest({ transport, row: { mode, threadId, version: 5 }, action });
     await send("chat", { kind: "rename", title: "New name" });
     await send("work", { kind: "archive" });
     await send("code", { kind: "unarchive" });

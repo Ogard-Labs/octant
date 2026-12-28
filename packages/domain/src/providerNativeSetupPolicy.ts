@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   KEY_PROVIDER_DRIVER_KINDS,
   type KeyProviderDriverKind,
@@ -34,7 +35,7 @@ export function accountKeepsOwnMemory(instance: {
 
 export interface ProviderNativeSetupInput {
   readonly driverKind: ProviderDriverKind;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly executionPolicy: ProviderExecutionPolicy;
   /** The account's own switch, on unless the person turned it off (`accountRunsAsItself`). */
   readonly accountAllows: boolean;
@@ -168,7 +169,7 @@ export type ProviderMemoryWrites = "session-tools" | "background";
 export function providerOwnMemoryLaunches(input: {
   /** The account's own switch (`accountKeepsOwnMemory`). */
   readonly accountAllows: boolean;
-  readonly mode: "chat" | "work" | "code" | undefined;
+  readonly mode: ThreadRoute | undefined;
   readonly executionPolicy: ProviderExecutionPolicy;
   readonly memoryWrites: ProviderMemoryWrites;
   /** Whether the launch is Strict; absent is Strict. */

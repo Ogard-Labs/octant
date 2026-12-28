@@ -9,7 +9,7 @@ import {
   type TodoProjectLink,
   type TodoThreadLink,
 } from "@octant/contracts/todos";
-import type { OctantMode } from "@octant/contracts";
+import type { ThreadRoute } from "@octant/contracts";
 import { ProjectMark } from "../projects/ProjectMark";
 import { Check, Ellipsis, Play, SquareCheck } from "../ui/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -71,7 +71,7 @@ import "../styles/todos.css";
 export interface TodoUnlinkedStart {
   readonly hostId?: StableHostId;
   readonly threadId: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
 }
 
 /** Start and the thread state on each row; absent where this window cannot start threads. */

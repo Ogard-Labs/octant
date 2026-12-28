@@ -1,3 +1,4 @@
+import { ThreadRoute } from "./threadRoute";
 import type { HumanBrowserRequest, HumanBrowserResult } from "./browserPresentation";
 import type { FleetActivityThread } from "./fleetActivity";
 import type { OpenInApplicationId } from "./shell";
@@ -281,7 +282,7 @@ export type LinkedRepository = Readonly<{ host: string; owner: string; name: str
  */
 export type CodeDeepLink =
   | Readonly<{ kind: "project"; projectId: string }>
-  | Readonly<{ kind: "thread"; mode: "code" | "work" | "chat"; threadId: string; prompt?: string }>
+  | Readonly<{ kind: "thread"; mode: ThreadRoute; threadId: string; prompt?: string }>
   | Readonly<{ kind: "diff"; threadId: string; checkoutId: string }>
   | Readonly<{ kind: "test"; threadId: string; testRunId: string }>
   | Readonly<{
@@ -295,7 +296,7 @@ export type CodeDeepLink =
     }>
   | Readonly<{
       kind: "new-thread";
-      mode: "code" | "work" | "chat";
+      mode: ThreadRoute;
       projectId?: string;
       repo?: LinkedRepository;
       prompt?: string;

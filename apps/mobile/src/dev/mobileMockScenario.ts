@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
 import { getDefaultToken } from "@octant/theme/tokens";
@@ -1570,7 +1571,7 @@ function createMockTransport(input: {
   );
   const sideChats = createMockSideChats({
     source(threadId) {
-      const held = (mode: "chat" | "work" | "code", threads: ReadonlyArray<Thread>) => {
+      const held = (mode: ThreadRoute, threads: ReadonlyArray<Thread>) => {
         const thread = threads.find((entry) => String(entry.id) === threadId);
         return thread === undefined
           ? undefined

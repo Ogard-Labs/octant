@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { GuidString, NonNegativeInt, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { ProviderInstanceId, ProviderModelId, ProviderExecutionPolicy } from "./providers";
 import { WindowId } from "./shell";
 import { DESKTOP_LEASE_MAXIMUM_MINUTES, DesktopLeaseId } from "./desktopLease";
@@ -90,7 +90,7 @@ export type ComputerControlCommand = typeof ComputerControlCommand.Type;
 export const ComputerUseOwner = Schema.Struct({
   windowId: WindowId,
   threadId: GuidString,
-  mode: OctantMode,
+  mode: ThreadRoute,
   providerInstanceId: ProviderInstanceId,
   modelId: ProviderModelId,
   executionPolicy: ProviderExecutionPolicy,

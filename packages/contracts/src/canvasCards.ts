@@ -7,7 +7,7 @@ import { ThreadId } from "./threadId";
 import { CodeCheckoutId, CodeRepositoryId } from "./code";
 import { ActorId, UtcTimestamp } from "./events";
 import { HostId } from "./host";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { BindingRevisionId, ProjectId } from "./projects";
 import { ProviderInstanceId, ProviderModelId } from "./providers";
 import { ThreadCreationRootId } from "./threadCreation";
@@ -54,7 +54,7 @@ export const CanvasIntentKind = Schema.Literals(["blank", "template", "prompt"])
 export type CanvasIntentKind = typeof CanvasIntentKind.Type;
 
 function modeMatchesWorkspace(
-  mode: OctantMode,
+  mode: ThreadRoute,
   workspaceKind: "chat-virtual" | "work-root" | "code-worktree",
 ): boolean {
   if (mode === "chat") return workspaceKind === "chat-virtual";
@@ -89,7 +89,7 @@ export type CanvasWorkspaceScope = typeof CanvasWorkspaceScope.Type;
 
 export const CanvasScope = Schema.Struct({
   hostId: HostId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   workspace: CanvasWorkspaceScope,
 }).check(
   Schema.makeFilter((scope) => {
@@ -139,7 +139,7 @@ export const CanvasCreateRequest = Schema.Struct({
   requestId: CanvasCreateRequestId,
   intent: CanvasIntentKind,
   hostId: HostId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   workspace: CanvasWorkspaceScope,
   originThreadId: CanvasOriginThreadId,
   title: boundedNonEmptyText(CANVAS_CARD_TITLE_MAX_CHARS),
@@ -247,7 +247,7 @@ export const CanvasHtmlImportRequest = Schema.Struct({
   kind: Schema.Literal("canvas-html-import"),
   requestId: CanvasCreateRequestId,
   hostId: HostId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   workspace: CanvasWorkspaceScope,
   originThreadId: CanvasOriginThreadId,
   requestedAuthority: AgentRunAuthority,
@@ -345,7 +345,7 @@ export const CanvasHtmlImportResult = Schema.Union([
 export type CanvasHtmlImportResult = typeof CanvasHtmlImportResult.Type;
 
 export const CanvasThreadReferenceCardsOutcome = Schema.Struct({
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadId: CanvasOriginThreadId,
   projectId: Schema.NullOr(ProjectId),
   cards: Schema.Array(CanvasThreadReferenceCard),

@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { realpath } from "node:fs/promises";
 import {
   decodeCodeBranchesToPushView,
@@ -23,7 +24,7 @@ const TOTAL_READ_TIMEOUT_MS = 10_000;
 export interface CodeBranchesToPushProject {
   readonly id: ProjectId;
   readonly name: string;
-  readonly type: "chat" | "work" | "code";
+  readonly type: ThreadRoute;
   readonly lifecycle: "active" | "archived";
   readonly binding?: { readonly canonicalRoot: string };
   readonly bindingRevisionId?: BindingRevisionId;

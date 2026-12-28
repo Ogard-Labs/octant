@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { type OctantMode, BrowserToolApprovalList, decodeHostAnswer } from "@octant/contracts";
+import { type ThreadRoute, BrowserToolApprovalList, decodeHostAnswer } from "@octant/contracts";
 import { PendingRequest } from "@octant/contracts/pending-requests";
 import { refusalMessage, type HostRefusal } from "./agentHost";
 import type { OpenedLocalControlSession } from "./localControl";
@@ -43,7 +43,7 @@ export type SiteApprovalOutcome =
  */
 export async function listAgentSiteApprovals(
   session: OpenedLocalControlSession,
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadId: string,
 ): Promise<ReadonlyArray<AgentSiteApproval>> {
   if (mode === "work") {

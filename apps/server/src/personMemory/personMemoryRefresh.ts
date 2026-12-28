@@ -1,10 +1,10 @@
-import type { OctantMode } from "@octant/contracts";
+import type { ThreadRoute } from "@octant/contracts";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 import type { PersonMemoryStore } from "./personMemoryStore";
 
 /** The threads a refresh point is read for; the mode says where the journal keeps its turns. */
 export interface PersonMemoryCutOffScope {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   readonly projectId?: string | undefined;
   readonly createdAt: string;

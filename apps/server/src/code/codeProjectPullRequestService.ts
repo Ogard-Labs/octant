@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { createHash, randomUUID } from "node:crypto";
 import type { EventActor } from "@octant/contracts";
 import {
@@ -131,7 +132,7 @@ const UNCONNECTED_MEMORY_MS = 30_000;
 export interface CodeProjectPullRequestAuthorizedProject {
   readonly id: ProjectId;
   readonly name: string;
-  readonly type: "chat" | "work" | "code";
+  readonly type: ThreadRoute;
   readonly lifecycle: "active" | "archived";
   /** How the Project came to be, where a person did not add it themselves. */
   readonly origin?: string | undefined;

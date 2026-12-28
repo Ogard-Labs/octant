@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   ChatTranscriptSearch,
   CodeTranscriptSearch,
@@ -9,7 +10,7 @@ import {
 } from "@octant/contracts";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
 
-export type MobileTranscriptMode = "chat" | "work" | "code";
+export type MobileTranscriptMode = ThreadRoute;
 
 /**
  * One match, enough to open its thread at the turn that holds it. `turnId` is

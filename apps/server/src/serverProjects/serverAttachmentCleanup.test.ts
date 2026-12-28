@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { randomUUID } from "node:crypto";
 import {
   existsSync,
@@ -207,7 +208,7 @@ function makeCleanup(input: {
   readonly store: ServerProjectStore;
   readonly connection: ConstructorParameters<typeof ServerAttachmentCleanup>[0]["connection"];
   readonly serverProjectForThread: (
-    mode: "chat" | "work" | "code",
+    mode: ThreadRoute,
     threadId: string,
   ) => ServerProject | undefined;
   readonly listThreadsForProject?: (projectId: string) => ReadonlyArray<string>;

@@ -1,4 +1,4 @@
-import type { DeviceAccessLevel, OctantMode, ProjectId, WindowId } from "@octant/contracts";
+import type { DeviceAccessLevel, ThreadRoute, ProjectId, WindowId } from "@octant/contracts";
 import { authorizePrincipalAction } from "@octant/domain";
 import { hubActRefusal, type HubActScopePort } from "../hub/hubActScope";
 import type { ThreadMessageQueuePortDependencies } from "./threadMessageQueuePorts";
@@ -11,10 +11,10 @@ export interface ThreadMessageQueueAuthorityDependencies {
   readonly deviceAccessLevel: (scopeId: WindowId) => DeviceAccessLevel | undefined;
   readonly localWindowCanAccess: (
     scopeId: WindowId,
-    mode: OctantMode,
+    mode: ThreadRoute,
     projectId: ProjectId | undefined,
   ) => boolean;
-  readonly projectType: (projectId: ProjectId) => OctantMode | undefined;
+  readonly projectType: (projectId: ProjectId) => ThreadRoute | undefined;
   readonly hasActiveCodeProject: (projectId: ProjectId) => boolean;
   /**
    * Whether a paired device is the host's own person's (`PersonDevices`): one
@@ -29,7 +29,7 @@ export interface ThreadMessageQueueAuthorityDependencies {
 }
 
 /** The catalogued action a paired device sends a turn under, per mode. */
-const DEVICE_SEND_ACTION: Readonly<Record<OctantMode, string>> = {
+const DEVICE_SEND_ACTION: Readonly<Record<ThreadRoute, string>> = {
   chat: "chat.send-turn",
   work: "work.update-document",
   code: "code.plan-turn",

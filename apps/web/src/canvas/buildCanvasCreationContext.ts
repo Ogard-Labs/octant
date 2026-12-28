@@ -3,7 +3,7 @@ import type { CanvasCreationContext } from "./CreateCanvasDraft";
 import type { CanvasOriginThreadId, CanvasWorkspaceScope } from "@octant/contracts/canvas-cards";
 import type { CanvasSourceManifest } from "@octant/contracts/canvas";
 import type { HostId } from "@octant/contracts/host";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectId } from "@octant/contracts/projects";
 
 const defaultAuthority: AgentRunAuthority = {
@@ -19,7 +19,7 @@ const defaultAuthority: AgentRunAuthority = {
 
 export function buildCanvasCreationContext(input: {
   readonly hostId: HostId;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly originThreadId: CanvasOriginThreadId;
   readonly projectId: ProjectId | null;
   readonly workspace?: CanvasWorkspaceScope;

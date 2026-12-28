@@ -5,7 +5,7 @@ import type {
   AgentRunCenterSummary,
   AgentRunParentThreadId,
   CanvasId,
-  OctantMode,
+  ThreadRoute,
   ProjectId,
 } from "@octant/contracts";
 import { buildAgentRunForest, isAgentRunActiveStatus } from "@octant/domain";
@@ -67,7 +67,7 @@ export interface AgentsCenterProps {
   readonly messagingClient?: AgentMessageClient;
   readonly onOpenThread?: (target: AgentsCenterThreadTarget & { readonly title: string }) => void;
   readonly onOpenCanvas?: (tab: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly title: string;
     readonly canvasId: CanvasId;
     readonly projectId: ProjectId;

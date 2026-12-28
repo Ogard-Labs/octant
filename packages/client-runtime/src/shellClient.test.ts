@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   decodeShellBootstrap,
   decodeShellCommand,
@@ -276,7 +277,7 @@ async function rejectedFailure(request: Promise<unknown>): Promise<ShellClientFa
   throw new Error("Expected shell request to reject.");
 }
 
-function pane(seed: string, mode: "chat" | "work" | "code") {
+function pane(seed: string, mode: ThreadRoute) {
   return {
     kind: "pane" as const,
     nodeId: seed,

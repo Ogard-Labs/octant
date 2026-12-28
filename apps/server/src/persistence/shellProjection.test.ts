@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -74,7 +75,7 @@ const workspace = decodeWindowWorkspace({
   version: 1,
 });
 
-function pane(prefix: string, mode: "chat" | "work" | "code") {
+function pane(prefix: string, mode: ThreadRoute) {
   return {
     kind: "pane" as const,
     nodeId: `${prefix}0000000-0000-4000-8000-000000000001`,
@@ -92,7 +93,7 @@ function pane(prefix: string, mode: "chat" | "work" | "code") {
 // one pane showing the group's active tab.
 function legacyGroup(
   prefix: string,
-  mode: "chat" | "work" | "code",
+  mode: ThreadRoute,
   tabs?: ReadonlyArray<Record<string, unknown>>,
   activeTabId?: string,
 ) {

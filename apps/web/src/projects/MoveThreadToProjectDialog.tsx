@@ -5,7 +5,7 @@ import {
   THREAD_MOVE_REFUSALS,
   decideThreadMove,
   folderContains,
-  type MovableThreadMode,
+  type MovableThreadRoute,
 } from "@octant/domain/thread-project-move-policy";
 import { useId, useState } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -29,7 +29,7 @@ export type MoveThreadOutcome =
     };
 
 export interface MoveThreadToProjectDialogProps {
-  readonly mode: MovableThreadMode;
+  readonly mode: MovableThreadRoute;
   readonly threadTitle: string;
   /** The Project the thread is in now. */
   readonly currentProjectId: string;

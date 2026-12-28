@@ -19,7 +19,7 @@ import {
 import { CanvasReviseSuggested } from "./canvasSuggestion";
 import { UtcTimestamp } from "./events";
 import { HostId } from "./host";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { ProviderInstanceId, ProviderModelId } from "./providers";
 
 const strict = { parseOptions: { onExcessProperty: "error" as const } };
@@ -38,7 +38,7 @@ export const CanvasReviseReceiptId = brandedUuid("CanvasReviseReceiptId");
 export type CanvasReviseReceiptId = typeof CanvasReviseReceiptId.Type;
 
 function modeMatchesWorkspace(
-  mode: OctantMode,
+  mode: ThreadRoute,
   workspaceKind: "chat-virtual" | "work-root" | "code-worktree",
 ): boolean {
   if (mode === "chat") return workspaceKind === "chat-virtual";
@@ -76,7 +76,7 @@ export const CanvasReviseRequest = Schema.Struct({
   expectedSequence: Schema.Int.check(Schema.isGreaterThan(0)),
   prompt: boundedNonEmptyText(CANVAS_REVISION_PROMPT_MAX_CHARS),
   hostId: HostId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   workspace: CanvasWorkspaceScope,
   originThreadId: CanvasOriginThreadId,
   actor: CanvasActor,

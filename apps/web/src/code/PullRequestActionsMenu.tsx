@@ -1,4 +1,4 @@
-import type { ThreadId, OctantMode, ThreadBoardPullRequestIdentity } from "@octant/contracts";
+import type { ThreadId, ThreadRoute, ThreadBoardPullRequestIdentity } from "@octant/contracts";
 import {
   cloneElement,
   createContext,
@@ -42,7 +42,7 @@ export type PullRequestIdentity = ThreadBoardPullRequestIdentity & {
  * speaks the same order and never drills six callbacks through the tree.
  */
 export interface PullRequestActions {
-  readonly activeMode: OctantMode;
+  readonly activeMode: ThreadRoute;
   readonly openInSidePanel: (identity: PullRequestIdentity, title?: string) => void;
   readonly openAsTab: (identity: PullRequestIdentity, title?: string, threadId?: ThreadId) => void;
   /** Absent in Chat, where Octant's Browser surface does not exist. */

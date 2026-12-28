@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { UtcTimestamp } from "./events";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { ProjectId } from "./projects";
 import {
   ProviderFailureCategory,
@@ -250,7 +250,7 @@ export type PromptDigest = typeof PromptDigest.Type;
  */
 export const TurnMetricsRecord = Schema.Struct({
   threadId: GuidString,
-  mode: OctantMode,
+  mode: ThreadRoute,
   projectId: Schema.optional(ProjectId),
   providerInstanceId: ProviderInstanceId,
   modelId: ProviderModelId,

@@ -1,5 +1,6 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 /** The modes a New thread link or a thread link may name. */
-export type LinkMode = "code" | "work" | "chat";
+export type LinkMode = ThreadRoute;
 
 /** A repository a link names: `owner/name` on github.com, or `host/owner/name`. */
 export type LinkedRepository = Readonly<{ host: string; owner: string; name: string }>;

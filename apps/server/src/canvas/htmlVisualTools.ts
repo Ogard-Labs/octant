@@ -7,7 +7,7 @@ import {
   type CanvasDesignAsset,
   type CanvasDesignAssetResolution,
 } from "@octant/contracts/canvas";
-import type { OctantMode } from "@octant/contracts";
+import type { ThreadRoute } from "@octant/contracts";
 import { decideProfileToolConstraint, isToolAllowedByAllowlist } from "@octant/domain";
 import type {
   PlatformHtmlPreviewOutcome,
@@ -62,7 +62,7 @@ export interface HtmlVisualToolDeps {
     | { readonly status: "rendered"; readonly canvasId: string; readonly versionId?: string }
     | { readonly status: "refused"; readonly message: string }
   >;
-  readonly mode?: OctantMode;
+  readonly mode?: ThreadRoute;
   readonly allowed?: () => boolean;
   readonly toolConstraints?: ReadonlyArray<string>;
   readonly profileDisplayName?: string;

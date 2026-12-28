@@ -2,7 +2,7 @@ import { realpath } from "node:fs/promises";
 import {
   MAX_CODE_ATTACHMENT_BYTES,
   type CodeRelativePath,
-  type OctantMode,
+  type ThreadRoute,
   type ProjectId,
 } from "@octant/contracts";
 import type {
@@ -58,7 +58,7 @@ export interface LookToolOptions {
 
 function buildLookHostPort(
   options: LookToolOptions & {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly isAvailable: () => boolean;
   },
 ): MediaToolHostPort & { readonly imageDescription: MediaImageDescriptionHostPort } {
@@ -220,7 +220,7 @@ export interface ThreadImageDescriptionHostPortInput {
 export function createThreadImageDescriptionHostPort(
   input: ThreadImageDescriptionHostPortInput,
 ): MediaImageDescriptionHostPort {
-  const mode: OctantMode =
+  const mode: ThreadRoute =
     input.threadType === "thread.text"
       ? "chat"
       : input.threadType === "thread.folder"
@@ -272,7 +272,7 @@ export function lookToolForThread(
     readonly uuid: () => string;
   },
 ): AppManagedToolSet | undefined {
-  const mode: OctantMode =
+  const mode: ThreadRoute =
     input.threadType === "thread.text"
       ? "chat"
       : input.threadType === "thread.folder"

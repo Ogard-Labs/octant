@@ -1,5 +1,5 @@
 import { decodeThreadId } from "@octant/contracts/thread-id";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { WorkspaceTab } from "@octant/contracts/shell";
 import { threadSurface } from "./threadSurface";
 import type { SidebarThreadDragRow } from "./useWorkspaceTabDrag";
@@ -9,15 +9,15 @@ import type { SidebarThreadDragRow } from "./useWorkspaceTabDrag";
  * originating list, since the focused pane can belong to another route.
  */
 export function sidebarRowMode(
-  activeMode: OctantMode,
+  activeMode: ThreadRoute,
   threadId: string,
   folderlessThreadIds: ReadonlySet<string>,
-): OctantMode {
+): ThreadRoute {
   if (activeMode === "code") return "code";
   return folderlessThreadIds.has(threadId) ? "chat" : "work";
 }
 
 /** A drag must resolve to the same visible pane as a click on this row. */
-export function threadDragSurface(mode: OctantMode, row: SidebarThreadDragRow): WorkspaceTab {
+export function threadDragSurface(mode: ThreadRoute, row: SidebarThreadDragRow): WorkspaceTab {
   return threadSurface(mode, { id: decodeThreadId(row.threadId), title: row.title });
 }

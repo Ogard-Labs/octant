@@ -13,6 +13,7 @@
  * cannot, and enabling one stays the deliberate act it is everywhere else.
  */
 
+import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ThreadId } from "./threadId";
@@ -56,7 +57,7 @@ export const WorkspacePreset = Schema.Struct({
   displayName: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(80)),
   summary: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(240)),
   /** Code for now: the panes a preset arranges are a Code thread's. */
-  mode: Schema.Literal("code"),
+  mode: Schema.Literal(THREAD_ROUTE.checkout),
   /** The scaffold this preset starts from, when it starts from one. */
   scaffoldId: Schema.optional(ScaffoldId),
   panes: Schema.Array(WorkspacePresetPane).check(

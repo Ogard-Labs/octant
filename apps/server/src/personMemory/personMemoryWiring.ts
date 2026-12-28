@@ -1,4 +1,4 @@
-import { THREAD_STREAM_BY_MODE } from "@octant/contracts/modes";
+import { THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
 import { readToolEnabledThreadWithoutFolder } from "../chat/chatToolAuthority";
 import { randomUUID } from "node:crypto";
 import {
@@ -82,7 +82,7 @@ export function personMemorySpend(input: {
     const admission = spendCeiling.admit({
       reservationId,
       threadId,
-      threadType: THREAD_STREAM_BY_MODE[mode],
+      threadType: THREAD_STREAM_BY_ROUTE[mode],
       ...(projectId === undefined ? {} : { projectId }),
       turnUpperBoundTokens: reservedTokens,
       estimatedCostUsdMicros: "unknown",

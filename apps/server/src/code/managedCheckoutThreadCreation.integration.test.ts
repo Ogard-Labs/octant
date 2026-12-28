@@ -51,7 +51,7 @@ import { rebuildProjection } from "../persistence/projection";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
-import { readThreadIdModes } from "../persistence/threadIdentity";
+import { readRoutesForThreadId } from "../persistence/threadIdentity";
 import { erasePurgedThread } from "../persistence/threadPurge";
 import { CodePlannerService } from "./codePlannerService";
 import {
@@ -266,8 +266,8 @@ function harness(
     readCodeSettings: () => undefined,
     readThreadWithCheckout: (id) =>
       options.threads?.find((entry) => String(entry.id) === String(id)),
-    readThreadIdModes: (id) => {
-      if (options.connection !== undefined) return readThreadIdModes(options.connection, id);
+    readRoutesForThreadId: (id) => {
+      if (options.connection !== undefined) return readRoutesForThreadId(options.connection, id);
       return options.threads?.some((entry) => String(entry.id) === id) === true ? ["code"] : [];
     },
     readThreadsWithCheckout: () => options.threads ?? [],

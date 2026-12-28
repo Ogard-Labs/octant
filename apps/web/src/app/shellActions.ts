@@ -28,7 +28,7 @@ import type { ThreadSearchHit } from "../shell/threadSearchViewModel";
 import type { searchThreadsInScope, TranscriptSearchAnswer } from "../shell/useTranscriptSearch";
 import type { ThreadId } from "@octant/contracts/thread-id";
 import type { HostId } from "@octant/contracts/host";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectId, ProjectSummary } from "@octant/contracts/projects";
 import type {
   ProviderInstanceId,
@@ -200,7 +200,7 @@ export type ShellActions = {
     request: PromoteScratchProjectRequest | undefined,
   ) => void;
   readonly noteCanvasReferences: NonNullable<WorkspaceViewProps["onCanvasReferencesObserved"]>;
-  readonly noteHandedOffDocument: (mode: OctantMode, threadId: string, canvasId: string) => void;
+  readonly noteHandedOffDocument: (mode: ThreadRoute, threadId: string, canvasId: string) => void;
   readonly onComputerUseSessionChange: NonNullable<
     WorkspaceViewProps["onComputerUseSessionChange"]
   >;
@@ -261,7 +261,7 @@ export type ShellActions = {
   readonly openProject: ShellController["openProject"];
   readonly openProjectContextHealth: (projectId: ProjectId) => Promise<void>;
   readonly openProjectCreate: (
-    mode?: OctantMode,
+    mode?: ThreadRoute,
     options?: {
       readonly source?: "folder" | "github";
       readonly bulk?: boolean;
@@ -277,7 +277,7 @@ export type ShellActions = {
   readonly openReview: () => void;
   readonly openReviewForThread: (threadId: string, request?: CodeReviewFileRequest) => void;
   /** Opens a file a thread's reply cited in that thread's Files tool. */
-  readonly openCitedFileForThread: (threadId: string, file: CitedFile, mode?: OctantMode) => void;
+  readonly openCitedFileForThread: (threadId: string, file: CitedFile, mode?: ThreadRoute) => void;
   readonly openRunningService: (
     service: RunningService,
     target: LocalServerOpenTarget,
@@ -285,7 +285,7 @@ export type ShellActions = {
   readonly openCodeWorkerBeside: ShellController["openCodeWorkerBeside"];
   /** A Draft row's kept draft, opened in New thread in the Project it was kept from. */
   readonly openSavedNewThreadDraft: (entry: SavedComposerDraft) => void;
-  readonly startBlankDraft: (mode: OctantMode) => void;
+  readonly startBlankDraft: (mode: ThreadRoute) => void;
   readonly openSelectedProject: (
     project: ProjectSummary,
     destination?: "conversation" | "overview",
@@ -310,7 +310,7 @@ export type ShellActions = {
   readonly openLocalDocument: (scope: string, document: LocalDocument) => void;
   /** Opens one of the dock thread's outputs in the tool that shows it. */
   readonly persistBottomPanelPresentation: ThreadUtilityPresentation["persistBottomPanelPresentation"];
-  readonly pinThreadInPane: (mode: OctantMode, threadId: string) => void;
+  readonly pinThreadInPane: (mode: ThreadRoute, threadId: string) => void;
   readonly pinCheckoutThread: (threadId: string, pinned: boolean) => void;
   readonly setCheckoutThreadPin: CodeController["setThreadPin"];
   readonly setFolderlessThreadPin: ChatController["setThreadPin"];
@@ -332,7 +332,7 @@ export type ShellActions = {
   readonly restoreCheckoutThreadDoneMark: CodeController["restoreThreadDoneMark"];
   readonly reopenCheckoutThread: CodeController["reopenThread"];
   readonly resetNewTaskDraft: (
-    mode: OctantMode,
+    mode: ThreadRoute,
     paneId?: PaneId,
     outcome?: "keep" | "sent" | "discarded",
   ) => KeepNewThreadDraftResult | Promise<KeepNewThreadDraftResult>;
@@ -352,7 +352,7 @@ export type ShellActions = {
   readonly searchThreads: (
     request: Parameters<typeof searchThreadsInScope>[1],
   ) => Promise<TranscriptSearchAnswer>;
-  readonly selectThread: (mode: OctantMode, threadId: string) => void;
+  readonly selectThread: (mode: ThreadRoute, threadId: string) => void;
   readonly selectDockTab: (tabId: string) => void;
   /** Takes a side panel tab to another place among the panel's tabs. */
   readonly moveDockTab: (tabId: string, neighbourId: string, after: boolean) => void;
@@ -393,7 +393,7 @@ export type ShellActions = {
   readonly setDraftModelId: Dispatch<SetStateAction<ProviderModelId | undefined>>;
   readonly setDraftPendingMessage: Dispatch<SetStateAction<string | undefined>>;
   readonly setDraftProjectSelection: Dispatch<
-    SetStateAction<Partial<Readonly<Record<OctantMode, ProjectId>>>>
+    SetStateAction<Partial<Readonly<Record<ThreadRoute, ProjectId>>>>
   >;
   readonly setDraftProviderInstanceId: Dispatch<SetStateAction<ProviderInstanceId | undefined>>;
   readonly setEnvironmentSelection: Dispatch<SetStateAction<EnvironmentSelection>>;
@@ -477,7 +477,7 @@ export type ShellActions = {
   readonly spendRevealTurn: () => void;
   readonly splitPane: ShellController["splitPane"];
   readonly startNewThread: () => void;
-  readonly startNewThreadDraft: (mode: OctantMode, coordinator?: boolean) => void;
+  readonly startNewThreadDraft: (mode: ThreadRoute, coordinator?: boolean) => void;
   readonly toggleDock: (opener: HTMLElement) => void;
   readonly runDockToolMenu: (surface: RightUtilityDockSurfaceId, value: string) => void;
   /** Takes a tool from the bottom panel back to the side panel, as a tab in front. */
@@ -507,7 +507,7 @@ export type ShellActions = {
   readonly showPanelFromRest: (panel: ThreadPanel, opener: HTMLElement) => void;
   readonly touchMemoryRevision: ProjectController["touchMemoryRevision"];
   /** The sidebar row a state change starts from, so its Undo can put it back. */
-  readonly threadRestRow: (mode: OctantMode, threadId: string) => ThreadRestRow | undefined;
+  readonly threadRestRow: (mode: ThreadRoute, threadId: string) => ThreadRestRow | undefined;
   /** The thread on screen in the active pane, or none while a page covers it. */
   readonly threadInFront: () => string | undefined;
   readonly tryWorkRestCommand: (

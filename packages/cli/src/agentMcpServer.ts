@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { isAbsolute } from "node:path";
 import type { PermissionMode } from "@octant/contracts";
 import type { HostRefusal } from "./agentHost";
@@ -574,7 +575,7 @@ type ToolCall =
       readonly prompt: string;
       readonly folder?: string;
       readonly project?: string;
-      readonly mode: "auto" | "chat" | "work" | "code";
+      readonly mode: "auto" | ThreadRoute;
       readonly addProject: boolean;
       readonly title?: string;
       readonly model?: string;
@@ -1054,7 +1055,7 @@ async function sendAndFollow(
   session: OpenedLocalControlSession,
   thread: {
     readonly threadId: string;
-    readonly mode: "chat" | "work" | "code";
+    readonly mode: ThreadRoute;
     readonly projectName?: string;
   },
   prompt: string,

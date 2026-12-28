@@ -1,4 +1,4 @@
-import { isThreadStream } from "@octant/contracts/modes";
+import { isThreadStream } from "@octant/contracts/thread-route";
 import {
   decodeImageGenerationOfferDecision,
   decodeImageGenerationOfferDecisionResult,

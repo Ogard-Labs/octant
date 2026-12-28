@@ -1,56 +1,50 @@
-import { THREAD_STREAM_BY_MODE } from "@octant/contracts/modes";
-import type { OctantMode } from "@octant/contracts";
+import { THREAD_STREAM_BY_ROUTE, ThreadStream, ThreadRoute } from "@octant/contracts/thread-route";
 import type { SqliteConnection } from "./sqlitePort";
 
-export { THREAD_STREAM_BY_MODE };
+export { THREAD_STREAM_BY_ROUTE };
 
-const MODE_BY_THREAD_STREAM = new Map<string, OctantMode>(
-  (["chat", "work", "code"] as const).map((mode) => [THREAD_STREAM_BY_MODE[mode], mode]),
+const ROUTE_BY_THREAD_STREAM = new Map<string, ThreadRoute>(
+  ThreadRoute.literals.map((route) => [THREAD_STREAM_BY_ROUTE[route], route]),
 );
 
-export function threadModeOfStream(aggregateType: string): OctantMode | undefined {
-  return MODE_BY_THREAD_STREAM.get(aggregateType);
+export function threadRouteForStream(stream: string): ThreadRoute | undefined {
+  return ROUTE_BY_THREAD_STREAM.get(stream);
 }
 
 /**
- * The modes whose journaled thread answers to this id.
+ * Find every journal route recorded for this thread ID.
  *
  * All threads share one ID space. The outside-content mark,
  * turn metrics, harness sessions, attachments, worktree receipts, and the
- * thread purge all key by the bare id, so a second mode's thread under the
+ * thread purge all key by the bare id, so a second route's thread under the
  * same id would share the first one's mark and rows, and purging it would
  * erase them.
  */
-export function readThreadIdModes(
+export function readRoutesForThreadId(
   connection: SqliteConnection,
   threadId: string,
-): ReadonlyArray<OctantMode> {
+): ReadonlyArray<ThreadRoute> {
   const rows = connection
     .prepare(
       `SELECT DISTINCT stream FROM event_journal
        WHERE stream IN (?, ?, ?) AND aggregate_id = ?`,
     )
-    .all(
-      THREAD_STREAM_BY_MODE.chat,
-      THREAD_STREAM_BY_MODE.work,
-      THREAD_STREAM_BY_MODE.code,
-      threadId,
-    ) as ReadonlyArray<{ readonly stream: string }>;
-  const modes: OctantMode[] = [];
+    .all(...ThreadStream.literals, threadId) as ReadonlyArray<{ readonly stream: string }>;
+  const routes: ThreadRoute[] = [];
   for (const row of rows) {
-    const mode = threadModeOfStream(row.stream);
-    if (mode !== undefined) modes.push(mode);
+    const route = threadRouteForStream(row.stream);
+    if (route !== undefined) routes.push(route);
   }
-  return modes;
+  return routes;
 }
 
-/** Whether a thread of a mode other than `mode` already holds this id. */
-export function threadIdHeldByAnotherMode(
+/** Whether another route already holds this ID. */
+export function threadIdHeldByAnotherRoute(
   connection: SqliteConnection,
-  mode: OctantMode,
+  route: ThreadRoute,
   threadId: string,
 ): boolean {
-  return readThreadIdModes(connection, threadId).some((holder) => holder !== mode);
+  return readRoutesForThreadId(connection, threadId).some((holder) => holder !== route);
 }
 
 /** Bare IDs must be unique in the projections and in the journal. An
@@ -70,8 +64,8 @@ export const UNIQUE_THREAD_SOURCE_SQL = `
 export function readThreadRoutes(
   connection: SqliteConnection,
   threadIds: ReadonlyArray<string>,
-): ReadonlyMap<string, OctantMode> {
-  const routes = new Map<string, OctantMode>();
+): ReadonlyMap<string, ThreadRoute> {
+  const routes = new Map<string, ThreadRoute>();
   if (threadIds.length === 0) return routes;
   const rows = connection
     .prepare(`
@@ -83,8 +77,8 @@ export function readThreadRoutes(
     readonly thread_id: string;
   }>;
   for (const row of rows) {
-    const mode = threadModeOfStream(row.stream);
-    if (mode !== undefined) routes.set(row.thread_id, mode);
+    const route = threadRouteForStream(row.stream);
+    if (route !== undefined) routes.set(row.thread_id, route);
   }
   return routes;
 }
@@ -93,10 +87,10 @@ export function readThreadRoutes(
  * a live reservation. Keep the row around until the caller decides. */
 export function readThreadProject(
   connection: SqliteConnection,
-  aggregateType: string,
+  stream: string,
   threadId: string,
 ): { readonly project_id: string | null } | undefined {
   return connection
     .prepare("SELECT project_id FROM thread_projection WHERE stream = ? AND thread_id = ?")
-    .get(aggregateType, threadId) as { readonly project_id: string | null } | undefined;
+    .get(stream, threadId) as { readonly project_id: string | null } | undefined;
 }

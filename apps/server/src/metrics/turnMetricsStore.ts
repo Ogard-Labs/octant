@@ -10,7 +10,7 @@ import {
   TurnMetricsRecord,
   decodeTurnMetricsRecord,
   decodeTurnMetricsSummary,
-  type OctantMode,
+  type ThreadRoute,
   type TurnDiagnosticsReport,
   type TurnMetricsSummary,
   type TurnUsage,
@@ -40,7 +40,7 @@ export function registerTurnMetricsEvents(registry: EventRegistry): EventRegistr
 }
 
 /** The turn kinds a usage subject names, so a read can be narrowed the way a usage read is. */
-const MODE_BY_SUBJECT_TYPE: Readonly<Record<string, OctantMode>> = {
+const MODE_BY_SUBJECT_TYPE: Readonly<Record<string, ThreadRoute>> = {
   "thread.text": "chat",
   "thread.folder": "work",
   "thread.checkout": "code",

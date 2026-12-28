@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   type DeviceId,
   type RemoteSessionId,
@@ -444,7 +445,7 @@ describe("the thread's own mode, read through its message queue", () => {
   });
   const inspect = (input: {
     readonly windowId: typeof windowId;
-    readonly mode: "chat" | "work" | "code";
+    readonly mode: ThreadRoute;
     readonly threadId: string;
   }) => threadStandingFromMessageQueue(opened.queue)(input, (standing) => standing);
   const chat = { windowId, mode: "chat", threadId } as const;

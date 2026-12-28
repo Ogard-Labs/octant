@@ -9,6 +9,12 @@ export const THREAD_ROUTE = {
   checkout: "code",
 } as const;
 
+export const THREAD_ROUTES = [
+  THREAD_ROUTE.text,
+  THREAD_ROUTE.folder,
+  THREAD_ROUTE.checkout,
+] as const;
+
 // Earlier workspace tabs and signed source receipts retain these exact keys.
 export const PREVIOUS_THREAD_KEY = {
   text: "chat-thread",

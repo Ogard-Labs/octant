@@ -1,4 +1,4 @@
-import { isThreadStream } from "@octant/contracts/modes";
+import { isThreadStream } from "@octant/contracts/thread-route";
 import { randomBytes } from "node:crypto";
 import {
   decodeImageGenerationScopeId,
@@ -9,7 +9,7 @@ import {
   type ImageGenerationScopeId,
   type VideoJob,
   type VideoJobId,
-  type VideoJobThreadKind,
+  type ThreadStream,
   type WindowId,
 } from "@octant/contracts";
 import { principalIsDirectlyPaired, type ClientPrincipal } from "../clientPrincipal";
@@ -67,7 +67,7 @@ export interface VideoRouteDependencies {
   >;
   readonly authorizeScope: (
     windowId: WindowId,
-    threadKind: VideoJobThreadKind,
+    threadKind: ThreadStream,
     scopeId: ImageGenerationScopeId,
     principal?: ClientPrincipal,
   ) => Promise<boolean>;
@@ -360,7 +360,7 @@ export function parseRange(
   return end < start ? "unsatisfiable" : { start, end };
 }
 
-function parseThreadKind(value: string | null): VideoJobThreadKind | undefined {
+function parseThreadKind(value: string | null): ThreadStream | undefined {
   return isThreadStream(value) ? value : undefined;
 }
 

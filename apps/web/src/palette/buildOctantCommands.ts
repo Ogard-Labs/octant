@@ -1,4 +1,4 @@
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ReplyDetailLevel } from "@octant/contracts/shell";
 import type { DockBarItem } from "../shell/dockBarControls";
 import type { ThreadRestRowActions } from "../app/threadRestRowActions";
@@ -166,7 +166,7 @@ export interface CommandProjectAction {
 export interface CommandThread {
   readonly threadId: string;
   readonly title: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   /**
    * The thread's own Project. The open callback must pass this through, or a
    * cross-Project open dispatches a plain open-tab that the
@@ -178,7 +178,7 @@ export interface CommandThread {
 export interface CommandProject {
   readonly projectId: string;
   readonly name: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
 }
 
 export interface CommandAppleProject {

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "./threadProtocol";
 import { TOOL_EGRESS_HOST_NAME_PATTERN, ToolEgressPort } from "./toolEgressHost";
 import {
   GuidString,
@@ -148,7 +149,7 @@ export const decodeSandboxPolicySelection = Schema.decodeUnknownSync(
 export const SandboxRestrictionsScope = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("settings"),
-    mode: Schema.Literals(["code", "work"]),
+    mode: Schema.Literals([THREAD_ROUTE.checkout, THREAD_ROUTE.folder]),
   }),
   Schema.Struct({ kind: Schema.Literal("project"), projectId: ProjectId }),
   Schema.Struct({ kind: Schema.Literal("session"), threadId: GuidString }),

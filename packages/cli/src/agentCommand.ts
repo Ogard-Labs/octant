@@ -8,7 +8,7 @@ import {
 } from "@octant/domain";
 import {
   NativeHarnessSessionView,
-  type OctantMode,
+  type ThreadRoute,
   NativeHarnessRoutingSettings,
   NativeHarnessFollowUpActivationResult,
   NativeHarnessFollowUpPreview,
@@ -94,7 +94,7 @@ export type AgentCliCommand =
       /** No desktop notification when a turn ends. */
       readonly quiet: boolean;
       /** `auto` follows the folder: a Code or Work Project holding it, else Chat. */
-      readonly mode: "chat" | "work" | "code" | "auto";
+      readonly mode: ThreadRoute | "auto";
       /** A model for a new thread: `model` or `account/model`. */
       readonly model?: string;
       /** The access a new Work or Code thread starts at, as the composer's mode picker names it. */
@@ -1446,9 +1446,9 @@ async function openedFolderlessThread(
 }
 
 /** The mode a thread created under `auto` turned out to be in. */
-let resolvedMode: "chat" | "work" | "code" | undefined;
+let resolvedMode: ThreadRoute | undefined;
 
-function modeOf(command: AgentCliCommand): "chat" | "work" | "code" {
+function modeOf(command: AgentCliCommand): ThreadRoute {
   if (command.action !== "agent") return "chat";
   // The thread's own mode, once known, wins over the flag that found it.
   if (resolvedMode !== undefined) return resolvedMode;
@@ -1461,7 +1461,7 @@ async function runTurn(
   threadId: string,
   prompt: string,
   lines: LineSource,
-  mode: OctantMode = modeOf(input.command),
+  mode: ThreadRoute = modeOf(input.command),
 ): Promise<boolean> {
   const port = agentThreadPort(input.session, mode, threadId);
   // Follow the thread before sending so the first words of the reply wake

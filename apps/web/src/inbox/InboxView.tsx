@@ -1,7 +1,7 @@
 import "../styles/work-list.css";
 import "../styles/inbox.css";
 import type { GithubCatalogueReadResponse } from "@octant/contracts";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type {
   DecisionSuggestion,
   ThreadPendingRequest,
@@ -433,7 +433,7 @@ export function InboxView(props: InboxViewProps) {
       : choices.values().next().value;
   const activeFilter = INBOX_FILTERS.find((entry) => entry.id === filter);
 
-  function remember(mode: OctantMode, threadId: string, pairedHostId?: string) {
+  function remember(mode: ThreadRoute, threadId: string, pairedHostId?: string) {
     navigation?.visit({
       mode,
       threadId,
@@ -448,7 +448,7 @@ export function InboxView(props: InboxViewProps) {
   }
 
   // The Decisions panel shares the same source. Only Inbox rows start a return trip.
-  function fromInbox<T extends { readonly mode: OctantMode; readonly threadId: string }>(
+  function fromInbox<T extends { readonly mode: ThreadRoute; readonly threadId: string }>(
     open: (row: T) => void,
   ) {
     return (row: T) => {

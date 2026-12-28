@@ -88,7 +88,7 @@ import {
 } from "@octant/contracts/thread-tool-steps";
 import { DEFAULT_SIDEBAR_BACKGROUND } from "@octant/contracts/theme";
 import { DEFAULT_AVATAR_ACCENT, DEFAULT_USER_AVATAR } from "@octant/contracts/user-profile";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { ThreadId, CodeEnvironmentObservation } from "@octant/contracts";
 import { browserProfileKey, resolveRememberedBrowserProfileSites } from "./browserProfilePolicy";
@@ -141,7 +141,7 @@ const DEFAULT_IDS = {
   },
 } as const;
 
-export function defaultContextKey(mode: OctantMode): WorkspaceContextKey {
+export function defaultContextKey(mode: ThreadRoute): WorkspaceContextKey {
   return {
     host: LOCAL_HOST_ID,
     mode,
@@ -151,7 +151,7 @@ export function defaultContextKey(mode: OctantMode): WorkspaceContextKey {
 }
 
 export function contextKeyForProject(
-  mode: OctantMode,
+  mode: ThreadRoute,
   host: HostId,
   projectId: ProjectId,
   boundRoot: string | null,
@@ -167,7 +167,7 @@ function reject(code: ShellPolicyRejectionCode, message: string): never {
   throw new ShellPolicyRejected(code, message);
 }
 
-function defaultLayout(mode: OctantMode): WorkspacePane {
+function defaultLayout(mode: ThreadRoute): WorkspacePane {
   const ids = DEFAULT_IDS[mode];
   return {
     kind: "pane",
@@ -182,18 +182,18 @@ function defaultLayout(mode: OctantMode): WorkspacePane {
  * surface that no longer resolves, reusing the old surface's id so the pane
  * keeps a stable identity instead of presenting a dead view with a Retry.
  */
-export function workspaceWelcomeSurface(mode: OctantMode, id: WorkspaceTabId): WorkspaceTab {
+export function workspaceWelcomeSurface(mode: ThreadRoute, id: WorkspaceTabId): WorkspaceTab {
   return { kind: "welcome", id, mode, title: NEW_THREAD_TITLE };
 }
 
-const LEGACY_WELCOME_TITLES: Readonly<Record<OctantMode, ReadonlyArray<string>>> = {
+const LEGACY_WELCOME_TITLES: Readonly<Record<ThreadRoute, ReadonlyArray<string>>> = {
   chat: ["Welcome to Chat"],
   work: ["Welcome to Work"],
   code: ["Welcome to Code", "New task"],
 };
 
 /** Display the current name for a built-in welcome pane without rewriting a saved layout. */
-export function workspaceWelcomeTitle(mode: OctantMode, title: string): string {
+export function workspaceWelcomeTitle(mode: ThreadRoute, title: string): string {
   return LEGACY_WELCOME_TITLES[mode].includes(title) ? NEW_THREAD_TITLE : title;
 }
 
@@ -206,7 +206,7 @@ export function nextMessageSuggestionsOn(
   settings:
     | { readonly nextMessageSuggestions?: ShellSettings["nextMessageSuggestions"] | undefined }
     | undefined,
-  mode: OctantMode,
+  mode: ThreadRoute,
 ): boolean {
   const setting = settings?.nextMessageSuggestions;
   if (setting === undefined) return true;
@@ -382,7 +382,7 @@ export interface EnvironmentSectionCapabilities {
 }
 
 export function filterEnvironmentSections(
-  mode: OctantMode,
+  mode: ThreadRoute,
   capabilities: EnvironmentSectionCapabilities,
 ): ReadonlyArray<EnvironmentSectionDescriptor> {
   if (mode === "chat") {
@@ -1051,7 +1051,7 @@ interface LayoutStats {
 }
 
 function validateLayout(
-  mode: OctantMode,
+  mode: ThreadRoute,
   context: WorkspaceContextKey,
   layout: WorkspaceLayoutNode,
   seenNodeIds: Set<LayoutNodeId>,
@@ -1115,7 +1115,7 @@ function validateLayout(
 
 function validateTabContext(
   tab: WorkspaceTab,
-  mode: OctantMode,
+  mode: ThreadRoute,
   context: WorkspaceContextKey,
 ): void {
   if (context.mode !== mode) {
@@ -1279,7 +1279,7 @@ function isWelcomeOnlyLayout(layout: WorkspaceLayoutNode): layout is WorkspacePa
   return layout.kind === "pane" && layout.surface.kind === "welcome";
 }
 
-function stowOutgoingLayout(workspace: WindowWorkspace, mode: OctantMode): WindowWorkspace {
+function stowOutgoingLayout(workspace: WindowWorkspace, mode: ThreadRoute): WindowWorkspace {
   const layout = workspace.layouts[mode];
   if (isWelcomeOnlyLayout(layout)) return workspace;
   const context = workspace.contextByMode[mode];
@@ -1299,7 +1299,7 @@ function stowOutgoingLayout(workspace: WindowWorkspace, mode: OctantMode): Windo
 
 function restoreDestinationLayout(
   workspace: WindowWorkspace,
-  mode: OctantMode,
+  mode: ThreadRoute,
   candidate: WorkspaceContextKey,
   surface: WorkspaceTab,
 ): WindowWorkspace {
@@ -1463,7 +1463,7 @@ function stampPaneContext(
  */
 export function admissionSet(
   workspace: WindowWorkspace,
-  mode: OctantMode,
+  mode: ThreadRoute,
 ): ReadonlyArray<ProjectId> {
   const projects: Array<ProjectId> = [];
   const lead = workspace.contextByMode[mode].projectId;
@@ -1484,7 +1484,7 @@ export function admissionSet(
 /** The context of a mode's active pane: its own when it holds another Project, else the lead's. */
 export function activePaneContext(
   workspace: WindowWorkspace,
-  mode: OctantMode,
+  mode: ThreadRoute,
 ): WorkspaceContextKey {
   const lead = workspace.contextByMode[mode];
   const pane = findPane(workspace.layouts[mode], workspace.activePaneIds[mode]);
@@ -1493,7 +1493,7 @@ export function activePaneContext(
 
 /** A thread standing on a window's Zen desk, with the Project it belongs to now. */
 export interface DeskThread {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   /** `null` for a Chat thread outside every Project. */
   readonly projectId: ProjectId | null;
@@ -1517,7 +1517,7 @@ export interface WindowReach extends Pick<WindowWorkspace, "contextByMode" | "la
  */
 export function windowAdmitsProject(
   reach: WindowReach,
-  mode: OctantMode,
+  mode: ThreadRoute,
   projectId: ProjectId | null,
 ): boolean {
   const lead = reach.contextByMode[mode].projectId;
@@ -1887,7 +1887,7 @@ function removePane(
 
 function replaceLayout(
   workspace: WindowWorkspace,
-  mode: OctantMode,
+  mode: ThreadRoute,
   layout: WorkspaceLayoutNode,
 ): WindowWorkspace {
   return { ...workspace, layouts: { ...workspace.layouts, [mode]: layout } };
@@ -1899,7 +1899,7 @@ function firstPane(layout: WorkspaceLayoutNode): WorkspacePane {
 
 function activatePane(
   workspace: WindowWorkspace,
-  mode: OctantMode,
+  mode: ThreadRoute,
   paneId: PaneId,
 ): WindowWorkspace {
   const next: WindowWorkspace = {
@@ -1923,7 +1923,7 @@ function activatePane(
  */
 function keepOnlyPane(
   workspace: WindowWorkspace,
-  mode: OctantMode,
+  mode: ThreadRoute,
   paneId: PaneId,
 ): WindowWorkspace {
   const kept = requirePane(workspace.layouts[mode], paneId);

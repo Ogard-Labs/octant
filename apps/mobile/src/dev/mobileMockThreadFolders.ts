@@ -1,4 +1,4 @@
-import type { OctantMode } from "@octant/contracts";
+import type { ThreadRoute } from "@octant/contracts";
 import {
   decodeThreadFolderCommand,
   decodeThreadFolderState,
@@ -37,7 +37,7 @@ export function createMockThreadFolders(input: {
   const { clock } = input;
   let made = 0;
   const nextId = () => `9f000000-0000-4000-8000-${String(++made).padStart(12, "0")}`;
-  const sample = (mode: OctantMode, threadId: string): ThreadFolderState => {
+  const sample = (mode: ThreadRoute, threadId: string): ThreadFolderState => {
     const folderId = nextId();
     return decodeThreadFolderState({
       mode,
@@ -58,7 +58,7 @@ export function createMockThreadFolders(input: {
       version: 1,
     });
   };
-  const lists = new Map<OctantMode, ThreadFolderState>([
+  const lists = new Map<ThreadRoute, ThreadFolderState>([
     ["work", sample("work", input.filed.work)],
     ["code", sample("code", input.filed.code)],
   ]);

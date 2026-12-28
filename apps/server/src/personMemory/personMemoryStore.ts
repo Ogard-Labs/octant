@@ -5,7 +5,7 @@ import {
   decodeThreadRetentionThreadPurged,
   type CommittedAppend,
   type EventActor,
-  type OctantMode,
+  type ThreadRoute,
   type UtcTimestamp,
 } from "@octant/contracts";
 import {
@@ -118,7 +118,7 @@ export function personMemoryThreadAggregateId(
 
 /** The thread a new turn belongs to, as person memory needs to know it. */
 export interface PersonMemoryThreadScope {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   readonly projectId?: string | undefined;
   /** Where the thread's block is cut: its creation, or its latest refresh point. */
@@ -263,7 +263,7 @@ export class PersonMemoryStore {
    * already there is not written again.
    */
   markTurnTyped(input: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly turnId: string;
     readonly projectId?: string | undefined;
@@ -292,7 +292,7 @@ export class PersonMemoryStore {
    * Where a thread's block was last cut at a turn that started a session of its
    * own, or `undefined` when no turn has.
    */
-  blockCut(thread: { readonly mode: OctantMode; readonly threadId: string }): string | undefined {
+  blockCut(thread: { readonly mode: ThreadRoute; readonly threadId: string }): string | undefined {
     return this.#cuts.get(threadKey(thread));
   }
 
@@ -304,7 +304,7 @@ export class PersonMemoryStore {
    * part in memory is cut nowhere.
    */
   startBlockCut(thread: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly projectId?: string | undefined;
   }): string | undefined {
@@ -330,7 +330,7 @@ export class PersonMemoryStore {
   }
 
   isTurnTyped(input: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly turnId: string;
   }): boolean {
@@ -339,7 +339,7 @@ export class PersonMemoryStore {
 
   /** The marked turn ids of a thread, for a reader that picks the person's words out of a thread. */
   typedTurnIds(thread: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
   }): ReadonlySet<string> {
     return new Set(this.#typedTurns.get(threadKey(thread)));
@@ -353,7 +353,7 @@ export class PersonMemoryStore {
    * not the person's.
    */
   countsAsPersonWords(turn: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly turnId: string;
     readonly began: string;
@@ -399,18 +399,18 @@ export class PersonMemoryStore {
    * old `thread-remembered` reads as learned to the thread's end.
    */
   learnedThrough(thread: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
   }): LearnedThrough | undefined {
     return this.#learned.get(threadKey(thread));
   }
 
   /** How often the thread's memory was erased while this host ran; read before a model call. */
-  erasures(thread: { readonly mode: OctantMode; readonly threadId: string }): number {
+  erasures(thread: { readonly mode: ThreadRoute; readonly threadId: string }): number {
     return this.#erasures.get(threadKey(thread)) ?? 0;
   }
 
-  leavesNoTrace(thread: { readonly mode: OctantMode; readonly threadId: string }): boolean {
+  leavesNoTrace(thread: { readonly mode: ThreadRoute; readonly threadId: string }): boolean {
     return this.#untraced.has(threadKey(thread));
   }
 
@@ -422,7 +422,7 @@ export class PersonMemoryStore {
 
   /** Whether a thread takes part in memory at all: read from, written from, or searched in. */
   threadTakesPart(scope: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly projectId?: string | undefined;
   }): boolean {
@@ -457,7 +457,7 @@ export class PersonMemoryStore {
 
   /** Whether a thread is offered the past-threads tool. */
   searchOffered(scope: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly projectId?: string | undefined;
   }): boolean {
@@ -466,7 +466,7 @@ export class PersonMemoryStore {
 
   search(
     scope: {
-      readonly mode: OctantMode;
+      readonly mode: ThreadRoute;
       readonly threadId: string;
       readonly projectId?: string | undefined;
     },
@@ -560,7 +560,7 @@ export class PersonMemoryStore {
 
   /** Why a thread may not save an entry now; `undefined` when it may. */
   saveRefusal(scope: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly projectId?: string | undefined;
   }): "memory-off" | "project-kept-out" | "leaves-no-trace" | undefined {
@@ -802,7 +802,7 @@ export class PersonMemoryStore {
   }
 
   #forgetThread(
-    thread: PersonMemoryThreadRef | { readonly mode: OctantMode; readonly threadId: string },
+    thread: PersonMemoryThreadRef | { readonly mode: ThreadRoute; readonly threadId: string },
     actor?: EventActor,
   ): void {
     const key = threadKey(thread);
@@ -999,7 +999,7 @@ export class PersonMemoryStore {
    */
   #onCommitted(append: CommittedAppend): void {
     for (const event of append.events) {
-      let thread: { readonly mode: OctantMode; readonly threadId: string } | undefined;
+      let thread: { readonly mode: ThreadRoute; readonly threadId: string } | undefined;
       if (event.eventName === THREAD_RETENTION_EVENT_NAMES.threadPurged) {
         const purged = decodeThreadRetentionThreadPurged(event.payload);
         thread = { mode: purged.mode, threadId: String(purged.threadId) };

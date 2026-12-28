@@ -7,7 +7,7 @@ import {
   type CodeDebugConfigurationDigest,
 } from "@octant/contracts/code-debug";
 import type { ExtensionComponentId, ExtensionContentDigest } from "@octant/contracts/extensions";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProviderExecutionPolicy } from "@octant/contracts/providers";
 import type { ToolExtensionId } from "@octant/contracts/tool-actions";
 import {
@@ -87,7 +87,7 @@ const approvalStates: ReadonlyArray<{
 ];
 
 const platforms: ReadonlyArray<DebugSessionHostPlatform> = ["macos", "linux", "windows", "other"];
-const modes: ReadonlyArray<OctantMode> = ["chat", "work", "code"];
+const modes: ReadonlyArray<ThreadRoute> = ["chat", "work", "code"];
 const postures: ReadonlyArray<ProviderExecutionPolicy> = [
   "plan",
   "approval-gated",

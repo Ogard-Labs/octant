@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { BrowserThreadId } from "./browserAutomation";
@@ -39,7 +40,7 @@ export const PersistentBrowserLeaseBinding = Schema.Struct({
   grantId: GuidString,
   executionId: bounded,
   threadId: BrowserThreadId,
-  mode: Schema.Literals(["work", "code"]),
+  mode: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
   projectId: ProjectId,
   providerId: bounded,
   modelId: bounded,

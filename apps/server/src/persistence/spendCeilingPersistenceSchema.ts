@@ -1,4 +1,4 @@
-import type { ThreadStream } from "@octant/contracts/modes";
+import type { ThreadStream } from "@octant/contracts/thread-route";
 
 export const SPEND_CEILING_PROJECTION_SCHEMA_VERSION = 1;
 

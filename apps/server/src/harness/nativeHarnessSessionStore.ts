@@ -37,7 +37,7 @@ import {
   type NativeHarnessTodoItem,
   type NativeHarnessSlotId,
   type NativeHarnessTurnRecord,
-  type OctantMode,
+  type ThreadRoute,
   type ProjectId,
 } from "@octant/contracts";
 import { validateQuestionnaireAnswer, addTurnToSessionMetrics, addTurnUsage } from "@octant/domain";
@@ -242,7 +242,7 @@ export class NativeHarnessSessionStore {
   /** The session for a thread, started on first use. */
   ensure(input: {
     readonly threadId: string;
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly projectId?: ProjectId | undefined;
     readonly leadSlotId: NativeHarnessSlotId;
     readonly lead: NativeHarnessSlotCandidate;

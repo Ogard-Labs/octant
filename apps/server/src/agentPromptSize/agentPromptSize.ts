@@ -10,7 +10,7 @@ import {
   ToolCapabilityId,
   WEB_SEARCH_TOOL_DEFINITION,
   WindowsTerminalShell,
-  type OctantMode,
+  type ThreadRoute,
   type ProviderContextBlock,
   type ProviderToolDefinition,
 } from "@octant/contracts";
@@ -201,7 +201,7 @@ const WIDEST_VIDEO_PROFILE = [[GEMINI_OMNI_FLASH], [RUNWAY_GEN45, RUNWAY_GEN4_TU
   .reduce((widest, next) => (bytes(next) > bytes(widest) ? next : widest));
 
 /** A port that answers yes to every capability, so each media tool gives its widest definition. */
-function widestMediaPort(mode: OctantMode): MediaToolHostPort {
+function widestMediaPort(mode: ThreadRoute): MediaToolHostPort {
   const isAvailable = () => true;
   return {
     turn: {
@@ -233,14 +233,14 @@ function widestMediaPort(mode: OctantMode): MediaToolHostPort {
 }
 
 function mediaTools(
-  mode: OctantMode,
+  mode: ThreadRoute,
   plugins: ReadonlyArray<typeof LOOK_MEDIA_TOOL_PLUGIN>,
 ): ReadonlyArray<ProviderToolDefinition> {
   const port = widestMediaPort(mode);
   return plugins.flatMap((plugin) => plugin.createTools(port)?.definitions ?? []);
 }
 
-function canvasTool(mode: OctantMode, scope: "thread" | "run"): ProviderToolDefinition {
+function canvasTool(mode: ThreadRoute, scope: "thread" | "run"): ProviderToolDefinition {
   return {
     name: CANVAS_TOOL_NAME,
     description: canvasToolDescription(mode, scope),
@@ -264,7 +264,7 @@ const CHILD_HARNESS_TOOLS: ReadonlySet<string> = new Set([
   "diagnostics",
 ]);
 
-function harnessTools(mode: OctantMode, child: boolean): ReadonlyArray<ProviderToolDefinition> {
+function harnessTools(mode: ThreadRoute, child: boolean): ReadonlyArray<ProviderToolDefinition> {
   return NATIVE_HARNESS_TOOL_DEFINITIONS.filter((definition) => {
     if (!isHarnessToolName(definition.name)) return false;
     const entry = lookupClosedToolCatalogEntry({
@@ -287,7 +287,7 @@ function widestOf(
   return bytes(JSON.stringify(left)) >= bytes(JSON.stringify(right)) ? left : right;
 }
 
-const leadTools = (mode: OctantMode): ReadonlyArray<ProviderToolDefinition> => [
+const leadTools = (mode: ThreadRoute): ReadonlyArray<ProviderToolDefinition> => [
   agentsToolDefinition(mode),
   ...(builtinSelectedDocumentToolPlugin.createTools({
     turn: { mode, allowed: () => true, inPlan: () => false, fullAccess: () => true },
@@ -487,7 +487,7 @@ function octantTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDef
   }
 }
 
-function modeOf(context: AgentPromptContext): OctantMode {
+function modeOf(context: AgentPromptContext): ThreadRoute {
   return context === "chat" || context === "chat-child"
     ? "chat"
     : context === "work" || context === "work-child"
@@ -525,7 +525,7 @@ const textBytes = (blocks: ReadonlyArray<ProviderContextBlock>): number =>
   bytes(blocks.map((block) => block.text).join(""));
 
 /** A Windows host adds its shell's paragraph in Work and Code; the longest one bounds every host. */
-function widestHarnessInstructions(mode: OctantMode): ReadonlyArray<ProviderContextBlock> {
+function widestHarnessInstructions(mode: ThreadRoute): ReadonlyArray<ProviderContextBlock> {
   return WindowsTerminalShell.literals
     .map((windowsShell) => nativeHarnessInstructions(mode, { platform: "win32", windowsShell }))
     .reduce(

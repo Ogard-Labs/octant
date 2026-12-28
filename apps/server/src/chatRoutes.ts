@@ -8,7 +8,7 @@ import {
   CHAT_ATTACHMENT_MEDIA_TYPES,
   HARNESS_QUESTION_FILES_MEDIA_TYPE,
   type ChatAttempt,
-  type OctantMode,
+  type ThreadRoute,
   type ChatTurn,
   decodeChatArchivedThreads,
   decodeChatAttachmentId,
@@ -130,7 +130,7 @@ export interface ChatRouteDependencies {
    * How far the host's own person has read each thread. Rows go out with it
    * only to that person's windows and devices.
    */
-  readonly readPositions?: (mode: OctantMode) => ReadonlyMap<string, ThreadReadState>;
+  readonly readPositions?: (mode: ThreadRoute) => ReadonlyMap<string, ThreadReadState>;
 }
 
 /* Bun closes a response that has sent nothing for 10 seconds, so an idle

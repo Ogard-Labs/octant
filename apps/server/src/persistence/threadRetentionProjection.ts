@@ -3,7 +3,7 @@ import {
   decodeThreadRetentionThreadPurged,
   decodeThreadRetentionWindowSet,
   type EventEnvelope,
-  type OctantMode,
+  type ThreadRoute,
   type ProjectId,
   type RetentionScope,
   type RetentionWindow,
@@ -30,7 +30,7 @@ interface WindowRow {
 }
 
 interface TombstoneRow {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly thread_id: string;
   readonly project_id: string | null;
   readonly purged_at: string;
@@ -121,7 +121,7 @@ export function readThreadRetentionState(connection: SqliteConnection): ThreadRe
 
 export function readThreadPurgeTombstone(
   connection: SqliteConnection,
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadId: ThreadRetentionThreadId,
 ): ThreadPurgeTombstone | undefined {
   const row = connection
@@ -231,7 +231,7 @@ function decodeScope(kind: WindowRow["scope_kind"], key: string): RetentionScope
   const separator = key.indexOf(":");
   return {
     kind: "thread",
-    mode: key.slice(0, separator) as OctantMode,
+    mode: key.slice(0, separator) as ThreadRoute,
     threadId: key.slice(separator + 1) as ThreadRetentionThreadId,
   };
 }

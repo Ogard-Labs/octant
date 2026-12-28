@@ -10740,7 +10740,7 @@ function serviceFixture(
     readThreadWithCheckout: vi.fn((threadId) =>
       threads.find((candidate) => candidate.id === threadId),
     ),
-    readThreadIdModes: vi.fn((threadId: string) =>
+    readRoutesForThreadId: vi.fn((threadId: string) =>
       threads.some((candidate) => String(candidate.id) === threadId) ? ["code" as const] : [],
     ),
     readThreadsWithCheckout: vi.fn(() => threads),

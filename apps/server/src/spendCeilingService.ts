@@ -21,7 +21,7 @@ import {
   type SpendCeilingScope,
   type SpendCeilingSnapshot,
   type SpendCeilingState,
-  type SpendCeilingThreadType,
+  type ThreadStream,
 } from "@octant/contracts";
 import {
   authorizeSpendCeilingRead,
@@ -55,7 +55,7 @@ const LOCAL_ACTOR_ID = decodeActorId("00000000-0000-4000-8000-000000000001");
 export interface SpendCeilingTurnRequest {
   readonly reservationId: SpendCeilingReservationId;
   readonly threadId: string;
-  readonly threadType: SpendCeilingThreadType;
+  readonly threadType: ThreadStream;
   readonly projectId?: string;
   readonly turnUpperBoundTokens?: number;
   readonly childSubjectIds?: ReadonlyArray<string>;
@@ -93,7 +93,7 @@ export interface SpendCeilingTurnRequest {
 }
 
 interface InFlightTurn {
-  readonly threadType: SpendCeilingThreadType;
+  readonly threadType: ThreadStream;
   readonly threadId: string;
   readonly projectId?: string;
   readonly startedAt: string;
@@ -111,7 +111,7 @@ interface LiveReservationScope {
 
 interface LiveReservation {
   readonly reservationId: string;
-  readonly threadType: SpendCeilingThreadType;
+  readonly threadType: ThreadStream;
   readonly threadId: string;
   readonly projectId?: string;
   readonly reservedTokens: number;
@@ -126,7 +126,7 @@ export interface SpendCeilingServiceOptions {
   readonly uuid: () => string;
   readonly agentRuns?: Pick<AgentRunProjection, "parentSummary">;
   readonly threadExists?: (input: {
-    readonly threadType: SpendCeilingThreadType;
+    readonly threadType: ThreadStream;
     readonly threadId: string;
   }) => boolean;
   readonly projectExists?: (projectId: string) => boolean;
@@ -222,7 +222,7 @@ export class SpendCeilingService {
   snapshot(input: {
     readonly principalKind: PrincipalKind;
     readonly threadId?: string;
-    readonly threadType?: SpendCeilingThreadType;
+    readonly threadType?: ThreadStream;
     readonly projectId?: string;
     /**
      * The spend this caller would reserve. Absent, the preview only asks
@@ -967,7 +967,7 @@ interface CostByProvider {
 function ledgerWhere(input: {
   readonly subjects: ReadonlyArray<{ readonly type: string; readonly id: string }>;
   readonly imageJobThread?: {
-    readonly threadType: SpendCeilingThreadType;
+    readonly threadType: ThreadStream;
     readonly threadId: string;
   };
   readonly projectId?: string;
@@ -1090,7 +1090,7 @@ function positiveRequestCostMicros(request: SpendCeilingTurnRequest): number {
  */
 function currentThreadProjectId(
   connection: SqliteConnection,
-  threadType: SpendCeilingThreadType,
+  threadType: ThreadStream,
   threadId: string,
 ): { readonly found: true; readonly projectId: string | undefined } | { readonly found: false } {
   try {

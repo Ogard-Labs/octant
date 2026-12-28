@@ -21,7 +21,7 @@ import {
 import type { ProjectId } from "@octant/contracts/projects";
 import type {
   ThreadId,
-  OctantMode,
+  ThreadRoute,
   ShellBootstrap,
   WindowId,
   WorkspaceLayoutNode,
@@ -82,7 +82,7 @@ export interface PreviewRouteDependencies {
 }
 
 export interface PreviewActiveContext {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly projectId: ProjectId | null;
   readonly activeThreadId?: ThreadId;
 }

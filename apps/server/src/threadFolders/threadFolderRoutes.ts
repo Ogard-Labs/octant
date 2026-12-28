@@ -1,4 +1,4 @@
-import { OctantMode } from "@octant/contracts";
+import { ThreadRoute } from "@octant/contracts";
 import {
   decodeThreadFolderCommand,
   decodeThreadFolderProposalDecisionRequest,
@@ -17,7 +17,7 @@ import { ThreadFolderServiceError, type ThreadFolderServiceApi } from "./threadF
 
 const METHODS = "GET, POST, OPTIONS";
 const HEADERS = "content-type, x-octant-window-capability";
-const isMode = Schema.is(OctantMode);
+const isMode = Schema.is(ThreadRoute);
 
 /** A rule files threads the person never touched, so no device sets one. */
 const setsFolderRule = (command: ThreadFolderCommand): boolean =>

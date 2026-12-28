@@ -9,7 +9,7 @@ import {
   UtcTimestamp,
   type CommittedAppend,
   type EventActor as EventActorValue,
-  type OctantMode,
+  type ThreadRoute,
 } from "@octant/contracts";
 import {
   PERSON_MEMORY_THREAD_UNTRACED,
@@ -85,7 +85,7 @@ export interface ServerAttachmentCleanupOptions {
   readonly store: Pick<ServerProjectStore, "addressOf">;
   /** Resolves the bound server Project a Code or Work thread belongs to, if any. */
   readonly serverProjectForThread: (
-    mode: OctantMode,
+    mode: ThreadRoute,
     threadId: string,
   ) => ServerProject | undefined;
   /** Lists the Code and Work thread ids currently known to belong to a server Project. */
@@ -252,7 +252,7 @@ export class ServerAttachmentCleanup {
    * blocked by SSH failures.
    */
   async removeForThreadScope(input: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
   }): Promise<ServerAttachmentThreadCleanupOutcome> {
     if (input.mode === "chat") return { status: "skipped" };

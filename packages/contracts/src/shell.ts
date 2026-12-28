@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "./threadProtocol";
 import { Effect, Schema, SchemaTransformation } from "effect";
 import { NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AppReleaseRing } from "./appUpdates";
@@ -100,7 +101,7 @@ import {
 import { AggregateVersion, EventActor, UtcTimestamp } from "./events";
 import { DEFAULT_PAIRED_DEVICE_LIFETIME, PairedDeviceLifetime } from "./remoteAccess";
 import { HostId, LOCAL_HOST_ID } from "./host";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { ProviderInstanceId, ProviderModelId } from "./providers";
 import { ProjectId } from "./projects";
 import { ThreadBoardPullRequestIdentity } from "./threadBoardPullRequests";
@@ -211,7 +212,7 @@ export { HostId, LOCAL_HOST_ID };
 
 export const WorkspaceContextKey = Schema.Struct({
   host: HostId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   projectId: Schema.NullOr(ProjectId),
   boundRoot: Schema.NullOr(NonEmptyTrimmedString),
 });
@@ -949,7 +950,7 @@ export type ReplyDetailLevel = typeof ReplyDetailLevel.Type;
 
 /** One thread's own Reply detail level, which wins over the default. */
 export const ThreadReplyDetail = Schema.Struct({
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadId: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
   level: ReplyDetailLevel,
 });
@@ -1172,7 +1173,7 @@ export const NextMessageSuggestionsSetting = Schema.Struct({
   /** Explicit consent to extra requests on runtimes that predict a next prompt. */
   native: Schema.optional(Schema.Boolean),
   enabled: Schema.Boolean,
-  modes: Schema.Array(OctantMode).check(
+  modes: Schema.Array(ThreadRoute).check(
     Schema.isMaxLength(3),
     Schema.makeFilter((modes) => new Set(modes).size === modes.length),
   ),
@@ -2044,14 +2045,14 @@ export type ShellSettings = typeof ShellSettings.Type;
 const WelcomeWorkspaceTab = Schema.Struct({
   kind: Schema.Literal("welcome"),
   id: WorkspaceTabId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   title: NonEmptyTrimmedString,
 });
 
 const DraftThreadWorkspaceTab = Schema.Struct({
   kind: Schema.Literal("draft-thread"),
   id: WorkspaceTabId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   title: NonEmptyTrimmedString,
   projectId: Schema.optional(ProjectId),
 });
@@ -2066,7 +2067,7 @@ const ProjectWorkspaceTab = Schema.Struct({
   kind: Schema.Literal("project"),
   id: WorkspaceTabId,
   projectId: ProjectId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   title: NonEmptyTrimmedString,
 });
 
@@ -2079,15 +2080,15 @@ const threadTabFields = {
   title: NonEmptyTrimmedString,
 } as const;
 const ThreadWorkspaceTab = Schema.Union([
-  Schema.Struct({ ...threadTabFields, mode: Schema.Literal("chat") }),
+  Schema.Struct({ ...threadTabFields, mode: Schema.Literal(THREAD_ROUTE.text) }),
   Schema.Struct({
     ...threadTabFields,
-    mode: Schema.Literal("work"),
+    mode: Schema.Literal(THREAD_ROUTE.folder),
     hostId: Schema.optional(HostId),
   }),
   Schema.Struct({
     ...threadTabFields,
-    mode: Schema.Literal("code"),
+    mode: Schema.Literal(THREAD_ROUTE.checkout),
     hostId: Schema.optional(HostId),
   }),
 ]);
@@ -2095,7 +2096,7 @@ const ThreadWorkspaceTab = Schema.Union([
 const CodeWorkspaceTabFields = {
   id: WorkspaceTabId,
   threadId: ThreadId,
-  mode: Schema.Literal("code"),
+  mode: Schema.Literal(THREAD_ROUTE.checkout),
   title: NonEmptyTrimmedString,
   hostId: Schema.optional(HostId),
 } as const;
@@ -2141,7 +2142,7 @@ const CodePrWorkspaceTab = Schema.Struct({
   kind: Schema.Literal("code-pr"),
   id: WorkspaceTabId,
   threadId: Schema.optional(ThreadId),
-  mode: Schema.Literal("code"),
+  mode: Schema.Literal(THREAD_ROUTE.checkout),
   title: NonEmptyTrimmedString,
   hostId: Schema.optional(HostId),
   pullRequest: Schema.optional(ThreadBoardPullRequestIdentity),
@@ -2158,7 +2159,7 @@ const AppleWorkbenchWorkspaceTab = Schema.Struct({
   pane: Schema.optional(Schema.Literal("device")),
 });
 
-const BoundMode = Schema.Literals(["work", "code"]);
+const BoundMode = Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]);
 
 const BrowserWorkspaceTab = Schema.Struct({
   kind: Schema.Literal("browser"),
@@ -2200,7 +2201,7 @@ const FilesWorkspaceTab = Schema.Struct({
 const SideChatWorkspaceTab = Schema.Struct({
   kind: Schema.Literal("side-chat"),
   id: WorkspaceTabId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   title: NonEmptyTrimmedString,
   sourceThreadId: MentionableThreadId,
   sidecarThreadId: Schema.optional(ThreadId),
@@ -2222,7 +2223,7 @@ const SideChatWorkspaceTab = Schema.Struct({
 const PreviewWorkspaceTab = Schema.Struct({
   kind: Schema.Literal("preview"),
   id: WorkspaceTabId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   title: NonEmptyTrimmedString,
   targetId: PreviewTargetId,
   projectId: ProjectId,
@@ -2240,7 +2241,7 @@ const PreviewWorkspaceTab = Schema.Struct({
 const CanvasWorkspaceTab = Schema.Struct({
   kind: Schema.Literal("canvas"),
   id: WorkspaceTabId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   title: NonEmptyTrimmedString,
   canvasId: CanvasId,
   projectId: Schema.NullOr(ProjectId),
@@ -2260,7 +2261,7 @@ const CanvasWorkspaceTab = Schema.Struct({
 const AgentRunWorkspaceTab = Schema.Struct({
   kind: Schema.Literal("agent-run"),
   id: WorkspaceTabId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   title: NonEmptyTrimmedString,
   parentThreadId: AgentRunParentThreadId,
   runId: AgentRunId,
@@ -2377,7 +2378,7 @@ export type StowedWorkspaceLayout = typeof StowedWorkspaceLayout.Type;
 
 export const WindowWorkspace = Schema.Struct({
   windowId: WindowId,
-  activeMode: OctantMode,
+  activeMode: ThreadRoute,
   layouts: Schema.Struct({
     chat: WorkspaceLayoutNode,
     work: WorkspaceLayoutNode,
@@ -2414,7 +2415,7 @@ export const ShellBootstrap = Schema.Struct({
 });
 export type ShellBootstrap = typeof ShellBootstrap.Type;
 
-const ModeOperationFields = { mode: OctantMode } as const;
+const ModeOperationFields = { mode: ThreadRoute } as const;
 
 /**
  * The surface takes the whole window: every other pane of the mode's layout

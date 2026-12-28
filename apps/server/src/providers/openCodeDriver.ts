@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { managedToolAnswer } from "./managedToolAnswer";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import {
@@ -2437,7 +2438,7 @@ function acquireRuntime(
   options: OpenCodeDriverOptions,
   projectRoot: string,
   loopbackPorts: ReadonlyArray<number> = [],
-  probeMode: "chat" | "work" | "code" = "chat",
+  probeMode: ThreadRoute = "chat",
   probePolicy: ProviderExecutionPolicy = "plan",
   lease?: string,
 ) {
@@ -2549,7 +2550,7 @@ function makeConnection(
   clientFactory: NonNullable<OpenCodeDriverOptions["clientFactory"]>,
   projectRoot: string,
   extraFolders: ReadonlyArray<string>,
-  mode: "chat" | "work" | "code",
+  mode: ThreadRoute,
   clock: () => string,
   makeCorrelation: () => string,
   retained: OpenCodeRetainedSessions,
@@ -4884,7 +4885,7 @@ function unmappedFailure(
 function failClosedEvent(
   event: ProviderRuntimeEvent,
   state: SessionState,
-  mode: "chat" | "work" | "code",
+  mode: ThreadRoute,
   projectRoot: string,
   fromQuestionForm: boolean,
   platform: NodeJS.Platform = process.platform,
@@ -4963,7 +4964,7 @@ function mapAndOffer(
   offer: (event: ProviderRuntimeEvent) => void,
   retire: (state: SessionState, options?: { readonly keepManagedTools?: boolean }) => void,
   enforcement: {
-    readonly mode: "chat" | "work" | "code";
+    readonly mode: ThreadRoute;
     readonly platform: NodeJS.Platform;
     readonly projectRoot: string;
     readonly extraFolders: ReadonlyArray<string>;
@@ -5542,7 +5543,7 @@ const SHELL_AND_SUBAGENT_DENY: PermissionV2Ruleset = [
  */
 export function agentPermissionRules(
   policy: ProviderExecutionPolicy,
-  mode: "chat" | "work" | "code",
+  mode: ThreadRoute,
   extraFolders: ReadonlyArray<string> = [],
   ownRules: ReadonlyArray<PermissionV2Rule> = [],
   protectedPaths: OpenCodeProtectedPaths = NO_PROTECTED_PATHS,
@@ -5703,7 +5704,7 @@ function extraFolderPatterns(extraFolders: ReadonlyArray<string>): ReadonlyArray
  */
 export function sessionPermissionRules(
   policy: ProviderExecutionPolicy,
-  mode: "chat" | "work" | "code",
+  mode: ThreadRoute,
   managedToolServerName?: string,
   extraFolders: ReadonlyArray<string> = [],
   ownSkills = false,

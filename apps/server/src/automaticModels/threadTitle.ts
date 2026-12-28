@@ -1,4 +1,4 @@
-import { THREAD_STREAM_BY_MODE } from "@octant/contracts/modes";
+import { THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
 import { threadRoute } from "@octant/domain/thread-policy";
 import { randomUUID } from "node:crypto";
 import {
@@ -13,7 +13,7 @@ import {
   decodeSpendCeilingReservationId,
   decodeUtcTimestamp,
   decodeThreadWithFolderGrant,
-  type OctantMode,
+  type ThreadRoute,
   type ProviderInstanceId,
 } from "@octant/contracts";
 import {
@@ -47,7 +47,7 @@ const MAX_PROMPT_LENGTH = 2_000;
 const MAX_TITLE_LENGTH = 80;
 
 export type ThreadTitleRequest = (
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadId: string,
   prompt: string,
 ) => Promise<void>;
@@ -59,13 +59,13 @@ export type ThreadTitleRequest = (
  */
 export type ThreadTitleGenerator = ThreadTitleRequest & {
   readonly regenerate: (
-    mode: OctantMode,
+    mode: ThreadRoute,
     threadId: string,
     prompt: string,
   ) => Promise<string | undefined>;
 };
 
-type TitleThread = { readonly mode: OctantMode; readonly threadId: string };
+type TitleThread = { readonly mode: ThreadRoute; readonly threadId: string };
 
 /** A saved key can never bill the API on a request configured to use a plan. */
 export function threadTitleSubscriptionCredentials(
@@ -112,13 +112,13 @@ export function createThreadTitleGenerator(input: {
     const choice = setting.source === "api" ? setting.apiModel : setting.subscriptionModel;
     return choice === undefined ? undefined : { source: setting.source, ...choice };
   };
-  const readThread = (mode: OctantMode, id: string): Thread | undefined => {
+  const readThread = (mode: ThreadRoute, id: string): Thread | undefined => {
     const thread = persistence.readThread(decodeThreadId(id));
     if (thread && !thread.toolsOff && threadRoute(thread) === mode) return thread;
   };
 
   async function generate(
-    mode: OctantMode,
+    mode: ThreadRoute,
     threadId: string,
     prompt: string,
     regenerating = false,
@@ -165,7 +165,7 @@ export function createThreadTitleGenerator(input: {
     const instance = eligibleEndpoint();
     if (instance === undefined) return;
 
-    const threadType = THREAD_STREAM_BY_MODE[mode];
+    const threadType = THREAD_STREAM_BY_ROUTE[mode];
     const unchangedThread = () => {
       const currentChoice = selectedModel();
       const current = readThread(mode, threadId);
@@ -300,7 +300,7 @@ export function createThreadTitleGenerator(input: {
   }
 
   const once = async (
-    mode: OctantMode,
+    mode: ThreadRoute,
     threadId: string,
     prompt: string,
     regenerating: boolean,
@@ -321,7 +321,7 @@ export function createThreadTitleGenerator(input: {
     await once(mode, threadId, prompt, false);
   };
   return Object.assign(firstTurn, {
-    regenerate: (mode: OctantMode, threadId: string, prompt: string) =>
+    regenerate: (mode: ThreadRoute, threadId: string, prompt: string) =>
       once(mode, threadId, prompt, true),
   });
 }

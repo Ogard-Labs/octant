@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { Schema } from "effect";
 import {
   EventActor,
@@ -32,7 +33,7 @@ import type { WorkRequestEntry, WorkRequestProjection } from "./workRequestProje
 const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
 
 export interface WorkRequestProjectPort {
-  projectType(projectId: ProjectId): "chat" | "work" | "code" | "unknown";
+  projectType(projectId: ProjectId): ThreadRoute | "unknown";
   /** Returns true only while a Work Project can receive new requests. */
   isActiveWorkProject(projectId: ProjectId): boolean;
   workCanonicalRoot(projectId: ProjectId): string | undefined;

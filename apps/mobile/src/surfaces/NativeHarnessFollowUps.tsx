@@ -11,7 +11,7 @@ import type {
   NativeHarnessFollowUpPreview,
   NativeHarnessFollowUpSet,
   NativeHarnessFollowUpSuggestion,
-  OctantMode,
+  ThreadRoute,
 } from "@octant/contracts";
 import { GlassChip, radii, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
@@ -23,7 +23,7 @@ import { tShared } from "../language/translate";
 
 /** The thread a suggestion started, enough of it to open. */
 export interface StartedFollowUpThread {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   readonly title: string;
   readonly projectId?: string | undefined;

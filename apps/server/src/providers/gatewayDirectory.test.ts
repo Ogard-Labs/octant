@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   decodeProviderInstanceId,
   decodeProviderSessionId,
@@ -366,7 +367,7 @@ describe("Anthropic-compatible key instance", () => {
 
 async function runTurn(
   driver: ReturnType<typeof runOnNativeHarness>,
-  mode: "chat" | "work" | "code",
+  mode: ThreadRoute,
 ): Promise<ProviderRuntimeEvent[]> {
   const session = decodeProviderSessionId("80000000-0000-4000-8000-000000000664");
   const events: ProviderRuntimeEvent[] = [];

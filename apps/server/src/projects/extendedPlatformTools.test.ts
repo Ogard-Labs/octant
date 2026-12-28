@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { CanvasKeptImageStore } from "../canvas/canvasKeptImageStore";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -1061,7 +1062,7 @@ const proposalToolsAt = (
   options: {
     readonly posture: () => "full-access" | "auto-accept-edits" | "approval-gated" | "plan";
     readonly strict?: () => boolean;
-    readonly mode?: "work" | "code" | "chat";
+    readonly mode?: ThreadRoute;
     readonly hostStarted?: boolean;
     readonly level?: () => "auto" | undefined;
     readonly ask?: (summary: string) => Promise<"approved" | "denied">;

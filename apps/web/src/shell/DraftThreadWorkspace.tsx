@@ -36,7 +36,7 @@ import {
   type TerminalSessionImportRequest,
 } from "@octant/contracts";
 import type { RepositoryIssueRow } from "@octant/client-runtime/github-issues-across-repositories";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   decodeProjectId,
   type CodeNewThreadWorkspace,
@@ -138,7 +138,7 @@ import { useDismissibleMessage } from "../composer/useDismissibleMessage";
 import { useDraftStayStarts } from "../composer/useDraftStayStarts";
 
 export interface DraftThreadWorkspaceProps {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   /** Whether the draft's pane has the focus; only then does it show Environment. Absent counts as focused. */
   readonly focused?: boolean;
   /** Records a Code Project's remembered new-thread workspace; absent where it cannot be recorded. */
@@ -244,7 +244,7 @@ export interface DraftThreadWorkspaceProps {
    */
   readonly onSelectProject?: (projectId: ProjectId) => void;
   readonly onCreateProject?: (
-    mode: OctantMode,
+    mode: ThreadRoute,
     name: string,
     receiptId?: string,
     initializeGit?: boolean,

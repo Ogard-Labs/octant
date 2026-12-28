@@ -9,7 +9,7 @@ import {
   decodeEventActor,
   decodeUtcTimestamp,
   type CanvasId,
-  type OctantMode,
+  type ThreadRoute,
   type CanvasDesignBlock,
 } from "@octant/contracts";
 import { ManagedRuntime } from "effect";
@@ -23,7 +23,7 @@ import {
 import { searchThreads } from "../persistence/threadSearchProjection";
 import { seedScaleStore } from "../scale/scaleFixture";
 
-function workspaceFor(store: PersistenceService, mode: OctantMode, threadId: string) {
+function workspaceFor(store: PersistenceService, mode: ThreadRoute, threadId: string) {
   if (mode === "chat") return decodeCanvasWorkspaceScope({ kind: "chat-virtual", projectId: null });
   if (mode === "work") {
     const project = store.readProjects().find((item) => item.type === "work");
@@ -49,7 +49,7 @@ function workspaceFor(store: PersistenceService, mode: OctantMode, threadId: str
 // The provider and browser evidence use the same disposable store. Reopen it
 // through a fresh runtime, without keeping the original projection or client.
 export async function reopenSavedVisual(
-  mode: OctantMode,
+  mode: ThreadRoute,
   query: string,
   run: (
     publish: (title: string, block: CanvasDesignBlock, renderedText?: string) => string,

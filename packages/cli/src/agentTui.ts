@@ -22,7 +22,7 @@ import {
 import type {
   NativeHarnessApproval,
   NativeHarnessSessionView,
-  OctantMode,
+  ThreadRoute,
   Questionnaire,
 } from "@octant/contracts";
 import {
@@ -125,7 +125,7 @@ import {
 export interface RunAgentTuiInput {
   readonly session: OpenedLocalControlSession;
   readonly threadId: string;
-  readonly mode?: "chat" | "work" | "code";
+  readonly mode?: ThreadRoute;
   readonly themeId?: TuiThemeId | undefined;
   readonly pollIntervalMs?: number;
   readonly signal?: AbortSignal;
@@ -254,12 +254,12 @@ class AgentScreen {
   #showReasoning = false;
   #showHelp = false;
   #threadId: string;
-  #mode: OctantMode;
+  #mode: ThreadRoute;
   /**
    * The thread a Side Chat is about, while the screen shows that Side Chat.
    * Steering and goal changes are refused here: Side Chat only reads.
    */
-  #home: { readonly threadId: string; readonly mode: OctantMode } | undefined;
+  #home: { readonly threadId: string; readonly mode: ThreadRoute } | undefined;
   #threads: ReadonlyArray<AgentNavigationThread> = [];
   #models: ReadonlyArray<AgentModelChoice> = [];
   readonly #wake = new AgentWake();
@@ -590,7 +590,7 @@ class AgentScreen {
     }
   }
 
-  #follow(mode: OctantMode): void {
+  #follow(mode: ThreadRoute): void {
     this.#feed.abort();
     this.#feed = new AbortController();
     followAgentThread(this.#input.session, mode, this.#threadId, this.#wake, this.#feed.signal);
@@ -918,7 +918,7 @@ class AgentScreen {
     };
   }
 
-  async #switchThread(threadId: string, mode: OctantMode = "chat"): Promise<void> {
+  async #switchThread(threadId: string, mode: ThreadRoute = "chat"): Promise<void> {
     const opened = await openAgentThreadById(this.#input.session, threadId);
     if (opened.kind === "refused") {
       this.#note = opened.message;

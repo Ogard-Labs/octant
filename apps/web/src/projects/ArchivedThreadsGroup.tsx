@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { threadActivityTime } from "@octant/domain/thread-completion-policy";
 import {
   useArchivedThreads,
@@ -21,7 +21,7 @@ export interface ArchivedThreadsSource extends ArchiveReaders {
   readonly onRestoreThread: (entry: ArchivedThreadEntry) => void;
 }
 
-const key = (mode: OctantMode | undefined, threadId: string) => `${mode ?? ""}:${threadId}`;
+const key = (mode: ThreadRoute | undefined, threadId: string) => `${mode ?? ""}:${threadId}`;
 
 /**
  * The newest archived threads, last at the sidebar's foot while the person
@@ -69,7 +69,7 @@ export function ArchivedThreadsGroup(props: {
   );
   const { onOpenThread, onRestoreThread } = source;
   const actions = useMemo<ThreadListActions>(() => {
-    const restores = (mode: OctantMode) => ({
+    const restores = (mode: ThreadRoute) => ({
       onReopenThread: (threadId: string) => {
         const entry = entries.get(key(mode, threadId));
         if (entry !== undefined) onRestoreThread(entry);

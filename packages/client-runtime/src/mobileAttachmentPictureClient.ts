@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { THREAD_HEADERS } from "@octant/contracts/thread-protocol";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
 
@@ -15,7 +16,7 @@ const PICTURE_MEDIA_TYPES = ["image/jpeg", "image/png"] as const;
 
 /** An attachment of a thread, named the way its mode's route asks for it. */
 export interface MobileAttachmentPictureTarget {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   readonly attachmentId: string;
   /** What the thread recorded for the attachment; Work and Code pin the read by them. */

@@ -1,6 +1,6 @@
 import type {
   NativeHarnessTurnStopReason,
-  OctantMode,
+  ThreadRoute,
   ProjectId,
   ProviderInstanceId,
   ProviderModelId,
@@ -49,7 +49,7 @@ export function summarizeTurnEnd(input: {
 
 export interface TurnEndScope {
   readonly threadId: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly providerInstanceId: ProviderInstanceId;
   readonly modelId: ProviderModelId;
   readonly projectId?: ProjectId | undefined;

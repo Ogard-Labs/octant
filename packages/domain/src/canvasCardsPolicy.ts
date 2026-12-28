@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   decodeCanvasCreateReceipt,
   decodeCanvasCreateReceiptId,
@@ -59,7 +60,7 @@ function decodeOrReject<T>(
   }
 }
 
-function scopeMode(scope: CanvasWorkspaceScope): "chat" | "work" | "code" {
+function scopeMode(scope: CanvasWorkspaceScope): ThreadRoute {
   switch (scope.kind) {
     case "chat-virtual":
       return "chat";
@@ -135,7 +136,7 @@ export function validateCanvasThreadReferenceCard(input: unknown): CanvasThreadR
 }
 
 export interface CanvasCreateActiveContext {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly projectId: string | null;
   readonly hostId?: string;
   readonly workspace?: CanvasWorkspaceScope;

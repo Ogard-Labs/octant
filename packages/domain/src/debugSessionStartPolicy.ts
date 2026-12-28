@@ -6,7 +6,7 @@ import type {
   CodeDebugStartRefusalReason,
 } from "@octant/contracts/code-debug";
 import type { ExtensionComponentId, ExtensionContentDigest } from "@octant/contracts/extensions";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProviderExecutionPolicy } from "@octant/contracts/providers";
 import type { ToolExtensionId } from "@octant/contracts/tool-actions";
 
@@ -52,7 +52,7 @@ export interface DebugConfigurationApproval {
 
 export interface DebugSessionStartRequest {
   readonly platform: DebugSessionHostPlatform;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly posture: ProviderExecutionPolicy;
   readonly startedBy: DebugSessionStarter;
   readonly checkoutId: CodeCheckoutId;

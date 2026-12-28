@@ -2,7 +2,7 @@ import { Schema } from "effect";
 import {
   decodeThreadId,
   decodeProjectId,
-  type OctantMode,
+  type ThreadRoute,
   type WindowId,
   type UtcTimestamp,
 } from "@octant/contracts";
@@ -75,7 +75,7 @@ export interface CodeHomeActivityServicePorts {
    */
   readonly canReadThread: (input: {
     readonly windowId: WindowId;
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly projectId: string | null;
   }) => Promise<boolean>;
@@ -190,7 +190,7 @@ interface WitnessedRepository {
 }
 
 interface ThreadWitness {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   /** Absent on forge-resolved rows, which witness a Project, not a thread. */
   readonly threadId: string | undefined;
   readonly projectId: string | null;

@@ -62,7 +62,7 @@ import {
   MAX_AGENT_RUN_ADMITTED_CONTEXT_CHARACTERS,
   type MultiModelPoolCandidate,
   NATIVE_HARNESS_BUILT_IN_SLOTS,
-  type OctantMode,
+  type ThreadRoute,
   type ProjectId,
   type ProviderChildObservation,
   type ProviderContextBlock,
@@ -331,7 +331,7 @@ export function authorizeAgentRunParentThread(input: {
 export function devicePartOfAgentRunParent(input: {
   readonly persistence: PersistenceService;
   readonly parentThreadId: string;
-}): { readonly mode: OctantMode; readonly projectId: ProjectId | null } | undefined {
+}): { readonly mode: ThreadRoute; readonly projectId: ProjectId | null } | undefined {
   const thread = resolveAgentParent(input.persistence, input.parentThreadId);
   if (!thread) return undefined;
   const mode = threadRoute(thread);
@@ -433,7 +433,7 @@ function resolveAgentRunCenterContext(input: {
   readonly persistence: PersistenceService;
   readonly folderThreadProjection: FolderThreadProjection;
   readonly parentThreadId: AgentRunParentThreadId;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly requestId: AgentRun["requestId"];
   readonly workspaceReceipt: AgentRun["workspaceReceipt"];
 }): { readonly parentThreadTitle: string; readonly childThreadId?: ThreadId } {
@@ -469,7 +469,7 @@ export function resolveHarnessThreadFacts(input: {
   readonly persistence: PersistenceService;
   readonly folderThreadProjection: FolderThreadProjection;
   readonly threadId: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
 }): { readonly title: string; readonly projectId?: ProjectId } | undefined {
   try {
     const thread =
@@ -493,7 +493,7 @@ export function resolveAgentRunParentThreadTitle(input: {
   readonly persistence: PersistenceService;
   readonly folderThreadProjection: FolderThreadProjection;
   readonly parentThreadId: AgentRunParentThreadId;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
 }): string | undefined {
   const threadId = String(input.parentThreadId);
   if (input.mode === "chat") {
@@ -653,7 +653,7 @@ export function helpersFollowModelRoles(input: {
   readonly isCodeCoordinator: ((threadId: string) => boolean) | undefined;
   readonly helpersOfStartedThreads: HelpersOfStartedThreads | undefined;
   readonly threadId: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
 }): boolean {
   const coordinatorSide = (): boolean => {
     try {
@@ -886,7 +886,7 @@ export function agentsHostAsks(
   approvals: Pick<NativeHarnessApprovalStore, "ask">,
   card: {
     readonly threadId: string;
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly projectId?: ProjectId;
     readonly lead: NativeHarnessSlotCandidate;
   },
@@ -1207,7 +1207,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
   // and every area that contributes an inherited tool builds it from that.
   const parentToolFacts = (
     id: string,
-    mode: OctantMode,
+    mode: ThreadRoute,
     forComposer = false,
   ): ReturnType<Parameters<typeof createAgentRunChildToolHosts>[0]["parent"]> => {
     try {
@@ -2126,7 +2126,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     readonly parentThreadId: string;
     /** The calling turn, which a `wait` that reports a helper's question is recorded against. */
     readonly parentTurnId?: string;
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly projectId?: ProjectId;
     /**
      * How the calling turn asks its person, in the thread, to allow one thing.
@@ -2267,7 +2267,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
   // A parent can see observations from its own turn history alone.
   const observationsOfParent = (
     parentThreadId: AgentRunParentThreadId,
-    route: OctantMode | undefined,
+    route: ThreadRoute | undefined,
     codeHistory: () => ThreadSummaryRead,
   ): {
     readonly observations: ReadonlyArray<AgentObservedChild>;

@@ -1,5 +1,5 @@
 import type { CanvasThreadReferenceCard } from "@octant/contracts/canvas-cards";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ThreadVideoArchiveDownload } from "@octant/contracts/thread-export";
 import type { ThreadHandOffOutcome } from "@octant/contracts/thread-hand-off";
 import { useMemo, useState } from "react";
@@ -28,7 +28,7 @@ import { afterRestItems, useThreadRestMenu } from "./useThreadRestMenu";
  * and the row menu use.
  */
 export function ThreadHeaderActionsMenu(props: {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   readonly title: string;
   /**

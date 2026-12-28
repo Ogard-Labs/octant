@@ -6,6 +6,7 @@
  * raise into a still-gated level, or any other change.
  */
 
+import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ProjectId } from "./projects";
@@ -24,7 +25,7 @@ export type GuardrailScope = typeof GuardrailScope.Type;
 export const GuardrailLevelChange = Schema.Struct({
   scope: GuardrailScope,
   /** Which mode's level changed: Code's or Work's. */
-  surface: Schema.Literals(["code", "work"]),
+  surface: Schema.Literals([THREAD_ROUTE.checkout, THREAD_ROUTE.folder]),
   /**
    * The level before. Absent when a Project's override replaced the default
    * it followed, which only the settings behind it can name.

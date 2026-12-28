@@ -1,7 +1,7 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import {
-  type OctantMode,
+  type ThreadRoute,
   type ThreadCheckpoint,
   type ThreadCheckpointRefusalReason,
   ThreadCheckpointCommandResult,
@@ -20,7 +20,7 @@ import type { OpenedLocalControlSession } from "./localControl";
 
 export type AgentBranchResult =
   | HostRefusal
-  | { readonly kind: "created"; readonly threadId: string; readonly mode: OctantMode };
+  | { readonly kind: "created"; readonly threadId: string; readonly mode: ThreadRoute };
 
 /** The newest turn that finished: the point a fork or checkpoint is taken at. */
 export function latestFinishedTurn(snapshot: AgentThreadSnapshot): AgentThreadTurn | undefined {

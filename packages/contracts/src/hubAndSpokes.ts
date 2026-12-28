@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AgentProfileId } from "./agentProfile";
@@ -95,7 +96,7 @@ export const HubGrant = Schema.Struct({
 export type HubGrant = typeof HubGrant.Type;
 
 /** The modes delegated work can run in. Chat has no folder and takes none. */
-export const PeerDelegationMode = Schema.Literals(["work", "code"]);
+export const PeerDelegationMode = Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]);
 export type PeerDelegationMode = typeof PeerDelegationMode.Type;
 
 /**
@@ -357,12 +358,12 @@ export type NewMemberConfirmation = typeof NewMemberConfirmation.Type;
 
 export const DelegatingThreadReference = Schema.Union([
   Schema.Struct({
-    kind: Schema.Literal("code"),
+    kind: Schema.Literal(THREAD_ROUTE.checkout),
     memberId: HubMemberId,
     threadId: ThreadId,
   }),
   Schema.Struct({
-    kind: Schema.Literal("work"),
+    kind: Schema.Literal(THREAD_ROUTE.folder),
     memberId: HubMemberId,
     threadId: ThreadId,
   }),

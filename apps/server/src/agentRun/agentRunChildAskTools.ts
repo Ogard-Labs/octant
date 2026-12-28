@@ -1,4 +1,4 @@
-import { THREAD_STREAM_BY_MODE } from "@octant/contracts/modes";
+import { THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
 import type { ThreadWithCheckout, ImageJob, WindowId } from "@octant/contracts";
 import { decodeImageGenerationScopeId } from "@octant/contracts";
 import { OCTANT_REQUEST_SECRET_TOOL } from "@octant/contracts/credential-request";
@@ -80,7 +80,7 @@ export function childImageTools(
     createThreadImageAgentTools({
       ...image,
       windowId,
-      threadKind: THREAD_STREAM_BY_MODE[host.mode],
+      threadKind: THREAD_STREAM_BY_ROUTE[host.mode],
       scopeId: decodeImageGenerationScopeId(host.parentThreadId),
       jobs: {
         enqueue: async (job) => {

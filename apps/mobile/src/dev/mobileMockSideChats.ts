@@ -3,7 +3,7 @@ import {
   decodeSideChatSidecar,
   decodeThreadMentionCommand,
   type FolderlessThreadView,
-  type OctantMode,
+  type ThreadRoute,
   type SideChatSidecar,
 } from "@octant/contracts";
 
@@ -13,7 +13,7 @@ import {
  */
 
 export interface MockSideChatSource {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly title: string;
   readonly version: number;
 }

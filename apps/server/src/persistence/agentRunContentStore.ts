@@ -17,7 +17,7 @@ import {
   type ContextSubjectRef,
 } from "@octant/contracts";
 import type { SqliteConnection } from "./sqlitePort";
-import { THREAD_STREAM_BY_MODE, threadModeOfStream } from "./threadIdentity";
+import { THREAD_STREAM_BY_ROUTE, threadRouteForStream } from "./threadIdentity";
 
 /**
  * Text an AgentRun derived from the thread it was created under, owned by that
@@ -61,7 +61,7 @@ const RESULT_KIND = "result";
  */
 export function agentRunContentSubject(run: AgentRun): ContextSubjectRef {
   return decodeContextSubjectRef({
-    aggregateType: THREAD_STREAM_BY_MODE[run.routingReceipt.mode],
+    aggregateType: THREAD_STREAM_BY_ROUTE[run.routingReceipt.mode],
     aggregateId: String(run.parentThreadId),
   });
 }
@@ -75,7 +75,8 @@ export function isDeletingOrPurgedSubject(
   return (
     connection
       .prepare("SELECT 1 FROM thread_purge_tombstone WHERE thread_id = ? AND mode = ?")
-      .get(subject.aggregateId, threadModeOfStream(subject.aggregateType) ?? null) !== undefined ||
+      .get(subject.aggregateId, threadRouteForStream(subject.aggregateType) ?? null) !==
+      undefined ||
     (subject.aggregateType === "thread.text" &&
       connection
         .prepare(

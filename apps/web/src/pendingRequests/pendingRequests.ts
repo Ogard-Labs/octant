@@ -9,7 +9,7 @@ import {
   decodeProviderSessionId,
   decodeWorkTurnId,
   decodeWorkTurnRequestId,
-  type OctantMode,
+  type ThreadRoute,
 } from "@octant/contracts";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
@@ -149,7 +149,7 @@ export function isLeadQuestionPendingRequest(
  */
 export type SecretQuestionPendingRequest = Extract<
   ThreadPendingRequest,
-  { readonly mode: "code" | "work" | "chat"; readonly kind: "question" }
+  { readonly mode: ThreadRoute; readonly kind: "question" }
 > & { readonly secret: true };
 
 export function isSecretQuestionPendingRequest(
@@ -239,7 +239,7 @@ export function waitingAskKey(ask: WaitingAsk): string {
 
 export function waitingAsksForModes(
   asks: ReadonlyArray<WaitingAsk>,
-  modes: ReadonlyArray<OctantMode>,
+  modes: ReadonlyArray<ThreadRoute>,
 ): ReadonlyArray<WaitingAsk> {
   return asks.filter((ask) => modes.includes(ask.mode));
 }
@@ -320,7 +320,7 @@ export async function answerWaitingAsk(
 /** A start screen speaks for some modes: Work's lists Chat and Work, Code's lists Code. */
 export function pendingRequestsForModes(
   requests: ReadonlyArray<ThreadPendingRequest>,
-  modes: ReadonlyArray<OctantMode>,
+  modes: ReadonlyArray<ThreadRoute>,
 ): ReadonlyArray<ThreadPendingRequest> {
   return requests.filter((request) => modes.includes(request.mode));
 }

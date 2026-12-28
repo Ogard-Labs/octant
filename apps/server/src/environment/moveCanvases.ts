@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { randomUUID } from "node:crypto";
 import {
   LOCAL_HOST_ID,
@@ -51,11 +52,7 @@ function portable(value: unknown): boolean {
 }
 
 type Histories = NonNullable<MovedConversation["canvases"]>;
-export function reviewCanvases(
-  histories: Histories,
-  threadId: string,
-  mode: "chat" | "work" | "code",
-) {
+export function reviewCanvases(histories: Histories, threadId: string, mode: ThreadRoute) {
   const seen = new Set<string>();
   for (const history of histories) {
     const first = history[0];

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import {
@@ -10,7 +11,7 @@ import {
 import { ProjectId } from "./projects";
 
 /** Which Project mode a Project browser belongs to. Chat Projects have none. */
-export const ProjectBrowserMode = Schema.Literals(["work", "code"]);
+export const ProjectBrowserMode = Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]);
 export type ProjectBrowserMode = typeof ProjectBrowserMode.Type;
 
 const PageAddress = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(4096));

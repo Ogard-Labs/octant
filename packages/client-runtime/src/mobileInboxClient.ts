@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { threadRoute } from "@octant/domain/thread-policy";
 import { NEW_THREAD_TITLE } from "@octant/domain/thread-scope-labels";
@@ -48,7 +49,7 @@ import { refreshChatTail } from "./chatWindowJoin";
 import { ListReader } from "./listReader";
 import { remoteRefusalCopy } from "./remoteConnection";
 
-export type MobileInboxMode = "chat" | "work" | "code";
+export type MobileInboxMode = ThreadRoute;
 export type MobileCodeReviewState = ThreadReviewState["state"];
 
 /**

@@ -1,5 +1,5 @@
 import type { ThreadHandOffClient } from "@octant/client-runtime/thread-hand-off-client";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ThreadHandOffOutcome } from "@octant/contracts/thread-hand-off";
 
 /** The hand-off client for a surface's props, resolved the way the export client is. */
@@ -31,7 +31,7 @@ export function resolveThreadHandOffClient(input: {
  */
 export async function handOffThread(
   client: ThreadHandOffClient,
-  input: { readonly mode: OctantMode; readonly threadId: string },
+  input: { readonly mode: ThreadRoute; readonly threadId: string },
 ): Promise<ThreadHandOffOutcome> {
   try {
     return await client.handOffThread({ mode: input.mode, threadId: input.threadId });

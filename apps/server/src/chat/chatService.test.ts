@@ -504,7 +504,7 @@ function openFixture(options?: {
   readonly helperQuestions?: ChatServiceOptions["helperQuestions"];
   readonly gatherMultiModelRuntimeFacts?: (input: {
     readonly pool: import("@octant/contracts/multi-model-pool").MultiModelPool;
-    readonly mode: import("@octant/contracts/modes").OctantMode;
+    readonly mode: import("@octant/contracts/thread-route").ThreadRoute;
     readonly activeHostId: import("@octant/contracts/host").HostId;
   }) => Promise<
     ReadonlyArray<import("@octant/domain/multi-model-pool-policy").MultiModelCandidateRuntimeFacts>
@@ -11419,7 +11419,7 @@ describe("ChatService", () => {
     async function threadWithPool(
       gatherMultiModelRuntimeFacts: (input: {
         readonly pool: MultiModelPool;
-        readonly mode: import("@octant/contracts/modes").OctantMode;
+        readonly mode: import("@octant/contracts/thread-route").ThreadRoute;
         readonly activeHostId: HostId;
       }) => Promise<ReadonlyArray<MultiModelCandidateRuntimeFacts>>,
       poolOverride: Partial<MultiModelPool> = {},

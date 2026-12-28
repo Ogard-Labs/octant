@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { Schema } from "effect";
 import {
   EventActor,
@@ -34,7 +35,7 @@ const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
 const decodeResult = decodeWorkPromotionCommandResult;
 
 export interface WorkPromotionProjectPort {
-  projectType(projectId: ProjectId): "chat" | "work" | "code" | "unknown";
+  projectType(projectId: ProjectId): ThreadRoute | "unknown";
   workCanonicalRoot(originProjectId: ProjectId): string | undefined;
   resolveArtifactRefs(
     originProjectId: ProjectId,

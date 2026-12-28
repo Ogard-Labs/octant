@@ -10,7 +10,7 @@ import {
   type AgentRunId,
   type AgentRunLifecycleStatus,
   type AgentRunRole,
-  type OctantMode,
+  type ThreadRoute,
   type ProviderExecutionPolicy,
   type ProviderToolDefinition,
 } from "@octant/contracts";
@@ -81,7 +81,7 @@ export interface AgentsManagedToolsOptions {
     "parentRunFacts" | "getById" | "resultText"
   > &
     Partial<Pick<AgentRunPersistenceService, "applyCommand">>;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly windowId: string;
   readonly parentThreadId: string;
   /** Judged at `executionPolicy` when given, never above the parent's level; else at the parent's. */
@@ -188,13 +188,13 @@ const QUESTION_WORDS_LEFT_OUT_MESSAGE =
 const WAITING_ON_PERSON_MESSAGE =
   "This helper waits on its person, who answers on the card in this thread. A question that is not a secret you may answer with answer when the task or the person's instructions settle it. Do not wait for it inside this turn: finish your turn or continue other work; the helper goes on once it is answered.";
 
-const HELPER_WORKSPACE: Readonly<Record<OctantMode, string>> = {
+const HELPER_WORKSPACE: Readonly<Record<ThreadRoute, string>> = {
   chat: "Helpers can only research. They have no folder or shell.",
   work: "Helpers share this folder. Keep one writer per file. Plan stays read-only.",
   code: "Each local helper has a separate worktree. Keep one writer per file. Request changed paths, any commit ID, checks and blockers. Plan stays read-only.",
 };
 
-export const agentsToolDefinition = (mode: OctantMode): ProviderToolDefinition => ({
+export const agentsToolDefinition = (mode: ThreadRoute): ProviderToolDefinition => ({
   name: AGENTS_TOOL_NAME,
   description: [
     "Start and supervise helpers in Agents. Prefer available native agents for untagged quick read-only checks. Handle small or tightly coupled tasks yourself. Respect the person's delegation instructions and never bypass a refusal.",

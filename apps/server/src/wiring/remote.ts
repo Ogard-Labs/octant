@@ -961,7 +961,7 @@ export function wireRemote(deps: RemoteDependencies) {
             hubOwnerRoutes(request)),
         pushAudience: pushSenderService.audience,
         pushStatus: phonePushStatus,
-        pushThreadMode: (id) => deps.threadNotifications.threadMode(id),
+        pushThreadRoute: (id) => deps.threadNotifications.threadMode(id),
         sendPushTest:
           services.sendPushTest ??
           (({ hostId, deviceId }) =>

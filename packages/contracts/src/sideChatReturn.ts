@@ -2,7 +2,7 @@ import { Schema } from "effect";
 import { PREVIOUS_THREAD_KEY } from "./threadProtocol";
 import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AggregateVersion, UtcTimestamp } from "./events";
-import { OctantMode } from "./modes";
+import { ThreadStream, ThreadRoute } from "./threadRoute";
 import { MentionableThreadId } from "./threadMentionIdentity";
 
 const Digest = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/));
@@ -31,7 +31,7 @@ export type SideChatSourceVersionFact = typeof SideChatSourceVersionFact.Type;
 /** Retained on the existing journaled Chat attempt that read this bounded context. */
 export const SideChatSourceReceipt = Schema.Struct({
   sourceThreadId: MentionableThreadId,
-  sourceMode: OctantMode,
+  sourceMode: ThreadRoute,
   capturedAt: UtcTimestamp,
   contextDigest: Digest,
   threadVersionBefore: Schema.optional(AggregateVersion),
@@ -65,7 +65,7 @@ export type SideChatSourceReceipt = typeof SideChatSourceReceipt.Type;
 export const SideChatDraftReturnReference = Schema.Struct({
   sidecarThreadId: MentionableThreadId,
   sourceThreadId: MentionableThreadId,
-  sourceMode: OctantMode,
+  sourceMode: ThreadRoute,
   turnId: GuidString,
   attemptId: GuidString,
   answerDigest: Digest,
@@ -81,7 +81,7 @@ export const SideChatDraftPrepared = Schema.Struct({
   reference: SideChatDraftReturnReference,
   destination: Schema.Struct({
     threadId: MentionableThreadId,
-    mode: OctantMode,
+    mode: ThreadRoute,
     title: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(400)),
     version: AggregateVersion,
     busy: Schema.optional(Schema.Boolean),

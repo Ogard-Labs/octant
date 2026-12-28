@@ -3,7 +3,7 @@ import {
   type ThreadBoardPullRequestIdentity,
 } from "@octant/contracts";
 import type { CodeDeepLink, LinkedRepository } from "@octant/contracts/desktop-bridge";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectId, ProjectSummary } from "@octant/contracts/projects";
 import type { ModelPickerSelection, PickerGroup } from "@octant/domain";
 import { isValidBranchName } from "@octant/domain/code-worktree-naming";
@@ -24,10 +24,10 @@ import type { CodeController } from "../code/useCodeController";
 import type { ShellActions } from "./shellActions";
 
 /** The model a link chose, for the draft it opened only. */
-export type LinkedModelPick = ModelPickerSelection & { readonly mode: OctantMode };
+export type LinkedModelPick = ModelPickerSelection & { readonly mode: ThreadRoute };
 
 /** Each mode's linked model, so a link or a pick in one mode leaves another's alone. */
-export type LinkedModels = Readonly<Partial<Record<OctantMode, LinkedModelPick | undefined>>>;
+export type LinkedModels = Readonly<Partial<Record<ThreadRoute, LinkedModelPick | undefined>>>;
 
 type PromptLink = Extract<CodeDeepLink, { kind: "new-thread" | "thread" | "pull-request" }>;
 
@@ -43,13 +43,13 @@ export interface PromptLinkHostProps {
   readonly actions: ShellActions;
   readonly projects: ReadonlyArray<ProjectSummary>;
   readonly threads: ReadonlyArray<{
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly title: string;
     readonly projectId?: string | undefined;
   }>;
   readonly code: Pick<CodeController, "bootstrap" | "navigation">;
-  readonly groups: Readonly<Record<OctantMode, ReadonlyArray<PickerGroup>>>;
+  readonly groups: Readonly<Record<ThreadRoute, ReadonlyArray<PickerGroup>>>;
   /** A Code Project's provider policy, applied to the Code groups. */
   readonly forProject: typeof providerGroupsForProject;
   /** Clone is offered only where GitHub is on. */
@@ -62,7 +62,7 @@ export interface PromptLinkHostProps {
    */
   readonly ready: boolean;
   /** The Project each mode's New thread draft names. */
-  readonly draftProjects: Readonly<Partial<Record<OctantMode, ProjectId>>>;
+  readonly draftProjects: Readonly<Partial<Record<ThreadRoute, ProjectId>>>;
   /** The link's model, for that mode's draft only; never saved as a choice or a default. */
   readonly onLinkedModels: Dispatch<SetStateAction<LinkedModels>>;
 }
@@ -78,7 +78,7 @@ interface Notice {
 
 /** What a link asks to fill, once its Project (if any) is known. */
 interface Fill {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly projectId: ProjectId | undefined;
   readonly prompt: string | undefined;
   readonly removed: number;
@@ -240,7 +240,7 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
     });
   };
 
-  const setLinkedModel = (mode: OctantMode, pick: LinkedModelPick | undefined) =>
+  const setLinkedModel = (mode: ThreadRoute, pick: LinkedModelPick | undefined) =>
     latest.current.onLinkedModels((current) => ({ ...current, [mode]: pick }));
 
   const linkedModel = (
@@ -307,7 +307,7 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
   };
 
   /** Puts a linked prompt in a thread's own composer, asking before it replaces words. */
-  const fillThread = (mode: OctantMode, threadId: string, prompt: string, removed: number) => {
+  const fillThread = (mode: ThreadRoute, threadId: string, prompt: string, removed: number) => {
     const write = () => {
       // Only the words change: staged review findings and side-chat returns
       // in the same stored draft stay.

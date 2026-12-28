@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { THREAD_COMMAND, THREAD_HEADERS_BY_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   approvalOutsideContentLines,
@@ -547,7 +548,7 @@ export async function listAgentThreads(
 export interface AgentNavigationThread {
   readonly id: string;
   readonly title: string;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly projectId?: string | undefined;
   readonly updatedAt: string;
   readonly executing: boolean;
@@ -558,7 +559,7 @@ export interface AgentNavigationThread {
 /** Lightweight projections; these reads never observe Git or change the active window. */
 export async function listAgentNavigation(
   session: OpenedLocalControlSession,
-  mode: "chat" | "work" | "code",
+  mode: ThreadRoute,
 ): Promise<readonly AgentNavigationThread[]> {
   const response = await session.send({ path: `/api/${mode}/navigation`, method: "GET" });
   if (response.status !== 200)
@@ -718,7 +719,7 @@ export async function changeAgentThreadModel(
   thread: {
     readonly id: string;
     readonly version: number;
-    readonly mode: "chat" | "work" | "code";
+    readonly mode: ThreadRoute;
   },
   choice: Pick<AgentModelChoice, "instanceId" | "modelId"> & {
     readonly modelOptionValues?: Readonly<Record<string, string>>;
@@ -797,7 +798,7 @@ export async function restoreAgentThread(
 export interface AgentLifecycleThread {
   readonly id: string;
   readonly version: number;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
 }
 
 async function sendAgentThreadLifecycle(
@@ -860,7 +861,7 @@ export async function uploadAgentAttachment(
   session: OpenedLocalControlSession,
   threadId: string,
   path: string,
-  mode: "chat" | "work" | "code" = "chat",
+  mode: ThreadRoute = "chat",
 ): Promise<HostRefusal | { readonly kind: "uploaded"; readonly attachmentId: string }> {
   const mediaType = attachmentMediaType(path);
   if (mediaType === undefined) {

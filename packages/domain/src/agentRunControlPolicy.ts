@@ -4,7 +4,7 @@ import type {
   AgentRunExecutionKind,
   AgentRunRole,
   AggregateVersion,
-  OctantMode,
+  ThreadRoute,
   ProviderCapabilitySupport,
 } from "@octant/contracts";
 import { defaultAgentRunAuthorityCeilingForMode } from "./agentRunAuthorityCeiling";
@@ -70,7 +70,7 @@ function assertExpectedVersion(run: AgentRun, expectedVersion: AggregateVersion)
  * inside the bound root. Code implementation and review require isolated
  * worktrees, so research is not offered there.
  */
-export function allowedAgentRunRolesForMode(mode: OctantMode): ReadonlyArray<AgentRunRole> {
+export function allowedAgentRunRolesForMode(mode: ThreadRoute): ReadonlyArray<AgentRunRole> {
   switch (mode) {
     case "chat":
       return CHAT_ROLES;
@@ -81,11 +81,11 @@ export function allowedAgentRunRolesForMode(mode: OctantMode): ReadonlyArray<Age
   }
 }
 
-export function isAgentRunRoleAllowedForMode(mode: OctantMode, role: AgentRunRole): boolean {
+export function isAgentRunRoleAllowedForMode(mode: ThreadRoute, role: AgentRunRole): boolean {
   return allowedAgentRunRolesForMode(mode).some((allowed) => allowed === role);
 }
 
-export function assertAgentRunRoleAllowedForMode(mode: OctantMode, role: AgentRunRole): void {
+export function assertAgentRunRoleAllowedForMode(mode: ThreadRoute, role: AgentRunRole): void {
   if (!isAgentRunRoleAllowedForMode(mode, role)) {
     reject(
       "unsupported-transition",
@@ -103,7 +103,7 @@ export function assertAgentRunRoleAllowedForMode(mode: OctantMode, role: AgentRu
  * the mode ceiling. Callers never take a renderer-supplied authority.
  */
 export function deriveAgentRunRequestedAuthority(input: {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly liveParentGrant: AgentRunAuthority;
   readonly projectCeiling?: AgentRunAuthority;
   readonly globalCeiling?: AgentRunAuthority;

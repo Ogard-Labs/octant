@@ -1,6 +1,6 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
-import { THREAD_STREAM_BY_MODE, type ThreadStream } from "@octant/contracts/modes";
-import { threadModeOfStream } from "../persistence/threadIdentity";
+import { THREAD_STREAM_BY_ROUTE, type ThreadStream } from "@octant/contracts/thread-route";
+import { threadRouteForStream } from "../persistence/threadIdentity";
 import { readToolEnabledThreadWithoutFolder } from "../chat/chatToolAuthority";
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -649,7 +649,7 @@ export function wireContext(deps: ContextDependencies) {
     // the turn's end hands the rule a cache only then.
     nextRun: (subject) => {
       const threadId = String(subject.aggregateId);
-      const mode = threadModeOfStream(subject.aggregateType);
+      const mode = threadRouteForStream(subject.aggregateType);
       if (mode === undefined) return undefined;
       return nextThreadRun(
         mode,
@@ -682,7 +682,7 @@ export function wireContext(deps: ContextDependencies) {
   });
   observeTurnEnded((scope, turn) => {
     const subject = decodeContextSubjectRef({
-      aggregateType: THREAD_STREAM_BY_MODE[scope.mode],
+      aggregateType: THREAD_STREAM_BY_ROUTE[scope.mode],
       aggregateId: scope.threadId,
     });
     // The rules of the account that ran the turn: its own choice, else the default.

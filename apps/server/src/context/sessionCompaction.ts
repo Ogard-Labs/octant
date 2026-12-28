@@ -1,4 +1,9 @@
-import { THREAD_STREAM_BY_MODE, isThreadStream, type ThreadStream } from "@octant/contracts/modes";
+import {
+  type ThreadRoute,
+  THREAD_STREAM_BY_ROUTE,
+  isThreadStream,
+  type ThreadStream,
+} from "@octant/contracts/thread-route";
 import type { EventActor } from "@octant/contracts";
 import { Deferred, Effect, Result, Option, Stream } from "effect";
 import {
@@ -113,7 +118,7 @@ const DEFAULT_RUNTIME_SETTLE_GRACE_MS = 1_000;
 type RuntimeCompactionSupport = "supported" | "unsupported" | "unavailable";
 
 export interface SessionCompactionThread {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly projectId?: string;
   readonly providerInstanceId: ProviderInstanceId;
   readonly modelId: ProviderModelId;
@@ -247,7 +252,7 @@ export interface SessionCompactionOptions {
    */
   readonly runtimeCompaction?: (
     providerInstanceId: ProviderInstanceId,
-    mode: "chat" | "work" | "code",
+    mode: ThreadRoute,
   ) => RuntimeCompactionSupport | undefined;
   /**
    * The instance and model facts the Project's provider policy is judged on
@@ -265,7 +270,7 @@ export interface SessionCompactionOptions {
    */
   readonly harnessAdmission?: (scope: {
     readonly threadId: string;
-    readonly mode: "chat" | "work" | "code";
+    readonly mode: ThreadRoute;
     readonly providerInstanceId: ProviderInstanceId;
     readonly modelId: ProviderModelId;
     readonly projectId?: string;
@@ -778,7 +783,7 @@ export class SessionCompactionService {
     const spend = this.#options.spendCeiling?.admit({
       reservationId: spendReservationId,
       threadId: String(subject.aggregateId),
-      threadType: THREAD_STREAM_BY_MODE[thread.mode],
+      threadType: THREAD_STREAM_BY_ROUTE[thread.mode],
       ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
       turnUpperBoundTokens: upperBound,
       countsAsTurn: false,
@@ -1401,7 +1406,7 @@ export class SessionCompactionService {
         : this.#options.spendCeiling?.snapshot({
             principalKind: "local-window",
             threadId,
-            threadType: THREAD_STREAM_BY_MODE[thread.mode],
+            threadType: THREAD_STREAM_BY_ROUTE[thread.mode],
             ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
             ...(compactionBound === undefined ? {} : { turnUpperBoundTokens: compactionBound }),
           });

@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { randomUUID } from "node:crypto";
 import { Schema } from "effect";
 import type { ProviderAttachmentInput } from "@octant/contracts";
@@ -17,7 +18,7 @@ import { prepareConversationInputs } from "./conversationInputs";
 const uuid = Schema.decodeUnknownSync(Schema.String.check(Schema.isGUID()));
 const SNAPSHOT_PREFIX = "continuation-";
 export interface ConversationInputOwner {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   readonly projectId?: string | null;
 }

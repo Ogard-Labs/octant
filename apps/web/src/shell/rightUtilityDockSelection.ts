@@ -1,4 +1,4 @@
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   decodeBrowserContextId,
   decodeThreadBoardPullRequestIdentity,
@@ -11,7 +11,7 @@ import {
   type RightUtilityDockSurfaceId,
 } from "./rightUtilityDockModel";
 
-export type ThreadUtilityDockKey = `${OctantMode}:${string}`;
+export type ThreadUtilityDockKey = `${ThreadRoute}:${string}`;
 
 export interface ThreadUtilityDockTab {
   /**
@@ -72,7 +72,7 @@ export type ThreadUtilityDockStates = ReadonlyMap<ThreadUtilityDockKey, ThreadUt
 
 const EMPTY_DOCK_STATE: ThreadUtilityDockState = { tabs: [] };
 
-export function threadUtilityDockKey(mode: OctantMode, threadId: string): ThreadUtilityDockKey {
+export function threadUtilityDockKey(mode: ThreadRoute, threadId: string): ThreadUtilityDockKey {
   return `${mode}:${threadId}`;
 }
 

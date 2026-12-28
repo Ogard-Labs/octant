@@ -1,7 +1,7 @@
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import { decodeCanvasId, type CanvasId } from "@octant/contracts/canvas-identity";
 import type { ProjectId } from "@octant/contracts";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   canvasFileReferenceName,
   canvasInlineReference,
@@ -14,7 +14,7 @@ import type { CanvasInlineReferences, CanvasInlineReferenceTarget } from "./canv
 
 /** How the shell opens a Canvas in a tab. */
 export interface CanvasOpenRequest {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly title: string;
   readonly canvasId: CanvasId;
   /** The Canvas's Project, or null for a Chat Canvas owned by its thread. */
@@ -26,7 +26,7 @@ const SCOPE_MODE = {
   "chat-virtual": "chat",
   "work-root": "work",
   "code-worktree": "code",
-} as const satisfies Record<string, OctantMode>;
+} as const satisfies Record<string, ThreadRoute>;
 const MATCHES_PER_KIND = 6;
 
 /**

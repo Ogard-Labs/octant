@@ -1,4 +1,4 @@
-import type { OctantMode } from "@octant/contracts";
+import type { ThreadRoute } from "@octant/contracts";
 import {
   decodePastThreadsToolInput,
   PAST_THREADS_TOOL_DEFINITION,
@@ -16,7 +16,7 @@ import type { PersonMemoryStore } from "./personMemoryStore";
 export function createPastThreadsTools(input: {
   readonly store: Pick<PersonMemoryStore, "search" | "searchOffered">;
   readonly thread: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly projectId?: string | undefined;
   };

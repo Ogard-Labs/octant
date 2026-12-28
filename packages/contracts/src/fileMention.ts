@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ThreadId } from "./threadId";
@@ -69,12 +70,12 @@ export const MAX_FILE_MENTION_CHARACTERS = 8_000;
  */
 export const FileMentionScope = Schema.Union([
   Schema.Struct({
-    mode: Schema.Literal("code"),
+    mode: Schema.Literal(THREAD_ROUTE.checkout),
     threadId: ThreadId,
     checkoutId: CodeCheckoutId,
   }),
   Schema.Struct({
-    mode: Schema.Literal("work"),
+    mode: Schema.Literal(THREAD_ROUTE.folder),
     threadId: ThreadId,
   }),
 ]);

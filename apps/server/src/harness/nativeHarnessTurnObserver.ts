@@ -10,7 +10,7 @@ import {
   type ContextSubjectRef,
   type NativeHarnessSlotCandidate,
   type NativeHarnessTurnStopReason,
-  type OctantMode,
+  type ThreadRoute,
   type ProjectId,
   type ProviderContextBlock,
   type ProviderInstanceId,
@@ -46,7 +46,7 @@ export type NativeHarnessTurnAdmission =
 
 export interface NativeHarnessTurnScope {
   readonly threadId: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly providerInstanceId: ProviderInstanceId;
   readonly modelId: ProviderModelId;
   readonly projectId?: ProjectId | undefined;

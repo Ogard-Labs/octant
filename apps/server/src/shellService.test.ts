@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   CANVAS_SCHEMA_VERSION,
   decodeAggregateVersion,
@@ -3905,7 +3906,7 @@ function persistenceStub(
   return { persistence, append };
 }
 
-function projectFixture(type: "chat" | "work" | "code"): Project {
+function projectFixture(type: ThreadRoute): Project {
   const common = {
     id: projectId,
     name: "Project",

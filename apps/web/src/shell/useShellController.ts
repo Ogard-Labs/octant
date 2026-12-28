@@ -51,7 +51,7 @@ import type {
 } from "@octant/contracts/previews";
 import { createShellClient, type ShellClient } from "@octant/client-runtime/shell-client";
 import { confirmFilesClose, filesCloseScope, filesCloseTabScope } from "../code/filesCloseGuard";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { THREAD_SCOPE_LABELS } from "./threadScopeLabels";
 import {
   ShellPolicyRejected,
@@ -168,7 +168,7 @@ type SideChatTab = Extract<WorkspaceTab, { readonly kind: "side-chat" }>;
  * target on every open/chunk/refresh after the surface is journaled.
  */
 export interface PreviewTabInput {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly title: string;
   readonly targetId: PreviewTargetId;
   readonly projectId: ProjectId;
@@ -181,14 +181,14 @@ export interface PreviewTabInput {
 
 /** A subagent to open as a thread of its own, from the thread that started it. */
 export interface AgentRunTabInput {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly title: string;
   readonly parentThreadId: AgentRunParentThreadId;
   readonly runId: AgentRunId;
 }
 
 export interface CanvasTabInput {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly title: string;
   readonly canvasId: CanvasId;
   /** The Canvas's Project, or null for a Chat Canvas owned by its thread. */
@@ -213,13 +213,13 @@ type WorkspaceIntent =
   | { readonly kind: "close-pane"; readonly paneId: PaneId }
   | {
       readonly kind: "open-draft-thread";
-      readonly mode: OctantMode;
+      readonly mode: ThreadRoute;
       readonly projectId?: ProjectId;
       readonly unfiled?: true;
     }
   | {
       readonly kind: "open-thread";
-      readonly mode: OctantMode;
+      readonly mode: ThreadRoute;
       readonly thread: ThreadPaneTarget;
       readonly hostId?: HostId | undefined;
     }
@@ -230,7 +230,7 @@ type WorkspaceIntent =
   | {
       readonly kind: "open-project";
       readonly projectId: ProjectId;
-      readonly mode: OctantMode;
+      readonly mode: ThreadRoute;
       readonly title: string;
     }
   | {
@@ -286,7 +286,7 @@ type WorkspaceIntent =
       readonly ratio: SplitRatio;
       readonly splitNodeId: LayoutNodeId;
     }
-  | { readonly kind: "set-mode"; readonly mode: OctantMode };
+  | { readonly kind: "set-mode"; readonly mode: ThreadRoute };
 
 type SemanticMutation =
   | {
@@ -640,12 +640,12 @@ export function useShellController(options: ShellControllerOptions) {
     await load(failure.category === "conflict" ? "conflict-reload" : "command-recovery");
   }
 
-  async function setMode(mode: OctantMode): Promise<void> {
+  async function setMode(mode: ThreadRoute): Promise<void> {
     await enqueueMutation({ kind: "workspace", intent: { kind: "set-mode", mode } });
   }
 
   async function openDraftThread(
-    mode: OctantMode,
+    mode: ThreadRoute,
     projectId?: ProjectId,
     options?: { readonly unfiled?: true },
   ): Promise<boolean> {
@@ -668,7 +668,7 @@ export function useShellController(options: ShellControllerOptions) {
   }
 
   async function openThread(
-    mode: OctantMode,
+    mode: ThreadRoute,
     { id, title, projectId }: ThreadPaneTarget,
     hostId?: HostId,
   ): Promise<boolean> {
@@ -824,7 +824,7 @@ export function useShellController(options: ShellControllerOptions) {
 
   async function openProject(
     projectId: ProjectId,
-    mode: OctantMode,
+    mode: ThreadRoute,
     title: string,
   ): Promise<boolean> {
     if (authoritative?.workspace.activeMode !== mode) {
@@ -2095,7 +2095,7 @@ async function withTimeout<T>(
   }
 }
 
-function preferredPane(workspace: WindowWorkspace, mode: OctantMode): WorkspacePane {
+function preferredPane(workspace: WindowWorkspace, mode: ThreadRoute): WorkspacePane {
   const layout = workspace.layouts[mode];
   return (
     (workspace.focusedPaneId === undefined
@@ -2113,7 +2113,7 @@ function preferredPane(workspace: WindowWorkspace, mode: OctantMode): WorkspaceP
  */
 function threadTargetPane(
   workspace: WindowWorkspace,
-  mode: OctantMode,
+  mode: ThreadRoute,
   existing: WorkspacePane | undefined,
   projectId: ProjectId | undefined,
 ): PaneId {
@@ -2144,7 +2144,7 @@ function findPaneInWorkspace(
   return undefined;
 }
 
-function findPaneMode(workspace: WindowWorkspace, paneId: PaneId): OctantMode | undefined {
+function findPaneMode(workspace: WindowWorkspace, paneId: PaneId): ThreadRoute | undefined {
   for (const mode of ["chat", "work", "code"] as const) {
     if (findPane(workspace.layouts[mode], paneId) !== undefined) return mode;
   }
@@ -2321,7 +2321,7 @@ function presentationLayout(
  */
 function shownUnderProject(
   workspace: WindowWorkspace,
-  mode: OctantMode,
+  mode: ThreadRoute,
   pane: WorkspacePane | undefined,
   projectId: ProjectId | undefined,
 ): WorkspacePane | undefined {
@@ -2354,7 +2354,7 @@ function previewWorkspaceOperation(
 
 function isDifferentProject(
   workspace: WindowWorkspace,
-  mode: OctantMode,
+  mode: ThreadRoute,
   projectId: ProjectId | undefined,
 ): boolean {
   if (projectId === undefined) return false;
@@ -2368,7 +2368,7 @@ function isDifferentProject(
 
 function refuseCrossAuthority(
   workspace: WindowWorkspace,
-  mode: OctantMode,
+  mode: ThreadRoute,
   surface: WorkspaceTab,
   projectId: ProjectId | undefined,
 ): void {
@@ -2448,7 +2448,7 @@ function newTabId(): WorkspaceTabId {
 
 function surfaceTab(
   surface: WorkspaceSurfaceKind,
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadId?: BrowserThreadId,
   sideChat?: SideChatSource,
   browserContextId?: BrowserContextId,

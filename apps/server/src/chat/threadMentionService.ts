@@ -19,7 +19,7 @@ import {
   MAX_THREAD_MENTION_TRANSCRIPT_ENTRIES,
   type CodeOperationId,
   type MentionableThreadId,
-  type OctantMode,
+  type ThreadRoute,
   type ProviderInstanceId,
   type ProviderModelId,
   type ResolvedThreadMention,
@@ -68,7 +68,7 @@ import type {
  */
 export interface ThreadMentionDirectoryThread {
   readonly threadId: MentionableThreadId;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly title: string;
   readonly placement: ThreadMentionPlacement;
   /** The Project the thread belongs to, which scopes a search made from its composer. */
@@ -90,7 +90,7 @@ export interface ThreadMentionDirectoryThread {
  * been refused, so an unopenable thread never leaks its title or content.
  */
 export interface ThreadMentionDirectory {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   listOpenable(windowId: WindowId): Promise<ReadonlyArray<ThreadMentionDirectoryThread>>;
   /**
    * `maxEntries` is the caller's window: a directory that pays per entry to
@@ -117,7 +117,7 @@ export type SideChatSourceResolution =
       readonly kind: "resolved";
       readonly source: {
         readonly threadId: MentionableThreadId;
-        readonly mode: OctantMode;
+        readonly mode: ThreadRoute;
         readonly title: string;
         readonly placement: ThreadMentionPlacement;
         readonly transcript: ReadonlyArray<ThreadMentionTranscriptEntry>;
@@ -350,7 +350,7 @@ export class ThreadMentionService {
   async resolveSideChatReturns(input: {
     readonly windowId: WindowId;
     readonly readerThreadId: string;
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly references: ReadonlyArray<SideChatDraftReturnReference>;
   }): Promise<
     ReadonlyArray<{ readonly reference: SideChatDraftReturnReference; readonly text: string }>
@@ -871,7 +871,7 @@ export function sideChatReturnContextResolver(
   return async (input: {
     readonly references: ReadonlyArray<SideChatDraftReturnReference>;
     readonly readerThreadId: string;
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly windowId?: WindowId;
   }): Promise<string> => {
     if (input.references.length === 0) return "";

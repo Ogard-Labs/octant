@@ -2,7 +2,7 @@ import {
   decodeMentionableThreadId,
   decodeProjectId,
   decodeUtcTimestamp,
-  type OctantMode,
+  type ThreadRoute,
   type ProviderInstanceId,
   type ProviderModelId,
   type TurnUsage,
@@ -65,7 +65,7 @@ export interface PersonMessage {
 
 /** One mode's threads, finished and open, as the sweep needs to see them. */
 export interface PersonMemoryThreadSource {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threads: () => ReadonlyArray<{
     readonly id: string;
     readonly completedAt?: string | undefined;
@@ -146,7 +146,7 @@ export interface PersonMemoryModelPort {
    * waits for a later pass. Absent, no ceiling is asked.
    */
   readonly admit?: (input: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly projectId: string | undefined;
     readonly model: PersonMemoryModelChoice;
@@ -253,14 +253,14 @@ export class PersonMemorySweep {
   /** One pass over every mode's threads. Exposed so a test can drive it. */
   async pass(): Promise<
     ReadonlyArray<{
-      readonly mode: OctantMode;
+      readonly mode: ThreadRoute;
       readonly threadId: string;
       readonly outcome: PersonMemoryDistillOutcome;
     }>
   > {
     const { store } = this.#options;
     const results: Array<{
-      mode: OctantMode;
+      mode: ThreadRoute;
       threadId: string;
       outcome: PersonMemoryDistillOutcome;
     }> = [];
@@ -392,7 +392,7 @@ export class PersonMemorySweep {
     source: PersonMemoryThreadSource,
     threadId: string,
     ref: {
-      readonly mode: OctantMode;
+      readonly mode: ThreadRoute;
       readonly threadId: ReturnType<typeof decodeMentionableThreadId>;
     },
     learned: { readonly at: string } | undefined,
@@ -603,7 +603,7 @@ export class PersonMemorySweep {
 }
 
 function memorySourceOf(
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadId: string,
   facts: {
     readonly title: string;
@@ -640,7 +640,7 @@ function keepable(
   return namesProtectedPath(redacted) ? "" : clip(redacted, max);
 }
 
-function threadKey(mode: OctantMode, threadId: string): string {
+function threadKey(mode: ThreadRoute, threadId: string): string {
   return `${mode}:${threadId}`;
 }
 

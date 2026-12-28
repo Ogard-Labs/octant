@@ -1,4 +1,4 @@
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   MAX_CONTEXT_SIDEBAR_WIDTH,
   MIN_CONTEXT_SIDEBAR_WIDTH,
@@ -43,7 +43,7 @@ export type RightUtilityDockSurfaceScope = "thread";
 export interface RightUtilityDockSurfaceDescriptor {
   readonly id: RightUtilityDockSurfaceId;
   readonly label: string;
-  readonly modes: ReadonlyArray<OctantMode>;
+  readonly modes: ReadonlyArray<ThreadRoute>;
   readonly scope: RightUtilityDockSurfaceScope;
 }
 
@@ -62,7 +62,7 @@ export type RightUtilityDockSurfaceAvailability =
 export type RightUtilityDockConnectionState = "connected" | "disconnected";
 
 export interface RightUtilityDockResolutionInput {
-  readonly activeMode: OctantMode;
+  readonly activeMode: ThreadRoute;
   /**
    * The thread the active pane holds, absent when it holds something else — a
    * welcome surface, a Project overview, a utility surface. A thread-scoped

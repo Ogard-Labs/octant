@@ -1,6 +1,6 @@
 import { useContext, useId, useState, type ReactNode } from "react";
 import { Bot, X } from "../ui/icons";
-import type { OctantMode, SideTask, SideTaskContext } from "@octant/contracts";
+import type { ThreadRoute, SideTask, SideTaskContext } from "@octant/contracts";
 import { subagentStatusWord } from "@octant/domain/subagent-words";
 import { ThreadSubagentOpenContext, ThreadSubagentsContext } from "../agents/threadSubagents";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -28,7 +28,7 @@ export interface SideTaskCardController {
 }
 
 /** What an agent of the offering thread can do there, one line per mode. */
-const AGENT_REACH: Readonly<Record<OctantMode, string>> = {
+const AGENT_REACH: Readonly<Record<ThreadRoute, string>> = {
   chat: "An agent researches and reports back here. It cannot change anything.",
   work: "An agent works in this Project's folder and reports back here.",
   code: "An agent works in its own worktree from the last commit and reports back here.",

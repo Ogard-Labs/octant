@@ -1,5 +1,5 @@
 import type {
-  OctantMode,
+  ThreadRoute,
   ProjectMemoryProposal,
   RoutineAgentRequest,
   ServiceOffer,
@@ -18,7 +18,7 @@ import type { WaitingThreadSecret } from "./threadSecrets/threadSecretService";
 
 /** What a row names an ask's thread by, as the reader's own lists hold it. */
 export interface WaitingAskThread {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly title: string;
   readonly projectId?: string;
 }

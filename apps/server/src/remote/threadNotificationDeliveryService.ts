@@ -34,7 +34,7 @@ import {
   type RemotePushTestResultV1,
   REMOTE_PUSH_DELIVERY_EVENT_NAMES,
   REMOTE_PUSH_DEVICE_JOINED_DELIVERY_EVENT_NAMES,
-  type OctantMode,
+  type ThreadRoute,
   type CodeProjectPullRequestRow,
   type TaskUpdate,
   type TaskFollowCondition,
@@ -67,7 +67,7 @@ const TEST_NOTIFICATION_INTERVAL_MS = 30_000;
 const REQUEST_DELAY_MS = 3_000;
 
 interface NotificationThread {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly title: string;
   readonly projectName?: string;
   readonly projectId?: string;
@@ -100,7 +100,7 @@ export interface ThreadNotificationDeliveryOptions {
   readonly readThread: (threadId: string) => NotificationThread | undefined;
   /** Update the host's outstanding requests and capture this particular ask, if any. */
   readonly observeCommittedEvent: (event: CommittedFact) => (() => boolean) | undefined;
-  readonly openOnDesktop: (threadId: string, mode: OctantMode) => boolean;
+  readonly openOnDesktop: (threadId: string, mode: ThreadRoute) => boolean;
   /** The name the paired computer shows the phone. */
   readonly computerLabel: () => string;
   /** Reads the host's held secret values for the push-label secret floor. */

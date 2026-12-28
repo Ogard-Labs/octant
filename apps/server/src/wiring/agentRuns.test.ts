@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   decodeAgentRunParentThreadId,
   decodeThreadId,
@@ -262,7 +263,7 @@ describe("whether model roles route a thread's helper that names no model", () =
     [String(work.orphanedWorker), work.formerCoordinator],
   ]);
   const follows = (
-    mode: "chat" | "work" | "code",
+    mode: ThreadRoute,
     threadId: unknown,
     helpersOfStartedThreads: "thread-model" | "model-roles" | undefined,
     coordinatorsWired = true,

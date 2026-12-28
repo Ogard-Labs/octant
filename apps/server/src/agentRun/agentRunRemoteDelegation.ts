@@ -5,7 +5,7 @@ import {
   decodeSiblingThreadId,
   type AgentRunRole,
   type HubMemberId,
-  type OctantMode,
+  type ThreadRoute,
   type ProjectId,
   type ThreadMemberActionSentPayload,
   type WorkAccess,
@@ -607,7 +607,7 @@ export async function startRemoteAgentRunDelegation(input: {
             : "That computer refused Project discovery under its Direct Computer Link grant.",
       };
     }
-    const modeFilter: OctantMode = options.mode;
+    const modeFilter: ThreadRoute = options.mode;
     const modeMatches =
       modeFilter === "code" || modeFilter === "work"
         ? offeredProjects.filter((entry) => entry.mode === modeFilter)

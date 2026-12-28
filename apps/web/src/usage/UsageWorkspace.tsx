@@ -1,4 +1,4 @@
-import { isThreadStream } from "@octant/contracts/modes";
+import { isThreadStream } from "@octant/contracts/thread-route";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { UsageName, useUsageModelFilter } from "./UsageName";

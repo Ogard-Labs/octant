@@ -1,4 +1,4 @@
-import type { AgentRunCenterSummary, CodeBoardCard, OctantMode } from "@octant/contracts";
+import type { AgentRunCenterSummary, CodeBoardCard, ThreadRoute } from "@octant/contracts";
 import { isAgentRunActiveStatus } from "@octant/domain";
 import { isLoopbackHostname } from "../shell/capabilityTransport";
 import { liveStepLine } from "./liveStepLine";
@@ -15,7 +15,7 @@ export const WORKING_NOW_ROW_LIMIT = 5;
  */
 export interface WorkingNowRow {
   readonly key: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   /** The thread a click opens: a Code child run opens its own worktree thread. */
   readonly threadId: string;
   readonly title: string;
@@ -83,14 +83,14 @@ export function boardFactsByThread(
 }
 
 export interface WorkingNowThread {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly thread: ThreadNavigationItem;
 }
 
 export interface WorkingNowInput {
   readonly threads: ReadonlyArray<WorkingNowThread>;
   /** The modes this start screen speaks for; a run in another mode is not listed. */
-  readonly modes: ReadonlyArray<OctantMode>;
+  readonly modes: ReadonlyArray<ThreadRoute>;
   readonly projectNames: ReadonlyMap<string, string>;
   readonly providers: ReadonlyMap<string, ThreadProviderIdentity>;
   readonly boardFacts: ReadonlyMap<string, WorkingNowBoardFacts>;

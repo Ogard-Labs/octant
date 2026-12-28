@@ -1,3 +1,4 @@
+import { ThreadRoute } from "./threadRoute";
 import { Schema } from "effect";
 import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 
@@ -19,7 +20,7 @@ export const MAX_CONVERSATION_INPUT_BYTES = 32 * 1024 * 1024;
 
 export const ConversationInputReference = Schema.Struct({
   source: Schema.Struct({
-    mode: Schema.Literals(["chat", "work", "code"]),
+    mode: ThreadRoute,
     threadId: GuidString,
     attachmentId: GuidString,
     projectId: Schema.optional(Schema.NullOr(GuidString)),
@@ -106,7 +107,7 @@ export const decodeConversationInputReceipt = Schema.decodeUnknownSync(
 );
 
 export const ConversationInputQuery = Schema.Struct({
-  mode: Schema.Literals(["chat", "work", "code"]),
+  mode: ThreadRoute,
   threadId: GuidString,
   admissionId: GuidString,
   snapshotId: GuidString,

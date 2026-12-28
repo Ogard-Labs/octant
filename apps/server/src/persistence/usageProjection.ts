@@ -1,5 +1,5 @@
-import { type ThreadStream } from "@octant/contracts/modes";
-import { THREAD_STREAM_BY_MODE } from "./threadIdentity";
+import { type ThreadRoute, type ThreadStream } from "@octant/contracts/thread-route";
+import { THREAD_STREAM_BY_ROUTE } from "./threadIdentity";
 import {
   AGENT_RUN_TURN_REQUEST_SHAPE,
   AGENT_RUN_USAGE_AGGREGATE_TYPE,
@@ -483,7 +483,7 @@ export interface UsageQueryFilter {
 
 /** Usage receipts retain the source stream. Every receipt now resolves its
  * current Project through the same indexed thread row. */
-const PROJECT_THREADS = Object.entries(THREAD_STREAM_BY_MODE).map(([mode, subjectType]) => ({
+const PROJECT_THREADS = Object.entries(THREAD_STREAM_BY_ROUTE).map(([mode, subjectType]) => ({
   mode,
   subjectType,
   threads: (match: (projectColumn: string) => string) =>
@@ -744,8 +744,8 @@ export function usageModeCondition(
         AND json_extract(payload_json, '$.run.routingReceipt.mode') = ?
     )))`,
     params: imageJobs
-      ? [THREAD_STREAM_BY_MODE[mode], THREAD_STREAM_BY_MODE[mode], mode]
-      : [THREAD_STREAM_BY_MODE[mode], mode],
+      ? [THREAD_STREAM_BY_ROUTE[mode], THREAD_STREAM_BY_ROUTE[mode], mode]
+      : [THREAD_STREAM_BY_ROUTE[mode], mode],
   };
 }
 
@@ -927,7 +927,7 @@ function subjectPurged(
   );
 }
 
-function usageSubjectMode(aggregateType: string): "chat" | "work" | "code" | undefined {
+function usageSubjectMode(aggregateType: string): ThreadRoute | undefined {
   switch (aggregateType) {
     case "thread.text":
       return "chat";
@@ -959,7 +959,7 @@ function decodeProjection<T>(decode: () => T): T {
 export function readImageJobThread(
   connection: SqliteConnection,
   jobId: string,
-): { readonly mode: "chat" | "work" | "code"; readonly threadId: string } | undefined {
+): { readonly mode: ThreadRoute; readonly threadId: string } | undefined {
   const row = connection
     .prepare(
       `SELECT json_extract(payload_json, '$.job.threadKind') AS thread_kind,

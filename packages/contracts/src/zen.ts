@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "./threadProtocol";
 import { Effect, Schema } from "effect";
 import { NonEmptyTrimmedString, NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AggregateVersion, UtcTimestamp } from "./events";
@@ -6,7 +7,7 @@ import { ThreadId } from "./threadId";
 import { CanvasId } from "./canvasIdentity";
 import { CodeCheckoutId, CodeTerminalId } from "./code";
 
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { ProjectId } from "./projects";
 import {
   ProviderCapabilitySupport,
@@ -50,14 +51,11 @@ export type ZenBackgroundStillMediaType = (typeof ZEN_BACKGROUND_STILL_MEDIA_TYP
 
 // ── Source context ───────────────────────────────────────────────────────────
 
-export const ZenThreadKind = Schema.Literals(["chat", "work", "code"]);
-export type ZenThreadKind = typeof ZenThreadKind.Type;
-
 export const ZenSourceContext = Schema.Struct({
   hostId: HostId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   projectId: Schema.NullOr(ProjectId),
-  threadKind: ZenThreadKind,
+  threadKind: ThreadRoute,
   threadId: ThreadId,
   worktreeId: Schema.optional(NonEmptyTrimmedString),
 }).check(Schema.makeFilter((context) => context.mode === context.threadKind));
@@ -77,7 +75,7 @@ export const ZenThreadCatalogEntry = Schema.Struct({
   catalogRef: ZenThreadCatalogRef,
   hostId: HostId,
   hostLabel: NonEmptyTrimmedString,
-  mode: OctantMode,
+  mode: ThreadRoute,
   projectId: Schema.NullOr(ProjectId),
   projectLabel: NonEmptyTrimmedString,
   threadId: ThreadId,
@@ -897,7 +895,7 @@ export const ZenProjectResearchDock = Schema.Struct({
   project: Schema.Struct({
     hostId: HostId,
     projectId: ProjectId,
-    mode: Schema.Literals(["work", "code"]),
+    mode: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
   }),
   width: Schema.Number.check(
     Schema.isGreaterThanOrEqualTo(MIN_ZEN_RESEARCH_DOCK_WIDTH),
@@ -1131,7 +1129,7 @@ export const ZenResearchDockRequest = Schema.Struct({
   thread: Schema.NullOr(
     Schema.Struct({
       threadId: ThreadId,
-      mode: Schema.Literals(["work", "code"]),
+      mode: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
     }),
   ),
   project: Schema.optional(Schema.Struct({ projectId: ProjectId })),

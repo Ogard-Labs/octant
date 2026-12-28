@@ -22,7 +22,7 @@ import type {
   SourceQualifiedSkillId,
 } from "@octant/contracts/extensions";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   filterSkillCatalogForScope,
   sourceQualifiedSkillId,
@@ -215,7 +215,7 @@ function formatSkillInstructionsWithDirectory(
  * hand a Work or Code thread the Chat catalog and call it scoped.
  */
 export interface ExtensionSelectionSubject {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string | null;
   readonly projectId: string | null;
   readonly threadVersion: number;

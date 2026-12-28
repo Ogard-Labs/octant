@@ -1,4 +1,4 @@
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectSummary } from "@octant/contracts/projects";
 import { coordinatorThreads } from "../code/coordinatorWorkerListing";
 import { isScratchProject } from "../projects/scratchProject";
@@ -7,12 +7,12 @@ import type { ThreadNavigationItem } from "../shell/navigationModel";
 import type { ThreadSearchThread } from "../shell/threadSearchViewModel";
 import type { ShellNavigationModel } from "./shellNavigationModel";
 
-type SidebarThread = ThreadNavigationItem & { readonly mode: OctantMode };
+type SidebarThread = ThreadNavigationItem & { readonly mode: ThreadRoute };
 
 /** Keep the host binding of scratch threads, but never offer their folders as Projects. */
 export function sidebarProjects(
   all: ReadonlyArray<ProjectSummary>,
-  modes: ReadonlyArray<OctantMode>,
+  modes: ReadonlyArray<ThreadRoute>,
 ) {
   const listed = all.filter(
     (project) => modes.includes(project.type) && !isScratchProject(project),
@@ -29,7 +29,7 @@ export function sidebarProjects(
  * server even when the focused pane belongs to another kind.
  */
 export function sidebarThreads(input: {
-  readonly readyModes: ReadonlyArray<OctantMode>;
+  readonly readyModes: ReadonlyArray<ThreadRoute>;
   readonly navigation: Pick<
     ShellNavigationModel,
     "markedChatNavigation" | "workProjectThreads" | "codeSidebarThreads" | "withProviderMark"

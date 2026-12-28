@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { BrowserDownloadPermissions } from "./browserDownloadPermissions";
 import type {
   BrowserDownloadDestination,
@@ -86,7 +87,7 @@ export const BROWSER_TOOL_NAME = BROWSER_TOOL_DEFINITION.name;
 export interface BrowserAppManagedToolsOptions {
   readonly windowId: WindowId;
   readonly threadId: BrowserThreadId;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   /** Model selected when this tool set was composed. */
   readonly modelId: string;
   /** Resolves the current persisted model before each approval/effect. */

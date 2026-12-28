@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { describe, expect, it } from "vitest";
 import type { ThreadFollowUpSuggestions } from "@octant/contracts";
@@ -16,7 +17,7 @@ const lead = {
 };
 const now = "2026-09-05T12:00:00.000Z";
 
-function view(mode: "chat" | "work" | "code"): ThreadFollowUpSuggestions {
+function view(mode: ThreadRoute): ThreadFollowUpSuggestions {
   return { threadId: parentThreadId, mode, projectId, suggestedBy: lead } as never;
 }
 

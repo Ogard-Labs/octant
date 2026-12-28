@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { fileAnswer, questionTool } from "./managedQuestion.test-support";
 import { applyProtectedFilesChoice, currentProtectedFilesChoice } from "../process/secretGuard";
 import { claudeSandboxToolchainReads } from "./claudeSandboxToolchain";
@@ -499,10 +500,7 @@ function harness(
   };
 }
 
-async function acquire(
-  driver: ReturnType<typeof makeClaudeDriver>,
-  mode?: "chat" | "work" | "code",
-) {
+async function acquire(driver: ReturnType<typeof makeClaudeDriver>, mode?: ThreadRoute) {
   const scope = await Effect.runPromise(Scope.make());
   const connection = await Effect.runPromise(
     driver
@@ -5371,7 +5369,7 @@ describe("Claude artifact delivery", () => {
 
   async function launch(
     f: ReturnType<typeof harness>,
-    mode: "chat" | "work" | "code",
+    mode: ThreadRoute,
     executionPolicy: "plan" | "approval-gated" | "full-access",
     nativeArtifacts: boolean,
   ) {
@@ -5451,7 +5449,7 @@ describe("Claude artifact delivery", () => {
     const cases: ReadonlyArray<{
       readonly why: string;
       readonly f: ReturnType<typeof harness>;
-      readonly mode: "chat" | "work" | "code";
+      readonly mode: ThreadRoute;
       readonly policy: "plan" | "approval-gated";
     }> = [
       {
@@ -10697,7 +10695,7 @@ describe("Claude Code's own permission modes and sandbox outside Strict", () => 
   } as ProviderNativeSetup;
 
   async function opened(
-    mode: "chat" | "work" | "code",
+    mode: ThreadRoute,
     executionPolicy: ProviderExecutionPolicy,
     strict: boolean,
     extra: {
@@ -10718,7 +10716,7 @@ describe("Claude Code's own permission modes and sandbox outside Strict", () => 
     const mode = (
       policy: ProviderExecutionPolicy,
       strict: boolean,
-      octantMode: "chat" | "work" | "code" = "code",
+      octantMode: ThreadRoute = "code",
       autoApprove = false,
     ) =>
       claudeExecutionOptions(policy, autoApprove, octantMode, "darwin", strict, readsHome)
@@ -10782,7 +10780,7 @@ describe("Claude Code's own permission modes and sandbox outside Strict", () => 
 
   it("keeps Octant's sandbox configuration under Strict, in Chat and for a chosen sandbox policy, and drops it for Work and Code outside Strict", () => {
     const configures = (input: {
-      readonly mode: "chat" | "work" | "code";
+      readonly mode: ThreadRoute;
       readonly strict: boolean;
       readonly sandboxPolicySelected?: boolean;
     }) =>
@@ -11006,7 +11004,7 @@ describe("Claude artifacts outside Strict", () => {
 
   it("offers the tool on the account's switch alone, in every mode, and never on an API key", () => {
     const offers = (
-      mode: "chat" | "work" | "code",
+      mode: ThreadRoute,
       executionPolicy: ProviderExecutionPolicy,
       strict: boolean,
       threadChoseArtifacts = false,

@@ -2,7 +2,7 @@ import {
   decodeUtcTimestamp,
   type AgentRunId,
   type MessageSender,
-  type OctantMode,
+  type ThreadRoute,
   type SideTask,
   type SideTaskContext,
   type SideTaskOffer,
@@ -23,7 +23,7 @@ export type SideTaskHereOutcome =
 /** A prompt for a thread's next turn, sent on the confirming window. */
 export interface SideTaskTurnInput {
   readonly windowId: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   readonly prompt: string;
   /** The offering thread, whose agent wrote the prompt the person confirmed. */
@@ -54,7 +54,7 @@ export type SideTaskAgentStart =
 export interface SideTaskStartDependencies {
   readonly store: Pick<SideTaskStore, "find" | "settle">;
   readonly offeringTurn: (input: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly turnId: string;
   }) => OfferingTurnStanding;

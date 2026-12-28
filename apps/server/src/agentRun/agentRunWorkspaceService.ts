@@ -9,7 +9,7 @@ import {
   type AgentRunWorkspaceHandle,
   type AgentRunWorkspacePreparationResult,
   type AgentRunWorkspaceRefusalReason,
-  type OctantMode,
+  type ThreadRoute,
   type ChildWorktreeSnapshot,
 } from "@octant/contracts";
 import {
@@ -405,7 +405,7 @@ export class AgentRunWorkspaceService {
 
 function toHandle(grant: {
   readonly receiptId: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly confirmed: boolean;
   readonly projectId?: string;
   readonly bindingRevisionId?: string;

@@ -2,7 +2,7 @@ import type {
   AgentRunCenterSummary,
   AgentRunCenterStatusFilter,
   AgentRunUsageQuality,
-  OctantMode,
+  ThreadRoute,
 } from "@octant/contracts";
 import type { AgentRunCenterQueryInput } from "@octant/client-runtime/agent-run-client";
 import {
@@ -15,7 +15,7 @@ export type AgentsCenterStatusFilter = AgentRunCenterStatusFilter;
 export type AgentsCenterModeFilter = AgentRunCenterQueryInput["mode"];
 
 export interface AgentsCenterThreadTarget {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   /** When present, open the Code child worktree thread instead of the parent. */
   readonly childThreadId?: string;

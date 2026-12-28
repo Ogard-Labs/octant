@@ -12,7 +12,7 @@ import {
   type CodeCheckoutIdentity,
   type ThreadWithCheckout,
   type MessageSender,
-  type OctantMode,
+  type ThreadRoute,
   type ProjectId,
   type ThreadMessageQueuePayload,
   type ThreadMessageQueueScope,
@@ -74,11 +74,11 @@ export interface ThreadMessageQueuePortDependencies {
   /** A send can be preparing before its journal entry, or cleaning up after
    * its final one. Neither interval is free for another send. */
   readonly turnUnderWay: (scope: ThreadMessageQueueScope) => boolean;
-  readonly isModeEnabled: (mode: OctantMode) => boolean;
+  readonly isModeEnabled: (mode: ThreadRoute) => boolean;
   readonly isWindowLive: (windowId: WindowId) => boolean;
   readonly canAccess: (
     windowId: WindowId,
-    mode: OctantMode,
+    mode: ThreadRoute,
     projectId: ProjectId | undefined,
     intent: ThreadMessageQueueInspectionInput["intent"],
   ) => boolean;

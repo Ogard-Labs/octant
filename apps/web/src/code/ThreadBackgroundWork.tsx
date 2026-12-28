@@ -4,7 +4,7 @@ import type {
   AgentRunId,
   CodeLiveTask,
   ThreadId,
-  OctantMode,
+  ThreadRoute,
   CodeProjectPullRequestForgeTarget,
   ThreadWakeup,
   ThreadWakeupMode,
@@ -71,7 +71,7 @@ export function ThreadBackgroundWork<Id extends string>(props: {
   readonly onOpenSubagent?: ((id: string) => void) | undefined;
   readonly onOpenThread?:
     | ((thread: {
-        readonly mode: OctantMode;
+        readonly mode: ThreadRoute;
         readonly threadId: string;
         readonly title: string;
       }) => void)
@@ -348,7 +348,7 @@ export function ThreadBackgroundWork<Id extends string>(props: {
     (references === undefined
       ? undefined
       : (targetThread: {
-          readonly mode: OctantMode;
+          readonly mode: ThreadRoute;
           readonly threadId: string;
           readonly title: string;
         }) => {

@@ -2,7 +2,7 @@ import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { decodeThreadId } from "@octant/contracts/thread-id";
 import { pullRequestDescriptionDraft } from "./projectPullRequestReviewWiring";
 import { projectPullRequestKey } from "../code/projectPullRequestKey";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { WorkflowRunTarget } from "../automation/workflows/workflowRunsAccess";
 import { workflowClientOnDemand } from "../automation/workflows/workflowClientOnDemand";
 import type { PendingRequestRead } from "../pendingRequests/usePendingRequests";
@@ -1281,4 +1281,4 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
  * turns ask decisions, but the agent's own approval waits in any of the three.
  * One array, so a read is not redone per render.
  */
-const DECISION_MODES: ReadonlyArray<OctantMode> = ["chat", "work", "code"];
+const DECISION_MODES: ReadonlyArray<ThreadRoute> = ["chat", "work", "code"];

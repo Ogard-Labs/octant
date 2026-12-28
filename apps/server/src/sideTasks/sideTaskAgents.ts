@@ -6,7 +6,7 @@ import {
   type AgentRunId,
   type AgentRunLifecycleStatus,
   type AgentRunResultDeliveryOutcome,
-  type OctantMode,
+  type ThreadRoute,
   type ProjectId,
 } from "@octant/contracts";
 import {
@@ -53,7 +53,7 @@ export interface SideTaskAgentPorts {
   readonly gatesFor: (scope: {
     readonly windowId: string;
     readonly parentThreadId: string;
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly projectId?: ProjectId | undefined;
     readonly askOutsideContent?: (question: string, signal?: AbortSignal) => Promise<boolean>;
   }) => AgentRunDelegationGates;

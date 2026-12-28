@@ -7,6 +7,7 @@
  * forbidden-key walk is the closed check before a page is written.
  */
 
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   decodeHostExportBundle,
   decodeHostExportCanvas,
@@ -116,7 +117,7 @@ export function projectHostExportSettings(
 export interface HostExportProjectSource {
   readonly projectId: ProjectId;
   readonly name: string;
-  readonly type: "chat" | "work" | "code";
+  readonly type: ThreadRoute;
   readonly lifecycle: "active" | "archived";
   /** Present only so a binding or credential cannot be copied by accident. Never copied. */
   readonly canonicalRoot?: unknown;

@@ -1,3 +1,4 @@
+import { ThreadRoute } from "./threadRoute";
 import { Schema } from "effect";
 import { NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { UtcTimestamp } from "./events";
@@ -27,7 +28,7 @@ export type FleetActivitySource = typeof FleetActivitySource.Type;
  * left this list, and only the reader knows when it last looked.
  */
 export const FleetActivityThread = Schema.Struct({
-  mode: Schema.Literals(["chat", "work", "code"]),
+  mode: ThreadRoute,
   threadId: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
   title: Schema.Trimmed.check(
     Schema.isNonEmpty(),

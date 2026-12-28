@@ -1,4 +1,4 @@
-import { THREAD_STREAM_BY_MODE } from "@octant/contracts/modes";
+import { THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
 import type { ThreadWithCheckout } from "@octant/contracts";
 import type { ImageDescriber } from "../harness/imageDescription";
 import { lookToolForThread } from "../image/lookTool";
@@ -31,7 +31,7 @@ export function childLookTools(input: {
       // A child's spend counts against its parent's ceiling, as its turns do.
       threadId: host.parentThreadId,
       readerId: host.runId,
-      threadType: THREAD_STREAM_BY_MODE[host.mode],
+      threadType: THREAD_STREAM_BY_ROUTE[host.mode],
       projectId: host.projectId,
       threadModel: input.threadModel,
       readsImages: input.readsImages,

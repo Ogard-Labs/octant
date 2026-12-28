@@ -5,7 +5,7 @@ import {
   saveMobileTaskFollow,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
-import type { OctantMode, TaskFollowCondition } from "@octant/contracts";
+import type { ThreadRoute, TaskFollowCondition } from "@octant/contracts";
 import { space } from "../../design-system";
 import { mobileNotificationPort } from "../notifications/mobileNotificationPort";
 import { BottomSheet } from "../ui/BottomSheet";
@@ -25,7 +25,7 @@ const choices = [
 export function TaskFollowSheet(props: {
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly onClose: () => void;
 }) {
   const { transport, threadId, mode, onClose } = props;

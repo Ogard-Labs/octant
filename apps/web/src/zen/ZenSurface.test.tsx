@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -2135,7 +2136,7 @@ describe("ZenSurface", () => {
 });
 
 describe("ZenSurface live thread cards", () => {
-  const sourceContext = (threadId: string, kind: "chat" | "work" | "code" = "chat") =>
+  const sourceContext = (threadId: string, kind: ThreadRoute = "chat") =>
     ({
       hostId: "local-host",
       mode: kind,
@@ -2146,7 +2147,7 @@ describe("ZenSurface live thread cards", () => {
 
   function threadElement(
     suffix: number,
-    kind: "chat" | "work" | "code" = "chat",
+    kind: ThreadRoute = "chat",
   ): Extract<ZenElementPayload, { readonly kind: "thread" }> {
     return {
       elementId: `00000000-0000-4000-8000-00000000092${suffix}` as ZenElementId,

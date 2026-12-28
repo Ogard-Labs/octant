@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import {
@@ -39,7 +40,7 @@ export const BrowserPageOpened = Schema.Struct({
   pageId: BrowserContextId,
   threadId: BrowserThreadId,
   windowId: WindowId,
-  mode: Schema.Literals(["work", "code"]),
+  mode: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
   profileKind: BrowserPageProfileKind,
   /** The Project of the thread: what a Project erase takes, and what a Project profile means. */
   projectId: ProjectId,
@@ -105,7 +106,7 @@ export type BrowserPageReopenOffer = typeof BrowserPageReopenOffer.Type;
 
 export const BrowserPageOfferCommand = Schema.Struct({
   threadId: BrowserThreadId,
-  mode: Schema.Literals(["work", "code"]),
+  mode: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
   pageId: BrowserContextId,
 });
 export type BrowserPageOfferCommand = typeof BrowserPageOfferCommand.Type;

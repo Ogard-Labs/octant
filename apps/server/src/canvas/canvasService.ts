@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { inflateRawSync } from "node:zlib";
 import type { CanvasDocumentRecipe } from "@octant/contracts/canvas-document-recipe";
 import { admitCanvasDesignSystemApply } from "@octant/domain/canvas-design-system-policy";
@@ -183,7 +184,7 @@ export interface CanvasServiceOptions {
 }
 
 export interface CanvasAuthorizationContext {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly projectId: string | null;
   readonly hostId?: string;
   readonly workspace?: import("@octant/contracts/canvas-cards").CanvasWorkspaceScope;
@@ -192,7 +193,7 @@ export interface CanvasAuthorizationContext {
 
 export interface CanvasProjectRecord {
   readonly id: string;
-  readonly type: "chat" | "work" | "code";
+  readonly type: ThreadRoute;
   readonly lifecycle: "active" | "archived";
 }
 
@@ -2764,7 +2765,7 @@ export class CanvasService {
    * of them.
    */
   threadReferenceCards(input: {
-    readonly mode: "chat" | "work" | "code";
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly projectId: string | null;
   }): ReadonlyArray<CanvasThreadReferenceCard> {

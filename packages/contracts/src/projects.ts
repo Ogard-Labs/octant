@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { ProjectHooks } from "./projectHooks";
 import {
@@ -14,7 +15,7 @@ import { ActorId, AggregateVersion, EventActor, EventActorDeviceId, UtcTimestamp
 import { HostId } from "./host";
 import { personDecides } from "./hostAnswer";
 import { ApprovalOutsideContent } from "./contentProvenance";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import {
   KeyProviderDriverKinds,
   PermissionMode,
@@ -64,7 +65,7 @@ export const ProjectRank = Schema.String.pipe(
 );
 export type ProjectRank = typeof ProjectRank.Type;
 
-export const ProjectType = Schema.Literals(["chat", "work", "code"]);
+export const ProjectType = ThreadRoute;
 export type ProjectType = typeof ProjectType.Type;
 export const ProjectLifecycle = Schema.Literals(["active", "archived"]);
 export type ProjectLifecycle = typeof ProjectLifecycle.Type;
@@ -427,7 +428,7 @@ const BoundProjectFields = {
 
 export const ChatProject = Schema.Struct({
   ...ProjectFields,
-  type: Schema.Literal("chat"),
+  type: Schema.Literal(THREAD_ROUTE.text),
 });
 export type ChatProject = typeof ChatProject.Type;
 
@@ -597,7 +598,7 @@ export type WorkProjectPermissionMode = typeof WorkProjectPermissionMode.Type;
 
 export const WorkProject = Schema.Struct({
   ...ProjectFields,
-  type: Schema.Literal("work"),
+  type: Schema.Literal(THREAD_ROUTE.folder),
   ...BoundProjectFields,
   statusFile: Schema.optional(WorkProjectStatusFile),
   developerTools: Schema.optional(WorkProjectDeveloperTools),
@@ -628,7 +629,7 @@ export type WorkProject = typeof WorkProject.Type;
 
 export const CodeProject = Schema.Struct({
   ...ProjectFields,
-  type: Schema.Literal("code"),
+  type: Schema.Literal(THREAD_ROUTE.checkout),
   ...BoundProjectFields,
   codeAccessPersistence: CodeAccessPersistence,
   /**
@@ -691,7 +692,7 @@ export type BoundProject = typeof BoundProject.Type;
 
 const WorkProjectSummary = Schema.Struct({
   ...ProjectFields,
-  type: Schema.Literal("work"),
+  type: Schema.Literal(THREAD_ROUTE.folder),
   binding: CanonicalProjectBinding,
   /** Exact current binding revision the renderer must send on create/first turn. */
   bindingRevisionId: BindingRevisionId,
@@ -719,7 +720,7 @@ const WorkProjectSummary = Schema.Struct({
 
 const CodeProjectSummary = Schema.Struct({
   ...ProjectFields,
-  type: Schema.Literal("code"),
+  type: Schema.Literal(THREAD_ROUTE.checkout),
   binding: CanonicalProjectBinding,
   bindingRevisionId: BindingRevisionId,
   workingFolders: Schema.optional(ApprovedWorkingFolders),
@@ -819,7 +820,7 @@ const TransferredMemoryProvenance = Schema.Struct({
  */
 export const AgentAuthoredMemoryProvenance = Schema.Struct({
   kind: Schema.Literal("agent-authored"),
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadId: Schema.optional(GuidString),
   unconfirmed: Schema.optional(Schema.Literal(true)),
 });
@@ -939,7 +940,7 @@ export const ProjectCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("ensure-default-project"),
     ...ProjectCommandFields,
-    projectType: Schema.Literals(["work", "code"]),
+    projectType: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
     hostId: HostId,
   }),
   /**
@@ -950,7 +951,7 @@ export const ProjectCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("create-scratch-project"),
     ...ProjectCommandFields,
-    projectType: Schema.optional(Schema.Literals(["work", "code"])),
+    projectType: Schema.optional(Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout])),
     hostId: HostId,
     title: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(200)),
   }),
@@ -1460,7 +1461,7 @@ export type ProjectMemoryChange = typeof ProjectMemoryChange.Type;
 export const ProjectMemoryProposal = Schema.Struct({
   proposalId: ProjectMemoryProposalId,
   projectId: ProjectId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadId: GuidString,
   change: ProjectMemoryChange,
   /** The Project memory version the agent's change was made against. */

@@ -1,5 +1,5 @@
 import type { CanvasInventoryEntry, ThreadWithoutFolder, ProjectId } from "@octant/contracts";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 
 export type CanvasTabAuthority = "bound" | "unavailable";
 
@@ -57,7 +57,7 @@ export type ThreadOwnedCanvasTabAuthority = "bound" | "unavailable-canvas" | "un
  * a refusal.
  */
 export function classifyThreadOwnedCanvasTab(input: {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly canvas: { readonly projectId: ProjectId | null } | undefined;
   readonly thread: { readonly lifecycle: ThreadWithoutFolder["lifecycle"] } | undefined;
 }): ThreadOwnedCanvasTabAuthority {
@@ -79,8 +79,8 @@ export function filterCanvasInventoryEntries(
 export function authorizeCanvasInventoryAccess(input: {
   readonly requestedProjectId: ProjectId;
   readonly activeProjectId: ProjectId | null;
-  readonly activeMode: OctantMode;
-  readonly projectMode: OctantMode | undefined;
+  readonly activeMode: ThreadRoute;
+  readonly projectMode: ThreadRoute | undefined;
 }): boolean {
   if (input.projectMode === undefined) return false;
   if (input.projectMode !== input.activeMode) return false;
@@ -91,7 +91,7 @@ export function authorizeCanvasInventoryAccess(input: {
 export function projectInventoryEntryFromProjection(input: {
   readonly canvasId: CanvasInventoryEntry["canvasId"];
   readonly projectId: ProjectId;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly title: string;
   readonly versionCount: number;
   readonly currentVersionId: CanvasInventoryEntry["currentVersionId"];

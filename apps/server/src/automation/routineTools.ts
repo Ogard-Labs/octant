@@ -25,7 +25,7 @@ import {
   type AutomationRunReportedResult,
   type AutomationThreadId,
   type HostId,
-  type OctantMode,
+  type ThreadRoute,
   type ProviderExecutionPolicy,
   type ProviderToolDefinition,
   type WindowId,
@@ -618,12 +618,12 @@ export interface RoutineToolPorts {
   readonly management?: RoutineManagementPort;
   /** The level a thread runs at now, in the routine's mode; absent where it cannot be read. */
   readonly readThreadLevel?: (input: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
   }) => WorkAccess | undefined;
   /** The level a Project's new threads start at now; absent where it cannot be read. */
   readonly readProjectLevel?: (input: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly projectId: string;
   }) => WorkAccess | undefined;
 }
@@ -690,7 +690,7 @@ export function createRoutineTools(input: {
   readonly windowId: WindowId;
   readonly thread: {
     readonly id: string;
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly projectId: string;
   };
   /** Work and Code: the turn's posture when a call runs. Plan asks for nothing. */

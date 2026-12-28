@@ -120,7 +120,7 @@ import {
   CorrelationId,
   type NativeHarnessRoutingConfiguration,
   type CodeAttachmentId,
-  type OctantMode,
+  type ThreadRoute,
   type CodeAttachmentMediaType,
   type CodeAttachmentReference,
   EventId,
@@ -631,7 +631,7 @@ export interface CodePersistencePort {
   readonly readCodeSettings: () => { readonly settings: CodeSettings } | undefined;
   readonly readThreadWithCheckout: (threadId: ThreadId) => ThreadWithCheckout | undefined;
   /** The modes whose journaled thread answers to this id. */
-  readonly readThreadIdModes: (threadId: string) => ReadonlyArray<OctantMode>;
+  readonly readRoutesForThreadId: (threadId: string) => ReadonlyArray<ThreadRoute>;
   readonly readThreadsWithCheckout: () => ReadonlyArray<ThreadWithCheckout>;
   readonly readListedThreadsWithCheckout: (
     scope?: "navigation" | "listed",
@@ -9079,7 +9079,7 @@ export class CodeService {
    * The journal refuses the same append as the backstop for a race.
    */
   #assertThreadIdFree(threadId: ThreadId): void {
-    if (this.#persistence.readThreadIdModes(String(threadId)).length > 0) {
+    if (this.#persistence.readRoutesForThreadId(String(threadId)).length > 0) {
       throw this.#failure("conflict", THREAD_ID_IN_USE_MESSAGE);
     }
   }

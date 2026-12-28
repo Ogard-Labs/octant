@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "./threadProtocol";
 import { ConversationInputPolicy } from "./conversationInputs";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { CodeReviewFindingReferences } from "./codeOperations";
@@ -12,7 +13,7 @@ import { AggregateVersion, UtcTimestamp } from "./events";
 import { ExtensionSelection } from "./extensions";
 import { FileMentionPathInput, MAX_FILE_MENTIONS_PER_TURN } from "./fileMention";
 import { MessageSender } from "./messageSender";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { ProviderExecutionPolicy } from "./providers";
 import { MentionableThreadId, MAX_THREAD_MENTIONS_PER_TURN } from "./threadMentionIdentity";
 import { StartFolderThreadTurnCommand } from "./workTurns";
@@ -32,7 +33,7 @@ export const ThreadMessageQueueRequestId = Schema.String.pipe(
 );
 export type ThreadMessageQueueRequestId = typeof ThreadMessageQueueRequestId.Type;
 export const ThreadMessageQueueScope = Schema.Struct({
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadId: MentionableThreadId,
 });
 export type ThreadMessageQueueScope = typeof ThreadMessageQueueScope.Type;
@@ -43,7 +44,7 @@ const chat = SendChatTurnCommand.fields;
 const work = StartFolderThreadTurnCommand.fields;
 export const ThreadMessageQueuePayload = Schema.Union([
   Schema.Struct({
-    mode: Schema.Literal("chat"),
+    mode: Schema.Literal(THREAD_ROUTE.text),
     contextInputPolicy: chat.contextInputPolicy,
     prompt: ThreadMessageQueuePrompt,
     typedByPerson: Schema.optional(Schema.Literal(true)),
@@ -55,7 +56,7 @@ export const ThreadMessageQueuePayload = Schema.Union([
     sideChatReturns: chat.sideChatReturns,
   }),
   Schema.Struct({
-    mode: Schema.Literal("work"),
+    mode: Schema.Literal(THREAD_ROUTE.folder),
     contextInputPolicy: work.contextInputPolicy,
     prompt: ThreadMessageQueuePrompt,
     typedByPerson: Schema.optional(Schema.Literal(true)),
@@ -69,7 +70,7 @@ export const ThreadMessageQueuePayload = Schema.Union([
     canvasSelections: work.canvasSelections,
   }),
   Schema.Struct({
-    mode: Schema.Literal("code"),
+    mode: Schema.Literal(THREAD_ROUTE.checkout),
     contextInputPolicy: Schema.optional(ConversationInputPolicy),
     reviewFindingReferences: Schema.optional(CodeReviewFindingReferences),
     sideChatReturns: Schema.optional(SideChatDraftReturnReferences),

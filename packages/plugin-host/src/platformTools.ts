@@ -13,7 +13,7 @@
 import {
   decodeProviderProposedPlan,
   MAX_THREAD_PLAN_STEPS,
-  type OctantMode,
+  type ThreadRoute,
   type ProviderToolDefinition,
 } from "@octant/contracts";
 import { CANVAS_DESIGN_DOCUMENT_MAX_HEIGHT } from "@octant/contracts/canvas";
@@ -76,7 +76,7 @@ export const BUILTIN_PLATFORM_TOOL_NAMES = [
   SELECTED_DOCUMENT_TOOL_NAME,
 ] as const;
 
-const ALL_MODES: ReadonlyArray<OctantMode> = ["chat", "work", "code"];
+const ALL_MODES: ReadonlyArray<ThreadRoute> = ["chat", "work", "code"];
 /** The most bytes one workflows answer may carry, measured on its whole encoded JSON. */
 export const MAX_WORKFLOWS_TOOL_ANSWER_BYTES = 32 * 1024;
 const MAX_PLAN_SUMMARY_CHARACTERS = 2_048;
@@ -2105,7 +2105,7 @@ export const builtinPlanProposalToolPlugin: PlatformToolPluginDefinition = {
   },
 };
 
-function isOctantMode(value: unknown): value is OctantMode {
+function isOctantMode(value: unknown): value is ThreadRoute {
   return value === "chat" || value === "work" || value === "code";
 }
 
@@ -2155,7 +2155,7 @@ export const builtinThreadFoldersToolPlugin: PlatformToolPluginDefinition = {
             result: { status: "invalid", message: "mode must be chat, work, or code." },
           };
         }
-        const mode: OctantMode = requestedMode ?? threadFolders.defaultMode ?? port.turn.mode;
+        const mode: ThreadRoute = requestedMode ?? threadFolders.defaultMode ?? port.turn.mode;
 
         if (name === ORGANIZE_THREADS_TOOL_NAME) {
           const outcome = threadFolders.readOpenThreads(mode);

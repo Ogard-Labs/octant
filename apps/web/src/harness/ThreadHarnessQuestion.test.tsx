@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { QuestionnaireDraftsProvider } from "../transcript/questionnaireDrafts";
 import { ThreadHarnessQuestion } from "./ThreadHarnessQuestion";
 import { render, screen, waitFor, within } from "@testing-library/react";
@@ -27,7 +28,7 @@ const childQuestion = {
 function view(
   overrides: {
     readonly questions?: ReadonlyArray<unknown>;
-    readonly mode?: "chat" | "work" | "code";
+    readonly mode?: ThreadRoute;
     readonly status?: "running" | "recovery-required";
   } = {},
 ): NativeHarnessSessionView {

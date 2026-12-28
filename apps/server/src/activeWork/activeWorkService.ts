@@ -1,6 +1,6 @@
 import { MAX_ACTIVE_WORK_ROWS, type ActiveWork } from "@octant/contracts/active-work";
 import type { AgentRunLifecycleStatus, ProductSurfaceSettings, WindowId } from "@octant/contracts";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { enabledModes } from "@octant/domain";
 import {
   compareThreadBoardActivityDescending,
@@ -18,7 +18,7 @@ import { activeWorkRow, subagentBoard, type ActiveWorkFacts } from "./activeWork
 export interface ActiveWorkSubagent {
   readonly runId: string;
   readonly parentThreadId: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly task: string;
   readonly lifecycleStatus: AgentRunLifecycleStatus;
   /** The host will start this waiting run with no one doing anything. */

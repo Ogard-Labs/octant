@@ -11,7 +11,7 @@ import {
   ShellProjection,
 } from "./shellProjection";
 import { migrateStoreWithBackup } from "./migrationBackup";
-import { THREAD_STREAM_BY_MODE } from "@octant/contracts/modes";
+import { type ThreadRoute, THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
 import { selectedThreadRepositories } from "../code/threadRepositorySelections";
 import { readAgentThread } from "../threadReadAuthority";
 import { readThreadRoutes } from "./threadIdentity";
@@ -118,7 +118,7 @@ describe("one thread projection", () => {
     };
     const windowId = decodeWindowId(randomUUID());
     const workspace = defaultWindowWorkspace(windowId);
-    const savedPane = (mode: "chat" | "work" | "code", kind: string, threadId: string) => ({
+    const savedPane = (mode: ThreadRoute, kind: string, threadId: string) => ({
       ...workspace.layouts[mode],
       surface: {
         id: randomUUID(),
@@ -327,7 +327,7 @@ describe("one thread projection", () => {
         WHERE aggregate_type = 'thread' ORDER BY global_sequence`)
           .all(),
       ).toEqual(
-        Object.values(THREAD_STREAM_BY_MODE).map((stream) => ({
+        Object.values(THREAD_STREAM_BY_ROUTE).map((stream) => ({
           aggregate_type: "thread",
           stream,
           event_name: "thread.created@1",
@@ -339,7 +339,7 @@ describe("one thread projection", () => {
             `SELECT stream FROM aggregate_heads WHERE aggregate_type = 'thread' ORDER BY last_sequence`,
           )
           .all(),
-      ).toEqual(Object.values(THREAD_STREAM_BY_MODE).map((stream) => ({ stream })));
+      ).toEqual(Object.values(THREAD_STREAM_BY_ROUTE).map((stream) => ({ stream })));
       expect(
         live
           .prepare(
@@ -434,7 +434,7 @@ describe("one thread projection", () => {
       ] as const;
       for (const [route, thread] of inputs)
         journal.append({
-          aggregate: { aggregateType: THREAD_STREAM_BY_MODE[route], aggregateId: thread.id },
+          aggregate: { aggregateType: THREAD_STREAM_BY_ROUTE[route], aggregateId: thread.id },
           expectedVersion: 0,
           events: [event("thread.created@1", thread)],
         });

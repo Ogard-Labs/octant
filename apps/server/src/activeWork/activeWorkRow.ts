@@ -13,7 +13,7 @@ import type {
 } from "@octant/contracts";
 import type { ChatNavigationThread } from "@octant/contracts/chat";
 import type { CodeNavigationRuntime } from "@octant/contracts/code";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectSummary } from "@octant/contracts/projects";
 import type { ThreadBoardDerivation } from "@octant/contracts/thread-board";
 import { deriveThreadBoardStatus } from "@octant/domain/thread-board-policy";
@@ -44,7 +44,7 @@ export function activeWorkProject(project: ProjectSummary | undefined): {
 
 /** What a host holds about one piece of work. Nothing here is fetched for the row. */
 export interface ActiveWorkFacts {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   readonly title: string;
   readonly board: ThreadBoardDerivation;

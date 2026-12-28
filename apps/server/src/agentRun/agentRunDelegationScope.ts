@@ -1,7 +1,7 @@
 import {
   decodeAgentRunParentThreadId,
   type NativeHarnessRouteDecision,
-  type OctantMode,
+  type ThreadRoute,
   type ProjectId,
   type ProviderExecutionPolicy,
 } from "@octant/contracts";
@@ -41,14 +41,14 @@ export interface AgentRunDelegationHost {
    */
   readonly coordinatorModelRoles: (
     parentThreadId: string,
-    mode: OctantMode,
+    mode: ThreadRoute,
   ) => Parameters<NativeHarnessRouter["resolve"]>[0]["coordinator"];
   /**
    * What picks the model of a helper of this thread that names neither a model
    * nor a role, from the host's own records, read now: the thread's role and
    * lineage, its own choice, and the person's saved choices.
    */
-  readonly unnamedHelperModel: (parentThreadId: string, mode: OctantMode) => UnnamedHelperModel;
+  readonly unnamedHelperModel: (parentThreadId: string, mode: ThreadRoute) => UnnamedHelperModel;
   /** The model roles a helper may name, with the names a person sees. */
   readonly modelRoles: () => ReadonlyArray<HelperModelRole>;
   readonly recordRouteDecision: (
@@ -66,7 +66,7 @@ export interface AgentRunDelegationHost {
 export interface AgentRunDelegationScope {
   readonly windowId: string;
   readonly parentThreadId: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly projectId?: ProjectId | undefined;
   /**
    * How this caller puts the outside-content question to the thread's person

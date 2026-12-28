@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   createComposerStashStore,
   subscribeSavedComposerDrafts,
@@ -18,7 +18,7 @@ import { SAVED_DRAFTS_GROUP_ID, useSidebarFolds } from "./sidebarFolds";
 import "./sidebarDrafts.css";
 
 export interface SidebarDraftsProps {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   /** The computer whose drafts are listed: this one. */
   readonly host: string;
   /** The window's own drafts, where the open one is typed. */
@@ -53,7 +53,7 @@ function opensAsNewThread(entry: SavedComposerDraft): boolean {
  */
 export function useSavedNewThreadDrafts(
   host: string,
-  mode: OctantMode,
+  mode: ThreadRoute,
 ): ReadonlyArray<SavedComposerDraft> {
   const [entries, setEntries] = useState<ReadonlyArray<SavedComposerDraft>>([]);
   useEffect(() => {

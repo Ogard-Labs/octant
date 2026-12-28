@@ -8,7 +8,7 @@ import { readContinuationLink } from "../continuity/continuationLink";
 import { decodeThreadId, type ThreadId } from "@octant/contracts";
 import { ConversationInputClientContext } from "../continuity/ConversationInputs";
 import type { CodeCheckoutIdentity, ThreadWithCheckout } from "@octant/contracts/code";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { CanvasThreadReferenceCard } from "@octant/contracts/canvas-cards";
 import { decodeWorkspaceTabId } from "@octant/contracts/shell";
@@ -107,14 +107,14 @@ const RemoteDesktopPane = lazy(async () => ({
 
 export interface RemoteWorkspaceProps {
   readonly newThreadDraft?: ReturnType<typeof createPairedThreadDraft> | undefined;
-  readonly initialThread?: { readonly mode: OctantMode; readonly threadId: string };
+  readonly initialThread?: { readonly mode: ThreadRoute; readonly threadId: string };
   /**
    * Counts each time `initialThread` is asked for again. A new count opens it in
    * the mounted surface, so opening the thread already open keeps its composer.
    */
   readonly initialThreadRequest?: number;
   readonly clients: RemoteProductClients;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly stashScope?: ComposerStashScope;
   /** False while the session is stale: reads stay visible, sends are refused. */
   readonly connected: boolean;
@@ -278,7 +278,7 @@ const FolderWorkspace = lazy(() =>
  */
 function useRemoteReplyDetail(
   client: ReplyDetailClient,
-  mode: OctantMode,
+  mode: ThreadRoute,
   actsAsHostPerson: boolean,
 ): ReplyDetailSource {
   const [reading, setReading] = useState<ReplyDetailReading>(QUIET_READING);
@@ -351,7 +351,7 @@ function RemoteModeSurface(
     [props.actsAsHostPerson, providerController.instances, providerController.threadNativeSetup],
   );
   const groups = useMemo(() => {
-    const forMode = (mode: OctantMode) =>
+    const forMode = (mode: ThreadRoute) =>
       buildModelPickerGroups({
         instances: providerController.instances,
         observedByInstance: providerController.observedByInstance,
@@ -1682,7 +1682,7 @@ function pairedOutsideContentThread(input: {
   readonly actsAsHostPerson: boolean;
   readonly readOnly: boolean;
   readonly clients: ExternalContentClientSource;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
 }): OutsideContentThread | undefined {
   const client = externalContentClientFor(input.clients, input.actsAsHostPerson && !input.readOnly);
@@ -1711,7 +1711,7 @@ function serviceOfferProps({
 }
 
 interface RemoteThreadPaneProps {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threads: ReadonlyArray<
     RemoteThreadReference & { readonly title: string; readonly unread?: boolean }
   >;
@@ -1729,7 +1729,7 @@ interface RemoteThreadPaneProps {
 function RemoteThreadPane(props: RemoteThreadPaneProps) {
   const [sharing, setSharing] = useState(false);
   const [shareNotice, setShareNotice] = useState<{
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly id: string;
     readonly message: string;
   }>();

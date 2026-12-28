@@ -1,5 +1,5 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
-import { THREAD_STREAM_BY_MODE } from "@octant/contracts/modes";
+import { THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
 import { ConversationInputTransfer } from "../attachments/conversationInputTransfer";
 import { ChatAttachmentStore } from "./chatAttachmentStore";
 import { randomUUID } from "node:crypto";
@@ -1423,7 +1423,7 @@ describe("Chat lifecycle integration", () => {
         )
         .run(
           randomUUID(),
-          THREAD_STREAM_BY_MODE[mode],
+          THREAD_STREAM_BY_ROUTE[mode],
           heldId,
           "thread.created@1",
           randomUUID(),

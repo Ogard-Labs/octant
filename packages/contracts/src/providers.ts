@@ -10,7 +10,7 @@ import {
   ExtensionPackageVersion,
   ToolExtensionId,
 } from "./extensionIdentity";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { ThreadForgeReferences, ThreadPublishedPage } from "./threadToolSteps";
 import { MAX_TOOL_CALL_CONTENT_EVENT_CHARACTERS } from "./threadToolCallRecords";
 import { MAX_THREAD_PLAN_STEPS } from "./threadPlan";
@@ -673,7 +673,7 @@ export const OllamaHistorySnapshot = Schema.Struct({
   instanceId: ProviderInstanceId,
   sessionId: ProviderSessionId,
   root: NonEmptyTrimmedString,
-  mode: OctantMode,
+  mode: ThreadRoute,
   modelId: ProviderModelId,
   history: OllamaHistory,
 });
@@ -2647,7 +2647,7 @@ export const ProviderResumeCursor = Schema.Struct({
       instanceId: ProviderInstanceId,
       sessionId: ProviderSessionId,
       projectRoot: NonEmptyTrimmedString,
-      mode: Schema.Literals(["chat", "work", "code"]),
+      mode: ThreadRoute,
       modelId: ProviderModelId,
     }),
   ),

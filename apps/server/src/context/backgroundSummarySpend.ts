@@ -4,7 +4,7 @@ import {
   decodeSpendCeilingReservationId,
   type ProviderInstanceId,
   type ProviderModelId,
-  type SpendCeilingThreadType,
+  type ThreadStream,
   type TurnUsage,
 } from "@octant/contracts";
 import type { ProviderBackgroundSummarySpend } from "@octant/provider-sdk/driver";
@@ -55,7 +55,7 @@ export function backgroundSummarySpend(
     | undefined,
   thread: {
     readonly threadId: string;
-    readonly threadType: SpendCeilingThreadType;
+    readonly threadType: ThreadStream;
     readonly projectId?: string;
     readonly providerInstanceId: ProviderInstanceId;
   },

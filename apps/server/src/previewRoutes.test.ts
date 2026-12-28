@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   mkdtempSync,
   realpathSync,
@@ -77,7 +78,7 @@ function createRoute(
   options: {
     readonly store?: WindowAuthorityStore;
     readonly accessible?: boolean;
-    readonly projectType?: "chat" | "work" | "code";
+    readonly projectType?: ThreadRoute;
     readonly activeThreadId?: typeof checkoutThreadId;
     readonly posture?: "plan" | "approval-gated" | "full";
   } = {},

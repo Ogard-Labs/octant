@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { useState, type ReactNode } from "react";
 import { ProjectMark } from "../projects/ProjectMark";
 import { ThreadRowInfoCard } from "../projects/ThreadRowInfoCard";
@@ -30,7 +31,7 @@ export interface ThreadReferenceChipProps {
    * What the host said of a thread this window does not list. A listed thread
    * says more, and says it live.
    */
-  readonly fallback?: { readonly mode: "chat" | "work" | "code"; readonly placement: string };
+  readonly fallback?: { readonly mode: ThreadRoute; readonly placement: string };
   /** What naming the thread here lets the agent do: in two words, and in a sentence. */
   readonly access?: string;
   readonly receipt?: string;

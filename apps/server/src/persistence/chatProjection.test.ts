@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { readThread } from "./threadProjection";
 import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -1090,7 +1091,7 @@ describe("ChatProjection", () => {
       );
     }
     let next = 0;
-    const steer = (store: Journal, mode: "chat" | "work" | "code", messageId: string) =>
+    const steer = (store: Journal, mode: ThreadRoute, messageId: string) =>
       journalThreadMessageSteered(store, {
         mode,
         threadId: ids.thread,

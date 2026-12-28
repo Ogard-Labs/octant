@@ -2,7 +2,7 @@ import type { FolderBrowseClient } from "@octant/client-runtime/folder-browse-cl
 import type { GithubRepositoryRow } from "@octant/contracts";
 import type { ThreadId } from "@octant/contracts/thread-id";
 import type { CodeCheckoutId, CodeRelativePath } from "@octant/contracts/code";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { FirstRunOnboardingStatus } from "@octant/contracts/shell";
 import type { ProjectId } from "@octant/contracts/projects";
 import { Suspense, useEffect, useRef } from "react";
@@ -60,17 +60,17 @@ export interface ShellDialogHostProps {
   readonly github?: ProjectCreateGithubSource;
   readonly hostId: string;
   readonly hostBridge?: OctantHostBridge;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly onCloseCreate: () => void;
   readonly onCreateProject: (
-    mode: OctantMode,
+    mode: ThreadRoute,
     name: string,
     receiptId?: string,
     initializeGit?: boolean,
   ) => Promise<ProjectId | undefined>;
   readonly onCreatedProject: (
     projectId: ProjectId,
-    mode: OctantMode,
+    mode: ThreadRoute,
     name: string,
     options?: { readonly bulk?: boolean },
   ) => void;

@@ -16,7 +16,7 @@ import type {
   ThreadWithoutFolder,
   ThreadId,
   FolderlessThreadView,
-  OctantMode,
+  ThreadRoute,
   CodeCheckoutId,
   CodeCheckoutIdentity,
   CodeFileId,
@@ -220,7 +220,7 @@ import type { VideoJobProjection } from "../video/videoJobProjection";
 import type { DesktopLeaseProjection } from "../computerUse/desktopLeaseProjection";
 import type { ReplicaMembershipProjection } from "../replica/replicaMembershipProjection";
 import type { ReplicaArtifactProjection } from "../replica/replicaArtifactProjection";
-import { readThreadRoutes, readThreadIdModes } from "./threadIdentity";
+import { readThreadRoutes, readRoutesForThreadId } from "./threadIdentity";
 import { forgetKeptAggregate, forgetKeptRows, keptRowsOf } from "./keptRows";
 
 export interface VerifiedStoreBackupReceipt extends StoreBackupReceipt {
@@ -265,8 +265,8 @@ export interface PersistenceService {
   readonly replicaMembershipProjection: ReplicaMembershipProjection;
   readonly replicaArtifactProjection: ReplicaArtifactProjection;
   readonly readShellSettings: () => ProjectedShellSettings | undefined;
-  readonly readThreadFolderState: (mode: OctantMode) => ThreadFolderState;
-  readonly readThreadReadPositions: (mode: OctantMode) => ReadonlyMap<string, ThreadReadState>;
+  readonly readThreadFolderState: (mode: ThreadRoute) => ThreadFolderState;
+  readonly readThreadReadPositions: (mode: ThreadRoute) => ReadonlyMap<string, ThreadReadState>;
   readonly readWindowWorkspace: (windowId: WindowId) => ProjectedWindowWorkspace | undefined;
   readonly readWindowWorkspaces: () => ReadonlyArray<ProjectedWindowWorkspace>;
   readonly readEnvironmentPresentation: (
@@ -292,7 +292,7 @@ export interface PersistenceService {
   readonly readProviderCatalogs?: () => ReadonlyArray<ProviderCatalogSnapshot>;
   readonly readChatSettings: () => ProjectedChatSettings | undefined;
   readonly readThread: (threadId: ThreadId) => Thread | undefined;
-  readonly readThreads: (routes: ReadonlyArray<OctantMode>) => ReadonlyArray<Thread>;
+  readonly readThreads: (routes: ReadonlyArray<ThreadRoute>) => ReadonlyArray<Thread>;
   readonly readThreadWithoutFolder: (threadId: ThreadId) => ThreadWithoutFolder | undefined;
   readonly readThreadsWithoutFolder: () => ReadonlyArray<ThreadWithoutFolder>;
   /** One page of archived threads, newest first; see `readArchivedThreadsWithoutFolder`. */
@@ -327,8 +327,8 @@ export interface PersistenceService {
   readonly readCodeSettings: () => ProjectedCodeSettings | undefined;
   readonly readThemeSettings: () => ProjectedThemeSettings | undefined;
   readonly readThreadWithCheckout: (threadId: ThreadId) => ThreadWithCheckout | undefined;
-  /** The modes whose journaled thread answers to this id; see `readThreadIdModes`. */
-  readonly readThreadIdModes: (threadId: string) => ReadonlyArray<OctantMode>;
+  /** The modes whose journaled thread answers to this id; see `readRoutesForThreadId`. */
+  readonly readRoutesForThreadId: (threadId: string) => ReadonlyArray<ThreadRoute>;
   /** Thread identities for a whole page in one read. */
   readonly readThreadRoutes: (
     threadIds: ReadonlyArray<string>,
@@ -1026,7 +1026,7 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       readCodeSettings: () => readCodeSettings(connection),
       readThemeSettings: () => readThemeSettings(connection),
       readThreadWithCheckout: (threadId) => readThreadWithCheckout(connection, threadId),
-      readThreadIdModes: (threadId) => readThreadIdModes(connection, threadId),
+      readRoutesForThreadId: (threadId) => readRoutesForThreadId(connection, threadId),
       readThreadRoutes: (threadIds) => readThreadRoutes(connection, threadIds),
       readThreadsWithCheckout: () => readThreadsWithCheckout(connection),
       readCodeCoordinatorThreads: () =>

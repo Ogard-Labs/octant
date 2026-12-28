@@ -9,7 +9,7 @@ import {
   type AgentRunAuthority,
   type AgentRunParentThreadId,
   type ThreadWithCheckout,
-  type OctantMode,
+  type ThreadRoute,
   type ProjectId,
   type ProviderExecutionPolicy,
   type ProviderInstanceId,
@@ -234,7 +234,7 @@ type AgentRunCreationInput = {
   readonly parentThreadId: AgentRunParentThreadId;
   readonly windowId: string;
   /** A Full device has no desktop layout. Only host-resolved parent facts qualify. */
-  readonly deviceParent?: { readonly mode: OctantMode; readonly projectId: ProjectId | null };
+  readonly deviceParent?: { readonly mode: ThreadRoute; readonly projectId: ProjectId | null };
   readonly codeSessionAuthority: CodeSessionAuthorityStore;
   readonly activeTurn?: CodeParentActiveTurn;
   /**
@@ -269,7 +269,7 @@ function authorizeParentThread(
   const reach =
     deviceParent === undefined ? input.readWindowReach(input.windowId as WindowId) : undefined;
   if (reach === undefined && deviceParent === undefined) return undefined;
-  const admits = (mode: OctantMode, projectId: ProjectId | null): boolean => {
+  const admits = (mode: ThreadRoute, projectId: ProjectId | null): boolean => {
     if (deviceParent !== undefined) {
       return deviceParent.mode === mode && deviceParent.projectId === projectId;
     }
@@ -509,7 +509,7 @@ export function scheduledAgentRunLiveAuthority(
  */
 export function windowShowsAgentRunThread(
   reach: WindowReach,
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadId: string,
   hostId: string,
 ): boolean {

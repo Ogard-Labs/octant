@@ -28,7 +28,7 @@ import {
   type CanvasExportPrepareRequest,
   type CanvasHtmlFileRequest,
   type CanvasPlanTaskReviseCommand,
-  type OctantMode,
+  type ThreadRoute,
 } from "@octant/contracts";
 import { Schema } from "effect";
 import {
@@ -70,7 +70,7 @@ import { MobileInboxFailure, type MobileRemoteTransport } from "./mobileInboxCli
 export async function listMobileThreadCanvases(
   transport: MobileRemoteTransport,
   input: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly projectId: string | null | undefined;
   },

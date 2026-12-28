@@ -1,4 +1,4 @@
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { decodeThreadFolderState } from "@octant/contracts/thread-folders";
 import { describe, expect, it } from "vitest";
 import {
@@ -20,7 +20,7 @@ interface Made {
   readonly createdAt?: string;
 }
 
-function list(mode: OctantMode, made: ReadonlyArray<Made>) {
+function list(mode: ThreadRoute, made: ReadonlyArray<Made>) {
   const folders = made.map(
     ({ name, pinned = false, colour = "neutral", createdAt = AT }, order) => ({
       id: uuid(),

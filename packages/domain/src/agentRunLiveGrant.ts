@@ -1,4 +1,4 @@
-import type { AgentRunAuthority, OctantMode } from "@octant/contracts";
+import type { AgentRunAuthority, ThreadRoute } from "@octant/contracts";
 import { defaultAgentRunAuthorityCeilingForMode } from "./agentRunAuthorityCeiling";
 import {
   AgentRunPolicyRejected,
@@ -14,7 +14,7 @@ import {
  * observed from the parent thread, never client-supplied ceilings.
  */
 export interface AgentRunLiveParentGrantFacts {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly filesystem: boolean;
   readonly shell: boolean;
   readonly git: boolean;

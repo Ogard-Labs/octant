@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "./threadProtocol";
 import { CanvasVersion } from "./canvas";
 /**
  * A thread's cards about the person's linked computers: the agent's request
@@ -9,7 +10,7 @@ import { Schema } from "effect";
 import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { UtcTimestamp } from "./events";
 import { HubMemberId } from "./hubAndSpokes";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { WorkAccess } from "./folderThreads";
 import { AnyAttachmentMediaType } from "./attachmentMediaType";
 
@@ -18,7 +19,7 @@ const bounded = (maxLength: number) =>
 
 /** The legacy route travels with an ID so older computers can address the same thread. */
 export const MovedThreadReference = Schema.Struct({
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadId: GuidString,
 });
 export type MovedThreadReference = typeof MovedThreadReference.Type;
@@ -340,7 +341,7 @@ const movedAttachment = Schema.Union([
   Schema.Struct({ ...attachmentMetadata, imageBase64: attachmentBody }),
 ]);
 export type MovedAttachment = typeof movedAttachment.Type;
-const checkpointMode = Schema.Literals(["work", "code"]);
+const checkpointMode = Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]);
 const checkpointOutcome = Schema.Literals(["source-read-only", "both-continue"]);
 export const PersonalMoveResult = Schema.Union([
   Schema.Struct({
@@ -642,7 +643,7 @@ export const MovePhoneCard = Schema.Struct({
   destination: bounded(256),
   threadId: GuidString,
   title: bounded(512),
-  mode: OctantMode,
+  mode: ThreadRoute,
   expiresAt: UtcTimestamp,
 });
 export type MovePhoneCard = typeof MovePhoneCard.Type;
@@ -805,7 +806,7 @@ export const RECEIVED_MOVES_PATH = "/api/thread-move-requests/received";
 /** Only local navigation ids. The window already has the titles of threads it can show. */
 export const ReceivedMoves = Schema.Array(
   Schema.Struct({
-    mode: OctantMode,
+    mode: ThreadRoute,
     threadId: GuidString,
     from: bounded(256),
   }),

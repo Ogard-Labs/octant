@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { randomUUID } from "node:crypto";
 import { TODO_AGGREGATE_TYPE, TODO_LIST_HOST_AGGREGATE_TYPE } from "@octant/contracts/todos";
 import {
@@ -73,7 +74,7 @@ export class MachineChangeFeed {
   readonly #waiters = new Set<InternalWaiter>();
   readonly #maxFrames: number;
   readonly #epoch: string;
-  readonly #modes = new Map<string, "chat" | "work" | "code">();
+  readonly #modes = new Map<string, ThreadRoute>();
   #nextSequence = 1;
   #remoteFollowers = 0;
   #closed = false;
@@ -211,7 +212,7 @@ export class MachineChangeFeed {
     readonly aggregateId?: unknown;
     readonly eventName?: string;
     readonly payload?: unknown;
-  }): "chat" | "work" | "code" | undefined {
+  }): ThreadRoute | undefined {
     const { aggregateType, eventName, payload } = event;
     if (aggregateType === "agent-run") {
       if (eventName === "agent.run-requested@1") {
@@ -248,7 +249,7 @@ export class MachineChangeFeed {
       : undefined;
   }
 
-  #remember(subject: unknown, mode: unknown): "chat" | "work" | "code" | undefined {
+  #remember(subject: unknown, mode: unknown): ThreadRoute | undefined {
     if (mode !== "chat" && mode !== "work" && mode !== "code") return undefined;
     if (typeof subject === "string") {
       this.#modes.set(subject, mode);
@@ -260,7 +261,7 @@ export class MachineChangeFeed {
     return mode;
   }
 
-  #recall(subject: unknown): "chat" | "work" | "code" | undefined {
+  #recall(subject: unknown): ThreadRoute | undefined {
     return typeof subject === "string" ? this.#modes.get(subject) : undefined;
   }
 

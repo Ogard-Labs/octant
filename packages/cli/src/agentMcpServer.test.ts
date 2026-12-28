@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -41,10 +42,7 @@ function codeProject(): unknown {
 type Turn = agentThreads.AgentThreadSnapshot["turns"][number];
 
 /** A thread whose turns the test moves along; `send` adds the new one. */
-function thread(
-  mode: "chat" | "code" | "work",
-  options: { readonly sendAnswers?: Promise<void> } = {},
-) {
+function thread(mode: ThreadRoute, options: { readonly sendAnswers?: Promise<void> } = {}) {
   const turns: Turn[] = [];
   const sent: string[] = [];
   const port: agentThreads.AgentThreadPort = {

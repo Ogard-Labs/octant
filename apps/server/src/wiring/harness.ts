@@ -1,4 +1,4 @@
-import { THREAD_STREAM_BY_MODE } from "@octant/contracts/modes";
+import { THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
 import { hasThreadFolder } from "@octant/domain/thread-policy";
 import { projectGithubLaunch, ProjectGithubLoginUnavailable } from "../github/projectGithubLaunch";
 import type { ProjectGithubAccounts } from "../github/projectGithubAccounts";
@@ -55,7 +55,7 @@ import {
   decodeProjectId,
   decodeNativeHarnessTurnId,
   LOCAL_HOST_ID,
-  type OctantMode,
+  type ThreadRoute,
   PROMPT_PREDICTION_REQUEST_SHAPE,
   PROMPT_PREDICTION_USAGE_AGGREGATE_TYPE,
   isAcpAgentKind,
@@ -344,7 +344,7 @@ export function wireHarness(deps: HarnessDependencies) {
   } = deps;
   // Read on every turn, so a change in Settings applies to the next turn
   // without a restart.
-  const predictsNextMessage = (mode: OctantMode): boolean =>
+  const predictsNextMessage = (mode: ThreadRoute): boolean =>
     nextMessageSuggestionsOn(
       persistence.readShellSettings()?.settings ?? defaultShellSettings(),
       mode,
@@ -916,7 +916,7 @@ export function wireHarness(deps: HarnessDependencies) {
   // continuation of its own turn leaves the thread's other turns as they are.
   type RecoveryLifted = {
     readonly threadId: string;
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly operationId?: string;
   };
   const recoveryLiftedListeners: Array<(input: RecoveryLifted) => void> = [];
@@ -1200,7 +1200,7 @@ export function wireHarness(deps: HarnessDependencies) {
         return (
           readSpendCeiling(persistence.connection, {
             kind: "thread",
-            threadType: THREAD_STREAM_BY_MODE[scope.mode],
+            threadType: THREAD_STREAM_BY_ROUTE[scope.mode],
             threadId: scope.threadId,
           }) === undefined &&
           (scope.projectId === undefined ||

@@ -2,7 +2,7 @@ import { Schema } from "effect";
 import { LOCAL_HOST_ID, ToolRootId, ToolWorktreeId } from "@octant/contracts";
 import type {
   ThreadWithCheckout,
-  OctantMode,
+  ThreadRoute,
   WorkAccess,
   ThreadWithFolderGrant,
   ThreadExternalContentTaint,
@@ -47,7 +47,7 @@ export interface NativeHarnessAuthorityOptions {
 
 export interface NativeHarnessAuthority {
   /** The authority a thread holds right now, or nothing when it speaks for nothing. */
-  readonly resolve: (threadId: string, mode: OctantMode) => ToolActionAuthority | undefined;
+  readonly resolve: (threadId: string, mode: ThreadRoute) => ToolActionAuthority | undefined;
   readonly service: ToolCallAuthorityService;
 }
 
@@ -106,7 +106,7 @@ export function createNativeHarnessAuthority(
       extension: { kind: "core" },
     };
   };
-  const resolve = (threadId: string, mode: OctantMode): ToolActionAuthority | undefined =>
+  const resolve = (threadId: string, mode: ThreadRoute): ToolActionAuthority | undefined =>
     resolver.resolve(threadId as never, mode) ??
     (mode === "code"
       ? serverCodeAuthority(threadId)

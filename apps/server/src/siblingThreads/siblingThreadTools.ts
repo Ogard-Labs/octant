@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { WorkerTargets, type LinkedPlacement } from "../coordinator/linkedWorkers";
 import { deterministicUuid } from "../deterministicUuid";
 import {
@@ -1105,7 +1106,7 @@ const TAKE_OVER_ELSEWHERE_HELP: Readonly<Record<"code" | "work", string>> = (() 
 /** The recipe goes to a turn that may both message a thread and settle it. */
 function takeOverHelp(
   operations: ReadonlyArray<ThreadsToolOperation>,
-  mode: "code" | "work" | "chat",
+  mode: ThreadRoute,
   reachesOtherComputers = false,
 ): string | undefined {
   if (mode === "chat" || !operations.includes("send") || !operations.includes("organize"))
@@ -1117,7 +1118,7 @@ function takeOverHelp(
 
 function helpLineFor(
   operation: ThreadsToolOperation,
-  mode: "code" | "work" | "chat",
+  mode: ThreadRoute,
   waitLimitMs: number,
 ): string {
   if (operation === "wait") return waitHelpLine(waitLimitMs);
@@ -1138,7 +1139,7 @@ export function threadsToolDefinition(
   operations: ReadonlyArray<ThreadsToolOperation>,
   /** Navigator's conversation follows the person's work in every Project, not one. */
   view: "project" | "host" = "project",
-  mode: "code" | "work" | "chat" = "code",
+  mode: ThreadRoute = "code",
   /** The person's wait limit; `wait` names it so a model asks for no more than it gets. */
   waitLimitMs: number = DEFAULT_SIBLING_THREAD_WAIT_LIMIT_MS,
 ): ProviderToolDefinition {
@@ -1565,7 +1566,7 @@ export interface CoordinatorToolPort {
  */
 export function createThreadsTools(input: {
   readonly operationId?: string;
-  readonly mode: "work" | "code" | "chat";
+  readonly mode: ThreadRoute;
   /** Navigator's conversation, the one Chat thread this tool reaches. */
   readonly hostConversation?: boolean;
   readonly windowId: WindowId;

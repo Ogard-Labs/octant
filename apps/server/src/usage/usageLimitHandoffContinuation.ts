@@ -7,6 +7,7 @@
  * account: a crash between the handoff and this send loses the continuation,
  * and the thread then waits on the new account as a plain handoff does.
  */
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { activeChatTurns } from "@octant/domain/chat-policy";
 import {
   decodeThreadId,
@@ -22,7 +23,7 @@ import {
 } from "./usageResumePorts";
 
 export type HandedOffStop = {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   /** The stopped turn's own id: the Chat attempt, the Work turn, the Code operation. */
   readonly stopId: string;

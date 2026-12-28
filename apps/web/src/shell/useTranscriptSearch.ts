@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   MAX_THREAD_SEARCH_PROJECTS,
   type ThreadSearchScope,
@@ -96,7 +97,7 @@ export async function searchThreadsInScope(
   client: ThreadSearchClient,
   request: {
     readonly query: string;
-    readonly modes: ReadonlyArray<"chat" | "work" | "code">;
+    readonly modes: ReadonlyArray<ThreadRoute>;
     readonly projectIds?: ReadonlyArray<string>;
     readonly signal: AbortSignal;
   },

@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "./threadProtocol";
+import { ThreadRoute } from "./threadRoute";
 import {
   AutomationId,
   AutomationLocalTime,
@@ -272,7 +274,7 @@ export type AutomationWeeklyResolution = typeof AutomationWeeklyResolution.Type;
 export const AutomationThreadFinishedTrigger = Schema.Struct({
   kind: Schema.Literal("thread-finished"),
   targetThreadId: AutomationThreadId,
-  targetMode: Schema.Literals(["chat", "work", "code"]),
+  targetMode: ThreadRoute,
   targetProjectId: ProjectId,
   /** Optional hub member owning the target thread; omitted for local waits. */
   targetMemberId: Schema.optional(HostId),
@@ -295,7 +297,7 @@ export type AutomationThreadFinishedTrigger = typeof AutomationThreadFinishedTri
 const AutomationFinishWaitSpecFields = {
   waitId: AutomationFinishWaitId,
   targetThreadId: AutomationThreadId,
-  targetMode: Schema.Literals(["chat", "work", "code"]),
+  targetMode: ThreadRoute,
   targetProjectId: ProjectId,
   targetMemberId: Schema.optional(HostId),
   targetMemberName: Schema.optional(boundedText(128)),
@@ -322,7 +324,7 @@ export type AutomationTrigger = typeof AutomationTrigger.Type;
 
 // ── Authority, principal, and binding receipts ─────────────────────────────
 
-export const AutomationMode = Schema.Literals(["chat", "work", "code"]);
+export const AutomationMode = ThreadRoute;
 export type AutomationMode = typeof AutomationMode.Type;
 
 /**
@@ -331,8 +333,8 @@ export type AutomationMode = typeof AutomationMode.Type;
  * return to a thread of any mode, Chat included (maintainer decision,
  * 2026-11-21), so it takes {@link AutomationMode}.
  */
-export const AutomationThreadMode = Schema.Literals(["work", "code"]);
-export type AutomationThreadMode = typeof AutomationThreadMode.Type;
+export const AutomationThreadRoute = Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]);
+export type AutomationThreadRoute = typeof AutomationThreadRoute.Type;
 
 const AutomationLocalUserPrincipal = Schema.Struct({
   kind: Schema.Literal("local-user"),
@@ -511,13 +513,13 @@ export const AutomationBindingReceipt = Schema.Union([
   // A Chat Project holds no folder, so its receipt names only the Project
   // version the person saw.
   Schema.Struct({
-    kind: Schema.Literal("chat"),
+    kind: Schema.Literal(THREAD_ROUTE.text),
     hostId: HostId,
     projectId: ProjectId,
     projectVersion: AggregateVersion,
   }),
   Schema.Struct({
-    kind: Schema.Literal("work"),
+    kind: Schema.Literal(THREAD_ROUTE.folder),
     hostId: HostId,
     projectId: ProjectId,
     projectVersion: AggregateVersion,
@@ -525,7 +527,7 @@ export const AutomationBindingReceipt = Schema.Union([
     bindingReceiptId: BindingReceiptId,
   }),
   Schema.Struct({
-    kind: Schema.Literal("code"),
+    kind: Schema.Literal(THREAD_ROUTE.checkout),
     hostId: HostId,
     projectId: ProjectId,
     projectVersion: AggregateVersion,
@@ -776,7 +778,7 @@ const AutomationWorkflowBinding = Schema.Struct({
 
 const AutomationWorkflowDefinitionFields = {
   ...AutomationDefinitionSharedFields,
-  mode: Schema.Literals(["work", "code"]),
+  mode: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
   targetPolicy: Schema.Literal("workflow-run"),
   workflow: AutomationWorkflowBinding,
   taskPrompt: Schema.optionalKey(Schema.Never),
@@ -1756,7 +1758,7 @@ export const RoutineChangeRequest = Schema.Struct({
   kind: Schema.Literal("routine-change-request"),
   proposalId: RoutineProposalId,
   threadId: AutomationThreadId,
-  mode: AutomationThreadMode,
+  mode: AutomationThreadRoute,
   projectId: ProjectId,
   automationId: AutomationId,
   change: Schema.Literals(["pause", "archive"]),

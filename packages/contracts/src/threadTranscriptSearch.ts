@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "./threadProtocol";
+import { ThreadRoute } from "./threadRoute";
 import { Schema } from "effect";
 import { NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ThreadId } from "./threadId";
@@ -120,7 +122,7 @@ const ThreadSearchHitFields = {
 };
 
 export const FolderlessThreadSearchHit = Schema.Struct({
-  mode: Schema.Literal("chat"),
+  mode: Schema.Literal(THREAD_ROUTE.text),
   threadId: ThreadId,
   turnId: Schema.optional(ChatTurnId),
   ...ThreadSearchHitFields,
@@ -129,14 +131,14 @@ export const FolderlessThreadSearchHit = Schema.Struct({
 });
 
 export const FolderThreadSearchHit = Schema.Struct({
-  mode: Schema.Literal("work"),
+  mode: Schema.Literal(THREAD_ROUTE.folder),
   threadId: ThreadId,
   turnId: Schema.optional(WorkTurnId),
   ...ThreadSearchHitFields,
 });
 
 export const CheckoutThreadSearchHit = Schema.Struct({
-  mode: Schema.Literal("code"),
+  mode: Schema.Literal(THREAD_ROUTE.checkout),
   threadId: ThreadId,
   operationId: Schema.optional(CodeOperationId),
   ...ThreadSearchHitFields,
@@ -155,7 +157,7 @@ export const ThreadSearch = Schema.Struct({
   hits: Schema.Array(ThreadSearchHit).check(Schema.isMaxLength(MAX_CHAT_TRANSCRIPT_SEARCH_HITS)),
   truncated: Schema.Boolean,
   /** Modes the host could not search for this caller; their threads are not in `hits`. */
-  unavailable: Schema.Array(Schema.Literals(["chat", "work", "code"])),
+  unavailable: Schema.Array(ThreadRoute),
 });
 export type ThreadSearch = typeof ThreadSearch.Type;
 
@@ -177,7 +179,7 @@ export const ThreadFind = Schema.Struct({
   scope: ThreadSearchScope,
   hits: Schema.Array(ThreadSearchHit).check(Schema.isMaxLength(MAX_THREAD_FIND_MATCHES)),
   truncated: Schema.Boolean,
-  unavailable: Schema.Array(Schema.Literals(["chat", "work", "code"])),
+  unavailable: Schema.Array(ThreadRoute),
 });
 export type ThreadFind = typeof ThreadFind.Type;
 export const decodeThreadFind = Schema.decodeUnknownSync(ThreadFind, STRICT_DECODE_OPTIONS);

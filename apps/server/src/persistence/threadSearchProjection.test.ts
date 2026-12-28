@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -961,13 +962,7 @@ function openStore() {
         },
       );
     },
-    steered(
-      mode: "chat" | "work" | "code",
-      threadId: string,
-      turnKey: string,
-      index: number,
-      body: string,
-    ) {
+    steered(mode: ThreadRoute, threadId: string, turnKey: string, index: number, body: string) {
       append(
         {
           aggregateType: "thread-message-steering",

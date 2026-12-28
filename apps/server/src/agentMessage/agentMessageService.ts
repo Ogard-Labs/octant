@@ -13,7 +13,7 @@ import {
   type AgentMessageStatusSummary,
   type AgentMessageEndpointId,
   type AgentMessageRefuseReason,
-  type OctantMode,
+  type ThreadRoute,
 } from "@octant/contracts";
 import { Schema } from "effect";
 import {
@@ -61,7 +61,7 @@ const MAX_RECIPIENTS_PER_SEND = 4;
 export interface AgentMessageEndpointFacts {
   readonly projectConversation?: true;
   readonly coordinatorThreadId?: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   /** The Project the thread belongs to, when it has one. */
   readonly projectId: string | undefined;
   readonly terminal: boolean;
@@ -152,7 +152,7 @@ export interface AgentMessageServiceOptions {
     input: RecordExternalContentIngestionInput,
   ) => ExternalContentIngestionResult;
   /** Modes the admitting principal's Open scope covers for both endpoints. */
-  readonly openModes: ReadonlyArray<OctantMode>;
+  readonly openModes: ReadonlyArray<ThreadRoute>;
 }
 
 /**
@@ -213,7 +213,7 @@ export class AgentMessageService {
   readonly #bodyStore: AgentMessageBodyStore;
   readonly #resolveEndpoint: AgentMessageEndpointResolver;
   readonly #recordExternalContentIngestion: AgentMessageServiceOptions["recordExternalContentIngestion"];
-  readonly #openModes: ReadonlySet<OctantMode>;
+  readonly #openModes: ReadonlySet<ThreadRoute>;
 
   constructor(options: AgentMessageServiceOptions) {
     this.#journal = options.journal;

@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { createHash, randomUUID } from "node:crypto";
 import { connectorAppKeeper, connectorAppPageDigest } from "./threadConnectorAppStore";
 import { writeThreadConnectorAppNote } from "./threadConnectorAppNoteStore";
@@ -80,7 +81,7 @@ import { toSafeExportRow } from "./usageExport";
 import { queryUsageRecords, readAllUsageRecords } from "./usageProjection";
 import { openSqlite, type SqliteConnection } from "./sqlitePort";
 import { purgeThreadArtifacts } from "./threadArtifactPurge";
-import { THREAD_STREAM_BY_MODE } from "./threadIdentity";
+import { THREAD_STREAM_BY_ROUTE } from "./threadIdentity";
 import { erasePurgedProjectData, erasePurgedThread } from "./threadPurge";
 import { recognizedManagedWorktreeRoots } from "../code/managedWorktreeService";
 import { ThreadCheckpointProjection } from "./threadCheckpointProjection";
@@ -1864,7 +1865,7 @@ function openHarness(
 
 interface SeededThread {
   readonly id: string;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly marker: string;
 }
 
@@ -2365,7 +2366,7 @@ function seedChildRunSession(harness: Harness, thread: SeededThread, sessionId: 
     .run(
       `managed-session:${runId}`,
       runId,
-      THREAD_STREAM_BY_MODE[thread.mode],
+      THREAD_STREAM_BY_ROUTE[thread.mode],
       thread.id,
       JSON.stringify({ binding: "fixture-binding", sessionId }),
       now,

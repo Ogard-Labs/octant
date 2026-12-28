@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   decodeThreadWithCheckout,
   decodeWindowId,
@@ -470,7 +471,7 @@ describe("coordinator workers and attended children", () => {
 
 describe("a message sent now on a thread", () => {
   const projectId = base.projectId;
-  const scope = (mode: "chat" | "code" | "work") =>
+  const scope = (mode: ThreadRoute) =>
     ({ mode, threadId: base.id }) as Parameters<
       ReturnType<typeof closeSecretCardsOnMessage>
     >[0]["scope"];

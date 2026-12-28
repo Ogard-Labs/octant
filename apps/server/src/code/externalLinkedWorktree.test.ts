@@ -603,7 +603,7 @@ describe("imported linked-worktree thread lifecycle and never-managed isolation"
 
           const persistencePort = {
             journal: persistence.journal,
-            readThreadIdModes: (id: string) => persistence.readThreadIdModes(id),
+            readRoutesForThreadId: (id: string) => persistence.readRoutesForThreadId(id),
             readThreadWithCheckout: (id: ThreadId) => persistence.readThreadWithCheckout(id),
             readThreadsWithCheckout: () => persistence.readThreadsWithCheckout(),
             readCodeCheckout: (id: CodeCheckoutIdentity["id"]) => persistence.readCodeCheckout(id),

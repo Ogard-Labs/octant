@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { IntegrationClient } from "@octant/client-runtime/integration-client";
 import type {
   IntegrationAccountEntry,
@@ -65,7 +66,7 @@ export function resolveLinearChipAccount(input: {
  */
 export function shouldProbeLinearAuthentication(
   pluginEffective: boolean,
-  mode: "chat" | "work" | "code",
+  mode: ThreadRoute,
 ): boolean {
   return pluginEffective && mode === "code";
 }

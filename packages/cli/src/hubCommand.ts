@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { readFile } from "node:fs/promises";
 import { createInterface } from "node:readline";
 import {
@@ -132,7 +133,7 @@ export type HubCliCommand =
   | {
       readonly action: "visitor";
       readonly mode: "share";
-      readonly threadMode: "code" | "chat" | "work";
+      readonly threadMode: ThreadRoute;
       readonly threadId: string;
       readonly scope: "read";
       readonly hours?: number;

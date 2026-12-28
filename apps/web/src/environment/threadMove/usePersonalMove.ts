@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { scheduleVisibleInterval } from "../../polling/documentVisibility";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -39,7 +40,7 @@ interface MoveState {
 
 type Complete = Extract<PersonalMoveResult, { status: "complete" }>;
 type ContinueMove = {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly send: (
     threadId: string,
     next: NonNullable<Complete["nextChat"] | Complete["nextCode"]>,

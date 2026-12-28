@@ -1,5 +1,5 @@
 import type { HostId } from "@octant/contracts/host";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { decodeWorkspaceTabId, type WorkspaceTab } from "@octant/contracts/shell";
 import type { Thread } from "@octant/contracts/thread";
 
@@ -8,7 +8,7 @@ export type ThreadPaneTarget = Pick<Thread, "id" | "title" | "projectId">;
 
 /** Clicks, pins and drops use the same tab identity, including on older hosts. */
 export function threadSurface(
-  mode: OctantMode,
+  mode: ThreadRoute,
   thread: ThreadPaneTarget,
   hostId?: HostId,
 ): WorkspaceTab {

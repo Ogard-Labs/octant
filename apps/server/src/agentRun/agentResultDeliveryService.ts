@@ -1,4 +1,8 @@
-import { THREAD_STREAM_BY_MODE, isThreadStream, type ThreadStream } from "@octant/contracts/modes";
+import {
+  THREAD_STREAM_BY_ROUTE,
+  isThreadStream,
+  type ThreadStream,
+} from "@octant/contracts/thread-route";
 /**
  * The host's delivery of a finished subagent run's result into its parent
  * thread. A run that reaches a final lifecycle state owes its parent a
@@ -107,7 +111,7 @@ const owesDelivery = (run: AgentRun): boolean =>
   run.resultDelivery === undefined;
 
 const aggregateTypeFor = (run: AgentRun): ThreadStream | undefined =>
-  THREAD_STREAM_BY_MODE[run.workspaceReceipt.mode];
+  THREAD_STREAM_BY_ROUTE[run.workspaceReceipt.mode];
 
 export class AgentResultDeliveryService {
   readonly #options: AgentResultDeliveryServiceOptions;

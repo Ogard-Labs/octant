@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import "../styles/environment.css";
 import "../styles/automation.css";
 import type { AutomationClient } from "@octant/client-runtime";
@@ -165,7 +166,7 @@ export function EnvironmentRoutines(props: {
   readonly client: AutomationClient;
   readonly threadId: string;
   readonly projectId: string;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly onOpenRoutine?: (automationId: string) => void;
   /** The form the Add menu asked for; each new request opens it here. */
   readonly request?: RoutineRequest | undefined;

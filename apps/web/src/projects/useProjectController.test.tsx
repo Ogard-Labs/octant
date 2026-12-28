@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   LOCAL_HOST_ID,
   decodeBindingRevisionId,
@@ -40,7 +41,7 @@ function deferred<T>() {
 
 function project(
   id: ProjectId,
-  type: "chat" | "work" | "code",
+  type: ThreadRoute,
   overrides: Partial<ProjectSummary> = {},
 ): ProjectSummary {
   const common = {

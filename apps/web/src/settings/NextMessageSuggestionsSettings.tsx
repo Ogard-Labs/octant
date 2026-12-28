@@ -1,13 +1,16 @@
 import type { NextMessageSuggestionsSetting } from "@octant/contracts/shell";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { SettingRow } from "./primitives";
 
-const ALL_MODES: ReadonlyArray<OctantMode> = ["chat", "work", "code"];
+const ALL_MODES: ReadonlyArray<ThreadRoute> = ["chat", "work", "code"];
 
 const MODE_ROWS: Readonly<
-  Record<OctantMode, { readonly label: string; readonly where: string; readonly settingId: string }>
+  Record<
+    ThreadRoute,
+    { readonly label: string; readonly where: string; readonly settingId: string }
+  >
 > = {
   chat: {
     label: "Suggest my next message",
@@ -78,7 +81,7 @@ export function NextMessageSuggestionsSettings(props: NextMessageSuggestionsSett
 
 /** Whether one kind of thread offers suggestions; its choice is kept while they are off. */
 export function NextMessageSuggestionsModeSetting(
-  props: NextMessageSuggestionsSettingsProps & { readonly mode: OctantMode },
+  props: NextMessageSuggestionsSettingsProps & { readonly mode: ThreadRoute },
 ) {
   const setting = props.value ?? EVERY_MODE;
   const row = MODE_ROWS[props.mode];

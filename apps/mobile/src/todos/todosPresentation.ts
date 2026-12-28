@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { MobileInboxRow } from "@octant/client-runtime";
 import {
   TODO_TITLE_MAX_CHARACTERS,
@@ -105,7 +106,7 @@ export function mobileTickCommand(todo: Todo): TodoCommand {
 /** What a Start fills the New thread page with. Nothing starts until the person sends. */
 export interface MobileTodoStartDraft {
   readonly prompt: string;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly projectId?: string;
 }
 
@@ -141,7 +142,7 @@ export function mobileTodoStartDraft(
 export interface MobileStartedThread {
   readonly hostId: string;
   readonly threadId: string;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
 }
 
 export function mobileTodoLinkCommand(todoId: string, thread: MobileStartedThread): TodoCommand {

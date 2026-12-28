@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   isAgentGrantSession,
   principalActsAsHostPerson,
@@ -218,7 +219,7 @@ export interface AutomationRouteDependencies {
   }) => Promise<RemoteFinishWaitTargetRead>;
   /** Lists local (and connected remote) threads the caller can wait on. */
   readonly listFinishWaitTargets?: (input: {
-    readonly accessible: ReadonlyMap<string, "chat" | "work" | "code">;
+    readonly accessible: ReadonlyMap<string, ThreadRoute>;
   }) =>
     | ReadonlyArray<AutomationFinishWaitTargetCandidate>
     | Promise<
@@ -416,7 +417,7 @@ export function createAutomationRouteHandler(dependencies: AutomationRouteDepend
 
 const AUTOMATION_TOTALS_WINDOW_DAYS = 30;
 
-type AccessibleProjects = ReadonlyMap<string, "chat" | "work" | "code">;
+type AccessibleProjects = ReadonlyMap<string, ThreadRoute>;
 
 /** Active Projects the authenticated principal can reach right now. */
 async function accessibleProjects(
@@ -424,7 +425,7 @@ async function accessibleProjects(
   context: PrincipalRouteContext,
 ): Promise<AccessibleProjects> {
   const bootstrap = await dependencies.projects.bootstrap(context.scopeId);
-  const accessible = new Map<string, "chat" | "work" | "code">();
+  const accessible = new Map<string, ThreadRoute>();
   for (const project of bootstrap.active) {
     if (project.lifecycle === "active") accessible.set(String(project.id), project.type);
   }
@@ -1629,7 +1630,7 @@ async function handleThreadRoutine(
  */
 async function checkRoutineThreadTarget(
   dependencies: AutomationRouteDependencies,
-  accessible: ReadonlyMap<string, "chat" | "work" | "code">,
+  accessible: ReadonlyMap<string, ThreadRoute>,
   command: AutomationCommand,
 ): Promise<
   | { readonly kind: "verified"; readonly target: AutomationThreadTarget }

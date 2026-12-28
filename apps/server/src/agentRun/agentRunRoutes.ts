@@ -44,7 +44,7 @@ import {
   type AgentRunId,
   type AgentRunParentThreadId,
   type AggregateVersion,
-  type OctantMode,
+  type ThreadRoute,
   type ProjectId,
   type ProviderInstanceId,
 } from "@octant/contracts";
@@ -169,7 +169,7 @@ export interface AgentRunRouteDependencies {
    */
   readonly resolveCenterContext: (input: {
     readonly parentThreadId: AgentRunParentThreadId;
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly requestId: AgentRun["requestId"];
     readonly workspaceReceipt: AgentRun["workspaceReceipt"];
   }) => {
@@ -182,7 +182,7 @@ export interface AgentRunRouteDependencies {
    */
   readonly snapshotCanvas?: (input: {
     readonly parentThreadId: AgentRunParentThreadId;
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly title: string;
     readonly blocks: ReadonlyArray<CanvasBlock>;
   }) => AgentRunCanvasSnapshotResult | Promise<AgentRunCanvasSnapshotResult>;

@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   AUTOMATION_WEBHOOK_INTEGRATION_ID,
   AutomationEventSourceObserved,
@@ -112,7 +113,7 @@ const MAX_CONSUMED_OCCURRENCE_KEYS = 1_024;
 
 export interface ListAutomationSummariesInput {
   readonly hostId: HostId;
-  readonly mode: "all" | "chat" | "work" | "code";
+  readonly mode: "all" | ThreadRoute;
   readonly projectId?: ProjectId | undefined;
   readonly search?: string | undefined;
   readonly limit: number;
@@ -123,10 +124,10 @@ export interface ListAutomationSummariesInput {
 
 export interface AutomationTotalsInput {
   readonly hostId: HostId;
-  readonly mode: "all" | "chat" | "work" | "code";
+  readonly mode: "all" | ThreadRoute;
   readonly projectId?: ProjectId | undefined;
   /** Project ids the caller may see, with their mode: the route's item filter. */
-  readonly accessible: ReadonlyMap<string, "chat" | "work" | "code">;
+  readonly accessible: ReadonlyMap<string, ThreadRoute>;
   /** Runs created at or after this instant count toward `runs` and `succeeded`. */
   readonly since: UtcTimestamp;
   readonly includeThreadFinished?: boolean;

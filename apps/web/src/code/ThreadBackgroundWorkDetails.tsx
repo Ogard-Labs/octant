@@ -1,5 +1,5 @@
 import type {
-  OctantMode,
+  ThreadRoute,
   CodeProjectPullRequestForgeTarget,
   ThreadWakeup,
 } from "@octant/contracts";
@@ -47,7 +47,7 @@ export function ThreadBackgroundWorkDetails(props: {
   readonly onOpenSubagent?: ((id: string) => void) | undefined;
   readonly onOpenThread?:
     | ((thread: {
-        readonly mode: OctantMode;
+        readonly mode: ThreadRoute;
         readonly threadId: string;
         readonly title: string;
       }) => void)

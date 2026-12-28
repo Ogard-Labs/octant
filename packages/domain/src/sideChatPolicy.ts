@@ -5,7 +5,7 @@ import {
   MAX_SIDE_CHAT_SOURCE_SUBAGENT_RUNS,
   MAX_SIDE_CHAT_SOURCE_TRANSCRIPT_CHARACTERS,
   MAX_SIDE_CHAT_SOURCE_TRANSCRIPT_ENTRIES,
-  type OctantMode,
+  type ThreadRoute,
   type ThreadMentionTranscriptEntry,
 } from "@octant/contracts";
 import { THREAD_BINDING_LABEL } from "./threadScopeLabels";
@@ -133,7 +133,7 @@ export interface SideChatSourceState {
 
 export interface SideChatSourceWindow {
   readonly title: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly placement: { readonly kind: string; readonly label?: string };
   readonly transcript: ReadonlyArray<{ readonly role: string; readonly text: string }>;
   readonly truncated: boolean;
@@ -187,7 +187,10 @@ export function formatSideChatSourceContext(input: {
   return sections.join("\n\n");
 }
 
-function fileToolsLine(mode: OctantMode, readToolNames: ReadonlyArray<string>): string | undefined {
+function fileToolsLine(
+  mode: ThreadRoute,
+  readToolNames: ReadonlyArray<string>,
+): string | undefined {
   // Chat has no filesystem, so there is nothing to read and nothing to excuse.
   if (mode === "chat") return undefined;
   if (readToolNames.length === 0) {

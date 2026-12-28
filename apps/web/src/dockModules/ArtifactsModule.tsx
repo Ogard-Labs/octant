@@ -17,7 +17,7 @@ import {
 } from "@octant/contracts/canvas-cards";
 import type { CanvasId, CanvasVersionId } from "@octant/contracts/canvas";
 import { LOCAL_HOST_ID, decodeHostId } from "@octant/contracts/host";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectId } from "@octant/contracts/projects";
 import { decodeWorkspaceTab, decodeWorkspaceTabId } from "@octant/contracts";
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
@@ -66,7 +66,7 @@ type Listing =
 interface OpenArtifactSelection {
   readonly canvasId: CanvasId;
   readonly versionId: CanvasVersionId;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly title: string;
   readonly projectId?: ProjectId;
 }

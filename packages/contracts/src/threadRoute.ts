@@ -1,12 +1,10 @@
 import { Schema } from "effect";
-import { THREAD_ROUTE } from "./threadProtocol";
+import { THREAD_ROUTE, THREAD_ROUTES } from "./threadProtocol";
+import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 
-export const OctantMode = Schema.Literals([
-  THREAD_ROUTE.text,
-  THREAD_ROUTE.folder,
-  THREAD_ROUTE.checkout,
-]);
-export type OctantMode = typeof OctantMode.Type;
+/** Resource and wire routing for one thread. The route does not confer access. */
+export const ThreadRoute = Schema.Literals(THREAD_ROUTES);
+export type ThreadRoute = typeof ThreadRoute.Type;
 
 export const ProductSurfaceSettings = Schema.Struct({
   textThreadsEnabled: Schema.Boolean,
@@ -21,15 +19,17 @@ export const DEFAULT_PRODUCT_SURFACE_SETTINGS: ProductSurfaceSettings = {
 
 /** The journal key keeps the resource scope of a thread, including when a
  * historical ID occurs under more than one binding. It grants no access. */
-export const THREAD_STREAM_BY_MODE = {
+export const THREAD_STREAM_BY_ROUTE = {
   [THREAD_ROUTE.text]: "thread.text",
   [THREAD_ROUTE.folder]: "thread.folder",
   [THREAD_ROUTE.checkout]: "thread.checkout",
-} as const satisfies Readonly<Record<OctantMode, string>>;
+} as const satisfies Readonly<Record<ThreadRoute, string>>;
 export const ThreadStream = Schema.Literals([
-  THREAD_STREAM_BY_MODE.chat,
-  THREAD_STREAM_BY_MODE.work,
-  THREAD_STREAM_BY_MODE.code,
+  THREAD_STREAM_BY_ROUTE[THREAD_ROUTE.text],
+  THREAD_STREAM_BY_ROUTE[THREAD_ROUTE.folder],
+  THREAD_STREAM_BY_ROUTE[THREAD_ROUTE.checkout],
 ]);
 export type ThreadStream = typeof ThreadStream.Type;
 export const isThreadStream = Schema.is(ThreadStream);
+
+export const decodeThreadStream = Schema.decodeUnknownSync(ThreadStream, STRICT_DECODE_OPTIONS);

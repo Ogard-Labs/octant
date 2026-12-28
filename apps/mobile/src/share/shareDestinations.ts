@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   MOBILE_ATTACHMENT_MAX_BYTES,
   mobileAttachmentOffer,
@@ -32,7 +33,7 @@ export type ShareDestination =
   | {
       readonly kind: "thread";
       readonly hostId: string;
-      readonly mode: "chat" | "work" | "code";
+      readonly mode: ThreadRoute;
       readonly threadId: string;
       readonly title: string;
       readonly projectName?: string | undefined;

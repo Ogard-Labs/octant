@@ -1,9 +1,9 @@
 import { decodeProjectId, decodeThreadId } from "@octant/contracts";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ThreadPaneTarget } from "../shell/threadSurface";
 
 export interface UsageSubjectOpeners {
-  readonly selectThread: (mode: OctantMode, threadId: string) => void;
+  readonly selectThread: (mode: ThreadRoute, threadId: string) => void;
   readonly openArchivedThread: (thread: ThreadPaneTarget) => unknown;
   readonly listedFolderlessThreadIds: ReadonlySet<string>;
   readonly folderlessThreadRow: (

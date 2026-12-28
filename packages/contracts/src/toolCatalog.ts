@@ -1,3 +1,4 @@
+import { ThreadRoute } from "./threadRoute";
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { BrowserContextPolicy } from "./browserAutomation";
@@ -77,7 +78,7 @@ export type ClosedToolCatalogEntry = {
   readonly version: number;
   readonly name: string;
   readonly owner: ToolCatalogOwner;
-  readonly modes: ReadonlyArray<"chat" | "work" | "code">;
+  readonly modes: ReadonlyArray<ThreadRoute>;
   readonly requiredCapabilityClass: ToolCatalogCapabilityClass;
   readonly approvalClass: ToolApprovalClass;
   /**
@@ -99,7 +100,7 @@ function entry(input: {
   readonly capabilityId: string;
   readonly version: number;
   readonly owner: ToolCatalogOwner;
-  readonly modes: ReadonlyArray<"chat" | "work" | "code">;
+  readonly modes: ReadonlyArray<ThreadRoute>;
   readonly requiredCapabilityClass: ToolCatalogCapabilityClass;
   readonly approvalClass: ToolApprovalClass;
   readonly irreversibleUnderTaint: boolean;
@@ -162,7 +163,7 @@ const NATIVE_HARNESS_TOOL_POLICY: Readonly<
   Record<
     NativeHarnessToolName,
     {
-      readonly modes: ReadonlyArray<"chat" | "work" | "code">;
+      readonly modes: ReadonlyArray<ThreadRoute>;
       readonly requiredCapabilityClass: ToolCatalogCapabilityClass;
       readonly approvalClass: ToolApprovalClass;
       readonly irreversibleUnderTaint: boolean;

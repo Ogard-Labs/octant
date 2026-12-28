@@ -8,7 +8,7 @@ import type {
   ArtifactLibrarySource,
   ArtifactLibraryTab,
 } from "@octant/contracts/artifact-library";
-import type { CanvasId, MediaArtifactTagTarget, OctantMode, ProjectId } from "@octant/contracts";
+import type { CanvasId, MediaArtifactTagTarget, ThreadRoute, ProjectId } from "@octant/contracts";
 import { useId } from "react";
 import { CanvasMiniature, KIND_BLOCKS } from "../canvas/CanvasMiniature";
 import { ChevronDown, Layers, Plus, Search } from "../ui/icons";
@@ -396,7 +396,7 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
               <FilterMenuGroup<string>
                 label="Threads"
                 onChange={(value) =>
-                  value === ANY ? clear("mode") : change({ mode: value as OctantMode })
+                  value === ANY ? clear("mode") : change({ mode: value as ThreadRoute })
                 }
                 options={[
                   { value: ANY, label: "All threads" },

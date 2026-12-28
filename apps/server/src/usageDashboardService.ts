@@ -1,4 +1,4 @@
-import { THREAD_STREAM_BY_MODE } from "@octant/contracts/modes";
+import { type ThreadRoute, THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
 import { readThreadProject } from "./persistence/threadIdentity";
 import type {
   UsageAttributionEntry,
@@ -273,7 +273,7 @@ function resolveProjectId(
           : resolveProjectId(
               connection,
               cache,
-              THREAD_STREAM_BY_MODE[imageThread.mode],
+              THREAD_STREAM_BY_ROUTE[imageThread.mode],
               imageThread.threadId,
               cacheStats,
             )
@@ -296,7 +296,7 @@ function resolveChildRunProjectId(
   return resolveProjectId(
     connection,
     cache,
-    THREAD_STREAM_BY_MODE[parent.mode],
+    THREAD_STREAM_BY_ROUTE[parent.mode],
     parent.threadId,
     cacheStats,
   );
@@ -309,7 +309,7 @@ function resolveChildRunProjectId(
 function readChildRunParent(
   connection: SqliteConnection,
   runId: string,
-): { readonly mode: "chat" | "work" | "code"; readonly threadId: string } | undefined {
+): { readonly mode: ThreadRoute; readonly threadId: string } | undefined {
   const row = connection
     .prepare(
       `SELECT json_extract(payload_json, '$.run.routingReceipt.mode') AS mode,

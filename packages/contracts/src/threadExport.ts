@@ -15,7 +15,7 @@ import { UtcTimestamp } from "./events";
 import { HostId } from "./host";
 import { ImageArtifactId, ImageJobId } from "./imageGeneration";
 import { MessageSenderKind } from "./messageSender";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { ProjectId } from "./projects";
 import { ProviderInstanceId, ProviderModelId } from "./providers";
 import { ThreadExportToolCall } from "./threadToolCallRecords";
@@ -39,7 +39,7 @@ export const ThreadExportId = Schema.String.check(
 export type ThreadExportId = typeof ThreadExportId.Type;
 
 export const ThreadExportRequest = Schema.Struct({
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadId: ThreadExportId,
 });
 export type ThreadExportRequest = typeof ThreadExportRequest.Type;
@@ -155,7 +155,7 @@ export const ThreadExportBranchOrigin = Schema.Struct({
 export type ThreadExportBranchOrigin = typeof ThreadExportBranchOrigin.Type;
 
 export const ThreadExportProvenance = Schema.Struct({
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadId: ThreadExportId,
   hostId: HostId,
   projectId: Schema.optional(ProjectId),
@@ -186,7 +186,7 @@ export type ThreadExportOmission = typeof ThreadExportOmission.Type;
 export const ThreadExportHeader = Schema.Struct({
   format: ThreadExportFormat,
   threadId: ThreadExportId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   title: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(400)),
   projectId: Schema.optional(ProjectId),
   hostId: HostId,

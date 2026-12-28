@@ -1,4 +1,4 @@
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   createThreadFolderClient,
   type ThreadFolderClient,
@@ -40,7 +40,7 @@ import {
 
 /** A thread as a group holds it: its id and which kind of thread it is. */
 export interface GroupThread {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
 }
 
@@ -118,7 +118,7 @@ export interface ThreadRowGrouping {
 }
 
 interface Undo {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly undoToken: ThreadFolderUndoToken;
   readonly summary: string;
 }

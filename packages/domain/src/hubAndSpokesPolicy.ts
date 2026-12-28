@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type {
   AgentProfileId,
   HostOwnerEntry,
@@ -855,7 +856,7 @@ export function rosterMemberWebOrigin(member: RosterMember): string | undefined 
  */
 export function memberThreadPage(
   webOrigin: string,
-  thread: { readonly mode: "chat" | "work" | "code"; readonly threadId: string },
+  thread: { readonly mode: ThreadRoute; readonly threadId: string },
 ): string | undefined {
   if (!THREAD_ID.test(thread.threadId)) return undefined;
   let url: URL;

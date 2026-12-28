@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import type {
   ProviderApprovalCall,
@@ -137,7 +138,7 @@ export interface ProviderAcquireInput {
    * reports `serverPlacement: "supported"` is given one.
    */
   readonly serverPlacement?: ProviderServerPlacement;
-  readonly mode?: "chat" | "work" | "code";
+  readonly mode?: ThreadRoute;
   /**
    * How long an approval holds on this thread. A driver whose runtime process
    * remembers session approvals and is kept between turns never gives a thread
@@ -701,7 +702,7 @@ export interface ProviderNativeSessions {
   readonly adopt: (input: {
     readonly instanceId: ProviderInstanceId;
     readonly projectRoot: string;
-    readonly mode: "chat" | "work" | "code";
+    readonly mode: ThreadRoute;
     readonly sessionId: ProviderSessionId;
     readonly nativeSessionId: string;
     readonly modelId: ProviderModelId;
@@ -819,7 +820,7 @@ export interface ProviderDriver {
    * still decides every call.
    */
   readonly nativeArtifactTool?: (input: {
-    readonly mode: "chat" | "work" | "code";
+    readonly mode: ThreadRoute;
     readonly executionPolicy: ProviderExecutionPolicy;
   }) => string | undefined;
   readonly probe: (

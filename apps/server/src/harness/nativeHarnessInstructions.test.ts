@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { describe, expect, it } from "vitest";
 import { octantOrientation } from "../orientation/octantOrientation";
 import { appToolHostLines } from "../providers/appToolHostLines";
@@ -77,7 +78,7 @@ describe("native harness instructions", () => {
   });
 
   it("tells every lead what Octant is in the same words in every mode, ahead of the mode's rules", () => {
-    const about = (mode: "chat" | "work" | "code") =>
+    const about = (mode: ThreadRoute) =>
       nativeHarnessInstructions(mode).find((block) => block.text.startsWith("About Octant:"));
     const text = about("chat")?.text ?? "";
     expect(about("work")).toEqual(about("chat"));

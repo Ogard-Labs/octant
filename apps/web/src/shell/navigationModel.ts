@@ -9,7 +9,7 @@ import type {
   ThreadUsageLimited,
 } from "@octant/contracts";
 import type { CodeCheckWait } from "@octant/contracts/code";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   hasTurnStop,
   threadLimitHolds,
@@ -172,7 +172,7 @@ export interface ThreadCheckoutChip {
 
 export interface ThreadNavigationItem {
   /** The owning mode when rows from different lists are shown together. */
-  readonly mode?: OctantMode;
+  readonly mode?: ThreadRoute;
   readonly toolsOff?: true;
   /** Preserve live state when a checkout's attention dot can also mean a follow-up. */
   readonly lifecycle?: Thread["lifecycle"];
@@ -669,7 +669,7 @@ export function layoutSidebarDestinations({
 }
 
 export interface SidebarThreadTarget {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
 }
 
@@ -719,7 +719,7 @@ export function drawnThreadToOpen(
   | {
       readonly threadId: string;
       readonly title: string;
-      readonly mode: OctantMode;
+      readonly mode: ThreadRoute;
       readonly projectId?: string;
     }
   | undefined {

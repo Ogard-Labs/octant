@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { CanvasVersion } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import type { ClientPrincipal } from "../clientPrincipal";
@@ -40,7 +41,7 @@ const projects: ReadonlyArray<ArtifactLibraryProjectRecord> = [
 function version(overrides: {
   readonly canvasId: string;
   readonly projectId: string | null;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly title: string;
 }): CanvasVersion {
   return {

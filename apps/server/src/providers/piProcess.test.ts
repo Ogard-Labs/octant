@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   chmodSync,
   existsSync,
@@ -967,7 +968,7 @@ describe("Pi process boundary", () => {
         temporaryDirectory: f.base,
       });
       const launchFor = (level: {
-        readonly mode: "chat" | "work" | "code";
+        readonly mode: ThreadRoute;
         readonly executionPolicy: ProviderExecutionPolicy;
         readonly strict?: boolean;
         readonly fullAccessSandbox?: boolean;
@@ -1258,7 +1259,7 @@ describe("Pi process boundary", () => {
       prompts: "/own/prompts",
       extensions: ["/own/extensions/guard.ts"],
     };
-    const launch = (mode: "chat" | "work" | "code", policy: ProviderExecutionPolicy) =>
+    const launch = (mode: ThreadRoute, policy: ProviderExecutionPolicy) =>
       piArguments("/bridge.ts", "/sessions", "s-1", mode, policy, [], undefined, own);
     const extensionsOf = (args: ReadonlyArray<string>) =>
       args.flatMap((arg, index) => (args[index - 1] === "--extension" ? [arg] : []));

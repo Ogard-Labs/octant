@@ -5,7 +5,7 @@ import {
   type AgentRunRole,
   type AgentRunWorkspaceReceipt,
   type AgentRunWorkspaceRefusalReason,
-  type OctantMode,
+  type ThreadRoute,
   type ChildWorktreeSnapshot,
 } from "@octant/contracts";
 
@@ -16,7 +16,7 @@ import {
  */
 export interface AgentRunWorkspaceParentFacts {
   readonly threadId: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly projectId?: string;
   readonly bindingRevisionId?: string;
   readonly canonicalRoot?: string;
@@ -31,7 +31,7 @@ export interface AgentRunWorkspaceParentFacts {
 export interface AgentRunIssuedWorkspaceGrant {
   readonly receiptId: string;
   readonly parentThreadId: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly confirmed: boolean;
   readonly expiresAt: number;
   readonly projectId?: string;
@@ -219,7 +219,7 @@ function requireIssued(
     readonly now: number;
   },
   expectedId: string,
-  mode: OctantMode,
+  mode: ThreadRoute,
 ):
   | { readonly status: "admitted"; readonly grant: AgentRunIssuedWorkspaceGrant }
   | { readonly status: "refused"; readonly reason: AgentRunWorkspaceRefusalReason } {

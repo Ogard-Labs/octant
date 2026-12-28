@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProviderExecutionPolicy } from "@octant/contracts";
 
 /**
@@ -45,7 +46,7 @@ export type EgressProxyEndpoint =
 /** How a harness tool command reaches the network. */
 export type HarnessToolNetwork = "none" | "proxied" | "allow";
 
-export type ThreadEgressMode = "chat" | "work" | "code";
+export type ThreadEgressMode = ThreadRoute;
 export type ThreadExecutionPolicy = ProviderExecutionPolicy;
 
 export interface ResolveDefaultThreadEgressPolicyInput {

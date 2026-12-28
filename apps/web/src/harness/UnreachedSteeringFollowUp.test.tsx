@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -28,7 +29,7 @@ const notes = decodeNativeHarnessSteeringTaken({
   ],
 }).taken;
 
-function fixture(mode: "chat" | "work" | "code" = "chat") {
+function fixture(mode: ThreadRoute = "chat") {
   const snapshot = {
     scope: decodeThreadMessageQueueScope({ mode, threadId }),
     version: decodeAggregateVersion(1),

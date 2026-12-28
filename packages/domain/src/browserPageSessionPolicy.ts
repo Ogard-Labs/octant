@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { BrowserPageOpened, BrowserProfile } from "@octant/contracts";
 
 /**
@@ -12,7 +13,7 @@ import type { BrowserPageOpened, BrowserProfile } from "@octant/contracts";
 export interface BrowserPageRecordFacts {
   /** True only when the person's own open route made the request. */
   readonly openedByPerson: boolean;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly dedicated: boolean;
   readonly hostRun: boolean;
   readonly unattended: boolean;

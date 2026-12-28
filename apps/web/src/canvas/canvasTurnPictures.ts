@@ -12,7 +12,7 @@ import {
   decodeWorkAttachmentId,
   decodeWorkAttachmentMediaType,
 } from "@octant/contracts";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { PickerGroup } from "@octant/domain";
 import { selectedModelReadsImages } from "../work/composer/useWorkComposerImages";
 
@@ -30,18 +30,18 @@ export interface CanvasTurnPictures {
    * own mode.
    */
   readonly takesPictures: (input: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly groups: ReadonlyArray<PickerGroup>;
   }) => Promise<boolean>;
   readonly upload: (input: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly name: string;
     readonly bytes: Uint8Array;
   }) => Promise<string>;
   readonly discard: (input: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly attachmentId: string;
   }) => Promise<void>;
@@ -104,7 +104,7 @@ export function createCanvasTurnPictures(port: {
   let code: ReturnType<typeof createCodeClient> | undefined;
   let folderThreads: ReturnType<typeof createFolderThreadClient> | undefined;
   let harness: ReturnType<typeof createNativeHarnessClient> | undefined;
-  const modelOf = async (mode: OctantMode, threadId: string): Promise<CanvasThreadModel> => {
+  const modelOf = async (mode: ThreadRoute, threadId: string): Promise<CanvasThreadModel> => {
     switch (mode) {
       case "chat":
         chat ??= createChatClient(options);

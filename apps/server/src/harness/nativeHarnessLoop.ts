@@ -10,7 +10,7 @@ import {
   type CorrelationId,
   type NativeHarnessTranscriptToolCall,
   type NativeHarnessTranscriptToolResult,
-  type OctantMode,
+  type ThreadRoute,
   type ProviderContextBlock,
   type ProviderDriverKind,
   type ProviderFailure,
@@ -80,7 +80,7 @@ const OMITTED_HISTORY_NOTE =
  * session has no folder, so its lead is pointed at its task list only:
  * naming files on disk would send it after something it cannot reach.
  */
-function workStillReflected(mode: OctantMode | undefined): string {
+function workStillReflected(mode: ThreadRoute | undefined): string {
   return mode === "chat" || mode === undefined
     ? "Your task list still reflects that work."
     : "Your task list and the files on disk still reflect that work.";
@@ -93,7 +93,7 @@ function workStillReflected(mode: OctantMode | undefined): string {
  * folder, so its note does not point the lead at files it cannot reach.
  */
 function omittedHistoryNote(
-  mode: OctantMode | undefined,
+  mode: ThreadRoute | undefined,
   journaledBefore: number | undefined,
 ): string {
   const note = `${OMITTED_HISTORY_NOTE} ${workStillReflected(mode)}`;
@@ -108,7 +108,7 @@ function omittedHistoryNote(
  * A Chat session has no folder, so its summary is asked for no files or
  * changes: naming them would send the lead after something it cannot reach.
  */
-function compactionInstruction(mode: OctantMode): string {
+function compactionInstruction(mode: ThreadRoute): string {
   const preserve =
     mode === "chat"
       ? [
@@ -154,7 +154,7 @@ export interface NativeHarnessConnectionOptions {
   /** The driver the session's resume cursor names, so only that driver resumes it. */
   readonly driverKind: ProviderDriverKind;
   readonly projectRoot: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly transport: NativeHarnessTransport;
   readonly transcripts: NativeHarnessTranscriptStore;
   /** The endpoint's verdict on a turn's input; a failure refuses the turn before anything is recorded. */
@@ -2367,7 +2367,7 @@ function turnStarts(messages: ReadonlyArray<NativeHarnessMessage>): ReadonlyArra
  */
 function compactionSummaryMessage(
   compaction: NativeHarnessTranscriptCompaction,
-  mode: OctantMode,
+  mode: ThreadRoute,
 ): NativeHarnessMessage {
   const replaced =
     compaction.turns === 1
@@ -2444,7 +2444,7 @@ function clipCompactionItem(value: string): string {
 function afterCompaction(
   messages: NativeHarnessMessage[],
   compaction: NativeHarnessTranscriptCompaction | undefined,
-  mode: OctantMode,
+  mode: ThreadRoute,
 ): {
   readonly messages: NativeHarnessMessage[];
   readonly compaction: NativeHarnessTranscriptCompaction | undefined;
@@ -2582,7 +2582,7 @@ export function fitRequest(
     readonly reduceOnce?: boolean | undefined;
     readonly journalNumberOf?: ((message: NativeHarnessMessage) => number | undefined) | undefined;
     /** The session's mode; absent, the note points at no folder. */
-    readonly mode?: OctantMode | undefined;
+    readonly mode?: ThreadRoute | undefined;
   },
 ): NativeHarnessRequest | undefined {
   if (options?.reduceOnce !== true && endpoint.fits(request)) return request;

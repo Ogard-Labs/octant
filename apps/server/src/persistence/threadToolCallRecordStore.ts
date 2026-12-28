@@ -10,7 +10,7 @@ import {
 } from "@octant/contracts";
 import { isDeletingOrPurgedSubject } from "./agentRunContentStore";
 import type { SqliteConnection } from "./sqlitePort";
-import { THREAD_STREAM_BY_MODE } from "./threadIdentity";
+import { THREAD_STREAM_BY_ROUTE } from "./threadIdentity";
 
 /**
  * What Chat and Work tool calls were given and what they returned, owned by
@@ -111,7 +111,7 @@ export function writeThreadToolCallPart(
   input: ThreadToolCallPartInput,
 ): ThreadToolCallPartOutcome {
   const subject = decodeContextSubjectRef({
-    aggregateType: THREAD_STREAM_BY_MODE[input.mode],
+    aggregateType: THREAD_STREAM_BY_ROUTE[input.mode],
     aggregateId: input.threadId,
   });
   // A late tool event must not bring content back while a deletion runs or

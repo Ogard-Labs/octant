@@ -296,8 +296,8 @@ import {
   type WindowWorkspace,
   type WorkspaceLayoutNode,
 } from "@octant/contracts/shell";
-import type { ProductSurfaceSettings } from "@octant/contracts/modes";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ProductSurfaceSettings } from "@octant/contracts/thread-route";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ThemeTypography } from "@octant/contracts/theme";
 import type { ShellClient } from "@octant/client-runtime/shell-client";
 import type { ThemeClient } from "@octant/client-runtime/theme-client";
@@ -548,7 +548,7 @@ import {
 
 /** A to-do whose Start opened the current new-thread draft. */
 interface TodoStartInProgress extends ComposerStashTodo {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly seed?: string;
   /** The Project the draft is for; absent for a Chat start in no Project. */
   readonly projectId?: string;
@@ -1039,7 +1039,7 @@ const WorktreePreparationDialog = lazy(() =>
 
 function collectPaneProjects(
   node: WorkspaceLayoutNode,
-  mode: OctantMode,
+  mode: ThreadRoute,
   projects: Set<string>,
 ): void {
   if (node.kind === "pane") {
@@ -1521,7 +1521,7 @@ function LaunchedShell(
   }, [controller.settings, controller.updateSettings]);
   const [createOpen, setCreateOpen] = useState(false);
   const [creatingForCoordinator, setCreatingForCoordinator] = useState(false);
-  const [projectCreateMode, setProjectCreateMode] = useState<OctantMode | undefined>(undefined);
+  const [projectCreateMode, setProjectCreateMode] = useState<ThreadRoute | undefined>(undefined);
   const [projectCreateSource, setProjectCreateSource] = useState<"folder" | "github" | undefined>(
     undefined,
   );
@@ -1531,7 +1531,7 @@ function LaunchedShell(
     GithubRepositoryRow | undefined
   >(undefined);
   function openProjectCreate(
-    mode?: OctantMode,
+    mode?: ThreadRoute,
     options?: {
       readonly source?: "folder" | "github";
       readonly bulk?: boolean;
@@ -2308,7 +2308,7 @@ function LaunchedShell(
   // another Project of this mode lands as its own pane; the host resolves that
   // pane's Project and judges every call made from it.
   const sidebarDragRows = useRef(
-    new Map<string, SidebarThreadDragRow & { readonly mode: OctantMode }>(),
+    new Map<string, SidebarThreadDragRow & { readonly mode: ThreadRoute }>(),
   );
   // What a row dropped within the sidebar does loads with the first row drag,
   // during the press before it becomes a drag, so the first load does not
@@ -5173,7 +5173,7 @@ function LaunchedShell(
    * drawn inline is already in front of the person, so it raises nothing.
    */
   function noteCanvasReferences(
-    mode: OctantMode,
+    mode: ThreadRoute,
     threadId: string,
     cards: ReadonlyArray<CanvasThreadReferenceCard>,
   ): void {
@@ -5249,7 +5249,7 @@ function LaunchedShell(
     });
   }
   function showCanvasBesideThread(
-    mode: OctantMode,
+    mode: ThreadRoute,
     threadId: string,
     canvas: { readonly canvasId: string; readonly title: string },
   ): void {
@@ -5280,7 +5280,7 @@ function LaunchedShell(
     );
     openDockTab("document");
   }
-  function noteHandedOffDocument(mode: OctantMode, threadId: string, canvasId: string): void {
+  function noteHandedOffDocument(mode: ThreadRoute, threadId: string, canvasId: string): void {
     const key = threadUtilityDockKey(mode, threadId);
     const offers = writtenDocumentsRef.current.get(key) ?? NO_WRITTEN_DOCUMENTS;
     const noted = noteWrittenDocument(offers, { kind: "canvas", canvasId });
@@ -6406,7 +6406,7 @@ function LaunchedShell(
   // host and passes none here; a fallback (for example when the suggesting
   // model could not carry over) passes the prompt so it waits in the composer.
   function seedOpenedComposerDraft(
-    mode: "chat" | "work" | "code",
+    mode: ThreadRoute,
     threadId: string,
     text: string,
     stagedDropped = false,
@@ -6445,11 +6445,11 @@ function LaunchedShell(
     created,
     prompt,
   }: {
-    readonly mode: "chat" | "work" | "code";
+    readonly mode: ThreadRoute;
     readonly created: NativeHarnessFollowUpCreation;
     readonly prompt: string;
   }) {
-    const seed = (threadMode: "chat" | "work" | "code", threadId: string) =>
+    const seed = (threadMode: ThreadRoute, threadId: string) =>
       seedOpenedComposerDraft(threadMode, threadId, prompt);
     if (created.kind === "same-thread") {
       seed(mode, created.threadId);
@@ -6618,7 +6618,7 @@ function LaunchedShell(
     setDockVisible(true);
     setDockStatesByThread((current) => openThreadUtilityTab(current, key, "agents"));
   }
-  function openCitedFileForThread(threadId: string, file: CitedFile, mode: OctantMode = "code") {
+  function openCitedFileForThread(threadId: string, file: CitedFile, mode: ThreadRoute = "code") {
     const key = threadUtilityDockKey(mode, threadId);
     if (mode === "chat") {
       setCitedFileOpenedByThread((current) => {
@@ -9634,7 +9634,7 @@ function LaunchedShell(
       };
     }
   }
-  function threadRestRow(mode: OctantMode, threadId: string): ThreadNavigationItem | undefined {
+  function threadRestRow(mode: ThreadRoute, threadId: string): ThreadNavigationItem | undefined {
     const rows =
       mode === "code"
         ? navigationModel.codeProjectThreads
@@ -9928,7 +9928,7 @@ function LaunchedShell(
   // snapshot; the dialog already knows the mode and name.
   async function openDraftInKnownProject(
     projectId: ProjectId,
-    mode: OctantMode,
+    mode: ThreadRoute,
     _name: string,
     options?: {
       readonly prompt?: string;
@@ -10088,7 +10088,7 @@ function LaunchedShell(
 
   // Global entry points share one picker. A restored draft keeps its original
   // kind, Project and access. Choosing a folder routes by that folder's binding.
-  function startNewThreadDraft(mode: OctantMode, coordinator = false) {
+  function startNewThreadDraft(mode: ThreadRoute, coordinator = false) {
     const asksForCoordinator = coordinator && mode === "code";
     if (
       newThreadDraftHasContent(newTaskDrafts, mode) &&
@@ -10115,7 +10115,7 @@ function LaunchedShell(
 
   // New thread resumes a draft. The explicit + in Drafts starts another
   // in its place, without rerunning Project placement or losing the first.
-  function startBlankDraft(mode: OctantMode) {
+  function startBlankDraft(mode: ThreadRoute) {
     const scope = newThreadDraftScope(mode);
     if (newThreadDraftHasContent(newTaskDrafts, mode)) {
       if (newTaskDrafts.saveActive.current) {
@@ -10158,10 +10158,10 @@ function LaunchedShell(
   }
 
   function newThreadProjectChoices(
-    mode: OctantMode,
+    mode: ThreadRoute,
     coordinator = false,
   ): ReadonlyArray<NewThreadProjectChoice> {
-    const accepts = (kind: OctantMode) =>
+    const accepts = (kind: ThreadRoute) =>
       enabledProjectTypes.has(kind) &&
       (kind === mode || (mode === "code" && !coordinator && kind === "work"));
     const local = projectController.allProjects.flatMap((project) =>
@@ -10195,7 +10195,7 @@ function LaunchedShell(
 
   /** Opens a ready draft in the Project picked from New thread's list, or with none. */
   function openNewThreadIn(
-    mode: OctantMode,
+    mode: ThreadRoute,
     projectId: ProjectId | undefined,
     start?: { readonly takeIn?: SavedComposerDraft; readonly coordinator?: boolean },
   ) {
@@ -10764,7 +10764,7 @@ function LaunchedShell(
             (candidate) => String(candidate.id) === target.projectId,
           );
     if (target.kind === "project" && project === undefined) return;
-    const mode: OctantMode = project?.type ?? "chat";
+    const mode: ThreadRoute = project?.type ?? "chat";
     const outcome = resetNewTaskDraft(mode);
     const kept = "then" in outcome ? await outcome : outcome;
     if (kept.status !== "kept" && kept.status !== "nothing") return;
@@ -10803,7 +10803,7 @@ function LaunchedShell(
   /** Called by each create path once the host answered with its thread. */
   async function linkStartedTodo(
     start: TodoStartInProgress | undefined,
-    mode: OctantMode,
+    mode: ThreadRoute,
     threadId: string,
   ): Promise<void> {
     if (start === undefined || start.mode !== mode) return;

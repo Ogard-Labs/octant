@@ -3,7 +3,7 @@ import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import type { PlanClient } from "@octant/client-runtime/plan-client";
 import type { ShipClient } from "@octant/client-runtime/ship-client";
 import { decodeAgentRunParentThreadId } from "@octant/contracts/agent-run";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectId } from "@octant/contracts/projects";
 import { useEffect, useState } from "react";
 import { watchThreadCanvasCards } from "../canvas/watchThreadCanvasCards";
@@ -21,7 +21,7 @@ export interface UseDockToolCapabilitiesOptions {
   readonly canvasClient?: CanvasClient;
   readonly hasAppleSimulator: boolean;
   readonly hasWrittenDocument: boolean;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly planClient?: PlanClient;
   readonly projectId?: ProjectId;
   readonly shipClient?: ShipClient;

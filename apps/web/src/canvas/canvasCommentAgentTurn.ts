@@ -10,7 +10,7 @@ import {
   MAX_CHAT_TURN_CANVAS_SELECTIONS,
   type CanvasContextSelection,
 } from "@octant/contracts/canvasContext";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { canvasStrokeBounds } from "./canvasTools";
 import {
   decodeMentionableThreadId,
@@ -35,7 +35,7 @@ export type CanvasSelectionWithoutId = WithoutId<CanvasContextSelection>;
 type WithoutId<Selection> = Selection extends unknown ? Omit<Selection, "id"> : never;
 
 export interface CanvasCommentAgentTurn {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   readonly prompt: string;
   /**

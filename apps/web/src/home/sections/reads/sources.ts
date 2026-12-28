@@ -27,7 +27,7 @@ import {
 } from "@octant/contracts";
 import type { HomeActivityCustomization } from "@octant/contracts/code-home-activity";
 import type { HostResourceSnapshot } from "@octant/contracts/host-resources";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type {
   PersonalMoveCommand,
   PersonalMoveResult,
@@ -172,7 +172,7 @@ export interface BranchesToPushReadSource {
 /** One active thread already in window memory, for Pinned threads. */
 export interface PinnedThreadEntry {
   /** The mode the thread opens in; a Code thread when absent. */
-  readonly mode?: OctantMode;
+  readonly mode?: ThreadRoute;
   readonly threadId: string;
   readonly title: string;
   /** Absent on a Chat thread filed under no Project. */
@@ -193,7 +193,7 @@ export interface PinnedThreadsReadSource {
   /** Active threads of every mode held in window memory, whichever mode is in front. */
   readonly threads: ReadonlyArray<PinnedThreadEntry>;
   readonly projectNames: ReadonlyMap<string, string>;
-  readonly onOpenThread: (threadId: string, mode: OctantMode) => void;
+  readonly onOpenThread: (threadId: string, mode: ThreadRoute) => void;
 }
 
 /**
@@ -210,7 +210,7 @@ export interface WaitingRequestsReadSource extends PendingRequestRowsSource {
   readonly onOpenThread: (request: ThreadPendingRequest) => void;
   /** Opens the thread of an ask its own card answers; absent, an ask row has nowhere to go. */
   readonly onOpenAsk?:
-    | ((ask: { readonly mode: OctantMode; readonly threadId: string }) => void)
+    | ((ask: { readonly mode: ThreadRoute; readonly threadId: string }) => void)
     | undefined;
   /** Opens the Inbox, which holds every row a section leaves out. */
   readonly onOpenInbox: () => void;
@@ -361,7 +361,7 @@ export interface CanvasBlockReadSource {
   /** Closes Home and opens the source Canvas in the workspace. */
   readonly onOpenCanvas?: (request: {
     readonly canvasId: CanvasId;
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly projectId: ProjectId | null;
     readonly title: string;
   }) => void;
@@ -373,7 +373,7 @@ export interface CanvasBlockReadSource {
  * from here, so a new widget adds no request.
  */
 export interface HomeReadSources {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   /** The clock ages read, advanced once a minute by the shell. */
   readonly now: number;
   /** Absent where this window cannot ask its host what waits on the person. */

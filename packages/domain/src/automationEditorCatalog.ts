@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { AgentProfile } from "@octant/contracts/agent-profile";
 import type {
   AgentRunAuthority,
@@ -122,7 +123,7 @@ export function automationThreadOptions(threads: {
   readonly work: ReadonlyArray<ListedThread>;
   readonly code: ReadonlyArray<ListedThread>;
 }): ReadonlyArray<AutomationThreadOption> {
-  const open = (mode: "chat" | "work" | "code", rows: ReadonlyArray<ListedThread>) =>
+  const open = (mode: ThreadRoute, rows: ReadonlyArray<ListedThread>) =>
     rows.flatMap((row) =>
       row.projectId === undefined ||
       row.completedAt !== undefined ||
@@ -276,7 +277,7 @@ export function buildAutomationEditorCatalog(
 
 function projectOptionFromSummary(
   hostId: string,
-  project: Extract<ProjectSummary, { type: "chat" | "work" | "code" }>,
+  project: Extract<ProjectSummary, { type: ThreadRoute }>,
   codeBootstrap: CodeBootstrap | null | undefined,
   preparedCodeCheckouts: ReadonlyArray<PreparedCodeCheckoutFact> | undefined,
 ): AutomationProjectOption | undefined {

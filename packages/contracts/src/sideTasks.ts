@@ -29,7 +29,7 @@ import {
 import { FollowUpSuggestedBy } from "./followUpSuggestions";
 import { UtcTimestamp } from "./events";
 import { personDecides } from "./hostAnswer";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { ProjectId } from "./projects";
 
 export const SIDE_TASK_TOOL_NAME = "octant_offer_side_task";
@@ -94,7 +94,7 @@ export const SideTaskHereDelivery = Schema.Literals(["sent", "queued", "unconfir
 export const SideTaskOffer = Schema.Struct({
   id: SideTaskId,
   threadId: GuidString,
-  mode: OctantMode,
+  mode: ThreadRoute,
   projectId: Schema.optional(ProjectId),
   suggestedBy: FollowUpSuggestedBy,
   title: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(MAX_SIDE_TASK_TITLE_LENGTH)),
@@ -381,7 +381,7 @@ export type SideTaskReportOutcome = typeof SideTaskReportOutcome.Type;
 export const SideTaskReportOwed = Schema.Struct({
   reportId: GuidString,
   parentThreadId: GuidString,
-  parentMode: OctantMode,
+  parentMode: ThreadRoute,
   /**
    * The thread whose turn ended. A title can be shared by several side tasks,
    * so only this says which one reported. Absent on reports journaled before

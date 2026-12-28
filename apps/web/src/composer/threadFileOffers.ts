@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { offerFilesToThread, threadImageOfferKey, threadImageOffers } from "./threadImageOffers";
 
 /**
@@ -6,7 +7,7 @@ import { offerFilesToThread, threadImageOfferKey, threadImageOffers } from "./th
  * first load carry a module-namespace helper for it).
  */
 export function offerRowFiles(
-  mode: "chat" | "work" | "code",
+  mode: ThreadRoute,
   threadId: string,
   files: ReadonlyArray<File>,
   say: (sentence: string) => void,

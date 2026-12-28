@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import * as firstSendStore from "./composer/firstSendStore";
 import { useFirstSendDisk } from "./composer/firstSend.test-fixtures";
@@ -336,7 +337,7 @@ function draftsSection(): HTMLElement | null {
 
 async function restoreToSavedDrafts(
   user: ReturnType<typeof userEvent.setup>,
-  mode: "chat" | "work" | "code",
+  mode: ThreadRoute,
   text: string,
 ) {
   const restore = await screen.findByRole("button", { name: "Restore draft" });

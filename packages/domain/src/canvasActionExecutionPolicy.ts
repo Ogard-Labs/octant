@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   decodeCanvasActionRequest,
   type CanvasActionApproval,
@@ -42,7 +43,7 @@ function sameWorkspace(left: CanvasWorkspaceScope, right: CanvasWorkspaceScope):
 }
 
 export interface CanvasActionValidationContext {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly projectId: string | null;
   readonly hostId?: string;
   readonly workspace?: CanvasWorkspaceScope;

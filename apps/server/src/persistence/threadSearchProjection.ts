@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { decodeThreadCreated, decodeThreadUpdated } from "@octant/contracts/thread";
 import { threadRoute } from "@octant/domain/thread-policy";
 import {
@@ -41,7 +42,7 @@ import type { Projection } from "./projection";
 import type { SqliteConnection, SqliteStatement } from "./sqlitePort";
 import { clipSearchSnippet, escapeLikePattern, parseSearchTerms } from "./transcriptSearchText";
 
-export type ThreadSearchMode = "chat" | "work" | "code";
+export type ThreadSearchMode = ThreadRoute;
 /** The turn key a thread's imported provider-session history is filed under. */
 const IMPORTED_SESSION_TURN_KEY = "imported-session-history";
 export type ThreadSearchDocumentField = "title" | "prompt" | "reply" | "tool" | "canvas";

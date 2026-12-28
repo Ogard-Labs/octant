@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { AggregateVersion, UtcTimestamp } from "./events";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { ProjectId } from "./projects";
 import { ProjectViewActivityPeriod, ProjectViewActivityRange } from "./projectView";
 import { NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
@@ -125,7 +125,7 @@ export const DEFAULT_THREAD_FOLDER_RULE: ThreadFolderRule = {
 
 export const ThreadFolder = Schema.Struct({
   id: ThreadFolderId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   name: ThreadFolderName,
   icon: ThreadFolderIcon,
   colour: ThreadFolderColour,
@@ -157,7 +157,7 @@ export type ThreadFolderMembership = typeof ThreadFolderMembership.Type;
  * folder counts remain honest and unambiguous.
  */
 export const ThreadFolderState = Schema.Struct({
-  mode: OctantMode,
+  mode: ThreadRoute,
   folders: Schema.Array(ThreadFolder).check(
     Schema.isMaxLength(MAX_THREAD_FOLDERS_PER_MODE),
     Schema.makeFilter(
@@ -192,7 +192,7 @@ export type ThreadFolderProposalGroup = typeof ThreadFolderProposalGroup.Type;
 
 export const ThreadFolderProposal = Schema.Struct({
   proposalId: ThreadFolderProposalId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   sourceThreadId: Schema.optional(NonEmptyTrimmedString),
   summary: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(320)),
   groups: Schema.Array(ThreadFolderProposalGroup).check(
@@ -205,7 +205,7 @@ export type ThreadFolderProposal = typeof ThreadFolderProposal.Type;
 
 export const ThreadFolderUndoSnapshot = Schema.Struct({
   undoToken: ThreadFolderUndoToken,
-  mode: OctantMode,
+  mode: ThreadRoute,
   summary: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(320)),
   previousFolders: Schema.Array(ThreadFolder),
   previousMemberships: Schema.Array(ThreadFolderMembership),
@@ -219,7 +219,7 @@ export type ThreadFolderMoveDirection = typeof ThreadFolderMoveDirection.Type;
 export const ThreadFolderCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("create-folder"),
-    mode: OctantMode,
+    mode: ThreadRoute,
     name: ThreadFolderName,
     icon: Schema.optional(ThreadFolderIcon),
     colour: Schema.optional(ThreadFolderColour),
@@ -228,7 +228,7 @@ export const ThreadFolderCommand = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("update-folder"),
-    mode: OctantMode,
+    mode: ThreadRoute,
     folderId: ThreadFolderId,
     name: Schema.optional(ThreadFolderName),
     icon: Schema.optional(ThreadFolderIcon),
@@ -237,37 +237,37 @@ export const ThreadFolderCommand = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("delete-folder"),
-    mode: OctantMode,
+    mode: ThreadRoute,
     folderId: ThreadFolderId,
   }),
   Schema.Struct({
     kind: Schema.Literal("reorder-folders"),
-    mode: OctantMode,
+    mode: ThreadRoute,
     orderedFolderIds: Schema.Array(ThreadFolderId).check(
       Schema.isMaxLength(MAX_THREAD_FOLDERS_PER_MODE),
     ),
   }),
   Schema.Struct({
     kind: Schema.Literal("move-folder"),
-    mode: OctantMode,
+    mode: ThreadRoute,
     folderId: ThreadFolderId,
     direction: ThreadFolderMoveDirection,
   }),
   Schema.Struct({
     kind: Schema.Literal("set-folder-pinned"),
-    mode: OctantMode,
+    mode: ThreadRoute,
     folderId: ThreadFolderId,
     pinned: Schema.Boolean,
   }),
   Schema.Struct({
     kind: Schema.Literal("assign-thread"),
-    mode: OctantMode,
+    mode: ThreadRoute,
     threadId: NonEmptyTrimmedString,
     folderId: ThreadFolderId,
   }),
   Schema.Struct({
     kind: Schema.Literal("assign-threads"),
-    mode: OctantMode,
+    mode: ThreadRoute,
     threadIds: Schema.Array(NonEmptyTrimmedString).check(
       Schema.isNonEmpty(),
       Schema.isMaxLength(MAX_THREAD_FOLDER_PROPOSAL_THREADS),
@@ -276,12 +276,12 @@ export const ThreadFolderCommand = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("unassign-thread"),
-    mode: OctantMode,
+    mode: ThreadRoute,
     threadId: NonEmptyTrimmedString,
   }),
   Schema.Struct({
     kind: Schema.Literal("save-folder-rule"),
-    mode: OctantMode,
+    mode: ThreadRoute,
     folderId: ThreadFolderId,
     rule: Schema.NullOr(ThreadFolderRule),
     applyToExisting: Schema.optional(Schema.Boolean),
@@ -290,7 +290,7 @@ export const ThreadFolderCommand = Schema.Union([
 export type ThreadFolderCommand = typeof ThreadFolderCommand.Type;
 
 export const ThreadFolderRulePreviewRequest = Schema.Struct({
-  mode: OctantMode,
+  mode: ThreadRoute,
   folderId: Schema.optional(ThreadFolderId),
   rule: ThreadFolderRule,
 });
@@ -312,7 +312,7 @@ export const ThreadFolderRelatedSuggestion = Schema.Struct({
 export type ThreadFolderRelatedSuggestion = typeof ThreadFolderRelatedSuggestion.Type;
 
 export const ThreadFolderRelatedSuggestionsRequest = Schema.Struct({
-  mode: OctantMode,
+  mode: ThreadRoute,
   folderId: ThreadFolderId,
 });
 export type ThreadFolderRelatedSuggestionsRequest =
@@ -361,7 +361,7 @@ export const ThreadFolderProposalDecisionResponse = Schema.Union([
 export type ThreadFolderProposalDecisionResponse = typeof ThreadFolderProposalDecisionResponse.Type;
 
 export const ThreadFolderUndoRequest = Schema.Struct({
-  mode: OctantMode,
+  mode: ThreadRoute,
   undoToken: ThreadFolderUndoToken,
 });
 export type ThreadFolderUndoRequest = typeof ThreadFolderUndoRequest.Type;
@@ -373,7 +373,7 @@ export type ThreadFolderUndoResponse = typeof ThreadFolderUndoResponse.Type;
 
 /** Journal payload recorded whenever a mode's folder state changes. */
 export const ThreadFolderStateReplaced = Schema.Struct({
-  mode: OctantMode,
+  mode: ThreadRoute,
   folders: Schema.Array(ThreadFolder).check(Schema.isMaxLength(MAX_THREAD_FOLDERS_PER_MODE)),
   memberships: Schema.Array(ThreadFolderMembership).check(
     Schema.isMaxLength(MAX_THREAD_FOLDER_MEMBERSHIPS_PER_MODE),

@@ -1,4 +1,4 @@
-import { THREAD_STREAM_BY_MODE } from "@octant/contracts/modes";
+import { THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
 import { createHash, randomUUID } from "node:crypto";
 import {
   existsSync,
@@ -1649,10 +1649,10 @@ describe("importing Octant's data into Nightly", () => {
         .prepare(
           "SELECT max(aggregate_version) AS head FROM event_journal WHERE stream = ? AND aggregate_id = ?",
         )
-        .get(THREAD_STREAM_BY_MODE[mode], aggregateId) as { readonly head: number };
+        .get(THREAD_STREAM_BY_ROUTE[mode], aggregateId) as { readonly head: number };
       const row = mode === "work" ? workRow(title, head.head + 1) : codeRow(title, head.head + 1);
       store.journal.append({
-        aggregate: { aggregateType: THREAD_STREAM_BY_MODE[mode], aggregateId },
+        aggregate: { aggregateType: THREAD_STREAM_BY_ROUTE[mode], aggregateId },
         expectedVersion: head.head,
         events: [event("thread.updated@1", { kind: "thread-updated", thread: row })],
       });
@@ -1673,7 +1673,7 @@ describe("importing Octant's data into Nightly", () => {
       const aggregateId = mode === "work" ? folderThread : checkoutThread;
       const row = mode === "work" ? workRow("Work waiting", 3) : codeRow("Code thread", 3);
       octant.journal.append({
-        aggregate: { aggregateType: THREAD_STREAM_BY_MODE[mode], aggregateId },
+        aggregate: { aggregateType: THREAD_STREAM_BY_ROUTE[mode], aggregateId },
         expectedVersion: 1,
         events: [
           event("usage-resume.scheduled@1", { resume: record(aggregateId) }),

@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import type { OctantMode } from "@octant/contracts";
+import type { ThreadRoute } from "@octant/contracts";
 
 // Stable on-disk names. Provider references can outlive a database upgrade.
 const TEXT_STORAGE_FOLDER = "chat";
@@ -14,7 +14,7 @@ export const THREAD_SCOPE_DIRECTORIES = {
   chat: "threads",
   work: "work-threads",
   code: "code-threads",
-} as const satisfies Readonly<Record<OctantMode, string>>;
+} as const satisfies Readonly<Record<ThreadRoute, string>>;
 
 export const THREAD_ATTACHMENT_DIRECTORIES = {
   ...THREAD_SCOPE_DIRECTORIES,

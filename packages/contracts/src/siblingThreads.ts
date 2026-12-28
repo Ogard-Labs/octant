@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AggregateId, CorrelationId, UtcTimestamp } from "./events";
@@ -218,7 +219,7 @@ export const SiblingThreadMemberMayDo = Schema.Struct({
         Schema.Struct({
           projectId: ProjectId,
           name: SiblingThreadTitle,
-          mode: Schema.Literals(["work", "code"]),
+          mode: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
         }),
       ).check(Schema.isMaxLength(256)),
       truncated: Schema.optional(Schema.Literal(true)),
@@ -270,7 +271,7 @@ export const SiblingThreadRow = Schema.Struct({
   state: SiblingThreadState,
   stateChangedAt: UtcTimestamp,
   /** Authoritative thread mode when the peer reports it; avoids misclassifying plain-folder Code threads. */
-  mode: Schema.optional(Schema.Literals(["code", "work"])),
+  mode: Schema.optional(Schema.Literals([THREAD_ROUTE.checkout, THREAD_ROUTE.folder])),
   /** True when the thread has at least one completed turn; distinguishes idle new threads from finished ones. */
   hasCompletedTurn: Schema.optional(Schema.Boolean),
   kind: Schema.optional(SiblingThreadKind),

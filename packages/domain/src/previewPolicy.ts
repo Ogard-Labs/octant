@@ -1,5 +1,5 @@
 import { actsAsHostPerson, type PrincipalKind } from "./remoteAccessPolicy";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ThreadId } from "@octant/contracts/thread-id";
 import type { ProjectId, ProjectType } from "@octant/contracts/projects";
 import type {
@@ -30,7 +30,7 @@ export type PreviewPosture = "plan" | "approval-gated" | "full";
 export type PreviewAuthorityDecision = "allow" | "deny";
 
 export interface PreviewAuthorityInput {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly projectType: ProjectType;
   readonly activeProjectId: ProjectId;
   readonly activeHostId: PreviewHostId;
@@ -78,7 +78,7 @@ export function authorizePreviewTarget(input: PreviewAuthorityInput): PreviewAut
 }
 
 export interface PreviewCapabilityInput {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly posture: PreviewPosture;
   readonly kind: PreviewKind;
   readonly baseCapabilities: PreviewCapabilityFlags;
@@ -92,7 +92,7 @@ export interface PreviewCapabilityInput {
  * principals.
  */
 export interface PreviewHandoffAuthorityInput {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly projectType: ProjectType;
   readonly activeProjectId: ProjectId;
   readonly activeHostId: PreviewHostId;

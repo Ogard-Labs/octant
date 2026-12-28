@@ -1,7 +1,7 @@
-import type { OctantMode, ProductSurfaceSettings } from "@octant/contracts/modes";
+import type { ThreadRoute, ProductSurfaceSettings } from "@octant/contracts/thread-route";
 
-export function enabledModes(settings: ProductSurfaceSettings): ReadonlyArray<OctantMode> {
-  const modes: Array<OctantMode> = [];
+export function enabledModes(settings: ProductSurfaceSettings): ReadonlyArray<ThreadRoute> {
+  const modes: Array<ThreadRoute> = [];
   if (settings.textThreadsEnabled) modes.push("chat");
   if (settings.folderThreadsEnabled) modes.push("work");
   modes.push("code");
@@ -9,8 +9,8 @@ export function enabledModes(settings: ProductSurfaceSettings): ReadonlyArray<Oc
 }
 
 export function resolveAvailableMode(
-  requested: OctantMode,
+  requested: ThreadRoute,
   settings: ProductSurfaceSettings,
-): OctantMode {
+): ThreadRoute {
   return enabledModes(settings).includes(requested) ? requested : "code";
 }

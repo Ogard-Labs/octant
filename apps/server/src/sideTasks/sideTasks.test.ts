@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -106,7 +107,7 @@ function storeOn(
   });
 }
 
-function toolsFor(store: SideTaskStore, mode: "chat" | "work" | "code", uuid = uuidFactory()) {
+function toolsFor(store: SideTaskStore, mode: ThreadRoute, uuid = uuidFactory()) {
   return createSideTaskTools({
     store,
     threadId,
@@ -195,7 +196,7 @@ const offerIds = uuidFactory();
 
 async function offered(
   store: SideTaskStore,
-  mode: "chat" | "work" | "code" = "chat",
+  mode: ThreadRoute = "chat",
   fields: Record<string, unknown> = {},
 ) {
   const answer = await toolsFor(store, mode, offerIds).execute({

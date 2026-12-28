@@ -54,7 +54,7 @@ import {
   type DesktopViewId,
   type EventActor,
   type LeasableDesktopProvider,
-  type OctantMode,
+  type ThreadRoute,
   type ProviderExecutionPolicy,
   type UtcTimestamp,
 } from "@octant/contracts";
@@ -222,7 +222,7 @@ export interface DesktopLeaseServiceOptions {
 }
 
 export interface DesktopLeaseCaller {
-  readonly owner: { readonly mode: OctantMode; readonly threadId: string };
+  readonly owner: { readonly mode: ThreadRoute; readonly threadId: string };
   readonly actor: EventActor;
   /** The authenticated window or paired device a person's request came from. */
   readonly scopeId?: string;

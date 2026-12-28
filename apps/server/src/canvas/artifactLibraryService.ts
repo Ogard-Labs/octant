@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   MAX_ARTIFACT_LIBRARY_ENTRIES,
   decodeArtifactLibraryEntry,
@@ -40,7 +41,7 @@ import { renderArtifactThumbnail } from "./artifactRender";
 export interface ArtifactLibraryProjectRecord {
   readonly id: ProjectId;
   readonly name: string;
-  readonly type: "chat" | "work" | "code";
+  readonly type: ThreadRoute;
   readonly lifecycle: "active" | "archived";
   readonly origin?: ProjectOrigin | undefined;
 }

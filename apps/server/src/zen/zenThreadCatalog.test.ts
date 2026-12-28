@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   LOCAL_HOST_ID,
   type ThreadWithoutFolder,
@@ -45,7 +46,7 @@ function projectBootstrap(): ProjectBootstrap {
   } as unknown as ProjectBootstrap;
 }
 
-function project(id: string, type: "chat" | "work" | "code", name: string) {
+function project(id: string, type: ThreadRoute, name: string) {
   return {
     id,
     type,

@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   decodeThreadId,
   decodeProjectId,
@@ -29,7 +30,7 @@ const pickedModel: ThreadHelperModel = {
 
 /** What the host reads for one helper start: every thread here stores the same choice. */
 function unnamed(input: {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly threadId: unknown;
   readonly stored: ThreadHelperModel | undefined;
   readonly helpersOfStartedThreads?: "thread-model" | "model-roles" | undefined;

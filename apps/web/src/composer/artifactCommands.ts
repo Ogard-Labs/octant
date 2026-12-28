@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useMemo } from "react";
 import type { ProjectId, ThreadId } from "@octant/contracts";
 import type { CanvasId } from "@octant/contracts/canvas";
 import type { ComposerArtifactCommandName } from "@octant/contracts/canvas-thread-artifact";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   composerTextWasTyped,
   noteTypedComposerText,
@@ -18,7 +18,7 @@ import type { OctantCommand } from "../palette/commandModel";
 
 /** The thread a composer sends to, as a command reads its artifacts. */
 export interface ComposerArtifactThread {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: ThreadId;
   readonly projectId: ProjectId | null;
 }

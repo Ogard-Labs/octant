@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { describe, expect, it } from "vitest";
 import {
   createSideTaskChildStanding,
@@ -45,10 +46,8 @@ describe("what the host reads of a started child before it settles the parent", 
     codeFollowUpOpen: () => false,
     ...overrides,
   });
-  const standing = (
-    mode: "chat" | "work" | "code",
-    overrides: Partial<SideTaskChildReaders> = {},
-  ) => createSideTaskChildStanding(readers(overrides))({ mode, threadId: "child" });
+  const standing = (mode: ThreadRoute, overrides: Partial<SideTaskChildReaders> = {}) =>
+    createSideTaskChildStanding(readers(overrides))({ mode, threadId: "child" });
 
   it("reads a child at rest as quiet in every mode", () => {
     expect(standing("chat")).toBe("quiet");

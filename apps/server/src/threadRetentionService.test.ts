@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -621,7 +622,7 @@ function appendRaw(
 }
 
 describe("a purged thread's presentation choices", () => {
-  const purge = (service: ThreadRetentionService, mode: "chat" | "work" | "code") =>
+  const purge = (service: ThreadRetentionService, mode: ThreadRoute) =>
     service.purge(
       { scope: { kind: "thread", mode, threadId: ids.thread }, confirm: true },
       "local-window",

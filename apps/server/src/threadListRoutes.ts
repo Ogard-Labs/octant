@@ -5,7 +5,7 @@ import {
   THREAD_LIST_PATH,
 } from "@octant/contracts/thread-list";
 import type { ThreadListPage } from "@octant/contracts/thread-list";
-import type { OctantMode, WindowId } from "@octant/contracts";
+import type { ThreadRoute, WindowId } from "@octant/contracts";
 import type { ThreadReadState } from "@octant/domain/thread-read-policy";
 import { createLocalWindowReadRoute } from "./localWindowReadRoute";
 import {
@@ -55,7 +55,7 @@ export interface ThreadListRouteDependencies {
    * How far the host's own person has read each thread. Rows go out with it
    * only to that person's windows and the devices they paired.
    */
-  readonly readPositions?: (mode: OctantMode) => ReadonlyMap<string, ThreadReadState>;
+  readonly readPositions?: (mode: ThreadRoute) => ReadonlyMap<string, ThreadReadState>;
   readonly windowAuthorityStore: WindowAuthorityStore;
   readonly now?: () => number;
 }

@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectCodeKind, ThreadProjectCode } from "@octant/contracts/thread-native-setup";
 import type { KeyProviderDriverKind, ProviderDriverKind } from "@octant/contracts/providers";
 import { isKeyProviderDriverKind } from "./providerNativeSetupPolicy";
@@ -155,7 +156,7 @@ export function projectCodeEntries(
 
 export interface ProjectCodeTrustInput {
   readonly driverKind: ProviderDriverKind;
-  readonly projectType: "chat" | "work" | "code";
+  readonly projectType: ThreadRoute;
   /** Outside Strict, always; under Strict, the Project lists this provider in `nativeProviders`. */
   readonly trusted: boolean;
   /** Which of `projectCodeEntries(driverKind)` paths exist at the Project root. */
