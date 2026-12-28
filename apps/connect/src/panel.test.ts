@@ -3,6 +3,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runAdmin } from "./adminCli.ts";
+import { GB, MB } from "./allowances.ts";
 import { authenticatorCode } from "./authenticator.ts";
 import { readConnectConfig } from "./config.ts";
 import {
@@ -580,7 +581,7 @@ describe("the panel", () => {
     expect(await people()).toMatchObject([
       {
         email: ME,
-        mostBytes: 25_000_000_000,
+        mostBytes: 25 * GB,
         numbers: { room: { most: "25 GB", lastDay: "2027-12-31" }, links: { most: "none" } },
       },
     ]);
@@ -588,7 +589,7 @@ describe("the panel", () => {
     expect((await people())[0].mostBytes).toBeUndefined();
     expect((await set([number("room", "")], ME)).status).toBe("ok");
     expect(await people()).toMatchObject([
-      { mostBytes: 100_000_000, numbers: { links: { most: "none" } } },
+      { mostBytes: 100 * MB, numbers: { links: { most: "none" } } },
     ]);
     expect((await state()).log.map(({ about, what }: any) => `${what} ${about}`)).toEqual([
       `allowance ${ME}: room standard`,
@@ -664,7 +665,7 @@ describe("the panel", () => {
     expect(seen.server.memory.total).toBeGreaterThan(seen.server.memory.used);
     expect(seen.day.points).toEqual([{ at: START, carriedBytes: 0, computers: 0, connections: 0 }]);
     expect(seen.server.disk.total).toBeGreaterThan(0);
-    expect(seen.library).toEqual({ takes: false, used: 0, total: 10_000_000_000 });
+    expect(seen.library).toEqual({ takes: false, used: 0, total: 10 * GB });
     expect(seen.use).toMatchObject({ sockets: 0, mostSockets: 100, computers: 0, connections: 0 });
   });
 });

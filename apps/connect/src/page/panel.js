@@ -104,14 +104,17 @@ const round = (number, places) =>
     minimumFractionDigits: places,
     maximumFractionDigits: places,
   });
-const size = (bytes) =>
-  bytes >= 1e12
-    ? `${round(bytes / 1e12, 1)} TB`
-    : bytes >= 1e9
-      ? `${round(bytes / 1e9, 1)} GB`
-      : bytes >= 1e6
-        ? `${round(bytes / 1e6, 0)} MB`
-        : `${round(bytes / 1e3, 0)} kB`;
+const sizeBy = (step) => (bytes) =>
+  bytes >= step ** 4
+    ? `${round(bytes / step ** 4, 1)} TB`
+    : bytes >= step ** 3
+      ? `${round(bytes / step ** 3, 1)} GB`
+      : bytes >= step ** 2
+        ? `${round(bytes / step ** 2, 0)} MB`
+        : `${round(bytes / step, 0)} kB`;
+const size = sizeBy(1000);
+/** Room for artifacts reads here as it does on a person's own computers. */
+const roomSize = sizeBy(1024);
 const speed = (bytes) => `${round((bytes * 8) / 1e6, 1)} Mbit/s`;
 
 const make = (tag, ...nodes) => {
@@ -354,7 +357,7 @@ function showNow(state) {
     ),
     stat("Carrying now", speed(use.bytesPerSecond), `${size(use.waitingBytes)} waiting`),
   );
-  const of = ({ total, used }) => `${size(used)} of ${size(total)}`;
+  const of = ({ total, used }, says = size) => `${says(used)} of ${says(total)}`;
   at("meters").replaceChildren(
     meter(
       "Memory",
@@ -368,7 +371,9 @@ function showNow(state) {
           meter(
             "Artifact libraries",
             library,
-            library.takes ? of(library) : `${size(library.used)}, and nothing new is taken`,
+            library.takes
+              ? of(library, roomSize)
+              : `${roomSize(library.used)}, and nothing new is taken`,
             library.takes && share(library) > NEARLY.library,
           ),
         ]
@@ -651,7 +656,7 @@ async function showPeople(isNews = false) {
     answer.people.map((person) => {
       const { addedAt, apps, connected, email, hasAccount, lastUsedAt, signedUp } = person;
       const { libraryBytes, mostBytes, numbers } = person;
-      const most = mostBytes === undefined ? "" : ` of ${size(mostBytes)}`;
+      const most = mostBytes === undefined ? "" : ` of ${roomSize(mostBytes)}`;
       const hasRoom = libraryBytes > 0 || numbers.room !== undefined;
       const parts = [
         `${signedUp ? "Signed up" : "Added"} ${day(addedAt)}`,
@@ -661,7 +666,7 @@ async function showPeople(isNews = false) {
             ? ""
             : `Last used ${when(lastUsedAt)}`,
         hasAccount ? many(apps, "app or computer", "apps and computers") : "Has not signed in",
-        hasRoom ? `Artifacts take ${size(libraryBytes)}${most}, locked` : "",
+        hasRoom ? `Artifacts take ${roomSize(libraryBytes)}${most}, locked` : "",
       ];
       const acts = [
         apps > 0 && actOn("Sign out", "sign-out", email),

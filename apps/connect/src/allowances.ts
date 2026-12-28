@@ -9,8 +9,9 @@ export const ALLOWANCE_TABLES = `
   ) STRICT, WITHOUT ROWID;
 `;
 
-export const MB = 1_000_000;
-export const GB = 1_000 * MB;
+/** As Octant counts them wherever a person reads how much room there is. */
+export const MB = 1024 * 1024;
+export const GB = 1024 * MB;
 
 /** What an account has a number for, by the word that whoever runs the service types. */
 export const ALLOWANCE_NUMBERS = ["room", "links", "link-days"] as const;

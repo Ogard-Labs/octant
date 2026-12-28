@@ -417,7 +417,7 @@ describe("the artifact library over the wire", () => {
     expect(admin("library").message).toContain("0 accounts keep 0 MB in 0 files.");
     expect(await put(key, row, 1, row.keys(1), "keys")).toEqual({ status: "done" });
     expect(await put(key, row, 2, lockedFile(MIB))).toEqual({ status: "done" });
-    expect(admin("library-each", "0.5").message).toContain("Each account may keep 500 MB");
+    expect(admin("library-each", "0.5").message).toContain("Each account may keep 512 MB");
     expect(admin("library-all", "20").message).toContain("all of them 20.0 GB");
     expect(admin("library").message).toContain("1 account keeps 2 MB in 2 files.");
     for (const wrong of ["0", "-1", "many", "1.25"]) {

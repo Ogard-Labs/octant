@@ -52,9 +52,9 @@ const admin = (held: ConnectStore, words: string) => runAdmin(words.split(" "), 
 describe("a number as it is typed", () => {
   test.each<[AllowanceNumber, string, number | undefined, string?]>([
     ["room", "5", 5 * GB, "5 GB"],
-    ["room", " 0.5 ", 500 * MB, "500 MB"],
+    ["room", " 0.5 ", 512 * MB, "512 MB"],
     ["room", "100MB", 100 * MB, "100 MB"],
-    ["room", "1.5 gb", 1_500 * MB, "1.5 GB"],
+    ["room", "1.5 gb", 1_536 * MB, "1.5 GB"],
     ["room", "None", Infinity, "none"],
     ["room", "0", undefined],
     ["room", "-1", undefined],

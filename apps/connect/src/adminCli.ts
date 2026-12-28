@@ -5,6 +5,7 @@ import {
   ALLOWANCE_NUMBERS,
   type AllowanceNumber,
   GB,
+  MB,
   type OwnNumber,
   readDay,
   readMost,
@@ -89,7 +90,7 @@ function signUpNow({ admissions }: ConnectStore): string {
 }
 
 const size = (bytes: number): string =>
-  bytes >= GB ? `${(bytes / GB).toFixed(1)} GB` : `${String(Math.ceil(bytes / 1_000_000))} MB`;
+  bytes >= GB ? `${(bytes / GB).toFixed(1)} GB` : `${String(Math.ceil(bytes / MB))} MB`;
 
 function libraryNow({ allowances, library }: ConnectStore): string {
   const { allBytes, takes } = library.rules();
