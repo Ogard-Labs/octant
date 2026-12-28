@@ -968,10 +968,13 @@ describe("keeping the words in a card's picture clear of each other", () => {
     const card = renderArtifactThumbnail(
       definition([long("status", { label, value: label, tone: "success" })]),
     );
-    const page = renderArtifactSidecarSvg(definition([long("rich-text", { text: "A" })], label));
+    const node = { nodeId: "n", label: "Ledger", detail: label };
+    const page = renderArtifactSidecarSvg(
+      definition([long("diagram", { nodes: [node], edges: [] })], label),
+    );
 
     const ends = [card, page].flatMap((markup) => [...markup.matchAll(/…[^<]*/g)].map(String));
-    expect(ends).toEqual([dots, dots, dots]);
+    expect(ends).toEqual([dots, dots, dots, dots]);
     expect(() => libraryEntryWithPreview(card)).not.toThrow();
   });
 

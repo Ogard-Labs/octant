@@ -2202,7 +2202,8 @@ function fitted(value: string, room: number, size: number, weight = 400): string
   const words = value.replace(/\s+/g, " ").trim();
   // Places are rounded, so half a unit over still fits.
   const fits = (line: string) => wordsWidth(line, size, weight) <= room + 0.5;
-  if (fits(words)) return words;
+  // A diagram's subtitle can come cut already, with dots of its own.
+  if (fits(words)) return words.endsWith("…") ? withDots(words.slice(0, -1)) : words;
   let kept = "";
   for (const letter of words) {
     if (!fits(`${kept}${letter}…`)) break;
