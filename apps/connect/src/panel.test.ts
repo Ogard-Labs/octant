@@ -5,7 +5,12 @@ import { join } from "node:path";
 import { runAdmin } from "./adminCli.ts";
 import { authenticatorCode } from "./authenticator.ts";
 import { readConnectConfig } from "./config.ts";
-import { type PasskeyChange, TestAuthenticator } from "./connect.test-support.ts";
+import {
+  type PasskeyChange,
+  registration,
+  TestAuthenticator,
+  testKey,
+} from "./connect.test-support.ts";
 import type { Mail } from "./mail.ts";
 import { type ConnectService, startConnectService } from "./server.ts";
 import { ConnectStore } from "./store.ts";
@@ -544,6 +549,70 @@ describe("the panel", () => {
     ]);
     expect((await act({ act: "add", email: "not an address" })).kind).toBe("invalid");
     expect((await act({ act: "restore", email: ME })).kind).toBe("invalid");
+  });
+
+  test("gives everybody and one account their numbers, and writes down what changed", async () => {
+    const { act, cookie, state } = await opened();
+    const people = async () => (await call("/panel/people", { headers: cookie })).body.people;
+    const number = (name: string, most: string, lastDay = "") => ({ number: name, most, lastDay });
+    const set = (numbers: ReadonlyArray<object>, email?: string) =>
+      act({ act: "allowance", numbers, ...(email === undefined ? {} : { email }) });
+    expect((await state()).standard).toEqual({ room: "1 GB", links: "100", "link-days": "none" });
+    // Everything the form has is sent, and only what is new is a change.
+    const standard = [number("room", "100mb"), number("links", "100"), number("link-days", "30")];
+    expect((await set(standard)).status).toBe("ok");
+    expect((await set(standard)).kind).toBe("not-found");
+    expect((await state()).standard).toEqual({ room: "100 MB", links: "100", "link-days": "30" });
+
+    // Nobody has numbers before they have an account.
+    expect((await set([number("room", "5")], ME)).kind).toBe("not-found");
+    expect(await people()).toMatchObject([{ email: ME, hasAccount: false, numbers: {} }]);
+    const store = new ConnectStore(folder, () => now);
+    const by = "email" as const;
+    store.signIn({ email: ME, registration: registration(testKey(), "computer"), by });
+    store.close();
+    const own = [
+      number("room", "25 GB", "2027-12-31"),
+      number("links", "none"),
+      number("link-days", ""),
+    ];
+    expect((await set(own, ME)).status).toBe("ok");
+    expect(await people()).toMatchObject([
+      {
+        email: ME,
+        mostBytes: 25_000_000_000,
+        numbers: { room: { most: "25 GB", lastDay: "2027-12-31" }, links: { most: "none" } },
+      },
+    ]);
+    expect((await set([number("room", "none", "2027-12-31")], ME)).status).toBe("ok");
+    expect((await people())[0].mostBytes).toBeUndefined();
+    expect((await set([number("room", "")], ME)).status).toBe("ok");
+    expect(await people()).toMatchObject([
+      { mostBytes: 100_000_000, numbers: { links: { most: "none" } } },
+    ]);
+    expect((await state()).log.map(({ about, what }: any) => `${what} ${about}`)).toEqual([
+      `allowance ${ME}: room standard`,
+      `allowance ${ME}: room none until 2027-12-31`,
+      `allowance ${ME}: room 25 GB until 2027-12-31, links none`,
+      "allowance everybody: room 100 MB, link-days 30",
+    ]);
+
+    // One that cannot be read keeps the others from being changed too.
+    for (const [email, ...numbers] of [
+      [ME, number("links", "7"), number("room", "much")],
+      [ME, number("links", "7"), number("room", "5", "2026-12-25")],
+      [ME, number("links", "7"), number("room", "5", "2027-02-30")],
+      [ME, number("links", "7"), number("room", "", "2027-12-31")],
+      [undefined, number("links", "7"), number("room", "")],
+      [undefined, number("links", "7"), number("room", "5", "2027-12-31")],
+      [undefined, number("links", "7"), number("people", "5")],
+      [undefined],
+    ] as const) {
+      expect((await set(numbers, email)).kind).toBe("invalid");
+    }
+    expect((await set([number("room", "5")], "nobody@example.com")).kind).toBe("not-found");
+    expect((await state()).standard.links).toBe("100");
+    expect((await people())[0].numbers).toEqual({ links: { most: "none" } });
   });
 
   test("says that a passkey's name is taken", async () => {

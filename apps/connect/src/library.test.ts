@@ -31,7 +31,7 @@ import {
   TestRow,
   type TestStanding,
 } from "./library.test-support.ts";
-import { GB } from "./libraryRecords.ts";
+import { GB } from "./allowances.ts";
 import { ConnectStore, type StoredEntry } from "./store.ts";
 
 setDefaultTimeout(30_000);
@@ -363,14 +363,52 @@ describe("who is asked from", () => {
 describe("the space", () => {
   test("new versions wait when it is full, and key files and notes still fit", async () => {
     const { library, one, row } = await two();
-    theStore().library.setRules({ eachBytes: 10_000 });
+    theStore().allowances.setStandard({ room: 10_000 });
     expect(await send(library, one, row, 3, lockedFile(8192), "change")).toBe("full");
     expect(await send(library, one, row, 3, lockedFile(8192), "note")).toBe("done");
     expect(await send(library, one, row, 4, row.keys(4))).toBe("done");
-    theStore().library.setRules({ eachBytes: GB, allBytes: 10_000 });
+    theStore().allowances.setStandard({ room: GB });
+    theStore().library.setRules({ allBytes: 10_000 });
     expect(await send(library, one, row, 5, lockedFile(), "change")).toBe("full");
     theStore().library.setRules({ allBytes: GB });
     expect(await send(library, one, row, 5, lockedFile(), "change")).toBe("done");
+  });
+
+  test("is the account's own number to the last byte, until the day after its last", async () => {
+    const { library, one, row } = await two();
+    const { accountId } = signedIn(one);
+    const { allowances } = theStore();
+    const file = lockedFile(8192);
+    const used = theStore().library.space(accountId).bytes;
+    const tomorrow = new Date(now + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    allowances.setStandard({ room: used });
+    allowances.setOwn(accountId, "room", { most: used + 8191, lastDay: undefined });
+    expect(await send(library, one, row, 3, file, "change")).toBe("full");
+    allowances.setOwn(accountId, "room", { most: used + 8192, lastDay: tomorrow });
+    expect(stateOf(library, one).space).toMatchObject({ bytes: used, mostBytes: used + 8192 });
+    expect(await send(library, one, row, 3, file, "change")).toBe("done");
+    expect(await send(library, one, row, 4, file, "change")).toBe("full");
+
+    // Without a limit of its own it has what there is for everybody together.
+    allowances.setOwn(accountId, "room", { most: Infinity, lastDay: tomorrow });
+    theStore().library.setRules({ allBytes: used + 2 * 8192 });
+    expect(stateOf(library, one).space.mostBytes).toBe(used + 2 * 8192);
+    expect(await send(library, one, row, 4, file, "change")).toBe("done");
+    expect(await send(library, one, row, 5, file, "change")).toBe("full");
+    theStore().library.setRules({ allBytes: GB });
+    expect(await send(library, one, row, 5, file, "change")).toBe("done");
+
+    // The day after, the standard holds again. It is far less than there is, and all of it stays.
+    now = Date.parse(`${tomorrow}T00:00:00.000Z`) + 24 * 60 * 60 * 1000;
+    const { files } = theStore().library.space(accountId);
+    await library.lookOver();
+    expect(stateOf(library, one).space).toMatchObject({ files, mostBytes: used });
+    expect(await send(library, one, row, 6, file, "change")).toBe("full");
+    expect(kinds(await read(library, one, row.row)).at(-1)).toBe("end 5");
+    expect(await send(library, one, row, 6, lockedFile(), "note")).toBe("done");
+    const dropped = { files: [{ row: row.row, number: 5 }], note: { row: row.row, number: 6 } };
+    expect(await library.drop(signedIn(one), dropped as never)).toEqual({ status: "done" });
+    expect(stateOf(library, one).space.bytes).toBeGreaterThan(used);
   });
 
   test("is not given to two accounts that send at the same moment", async () => {
@@ -394,7 +432,7 @@ describe("the space", () => {
 
   test("what always fits has a limit too", async () => {
     const { library, one, row } = await two();
-    theStore().library.setRules({ eachBytes: 0 });
+    theStore().allowances.setStandard({ room: 0 });
     const large = lockedFile(7 * 1024 * 1024);
     expect(await send(library, one, row, 3, large, "note")).toBe("done");
     expect(await send(library, one, row, 4, large, "note")).toBe("full");
@@ -403,7 +441,7 @@ describe("the space", () => {
 
   test("one computer cannot use up what the others need, also not by what it hands back or whom it lets in", async () => {
     const { library, list, one, other, row } = await two();
-    theStore().library.setRules({ eachBytes: 0 });
+    theStore().allowances.setStandard({ room: 0 });
     const large = lockedFile(7 * 1024 * 1024);
     // It has a right to the other one's row, and hands back what never was there.
     expect(await send(library, other, row, 10, large, "note")).toBe("done");

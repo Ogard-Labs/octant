@@ -3,7 +3,10 @@ import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import sansFace from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2" with { type: "file" };
 import monoFace from "@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2" with { type: "file" };
-import { CONNECT_CODE_LIFETIME_MS } from "@octant/contracts/octant-connect";
+import {
+  CONNECT_CODE_LIFETIME_MS,
+  type ConnectRefusalKind,
+} from "@octant/contracts/octant-connect";
 import {
   type ConnectPendingCode,
   readConnectTypedCode,
@@ -12,6 +15,7 @@ import {
 import { Schema } from "effect";
 import { addressKey, readAddress } from "./address.ts";
 import { SIGN_UP_MODES, SIGN_UP_NUMBERS } from "./admissions.ts";
+import { ALLOWANCE_NUMBERS, type OwnNumber, readDay, readMost, typeMost } from "./allowances.ts";
 import { answer, PRIVATE_HEADERS, refusal } from "./answers.ts";
 import { authenticatorSetup, authenticatorStep, mintAuthenticatorSecret } from "./authenticator.ts";
 import type { PanelConfig } from "./config.ts";
@@ -92,6 +96,19 @@ const decodeAct = Schema.decodeUnknownSync(
       mode: Schema.Literals(SIGN_UP_MODES),
       perDay: People,
       mostPeople: People,
+    }),
+    Schema.Struct({
+      act: Schema.Literal("allowance"),
+      /** Of one account, or else the standard, which holds for those without numbers of their own. */
+      email: Schema.optional(text(320)),
+      /** As they are typed, like on the server. An empty one is the standard. */
+      numbers: Schema.Array(
+        Schema.Struct({
+          number: Schema.Literals(ALLOWANCE_NUMBERS),
+          most: Schema.String.check(Schema.isMaxLength(20)),
+          lastDay: Schema.String.check(Schema.isMaxLength(10)),
+        }),
+      ).check(Schema.isMinLength(1), Schema.isMaxLength(ALLOWANCE_NUMBERS.length)),
     }),
     Schema.Struct({ act: Schema.Literal("remove-passkey"), name: Name }),
     Schema.Struct({ act: Schema.Literal("remove-authenticator") }),
@@ -602,9 +619,10 @@ export class Panel {
       )
       .slice(0, BUSIEST_SHOWN);
     const emails = store.emailsOf(busiest.map(({ accountId }) => accountId));
-    const { admissions, library, operators } = store;
+    const { admissions, allowances, library, operators } = store;
     const app = operators.authenticator();
     const { allBytes, takes } = library.rules();
+    const standard = allowances.standard();
     return {
       status: "ok",
       at: clock(),
@@ -630,6 +648,9 @@ export class Panel {
       certificateEndsAt: await this.#certificate.end(clock()),
       backedUpAt: store.backedUpAt(),
       library: { takes, used: library.spaceOfAll().bytes, total: allBytes },
+      standard: Object.fromEntries(
+        ALLOWANCE_NUMBERS.map((number) => [number, typeMost(number, standard[number])]),
+      ),
       passkeys: operators.passkeys().map(({ addedAt, lastUsedAt, name }) => ({
         name,
         addedAt,
@@ -649,19 +670,70 @@ export class Panel {
     const kept = new Map(store.library.accounts().map((each) => [each.accountId, each.bytes]));
     // One more than is shown, to say that there are more.
     const people = store.people(find.trim().toLowerCase().slice(0, 320), PEOPLE_SHOWN + 1);
+    const { room } = store.allowances.standard();
+    const own = store.allowances.ownOfAll(people.flatMap(({ accountId }) => accountId ?? []));
     return {
       status: "ok",
       more: people.length > PEOPLE_SHOWN,
-      people: people.slice(0, PEOPLE_SHOWN).map(({ accountId, ...person }) => ({
-        ...person,
-        hasAccount: accountId !== undefined,
-        connected: accountId !== undefined && online.has(accountId),
-        libraryBytes: kept.get(accountId ?? "") ?? 0,
-      })),
+      people: people.slice(0, PEOPLE_SHOWN).map(({ accountId, ...person }) => {
+        const its = own.get(accountId ?? "") ?? new Map<never, never>();
+        const most = its.get("room")?.most ?? room;
+        return {
+          ...person,
+          hasAccount: accountId !== undefined,
+          connected: accountId !== undefined && online.has(accountId),
+          libraryBytes: kept.get(accountId ?? "") ?? 0,
+          ...(Number.isFinite(most) ? { mostBytes: most } : {}),
+          numbers: Object.fromEntries(
+            [...its].map(([number, { lastDay, most: typed }]) => [
+              number,
+              { most: typeMost(number, typed), lastDay },
+            ]),
+          ),
+        };
+      }),
     };
   }
 
   // What it does.
+
+  /** Keeps all of the numbers that were typed or none of them, and says what to write down of it. */
+  #changeNumbers({
+    email: typed,
+    numbers,
+  }: Extract<Act, { readonly act: "allowance" }>): string | { readonly kind: ConnectRefusalKind } {
+    const { store } = this.#on;
+    const { allowances } = store;
+    const email = typed === undefined ? undefined : addressKey(typed);
+    const accountId = email === undefined ? undefined : store.accountId(email);
+    if (typed !== undefined && accountId === undefined) return { kind: "not-found" };
+    const standard = allowances.standard();
+    const before = accountId === undefined ? undefined : allowances.own(accountId);
+    const said: string[] = [];
+    const changes: Array<() => void> = [];
+    for (const { lastDay: day, most: amount, number } of numbers) {
+      const isEmpty = amount.trim() === "";
+      const most = readMost(number, amount);
+      const lastDay = readDay(day);
+      const isDay = day === "" || (lastDay !== undefined && !allowances.isOver(lastDay));
+      // The standard is always a number and has no last day. An empty one of an account has none either.
+      const fits = before === undefined ? !isEmpty && day === "" : !isEmpty || day === "";
+      if (!fits || !isDay || (!isEmpty && most === undefined)) return { kind: "invalid" };
+      const held: Partial<OwnNumber> | undefined =
+        before === undefined ? { most: standard[number] } : before.get(number);
+      if (held?.most === most && held?.lastDay === lastDay) continue;
+      const until = lastDay === undefined ? "" : ` until ${lastDay}`;
+      said.push(`${number} ${most === undefined ? "standard" : typeMost(number, most)}${until}`);
+      changes.push(() => {
+        if (accountId !== undefined) {
+          allowances.setOwn(accountId, number, most === undefined ? undefined : { most, lastDay });
+        } else if (most !== undefined) allowances.setStandard({ [number]: most });
+      });
+    }
+    if (changes.length === 0) return { kind: "not-found" };
+    for (const change of changes) change();
+    return `${email ?? "everybody"}: ${said.join(", ")}`;
+  }
 
   #do(act: Act, session: Session): Response {
     const { relay, signIn, store } = this.#on;
@@ -679,6 +751,10 @@ export class Panel {
       admissions.setRules({ mode, mostPeople, perDay });
       const about = `${mode}, ${String(perDay)} a day, ${String(mostPeople)} in all`;
       return done("sign-up", about, true);
+    }
+    if (act.act === "allowance") {
+      const about = this.#changeNumbers(act);
+      return typeof about === "string" ? done(act.act, about, true) : refusal(about.kind);
     }
     if (act.act === "remove-passkey" || act.act === "remove-authenticator") {
       const about = act.act === "remove-passkey" ? act.name : "";

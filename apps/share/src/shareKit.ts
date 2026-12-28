@@ -19,6 +19,7 @@ export { canvasDocumentDateLabel } from "@octant/domain/canvas-document-policy";
 export {
   CANVAS_PUBLIC_SHARE_MAX_DOCUMENT_BYTES,
   CANVAS_PUBLIC_SHARE_MAX_IMAGES_BODY_BYTES,
+  CANVAS_PUBLIC_SHARE_MOST_LINKS_HEADER,
   canvasPublicShareDocumentTextBytes,
   CANVAS_PUBLIC_SHARE_REPORT_DETAIL_MAX_CHARS,
   CANVAS_PUBLIC_SHARE_TOMBSTONE_DAYS,
@@ -41,6 +42,7 @@ export { CONNECT_SHARE_PASS_HEADER } from "@octant/contracts/octant-connect";
 export {
   connectSharePassIsTimely,
   connectSharePassPayload,
+  type ConnectSharePassFacts,
   parseConnectSharePass,
 } from "@octant/domain/octant-connect-policy";
 export {

@@ -76,6 +76,12 @@ export const CANVAS_PUBLIC_SHARE_REPORT_DETAIL_MAX_CHARS = 1_000;
 /** Revoked and expired links answer 410 for this long, then 404. */
 export const CANVAS_PUBLIC_SHARE_TOMBSTONE_DAYS = 90;
 
+/**
+ * How many links an account may have at once, on a refusal because it has them.
+ * A code of its own would be one that a host from before cannot read.
+ */
+export const CANVAS_PUBLIC_SHARE_MOST_LINKS_HEADER = "octant-share-most-links";
+
 /** Opaque 128-bit id as 22 characters of URL-safe base64. */
 export const CanvasPublicShareId = Schema.String.pipe(
   Schema.check(Schema.isPattern(/^[A-Za-z0-9_-]{22}$/)),

@@ -1,6 +1,7 @@
 import { createHash, createHmac } from "node:crypto";
 import {
   CANVAS_PUBLIC_SHARE_MAX_IMAGES_BODY_BYTES,
+  CANVAS_PUBLIC_SHARE_MOST_LINKS_HEADER,
   CANVAS_PUBLIC_SHARE_WIRE_VERSION,
   canvasPublicShareDocumentTextBytes,
   type CanvasPublicShareDocument,
@@ -15,10 +16,17 @@ import {
   CONNECT_SHARE_PASS_HEADER,
   connectSharePassIsTimely,
   connectSharePassPayload,
+  type ConnectSharePassFacts,
   parseConnectSharePass,
 } from "./shareKit.ts";
 import { PRIVATE_HEADERS, type ServiceContext } from "./context.ts";
-import { digestsMatch, hashOwnerSecret, isShareId, type StoredShare } from "./store.ts";
+import {
+  digestsMatch,
+  hashOwnerSecret,
+  isShareId,
+  type ShareAccount,
+  type StoredShare,
+} from "./store.ts";
 
 const DAY_MS = 86_400_000;
 /** Room in a request body for the envelope around the document. */
@@ -133,7 +141,32 @@ function expiryOf(
   now: number,
   expiry: { readonly kind: "days"; readonly days: number } | { readonly kind: "never" },
 ): string | null {
-  return expiry.kind === "never" ? null : new Date(now + expiry.days * DAY_MS).toISOString();
+  return expiry.kind === "never" ? null : iso(now + expiry.days * DAY_MS);
+}
+const iso = (at: number): string => new Date(at).toISOString();
+
+const earlier = (one: string | null, other: string | null): string | null =>
+  one === null || (other !== null && Date.parse(other) < Date.parse(one)) ? other : one;
+
+/** The pass that came with a request, when Octant Connect made it and it is not over. */
+function passOf(request: Request, ctx: ServiceContext): ConnectSharePassFacts | undefined {
+  const { connectPassKey } = ctx.config;
+  if (connectPassKey === undefined) return undefined;
+  const pass = parseConnectSharePass(request.headers.get(CONNECT_SHARE_PASS_HEADER));
+  if (pass === undefined || !connectSharePassIsTimely(pass.expiresAt, ctx.store.now())) {
+    return undefined;
+  }
+  const expected = createHmac("sha256", connectPassKey)
+    .update(connectSharePassPayload({ ...pass, shareOrigin: ctx.publicOrigin }))
+    .digest("base64url");
+  return digestsMatch(expected, pass.signature) ? pass : undefined;
+}
+
+/** What a link that is published or gets new days now keeps of its account. */
+function accountOf({ limits }: ConnectSharePassFacts, now: number): ShareAccount | undefined {
+  if (limits === undefined) return undefined;
+  const { mark, mostDays } = limits;
+  return { mark, endsBy: Number.isFinite(mostDays) ? iso(now + mostDays * DAY_MS) : null };
 }
 
 type Authorized =
@@ -198,25 +231,14 @@ async function createShare(
   }
   // Beside Octant Connect only a signed-in computer publishes. The pass is
   // read before the body, so a stranger cannot make the service take one in.
-  const passKey = ctx.config.connectPassKey;
-  const pass =
-    passKey === undefined
-      ? undefined
-      : parseConnectSharePass(request.headers.get(CONNECT_SHARE_PASS_HEADER));
+  const needsPass = ctx.config.connectPassKey !== undefined;
+  const pass = passOf(request, ctx);
   const noPass = () =>
     refusal(
       "unauthorized",
       "This service publishes only for computers signed in to its Octant Connect.",
     );
-  if (passKey !== undefined) {
-    if (pass === undefined || !connectSharePassIsTimely(pass.expiresAt, ctx.store.now())) {
-      return noPass();
-    }
-    const expected = createHmac("sha256", passKey)
-      .update(connectSharePassPayload({ ...pass, shareOrigin: ctx.publicOrigin }))
-      .digest("base64url");
-    if (!digestsMatch(expected, pass.signature)) return noPass();
-  }
+  if (needsPass && pass === undefined) return noPass();
   const parsed = await parseBody(
     request,
     ctx.config.maxDocumentBytes + CANVAS_PUBLIC_SHARE_MAX_IMAGES_BODY_BYTES + BODY_ENVELOPE_BYTES,
@@ -233,7 +255,7 @@ async function createShare(
   if (owned !== undefined && ownedId(owned.ownerSecret) !== String(owned.shareId))
     return refusal("unauthorized", "The owned id does not match its owner proof.");
   // The older form names no id for a pass to be for, so it is refused here.
-  if (passKey !== undefined && String(owned?.shareId) !== pass?.shareId) return noPass();
+  if (needsPass && String(owned?.shareId) !== pass?.shareId) return noPass();
   const requestDigest =
     owned === undefined
       ? undefined
@@ -289,18 +311,20 @@ async function createShare(
   const completed = await replayOwned();
   if (completed !== undefined) return completed;
   const ownerSecret = owned?.ownerSecret ?? ctx.store.newOwnerSecret();
+  const account = pass === undefined ? undefined : accountOf(pass, now);
+  // One that was asked to last longer than it may is not refused: its receipt says when it ends.
+  const expiresAt = earlier(expiryOf(now, expiry), account?.endsBy ?? null);
   const share: StoredShare = {
     document,
     createdAt: ctx.store.iso(now),
     updatedAt: ctx.store.iso(now),
-    expiresAt: expiryOf(now, expiry),
+    expiresAt,
+    ...(account === undefined ? {} : { account }),
     // What the share takes on disk, images included, counts toward the total.
     byteLength: Buffer.byteLength(JSON.stringify(document), "utf8"),
     passwordHash,
     ownerSecretHash: hashOwnerSecret(ownerSecret),
-    ...(requestDigest === undefined
-      ? {}
-      : { creation: { requestDigest, expiresAt: expiryOf(now, expiry) } }),
+    ...(requestDigest === undefined ? {} : { creation: { requestDigest, expiresAt } }),
     revision: 1,
     viewCount: 0,
   };
@@ -314,7 +338,7 @@ async function createShare(
       ownerSecret,
       expiresAt: share.expiresAt,
     });
-    const outcome = ctx.store.create(id, share);
+    const outcome = ctx.store.create(id, share, pass?.limits?.mostLinks);
     if (outcome.status === "id-taken") {
       if (owned !== undefined) {
         // Another identical owned-create or cancellation may have won after
@@ -324,6 +348,14 @@ async function createShare(
         return refusal("conflict", "This id already belongs to a publication.");
       }
       continue;
+    }
+    if (outcome.status === "too-many") {
+      const full = refusal(
+        "unauthorized",
+        "This account has as many links as it may have at once.",
+      );
+      full.headers.set(CANVAS_PUBLIC_SHARE_MOST_LINKS_HEADER, String(pass?.limits?.mostLinks));
+      return full;
     }
     if (outcome.status === "unavailable") {
       return refusal("unavailable", "This service is not accepting new links right now.");
@@ -349,20 +381,28 @@ async function updateShare(request: Request, ctx: ServiceContext, id: string): P
     return refusal("too-large", "The artifact is larger than this service accepts.");
   }
   const now = ctx.store.now();
+  // Whoever holds the owner secret may update without a pass, and the link then ends when it had to.
+  const pass = passOf(request, ctx);
+  const renewed = pass?.shareId === id ? accountOf(pass, now) : undefined;
   // An absent password keeps the link's existing one; an update never removes it.
   const passwordHash =
     password === undefined
       ? undefined
       : await Bun.password.hash(password, { algorithm: "argon2id" });
-  const outcome = ctx.store.replace(id, (current) => ({
-    ...current,
-    document,
-    byteLength: Buffer.byteLength(JSON.stringify(document), "utf8"),
-    expiresAt: expiryOf(now, expiry),
-    updatedAt: ctx.store.iso(now),
-    passwordHash: passwordHash ?? current.passwordHash,
-    revision: current.revision + 1,
-  }));
+  const outcome = ctx.store.replace(id, (current) => {
+    // It goes on counting for the account that published it, and for none when it is from before.
+    const account = renewed?.mark === current.account?.mark ? renewed : current.account;
+    return {
+      ...current,
+      document,
+      byteLength: Buffer.byteLength(JSON.stringify(document), "utf8"),
+      expiresAt: earlier(expiryOf(now, expiry), account?.endsBy ?? null),
+      ...(account === undefined ? {} : { account }),
+      updatedAt: ctx.store.iso(now),
+      passwordHash: passwordHash ?? current.passwordHash,
+      revision: current.revision + 1,
+    };
+  });
   if (outcome.status === "missing") return refusal("gone", "This link was revoked or has expired.");
   if (outcome.status === "unavailable") {
     return refusal("unavailable", "This service is not accepting larger links right now.");

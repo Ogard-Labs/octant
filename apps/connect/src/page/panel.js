@@ -28,6 +28,7 @@ const DONE = {
   "sign-out": "Signed out",
   "delete-account": "Deleted the account of",
   "sign-up": "Changed sign-up to",
+  allowance: "Changed the allowance of",
   "add-passkey": "Added the passkey",
   "remove-passkey": "Removed the passkey",
   "add-authenticator": "Added the authenticator app",
@@ -254,7 +255,7 @@ const NEARLY = {
   sockets: 0.8,
   memory: 0.9,
   disk: 0.85,
-  library: 0.85,
+  library: 0.8,
   backupMs: 1.25 * DAY,
   certificateMs: 14 * DAY,
 };
@@ -454,6 +455,61 @@ function showSignUp({ mode, mostPeople, perDay }) {
   at("most-people").value = mostPeople;
 }
 
+/** What an account has a number for, by the word the server knows it by. */
+const NUMBERS = {
+  room: "Room for artifacts",
+  links: "Public links at once",
+  "link-days": "Days a link may last",
+};
+const field = (name, words, value, more = {}) => {
+  const input = make("input");
+  Object.assign(input, { autocomplete: "off", maxLength: 20, name, value, ...more });
+  return make("label", words, input);
+};
+/** One account's numbers, or the standard when it is of nobody. Those that are empty go by the standard. */
+function fillAllowance(form, standard, person) {
+  const isOwn = person !== undefined;
+  const fields = Object.entries(NUMBERS).flatMap(([number, words]) => {
+    const own = person?.numbers[number];
+    if (!isOwn) return [field(number, words, standard[number], { required: true })];
+    return [
+      field(number, words, own?.most ?? "", { placeholder: `${standard[number]}, the standard` }),
+      field(`${number}-day`, "Last day", own?.lastDay ?? "", { type: "date" }),
+    ];
+  });
+  const says = isOwn
+    ? "Leave a number empty for the standard, or type none for no limit. Without a last day it holds until you change it."
+    : "Room is an amount such as 100 MB or 5 GB. Type none for no limit.";
+  const box = boxed("numbers", ...fields);
+  const quiet = make("p", says);
+  quiet.className = "quiet";
+  const save = make("button", "Save");
+  save.type = "submit";
+  form.replaceChildren(box, quiet, save);
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    const typed = new FormData(form);
+    const numbers = Object.keys(NUMBERS).map((number) => ({
+      number,
+      most: typed.get(number),
+      lastDay: typed.get(`${number}-day`) ?? "",
+    }));
+    const { email } = person ?? {};
+    const about = email ?? "everybody";
+    if (form.id === "standard") changing = false;
+    await act({ act: "allowance", numbers, ...(isOwn ? { email } : {}) }, about);
+  };
+}
+let changing = false;
+let standard = {};
+function showStandard(held) {
+  standard = held;
+  if (!changing) fillAllowance(at("standard"), held);
+}
+at("standard").oninput = () => {
+  changing = true;
+};
+
 const lastUsed = (time) => (time === undefined ? "Not used yet" : `Last used ${when(time)}`);
 function showKeys({ authenticator, passkeys }) {
   const held = passkeys.length + (authenticator === undefined ? 0 : 1);
@@ -516,6 +572,7 @@ function showState(state) {
   showDay(state.day);
   showKeys(state);
   showSignUp(state.signUp);
+  showStandard(state.standard);
   const mayCome = {
     closed: "Sign-up is closed, so only addresses you add may sign in.",
     waiting: "New addresses wait here until you let them in.",
@@ -592,8 +649,10 @@ async function showPeople(isNews = false) {
   fill(
     "found",
     answer.people.map((person) => {
-      const { addedAt, apps, connected, email, hasAccount, lastUsedAt, libraryBytes, signedUp } =
-        person;
+      const { addedAt, apps, connected, email, hasAccount, lastUsedAt, signedUp } = person;
+      const { libraryBytes, mostBytes, numbers } = person;
+      const most = mostBytes === undefined ? "" : ` of ${size(mostBytes)}`;
+      const hasRoom = libraryBytes > 0 || numbers.room !== undefined;
       const parts = [
         `${signedUp ? "Signed up" : "Added"} ${day(addedAt)}`,
         connected
@@ -602,7 +661,7 @@ async function showPeople(isNews = false) {
             ? ""
             : `Last used ${when(lastUsedAt)}`,
         hasAccount ? many(apps, "app or computer", "apps and computers") : "Has not signed in",
-        libraryBytes > 0 ? `${size(libraryBytes)} of artifacts, locked` : "",
+        hasRoom ? `Artifacts take ${size(libraryBytes)}${most}, locked` : "",
       ];
       const acts = [
         apps > 0 && actOn("Sign out", "sign-out", email),
@@ -610,21 +669,24 @@ async function showPeople(isNews = false) {
         actOn("Block", "block", email),
         hasAccount && actOn("Delete account", "delete-account", email),
       ];
-      const choices = make("div", ...acts.filter(Boolean));
-      choices.className = "acts";
-      choices.hidden = true;
-      const change = button(
-        "Change",
-        () => {
-          choices.hidden = !choices.hidden;
-          change.setAttribute("aria-expanded", String(!choices.hidden));
-        },
-        email,
-      );
+      const choices = [make("div", ...acts.filter(Boolean))];
+      choices[0].className = "acts";
+      if (hasAccount) {
+        const allowance = make("form");
+        allowance.className = "allowance";
+        allowance.setAttribute("aria-label", `What ${email} may have`);
+        fillAllowance(allowance, standard, person);
+        choices.push(allowance);
+      }
+      const show = (isShown) => {
+        for (const choice of choices) choice.hidden = !isShown;
+        change.setAttribute("aria-expanded", String(isShown));
+      };
+      const change = button("Change", () => show(choices[0].hidden), email);
       change.className = "plain";
-      change.setAttribute("aria-expanded", "false");
+      show(false);
       const line = led(face(email, connected), row(email, parts.filter(Boolean).join(" · ")));
-      line.append(change, choices);
+      line.append(change, ...choices);
       return line;
     }),
     at("email").value === "" ? "Nobody may sign in." : "Nobody here has that in their address.",

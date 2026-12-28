@@ -188,13 +188,15 @@ export class Library {
     const asker = this.#asker(asking);
     if (asker === undefined) return refused("not-allowed");
     const { accountId } = asker;
-    const { eachBytes, takes } = this.#records.rules();
+    const { allBytes, takes } = this.#records.rules();
     const { bytes, files } = this.#records.space(accountId);
+    // An account without a limit still has no more than there is for all of them.
+    const mostBytes = Math.min(this.#store.allowances.of(accountId).room, allBytes);
     const order = this.#records.order(accountId);
     return {
       status: "ok",
       takes,
-      space: { bytes, mostBytes: eachBytes, files, mostFiles: LIBRARY_MOST_FILES },
+      space: { bytes, mostBytes, files, mostFiles: LIBRARY_MOST_FILES },
       rows: this.#records
         .rows(accountId)
         .map(({ entry, list, newest, places, row, sentAt, statement }) => {
@@ -287,14 +289,14 @@ export class Library {
   #whyNoRoom(asker: Asker, { kind, row }: Sent, bytes: number): NotTaken | undefined {
     const { accountId } = asker;
     if (this.#records.isOver({ accountId, row })) return notTaken("over");
-    const { allBytes, eachBytes, takes } = this.#records.rules();
+    const { allBytes, takes } = this.#records.rules();
     const space = this.#records.space(accountId);
     // Where it was never offered, nothing is begun.
     if (!takes && (kind === "change" || space.places === 0)) return notTaken("off");
     const free = this.#records.disk.free() - this.#coming - bytes;
     if (space.places >= CONNECT_LIBRARY_MOST_PLACES || free < DISK_LAST) return notTaken("full");
     const fits =
-      space.bytes + bytes <= eachBytes &&
+      space.bytes + bytes <= this.#store.allowances.of(accountId).room &&
       space.files < LIBRARY_MOST_FILES &&
       this.#records.spaceOfAll().bytes + this.#coming + bytes <= allBytes &&
       free >= DISK_KEPT_FREE;

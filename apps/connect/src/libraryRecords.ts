@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
 import type { ConnectLibraryOver } from "@octant/contracts/connect-library-store";
 import type { LibraryRowFacts } from "@octant/domain/connect-library-rights";
+import { GB } from "./allowances.ts";
 import type { Clock } from "./limits.ts";
 import type { LibraryDisk } from "./libraryDisk.ts";
 
@@ -59,14 +60,13 @@ const LIBRARY_NAMES = [
   "library_orders",
 ] as const;
 
-export const GB = 1_000_000_000;
 export interface LibraryRules {
   /** Whether new versions are taken. */
   readonly takes: boolean;
-  readonly eachBytes: number;
+  /** What every account keeps together. What each may is in its allowance. */
   readonly allBytes: number;
 }
-const RULES: LibraryRules = { takes: false, eachBytes: GB, allBytes: 10 * GB };
+const RULES: LibraryRules = { takes: false, allBytes: 10 * GB };
 
 /** What a file is, as whoever sent it called it, and one that was dropped. */
 export type LibraryFileKind = "keys" | "change" | "note" | "dropped";

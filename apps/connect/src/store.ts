@@ -22,6 +22,7 @@ import {
 } from "@octant/domain/octant-connect-circle";
 import { connectEntryIsIdle } from "@octant/domain/octant-connect-policy";
 import { Admissions, ADMISSION_TABLES } from "./admissions.ts";
+import { ALLOWANCE_TABLES, Allowances } from "./allowances.ts";
 import { keyFingerprint, sha256Hex } from "./keys.ts";
 import { LibraryDisk } from "./libraryDisk.ts";
 import { LIBRARY_ACCOUNTS, LIBRARY_TABLES, LibraryRecords } from "./libraryRecords.ts";
@@ -98,6 +99,7 @@ const TABLES = `
   ) STRICT;
   CREATE INDEX IF NOT EXISTS passkeys_by_account ON passkeys(account_id);
   ${ADMISSION_TABLES}
+  ${ALLOWANCE_TABLES}
   ${OPERATOR_TABLES}
   ${LIBRARY_TABLES}
 `;
@@ -324,6 +326,7 @@ export class ConnectStore {
   readonly #db: Database;
   readonly #clock: Clock;
   readonly admissions: Admissions;
+  readonly allowances: Allowances;
   readonly operators: Operators;
   readonly library: LibraryRecords;
 
@@ -346,6 +349,7 @@ export class ConnectStore {
     this.#db.exec(TABLES);
     this.#db.exec(`PRAGMA user_version = ${String(SCHEMA_VERSION)}`);
     this.admissions = new Admissions(this.#db, clock);
+    this.allowances = new Allowances(this.#db, clock);
     this.operators = new Operators(this.#db, clock);
     this.library = new LibraryRecords(this.#db, new LibraryDisk(dataDir), clock);
     this.#orderCircles();
@@ -474,17 +478,18 @@ export class ConnectStore {
   // Accounts and provider links.
 
   hasAccount(email: string): boolean {
-    return this.#accountId(email) !== undefined;
+    return this.accountId(email) !== undefined;
   }
 
-  #accountId(email: string): string | undefined {
+  /** Undefined until somebody signed in with it. */
+  accountId(email: string): string | undefined {
     return this.#db
       .query<{ account_id: string }, [string]>("SELECT account_id FROM accounts WHERE email = ?")
       .get(email)?.account_id;
   }
 
   #accountFor(email: string): string {
-    const held = this.#accountId(email);
+    const held = this.accountId(email);
     if (held !== undefined) return held;
     const accountId = randomUUID();
     this.#db
@@ -494,7 +499,7 @@ export class ConnectStore {
   }
 
   deleteAccount(email: string): boolean {
-    const accountId = this.#accountId(email);
+    const accountId = this.accountId(email);
     if (accountId === undefined) return false;
     this.#db.query("DELETE FROM accounts WHERE account_id = ?").run(accountId);
     this.library.disk.removeAccount(accountId);
@@ -687,7 +692,7 @@ export class ConnectStore {
           : this.providerLink(input.provider.issuer, input.provider.subject);
       if (linked !== undefined && linked.email !== input.email) return undefined;
       const fingerprint = keyFingerprint(input.registration.publicKey);
-      const held = this.#accountId(input.email);
+      const held = this.accountId(input.email);
       const others = (held === undefined ? [] : this.entries(held)).filter(
         (entry) => entry.keyFingerprint !== fingerprint,
       );
@@ -1153,6 +1158,8 @@ export class ConnectStore {
           `CREATE TEMP TABLE kept_accounts AS SELECT * FROM main.accounts
            WHERE account_id IN (${LIBRARY_ACCOUNTS})`,
         );
+        this.#db.exec("CREATE TEMP TABLE here AS SELECT account_id FROM main.accounts");
+        this.#db.exec("CREATE TEMP TABLE kept_allowances AS SELECT * FROM main.allowances");
         const library = this.library.setAside();
         for (const table of ALL_DATA_TABLES) this.#db.exec(`DELETE FROM main.${table}`);
         const optional = RESTORED_IF_THERE.filter((table) => tables.has(table));
@@ -1166,6 +1173,17 @@ export class ConnectStore {
         );
         this.#db.exec("INSERT OR IGNORE INTO main.accounts SELECT * FROM kept_accounts");
         this.#db.exec("DROP TABLE kept_accounts");
+        // An account that was here keeps the numbers it had here, also when it had none.
+        const allowances = tables.has("allowances")
+          ? `SELECT * FROM kept_allowances UNION ALL SELECT * FROM backup.allowances
+             WHERE account_id NOT IN (SELECT account_id FROM here)`
+          : "SELECT * FROM kept_allowances";
+        this.#db.exec(
+          `INSERT INTO main.allowances SELECT * FROM (${allowances})
+           WHERE account_id IN (SELECT account_id FROM main.accounts)`,
+        );
+        this.#db.exec("DROP TABLE kept_allowances");
+        this.#db.exec("DROP TABLE here");
         // A block here stands, and one from the backup joins it. Neither is let back in.
         if (tables.has("blocked_addresses")) {
           this.#db.exec(
