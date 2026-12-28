@@ -1173,16 +1173,37 @@ describe("Octant Connect on Settings › Computers & devices", () => {
     show({ hub, addComputerThroughConnect }, stack);
     // Named as it named itself, not as the list does.
     const studio = await screen.findByRole("group", { name: "Studio setting" });
-    expect(within(studio).getByText("Paired · Linux · In this app")).toBeVisible();
+    expect(within(studio).getByText("Paired · Linux")).toBeVisible();
     // Its state stands as a word at the row's end, as every other computer's does.
     expect(within(studio).getByText("Online")).toBeVisible();
     expect(screen.queryByText("Anything it says")).toBeNull();
     expect(await stack.registry.get(STUDIO_HOST)).toMatchObject({ displayName: "Studio" });
-    await userEvent.click(screen.getByRole("switch", { name: "Show Studio in this app" }));
-    expect(
-      await screen.findByText("Listed on Octant Connect · Linux · Not in this app"),
-    ).toBeVisible();
+    // The switch says in visible words what it does, and a press on them works too.
+    const shown = screen.getByRole("switch", { name: "Show in this app: Studio" });
+    expect(shown).toBeChecked();
+    await userEvent.click(within(studio).getByText("Show in this app"));
+    expect(await screen.findByText("Listed on Octant Connect · Linux")).toBeVisible();
+    expect(shown).not.toBeChecked();
     expect(await stack.registry.get(STUDIO_HOST)).toBeUndefined();
+  });
+
+  it("says what a computer waits for while its switch is on and it is not added yet", async () => {
+    const entries = account.entries.map((entry) =>
+      entry.computer === undefined
+        ? entry
+        : { ...entry, computer: { ...entry.computer, online: false } },
+    );
+    const { hub } = connectHub({
+      status: connectStatus({ signedIn: signedInAs() }),
+      account: () => ({ ...account, entries }),
+    });
+    const addComputerThroughConnect = vi.fn(
+      connectAdds({ name: "Studio", identityFingerprint: "ab".repeat(32) }),
+    );
+    show({ hub, addComputerThroughConnect }, connectStack());
+    expect(await screen.findByText(/ · Added when it is next online$/)).toBeVisible();
+    expect(screen.getByRole("switch", { name: /^Show in this app: / })).toBeChecked();
+    expect(addComputerThroughConnect).not.toHaveBeenCalled();
   });
 
   it("signs one device out, and lets one back in that was removed here", async () => {
@@ -1491,7 +1512,7 @@ describe("Octant Connect on Settings › Computers & devices", () => {
       "This computer is not the one you paired with. Replace it only if you reinstalled Octant there.",
     );
     await userEvent.click(within(question).getByRole("button", { name: "Replace" }));
-    expect(await screen.findByText(/In this app$/)).toBeVisible();
+    expect(await screen.findByText(/^Paired · Linux/)).toBeVisible();
     expect(await stack.registry.get(STUDIO_HOST)).toMatchObject({
       credential: { hostKeyFingerprint: "ab".repeat(32) },
     });

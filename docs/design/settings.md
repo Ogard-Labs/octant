@@ -922,9 +922,13 @@ line opens on the word that says what it is:
   **Revoke…** on its row, and a paired computer its own controls. **Revoke every
   device** is the list's last row while a device is paired.
 - **Listed on Octant Connect** is signed in to the same account there, and
-  nothing more. It has Connect's controls on its row (whether this app shows it,
-  **Sign out…**, **Let back in**) and never Revoke or a level, since being
-  listed lets nothing in.
+  nothing more. It has Connect's controls on its row (**Sign out…**, the switch
+  **Show in this app**, with its words beside it, and **Let back in**) and never
+  Revoke or a level, since being listed lets nothing in. The switch is the
+  person's choice, so the row's line never says on or off again; a computer that
+  is wanted here and could not be added says what it waits for ("Added when it is
+  next online", or "Not added yet" and why). "Not in this app yet" beside a bare
+  switch that was on said two things (2026-12-28).
 - **Server** is a machine agents reach over SSH. The row says what it is; what
   agents may do there is on [Permissions](#permissions).
 
@@ -2254,7 +2258,9 @@ time and never stores, logs or shows one), and one button, **Link 1Password**. O
 a host with no keychain Octant can use, the group says so and offers no button.
 A store that is locked, not installed or out of reach says so on a line of its
 own under the group, with the warning or error mark and **Retry**, never at the
-end of the sentence on what linking gives.
+end of the sentence on what linking gives. The line under the page's title names
+only what is there in every state, so it does not promise the thread secrets a
+person may have none of (2026-12-28).
 Checking an item and both command lines read from a linked store, so as five
 empty sections they had nothing to act on; one that was set up before
 the store was unlinked, and a secret a thread already has, stay on the page to be

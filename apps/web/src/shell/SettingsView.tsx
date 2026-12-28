@@ -513,7 +513,8 @@ const SECTION_DESCRIPTIONS: Readonly<Partial<Record<SettingsSectionId, string>>>
   browser: "What the agent's Browser keeps: extensions, sign-ins, and what it may fetch or send.",
   permissions: "What you have allowed, files agents may not touch, and places they may reach.",
   limits: "How far an agent runs on its own before Octant stops it or asks you.",
-  "secret-stores": "Use a password manager for API keys, and see which secrets threads hold.",
+  "secret-stores":
+    "Keep API keys in your password manager, and let providers and commands use them.",
   memory: "What Octant remembers about you, and how to keep things out.",
   "remote-access": "Your computers, phones and servers, and how they reach this computer.",
   host: "Octant's background service, and how much of this computer it may use.",
