@@ -6,7 +6,11 @@ import type { CanvasBlock, CanvasVersion, CanvasVersionImagesRecorded } from "@o
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CanvasDesignAssetRead } from "./canvasDesignAssets";
 import { CanvasEnclosureCollector, type CanvasMadeVersion } from "./canvasEnclosureCollector";
-import { CANVAS_SHOWN_BY, CanvasEnclosureStore } from "./canvasEnclosureStore";
+import {
+  CANVAS_SHOWN_BY,
+  CanvasEnclosureStore,
+  type CanvasEnclosedVersion,
+} from "./canvasEnclosureStore";
 
 const CANVAS = "11111111-1111-4111-8111-111111111111";
 const IMAGE = "22222222-2222-4222-8222-222222222222";
@@ -291,6 +295,56 @@ describe("an artifact that came from another computer", () => {
       [`generated-image:${IMAGE}`]: digestOf(cover),
       "google-font:inter|600|normal": inter?.sha256,
     });
+  });
+
+  it("goes on with what comes along only later, and is looked for no more often than that", async () => {
+    const name = `generated-image:${IMAGE}`;
+    const cover = store.keepBytes(CANVAS, picture()) ?? { sha256: "", bytes: 0 };
+    const [first, beside] = ["v1", "v9"].map((versionId) => {
+      return { canvasId: CANVAS, versionId, madeAt: 1 };
+    }) as [CanvasEnclosedVersion, CanvasEnclosedVersion];
+    store.came([first, beside]);
+    const asset = { assetId: "hero", source: projectFile(HERO) };
+    const earlier = { ...made("v2", [design({ assets: [asset] })]), isNewest: false };
+    const version = made("v3", [image()]);
+    for (const { versionId } of [earlier, version]) madeFrom.set(versionId, ["v1"]);
+    for (const each of [earlier, version]) await collector.collect(each);
+
+    store.tell(first, [{ name, ...cover }], CANVAS_SHOWN_BY.another);
+    store.tell(beside, [{ name, ...cover }], CANVAS_SHOWN_BY.sender);
+    // An earlier version of this computer may have shown something else by that path.
+    store.tell(first, [{ name: `project-file:${HERO}`, ...cover }], CANVAS_SHOWN_BY.sender);
+    for (const each of [earlier, version]) expect(collector.isWorth(each)).toBe(false);
+
+    store.tell(first, [{ name, ...cover }], CANVAS_SHOWN_BY.sender);
+    // It stays so until that was done, as when nothing may go out just then.
+    isPlan = true;
+    expect(collector.isWorth(version)).toBe(false);
+    isPlan = false;
+    expect([earlier, version].map((each) => collector.isWorth(each))).toEqual([false, true]);
+    await collector.collect(version);
+    expect(shown("v3")).toEqual({ [name]: cover.sha256 });
+    expect(collector.isWorth(version)).toBe(false);
+  });
+
+  it("goes on with what comes along while it is being looked for", async () => {
+    const name = `generated-image:${IMAGE}`;
+    const cover = store.keepBytes(CANVAS, picture()) ?? { sha256: "", bytes: 0 };
+    const before = { canvasId: CANVAS, versionId: "v1", madeAt: 1 };
+    store.came([before]);
+    const version = made("v2", [image(), block("video", { generatedVideoJobId: JOB })]);
+    madeFrom.set("v2", ["v1"]);
+    // The picture was looked for already by then.
+    vi.spyOn(videos, "get").mockImplementation(() => {
+      store.tell(before, [{ name, ...cover }], CANVAS_SHOWN_BY.sender);
+      return undefined;
+    });
+    await collector.collect(version);
+    expect(shown("v2")).toEqual({});
+    expect(collector.isWorth(version)).toBe(true);
+    await collector.collect(version);
+    expect(shown("v2")).toEqual({ [name]: cover.sha256 });
+    expect(collector.isWorth(version)).toBe(false);
   });
 
   it("is kept as it came where nothing of it is open in a thread", async () => {

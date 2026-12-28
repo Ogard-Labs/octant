@@ -175,6 +175,8 @@ interface Artifact {
   readonly whole: Map<string, number>;
   /** By digest and row. */
   readonly parts: Map<string, Part>;
+  /** The revision with which the computer that a version is from last said more of it. */
+  heardAt: number;
 }
 
 const digestOf = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
@@ -837,7 +839,10 @@ export class CanvasEnclosureStore {
         .run(canvasId, versionId);
       said.isCollected = true;
     })();
-    if (isNew) this.#changed(canvasId);
+    if (!isNew) return;
+    this.#changed(canvasId);
+    const artifact = this.#artifacts.get(canvasId);
+    if (artifact !== undefined && by === CANVAS_SHOWN_BY.sender) artifact.heardAt = this.#revision;
   }
 
   /** Whether all that a version shows was looked for here. */
@@ -876,6 +881,9 @@ export class CanvasEnclosureStore {
     }
     return { status: "comes", said: { sha256, bytes: found.bytes } };
   }
+
+  /** Changes when more is said of what a version shows, by the computer that it is from. */
+  heardOf = (canvasId: string): number => this.#artifacts.get(canvasId)?.heardAt ?? 0;
 
   /** Every name that a version, or any of its artifact, shows something by. */
   namesOf(canvasId: string): ReadonlySet<string> {
@@ -1042,6 +1050,7 @@ const emptyArtifact = (at: number): Artifact => ({
   versions: new Map(),
   whole: new Map(),
   parts: new Map(),
+  heardAt: 0,
 });
 
 const emptyPart = (bytes: number, isWrong: boolean): Part => ({

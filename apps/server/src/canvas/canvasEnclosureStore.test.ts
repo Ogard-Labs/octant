@@ -613,6 +613,24 @@ describe("what a version shows", () => {
       [PICTURE, digestOf(cover)],
     ]);
   });
+
+  it("was heard of once more only when whom it is from says something new of it", () => {
+    const [cover, hero] = [nameIt(PICTURE, randomBytes(20)), nameIt(HERO, randomBytes(20))];
+    const heard = [store.heardOf(CANVAS)];
+    const tells = (things: ReadonlyArray<LibraryThing>, by: 0 | 1 | 2) => {
+      store.tell(version("v1"), things, by);
+      const now = store.heardOf(CANVAS);
+      const isNew = !heard.includes(now);
+      heard.push(now);
+      return isNew;
+    };
+    expect(tells([cover], another)).toBe(false);
+    expect(tells([cover], sender)).toBe(true);
+    expect(tells([cover], sender)).toBe(false);
+    expect(tells([cover, hero], sender)).toBe(true);
+    expect(tells([hero], here)).toBe(false);
+    expect(store.heardOf(OTHER)).toBe(0);
+  });
 });
 
 describe("an artifact that goes", () => {

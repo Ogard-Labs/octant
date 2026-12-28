@@ -295,8 +295,9 @@ from before these kinds reads every text all the same, and says that something i
   has the thing already, and are not kept twice.
 - **What it does not have itself** and an earlier version brought along, it takes over from the
   versions that this one was made from, the nearest first, as the computer that each of those is
-  from said it. A version that somebody put beside those, or what a third computer said of them or
-  of this one, is never passed on as this computer's own word.
+  from said it. That is so too when that computer says it only later, as of a video that was still
+  being made there. A version that somebody put beside those, or what a third computer said of them
+  or of this one, is never passed on as this computer's own word.
 - **After all texts.** Lists go first, then pieces, and those of the newest version before others. A
   video has room or [waits](connect-allowances.md#when-a-number-is-reached) as a whole. What has no
   room keeps nothing smaller waiting, and pieces wait for the list of a version that shows them.

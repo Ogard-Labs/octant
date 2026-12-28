@@ -293,6 +293,30 @@ describe("what an artifact shows", SLOW, () => {
     }
   });
 
+  it("goes along also with what another computer made of it before it was there", async () => {
+    const { hosts } = await on("Studio", "Laptop", "Mini");
+    const [studio, laptop, mini] = hosts as [Host, Host, Host];
+    const canvasId = randomUUID();
+    const waves = madeVideo(studio, randomBytes(9_000));
+    const id = waves.name.slice("video:".length);
+    studio.videos.delete(id);
+    const first = await studio.write("Still being made", { canvasId, shows: [waves.block] });
+    await settleHosts(...hosts);
+    // This one goes by what the next version itself is said to show.
+    mini.purge(canvasId);
+    laptop.canvases.set(canvasId, [first]);
+    const next = await laptop.write("From the laptop", { canvasId, shows: [waves.block] });
+    await settleHosts(...hosts);
+    expect(saidBy(laptop, next)).toEqual([]);
+
+    studio.videos.set(id, waves.bytes);
+    studio.collector.sourcesChanged();
+    await settleHosts(...hosts);
+    expect(saidBy(laptop, next)).toEqual([waves.name]);
+    expect(await seen(mini, next, waves)).toBe(digestOf(waves.bytes));
+    for (const host of hosts) expect(host.library.status().enclosures).toBeUndefined();
+  });
+
   it.each([
     ["on", true],
     ["still off", false],

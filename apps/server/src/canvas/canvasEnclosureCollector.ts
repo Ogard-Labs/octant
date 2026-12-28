@@ -69,6 +69,14 @@ export interface CanvasEnclosureCollectorOptions {
   ) => (CanvasEnclosedBytes & { readonly path: string }) | undefined;
 }
 
+/** What could not be found of a version. */
+interface Tried {
+  readonly turn: number;
+  /** How far the store had heard what the artifact's versions show. */
+  heard: number;
+  readonly lacks: ReadonlyArray<CanvasEnclosure>;
+}
+
 /** What Octant has of something that a version shows, in memory or as a file of its own. */
 type Found =
   | { readonly name: string; readonly bytes: Uint8Array; readonly changedAt?: bigint | undefined }
@@ -86,8 +94,8 @@ const isPicture = (bytes: Uint8Array): boolean =>
 export class CanvasEnclosureCollector {
   readonly #options: CanvasEnclosureCollectorOptions;
   readonly #store: CanvasEnclosureStore;
-  /** Versions that something could not be found of, and at which turn. */
-  readonly #tried = new Map<string, number>();
+  /** Versions that something could not be found of. */
+  readonly #tried = new Map<string, Tried>();
   /** Versions that show nothing but their text. */
   readonly #plain = new Set<string>();
   readonly #going = new Map<string, Promise<void>>();
@@ -111,16 +119,43 @@ export class CanvasEnclosureCollector {
   }
 
   /** Whether looking for what it shows may bring anything. */
-  isWorth(version: Omit<CanvasMadeVersion, "isNewest" | "madeAt">): boolean {
+  isWorth(version: CanvasMadeVersion): boolean {
     const { canvasId, definition, versionId } = version;
     const key = keyOf(version);
-    if (this.#plain.has(key) || this.#tried.get(key) === this.#turn) return false;
+    if (this.#plain.has(key) || !this.#mayFindMore(version)) return false;
     if (this.#store.isCollected(canvasId, versionId)) return false;
     if (canvasEnclosures(definition).length === 0) {
       this.#plain.add(key);
       return false;
     }
     return !this.isHeldBack(canvasId, versionId);
+  }
+
+  /**
+   * Whether there may be more to find than the last time: here, or because a
+   * version that it was made from has brought along some of what was missing.
+   * Another computer may only just have finished a video, for one.
+   */
+  #mayFindMore(version: CanvasMadeVersion): boolean {
+    const tried = this.#tried.get(keyOf(version));
+    if (tried?.turn !== this.#turn) return true;
+    const heard = this.#store.heardOf(version.canvasId);
+    if (tried.heard === heard) return false;
+    const before = this.#broughtAlong(version);
+    const isCurrent = this.#isCurrent(version);
+    if (tried.lacks.some((each) => cameAlong(each, before, isCurrent).length > 0)) return true;
+    tried.heard = heard;
+    return false;
+  }
+
+  #isCurrent({ canvasId, isNewest, versionId }: CanvasMadeVersion): boolean {
+    return this.#options.inThread(canvasId, versionId)?.isCurrent ?? isNewest;
+  }
+
+  /** What came with it and with the versions that it was made from. */
+  #broughtAlong({ canvasId, versionId }: CanvasMadeVersion) {
+    const before = this.#options.madeFrom(canvasId, versionId);
+    return this.#store.shownBy(canvasId, [versionId, ...before]);
   }
 
   /** Whether the thread that it stands in here is in Plan now, so that nothing of it goes out. */
@@ -141,14 +176,17 @@ export class CanvasEnclosureCollector {
   }
 
   async #collect(version: CanvasMadeVersion): Promise<void> {
-    const { canvasId, definition, isNewest, versionId } = version;
-    this.#tried.set(keyOf(version), this.#turn);
+    const { canvasId, definition, versionId } = version;
+    const key = keyOf(version);
+    // As of now, since more may come while this goes on.
+    const asOf = { turn: this.#turn, heard: this.#store.heardOf(canvasId) };
+    this.#tried.set(key, { ...asOf, lacks: [] });
     this.#store.wereMade([version]);
     const inThread = this.#options.inThread(canvasId, versionId);
-    const isCurrent = inThread?.isCurrent ?? isNewest;
+    const isCurrent = this.#isCurrent(version);
     const things: LibraryThing[] = [];
+    const lacks: CanvasEnclosure[] = [];
     let before: ReadonlyMap<string, CanvasEnclosedBytes> | undefined;
-    let isAll = true;
     for (const each of canvasEnclosures(definition)) {
       let of: ReadonlyArray<LibraryThing> = [];
       if (inThread !== undefined) {
@@ -160,16 +198,17 @@ export class CanvasEnclosureCollector {
         of = await this.#keep(canvasId, asMade);
       }
       if (of.length === 0) {
-        const { madeFrom } = this.#options;
-        before ??= this.#store.shownBy(canvasId, [versionId, ...madeFrom(canvasId, versionId)]);
+        before ??= this.#broughtAlong(version);
         of = cameAlong(each, before, isCurrent);
       }
-      if (of.length === 0) isAll = false;
+      if (of.length === 0) lacks.push(each);
       things.push(...of);
     }
+    const isAll = lacks.length === 0;
     this.#store.tell(version, things, CANVAS_SHOWN_BY.here, isAll ? { isAll } : {});
     // Should the disk lose any of it, it is worth looking for once more.
-    if (isAll) this.#tried.delete(keyOf(version));
+    if (isAll) this.#tried.delete(key);
+    else this.#tried.set(key, { ...asOf, lacks });
   }
 
   /** Reads it where Octant has it, by what the version's thread may read. */

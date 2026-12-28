@@ -194,11 +194,11 @@ export class LibraryEnclosures {
           local,
         }));
         const newest = Math.max(...all.map(({ madeAt }) => madeAt));
-        return all.flatMap(({ local, ...version }) =>
-          local && isThere.has(version.versionId) && this.#collector.isWorth(version)
-            ? [{ ...version, isNewest: version.madeAt === newest }]
-            : [],
-        );
+        return all.flatMap(({ local, ...each }) => {
+          const version = { ...each, isNewest: each.madeAt === newest };
+          const isLeft = local && isThere.has(each.versionId) && this.#collector.isWorth(version);
+          return isLeft ? [version] : [];
+        });
       })
       .sort((one, other) => other.madeAt - one.madeAt);
   }
