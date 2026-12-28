@@ -4749,15 +4749,17 @@ source measures identically on macOS and Linux with Bun 1.4.4.
 
 Host list and thread reads have their own budgets, recorded in
 `scripts/scale-budget.json` and checked in CI by the `threadLists.scale` smoke
-on a seeded store of 6,000 threads (2,000 each of Chat, Work and Code, 30%
-archived, a few long transcripts and 28 live runs). For each read the phone or
-a window makes (the three navigation reads, the first archived Code and Work
-pages, a Code thread's record, window and operation events, a Work thread and
-its newest-turns window, a Chat thread and its window, and the Chat and Work
-inbox bootstraps the phone's list loads, and the bounded thread list a phone
-that acts as the person reads instead)
-the budget names response bytes, SQLite statements and the query plan of every
-statement. The scheduled `scale-evidence` job in
+on a seeded store of 6,000 threads. It has 2,000 threads without a folder,
+2,000 with a folder grant and 2,000 with a checkout. Thirty percent are
+archived. The fixture includes long transcripts and 28 live runs.
+
+The test covers navigation, archived pages, individual threads, recent turns,
+checkout operation events and the phone’s inbox and bounded thread list.
+It checks response bytes, SQLite statement counts and query plans with and
+without planner statistics. Measurement keys remain stable across upgrades.
+A renamed table changes the SQL fingerprint. Verify that the query still
+uses the same operations and indexes before updating the recorded plan.
+The scheduled `scale-evidence` job in
 [Maintenance](../../.github/workflows/maintenance.yml) reports wall time.
 It never gates a change (maintainer decision, 2026-12-13). Only the
 maintainer raises a budget; a change that exceeds one fails until the
