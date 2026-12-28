@@ -91,6 +91,26 @@ describe("ProjectProviderPolicySection", () => {
     expect(groups[0]?.sections[0]?.models[0]?.model.id).toBe("tagged");
   });
 
+  it("says a tag on the provider is enough for its models under the EU or ZDR rule", () => {
+    // The rule itself: an untagged model of a tagged provider may be used.
+    const tagged = provider("80000000-0000-4000-8000-000000000012", ["eu"]);
+    const policy = { mode: "eu-zdr", providerInstanceIds: [] } as const;
+    expect(
+      providerGroupsForProject(project(policy), [group(tagged, model("untagged"))]),
+    ).toHaveLength(1);
+
+    render(
+      <ProjectProviderPolicySection
+        onChange={vi.fn(async () => true)}
+        project={project(policy)}
+        providerInstances={[tagged]}
+      />,
+    );
+    expect(
+      screen.getByText(/a model is used only when it or its provider has one of the tags\.$/),
+    ).toBeVisible();
+  });
+
   it("lets a Project choose whitelist mode and selected providers", async () => {
     const user = userEvent.setup();
     const first = provider("80000000-0000-4000-8000-000000000010");

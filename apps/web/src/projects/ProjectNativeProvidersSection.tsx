@@ -55,8 +55,8 @@ export function ProjectNativeProvidersSection(props: ProjectNativeProvidersSecti
             Every agent already trusts this {props.project.type} Project, because you added it, and
             loads this Project’s own settings, hooks, MCP servers, and plugins. Under Strict, only a
             provider checked here loads them, and a provider checked here also runs as itself when
-            its account is turned off. That code runs under the provider’s sandbox and the thread’s
-            mode, without an Octant review. Plan stays read-only.
+            you turned that off for its account. That code runs under the provider’s sandbox and the
+            thread’s mode, without an Octant review. Plan stays read-only.
           </p>
         </div>
         <span className="project-provider-policy__default">Default: none</span>

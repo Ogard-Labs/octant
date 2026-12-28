@@ -141,6 +141,21 @@ describe("ProjectDesignSystemSection", () => {
     expect(onChoose).toHaveBeenLastCalledWith(null);
   });
 
+  it("does not say threads follow a design system while design systems are off", async () => {
+    const off = client({
+      listDesignSystems: vi.fn(async () => ({
+        systems: [{ folder: root, path: "DESIGN.md", name: "Acme", tokenCount: 2, primary: false }],
+        truncated: false,
+        choice: { kind: "none" as const },
+      })),
+    });
+    render(<ProjectDesignSystemSection client={off} onChoose={vi.fn()} project={project} />);
+    expect(await screen.findByText(/^Design systems are off for this Project\./)).toBeVisible();
+    expect(
+      screen.getByText(/Unless you turn design systems off here, threads follow it/),
+    ).toBeVisible();
+  });
+
   it("saves an edit over the revision it was opened at", async () => {
     const fake = client();
     render(<ProjectDesignSystemSection client={fake} project={project} />);

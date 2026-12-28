@@ -113,8 +113,8 @@ export function ProjectProviderPolicySection(props: ProjectProviderPolicySection
       ) : null}
       {policy.mode === "eu-zdr" ? (
         <p className="project-provider-policy__hint">
-          Tag providers or models as EU or ZDR in Settings → Providers &amp; Models. One without a
-          tag is not used while this rule is on.
+          Tag providers or models as EU or ZDR in Settings → Providers &amp; Models. While this rule
+          is on, a model is used only when it or its provider has one of the tags.
         </p>
       ) : null}
       {policy.mode === "whitelist" && selected.size === 0 ? (

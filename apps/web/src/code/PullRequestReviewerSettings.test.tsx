@@ -327,6 +327,11 @@ describe("second-model pull request reviewer UI", () => {
     expect(reviewSwitch).toHaveAttribute("aria-checked", "false");
     expect(reviewSwitch).toHaveAttribute("aria-disabled", "true");
     expect(commentSwitch).toHaveAttribute("aria-checked", "false");
+    // Both are off here, so their text says what on does.
+    expect(reviewSwitch).toHaveAccessibleDescription(
+      /^Have a second model review .*It only reads\./,
+    );
+    expect(commentSwitch).toHaveAccessibleDescription(/^Post one summary comment for each/);
 
     // Turning on comment posting works independently and journals through the client.
     commentSwitch.focus();

@@ -308,8 +308,8 @@ export function ProjectPullRequestReviewerSection(props: ProjectPullRequestRevie
         <div className="pr-reviewer-settings__label">
           <strong>Review pushed PR heads</strong>
           <p className="pr-reviewer-settings__hint" id={enabledDescId}>
-            Off by default. Runs once per pushed PR head at Plan&apos;s read-only gate after the
-            worker turn settles. Pick a model below before turning on.
+            Have a second model review the newest push to a thread&apos;s pull request once the
+            thread&apos;s turn is done. It only reads. Pick a model below first.
           </p>
         </div>
         <OctantSwitch
@@ -395,8 +395,8 @@ export function ProjectPullRequestReviewerSection(props: ProjectPullRequestRevie
         <div className="pr-reviewer-settings__label">
           <strong>Post findings as a PR comment</strong>
           <p className="pr-reviewer-settings__hint" id={commentDescId}>
-            Off by default. Posts at most one informational summary comment per reviewed head using
-            your GitHub sign-in. Never approves or requests changes.
+            Post one summary comment for each reviewed push, with your GitHub sign-in. It never
+            approves or requests changes.
           </p>
         </div>
         <OctantSwitch
@@ -442,8 +442,8 @@ export function ProjectPullRequestReviewerSection(props: ProjectPullRequestRevie
           value={guideRoute === undefined ? NO_ROUTE_OPTION : routeKey(guideRoute)}
         />
         <span className="pr-reviewer-settings__hint">
-          Review guides in a pull request&apos;s Guide tab run on this model, and each run is
-          billed. There is no default.
+          The model that writes the review guide in a pull request&apos;s Guide tab. Your provider
+          may charge for each one. With none chosen, no guide is written.
         </span>
       </label>
 

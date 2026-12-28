@@ -230,9 +230,9 @@ export function ProjectDesignSystemSection(props: ProjectDesignSystemSectionProp
         <div>
           <h2 id={`design-system-${String(projectId)}`}>Design system</h2>
           <p>
-            Each DESIGN.md in this Project&apos;s folder is a design system. Every Work and Code
-            turn follows it, and artifact documents, decks, and designs draw with its tokens. The
-            nearest DESIGN.md above a file governs it.
+            Each DESIGN.md in this Project&apos;s folder is a design system. Unless you turn design
+            systems off here, threads follow it, and artifact documents, decks, and designs draw
+            with its tokens. The nearest DESIGN.md above a file governs it.
           </p>
         </div>
       </div>
