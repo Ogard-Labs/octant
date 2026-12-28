@@ -2494,8 +2494,9 @@ interface CodexLeasePosture {
   readonly explicitStrict: boolean;
   /**
    * The person lets providers send their own telemetry and the lease is
-   * outside Strict, so Codex's analytics follow the person's own
-   * `config.toml`; under Strict the channel is closed whatever they chose.
+   * outside Strict and outside Octant's sandbox, so Codex's analytics follow
+   * the person's own `config.toml`; under Strict, and in a thread that keeps
+   * or chose a sandbox, the channel is closed whatever they chose.
    */
   readonly ownTelemetry: boolean;
   /**
@@ -2507,13 +2508,17 @@ interface CodexLeasePosture {
   readonly credentialPassThrough: ReadonlyArray<string>;
 }
 
-function codexLeasePosture(input: {
-  readonly executionPolicy: ProviderExecutionPolicy;
-  readonly nativeSetup?: ProviderNativeSetup;
-  readonly fullAccessSandbox?: boolean;
-  readonly strict?: boolean;
-  readonly ownChannels?: ProviderOwnChannels;
-}): CodexLeasePosture {
+function codexLeasePosture(
+  input: {
+    readonly executionPolicy: ProviderExecutionPolicy;
+    readonly nativeSetup?: ProviderNativeSetup;
+    readonly fullAccessSandbox?: boolean;
+    readonly strict?: boolean;
+    readonly ownChannels?: ProviderOwnChannels;
+  },
+  /** The thread chose a sandbox policy, which may be saved without Strict. */
+  sandboxPolicySelected: boolean,
+): CodexLeasePosture {
   const strict = input.strict !== false;
   return {
     executionPolicy: input.executionPolicy,
@@ -2521,7 +2526,10 @@ function codexLeasePosture(input: {
     fullAccessSandbox: input.fullAccessSandbox === true,
     strict,
     explicitStrict: input.strict === true,
-    ownTelemetry: launchOwnChannels(strict, input.ownChannels).telemetry,
+    ownTelemetry: launchOwnChannels(
+      strict || input.fullAccessSandbox === true || sandboxPolicySelected,
+      input.ownChannels,
+    ).telemetry,
     github: strict ? undefined : input.ownChannels?.github,
     credentialPassThrough: strict
       ? [...new Set(input.ownChannels?.credentialPassThrough ?? [])].sort()
@@ -4191,7 +4199,7 @@ function makeConnection(
       start: (input) =>
         withPendingLifecycle(() =>
           Effect.gen(function* () {
-            yield* ensureRuntime(codexLeasePosture(input));
+            yield* ensureRuntime(codexLeasePosture(input, sandboxPolicySelected));
             ensureSubscribed();
             const settings = codexExecutionSettings(
               input.executionPolicy,
@@ -4329,7 +4337,7 @@ function makeConnection(
         }
         return withPendingLifecycle(() =>
           Effect.gen(function* () {
-            yield* ensureRuntime(codexLeasePosture(input));
+            yield* ensureRuntime(codexLeasePosture(input, sandboxPolicySelected));
             ensureSubscribed();
             yield* refuseStrictProjectConfig(input);
             yield* refuseServerUnprotectedSignIns(input);
@@ -4385,7 +4393,7 @@ function makeConnection(
                 Effect.catch((error) =>
                   isActiveWriterConflict(error) && attempt < CODEX_RESUME_WRITER_CONFLICT_ATTEMPTS
                     ? (attempt === 1
-                        ? closeIdleOtherLeases(codexLeasePosture(input))
+                        ? closeIdleOtherLeases(codexLeasePosture(input, sandboxPolicySelected))
                         : Effect.void
                       ).pipe(
                         Effect.andThen(
