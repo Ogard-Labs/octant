@@ -1,4 +1,4 @@
-import type { ZenVisibleRegion } from "@octant/domain";
+import { planZenWall, type ZenVisibleRegion } from "@octant/domain";
 import {
   DEFAULT_ZEN_VIEWPORT,
   MAX_ZEN_ELEMENT_HEIGHT,
@@ -24,6 +24,12 @@ export const DEFAULT_ZEN_VIEWPORT_BOUNDS: ZenViewportBounds = {
   maxX: 10000,
   maxY: 10000,
 };
+
+/** A folded card is its title bar alone. */
+export const ZEN_TITLE_BAR_HEIGHT = 42;
+
+/** What a squeezed desk leaves between its last card and the window's edge. */
+const DESK_EDGE_PX = 16;
 
 const KEYBOARD_NUDGE = 16;
 const KEYBOARD_NUDGE_LARGE = 40;
@@ -99,6 +105,115 @@ export function resizeGeometry(
   }
 
   return { x, y, width, height };
+}
+
+/** A resized card ends at the desk's edges, with its other edges where they were. */
+export function resizeWithinDesk(
+  geometry: ZenGeometry,
+  desk: { readonly width: number; readonly height: number },
+): ZenGeometry {
+  const x = Math.max(0, geometry.x);
+  const y = Math.max(0, geometry.y);
+  return {
+    x,
+    y,
+    width: Math.max(
+      MIN_ZEN_ELEMENT_WIDTH,
+      Math.min(geometry.x + geometry.width, Math.max(desk.width, x)) - x,
+    ),
+    height: Math.max(
+      MIN_ZEN_ELEMENT_HEIGHT,
+      Math.min(geometry.y + geometry.height, Math.max(desk.height, y)) - y,
+    ),
+  };
+}
+
+function drawnHeight(element: ZenElementPayload): number {
+  return element.minimized ? ZEN_TITLE_BAR_HEIGHT : element.geometry.height;
+}
+
+/** The least a squeezed card is drawn at: a conversation's or a terminal's, then a small card's. */
+const SQUEEZED_CONVERSATION = { width: 310, height: 240 };
+const SQUEEZED_CARD = { width: 150, height: 130 };
+
+function readableWhenSqueezed(before: ZenGeometry, shareX: number, shareY: number): boolean {
+  const least =
+    before.width >= SQUEEZED_CONVERSATION.width && before.height >= SQUEEZED_CONVERSATION.height
+      ? SQUEEZED_CONVERSATION
+      : SQUEEZED_CARD;
+  return (
+    (shareX === 1 || before.width * shareX >= least.width) &&
+    (shareY === 1 || before.height * shareY >= least.height)
+  );
+}
+
+/**
+ * The cards as a desk this size shows them. An arrangement that fits is shown
+ * as it was left. One made in a larger window is squeezed toward the desk's
+ * top left corner, places and sizes by one share, so nothing stands past the
+ * edge or under the Navigator bar's row, and no card covers another it did not
+ * cover before. Where that would leave a card too small to read, the cards are
+ * tiled as Tidy tiles them.
+ * Nothing here is stored: the arrangement returns when the window is large
+ * again. A card that needs no change is returned as it came.
+ */
+export function fitDesk(
+  elements: ReadonlyArray<ZenElementPayload>,
+  desk: { readonly width: number; readonly height: number },
+  wall: { readonly insetTop: number; readonly insetBottom: number },
+): ReadonlyArray<ZenElementPayload> {
+  if (desk.width <= 0 || desk.height <= 0 || elements.length === 0) return elements;
+  const right = Math.max(...elements.map(({ geometry }) => geometry.x + geometry.width));
+  const bottom = Math.max(...elements.map((element) => element.geometry.y + drawnHeight(element)));
+  const inside = elements.every(({ geometry }) => geometry.x >= 0 && geometry.y >= 0);
+  if (inside && right <= desk.width && bottom <= desk.height) return elements;
+
+  const shareX = right <= desk.width ? 1 : (desk.width - DESK_EDGE_PX) / right;
+  const shareY =
+    bottom <= desk.height ? 1 : (desk.height - Math.max(DESK_EDGE_PX, wall.insetBottom)) / bottom;
+  const squeezed = elements.every(({ geometry }) => readableWhenSqueezed(geometry, shareX, shareY));
+  const tiles = new Map<string, ZenGeometry>();
+  if (!squeezed) {
+    const ordered = inReadingOrder(elements);
+    const planned = planZenWall(ordered.length, desk, {
+      ...wall,
+      minTileWidth: SQUEEZED_CONVERSATION.width,
+    });
+    ordered.forEach((element, index) => {
+      const tile = planned[index];
+      if (tile !== undefined) tiles.set(String(element.elementId), tile);
+    });
+  }
+  return elements.map((element) => {
+    const { x, y, width, height } = element.geometry;
+    const next = tiles.get(String(element.elementId)) ?? {
+      x: x * shareX,
+      y: y * shareY,
+      width: width * shareX,
+      height: height * shareY,
+    };
+    const sizeX = Math.min(next.width, desk.width);
+    const sizeY = element.minimized ? next.height : Math.min(next.height, desk.height);
+    const drawn = element.minimized ? ZEN_TITLE_BAR_HEIGHT : sizeY;
+    return {
+      ...element,
+      geometry: {
+        x: Math.round(clamp(next.x, 0, Math.max(0, desk.width - sizeX))),
+        y: Math.round(clamp(next.y, 0, Math.max(0, desk.height - drawn))),
+        width: Math.round(sizeX),
+        height: Math.round(sizeY),
+      },
+    };
+  });
+}
+
+/** Top to bottom, then left to right: the order the wall fills its tiles in. */
+export function inReadingOrder(
+  elements: ReadonlyArray<ZenElementPayload>,
+): ReadonlyArray<ZenElementPayload> {
+  return [...elements].sort(
+    (left, right) => left.geometry.y - right.geometry.y || left.geometry.x - right.geometry.x,
+  );
 }
 
 export function bringElementToFront(

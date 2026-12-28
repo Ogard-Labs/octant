@@ -132,6 +132,19 @@ function makeSpace(
   };
 }
 
+function deskNote(suffix: string, title: string) {
+  return {
+    elementId: `00000000-0000-4000-8000-00000000093${suffix}` as ZenElementId,
+    kind: "notes" as const,
+    widgetVersion: 0 as AggregateVersion,
+    content: title,
+    zIndex: Number(suffix),
+    minimized: false,
+    locked: false,
+    title,
+  };
+}
+
 describe("ZenSurface", () => {
   it("guides an empty space toward pinning threads side by side", () => {
     render(
@@ -1532,6 +1545,80 @@ describe("ZenSurface", () => {
     } finally {
       restore();
     }
+  });
+
+  describe("in a window smaller than the one the desk was arranged in", () => {
+    const wide = [
+      { ...deskNote("1", "Left"), geometry: { x: 40, y: 80, width: 600, height: 400 } },
+      { ...deskNote("2", "Right"), geometry: { x: 660, y: 80, width: 600, height: 400 } },
+    ];
+    const desk = (onUpdateElement: (element: ZenElementPayload) => void | Promise<void>) => (
+      <ZenSurface
+        barCollapsed={false}
+        onExit={() => undefined}
+        onHideBar={() => undefined}
+        onUpdateElement={onUpdateElement}
+        onUpdateViewport={() => undefined}
+        onExpandBar={() => undefined}
+        space={makeSpace(wide)}
+      />
+    );
+    const rightEdge = (name: string) => {
+      const { left, width } = screen.getByRole("group", { name }).style;
+      return Number.parseFloat(left) + Number.parseFloat(width);
+    };
+
+    it("shows the cards inside it, and as they were left once it is wide again", async () => {
+      const onUpdateElement = vi.fn();
+      let restore = withSurfaceSize(1000, 800);
+      try {
+        render(desk(onUpdateElement));
+        expect(rightEdge("Right")).toBeLessThanOrEqual(1000);
+        expect(rightEdge("Left")).toBeLessThan(
+          Number.parseFloat(screen.getByRole("group", { name: "Right" }).style.left),
+        );
+        // Raising a card by a press stores no squeezed place.
+        const header = screen
+          .getByRole("group", { name: "Right" })
+          .querySelector<HTMLElement>(".zen-el-head");
+        if (header === null) throw new Error("Zen element header was not rendered.");
+        fireEvent.pointerDown(header, { clientX: 700, clientY: 90 });
+        fireEvent.pointerUp(header, { clientX: 700, clientY: 90 });
+        for (const [element] of onUpdateElement.mock.calls)
+          expect(element.geometry).toEqual(wide[1]?.geometry);
+
+        restore();
+        restore = withSurfaceSize(1400, 800);
+        act(() => void window.dispatchEvent(new Event("resize")));
+        expect(rightEdge("Right")).toBe(1260);
+        expect(rightEdge("Left")).toBe(640);
+      } finally {
+        restore();
+      }
+    });
+
+    it("writes the whole desk down once a card is moved there, and never past the edge", async () => {
+      const restore = withSurfaceSize(1000, 800);
+      try {
+        const onUpdateElement = vi.fn();
+        render(desk(onUpdateElement));
+        const card = screen.getByRole("group", { name: "Right" });
+        const header = card.querySelector<HTMLElement>(".zen-el-head");
+        if (header === null) throw new Error("Zen element header was not rendered.");
+        fireEvent.pointerDown(header, { clientX: 700, clientY: 90 });
+        fireEvent.pointerMove(card, { clientX: 1200, clientY: 130 });
+        fireEvent.pointerUp(card, { clientX: 1200, clientY: 130 });
+        await waitFor(() => expect(onUpdateElement).toHaveBeenCalledTimes(2));
+        const [moved, other] = onUpdateElement.mock.calls.map(
+          ([element]) => (element as ZenElementPayload).geometry,
+        );
+        expect((moved?.x ?? 0) + (moved?.width ?? 0)).toBe(1000);
+        expect(moved?.y).toBe(120);
+        expect((other?.x ?? 0) + (other?.width ?? 0)).toBeLessThan(640);
+      } finally {
+        restore();
+      }
+    });
   });
 
   it("leaves an arranged desk alone when every window is within reach", async () => {

@@ -94,9 +94,14 @@ import {
   bringElementToFront,
   clampGeometryToBounds,
   computeVisibleRegion,
+  DEFAULT_ZEN_VIEWPORT_BOUNDS,
+  fitDesk,
+  inReadingOrder,
   nudgeGeometry,
   resizeGeometry,
+  resizeWithinDesk,
   translateGeometry,
+  ZEN_TITLE_BAR_HEIGHT,
   type ZenResizeEdge,
 } from "./zenGeometry";
 
@@ -394,14 +399,29 @@ export function ZenSurface(props: ZenSurfaceProps) {
   // wall that re-tiled on its own refused every drag, so a card could not be
   // moved or resized at all outside a mode nobody found.
   const wall = props.space.layout === "wall";
-  const laidOut = useMemo(() => {
-    if (!wall) return sorted;
-    const tiles = planZenWall(props.space.elements.length, surfaceSize, {
-      // The spaces bar floats over the top of the surface and the Navigator
-      // bar over the bottom; a wall that filled the whole area would put its
-      // first and last rows underneath them.
+  // The spaces bar floats over the top of the surface and the Navigator bar
+  // over the bottom; tiles that filled the whole area would put their first
+  // and last rows underneath them.
+  const wallInsets = useMemo(
+    () => ({
       insetTop: ZEN_WALL_INSET_TOP,
       insetBottom: props.barCollapsed ? ZEN_WALL_INSET_BOTTOM_COLLAPSED : ZEN_WALL_INSET_BOTTOM,
+    }),
+    [props.barCollapsed],
+  );
+  // Several cards being written down together stand where they are going until
+  // the last write lands, so the desk is never drawn half moved.
+  const [arranging, setArranging] = useState<ReadonlyMap<string, ZenGeometry>>();
+  const laidOut = useMemo(() => {
+    if (!wall && arranging !== undefined) {
+      return sorted.map((element) => {
+        const geometry = arranging.get(String(element.elementId));
+        return geometry === undefined ? element : { ...element, geometry };
+      });
+    }
+    if (!wall) return fitDesk(sorted, surfaceSize, wallInsets);
+    const tiles = planZenWall(props.space.elements.length, surfaceSize, {
+      ...wallInsets,
       // A sheet opens at the left edge and the wall stands beside it. A window
       // too narrow for a card beside the sheet keeps the whole width, and the
       // sheet lies over the cards there.
@@ -411,7 +431,11 @@ export function ZenSurface(props: ZenSurfaceProps) {
       const tile = tiles[index];
       return tile === undefined ? element : { ...element, geometry: tile };
     });
-  }, [props.barCollapsed, props.space.elements, sheetOpen, sorted, surfaceSize, wall]);
+  }, [arranging, props.space.elements, sheetOpen, sorted, surfaceSize, wall, wallInsets]);
+  // A window smaller than the one the desk was arranged in shows it squeezed.
+  // The person's arrangement stays as they left it until they move something
+  // here, and from then on this one is theirs.
+  const squeezed = !wall && laidOut.some((element, index) => element !== sorted[index]);
   // The desk is the window: nothing is off screen to pan to or zoom out for,
   // and a stored pan or zoom from the old canvas would strand cards out of
   // reach, so the surface always draws at one to one.
@@ -520,16 +544,17 @@ export function ZenSurface(props: ZenSurfaceProps) {
   }, [laidOut, onSetLayout, onUpdateElement, props.space.spaceId, surfaceSize, wall]);
 
   // A space arranged under the old canvas kept the geometry its pan and zoom
-  // drew it at, up to thousands of pixels outside the window. With no pan or
+  // drew it at, up to thousands of pixels outside any window. With no pan or
   // zoom left to reach them, such windows are tidied onto the desk once when
-  // the space opens; a desk whose windows are all within reach is left alone.
+  // the space opens. A desk arranged on a larger display is left alone: it is
+  // shown squeezed here and returns whole there.
   const rescuedSpace = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (wall || surfaceSize.width === 0 || surfaceSize.height === 0) return;
     const spaceId = String(props.space.spaceId);
     if (rescuedSpace.current === spaceId) return;
     rescuedSpace.current = spaceId;
-    if (props.space.elements.some((element) => outOfReach(element.geometry, surfaceSize))) {
+    if (props.space.elements.some((element) => fromOldCanvas(element.geometry, surfaceSize))) {
       void tidy();
     }
     // Once per space: tidy reads the elements and surface it is called with.
@@ -537,18 +562,67 @@ export function ZenSurface(props: ZenSurfaceProps) {
 
   /** Re-tiles every card to the room the surface has now, in reading order. */
   async function tidy(): Promise<void> {
-    const ordered = [...props.space.elements].sort(
-      (left, right) => left.geometry.y - right.geometry.y || left.geometry.x - right.geometry.x,
+    const ordered = inReadingOrder(props.space.elements);
+    const tiles = planZenWall(ordered.length, surfaceSize, wallInsets);
+    await arrange(
+      ordered.flatMap((element, index) => {
+        const tile = tiles[index];
+        return tile === undefined || sameGeometry(tile, element.geometry)
+          ? []
+          : [{ ...element, geometry: tile, minimized: false }];
+      }),
     );
-    const tiles = planZenWall(ordered.length, surfaceSize, {
-      insetTop: ZEN_WALL_INSET_TOP,
-      insetBottom: props.barCollapsed ? ZEN_WALL_INSET_BOTTOM_COLLAPSED : ZEN_WALL_INSET_BOTTOM,
-    });
-    for (const [index, element] of ordered.entries()) {
-      const tile = tiles[index];
-      if (tile === undefined || sameGeometry(tile, element.geometry)) continue;
-      await props.onUpdateElement({ ...element, geometry: tile, minimized: false });
+  }
+
+  /** Writes several cards down, one at a time, drawn where they are going. */
+  async function arrange(elements: ReadonlyArray<ZenElementPayload>): Promise<void> {
+    setArranging(new Map(elements.map((next) => [String(next.elementId), next.geometry])));
+    try {
+      for (const element of elements) await props.onUpdateElement(element);
+    } finally {
+      setArranging(undefined);
     }
+  }
+
+  /** A card as it is stored: what it is drawn at may be squeezed to this window. */
+  function storedElement(element: ZenElementPayload): ZenElementPayload {
+    return (
+      props.space.elements.find((candidate) => candidate.elementId === element.elementId) ?? element
+    );
+  }
+
+  /**
+   * Puts one card where a person moved or sized it. On a squeezed desk the
+   * cards around it are written down as they stand too, because the move was
+   * made among those.
+   */
+  function placeCard(element: ZenElementPayload): void | Promise<void> {
+    if (!squeezed) return props.onUpdateElement(element);
+    // A squeezed card can be drawn smaller than one may be stored.
+    return arrange(
+      [element, ...laidOut.filter((candidate) => candidate.elementId !== element.elementId)].map(
+        (card) => ({ ...card, geometry: onDesk(card, card.geometry) }),
+      ),
+    );
+  }
+
+  /** Where a card may stand: the whole of it on the desk, or its title bar when folded. */
+  function onDesk(element: ZenElementPayload, geometry: ZenGeometry): ZenGeometry {
+    if (surfaceSize.width === 0 || surfaceSize.height === 0) return clampGeometryToBounds(geometry);
+    const folded = element.minimized ? geometry.height - ZEN_TITLE_BAR_HEIGHT : 0;
+    return clampGeometryToBounds(geometry, {
+      ...DEFAULT_ZEN_VIEWPORT_BOUNDS,
+      maxX: surfaceSize.width,
+      maxY: surfaceSize.height + folded,
+    });
+  }
+
+  function sizedOnDesk(geometry: ZenGeometry): ZenGeometry {
+    return clampGeometryToBounds(
+      surfaceSize.width === 0 || surfaceSize.height === 0
+        ? geometry
+        : resizeWithinDesk(geometry, surfaceSize),
+    );
   }
 
   /**
@@ -701,7 +775,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
     setInteraction({
       kind,
       edge,
-      element: raised ?? element,
+      element: { ...(raised ?? element), geometry: element.geometry },
       startX: event.clientX,
       startY: event.clientY,
     });
@@ -729,13 +803,13 @@ export function ZenSurface(props: ZenSurfaceProps) {
     const dy = event.clientY - interaction.startY;
     const contentDx = dx / scale;
     const contentDy = dy / scale;
-    const nextGeometry =
-      interaction.kind === "move"
-        ? translateGeometry(interaction.element.geometry, contentDx, contentDy)
-        : resizeGeometry(interaction.element.geometry, interaction.edge, contentDx, contentDy);
+    const from = interaction.element;
     const nextPreview = {
-      elementId: interaction.element.elementId,
-      geometry: clampGeometryToBounds(nextGeometry),
+      elementId: from.elementId,
+      geometry:
+        interaction.kind === "move"
+          ? onDesk(from, translateGeometry(from.geometry, contentDx, contentDy))
+          : sizedOnDesk(resizeGeometry(from.geometry, interaction.edge, contentDx, contentDy)),
     };
     pendingPreviewRef.current = nextPreview;
     if (typeof requestAnimationFrame !== "function") {
@@ -765,7 +839,13 @@ export function ZenSurface(props: ZenSurfaceProps) {
     pendingPreviewRef.current = undefined;
     const geometry = latestPreview?.geometry ?? interaction.element.geometry;
     const elementId = interaction.element.elementId;
-    const completion = props.onUpdateElement({ ...interaction.element, geometry });
+    // A press that moved nothing raises the card and leaves its place alone.
+    const completion = sameGeometry(geometry, interaction.element.geometry)
+      ? props.onUpdateElement({
+          ...interaction.element,
+          geometry: storedElement(interaction.element).geometry,
+        })
+      : placeCard({ ...interaction.element, geometry });
     setInteraction(null);
     if (completion === undefined) {
       setPreviewGeometry(undefined);
@@ -807,17 +887,17 @@ export function ZenSurface(props: ZenSurfaceProps) {
     // and Delete keeps working.
     if (wall) return;
     event.preventDefault();
-    const nextGeometry = clampGeometryToBounds(
-      event.altKey
-        ? resizeGeometry(
+    const nextGeometry = event.altKey
+      ? sizedOnDesk(
+          resizeGeometry(
             element.geometry,
             event.key === "ArrowLeft" || event.key === "ArrowRight" ? "e" : "s",
             event.key === "ArrowLeft" ? -16 : event.key === "ArrowRight" ? 16 : 0,
             event.key === "ArrowUp" ? -16 : event.key === "ArrowDown" ? 16 : 0,
-          )
-        : nudgeGeometry(element.geometry, event.key, event.shiftKey),
-    );
-    props.onUpdateElement({ ...element, geometry: nextGeometry });
+          ),
+        )
+      : onDesk(element, nudgeGeometry(element.geometry, event.key, event.shiftKey));
+    void placeCard({ ...element, geometry: nextGeometry });
   }
 
   /**
@@ -1119,7 +1199,14 @@ export function ZenSurface(props: ZenSurfaceProps) {
                     label={`${element.minimized ? "Restore" : "Minimize"} ${title}`}
                     onClick={(event) => {
                       event.stopPropagation();
-                      props.onUpdateElement({ ...element, minimized: !element.minimized });
+                      // A card folded at the desk's foot opens whole, above it.
+                      const stored = storedElement(element);
+                      const next = { ...stored, minimized: !element.minimized };
+                      props.onUpdateElement(
+                        next.minimized || squeezed
+                          ? next
+                          : { ...next, geometry: onDesk(next, stored.geometry) },
+                      );
                     }}
                     type="button"
                   >
@@ -1893,8 +1980,8 @@ function mediaBackgroundStyle(src: string, fill: "cover" | "contain" | "tile"): 
   };
 }
 
-/** Keeps a title bar's grab margin inside the desk on every side. */
-const REACH_MARGIN_PX = 48;
+/** The largest display a desk is taken to have been arranged on. */
+const LARGEST_DESK = { width: 5120, height: 2880 };
 
 /** Where a thread runs, for the mark that stands for its Project. */
 function threadPlace(entry: ZenThreadCatalogEntry): string {
@@ -1902,16 +1989,16 @@ function threadPlace(entry: ZenThreadCatalogEntry): string {
   return `${entry.hostLabel} · ${mode} · ${entry.projectLabel}`;
 }
 
-/** True when a window's title bar cannot be reached on a desk this size. */
-function outOfReach(
+/** True for a place no display has: the old canvas's pan and zoom left it there. */
+function fromOldCanvas(
   geometry: ZenGeometry,
   surface: { readonly width: number; readonly height: number },
 ): boolean {
   return (
-    geometry.x + geometry.width < REACH_MARGIN_PX ||
-    geometry.x > surface.width - REACH_MARGIN_PX ||
+    geometry.x + geometry.width <= 0 ||
+    geometry.x >= Math.max(surface.width, LARGEST_DESK.width) ||
     geometry.y < 0 ||
-    geometry.y > surface.height - REACH_MARGIN_PX
+    geometry.y >= Math.max(surface.height, LARGEST_DESK.height)
   );
 }
 

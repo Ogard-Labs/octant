@@ -2570,7 +2570,12 @@ glyph to decode. Its calm ground, pictures and timer are how the
 desk looks, not what it is for (maintainer decision, 2026-11-30). Every card is a window: its title bar moves it, every edge and
 corner resizes it, the arrow keys nudge it and Alt with the arrows resizes it,
 and it stays exactly where it was left. There is no pan or zoom; everything is
-on the one screen. **Tidy**, top right, re-tiles every window in reading order
+on the one screen, and a drag or a resize stops at its edge. In a window smaller
+than the one the desk was arranged in, the windows come closer together by one
+share until all of them stand inside it, and in one too small for that they are
+tiled. That is drawn and not stored, so the person's arrangement returns with the
+larger window, until they move or size a window in the small one, which makes what
+they see there the arrangement (2026-12-28). **Tidy**, top right, re-tiles every window in reading order
 into the room the surface has, leaving the spaces bar and the Navigator bar
 their own edges; the column count follows the window count and drops when the
 area is too narrow for a readable measure. A space that has never been arranged

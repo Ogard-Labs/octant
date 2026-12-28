@@ -8,6 +8,7 @@ import {
   computeZoomToFit,
   DEFAULT_ZEN_VIEWPORT_BOUNDS,
   DEFAULT_ZEN_VISIBLE_REGION,
+  fitDesk,
   nudgeGeometry,
   reconcileOptimisticSpace,
   resizeGeometry,
@@ -127,6 +128,62 @@ describe("zenGeometry", () => {
       elements: [notesElement("a", 1, baseGeo({ x: 90 }))],
     };
     expect(reconcileOptimisticSpace(local, server).elements[0]?.geometry.x).toBe(10);
+  });
+});
+
+describe("fitDesk", () => {
+  const insets = { insetTop: 56, insetBottom: 88 };
+  /** Two conversations and a terminal over two small cards, 1552 wide and 804 tall. */
+  const desk = [
+    notesElement("thread", 1, { x: 48, y: 72, width: 492, height: 480 }),
+    notesElement("other", 2, { x: 556, y: 72, width: 492, height: 480 }),
+    notesElement("terminal", 3, { x: 1064, y: 72, width: 488, height: 300 }),
+    notesElement("timer", 4, { x: 1064, y: 388, width: 236, height: 164 }),
+    notesElement("note", 5, { x: 1316, y: 388, width: 236, height: 164 }),
+    notesElement("list", 6, { x: 48, y: 568, width: 492, height: 236 }),
+  ];
+  const overlaps = (left: ZenGeometry, right: ZenGeometry) =>
+    left.x < right.x + right.width &&
+    right.x < left.x + left.width &&
+    left.y < right.y + right.height &&
+    right.y < left.y + left.height;
+
+  it("shows an arrangement that fits exactly as it was left", () => {
+    expect(fitDesk(desk, { width: 1600, height: 1000 }, insets)).toBe(desk);
+    expect(fitDesk(desk, { width: 0, height: 0 }, insets)).toBe(desk);
+  });
+
+  it.each([
+    [1500, 940],
+    [1280, 800],
+    [1024, 768],
+    [760, 800],
+  ])("brings every card inside a %d by %d window, none over another", (width, height) => {
+    const shown = fitDesk(desk, { width, height }, insets).map(({ geometry }) => geometry);
+    for (const [index, card] of shown.entries()) {
+      expect(card.x).toBeGreaterThanOrEqual(0);
+      expect(card.y).toBeGreaterThanOrEqual(0);
+      expect(card.x + card.width).toBeLessThanOrEqual(width);
+      expect(card.y + card.height).toBeLessThanOrEqual(height);
+      for (const other of shown.slice(index + 1)) expect(overlaps(card, other)).toBe(false);
+    }
+  });
+
+  it("keeps the arrangement's shape while the cards can still be read", () => {
+    const [thread, other, terminal] = fitDesk(desk, { width: 1280, height: 900 }, insets).map(
+      ({ geometry }) => geometry,
+    );
+    expect(thread?.width).toBe(other?.width);
+    expect(thread?.y).toBe(terminal?.y);
+    // The window is tall enough, so no card gives up height.
+    expect(thread?.height).toBe(480);
+  });
+
+  it("leaves a folded card at the foot of the desk, where only its title bar stands", () => {
+    const folded = [
+      { ...notesElement("folded", 1, baseGeo({ y: 850, height: 400 })), minimized: true },
+    ];
+    expect(fitDesk(folded, { width: 1200, height: 900 }, insets)).toBe(folded);
   });
 });
 

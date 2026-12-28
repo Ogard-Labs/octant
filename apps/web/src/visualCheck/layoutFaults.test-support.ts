@@ -11,6 +11,8 @@
  * sidebar as light as its page, changes too few colour values for a picture to
  * tell from drawing noise. The fifth, a card that took half the thread it
  * floated over, showed only in a thread of a few words, which no picture drew.
+ * The sixth, a card past the edge of Zen's desk, showed only in a window
+ * smaller than the one the desk was arranged in.
  *
  * `findLayoutFaults` runs inside the page (the check hands it to
  * `page.evaluate`), so it reads nothing from this module's scope.
@@ -263,6 +265,21 @@ export function findLayoutFaults(): ReadonlyArray<string> {
     if (!drawn(card) || pane === null || thread === null || thread === undefined) continue;
     const lost = pane.clientWidth - thread.getBoundingClientRect().width;
     if (lost > 1) say(`the thread under Environment's card is ${px(lost)} short of its pane`);
+  }
+  // 6. Zen's desk is one screen with no pan: a card past its edge is out of reach.
+  for (const desk of document.querySelectorAll(".zen-surface")) {
+    const room = desk.getBoundingClientRect();
+    for (const card of desk.querySelectorAll(".zen-el")) {
+      const box = card.getBoundingClientRect();
+      const past = Math.max(
+        room.left - box.left,
+        room.top - box.top,
+        box.right - room.right,
+        box.bottom - room.bottom,
+      );
+      if (past > 1)
+        say(`the card "${card.getAttribute("aria-label") ?? ""}" runs ${px(past)} past the desk`);
+    }
   }
   return faults;
 }
