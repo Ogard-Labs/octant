@@ -6026,6 +6026,13 @@ html[data-octant-increased-contrast="true"]
     var(--oct-settings-row-start);
 }
 
+/* So does a notice that is itself a row of a group there, with its icon on the
+   first of its lines. */
+.setfold__body > .setgroup > .callout--row {
+  padding: var(--oct-space-3) var(--oct-settings-row-inset);
+  padding-inline-start: var(--oct-settings-row-start);
+}
+
 /* Two lists in one fold each keep their name, which stands on the rows' own
    edge with no line under it; the line is between the lists. */
 .setfold__body > .setgroup > .setgroup-head {
@@ -6038,6 +6045,12 @@ html[data-octant-increased-contrast="true"]
 }
 
 .setfold__body > .setgroup > .setgroup-note {
+  padding-inline-start: var(--oct-settings-row-start);
+}
+
+/* A compact row too: a folder a person had allowed stood 24px left of the rows
+   around it and of the hairline over it. */
+.setfold__body > .setgroup > .crow > :is(.crow__line, .crow__detail) {
   padding-inline-start: var(--oct-settings-row-start);
 }
 

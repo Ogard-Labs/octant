@@ -5,7 +5,9 @@ import {
 } from "@octant/contracts/sandbox-policy";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   SandboxRestrictionsSettings,
   sandboxScopeLabel,
@@ -72,6 +74,46 @@ describe("sandbox restrictions settings", () => {
     const rows = screen.getAllByTestId("setting-row");
     expect(rows.length).toBeGreaterThan(2);
     for (const row of rows) expect(row.parentElement).toHaveClass("setgroup");
+  });
+
+  // An allowed folder, a local service and a blocked action each stood 24px
+  // left of the settings around them.
+  it("starts every row under Configure protections on one edge, whatever has been added", async () => {
+    const sheet = document.createElement("style");
+    sheet.textContent = ["src/styles/settings.css", "src/settings/system-settings.css"]
+      .map((file) => readFileSync(resolve(process.cwd(), file), "utf8"))
+      .join("\n");
+    document.head.append(sheet);
+    onTestFinished(() => sheet.remove());
+    const client = fixture();
+    client.settings.mockImplementation(async (scope) => ({
+      ...snapshot(scope),
+      policy: {
+        ...policy,
+        filesystem: { ...policy.filesystem, readOnlyRoots: ["/shared/docs"] },
+        localServices: [{ host: "127.0.0.1" as const, port: 5173 }],
+      },
+    }));
+    const { container } = render(
+      <main className="settings-view">
+        <div id="settings-permissions">
+          <SandboxRestrictionsSettings client={client} />
+        </div>
+      </main>,
+    );
+    expect(await screen.findByText("/shared/docs")).toBeVisible();
+    const kinds = new Set<string>();
+    for (const row of container.querySelectorAll(".setfold__body > .setgroup > *")) {
+      // A fold among the rows takes the edge on its own head, checked with the fold.
+      if (row.matches(".setfold")) continue;
+      kinds.add(row.classList.item(0) ?? "");
+      const line = row.querySelector(":scope > .crow__line") ?? row;
+      expect(
+        getComputedStyle(line).getPropertyValue("padding-inline-start"),
+        row.textContent ?? "",
+      ).toBe("var(--oct-settings-row-start)");
+    }
+    expect([...kinds].sort()).toEqual(["callout", "crow", "sandbox-policy__denial", "setrow"]);
   });
 
   // Strict is off to begin with, and then nothing confines an agent this way.

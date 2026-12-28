@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { OctantAlert } from "../ui/base/OctantAlert";
 import {
   ScopeIndicator,
   scopeLabel,
@@ -638,6 +639,42 @@ describe("SettingsFold", () => {
     );
     expect(screen.getByLabelText("Example")).toBeVisible();
     expect(screen.getByLabelText("Example")).toHaveFocus();
+  });
+
+  it("starts a compact row, its opened detail and a notice where its other rows start", async () => {
+    const user = userEvent.setup();
+    const sheet = document.createElement("style");
+    sheet.textContent = readFileSync(resolve(process.cwd(), "src/styles/settings.css"), "utf8");
+    document.head.append(sheet);
+    onTestFinished(() => sheet.remove());
+    render(
+      <main className="settings-view">
+        <SettingsSection title="What you have allowed">
+          <div className="setgroup">
+            <SettingsFold open title="Remembered tool approvals">
+              <SettingGroup label="Atlas">
+                <SettingRow label="A setting" scope="app" settingId="example" />
+                <SettingsCompactRow detail="Octant runs it without asking." label="read_file" />
+                <OctantAlert layout="row">Two approvals are out of date.</OctantAlert>
+              </SettingGroup>
+            </SettingsFold>
+          </div>
+        </SettingsSection>
+      </main>,
+    );
+    await user.click(screen.getByRole("button", { name: "read_file" }));
+    const start = (element: Element | null) => {
+      if (element === null) throw new Error("expected a row");
+      return getComputedStyle(element).getPropertyValue("padding-inline-start");
+    };
+    const edge = start(screen.getByTestId("setting-row"));
+    expect(edge).toBe("var(--oct-settings-row-start)");
+    const row = screen.getByRole("group", { name: "read_file setting" });
+    expect(start(row.querySelector(".crow__line"))).toBe(edge);
+    expect(start(screen.getByText("Octant runs it without asking."))).toBe(edge);
+    expect(start(screen.getByText("Two approvals are out of date.").closest(".callout"))).toBe(
+      edge,
+    );
   });
 });
 

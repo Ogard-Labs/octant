@@ -1548,7 +1548,9 @@ row's end in the meta ink. Open, its content follows inside the same group under
 a hairline with no fill of its own; what it holds starts at its title's text
 edge, the chevron and its gap in from the fold, so its rows read as the fold's
 and not as the group's next ones, and a field in a fold ends on the content
-edge with the controls above it. A fold that stands alone is a one-row group, never a
+edge with the controls above it. Every row in it starts at the title's text edge,
+a folder or a service a person added, a remembered approval, a notice and a
+blocked action as well as a setting (2026-12-28). A fold that stands alone is a one-row group, never a
 card of its own. Five fold looks (a filled pill when open, a chevron on the
 right, a 74px card for one line, an indented chevron line, a bold category
 head) read as five different controls, so they became one.
