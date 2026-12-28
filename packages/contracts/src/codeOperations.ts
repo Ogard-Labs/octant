@@ -3014,7 +3014,7 @@ const NonNegativeInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
  * Persistent follow-up marker for a single checkout thread. It is a user obligation
  * to revisit the thread, deliberately independent of unread, runtime status, and
  * work-item state: viewing the thread, completing every task, or a runtime status
- * change never clears it. Only an explicit `complete-code-follow-up` command
+ * change never clears it. Only an explicit `thread.checkout.completeFollowUp` command
  * acknowledges the current trigger. It shares the normalized `ThreadFollowUp`
  * shape used by Chat/Work so a single durable model spans every mode.
  */

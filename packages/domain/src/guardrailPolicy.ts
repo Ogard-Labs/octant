@@ -370,18 +370,18 @@ export function providerHoldsLevelWithoutSandbox(input: {
 /**
  * Whether a Windows host reads a provider's version and model catalog with no
  * Octant sandbox, for a read that serves no one thread: while new threads start
- * at open Full access, or while neither the Code nor the Work default in
+ * at open Full access, or while neither the checkout nor the folder default in
  * Settings is Strict, since the turns such a read serves then run unconfined.
  */
 export function hostReadsProviderCatalogUnconfined(input: {
-  readonly code?:
+  readonly [THREAD_ROUTE.checkout]?:
     | {
         readonly defaultExecutionPolicy: ProviderExecutionPolicy;
         readonly defaultFullAccessSandbox?: boolean | undefined;
         readonly defaultStrict?: boolean | undefined;
       }
     | undefined;
-  readonly work?:
+  readonly [THREAD_ROUTE.folder]?:
     | {
         readonly defaultAccess: FolderThreadAccess;
         readonly defaultFullAccessSandbox?: boolean | undefined;
@@ -391,7 +391,8 @@ export function hostReadsProviderCatalogUnconfined(input: {
 }): boolean {
   return (
     hostStartsThreadsAtOpenFullAccess(input) ||
-    (input.code?.defaultStrict !== true && input.work?.defaultStrict !== true)
+    (input[THREAD_ROUTE.checkout]?.defaultStrict !== true &&
+      input[THREAD_ROUTE.folder]?.defaultStrict !== true)
   );
 }
 
@@ -403,23 +404,25 @@ export function hostReadsProviderCatalogUnconfined(input: {
  * then, because that catalog serves turns that run unconfined.
  */
 export function hostStartsThreadsAtOpenFullAccess(input: {
-  readonly code?:
+  readonly [THREAD_ROUTE.checkout]?:
     | {
         readonly defaultExecutionPolicy: ProviderExecutionPolicy;
         readonly defaultFullAccessSandbox?: boolean | undefined;
       }
     | undefined;
-  readonly work?:
+  readonly [THREAD_ROUTE.folder]?:
     | {
         readonly defaultAccess: FolderThreadAccess;
         readonly defaultFullAccessSandbox?: boolean | undefined;
       }
     | undefined;
 }): boolean {
+  const checkout = input[THREAD_ROUTE.checkout];
+  const folder = input[THREAD_ROUTE.folder];
   return (
-    (input.code?.defaultExecutionPolicy === "full-access" &&
-      input.code.defaultFullAccessSandbox !== true) ||
-    (input.work?.defaultAccess === "full-access" && input.work.defaultFullAccessSandbox !== true)
+    (checkout?.defaultExecutionPolicy === "full-access" &&
+      checkout.defaultFullAccessSandbox !== true) ||
+    (folder?.defaultAccess === "full-access" && folder.defaultFullAccessSandbox !== true)
   );
 }
 

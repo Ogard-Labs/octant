@@ -143,10 +143,10 @@ function codeRefusal(result: CodeOperationResult): string | undefined {
 }
 
 /**
- * Answers a Chat question through `answer-chat-turn-question`, and a Code
- * question by staging the answer as evidence and sending
- * `answer-provider-input`, the same commands the desktop sends. The host
- * checks the device and the request before the turn goes on.
+ * Use the same commands as the desktop. A thread without a folder takes the
+ * answer directly. With a checkout, stage the answer as evidence before
+ * sending it to the provider. The host checks the device and the request
+ * before the turn goes on.
  */
 async function answerThreadQuestion(
   transport: MobileRemoteTransport,

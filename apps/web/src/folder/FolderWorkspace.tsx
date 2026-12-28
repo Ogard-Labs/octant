@@ -3607,7 +3607,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                 }
           }
           draftIdentity={{
-            scope: `work-request:${String(props.threadId)}`,
+            scope: threadDraftScope(THREAD_ROUTE.folder, String(props.threadId)),
             requestId: String(request.requestId),
           }}
           {...(request.detail.questionnaire === undefined

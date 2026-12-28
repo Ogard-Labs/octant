@@ -1006,7 +1006,7 @@ export function createFolderlessThreadMentionDirectory(input: {
  * Side Chat sidecar factory over the existing Chat command surface. The
  * sidecar is created as an ordinary unfiled text thread at the id the registry
  * already claimed, and then, when a selection was supplied, handed that
- * provider/model through the same `change-chat-provider` command a user would
+ * provider/model through the same `thread.text.changeProvider` command a user would
  * issue.
  *
  * `ensure` guarantees both halves or throws. A thread created on the Chat

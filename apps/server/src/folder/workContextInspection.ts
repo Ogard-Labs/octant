@@ -1,4 +1,4 @@
-import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import { Effect } from "effect";
 import {
   normalizeModelLimitEvidence,
@@ -46,7 +46,7 @@ export function publishWorkContext(input: {
   if (modelLimitObservations.length === 0) return undefined;
   const modelLimits = resolveEffectiveModelLimits(modelLimitObservations);
   const activeScope = {
-    mode: { referenceId: "mode:work", revision: 1 },
+    mode: { referenceId: `mode:${THREAD_ROUTE.folder}`, revision: 1 },
     project: { referenceId: `thread.folder:${manifest.subject.aggregateId}`, revision: 1 },
     host: { referenceId: "host:local", revision: 1 },
     model: { referenceId: `model:${manifest.modelId}`, revision: 1 },

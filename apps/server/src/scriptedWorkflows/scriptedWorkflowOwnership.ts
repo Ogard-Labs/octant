@@ -109,13 +109,13 @@ export function scriptedWorkflowTurnOwner(
 ): ScriptedWorkflowTurnOwner {
   const runId =
     identity.mode === THREAD_ROUTE.checkout
-      ? projection.ownerOf(`code-operation:${identity.operationId}`)
+      ? projection.ownerOf(`checkout-operation:${identity.operationId}`)
       : ((identity.requestId === undefined
           ? undefined
-          : projection.ownerOf(`work-request:${identity.requestId}`)) ??
+          : projection.ownerOf(`folder-request:${identity.requestId}`)) ??
         (identity.turnId === undefined
           ? undefined
-          : projection.ownerOf(`work-turn:${identity.turnId}`)));
+          : projection.ownerOf(`folder-turn:${identity.turnId}`)));
   if (runId !== undefined) {
     return {
       status: "owned",

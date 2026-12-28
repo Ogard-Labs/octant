@@ -93,7 +93,7 @@ export function openDesignStudioThreadByName<
 export interface DesignStudioOpening<Row> {
   readonly visit: DesignStudioVisit | undefined;
   readonly threads: ReadonlyArray<Row>;
-  /** Opens a listed thread in Work; false when it could not be opened. */
+  /** Opens a listed thread with its folder. Returns false if it could not be opened. */
   readonly openThread: (thread: Row) => Promise<boolean>;
   /** The design ready in a thread that is already open. */
   readonly readDesign: (thread: Row) => Promise<DesignStudioVisit | undefined>;

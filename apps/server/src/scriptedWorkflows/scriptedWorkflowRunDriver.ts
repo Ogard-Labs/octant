@@ -5324,8 +5324,8 @@ function isRace(error: unknown): boolean {
 
 function releasedKey(turn: ScriptedWorkflowReleasedTurn): string {
   return turn.mode === THREAD_ROUTE.folder
-    ? `work:${turn.requestId}:${turn.turnId}`
-    : `code:${turn.operationId}`;
+    ? `folder:${turn.requestId}:${turn.turnId}`
+    : `checkout:${turn.operationId}`;
 }
 
 /**

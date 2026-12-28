@@ -120,7 +120,7 @@ export class NavigatorAssistantServiceError extends Error {
  *
  * 1. The configured `defaultProvider` is what Navigator actually converses
  *    with. The conversation thread is created and then pinned to that pair
- *    through the ordinary `change-chat-provider` command each time a
+ *    through the ordinary `thread.text.changeProvider` command each time a
  *    surface opens it, so changing the setting moves the next turn and a
  *    thread that drifted is re-pinned instead of quietly answering on another
  *    model.
@@ -159,7 +159,7 @@ export class NavigatorAssistantService {
    * `open-conversation` concurrently when Zen opens Navigator. Deduplicating
    * creation alone lets both callers read the same thread version before
    * `#pinConfiguredModel` finishes its async provider probe, so the second
-   * `change-chat-provider` fails with a stale `expectedVersion`. Serializing
+   * `thread.text.changeProvider` fails with a stale `expectedVersion`. Serializing
    * open-and-pin makes each caller re-read the settled thread (and apply any
    * newer configured model against the updated version).
    */
@@ -367,7 +367,7 @@ export class NavigatorAssistantService {
    *
    * A newly created thread carries whatever Chat's own default selection is,
    * and a thread bound before the setting changed carries the old pair, so
-   * this is re-asserted on every open through the same `change-chat-provider`
+   * this is re-asserted on every open through the same `thread.text.changeProvider`
    * command a user would issue. A pair that will not stick is reported
    * unavailable rather than opened anyway: answering on a model the user did not
    * configure is exactly the silent fallback the settings section rules out.

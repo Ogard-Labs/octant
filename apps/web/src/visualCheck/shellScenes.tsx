@@ -697,7 +697,7 @@ function shellSearch(query: string): SidebarThreadSearchModel {
       unfiledLabel: "No Project",
     }),
     contentStatus: query === "" ? "idle" : "ready",
-    openThreadKey: `code:${SHELL_THREAD_ID}`,
+    openThreadKey: `${THREAD_ROUTE.checkout}:${SHELL_THREAD_ID}`,
     onOpen: noop,
     onShowAll: noop,
     now: SEARCH_NOW,
@@ -844,7 +844,8 @@ function ThreadList(props: {
 }) {
   const { arrangement = "status" } = props;
   // Groups hold threads of every kind, so there a thread is known by both.
-  const openThread = arrangement === "folders" ? `code:${SHELL_THREAD_ID}` : SHELL_THREAD_ID;
+  const openThread =
+    arrangement === "folders" ? `${THREAD_ROUTE.checkout}:${SHELL_THREAD_ID}` : SHELL_THREAD_ID;
   useStoredList(arrangement, props.archived === true, props.resting === true);
   return (
     <ThreadSnoozeProvider>

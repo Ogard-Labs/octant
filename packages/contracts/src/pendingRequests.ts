@@ -237,7 +237,7 @@ export const WorkPendingDecisionAnswer = Schema.Struct({
 });
 export type WorkPendingDecisionAnswer = typeof WorkPendingDecisionAnswer.Type;
 
-/** `answer-chat-turn-question` takes these beside the answer text. */
+/** `thread.text.answerTurnQuestion` takes these beside the answer text. */
 export const FolderlessPendingQuestionAnswer = Schema.Struct({
   threadId: AnswerFolderlessTurnQuestionCommand.fields.threadId,
   expectedVersion: AnswerFolderlessTurnQuestionCommand.fields.expectedVersion,

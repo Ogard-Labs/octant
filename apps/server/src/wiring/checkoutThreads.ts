@@ -1525,7 +1525,7 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
       git: gitEnvironmentPort,
       backgroundFetchStopped: (projectId) => checkoutFetchCadence.stopReason(projectId),
       clock: () => new Date().toISOString(),
-      code: {
+      threadSource: {
         readThread: persistence.readThreadWithCheckout,
         readCheckout: persistence.readCodeCheckout,
         resolveCheckoutRoot: async (windowId, thread, checkout) => {

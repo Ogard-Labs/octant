@@ -458,7 +458,7 @@ export class ZenService {
     if (signal?.aborted) throw new ZenError({ reason: "interrupted", spaceId: space.spaceId });
     const entry = await this.deps.threadCatalog.resolve(
       windowId,
-      decodeZenThreadCatalogRef(`code:${String(request.threadId)}`),
+      decodeZenThreadCatalogRef(`${THREAD_ROUTE.checkout}:${String(request.threadId)}`),
     );
     if (entry === undefined || entry.sourceContext.threadKind !== THREAD_ROUTE.checkout) {
       throw new ZenError({ reason: "unavailable-source", spaceId: space.spaceId });

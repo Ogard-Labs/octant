@@ -216,8 +216,8 @@ export type StoppedTurnResend =
 
 /**
  * Sends a folderless attempt that stopped on a usage limit again as a retry. A limit
- * retry must actually send: `resume-chat-turn` only reattaches the provider
- * session and persists another waiting attempt, while `retry-chat-turn` is
+ * retry must actually send: `thread.text.resumeTurn` only reattaches the provider
+ * session and persists another waiting attempt, while `thread.text.retryTurn` is
  * the admission path that runs a new attempt.
  */
 export async function resendFolderlessStoppedAttempt(

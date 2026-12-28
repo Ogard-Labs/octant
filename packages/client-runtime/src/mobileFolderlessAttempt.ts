@@ -51,7 +51,7 @@ export function latestUsageLimitedFolderlessAttempt(
 }
 
 /**
- * The attempt retry-chat-turn may run again: the conversation's last one, when
+ * The attempt `thread.text.retryTurn` can run again is the conversation's last one, when
  * it failed or was interrupted. An earlier failure that a later attempt or turn
  * got past is history, and running it again would run an old question.
  */

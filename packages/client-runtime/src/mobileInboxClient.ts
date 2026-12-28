@@ -1451,7 +1451,7 @@ export async function changeMobileFolderlessProvider(input: {
 /**
  * Create a text thread on the placement host and send the first user turn —
  * same host-owned data the desktop Inbox sees. Optional provider/model is
- * applied via `change-chat-provider` after create (create itself uses host
+ * applied via `thread.text.changeProvider` after create (create itself uses host
  * Chat settings defaults).
  */
 export async function createMobileTextThreadWithFirstTurn(input: {

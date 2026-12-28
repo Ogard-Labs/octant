@@ -207,7 +207,7 @@ export const FolderlessAttemptQuestion = Schema.Struct({
   questionCount: Schema.optional(PositiveInt),
   /**
    * The provider asks for a secret: the person answers in a masked field,
-   * through `answer-chat-turn-question`'s `secretAnswer`, and the attempt
+   * through `thread.text.answerTurnQuestion`'s `secretAnswer`, and the attempt
    * records only that a secret answer was given.
    */
   secret: Schema.optional(Schema.Literal(true)),

@@ -126,7 +126,7 @@ export function repositoryFromRemote(remote: string): string | undefined {
   }
 }
 
-export async function accessibleWorkProjectIds(
+export async function accessibleFolderProjectIds(
   projects: Pick<ProjectService, "bootstrap">,
   windowId: Parameters<ProjectService["bootstrap"]>[0],
 ): Promise<ReadonlySet<string>> {
@@ -138,7 +138,7 @@ export async function accessibleWorkProjectIds(
   );
 }
 
-export async function accessibleCodeProjectIds(
+export async function accessibleCheckoutProjectIds(
   projects: Pick<ProjectService, "bootstrap">,
   windowId: Parameters<ProjectService["bootstrap"]>[0],
 ): Promise<ReadonlySet<string>> {
@@ -171,19 +171,19 @@ function liveArtifactRefsForProject(
 export { hydrateWorkArtifactProjectionFromJournal } from "./workArtifactProjection";
 
 export type WorkPromotionAccessibleProjects = {
-  readonly work: ReadonlySet<string>;
-  readonly code: ReadonlySet<string>;
+  readonly [THREAD_ROUTE.folder]: ReadonlySet<string>;
+  readonly [THREAD_ROUTE.checkout]: ReadonlySet<string>;
 };
 
 export async function loadAccessiblePromotionProjects(
   projects: Pick<ProjectService, "bootstrap">,
   windowId: Parameters<ProjectService["bootstrap"]>[0],
 ): Promise<WorkPromotionAccessibleProjects> {
-  const [work, code] = await Promise.all([
-    accessibleWorkProjectIds(projects, windowId),
-    accessibleCodeProjectIds(projects, windowId),
+  const [folder, checkout] = await Promise.all([
+    accessibleFolderProjectIds(projects, windowId),
+    accessibleCheckoutProjectIds(projects, windowId),
   ]);
-  return { work, code };
+  return { [THREAD_ROUTE.folder]: folder, [THREAD_ROUTE.checkout]: checkout };
 }
 
 export function projectIsAccessible(

@@ -71,9 +71,9 @@ interface RunEntry {
 
 /** Turn identities a claim holds, as `ownsTurn` looks them up. */
 export type ScriptedWorkflowTurnIdentityKey =
-  | `work-request:${string}`
-  | `work-turn:${string}`
-  | `code-operation:${string}`;
+  | `folder-request:${string}`
+  | `folder-turn:${string}`
+  | `checkout-operation:${string}`;
 
 /**
  * Every workflow record, held in memory and rebuilt from the journal at each
@@ -209,10 +209,10 @@ export class ScriptedWorkflowProjection implements Projection {
     if (decoded.name === "launch-claimed") {
       const identity = decoded.payload.identity;
       if (identity.mode === THREAD_ROUTE.folder) {
-        this.#identities.set(`work-request:${identity.requestId}`, runId);
-        this.#identities.set(`work-turn:${identity.turnId}`, runId);
+        this.#identities.set(`folder-request:${identity.requestId}`, runId);
+        this.#identities.set(`folder-turn:${identity.turnId}`, runId);
       } else if (identity.mode === THREAD_ROUTE.checkout) {
-        this.#identities.set(`code-operation:${identity.operationId}`, runId);
+        this.#identities.set(`checkout-operation:${identity.operationId}`, runId);
       }
     }
   }

@@ -95,7 +95,7 @@ export interface SideChatDeliveryTargetState {
   readonly baseBranch: string;
 }
 
-export type SideChatWorkFolderState =
+export type SideChatFolderState =
   | {
       readonly kind: "observed";
       readonly projectName: string;
@@ -128,7 +128,7 @@ export interface SideChatSourceState {
   readonly uncommittedFiles?: SideChatUncommittedFilesState;
   readonly changedFiles?: SideChatChangedFilesState;
   readonly deliveryTarget?: SideChatDeliveryTargetState;
-  readonly workFolder?: SideChatWorkFolderState;
+  readonly folder?: SideChatFolderState;
   readonly subagents?: SideChatSubagentsState;
 }
 
@@ -208,7 +208,7 @@ function fileToolsLine(
 export function formatSideChatSourceState(state: SideChatSourceState): string {
   const lines: string[] = [];
   if (state.checkout !== undefined) lines.push(checkoutLine(state.checkout));
-  if (state.workFolder !== undefined) lines.push(workFolderLine(state.workFolder));
+  if (state.folder !== undefined) lines.push(folderLine(state.folder));
   if (state.deliveryTarget !== undefined) {
     const target = state.deliveryTarget;
     lines.push(
@@ -245,7 +245,7 @@ function checkoutLine(checkout: SideChatCheckoutState): string {
   return `Checkout: ${branch}, ${changes}.${folder}`;
 }
 
-function workFolderLine(folder: SideChatWorkFolderState): string {
+function folderLine(folder: SideChatFolderState): string {
   if (folder.kind === "unavailable") {
     return "Project folder: could not be read for this turn.";
   }

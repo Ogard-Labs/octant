@@ -23,7 +23,7 @@ import {
   type SideChatSubagentRun,
   type SideChatUncommittedFile,
   type SideChatUncommittedFilesState,
-  type SideChatWorkFolderState,
+  type SideChatFolderState,
 } from "@octant/domain";
 import {
   markReaderOfMarkedThread,
@@ -258,12 +258,12 @@ export function createSideChatSourceStateReader(
 ): SideChatSourceStateReader {
   return async (windowId, source) => {
     const subagents = readSubagents(ports, String(source.threadId));
-    if (source.mode === THREAD_ROUTE.checkout && ports.code !== undefined) {
-      const code = ports.code;
+    const checkoutSource = ports[THREAD_ROUTE.checkout];
+    if (source.mode === THREAD_ROUTE.checkout && checkoutSource !== undefined) {
       const threadId = decodeThreadId(String(source.threadId));
       const [thread, changedFiles] = await Promise.all([
-        code.readThread(windowId, threadId).catch(() => undefined),
-        readChangedFiles(code.conversation, windowId, threadId),
+        checkoutSource.readThread(windowId, threadId).catch(() => undefined),
+        readChangedFiles(checkoutSource.conversation, windowId, threadId),
       ]);
       const { checkout, uncommittedFiles } =
         thread === undefined
@@ -271,7 +271,7 @@ export function createSideChatSourceStateReader(
               checkout: { kind: "unavailable" } as const,
               uncommittedFiles: { kind: "unavailable" } as const,
             }
-          : await readCheckout(code.observeCheckout, windowId, thread, threadId);
+          : await readCheckout(checkoutSource.observeCheckout, windowId, thread, threadId);
       return {
         checkout,
         uncommittedFiles,
@@ -280,10 +280,14 @@ export function createSideChatSourceStateReader(
         subagents,
       };
     }
-    if (source.mode === THREAD_ROUTE.folder && ports.work !== undefined) {
-      let folder: SideChatWorkFolderState;
+    const folderSource = ports[THREAD_ROUTE.folder];
+    if (source.mode === THREAD_ROUTE.folder && folderSource !== undefined) {
+      let folder: SideChatFolderState;
       try {
-        const read = await ports.work.readFolder(windowId, decodeThreadId(String(source.threadId)));
+        const read = await folderSource.readFolder(
+          windowId,
+          decodeThreadId(String(source.threadId)),
+        );
         folder =
           read === undefined
             ? { kind: "unavailable" }
@@ -297,14 +301,14 @@ export function createSideChatSourceStateReader(
       } catch {
         folder = { kind: "unavailable" };
       }
-      return { workFolder: folder, subagents };
+      return { folder, subagents };
     }
     return { subagents };
   };
 }
 
 async function readCheckout(
-  observe: NonNullable<SideChatSourceStatePorts["code"]>["observeCheckout"],
+  observe: NonNullable<SideChatSourceStatePorts[typeof THREAD_ROUTE.checkout]>["observeCheckout"],
   windowId: WindowId,
   thread: { readonly projectId: ProjectId; readonly workingDirectory?: string | undefined },
   threadId: ThreadId,
@@ -353,7 +357,7 @@ async function readCheckout(
  * them runs no Git and cannot disturb the working tree.
  */
 async function readChangedFiles(
-  conversation: NonNullable<SideChatSourceStatePorts["code"]>["conversation"],
+  conversation: NonNullable<SideChatSourceStatePorts[typeof THREAD_ROUTE.checkout]>["conversation"],
   windowId: WindowId,
   threadId: ThreadId,
 ): Promise<SideChatChangedFilesState> {

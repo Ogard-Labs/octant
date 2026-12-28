@@ -122,7 +122,7 @@ interface MinimalEnvelope {
 }
 
 /**
- * Accumulates journal events across Projects, Work/Code threads, Leave no trace
+ * Accumulates journal events across Projects, threads, Leave no trace
  * marks, and finished receipts, then projects replayable run cases through the
  * pure domain policy. Shared by the live journal store and the read-only SQLite
  * database reader so both produce identical results.

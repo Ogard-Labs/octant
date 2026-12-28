@@ -3842,8 +3842,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
                       {SIDE_CHAT_COPY.notice[selected.sideChat.mode]}
                     </Text>
                   )}
-                  {/* A Chat opens at its newest message, so what it still has to
-                      do stands under that message. */}
+                  {/* A thread without a folder opens at the newest message.
+                      Show remaining tasks directly below it. */}
                   {mode !== THREAD_ROUTE.text ||
                   toolsOff ||
                   unavailable ||

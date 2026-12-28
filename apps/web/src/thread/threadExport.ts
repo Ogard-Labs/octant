@@ -43,7 +43,7 @@ export async function prepareThreadSnapshot(
 /**
  * The export client for a surface's props: an injected client wins, otherwise
  * one is built from the window's own server URL and capability. Shared with
- * the chat thread-actions menu so both surfaces resolve export availability
+ * the thread actions menu so both surfaces resolve export availability
  * the same way.
  */
 export function resolveThreadExportClient(input: {

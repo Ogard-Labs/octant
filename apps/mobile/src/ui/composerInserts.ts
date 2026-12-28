@@ -105,7 +105,9 @@ export function visiblePulls(
     if (restricted && !allowed.has(key)) return false;
     // The cached overview includes links beyond the first PR shown on each thread.
     if (pull.linkedThreads.length) {
-      return pull.linkedThreads.some(({ threadId }) => !untraced.has(`code:${threadId}`));
+      return pull.linkedThreads.some(
+        ({ threadId }) => !untraced.has(`${THREAD_ROUTE.checkout}:${threadId}`),
+      );
     }
     return !privateLinks.has(key) || allowed.has(key);
   };

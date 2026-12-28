@@ -158,7 +158,7 @@ describe("CheckoutEnvironmentService", () => {
       projects: { bootstrap: async () => bootstrapFixture(canonicalRoot) },
       git,
       clock: () => observedAt,
-      code: {
+      threadSource: {
         readThread: vi.fn().mockReturnValue({
           id: checkoutThreadId,
           projectId: checkoutProjectId,
@@ -215,7 +215,7 @@ describe("CheckoutEnvironmentService", () => {
       git: git as never,
       clock: () => observedAt,
       backgroundFetchStopped: () => "timeout",
-      code: {
+      threadSource: {
         readThread: vi.fn(() => ({
           id: checkoutThreadId,
           projectId: checkoutProjectId,
@@ -266,7 +266,7 @@ describe("CheckoutEnvironmentService", () => {
       projects: { bootstrap: vi.fn().mockResolvedValue(bootstrapFixture()) },
       git: git as never,
       clock: () => observedAt,
-      code: {
+      threadSource: {
         readThread: vi.fn(() => ({
           id: checkoutThreadId,
           projectId: checkoutProjectId,
@@ -314,7 +314,7 @@ describe("CheckoutEnvironmentService", () => {
       readonly changes: "clean";
     }>();
     const git = { observe: vi.fn(() => pending.promise) };
-    const code = {
+    const threadSource = {
       readThread: vi.fn(() => ({
         id: checkoutThreadId,
         projectId: checkoutProjectId,
@@ -327,7 +327,7 @@ describe("CheckoutEnvironmentService", () => {
       })),
       resolveCheckoutRoot: vi.fn().mockResolvedValue("/repo/shared"),
     };
-    const service = serviceFixture(git, code);
+    const service = serviceFixture(git, threadSource);
 
     const first = service.observeThread(windowId, checkoutProjectId, checkoutThreadId);
     const second = service.observeThread(windowId, checkoutProjectId, checkoutThreadId);
@@ -354,7 +354,7 @@ describe("CheckoutEnvironmentService", () => {
       readonly changes: "clean";
     }>();
     const git = { observe: vi.fn(() => pending.promise) };
-    const code = {
+    const threadSource = {
       readThread: vi.fn(() => ({
         id: checkoutThreadId,
         projectId: checkoutProjectId,
@@ -367,7 +367,7 @@ describe("CheckoutEnvironmentService", () => {
       })),
       resolveCheckoutRoot: vi.fn().mockResolvedValue("/repo/slow"),
     };
-    const service = serviceFixture(git, code, { cacheMs: 5, now: () => now });
+    const service = serviceFixture(git, threadSource, { cacheMs: 5, now: () => now });
 
     const first = service.observeThread(windowId, checkoutProjectId, checkoutThreadId);
     await vi.waitFor(() => expect(git.observe).toHaveBeenCalledOnce());
@@ -404,7 +404,7 @@ describe("CheckoutEnvironmentService", () => {
         return pending.promise;
       }),
     };
-    const code = {
+    const threadSource = {
       readThread: vi.fn(() => ({
         id: checkoutThreadId,
         projectId: checkoutProjectId,
@@ -417,7 +417,7 @@ describe("CheckoutEnvironmentService", () => {
       })),
       resolveCheckoutRoot: vi.fn().mockResolvedValue("/repo/shared"),
     };
-    const service = serviceFixture(git, code);
+    const service = serviceFixture(git, threadSource);
     const firstController = new AbortController();
     const secondController = new AbortController();
 
@@ -458,7 +458,7 @@ describe("CheckoutEnvironmentService", () => {
         changes: "clean" as const,
       })),
     };
-    const code = {
+    const threadSource = {
       readThread: vi.fn(() => ({
         id: checkoutThreadId,
         projectId: checkoutProjectId,
@@ -475,7 +475,7 @@ describe("CheckoutEnvironmentService", () => {
         .mockResolvedValueOnce("/repo/two")
         .mockResolvedValueOnce("/repo/one"),
     };
-    const service = serviceFixture(git, code, { maxCachedRoots: 1 });
+    const service = serviceFixture(git, threadSource, { maxCachedRoots: 1 });
 
     await service.observeThread(windowId, checkoutProjectId, checkoutThreadId);
     await service.observeThread(windowId, checkoutProjectId, checkoutThreadId);
@@ -539,7 +539,7 @@ describe("CheckoutEnvironmentService", () => {
 
 function serviceFixture(
   git: { observe: ReturnType<typeof vi.fn> },
-  code?: {
+  threadSource?: {
     readonly readThread: ReturnType<typeof vi.fn>;
     readonly readCheckout: ReturnType<typeof vi.fn>;
     readonly resolveCheckoutRoot: ReturnType<typeof vi.fn>;
@@ -554,7 +554,7 @@ function serviceFixture(
     projects: { bootstrap: vi.fn().mockResolvedValue(bootstrapFixture()) },
     git: git as never,
     clock: () => observedAt,
-    ...(code === undefined ? {} : { code: code as never }),
+    ...(threadSource === undefined ? {} : { threadSource: threadSource as never }),
     ...(cache?.maxCachedRoots === undefined ? {} : { maxCachedRoots: cache.maxCachedRoots }),
     ...(cache?.cacheMs === undefined ? {} : { cacheMs: cache.cacheMs }),
     ...(cache?.now === undefined ? {} : { now: cache.now }),

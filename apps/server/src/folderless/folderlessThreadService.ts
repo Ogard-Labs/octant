@@ -1202,10 +1202,10 @@ export interface FolderlessThreadServiceOptions {
    */
   readonly reviewedModelManifest?: ReviewedModelManifest;
   /**
-   * Read access to journaled subagent runs. A `deliver-chat-agent-result`
+   * Read access to journaled subagent runs. A `thread.text.deliverAgentResult`
    * command resolves the named run here, so the turn it begins is provably
    * the reply of a run that belongs to this thread — never text a caller
-   * supplied. Absent means this host delivers no subagent results into Chat.
+   * supplied. Without it, the host cannot deliver results to this thread.
    */
   readonly agentRuns?: {
     readonly getById: (runId: AgentRunId) => AgentRun | undefined;
@@ -1218,14 +1218,14 @@ export interface FolderlessThreadServiceOptions {
     readonly startedFromSideTask?: (run: AgentRun) => boolean;
   };
   /**
-   * Read access to journaled side-task reports. A `deliver-chat-side-task-report`
+   * Read access to journaled side-task reports. A `thread.text.deliverSideTaskReport`
    * command resolves the named reports here, so the turn it begins is provably
    * the report of a side task that owes this thread — never text a caller
    * supplied. Absent means this host delivers no side-task reports into Chat.
    */
   readonly sideTaskReports?: SideTaskReportAdmission;
   /**
-   * Helpers' waiting questions. A `deliver-chat-helper-question` command is
+   * Helpers' waiting questions. A `thread.text.deliverHelperQuestion` command is
    * admitted only while each named question waits on the thread, and its
    * note is composed here. Absent means this host wakes no text thread for
    * a helper's question.
@@ -2467,11 +2467,10 @@ export class FolderlessThreadService {
 
   /**
    * Questions running or restart-restored attempts in this host are parked on,
-   * each with what `answer-chat-turn-question` needs. Only threads the Chat
-   * listing shows qualify — active, not a hidden sidecar, filed under no
-   * Project or an active memory Project — and only attempts that can actually
-   * receive or continue with an answer. Whether Chat mode is enabled is the
-   * caller's check.
+   * each with what `thread.text.answerTurnQuestion` needs. Only visible, active
+   * threads without a folder qualify, either outside a Project or in an active
+   * memory Project. The attempt must be able to receive or resume with an
+   * answer. The caller checks that the route is enabled.
    */
   listPendingQuestions(): ReadonlyArray<PendingRequest> {
     this.#assertReady();
@@ -9105,7 +9104,7 @@ export class FolderlessThreadService {
           activeFacts: {
             providerInstanceId,
             activeScope: {
-              mode: { referenceId: "mode:chat", revision: 1 },
+              mode: { referenceId: `mode:${THREAD_ROUTE.text}`, revision: 1 },
               project: { referenceId: `thread.text:${thread.id}`, revision: 1 },
               host: { referenceId: "host:local", revision: 1 },
               model: { referenceId: `model:${thread.modelId}`, revision: 1 },
@@ -9117,7 +9116,7 @@ export class FolderlessThreadService {
       capabilityRequest: {
         providerInstanceId,
         activeScope: {
-          mode: { referenceId: "mode:chat", revision: 1 },
+          mode: { referenceId: `mode:${THREAD_ROUTE.text}`, revision: 1 },
           project: { referenceId: `thread.text:${thread.id}`, revision: 1 },
           host: { referenceId: "host:local", revision: 1 },
           model: { referenceId: `model:${thread.modelId}`, revision: 1 },

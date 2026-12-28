@@ -147,7 +147,7 @@ const DISPATCH_THROWS_BEFORE_FAILING = 3;
 
 /**
  * A4 ordinary-thread dispatcher. Consumes durable scheduler offers, revalidates
- * authority, creates at most one ordinary Work/Code thread per occurrence,
+ * authority, creates at most one ordinary thread per occurrence,
  * journals the immutable creation receipt as a dispatch intent, serializes
  * first-turn launch with a lease-backed claim, and links acceptance to the run.
  * Approval/wait/failure/cancellation/completion after acceptance remain

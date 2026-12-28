@@ -440,7 +440,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
 
   // What a thread row offers on right-click, per mode. Export and Hand off
   // appear only where this window resolved a client for them, the same test
-  // the chat thread-actions menu applies. A rest command runs from a row,
+  // the thread actions menu applies. A rest command runs from a row,
   // which has nowhere of its own to report a refusal, so the host's answer
   // reads where thread notices already appear.
   const allProjectsRef = useRef(allProjects);

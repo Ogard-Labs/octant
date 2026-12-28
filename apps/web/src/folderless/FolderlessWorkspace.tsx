@@ -1494,7 +1494,7 @@ function OrdinaryFolderlessWorkspace(
   function changeModelOption(optionId: string, value: string | undefined) {
     // The control carries the provider and model it was rendered for. A model
     // switch still settling ahead of this change moves the thread off them, and
-    // `change-chat-provider` names the model it applies to — re-sending the
+    // `thread.text.changeProvider` names the model it applies to — re-sending the
     // rendered one on the authoritative version would silently switch the
     // thread back. An option for a model the thread has left has nothing left
     // to apply to, so it is dropped rather than reinterpreted.

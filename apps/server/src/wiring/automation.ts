@@ -939,8 +939,8 @@ export function wireAutomation(deps: AutomationDependencies) {
   });
   // The one host-local durable scheduler (A3) plus the ordinary-thread
   // dispatcher (A4). Claims stay journaled; the dispatcher revalidates
-  // authority, creates at most one Code/Work thread per occurrence, and
-  // launches the first turn behind a durable intent/claim. Work uses the
+  // authority, creates at most one thread per occurrence, and
+  // launches the first turn behind a durable intent/claim. Folder turns use the
   // provider-backed first-turn runtime through the ordinary thread
   // and turn services.
   /** The mode a checkout Project's new threads start in now. */

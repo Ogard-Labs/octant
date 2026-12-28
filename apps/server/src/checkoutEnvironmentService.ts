@@ -73,7 +73,7 @@ export class CheckoutEnvironmentService implements CheckoutEnvironmentServiceApi
         projectId: ProjectId,
       ) => "off" | "no-remote-branch" | "auth-failed" | "timeout" | "backoff" | undefined;
       readonly clock: () => string;
-      readonly code?: CheckoutEnvironmentThreadSource;
+      readonly threadSource?: CheckoutEnvironmentThreadSource;
       readonly now?: () => number;
       readonly cacheMs?: number;
       readonly maxCachedRoots?: number;
@@ -158,13 +158,13 @@ export class CheckoutEnvironmentService implements CheckoutEnvironmentServiceApi
     readonly observation: CheckoutEnvironmentObservation;
     readonly changedFiles?: GitEnvironmentChangedFiles;
   }> {
-    const code = this.options.code;
-    if (code === undefined)
+    const threadSource = this.options.threadSource;
+    if (threadSource === undefined)
       throw new ProjectServiceError({
         category: "unavailable",
         message: "This window cannot inspect the thread environment.",
       });
-    const thread = code.readThread(threadId);
+    const thread = threadSource.readThread(threadId);
     if (thread === undefined || thread.projectId !== projectId)
       throw new ProjectServiceError({
         category: "not-found",
@@ -186,7 +186,7 @@ export class CheckoutEnvironmentService implements CheckoutEnvironmentServiceApi
         message: "Choose an active Project to inspect its environment.",
       });
 
-    const checkout = code.readCheckout(thread.checkoutId);
+    const checkout = threadSource.readCheckout(thread.checkoutId);
     if (
       checkout === undefined ||
       checkout.availability !== "available" ||
@@ -196,7 +196,7 @@ export class CheckoutEnvironmentService implements CheckoutEnvironmentServiceApi
         category: "unavailable",
         message: "This thread’s checkout is unavailable.",
       });
-    const root = await code.resolveCheckoutRoot(windowId, thread, checkout, signal);
+    const root = await threadSource.resolveCheckoutRoot(windowId, thread, checkout, signal);
     if (root === undefined)
       throw new ProjectServiceError({
         category: "unavailable",

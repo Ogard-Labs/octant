@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   LOCAL_HOST_ID,
   decodeThreadId,
@@ -8,7 +9,7 @@ import {
 } from "@octant/contracts";
 
 export const threadId = decodeThreadId("00000000-0000-4000-8000-000000000001");
-export const catalogRef = decodeZenThreadCatalogRef(`chat:${threadId}`);
+export const catalogRef = decodeZenThreadCatalogRef(`${THREAD_ROUTE.text}:${threadId}`);
 export const entry = decodeZenThreadCatalogEntry({
   catalogRef,
   hostId: LOCAL_HOST_ID,

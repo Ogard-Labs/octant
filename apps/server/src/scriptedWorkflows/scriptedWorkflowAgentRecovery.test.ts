@@ -983,7 +983,7 @@ describe.each([
         interval: 50,
       });
       expect(
-        host.engine.store.projection.ownerOf(`work-request:${resumed.requestId}`),
+        host.engine.store.projection.ownerOf(`folder-request:${resumed.requestId}`),
       ).toBeUndefined();
 
       expect(personContinues(host, step.runId).status).toBe("done");

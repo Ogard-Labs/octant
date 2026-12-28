@@ -193,7 +193,7 @@ function combineProjectViews(
       } else {
         if (existing) {
           do {
-            id = "work:" + id;
+            id = `${THREAD_ROUTE.folder}:${id}`;
           } while (ids.has(id));
           ids.add(id);
         }

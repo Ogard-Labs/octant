@@ -700,12 +700,10 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                 </OctantAlert>
               )}
               {/*
-              Chat and Code Projects already get a threads list from their own
-              overview: Chat's can also create a thread and expand the full list in
-              the sidebar; Code's sessions list carries the host-reported board facts
-              plus open, rename, and pin. Rendering the shared section too showed the
-              same threads twice from two different fetches, so the mode's richer
-              list owns the page and the generic section stands down.
+              Memory and checkout Projects already have a thread list in their
+              overview. Keep the create and expand actions for memory Projects
+              and the board details, rename and pin actions for checkouts.
+              Rendering the shared section too would fetch and show each list twice.
             */}
               <div className="project-overview__primary">
                 {(props.project.type === THREAD_ROUTE.text &&

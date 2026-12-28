@@ -224,9 +224,8 @@ export function createScriptedWorkflowWorkReceiver(
 }
 
 /**
- * Wakes the run that owns a folder turn whenever Work commits a change to it,
- * as routines observe `work-turn:<requestId>`. The wake is only a wake-up:
- * the run reads its turn again by identity and settles on that alone.
+ * A committed change wakes the run that owns the folder turn.
+ * The run reads its turn again by identity before settling.
  */
 export function wakeScriptedWorkflowRunsOnFolderTurns(input: {
   readonly journal: Pick<Journal, "subscribeCommitted">;
@@ -599,9 +598,8 @@ export function createScriptedWorkflowCodeReceiver(
 }
 
 /**
- * Wakes the run that owns a Code operation whenever Code commits a change to
- * it, as routines observe `code-operation:<operationId>`. As for Work, the
- * wake is only a wake-up: the run reads its operation again by identity.
+ * A committed change wakes the run that owns the checkout operation.
+ * The run reads the operation again by identity before settling.
  */
 export function wakeScriptedWorkflowRunsOnCodeOperations(input: {
   readonly journal: Pick<Journal, "subscribeCommitted">;

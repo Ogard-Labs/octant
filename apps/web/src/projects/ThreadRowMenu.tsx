@@ -63,7 +63,7 @@ export interface ThreadRowActions {
   readonly onShareThread?: (threadId: string) => void;
   /**
    * Absent when no export client resolves for this window, which is the same
-   * test the chat thread-actions menu applies before offering Export.
+   * test the thread actions menu applies before offering Export.
    */
   readonly onExportThread?: (threadId: string, title: string) => void;
   /**

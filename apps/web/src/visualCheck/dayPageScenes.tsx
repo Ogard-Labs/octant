@@ -86,7 +86,7 @@ const NEEDS_YOU = NEEDS_YOU_PRESENTATION["user-input"];
 const TODO_START: TodoStartProps = {
   threadStates: new Map([
     [
-      `${HOST}:code:${threadId(6)}`,
+      `${HOST}:${THREAD_ROUTE.checkout}:${threadId(6)}`,
       {
         phase: "running" as const,
         label: "Working",
@@ -95,7 +95,7 @@ const TODO_START: TodoStartProps = {
       },
     ],
     [
-      `${HOST}:code:${threadId(7)}`,
+      `${HOST}:${THREAD_ROUTE.checkout}:${threadId(7)}`,
       {
         phase: "waiting" as const,
         label: "Needs you",
