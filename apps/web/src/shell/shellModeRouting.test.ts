@@ -31,7 +31,7 @@ describe("threadRest", () => {
     const parked = { ...snooze, until: INDEFINITE_SNOOZE_UNTIL };
     expect(threadRest({ snooze: parked }, { now, awaitingInput: false })).toEqual({
       shelf: "snoozed",
-      wakeLabel: "Indefinitely",
+      wakeLabel: "∞",
     });
     expect(threadRest({ snooze: parked }, { now, awaitingInput: true })).toEqual({ woke: true });
     expect(

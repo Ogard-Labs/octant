@@ -96,6 +96,10 @@ const READER_READY =
  */
 export const OPEN_IN_MENU = "[aria-label='Choose the application to open in']";
 
+// Continue follows the optional button that switches to the public service.
+export const CONNECT_CONTINUE =
+  '[data-setting-id="connect-address"] .setadd__line > button:last-child';
+
 export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   {
     id: "qa-remote-access",
@@ -264,7 +268,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   // Signing in again: the address is known, so Continue asks what the service offers.
   {
     id: "settings-octant-connect-sign-in",
-    open: '[data-setting-id="connect-address"] button',
+    open: CONNECT_CONTINUE,
     waitFor: '[data-setting-id="connect-provider"]',
   },
   // Artifacts kept in step through Octant Connect, then what is asked before a
@@ -645,6 +649,10 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   {
     id: "shell-sidebar-archived",
     open: 'button[aria-label^="Project view filters"]',
+    waitFor: '[data-group="archived-threads"] button[data-thread-id]',
+  },
+  {
+    id: "shell-sidebar-resting",
     waitFor: '[data-group="archived-threads"] button[data-thread-id]',
   },
   // The window's notice stack with two notices, and the centred ⌘Q hint, over

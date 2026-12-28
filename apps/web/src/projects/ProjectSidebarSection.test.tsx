@@ -992,6 +992,7 @@ describe("ProjectSidebarSection archived threads", () => {
       "true",
     );
     const row = await region.findByRole("button", { name: /^First draft of search/ });
+    expect(row.querySelectorAll("[data-line]")).toHaveLength(1);
     expect(row.compareDocumentPosition(region.getByRole("button", { name: /^Retired/ }))).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
@@ -2511,7 +2512,9 @@ describe("ProjectSidebarSection activity view", () => {
       }
       await user.click(screen.getByText("Settled"));
       const settled = screen.getByRole("button", { name: /Filed under the old project/ });
-      expect(settled.querySelector('[data-line="top"]')).toHaveTextContent(chatProjectB.name);
+      // Put away, a thread is one line, and its Project's name is in the row's own.
+      expect(settled.querySelectorAll("[data-line]")).toHaveLength(1);
+      expect(settled.querySelector(".project-mark")).toHaveTextContent("RE");
       expect(settled).toHaveAccessibleName(expect.stringContaining(chatProjectB.name));
       // The strongest state is said in words at the end of the row's top line,
       // and the row's one accessible name carries them all.
@@ -4308,6 +4311,98 @@ describe("snoozed and completed shelves", () => {
     await user.click(within(settled).getByRole("button", { name: /Shipped the fix/ }));
     expect(onSelectThread).toHaveBeenCalledWith("thread-c");
   });
+
+  it.each(["status", "off"])(
+    "gives each thread at rest one line in arrangement %s, whatever the rows above it draw",
+    async (arrangement) => {
+      const user = userEvent.setup();
+      window.localStorage.setItem("octant.sidebar.activity-view.v1.chat", arrangement);
+      const projectId = String(chatProjectA.id);
+      const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60_000).toISOString();
+      const pullRequests = {
+        items: [
+          { identity: { number: 12 }, title: "Fix", state: "merged", draft: false },
+          { identity: { number: 9 }, title: "First try", state: "closed", draft: false },
+        ],
+        hiddenCount: 0,
+      } as never;
+      const taller = {
+        lines: {
+          top: [{ kind: "field", field: "title", display: "two-lines" }],
+          middle: [
+            { kind: "field", field: "project-name" },
+            { kind: "field", field: "pull-request", display: "icon-and-number" },
+            { kind: "field", field: "linked-issues" },
+          ],
+          bottom: [
+            { kind: "field", field: "environment", display: "icon-and-name" },
+            { kind: "field", field: "time-and-status", display: "compact" },
+            { kind: "field", field: "provider" },
+          ],
+        },
+        rowHeight: "uniform",
+      } as const;
+      const sidebar = (rowLayouts?: SidebarRowLayouts) => (
+        <ProjectSidebarSection
+          archivedProjects={[]}
+          availabilityByProject={new Map()}
+          onArchive={vi.fn()}
+          onMove={vi.fn()}
+          onProjectOpen={vi.fn()}
+          onReorder={vi.fn()}
+          onRestore={vi.fn()}
+          onSelectThread={vi.fn()}
+          projects={[chatProjectA]}
+          {...(rowLayouts === undefined ? {} : { rowLayouts })}
+          threads={[
+            {
+              projectId,
+              threadId: "thread-b",
+              title: "Parked for good",
+              shelf: "snoozed",
+              snooze: { until: INDEFINITE_SNOOZE_UNTIL, at: twoHoursAgo },
+              wakeLabel: "∞",
+            },
+            {
+              projectId,
+              threadId: "thread-c",
+              title: "Shipped the fix",
+              shelf: "completed",
+              completedAt: twoHoursAgo,
+              updatedAt: twoHoursAgo,
+              provider: { driverKind: "codex", displayName: "Codex" } as never,
+              pullRequests,
+              touchedIssues: {
+                items: [{ forge: "linear", identifier: "ABC-7", observedAt: twoHoursAgo }],
+                hiddenCount: 0,
+              } as never,
+            },
+          ]}
+        />
+      );
+      const { rerender } = render(sidebar());
+      await user.click(screen.getByRole("button", { name: "Snoozed 1" }));
+      await user.click(screen.getByRole("button", { name: "Settled 1" }));
+
+      for (const rowLayouts of [undefined, { activity: taller, projects: taller }]) {
+        if (rowLayouts !== undefined) rerender(sidebar(rowLayouts));
+        const parked = screen.getByRole("button", { name: /^Parked for good, Test, Snoozed/ });
+        const shipped = screen.getByRole("button", {
+          name: /^Shipped the fix, Test, pull request #12 merged and 1 more pull request, issue ABC-7/,
+        });
+        // The name says all its linked work, the line only the pull request.
+        expect(shipped.querySelector(".sidebar-navigation__thread-count")).toBeNull();
+        for (const row of [parked, shipped]) {
+          expect(row.querySelectorAll("[data-line]")).toHaveLength(1);
+          expect(row.querySelector(".project-mark")).toHaveTextContent("TE");
+          expect(within(row).queryByText("Test")).toBeNull();
+          expect(row.querySelector(".sidebar-navigation__thread-provider")).toBeNull();
+        }
+        expect(parked).toHaveTextContent(/^TEParked for good∞$/);
+        expect(shipped).toHaveTextContent(/^TEShipped the fix\+12h$/);
+      }
+    },
+  );
 
   it("shows a thread snoozed until the reset in Snoozed, not as Limited", async () => {
     const user = userEvent.setup();

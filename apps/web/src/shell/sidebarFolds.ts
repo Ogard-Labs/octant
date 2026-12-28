@@ -76,7 +76,7 @@ export function readSidebarFolds(
   }
 }
 
-function writeSidebarFolds(
+export function writeSidebarFolds(
   mode: SidebarListScope,
   arrangement: SidebarThreadArrangement,
   moved: ReadonlySet<string>,
