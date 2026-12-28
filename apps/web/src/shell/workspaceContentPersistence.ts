@@ -14,6 +14,9 @@ import {
 import { isThreadPullRequestTab, type WorkspaceContentTabs } from "./workspaceContentTabs";
 
 const modes = THREAD_ROUTES;
+const previousPreviewThreadKey = "boundCodeThreadId";
+const previousCheckoutTabKind = "code-overview";
+
 // Only cached references use this adapter. Never infer a different scope
 // from the surrounding pane, or discard a conflicting checkout reference.
 function upgradeSavedTab(value: unknown): unknown {
@@ -22,12 +25,16 @@ function upgradeSavedTab(value: unknown): unknown {
   if (
     (value.kind === PREVIOUS_THREAD_KEY.text && value.mode === THREAD_ROUTE.text) ||
     (value.kind === PREVIOUS_THREAD_KEY.folder && value.mode === THREAD_ROUTE.folder) ||
-    (value.kind === "code-overview" && value.mode === THREAD_ROUTE.checkout)
+    (value.kind === previousCheckoutTabKind && value.mode === THREAD_ROUTE.checkout)
   )
     return { ...value, kind: "thread" };
-  if (value.kind === "preview" && "boundCodeThreadId" in value && !("checkoutThreadId" in value)) {
-    const { boundCodeThreadId, ...tab } = value;
-    return { ...tab, checkoutThreadId: boundCodeThreadId };
+  if (
+    value.kind === "preview" &&
+    previousPreviewThreadKey in value &&
+    !("checkoutThreadId" in value)
+  ) {
+    const { [previousPreviewThreadKey]: checkoutThreadId, ...tab } = value;
+    return { ...tab, checkoutThreadId };
   }
   return value;
 }

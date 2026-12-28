@@ -3,6 +3,7 @@ import {
   decodeWorkspaceTab,
   type WindowWorkspace,
 } from "@octant/contracts";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { applyWorkspaceOperation } from "@octant/domain/shell-policy";
 import { describe, expect, it } from "vitest";
 import { folderlessShellBootstrap } from "../App.test-fixtures";
@@ -16,19 +17,19 @@ const THREADS = [
 ] as const;
 
 function open(workspace: WindowWorkspace, index: number): WindowWorkspace {
-  const layout = workspace.layouts.chat;
-  if (layout.kind !== "pane") throw new Error("Expected one Chat pane.");
+  const layout = workspace.layouts[THREAD_ROUTE.text];
+  if (layout.kind !== "pane") throw new Error("Expected one folderless pane.");
   return applyWorkspaceOperation(
     workspace,
     decodeWorkspaceOperation({
       kind: "open-surface",
-      mode: "chat",
+      mode: THREAD_ROUTE.text,
       paneId: String(layout.paneId),
       surface: {
         kind: "thread",
         id: `00000000-0000-4000-8000-00000000091${String(index)}`,
         threadId: THREADS[index],
-        mode: "chat",
+        mode: THREAD_ROUTE.text,
         title: `Thread ${String(index)}`,
       },
     }),
@@ -50,13 +51,15 @@ function tabsAfter(opens: ReadonlyArray<number>) {
 describe("what a pane keeps in its row", () => {
   it("upgrades old kept tabs without adopting a different pane's authority", () => {
     const workspace = open(folderlessShellBootstrap().workspace, 0);
-    const pane = workspace.layouts.chat;
+    const pane = workspace.layouts[THREAD_ROUTE.text];
     if (pane.kind !== "pane") throw new Error("Expected one pane");
     const saved = (kind: string) =>
       JSON.stringify({
         version: 1,
         contexts: workspace.contextByMode,
-        panes: [{ paneId: pane.paneId, mode: "chat", tabs: [{ ...pane.surface, kind }] }],
+        panes: [
+          { paneId: pane.paneId, mode: THREAD_ROUTE.text, tabs: [{ ...pane.surface, kind }] },
+        ],
       });
     const upgraded = decodeWorkspaceContent(saved("chat-thread"), workspace);
     expect(upgraded.get(pane.paneId)).toEqual([pane.surface]);
@@ -71,6 +74,65 @@ describe("what a pane keeps in its row", () => {
     });
     expect(decodeWorkspaceContent(rewritten, workspace).get(pane.paneId)).toEqual([pane.surface]);
     expect(decodeWorkspaceContent(saved("work-thread"), workspace).size).toBe(0);
+  });
+
+  it.each([
+    ["work-thread", THREAD_ROUTE.folder],
+    ["code-overview", THREAD_ROUTE.checkout],
+  ] as const)("restores a saved %s tab as a thread in the same pane", (kind, mode) => {
+    const workspace = folderlessShellBootstrap().workspace;
+    const pane = workspace.layouts[mode];
+    if (pane.kind !== "pane") throw new Error("Expected one pane");
+    const tab = { kind, mode, id: THREADS[0], title: "Budget", threadId: THREADS[1] };
+    const saved = JSON.stringify({
+      version: 1,
+      contexts: workspace.contextByMode,
+      panes: [{ paneId: pane.paneId, mode, tabs: [tab] }],
+    });
+    const restored = decodeWorkspaceContent(saved, workspace);
+    expect(restored.get(pane.paneId)).toEqual([{ ...tab, kind: "thread" }]);
+    const current = encodeWorkspaceContent(workspace, restored, new Set());
+    expect(current).not.toContain(kind);
+    expect(decodeWorkspaceContent(current, workspace).get(pane.paneId)).toEqual(
+      restored.get(pane.paneId),
+    );
+  });
+
+  it("upgrades one saved preview reference without replacing a conflicting checkout", () => {
+    const workspace = folderlessShellBootstrap().workspace;
+    const mode = THREAD_ROUTE.checkout;
+    const pane = workspace.layouts[mode];
+    if (pane.kind !== "pane") throw new Error("Expected one pane");
+    const preview = {
+      kind: "preview",
+      mode,
+      id: THREADS[0],
+      title: "report.pdf",
+      targetId: "11111111-2222-4333-8444-555555555555",
+      projectId: "00000000-0000-4000-8000-000000000899",
+      hostId: "22222222-3333-4444-8555-666666666666",
+      targetKind: "file",
+      opaqueRef: "opaque-token",
+      displayName: "report.pdf",
+    };
+    const saved = (keys: object, version = 1) =>
+      JSON.stringify({
+        version,
+        contexts: workspace.contextByMode,
+        panes: [{ paneId: pane.paneId, mode, tabs: [{ ...preview, ...keys }] }],
+      });
+    const old = { boundCodeThreadId: THREADS[1] };
+    const restored = decodeWorkspaceContent(saved(old), workspace);
+    expect(restored.get(pane.paneId)).toEqual([{ ...preview, checkoutThreadId: THREADS[1] }]);
+    const current = encodeWorkspaceContent(workspace, restored, new Set());
+    expect(current).not.toContain("boundCodeThreadId");
+    expect(decodeWorkspaceContent(current, workspace).get(pane.paneId)).toEqual(
+      restored.get(pane.paneId),
+    );
+    expect(
+      decodeWorkspaceContent(saved({ ...old, checkoutThreadId: THREADS[2] }), workspace).size,
+    ).toBe(0);
+    expect(decodeWorkspaceContent(saved(old, 2), workspace).size).toBe(0);
   });
 
   it("restores a kept reference only in the same authority context and omits a temporary preview", () => {
@@ -91,7 +153,10 @@ describe("what a pane keeps in its row", () => {
       ...second,
       contextByMode: {
         ...second.contextByMode,
-        chat: { ...second.contextByMode.chat, boundRoot: "/another/root" },
+        [THREAD_ROUTE.text]: {
+          ...second.contextByMode[THREAD_ROUTE.text],
+          boundRoot: "/another/root",
+        },
       },
     };
     expect([...decodeWorkspaceContent(kept, moved).values()].flat()).toEqual([]);
@@ -104,7 +169,7 @@ describe("what a pane keeps in its row", () => {
         ).values(),
       ].flat(),
     ).toEqual([]);
-    expect(second.layouts.chat).toEqual(open(first, 1).layouts.chat);
+    expect(second.layouts[THREAD_ROUTE.text]).toEqual(open(first, 1).layouts[THREAD_ROUTE.text]);
   });
 
   it("keeps one conversation: the thread the pane shows and no other", () => {
@@ -114,18 +179,18 @@ describe("what a pane keeps in its row", () => {
 
   it("keeps the conversation in the row when a canvas opens over it", () => {
     const first = open(folderlessShellBootstrap().workspace, 0);
-    const pane = first.layouts.chat;
-    if (pane.kind !== "pane") throw new Error("Expected one Chat pane.");
+    const pane = first.layouts[THREAD_ROUTE.text];
+    if (pane.kind !== "pane") throw new Error("Expected one folderless pane.");
     const withCanvas = applyWorkspaceOperation(
       first,
       decodeWorkspaceOperation({
         kind: "open-surface",
-        mode: "chat",
+        mode: THREAD_ROUTE.text,
         paneId: String(pane.paneId),
         surface: {
           kind: "canvas",
           id: "00000000-0000-4000-8000-000000000930",
-          mode: "chat",
+          mode: THREAD_ROUTE.text,
           title: "Plan",
           canvasId: "00000000-0000-4000-8000-000000000931",
           projectId: null,
@@ -142,14 +207,14 @@ describe("what a pane keeps in its row", () => {
 
   it("keeps the conversation in the row when a pull request the thread worked on opens over it", () => {
     const base = folderlessShellBootstrap().workspace;
-    const codePane = base.layouts.code;
-    if (codePane.kind !== "pane") throw new Error("Expected one Code pane.");
+    const checkoutPane = base.layouts[THREAD_ROUTE.checkout];
+    if (checkoutPane.kind !== "pane") throw new Error("Expected one checkout pane.");
     const threadId = "00000000-0000-4000-8000-000000000940";
     const surface = (kind: "thread" | "code-pr", id: string, title: string) =>
       decodeWorkspaceTab({
         kind,
         id,
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         threadId,
         title,
         ...(kind === "code-pr"
@@ -168,8 +233,8 @@ describe("what a pane keeps in its row", () => {
         workspace,
         decodeWorkspaceOperation({
           kind: "open-surface",
-          mode: "code",
-          paneId: String(codePane.paneId),
+          mode: THREAD_ROUTE.checkout,
+          paneId: String(checkoutPane.paneId),
           surface: tab,
         }),
       );
@@ -186,7 +251,7 @@ describe("what a pane keeps in its row", () => {
       conversation,
       withPullRequest,
     );
-    expect(row.get(codePane.paneId)?.map((tab) => tab.title)).toEqual(["Fix flakes", "#917"]);
+    expect(row.get(checkoutPane.paneId)?.map((tab) => tab.title)).toEqual(["Fix flakes", "#917"]);
 
     // Back on the conversation a single click opened, a reload drops that
     // conversation's reference and keeps the pull request the person opened.
@@ -203,7 +268,7 @@ describe("what a pane keeps in its row", () => {
     expect([...restored.values()].flat().map((tab) => tab.title)).toEqual(["#917"]);
     expect(
       rememberWorkspaceContent(restored, back, back)
-        .get(codePane.paneId)
+        .get(checkoutPane.paneId)
         ?.map((tab) => tab.title)
         .sort(),
     ).toEqual(["#917", "Fix flakes"]);
@@ -211,12 +276,12 @@ describe("what a pane keeps in its row", () => {
 
   it("keeps a canvas beside the conversation, where it stood, when another thread opens", () => {
     const first = open(folderlessShellBootstrap().workspace, 0);
-    const pane = first.layouts.chat;
-    if (pane.kind !== "pane") throw new Error("Expected one Chat pane.");
+    const pane = first.layouts[THREAD_ROUTE.text];
+    if (pane.kind !== "pane") throw new Error("Expected one folderless pane.");
     const canvas = decodeWorkspaceTab({
       kind: "canvas",
       id: "00000000-0000-4000-8000-000000000920",
-      mode: "chat",
+      mode: THREAD_ROUTE.text,
       title: "Plan",
       canvasId: "00000000-0000-4000-8000-000000000921",
       projectId: null,
@@ -232,13 +297,13 @@ describe("what a pane keeps in its row", () => {
     const first = open(folderlessShellBootstrap().workspace, 0);
     const second = open(first, 1);
     const third = open(second, 2);
-    const pane = third.layouts.chat;
+    const pane = third.layouts[THREAD_ROUTE.text];
     const earlier = [first, second].map((workspace) => {
-      const layout = workspace.layouts.chat;
-      if (layout.kind !== "pane") throw new Error("Expected one Chat pane.");
+      const layout = workspace.layouts[THREAD_ROUTE.text];
+      if (layout.kind !== "pane") throw new Error("Expected one folderless pane.");
       return layout.surface;
     });
-    if (pane.kind !== "pane") throw new Error("Expected one Chat pane.");
+    if (pane.kind !== "pane") throw new Error("Expected one folderless pane.");
     const stored = new Map([[pane.paneId, [...earlier, pane.surface]]]);
     expect(
       [...rememberWorkspaceContent(stored, third, third).values()].flat().map((tab) => tab.title),
