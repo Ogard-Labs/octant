@@ -2532,13 +2532,14 @@ an unpriced record reads **Unavailable** under Cost. Each day is one bar, stacke
 first, with 2px of the page between two parts and a round top on the bar alone (4px, less on a
 narrow bar). A bar is at most 34px wide and narrows as the days grow. A day is
 a solid line on the baseline, never the dotted one, when every provider that reported gave
-zero (2026-12-28: separate points per provider left the day's sum to be worked out). When one
-of them has no price, the day's cost is only partly known: the bar ends in the dashed outline of
-one more part, which stands on the baseline when nothing else is there to draw, and the legend
-and the day's reading say **Some costs unknown**; where nobody has a price, **Unavailable** after
-each provider says it (2026-12-28: what was known drew as the whole day, and a zero beside it as a
-day that cost nothing). Requests a provider's own figure leaves out are in the page's count of
-requests without pricing.
+zero (2026-12-28: separate points per provider left the day's sum to be worked out). When a
+request that day has no price, the day's cost is only partly known, also where its provider has a
+figure for the rest: the bar ends in the dashed outline of one more part, which stands on the
+baseline when nothing else is there to draw, and the legend, the day's reading and the figure in
+the chart's table say **Some costs unknown** (2026-12-28: what was known drew as the whole day,
+and a zero beside it as a day that cost nothing). Only a missing price is unknown: a provider
+whose cost is of the kind not chosen under Cost source reads **Recorded cost only** or **Estimate
+only**, with no outline for it, and a day with nothing else to draw stays empty.
 A part takes its provider's own hue, as its ring and its limit bars do, in the nearest
 shade that can be told from every other provider's, with red-green colour blindness too: any
 provider can be missing from a day, so any two can meet

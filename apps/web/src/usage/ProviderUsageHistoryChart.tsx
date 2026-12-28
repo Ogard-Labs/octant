@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
-import type { LocalUsageHistoryResponse } from "@octant/contracts";
+import type { LocalUsageHistoryDay, LocalUsageHistoryResponse } from "@octant/contracts";
 import { useSettingsDisplay } from "../privacy/displayMask";
 import {
   axisValue,
@@ -71,6 +71,19 @@ function OpenEnd(props: {
   );
 }
 
+/**
+ * What stands for a cost the chosen source has no figure for. One that the
+ * other source has is not unknown, so it says which kind it is.
+ */
+function missingCost(cost: LocalUsageHistoryDay["cost"], basis: HistoryCostBasis): string {
+  const estimate = basis === "apiEstimateUsd";
+  return (estimate ? cost.providerRecordedUsd : cost.apiEstimateUsd) === undefined
+    ? "Unavailable"
+    : estimate
+      ? "Recorded cost only"
+      : "Estimate only";
+}
+
 /** The day table carries the same readings for people who cannot use the chart. */
 export function ProviderUsageHistoryChart(props: {
   readonly data: LocalUsageHistoryResponse | undefined;
@@ -115,7 +128,7 @@ export function ProviderUsageHistoryChart(props: {
   const reported = new Set(rows.map((row) => row.day));
   const firstReport = days.find((day) => reported.has(day));
   const lastReport = days.findLast((day) => reported.has(day));
-  const valueOf = (row: (typeof rows)[number]) =>
+  const valueOf = (row: LocalUsageHistoryDay) =>
     props.metric === "tokens" ? row.totals.totalTokens : row.cost[props.basis];
   const series = (props.data?.providers ?? []).map((provider) => {
     const own = new Map(
@@ -125,33 +138,36 @@ export function ProviderUsageHistoryChart(props: {
       key: provider.key,
       name: display.label(historyProviderName(provider.key, provider.label)),
       part: historySeries(provider.key),
-      // No record and a record with no price both leave a gap. Only the latter
+      // No record and a record with no figure both leave a gap. Only the latter
       // has a report for this provider when the person inspects the day.
-      values: days.map((day) => {
-        const row = own.get(day);
-        return row === undefined ? null : valueOf(row);
-      }),
+      reports: days.map((day) => own.get(day)),
     };
   });
-  const known = series.flatMap((row) => row.values.filter((value) => typeof value === "number"));
+  const known = series.some((row) =>
+    row.reports.some((report) => report !== undefined && valueOf(report) !== undefined),
+  );
   /** Each day's bar from the baseline up; undefined where nobody reported. */
   const bars = days.map((_day, index) => {
-    const values = series.flatMap((row) => {
-      const value = row.values[index];
-      return value === null ? [] : [{ part: row.part, value }];
+    const reports = series.flatMap(({ part, reports }) => {
+      const report = reports[index];
+      return report === undefined
+        ? []
+        : [{ part, value: valueOf(report), unpriced: report.cost.unpricedRecordCount }];
     });
-    return values.length === 0
+    return reports.length === 0
       ? undefined
       : {
           parts: HISTORY_SERIES_ORDER.map((part) => ({
             part,
-            value: values.reduce(
+            value: reports.reduce(
               (sum, each) => (each.part === part ? sum + (each.value ?? 0) : sum),
               0,
             ),
           })).filter(({ value }) => value > 0),
-          // A provider without a price for what it did leaves the day's sum short.
-          open: values.some(({ value }) => value === undefined),
+          // A request without a price leaves the day's sum short, also where its
+          // provider has a figure for the others.
+          open: props.metric === "cost" && reports.some(({ unpriced }) => unpriced > 0),
+          zero: reports.every(({ value }) => value === 0),
         };
   });
   const others = series.filter((row) => row.part === "other");
@@ -175,13 +191,11 @@ export function ProviderUsageHistoryChart(props: {
       ? "No report"
       : [
           ...series.map((row) => {
-            const value = row.values[index];
-            return `${row.name} ${value === null ? "No report" : value === undefined ? "Unavailable" : label(value)}`;
+            const report = row.reports[index];
+            const value = report === undefined ? undefined : valueOf(report);
+            return `${row.name} ${report === undefined ? "No report" : value === undefined ? missingCost(report.cost, props.basis) : label(value)}`;
           }),
-          ...(bars[index]?.open === true &&
-          series.some((row) => typeof row.values[index] === "number")
-            ? [OPEN_WORDS]
-            : []),
+          ...(bars[index]?.open === true ? [OPEN_WORDS] : []),
         ].join(" · ");
   const readIndex = reading === undefined ? -1 : days.indexOf(reading);
   const stopDay = stop !== undefined && days.includes(stop) ? stop : lastReport;
@@ -220,10 +234,10 @@ export function ProviderUsageHistoryChart(props: {
               : `${reported.size} days reported · ${formatDay(firstReport)} – ${formatDay(lastReport)}`}
           </span>
         )}
-        {known.length > 0 && days.length > reported.size ? (
+        {known && days.length > reported.size ? (
           <span className="provider-history__missing">No report</span>
         ) : null}
-        {known.length > 0 && bars.some((day) => day?.open === true) ? (
+        {known && bars.some((day) => day?.open === true) ? (
           <span className="provider-history__open">
             <svg width={12} height={OPEN_END} aria-hidden="true">
               <OpenEnd left={0} bottom={OPEN_END} width={12} />
@@ -237,7 +251,7 @@ export function ProviderUsageHistoryChart(props: {
           </span>
         )}
       </figcaption>
-      {known.length === 0 ? (
+      {!known ? (
         <div className="provider-history__chart-empty">
           {props.data === undefined
             ? props.loading
@@ -354,7 +368,7 @@ export function ProviderUsageHistoryChart(props: {
                         height={segment.height}
                       />
                     ))}
-                    {summit === undefined && !day.open ? (
+                    {day.zero && !day.open ? (
                       <rect
                         className="provider-history__zero"
                         x={left}
@@ -444,7 +458,12 @@ export function ProviderUsageHistoryChart(props: {
                       </td>
                       <td>{row.totals.totalTokens.toLocaleString("en")}</td>
                       {display.enabled ? null : (
-                        <td>{cost === undefined ? "Unavailable" : dollars(cost)}</td>
+                        <td>
+                          {cost === undefined ? missingCost(row.cost, props.basis) : dollars(cost)}
+                          {row.cost.unpricedRecordCount > 0 && row.cost.pricedRecordCount > 0 ? (
+                            <small>{OPEN_WORDS}</small>
+                          ) : null}
+                        </td>
                       )}
                     </tr>
                   );

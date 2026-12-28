@@ -78,6 +78,16 @@ function history(): LocalUsageHistoryResponse {
   });
 }
 
+/** A cost where every request had a price from Octant's own estimate. */
+function estimated(apiEstimateUsd: number): LocalUsageHistoryResponse["cost"] {
+  return { apiEstimateUsd, pricedRecordCount: 2, unpricedRecordCount: 0 };
+}
+/** A cost where no request had a price from anybody. */
+const UNPRICED: LocalUsageHistoryResponse["cost"] = {
+  pricedRecordCount: 0,
+  unpricedRecordCount: 2,
+};
+
 function billingHistory(): LocalUsageHistoryResponse {
   const base = history();
   const cost = {
@@ -117,7 +127,7 @@ function billingHistory(): LocalUsageHistoryResponse {
 function expectBillingHidden() {
   // Include collapsed disclosures, SVG attributes and any open popover in a portal.
   expect(document.body.innerHTML).not.toMatch(
-    /\$|USD|87\.65|75\.31|85\.9%|rates\.example|private-plan|contract-47|4567|requests priced|without pricing|Cache savings|Cost source|About these costs|API-equivalent estimate|Provider-recorded cost|of cost|cost unavailable/i,
+    /\$|USD|87\.65|75\.31|85\.9%|rates\.example|private-plan|contract-47|4567|requests priced|without pricing|costs unknown|cost only|Estimate only|Cache savings|Cost source|About these costs|API-equivalent estimate|Provider-recorded cost|of cost|cost unavailable/i,
   );
   expect(screen.queryByRole("columnheader", { name: /Cost/ })).toBeNull();
 }
@@ -395,7 +405,7 @@ describe("Local provider usage history", () => {
   it("plots only reported days and distinguishes a missing report from a measured zero on focus", async () => {
     const base = history();
     const days = base.days.flatMap((row) => [
-      { ...row, day: "2026-09-07", cost: { ...row.cost, apiEstimateUsd: 0 } },
+      { ...row, day: "2026-09-07", cost: estimated(0) },
       { ...row, day: "2026-09-09" },
     ]);
     const { container } = render(
@@ -448,6 +458,38 @@ describe("Local provider usage history", () => {
       y: Number(segment.getAttribute("y")),
       height: Number(segment.getAttribute("height")),
       width: Number(segment.getAttribute("width")),
+    }));
+  type DayCosts = Readonly<Record<string, LocalUsageHistoryResponse["cost"]>>;
+  /** The history with each day's cost for every provider that reported it. */
+  const pricedDays = (
+    providers: ReadonlyArray<string>,
+    costs: Readonly<Record<string, DayCosts>>,
+    total: LocalUsageHistoryResponse["cost"] = estimated(1.25),
+  ) => {
+    const base = history();
+    const row = base.days[0];
+    const provider = base.providers[0];
+    if (row === undefined || provider === undefined) throw new Error("Expected a fixture day");
+    return decodeLocalUsageHistoryResponse({
+      ...base,
+      cost: total,
+      providers: providers.map((key) => ({ ...provider, key, label: key, providerKey: key })),
+      days: Object.entries(costs).flatMap(([day, reports]) =>
+        Object.entries(reports).map(([providerKey, cost]) => ({ ...row, day, providerKey, cost })),
+      ),
+    });
+  };
+  /** A day of September as its mark names it. */
+  const reading = (day: number) =>
+    screen
+      .getByRole("img", { name: new RegExp(`^Sep ${String(day)}:`) })
+      .getAttribute("aria-label");
+  /** What stands on the baseline for each day that somebody reported. */
+  const marks = (container: HTMLElement) =>
+    [...container.querySelectorAll(".provider-history__bar")].map((bar) => ({
+      zero: bar.querySelectorAll(".provider-history__zero").length,
+      parts: bar.querySelectorAll(".provider-history__segment").length,
+      open: bar.querySelectorAll(".provider-history__open-end").length,
     }));
 
   it("stacks a day's providers in one fixed order from the baseline, with ground between them", async () => {
@@ -615,60 +657,26 @@ describe("Local provider usage history", () => {
   });
 
   it("marks a day whose cost is only partly known, and draws a zero only where everybody gave one", async () => {
-    const base = history();
-    const row = base.days[0];
-    const provider = base.providers[0];
-    if (row === undefined || provider === undefined) throw new Error("Expected a fixture day");
-    const priced = (apiEstimateUsd: number) => ({
-      apiEstimateUsd,
-      pricedRecordCount: 2,
-      unpricedRecordCount: 0,
-    });
-    const unpriced = { pricedRecordCount: 0, unpricedRecordCount: 2 };
-    const day = (date: string, codex: typeof row.cost, claude?: typeof row.cost) => [
-      { ...row, day: date, cost: codex },
-      ...(claude === undefined
-        ? []
-        : [{ ...row, day: date, providerKey: "claude-code", cost: claude }]),
-    ];
-    const data = decodeLocalUsageHistoryResponse({
-      ...base,
-      providers: [
-        provider,
-        { ...provider, key: "claude-code", label: "Claude Code", providerKey: "claude-code" },
-      ],
-      days: [
-        ...day("2026-09-05", priced(0), priced(0)),
-        ...day("2026-09-06", priced(0), unpriced),
-        ...day("2026-09-07", unpriced, unpriced),
-        ...day("2026-09-08", priced(1.25), unpriced),
-        ...day("2026-09-09", priced(1.25)),
-      ],
+    const data = pricedDays(["codex", "claude-code"], {
+      "2026-09-05": { codex: estimated(0), "claude-code": estimated(0) },
+      "2026-09-06": { codex: estimated(0), "claude-code": UNPRICED },
+      "2026-09-07": { codex: UNPRICED, "claude-code": UNPRICED },
+      "2026-09-08": { codex: estimated(1.25), "claude-code": UNPRICED },
+      "2026-09-09": { codex: estimated(1.25) },
     });
     const { container } = render(
       <ProviderUsageHistoryWorkspace client={{ load: async () => data }} />,
     );
     await screen.findByText("5 days reported · Sep 5 – Sep 9");
-    const named = (day: string) =>
-      screen.getByRole("img", { name: new RegExp(`^${day}:`) }).getAttribute("aria-label");
-    expect(named("Sep 5")).toBe("Sep 5: Codex $0.00 · Claude Code $0.00");
-    expect(named("Sep 6")).toBe(
-      "Sep 6: Codex $0.00 · Claude Code Unavailable · Some costs unknown",
+    expect(reading(5)).toBe("Sep 5: Codex $0.00 · Claude Code $0.00");
+    expect(reading(6)).toBe("Sep 6: Codex $0.00 · Claude Code Unavailable · Some costs unknown");
+    expect(reading(7)).toBe(
+      "Sep 7: Codex Unavailable · Claude Code Unavailable · Some costs unknown",
     );
-    expect(named("Sep 7")).toBe("Sep 7: Codex Unavailable · Claude Code Unavailable");
-    expect(named("Sep 8")).toBe(
-      "Sep 8: Codex $1.25 · Claude Code Unavailable · Some costs unknown",
-    );
+    expect(reading(8)).toBe("Sep 8: Codex $1.25 · Claude Code Unavailable · Some costs unknown");
     // A provider that did nothing that day leaves nothing out of the sum.
-    expect(named("Sep 9")).toBe("Sep 9: Codex $1.25 · Claude Code No report");
-
-    const drawn = () =>
-      [...container.querySelectorAll(".provider-history__bar")].map((bar) => ({
-        zero: bar.querySelectorAll(".provider-history__zero").length,
-        parts: bar.querySelectorAll(".provider-history__segment").length,
-        open: bar.querySelectorAll(".provider-history__open-end").length,
-      }));
-    expect(drawn()).toEqual([
+    expect(reading(9)).toBe("Sep 9: Codex $1.25 · Claude Code No report");
+    expect(marks(container)).toEqual([
       { zero: 1, parts: 0, open: 0 },
       { zero: 0, parts: 0, open: 1 },
       { zero: 0, parts: 0, open: 1 },
@@ -681,9 +689,104 @@ describe("Local provider usage history", () => {
     );
 
     await showTokens();
-    expect(drawn().every(({ zero, parts, open }) => zero === 0 && parts > 0 && open === 0)).toBe(
-      true,
+    expect(
+      marks(container).every(({ zero, parts, open }) => zero === 0 && parts > 0 && open === 0),
+    ).toBe(true);
+    expect(screen.queryByText("Some costs unknown")).toBeNull();
+  });
+
+  it("marks a day with a request nobody has a price for, though its provider has one for the rest", async () => {
+    const oneInTen = (usd: number) => ({
+      ...estimated(usd),
+      pricedRecordCount: 1,
+      unpricedRecordCount: 9,
+    });
+    const data = pricedDays(["codex"], {
+      "2026-09-07": { codex: oneInTen(0) },
+      "2026-09-08": { codex: oneInTen(1.25) },
+      "2026-09-09": { codex: estimated(2.5) },
+    });
+    const { container } = render(
+      <ProviderUsageHistoryWorkspace client={{ load: async () => data }} />,
     );
+    await screen.findByText("3 days reported · Sep 7 – Sep 9");
+    expect(reading(7)).toBe("Sep 7: Codex $0.00 · Some costs unknown");
+    expect(reading(8)).toBe("Sep 8: Codex $1.25 · Some costs unknown");
+    expect(reading(9)).toBe("Sep 9: Codex $2.50");
+    expect(marks(container)).toEqual([
+      { zero: 0, parts: 0, open: 1 },
+      { zero: 0, parts: 1, open: 1 },
+      { zero: 0, parts: 1, open: 0 },
+    ]);
+    expect(container.querySelector(".provider-history__open")).toHaveTextContent(
+      "Some costs unknown",
+    );
+    await userEvent.click(screen.getByText("View chart data"));
+    const costs = within(screen.getByRole("table", { name: "Daily provider usage" }))
+      .getAllByRole("row")
+      .map((row) => row.lastElementChild?.textContent);
+    expect(costs).toEqual([
+      "Cost (USD)",
+      "$0.00Some costs unknown",
+      "$1.25Some costs unknown",
+      "$2.50",
+    ]);
+  });
+
+  it("names the other kind of cost where that is the one a provider has, and calls nothing unknown", async () => {
+    const recorded = (providerRecordedUsd: number) => ({
+      providerRecordedUsd,
+      pricedRecordCount: 2,
+      unpricedRecordCount: 0,
+    });
+    const data = pricedDays(
+      ["codex", "opencode"],
+      {
+        "2026-09-06": { codex: estimated(0), opencode: recorded(2) },
+        "2026-09-07": { opencode: recorded(0) },
+        "2026-09-08": { codex: estimated(1.25) },
+        "2026-09-09": { codex: estimated(1.25), opencode: recorded(3.5) },
+      },
+      { ...estimated(2.5), ...recorded(5.5), pricedRecordCount: 12 },
+    );
+    const { container } = render(
+      <ProviderUsageHistoryWorkspace client={{ load: async () => data }} />,
+    );
+    await screen.findByText("4 days reported · Sep 6 – Sep 9");
+    const costs = () =>
+      within(screen.getByRole("table", { name: "Daily provider usage" }))
+        .getAllByRole("row")
+        .slice(1)
+        .map((row) => row.lastElementChild?.textContent);
+    expect(reading(6)).toBe("Sep 6: Codex $0.00 · OpenCode Recorded cost only");
+    expect(reading(7)).toBe("Sep 7: Codex No report · OpenCode Recorded cost only");
+    expect(reading(8)).toBe("Sep 8: Codex $1.25 · OpenCode No report");
+    expect(reading(9)).toBe("Sep 9: Codex $1.25 · OpenCode Recorded cost only");
+    // A day whose cost is in the other view is empty here: neither unknown nor free.
+    expect(marks(container)).toEqual([
+      { zero: 0, parts: 0, open: 0 },
+      { zero: 0, parts: 0, open: 0 },
+      { zero: 0, parts: 1, open: 0 },
+      { zero: 0, parts: 1, open: 0 },
+    ]);
+    await userEvent.click(screen.getByText("View chart data"));
+    const other = "Recorded cost only";
+    expect(costs()).toEqual(["$0.00", other, other, "$1.25", "$1.25", other]);
+    expect(screen.queryByText("Some costs unknown")).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: "Recorded cost" }));
+    expect(reading(6)).toBe("Sep 6: Codex Estimate only · OpenCode $2.00");
+    expect(reading(7)).toBe("Sep 7: Codex No report · OpenCode $0.00");
+    expect(reading(8)).toBe("Sep 8: Codex Estimate only · OpenCode No report");
+    expect(reading(9)).toBe("Sep 9: Codex Estimate only · OpenCode $3.50");
+    expect(marks(container)).toEqual([
+      { zero: 0, parts: 1, open: 0 },
+      { zero: 1, parts: 0, open: 0 },
+      { zero: 0, parts: 0, open: 0 },
+      { zero: 0, parts: 1, open: 0 },
+    ]);
+    const estimate = "Estimate only";
+    expect(costs()).toEqual([estimate, "$2.00", "$0.00", estimate, estimate, "$3.50"]);
     expect(screen.queryByText("Some costs unknown")).toBeNull();
   });
 

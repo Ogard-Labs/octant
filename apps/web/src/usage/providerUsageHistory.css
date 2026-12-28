@@ -572,6 +572,12 @@
   text-align: left;
   padding-left: var(--oct-space-4);
 }
+/* What a figure leaves out stands under it, so the figures keep one edge. */
+.provider-history__chart-table td > small {
+  display: block;
+  color: var(--oct-meta);
+  font-size: inherit;
+}
 
 /* Inside Settings a table is as long as its rows, as every Usage table is: a
    scroller inside the group cut the chart data mid-row. Six totals stand in
