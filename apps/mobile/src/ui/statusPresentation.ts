@@ -1,4 +1,6 @@
 import type { ThreadBoardPullRequestState } from "@octant/contracts";
+import type { TrackerMentionCandidate } from "@octant/contracts/tracker-mention-search";
+import type { IssueStateMark } from "../issues/issuePresentation";
 import {
   STATUS_TONE_ROLE,
   type StatusGlyph,
@@ -31,36 +33,101 @@ export function statusInk(tone: StatusTone, colors: ThemeColors): string {
   return colors[ROLE_COLOR[STATUS_TONE_ROLE[tone]]];
 }
 
-/**
- * A chip's word: only a positive or negative state keeps its colour, since a
- * chip never carries amber and a held, running or neutral chip reads in the
- * secondary ink (DESIGN.md, OctantStatusChip).
- */
-export function statusChipInk(tone: StatusTone, colors: ThemeColors): string {
-  return tone === "positive" || tone === "negative"
-    ? statusInk(tone, colors)
-    : colors.textSecondary;
+/** Only the actual merge queue uses amber among repository states. */
+export type ForgeStatusTone = StatusTone | "queued";
+
+export function forgeStatusInk(tone: ForgeStatusTone, colors: ThemeColors): string {
+  switch (tone) {
+    case "positive":
+      return colors.forgeOpen;
+    case "negative":
+      return colors.forgeClosed;
+    case "neutral":
+      return colors.forgeMuted;
+    case "progress":
+      return colors.forgeProgress;
+    case "queued":
+      return colors.forgeQueued;
+    case "held":
+      return statusInk(tone, colors);
+  }
 }
 
-/**
- * A pull request's own colour, for its state alone. The table's tone would
- * draw a merged request green like an open one; the desktop draws it in the
- * host's purple, which the phone has as `merged`.
- */
+/** The request's lifecycle stays independent of its checks and reviews. */
 export function pullRequestStateInk(
   state: ThreadBoardPullRequestState,
   colors: ThemeColors,
 ): string {
   switch (state) {
     case "open":
-      return statusInk("positive", colors);
+      return colors.forgeOpen;
     case "draft":
     case "unknown":
-      return statusInk("neutral", colors);
+      return colors.forgeMuted;
     case "merged":
-      return colors.merged;
+      return colors.forgeMerged;
     case "closed":
-      return statusInk("negative", colors);
+      return colors.forgeClosed;
+  }
+}
+
+const STATE_ICONS: Readonly<Record<IssueStateMark["look"], MobileIconName>> = {
+  waiting: "ellipse-outline",
+  open: "radio-button-on",
+  progress: "radio-button-on",
+  done: "checkmark-circle-outline",
+  dropped: "remove-circle-outline",
+  closed: "checkmark-circle-outline",
+};
+
+export function issueStateIcon(state: IssueStateMark): MobileIconName {
+  return STATE_ICONS[state.look];
+}
+
+/** Use the same lifecycle colours for tracker references, badges and icons. */
+export function issueStateInk(state: Pick<IssueStateMark, "look">, colors: ThemeColors): string {
+  switch (state.look) {
+    case "open":
+    case "closed":
+      return pullRequestStateInk(state.look, colors);
+    case "progress":
+      return colors.forgeOpen;
+    case "done":
+      return colors.forgeMerged;
+    case "waiting":
+    case "dropped":
+      return colors.forgeMuted;
+  }
+}
+
+/** The # menu gets a display name, not a Linear workflow type or GitHub close reason. */
+export function trackerMentionInk(
+  candidate: Pick<TrackerMentionCandidate, "kind" | "state">,
+  colors: ThemeColors,
+): string {
+  const state = candidate.state.trim().toLowerCase();
+  if (candidate.kind === "pull-request") {
+    return pullRequestStateInk(
+      state === "open" || state === "merged" || state === "draft" || state === "closed"
+        ? state
+        : "unknown",
+      colors,
+    );
+  }
+  switch (state) {
+    case "open":
+      return issueStateInk({ look: "open" }, colors);
+    case "started":
+    case "in progress":
+    case "in review":
+      return issueStateInk({ look: "progress" }, colors);
+    case "done":
+    case "completed":
+      return issueStateInk({ look: "done" }, colors);
+    case "closed":
+      return issueStateInk({ look: "closed" }, colors);
+    default:
+      return colors.forgeMuted;
   }
 }
 

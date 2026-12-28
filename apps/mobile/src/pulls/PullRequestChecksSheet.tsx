@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Alert, Linking, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import type { CodeProjectPullRequestDetailObserved } from "@octant/contracts";
-import { CHECK_PRESENTATION } from "@octant/theme/status-presentation";
+import { PULL_REQUEST_CHECK } from "./pullRequestPresentation";
 import { typography, useTheme } from "../../design-system";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { mobileSpacing } from "../theme/tokens";
@@ -9,34 +9,10 @@ import { BottomSheet } from "../ui/BottomSheet";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
 import { Icon } from "../ui/Icon";
 import { Text } from "../ui/Text";
-import { STATUS_GLYPH_ICONS, statusInk } from "../ui/statusPresentation";
+import { STATUS_GLYPH_ICONS, forgeStatusInk } from "../ui/statusPresentation";
 import { t } from "../language/translate";
 
 type CheckItem = CodeProjectPullRequestDetailObserved["checks"][number];
-
-const CHECK_ORDER: Readonly<Record<CheckItem["state"], number>> = {
-  failure: 0,
-  pending: 1,
-  unknown: 2,
-  neutral: 3,
-  success: 4,
-};
-
-const CHECK_STATE_KEY: Readonly<Record<CheckItem["state"], keyof typeof CHECK_PRESENTATION>> = {
-  success: "passing",
-  failure: "failing",
-  pending: "pending",
-  neutral: "unknown",
-  unknown: "unknown",
-};
-
-const CHECK_WORD: Readonly<Record<CheckItem["state"], string>> = {
-  success: t("Passing"),
-  failure: t("Failing"),
-  pending: t("Pending"),
-  neutral: t("Neutral"),
-  unknown: t("Unknown"),
-};
 
 export function openExternalCheckUrl(url: string, name: string) {
   let parsed: URL;
@@ -83,8 +59,8 @@ export function FailedChecksButton(props: {
         style={styles.jump}
         testID="mobile-pr-failed-checks"
       >
-        <Icon color={colors.danger} name="close-circle-outline" size={17} />
-        <Text style={[styles.jumpLabel, { color: colors.danger }]}>{label}</Text>
+        <Icon color={colors.forgeClosed} name="close-circle-outline" size={17} />
+        <Text style={[styles.jumpLabel, { color: colors.forgeClosed }]}>{label}</Text>
         <Icon color={colors.textTertiary} name="chevron-forward" size={15} />
       </Pressable>
       <PullRequestChecksSheet
@@ -105,7 +81,10 @@ export function FailedChecksButton(props: {
 export function PullRequestChecksSheet(props: PullRequestChecksSheetProps) {
   const { colors } = useTheme();
   const sorted = useMemo(
-    () => [...props.checks].sort((a, b) => CHECK_ORDER[a.state] - CHECK_ORDER[b.state]),
+    () =>
+      [...props.checks].sort(
+        (a, b) => PULL_REQUEST_CHECK[a.state].order - PULL_REQUEST_CHECK[b.state].order,
+      ),
     [props.checks],
   );
   return (
@@ -127,7 +106,7 @@ export function PullRequestChecksSheet(props: PullRequestChecksSheetProps) {
             ) : (
               sorted.map((check, index) => {
                 const detailsUrl = check.detailsUrl;
-                const presentation = CHECK_PRESENTATION[CHECK_STATE_KEY[check.state]];
+                const presentation = PULL_REQUEST_CHECK[check.state];
                 return (
                   <ListRow
                     accessory={detailsUrl === undefined ? "none" : "chevron"}
@@ -139,6 +118,7 @@ export function PullRequestChecksSheet(props: PullRequestChecksSheetProps) {
                           : undefined
                     }
                     icon={STATUS_GLYPH_ICONS[presentation.glyph]}
+                    iconColor={forgeStatusInk(presentation.tone, colors)}
                     key={`${check.name}:${String(index)}`}
                     label={formatScreenshotSafeLabel(check.name)}
                     last={index === sorted.length - 1 && props.truncated !== true}
@@ -148,8 +128,8 @@ export function PullRequestChecksSheet(props: PullRequestChecksSheetProps) {
                         : () => openExternalCheckUrl(detailsUrl, check.name)
                     }
                     testID={`mobile-pr-check-row-${String(index)}`}
-                    value={CHECK_WORD[check.state]}
-                    valueTone={statusInk(presentation.tone, colors)}
+                    value={presentation.label}
+                    valueTone={forgeStatusInk(presentation.tone, colors)}
                   />
                 );
               })

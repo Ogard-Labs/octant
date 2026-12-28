@@ -919,6 +919,13 @@ export type ThemeColors = {
   success: string;
   warning: string;
   merged: string;
+  /** Repository and tracker states keep their meaning across presets, including Mono. */
+  forgeOpen: string;
+  forgeClosed: string;
+  forgeMerged: string;
+  forgeMuted: string;
+  forgeQueued: string;
+  forgeProgress: string;
   attention: string;
   backdrop: string;
   /** Legacy aliases */
@@ -1078,6 +1085,12 @@ function resolveMobileColors(
   const paletteYellow = readableAccent(token("palette-yellow"), scheme, grounds);
   const palettePink = readableAccent(token("palette-pink"), scheme, grounds);
 
+  // Start with the desktop's repository colours. Allow for the 14% state
+  // tint as well as the surfaces on which the same ink appears unfilled.
+  const forgeGrounds = [...grounds, mixHex(overPicture ? stageLit : canvas, strong, 0.14)];
+  const forgeInk = (onLight: string, onDark: string) =>
+    readableAccent(light ? onLight : onDark, scheme, forgeGrounds);
+
   const glassFillThin = withAlpha(card, light ? 0.64 : 0.56);
   const glassFillRegular = withAlpha(elevated, light ? 0.8 : 0.72);
   const glassFillThick = withAlpha(composer, light ? 0.88 : 0.82);
@@ -1161,6 +1174,12 @@ function resolveMobileColors(
     success,
     warning,
     merged: palettePurple,
+    forgeOpen: forgeInk("#1a7f37", "#3fb950"),
+    forgeClosed: forgeInk("#cf222e", "#f85149"),
+    forgeMerged: forgeInk("#8250df", "#a371f7"),
+    forgeMuted: forgeInk("#59636e", "#9198a1"),
+    forgeQueued: forgeInk("#9a6700", "#d29922"),
+    forgeProgress: forgeInk("#1e5fae", "#74b0f3"),
     attention: paletteBlue,
     backdrop: light ? "rgba(0, 0, 0, 0.30)" : "rgba(0, 0, 0, 0.58)",
     border,

@@ -1,3 +1,4 @@
+import { useTheme } from "../../design-system";
 import { useMemo, useState } from "react";
 import { SectionList } from "react-native";
 import type { MobileInboxRow } from "@octant/client-runtime";
@@ -16,7 +17,7 @@ import {
   type BriefingPeriod,
   type DecisionReview,
 } from "./computerActivity";
-import { threadPullRequestStatus } from "./threadRowState";
+import { threadPullRequestMarks, threadPullRequestStatus } from "./threadRowState";
 import type { VisitBriefing } from "./useAwayRecap";
 import { t, tShared } from "../language/translate";
 
@@ -40,9 +41,11 @@ export function ActivityPullRow(
   },
 ) {
   const { row, pull, target } = props.entry;
+  const { colors } = useTheme();
   return (
     <ListRow
       label={formatScreenshotSafeLabel(row.title)}
+      detailMarks={threadPullRequestMarks(pull, colors)}
       detail={[threadPullRequestStatus(pull), props.hostLabel(row.hostId)]
         .filter(Boolean)
         .join(" · ")}

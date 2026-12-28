@@ -227,7 +227,11 @@ import { filesToWait, takeFilesBack } from "../outbox/composerFiles";
 import { WAITING_FILES_COPY } from "../outbox/waitingFilesCopy";
 import { QueuedMessages } from "./thread/QueuedMessages";
 import { threadQueueActions } from "./thread/queuedMessageRows";
-import { settledThreadNoticeText, threadPullRequestStatus } from "./threadRowState";
+import {
+  settledThreadNoticeText,
+  threadPullRequestMarks,
+  threadPullRequestStatus,
+} from "./threadRowState";
 import { isLiveWorkTurn, turnSubagents } from "./thread/turnActivity";
 import { workTurnUnderWay } from "./thread/workTurnRun";
 import { runMutation } from "./thread/runMutation";
@@ -2404,7 +2408,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     checkedRow?.mode === "code" &&
     checkedRow.pullRequests?.checks === "failing" &&
     (checkedRow.pullRequests.state === "open" || checkedRow.pullRequests.state === "draft")
-      ? checkedRow.pullRequests.number
+      ? checkedRow.pullRequests
       : undefined;
   const question =
     !offlineDemo &&
@@ -2960,6 +2964,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const standaloneInspector =
     usesInspectorColumn && inspectorHost === undefined && panesOpen && inspectorPanel !== null;
   // What blocks the pull request leads, since a phone's bar cuts the line's end.
+  const pullMarks =
+    linkedPull === undefined ? undefined : threadPullRequestMarks(linkedPull, colors);
   const headerSubtitle = [
     linkedPull === undefined ? undefined : threadPullRequestStatus(linkedPull),
     project,
@@ -3266,10 +3272,16 @@ export function ThreadScreen(props: ThreadScreenProps) {
         next={next}
         reading={reading}
         subtitle={headerSubtitle}
+        subtitleMarks={pullMarks}
         title={title}
       />
     ) : (
-      <ScreenHeader actions={headerActions} subtitle={headerSubtitle} title={title} />
+      <ScreenHeader
+        actions={headerActions}
+        subtitle={headerSubtitle}
+        subtitleMarks={pullMarks}
+        title={title}
+      />
     );
   const transcriptProps = {
     // A short thread sits against the composer, where its newest turn is.
