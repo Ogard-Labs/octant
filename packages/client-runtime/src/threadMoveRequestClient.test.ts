@@ -6,16 +6,17 @@ import type {
 } from "@octant/contracts/thread-move-requests";
 import { describe, expect, it, vi } from "vitest";
 import {
+  moveContinuation,
   createMobileThreadMoveRequestClient,
   createThreadMoveRequestClient,
   movedFirstMessage,
-  movedMode,
+  movedThreadRoute,
   previewPromptedMove,
   readReceivedMoves,
   requestMobilePersonalMove,
   requestPersonalMove,
   sendMovedMessage,
-  submitMovedCodeMessage,
+  submitMovedCheckoutMessage,
 } from "./threadMoveRequestClient";
 
 const thread = { mode: "work", threadId: "00000000-0000-4000-8000-000000000021" } as const;
@@ -270,7 +271,7 @@ it.each(["wrong text", "truncated", "unrelated operation", "provider refused"] a
         }),
       );
     expect(
-      await submitMovedCodeMessage({
+      await submitMovedCheckoutMessage({
         transport: () => ({ hostId, authenticatedFetch }),
         destination: hostId,
         threadId: thread.threadId,
@@ -357,7 +358,7 @@ describe("a move a paired phone asks its thread's computer for", () => {
       bytes: 10,
     };
     const next = { expectedVersion: 3, submissionId: "99999999-9999-4999-8999-999999999999" };
-    expect(movedMode(preview)).toBe("chat");
+    expect(movedThreadRoute(preview)).toBe("chat");
     const complete = {
       status: "complete",
       name: "Devbox",
@@ -367,6 +368,11 @@ describe("a move a paired phone asks its thread's computer for", () => {
     } as const;
     expect(movedFirstMessage("chat", complete)).toEqual(next);
     expect(movedFirstMessage("work", complete)).toBeUndefined();
+    expect(movedFirstMessage("chat", { ...complete, nextWork: next })).toBeUndefined();
+    expect(movedFirstMessage("work", { ...complete, nextWork: next })).toBeUndefined();
+    expect(
+      movedFirstMessage("code", { ...complete, nextCode: { ...next, checkoutId: destination } }),
+    ).toBeUndefined();
     const there = { hostId: destination, authenticatedFetch: vi.fn(async () => Response.json({})) };
     const send = (hostId: string) =>
       sendMovedMessage({
@@ -391,5 +397,13 @@ describe("a move a paired phone asks its thread's computer for", () => {
         }),
       }),
     );
+  });
+});
+
+describe("continuing after a move", () => {
+  it("requests exactly one start using the installed host's field for the selected route", () => {
+    expect(moveContinuation("chat")).toEqual({ continueChat: true });
+    expect(moveContinuation("work")).toEqual({ continueWork: true });
+    expect(moveContinuation("code")).toEqual({ continueCode: true });
   });
 });

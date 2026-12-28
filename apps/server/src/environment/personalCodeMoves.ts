@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { MOVE_FIELD, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import { movedThreadBranchIntent } from "../code/leftoverCreationSweep";
 import type { CodeOperationRuntime } from "../code/codeOperationRuntime";
@@ -96,7 +96,7 @@ export function moveProvider(persistence: PersistenceService) {
   };
 }
 
-function currentCodeTarget(persistence: PersistenceService, move: PersonalMove) {
+function currentCheckoutTarget(persistence: PersistenceService, move: PersonalMove) {
   const settings = moveProvider(persistence);
   if (
     !move.code ||
@@ -110,7 +110,7 @@ function currentCodeTarget(persistence: PersistenceService, move: PersonalMove) 
   return (
     project?.type === "code" &&
     project.lifecycle === "active" &&
-    (!move.continueCode ||
+    (!move[MOVE_FIELD.continueCheckout] ||
       (versions !== undefined && !project.actions?.some((action) => action.preparesWorktrees))) &&
     (!versions ||
       (project.name === move.code.project.name &&
@@ -131,23 +131,23 @@ export async function inspectMovedCheckoutTurn(
   }: Parameters<NonNullable<CodeOperationServiceOptions["inspectMovedTurn"]>>[0],
 ): Promise<(() => boolean) | undefined> {
   const active = moveHead(persistence.journal, INCOMING_MOVE, operationId)?.record;
+  if (active?.phase !== "active") return;
+  const { move, [MOVE_FIELD.checkoutStart]: checkoutStart } = active;
   if (
-    active?.phase !== "active" ||
     active.destinationThreadId !== thread.id ||
-    !active.move.continueCode ||
+    !active.move[MOVE_FIELD.continueCheckout] ||
     !active.move.code ||
-    !active.codeStart ||
+    !checkoutStart ||
     checkout.kind !== "managed-worktree"
   )
     return;
-  const { move, codeStart } = active;
   const { project, checkout: expected } = active.move.code;
   const branch = movedThreadBranchIntent(thread.id);
   const current = () => {
     const bound = readMoveCheckout(persistence.connection, thread.id);
     const local = persistence.readCodeCheckout(checkout.id);
     return (
-      thread.version === codeStart.expectedVersion &&
+      thread.version === checkoutStart.expectedVersion &&
       bound?.version === thread.version &&
       bound.lifecycle === "active" &&
       bound.strict === true &&
@@ -162,7 +162,7 @@ export async function inspectMovedCheckoutTurn(
       thread.modelId === move.model &&
       bound.projectId === project.projectId &&
       bound.bindingRevisionId === project.bindingRevisionId &&
-      bound.checkoutId === codeStart.checkoutId &&
+      bound.checkoutId === checkoutStart.checkoutId &&
       checkout.id === bound.checkoutId &&
       thread.checkoutId === checkout.id &&
       local?.kind === "managed-worktree" &&
@@ -173,7 +173,7 @@ export async function inspectMovedCheckoutTurn(
       local.head.name === branch &&
       local.head.oid === expected.head &&
       !threadMoveHeld(persistence.journal, thread.id) &&
-      currentCodeTarget(persistence, move)
+      currentCheckoutTarget(persistence, move)
     );
   };
   if (!current()) return;
@@ -322,12 +322,16 @@ export function personalCodeMoves(options: {
         offerContinuation &&
         destination?.type === "code" &&
         !destination.actions?.some((action) => action.preparesWorktrees);
-      return { ...configured, project, ...(canContinue ? { canContinueCode: true as const } : {}) };
+      return {
+        ...configured,
+        project,
+        ...(canContinue ? { [MOVE_FIELD.canStartCheckout]: true as const } : {}),
+      };
     }
     if (issue) return issue;
     if (!choice && !findBase) return { reason: "origin" as const };
   };
-  const current = (move: PersonalMove) => currentCodeTarget(persistence, move);
+  const current = (move: PersonalMove) => currentCheckoutTarget(persistence, move);
   function idle(source: Thread) {
     if (!hasThreadCheckout(source) || busy(source.id)) return false;
     const activity = service.threadActivity(source.id);

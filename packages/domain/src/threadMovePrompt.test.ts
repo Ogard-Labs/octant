@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  requestedMoveContinuation,
   readThreadMovePrompt,
   replaceableMoveRead,
   resolveMoveComputer,
@@ -135,5 +136,20 @@ describe("asking to move the current thread", () => {
       const parsed = readThreadMovePrompt("Continue on " + choice.reference);
       expect(parsed && resolveMoveComputer(targets, parsed.target)?.memberId).toBe(choice.memberId);
     }
+  });
+});
+
+describe("move continuation", () => {
+  it("accepts a move without a message or a single reviewed route", () => {
+    expect(requestedMoveContinuation({})).toBeUndefined();
+    expect(requestedMoveContinuation({ continueChat: true })).toBe("chat");
+    expect(requestedMoveContinuation({ continueWork: true })).toBe("work");
+    expect(requestedMoveContinuation({ continueCode: true })).toBe("code");
+  });
+
+  it("rejects conflicting requests from any pair of routes", () => {
+    expect(requestedMoveContinuation({ continueChat: true, continueWork: true })).toBe("conflict");
+    expect(requestedMoveContinuation({ continueChat: true, continueCode: true })).toBe("conflict");
+    expect(requestedMoveContinuation({ continueWork: true, continueCode: true })).toBe("conflict");
   });
 });

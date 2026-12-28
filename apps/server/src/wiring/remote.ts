@@ -2399,7 +2399,7 @@ export function wireRemote(deps: RemoteDependencies) {
     },
     activity: deps.personalMoveActivity,
     permissionVersion: directLinks.permissionVersion,
-    work: personalWorkMoves({
+    folderMoves: personalWorkMoves({
       persistence,
       service: folderThreadService,
       projection: folderThreadProjection,
@@ -2413,10 +2413,10 @@ export function wireRemote(deps: RemoteDependencies) {
         peerThreadActionsJournal.startedBy(id) !== undefined,
     }),
     persistence,
-    chat: deps.folderlessThreadService,
+    textThreads: deps.folderlessThreadService,
     ...(deps.checkoutThreadService instanceof CheckoutThreadService
       ? {
-          code: personalCodeMoves({
+          checkoutMoves: personalCodeMoves({
             ...(deps.codeOperationRuntime
               ? { readRepositoryTestStatus: deps.codeOperationRuntime.readRepositoryTestStatus }
               : {}),

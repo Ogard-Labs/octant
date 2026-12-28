@@ -1,8 +1,31 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
+import {
+  MOVE_FIELD,
+  THREAD_ROUTE,
+  type MoveContinuationField,
+} from "@octant/contracts/thread-protocol";
 import { agentMentionNames, findAgentMentions } from "./agentMentions";
 import type {
   PersonalMoveCommand,
   PersonalMoveResult,
 } from "@octant/contracts/thread-move-requests";
+
+/** A confirm from an installed client may name one continuation or none.
+ * Reject conflicting flags before a destination can be asked to do work. */
+export function requestedMoveContinuation(
+  request: Pick<Extract<PersonalMoveCommand, { kind: "confirm" }>, MoveContinuationField>,
+): ThreadRoute | "conflict" | undefined {
+  const {
+    [MOVE_FIELD.continueText]: text,
+    [MOVE_FIELD.continueFolder]: folder,
+    [MOVE_FIELD.continueCheckout]: checkout,
+  } = request;
+  if ([text, folder, checkout].filter(Boolean).length > 1) return "conflict";
+  if (checkout) return THREAD_ROUTE.checkout;
+  if (folder) return THREAD_ROUTE.folder;
+  if (text) return THREAD_ROUTE.text;
+  return undefined;
+}
 
 export interface MoveComputer {
   readonly name: string;
@@ -56,7 +79,8 @@ export function moveCanContinue(
   return (
     !preview.attachmentReview?.length &&
     (preview.code === undefined ||
-      (preview.canContinueCode === true && preview.code.project.versions !== undefined))
+      (preview[MOVE_FIELD.canStartCheckout] === true &&
+        preview.code.project.versions !== undefined))
   );
 }
 

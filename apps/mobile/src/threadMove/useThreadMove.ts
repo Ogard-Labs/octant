@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FederatedRemoteTransport, MobileRemoteTransport } from "@octant/client-runtime";
 import {
+  moveContinuation,
   movedFirstMessage,
-  movedMode,
+  movedThreadRoute,
   previewPromptedMove,
   requestMobilePersonalMove,
   sendMovedMessage,
@@ -48,12 +49,6 @@ export interface ThreadMove {
   readonly pending: MoveAction["kind"] | undefined;
   readonly run: (action: MoveAction, continuation?: MoveContinuation) => Promise<void>;
 }
-
-const CONTINUES = {
-  chat: { continueChat: true },
-  work: { continueWork: true },
-  code: { continueCode: true },
-} as const;
 
 /**
  * One thread's move, run by its own computer. The phone keeps no part of it:
@@ -115,7 +110,7 @@ export function useThreadMove(
         const answer = await read({
           ...action,
           ...(action.kind === "confirm" && continuation !== undefined
-            ? CONTINUES[movedMode(continuation.preview)]
+            ? moveContinuation(movedThreadRoute(continuation.preview))
             : {}),
           threadId,
         });
@@ -127,7 +122,7 @@ export function useThreadMove(
           answer.result.destination === continuation.preview.destination
         ) {
           const { preview } = continuation;
-          const next = movedFirstMessage(movedMode(preview), answer.result);
+          const next = movedFirstMessage(movedThreadRoute(preview), answer.result);
           if (next !== undefined)
             sent = await sendMovedMessage({
               transport: continuation.transport,

@@ -62,7 +62,7 @@ export function moveReview(preview: MovePreview, host: string): MoveReview {
       id: "work",
       text: work.source.scratch
         ? MOVE_COPY.workScratch(access)
-        : MOVE_COPY.workProject(work.project.name, access),
+        : MOVE_COPY.folderProject(work.project.name, access),
     });
     stays.push({
       id: "work-files",

@@ -12,7 +12,7 @@ import type { MobileRemoteTransport, RemoteSessionStanding } from "@octant/clien
 import {
   createMobileThreadMoveRequestClient,
   createMoveScratchFolder,
-  movedMode,
+  movedThreadRoute,
 } from "@octant/client-runtime/thread-move-request-client";
 import {
   MOVE_CONTINUATION,
@@ -417,7 +417,7 @@ function Review(
   const { name } = preview;
   const [summaryOf, setSummaryOf] = useState<string>();
   const requested = move.state.continueAt === preview.destination;
-  const mayContinue = movedMode(preview) === props.thread.mode && moveCanContinue(preview);
+  const mayContinue = movedThreadRoute(preview) === props.thread.mode && moveCanContinue(preview);
   const [continuing, setContinuing] = useState(requested && mayContinue);
   const [prompt, setPrompt] = useState(requested ? tShared(MOVE_CONTINUATION) : "");
   const busy = move.pending !== undefined;
@@ -538,7 +538,7 @@ function Review(
                 : !fits
                   ? preview.code === undefined
                     ? MOVE_COPY.tooLong
-                    : MOVE_COPY.tooLongCode
+                    : MOVE_COPY.tooLongCheckout
                   : MOVE_COPY.continueCost(name, model)
           }
         >

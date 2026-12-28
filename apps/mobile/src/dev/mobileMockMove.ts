@@ -1,3 +1,4 @@
+import { MOVE_FIELD } from "@octant/contracts/thread-protocol";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import {
   PERSONAL_MOVE_COMMAND_PATH,
@@ -47,7 +48,7 @@ export function createMockThreadMoves(input: {
       return {
         ...common,
         canSummarize: true,
-        canContinueCode: true,
+        [MOVE_FIELD.canStartCheckout]: true,
         summaryProvider: input.provider.name,
         summaryModel: input.provider.model,
         turns: 25,

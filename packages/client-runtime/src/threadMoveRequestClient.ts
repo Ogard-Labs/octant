@@ -1,4 +1,9 @@
-import { THREAD_COMMAND, THREAD_HEADERS } from "@octant/contracts/thread-protocol";
+import {
+  MOVE_FIELD,
+  THREAD_ROUTE,
+  THREAD_COMMAND,
+  THREAD_HEADERS,
+} from "@octant/contracts/thread-protocol";
 import {
   CodeEvidenceReference,
   CodeOperationResult,
@@ -312,18 +317,46 @@ export async function requestMobilePersonalMove(
 type MovePreview = Extract<PersonalMoveResult, { status: "preview" }>;
 type MoveComplete = Extract<PersonalMoveResult, { status: "complete" }>;
 
-/** The mode a reviewed move continues in; the preview names Work and Code by their Project. */
-export const movedMode = (
-  preview: Pick<MovePreview, "code" | "work">,
-): MovedThreadReference["mode"] => (preview.code ? "code" : preview.work ? "work" : "chat");
+/** The reviewed resource binding determines where the first message can run. */
+export const movedThreadRoute = (
+  preview: Pick<MovePreview, typeof THREAD_ROUTE.checkout | typeof THREAD_ROUTE.folder>,
+): MovedThreadReference["mode"] =>
+  preview[THREAD_ROUTE.checkout]
+    ? THREAD_ROUTE.checkout
+    : preview[THREAD_ROUTE.folder]
+      ? THREAD_ROUTE.folder
+      : THREAD_ROUTE.text;
 
-/** The one message a completed move lets its confirmer send, where the reply names exactly one. */
+const CONTINUE_MOVE = {
+  [THREAD_ROUTE.text]: { [MOVE_FIELD.continueText]: true },
+  [THREAD_ROUTE.folder]: { [MOVE_FIELD.continueFolder]: true },
+  [THREAD_ROUTE.checkout]: { [MOVE_FIELD.continueCheckout]: true },
+} as const;
+
+/** The confirmer asks for exactly one first message on the reviewed route. */
+export function moveContinuation(route: MovedThreadReference["mode"]) {
+  return CONTINUE_MOVE[route];
+}
+
+export type MovedFirstMessage = NonNullable<
+  MoveComplete[
+    | typeof MOVE_FIELD.nextText
+    | typeof MOVE_FIELD.nextFolder
+    | typeof MOVE_FIELD.nextCheckout]
+>;
+
+/** A conflicting or mismatched reply cannot authorize another submission. */
 export function movedFirstMessage(
-  mode: MovedThreadReference["mode"],
-  { nextChat, nextWork, nextCode }: MoveComplete,
-): MoveComplete["nextChat"] | MoveComplete["nextCode"] {
-  if ([nextChat, nextWork, nextCode].filter(Boolean).length !== 1) return undefined;
-  return mode === "code" ? nextCode : mode === "work" ? nextWork : nextChat;
+  route: MovedThreadReference["mode"],
+  reply: MoveComplete,
+): MovedFirstMessage | undefined {
+  const messages = {
+    [THREAD_ROUTE.text]: reply[MOVE_FIELD.nextText],
+    [THREAD_ROUTE.folder]: reply[MOVE_FIELD.nextFolder],
+    [THREAD_ROUTE.checkout]: reply[MOVE_FIELD.nextCheckout],
+  };
+  if (Object.values(messages).filter(Boolean).length !== 1) return undefined;
+  return messages[route];
 }
 
 /**
@@ -344,7 +377,7 @@ export async function sendMovedMessage(input: {
   if (preview.code)
     return (
       "checkoutId" in next &&
-      submitMovedCodeMessage({
+      submitMovedCheckoutMessage({
         transport: input.transport,
         destination,
         threadId,
@@ -413,11 +446,11 @@ export async function sendMovedMessage(input: {
 // Staging the person's message and starting the turn are separate direct
 // requests. A disconnected pairing or an ambiguous reply must never trigger
 // a resend, including a retry with a different command shape.
-export async function submitMovedCodeMessage(input: {
+export async function submitMovedCheckoutMessage(input: {
   readonly transport: () => FederatedRemoteTransport | undefined;
   readonly destination: string;
   readonly threadId: string;
-  readonly next: NonNullable<Extract<PersonalMoveResult, { status: "complete" }>["nextCode"]>;
+  readonly next: NonNullable<MoveComplete[typeof MOVE_FIELD.nextCheckout]>;
   readonly instruction: string;
   readonly signal: AbortSignal;
 }) {

@@ -21,6 +21,30 @@ export const THREAD_NAVIGATION_TOPIC = {
   checkout: "code-navigation",
 } as const;
 
+// Move reviews, signed receipts and the first message cross hosts that
+// upgrade independently. Only these keys go into their original envelopes.
+export const MOVE_FIELD = {
+  continueText: "continueChat",
+  continueFolder: "continueWork",
+  continueCheckout: "continueCode",
+  nextText: "nextChat",
+  nextFolder: "nextWork",
+  nextCheckout: "nextCode",
+  claimCheckoutStart: "claimCodeStart",
+  offerCheckoutStart: "offerCodeContinuation",
+  canStartCheckout: "canContinueCode",
+  textVersion: "newChatVersion",
+  folderVersion: "newWorkVersion",
+  newCheckout: "newCode",
+  checkoutStart: "codeStart",
+  folderProject: "workProject",
+} as const;
+
+export type MoveContinuationField =
+  | typeof MOVE_FIELD.continueText
+  | typeof MOVE_FIELD.continueFolder
+  | typeof MOVE_FIELD.continueCheckout;
+
 // Earlier workspace tabs and signed source receipts retain these exact keys.
 export const PREVIOUS_THREAD_KEY = {
   text: "chat-thread",

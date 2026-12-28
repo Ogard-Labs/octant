@@ -200,7 +200,7 @@ async function host(db: PersistenceService, root: string, scratch = false) {
     },
   });
   const readAttachment = vi.fn(async () => Buffer.from("Agenda"));
-  const work = personalWorkMoves({
+  const folderMoves = personalWorkMoves({
     persistence,
     service,
     projection,
@@ -211,10 +211,10 @@ async function host(db: PersistenceService, root: string, scratch = false) {
   });
   const options = {
     persistence,
-    work,
+    folderMoves,
     self: () => id,
     childWorkGoing: () => false,
-    chat: {
+    textThreads: {
       read: vi.fn(),
       idleForMove: vi.fn(),
       providerForMove: vi.fn(),
@@ -297,7 +297,7 @@ it("resolves the stored thread before a move and refuses ambiguous or restricted
   try {
     await database(join(root, "a"), async (db) => {
       const source = await host(db, join(root, "source"));
-      const { work, ...options } = source.options;
+      const { folderMoves, ...options } = source.options;
       const destination = randomUUID();
       const transport = {
         ...options,
@@ -306,7 +306,7 @@ it("resolves the stored thread before a move and refuses ambiguous or restricted
         permitted: () => true,
         send: vi.fn(),
       };
-      const moves = new PersonalThreadMoves({ ...transport, work });
+      const moves = new PersonalThreadMoves({ ...transport, folderMoves });
       const inspect = (threadId: string, client = moves) =>
         client.command({ kind: "inspect", threadId }, actor, () => true, source.windowId);
       const request = (threadId: string, mode: "chat" | "work") => ({
@@ -376,8 +376,8 @@ it("resolves the stored thread before a move and refuses ambiguous or restricted
 
       // Simulate an old competing stream becoming visible during the permission check.
       // It has no projection row and must still stop the current request and any retry.
-      const authorize = work.authorized;
-      vi.spyOn(work, "authorized").mockImplementationOnce(async (...args) => {
+      const authorize = folderMoves.authorized;
+      vi.spyOn(folderMoves, "authorized").mockImplementationOnce(async (...args) => {
         await authorize(...args);
         db.connection
           .prepare(`
@@ -392,11 +392,11 @@ it("resolves the stored thread before a move and refuses ambiguous or restricted
       });
       expect(await inspect(threadId)).toMatchObject({ status: "refused" });
       expect(await inspect(threadId)).toMatchObject({ status: "refused" });
-      expect(work.authorized).toHaveBeenCalledTimes(1);
+      expect(folderMoves.authorized).toHaveBeenCalledTimes(1);
       expect(moves.suggestion(proposal.thread)).toBeUndefined();
       expect(moves.propose(proposal)).toBe(false);
       expect(await moves.checkpointFingerprint(threadId)).toBeUndefined();
-      expect(options.chat.read).not.toHaveBeenCalled();
+      expect(options.textThreads.read).not.toHaveBeenCalled();
       expect(transport.send).not.toHaveBeenCalled();
       expect(threadMoveHeld(db.journal, threadId)).toBe(false);
     });
@@ -458,7 +458,7 @@ it("moves a message another sender wrote as the host stored it, with the frame t
       );
       const thread = readThread(db.connection, threadId);
       if (!thread) throw new Error("Missing thread.");
-      const review = await source.options.work.snapshot(thread, source.windowId);
+      const review = await source.options.folderMoves.snapshot(thread, source.windowId);
       if (review.error !== undefined) throw new Error(review.error);
       expect(review.conversation.turns.map((turn) => turn.userText)).toEqual([prompt]);
     });
@@ -831,9 +831,9 @@ async function moveWork(
             expect(await destination.command(resume, actor, () => true, target.windowId)).toEqual(
               resumed,
             );
-            expect(target.options.work.history.peek(staged.destinationThreadId)?.text).toMatch(
-              /Launch checklist.*Which day.*Wednesday/s,
-            );
+            expect(
+              target.options.folderMoves.history.peek(staged.destinationThreadId)?.text,
+            ).toMatch(/Launch checklist.*Which day.*Wednesday/s);
             if (scenario === "retry-before-report") {
               // The sender lost its first receipt and retries before it hears the outcome.
               offline = false;
@@ -1451,7 +1451,7 @@ async function moveWork(
           true,
         );
         expect(target.turns).toEqual([]);
-        const history = target.options.work.history;
+        const history = target.options.folderMoves.history;
         const context = history.peek(moved.id)?.text;
         expect(context).toContain("Wednesday.");
         const inspected = await receiver().command(

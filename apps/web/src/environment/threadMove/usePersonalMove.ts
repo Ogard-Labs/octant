@@ -1,3 +1,5 @@
+import type { MoveContinuationField } from "@octant/contracts/thread-protocol";
+import type { MovedFirstMessage } from "@octant/client-runtime/thread-move-request-client";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { scheduleVisibleInterval } from "../../polling/documentVisibility";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -19,10 +21,7 @@ type MoveAction =
   | Omit<Extract<PersonalMoveCommand, { kind: "preview-handover" }>, "threadId">
   | Omit<Extract<PersonalMoveCommand, { kind: "publish-handover" }>, "threadId">
   | Omit<Extract<PersonalMoveCommand, { kind: "preview" }>, "threadId">
-  | Omit<
-      Extract<PersonalMoveCommand, { kind: "confirm" }>,
-      "threadId" | "continueCode" | "continueWork" | "continueChat"
-    >;
+  | Omit<Extract<PersonalMoveCommand, { kind: "confirm" }>, "threadId" | MoveContinuationField>;
 
 interface MoveState {
   readonly threadId: string;
@@ -38,12 +37,11 @@ interface MoveState {
   readonly continuation?: "accepted" | "unconfirmed";
 }
 
-type Complete = Extract<PersonalMoveResult, { status: "complete" }>;
 type ContinueMove = {
   readonly mode: ThreadRoute;
   readonly send: (
     threadId: string,
-    next: NonNullable<Complete["nextChat"] | Complete["nextCode"]>,
+    next: MovedFirstMessage,
     signal: AbortSignal,
   ) => Promise<boolean>;
 };
@@ -71,7 +69,7 @@ export function usePersonalMove(
       let refusedAt: MoveComputer | undefined;
       let accepted = false;
       try {
-        const { requestPersonalMove, previewPromptedMove, movedFirstMessage } =
+        const { requestPersonalMove, previewPromptedMove, movedFirstMessage, moveContinuation } =
           await import("@octant/client-runtime/thread-move-request-client");
         const read = (command: PersonalMoveCommand) =>
           requestPersonalMove(
@@ -95,11 +93,7 @@ export function usePersonalMove(
             ...action,
             threadId,
             ...(action.kind === "confirm" && continuation
-              ? continuation.mode === "code"
-                ? { continueCode: true as const }
-                : continuation.mode === "work"
-                  ? { continueWork: true as const }
-                  : { continueChat: true as const }
+              ? moveContinuation(continuation.mode)
               : {}),
           });
         }

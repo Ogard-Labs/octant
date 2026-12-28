@@ -331,7 +331,7 @@ async function host(
   });
   const exporter = transcript(service, file, exchange);
   const options = {
-    code: personalCodeMoves({
+    checkoutMoves: personalCodeMoves({
       fileWriter: writer,
       persistence,
       service,
@@ -352,7 +352,7 @@ async function host(
         }),
       busy: () => false,
     }),
-    chat: {
+    textThreads: {
       idleForMove: vi.fn(),
       providerForMove: vi.fn(),
       read: vi.fn(),
@@ -807,14 +807,15 @@ it.each([
                 },
               });
               duringExport(async () => {
-                const read = source.options.code.checkpointFingerprint;
-                vi.spyOn(source.options.code, "checkpointFingerprint").mockImplementationOnce(
-                  async (...args) => {
-                    const state = await read(...args);
-                    sourceDb.canvasProjection.applyVersion(version.canvasId, version);
-                    return state;
-                  },
-                );
+                const read = source.options.checkoutMoves.checkpointFingerprint;
+                vi.spyOn(
+                  source.options.checkoutMoves,
+                  "checkpointFingerprint",
+                ).mockImplementationOnce(async (...args) => {
+                  const state = await read(...args);
+                  sourceDb.canvasProjection.applyVersion(version.canvasId, version);
+                  return state;
+                });
               });
             } else if (diverged) await writeFile(privatePath, "updated private draft");
             network.start(left.address);
@@ -1411,12 +1412,14 @@ it.each([
               });
             const entered = Promise.withResolvers<void>();
             const release = Promise.withResolvers<void>();
-            const verdict = source.options.code.testVerdict;
-            vi.spyOn(source.options.code, "testVerdict").mockImplementationOnce(async (...args) => {
-              entered.resolve();
-              await release.promise;
-              return verdict(...args);
-            });
+            const verdict = source.options.checkoutMoves.testVerdict;
+            vi.spyOn(source.options.checkoutMoves, "testVerdict").mockImplementationOnce(
+              async (...args) => {
+                entered.resolve();
+                await release.promise;
+                return verdict(...args);
+              },
+            );
             const paid = { ...confirm, summarize: true } as const;
             const first = local.command(paid, actor, () => true, source.windowId);
             try {

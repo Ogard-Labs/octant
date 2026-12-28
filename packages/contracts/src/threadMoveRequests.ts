@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "./threadProtocol";
+import { MOVE_FIELD, THREAD_ROUTE } from "./threadProtocol";
 import { CanvasVersion } from "./canvas";
 /**
  * A thread's cards about the person's linked computers: the agent's request
@@ -240,9 +240,9 @@ export const PersonalMoveCommand = Schema.Union([
     ...selection,
     review: moveDigest,
     summarize: Schema.optional(Schema.Literal(true)),
-    continueChat: Schema.optional(Schema.Literal(true)),
-    continueWork: Schema.optional(Schema.Literal(true)),
-    continueCode: Schema.optional(Schema.Literal(true)),
+    [MOVE_FIELD.continueText]: Schema.optional(Schema.Literal(true)),
+    [MOVE_FIELD.continueFolder]: Schema.optional(Schema.Literal(true)),
+    [MOVE_FIELD.continueCheckout]: Schema.optional(Schema.Literal(true)),
   }),
   Schema.Struct({ kind: Schema.Literal("retry"), ...source }),
   Schema.Struct({ kind: Schema.Literal("cancel"), ...source }),
@@ -274,21 +274,21 @@ const MoveProject = Schema.Struct({
   ),
 });
 export type MoveProject = typeof MoveProject.Type;
-const MoveWorkSource = Schema.Struct({
+const MoveFolderSource = Schema.Struct({
   scratch: Schema.optional(Schema.Literal(true)),
   nameDigest: moveDigest,
   bindingDigest: moveDigest,
   plan: Schema.Boolean,
 });
-export type MoveWorkSource = typeof MoveWorkSource.Type;
-const MoveWorkProject = Schema.Struct({
+export type MoveFolderSource = typeof MoveFolderSource.Type;
+const MoveFolderProject = Schema.Struct({
   ...projectReference,
   name: bounded(256),
   version: Schema.Int.check(Schema.isGreaterThan(0)),
   providerVersion: Schema.Int.check(Schema.isGreaterThan(0)),
 });
 const projectTarget = {
-  work: Schema.optional(Schema.Struct({ source: MoveWorkSource, project: MoveWorkProject })),
+  work: Schema.optional(Schema.Struct({ source: MoveFolderSource, project: MoveFolderProject })),
   code: Schema.optional(Schema.Struct({ checkout: MoveCheckout, project: MoveProject })),
 };
 
@@ -315,7 +315,7 @@ const priorConversation = {
     ),
   ),
 };
-const codeStart = {
+const checkoutStart = {
   expectedVersion: Schema.Int.check(Schema.isGreaterThan(0)),
   checkoutId: GuidString,
 };
@@ -411,7 +411,7 @@ export const PersonalMoveResult = Schema.Union([
     summaryModel: Schema.optional(bounded(256)),
     phoneRequired: Schema.optional(Schema.Literal(true)),
     phoneRequestId: Schema.optional(GuidString),
-    canContinueCode: Schema.optional(Schema.Literal(true)),
+    [MOVE_FIELD.canStartCheckout]: Schema.optional(Schema.Literal(true)),
     canvasReview: Schema.optional(
       Schema.Array(
         Schema.Struct({ title: bounded(256), versions: Schema.Int.check(Schema.isGreaterThan(0)) }),
@@ -500,9 +500,11 @@ export const PersonalMoveResult = Schema.Union([
     name: bounded(256),
     ...destination,
     destinationThreadId: GuidString,
-    nextChat: Schema.optional(firstMessage),
-    nextWork: Schema.optional(firstMessage),
-    nextCode: Schema.optional(Schema.Struct({ ...codeStart, submissionId: GuidString })),
+    [MOVE_FIELD.nextText]: Schema.optional(firstMessage),
+    [MOVE_FIELD.nextFolder]: Schema.optional(firstMessage),
+    [MOVE_FIELD.nextCheckout]: Schema.optional(
+      Schema.Struct({ ...checkoutStart, submissionId: GuidString }),
+    ),
   }),
 ]);
 export type PersonalMoveResult = typeof PersonalMoveResult.Type;
@@ -583,7 +585,7 @@ const transfer = {
     }),
   ),
   noteDigest: Schema.optional(moveDigest),
-  continueCode: Schema.optional(Schema.Literal(true)),
+  [MOVE_FIELD.continueCheckout]: Schema.optional(Schema.Literal(true)),
   moveId: GuidString,
   sendVersion: permissionVersion,
   receiveVersion: permissionVersion,
@@ -615,7 +617,7 @@ export const PersonalMoveRecord = Schema.Struct({
   sourceProjectTerminal: Schema.optional(Schema.Literal(true)),
   sourceScheduleDigest: Schema.optional(moveDigest),
   restoredInventory: Schema.optional(moveDigest),
-  codeStart: Schema.optional(Schema.Struct(codeStart)),
+  [MOVE_FIELD.checkoutStart]: Schema.optional(Schema.Struct(checkoutStart)),
   move: PersonalMove,
   keptUntil: Schema.optional(UtcTimestamp),
   checkpointOutcome: Schema.optional(checkpointOutcome),
@@ -683,8 +685,8 @@ export const PersonalMoveRequest = Schema.Union([
     ),
     checkout: Schema.optional(MoveCheckout),
     findBase: Schema.optional(Schema.Literal(true)),
-    offerCodeContinuation: Schema.optional(Schema.Literal(true)),
-    work: Schema.optional(MoveWorkSource),
+    [MOVE_FIELD.offerCheckoutStart]: Schema.optional(Schema.Literal(true)),
+    work: Schema.optional(MoveFolderSource),
   }),
   Schema.Struct({
     kind: Schema.Literal("prepare"),
@@ -710,7 +712,7 @@ export const PersonalMoveRequest = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("cancel"), move: PersonalMove }),
   Schema.Struct({
     kind: Schema.Literal("activate"),
-    claimCodeStart: Schema.optional(Schema.Literal(true)),
+    [MOVE_FIELD.claimCheckoutStart]: Schema.optional(Schema.Literal(true)),
     move: PersonalMove,
     destinationThreadId: GuidString,
   }),
@@ -769,10 +771,10 @@ export const PersonalMoveReply = Schema.Union([
     canReceiveResearch: Schema.optional(Schema.Literal(true)),
     canReceiveAttachments: Schema.optional(Schema.Literal(true)),
     canReceiveImages: Schema.optional(Schema.Literal(true)),
-    canContinueCode: Schema.optional(Schema.Literal(true)),
+    [MOVE_FIELD.canStartCheckout]: Schema.optional(Schema.Literal(true)),
     receiveVersion: permissionVersion,
     project: Schema.optional(MoveProject),
-    workProject: Schema.optional(MoveWorkProject),
+    [MOVE_FIELD.folderProject]: Schema.optional(MoveFolderProject),
     providerName: bounded(256),
     ...provider,
   }),
@@ -787,9 +789,9 @@ export const PersonalMoveReply = Schema.Union([
     moveId: GuidString,
     destinationThreadId: GuidString,
     digest: moveDigest,
-    newChatVersion: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
-    newWorkVersion: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
-    newCode: Schema.optional(Schema.Struct(codeStart)),
+    [MOVE_FIELD.textVersion]: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
+    [MOVE_FIELD.folderVersion]: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
+    [MOVE_FIELD.newCheckout]: Schema.optional(Schema.Struct(checkoutStart)),
   }),
 ]);
 export type PersonalMoveReply = typeof PersonalMoveReply.Type;

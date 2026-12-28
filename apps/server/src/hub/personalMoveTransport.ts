@@ -1,3 +1,4 @@
+import { MOVE_FIELD } from "@octant/contracts/thread-protocol";
 import {
   PERSONAL_MOVE_PATH,
   PERSONAL_MOVE_MAX_BYTES,
@@ -102,8 +103,8 @@ export function personalMoveTransport(options: {
           allowed();
         const { withNote, ...withoutNote } = request;
         if (withNote && rejected()) sent = await transmit(withoutNote);
-        const { offerCodeContinuation, ...legacy } = withoutNote;
-        if (offerCodeContinuation && rejected()) sent = await transmit(legacy);
+        const { [MOVE_FIELD.offerCheckoutStart]: offerCheckoutStart, ...legacy } = withoutNote;
+        if (offerCheckoutStart && rejected()) sent = await transmit(legacy);
       }
       // Only an unanswered probe permits a local continuation. An HTTP
       // refusal, a stale link or a failed identity check is not sleep.

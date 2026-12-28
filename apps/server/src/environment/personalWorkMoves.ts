@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { MOVE_FIELD, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import { lstat, realpath, readdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -16,7 +16,7 @@ import {
 import {
   decodeMovedConversation,
   type MoveProjectChoice,
-  type MoveWorkSource,
+  type MoveFolderSource,
   type MovedConversation,
   type PersonalMove,
 } from "@octant/contracts/thread-move-requests";
@@ -99,7 +99,7 @@ function portableTurn(turn: FolderTurnState) {
   );
 }
 
-export function workMoveCommand(move: PersonalMove, threadId: string, title: string) {
+export function folderMoveCommand(move: PersonalMove, threadId: string, title: string) {
   if (!move.work) throw new Error("Missing Project.");
   const { project, source } = move.work;
   return decodeFolderThreadCommand({
@@ -133,7 +133,7 @@ export function personalWorkMoves(options: {
     const source = readMoveThread(persistence.connection, id);
     if (source && hasThreadFolder(source) && !hasThreadCheckout(source)) return source;
   }
-  function match(source: MoveWorkSource, project: WorkProject) {
+  function match(source: MoveFolderSource, project: WorkProject) {
     if (!compatible(project)) return;
     if (source.scratch) {
       if (project.origin !== "scratch" || project.version !== 1) return;
@@ -197,7 +197,11 @@ export function personalWorkMoves(options: {
     },
     authorized: (id: string, windowId: WindowId) =>
       service.authorizeMove(windowId, decodeThreadId(id)),
-    async scratchUnchanged(id: string, expected: MoveWorkSource, conversation: MovedConversation) {
+    async scratchUnchanged(
+      id: string,
+      expected: MoveFolderSource,
+      conversation: MovedConversation,
+    ) {
       const source = folderThread(id);
       const project = source && persistence.readProject(source.projectId);
       if (
@@ -227,7 +231,7 @@ export function personalWorkMoves(options: {
       );
     },
     async target(
-      source: MoveWorkSource,
+      source: MoveFolderSource,
       choice?: MoveProjectChoice,
       documentBytes = 0,
       resuming = false,
@@ -272,7 +276,7 @@ export function personalWorkMoves(options: {
         provider: provider.id,
         providerName: provider.displayName,
         model,
-        workProject: {
+        [MOVE_FIELD.folderProject]: {
           name: project.name,
           projectId: project.id,
           bindingRevisionId: revision.revisionId,
@@ -414,7 +418,7 @@ export function personalWorkMoves(options: {
           ...(documents?.files.length ? { files: documents.files } : {}),
         }),
         ...(documents?.bytes ? { checkoutBytes: documents.bytes } : {}),
-        work: {
+        folder: {
           ...(scratch ? { scratch: true as const } : {}),
           nameDigest: digest(scratch ? "No Project" : project.name),
           bindingDigest: bindingDigest(project, source.bindingRevisionId),
@@ -446,7 +450,7 @@ export function personalWorkMoves(options: {
       }
       const created = await service.execute(
         ROUTINE_HOST_SCOPE_ID,
-        workMoveCommand(move, destinationThreadId, conversation.title),
+        folderMoveCommand(move, destinationThreadId, conversation.title),
         {
           inheritedMark: {
             sourceLabel: "moved-thread",

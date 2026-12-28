@@ -18254,7 +18254,7 @@ describe("moving a personal conversation", () => {
         persistence: access.missingStorage
           ? { ...box.persistence, dataDirectory: join(box.dataDirectory, "unavailable") }
           : box.persistence,
-        chat: box.service,
+        textThreads: box.service,
         canvases: there.service,
         self: () => destination,
         permissionVersion: () => access.remoteVersion,
@@ -18266,7 +18266,7 @@ describe("moving a personal conversation", () => {
     const sender = () =>
       new PersonalThreadMoves({
         persistence: laptop.persistence,
-        chat: laptop.service,
+        textThreads: laptop.service,
         canvases: here.service,
         self: () => source,
         permissionVersion: () => access.localVersion,
@@ -18335,7 +18335,7 @@ describe("moving a personal conversation", () => {
     const returning = (enabled: boolean) => {
       const back = new PersonalThreadMoves({
         persistence: laptop.persistence,
-        chat: laptop.service,
+        textThreads: laptop.service,
         canvases: here.service,
         self: () => source,
         permissionVersion: () => 3,
@@ -18346,7 +18346,7 @@ describe("moving a personal conversation", () => {
       });
       const fromBox = new PersonalThreadMoves({
         persistence: box.persistence,
-        chat: box.service,
+        textThreads: box.service,
         canvases: there.service,
         self: () => destination,
         permissionVersion: () => 4,
@@ -18408,7 +18408,7 @@ describe("moving a personal conversation", () => {
     const sent: string[] = [];
     const moves = new PersonalThreadMoves({
       persistence: laptop.persistence,
-      chat: laptop.service,
+      textThreads: laptop.service,
       canvases: here.service,
       self: () => source,
       permissionVersion: () => 1,
@@ -18488,7 +18488,7 @@ describe("moving a personal conversation", () => {
       const moves: PersonalThreadMoves = new PersonalThreadMoves({
         ...host.moves,
         persistence: local.persistence,
-        chat: local.service,
+        textThreads: local.service,
         permissionVersion: host.direct.permissionVersion,
         sourceName: host.direct.moveSourceName,
         childWorkGoing: () => false,
