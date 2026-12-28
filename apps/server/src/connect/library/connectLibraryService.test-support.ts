@@ -240,6 +240,7 @@ export class TestHost {
     this.artifacts = artifacts;
     const { enclosures } = this;
     void library.sweep().then((toCome) => {
+      if (toCome === undefined) return;
       enclosures.sweep(
         (canvasId) =>
           toCome.has(canvasId) ||

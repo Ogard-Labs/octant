@@ -336,18 +336,28 @@ such.
   artifact and version each was of, its digest and its size. A change of it that was read and not
   taken in yet goes too, and nothing later waits for that one. A later version comes as any other,
   with what it shows.
+- **From that moment** nothing of it goes out or is taken in, also where that was about to happen and
+  only waited for the service. What had left the computer already may get there.
 - **What the disk did not let go of then** goes before anything else is read or sent, and what was
   left when Octant stopped in the middle goes when it starts the next time. So nothing that was said
-  of the artifact goes out after that either.
+  of the artifact goes out after that either. For as long as the disk takes nothing, sync stands
+  still and [says so](#where-it-appears).
 - **An older backup of Octant's own database** knows nothing of what came later, and that was not
   deleted. Once such a backup is put back, all that this computer has sent or read since comes
   again, from the library here or from the service. So does what was deleted for good after the
   backup, since that database says what is here. Octant writes there that it is done with a change
   before the library lets go of it, so one that was let go of without such a word is from after the
-  backup. What follows it waits for it, as for [anything else that is
+  backup. That word names the file by its digest beside its place, since the place of one that was
+  never sent goes to the next. What follows such a change waits for it, as for [anything else that is
   missing](#what-is-held-back-is-noticed), so no artifact shows two versions meanwhile. What this
   computer had sent still counts as made on it, by its row. What a [note](#deleting-one-artifact)
   deleted since does not come again.
+- **Where Octant cannot go through every library as it starts**, it lets go of no picture that time.
+  After such a backup it could not tell which of them are still to be sent.
+- **One case is not told apart.** Something of a new artifact was sent, the answer was lost, and
+  Octant stopped before it asked again. If an older backup is put back right then, this computer
+  takes that artifact for one that was deleted before it went out. The other computers have it, and
+  here it comes again with its next version.
 - A computer that would have less than 1 GB free with what is still to come of a thing takes no
   more in and says so. It asks for the rest once there is more, and so does one that had the library
   off meanwhile.
@@ -1040,7 +1050,8 @@ device, and two more cost a second.
 - **The status** is one of: up to date, sending or reading with how much is left, signed
   out, waiting for eight digits, waiting for another computer to give its keys, waiting
   for the list to be settled, no room left, paused by whoever runs the service, something
-  is missing, or not syncing and why. Once every change is where it should be, it says how many
+  is missing, or not syncing and why, which may be this computer itself, as when its disk is full.
+  Once every change is where it should be, it says how many
   pictures, videos and fonts are still to go or to come, and how large they are. When they wait for
   room on the service or on this computer's disk, it says that. Each says what the person can do. **Go on without
   it…** stands beside a list that is waited for. It waits for keys only to a file under a
@@ -1146,9 +1157,11 @@ the library.
   on the computer that made the version, or its copies were lost. After an artifact is deleted for
   good, no name of a file that it showed is left there, whoever is signed in, nothing that was
   signed of it goes out, nothing else waits for it, and a later version brings its pictures again.
-  That holds where Octant stops at that moment, and where its disk is full. An older backup of its own
-  database deletes nothing, and brings back what was deleted for good after it, as one version and
-  with its pictures, and with a word of what the service does not hand out.
+  That holds where Octant stops at that moment, where some of it was about to be signed, sent or
+  taken in, and where its disk is full, which the person is told. An older backup of its own
+  database deletes nothing, also where not every library could be gone through, and brings back what
+  was deleted for good after it, as one version and with its pictures, and with a word of what the
+  service does not hand out. What was sent in the place of something that never was comes back too.
 - **Deleting one artifact, and what takes room,** are tested as [the allowances
   say](connect-allowances.md#verification).
 - **A false service** in a test holds back a file, a key file and a list entry, shows

@@ -50,6 +50,7 @@ export const REPLICA_ARTIFACT_EVENT_NAMES = {
   backfillQueued: "replica.backfill-version-queued@1",
   backfillRestoring: "replica.backfill-restore-requested@1",
   withdrawn: "replica.artifact-withdrawn@1",
+  changeErased: "replica.artifact-change-erased@1",
 } as const;
 
 export const ReplicaArtifactKind = Schema.Literals(["artifact-version", "artifact-tombstone"]);
@@ -261,6 +262,17 @@ export const ReplicaArtifactSlotErased = Schema.Struct({
 });
 
 /**
+ * Sync is done with one file of a library on Octant Connect, whose Canvas a
+ * person erased here, also where it never took that file in. It goes by the
+ * file and not by its slot: one that was never sent leaves its slot to another.
+ */
+export const ReplicaArtifactChangeErased = Schema.Struct({
+  instanceId: ReplicaInstanceId,
+  sequence: Sequence,
+  digest: Schema.String.pipe(Schema.check(Schema.isPattern(/^[a-f0-9]{64}$/))),
+});
+
+/**
  * Refusals that depend only on the entry's own bytes, so reading it again can
  * never change them. Its slot is settled. A refusal that depends on standing
  * or on another slot - an instance not admitted yet, a cut that may move, an
@@ -281,6 +293,7 @@ export function registerReplicaArtifactEvents(registry: EventRegistry): EventReg
     .register(names.backfillQueued, 1, ReplicaBackfillQueued)
     .register(names.backfillRestoring, 1, ReplicaBackfillRestoring)
     .register(names.withdrawn, 1, ReplicaArtifactWithdrawn)
+    .register(names.changeErased, 1, ReplicaArtifactChangeErased)
     .register(names.queued, 1, ReplicaArtifactQueued)
     .register(names.publishRefused, 1, ReplicaArtifactPublishRefused)
     .register(names.published, 1, ReplicaArtifactPublished)
@@ -328,6 +341,10 @@ export const decodeReplicaArtifactReconciled = Schema.decodeUnknownSync(
 export const decodeReplicaArtifactSlotErased = Schema.decodeUnknownSync(ReplicaArtifactSlotErased, {
   onExcessProperty: "error",
 });
+export const decodeReplicaArtifactChangeErased = Schema.decodeUnknownSync(
+  ReplicaArtifactChangeErased,
+  { onExcessProperty: "error" },
+);
 export const decodeReplicaCommentQueued = Schema.decodeUnknownSync(ReplicaCommentQueued, {
   onExcessProperty: "error",
 });

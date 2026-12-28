@@ -326,6 +326,19 @@ interface LibrarySyncedArtifacts {
 }
 
 /**
+ * Whether sync is done with a change: it has it or refused it for good, or the
+ * person deleted that very file here. What the place held before says nothing
+ * of a later one, since that of a file that was never sent goes to the next.
+ */
+export const isLibraryDoneWith = (
+  { artifacts, holds }: Pick<LibrarySyncedArtifacts, "artifacts" | "holds">,
+  { digest, number, row }: LibraryFilePoint,
+): boolean => {
+  const { instanceId, sequence } = slotOf(row, number);
+  return holds(instanceId, sequence) || artifacts.isErased(instanceId, sequence, digest);
+};
+
+/**
  * Forgets artifacts that a person deleted here for good just before Octant
  * stopped. Nothing of them is here any more, and sync is done with a change
  * that it neither has nor refused, or one was signed here and never sent. What
@@ -340,16 +353,18 @@ export function libraryForgetPurged(
     goes,
     holds,
     standsHere,
-  }: LibrarySyncedArtifacts & { readonly goes: (row: string, number: number) => void },
+  }: LibrarySyncedArtifacts & Pick<Parameters<LibraryStore["forgetArtifacts"]>[1], "goes">,
 ): void {
   const applied = new Set(artifacts.applied.map(keyOf));
   const isRefused = ({ instanceId, sequence }: Slot) =>
     [...REPLICA_FINAL_ARTIFACT_REFUSALS].some((reason) =>
       artifacts.refusalRecorded(instanceId, sequence, reason),
     );
-  const isErased = (row: string, number: number) => {
+  const isDone = ({ file: { digest } }: KeptLockedFile, row: string, number: number) =>
+    isLibraryDoneWith({ artifacts, holds }, { row, number, digest });
+  const isErased = (kept: KeptLockedFile, row: string, number: number) => {
     const slot = slotOf(row, number);
-    return holds(slot.instanceId, number) && !applied.has(keyOf(slot)) && !isRefused(slot);
+    return isDone(kept, row, number) && !applied.has(keyOf(slot)) && !isRefused(slot);
   };
   const neverSent = ({ queueId, sent }: KeptLockedFile) => queueId !== undefined && !sent;
   const purged = new Set<string>();
@@ -359,12 +374,11 @@ export function libraryForgetPurged(
       const { canvasId } = kept.about;
       const isHere = artifacts.artifact(canvasId as CanvasId) ?? standsHere(canvasId);
       if (isHere !== undefined) continue;
-      if (neverSent(kept) || isErased(row, number)) purged.add(canvasId);
+      if (neverSent(kept) || isErased(kept, row, number)) purged.add(canvasId);
     }
   }
   store.forgetArtifacts(purged, {
-    cameSince: (kept, row, number) =>
-      !neverSent(kept) && !holds(slotOf(row, number).instanceId, number),
+    cameSince: (kept, row, number) => !neverSent(kept) && !isDone(kept, row, number),
     goes,
   });
 }
@@ -375,7 +389,7 @@ export function libraryForgetPurged(
  */
 export function libraryStillToCome(
   store: LibraryStore,
-  holds: ReplicaMembershipState["holds"],
+  synced: Pick<LibrarySyncedArtifacts, "artifacts" | "holds">,
 ): ReadonlySet<string> {
   const deleted = new Set<string>();
   const changes: Array<{ readonly canvasId: string; readonly point: string }> = [];
@@ -386,9 +400,9 @@ export function libraryStillToCome(
       if (file.holds.kind === "note") {
         for (const gone of file.holds.gone) deleted.add(pointKeyOf(gone));
       }
-      if (about === undefined || holds(slotOf(row, number).instanceId, number)) continue;
-      const point = pointKeyOf({ row, number, digest: file.digest });
-      changes.push({ canvasId: about.canvasId, point });
+      const point = { row, number, digest: file.digest };
+      if (about === undefined || isLibraryDoneWith(synced, point)) continue;
+      changes.push({ canvasId: about.canvasId, point: pointKeyOf(point) });
     }
   }
   return new Set(changes.flatMap(({ canvasId, point }) => (deleted.has(point) ? [] : [canvasId])));

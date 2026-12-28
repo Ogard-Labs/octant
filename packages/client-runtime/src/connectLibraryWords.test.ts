@@ -50,6 +50,15 @@ describe("how the artifacts on Octant Connect stand", () => {
       connectLibraryStandingWords({ standing: "trouble", waiting: 1, problem: "clock-differs" })
         .detail,
     ).toBe(`${connectLibraryRefusalWords("clock-differs")} 1 change waits on this computer.`);
+    // What goes wrong on this computer is not laid on Octant Connect.
+    expect(
+      connectLibraryStandingWords({ standing: "trouble", waiting: 2, problem: "library-failed" }),
+    ).toEqual({
+      tone: "held",
+      state: "Not syncing",
+      detail:
+        "Something went wrong on this computer. Check that its disk has room, and restart Octant if this stays. 2 changes wait on this computer.",
+    });
     // Signing in has another sentence for the same kind.
     expect(connectLibraryRefusalWords("not-offered")).toContain("does not keep artifacts");
   });

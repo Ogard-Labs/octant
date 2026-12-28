@@ -23,6 +23,8 @@ const REFUSALS: Readonly<Record<LibraryRefusalKind, string>> &
   "other-store": "This computer syncs through a folder or a bucket. Leave that first.",
   "library-off": "Artifact sync through Octant Connect is off on this computer.",
   "library-busy": "Octant is still reading. Try again in a moment.",
+  "library-failed":
+    "Something went wrong on this computer. Check that its disk has room, and restart Octant if this stays.",
   "library-full": "There is no room left on Octant Connect.",
   "library-paused": "Whoever runs Octant Connect lets nothing new in right now.",
   "library-waits": "Something else has to arrive first. Try again in a moment.",

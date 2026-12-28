@@ -40,13 +40,16 @@ import {
 } from "../../replica/replicaMembershipProjection";
 import type {
   ReplicaArtifactPublishOutcome,
+  ReplicaArtifactRead,
   ReplicaArtifactReconciler,
+  Slot,
 } from "../../replica/replicaMembershipService";
 import { ConnectLibraryClient, type LibraryAsk } from "./connectLibraryClient";
 import { LibraryComputer, turnOver, type LibraryPieces } from "./connectLibraryComputer";
 import { LibraryEnclosures, type ConnectLibraryEnclosures } from "./connectLibraryEnclosures";
 import { libraryCodeKeys, makeLibraryCode } from "./connectLibraryKeys";
 import {
+  isLibraryDoneWith,
   libraryArtifactMark,
   libraryDeletions,
   libraryFilesOf,
@@ -71,8 +74,9 @@ import {
   libraryNames,
   libraryQuestions,
   type LibraryOwnStop,
+  type LibraryWhy,
 } from "./connectLibraryStatus";
-import { LibraryStore } from "./connectLibraryStore";
+import { LibraryStore, type KeptLockedFile } from "./connectLibraryStore";
 import { LibrarySync, type LibraryService, type LibraryStop } from "./connectLibrarySync";
 import { LibraryVault } from "./connectLibraryVault";
 
@@ -180,11 +184,18 @@ interface Opened {
   on: On | undefined;
   engine?: Engine;
   lookedAt?: number;
-  why?: LibraryStop | undefined;
+  why?: LibraryWhy | undefined;
 }
 
 /** Lets go of what was deleted for good here, in one library. Doing it twice changes nothing more. */
 type ForgetsIn = (library: Pick<Opened, "path" | "store">) => void;
+
+/** What the person deleted here for good at one time. */
+interface Leaving {
+  readonly canvasIds: ReadonlySet<string>;
+  /** The digests of the changes to these that the library of whoever was signed in had then. */
+  readonly changes: ReadonlySet<string>;
+}
 
 interface Memo<A> {
   readonly of: ReadonlyArray<unknown>;
@@ -251,8 +262,12 @@ export class ConnectLibraryService {
   /** An account that has no library here, so that its file is not looked for each time. */
   #hasNone: string | undefined;
   #turn: Promise<unknown> = Promise.resolve();
+  /** Until the library has let go of it, which waits for whatever goes on there right now. */
+  readonly #leaving = new Set<Leaving>();
   /** What the disk did not let go of in a library here, by where that lies. */
   readonly #owed = new Map<string, ReadonlyArray<ForgetsIn>>();
+  /** Something went wrong on this computer itself, which the library says once it is opened anew. */
+  #hasFailed = false;
   #isDue = false;
   #syncing: Promise<void> | undefined;
   /** Pictures, videos and fonts go out beside all else, which gets its turn between two of them. */
@@ -322,7 +337,9 @@ export class ConnectLibraryService {
     }
     this.#hasNone = undefined;
     const store = new LibraryStore(path);
-    this.#opened = { path, store, on: store.read<On>(NAMES.on) };
+    const why = this.#hasFailed ? "library-failed" : undefined;
+    this.#opened = { path, store, on: store.read<On>(NAMES.on), why };
+    this.#hasFailed = false;
     return this.#opened;
   }
 
@@ -372,13 +389,13 @@ export class ConnectLibraryService {
     const client = this.#client(async (request) =>
       isStill() ? await host.ask(request) : "no-sign-in",
     );
-    const { membership, state } = this.#options.artifacts;
+    const { state } = this.#options.artifacts;
     const computer = await LibraryComputer.open({
       store,
       vault,
       pieces: this.#piecesFor(opened),
       synced: {
-        holds: (row, number) => membership().holds(row as ReplicaInstanceId, number),
+        isDoneWith: (file) => isLibraryDoneWith(this.#synced(), file),
         hasVersion: (canvasId, id) => {
           const versions = state().artifact(canvasId as CanvasId)?.versions ?? [];
           return versions.some(({ versionId }) => String(versionId) === id);
@@ -399,7 +416,9 @@ export class ConnectLibraryService {
       circleIsNewer: host.circleIsNewer,
       matched: host.matched,
       isOn: () => isStill() && opened.on !== undefined,
-      isHeldBack: (encloses) => enclosures.isHeldBack(encloses),
+      isHeldBack: (kept) =>
+        this.#isLeaving(kept) ||
+        (kept.encloses !== undefined && enclosures.isHeldBack(kept.encloses)),
       now: this.#now,
     });
     opened.engine = { computer, sync, client, enclosures };
@@ -422,21 +441,22 @@ export class ConnectLibraryService {
   // One thing at a time.
 
   /** Whatever is still to be forgotten goes first, since it might go out otherwise. */
-  #next<A>(run: () => Promise<A>): Promise<A | "unavailable"> {
+  #next<A>(run: () => Promise<A>): Promise<A | "library-failed"> {
     return this.#inTurn(async () => {
       this.#forgetOwed();
       return await run();
     });
   }
 
-  #inTurn<A>(run: () => Promise<A>): Promise<A | "unavailable"> {
+  #inTurn<A>(run: () => Promise<A>): Promise<A | "library-failed"> {
     const result = this.#turn.then(async () => {
       try {
         return await run();
       } catch {
         // What is in memory may be ahead of the disk now, so it is read anew.
         this.#close();
-        return "unavailable" as const;
+        this.#hasFailed = true;
+        return "library-failed" as const;
       }
     });
     this.#turn = result;
@@ -444,7 +464,7 @@ export class ConnectLibraryService {
   }
 
   /** What a person waits for. It does not begin any more once `late` was the answer. */
-  async #inTime<A, B>(late: B, run: () => Promise<A>): Promise<A | B | "unavailable"> {
+  async #inTime<A, B>(late: B, run: () => Promise<A>): Promise<A | B | "library-failed"> {
     let begun = false;
     let isLate = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -634,7 +654,7 @@ export class ConnectLibraryService {
    * What artifact sync asks for waits for its turn. By then it may be for
    * nothing: the person turned it off, or signed in to another account.
    */
-  async #whileOn<A>(run: () => Promise<A>): Promise<A | "off" | "unavailable"> {
+  async #whileOn<A>(run: () => Promise<A>): Promise<A | "off" | "library-failed"> {
     const asked = this.#open();
     const at = asked?.on?.at;
     if (asked === undefined || at === undefined) return "off";
@@ -656,7 +676,7 @@ export class ConnectLibraryService {
       });
       if (read === "off") return notConfigured();
       // While there is more to read, what came so far is taken in already.
-      const isRead = read !== "unavailable" && (read.why === "reading" || !isNotRead(read.why));
+      const isRead = read !== "library-failed" && (read.why === "reading" || !isNotRead(read.why));
       if (!isRead) {
         return {
           kind: "refused",
@@ -680,7 +700,7 @@ export class ConnectLibraryService {
         return { listed: this.#shownNow(view).listed, unread: this.#unread(view) };
       });
       if (listing === "off") return { status: "not-configured" };
-      return listing === undefined || listing === "unavailable"
+      return listing === undefined || listing === "library-failed"
         ? { status: "unavailable" }
         : { status: "listed", ...listing };
     },
@@ -688,7 +708,7 @@ export class ConnectLibraryService {
       const read = await this.#whileOn(async () => {
         const view = this.#viewNow();
         if (view === undefined) return undefined;
-        const reads = libraryReads(view.store, slots);
+        const reads = this.#reads(view.store, slots);
         const { reconciler } = this.#options.artifacts;
         const done = reconciler.reconcile({ reads, listed, restoring: true });
         this.#settle();
@@ -697,14 +717,14 @@ export class ConnectLibraryService {
       if (read === "off") return { status: "not-configured" };
       // Others get their turn between two of these.
       await turnOver();
-      return read === undefined || read === "unavailable"
+      return read === undefined || read === "library-failed"
         ? { status: "unavailable" }
         : { status: "read", ...read };
     },
     publishArtifact: async ({ build, queueId }) => {
       const sent = await this.#whileOn(async () => await this.#publish(queueId, build));
       if (sent === "off") return { status: "not-configured" };
-      if (sent === "unavailable") return { status: "failed", reason: "not-connected" };
+      if (sent === "library-failed") return { status: "failed", reason: "not-connected" };
       if (sent.status === "published") this.#encloseSoon();
       return sent;
     },
@@ -728,6 +748,15 @@ export class ConnectLibraryService {
     return libraryUnread(view, { holds: membership().holds, queued });
   }
 
+  /** What was signed at these places, without what the person deleted here for good just now. */
+  #reads(store: LibraryStore, slots: ReadonlyArray<Slot>): ReadonlyArray<ReplicaArtifactRead> {
+    const staying = slots.filter(({ instanceId, sequence }) => {
+      const kept = store.file(instanceId, sequence);
+      return kept?.kind === "locked" && !this.#isLeaving(kept);
+    });
+    return libraryReads(store, staying);
+  }
+
   /** Takes in what is new, some at a time, and again for as long as that brings any. */
   async #takeIn(): Promise<ReturnType<ReplicaArtifactReconciler["reconcile"]>> {
     const { reconciler } = this.#options.artifacts;
@@ -744,7 +773,7 @@ export class ConnectLibraryService {
       const before = kept.size;
       const all: Array<(typeof refused)[number]> = [];
       for (let from = 0; from < unread.length && this.isOn; from += READS_AT_ONCE) {
-        const reads = libraryReads(view.store, unread.slice(from, from + READS_AT_ONCE));
+        const reads = this.#reads(view.store, unread.slice(from, from + READS_AT_ONCE));
         const done = reconciler.reconcile({ reads, listed });
         for (const each of done.kept) kept.set(`${each.instanceId}/${String(each.sequence)}`, each);
         all.push(...done.refused);
@@ -771,7 +800,7 @@ export class ConnectLibraryService {
       return kept?.kind === "locked" && kept.about?.canvasId === canvasId;
     });
     for (let from = 0; from < left.length; from += READS_AT_ONCE) {
-      const reads = libraryReads(store, left.slice(from, from + READS_AT_ONCE));
+      const reads = this.#reads(store, left.slice(from, from + READS_AT_ONCE));
       this.#options.artifacts.reconciler.reconcile({ reads, listed: reads, restoring: true });
       await turnOver();
     }
@@ -815,7 +844,10 @@ export class ConnectLibraryService {
     if (!this.#isQueued(queueId)) return { status: "withdrawn" };
     const displayName = this.#options.displayName();
     const had = engine.computer.row;
-    const sent = await engine.sync.publish({ queueId, displayName, build: build as never });
+    const sent = await engine.sync.publish({ queueId, displayName, build: build as never }, () =>
+      this.#isQueued(queueId),
+    );
+    if (sent === "withdrawn") return { status: "withdrawn" };
     if (typeof sent === "string") {
       this.#heard(opened, engine, sent, had);
       if (opened.on === undefined) return { status: "not-configured" };
@@ -1362,7 +1394,7 @@ export class ConnectLibraryService {
       if (ended === undefined) return undefined;
       return ended === "short" && !anyway ? "library-short-end" : unsure;
     });
-    return why === "unavailable" ? unsure : why;
+    return why === "library-failed" ? unsure : why;
   }
 
   /**
@@ -1418,19 +1450,28 @@ export class ConnectLibraryService {
 
   /**
    * The person deleted these artifacts here for good. What of them was read
-   * by now goes, and what comes after this moment stays.
+   * by now goes, and what comes after this moment stays. Until the library has
+   * its turn for that, none of it goes out or is taken in either.
    */
   forgetArtifacts(canvasIds: ReadonlyArray<string>): void {
     const deleted = new Set(canvasIds);
     if (deleted.size === 0) return;
     const before = this.#changesOf(deleted);
+    const leaving: Leaving = { canvasIds: deleted, changes: before?.changes ?? new Set() };
+    this.#leaving.add(leaving);
     void this.#inEachStore(({ path, store }) => {
       store.forgetArtifacts(deleted, {
-        // Where sync took one in meanwhile, its text comes again as any that is wanted here.
         cameSince: ({ file }) => before?.path === path && !before.changes.has(file.digest),
-        goes: this.#isDoneWith(),
+        goes: this.#saysGone(),
       });
-    });
+    }).then(() => this.#leaving.delete(leaving));
+  }
+
+  /** Whether it is one of those. What they show goes by the artifact alone. */
+  #isLeaving({ about, encloses, file }: KeptLockedFile): boolean {
+    return [...this.#leaving].some(({ canvasIds, changes }) =>
+      about === undefined ? canvasIds.has(encloses?.canvasId ?? "") : changes.has(file.digest),
+    );
   }
 
   /** What the library of whoever is signed in has of these, by the digests of the files. */
@@ -1454,67 +1495,83 @@ export class ConnectLibraryService {
     }
   }
 
+  /** What artifact sync has here, by what the journal says now. */
+  #synced(): Parameters<typeof isLibraryDoneWith>[0] {
+    const { membership, state } = this.#options.artifacts;
+    return { holds: membership().holds, artifacts: state() };
+  }
+
   /**
    * Has the journal say of a change that sync is done with it, before the
    * library lets go of its text. So one without its text that the journal has
    * no word of was forgotten in a time that an older backup knows nothing of.
    */
-  #isDoneWith(): (row: string, number: number) => void {
-    const { journal, membership } = this.#options.artifacts;
-    const { holds } = membership();
-    return (row, number) => {
-      const slot = { instanceId: row as ReplicaInstanceId, sequence: number };
-      if (holds(slot.instanceId, number)) return;
-      journal.append({ eventName: REPLICA_ARTIFACT_EVENT_NAMES.slotErased, payload: slot });
+  #saysGone(): Parameters<LibraryStore["forgetArtifacts"]>[1]["goes"] {
+    const { journal } = this.#options.artifacts;
+    const synced = this.#synced();
+    return ({ file: { digest } }, row, number) => {
+      if (isLibraryDoneWith(synced, { row, number, digest })) return;
+      const payload = { instanceId: row as ReplicaInstanceId, sequence: number, digest };
+      journal.append({ eventName: REPLICA_ARTIFACT_EVENT_NAMES.changeErased, payload });
     };
   }
 
   /**
    * Once Octant has started: forgets what was deleted for good just before it
    * stopped. Answers the artifacts that a library here still has something of
-   * for sync, which this computer may know nothing of before that.
+   * for sync, which this computer may know nothing of before that. Nothing
+   * where it could not go through all of them, and so cannot tell.
    */
-  async sweep(): Promise<ReadonlySet<string>> {
-    const { membership, standsHere, state } = this.#options.artifacts;
+  async sweep(): Promise<ReadonlySet<string> | undefined> {
+    const { standsHere } = this.#options.artifacts;
     const toCome = new Set<string>();
-    await this.#inEachStore(({ store }) => {
-      const { holds } = membership();
-      const goes = this.#isDoneWith();
-      libraryForgetPurged(store, { holds, artifacts: state(), standsHere, goes });
-      for (const canvasId of libraryStillToCome(store, holds)) toCome.add(canvasId);
+    const isAll = await this.#inEachStore(({ store }) => {
+      libraryForgetPurged(store, { ...this.#synced(), standsHere, goes: this.#saysGone() });
+      for (const canvasId of libraryStillToCome(store, this.#synced())) toCome.add(canvasId);
     });
-    return toCome;
+    return isAll ? toCome : undefined;
   }
 
-  /** Every library that is kept here, also of an account that is not signed in any more. */
-  async #inEachStore(run: ForgetsIn): Promise<void> {
-    await this.#inTurn(async () => {
+  /**
+   * Every library that is kept here, also of an account that is not signed in
+   * any more. Answers whether it was done in all of them.
+   */
+  async #inEachStore(run: ForgetsIn): Promise<boolean> {
+    const isAll = await this.#inTurn(async () => {
+      let isDone = true;
       for (const path of librariesIn(this.#options.folder)) {
-        if (this.#stopped) return;
-        this.#inStoreAt(path, run);
+        if (this.#stopped) return false;
+        if (!this.#inStoreAt(path, run)) isDone = false;
         await turnOver();
       }
+      return isDone;
     });
+    return isAll === true;
   }
 
   /** Where it cannot be done now, that is done before anything else once the library is in use. */
-  #inStoreAt(path: string, run: ForgetsIn): void {
+  #inStoreAt(path: string, run: ForgetsIn): boolean {
     const account = this.#host?.account();
     const isNow = account !== undefined && this.#pathOf(account) === path;
     try {
       // That of whoever is signed in is wanted soon after this too, and is read only once.
       const opened = isNow ? this.#open() : undefined;
-      if (opened !== undefined) return this.#forgetIn(opened, [run]);
+      if (opened !== undefined) {
+        this.#forgetIn(opened, [run]);
+        return true;
+      }
       const store = new LibraryStore(path);
       try {
         run({ path, store });
       } finally {
         store.close();
       }
+      return true;
     } catch {
       this.#owed.set(path, [...(this.#owed.get(path) ?? []), run]);
       // What is in memory may be ahead of the disk now, so it is read anew.
       if (isNow) this.#close();
+      return false;
     }
   }
 
@@ -1555,7 +1612,7 @@ export class ConnectLibraryService {
       waiting: artifacts.state().queue.length + (engine?.sync.going.length ?? 0),
       takingIn: artifacts.restoring(),
       lookedAt: opened?.lookedAt,
-      why: opened?.why,
+      why: this.#owed.has(path ?? "") ? "library-failed" : opened?.why,
       roomSaid: opened?.store.read(NAMES.roomSaid),
       enclosures: view === undefined ? undefined : engine?.enclosures.status(view),
       deleted: opened?.store.read(NAMES.deleted),
@@ -1575,8 +1632,10 @@ function librariesIn(folder: string): ReadonlyArray<string> {
     return readdirSync(folder).flatMap((name) =>
       name.endsWith(".sqlite") ? [join(folder, name)] : [],
     );
-  } catch {
-    return [];
+  } catch (error) {
+    // The first library makes the folder. One that cannot be read may have some.
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw error;
   }
 }
 

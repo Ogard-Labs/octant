@@ -2032,6 +2032,37 @@ describe("artifact sync", () => {
     expect(expectKind(await restartedLaptop.sync.pull(), "pulled").artifacts).toEqual([]);
     expect(restartedLaptop.artifactProjection.state().artifact(ids.canvas)).toBeUndefined();
   });
+
+  it("knows an erased file of a library by its digest, which settles nothing in its slot", async () => {
+    const memory = memoryStore();
+    const shared: SharedStore = {
+      kind: "direct",
+      selection: () => ({ status: "selected", store: memory.store }),
+    };
+    const { studio, laptop } = await pair(shared);
+    const instanceId = laptop.id();
+    const [erased, another] = ["a".repeat(64), "b".repeat(64)] as [string, string];
+    createReplicaMembershipJournal({
+      journal: studio.journal,
+      uuid: nextUuid,
+      clock: () => NOW,
+      actor: { kind: "local-user", actorId: "77777777-7777-4777-8777-777777777777" },
+    }).append({
+      eventName: REPLICA_ARTIFACT_EVENT_NAMES.changeErased,
+      payload: { instanceId, sequence: 7, digest: erased },
+    });
+    studio.artifactProjection.evict([ids.canvas]);
+    const restarted = computer(studio.name, shared, { disk: studio.disk });
+    for (const host of [studio, restarted]) {
+      const { isErased } = host.artifactProjection.state();
+      expect(isErased(instanceId, 7, erased)).toBe(true);
+      expect(isErased(instanceId, 7, another)).toBe(false);
+      expect(isErased(instanceId, 8, erased)).toBe(false);
+      expect(host.membershipProjection.state().holds(instanceId, 7)).toBe(false);
+    }
+    restarted.artifactProjection.reset(restarted.connection);
+    expect(restarted.artifactProjection.state().isErased(instanceId, 7, erased)).toBe(false);
+  });
 });
 
 /** A thread on one computer, compatible with a Work artifact unless told otherwise. */

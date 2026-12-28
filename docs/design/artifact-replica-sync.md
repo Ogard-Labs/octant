@@ -626,7 +626,12 @@ them in.
   `replica.artifact-slot-erased@2` that keeps its slot settled, so a later
   pull does not import the erased content again. Published slots keep
   their content-free record, and a withdrawal goes. Copies already in the store
-  are not deleted.
+  are not deleted. [The library on Octant
+  Connect](connect-artifact-library.md#what-a-computer-keeps) may also have a
+  change that sync never took in, or that was never sent. It journals
+  `replica.artifact-change-erased@1` for each of those before it lets go of it,
+  with its slot and the digest of the file. That settles no slot: a file that was
+  never sent leaves its slot to another.
 - **Publish existing versions.** A local library card's Versions dialog previews
   historical local versions without reading or writing the store. It names the
   exact folder or bucket destination, computer identity, each version's size and

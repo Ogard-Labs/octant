@@ -198,8 +198,10 @@ export function wireReplica(deps: ReplicaDependencies) {
     enclosures: { store: canvasEnclosures, collector: canvasEnclosureCollector },
   });
   replicaArtifactSync.library = connectLibrary;
-  // What was deleted here for good just before Octant stopped, and what that showed.
+  // What was deleted here for good just before Octant stopped, and what that showed. Pictures of
+  // an artifact that nothing here knows may be the only ones, so they stay where that is not sure.
   void connectLibrary.sweep().then((toCome) => {
+    if (toCome === undefined) return;
     canvasEnclosures.sweep((canvasId) => {
       const id = decodeCanvasId(canvasId);
       return (

@@ -18,7 +18,7 @@ import {
   type ConnectLibraryState,
 } from "@octant/contracts/connect-library-store";
 import type { ConnectHostRefusalKind } from "@octant/contracts/octant-connect";
-import { libraryHasRoomFor, type LibraryEncloses } from "@octant/domain/connect-library-enclosures";
+import { libraryHasRoomFor } from "@octant/domain/connect-library-enclosures";
 import type { LibraryExtent, LibraryGap } from "@octant/domain/connect-library-rows";
 import {
   compareConnectCircles,
@@ -36,7 +36,7 @@ import {
   type LibraryOutgoing,
   type LibraryPlace,
 } from "./connectLibraryComputer";
-import type { LibraryStore } from "./connectLibraryStore";
+import type { KeptLockedFile, LibraryStore } from "./connectLibraryStore";
 import type { LibraryVault } from "./connectLibraryVault";
 
 /** What the service is asked, as `ConnectLibraryClient` does it. */
@@ -58,8 +58,8 @@ export interface LibrarySyncOptions {
   readonly matched: () => Iterable<string>;
   /** Whether the person has it on here, which they may change at any time. */
   readonly isOn: () => boolean;
-  /** Whether that of what artifacts show stays on this computer now, also where it was signed. */
-  readonly isHeldBack: (encloses: LibraryEncloses) => boolean;
+  /** Whether a change, or some of what artifacts show, stays on this computer now, though signed. */
+  readonly isHeldBack: (kept: KeptLockedFile) => boolean;
   readonly now: () => number;
   /** Only tests have a smaller one. */
   readonly mostParts?: number;
@@ -819,7 +819,7 @@ export class LibrarySync {
     const kept = this.#store.file(row, number);
     if (kept?.kind !== "locked") return true;
     if (!this.#options.isOn() || kept.forgotten === true) return false;
-    return kept.encloses === undefined || !this.#options.isHeldBack(kept.encloses);
+    return !this.#options.isHeldBack(kept);
   }
 
   /** Whether it is of the pictures, videos and fonts, which wait where texts still go. */
@@ -912,15 +912,18 @@ export class LibrarySync {
   /**
    * Sends one change, or answers why not yet. Asked again with the same name it
    * goes on with what was signed then, and never signs another for that place.
+   * Nothing is signed any more once nobody has asked for it after all.
    */
   async publish(
     asked: Parameters<LibraryComputer["write"]>[0],
-  ): Promise<{ readonly row: string; readonly number: number } | LibraryStop> {
+    isAsked: () => boolean = () => true,
+  ): Promise<{ readonly row: string; readonly number: number } | LibraryStop | "withdrawn"> {
     const computer = this.#computer;
     for (;;) {
       if (computer.written(asked.queueId) === undefined) {
         const not = await this.#mayWrite();
         if (not !== undefined) return not;
+        if (!isAsked()) return "withdrawn";
         computer.writeDue(false);
         const wrote = computer.write(asked);
         if (typeof wrote === "string") return wrote === "too-large" ? wrote : "waits";

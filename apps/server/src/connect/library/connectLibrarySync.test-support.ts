@@ -387,7 +387,7 @@ export class TestComputer {
       store,
       vault,
       pieces: this.enclosures.pieces,
-      synced: { holds: () => true, hasVersion: () => false },
+      synced: { isDoneWith: () => true, hasVersion: () => false },
       identity: this.identity,
     });
     this.client = this.#service.for(this.member);
@@ -399,7 +399,7 @@ export class TestComputer {
       circle: async () => this.circle,
       circleIsNewer: () => undefined,
       isOn: () => this.isOn,
-      isHeldBack: () => this.isPlan,
+      isHeldBack: ({ encloses }) => encloses !== undefined && this.isPlan,
       matched: () => this.matched,
       now: () => this.#service.now,
       ...(this.mostParts === undefined ? {} : { mostParts: this.mostParts }),

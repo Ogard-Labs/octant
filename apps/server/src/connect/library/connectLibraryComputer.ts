@@ -151,7 +151,7 @@ export interface LibraryPieces {
 /** What artifact sync has here, by what its journal says. */
 export interface LibrarySynced {
   /** Whether it is done with a change, also one that the person deleted here for good since. */
-  readonly holds: (row: string, number: number) => boolean;
+  readonly isDoneWith: (file: LibraryFilePoint) => boolean;
   readonly hasVersion: (canvasId: string, versionId: string) => boolean;
 }
 
@@ -431,12 +431,10 @@ export class LibraryComputer {
    * forgotten is written down there first. An Octant from before did not do
    * that, and let go of the digest of the text as well.
    */
-  isUnheard(
-    { number, row }: Place,
-    { about, forgotten, textDigest }: Pick<KeptLockedFile, "about" | "forgotten" | "textDigest">,
-  ): boolean {
+  isUnheard({ number, row }: Place, kept: KeptLockedFile): boolean {
+    const { about, file, forgotten, textDigest } = kept;
     const isChange = about !== undefined && forgotten === true && textDigest !== undefined;
-    return isChange && !this.#synced.holds(row, number);
+    return isChange && !this.#synced.isDoneWith({ row, number, digest: file.digest });
   }
 
   /** Opens what was there without its key and has it now, so much at a time. */

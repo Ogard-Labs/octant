@@ -67,7 +67,9 @@ export const ConnectLibraryHostStatus = Schema.Struct({
   standing: ConnectLibraryStanding,
   /** Whether the service keeps a library for this account. Absent until it was asked. */
   offered: Schema.optional(Schema.Boolean),
-  problem: Schema.optional(ConnectHostRefusalKind),
+  problem: Schema.optional(
+    Schema.Union([ConnectHostRefusalKind, Schema.Literal("library-failed")]),
+  ),
   /** The Connect address, once signed in. */
   address: Schema.optional(Schema.String),
   lookedAt: Schema.optional(UtcTimestamp),
@@ -186,6 +188,8 @@ export const ConnectLibraryHostRefusalKind = Schema.Union([
     "library-off",
     /** It is still reading, so ask again in a moment. */
     "library-busy",
+    /** This computer cannot go on with it for a reason of its own, such as a full disk. */
+    "library-failed",
     "library-full",
     /** The operator lets nothing new in. */
     "library-paused",

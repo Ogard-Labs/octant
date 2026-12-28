@@ -23,6 +23,8 @@ import type { LibraryDeleted, LibraryStop, LibrarySync } from "./connectLibraryS
 
 /** What a stop is called that the sign-in does not know of. */
 export type LibraryOwnStop = Exclude<LibraryStop, ConnectHostRefusalKind>;
+/** What stands in its way, which may be this computer itself, as when its disk is full. */
+export type LibraryWhy = LibraryStop | "library-failed";
 
 export interface LibraryStatusGiven {
   readonly address: string | undefined;
@@ -38,7 +40,7 @@ export interface LibraryStatusGiven {
   /** How far artifact sync has come with what was read, while it is not done. */
   readonly takingIn: { readonly done: number; readonly total: number } | undefined;
   readonly lookedAt: number | undefined;
-  readonly why: LibraryStop | undefined;
+  readonly why: LibraryWhy | undefined;
   /** How little room the person was told is left. */
   readonly roomSaid: ConnectLibraryHostRoomLevel | undefined;
   /** What of the pictures, videos and fonts is not where it should be yet. */
@@ -73,7 +75,7 @@ const OWN_STOPS: ReadonlySet<string> = new Set([
   "waits",
   "new-row",
 ] satisfies ReadonlyArray<LibraryOwnStop>);
-export const isLibraryOwnStop = (why: LibraryStop): why is LibraryOwnStop => OWN_STOPS.has(why);
+export const isLibraryOwnStop = (why: LibraryWhy): why is LibraryOwnStop => OWN_STOPS.has(why);
 
 export function libraryHostStatus(given: LibraryStatusGiven): ConnectLibraryHostStatus {
   const { address, deleted, isOn, lookedAt, names, open, there, waiting, why } = given;

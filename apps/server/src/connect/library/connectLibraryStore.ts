@@ -344,7 +344,7 @@ export class LibraryStore {
       goes,
     }: {
       readonly cameSince: (kept: KeptLockedFile, row: string, number: number) => boolean;
-      readonly goes: (row: string, number: number) => void;
+      readonly goes: (kept: KeptLockedFile, row: string, number: number) => void;
     },
   ): void {
     const files = [...this.#files].flatMap(([row, all]) =>
@@ -361,7 +361,9 @@ export class LibraryStore {
       const versionId = versionIn(kept) ?? versionListed(kept);
       return !stays && (versionId === undefined || !staying.has(versionId));
     });
-    for (const { kept, number, row } of going) if (kept.about !== undefined) goes(row, number);
+    for (const { kept, number, row } of going) {
+      if (kept.about !== undefined) goes(kept, row, number);
+    }
     this.together(() => {
       for (const { number, row } of going) this.#forgetText(row, number);
     });

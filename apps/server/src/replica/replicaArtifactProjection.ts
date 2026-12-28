@@ -41,6 +41,7 @@ import type { Projection } from "../persistence/projection";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 import {
   REPLICA_ARTIFACT_EVENT_NAMES,
+  decodeReplicaArtifactChangeErased,
   decodeReplicaArtifactPublished,
   decodeReplicaArtifactPublishFailed,
   decodeReplicaArtifactQueued,
@@ -170,6 +171,8 @@ export interface ReplicaArtifactState {
   readonly restore: (instanceId: ReplicaInstanceId) => ReplicaRestoreState | undefined;
   /** What stood here when the person last deleted this Canvas from the library, and which notes say so. */
   readonly withdrawn: (canvasId: CanvasId) => ReplicaArtifactWithdrawn | undefined;
+  /** Whether sync is done with this very file, whose Canvas a person erased here. */
+  readonly isErased: (instanceId: ReplicaInstanceId, sequence: number, digest: string) => boolean;
 }
 
 /** Every version that one was made from, through any chain of them, nearest first. */
@@ -279,6 +282,8 @@ export class ReplicaArtifactProjection implements Projection {
   >();
   /** By Canvas: the last time that it was deleted from the library. */
   readonly #withdrawn = new Map<string, ReplicaArtifactWithdrawn>();
+  /** Files of a library by slot and digest. They say nothing of the Canvas, so erasing it keeps them. */
+  readonly #erased = new Set<string>();
   #state: ReplicaArtifactState | undefined;
 
   reset(_connection: SqliteConnection): void {
@@ -293,6 +298,7 @@ export class ReplicaArtifactProjection implements Projection {
     this.#restores.clear();
     this.#backfills.clear();
     this.#withdrawn.clear();
+    this.#erased.clear();
     this.#state = undefined;
   }
 
@@ -324,6 +330,11 @@ export class ReplicaArtifactProjection implements Projection {
           if (String(batch.canvasId) !== String(canvasId)) continue;
           this.#backfills.set(backfillId, { ...batch, state: "stopped" });
         }
+        break;
+      }
+      case names.changeErased: {
+        const { digest, instanceId, sequence } = decodeReplicaArtifactChangeErased(event.payload);
+        this.#erased.add(`${slotKey(instanceId, sequence)}#${digest}`);
         break;
       }
       case names.backfillStarted: {
@@ -711,6 +722,7 @@ export class ReplicaArtifactProjection implements Projection {
       ]),
     );
     const withdrawn = new Map(this.#withdrawn);
+    const erased = new Set(this.#erased);
     return {
       backfills: [...this.#backfills.values()],
       queue,
@@ -742,6 +754,8 @@ export class ReplicaArtifactProjection implements Projection {
       },
       restore: (instanceId) => restores.get(String(instanceId)),
       withdrawn: (canvasId) => withdrawn.get(String(canvasId)),
+      isErased: (instanceId, sequence, digest) =>
+        erased.has(`${slotKey(instanceId, sequence)}#${digest}`),
       artifacts,
       artifact: (canvasId) => byId.get(String(canvasId)),
       applied: [...this.#applied.values()],

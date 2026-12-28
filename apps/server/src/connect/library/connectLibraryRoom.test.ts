@@ -1031,7 +1031,7 @@ describe("a person who deletes an artifact", () => {
     studio.sync.withdraw = () => {
       throw new Error("It stops here.");
     };
-    expect(await studio.refusal(launch)).toBe("unavailable");
+    expect(await studio.refusal(launch)).toBe("library-failed");
     studio.restart();
     await settleHosts(studio, laptop);
     for (const host of [studio, laptop]) {
@@ -1057,7 +1057,7 @@ describe("a person who deletes an artifact", () => {
       withdraw.apply(studio.sync, given);
       throw new Error("It stops here.");
     };
-    expect(await studio.refusal(launch)).toBe("unavailable");
+    expect(await studio.refusal(launch)).toBe("library-failed");
     studio.restart();
     await settleHosts(studio, laptop);
     expect(service.bytes).toBe(bytes);
