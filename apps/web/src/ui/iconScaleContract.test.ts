@@ -41,6 +41,7 @@ const AT_24: ReadonlyMap<string, string> = new Map([
   ["shell/ArchiveView.tsx", "an empty state's mark"],
   ["shell/DockProjectPullRequestReviewTool.tsx", "an empty state's mark"],
   ["threadActivity/ThreadActivityPictureInPicture.tsx", "an empty state's mark"],
+  ["threadBoard/ThreadBoardView.tsx", "an empty state's mark"],
   ["todos/TodosView.tsx", "an empty state's mark"],
 ]);
 
