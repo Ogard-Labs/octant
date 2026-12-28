@@ -840,7 +840,11 @@ otherwise.
     **Offline** at its stop. Pointing at a computer or a stop, or reaching it
     with the keyboard, draws every line of it and dims the others, and a line
     under the map says so. All drawn at once, the standby and offline lines
-    shared lanes and could not be followed (2026-12-28).
+    shared lanes and could not be followed (2026-12-28). A tap draws them too,
+    until a second tap there or a press elsewhere, since under a finger they
+    showed only while it was down. A tap on the name selects the computer as
+    well, and the lines come and go with its tick; the card's own buttons leave
+    them drawn (2026-12-28).
   - A computer's card names it and says the way it is reached now. Its details
     open on the card: every path with its state, why it is trusted, its
     address, **Review link** and **Disconnect**. A map too narrow for lines

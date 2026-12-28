@@ -92,6 +92,28 @@ const FIXTURE: MachineConnectionMapInput = {
   unconfirmedByMemberIds: ["member-held"],
 };
 
+const reachedBy = (hostId: string, displayName: string, way: MachineRoutesInput) => ({
+  hostId,
+  displayName,
+  origin: "https://192.168.1.40:8443",
+  state: "ready" as const,
+  routes: {
+    origins: ["https://192.168.1.40:8443", "https://100.101.102.105:8443"],
+    connect: "standby" as const,
+    ...way,
+  },
+});
+
+/** Two computers with three paths each, one path of each in use. */
+const SEVERAL_PATHS: MachineConnectionMapInput = {
+  local: { hostId: "local", displayName: "Laptop", role: "standalone" },
+  registry: [
+    reachedBy("away", "Away Mac", { relay: "connect" }),
+    reachedBy("home", "Home Mac", { activeOrigin: "https://192.168.1.40:8443" }),
+  ],
+  roster: [],
+};
+
 function hubBridge() {
   const calls: Array<{ readonly operation: HubAdministrationOperation; readonly body: unknown }> =
     [];
@@ -895,29 +917,7 @@ describe("MachineConnectionsMap", () => {
 
   it("draws one stop for each path, with a line to every computer it leads to", async () => {
     const user = userEvent.setup();
-    const routes = {
-      origins: ["https://192.168.1.40:8443", "https://100.101.102.105:8443"],
-      connect: "standby",
-    } as const;
-    const computer = (hostId: string, displayName: string, way: MachineRoutesInput) => ({
-      hostId,
-      displayName,
-      origin: "https://192.168.1.40:8443",
-      state: "ready" as const,
-      routes: { ...routes, ...way },
-    });
-    const { container } = render(
-      <MachineConnectionsMap
-        fixture={{
-          local: { hostId: "local", displayName: "Laptop", role: "standalone" },
-          registry: [
-            computer("away", "Away Mac", { relay: "connect" }),
-            computer("home", "Home Mac", { activeOrigin: "https://192.168.1.40:8443" }),
-          ],
-          roster: [],
-        }}
-      />,
-    );
+    const { container } = render(<MachineConnectionsMap fixture={SEVERAL_PATHS} />);
     const stops = screen.getByRole("list", { name: "Paths to your computers" });
     expect(
       within(stops)
@@ -983,6 +983,53 @@ describe("MachineConnectionsMap", () => {
     expect(screen.getByRole("list", { name: "Connections list" })).toHaveTextContent(
       "Paired by you · LAN · Connected · Standby: Tailscale, Octant Connect",
     );
+  });
+
+  it("draws a computer's other paths on a tap, until a second tap or a press elsewhere", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<MachineConnectionsMap fixture={SEVERAL_PATHS} />);
+    const otherPaths = () =>
+      [
+        ...container.querySelectorAll<SVGPathElement>(
+          'path[data-line="branch"][data-shown="true"]:not([data-state="in-use"])',
+        ),
+      ]
+        .map(({ dataset }) => `${dataset.path} ${dataset.computer}`)
+        .toSorted();
+    const tap = (target: Element) => user.pointer({ keys: "[TouchA]", target });
+    const home = screen.getByLabelText("Home Mac map node");
+    const title = screen.getByRole("heading", { name: "Connections" });
+    const ofHome = ["connect home", "tailscale home"];
+    expect(screen.getByText("Choose a computer to see its other paths")).toBeVisible();
+    expect(otherPaths()).toEqual([]);
+    await tap(home);
+    expect(otherPaths()).toEqual(ofHome);
+    await tap(home);
+    expect(otherPaths()).toEqual([]);
+    await tap(home);
+    await tap(title);
+    expect(otherPaths()).toEqual([]);
+
+    // The name selects the computer as well, and the two go together.
+    const selected = within(home).getByRole("checkbox", { name: "Select Home Mac" });
+    await tap(home);
+    await tap(within(home).getByText("Home Mac"));
+    expect(selected).toBeChecked();
+    expect(otherPaths()).toEqual(ofHome);
+    await tap(within(home).getByText("Home Mac"));
+    expect(selected).not.toBeChecked();
+    expect(otherPaths()).toEqual([]);
+
+    // The card's own button opens the details and leaves the lines to read beside them.
+    await tap(home);
+    await tap(within(home).getByRole("button", { name: "Show details of Home Mac" }));
+    expect(screen.getByRole("list", { name: "Paths to Home Mac" })).toBeVisible();
+    expect(otherPaths()).toEqual(ofHome);
+
+    await tap(screen.getByRole("listitem", { name: /^Tailscale:/ }));
+    expect(otherPaths()).toEqual(["tailscale away", "tailscale home"]);
+    await user.click(title);
+    expect(otherPaths()).toEqual([]);
   });
 
   it("starts direct pairing when dragging this computer onto a hub-introduced member", async () => {
