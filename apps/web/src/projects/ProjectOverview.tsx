@@ -1472,7 +1472,8 @@ function LinkedIssueSettings(props: {
           <h3>Keep linked issues up to date</h3>
           <p id={keepId}>
             Move linked Linear issues to In Progress, In Review and Done, and close linked GitHub
-            issues when their pull request merges.
+            issues when their pull request merges. Each then gets a comment with the pull
+            request&apos;s link.
           </p>
         </div>
         <OctantSwitch

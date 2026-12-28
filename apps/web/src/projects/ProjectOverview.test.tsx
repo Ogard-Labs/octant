@@ -262,6 +262,10 @@ describe("ProjectOverview", () => {
     openTab("Settings");
     const keep = screen.getByRole("switch", { name: "Keep linked issues up to date" });
     expect(keep).not.toBeChecked();
+    // The host posts the comment on Linear and on GitHub, so the line says it of both.
+    expect(keep).toHaveAccessibleDescription(
+      "Move linked Linear issues to In Progress, In Review and Done, and close linked GitHub issues when their pull request merges. Each then gets a comment with the pull request's link.",
+    );
     expect(
       screen.getByRole("switch", { name: "Agents may create and update issues" }),
     ).toBeChecked();
