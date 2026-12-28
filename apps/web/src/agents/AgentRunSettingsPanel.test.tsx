@@ -104,7 +104,7 @@ describe("AgentRunSettingsPanel", () => {
     };
     render(<AgentRunSettingsPanel client={client} />);
     await waitFor(() => expect(toggle()).toBeChecked());
-    expect(screen.getByText(/hand work to an agent/)).toBeVisible();
+    expect(screen.getByText(/A thread can hand work to agents/)).toBeVisible();
   });
 
   it("offers only on or off, with no choice to start helper agents by hand", async () => {

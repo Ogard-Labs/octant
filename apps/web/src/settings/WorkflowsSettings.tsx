@@ -20,11 +20,11 @@ export function WorkflowsSwitchRow(props: {
       description={
         unsupported
           ? "Not supported on Windows yet."
-          : "Run scripts from a Project’s .octant/workflows folder."
+          : "Runs a Project’s saved steps for you, by hand or on a schedule."
       }
       focused={props.focused}
       label="Workflows"
-      more="Turning this off suspends running workflows. Scheduled starts fail while it is off."
+      more="Workflows are scripts in the Project’s .octant/workflows folder. Turning this off pauses the ones running, and scheduled ones do not start."
       scope="host"
       settingId="workflows"
     >

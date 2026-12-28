@@ -19,10 +19,10 @@ export function ExperimentalSettings(props: {
       <SettingsSection title="Workspace">
         <div className="setgroup">
           <SettingRow
-            description="Reserve a private identity for Navigator on this computer."
+            description="Sets Navigator up as your first bot, and changes nothing else yet."
             focused={focusedSetting === settingId("bots")}
             label="Bots"
-            more="This early experiment keeps the same identity when you turn it off and back on. It doesn't move your conversation or run jobs."
+            more="Navigator keeps the same identity when you turn this off and on again. Your conversation is not moved and no jobs run."
             scope="host"
             settingId="bots"
           >
@@ -43,10 +43,10 @@ export function ExperimentalSettings(props: {
       <SettingsSection title="Browser and cloud">
         <div className="setgroup">
           <SettingRow
-            description="Let agents use forms that websites offer as tools (WebMCP)."
+            description="Lets agents use forms a website has prepared for them."
             focused={focusedSetting === settingId("browser-page-tools")}
             label="Browser page tools"
-            more="A page can allow a tool to submit a form automatically. Ordinary Browser actions remain available when this is off."
+            more="This is WebMCP. A page can have a form sent as soon as an agent fills it in. Agents can still use Browser the ordinary way when this is off."
             scope="host"
             settingId="browser-page-tools"
           >
@@ -59,16 +59,16 @@ export function ExperimentalSettings(props: {
             />
           </SettingRow>
           <SettingRow
-            description="Create computers in your own cloud account, where charges may apply."
+            description="Lets you create computers in your own cloud account, which may charge you."
             focused={focusedSetting === settingId("cloud-machine-provisioning")}
-            label="Cloud machine provisioning"
+            label="Create cloud machines"
             more="Manage them in Computers & devices under Your servers. Turning this off still lets you use and remove existing machines."
             scope="host"
             settingId="cloud-machine-provisioning"
           >
             <OctantSwitch
               checked={props.settings.cloudMachineProvisioningEnabled}
-              label="Cloud machine provisioning"
+              label="Create cloud machines"
               onCheckedChange={(cloudMachineProvisioningEnabled) =>
                 props.onSettingsChange({ cloudMachineProvisioningEnabled })
               }

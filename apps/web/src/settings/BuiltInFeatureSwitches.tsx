@@ -152,14 +152,14 @@ const WORKSPACE_FEATURES: ReadonlyArray<BuiltInFeatureDescriptor> = [
     extensionId: BOARD_EXTENSION_ID,
     settingId: "feature-board",
     label: "Thread board",
-    description: "Board view for Work and Code threads.",
+    description: "Shows your Work and Code threads as cards on a board.",
     more: "Turning this off hides the Board view while keeping your threads.",
   },
   {
     extensionId: ZEN_EXTENSION_ID,
     settingId: "feature-zen",
     label: "Zen workspace",
-    description: "Focused desk layout for active threads.",
+    description: "Shows several threads side by side on one full screen.",
   },
 ];
 
@@ -167,7 +167,7 @@ const BOAT_CLOUD_MACHINE_FEATURE: BuiltInFeatureDescriptor = {
   extensionId: BUNDLED_BOAT_CLOUD_MACHINE_EXTENSION_ID,
   settingId: "feature-boat-cloud-machine",
   label: "Boat.dev cloud machines",
-  description: "Create and wake Boat.dev cloud machines for Server Projects.",
+  description: "Lets Octant create and start Boat.dev computers for server Projects.",
 };
 
 function FeatureSwitchRow(props: {

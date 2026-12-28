@@ -135,7 +135,7 @@ function accountProblem(
 }
 
 const CONSEQUENCE: Readonly<Record<AutomaticModelJob, string>> = {
-  "shield-judge": "Until it is back, the Judge asks you about each action.",
+  "shield-judge": "Until it is back, you are asked about each action.",
   "person-memory": "Until it is back, memory waits and tries again later.",
   "decision-review": "Until it is back, decisions show no second opinion.",
 };
@@ -211,7 +211,7 @@ export function AutomaticModelSettings(props: AutomaticModelSettingsProps) {
     }
     if (!saved) {
       setJudgeValue(modelValue(judgeChoice));
-      setProblem("The Judge's model could not be saved.");
+      setProblem("The reviewer's model could not be saved.");
     }
   }
 
@@ -307,7 +307,7 @@ export function AutomaticModelSettings(props: AutomaticModelSettingsProps) {
           settingId="automatic-model-judge"
         >
           <OctantSelectField
-            aria-label="Model for Octant Shield's Judge"
+            aria-label="Model for Octant Shield's reviewer"
             className="settings-view__select window-no-drag"
             disabled={props.codeSettings === undefined}
             onValueChange={(value) => void chooseJudge(value)}
@@ -328,7 +328,7 @@ export function AutomaticModelSettings(props: AutomaticModelSettingsProps) {
         >
           {memoryAvailable ? (
             <OctantSelectField
-              aria-label="Model for memory distilling"
+              aria-label="Model for writing memories"
               className="settings-view__select window-no-drag"
               disabled={busy || memory === undefined || !memory.settings.enabled}
               onValueChange={(value) => void chooseMemory(value)}
@@ -371,7 +371,7 @@ export function AutomaticModelSettings(props: AutomaticModelSettingsProps) {
 
 const TITLE_SOURCES = [
   { id: "first-message", label: "Use first message" },
-  { id: "api", label: "API endpoint" },
+  { id: "api", label: "API provider" },
   { id: "subscription", label: "Subscription" },
 ] as const satisfies ReadonlyArray<{ readonly id: ThreadTitleSource; readonly label: string }>;
 
@@ -389,7 +389,7 @@ function ThreadTitleRows(props: {
   const { source } = props.settings;
   const modelKey = source === "subscription" ? "subscriptionModel" : "apiModel";
   const choice = props.settings[modelKey];
-  const modelLabel = source === "subscription" ? "Subscription model" : "API endpoint model";
+  const modelLabel = source === "subscription" ? "Subscription model" : "API provider model";
   const options = shieldModelOptions(
     props.snapshot,
     choice,
@@ -406,8 +406,8 @@ function ThreadTitleRows(props: {
   const modelPurpose =
     choice === undefined
       ? source === "subscription"
-        ? "Choose a model from a ChatGPT plan endpoint, used when you send the first message."
-        : "Choose a model from an API endpoint; your provider may charge for title requests."
+        ? "Choose a model from your ChatGPT plan. It is used when you send the first message."
+        : "Choose a model you reach with an API key. The provider may charge for each title."
       : `Octant sends up to 2,000 characters of the first message to ${destination(props.snapshot, choice)}, with recognizable secrets removed.`;
 
   async function save(next: ThreadTitleSettings) {
@@ -428,7 +428,7 @@ function ThreadTitleRows(props: {
   return (
     <>
       <SettingRow
-        description="The first message itself, or a title a model writes from an excerpt of it."
+        description="A thread is named after its first message, or by a model that reads the start of it."
         more={props.leadMore}
         focused={
           props.focusedSetting === "automatic-model-thread-title" ||

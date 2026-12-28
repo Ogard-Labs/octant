@@ -107,7 +107,7 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
             settingId="transcription"
           >
             {endpointNeeded(
-              "Dictation and reading aloud need an endpoint. An OpenAI or Mistral key works.",
+              "Add an API key from OpenAI or Mistral to dictate and have replies read aloud.",
             )}
           </SettingAnchor>
         </SettingsSection>
@@ -128,7 +128,7 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
                 }
                 more={
                   choices.length === 0 && props.settings.transcription === undefined
-                    ? "No endpoint lists a transcription model yet; Other model… takes one by name."
+                    ? "None of your providers lists a model for dictation yet. Choose Other model… to type its name."
                     : undefined
                 }
                 focused={props.focusedSetting === settingId("transcription")}
@@ -164,8 +164,8 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
               <SettingRow
                 description={
                   props.settings.transcriptionEngine === undefined
-                    ? "Automatic lets the model work it out."
-                    : "Automatic uses this Mac's own language."
+                    ? "The language you dictate in. Automatic lets the model work it out."
+                    : "The language you dictate in. Automatic uses this Mac's own."
                 }
                 focused={props.focusedSetting === settingId("dictation-language")}
                 label="Language"
@@ -181,7 +181,7 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
                 />
               </SettingRow>
               <SettingRow
-                description="Names and terms to spell your way."
+                description="Names and terms dictation should spell your way."
                 focused={props.focusedSetting === settingId("dictation-dictionary")}
                 label="Your dictionary"
                 scope="app"
@@ -203,7 +203,9 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
                 focused={props.focusedSetting === settingId("synthesis")}
                 settingId="synthesis"
               >
-                {endpointNeeded("A provider's voice needs an OpenAI-compatible endpoint.")}
+                {endpointNeeded(
+                  "Add an API key from OpenAI or Mistral to choose a provider's voice.",
+                )}
               </SettingAnchor>
             </SettingsSection>
           ) : (
@@ -274,7 +276,8 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
             )}
           />
           <SettingRow
-            description="Plays ten seconds back, kept on this computer unless transcribed."
+            description="Records ten seconds on this computer and plays them back."
+            more="Only Transcribe it sends the recording to the model you chose above."
             focused={props.focusedSetting === settingId("microphone-test")}
             label="Test microphone"
             scope="app"
@@ -791,10 +794,10 @@ function SpeechEndpointForm(props: SpeechEndpointFormProps) {
         }
       }}
       open={props.open}
-      reason={`No provider you use offers ${label === "Speech" ? "speech" : "transcription"} yet.`}
+      reason={`None of your providers offers ${label === "Speech" ? "a voice" : "dictation"} yet.`}
       submitDisabled={!canSave}
-      submitLabel={`Save ${label.toLowerCase()} endpoint`}
-      title={`${label} endpoint`}
+      submitLabel={label === "Speech" ? "Save voice" : "Save dictation model"}
+      title={label === "Speech" ? "Voice for reading aloud" : "Model for dictation"}
     >
       <OctantField>
         <OctantFieldLabel htmlFor={`${fieldId}-provider`}>Provider</OctantFieldLabel>

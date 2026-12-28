@@ -108,7 +108,9 @@ describe("Settings › Limits", () => {
     await user.click(screen.getByRole("button", { name: "Reset the changed limits" }));
     const dialog = screen.getByRole("dialog", { name: "Reset 2 limits to their defaults?" });
     expect(within(dialog).getByText("Agents at once: 9 to 4")).toBeVisible();
-    expect(within(dialog).getByText("Wake-ups waiting per thread: 12 to 8")).toBeVisible();
+    expect(
+      within(dialog).getByText("Wake-ups an agent may set in one thread: 12 to 8"),
+    ).toBeVisible();
     expect(onSettingsChange).not.toHaveBeenCalled();
     await user.click(within(dialog).getByRole("button", { name: "Reset" }));
     expect(onSettingsChange).toHaveBeenCalledExactlyOnceWith({ threadWakeupsWaitingLimit: 8 });

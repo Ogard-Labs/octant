@@ -53,7 +53,7 @@ const EXAMPLE: Readonly<Record<BlockableToolProvider, string>> = {
 
 /** What the section says the list does, in the person's words. */
 export const BLOCKED_TOOLS_FACT =
-  "Kept from that provider at every access level, with or without Strict.";
+  "Agents cannot use a tool you block here, whatever access their thread has and whether Strict is on or off.";
 
 /**
  * Settings › Permissions › Blocked tools. Empty until the person adds a tool;
@@ -105,7 +105,7 @@ export function BlockedToolsSettings(props: BlockedToolsSettingsProps) {
       });
     } catch {
       setProblem({
-        text: "Use the provider's own tool name, or server__tool for a tool of one of its MCP servers.",
+        text: "Type the tool's name as the provider writes it. For a tool from an MCP server, type server__tool.",
         field,
       });
       return false;
@@ -155,9 +155,7 @@ export function BlockedToolsSettings(props: BlockedToolsSettingsProps) {
               focused={props.focusedSetting === "blocked-tools"}
               settingId="blocked-tools"
             >
-              <SettingsState kind="empty">
-                No tool is blocked. Each provider runs its own.
-              </SettingsState>
+              <SettingsState kind="empty">No tools are blocked.</SettingsState>
             </SettingAnchor>
           ) : (
             settings.tools.map((entry, index) => (
@@ -183,8 +181,8 @@ export function BlockedToolsSettings(props: BlockedToolsSettingsProps) {
             ))
           )}
           <SettingRow
-            description="The provider's own name for it, or server__tool for one from an MCP server."
-            more="Codex can block shell, view_image, web_search and MCP server tools."
+            description="Type the tool's name as the provider writes it."
+            more="For a tool from an MCP server, type the server's name, two underscores and the tool's name, such as github__create_issue. Codex can block only shell, view_image, web_search and tools from MCP servers."
             htmlFor={`${ids}-tool`}
             label="Block a tool"
             scope="host"

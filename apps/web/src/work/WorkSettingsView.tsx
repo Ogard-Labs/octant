@@ -156,7 +156,8 @@ export function WorkSettingsView(props: {
         {warning.dialog}
       </SettingRow>
       <SettingRow
-        description="Provider's own falls back to Octant Shield, and a Project can choose another."
+        description="Chooses who approves actions for you in threads on Auto."
+        more="Provider's own uses Octant Shield where the provider has no reviewer. A Project can choose another."
         focused={props.focusedSetting === "work-auto-reviewer"}
         label="Auto reviewer"
         scope="mode"
@@ -181,8 +182,8 @@ export function WorkSettingsView(props: {
         description="Strict keeps provider sign-ins, SSH keys and cloud credentials protected."
         more={
           hostPlatform === "win32"
-            ? "On Windows, phase 1 works at Full access with native Codex, in Codex's own Windows sandbox; other providers and lower levels refuse by name. Changes apply to the next turn."
-            : "It applies at every access level and preserves required approvals. Changes apply to the next turn."
+            ? "On Windows, Strict works at Full access with Codex, in Codex's own sandbox. Other providers and lower access levels do not start and say why. Changes apply to the next turn."
+            : "It applies at every access level, and agents still ask where they would otherwise. Changes apply to the next turn."
         }
         focused={
           props.focusedSetting === "work-strict" ||
@@ -201,7 +202,8 @@ export function WorkSettingsView(props: {
         />
       </SettingRow>
       <SettingRow
-        description="After a crash, quit or restart, unless the thread’s own menu turns it off."
+        description="Picks up interrupted work after a crash, quit or restart."
+        more="You can turn it off for one thread in its own menu."
         focused={props.focusedSetting === "work-restart-continuation"}
         label="Continue folder threads after restart"
         scope="mode"

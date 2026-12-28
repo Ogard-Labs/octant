@@ -403,7 +403,7 @@ export class HostUpdateService {
     const rollbackDecision = evaluateInstallationAction(installation, "rollback");
     const autoDecision = evaluateInstallationAction(installation, "auto-update");
     const skipReason = !hasFeed
-      ? "This headless host has no signed update feed configured."
+      ? "This computer has no signed updates to check for."
       : updateDecision.allowed
         ? undefined
         : updateDecision.message;
@@ -1201,7 +1201,7 @@ export class HostUpdateService {
         ring: requestedRing,
         step: "prepare",
         failureReason: "unsupported-install",
-        message: "This headless host has no signed update feed configured.",
+        message: "This computer has no signed updates to check for.",
       };
       this.#statuses.set(key, status);
       this.#latestRequestId = key;
@@ -1616,7 +1616,7 @@ export class HostUpdateService {
         ring,
         step: "verify",
         failureReason: "unsupported-install",
-        message: "This headless host has no signed update feed configured.",
+        message: "This computer has no signed updates to check for.",
       };
     }
 

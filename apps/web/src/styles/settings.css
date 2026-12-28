@@ -2049,7 +2049,7 @@
    forced to the column, "Narrow / Medium / Wide" overflowed its track and
    "Session / Project" left 40px of empty track. The shared select sits in a
    layout-free wrapper (`.contents`); missed here, it sized to its text (58px
-   for "Off", 146 for "Runtime decides") beside 180px selects in one group. */
+   for "Off", 146 for a two-word choice) beside 180px selects in one group. */
 .setrow-control > .settings-view__range,
 .setrow-control > .octant-number-stepper,
 .setrow-control > .settings-view__select,

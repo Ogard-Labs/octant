@@ -101,7 +101,7 @@ describe("VoiceSettingsView", () => {
     // One row says it for every part of speech, with what would change it.
     expect(
       screen.getByText(
-        "Dictation and reading aloud need an endpoint. An OpenAI or Mistral key works.",
+        "Add an API key from OpenAI or Mistral to dictate and have replies read aloud.",
       ),
     ).toBeVisible();
     expect(screen.queryByRole("heading", { name: "Text to speech" })).not.toBeInTheDocument();
@@ -184,9 +184,9 @@ describe("VoiceSettingsView", () => {
     await user.click(screen.getByRole("combobox", { name: "Transcribe with" }));
     await user.click(await screen.findByRole("option", { name: "Other model…" }));
 
-    const form = screen.getByRole("form", { name: "Transcription endpoint" });
+    const form = screen.getByRole("form", { name: "Model for dictation" });
     expect(within(form).queryByText("OpenAI Image")).toBeNull();
-    await user.click(within(form).getByRole("button", { name: "Save transcription endpoint" }));
+    await user.click(within(form).getByRole("button", { name: "Save dictation model" }));
     expect(within(form).getByRole("alert").textContent).toBe("Enter a model ID.");
     // Said under the model field, which is marked invalid until it changes.
     const model = within(form).getByRole("textbox", { name: "Transcription model" });
@@ -198,7 +198,7 @@ describe("VoiceSettingsView", () => {
       within(form).getByRole("textbox", { name: "Transcription model" }),
       "whisper-1",
     );
-    await user.click(within(form).getByRole("button", { name: "Save transcription endpoint" }));
+    await user.click(within(form).getByRole("button", { name: "Save dictation model" }));
     const saved = { providerInstanceId: compatibleId, modelId: "whisper-1" };
     expect(onSettingsChange).toHaveBeenCalledWith({ voice: { transcription: saved } });
 
@@ -232,13 +232,13 @@ describe("VoiceSettingsView", () => {
       />,
     );
     await user.click(screen.getByRole("button", { name: "Choose a voice…" }));
-    const form = screen.getByRole("form", { name: "Speech endpoint" });
+    const form = screen.getByRole("form", { name: "Voice for reading aloud" });
     await user.type(within(form).getByRole("textbox", { name: "Speech model" }), "gpt-4o-mini-tts");
-    await user.click(within(form).getByRole("button", { name: "Save speech endpoint" }));
+    await user.click(within(form).getByRole("button", { name: "Save voice" }));
     expect(within(form).getByRole("alert").textContent).toBe("Enter a voice.");
 
     await user.type(within(form).getByRole("textbox", { name: "Speech voice" }), "coral");
-    await user.click(within(form).getByRole("button", { name: "Save speech endpoint" }));
+    await user.click(within(form).getByRole("button", { name: "Save voice" }));
 
     expect(onSettingsChange).toHaveBeenCalledWith({
       voice: {
@@ -408,7 +408,7 @@ describe("Apple Speech in Voice settings", () => {
       voice: { transcriptionEngine: "apple-speech" },
     });
     expect(
-      screen.getByText("A provider's voice needs an OpenAI-compatible endpoint."),
+      screen.getByText("Add an API key from OpenAI or Mistral to choose a provider's voice."),
     ).toBeVisible();
   });
 

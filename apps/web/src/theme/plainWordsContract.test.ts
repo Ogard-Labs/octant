@@ -222,7 +222,7 @@ const MACHINE_NOT_OCTANT_COMPUTER: ReadonlyArray<{
   },
   {
     where: /^settings\/octantSettingsRegistry\.ts:/,
-    text: /^(Cloud machine provisioning|Boat\.dev cloud machines)$/,
+    text: /^(Create cloud machines|Boat\.dev cloud machines)$/,
   },
   { where: /^settings\/ServerProjectsSettings\.tsx:/, text: /\bmachine\b/i },
   {
@@ -320,6 +320,10 @@ const SERVER_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readon
       text: /\boctant server (install|uninstall)\b/,
     },
   ];
+
+// The Settings panels whose sentences were rewritten to one plain voice.
+const SETTINGS_IN_PLAIN_WORDS =
+  /^(agents\/AgentRunSettingsPanel|browser\/BrowserUploadsAndDownloadsSettings|chat\/ChatSettingsView|code\/(CodeSettingsView|TerminalSettings)|connect\/ConnectThreadSettingsRows|host\/(AutomationNotificationSettings|PhoneNotificationSettings)|settings\/(AppUpdateSettings|AutomaticModelSettings|BackgroundHostSettings|BlockedToolsSettings|BuiltInFeatureSwitches|CompactionSettings|ComputerPreferences|DesktopNotificationSettings|ExperimentalSettings|HostUpdateManagementPanel|ImageGenerationSettingsView|LimitsSettingsPage|OctantInstructionsSettings|OctantLimitsSettings|OpenInApplicationSettings|ProtectedFilesSettings|SafeNetworksSettings|SandboxRestrictionsSettings|SkillFolderSettings|StalledTurnSettings|ThreadsSettings|TurnSendSettings|VideoGenerationSettingsView|VoiceSettingsView|WhatYouAllowedSettings|WorkflowsSettings)|voice\/MicrophonePicker|work\/WorkSettingsView)\.tsx:/;
 
 function sentencesSaying(
   word: RegExp,
@@ -420,6 +424,15 @@ describe("the interface says things in plain words", () => {
 
   it("calls the computer Octant runs on this computer, never server", () => {
     expect(sentencesSaying(/\bservers?\b/i, SERVER_NOT_OCTANT_COMPUTER)).toEqual([]);
+  });
+
+  // docs/design/settings.md: a Settings sentence says what a setting does for
+  // the person, never the mechanism behind it.
+  it("explains settings without the words Octant's code uses", () => {
+    const inside = /\b(runtimes?|prompt cache|ambient|confined|hub|bridges?|judge|sibling)\b/i;
+    expect(
+      sentencesSaying(inside).filter((sentence) => SETTINGS_IN_PLAIN_WORDS.test(sentence)),
+    ).toEqual([]);
   });
 
   // DESIGN.md, Plain words: a loading state is its title alone. A message

@@ -34,10 +34,10 @@ export interface PhoneNotificationSettingsProps {
 }
 
 const PHONE_NOTIFICATIONS_FACT =
-  "When a thread or automation finishes, fails or needs you. Each phone turns them on for itself.";
+  "Tells your phone when a thread or automation finishes, fails or needs you.";
 
 const PHONE_NOTIFICATIONS_MORE =
-  "Every label is checked for secrets on this computer before it leaves.";
+  "Each phone turns notifications on for itself. Every text is checked for secrets on this computer before it is sent.";
 
 /** What each way out means for the person's words, beside the choice between them. */
 const ROUTE_COPY = {
@@ -46,7 +46,7 @@ const ROUTE_COPY = {
     more: "The service holds the app's Apple and Google keys. It sees which phone a notification goes to and when, and the status and counts on a lock screen card. It sees names on the card only while that phone has Show thread names on.",
   },
   "own-key": {
-    fact: "Straight from this computer to Apple and Google.",
+    fact: "Notifications go straight from this computer to Apple and Google.",
     more: "For an app you built and signed yourself: Apple and Google take keys only from the app's own developer. They can read the text.",
   },
 } as const;
@@ -102,7 +102,7 @@ function isCount(value: unknown): value is number {
 // The sender switch and credentials say nothing about the audience. Older
 // hosts omit readiness, and a missing receiver list is different from zero.
 function audienceSummary(readiness: unknown): string {
-  const unavailable = "Phone audience unavailable.";
+  const unavailable = "Octant cannot tell which phones get them right now.";
   const mode = field(readiness, "audience");
   const required = field(readiness, "pilotRequired");
   const size = field(readiness, "pilotSize");
@@ -111,14 +111,14 @@ function audienceSummary(readiness: unknown): string {
   let audience: string;
   switch (mode) {
     case "off":
-      audience = "Phone audience off.";
+      audience = "Octant sends to no phones right now.";
       break;
     case "invalid":
-      audience = "Invalid phone audience. Delivery blocked.";
+      audience = "The list of phones to send to is not valid, so nothing is sent.";
       break;
     case "on":
       if (required) return unavailable;
-      audience = "Phone audience unrestricted.";
+      audience = "Every phone you pair can get them.";
       break;
     case "pilot":
       if (!required || !isCount(size) || size === 0) return unavailable;
@@ -132,26 +132,24 @@ function audienceSummary(readiness: unknown): string {
   // host's own term). A trial group's audience and an unrestricted one already
   // say it, so only an audience that is off or invalid adds the sentence.
   const guard =
-    mode === "pilot" || mode === "on"
+    mode === "pilot" || mode === "on" || !required
       ? undefined
-      : required
-        ? "A trial group is required."
-        : "No trial group is required.";
+      : "Only a trial group of phones may get them.";
   const lead = guard === undefined ? audience : `${audience} ${guard}`;
   const registrations = field(readiness, "registrations");
   const ios = field(registrations, "ios");
   const android = field(registrations, "android");
   const failed = field(registrations, "lastFailed");
   if (!isCount(ios) || !isCount(android) || !isCount(failed) || failed > ios + android) {
-    return `${lead} Registration counts unavailable.`;
+    return `${lead} How many are set up to receive them is not known.`;
   }
   const total = ios + android;
   if ((mode === "off" || mode === "invalid") && total !== 0) return unavailable;
   if (isCount(size) && total > size) return unavailable;
-  const summary = `${lead} Registered in this audience · ${ios} iOS · ${android} Android.`;
+  const summary = `${lead} Set up to receive them: ${ios} iOS, ${android} Android.`;
   if (total === 0) return summary;
-  if (failed === 0) return `${summary} No failures recorded on the latest attempts.`;
-  return `${summary} Last delivery failed on ${failed} ${failed === 1 ? "phone" : "phones"}.`;
+  if (failed === 0) return `${summary} None failed at the last try.`;
+  return `${summary} The last try failed on ${failed} ${failed === 1 ? "phone" : "phones"}.`;
 }
 
 function readPushSenderStatus(body: unknown): PushSenderView | undefined {
@@ -408,7 +406,7 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
   const pushSenderRow =
     onOpenPushSender === undefined ? null : (
       <SettingRow
-        description="A hub can send its other computers' notifications with this one's keys."
+        description="This computer can also send phone notifications for your other computers."
         label="Push for other computers"
         scope="host"
         settingId="notifications-push-sender"
@@ -424,7 +422,8 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
       <SettingsSection title="Phone notifications">
         <div className="setgroup">
           <SettingsState kind="empty">
-            Phones and push keys are set up on the computer running Octant.
+            Phone notifications are set up in the Octant app, on the computer that runs your
+            threads.
           </SettingsState>
           {pushSenderRow}
         </div>
@@ -594,7 +593,7 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
           <SettingRow
             description={
               usesBuiltIn
-                ? `${PHONE_NOTIFICATIONS_FACT} They go through ${new URL(status.builtInService).host}, which can't read the text.`
+                ? `${PHONE_NOTIFICATIONS_FACT} Notifications go through ${new URL(status.builtInService).host}, which can't read the text.`
                 : PHONE_NOTIFICATIONS_FACT
             }
             more={

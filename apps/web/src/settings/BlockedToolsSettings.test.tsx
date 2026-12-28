@@ -24,7 +24,7 @@ describe("BlockedToolsSettings", () => {
   it("starts with nothing blocked and says what a block does", async () => {
     const { fake } = client(snapshot());
     render(<BlockedToolsSettings client={fake} focusedSetting="blocked-tools" />);
-    const none = await screen.findByText("No tool is blocked. Each provider runs its own.");
+    const none = await screen.findByText("No tools are blocked.");
     expect(none).toBeVisible();
     // A link to the blocked tools lands on the line that stands in for them.
     await waitFor(() => expect(none.closest('[data-setting-id="blocked-tools"]')).toHaveFocus());
@@ -87,9 +87,7 @@ describe("BlockedToolsSettings", () => {
     expect(change).toHaveBeenCalledWith(
       expect.objectContaining({ provider, tool: "bash", blocked: false, expectedVersion: 3 }),
     );
-    await waitFor(() =>
-      expect(screen.getByText("No tool is blocked. Each provider runs its own.")).toBeVisible(),
-    );
+    await waitFor(() => expect(screen.getByText("No tools are blocked.")).toBeVisible());
   });
 
   it("says the list is set on the host where the window has no client for it", () => {

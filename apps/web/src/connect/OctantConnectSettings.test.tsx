@@ -1120,7 +1120,7 @@ describe("Octant Connect on Settings › Computers & devices", () => {
     show({ hub });
     expect(await screen.findByText("Settle automatically")).toBeVisible();
     expect(screen.getByText("Stalled-turn limit")).toBeVisible();
-    expect(screen.getByText("Octant compaction")).toBeVisible();
+    expect(screen.getByText("Compaction on Octant's agent")).toBeVisible();
     expect(screen.queryByText("Archive settled threads")).toBeNull();
     expect(screen.queryByText("Marked Done")).toBeNull();
     expect(screen.queryByText("Idle compaction")).toBeNull();

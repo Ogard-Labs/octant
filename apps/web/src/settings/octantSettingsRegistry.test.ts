@@ -50,6 +50,37 @@ describe("octantSettingsRegistry", () => {
     }
   });
 
+  // A setting renamed to plain words is still found by the name people learnt.
+  it.each([
+    ["Permission persistence", "How long approvals last"],
+    ["Octant Shield's Judge", "Octant Shield's reviewer"],
+    ["Memory distilling", "Writing memories"],
+    ["Default research backend", "Search used for research"],
+    ["Tool-call pause limit", "Time allowed for a running tool"],
+    ["Compact Octant threads", "Compact threads on Octant's agent"],
+    ["Compact runtime threads", "Compact threads on a provider's agent"],
+    ["Claude threads after the cache expires", "Compact Claude threads after a break"],
+    ["Property reads per picked element", "Properties to look through"],
+    ["Objects deep per picked element", "Levels to look through"],
+    ["Turns a runtime starts by itself", "Extra turns an agent may start by itself"],
+    ["Wake-ups waiting per thread", "Wake-ups an agent may set in one thread"],
+    ["Message wakes per hour", "Times messages may start a thread in an hour"],
+    ["Rounds of replies that wake", "Replies back and forth before threads pause"],
+    ["Thread messages per turn", "Questions to other threads per turn"],
+    ["Sibling thread reads per turn", "Reads of other threads per turn"],
+    ["Sibling thread waits per turn", "Waits for other threads per turn"],
+    ["Wakes per pull-request watch", "Times a pull request may start its thread"],
+    ["Latest a follow-up still runs", "How late a follow-up may run"],
+    ["Time to run a shown provider command", "How long a provider command waits for you"],
+    ["Cloud machine provisioning", "Create cloud machines"],
+    ["Limit runtime network", "Network limits"],
+  ])("finds a renamed setting by its old name, %s", (query, label) => {
+    const sections = listAvailableSections(octantSettingsRegistry, capabilities);
+    expect(searchSettings(sections, capabilities, query)).toContainEqual(
+      expect.objectContaining({ kind: "setting", label }),
+    );
+  });
+
   it.each(["show Board", "hide To-dos"])("finds the placement setting for %s", (query) => {
     const sections = listAvailableSections(octantSettingsRegistry, capabilities);
     expect(searchSettings(sections, capabilities, query)).toContainEqual(

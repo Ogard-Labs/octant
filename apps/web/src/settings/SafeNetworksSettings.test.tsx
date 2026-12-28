@@ -148,7 +148,7 @@ describe("SafeNetworksSettings", () => {
     })) {
       expect(button).toBeDisabled();
     }
-    const limit = screen.getByRole("switch", { name: "Limit runtime network" });
+    const limit = screen.getByRole("switch", { name: "Limit where agents can connect" });
     expect(limit).toHaveAttribute("aria-disabled", "true");
     await user.click(limit);
     await user.click(screen.getByRole("button", { name: "Trust hidden place" }));
@@ -229,7 +229,7 @@ describe("SafeNetworksSettings", () => {
         .mockReturnValueOnce(answer.promise),
     };
     const { user, mask } = renderWithMasking(client);
-    await user.click(await screen.findByRole("switch", { name: "Limit runtime network" }));
+    await user.click(await screen.findByRole("switch", { name: "Limit where agents can connect" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Cannot apply to localgateway");
     await user.type(screen.getByLabelText("Host"), "workstation{Enter}");
     await user.click(screen.getByRole("button", { name: "Save every-Project list" }));
@@ -597,28 +597,24 @@ describe("SafeNetworksSettings", () => {
       answer: () => ({ kind: "safe-networks-updated", view: view({ limitsOn: true }) }),
     });
 
-    expect(
-      await screen.findByText(/^Off, as it starts\. Runtimes have open network\./),
-    ).toBeVisible();
-    await user.click(screen.getByLabelText("More about Limit runtime network"));
-    expect(screen.getByText(/applies to the next runtime you start/i)).toBeVisible();
-    await user.click(screen.getByRole("switch", { name: "Limit runtime network" }));
+    expect(await screen.findByText(/^Agents can reach any place on the network\./)).toBeVisible();
+    await user.click(screen.getByLabelText("More about Limit where agents can connect"));
+    expect(screen.getByText(/applies to the next agent you start/i)).toBeVisible();
+    await user.click(screen.getByRole("switch", { name: "Limit where agents can connect" }));
 
     await waitFor(() => expect(command).toHaveBeenCalledOnce());
     expect(command.mock.calls[0]?.[0]).toEqual({ kind: "set-limits", enabled: true });
     // The places the switch now holds runtimes to come out with it.
     expect(await screen.findByRole("group", { name: "Every Project places" })).toBeVisible();
-    expect(screen.getByRole("switch", { name: "Limit runtime network" })).toBeChecked();
+    expect(screen.getByRole("switch", { name: "Limit where agents can connect" })).toBeChecked();
   });
 
   it("says runtimes on this computer do not run through the rules yet when they are not enforced", async () => {
     setup({ initial: view({ enforced: false, limitsOn: true }) });
 
-    expect(
-      await screen.findByText(/Runtimes on this computer do not run through these rules yet/),
-    ).toBeVisible();
+    expect(await screen.findByText(/These limits do not work on this computer yet/)).toBeVisible();
     // The saved choice is on, but nothing here is limited by it.
-    const limit = screen.getByRole("switch", { name: "Limit runtime network" });
+    const limit = screen.getByRole("switch", { name: "Limit where agents can connect" });
     expect(limit).not.toBeChecked();
     expect(limit).toHaveAttribute("aria-disabled", "true");
   });

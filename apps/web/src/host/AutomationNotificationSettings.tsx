@@ -68,13 +68,13 @@ export function AutomationNotificationSettings(props: AutomationNotificationSett
       await load();
     } catch (error) {
       if (error instanceof AutomationNotificationClientFailure && error.code === "conflict") {
-        setMessage("Notification preferences changed elsewhere. Reloading.");
+        setMessage("Your notification choices changed in another window. Reading them again.");
         await load();
       } else {
         setMessage(
           error instanceof AutomationNotificationClientFailure
             ? error.message
-            : "Could not update notification preferences.",
+            : "Octant could not save your notification choices.",
         );
       }
     } finally {
@@ -119,7 +119,8 @@ export function AutomationNotificationSettings(props: AutomationNotificationSett
         <SettingRow
           // The section's introduction is the row's sentence: above the group
           // it stood loose, and "Notifications" repeated the section's title.
-          description="When one needs you or finishes, never prompts, files, credentials or access."
+          description="Sends a notification when an automation needs you, fails or finishes."
+          more="A notification never carries prompts, files, credentials or access."
           focused={props.focused === true}
           label="Send automation updates"
           scope="host"
@@ -135,7 +136,7 @@ export function AutomationNotificationSettings(props: AutomationNotificationSett
         <HostValueRows
           rows={[
             { label: "Delivery", value: deliveryLabel },
-            { label: "Registered destinations", value: status.registeredDestinationCount },
+            { label: "Devices set up to receive them", value: status.registeredDestinationCount },
           ]}
         />
         {status.providerDelivery === "unavailable" ? (

@@ -25,8 +25,8 @@ export function ProviderRuntimeSettings(props: {
       <SettingsSection title="Claude Code">
         <div className="setgroup">
           <SettingRow
-            description="Lets new Claude Code sessions use your signed-in browser through its extension."
-            more="For subscription accounts with native MCP on, outside Strict, Plan and sandboxed sessions. Claude handles the connection and the site permissions."
+            description="Lets Claude Code use the browser you are signed in to, through its own extension."
+            more="Works in new sessions on a Claude subscription, while Run Claude Code as itself is on for the account. It stays off with Strict on, with Plan access and in a sandbox. Claude handles the connection and which sites it may use."
             focused={focusedSetting === settingId("claude-in-chrome")}
             label="Claude in Chrome"
             scope="host"
@@ -43,7 +43,8 @@ export function ProviderRuntimeSettings(props: {
       <SettingsSection title="Provider channels">
         <div className="setgroup">
           <SettingRow
-            description="Usage metrics, error reports and feedback, from the next turn, never under Strict."
+            description="Lets providers collect usage numbers, error reports and feedback."
+            more="They come from the providers' own tools. Applies from the next turn. With Strict on it stays off."
             focused={focusedSetting === settingId("provider-own-telemetry")}
             label="Let providers send their own telemetry"
             scope="host"
@@ -56,7 +57,8 @@ export function ProviderRuntimeSettings(props: {
             />
           </SettingRow>
           <SettingRow
-            description="Seldom needed, and applies from the next turn but never under Strict."
+            description="Lets providers replace their own programs with newer ones."
+            more="Seldom needed. Applies from the next turn. With Strict on it stays off."
             focused={focusedSetting === settingId("provider-self-update")}
             label="Let providers update themselves"
             scope="host"

@@ -2626,7 +2626,7 @@ describe("App", () => {
       "aria-selected",
       "true",
     );
-    expect(screen.getByLabelText("Permission persistence")).toHaveTextContent(
+    expect(screen.getByLabelText("How long approvals last")).toHaveTextContent(
       "Current session only",
     );
 

@@ -19,7 +19,8 @@ export function StalledTurnSettings({
     <SettingsSection title="Stalled turns">
       <div className="setgroup">
         <SettingRow
-          description="Notices a turn whose provider goes silent this long, and Strict ends it."
+          description="Tells you when a provider has said nothing for this long in the middle of its work."
+          more="With Strict on, Octant also stops the turn."
           focused={focusedSetting === settingId("stalled-turn-limit")}
           label="Stalled-turn limit"
           scope="host"
@@ -33,7 +34,8 @@ export function StalledTurnSettings({
         {/* The other three limits are rarely changed, so they stand folded. */}
         <SettingsFold title="More limits">
           <SettingRow
-            description="A thread under Strict keeps the limit above at every level."
+            description="The same limit for threads at Full access."
+            more="A thread under Strict uses the limit above at every access level."
             atDefault={props.settings.fullAccessStalledTurnLimitMinutes === null}
             defaultValue="Off"
             focused={focusedSetting === settingId("full-access-stalled-turn-limit")}
@@ -51,9 +53,9 @@ export function StalledTurnSettings({
             />
           </SettingRow>
           <SettingRow
-            description="How long a running tool call can hold off the stalled-turn limit."
+            description="How long a quiet command or tool may run before the limit above starts to count."
             focused={focusedSetting === settingId("provider-tool-call-pause-limit")}
-            label="Tool-call pause limit"
+            label="Time allowed for a running tool"
             scope="host"
             settingId="provider-tool-call-pause-limit"
           >
@@ -65,7 +67,7 @@ export function StalledTurnSettings({
             />
           </SettingRow>
           <SettingRow
-            description="Stops a dev server and the like when its thread is quiet this long."
+            description="Stops a dev server and other background work when its thread is quiet this long."
             focused={focusedSetting === settingId("background-session-idle-limit")}
             label="Background work limit"
             scope="host"
@@ -133,7 +135,7 @@ function ProviderToolCallPauseLimitSelect(props: {
         );
   return (
     <OctantSelectField
-      aria-label={props.label ?? "Tool-call pause limit"}
+      aria-label={props.label ?? "Time allowed for a running tool"}
       id={props.id ?? "provider-tool-call-pause-limit"}
       onValueChange={(value) => props.onChange(value === "off" ? null : Number(value))}
       options={[

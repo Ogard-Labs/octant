@@ -120,8 +120,8 @@ export function ProviderCredentialPassThroughSettings(
           );
         })}
         <SettingRow
-          description="Its name as your environment has it, passed on from the next turn."
-          more="A provider terminal also runs your shell's startup files, which may set credentials again."
+          description="Type the variable's name as it stands in your terminal."
+          more="It is passed on from the next turn. A provider terminal also runs your shell's startup files, which may set credentials again."
           focused={addFocused}
           htmlFor={`${ids}-name`}
           label="Let a credential through"

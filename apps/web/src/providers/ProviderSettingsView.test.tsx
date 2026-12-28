@@ -259,7 +259,7 @@ describe("ProviderSettingsView", () => {
     const discovery = screen.getByRole("region", { name: "Find providers" });
     const providers = screen.getByRole("region", { name: "Providers" });
     // The defaults stand in Advanced, the page's last fold.
-    expect(screen.queryByLabelText("Permission persistence")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("How long approvals last")).not.toBeInTheDocument();
     expect(
       providers.compareDocumentPosition(discovery) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();

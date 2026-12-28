@@ -203,21 +203,21 @@ function labels(s: ConnectThreadSettingsPart): Readonly<Record<string, string>> 
       return {
         "Stalled-turn limit": minutes(s.stalledTurnLimitMinutes),
         "Stalled-turn limit at Full access": minutes(s.fullAccessStalledTurnLimitMinutes),
-        "Tool-call pause limit": minutes(s.providerToolCallPauseLimitMinutes),
+        "Time allowed for a running tool": minutes(s.providerToolCallPauseLimitMinutes),
         "Background work limit": minutes(s.backgroundSessionIdleLimitMinutes),
       };
     case "compaction":
       return {
-        "Octant compaction": percent(s.autoCompactOctantWindowPercent),
-        "Runtime compaction":
+        "Compaction on Octant's agent": percent(s.autoCompactOctantWindowPercent),
+        "Compaction on a provider's agent":
           s.autoCompactRuntimeWindowPercent === null
-            ? "Runtime decides"
+            ? "Provider decides"
             : percent(s.autoCompactRuntimeWindowPercent),
         "Idle compaction": minutes(s.autoCompactIdleMinutes),
         "Plan limit compaction": percent(s.autoCompactLimitPercent),
         "Claude Code after a pause": {
           "when-you-return": "When you return",
-          "before-cache-expiry": "Before the cache expires",
+          "before-cache-expiry": "Before it costs more",
           never: "Never",
         }[s.claudeQuietCompaction],
         "Claude Code on a schedule": on(s.claudeScheduleCompaction),

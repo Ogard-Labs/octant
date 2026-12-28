@@ -92,7 +92,7 @@ turn event budget. A session that goes fully silent still times out, at the
 stalled-turn limit: a setting in Settings › Providers & Models, 30 minutes by
 default, from 5 minutes to 8 hours, which may be turned off. A provider tool
 call the runtime reports as running pauses that clock, as an app-managed call
-does, for at most the tool-call pause limit: a second setting there, two
+does, for at most **Time allowed for a running tool**: a second setting there, two
 hours by default, from 5 minutes to 24 hours, which may be turned off
 (maintainer decision, 2026-11-12). Force stop is unchanged (maintainer
 request, 2026-11-12).
@@ -928,8 +928,8 @@ The hold is bounded. The stalled-turn limit counts its silence as it counts
 any other; the person's stop ends it, and on an idle runtime the driver
 reports the turn interrupted and stops the session, which ends every
 background task in it. Below Full access, past the person's count of turns
-the runtime may start by itself (Settings › Limits › Tool steps, **Turns
-a runtime starts by itself**, `runtimeTurnsPerTurn`, 1 to 4,096, default 256;
+the runtime may start by itself (Settings › Limits › Tool steps, **Extra turns
+an agent may start by itself**, `runtimeTurnsPerTurn`, 1 to 4,096, default 256;
 a fixed 16 until the maintainer decision of 2026-11-14), the person's turn
 completes and the session is stopped; at Full access there is no such count.
 A held turn takes messages (maintainer decision, 2026-11-14): a message the

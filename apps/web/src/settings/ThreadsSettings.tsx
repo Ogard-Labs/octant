@@ -72,7 +72,8 @@ export function ThreadsSettings(props: ThreadsSettingsProps) {
         <div className="setgroup">
           <SettingRow
             label="Stream replies"
-            description="Off waits for the full answer; reasoning stays expandable."
+            description="Shows a reply while it is being written."
+            more="Off, the answer appears once it is complete. You can open the agent's reasoning either way."
             scope="app"
             settingId="stream-replies"
             focused={focusedSetting === settingId("stream-replies")}
@@ -122,7 +123,7 @@ function EarlierThreadKindSettings(props: ThreadsSettingsProps) {
   const { focusedSetting, settings } = props;
   const showChat = (
     <SettingRow
-      description="They have no file or shell access, and hidden ones stay saved."
+      description="Conversations that cannot use your files, and stay saved while hidden."
       focused={focusedSetting === settingId("enable-chat")}
       label="Show text conversations"
       scope="app"
@@ -137,7 +138,7 @@ function EarlierThreadKindSettings(props: ThreadsSettingsProps) {
   );
   const showWork = (
     <SettingRow
-      description="Threads that work in one folder, which stay saved while hidden."
+      description="Threads that work in one folder, and stay saved while hidden."
       focused={focusedSetting === settingId("enable-work")}
       label="Show folder threads"
       scope="app"
@@ -233,14 +234,14 @@ const SETTLE_RULE_ROWS = [
     key: "whenPullRequestClosesUnmerged",
     field: "closed",
     label: "When its pull request closes without merging",
-    description: "May settle an agent that is replacing its pull request.",
+    description: "Settles the thread even if its agent is making a new pull request.",
   },
   {
     settingId: "keep-with-open-pr",
     key: "keepWithOpenPullRequest",
     field: "keepOpen",
     label: "Keep threads that have an open pull request",
-    description: "You can still settle one yourself.",
+    description: "Octant never settles these for you, but you still can.",
   },
 ] as const;
 
@@ -324,7 +325,8 @@ export function SettledThreadSettings({
     <SettingsSection title="Settled threads">
       <div className="setgroup">
         <SettingRow
-          description="Un-settle brings a thread back."
+          description="Moves finished threads out of the main list."
+          more="Un-settle brings one back."
           focused={focusedSetting === settingId("put-away-when-done")}
           label="Settle threads automatically"
           scope="host"
@@ -365,7 +367,8 @@ export function SettledThreadSettings({
         ))}
         <SettingRow
           dependent={props.settings.putAwayThreadsWhenDone ? "active" : "inactive"}
-          description="Queued follow-ups, wake-ups and automations keep a thread open."
+          description="Settles a thread nothing has happened in for this long."
+          more="A queued follow-up, a wake-up, an automation or a question waiting for your answer keeps the thread open."
           focused={focusedSetting === settingId("put-away-when-inactive")}
           label="Settle after no activity"
           scope="host"
@@ -385,7 +388,7 @@ export function SettledThreadSettings({
           />
         </SettingRow>
         <SettingRow
-          description="Archiving keeps everything."
+          description="Moves settled threads to Archive, where everything in them is kept."
           focused={focusedSetting === settingId("completed-thread-archive")}
           label="Archive settled threads"
           scope="host"

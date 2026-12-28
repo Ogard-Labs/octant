@@ -1812,7 +1812,7 @@ CI or reviewers should be woken, not left polling; maintainer request,
   accounts go to the same thread for triage once per GitHub ID. An open inline thread from
   another author waits for a person to resolve it. Its comments cannot spend the repair
   budget. Each started turn carrying review feedback, including an inline review thread,
-  spends one of the **Wakes per pull-request watch** set in Settings for this enrollment,
+  spends one of the **Times a pull request may start its thread** set in Settings for this enrollment,
   including after restart. When more feedback arrives at the limit, or two consecutive quiet
   polls after a repair see the same head and the same previously handled failures, the watch
   stops and requests a human follow-up in **Needs me**. The host stops babysitting when it

@@ -39,7 +39,7 @@ describe("ProviderAdvancedSettings", () => {
     expect(fold().open).toBe(false);
     fireEvent.click(screen.getByText("Advanced", { selector: ".setfold__title" }));
     await vi.waitFor(() => expect(fold().open).toBe(true));
-    expect(screen.getByRole("combobox", { name: "Permission persistence" })).toBeVisible();
+    expect(screen.getByRole("combobox", { name: "How long approvals last" })).toBeVisible();
   });
 
   it("offers the first model endpoint only while there is none", async () => {

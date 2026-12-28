@@ -123,9 +123,9 @@ export function MicrophonePicker(props: {
       />
     </div>,
     missing ? (
-      <span role="status">Not connected, so the system default records instead.</span>
+      <span role="status">That microphone is not connected, so the system default is used.</span>
     ) : unnamed || hidden ? (
-      "Allow the microphone once, as Test microphone does, to see their names."
+      "Press Record below once and allow the microphone, and its name shows here."
     ) : undefined,
   );
 }

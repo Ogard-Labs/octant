@@ -22,6 +22,8 @@ import {
 } from "@octant/domain";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useSettingsDisplay } from "../privacy/displayMask";
+import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
+import { formatDateTime } from "../theme/timestampFormat";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -46,6 +48,18 @@ const CHANNEL_OPTIONS: ReadonlyArray<{
   { value: "preview", label: "Preview" },
   { value: "nightly", label: "Nightly" },
 ];
+
+/** Who updates the installation, where it is not Octant itself. */
+const OWNER_WORDS: Readonly<
+  Partial<Record<HostUpdateManagementSnapshot["capabilities"]["owner"], string>>
+> = {
+  "self-built": "built from source",
+  desktop: "updated by the Octant app",
+  "package-manager": "updated by its package manager",
+  container: "runs in a container",
+  "temporary-ssh": "running for this connection only",
+  "unknown-legacy": "set up by an earlier Octant",
+};
 
 const DEFAULT_PREPARE_POLL_MS = 500;
 const MAX_PREPARE_POLLS = 240;
@@ -95,6 +109,7 @@ export function RemoteHostUpdates({ port }: { readonly port: HostUpdateClientOpt
 
 export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps) {
   const display = useSettingsDisplay();
+  const timestampFormat = useTimestampFormat();
   const maskedKey = useId();
   const { client, readOnlyReason, pollIntervalMs = DEFAULT_PREPARE_POLL_MS } = props;
   const hostLabel =
@@ -470,35 +485,52 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
       : status?.state === "idle"
         ? snapshot.availableVersion
         : undefined;
+  // Nothing installed here can update itself, so the row says that and the
+  // rows that set how it updates are not drawn.
+  const notSetUp = caps.owner === "none";
+  const ownerWords = OWNER_WORDS[caps.owner];
+  const formatDate = (value: string) =>
+    formatDateTime(value, { dateStyle: "medium", timeStyle: "short" }, timestampFormat);
   const summaryParts = [
     `Octant ${snapshot.runningVersion}`,
     CHANNEL_OPTIONS.find((option) => option.value === activeChannel)?.label ?? activeChannel,
-    caps.owner === "self-managed" ? "self-managed" : `managed by ${caps.owner}`,
-    snapshot.workInFlightCount > 0 ? `${snapshot.workInFlightCount} active` : "idle",
+    ...(ownerWords === undefined ? [] : [ownerWords]),
+    snapshot.workInFlightCount > 0 ? `${snapshot.workInFlightCount} running` : "nothing running",
     ...(snapshot.pendingApprovalCount > 0
       ? [`${snapshot.pendingApprovalCount} waiting for approval`]
       : []),
-    ...(snapshot.lastCheckAt === undefined ? [] : [`checked ${snapshot.lastCheckAt}`]),
+    ...(snapshot.lastCheckAt === undefined ? [] : [`checked ${formatDate(snapshot.lastCheckAt)}`]),
   ];
 
   return (
     <>
       <SettingRow
-        description={display.text(summaryParts.join(" · "))}
+        description={
+          notSetUp
+            ? `Updates are not set up on ${props.hostLabel === undefined ? "this" : "that"} computer.`
+            : display.text(summaryParts.join(" · "))
+        }
         label={hostLabel}
+        more={
+          notSetUp && caps.skipReason !== undefined
+            ? display.text(caps.skipReason, "host")
+            : undefined
+        }
         scope="host"
         settingId={`host-updates-${hostKey}-summary`}
       >
         <div className="app-update__actions">
-          <OctantButton
-            disabled={busy || !caps.canCheck}
-            onClick={() => void checkForUpdate()}
-            size="sm"
-            type="button"
-            variant="secondary"
-          >
-            {status?.state === "preparing" ? "Checking…" : "Check for updates"}
-          </OctantButton>
+          {notSetUp && !caps.canCheck ? null : (
+            <OctantButton
+              disabled={busy || !caps.canCheck}
+              onClick={() => void checkForUpdate()}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              {status?.state === "preparing" ? "Checking…" : "Check for updates"}
+            </OctantButton>
+          )}
           {availableVersion !== undefined && availableVersion !== snapshot.runningVersion ? (
             <OctantButton
               disabled={
@@ -520,7 +552,7 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
           {compatibility.message}
         </OctantAlert>
       ) : null}
-      {caps.skipReason === undefined ? null : (
+      {notSetUp || caps.skipReason === undefined ? null : (
         <OctantAlert layout="row" tone="neutral">
           {display.text(caps.skipReason, "host")}
         </OctantAlert>
@@ -556,127 +588,134 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
         </OctantAlert>
       ) : null}
 
-      <SettingRow
-        description="Choose when this computer checks for and installs signed updates."
-        label="Automatic updates"
-        scope="host"
-        settingId={`host-updates-${hostKey}-mode`}
-      >
-        <OctantSelectField
-          aria-label="Automatic updates"
-          disabled={busy || !caps.canChangePolicy}
-          onValueChange={(nextMode) => {
-            void applyPolicy({ mode: nextMode as HostUpdatePolicyMode });
-          }}
-          options={HOST_UPDATE_POLICY_MODES.map((mode) => ({
-            id: mode,
-            label: MODE_LABELS[mode],
-          }))}
-          value={snapshot.policy.mode}
-        />
-      </SettingRow>
-
-      {snapshot.policy.mode === "scheduled" ? (
-        <SettingRow
-          description="Start time (24h), duration in minutes, and time zone."
-          label="Update window"
-          scope="host"
-          settingId={`host-updates-${hostKey}-window`}
-        >
-          <div className="app-update__actions">
-            <OctantInput
-              aria-label="Window start time"
-              disabled={busy || !caps.canSchedule}
-              onChange={(event) => setWindowStart(event.target.value)}
-              value={windowStart}
-            />
-            <OctantInput
-              aria-label="Window duration minutes"
-              disabled={busy || !caps.canSchedule}
-              onChange={(event) => setWindowDuration(event.target.value)}
-              value={windowDuration}
-            />
-            <OctantInput
-              aria-label="Window time zone"
-              disabled={busy || !caps.canSchedule}
-              onChange={(event) => setWindowZone(event.target.value)}
-              value={windowZone}
-            />
-            <OctantButton
-              disabled={busy || !caps.canSchedule}
-              onClick={() => void saveWindow()}
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
-              Save window
-            </OctantButton>
-          </div>
-        </SettingRow>
-      ) : null}
-
-      <SettingRow
-        description="Switching to a slower channel waits for a newer compatible release."
-        label="Release channel"
-        scope="host"
-        settingId={`host-updates-${hostKey}-channel`}
-      >
-        <OctantSelectField
-          aria-label="Release channel"
-          disabled={busy || !caps.canChangePolicy}
-          onValueChange={(nextChannel) => {
-            const ring: HostUpdateRing = ringForChannelName(nextChannel as HeadlessChannelName);
-            void applyPolicy({ ring });
-          }}
-          options={CHANNEL_OPTIONS.map((opt) => ({ id: opt.value, label: opt.label }))}
-          value={activeChannel}
-        />
-      </SettingRow>
-
-      <SettingRow
-        description="Hold this computer on one exact version."
-        label="Pinned version"
-        scope="host"
-        settingId={`host-updates-${hostKey}-pin`}
-      >
-        <SettingsAddField>
-          <OctantInput
-            aria-label="Pinned version"
-            disabled={busy || !caps.canChangePolicy}
-            onChange={(event) => setPinDraft(event.target.value)}
-            value={pinDraft}
-          />
-          {snapshot.policy.pinnedVersion === undefined ? (
-            <OctantButton
-              disabled={busy || !caps.canChangePolicy || pinDraft.trim().length === 0}
-              onClick={() => void applyPolicy({ mode: "pinned", pinnedVersion: pinDraft.trim() })}
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
-              Pin
-            </OctantButton>
-          ) : (
-            <OctantButton
+      {notSetUp ? null : (
+        <>
+          <SettingRow
+            description="Choose when this computer looks for updates and when it installs them."
+            label="Automatic updates"
+            scope="host"
+            settingId={`host-updates-${hostKey}-mode`}
+          >
+            <OctantSelectField
+              aria-label="Automatic updates"
               disabled={busy || !caps.canChangePolicy}
-              onClick={() => void applyPolicy({ mode: "manual", pinnedVersion: null })}
-              size="sm"
-              type="button"
-              variant="secondary"
+              onValueChange={(nextMode) => {
+                void applyPolicy({ mode: nextMode as HostUpdatePolicyMode });
+              }}
+              options={HOST_UPDATE_POLICY_MODES.map((mode) => ({
+                id: mode,
+                label: MODE_LABELS[mode],
+              }))}
+              value={snapshot.policy.mode}
+            />
+          </SettingRow>
+
+          {snapshot.policy.mode === "scheduled" ? (
+            <SettingRow
+              description="When updates may be installed: start time, length in minutes, and time zone."
+              label="Update window"
+              scope="host"
+              settingId={`host-updates-${hostKey}-window`}
             >
-              Unpin
-            </OctantButton>
-          )}
-        </SettingsAddField>
-      </SettingRow>
+              <div className="app-update__actions">
+                <OctantInput
+                  aria-label="Window start time"
+                  disabled={busy || !caps.canSchedule}
+                  onChange={(event) => setWindowStart(event.target.value)}
+                  value={windowStart}
+                />
+                <OctantInput
+                  aria-label="Window duration minutes"
+                  disabled={busy || !caps.canSchedule}
+                  onChange={(event) => setWindowDuration(event.target.value)}
+                  value={windowDuration}
+                />
+                <OctantInput
+                  aria-label="Window time zone"
+                  disabled={busy || !caps.canSchedule}
+                  onChange={(event) => setWindowZone(event.target.value)}
+                  value={windowZone}
+                />
+                <OctantButton
+                  disabled={busy || !caps.canSchedule}
+                  onClick={() => void saveWindow()}
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                >
+                  Save window
+                </OctantButton>
+              </div>
+            </SettingRow>
+          ) : null}
+
+          <SettingRow
+            description="Which versions this computer gets, from finished releases to early ones."
+            more="Going to a steadier channel waits for a newer release that fits."
+            label="Release channel"
+            scope="host"
+            settingId={`host-updates-${hostKey}-channel`}
+          >
+            <OctantSelectField
+              aria-label="Release channel"
+              disabled={busy || !caps.canChangePolicy}
+              onValueChange={(nextChannel) => {
+                const ring: HostUpdateRing = ringForChannelName(nextChannel as HeadlessChannelName);
+                void applyPolicy({ ring });
+              }}
+              options={CHANNEL_OPTIONS.map((opt) => ({ id: opt.value, label: opt.label }))}
+              value={activeChannel}
+            />
+          </SettingRow>
+
+          <SettingRow
+            description="Keeps this computer on one exact version."
+            label="Pinned version"
+            scope="host"
+            settingId={`host-updates-${hostKey}-pin`}
+          >
+            <SettingsAddField>
+              <OctantInput
+                aria-label="Pinned version"
+                disabled={busy || !caps.canChangePolicy}
+                onChange={(event) => setPinDraft(event.target.value)}
+                value={pinDraft}
+              />
+              {snapshot.policy.pinnedVersion === undefined ? (
+                <OctantButton
+                  disabled={busy || !caps.canChangePolicy || pinDraft.trim().length === 0}
+                  onClick={() =>
+                    void applyPolicy({ mode: "pinned", pinnedVersion: pinDraft.trim() })
+                  }
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                >
+                  Pin
+                </OctantButton>
+              ) : (
+                <OctantButton
+                  disabled={busy || !caps.canChangePolicy}
+                  onClick={() => void applyPolicy({ mode: "manual", pinnedVersion: null })}
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                >
+                  Unpin
+                </OctantButton>
+              )}
+            </SettingsAddField>
+          </SettingRow>
+        </>
+      )}
 
       {snapshot.rollbackCandidate === undefined ? null : (
         <SettingRow
           description={
             snapshot.rollbackCandidate.compatible
-              ? `Keep ${display.text(snapshot.rollbackCandidate.version)} ready to switch back to.`
+              ? `${display.text(snapshot.rollbackCandidate.version)} is kept so you can switch back to it.`
               : snapshot.rollbackCandidate.reason === undefined
-                ? "Previous version requires restoring a backup."
+                ? "Going back to it means restoring a backup."
                 : display.text(snapshot.rollbackCandidate.reason, "host")
           }
           label="Previous version"
@@ -708,7 +747,7 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
           <ul>
             {snapshot.history.map((entry, idx) => (
               <li key={`${String(entry.requestId)}-${idx}`}>
-                {entry.recordedAt}: {display.text(entry.fromVersion)} →{" "}
+                {formatDate(entry.recordedAt)}: {display.text(entry.fromVersion)} →{" "}
                 {display.text(entry.toVersion)} ({entry.outcome}
                 {entry.failureReason === undefined ? "" : `, ${entry.failureReason}`})
               </li>

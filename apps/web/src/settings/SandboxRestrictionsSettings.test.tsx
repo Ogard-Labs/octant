@@ -284,7 +284,7 @@ describe("sandbox restrictions settings", () => {
     );
     expect(
       screen.getByText(
-        "Grant write access to /shared/library. Saved for future runs; this does not enable Strict.",
+        "Allows write access to /shared/library. This is saved for later runs and does not turn Strict on.",
       ),
     ).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Allow for this session" }));

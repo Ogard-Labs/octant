@@ -75,13 +75,14 @@ export function ProviderAdvancedSettings(props: ProviderAdvancedSettingsProps) {
             <SettingsSection title="Defaults">
               <div className="setgroup">
                 <SettingRow
-                  description="With Current session only, approval cards can offer Allow for this session."
-                  label="Permission persistence"
+                  description="Whether an approval you give lasts for the session or is remembered for the Project."
+                  more="With Current session only, approval cards can offer Allow for this session."
+                  label="How long approvals last"
                   scope="host"
                   settingId="provider-permission-persistence"
                 >
                   <OctantSelectField
-                    aria-label="Permission persistence"
+                    aria-label="How long approvals last"
                     className="settings-view__select window-no-drag"
                     disabled={props.busy}
                     onValueChange={(value) =>
@@ -100,7 +101,7 @@ export function ProviderAdvancedSettings(props: ProviderAdvancedSettingsProps) {
               <SettingsSection title="Model endpoints">
                 <div className="setgroup">
                   <SettingRow
-                    description="An API provider or a service you run, which Octant's own agent needs."
+                    description="Add an API provider or a model service you run yourself to use Octant's own agent."
                     label="None added"
                     scope="host"
                     settingId="model-endpoints"

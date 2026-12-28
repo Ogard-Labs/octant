@@ -473,9 +473,9 @@ description exists only in the composer's draft.
     names a component after its file, so the name is the file's base name
     without `.svelte`.
 
-  Each listed object is one property read. A pick reads at most **Property
-  reads per picked element** objects (32, 1 to 1,024) and follows at most
-  **Objects deep per picked element** (8, 1 to 64) from the node, both on
+  Each listed object is one property read. A pick reads at most **Properties
+  to look through** objects (32, 1 to 1,024) and follows at most
+  **Levels to look through** (8, 1 to 64) from the node, both on
   Settings › Browser; past either, the pick still adds the element, without
   the component. Names and files are read as values only, never a
   function's text, and a name or file holding a control character, a line

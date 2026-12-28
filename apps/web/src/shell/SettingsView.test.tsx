@@ -511,10 +511,10 @@ describe("SettingsView", () => {
     const { unmount } = renderSettings(COMPACTION_PAGE);
     const page = screen.getByRole("region", { name: "Compaction" });
     for (const name of [
-      "Compact Octant threads",
-      "Compact runtime threads",
+      "Compact threads on Octant's agent",
+      "Compact threads on a provider's agent",
       "Compact quiet threads",
-      "Claude threads after the cache expires",
+      "Compact Claude threads after a break",
       "Compact near a usage limit",
     ]) {
       expect(within(page).getByRole("combobox", { name })).toBeVisible();
@@ -590,7 +590,7 @@ describe("SettingsView", () => {
     ).toEqual([
       "When the window fills for Claude work",
       "When a thread goes quiet for Claude work",
-      "After the cache expires for Claude work",
+      "After a break for Claude work",
       "Between scheduled runs for Claude work",
       "Near a usage limit for Claude work",
     ]);
@@ -662,10 +662,10 @@ describe("SettingsView", () => {
   it("compacts Octant threads at 85% by default and leaves runtimes to themselves", async () => {
     const user = userEvent.setup();
     const { props } = renderSettings(COMPACTION_PAGE);
-    const octant = screen.getByRole("combobox", { name: "Compact Octant threads" });
-    const runtime = screen.getByRole("combobox", { name: "Compact runtime threads" });
+    const octant = screen.getByRole("combobox", { name: "Compact threads on Octant's agent" });
+    const runtime = screen.getByRole("combobox", { name: "Compact threads on a provider's agent" });
     expect(octant).toHaveTextContent("At 85% full");
-    expect(runtime).toHaveTextContent("Runtime decides");
+    expect(runtime).toHaveTextContent("Provider decides");
     await user.click(runtime);
     await user.click(await screen.findByRole("option", { name: "At 70% full" }));
     expect(props.onSettingsChange).toHaveBeenCalledWith({ autoCompactRuntimeWindowPercent: 70 });
@@ -702,7 +702,7 @@ describe("SettingsView", () => {
       } as never,
     });
 
-    await user.click(screen.getByLabelText("More about Compact runtime threads"));
+    await user.click(screen.getByLabelText("More about Compact threads on a provider's agent"));
 
     expect(
       await screen.findByText(
@@ -724,10 +724,10 @@ describe("SettingsView", () => {
   it("offers to compact a Claude thread when the person returns by default, and saves the choice they pick", async () => {
     const user = userEvent.setup();
     const { props } = renderSettings(COMPACTION_PAGE);
-    const rule = screen.getByRole("combobox", { name: "Claude threads after the cache expires" });
+    const rule = screen.getByRole("combobox", { name: "Compact Claude threads after a break" });
     expect(rule).toHaveTextContent("When you return");
     await user.click(rule);
-    await user.click(await screen.findByRole("option", { name: "Before the cache expires" }));
+    await user.click(await screen.findByRole("option", { name: "Before it costs more" }));
     expect(props.onSettingsChange).toHaveBeenCalledWith({
       claudeQuietCompaction: "before-cache-expiry",
     });
@@ -742,8 +742,8 @@ describe("SettingsView", () => {
       settings: { ...defaultShellSettings(), claudeCacheCompaction: true },
     });
     expect(
-      screen.getByRole("combobox", { name: "Claude threads after the cache expires" }),
-    ).toHaveTextContent("Before the cache expires");
+      screen.getByRole("combobox", { name: "Compact Claude threads after a break" }),
+    ).toHaveTextContent("Before it costs more");
   });
 
   it("leaves the limit rule off by default and turns it on at the share the person picks", async () => {
@@ -1011,7 +1011,7 @@ describe("SettingsView", () => {
         fetch,
       },
     });
-    expect(await screen.findByText(/Octant 0\.2\.0 · Preview · self-managed/)).toBeVisible();
+    expect(await screen.findByText(/^Octant 0\.2\.0 · Preview · (?!self-managed)/)).toBeVisible();
     expect(screen.getByRole("combobox", { name: "Automatic updates" })).toBeVisible();
     expect(requests.map((r) => r.action)).toEqual(["inspect"]);
     fireEvent.click(screen.getByRole("button", { name: "Update all computers…" }));
@@ -1194,7 +1194,7 @@ describe("SettingsView", () => {
     expect(
       chat.getByRole("switch", { name: "Suggest my next message in text conversations" }),
     ).toBeChecked();
-    expect(chat.getByRole("combobox", { name: "Default research backend" })).toBeVisible();
+    expect(chat.getByRole("combobox", { name: "Search used for research" })).toBeVisible();
     const work = within(within(fold).getByRole("group", { name: "Folder threads" }));
     expect(work.getByRole("switch", { name: "Show folder threads" })).toBeChecked();
     expect(
@@ -1275,7 +1275,7 @@ describe("SettingsView", () => {
     });
     expectOpen("Threads");
     // Its row is in the closed fold, which the link opens.
-    expect(screen.getByRole("combobox", { name: "Default research backend" })).toHaveFocus();
+    expect(screen.getByRole("combobox", { name: "Search used for research" })).toHaveFocus();
   });
 
   it("lands a coordinator limit's old Permissions link on its row on Orchestration", () => {
@@ -1538,6 +1538,20 @@ describe("SettingsView", () => {
     const firstRow = within(general).getAllByTestId("setting-row")[0]!;
     expect(within(firstRow).queryByText("This app")).toBeNull();
   });
+
+  it.each([
+    ["notifications", /Phone notifications|Automation notifications/],
+    ["editor", /Language servers|Debug adapters/],
+    ["orchestration", /Agents|Coordinator playbooks/],
+  ] as const)(
+    "leaves rows this window cannot draw out of the scope line on %s",
+    (section, notDrawn) => {
+      renderSettings({ initialDeepLink: { section } });
+
+      const line = within(screen.getByRole("main")).queryByText(/^Applies to/);
+      expect(line?.textContent ?? "").not.toMatch(notDrawn);
+    },
+  );
 
   it("tells a screen reader the scope of a page whose settings all apply to one place", () => {
     renderSettings({ initialDeepLink: { section: "limits" } });
@@ -1863,7 +1877,7 @@ describe("SettingsView", () => {
       discoveryController: discoveryControllerFixture(),
       initialDeepLink: { section: "orchestration" },
     });
-    const pause = await screen.findByRole("combobox", { name: "Tool-call pause limit" });
+    const pause = await screen.findByRole("combobox", { name: "Time allowed for a running tool" });
     expect(pause).toHaveTextContent("2 hours");
     await user.click(pause);
     await user.click(await screen.findByRole("option", { name: "8 hours" }));
@@ -2068,7 +2082,7 @@ describe("SettingsView", () => {
     navigateTo("Threads");
     fireEvent.click(screen.getByText("Text conversations and folder threads"));
     expect(screen.getByRole("form", { name: "Text conversations" })).toBeVisible();
-    expect(screen.getByRole("combobox", { name: "Default research backend" })).toHaveTextContent(
+    expect(screen.getByRole("combobox", { name: "Search used for research" })).toHaveTextContent(
       "Automatic",
     );
     expect(screen.getByRole("alert")).toHaveTextContent("changed elsewhere");
@@ -3400,12 +3414,12 @@ describe("SettingsView", () => {
       } as never,
     });
     // Skill folders sit directly under Skills without an extra sub-tab hop.
-    expect(await screen.findByText(/future-skills: Folder does not exist yet/)).toBeVisible();
+    expect(await screen.findByText(/future-skills: This folder does not exist yet/)).toBeVisible();
     const before = execute.mock.calls.length;
     readable = true;
     fireEvent.click(screen.getByRole("button", { name: "Refresh folder status" }));
-    expect(await screen.findByText(/future-skills: Folder is readable/)).toHaveTextContent(
-      "1 skill entry indexed",
+    expect(await screen.findByText(/future-skills: Octant can read this folder/)).toHaveTextContent(
+      "1 skill found",
     );
     expect(execute.mock.calls.length).toBeGreaterThan(before);
     expect(execute.mock.calls.every(([command]) => command.kind === "reconcile-skills")).toBe(true);
@@ -3466,7 +3480,7 @@ describe("SettingsView", () => {
     expectOpen("MCP & Connectors");
     navigateTo("Skills");
     expectOpen("Skills");
-    expect(await screen.findByText(/missing-skills: Folder does not exist yet/)).toBeVisible();
+    expect(await screen.findByText(/missing-skills: This folder does not exist yet/)).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Choose folder…" }));
     await waitFor(() =>
       expect(onSettingsChange).toHaveBeenCalledWith({
@@ -3518,9 +3532,7 @@ describe("SettingsView", () => {
     expect(screen.getByRole("heading", { name: "Uploads and downloads" })).toBeInTheDocument();
     const control = screen.getByRole("switch", { name: "Let agents download files" });
     expect(control).toHaveAttribute("aria-checked", "false");
-    expect(
-      screen.getByText("Off blocks downloads below Full access, and Strict asks before each one."),
-    ).toBeVisible();
+    expect(screen.getByText("Lets an agent save files from web pages.")).toBeVisible();
     await userEvent.setup().click(control);
     expect(onSettingsChange).toHaveBeenLastCalledWith({ agentBrowserDownloads: true });
   });
@@ -3568,11 +3580,11 @@ describe("SettingsView", () => {
     // under the row's name.
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Tool steps kept per turn" }));
-    expect(screen.getByText(/stops after 64 runtime events for each step kept/)).toBeVisible();
+    expect(screen.getByText(/more than 64 updates for each step kept/)).toBeVisible();
     await user.click(
       screen.getByRole("button", { name: "Tool steps kept per turn at Full access" }),
     );
-    expect(screen.getByText(/no event count stops the turn/)).toBeVisible();
+    expect(screen.getByText(/the number of steps never stops the turn/)).toBeVisible();
     const belowFull = screen.getByRole("spinbutton", { name: "Tool steps kept per turn" });
     await user.clear(belowFull);
     await user.type(belowFull, "63");
@@ -4183,7 +4195,7 @@ describe("SettingsView", () => {
       ["Bots", "botsEnabled"],
       ["Workflows", "workflowsEnabled"],
       ["Browser page tools", "browserPageToolsEnabled"],
-      ["Cloud machine provisioning", "cloudMachineProvisioningEnabled"],
+      ["Create cloud machines", "cloudMachineProvisioningEnabled"],
     ] as const;
     for (const [label, key] of rows) {
       const toggle = screen.getByRole("switch", { name: label });

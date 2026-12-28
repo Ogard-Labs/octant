@@ -302,7 +302,7 @@ describe("CodeSettingsView", () => {
 
     const requirement = screen.getByRole("switch", { name: "Require a Git repository" });
     expect(requirement).toBeChecked();
-    expect(screen.getByText(/a thread can start without Git/)).toBeVisible();
+    expect(screen.getByText(/a thread can start without Git/)).toBeInTheDocument();
     expect(screen.queryByRole("switch", { name: "Threads without a Project" })).toBeNull();
 
     await userEvent.setup().click(requirement);
@@ -435,7 +435,7 @@ describe("CodeSettingsView", () => {
 
     const services = screen.getByRole("switch", { name: "Language services" });
     expect(services).toBeChecked();
-    expect(screen.getByText(/from a server that only reads the checkout/)).toBeVisible();
+    expect(screen.getByText(/lets you jump to definitions in the editor/)).toBeVisible();
 
     await userEvent.setup().click(services);
     expect(update).toHaveBeenLastCalledWith({
@@ -590,11 +590,11 @@ describe("CodeSettingsView", () => {
     // happened to send the change.
     expect(
       within(screen.getByRole("region", { name: "External editor" })).getByText(
-        "External editor executable must be an absolute path.",
+        "Enter the full path of the external editor, starting with /.",
       ),
     ).toBeVisible();
     expect(
-      screen.getAllByText("External editor executable must be an absolute path."),
+      screen.getAllByText("Enter the full path of the external editor, starting with /."),
     ).toHaveLength(1);
     expect(screen.getByRole("switch", { name: "Language services" })).toBeChecked();
     expect(field).toHaveValue("editor");

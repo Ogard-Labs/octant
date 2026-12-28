@@ -513,7 +513,7 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
       restoreUnsavedPicks(change);
       setFeedback({
         section: "external-editor",
-        message: "External editor executable must be an absolute path.",
+        message: "Enter the full path of the external editor, starting with /.",
       });
       return;
     }
@@ -521,7 +521,7 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
       restoreUnsavedPicks(change);
       setFeedback({
         section: "external-editor",
-        message: "External editor arguments are limited to 32 entries.",
+        message: "The external editor can have at most 32 arguments.",
       });
       return;
     }
@@ -614,7 +614,8 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
         >
           <div className="setgroup">
             <SettingRow
-              description="Whether a coordinator asks you first, unless its Project chooses."
+              description="Whether a coordinator asks you before it starts a worker thread."
+              more="A Project can make its own choice."
               focused={props.focusedSetting === "code-coordinator-starting"}
               label="Starting workers"
               scope="mode"
@@ -653,7 +654,8 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
               />
             </SettingRow>
             <SettingRow
-              description="Their coordinator's thread and Needs you show them either way."
+              description="Where else worker threads are listed."
+              more="You always find them in their coordinator's thread, and in Needs you when they need you."
               focused={props.focusedSetting === "code-coordinator-show-workers"}
               label="Show workers"
               scope="mode"
@@ -669,7 +671,8 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
               />
             </SettingRow>
             <SettingRow
-              description="Settled and archived workers don't count."
+              description="How many workers one coordinator may have open at a time."
+              more="Settled and archived workers don't count."
               focused={props.focusedSetting === "code-coordinator-open-workers"}
               label="Open workers per coordinator"
               scope="mode"
@@ -748,7 +751,8 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
               </OctantToggleGroup>
             </SettingRow>
             <SettingRow
-              description="Type errors and go to definition, from a server that only reads the checkout."
+              description="Shows type errors and lets you jump to definitions in the editor."
+              more="It runs a language server that can only read the checkout."
               label="Language services"
               focused={props.focusedSetting === "code-language-services"}
               scope="mode"
@@ -786,7 +790,8 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
             : {
                 shell: (
                   <SettingRow
-                    description="On Windows, terminals run only at Full access."
+                    description="The shell new terminals open with."
+                    more="On Windows, terminals run only at Full access."
                     focused={props.focusedSetting === "code-terminal-shell"}
                     label="Terminal shell"
                     scope="mode"
@@ -814,7 +819,7 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
         <SettingsSection title="External editor">
           <div className="setgroup">
             <SettingRow
-              description="An absolute path."
+              description="The full path of the editor that opens your files."
               label="External editor executable"
               scope="app"
               settingId="code-editor-executable"
@@ -833,8 +838,7 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
             <SettingRow
               description={
                 <>
-                  One argument per line, with the placeholders {"{file}"}, {"{line}"} and{" "}
-                  {"{column}"}.
+                  One argument per line. Octant fills in {"{file}"}, {"{line}"} and {"{column}"}.
                 </>
               }
               label="External editor arguments"
@@ -865,7 +869,7 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
       >
         <div className="setgroup">
           <SettingRow
-            description="Auto, recommended, lets a reviewer approve actions and asks you when none can."
+            description="With Auto, recommended, a reviewer approves actions and you are asked when none can."
             focused={props.focusedSetting === "code-default-access"}
             label="Default access"
             scope="mode"
@@ -887,7 +891,8 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
             />
           </SettingRow>
           <SettingRow
-            description="Provider's own falls back to Octant Shield, and a Project can choose another."
+            description="Chooses who approves actions for you in threads on Auto."
+            more="Provider's own uses Octant Shield where the provider has no reviewer. A Project can choose another."
             focused={props.focusedSetting === "code-auto-reviewer"}
             label="Auto reviewer"
             scope="mode"
@@ -910,8 +915,8 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
             description="Strict keeps provider sign-ins, SSH keys and cloud credentials protected."
             more={
               hostPlatform === "win32"
-                ? "On Windows, phase 1 works at Full access with native Codex, in Codex's own Windows sandbox; other providers and lower levels refuse by name. Changes apply to the next turn."
-                : "It applies at every access level and preserves required approvals. Changes apply to the next turn."
+                ? "On Windows, Strict works at Full access with Codex, in Codex's own sandbox. Other providers and lower access levels do not start and say why. Changes apply to the next turn."
+                : "It applies at every access level, and agents still ask where they would otherwise. Changes apply to the next turn."
             }
             focused={
               props.focusedSetting === "code-strict" ||
@@ -969,7 +974,8 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
             />
           </SettingRow>
           <SettingRow
-            description="Off, a thread can start without Git: no branches, diffs or pull requests."
+            description="Threads start only in a folder that uses Git."
+            more="Off, a thread can start without Git, and then has no branches, diffs or pull requests."
             label="Require a Git repository"
             focused={props.focusedSetting === "code-require-git"}
             scope="mode"
@@ -985,7 +991,8 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
             />
           </SettingRow>
           <SettingRow
-            description="After a crash, quit or restart, unless a push may have gone out."
+            description="Picks up interrupted work after a crash, quit or restart."
+            more="A thread that may already have pushed or opened a pull request waits for you instead."
             focused={props.focusedSetting === "code-restart-continuation"}
             label="Continue after restart"
             scope="mode"

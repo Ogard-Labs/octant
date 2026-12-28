@@ -91,7 +91,7 @@ export function ImageGenerationSettingsView(props: ImageGenerationSettingsViewPr
         {imageProviderSettings}
         <SettingsSection
           title="Custom image sources"
-          description="An image model on an OpenAI-compatible endpoint, such as Recraft."
+          description="Make images with another service, such as Recraft, with your own API key for it."
         >
           <div
             className="setgroup"
@@ -152,7 +152,9 @@ export function ImageGenerationSettingsView(props: ImageGenerationSettingsViewPr
                       ),
                     })}
               >
-                {eligible.length === 0 ? "Needs an OpenAI-compatible endpoint." : "None added yet."}
+                {eligible.length === 0
+                  ? "Add the service under Model endpoints first."
+                  : "None added yet."}
               </SettingsEmptyRow>
             ) : null}
             {eligible.length === 0 ? null : (
@@ -193,8 +195,8 @@ export function ImageGenerationSettingsView(props: ImageGenerationSettingsViewPr
           <SettingsSection title="Used without asking">
             <div className="setgroup">
               <SettingRow
-                description="For a thread at Full access, or outside Strict, whose Project keeps no choice."
-                more={`First ready profile is ${firstReady ?? "the first one listed"} now, unless the agent names another ready one outside Strict. Reference images always ask.`}
+                description="Agents make images with this profile when nothing asks you first."
+                more={`That is a thread at Full access, or one with Strict off, in a Project without a choice of its own. First ready profile is ${firstReady ?? "the first one listed"} now. With Strict off, the agent may name another ready one. Reference images always ask.`}
                 label="Image profile used without asking"
                 scope="host"
                 settingId="image-profile-full-access"
@@ -395,13 +397,13 @@ function CustomImageSourceForm(props: {
 
   return (
     <SettingsFormDialog
-      description="An OpenAI-compatible image API, such as Recraft, and the model to use on it."
+      description="Choose the service you added, such as Recraft, and the model that makes the images."
       onClose={() => {
         setProblem(undefined);
         props.onClose();
       }}
       open={props.open}
-      reason="Add an OpenAI-compatible custom endpoint first."
+      reason="Add the service under Model endpoints first."
       submitDisabled={!canAdd}
       submitLabel="Add image source"
       title="Add image source"
@@ -501,7 +503,7 @@ function CustomImageSourceForm(props: {
             setModelId(event.currentTarget.value);
             if (problem?.field === "model") setProblem(undefined);
           }}
-          placeholder="Any model ID the endpoint accepts"
+          placeholder="Any model ID the service accepts"
           spellCheck={false}
           value={modelId}
         />

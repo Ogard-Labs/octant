@@ -181,7 +181,7 @@ export function AppUpdateSettings(
           description={
             servingClient === undefined
               ? "This is not the desktop app, so it does not update itself."
-              : "This browser does not update itself. Manage the computer serving this page below."
+              : "This browser does not update itself. Update the computer it is connected to below."
           }
           focused={props?.focused ?? false}
           label={servingClient === undefined ? "Version" : "This browser"}
@@ -366,12 +366,12 @@ export function AppUpdateSettings(
         <SettingRow
           description={
             allowedRings === undefined || allowedRings.includes("candidate")
-              ? "Preview tests the next release. Going back to Stable waits for a newer stable one."
+              ? "Preview gives you the next release early. Stable waits until it is finished."
               : "Takes effect at the next check."
           }
           more={
             props && (allowedRings === undefined || allowedRings.includes("candidate"))
-              ? "Nightly adds Octant Nightly, a separate app with what is being built now. Switching takes effect at the next check."
+              ? "Going back to Stable waits for a newer stable version. Nightly adds Octant Nightly, a separate app with what is being built now. Switching takes effect at the next check."
               : undefined
           }
           label="Update channel"
@@ -408,7 +408,8 @@ export function AppUpdateSettings(
       {nightly ? null : <NightlyInstallRow bridge={bridge} channel={channel} ring={state?.ring} />}
 
       <SettingRow
-        description={`Off, ${productName} asks the update service only when you check by hand.`}
+        description={`${productName} looks for new versions by itself instead of waiting for you to ask.`}
+        more="Off, it contacts the update service only when you check."
         label="Automatic checks"
         scope="app"
         settingId="app-update-automatic-checks"
@@ -576,8 +577,8 @@ function NightlyInstallRow(props: {
       <SettingRow
         description={
           installed
-            ? "Shares Octant's data. Removing it moves the app to the Trash and leaves the data alone."
-            : "A second app beside Octant, sharing its data, with builds of what has been merged."
+            ? "Installed beside Octant. Removing it moves the app to the Trash and keeps its data."
+            : "A second app beside Octant, with a new version built every night from the latest work."
         }
         label="Octant Nightly"
         scope="app"
@@ -703,7 +704,8 @@ function NightlyDataFold(props: { readonly bridge: OctantHostBridge | undefined 
       title="Nightly's data"
     >
       <SettingRow
-        description="Its own data leaves Octant's alone; Octant's data needs a compatible Octant running."
+        description="Choose whether Nightly keeps its own threads or works with Octant's."
+        more="On its own data, nothing in Octant changes. Octant's data needs Octant running in a version that fits."
         label="Data in use"
         scope="app"
         settingId="app-nightly-data"
@@ -761,7 +763,7 @@ function NightlyDataFold(props: { readonly bridge: OctantHostBridge | undefined 
           description={
             data.running === "test-data"
               ? "In use. Switch to Octant's data and relaunch to remove it."
-              : "Moves it to the Trash; Octant's data is not touched."
+              : "Moves it to the Trash. Octant's data stays as it is."
           }
           label="Nightly's own data"
           scope="app"

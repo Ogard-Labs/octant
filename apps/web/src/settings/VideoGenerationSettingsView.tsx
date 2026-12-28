@@ -38,15 +38,15 @@ export function VideoGenerationSettingsView(props: VideoGenerationSettingsViewPr
           createForm={<VideoProviderCreateForm controller={props.providerController} />}
           heading="Video providers"
           includes={isVideoProfileDriverKind}
-          note="Under Strict, an agent asks on a card, with the price, before it makes a clip."
+          note="With Strict on, an agent asks you and shows the price before it makes a clip."
         />
       )}
       {ready.length < 2 ? null : (
         <SettingsSection title="Used without asking">
           <div className="setgroup">
             <SettingRow
-              description="For a thread at Full access, or outside Strict, whose Project keeps no choice."
-              more={`First ready profile is ${firstReady ?? "the first one listed"} now, unless the agent names another ready one outside Strict. A clip made from images always asks.`}
+              description="Agents make video with this profile when nothing asks you first."
+              more={`That is a thread at Full access, or one with Strict off, in a Project without a choice of its own. First ready profile is ${firstReady ?? "the first one listed"} now. With Strict off, the agent may name another ready one. A clip made from images always asks.`}
               label="Video profile used without asking"
               scope="host"
               settingId="video-profile-full-access"

@@ -501,9 +501,9 @@ const SECTION_DESCRIPTIONS: Readonly<Partial<Record<SettingsSectionId, string>>>
   text: "Fonts and sizes for the interface, code, terminals and transcripts.",
   sidebar: "What the sidebar lists, and in what order.",
   keybindings: "The keys for each command.",
-  providers: "Accounts, API providers and model endpoints, and the models each offers.",
+  providers: "Connect the AI services you use, and choose which of their models you see.",
   navigator: "Navigator's avatar and model, and the models for background tasks.",
-  voice: "Speech, text-to-speech, image and video providers.",
+  voice: "Dictation, reading aloud, and the services that make images and video.",
   usage: "What your threads used and how turns went.",
   code: "How a new thread starts, what sending does, and when a thread settles.",
   "chat-work": "Guidance for agents across threads.",
@@ -512,7 +512,7 @@ const SECTION_DESCRIPTIONS: Readonly<Partial<Record<SettingsSectionId, string>>>
   worktrees: "Where worktrees are made, and when Octant cleans them up.",
   editor: "Where files open, how changes are drawn, and what terminals keep.",
   connectors: "Connect services and MCP servers, and choose which tools agents can use.",
-  skills: "Discover, review, and enable SKILL.md folders from your Projects and computer.",
+  skills: "Skills are instructions that teach agents a job. Choose which ones agents may use.",
   integrations: "The services Octant connects to on this computer.",
   browser: "What the agent's Browser keeps: extensions, sign-ins, and what it may fetch or send.",
   permissions: "What you have allowed, files agents may not touch, and places they may reach.",
@@ -889,8 +889,8 @@ export function SettingsView(props: SettingsViewProps) {
       ? undefined
       : settingsPageScope({
           ...activeSectionEntry,
-          settings: activeSectionEntry.settings.filter((row) =>
-            isSettingAvailable(row, capabilities),
+          settings: activeSectionEntry.settings.filter(
+            (row) => isSettingAvailable(row, capabilities) && isRowDrawnHere(row.id, props),
           ),
         });
   const activeSectionScope = activePageScope?.scope;
@@ -898,7 +898,7 @@ export function SettingsView(props: SettingsViewProps) {
   const activeSectionDescription =
     selectedRemoteProviderHost !== undefined
       ? route.activeSection === "providers"
-        ? `Providers and model endpoints on ${selectedRemoteProviderHost.displayName}.`
+        ? `The AI services on ${selectedRemoteProviderHost.displayName}, and the models each offers.`
         : route.activeSection === "code"
           ? `Thread rules on ${selectedRemoteProviderHost.displayName}.`
           : `${SECTION_LABELS[route.activeSection]} on ${selectedRemoteProviderHost.displayName}.`
@@ -2170,7 +2170,7 @@ function ActiveSectionContent({
                   props.settings.browserCapturesPerThread === DEFAULT_BROWSER_CAPTURES_PER_THREAD
                 }
                 defaultValue={String(DEFAULT_BROWSER_CAPTURES_PER_THREAD)}
-                description="Lowering it deletes the oldest screenshots and recordings for good."
+                description="Choosing fewer deletes the oldest screenshots and recordings for good."
                 focused={focusedSetting === settingId("browser-captures-per-thread")}
                 label="Captures kept per thread"
                 scope="host"
@@ -2235,6 +2235,27 @@ function ActiveSectionContent({
     default:
       return null;
   }
+}
+
+/** Rows this window says are set up elsewhere, so the page's scope line does not name them. */
+function isRowDrawnHere(
+  id: string,
+  props: Pick<
+    SettingsViewProps,
+    "agentRunSettingsClient" | "automationNotificationClient" | "codeController" | "hostBridge"
+  >,
+): boolean {
+  if (id === "host-phone-notifications") return hubAdministrationOf(props.hostBridge) !== undefined;
+  if (id === "host-automation-notifications") {
+    return props.automationNotificationClient !== undefined;
+  }
+  if (id === "code-default-model" || id.startsWith("code-toolchains-")) {
+    return props.codeController?.bootstrap !== undefined;
+  }
+  if (id.startsWith("subagent-") || id.startsWith("playbook-")) {
+    return props.agentRunSettingsClient !== undefined;
+  }
+  return true;
 }
 
 /** Whether the page has an endpoint to list; without one, Advanced offers the first. */
@@ -2606,7 +2627,7 @@ function ProviderCatalogSection(props: {
           // A provider's setup replaces the catalog's lists, so it stands
           // without the fold's own row above it.
           {...(setupOpen ? { className: "provider-catalog--setup-open" } : {})}
-          state="Every runtime and endpoint Octant can set up"
+          state="Every provider Octant can set up"
           title="Provider catalog"
         >
           <ProviderCatalogView
@@ -2691,7 +2712,8 @@ function GeneralSection({ focusedSetting, props }: SectionProps) {
   const quitRow =
     props.hostBridge?.setQuitShortcutSecondPress === undefined || !isApplePlatform() ? null : (
       <SettingRow
-        description="Quit in a menu needs one press, and running work is always asked about."
+        description="Keeps a slip on ⌘Q from closing Octant."
+        more="Quit in a menu still needs one press, and Octant always asks before it ends running work."
         focused={focusedSetting === settingId("quit-shortcut-second-press")}
         label="Press ⌘Q twice to quit"
         scope="app"
@@ -2792,7 +2814,8 @@ function GeneralSection({ focusedSetting, props }: SectionProps) {
       <SettingsSection title="Files">
         <div className="setgroup">
           <SettingRow
-            description="Holds default Projects and artifact copies, unless a Project has its own."
+            description="Where Octant keeps the Projects it makes for you and copies of your artifacts."
+            more="A Project can keep its artifact copies in a folder of its own."
             focused={focusedSetting === settingId("default-folder")}
             label="Default folder"
             scope="host"
@@ -2840,7 +2863,7 @@ function NotificationsSection({
       {props.automationNotificationClient === undefined ? (
         <SettingsSection title="Automation notifications">
           <SettingsState kind="empty">
-            These are set up on the computer running Octant.
+            Notifications about automations are set up on the computer running Octant.
           </SettingsState>
         </SettingsSection>
       ) : (
@@ -2864,7 +2887,9 @@ function ConnectorsSection({
     <div className="settings-section-stack" id="settings-connectors">
       {props.extensionClient === undefined ? (
         <SettingsSection title="MCP & Connectors">
-          <SettingsEmptyRow>MCP &amp; Connectors are managed on this computer.</SettingsEmptyRow>
+          <SettingsEmptyRow>
+            MCP &amp; Connectors are set up on the computer running Octant.
+          </SettingsEmptyRow>
         </SettingsSection>
       ) : (
         <ExtensionsSettingsView
@@ -2922,7 +2947,7 @@ function ConnectorsSection({
       <SettingsSection title="Downloads">
         <div className="setgroup">
           <SettingRow
-            description="Version checks and downloads for providers and Connectors."
+            description="Lets Octant look for new versions and download providers and Connectors."
             focused={focusedSetting === settingId("marketplace-fetches")}
             label="Package downloads"
             scope="host"

@@ -269,8 +269,8 @@ in Threads because it is what happens to a long one; each rule can differ per
 provider account (maintainer
 decision, 2026-12-14; the rows had filled General past thirty, and **Compact
 Claude threads** sat apart under Providers & Models). It opens on **When the
-window fills** (Compact Octant threads, Compact runtime threads), then **When
-a thread goes quiet** (Compact quiet threads, Claude threads after the cache expires, Claude threads
+window fills** (Compact threads on Octant's agent, Compact threads on a provider's agent), then **When
+a thread goes quiet** (Compact quiet threads, Compact Claude threads after a break, Claude threads
 between scheduled runs), **Other rules** (Compact near
 a usage limit and Background compaction, two one-row sections whose headings
 repeated their rows' names before they were one), and ends on **Each account**: one compact row per
@@ -472,9 +472,8 @@ in the shared notice as Automation notifications ends its group (a grey box
 under the group was a second notice look), shows the host's audience, whether a pilot is required,
 pilot size when applicable and aggregate registration and failure counts, in
 plain words: a pilot is a trial group ("Trial group of 4 phones."), and
-whether one is required is said only where the audience does not already say
-it (an audience that is off), since "Pilot not required." was the host's own
-term beside an audience that was unrestricted.
+that only a trial group may get them is said only where the audience does not
+already say it (an audience that is off).
 Unavailable counts stay distinct from zero. This snapshot is independent of
 the switch and proves neither permission nor delivery. Next come **Push for other
 computers**, a **Push sender** row whose secondary **Open Computers & devices** opens
@@ -700,7 +699,7 @@ otherwise. A finding's state is a word (Ready, Needs sign-in, Not compatible,
 Doesn't start) before its **Turn on**. **Model endpoints** is a section of its own
 once there is one, with the **Advisor** under it; before that its empty line and
 the Advisor are in Advanced. **Advanced** holds,
-in this order: Defaults (Permission persistence), the endpoint line, **ACP
+in this order: Defaults (How long approvals last), the endpoint line, **ACP
 agents**, the Advisor, Claude Code, Provider channels and Let through under Strict, Octant's
 own OpenCode copy, and the Provider catalog. On a paired computer it holds the same
 rows but for the OpenCode copy. It opens by itself for a link to one
@@ -804,7 +803,8 @@ this computer."), the first two and a count when there are more than three; a
 section whose rows all differ is named once by its heading ("except Agents and
 Coordinator playbooks"); it wraps where the window is narrow, since the exceptions are the point of it. A row
 most windows do not draw, such as the choice between two image profiles, is left
-out. No row carries a mark of its own, since on a mixed page nearly every row had one,
+out, and so is a row this window cannot draw, such as phone notifications where the
+computer sends none. No row carries a mark of its own, since on a mixed page nearly every row had one,
 and a page of one place says nothing in view and keeps the scope in the header
 for a screen reader. Settings folds long choices it does not need
 open: the built-in background pictures are the **All pictures** fold under the tiles,
@@ -827,6 +827,12 @@ did. A default is named beside a value control (`defaultValue`, `atDefault`) rat
 than in the sentence ([Design system: Settings page](../../DESIGN.md)). A safety
 condition, an assurance or a cost is never dropped to make a sentence short: its first
 sentence stays on the row and the rest moves behind the details mark.
+Each sentence is whole and says what the setting does for the person ("Lets an agent
+save files from web pages."), never the mechanism behind it: an endpoint, a runtime, a
+wake, a prompt cache. A condition is written out with the name of the choice it hangs
+on ("With Strict on, Octant asks you before each download."), since "Only Strict below
+Full access asks first" took a second reading (2026-12-28). A setting renamed for this
+is still found in Settings search by its old name.
 
 **Settings › Limits** opens on one row that says whether anything was changed:
 "All limits are at their defaults", or "3 changed" with **Show changed**, which
@@ -855,27 +861,30 @@ what they bound, in sections of number steppers (1 to the stated top, unless a
 limit can be lifted with 0) and switches
 ([Octant's own limits become settings](approvals.md#approval-policies)):
 **Tool steps** (Tool steps kept per turn, 64; the same at Full access, 0, no
-limit; Turns a runtime starts by itself),
-**Wake-ups and messages** (Wake-ups waiting per thread, 8, up to 64; Message
-wakes per hour, 30; Rounds of replies that wake, 10; Thread messages per turn,
-3, up to 20, under Strict only; Sibling thread reads per turn, 8, up to 64,
-under Strict only; Sibling thread waits per turn, 4, up to 32, under Strict
+limit; Extra turns an agent may start by itself),
+**Wake-ups and messages** (Wake-ups an agent may set in one thread, 8, up to 64;
+Times messages may start a thread in an hour, 30; Replies back and forth before
+threads pause, 10; Questions to other threads per turn,
+3, up to 20, under Strict only; Reads of other threads per turn, 8, up to 64,
+under Strict only; Waits for other threads per turn, 4, up to 32, under Strict
 only; and the switch **Run missed wake-ups on return**, on),
 **Octant Shield** (Denials in a row before you decide, 3, up to 50; Denials
 per thread before you decide, 20, up to 500), **Pull requests**
-(Wakes per pull-request watch, 10, up to 100; How long a pull-request watch lasts,
-3 days, up to 30; Auto-fix tries per failure, 3, up to 20), **Waiting** (Latest a
-follow-up still runs, 24 hours, up to 720; Time to run a shown provider
-command, 10 minutes, up to 1,440, which says a secret held
+(Times a pull request may start its thread, 10, up to 100; How long a pull-request watch lasts,
+3 days, up to 30; Auto-fix tries per failure, 3, up to 20), **Waiting** (How late a
+follow-up may run, 24 hours, up to 720; How long a provider command waits for
+you, 10 minutes, up to 1,440, which says a secret held
 for the command is deleted when the time runs out; Longest
 Browser wait, 10 minutes, up to 60, under Strict only, which
-says outside Strict there is no wait limit and a Claude Code
-thread still ends one tool call at eleven minutes) and, while Workflows is on,
-**Workflows**. Orchestration holds Coordinators per Project, 4, up to
+says there is no wait limit with Strict off and that Claude Code
+still ends one tool step at eleven minutes) and, while Workflows is on,
+**Workflows**. A limit is named for what a person sees happen, never for the
+mechanism that counts it, since the closed row shows its name alone; search
+still finds the names it had before 2026-12-28. Orchestration holds Coordinators per Project, 4, up to
 32, and **Waiting for agents** (Longest wait for an agent and Longest wait for
 another thread, 120 seconds each, up to 3,600). Browser holds **Pick element**
-(Property reads per picked
-element, 32, up to 1,024; Objects deep per picked element, 8, up to 64; past
+(Properties to look
+through, 32, up to 1,024; Levels to look through, 8, up to 64; past
 either, a pick adds the element without its component), **Browser
 recording** (Browser recording, frames a second, 30 or 60, 30 by default;
 Browser recording, size limit, 50, 100 or 200 MiB, 50 by default; each a
@@ -883,17 +892,17 @@ segmented choice with its unit, 30 fps or 50 MiB, rather than a number field,
 since the recording takes those values only, and as selects among the page's
 number fields they read as numbers held back; [Browser captures: Recordings](browser-captures.md#recordings)).
 **Automations**, last on Orchestration, has the switch **Start
-agent-created automations active at Full access**, on, whose description reads
-"An automation an agent suggests while its thread runs at Full access starts
-enabled, with no card. Off, it is created paused and waits for you to turn it
-on. An automation you asked for starts enabled; under Strict or once its
+agent-created automations active at Full access**, on. On, an automation an agent suggests while its thread runs at Full access starts
+enabled, with no card. Off, it is created paused and waits for the person to turn it
+on. An automation the person asked for starts enabled; under Strict or once its
 thread has read outside content, it starts paused unless its thread runs at
 Full access with this switch on. Outside Strict, one requested in a text
-conversation that has read outside content waits for your card. Below Full
-access a suggested one starts paused, or waits for your card under Strict.",
-and the switch
-**Confirm automations an agent repeats in its own thread**, off, whose
-description reads "Off, it starts at once with that turn's access, except under Strict." Plan never creates
+conversation that has read outside content waits for a card. Below Full
+access a suggested one starts paused, or waits for a card under Strict. The row
+says what on does and keeps the rest behind its info mark. Next is the switch
+**Confirm automations an agent repeats in its own thread**, off: on, the person
+is asked first; off, the automation starts at once with that turn's access, except
+under Strict, which asks either way. Plan never creates
 one, and under Strict it always waits for the card. Each change is the
 ordinary journaled settings replacement a local window or a device the host's
 own person paired makes; the server reads each value where it applies.
@@ -1127,8 +1136,8 @@ request, and none ticked leaves a member's window nothing to start here
 it is the **Open the public entrance** switch alone, the row named for what it
 does under the section's name (titled "Public entrance" too, it repeated the
 heading; Settings search still finds it by those words), with the section's
-line above it saying what the door is for ("One door from the internet to this
-computer, for visitor links, webhooks and your devices while away."), since a
+line above it saying what the door is for ("Lets visitor links, webhooks and
+your own devices reach this computer from the internet."), since a
 switch that opens this computer to the internet says so before it is on and
 the single row said nothing else. Once it is open it offers
 **Tailscale Funnel** in the same card, then **Visitor links**, **Webhook
@@ -1332,7 +1341,7 @@ older hosts cannot replay settings they do not understand.
   With [Browser page tools](browser-agent-tool.md#page-declared-tools) on,
   agents can list and call forms a website declares as tools (WebMCP).
   Ordinary Browser actions keep their permissions.
-  [Cloud machine provisioning](server-projects.md#machines-in-the-persons-cloud-account)
+  [Create cloud machines](server-projects.md#machines-in-the-persons-cloud-account)
   allows storing new cloud credentials and creating billable machines.
   Turning it off leaves existing machines in **Computers & devices › Your servers**.
   The person can still bind Projects, wake machines on open and destroy them.
@@ -2005,8 +2014,8 @@ like every other row's control, and each endpoint let through is a row of its
 own under it with Remove. The entered endpoint remains a draft
 until Save; invalid input keeps focus and an associated error, and stale saves
 retain the draft. Each endpoint can be removed. The description and inline
-denial card identify the service's effects as a separate authority, rather than
-claiming that a host service can affect only Project files. Credential-command
+denial card say that agents can do whatever that service can do, also outside
+the Project, rather than claiming that it can affect only Project files. Credential-command
 approval shows the effective Strict boundary, including at Full access, while
 the existing fixed recipient/account/reference review and one-use consent stay
 in Secret stores.
@@ -2119,7 +2128,8 @@ in recent use?"). Each answer is **Remove worktree** or **Cancel**.
 **Xcode builds** is on Settings › Data & storage, on a Mac only, listing DerivedData folders whose project is
 gone or that Xcode has not opened for 30 days, largest first, each with its
 state, size and workspace path in mono, a **Remove…** per row and **Remove N
-whose project is gone…**, both asking once. **Open in applications** is on Settings › Editor & terminal: one row per detected app with its switch; an enabled app is moved as a
+whose project is gone…**, both asking once. **Open in applications** is on Settings › Editor & terminal: one row per detected app with its switch,
+or, where the window cannot list apps, one quiet line saying where to choose them; an enabled app is moved as a
 Sidebar destination is, by a handle to drag it by and up and down arrows as
 the keyboard way, shown for the row under the pointer or holding focus, with
 the move announced ("Finder moved to position 1 of 3"). Arrows on every row
@@ -2147,7 +2157,7 @@ servers** there adds one and has a **Project** picker that says whether the chos
 its own list, which starts as a copy of the account list and is edited with
 the same rows and form. **Network limits** on Settings › Permissions, after
 Blocked tools, holds the switch and the places it lets through, one section for one
-question: **Limit runtime network**, off by default (maintainer decision,
+question: **Limit where agents can connect**, off by default (maintainer decision,
 2026-11-14), with a sentence saying plainly whether limits are on
 (and, when on, that they hold sandboxed runtimes only),
 and that a change applies to the next runtime started. While limits are on the

@@ -1223,7 +1223,7 @@ export const HostCredentialName = Schema.String.check(
 /**
  * One provider account's own compaction choices. A rule left out follows the
  * host-wide setting ("Use default"); a rule present is that account's choice,
- * where `null` is its own "never" (or "Runtime decides"), not the default.
+ * where `null` is its own "never" (or "Provider decides"), not the default.
  * The two Claude rules act only on a Claude Code account.
  */
 export const AccountCompactionRules = Schema.Struct({
