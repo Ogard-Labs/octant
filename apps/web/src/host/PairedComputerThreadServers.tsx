@@ -1,5 +1,5 @@
 import type { LocalServerClient } from "@octant/client-runtime";
-import type { CodeThreadId } from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
 import type { LocalServerListener, RemoteServerGrantSource } from "@octant/contracts";
 import type { ProjectId } from "@octant/contracts/projects";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
@@ -27,7 +27,7 @@ import { OctantInput } from "../ui/base/OctantInput";
  */
 export function PairedComputerThreadServers(props: {
   readonly client: LocalServerClient;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly projectId: ProjectId;
   /**
    * The thread runs in its own worktree on that computer. A server in the

@@ -1,6 +1,6 @@
 import type { CodeProjectPullRequestRow } from "@octant/contracts";
 import { decodeProjectId } from "@octant/contracts";
-import { decodeCodeCheckoutHead, decodeCodeCheckoutId } from "@octant/contracts/code";
+import { decodeCodeCheckoutHead, decodeCodeCheckoutId } from "@octant/contracts/checkout-threads";
 import { describe, expect, it } from "vitest";
 import {
   buildCiFailureCard,
@@ -74,7 +74,7 @@ describe("rows from recorded failing checks", () => {
     expect(card.rows[0]?.prompt).toContain("CI is failing on PR #12: List active pull requests");
   });
 
-  it("lists a failing check on a Code Project's current branch even when someone else opened it", () => {
+  it("lists a failing check on a checkout Project's current branch even when someone else opened it", () => {
     const card = buildCiFailureCard({
       rows: [row({ author: "other", headBranch: "feature/current" })],
       viewerLogin: { github: "ada" },
@@ -156,7 +156,7 @@ describe("rows from recorded failing checks", () => {
   });
 });
 
-describe("current branches of Code Projects", () => {
+describe("current branches of checkout Projects", () => {
   it("keeps the branch of an active thread's available checkout and drops the rest", () => {
     const branches = currentCodeProjectBranches({
       threads: [

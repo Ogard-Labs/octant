@@ -135,8 +135,8 @@ function sources(
         lastLines: [`opening ${HOME}/Dev/private-plan/store.db with token=${SEEDED_KEY}`],
       },
     ],
-    codeSettings: () => undefined,
-    codeThreadPolicies: () => ["approval-gated", "approval-gated", "full-access"],
+    checkoutSettings: () => undefined,
+    checkoutThreadPolicies: () => ["approval-gated", "approval-gated", "full-access"],
     platformCapabilities: ["platform:sandbox-exec"],
     hostDiagnostics: () => ({
       identity: { hostId: "h", instanceId: "i", endpoint: "e", serviceMode: "foreground" },
@@ -328,7 +328,7 @@ describe("exportSupportBundle", () => {
     const base = store();
     const { PassThrough } = await import("node:stream");
     const { LanguageServerConnection, MAX_LANGUAGE_SERVER_LOG_MESSAGE_LENGTH } =
-      await import("./code/languageServerConnection");
+      await import("./checkout/languageServerConnection");
     const fromServer = new PassThrough();
     const toServer = new PassThrough();
     const recorded: Array<{

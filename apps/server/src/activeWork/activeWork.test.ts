@@ -6,9 +6,8 @@ import {
   type ProductSurfaceSettings,
 } from "@octant/contracts";
 import { MAX_ACTIVE_WORK_ROWS, type ActiveWork } from "@octant/contracts/active-work";
-import { decodeChatThreadId } from "@octant/contracts/chat";
-import { decodeCodeThreadId, type CodeNavigationRuntime } from "@octant/contracts/code";
-import { decodeWorkThreadId } from "@octant/contracts/work-threads";
+import { decodeThreadId } from "@octant/contracts/thread-id";
+import { type CheckoutThreadNavigationRuntime } from "@octant/contracts/checkout-threads";
 import type { DeviceId, RemoteSessionId, StableHostId } from "@octant/contracts/remote-access";
 import { defaultShellSettings } from "@octant/domain";
 import { deriveThreadBoardStatus } from "@octant/domain/thread-board-policy";
@@ -20,7 +19,7 @@ import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { createActiveWorkRouteHandler } from "./activeWorkRoutes";
 import {
   activeWorkRow,
-  chatActiveWork,
+  folderlessActiveWork,
   codeActiveWork,
   workActiveWork,
   type ActiveWorkFacts,
@@ -129,7 +128,7 @@ describe("an active-work row", () => {
       const row = activeWorkRow(
         codeActiveWork({
           card: {
-            threadId: decodeCodeThreadId(id("21")),
+            threadId: decodeThreadId(id("21")),
             title: "Fix the parser",
             status: board.status,
             statusReason: board.reason,
@@ -145,7 +144,7 @@ describe("an active-work row", () => {
 
   it("names the Project, repository, branch, worktree and linked work, and no outside title", () => {
     const runtime = {
-      threadId: decodeCodeThreadId(id("21")),
+      threadId: decodeThreadId(id("21")),
       executing: false,
       checkoutChip: { checkoutKind: "managed-worktree", label: "feature/parser" },
       threadPullRequests: {
@@ -176,11 +175,11 @@ describe("an active-work row", () => {
         ],
         hiddenCount: 0,
       },
-    } as unknown as CodeNavigationRuntime;
+    } as unknown as CheckoutThreadNavigationRuntime;
     const row = activeWorkRow(
       codeActiveWork({
         card: {
-          threadId: decodeCodeThreadId(id("21")),
+          threadId: decodeThreadId(id("21")),
           title: "Fix the parser",
           status: "ready",
           statusReason: "idle-unmet-delivery",
@@ -217,7 +216,7 @@ describe("an active-work row", () => {
     const row = activeWorkRow(
       codeActiveWork({
         card: {
-          threadId: decodeCodeThreadId(id("21")),
+          threadId: decodeThreadId(id("21")),
           title: "Fix the parser",
           status: "ready",
           statusReason: "idle-unmet-delivery",
@@ -239,21 +238,23 @@ describe("an active-work row", () => {
     ]);
   });
 
-  it("is made for a Chat thread only while it runs or waits on the person", () => {
+  it("is made for a text thread only while it runs or waits on the person", () => {
     const chat = {
-      id: decodeChatThreadId(id("31")),
+      id: decodeThreadId(id("31")),
       title: "Plan",
       updatedAt: decodeUtc(at),
     };
-    expect(chatActiveWork({ ...chat, executing: false })).toBeUndefined();
-    expect(chatActiveWork({ ...chat, executing: true })?.board).toEqual({
+    expect(folderlessActiveWork({ ...chat, executing: false })).toBeUndefined();
+    expect(folderlessActiveWork({ ...chat, executing: true })?.board).toEqual({
       status: "in-progress",
       reason: "executing",
     });
-    expect(chatActiveWork({ ...chat, executing: false, awaitingInput: true })?.board).toEqual({
-      status: "waiting",
-      reason: "awaiting-input",
-    });
+    expect(folderlessActiveWork({ ...chat, executing: false, awaitingInput: true })?.board).toEqual(
+      {
+        status: "waiting",
+        reason: "awaiting-input",
+      },
+    );
   });
   it("keeps a row's age when a pin or an Undo of a Settle stamped the thread", () => {
     const stamped = decodeUtc("2026-11-25T12:00:00.000Z");
@@ -265,18 +266,18 @@ describe("an active-work row", () => {
       lastMeaningfulActivityAt: null,
     } as const;
     const code = codeActiveWork({
-      card: { ...card, threadId: decodeCodeThreadId(id("21")) },
+      card: { ...card, threadId: decodeThreadId(id("21")) },
       updatedAt: stamped,
       quietUpdate,
       coordinator: false,
     });
     const work = workActiveWork({
-      card: { ...card, threadId: decodeWorkThreadId(id("22")) },
+      card: { ...card, threadId: decodeThreadId(id("22")) },
       updatedAt: stamped,
       quietUpdate,
     });
-    const chat = chatActiveWork({
-      id: decodeChatThreadId(id("31")),
+    const chat = folderlessActiveWork({
+      id: decodeThreadId(id("31")),
       title: "Plan",
       executing: false,
       awaitingInput: true,
@@ -285,7 +286,7 @@ describe("an active-work row", () => {
     });
     expect([code.updatedAt, work.updatedAt, chat?.updatedAt]).toEqual([at, at, at]);
     const moved = codeActiveWork({
-      card: { ...card, threadId: decodeCodeThreadId(id("21")) },
+      card: { ...card, threadId: decodeThreadId(id("21")) },
       updatedAt: decodeUtc("2026-11-25T13:00:00.000Z"),
       quietUpdate,
       coordinator: false,
@@ -379,7 +380,7 @@ describe("a host's active work", () => {
     expect((await activity.list(windowId, device({ admittedBy: "hub" }))).rows).toEqual([]);
   });
 
-  it("keeps a Chat thread's subagents from a reader that may not read them", async () => {
+  it("keeps a text thread's subagents from a reader that may not read them", async () => {
     const sources: Partial<ActiveWorkSources> = {
       chat: () => [{ threadId: id("21"), title: "Plan", facts: undefined }],
       subagents: () => [subagent("running", { mode: "chat" })],
@@ -390,7 +391,7 @@ describe("a host's active work", () => {
     expect(onDevice.rows).toEqual([]);
   });
 
-  it("leaves out Code Projects outside the Act item for a device only the hub introduced", async () => {
+  it("leaves out checkout Projects outside the Act item for a device only the hub introduced", async () => {
     const sources: Partial<ActiveWorkSources> = {
       code: async () => [
         facts({ threadId: id("21") }),
@@ -409,8 +410,8 @@ describe("a host's active work", () => {
   it("reads no mode the host switched off", async () => {
     const settings = {
       ...defaultShellSettings(),
-      chatEnabled: false,
-      workEnabled: false,
+      textThreadsEnabled: false,
+      folderThreadsEnabled: false,
     } satisfies ProductSurfaceSettings;
     const read: string[] = [];
     await service({

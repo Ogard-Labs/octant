@@ -1,11 +1,11 @@
-import type { ChatAttempt } from "@octant/contracts/chat";
+import type { FolderlessAttempt } from "@octant/contracts/folderless-threads";
 
 export type ProviderSessionDisposition =
   | { readonly kind: "retain" }
   | { readonly kind: "reap"; readonly resumable: boolean };
 
 export interface ProviderSessionReapInput {
-  readonly attempt: Pick<ChatAttempt, "outcome" | "updatedAt" | "resumeCursor">;
+  readonly attempt: Pick<FolderlessAttempt, "outcome" | "updatedAt" | "resumeCursor">;
   /** True when this process still owns the running provider turn. */
   readonly ownedByThisProcess: boolean;
   readonly now: number;

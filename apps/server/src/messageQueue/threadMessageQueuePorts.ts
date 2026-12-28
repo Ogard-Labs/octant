@@ -1,35 +1,40 @@
-import { readToolEnabledChatThread, readToolEnabledChatView } from "../chat/chatToolAuthority";
+import { THREAD_PROTOCOL, THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import {
+  readToolEnabledThreadWithoutFolder,
+  readToolEnabledTextView,
+} from "../folderless/folderlessToolAuthority";
 import { createHash } from "node:crypto";
 import {
-  decodeChatThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeCodeOperationCommand,
   type CodeOperationEventFrame,
-  decodeCodeThreadId,
-  decodeWorkThreadId,
   type CodeCheckoutIdentity,
-  type CodeThread,
+  type ThreadWithCheckout,
   type MessageSender,
-  type OctantMode,
+  type ThreadRoute,
   type ProjectId,
   type ThreadMessageQueuePayload,
   type ThreadMessageQueueScope,
   type ThreadQueueMessageId,
   type WindowId,
-  type WorkThread,
-  type WorkThreadId,
-  type WorkTurnLookupResult,
-  type WorkTurnState,
+  type ThreadWithFolderGrant,
+  type FolderTurnLookupResult,
+  type FolderTurnState,
 } from "@octant/contracts";
 import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import {
-  activeChatTurns,
+  activeFolderlessTurns,
   cleanedUpWorktreeSentence,
   parkedStopReleased,
   type CleanedUpWorktreeStanding,
 } from "@octant/domain";
 import { Effect } from "effect";
-import type { ChatService, ChatServiceExecutionContext } from "../chat/chatService";
-import type { CodeRouteService } from "../codeRoutes";
+import type {
+  FolderlessThreadService,
+  FolderlessThreadServiceExecutionContext,
+} from "../folderless/folderlessThreadService";
+import type { CheckoutThreadRouteService } from "../checkoutThreadRoutes";
 import type { LiveTurnConnection } from "../liveTurn/liveTurnRegistry";
 import type { Journal } from "../persistence/journal";
 import type { PersistenceService } from "../persistence/persistenceService";
@@ -46,43 +51,52 @@ import type {
 export interface ThreadMessageQueuePortDependencies {
   readonly persistence: Pick<
     PersistenceService,
-    | "readChatThread"
-    | "readChatThreadView"
-    | "readCodeThread"
-    | "readCodeRuntimeWorks"
+    | "readThreadWithoutFolder"
+    | "readFolderlessThreadView"
+    | "readThreadWithCheckout"
+    | "readCheckoutRuntimeWorks"
     | "readCodeCheckout"
     | "readProject"
     | "readProviderInstance"
   >;
   readonly journal: Pick<Journal, "replayAggregate">;
-  readonly chat: {
-    readonly read: ChatService["read"];
-    readonly execute: (command: unknown, context?: ChatServiceExecutionContext) => Promise<unknown>;
+  readonly [THREAD_ROUTE.text]: {
+    readonly read: FolderlessThreadService["read"];
+    readonly execute: (
+      command: unknown,
+      context?: FolderlessThreadServiceExecutionContext,
+    ) => Promise<unknown>;
   };
-  readonly work: {
-    readonly readThread: (id: WorkThreadId) => WorkThread | undefined;
-    readonly listTurns: (id: WorkThreadId) => ReadonlyArray<WorkTurnState>;
+  readonly [THREAD_ROUTE.folder]: {
+    readonly readThread: (id: ThreadId) => ThreadWithFolderGrant | undefined;
+    readonly listTurns: (id: ThreadId) => ReadonlyArray<FolderTurnState>;
     readonly startFirstTurn: (
       windowId: WindowId,
       command: unknown,
       options?: { readonly admissionCurrent?: () => boolean; readonly sender?: MessageSender },
-    ) => Promise<WorkTurnLookupResult>;
+    ) => Promise<FolderTurnLookupResult>;
   };
-  readonly code: Pick<CodeRouteService, "stageEvidence" | "executeOperation">;
+  readonly [THREAD_ROUTE.checkout]: Pick<
+    CheckoutThreadRouteService,
+    "stageEvidence" | "executeOperation"
+  >;
   /** A send can be preparing before its journal entry, or cleaning up after
    * its final one. Neither interval is free for another send. */
   readonly turnUnderWay: (scope: ThreadMessageQueueScope) => boolean;
-  readonly isModeEnabled: (mode: OctantMode) => boolean;
+  readonly isModeEnabled: (mode: ThreadRoute) => boolean;
   readonly isWindowLive: (windowId: WindowId) => boolean;
   readonly canAccess: (
     windowId: WindowId,
-    mode: OctantMode,
+    mode: ThreadRoute,
     projectId: ProjectId | undefined,
     intent: ThreadMessageQueueInspectionInput["intent"],
   ) => boolean;
-  readonly effectiveCodeThread?: (windowId: WindowId, thread: CodeThread) => CodeThread;
+  readonly effectiveCheckoutThread?: (
+    windowId: WindowId,
+    thread: ThreadWithCheckout,
+  ) => ThreadWithCheckout;
   /**
-   * Where a Code thread's managed worktree stands when the host removed its
+   * Where a checkout thread's managed worktree stands when the host removed its
    * folder. A message for such a thread is refused with the host's sentence
    * about it, not a bare "unavailable".
    */
@@ -195,7 +209,7 @@ function ordinaryFailure(status: string): { readonly ordinaryFailure?: true } {
  * Work has no `interrupted` status: a turn a restart cut off, or one the
  * runtime interrupted, is `failed` with that failure category.
  */
-function workOutcome(turn: WorkTurnState): string {
+function workOutcome(turn: FolderTurnState): string {
   return turn.status === "failed" && turn.failure?.category === "interrupted"
     ? "interrupted"
     : turn.status;
@@ -216,7 +230,7 @@ function codeOperationFrames(
 ): ReadonlyArray<CodeOperationEventFrame> {
   return deps.journal
     .replayAggregate({
-      aggregateType: "code-operation",
+      aggregateType: THREAD_PROTOCOL.checkoutOperation,
       aggregateId: operationId,
       afterVersion: 0,
       limit: 256,
@@ -225,7 +239,7 @@ function codeOperationFrames(
 }
 
 /**
- * Whether a Code turn was parked because the provider refused to resume the
+ * Whether a checkout turn was parked because the provider refused to resume the
  * thread's saved session. Its runtime work stays `waiting` for the person to
  * choose how to go on, but the operation has ended and the thread takes a new
  * turn, as the composer already reads it. Read as a running turn, it kept the
@@ -242,10 +256,10 @@ function resumeRefused(frames: ReadonlyArray<CodeOperationEventFrame>): boolean 
 }
 
 /**
- * Whether a Code turn stopped halfway and still keeps its thread's queue
+ * Whether a checkout turn stopped halfway and still keeps its thread's queue
  * waiting behind it, as `readFacts` reads the same turn.
  */
-export function codeTurnParked(
+export function checkoutTurnParked(
   deps: Pick<ThreadMessageQueuePortDependencies, "journal">,
   thread: Parameters<typeof parkedStopReleased>[0],
   turn: { readonly id: string; readonly state: string },
@@ -262,11 +276,13 @@ function readFacts(
   scope: ThreadMessageQueueScope,
   windowId: WindowId,
 ) {
-  if (scope.mode === "chat") {
-    const id = decodeChatThreadId(scope.threadId);
-    const thread = readToolEnabledChatThread(deps.persistence, id);
+  if (scope.mode === THREAD_ROUTE.text) {
+    const id = decodeThreadId(scope.threadId);
+    const thread = readToolEnabledThreadWithoutFolder(deps.persistence, id);
     if (thread === undefined) return undefined;
-    const turn = activeChatTurns(deps.persistence.readChatThreadView(id)?.turns ?? []).at(-1);
+    const turn = activeFolderlessTurns(
+      deps.persistence.readFolderlessThreadView(id)?.turns ?? [],
+    ).at(-1);
     const attempt = turn?.attempts.at(-1);
     return {
       thread,
@@ -289,11 +305,11 @@ function readFacts(
           }),
     };
   }
-  if (scope.mode === "work") {
-    const id = decodeWorkThreadId(scope.threadId);
-    const thread = deps.work.readThread(id);
+  if (scope.mode === THREAD_ROUTE.folder) {
+    const id = decodeThreadId(scope.threadId);
+    const thread = deps[THREAD_ROUTE.folder].readThread(id);
     if (thread === undefined) return undefined;
-    const turn = deps.work.listTurns(id).at(-1);
+    const turn = deps[THREAD_ROUTE.folder].listTurns(id).at(-1);
     return {
       thread,
       binding: {
@@ -315,12 +331,12 @@ function readFacts(
       markedDone: thread.completionConfirmed === true,
     };
   }
-  const id = decodeCodeThreadId(scope.threadId);
-  const stored = deps.persistence.readCodeThread(id);
+  const id = decodeThreadId(scope.threadId);
+  const stored = deps.persistence.readThreadWithCheckout(id);
   if (stored === undefined) return undefined;
-  const thread = deps.effectiveCodeThread?.(windowId, stored) ?? stored;
+  const thread = deps.effectiveCheckoutThread?.(windowId, stored) ?? stored;
   const latest = deps.persistence
-    .readCodeRuntimeWorks(id)
+    .readCheckoutRuntimeWorks(id)
     .filter(({ work }) => work.kind === "provider-turn")
     .at(-1)?.work;
   const checkout = deps.persistence.readCodeCheckout(thread.checkoutId);
@@ -378,7 +394,7 @@ export function createThreadMessageQueuePort(
         facts.thread.completedAt !== undefined ||
         (facts.thread.projectId !== undefined && project?.lifecycle !== "active") ||
         ("checkoutAvailable" in facts && !facts.checkoutAvailable) ||
-        // A Work thread a person marked Done takes no new message: the queue
+        // A folder thread a person marked Done takes no new message: the queue
         // keeps what it holds, shown as held, until the thread is reopened.
         ("markedDone" in facts && facts.markedDone))
     )
@@ -425,8 +441,8 @@ export function createThreadMessageQueuePort(
     messageId,
     codeOperationId,
   }) => {
-    if (scope.mode === "chat") {
-      const view = readToolEnabledChatView(deps.persistence, decodeChatThreadId(scope.threadId));
+    if (scope.mode === THREAD_ROUTE.text) {
+      const view = readToolEnabledTextView(deps.persistence, decodeThreadId(scope.threadId));
       if (view === undefined) return { status: "unknown" };
       const turn = view.turns.find(
         (candidate) => String(candidate.submissionId) === String(messageId),
@@ -437,28 +453,28 @@ export function createThreadMessageQueuePort(
         return { status: "failed", ordinaryFailure: true };
       return settledAs(attempt?.outcome ?? "queued");
     }
-    if (scope.mode === "work") {
-      const id = decodeWorkThreadId(scope.threadId);
-      const workThread = deps.work.readThread(id);
-      if (workThread === undefined) return { status: "unknown" };
-      const turns = deps.work.listTurns(id);
+    if (scope.mode === THREAD_ROUTE.folder) {
+      const id = decodeThreadId(scope.threadId);
+      const folderThread = deps[THREAD_ROUTE.folder].readThread(id);
+      if (folderThread === undefined) return { status: "unknown" };
+      const turns = deps[THREAD_ROUTE.folder].listTurns(id);
       const turn = turns.find((candidate) => String(candidate.requestId) === String(messageId));
       if (turn === undefined) return { status: "not-admitted" };
-      // Resuming after a usage reset starts a new Work turn. The original
+      // Resuming after a usage reset starts a new folder turn. The original
       // refusal stays waiting in history. Release that head and let inspect
       // decide whether the current turn permits dispatch of the next message.
       const supersededLimit =
         turn.status === "waiting" &&
         turn.failure?.usageLimit !== undefined &&
         turn !== turns.at(-1);
-      if (supersededLimit || parkedStopReleased(workThread, String(turn.turnId)))
+      if (supersededLimit || parkedStopReleased(folderThread, String(turn.turnId)))
         return { status: "failed", ordinaryFailure: true };
       return settledAs(workOutcome(turn));
     }
-    const id = decodeCodeThreadId(scope.threadId);
+    const id = decodeThreadId(scope.threadId);
     const operationId = codeOperationId ?? messageId;
-    const codeThread = deps.persistence.readCodeThread(id);
-    if (codeThread === undefined) return { status: "unknown" };
+    const checkoutThread = deps.persistence.readThreadWithCheckout(id);
+    if (checkoutThread === undefined) return { status: "unknown" };
     const frames = codeOperationFrames(deps, String(operationId));
     if (frames.some((frame) => String(frame.threadId) !== String(scope.threadId)))
       return { status: "unknown" };
@@ -479,9 +495,9 @@ export function createThreadMessageQueuePort(
       };
     }
     const work = deps.persistence
-      .readCodeRuntimeWorks(id)
+      .readCheckoutRuntimeWorks(id)
       .find(({ work }) => String(work.id) === String(operationId))?.work;
-    if (work !== undefined && parkedStopReleased(codeThread, String(work.id)))
+    if (work !== undefined && parkedStopReleased(checkoutThread, String(work.id)))
       return { status: "failed", ordinaryFailure: true };
     if (work?.state === "waiting" && resumeRefused(frames)) return { status: "failed" };
     if (work !== undefined) return settledAs(work.state);
@@ -556,7 +572,7 @@ export function createThreadMessageQueuePort(
       const inspected = inspect(input);
       if (
         inspected.status === "held" ||
-        input.scope.mode !== "code" ||
+        input.scope.mode !== THREAD_ROUTE.checkout ||
         input.intent === "read" ||
         input.intent === "pause" ||
         input.intent === "remove" ||
@@ -564,7 +580,7 @@ export function createThreadMessageQueuePort(
       ) {
         return inspected;
       }
-      const thread = deps.persistence.readCodeThread(decodeCodeThreadId(input.scope.threadId));
+      const thread = deps.persistence.readThreadWithCheckout(decodeThreadId(input.scope.threadId));
       const checkout =
         thread === undefined ? undefined : deps.persistence.readCodeCheckout(thread.checkoutId);
       const standing = checkout === undefined ? undefined : await deps.cleanedUpWorktree(checkout);
@@ -580,9 +596,11 @@ export function createThreadMessageQueuePort(
     ...(steer === undefined ? {} : { steer }),
     retain: (input) => {
       if (
-        input.scope.mode === "chat" &&
-        readToolEnabledChatThread(deps.persistence, decodeChatThreadId(input.scope.threadId)) ===
-          undefined
+        input.scope.mode === THREAD_ROUTE.text &&
+        readToolEnabledThreadWithoutFolder(
+          deps.persistence,
+          decodeThreadId(input.scope.threadId),
+        ) === undefined
       )
         return { status: "refused", reason: "not-found" };
       return deps.attachments.retain(input);
@@ -627,12 +645,12 @@ export function createThreadMessageQueuePort(
         });
         if (latest.status === "held" || latest.binding !== input.binding) return false;
         const ownTail =
-          input.scope.mode === "chat"
+          input.scope.mode === THREAD_ROUTE.text
             ? deps.persistence
-                .readChatThreadView(decodeChatThreadId(input.scope.threadId))
+                .readFolderlessThreadView(decodeThreadId(input.scope.threadId))
                 ?.turns.find((turn) => String(turn.submissionId) === String(input.messageId))
                 ?.attempts.at(-1)?.id
-            : input.scope.mode === "code"
+            : input.scope.mode === THREAD_ROUTE.checkout
               ? (input.codeOperationId ?? input.messageId)
               : input.messageId;
         if (latest.tail !== undefined && String(latest.tail.id) === String(ownTail))
@@ -645,13 +663,13 @@ export function createThreadMessageQueuePort(
         // from every other caller, and by an edit that only a person made.
         const typed = input.payload.typedByPerson === true ? { typedByPerson: true as const } : {};
         const sentBy = input.sender === undefined ? {} : { sender: input.sender };
-        if (input.scope.mode === "chat") {
-          const { thread } = deps.chat.read(decodeChatThreadId(input.scope.threadId));
+        if (input.scope.mode === THREAD_ROUTE.text) {
+          const { thread } = deps[THREAD_ROUTE.text].read(decodeThreadId(input.scope.threadId));
           return await new Promise((resolve) => {
-            deps.chat
+            deps[THREAD_ROUTE.text]
               .execute(
                 {
-                  kind: "send-chat-turn",
+                  kind: THREAD_COMMAND.text.sendTurn,
                   threadId: thread.id,
                   expectedVersion: thread.version,
                   submissionId: input.messageId,
@@ -684,14 +702,14 @@ export function createThreadMessageQueuePort(
               );
           });
         }
-        if (input.scope.mode === "work") {
-          const thread = deps.work.readThread(decodeWorkThreadId(input.scope.threadId));
+        if (input.scope.mode === THREAD_ROUTE.folder) {
+          const thread = deps[THREAD_ROUTE.folder].readThread(decodeThreadId(input.scope.threadId));
           if (thread?.bindingRevisionId === undefined)
             return { status: "refused", reason: "thread-unavailable" };
-          const result = await deps.work.startFirstTurn(
+          const result = await deps[THREAD_ROUTE.folder].startFirstTurn(
             input.windowId,
             {
-              kind: "start-work-thread-turn",
+              kind: THREAD_COMMAND.folder.startTurn,
               requestId: input.messageId,
               turnId: input.messageId,
               threadId: thread.id,
@@ -715,14 +733,17 @@ export function createThreadMessageQueuePort(
             ? { status: "accepted" }
             : { status: "refused", reason: "admission-refused" };
         }
-        const thread = deps.persistence.readCodeThread(decodeCodeThreadId(input.scope.threadId));
+        const thread = deps.persistence.readThreadWithCheckout(
+          decodeThreadId(input.scope.threadId),
+        );
+        const checkoutPort = deps[THREAD_ROUTE.checkout];
         if (
           thread === undefined ||
-          deps.code.stageEvidence === undefined ||
-          deps.code.executeOperation === undefined
+          checkoutPort.stageEvidence === undefined ||
+          checkoutPort.executeOperation === undefined
         )
           return { status: "refused", reason: "thread-unavailable" };
-        const prompt = await deps.code.stageEvidence(input.windowId, thread.id, message.prompt);
+        const prompt = await checkoutPort.stageEvidence(input.windowId, thread.id, message.prompt);
         const finalInspection = await inspect({
           scope: input.scope,
           windowId: input.windowId,
@@ -735,7 +756,7 @@ export function createThreadMessageQueuePort(
           return { status: "refused", reason: "binding-changed" };
         if (finalInspection.status === "busy")
           return { status: "refused", reason: "admission-refused" };
-        const result = await deps.code.executeOperation(
+        const result = await checkoutPort.executeOperation(
           input.windowId,
           decodeCodeOperationCommand({
             ...message,

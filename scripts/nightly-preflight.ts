@@ -81,7 +81,7 @@ export const NIGHTLY_CORE_CHANNELS = {
   ],
   notifications: ["attentionNotify", "attentionBadge"],
   menus: ["nativeMenu", "openSettings", "startNewAgent", "quitShortcutHint"],
-  links: ["codeDeepLink"],
+  links: ["desktopDeepLink"],
   browser: ["browserHumanPresentation", "browserSurfaceCommand", "browserSurfaceTab"],
 } as const satisfies Readonly<Record<string, ReadonlyArray<ChannelKey>>>;
 

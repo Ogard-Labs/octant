@@ -1,4 +1,5 @@
-import type { ChatAttemptFailure, ReviewDecision } from "@octant/contracts";
+import { personStopPrefix } from "@octant/contracts/thread-responses";
+import type { FolderlessAttemptFailure, ReviewDecision } from "@octant/contracts";
 
 /** "12s", "1m 5s", "2h 3m": how long a turn has run, from whole seconds. */
 export function turnDurationLabel(seconds: number): string {
@@ -43,12 +44,12 @@ export function turnWorkedFor(
 }
 
 /**
- * The transcript's own words for a failed Chat turn, keyed by the bounded
+ * The transcript's own words for a failed folderless turn, keyed by the bounded
  * failure code the attempt carries. Provider categories and the runner's own
  * slugs share the one table; a code nobody wrote copy for still gets a
  * sentence rather than silence.
  */
-const CHAT_FAILURE_SENTENCES: Readonly<Record<string, string>> = {
+const FOLDERLESS_FAILURE_SENTENCES: Readonly<Record<string, string>> = {
   "capacity-unavailable": "The provider could not take this turn right now.",
   "event-budget-exceeded": "The turn exceeded its event limit and was stopped.",
   exhausted: "The spend ceiling for this scope is exhausted.",
@@ -79,21 +80,17 @@ const CHAT_FAILURE_SENTENCES: Readonly<Record<string, string>> = {
 };
 
 /**
- * Why a Chat attempt failed: the host's own refusal text, then what the
+ * Why a folderless attempt failed: the host's own refusal text, then what the
  * provider's process said, then the sentence for its code.
  */
-export function chatAttemptFailureSentence(failure: ChatAttemptFailure): string {
+export function folderlessAttemptFailureSentence(failure: FolderlessAttemptFailure): string {
   return (
     failure.message ??
     failure.diagnostic?.stderrContext ??
-    CHAT_FAILURE_SENTENCES[String(failure.code)] ??
+    FOLDERLESS_FAILURE_SENTENCES[String(failure.code)] ??
     "The turn failed."
   );
 }
-
-/** The host's sentence for a turn the person stopped, with Stop or Stop by force. */
-const PERSON_STOP =
-  /^(?:Code turn was cancelled(?: before provider launch| during provider acquisition| before provider send)?\.|The provider attempt was stopped by force\.)\s*/;
 
 /**
  * The host's sentence for a turn that was stopped, but not by the person here:
@@ -102,7 +99,7 @@ const PERSON_STOP =
 export const STOPPED_BY_ANOTHER = "Octant, an agent or another computer stopped this turn.";
 
 /**
- * Whether an interrupted Code turn is one the person stopped: the host's record
+ * Whether an interrupted checkout turn is one the person stopped: the host's record
  * holds their request. `text` is the reason the host gave for the end, never
  * the reply, and its sentence says the same for a host that does not send the
  * record. A running turn's record comes without who asked, so the sentence for
@@ -116,13 +113,14 @@ export function stoppedByPerson(turn: {
   return (
     turn.status === "interrupted" &&
     !turn.text.startsWith(STOPPED_BY_ANOTHER) &&
-    (turn.stopRequested === true || PERSON_STOP.test(turn.text))
+    (turn.stopRequested === true || personStopPrefix(turn.text) !== undefined)
   );
 }
 
 /** A stopped turn's text without the host's sentence, which its heading already says. */
 export function withoutPersonStop(text: string): string {
-  return text.replace(PERSON_STOP, "");
+  const prefix = personStopPrefix(text);
+  return prefix === undefined ? text : text.slice(prefix.length).trimStart();
 }
 
 /** The host's sentence for a call that Stop ended. */

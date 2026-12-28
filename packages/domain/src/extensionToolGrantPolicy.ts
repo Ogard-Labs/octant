@@ -37,7 +37,7 @@ export type ExtensionToolPackageBinding = Pick<
 
 export interface ExtensionToolGrantFacts {
   /**
-   * Whether the thread stands in a Project. A Chat thread outside one keeps
+   * Whether the thread stands in a Project. A text thread outside one keeps
    * its remembered approvals for the account instead, and has no Full access
    * level.
    */

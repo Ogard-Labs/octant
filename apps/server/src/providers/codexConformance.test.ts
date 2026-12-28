@@ -7,14 +7,14 @@ import {
   runProviderConformance,
   runSessionCompactionConformance,
 } from "@octant/provider-sdk/conformance";
-import { runProviderChatConformance } from "@octant/provider-sdk/chat-conformance";
+import { runProviderThreadConformance } from "@octant/provider-sdk/thread-conformance";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 import { makeCodexDriver, type CodexClientPort, type CodexThreadStartInput } from "./codexDriver";
 import {
-  recordProviderChatConformanceEvidence,
+  recordProviderThreadConformanceEvidence,
   recordProviderConformanceEvidence,
-} from "./chatProviderMatrixEvidence.test-support";
+} from "./folderlessProviderMatrixEvidence.test-support";
 import type { CodexAppServerConnection, CodexProcessPort } from "./codexProcess";
 import type { CodexServerMessage } from "./codexProtocol";
 import { ProviderRuntimeRegistry } from "./providerRuntimeRegistry";
@@ -306,7 +306,7 @@ describe("Codex provider conformance", () => {
 
   it("passes chat conformance with explicit unsupported native attachments", async () => {
     const fixture = createCodexConformanceFixture();
-    const evidence = await runProviderChatConformance({
+    const evidence = await runProviderThreadConformance({
       driver: fixture.driver,
       probeInput: { instanceId },
       acquireInput: { instanceId, projectRoot },
@@ -326,13 +326,13 @@ describe("Codex provider conformance", () => {
       },
       isReleased: fixture.isReleased,
     });
-    recordProviderChatConformanceEvidence("codex", evidence);
+    recordProviderThreadConformanceEvidence("codex", evidence);
     expect(evidence).toMatchObject({ nativeAttachmentHonest: true, released: true });
   });
 
   it("passes chat conformance for the dynamic app-tool round trip", async () => {
     const fixture = createCodexConformanceFixture({ appTool: true });
-    const evidence = await runProviderChatConformance({
+    const evidence = await runProviderThreadConformance({
       driver: fixture.driver,
       probeInput: { instanceId },
       acquireInput: { instanceId, projectRoot },

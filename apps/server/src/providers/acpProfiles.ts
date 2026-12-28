@@ -11,6 +11,8 @@
  * `@octant/contracts/acp-agent-profiles`; the record below must hold a runtime
  * profile for every row there.
  */
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { providerRunsAsItself, supportsIsolatedAcpSignIn } from "@octant/domain";
 import { existsSync, lstatSync, readdirSync, realpathSync } from "node:fs";
 import { homedir, platform } from "node:os";
@@ -34,7 +36,7 @@ import type { AcpTurnUsageWithoutTotal } from "./acpUsage";
  * agent the person added (`acp-agent`), whose profile is built per instance.
  */
 export type AcpProviderKind = AcpAgentKind | "opencode" | "acp-agent";
-export type AcpSessionMode = "chat" | "work" | "code";
+export type AcpSessionMode = ThreadRoute;
 
 export interface AcpManagedFile {
   readonly path: string;
@@ -416,7 +418,7 @@ export interface AcpProviderProfile {
     mode: string,
   ) => { readonly method: string; readonly params: Readonly<Record<string, unknown>> };
   /** Chat sessions run in the managed home unless the agent needs a real Project root. */
-  readonly chatSessionRoot: "managed-home" | "project-root";
+  readonly folderlessSessionRoot: "managed-home" | "project-root";
   readonly userQuestions: "supported" | "unsupported";
   /** Native releases accepted by signed-in session-form verification. */
   readonly elicitationVersions?: ReadonlyArray<string>;
@@ -555,7 +557,9 @@ export function acpSubagentsRun(
   setup: ProviderNativeSetup | undefined,
 ): boolean {
   return (
-    setup?.subagents === true && executionPolicy !== "plan" && (mode === "work" || mode === "code")
+    setup?.subagents === true &&
+    executionPolicy !== "plan" &&
+    (mode === THREAD_ROUTE.folder || mode === THREAD_ROUTE.checkout)
   );
 }
 
@@ -646,7 +650,7 @@ const opencodeProfile: AcpProviderProfile = {
   displayName: "OpenCode 2",
   reasoningOptionId: "effort",
   sessionMode: (_mode, policy) => (policy === "plan" ? "plan" : "build"),
-  chatSessionRoot: "project-root",
+  folderlessSessionRoot: "project-root",
   userQuestions: "unsupported",
   resumeMethod: "session/resume",
   closesSessions: true,
@@ -721,7 +725,7 @@ const kiloProfile: AcpProviderProfile = {
   displayName: "Kilo",
   reasoningOptionId: "effort",
   sessionMode: () => "octant",
-  chatSessionRoot: "managed-home",
+  folderlessSessionRoot: "managed-home",
   userQuestions: "supported",
   resumeMethod: "session/load",
   closesSessions: true,
@@ -859,12 +863,12 @@ const devinProfile: AcpProviderProfile = {
   },
   reasoningOptionId: "thinking",
   sessionMode: (mode, policy) => {
-    if (mode === "chat") return "ask";
+    if (mode === THREAD_ROUTE.text) return "ask";
     if (policy === "plan") return "plan";
     if (policy === "full-access") return "bypass";
     return "ask";
   },
-  chatSessionRoot: "managed-home",
+  folderlessSessionRoot: "managed-home",
   userQuestions: "supported",
   resumeMethod: "session/load",
   // Devin 3000.10.27 accepts session/new but refuses the optional
@@ -971,17 +975,17 @@ const vibeProfile: AcpProviderProfile = {
   // `chat` was removed in 2.23.3 and `default` became `ask` in 2.24.1, so the
   // names below and the version floor have to agree. `accept-edits` approves
   // Vibe's own file writes and edits and asks for everything else, which is
-  // Octant's Accept edits level, so a Work or Code thread at that level runs
+  // Octant's Accept edits level, so a folder or checkout thread at that level runs
   // in it inside the Accept edits wall, which holds writes to the Project
   // (maintainer decision, 2026-11-14). `auto-approve` is Vibe's own answer to
-  // its prompts, so a Code thread at Reviewed that chose it runs in that mode
+  // its prompts, so a checkout thread at Reviewed that chose it runs in that mode
   // inside the same confined launch as Guarded; the host withdraws it on a
   // thread marked by outside content.
   sessionMode: (mode, policy, autoReview) => {
-    if (mode === "chat") return "ask";
+    if (mode === THREAD_ROUTE.text) return "ask";
     if (policy === "plan") return "plan";
     if (policy === "full-access") return "auto-approve";
-    if (autoReview === true && mode === "code") return "auto-approve";
+    if (autoReview === true && mode === THREAD_ROUTE.checkout) return "auto-approve";
     if (policy === "auto-accept-edits") return "accept-edits";
     return "ask";
   },
@@ -1007,7 +1011,7 @@ const vibeProfile: AcpProviderProfile = {
     hooks: "supported",
     projectCode: "supported",
   },
-  chatSessionRoot: "managed-home",
+  folderlessSessionRoot: "managed-home",
   userQuestions: "unsupported",
   // Vibe 3.0.3 asks its questions as an ACP form elicitation, which the
   // shared questionnaire carries (maintainer decision, 2026-11-14). The
@@ -1126,7 +1130,8 @@ const vibeProfile: AcpProviderProfile = {
     // opens and switches only on the modes Octant selects (maintainer
     // decisions, 2026-11-14).
     nativeSetup: (setup, launch) => {
-      const workOrCode = launch.mode === "work" || launch.mode === "code";
+      const workOrCode =
+        launch.mode === THREAD_ROUTE.folder || launch.mode === THREAD_ROUTE.checkout;
       // The person's own agents come with the subagents: a custom agent may
       // approve its own tools, as it does in Vibe itself (maintainer decision,
       // 2026-11-14), and each child run says so. Plan and Chat get none.
@@ -1222,12 +1227,12 @@ const grokProfile: AcpProviderProfile = {
   reasoningOptionId: "thinking",
   sessionMetaReasoning: grokSessionMetaReasoning,
   sessionMode: (mode, policy) => {
-    if (mode === "chat") return "default";
+    if (mode === THREAD_ROUTE.text) return "default";
     if (policy === "plan") return "plan";
     if (policy === "full-access") return "bypassPermissions";
     return "default";
   },
-  chatSessionRoot: "managed-home",
+  folderlessSessionRoot: "managed-home",
   userQuestions: "supported",
   resumeMethod: "session/load",
   closesSessions: true,
@@ -1326,7 +1331,7 @@ const gooseProfile: AcpProviderProfile = {
   displayName: "Goose",
   reasoningOptionId: "thinking",
   sessionMode: (mode, policy) => {
-    if (mode === "chat") return "smart_approve";
+    if (mode === THREAD_ROUTE.text) return "smart_approve";
     if (policy === "plan") return "approve";
     if (policy === "full-access") return "auto";
     return "smart_approve";
@@ -1335,7 +1340,7 @@ const gooseProfile: AcpProviderProfile = {
     method: "session/set_mode",
     params: { sessionId, modeId: mode },
   }),
-  chatSessionRoot: "managed-home",
+  folderlessSessionRoot: "managed-home",
   userQuestions: "supported",
   resumeMethod: "session/load",
   closesSessions: true,
@@ -1414,7 +1419,7 @@ const glmProfile: AcpProviderProfile = {
     method: "session/set_mode",
     params: { sessionId, modeId: mode },
   }),
-  chatSessionRoot: "managed-home",
+  folderlessSessionRoot: "managed-home",
   userQuestions: "supported",
   resumeMethod: "session/load",
   closesSessions: true,
@@ -1509,7 +1514,7 @@ const geminiProfile: AcpProviderProfile = {
   // `autoEdit` auto-approves edits inside the agent and would bypass Octant's
   // approval bridge, so it is never selected.
   sessionMode: (mode, policy) => {
-    if (mode === "chat") return "default";
+    if (mode === THREAD_ROUTE.text) return "default";
     if (policy === "plan") return "plan";
     if (policy === "full-access") return "yolo";
     return "default";
@@ -1518,7 +1523,7 @@ const geminiProfile: AcpProviderProfile = {
     method: "session/set_mode",
     params: { sessionId, modeId: mode },
   }),
-  chatSessionRoot: "managed-home",
+  folderlessSessionRoot: "managed-home",
   userQuestions: "supported",
   resumeMethod: "session/load",
   closesSessions: true,
@@ -1583,7 +1588,7 @@ const copilotProfile: AcpProviderProfile = {
   displayName: "GitHub Copilot",
   reasoningOptionId: "thinking",
   sessionMode: () => "default",
-  chatSessionRoot: "managed-home",
+  folderlessSessionRoot: "managed-home",
   userQuestions: "supported",
   resumeMethod: "session/load",
   closesSessions: true,
@@ -1673,7 +1678,7 @@ const clineProfile: AcpProviderProfile = {
     method: "session/set_mode",
     params: { sessionId, modeId: mode },
   }),
-  chatSessionRoot: "managed-home",
+  folderlessSessionRoot: "managed-home",
   userQuestions: "supported",
   resumeMethod: "session/load",
   closesSessions: true,
@@ -1739,7 +1744,7 @@ const qwenProfile: AcpProviderProfile = {
   // `auto-edit` and `auto` auto-approve edits inside the agent and would bypass
   // Octant's approval bridge, so they are never selected.
   sessionMode: (mode, policy) => {
-    if (mode === "chat") return "default";
+    if (mode === THREAD_ROUTE.text) return "default";
     if (policy === "plan") return "plan";
     if (policy === "full-access") return "yolo";
     return "default";
@@ -1748,7 +1753,7 @@ const qwenProfile: AcpProviderProfile = {
     method: "session/set_mode",
     params: { sessionId, modeId: mode },
   }),
-  chatSessionRoot: "managed-home",
+  folderlessSessionRoot: "managed-home",
   userQuestions: "supported",
   resumeMethod: "session/load",
   closesSessions: true,
@@ -1813,15 +1818,15 @@ const fxProfile: AcpProviderProfile = {
   displayName: "fx",
   reasoningOptionId: "effort",
   refuses: (mode, policy) => {
-    if (mode === "chat" || policy === "plan") {
-      return "fx always advertises runtime tools and cannot run read-only; use Work or Code with approval-gated or full access.";
+    if (mode === THREAD_ROUTE.text || policy === "plan") {
+      return "fx always advertises runtime tools and cannot run read-only. Choose a thread with folder access and Ask first or Full access.";
     }
     return undefined;
   },
   sessionMode: (_mode, policy) => (policy === "full-access" ? "code" : "ask"),
   // fx 0.0.13 answered `session/set_mode` with an unknown mode id with success.
   acceptsUnknownModeIds: true,
-  chatSessionRoot: "managed-home",
+  folderlessSessionRoot: "managed-home",
   userQuestions: "unsupported",
   resumeMethod: "session/resume",
   closesSessions: true,
@@ -1885,7 +1890,7 @@ const kimiProfile: AcpProviderProfile = {
     if (policy === "full-access") return "yolo";
     return "default";
   },
-  chatSessionRoot: "project-root",
+  folderlessSessionRoot: "project-root",
   userQuestions: "supported",
   resumeMethod: "session/resume",
   closesSessions: false,
@@ -1992,7 +1997,7 @@ const antigravityProfile: AcpProviderProfile = {
   discoverModelOptions: true,
   sessionMode: () => "default",
   selectsNoMode: true,
-  chatSessionRoot: "managed-home",
+  folderlessSessionRoot: "managed-home",
   // Its questions arrive as permission requests whose tool call id starts
   // with `interaction_`; options with neither an allow nor a reject kind are
   // asked as a question (`toleratesStrayUpdates`), and an allow beside a

@@ -1,5 +1,5 @@
 /**
- * Code and Work Projects bound to a folder on one of the person's registered servers.
+ * checkout and folder Projects bound to a folder on one of the person's registered servers.
  * Canonical: docs/design/server-projects.md.
  *
  * A server Project lives in its own catalog, never in the local Project
@@ -8,9 +8,10 @@
  * never carry a key, a key path, or SSH configuration.
  */
 
+import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { NonEmptyTrimmedString, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CodeCheckoutId, CodeRepositoryId } from "./code";
+import { CodeCheckoutId, CodeRepositoryId } from "./checkoutThreads";
 import { AggregateId, AggregateVersion, UtcTimestamp } from "./events";
 import {
   BindingRevisionId,
@@ -114,10 +115,10 @@ export const ServerProjectName = Schema.Trimmed.check(Schema.isNonEmpty(), Schem
 
 /**
  * The mode a server Project's threads are in. Absent is Code, the only mode
- * the first catalog had, so a Code Project's record stays exactly what it was
- * and an older build never reads a Work Project as Code: it cannot decode one.
+ * the first catalog had, so a checkout Project's record stays exactly what it was
+ * and an older build never reads a folder Project as Code: it cannot decode one.
  */
-export const ServerProjectMode = Schema.Literal("work");
+export const ServerProjectMode = Schema.Literal(THREAD_ROUTE.folder);
 
 export const ServerProject = Schema.Struct({
   id: ProjectId,
@@ -259,7 +260,7 @@ export const ServerProjectCloudMachine = Schema.Struct({
 export type ServerProjectCloudMachine = typeof ServerProjectCloudMachine.Type;
 
 /**
- * The binding a Code Project on a server derives from its id, server, and
+ * The binding a checkout Project on a server derives from its id, server, and
  * folder: the Project's own folder checkout, which a routine there binds.
  */
 export const ServerProjectCodeBinding = Schema.Struct({
@@ -270,8 +271,8 @@ export const ServerProjectCodeBinding = Schema.Struct({
 export type ServerProjectCodeBinding = typeof ServerProjectCodeBinding.Type;
 
 /**
- * A server Project as the catalog shows it. A Work Project also names the
- * binding its threads are created against, and a Code Project its own folder
+ * A server Project as the catalog shows it. A folder Project also names the
+ * binding its threads are created against, and a checkout Project its own folder
  * checkout, both of which the host derives from the Project; a Project on a
  * machine Octant created in the person's cloud account names that machine and
  * its last reported state. Nothing about any of them is journaled on the Project.

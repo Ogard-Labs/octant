@@ -9,7 +9,7 @@ import {
   RealWorkflowHost,
   submitOutput,
 } from "../scriptedWorkflows/scriptedWorkflowRealHost.test-support";
-import { WorkTurnService } from "../work/workTurnService";
+import { FolderTurnService } from "../folder/folderTurnService";
 import {
   StructuredOutputStore,
   createStructuredOutputHostPort,
@@ -363,7 +363,7 @@ describe("owned holds after a restart", () => {
       // The store lives in this process: a restart starts with no expectations at all.
       vi.restoreAllMocks();
       const unreadable = vi
-        .spyOn(WorkTurnService.prototype, "observeTurn")
+        .spyOn(FolderTurnService.prototype, "observeTurn")
         .mockReturnValue({ status: "read-failed" });
 
       for (const boots of [1, 2]) {

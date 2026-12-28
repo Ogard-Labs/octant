@@ -14,9 +14,9 @@ export interface TurnScopeFacts {
  * itself (a routine's run, a usage-limit resume, another computer's agent
  * acting here). Only local windows are registered with window authority, so
  * checking that alone refused every platform tool call in the other two: a
- * Code turn under the host's scope could not even submit the structured output
+ * checkout turn under the host's scope could not even submit the structured output
  * its caller waited for. A device paired below Full is not the person
- * and gets none, as for Work turns. Each tool still applies its own checks.
+ * and gets none, as for folder turns. Each tool still applies its own checks.
  */
 export function turnScopeCurrent(scopeId: WindowId, facts: TurnScopeFacts): boolean {
   if (isRoutineHostScope(scopeId)) return true;
@@ -26,7 +26,7 @@ export function turnScopeCurrent(scopeId: WindowId, facts: TurnScopeFacts): bool
 
 /**
  * The platform tools a turn the host runs as itself is offered: its structured
- * output, and inline HTML in its own thread (which Work turns under that scope
+ * output, and inline HTML in its own thread (which folder turns under that scope
  * already get). The others change the host's Projects, settings, theme,
  * folders or Playbooks, or reach the person mid-turn, and that scope reaches
  * nothing past its own Project except the threads the person lets agents into

@@ -38,7 +38,7 @@ const threadOwnedCanvas = {
 };
 
 describe("host export canvas", () => {
-  it("carries a Canvas owned by a Chat thread with no Project beside an older Project Canvas", () => {
+  it("carries a Canvas owned by a text thread with no Project beside an older Project Canvas", () => {
     expect(decodeHostExportCanvas(threadOwnedCanvas).projectId).toBeNull();
     const projectCanvas = {
       ...threadOwnedCanvas,
@@ -71,7 +71,7 @@ describe("host export bundle", () => {
       projects: [],
       projectMemory: [],
       canvases: [],
-      settings: { chatEnabled: true, workEnabled: false, themeMode: "dark" },
+      settings: { textThreadsEnabled: true, folderThreadsEnabled: false, themeMode: "dark" },
       usage: [],
       retention: { windows: [], tombstones: [] },
       omissions: [
@@ -111,7 +111,7 @@ describe("host export bundle", () => {
       projects: [],
       projectMemory: [],
       canvases: [],
-      settings: { chatEnabled: true, workEnabled: false, themeMode: "dark" },
+      settings: { textThreadsEnabled: true, folderThreadsEnabled: false, themeMode: "dark" },
       usage: [],
       retention: { windows: [], tombstones: [] },
       omissions: [],

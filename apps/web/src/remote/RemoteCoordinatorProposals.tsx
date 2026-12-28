@@ -1,5 +1,5 @@
-import type { CodePlannerView, CodeThread } from "@octant/contracts";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CodePlannerView, ThreadWithCheckout } from "@octant/contracts";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import {
   approveCoordinatorProposal,
   approveCoordinatorProposalBatch,
@@ -8,7 +8,7 @@ import {
   type CoordinatorProposalEntry,
 } from "@octant/client-runtime/coordinator-proposal-approval";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { requestedWorkerOptions } from "../code/plannerProposalReview";
+import { requestedWorkerOptions } from "../checkout/plannerProposalReview";
 import { OctantButton } from "../ui/base/OctantButton";
 
 /**
@@ -22,7 +22,7 @@ import { OctantButton } from "../ui/base/OctantButton";
  */
 export function RemoteCoordinatorProposals(props: {
   readonly client: Pick<
-    CodeClient,
+    CheckoutThreadClient,
     | "readPlanner"
     | "execute"
     | "executePlannerProposal"
@@ -30,7 +30,7 @@ export function RemoteCoordinatorProposals(props: {
     | "executeOperation"
     | "bootstrap"
   >;
-  readonly thread: CodeThread;
+  readonly thread: ThreadWithCheckout;
   /** What the host said of this session; absent or false shows no decision. */
   readonly actsAsHostPerson?: boolean;
   /** False while the session is stale: the host would not hear a decision. */

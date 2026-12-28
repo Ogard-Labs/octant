@@ -1,9 +1,10 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { compactRelativeTimeLabel, elapsedLabel } from "../lib/relativeTime";
 import {
   PULL_REQUEST_PRESENTATION,
   THREAD_STATUS_PRESENTATION,
 } from "@octant/theme/status-presentation";
-import { pullRequestReference } from "../code/pullRequestListView";
+import { pullRequestReference } from "../checkout/pullRequestListView";
 import type { HomeListRow } from "./homeListModel";
 import { pullRequestCardStatus, type PullRequestCardRow } from "./pullRequests";
 import type { WorkingNowRow } from "./workingNow";
@@ -21,7 +22,10 @@ export function pullRequestListId(owner: string, name: string, number: number): 
 }
 
 /** Reads on this computer can only deduplicate a thread of the same kind. */
-export function threadListId(threadId: string, mode: WorkingNowRow["mode"] = "code"): string {
+export function threadListId(
+  threadId: string,
+  mode: WorkingNowRow["mode"] = THREAD_ROUTE.checkout,
+): string {
   return `thread:${mode}:${threadId}`;
 }
 

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { decodeAggregateVersion, decodeWorkThread } from "@octant/contracts";
+import { decodeAggregateVersion, decodeThreadWithFolderGrant } from "@octant/contracts";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import { afterEach, expect, it, vi } from "vitest";
 import { usePlacementHostModels } from "../../session/usePlacementHostModels";
@@ -10,7 +10,7 @@ import { useThreadModelPicker } from "./useThreadModelPicker";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const now = "2026-12-16T09:00:00.000Z";
-const thread = decodeWorkThread({
+const thread = decodeThreadWithFolderGrant({
   id: "10000000-0000-4000-8000-000000000001",
   projectId: "20000000-0000-4000-8000-000000000001",
   providerInstanceId: "30000000-0000-4000-8000-000000000001",

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeDesktopFrameRequest,
   decodeDesktopPaneAnswer,
@@ -64,7 +65,7 @@ export interface DesktopPaneRouteDependencies {
     | "setLeaseSettings"
   >;
   /**
-   * What a Code Project's recipe editor says about its key. Absent on a host
+   * What a checkout Project's recipe editor says about its key. Absent on a host
    * that wires no desktop keys, which then answers that none is named.
    */
   readonly recipeKey?: (projectId: ProjectId) => Promise<DesktopRecipeKeyView>;
@@ -74,7 +75,7 @@ export interface DesktopPaneRouteDependencies {
 }
 
 /**
- * A person's Desktop tab for a Code thread's disposable desktops
+ * A person's Desktop tab for a checkout thread's disposable desktops
  * (docs/design/disposable-desktops.md). A local window and a paired device
  * both reach it; the person is the authenticated principal that sent the
  * request, never a field in it, and the lease service checks that window or
@@ -147,7 +148,12 @@ export function createDesktopPaneRouteHandler(dependencies: DesktopPaneRouteDepe
       if (url.pathname === FRAME_PATH) {
         const frameRequest = decodeDesktopFrameRequest(body);
         const answered = await dependencies.service.frame({
-          ...callerFor(frameRequest.threadId, frameRequest.mode ?? "code", actor, scopeId),
+          ...callerFor(
+            frameRequest.threadId,
+            frameRequest.mode ?? THREAD_ROUTE.checkout,
+            actor,
+            scopeId,
+          ),
           leaseId: frameRequest.leaseId,
           viewId: frameRequest.viewId,
         });
@@ -175,7 +181,7 @@ export function createDesktopPaneRouteHandler(dependencies: DesktopPaneRouteDepe
         principal.kind === "remote-device" && principalActsAsHostPerson(principal);
       switch (paneRequest.kind) {
         case "host-display": {
-          const mode = paneRequest.mode ?? "code";
+          const mode = paneRequest.mode ?? THREAD_ROUTE.checkout;
           if (
             !personPaired ||
             dependencies.hostDisplay === undefined ||
@@ -209,7 +215,7 @@ export function createDesktopPaneRouteHandler(dependencies: DesktopPaneRouteDepe
           );
         }
         case "overview": {
-          const mode = paneRequest.mode ?? "code";
+          const mode = paneRequest.mode ?? THREAD_ROUTE.checkout;
           const result = await dependencies.service.overview(
             callerFor(paneRequest.threadId, mode, actor, scopeId),
           );
@@ -233,7 +239,12 @@ export function createDesktopPaneRouteHandler(dependencies: DesktopPaneRouteDepe
               ? { status: "preview-refused", reason: "not-permitted" }
               : await dependencies.previews(
                   {
-                    ...callerFor(paneRequest.threadId, paneRequest.mode ?? "code", actor, scopeId),
+                    ...callerFor(
+                      paneRequest.threadId,
+                      paneRequest.mode ?? THREAD_ROUTE.checkout,
+                      actor,
+                      scopeId,
+                    ),
                     leaseId: decodeDesktopLeaseId(paneRequest.leaseId),
                     ...(personPaired ? { personPairedDevice: true } : {}),
                   },
@@ -310,7 +321,7 @@ async function answer(
       },
     });
   }
-  const caller = callerFor(request.threadId, request.mode ?? "code", actor, scopeId);
+  const caller = callerFor(request.threadId, request.mode ?? THREAD_ROUTE.checkout, actor, scopeId);
   switch (request.kind) {
     case "acquire":
       return service.acquire({
@@ -348,7 +359,7 @@ async function answer(
   }
 }
 
-/** The Desktop tab belongs to either a Code or Work thread. */
+/** The Desktop tab belongs to either a checkout or folder thread. */
 function callerFor(
   threadId: string,
   mode: DesktopLeaseMode,

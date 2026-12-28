@@ -33,7 +33,7 @@ import {
   thisComputerName,
   useHostPlatform,
 } from "../../platform";
-import { ChatOnlyVerify } from "../../providers/ChatOnlyVerify";
+import { VerifyModelTools } from "../../providers/VerifyModelTools";
 import { ModelContextWindowField } from "../../providers/ModelContextWindowField";
 import { readableModelId } from "../../providers/providerModelLabel";
 import { ProviderLinkedKeyEditor } from "../../providers/ProviderLinkedKeyEditor";
@@ -486,7 +486,7 @@ function ModelsSection(props: ModelEndpointDetailProps & { readonly disabled: bo
             : outcome === "unsupported"
               ? {
                   tone: "neutral",
-                  text: `${String(modelId)} answered without calling a tool, so it stays Chat only.`,
+                  text: `${String(modelId)} answered without calling a tool. Tools stay off.`,
                 }
               : {
                   tone: "warning",
@@ -586,12 +586,12 @@ function ModelsSection(props: ModelEndpointDetailProps & { readonly disabled: bo
                 {rows.map((model) => {
                   const isHidden = hidden.has(String(model.id));
                   const readsImages = model.inputModalities.includes("image");
-                  const chatOnly =
+                  const withoutTools =
                     observed !== undefined && !modelCarriesAppManagedTools(observed, model.id);
                   // The host also runs the check by itself the first time a model
                   // is used, with nobody at this page; what it found is said here,
                   // where a check run from this page says its result.
-                  const lastCheck = chatOnly
+                  const lastCheck = withoutTools
                     ? observed.toolChecks?.find(
                         (check) => String(check.modelId) === String(model.id),
                       )
@@ -603,8 +603,8 @@ function ModelsSection(props: ModelEndpointDetailProps & { readonly disabled: bo
                       </span>
                       <span className="endpoint-model__tags">
                         {readsImages ? <span className="endpoint-tag">Reads images</span> : null}
-                        {chatOnly ? (
-                          <ChatOnlyVerify
+                        {withoutTools ? (
+                          <VerifyModelTools
                             disabled={props.disabled || verifying !== undefined}
                             onVerify={() => verify(model.id)}
                             subject={model.displayName}
@@ -1042,8 +1042,8 @@ function DiagnosticsSection(props: ModelEndpointDetailProps & { readonly failing
           : observed.capabilities.appManagedTools === "supported"
             ? "Every model"
             : verified === 0
-              ? "Not verified on any model · all are Chat only"
-              : `Verified on ${verified} ${verified === 1 ? "model" : "models"} · others are Chat only`,
+              ? "No models verified for tools"
+              : `Verified on ${verified} ${verified === 1 ? "model" : "models"} · others can answer without tools`,
     },
     ...(observed === undefined
       ? []

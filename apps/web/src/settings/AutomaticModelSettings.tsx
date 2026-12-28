@@ -1,5 +1,5 @@
 import type { PersonMemoryClient } from "@octant/client-runtime/person-memory-client";
-import type { CodeSettings } from "@octant/contracts/code";
+import type { CheckoutSettings } from "@octant/contracts/checkout-threads";
 import type { PersonMemorySettings, PersonMemoryView } from "@octant/contracts/person-memory";
 import type { ProviderInstance, ProviderRegistrySnapshot } from "@octant/contracts/providers";
 import type { ShieldModelChoice } from "@octant/contracts/shield";
@@ -15,15 +15,15 @@ import {
   type AutomaticModelJob,
 } from "@octant/domain/automatic-model-policy";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
-import type { CodeSettingsUpdate } from "../code/CodeSettingsView";
+import type { CheckoutSettingsUpdate } from "../checkout/CheckoutSettingsView";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { SettingRow, SettingsSection, SettingsState } from "./primitives";
 
 export interface AutomaticModelSettingsProps {
   /** The Code settings that hold the Judge's choice; absent until they load. */
-  readonly codeSettings: CodeSettings | undefined;
-  readonly onCodeUpdate: (input: CodeSettingsUpdate) => Promise<boolean>;
+  readonly checkoutSettings: CheckoutSettings | undefined;
+  readonly onCodeUpdate: (input: CheckoutSettingsUpdate) => Promise<boolean>;
   /** Absent where the host does not show memory, such as a paired device. */
   readonly personMemoryClient: PersonMemoryClient | undefined;
   readonly providerSnapshot?: ProviderRegistrySnapshot | undefined;
@@ -167,7 +167,7 @@ export function AutomaticModelSettings(props: AutomaticModelSettingsProps) {
     void load();
   }, [load]);
 
-  const judgeChoice = props.codeSettings?.shieldModel;
+  const judgeChoice = props.checkoutSettings?.shieldModel;
   const memoryChoice = memory?.settings.distillModel;
   const judgeOptions = shieldModelOptions(props.providerSnapshot, judgeChoice);
   const memoryOptions = shieldModelOptions(props.providerSnapshot, memoryChoice);
@@ -186,10 +186,10 @@ export function AutomaticModelSettings(props: AutomaticModelSettingsProps) {
 
   async function chooseJudge(value: string) {
     const option = judgeOptions.find((candidate) => candidate.id === value);
-    if (option === undefined || option.id === judgeValue || props.codeSettings === undefined) {
+    if (option === undefined || option.id === judgeValue || props.checkoutSettings === undefined) {
       return;
     }
-    const settings = props.codeSettings;
+    const settings = props.checkoutSettings;
     setJudgeValue(option.id);
     setProblem(undefined);
     let saved = false;
@@ -309,7 +309,7 @@ export function AutomaticModelSettings(props: AutomaticModelSettingsProps) {
           <OctantSelectField
             aria-label="Model for Octant Shield's Judge"
             className="settings-view__select window-no-drag"
-            disabled={props.codeSettings === undefined}
+            disabled={props.checkoutSettings === undefined}
             onValueChange={(value) => void chooseJudge(value)}
             options={judgeOptions.map(({ id, label }) => ({ id, label }))}
             value={judgeValue}

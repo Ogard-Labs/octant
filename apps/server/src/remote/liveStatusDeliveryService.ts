@@ -160,16 +160,14 @@ interface ChannelEnd {
 }
 
 const LIVE_STATUS_TRIGGER_EVENTS: ReadonlySet<string> = new Set([
-  "chat.attempt-updated@1",
-  "chat.thread-updated@1",
-  "chat.deleted@1",
-  "work.turn-accepted@1",
-  "work.turn-updated@1",
-  "work.request-recorded@1",
-  "work.thread-updated@1",
-  "code.runtime-work-updated@1",
-  "code.operation-event-recorded@1",
-  "code.thread-updated@1",
+  "thread.text.attempt-updated@1",
+  "thread.updated@1",
+  "thread.text.deleted@1",
+  "thread.folder.turn-accepted@1",
+  "thread.folder.turn-updated@1",
+  "thread.folder.request-recorded@1",
+  "thread.checkout.runtime-work-updated@1",
+  "thread.checkout.operation-event-recorded@1",
   "native-harness-approval-asked@1",
   "native-harness-approval-settled@1",
   "native-harness-question-asked@1",
@@ -193,7 +191,7 @@ function eventAffectsLiveStatus(event: {
   readonly payload?: unknown;
 }): boolean {
   if (!LIVE_STATUS_TRIGGER_EVENTS.has(event.eventName)) return false;
-  if (event.eventName !== "code.operation-event-recorded@1") return true;
+  if (event.eventName !== "thread.checkout.operation-event-recorded@1") return true;
   if (typeof event.payload !== "object" || event.payload === null) return true;
   const inner = Reflect.get(event.payload, "event");
   if (typeof inner !== "object" || inner === null) return true;

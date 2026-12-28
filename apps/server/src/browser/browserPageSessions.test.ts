@@ -63,7 +63,7 @@ function open() {
     connection
       .prepare(
         `SELECT aggregate_id, aggregate_version, event_name, payload_json
-         FROM event_journal WHERE aggregate_type = 'browser-page' ORDER BY global_sequence`,
+         FROM event_journal WHERE stream = 'browser-page' ORDER BY global_sequence`,
       )
       .all() as ReadonlyArray<{
       readonly aggregate_id: string;
@@ -213,7 +213,7 @@ describe("Browser session records", () => {
     expect(sessions.open().map((row) => row.pageId)).toEqual([id(5000)]);
     // The heads of the removed aggregates left with them, and only theirs.
     const heads = connection
-      .prepare(`SELECT aggregate_id FROM aggregate_heads WHERE aggregate_type = 'browser-page'`)
+      .prepare(`SELECT aggregate_id FROM aggregate_heads WHERE stream = 'browser-page'`)
       .all();
     expect(heads).toEqual([{ aggregate_id: id(5000) }]);
     // The projection checkpoint still matches the journal after the sweep.

@@ -2,15 +2,15 @@ import type { CloudDocuments } from "../cloudDocuments/cloudDocuments";
 import type { LocalDocument } from "./writtenDocuments";
 import type { PreviewClient } from "@octant/client-runtime/preview-client";
 import type { PreviewTarget } from "@octant/contracts/previews";
-import type { CodeReviewFileRequest } from "../code/codeReviewNavigation";
+import type { CodeReviewFileRequest } from "../checkout/codeReviewNavigation";
 import type { CitedFile } from "../markdown/citedFile";
-import type { WorkFileOpenRequest } from "../work/WorkFilesPanel";
+import type { WorkFileOpenRequest } from "../folder/WorkFilesPanel";
 import type { SubagentWorkerThread } from "../agents/AgentHierarchyPanel";
 import type { AgentRunViewRequest } from "../agents/AgentRunHierarchy";
 import type { AgentResultReviewRequest } from "../gitHistory/SavedAgentReview";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import type { AgentRunSettingsClient } from "@octant/client-runtime/agent-run-settings-client";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { CodeProjectPullRequestRow } from "@octant/contracts";
 import type { NavigatorAssistantModelRef, SettingsDeepLink } from "@octant/contracts";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
@@ -18,25 +18,25 @@ import type { BrowserAutomationClient } from "@octant/client-runtime/browser-aut
 import type { AppleToolchainClient } from "@octant/client-runtime/apple-toolchain-client";
 import type { AndroidToolchainClient } from "@octant/client-runtime/android-toolchain-client";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
-import type { ChatClient } from "@octant/client-runtime/chat-client";
+import type { FolderlessThreadClient } from "@octant/client-runtime/folderless-thread-client";
 import type { PlanClient } from "@octant/client-runtime/plan-client";
 import type { PullRequestReviewClient } from "@octant/client-runtime/pull-request-review-client";
 import type { ShipClient } from "@octant/client-runtime/ship-client";
 import type { WorkFileListingClient } from "@octant/client-runtime/work-file-listing-client";
 import type {
-  CodeBootstrap,
+  CheckoutThreadBootstrap,
   CodeCheckoutId,
   CodeRelativePath,
-  CodeThreadView,
-} from "@octant/contracts/code";
+  CheckoutThreadView,
+} from "@octant/contracts/checkout-threads";
 import type { ProjectSummary } from "@octant/contracts";
 import type { ProjectTerminalClient } from "@octant/client-runtime/project-terminal-client";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
-import type { ChatThreadId } from "@octant/contracts/chat";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadId } from "@octant/contracts/thread-id";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectId } from "@octant/contracts/projects";
-import type { ChatReadCursorStore } from "../chat/useChatController";
-import type { CodeController } from "../code/useCodeController";
+import type { FolderlessThreadReadCursorStore } from "../folderless/useFolderlessThreadController";
+import type { CheckoutThreadController } from "../checkout/useCheckoutThreadController";
 import type { PickerGroup } from "@octant/domain";
 import type { ProviderController } from "../providers/useProviderController";
 import type { OctantHostBridge } from "./hostBridge";
@@ -58,9 +58,9 @@ export interface NavigatorDockContext {
 
 export interface ThreadUtilityDockSubject {
   readonly checkoutId?: CodeCheckoutId;
-  /** Where the thread runs, as workspace Code thread tabs carry it; absent means this computer. */
+  /** Where the thread runs, as workspace checkout thread tabs carry it; absent means this computer. */
   readonly hostId?: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly projectId?: ProjectId;
   readonly threadId: string;
   /** Live title of the thread, handed to thread-scoped bots such as Navigator. */
@@ -90,7 +90,7 @@ export interface ThreadUtilityDockContentProps {
   readonly onReviewAgentChanges?: (request: AgentResultReviewRequest) => void;
   readonly nativeHarnessClient?: NativeHarnessClient;
   readonly appleProjectPath?: string;
-  /** The active Code Project's extra folders, by absolute path, for the Files tool. */
+  /** The active checkout Project's extra folders, by absolute path, for the Files tool. */
   readonly projectExtraFolders?: ReadonlyArray<string>;
   readonly appleToolchainClient?: AppleToolchainClient;
   readonly androidToolchainClient?: AndroidToolchainClient;
@@ -100,31 +100,31 @@ export interface ThreadUtilityDockContentProps {
     reason: "no-tool-transport" | "excluded-by-thread-constraints" | "host-lends-no-browser",
   ) => void;
   readonly canvasClient?: CanvasClient;
-  readonly chatClient: ChatClient;
-  readonly chatReadCursorStore: ChatReadCursorStore;
-  readonly codeClient?: CodeClient;
+  readonly folderlessThreadClient: FolderlessThreadClient;
+  readonly folderlessThreadReadCursorStore: FolderlessThreadReadCursorStore;
+  readonly checkoutThreadClient?: CheckoutThreadClient;
   /**
-   * The Code thread's own controller, for the tools built on the Code workspace
+   * The checkout thread's own controller, for the tools built on the Code workspace
    * tab (Terminal, Tests, iOS Simulator). Every other tool reads the view and
    * the client, so a streaming turn redraws only the tools that show it.
    */
-  readonly codeController?: CodeController;
-  /** The Code thread as its own controller last read it. */
-  readonly codeThreadView?: CodeThreadView;
+  readonly checkoutThreadController?: CheckoutThreadController;
+  /** The checkout thread as its own controller last read it. */
+  readonly checkoutThreadView?: CheckoutThreadView;
   /** Settings › Editor & terminal's diff layout, the default while the thread has no stored choice. */
-  readonly codeDiffLayout?: CodeBootstrap["settings"]["defaultDiffLayout"];
-  readonly codeProviderGroups?: ReadonlyArray<PickerGroup>;
+  readonly codeDiffLayout?: CheckoutThreadBootstrap["settings"]["defaultDiffLayout"];
+  readonly checkoutProviderGroups?: ReadonlyArray<PickerGroup>;
   /**
    * Chat's and Work's picker groups, beside Code's, so a Canvas the Artifacts
    * tool opens reads the picker of its own mode, which is its owning thread's.
    */
-  readonly chatProviderGroups?: ReadonlyArray<PickerGroup>;
-  readonly workProviderGroups?: ReadonlyArray<PickerGroup>;
+  readonly folderlessProviderGroups?: ReadonlyArray<PickerGroup>;
+  readonly folderProviderGroups?: ReadonlyArray<PickerGroup>;
   readonly hostBridge?: OctantHostBridge;
   /** Navigator context when the host serves Navigator, for the thread dock tab. */
   readonly navigator?: NavigatorDockContext;
   readonly onOpenFile: (relativePath: CodeRelativePath) => void;
-  /** Opens the Code thread's Git view, where its changes are committed. */
+  /** Opens the checkout thread's Git view, where its changes are committed. */
   readonly onOpenGit?: () => void;
   readonly onBrowserContextCreated?: (contextId: string) => void;
   /** Selects one of the active Project's pull requests for the dock's Review pane. */
@@ -140,7 +140,7 @@ export interface ThreadUtilityDockContentProps {
   readonly workFileListingClient?: WorkFileListingClient;
   /** Opens one listed Work file in the preview surface. */
   readonly onOpenWorkFile?: (request: WorkFileOpenRequest) => void;
-  readonly sidecarThreadId?: ChatThreadId;
+  readonly sidecarThreadId?: ThreadId;
   // A docked Code tool names the reason a checkout is unreadable with the same
   // Project summary and project client the workspace tab uses; resolved by the
   // module against the thread's own Project, never assumed to be the active one.
@@ -150,7 +150,7 @@ export interface ThreadUtilityDockContentProps {
   readonly onOpenSettings?: (target: SettingsDeepLink) => void;
   /** Opens the thread's Project page, where its own settings such as Disposable desktop live. */
   readonly onOpenProject?: (projectId: ProjectId) => void;
-  /** Opens a Work Project's own terminal, for a Work window's Terminal tool. */
+  /** Opens a folder Project's own terminal, for a Work window's Terminal tool. */
   readonly projectTerminalClient?: ProjectTerminalClient;
   readonly subject: ThreadUtilityDockSubject;
   readonly surface: RightUtilityDockSurfaceId;

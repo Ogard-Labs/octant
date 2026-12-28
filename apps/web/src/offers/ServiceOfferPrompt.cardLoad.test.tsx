@@ -54,7 +54,7 @@ const requestedAt = "2026-11-07T10:00:00.000Z";
 
 const transcription = decodeTranscriptionOffer({
   kind: "transcribe",
-  threadKind: "code-thread",
+  threadKind: "thread.checkout",
   scopeId,
   offerId: "cc000000-0000-4000-8000-000000000021",
   requestedAt,
@@ -67,7 +67,7 @@ const transcription = decodeTranscriptionOffer({
 function narration(scope: ImageGenerationScopeId) {
   return decodeNarrationOffer({
     kind: "narrate",
-    threadKind: "code-thread",
+    threadKind: "thread.checkout",
     scopeId: scope,
     offerId: "cc000000-0000-4000-8000-000000000023",
     requestedAt,
@@ -85,7 +85,7 @@ function image(scope: ImageGenerationScopeId) {
   return decodeImageGenerationOffer({
     offerId: "cc000000-0000-4000-8000-000000000022",
     kind: "generate",
-    threadKind: "code-thread",
+    threadKind: "thread.checkout",
     scopeId: scope,
     prompt: "A lighthouse at dusk",
     variantCount: 1,
@@ -105,7 +105,7 @@ function prompt(client: ServiceOfferClient, scope: ImageGenerationScopeId) {
       keptIn="project"
       profiles={[]}
       scopeId={scope}
-      threadKind="code-thread"
+      threadKind="thread.checkout"
       turnActive={false}
     />
   );

@@ -38,7 +38,7 @@ import {
 } from "./extensionEvents";
 import { ToolExtensionId } from "./toolActions";
 import { OfferedExtensionIds } from "./extensionIdentity";
-import { OctantMode } from "./modes";
+import { FolderBoundRoute, ThreadRoute } from "./threadRoute";
 import { ProjectId } from "./projects";
 import { ProviderInstanceId } from "./providers";
 import { SecretStoreItemReference, SecretStoreKind } from "./secretStores";
@@ -363,7 +363,7 @@ export const ConnectorAccessRequest = Schema.Union([
     providerInstanceId: ProviderInstanceId,
     mode: ConnectorAccessMode,
   }),
-  /** Offer this connector in every Chat, Work and Code thread started from now on. */
+  /** Offer this connector in every text, folder and checkout thread started from now on. */
   Schema.Struct({
     kind: Schema.Literal("set-new-thread-offer"),
     ...signInTarget,
@@ -669,7 +669,7 @@ export const McpServerConnectionRequest = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("reconnect"), ...signInTarget }),
   Schema.Struct({
     kind: Schema.Literal("thread-sign-in"),
-    mode: OctantMode,
+    mode: ThreadRoute,
     threadId: GuidString,
     selections: Schema.Array(ExtensionSelection).check(Schema.isMaxLength(32)),
     references: Schema.Array(boundedText(256)).check(Schema.isMaxLength(32)),
@@ -710,7 +710,7 @@ export const ExtensionProjectPinListing = Schema.Struct({
     Schema.Struct({
       projectId: ProjectId,
       name: boundedText(256),
-      type: Schema.Literals(["work", "code"]),
+      type: FolderBoundRoute,
     }),
   ).check(Schema.isMaxLength(512)),
   pins: Schema.Array(ExtensionProjectPin).check(Schema.isMaxLength(4096)),

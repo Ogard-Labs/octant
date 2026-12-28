@@ -1,3 +1,4 @@
+import { type FolderBoundRoute, ThreadRoute } from "./threadRoute";
 import type { HumanBrowserRequest, HumanBrowserResult } from "./browserPresentation";
 import type { FleetActivityThread } from "./fleetActivity";
 import type { OpenInApplicationId } from "./shell";
@@ -166,7 +167,7 @@ export type DataFolderMoveStart =
  */
 export type KeepAwakeStatus = HostKeepAwakeStatus;
 
-export type BoundProjectType = "work" | "code";
+export type BoundProjectType = FolderBoundRoute;
 export type ProviderCredentialStatus = "stored" | "missing" | "unavailable";
 
 /** A key's label and id. The secret stays with the host and is never returned. */
@@ -256,7 +257,7 @@ export interface CodeCheckoutOpenRequest {
 export interface TerminalPathOpenRequest {
   readonly applicationId: OpenInApplicationId;
   readonly place:
-    | Readonly<{ kind: "code-thread"; threadId: string }>
+    | Readonly<{ kind: "thread.checkout"; threadId: string }>
     | Readonly<{ kind: "project"; projectId: string; terminalId?: string }>;
   readonly path: string;
   readonly line?: number;
@@ -279,9 +280,9 @@ export type LinkedRepository = Readonly<{ host: string; owner: string; name: str
  * the New thread, thread and pull request forms put a prompt in a draft or a
  * composer and never send it.
  */
-export type CodeDeepLink =
+export type DesktopDeepLink =
   | Readonly<{ kind: "project"; projectId: string }>
-  | Readonly<{ kind: "thread"; mode: "code" | "work" | "chat"; threadId: string; prompt?: string }>
+  | Readonly<{ kind: "thread"; mode: ThreadRoute; threadId: string; prompt?: string }>
   | Readonly<{ kind: "diff"; threadId: string; checkoutId: string }>
   | Readonly<{ kind: "test"; threadId: string; testRunId: string }>
   | Readonly<{
@@ -295,7 +296,7 @@ export type CodeDeepLink =
     }>
   | Readonly<{
       kind: "new-thread";
-      mode: "code" | "work" | "chat";
+      mode: ThreadRoute;
       projectId?: string;
       repo?: LinkedRepository;
       prompt?: string;
@@ -317,7 +318,7 @@ export type ProjectWindowTarget =
   | Readonly<{
       kind: "project-thread";
       projectId: string;
-      mode: "code" | "work";
+      mode: FolderBoundRoute;
       threadId: string;
     }>;
 

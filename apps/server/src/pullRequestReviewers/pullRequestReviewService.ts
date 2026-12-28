@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import {
   ActorId,
@@ -29,8 +30,8 @@ import {
   type CodeReviewDiffAnchor,
   type CodeReviewFinding,
   type CodeReviewTarget,
-  type CodeThread,
-  type CodeThreadId,
+  type ThreadWithCheckout,
+  type ThreadId,
   type EventActor,
   type ProjectId,
   type ProviderInstanceId,
@@ -86,12 +87,12 @@ import type {
 } from "@octant/plugin-host/ports/pull-request-reviewer";
 import type { ProviderDriver } from "@octant/provider-sdk/driver";
 import { Cause, Effect, Exit, Fiber, Schema, Stream } from "effect";
-import { deriveCodeFileId } from "../code/codeFileIdentity";
-import { retainedReviewTarget, type RetainedCodeReview } from "../code/codeReviewComparison";
+import { deriveCodeFileId } from "../checkout/codeFileIdentity";
+import { retainedReviewTarget, type RetainedCodeReview } from "../checkout/codeReviewComparison";
 import {
   decodePullRequestLinkEnvelopeEvent,
   type PullRequestLinkReader,
-} from "../code/pullRequestLinkService";
+} from "../checkout/pullRequestLinkService";
 import type { EventRegistry } from "../persistence/eventRegistry";
 import type { Journal } from "../persistence/journal";
 import { replayAggregateTypesInOrder } from "../persistence/journalHydration";
@@ -209,7 +210,7 @@ export function registerPullRequestReviewEvents(registry: EventRegistry): EventR
 /** Observed PR snapshot fact handed in when PR metadata refreshes or a worker turn settles. */
 export interface ObservedPullRequestHead {
   readonly target: PullRequestReviewTarget;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly headSha: string;
   readonly baseRef: string;
   readonly baseSha?: string;
@@ -240,17 +241,13 @@ export interface PullRequestReviewDiffCapture {
 }
 
 export interface PullRequestReviewThreadPort {
-  readThread(threadId: CodeThreadId): CodeThread | undefined;
-  isWorkerTurnActive(threadId: CodeThreadId): boolean;
-  isStrict(threadId: CodeThreadId): boolean;
+  readThread(threadId: ThreadId): ThreadWithCheckout | undefined;
+  isWorkerTurnActive(threadId: ThreadId): boolean;
+  isStrict(threadId: ThreadId): boolean;
   maxStrictHandBackAttempts(): number;
-  markOutsideContent(
-    threadId: CodeThreadId,
-    contentReference: string,
-    sourceLabel: string,
-  ): boolean;
-  startWorkerTurn(threadId: CodeThreadId, text: string): Promise<boolean>;
-  notifyPerson?(threadId: CodeThreadId, reason: string): Promise<void>;
+  markOutsideContent(threadId: ThreadId, contentReference: string, sourceLabel: string): boolean;
+  startWorkerTurn(threadId: ThreadId, text: string): Promise<boolean>;
+  notifyPerson?(threadId: ThreadId, reason: string): Promise<void>;
 }
 
 export interface PullRequestReviewAuthorityPort {
@@ -290,7 +287,7 @@ export interface PullRequestReviewFindingWriter {
 
 export interface PullRequestReviewTurnExecutionInput {
   readonly route: PullRequestReviewRoute;
-  readonly thread: CodeThread;
+  readonly thread: ThreadWithCheckout;
   readonly prompt: string;
   readonly systemInstructions?: string;
   readonly signal: AbortSignal;
@@ -319,7 +316,7 @@ export interface PullRequestReviewHostRuntimePort {
   capturePullRequestDiff(
     input: {
       readonly target: PullRequestReviewTarget;
-      readonly thread: CodeThread;
+      readonly thread: ThreadWithCheckout;
       readonly headSha: string;
       readonly baseRef: string;
       readonly baseSha?: string;
@@ -353,7 +350,7 @@ export interface PullRequestReviewHostRuntimePort {
    * unknown spend remains visible to spend ceilings.
    */
   readonly recordUsage?: (input: {
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly projectId: ProjectId;
     readonly providerInstanceId: ProviderInstanceId;
     readonly modelId: ProviderModelId;
@@ -419,7 +416,7 @@ function defaultProjectSettings(projectId: ProjectId): PullRequestReviewProjectS
   };
 }
 
-function defaultThreadOverride(threadId: CodeThreadId): PullRequestReviewThreadOverride {
+function defaultThreadOverride(threadId: ThreadId): PullRequestReviewThreadOverride {
   return {
     threadId,
     mode: "inherit",
@@ -489,7 +486,7 @@ export async function runDriverReadOnlyTurn(input: {
     const connection = yield* input.driver.acquire({
       instanceId: input.route.providerInstanceId,
       projectRoot: input.scratchRoot,
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
     });
     yield* Effect.addFinalizer(() =>
       connection.stop(sessionId).pipe(Effect.catch(() => Effect.void)),
@@ -712,7 +709,7 @@ export class PullRequestReviewService {
     return this.#projectSettings.get(String(projectId)) ?? defaultProjectSettings(projectId);
   }
 
-  #threadOverrideFor(threadId: CodeThreadId): PullRequestReviewThreadOverride {
+  #threadOverrideFor(threadId: ThreadId): PullRequestReviewThreadOverride {
     return this.#threadOverrides.get(String(threadId)) ?? defaultThreadOverride(threadId);
   }
 
@@ -810,7 +807,7 @@ export class PullRequestReviewService {
 
   #effectiveConfigFor(input: {
     readonly projectId: ProjectId;
-    readonly threadId?: CodeThreadId;
+    readonly threadId?: ThreadId;
     readonly target?: PullRequestReviewTarget;
     readonly targetKey?: string;
   }): PullRequestReviewEffectiveConfig {
@@ -848,7 +845,7 @@ export class PullRequestReviewService {
       return {
         status: "refused",
         reason: "not-authorized",
-        message: "This window cannot access that Code Project.",
+        message: "This window cannot access that Project.",
       };
     }
     return {
@@ -878,7 +875,7 @@ export class PullRequestReviewService {
       return {
         status: "refused",
         reason: "not-authorized",
-        message: "This window cannot access that Code Project.",
+        message: "This window cannot access that Project.",
       };
     }
     const existing = this.#projectSettingsFor(command.projectId);
@@ -945,17 +942,17 @@ export class PullRequestReviewService {
 
   async queryThreadSettings(
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
   ): Promise<PullRequestReviewSettingResult<PullRequestReviewThreadView>> {
     const thread = this.#threads.readThread(threadId);
     if (thread === undefined) {
-      return { status: "refused", reason: "not-found", message: "Code thread was not found." };
+      return { status: "refused", reason: "not-found", message: "Thread was not found." };
     }
     if (!(await this.#authority.canAccessProject(windowId, thread.projectId))) {
       return {
         status: "refused",
         reason: "not-authorized",
-        message: "This window cannot access that Code thread's Project.",
+        message: "This window cannot access that thread's Project.",
       };
     }
     const latestReview = this.#latestByThread.get(String(threadId));
@@ -987,13 +984,13 @@ export class PullRequestReviewService {
     }
     const thread = this.#threads.readThread(command.threadId);
     if (thread === undefined) {
-      return { status: "refused", reason: "not-found", message: "Code thread was not found." };
+      return { status: "refused", reason: "not-found", message: "Thread was not found." };
     }
     if (!(await this.#authority.canAccessProject(windowId, thread.projectId))) {
       return {
         status: "refused",
         reason: "not-authorized",
-        message: "This window cannot access that Code thread's Project.",
+        message: "This window cannot access that thread's Project.",
       };
     }
     const existing = this.#threadOverrideFor(command.threadId);
@@ -1072,7 +1069,7 @@ export class PullRequestReviewService {
   async queryPullRequestSettings(
     windowId: WindowId,
     target: PullRequestReviewTarget,
-    threadId?: CodeThreadId,
+    threadId?: ThreadId,
   ): Promise<PullRequestReviewSettingResult<PullRequestReviewPullRequestView>> {
     if (await this.#onGitlab(windowId, target.projectId)) {
       return { status: "refused", reason: "unsupported", message: REVIEWER_NOT_ON_GITLAB };
@@ -1413,7 +1410,7 @@ export class PullRequestReviewService {
               const admitted = this.#runtime.spendCeiling.admit({
                 reservationId,
                 threadId: String(thread.id),
-                threadType: "code-thread",
+                threadType: "thread.checkout",
                 projectId: String(thread.projectId),
                 countsAsTurn: true,
               });
@@ -1773,7 +1770,7 @@ export class PullRequestReviewService {
   }
 
   async #resolveFindingForProposal(input: {
-    readonly thread: CodeThread;
+    readonly thread: ThreadWithCheckout;
     readonly capture: PullRequestReviewDiffCapture;
     readonly proposal: PullRequestReviewFindingProposal;
   }): Promise<
@@ -1899,7 +1896,7 @@ export class PullRequestReviewService {
   }
 
   #recordTurnMetrics(input: {
-    readonly thread: CodeThread;
+    readonly thread: ThreadWithCheckout;
     readonly route: PullRequestReviewRoute;
     readonly startedAt: string;
     readonly endedAt: string;
@@ -1911,7 +1908,7 @@ export class PullRequestReviewService {
     try {
       this.#runtime.turnMetrics.record({
         threadId: String(input.thread.id),
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         projectId: input.thread.projectId,
         providerInstanceId: input.route.providerInstanceId,
         modelId: input.route.modelId,
@@ -1937,7 +1934,7 @@ export class PullRequestReviewService {
     readonly reviewId: PullRequestReviewRunRecord["reviewId"];
     readonly reviewerId: PullRequestReviewerId;
     readonly target: PullRequestReviewTarget;
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly headSha: string;
     readonly route?: PullRequestReviewRoute;
     readonly outcome: PullRequestReviewOutcome;

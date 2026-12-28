@@ -174,7 +174,7 @@ describe("remote route policy", () => {
   it("admits paired image-result reads without admitting image job changes or the library controls", () => {
     const remote = createRemoteRoutePolicy({ origin });
     for (const path of [
-      "/api/image/jobs?threadKind=chat-thread",
+      "/api/image/jobs?threadKind=thread.text",
       "/api/image/thread-artifact?offset=0",
     ]) {
       expect(remote.inspect(request(path))).toMatchObject({
@@ -1889,7 +1889,7 @@ describe("remote route policy", () => {
 
   it("forwards scoped offer reads and answers without opening the legacy image API to devices", () => {
     const routePolicy = createRemoteRoutePolicy({ origin });
-    const listPath = "/api/offers?threadKind=chat-thread&scopeId=thread";
+    const listPath = "/api/offers?threadKind=thread.text&scopeId=thread";
     const listRequest = request(listPath, { headers: { origin, "sec-fetch-site": "same-origin" } });
     expect(routePolicy.inspect(listRequest)).toMatchObject({
       kind: "allow",

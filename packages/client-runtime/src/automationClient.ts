@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   AUTOMATION_THREAD_FINISHED_READS_FLAG,
   AutomationEventSourceChoices,
@@ -32,7 +33,7 @@ export type AutomationClientCommand = AutomationCommand extends infer T
   : never;
 
 export interface AutomationListInput {
-  readonly mode?: "all" | "chat" | "work" | "code";
+  readonly mode?: "all" | ThreadRoute;
   readonly projectId?: string;
   readonly search?: string;
   readonly limit?: number;
@@ -95,7 +96,7 @@ export interface AutomationClient {
     signal?: AbortSignal,
   ): Promise<AutomationCommandResult>;
   /**
-   * Create a routine from a Work or Code thread, as this window. The host
+   * Create a routine from a folder or checkout thread, as this window. The host
    * takes the Project, mode, and authority from the thread itself.
    */
   createThreadRoutine(

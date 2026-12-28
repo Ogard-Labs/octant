@@ -1,4 +1,8 @@
-import type { PermissionMode, ProviderExecutionPolicy, WorkAccess } from "@octant/contracts";
+import type {
+  PermissionMode,
+  ProviderExecutionPolicy,
+  FolderThreadAccess,
+} from "@octant/contracts";
 
 /**
  * What each access level is called: the names in the composer's Access menu.
@@ -15,11 +19,11 @@ const ACCESS_LEVEL_NAMES: Readonly<Record<PermissionMode, string>> = {
 
 /**
  * A level's name from any of the forms it is stored in: a picker's mode, a
- * Work thread's access or a Code posture. The approval-gated posture is Ask
+ * folder thread's access or a Code posture. The approval-gated posture is Ask
  * first, and Auto where a reviewer answers its prompts (`reviewed`).
  */
 export function accessLevelName(
-  level: PermissionMode | WorkAccess | ProviderExecutionPolicy,
+  level: PermissionMode | FolderThreadAccess | ProviderExecutionPolicy,
   reviewed = false,
 ): string {
   if (level === "approval-gated") return ACCESS_LEVEL_NAMES[reviewed ? "auto" : "ask-first"];
@@ -32,7 +36,7 @@ export function accessLevelReceiptName(policy: ProviderExecutionPolicy, reviewed
 }
 
 /** The level as part of a sentence: "Each run starts a new thread, asking first". */
-export function accessLevelPhrase(level: WorkAccess): string {
+export function accessLevelPhrase(level: FolderThreadAccess): string {
   if (level === "ask-first") return "asking first";
   return level === "auto-accept-edits" ? "accepting edits" : `at ${accessLevelName(level)}`;
 }

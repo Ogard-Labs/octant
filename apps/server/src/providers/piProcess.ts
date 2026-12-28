@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { githubLaunchEnvironment } from "../github/ghProfileEnvironment";
 import { piPredictionSource } from "./piPromptPrediction";
 import { trackSandboxChild } from "../process/sandboxRuntimePolicy";
@@ -88,7 +90,7 @@ import {
   type ProviderServerAccessPort,
 } from "../network/providerRuntimeNetwork";
 
-export type PiSessionMode = "chat" | "work" | "code";
+export type PiSessionMode = ThreadRoute;
 
 export interface PiLaunchSpec {
   readonly command: string;
@@ -731,7 +733,7 @@ export function piOwnSetup(
   mode: PiSessionMode,
   executionPolicy: ProviderExecutionPolicy,
 ): { readonly resources: boolean; readonly extensions: boolean } {
-  const resources = mode !== "chat";
+  const resources = mode !== THREAD_ROUTE.text;
   return { resources, extensions: resources && executionPolicy !== "plan" };
 }
 
@@ -821,7 +823,7 @@ export function piArguments(
   // Work and Code share one capability set at the thread's level, so a Work
   // session starts with Pi's bash as a Code session does.
   const builtInTools =
-    mode === "chat"
+    mode === THREAD_ROUTE.text
       ? []
       : executionPolicy === "plan"
         ? READ_TOOLS.split(",")
@@ -1449,12 +1451,14 @@ export function makePiConfinementLive(options: PiConfinementOptions = {}): PiCon
               boundRoot: root,
               sandboxProviderChannel: true,
               ...(input.sandboxPolicy === undefined ? {} : { sandboxPolicy: input.sandboxPolicy }),
-              ...(input.mode === "chat" || input.extraFolders === undefined
+              ...(input.mode === THREAD_ROUTE.text || input.extraFolders === undefined
                 ? {}
                 : { extraBoundRoots: input.extraFolders }),
               temporaryDirectory: temporaryDirectoryPath,
               networkEgress,
-              writeBoundRoot: !(input.executionPolicy === "plan" || input.mode === "chat"),
+              writeBoundRoot: !(
+                input.executionPolicy === "plan" || input.mode === THREAD_ROUTE.text
+              ),
               additionalWriteRoots: [piHome, ...accountFiles],
               allowFileReadStar: true,
               // Outside Strict Pi's own tools may use the protected files
@@ -1467,8 +1471,12 @@ export function makePiConfinementLive(options: PiConfinementOptions = {}): PiCon
               // Work declares shell "denied"; an in-process provider shell
               // emits no permission request, so the jail itself must refuse
               // to spawn it.
-              allowProcessExec: !(input.executionPolicy === "plan" || input.mode === "chat"),
-              allowProcessFork: !(input.executionPolicy === "plan" || input.mode === "chat"),
+              allowProcessExec: !(
+                input.executionPolicy === "plan" || input.mode === THREAD_ROUTE.text
+              ),
+              allowProcessFork: !(
+                input.executionPolicy === "plan" || input.mode === THREAD_ROUTE.text
+              ),
               ...(input.environment?.PATH === undefined
                 ? {}
                 : { interpreterSearchPath: input.environment.PATH }),

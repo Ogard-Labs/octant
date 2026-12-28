@@ -1,5 +1,9 @@
-import type { ChatClient } from "@octant/client-runtime/chat-client";
-import { decodeChatArchivedThreads, decodeChatThreadView } from "@octant/contracts/chat";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { FolderlessThreadClient } from "@octant/client-runtime/folderless-thread-client";
+import {
+  decodeFolderlessArchivedThreads,
+  decodeFolderlessThreadView,
+} from "@octant/contracts/folderless-threads";
 import type { GithubCatalogueReadResponse, NavigatorAssistantSnapshot } from "@octant/contracts";
 import { decodeProjectActions, type ProjectSummary } from "@octant/contracts/projects";
 import {
@@ -11,14 +15,14 @@ import {
 import { decodeThreadFolderState } from "@octant/contracts/thread-folders";
 import { defaultWindowWorkspace } from "@octant/domain/shell-policy";
 import { joinThreadFolders } from "@octant/domain/thread-folder-catalog";
-import { createChatReadCursorStore } from "../chat/useChatController";
+import { createFolderlessThreadReadCursorStore } from "../folderless/useFolderlessThreadController";
 import { buildInboxAttentionItems } from "../inbox/inboxModel";
 import type { AssignedLinearIssuesList } from "../inbox/loadAssignedLinearIssues";
 import type { NavigatorConversationClients } from "../navigator/NavigatorPanel";
 import type { NavigatorAssistantController } from "../navigator/useNavigatorAssistant";
 import type { ThreadGroupsController } from "../projects/threadGroupStore";
 import type { OctantHostBridge } from "../shell/hostBridge";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import type { ThreadSearchContentHit } from "../shell/threadSearchViewModel";
 import type { ThreadUtilityDockState } from "../shell/rightUtilityDockSelection";
 import type { WindowControlsProps } from "../shell/WindowControls";
@@ -32,7 +36,7 @@ import {
 } from "./fixtures";
 
 /**
- * Fixed data for the scenes that draw the whole window: two Code Projects, a
+ * Fixed data for the scenes that draw the whole window: two checkout Projects, a
  * few threads with one of them open, and the desktop host's word about itself.
  */
 
@@ -62,7 +66,7 @@ export const SHELL_WORKSPACE: WindowWorkspace = (() => {
   const workspace = defaultWindowWorkspace(decodeWindowId("00000000-0000-4000-8000-000000000301"));
   return {
     ...workspace,
-    activeMode: "code",
+    activeMode: THREAD_ROUTE.checkout,
     layouts: {
       ...workspace.layouts,
       code: decodeWorkspaceLayoutNode({
@@ -151,7 +155,7 @@ const SETTLED = {
  * two that start alike, linked work of each kind, a result nobody has read and
  * a thread in no Project.
  */
-export const SHELL_RESTING_THREADS: ReadonlyArray<ChatThreadNavigationItem> = [
+export const SHELL_RESTING_THREADS: ReadonlyArray<ThreadNavigationItem> = [
   {
     ...SNOOZED,
     projectId: String(CODE_PROJECT.id),
@@ -226,12 +230,12 @@ const GROUPS = joinThreadFolders([
     hostId: "local",
     lists: [
       decodeThreadFolderState({
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         version: 5,
         folders: [
           {
             id: "00000000-0000-4000-8000-000000000621",
-            mode: "code",
+            mode: THREAD_ROUTE.checkout,
             name: "Release 2.4",
             icon: { kind: "icon", name: "rocket" },
             colour: "purple",
@@ -242,7 +246,7 @@ const GROUPS = joinThreadFolders([
           },
           {
             id: "00000000-0000-4000-8000-000000000622",
-            mode: "code",
+            mode: THREAD_ROUTE.checkout,
             name: "New group",
             icon: { kind: "icon", name: "folder" },
             colour: "blue",
@@ -315,7 +319,7 @@ export function archivedThread(n: number, title: string, updatedAt: string, proj
 }
 
 /** What the sidebar's Archived fold holds in the scene that shows it. */
-export const SHELL_ARCHIVED_THREADS = decodeChatArchivedThreads({
+export const SHELL_ARCHIVED_THREADS = decodeFolderlessArchivedThreads({
   threads: [
     archivedThread(
       51,
@@ -352,7 +356,7 @@ function searchLine(snippet: string): Pick<ThreadSearchContentHit, "snippet" | "
  */
 export const SHELL_SEARCH_HITS: ReadonlyArray<ThreadSearchContentHit> = [
   {
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     threadId: "shell-archived-focus",
     title: "Focus rings in Settings",
     projectId: String(CODE_PROJECT.id),
@@ -362,7 +366,7 @@ export const SHELL_SEARCH_HITS: ReadonlyArray<ThreadSearchContentHit> = [
     updatedAt: "2026-08-02T10:00:00.000Z",
   },
   {
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     threadId: SHELL_THREAD_ID,
     title: SHELL_THREAD.title,
     projectId: String(CODE_PROJECT.id),
@@ -373,7 +377,7 @@ export const SHELL_SEARCH_HITS: ReadonlyArray<ThreadSearchContentHit> = [
     updatedAt: "2026-08-18T08:58:00.000Z",
   },
   {
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     threadId: SHELL_THREAD_ID,
     title: SHELL_THREAD.title,
     projectId: String(CODE_PROJECT.id),
@@ -384,7 +388,7 @@ export const SHELL_SEARCH_HITS: ReadonlyArray<ThreadSearchContentHit> = [
     updatedAt: "2026-08-18T08:58:00.000Z",
   },
   {
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     threadId: "sidebar-working",
     title: "Fix the export of wide tables",
     projectId: String(CODE_PROJECT.id),
@@ -395,7 +399,7 @@ export const SHELL_SEARCH_HITS: ReadonlyArray<ThreadSearchContentHit> = [
     updatedAt: "2026-08-18T08:55:00.000Z",
   },
   {
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     threadId: SHELL_THREAD_ID,
     title: SHELL_THREAD.title,
     projectId: String(CODE_PROJECT.id),
@@ -406,7 +410,7 @@ export const SHELL_SEARCH_HITS: ReadonlyArray<ThreadSearchContentHit> = [
     updatedAt: "2026-08-18T08:58:00.000Z",
   },
   {
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     threadId: "shell-storefront",
     title: "Round prices on the order page",
     projectId: String(STOREFRONT.id),
@@ -487,26 +491,25 @@ export const SHELL_INBOX_ITEMS = buildInboxAttentionItems(
       threadId: SHELL_THREAD_ID,
       reason: "approval-required",
       title: SHELL_THREAD.title,
-      source: "code",
+      source: THREAD_ROUTE.checkout,
       projectId: String(CODE_PROJECT.id),
     },
     {
       threadId: "sidebar-counted",
       reason: "question-asked",
       title: "Move the phone app to the new SDK",
-      source: "code",
+      source: THREAD_ROUTE.checkout,
       projectId: String(CODE_PROJECT.id),
     },
     {
       threadId: "shell-storefront",
       reason: "follow-up-due",
       title: "Round prices on the order page",
-      source: "code",
+      source: THREAD_ROUTE.checkout,
       projectId: String(STOREFRONT.id),
     },
   ],
   new Map(SHELL_PROJECTS.map((project) => [String(project.id), project.name])),
-  "code",
 );
 
 /**
@@ -537,12 +540,11 @@ export const SHELL_LONG_INBOX_ITEMS = buildInboxAttentionItems(
       threadId: `shell-inbox-${String(index)}`,
       reason: index % 3 === 0 ? "approval-required" : "question-asked",
       title,
-      source: "code",
+      source: THREAD_ROUTE.checkout,
       projectId: String(project.id),
     } as const;
   }),
   new Map(SHELL_PROJECTS.map((project) => [String(project.id), project.name])),
-  "code",
 );
 
 /**
@@ -629,7 +631,7 @@ const NAVIGATOR_IDS = {
   reply: "00000000-0000-4000-8000-000000000625",
 };
 
-const NAVIGATOR_VIEW = decodeChatThreadView({
+const NAVIGATOR_VIEW = decodeFolderlessThreadView({
   thread: {
     id: NAVIGATOR_IDS.thread,
     title: "Navigator",
@@ -727,7 +729,7 @@ export const SHELL_NAVIGATOR_UNSET: NavigatorAssistantController = {
 
 /** What the window lends Navigator: a Chat host that holds its one conversation. */
 export const SHELL_NAVIGATOR_CONVERSATION: NavigatorConversationClients = {
-  chatClient: {
+  folderlessThreadClient: {
     bootstrap: async () => ({
       settings: {
         defaultProviderInstanceId: NAVIGATOR_MODEL.providerInstanceId,
@@ -746,7 +748,7 @@ export const SHELL_NAVIGATOR_CONVERSATION: NavigatorConversationClients = {
       await new Promise<void>((resolve) => signal?.addEventListener("abort", () => resolve()));
     },
     search: async () => [],
-  } as unknown as ChatClient,
-  readCursorStore: createChatReadCursorStore(),
+  } as unknown as FolderlessThreadClient,
+  readCursorStore: createFolderlessThreadReadCursorStore(),
   modelGroups: modelPickerGroups(),
 };

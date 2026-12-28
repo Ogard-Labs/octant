@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { decodeCodeCheckoutId } from "@octant/contracts/code";
+import { decodeCodeCheckoutId } from "@octant/contracts/checkout-threads";
 import { decodeProjectId } from "@octant/contracts/projects";
 import type { CloudDocumentEntry } from "@octant/contracts/cloud-documents";
 import { describe, expect, it, vi } from "vitest";

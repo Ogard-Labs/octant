@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import type { CanvasClient, CanvasDesignRunStart } from "@octant/client-runtime/canvas-client";
 import {
   CANVAS_DESIGN_BRIDGE_CHANNEL,
@@ -170,14 +171,14 @@ export function designRunRuntimeFor(
 }
 
 /**
- * The run runtime for the snapshot of a page a Work or Code thread published,
+ * The run runtime for the snapshot of a page a folder or checkout thread published,
  * or `undefined` when the host cannot serve it. The host builds the page from
  * that thread's own journal; it never runs on open.
  */
 export function publishedSnapshotRunRuntimeFor(
   client: Pick<CanvasClient, "runPublishedSnapshot"> | undefined,
   input: {
-    readonly mode: "work" | "code";
+    readonly mode: FolderBoundRoute;
     readonly threadId: string;
     readonly toolCallId: string;
   },

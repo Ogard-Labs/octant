@@ -3,9 +3,7 @@ import type {
   AutomationFirstTurnRequestId,
   AutomationThreadRun,
   AutomationThreadId,
-  ChatThreadId,
-  CodeThreadId,
-  WorkThreadId,
+  ThreadId,
   UtcTimestamp,
   WindowId,
 } from "@octant/contracts";
@@ -53,17 +51,17 @@ export type AutomationFirstTurnLaunchOutcome =
  * Implementations must be idempotent for the deterministic thread id and
  * first-turn request id derived from the occurrence.
  */
-export interface AutomationCodeDispatchPort {
+export interface AutomationCheckoutDispatchPort {
   readonly createApprovalGatedThread: (input: {
     readonly run: AutomationThreadRun;
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly title: string;
     /** The routine host scope; a routine never acts through a window. */
     readonly scopeId: WindowId;
   }) => Promise<AutomationThreadCreationOutcome>;
   readonly startOrRecoverFirstTurn: (input: {
     readonly run: AutomationThreadRun;
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly firstTurnRequestId: AutomationFirstTurnRequestId;
     readonly promptDigest: AutomationDigest;
     /** The routine host scope; a routine never acts through a window. */
@@ -73,21 +71,21 @@ export interface AutomationCodeDispatchPort {
 
 /**
  * Work adapter behind the ordinary create-thread / first-turn path.
- * Production wiring uses {@link createAutomationWorkDispatchPort}.
+ * Production wiring uses {@link createAutomationFolderDispatchPort}.
  */
-export interface AutomationWorkDispatchPort {
+export interface AutomationFolderDispatchPort {
   readonly available: boolean;
   readonly unavailableReason: string | undefined;
   readonly createThread: (input: {
     readonly run: AutomationThreadRun;
-    readonly threadId: WorkThreadId;
+    readonly threadId: ThreadId;
     readonly title: string;
     /** The routine host scope; a routine never acts through a window. */
     readonly scopeId: WindowId;
   }) => Promise<AutomationThreadCreationOutcome>;
   readonly startOrRecoverFirstTurn: (input: {
     readonly run: AutomationThreadRun;
-    readonly threadId: WorkThreadId;
+    readonly threadId: ThreadId;
     readonly firstTurnRequestId: AutomationFirstTurnRequestId;
     readonly promptDigest: AutomationDigest;
     /** The routine host scope; a routine never acts through a window. */
@@ -103,17 +101,17 @@ export interface AutomationWorkDispatchPort {
 /**
  * Chat adapter behind the ordinary create-thread / send-turn path. A Chat
  * routine keeps Chat's authority, so the adapter hands the host's own Chat
- * service nothing a Chat thread could not already do.
+ * service nothing a text thread could not already do.
  */
-export interface AutomationChatDispatchPort {
+export interface AutomationFolderlessDispatchPort {
   readonly createThread: (input: {
     readonly run: AutomationThreadRun;
-    readonly threadId: ChatThreadId;
+    readonly threadId: ThreadId;
     readonly title: string;
   }) => Promise<AutomationThreadCreationOutcome>;
   readonly startOrRecoverFirstTurn: (input: {
     readonly run: AutomationThreadRun;
-    readonly threadId: ChatThreadId;
+    readonly threadId: ThreadId;
     readonly firstTurnRequestId: AutomationFirstTurnRequestId;
     readonly promptDigest: AutomationDigest;
     /** Present when a person explicitly confirmed or started this run. */

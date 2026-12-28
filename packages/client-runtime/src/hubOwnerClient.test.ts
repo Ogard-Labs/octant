@@ -581,7 +581,7 @@ const openedSession = (expiresAt: number) =>
 const postureRequest = (posture: "plan" | "full-access") =>
   decodeOwnerPostureChangeRequest({
     expectedVersion: "a".repeat(64),
-    subject: { kind: "code-thread", threadId: "77777777-7777-4777-8777-777777777777" },
+    subject: { kind: "thread.checkout", threadId: "77777777-7777-4777-8777-777777777777" },
     posture,
     persistence: "current-session",
   });

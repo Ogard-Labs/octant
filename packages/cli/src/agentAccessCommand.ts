@@ -1,9 +1,12 @@
+import { threadRouteOption } from "./threadBinding";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash, generateKeyPairSync } from "node:crypto";
 import { chmod, writeFile } from "node:fs/promises";
 import { hostname } from "node:os";
 import {
   AGENT_CONNECTION_CODE_PREFIX,
   AGENT_GRANT_LEVELS,
+  isThreadRoute,
   AGENT_GRANT_OPT_IN_TOOLS,
   AGENT_GRANT_TOOLS,
   DEFAULT_AGENT_GRANT_LIMITS,
@@ -114,10 +117,8 @@ export function resolveAgentAccessCliCommand(
         return undefined;
       }
       const projects = csv(flags.project) ?? [];
-      const modes = csv(flags.mode);
-      if (modes !== undefined && !modes.every((mode) => ["chat", "work", "code"].includes(mode))) {
-        return undefined;
-      }
+      const modes = csv(flags.mode)?.map(threadRouteOption);
+      if (modes !== undefined && !modes.every(isThreadRoute)) return undefined;
       const level = (typeof flags.access === "string" ? flags.access : "ask-first") as string;
       if (!(AGENT_GRANT_LEVELS as ReadonlyArray<string>).includes(level)) return undefined;
       const threads = typeof flags.threads === "string" ? flags.threads : "own";
@@ -133,7 +134,7 @@ export function resolveAgentAccessCliCommand(
         action: "create",
         name: first,
         projects,
-        ...(modes === undefined ? {} : { modes: modes as ReadonlyArray<AgentGrantMode> }),
+        ...(modes === undefined ? {} : { modes }),
         level: level as AgentGrantLevel,
         threads,
         allowAnswers: flags["allow-answers"] === true,
@@ -262,11 +263,11 @@ export async function runAgentAccessCliCommand(
     const modes: ReadonlyArray<AgentGrantMode> =
       command.modes ??
       [...new Set(resolved.map((project) => project.type as AgentGrantMode))].filter(
-        (mode) => mode !== "chat" || resolved.length === 0,
+        (mode) => mode !== THREAD_ROUTE.text || resolved.length === 0,
       );
     const scope: AgentGrantScope = {
       projects: resolved.map((project) => project.id),
-      modes: modes.length === 0 ? ["chat"] : modes,
+      modes: modes.length === 0 ? [THREAD_ROUTE.text] : modes,
       highestLevel: command.level,
       threads: command.threads,
       tools: command.allowAnswers ? [...DEFAULT_TOOLS, "answer_question"] : [...DEFAULT_TOOLS],

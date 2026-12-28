@@ -1,3 +1,4 @@
+import { ThreadRoute } from "./threadRoute";
 import { Schema } from "effect";
 import { NonNegativeInt, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { HubMemberId } from "./hubAndSpokes";
@@ -622,10 +623,6 @@ export const decodeHubWebhookEndpointRequest = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 
-/** A thread a visitor link shares, as only the spoke that owns it knows it. */
-export const VisitorThreadMode = Schema.Literals(["chat", "code", "work"]);
-export type VisitorThreadMode = typeof VisitorThreadMode.Type;
-
 /** Everything one spoke lets the hub hold for visitor links: it replaces what the hub held for it. */
 export const HubVisitorGrantsUpdate = Schema.Struct({
   grants: Schema.Array(SignedVisitorLinkGrant).check(Schema.isMaxLength(256)),
@@ -730,7 +727,7 @@ export const decodeVisitorFetchAnswer = Schema.decodeUnknownSync(
 
 /** A window on a spoke shares one thread with a visitor. */
 export const HubVisitorShareRequest = Schema.Struct({
-  mode: VisitorThreadMode,
+  mode: ThreadRoute,
   threadId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(128)),
   scope: VisitorLinkScope,
   /** Absent means a day; never more than seven. */

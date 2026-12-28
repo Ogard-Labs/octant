@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import { decodeCanvasVersionId } from "@octant/contracts/canvas";
 import {
@@ -72,7 +73,7 @@ export function folderCopyFixture(scenario: "report" | "decks" = "report") {
         settings: settings(),
         scope: "project",
         hostId: "local",
-        mode: "work",
+        mode: THREAD_ROUTE.folder,
         ...(chosen ? { folder } : {}),
       }),
     browseFolders: async ({ parentCandidateId }) => {

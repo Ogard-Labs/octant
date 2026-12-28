@@ -1,8 +1,8 @@
 import type { PermissionMode } from "@octant/contracts/providers";
 import { AUTO_UNSUPPORTED_REASON } from "@octant/domain/guardrail-policy";
 import { useId } from "react";
-import { useFullAccessWarning } from "../code/FullAccessWarning";
-import { PERMISSION_MODE_ICON, PERMISSION_MODE_OPTIONS } from "../code/PermissionModePicker";
+import { useFullAccessWarning } from "../checkout/FullAccessWarning";
+import { PERMISSION_MODE_ICON, PERMISSION_MODE_OPTIONS } from "../checkout/PermissionModePicker";
 import { OctantBadge } from "../ui/base/OctantBadge";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
 import { Check } from "../ui/icons";

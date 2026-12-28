@@ -111,7 +111,7 @@ describe("provider runtime integration facts", () => {
 
     renderFacts(unverified, ["model-a", "model-b"]);
     expect(fact("Octant tools")).toHaveTextContent(
-      "Verified models only2 verified models, through tool calls in each request. Other models are Chat only, without Browser or Computer.",
+      "Verified models only2 verified models, through tool calls in each request. Other models can answer without tools and have no Browser or Computer access.",
     );
   });
 

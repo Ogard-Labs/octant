@@ -1,3 +1,4 @@
+import { THREAD_WORKSPACE } from "@octant/contracts/thread-protocol";
 import { decodeAgentRunId, MAX_QUESTION_OPTIONS, type Questionnaire } from "@octant/contracts";
 import type {
   AgentRun,
@@ -73,7 +74,9 @@ function harnessShieldCall(input: {
 /** Both provider prompts and Octant tools ask the same person on the parent thread. */
 export function createAgentRunInteractions(options: AgentRunInteractionOptions) {
   const childRoot = (run: AgentRun): string | undefined =>
-    run.workspaceReceipt.kind === "code-worktree" ? run.workspaceReceipt.worktreeRoot : undefined;
+    run.workspaceReceipt.kind === THREAD_WORKSPACE.checkout
+      ? run.workspaceReceipt.worktreeRoot
+      : undefined;
   const authorized = (run: AgentRun, forSessionReview = false): boolean => {
     const parentAuthority = options.parentAuthority(run);
     if (parentAuthority === undefined) return false;
@@ -120,7 +123,7 @@ export function createAgentRunInteractions(options: AgentRunInteractionOptions) 
     return {
       threadId: String(run.parentThreadId),
       mode: run.routingReceipt.mode,
-      ...(run.workspaceReceipt.kind === "chat-virtual"
+      ...(run.workspaceReceipt.kind === THREAD_WORKSPACE.text
         ? {}
         : { projectId: run.workspaceReceipt.projectId }),
       lead: options.parentLead(run),
@@ -128,11 +131,11 @@ export function createAgentRunInteractions(options: AgentRunInteractionOptions) 
         runId: run.id,
         ...target,
         ...(providerName ? { providerName } : {}),
-        ...(run.workspaceReceipt.kind === "chat-virtual"
+        ...(run.workspaceReceipt.kind === THREAD_WORKSPACE.text
           ? {}
           : {
               targetFolder:
-                run.workspaceReceipt.kind === "work-root"
+                run.workspaceReceipt.kind === THREAD_WORKSPACE.folder
                   ? run.workspaceReceipt.canonicalRoot
                   : run.workspaceReceipt.worktreeRoot,
             }),

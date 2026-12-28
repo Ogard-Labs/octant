@@ -1,11 +1,13 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeSiblingThreadId,
-  type ChatThread,
-  type ChatThreadId,
+  type ThreadWithoutFolder,
+  type ThreadId,
   type WindowId,
 } from "@octant/contracts";
 import { decideSiblingThreadTarget, parseSiblingThreadReference } from "@octant/domain";
-import type { AppManagedToolSet } from "../chat/chatTurnRunner";
+import type { AppManagedToolSet } from "../folderless/folderlessTurnRunner";
 import type { ConnectorHistoryPolicy } from "../extensions/connectorHistoryHandoff";
 import {
   createThreadsTools,
@@ -16,10 +18,10 @@ import {
 
 /**
  * What Navigator's conversation sees through `octant_threads`: the open Work
- * and Code threads the turn's window reaches, with Navigator itself resolved
+ * and checkout threads the turn's window reaches, with Navigator itself resolved
  * as the caller.
  *
- * Navigator is a Chat thread in no Project, so the Work and Code sources never
+ * Navigator is a text thread in no Project, so the Work and Code sources never
  * resolve it and its every call would refuse as an unknown caller. `reach` is
  * the host's wider view for the same window; it still decides, call by call,
  * which threads that window may see and which provider rules admit the model.
@@ -27,7 +29,7 @@ import {
 export function navigatorThreadSource(input: {
   readonly reach: SiblingThreadSource;
   /** Navigator's conversation as the host holds it now, re-read on every call. */
-  readonly conversation: () => Pick<ChatThread, "id" | "title" | "lifecycle"> | undefined;
+  readonly conversation: () => Pick<ThreadWithoutFolder, "id" | "title" | "lifecycle"> | undefined;
   readonly clock: () => string;
 }): SiblingThreadSource {
   const caller = (): SiblingThreadSnapshot | undefined => {
@@ -36,7 +38,7 @@ export function navigatorThreadSource(input: {
     return {
       threadId: decodeSiblingThreadId(String(conversation.id)),
       projectId: undefined,
-      mode: "chat",
+      mode: THREAD_ROUTE.text,
       closed: conversation.lifecycle !== "active",
       title: conversation.title,
       // The caller is the turn that is asking, and no other thread is shown it.
@@ -60,18 +62,18 @@ export function navigatorThreadSource(input: {
 }
 
 /**
- * The threads tool for one Chat turn, or nothing unless that turn is
+ * The threads tool for one folderless turn, or nothing unless that turn is
  * Navigator's own and a person sent it: the tool reads in every Project, so
- * no other Chat thread, and no turn the host started by itself, is offered it.
+ * no other text thread, and no turn the host started by itself, is offered it.
  */
 export function navigatorThreadTools(deps: {
   /** The host's one Navigator conversation, once it exists. */
-  readonly navigatorThreadId: () => ChatThreadId | undefined;
+  readonly navigatorThreadId: () => ThreadId | undefined;
   /** Whether a person sent this turn from a local window or a device they paired in full. */
   readonly personTurn: (windowId: WindowId) => boolean;
-  /** The host's wider view of open Work and Code threads for this window and model. */
-  readonly reach: (windowId: WindowId, thread: ChatThread) => SiblingThreadSource;
-  readonly conversation: (threadId: ChatThreadId) => ChatThread | undefined;
+  /** The host's wider view of open folder and checkout threads for this window and model. */
+  readonly reach: (windowId: WindowId, thread: ThreadWithoutFolder) => SiblingThreadSource;
+  readonly conversation: (threadId: ThreadId) => ThreadWithoutFolder | undefined;
   readonly service: Pick<SiblingThreadsService, "answer">;
   readonly connectorHistory: ConnectorHistoryPolicy;
   readonly strict: (threadId: string) => boolean;
@@ -79,7 +81,7 @@ export function navigatorThreadTools(deps: {
   readonly waitsPerTurn: () => number;
   readonly waitLimitMs: () => number;
   readonly clock: () => string;
-}): (windowId: WindowId, thread: ChatThread) => AppManagedToolSet | undefined {
+}): (windowId: WindowId, thread: ThreadWithoutFolder) => AppManagedToolSet | undefined {
   return (windowId, thread) => {
     const navigatorThreadId = deps.navigatorThreadId();
     if (navigatorThreadId === undefined || String(navigatorThreadId) !== String(thread.id)) {
@@ -87,7 +89,7 @@ export function navigatorThreadTools(deps: {
     }
     if (!deps.personTurn(windowId)) return undefined;
     return createThreadsTools({
-      mode: "chat",
+      mode: THREAD_ROUTE.text,
       hostConversation: true,
       windowId,
       service: deps.service,
@@ -112,22 +114,26 @@ export function navigatorThreadTools(deps: {
 }
 
 /**
- * The open Work or Code thread a reference names, if Navigator may see it
+ * The open folder or checkout thread a reference names, if Navigator may see it
  * now: the rule `octant_threads` lists by, asked again wherever a reference
  * comes back, so a reference alone reaches nothing.
  */
 export function resolveNavigatorThread(input: {
   readonly source: SiblingThreadSource;
-  readonly conversationId: ChatThreadId;
+  readonly conversationId: ThreadId;
   readonly reference: string;
-}): (SiblingThreadSnapshot & { readonly mode: "work" | "code" }) | undefined {
+}):
+  | (SiblingThreadSnapshot & {
+      readonly mode: FolderBoundRoute;
+    })
+  | undefined {
   const named = parseSiblingThreadReference(input.reference);
   const target = named === undefined ? undefined : input.source.thread(named.threadId);
   const decision = decideSiblingThreadTarget({
     caller: {
       threadId: decodeSiblingThreadId(String(input.conversationId)),
       projectId: undefined,
-      mode: "chat",
+      mode: THREAD_ROUTE.text,
       widerView: true,
       hostConversation: true,
     },
@@ -136,7 +142,7 @@ export function resolveNavigatorThread(input: {
     depth: "status",
   });
   if (decision.status === "refused" || target === undefined) return undefined;
-  return target.mode === "work" || target.mode === "code"
+  return target.mode === THREAD_ROUTE.folder || target.mode === THREAD_ROUTE.checkout
     ? { ...target, mode: target.mode }
     : undefined;
 }

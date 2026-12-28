@@ -1,3 +1,5 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -40,10 +42,7 @@ function codeProject(): unknown {
 type Turn = agentThreads.AgentThreadSnapshot["turns"][number];
 
 /** A thread whose turns the test moves along; `send` adds the new one. */
-function thread(
-  mode: "chat" | "code" | "work",
-  options: { readonly sendAnswers?: Promise<void> } = {},
-) {
+function thread(mode: ThreadRoute, options: { readonly sendAnswers?: Promise<void> } = {}) {
   const turns: Turn[] = [];
   const sent: string[] = [];
   const port: agentThreads.AgentThreadPort = {
@@ -367,6 +366,20 @@ describe("octant agent mcp", () => {
     await server.end();
   });
 
+  it.each(["work", "code"])(
+    "explains the missing Project for %s without a thread label",
+    async (mode) => {
+      const fake = host({ projects: [codeProject()] });
+      const create = vi.spyOn(agentThreads, "createAgentThread");
+      const server = serve(fake);
+      const refused = await server.call("start_work", { prompt: "Fix it", mode });
+      expect(refused.isError).toBe(true);
+      expect(refused.text).toContain("Choose a Project by passing `folder` or `project`.");
+      expect(create).not.toHaveBeenCalled();
+      await server.end();
+    },
+  );
+
   it("never starts a thread at Full access, and says the person turns it on", async () => {
     const fake = host({ projects: [codeProject()] });
     const create = vi.spyOn(agentThreads, "createAgentThread");
@@ -641,7 +654,7 @@ describe("octant agent mcp", () => {
   );
 
   it("lists a Code approval that the host shows only to a window with its Project open", async () => {
-    const codeThread = "60000000-0000-4000-8000-000000000009";
+    const checkoutThread = "60000000-0000-4000-8000-000000000009";
     const fake = host({
       projects: [codeProject()],
       projectScoped: [
@@ -651,12 +664,12 @@ describe("octant agent mcp", () => {
             mode: "code",
             kind: "approval",
             projectId,
-            threadId: codeThread,
+            threadId: checkoutThread,
             threadTitle: "Fix the flaky test",
             requestedAt: now,
             text: "Run bun test",
             answer: {
-              threadId: codeThread,
+              threadId: checkoutThread,
               checkoutId: "40000000-0000-4000-8000-000000000001",
               approvalId: "90000000-0000-4000-8000-000000000001",
             },
@@ -671,7 +684,7 @@ describe("octant agent mcp", () => {
     expect(waiting.value).toEqual({
       waiting: [
         {
-          threadId: codeThread,
+          threadId: checkoutThread,
           threadTitle: "Fix the flaky test",
           mode: "code",
           kind: "approval",
@@ -747,11 +760,16 @@ describe("octant agent mcp managing a thread", () => {
     expect(own.isError).toBe(false);
     expect(own.value).toMatchObject({ threadId, archived: true });
     expect(commands(fake).map((request) => request.body)).toEqual([
-      { kind: "change-code-thread-lifecycle", threadId, expectedVersion: 1, lifecycle: "archived" },
+      {
+        kind: THREAD_COMMAND.checkout.changeLifecycle,
+        threadId,
+        expectedVersion: 1,
+        lifecycle: "archived",
+      },
     ]);
   });
 
-  const codeThreadView = (lifecycle: "active" | "archived") => ({
+  const checkoutThreadView = (lifecycle: "active" | "archived") => ({
     thread: {
       id: threadId,
       projectId,
@@ -788,7 +806,9 @@ describe("octant agent mcp managing a thread", () => {
   });
 
   it("restore_thread puts back an archived thread the archive tick reaches, and nothing else", async () => {
-    const fake = host({ reads: { [`/api/code/threads/${threadId}`]: codeThreadView("archived") } });
+    const fake = host({
+      reads: { [`/api/code/threads/${threadId}`]: checkoutThreadView("archived") },
+    });
     const policy = managing((id) => id === threadId);
 
     const stranger = await call(fake, "restore_thread", { threadId: "someone-elses" }, policy);
@@ -808,10 +828,17 @@ describe("octant agent mcp managing a thread", () => {
     expect(own.value).toMatchObject({ threadId, restored: true });
     // The lifecycle command Archive sends, with `active`, at the version read.
     expect(commands(fake).map((request) => request.body)).toEqual([
-      { kind: "change-code-thread-lifecycle", threadId, expectedVersion: 3, lifecycle: "active" },
+      {
+        kind: THREAD_COMMAND.checkout.changeLifecycle,
+        threadId,
+        expectedVersion: 3,
+        lifecycle: "active",
+      },
     ]);
 
-    const active = host({ reads: { [`/api/code/threads/${threadId}`]: codeThreadView("active") } });
+    const active = host({
+      reads: { [`/api/code/threads/${threadId}`]: checkoutThreadView("active") },
+    });
     const notArchived = await call(active, "restore_thread", { threadId }, policy);
     expect(notArchived.isError).toBe(true);
     expect(notArchived.value).toContain("not archived");
@@ -856,7 +883,7 @@ describe("octant agent mcp managing a thread", () => {
     expect(changed.value).toMatchObject({ threadId, model: "Endpoint/model-b" });
     expect(commands(fake).map((request) => request.body)).toEqual([
       {
-        kind: "change-code-thread-provider",
+        kind: THREAD_COMMAND.checkout.changeProvider,
         threadId,
         expectedVersion: 1,
         providerInstanceId: "instance-b",

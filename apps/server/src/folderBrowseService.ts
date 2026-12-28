@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import { randomUUID } from "node:crypto";
 import { readdir, realpath, stat } from "node:fs/promises";
 import { basename, dirname, join, relative, sep } from "node:path";
@@ -81,7 +82,7 @@ interface CandidateRecord {
   readonly isGitRepository: boolean;
   readonly expiresAt: number;
   readonly windowId: WindowId;
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
 }
 
 export class FolderBrowseService {
@@ -321,7 +322,7 @@ export class FolderBrowseService {
   #requireRecord(
     candidateId: FolderCandidateId,
     windowId: WindowId,
-    mode: "work" | "code",
+    mode: FolderBoundRoute,
   ): CandidateRecord {
     const record = this.#candidates.get(candidateId);
     if (record === undefined || this.#now() >= record.expiresAt) {
@@ -467,7 +468,7 @@ export class FolderBrowseService {
     readonly canonicalParent: string;
     readonly canonicalRoot: string;
     readonly windowId: WindowId;
-    readonly mode: "work" | "code";
+    readonly mode: FolderBoundRoute;
     readonly expiresAt: number;
   }): FolderBrowseResult["breadcrumbs"] {
     const ancestors: string[] = [];
@@ -505,7 +506,7 @@ export class FolderBrowseService {
     readonly isGitRepository: boolean;
     readonly expiresAt: number;
     readonly windowId: WindowId;
-    readonly mode: "work" | "code";
+    readonly mode: FolderBoundRoute;
   }): FolderCandidateId {
     const existing = this.#findLiveCandidate(input.canonicalPath, input.windowId, input.mode);
     if (existing !== undefined) {
@@ -533,7 +534,7 @@ export class FolderBrowseService {
   #findLiveCandidate(
     canonicalPath: string,
     windowId: WindowId,
-    mode: "work" | "code",
+    mode: FolderBoundRoute,
   ): CandidateRecord | undefined {
     for (const record of this.#candidates.values()) {
       if (record.canonicalPath !== canonicalPath) continue;

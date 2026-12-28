@@ -235,10 +235,9 @@ something, and a row whose control is not ready takes focus itself.
   Access (Default access, Auto reviewer, Strict), New threads (the
   default model, whether a Git repository is required, Continue after restart),
   Composer, Replies (Stream replies and Reply detail, which cover every
-  thread), Settled threads, then Earlier thread kinds, one closed fold named
-  **Text conversations and folder threads**. The fold is always there, since both kinds are still open
-  to use: it holds whether each shows in New thread, whether each suggests a
-  next message, and the defaults each starts with.
+  thread), Settled threads, then one closed fold named **Text conversations
+  and folder threads**. The fold always shows. It holds the settings for
+  which options appear in New thread, their suggestions and their defaults.
 - **Instructions** holds Your instructions and Orchestration, what every agent
   reads first. The section is not named after its first row, which read as a
   heading said twice.
@@ -424,9 +423,9 @@ desktop only.
 Threads also has a **Composer** group with **Suggest my next message**
 (**In reply** by default, **Prefer provider**, or **Off**) and a switch for
 general threads; the switches for text conversations and folder threads stand
-in the fold for the earlier thread kinds, with what else those kinds start
-with. The switches keep their separate stored choices and start on. Off disables them without
-changing those choices. Tools off conversations never offer suggestions.
+in the **Text conversations and folder threads** fold with their other
+defaults. The switches keep their separate stored choices and start on.
+Off disables them without changing those choices. Tools off conversations never offer suggestions.
 In reply works with every provider. Prefer provider allows a supported provider to
 make an extra request on the same account. A short note on the row tells
 the person about possible plan or API usage before they choose, even while
@@ -1485,12 +1484,19 @@ with the setting label.
 
 ## Settings stability
 
+The app and Navigator open **Threads** with `threads` and **Instructions**
+with `instructions`. The [link decoder](../../packages/contracts/src/settings.ts)
+takes a saved link to the text or folder defaults straight to the right row
+on Threads. An explicit row takes precedence. It keeps the link's sandbox
+scope and translates only [known settings IDs](../../packages/contracts/src/threadSettingsWire.ts).
+The host encodes links for installed clients when handing a request to a window.
+
 Background refresh preserves already loaded controls and active drafts. Use the
 initial loading view only before a surface has data. Provider and theme feedback
 occupy bounded, scrollable status slots; a changed status must not push the form
 below it. A provider row's status line keeps its place under the name and shows Checking during probes.
 Last observed model facts are presentation only and never authorize selection
-or execution. Saved Chat/Code revisions reconcile untouched fields without
+or execution. Saved thread settings revisions reconcile untouched fields without
 remounting the form. Keep deliberate section expansion, text growth, and manual
 resizing distinct from unsolicited layout movement.
 

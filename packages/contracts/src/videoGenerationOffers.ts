@@ -1,3 +1,4 @@
+import { ThreadStream } from "./threadRoute";
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { UtcTimestamp } from "./events";
@@ -9,7 +10,6 @@ import {
   VideoClipId,
   VideoClipOptions,
   VideoJobId,
-  VideoJobThreadKind,
   VideoModelCapabilities,
 } from "./videoGeneration";
 
@@ -37,7 +37,7 @@ export const MAX_VIDEO_OFFER_PROFILE_NAME_LENGTH = 120;
 export const VideoGenerateOffer = Schema.Struct({
   offerId: ImageGenerationOfferId,
   kind: Schema.Literal("video-generate"),
-  threadKind: VideoJobThreadKind,
+  threadKind: ThreadStream,
   scopeId: ImageGenerationScopeId,
   prompt: Schema.Trimmed.check(
     Schema.isNonEmpty(),
@@ -63,7 +63,7 @@ export type VideoGenerateOffer = typeof VideoGenerateOffer.Type;
 export const VideoSaveOffer = Schema.Struct({
   offerId: ImageGenerationOfferId,
   kind: Schema.Literal("video-save"),
-  threadKind: Schema.Literals(["work-thread", "code-thread"]),
+  threadKind: Schema.Literals(["thread.folder", "thread.checkout"]),
   scopeId: ImageGenerationScopeId,
   jobId: VideoJobId,
   clipId: VideoClipId,

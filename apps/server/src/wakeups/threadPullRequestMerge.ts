@@ -1,28 +1,28 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
-  decodeWorkThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeGitlabMergeWakeupSchedule,
   type GitlabMergeWakeupSchedule,
   type WindowId,
-  type CodeThreadId,
-  decodeCodeThreadId,
-  type CodeThread,
-  type WorkThread,
+  type ThreadWithCheckout,
+  type ThreadWithFolderGrant,
   type Project,
   type ProjectId,
   type ThreadWakeupMode,
 } from "@octant/contracts";
 import { createHash } from "node:crypto";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
-import { resolveConnectedGitHubRepository } from "../code/connectedRepository";
+import { resolveConnectedGitHubRepository } from "../checkout/connectedRepository";
 import { sameGithubProfile } from "../github/projectGithubAccounts";
 import {
   decodeIntegrationPullRequestMergeFact,
   type IntegrationPullRequestMergeSource,
   type IntegrationPullRequestMergeFact,
 } from "@octant/plugin-host/ports/integration";
-import type { GitObservationPort } from "../code/gitObservationPort";
+import type { GitObservationPort } from "../checkout/gitObservationPort";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
-import type { GitlabMergeRequestActions } from "../code/gitlabMergeRequestActions";
+import type { GitlabMergeRequestActions } from "../checkout/gitlabMergeRequestActions";
 import type { PullRequestMergeObservation } from "./threadWakeupService";
 
 interface GitlabIdentity {
@@ -56,7 +56,7 @@ type GitlabMergeFailure =
  */
 export type ObserveGitlabMerge = (input: {
   readonly windowId: WindowId;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly projectId: ProjectId;
   readonly number: number;
   readonly expected?: GitlabIdentity;
@@ -88,10 +88,13 @@ interface ThreadPullRequestMergeSources {
   readonly gitlab?: Pick<GitlabMergeRequestActions, "agentLocate"> & {
     readonly observeMergeWait?: ObserveGitlabMerge;
   };
-  readonly readWork: (id: WorkThread["id"]) => WorkThread | undefined;
-  readonly readCode: (id: CodeThread["id"]) => CodeThread | undefined;
+  readonly readWork: (id: ThreadId) => ThreadWithFolderGrant | undefined;
+  readonly readCode: (id: ThreadId) => ThreadWithCheckout | undefined;
   readonly readProject: (id: ProjectId) => Project | undefined;
-  readonly checkoutRoot: (thread: CodeThread, signal: AbortSignal) => Promise<string | undefined>;
+  readonly checkoutRoot: (
+    thread: ThreadWithCheckout,
+    signal: AbortSignal,
+  ) => Promise<string | undefined>;
   readonly folderIdentity: (path: string) => string | undefined;
   readonly remotes: GitObservationPort["observeRemotes"];
   /** Enterprise hosts the person's `gh` is signed in to. */
@@ -104,13 +107,15 @@ interface ThreadPullRequestMergeSources {
 export function createThreadPullRequestMergeObserver(sources: ThreadPullRequestMergeSources) {
   function binding(mode: ThreadWakeupMode, threadId: string, forge?: "gitlab") {
     if (
-      forge === "gitlab" ? mode !== "code" || !sources.gitlab?.observeMergeWait : !sources.source()
+      forge === "gitlab"
+        ? mode !== THREAD_ROUTE.checkout || !sources.gitlab?.observeMergeWait
+        : !sources.source()
     )
       return undefined;
     const thread =
-      mode === "code"
-        ? sources.readCode(decodeCodeThreadId(threadId))
-        : sources.readWork(decodeWorkThreadId(threadId));
+      mode === THREAD_ROUTE.checkout
+        ? sources.readCode(decodeThreadId(threadId))
+        : sources.readWork(decodeThreadId(threadId));
     if (
       !thread ||
       !sources.enabled(mode, forge, thread.projectId) ||
@@ -152,7 +157,7 @@ export function createThreadPullRequestMergeObserver(sources: ThreadPullRequestM
       key,
       root,
       thread,
-      profile: project.type === "code" ? project.githubProfile : undefined,
+      profile: project.type === THREAD_ROUTE.checkout ? project.githubProfile : undefined,
     };
   }
 
@@ -241,7 +246,7 @@ export function createThreadPullRequestMergeObserver(sources: ThreadPullRequestM
     try {
       observed = decodeIntegrationPullRequestMergeFact(
         await source.read({
-          ...(mode === "code" && { projectId: current.thread.projectId }),
+          ...(mode === THREAD_ROUTE.checkout && { projectId: current.thread.projectId }),
           // github.com stays unnamed, as sources written before hosts expect.
           ...(connected.host === "github.com" ? {} : { host: connected.host }),
           owner: connected.owner,
@@ -267,7 +272,7 @@ export function createThreadPullRequestMergeObserver(sources: ThreadPullRequestM
       status: "unavailable",
       reason: "The GitLab merge request could not be checked.",
     } as const;
-    const current = binding("code", threadId, "gitlab");
+    const current = binding(THREAD_ROUTE.checkout, threadId, "gitlab");
     const gitlab = sources.gitlab;
     if (
       !current ||
@@ -277,7 +282,7 @@ export function createThreadPullRequestMergeObserver(sources: ThreadPullRequestM
       ("bindingKey" in request && request.bindingKey !== current.key)
     )
       return denied;
-    const stillBound = () => bindingCurrent("code", threadId, current.key, "gitlab");
+    const stillBound = () => bindingCurrent(THREAD_ROUTE.checkout, threadId, current.key, "gitlab");
     // Only the initial lookup uses the calling window. A replay never borrows
     // a new window or resolves the thread's branch a second time.
     const windowId = "windowId" in request ? request.windowId : ROUTINE_HOST_SCOPE_ID;

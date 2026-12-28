@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomBytes } from "node:crypto";
 import {
   decodeBindingReceiptId,
@@ -10,7 +11,7 @@ import { isCanonical256BitToken } from "./windowAuthorityStore";
 import type { SqliteConnection, SqliteStatement } from "./persistence/sqlitePort";
 
 export const BINDING_RECEIPT_TTL_MS = 60_000;
-type BoundProjectType = Exclude<ProjectType, "chat">;
+type BoundProjectType = Exclude<ProjectType, typeof THREAD_ROUTE.text>;
 
 export class BindingReceiptError extends Error {
   readonly category: "unauthorized" | "unavailable";

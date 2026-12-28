@@ -30,7 +30,7 @@ export function useThreadMeters(options: {
   // Code exposes the transcript sequence. Chat and Work keep their transcripts
   // in the panes, so their context meters follow the navigation feed.
   const contextRevision =
-    subject?.aggregateType === "code-thread" ? codeSequence : navigationRevision;
+    subject?.aggregateType === "thread.checkout" ? codeSequence : navigationRevision;
   const contextController = useContextController({
     client: contextClient,
     subject,

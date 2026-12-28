@@ -15,7 +15,7 @@ import {
   deriveCanvasRefreshRecipe,
   type CanvasRefreshRequestBase,
 } from "./CanvasRefreshPanel";
-import { canvasFixture, chatProvenance } from "./test-fixtures";
+import { canvasFixture, folderlessProvenance } from "./test-fixtures";
 
 const canvasId = "11111111-1111-4111-8111-111111111111";
 const recipeId = "22222222-2222-4222-8222-222222222222" as CanvasRefreshRecipeId;
@@ -24,13 +24,13 @@ const requestId = "99999999-9999-4999-8999-999999999999" as CanvasRefreshRequest
 const requestBase = {
   canvasId,
   expectedSequence: 3,
-  hostId: chatProvenance.hostId,
-  mode: chatProvenance.mode,
+  hostId: folderlessProvenance.hostId,
+  mode: folderlessProvenance.mode,
   workspace: { kind: "chat-virtual", projectId: null },
-  originThreadId: chatProvenance.threadId,
-  actor: chatProvenance.actor,
-  providerInstanceId: chatProvenance.providerInstanceId,
-  modelId: chatProvenance.modelId,
+  originThreadId: folderlessProvenance.threadId,
+  actor: folderlessProvenance.actor,
+  providerInstanceId: folderlessProvenance.providerInstanceId,
+  modelId: folderlessProvenance.modelId,
   requestedAuthority: {
     filesystem: false,
     shell: false,
@@ -83,7 +83,7 @@ describe("deriveCanvasRefreshRecipe", () => {
     expect(recipe.sourceManifest).toEqual(canvasFixture.sourceManifest);
     expect(recipe.parameters).toEqual([]);
     expect(recipe.kind).toBe("canvas-refresh-recipe");
-    expect(String(recipe.originThreadId)).toBe(String(chatProvenance.threadId));
+    expect(String(recipe.originThreadId)).toBe(String(folderlessProvenance.threadId));
   });
 
   it("has no recipe when the canvas carries no refreshable source", () => {

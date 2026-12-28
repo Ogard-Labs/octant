@@ -5,7 +5,7 @@ import {
   type CoordinatorStartInput as CoordinatorStartInputType,
 } from "@octant/contracts";
 import { Schema } from "effect";
-import { readAggregateVersion } from "../persistence/chatProjection";
+import { readAggregateVersion } from "../persistence/folderlessThreadProjection";
 import type { EventRegistry } from "../persistence/eventRegistry";
 import type { Journal } from "../persistence/journal";
 import type { SqliteConnection } from "../persistence/sqlitePort";

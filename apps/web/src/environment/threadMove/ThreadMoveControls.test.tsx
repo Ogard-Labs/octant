@@ -1,3 +1,4 @@
+import { WIRE_THREAD_COMMAND } from "@octant/contracts/thread-wire";
 import { decodeProjectId } from "@octant/contracts/projects";
 import {
   AddRepositoryToComputerContext,
@@ -6,7 +7,8 @@ import {
 import { PersonalMoveHistory } from "./PersonalMoveHistory";
 import { usePersonalMove } from "./usePersonalMove";
 import type { MovedThreadReference } from "@octant/contracts";
-import { render, screen, within } from "@testing-library/react";
+import type { PersonalMoveCommand } from "@octant/contracts/thread-move-requests";
+import { act, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { offersThreadMove, ThreadMoveControls } from "./ThreadMoveControls";
@@ -127,7 +129,7 @@ describe("Move and share in Environment", () => {
   });
 });
 
-it("publishes a Git handover only after reviewing its note and branch", async () => {
+it.each(["menu", "prompt"])("reviews Git handover from the %s", async (entry) => {
   const destination = "88888888-8888-4888-8888-888888888888";
   const review = "e".repeat(64);
   const branch = "octant/handover/abc123";
@@ -180,14 +182,28 @@ it("publishes a Git handover only after reviewing its note and branch", async ()
           transfer={transfer}
         />
         <PersonalMoveHistory transfer={transfer} />
+        <button
+          type="button"
+          onClick={() =>
+            void transfer?.run({
+              kind: "prompt",
+              prompt: { target: { name: "devbox" }, continuing: true },
+            })
+          }
+        >
+          Ask to move
+        </button>
       </>
     );
   }
   try {
     const user = userEvent.setup();
     render(<Computer />);
-    await user.click(await screen.findByRole("button", { name: "Move to Devbox…" }));
+    const menu = await screen.findByRole("button", { name: "Move to Devbox…" });
+    await user.click(entry === "menu" ? menu : screen.getByRole("button", { name: "Ask to move" }));
     await user.click(await screen.findByRole("button", { name: "Hand over with Git…" }));
+    expect(screen.getByText("Git handover for Devbox")).toBeVisible();
+    expect(calls.at(-1)).toMatchObject({ kind: "preview", destination });
     await user.type(await screen.findByRole("textbox", { name: "Handover note" }), note);
     await user.click(screen.getByRole("button", { name: "Review handover" }));
     expect(await screen.findByText(branch)).toBeVisible();
@@ -580,8 +596,7 @@ it.each(["chat", "code", "work"] as const)(
         expect(attachments).toHaveTextContent("Turn 3 · draft.txt · 380 B");
         expect(screen.getByText(/1.*280 bytes total/)).toBeVisible();
       }
-      if (mode === "work")
-        expect(screen.getByText(/Design.*Work.*Strict on.*Ask first/)).toBeVisible();
+      if (mode === "work") expect(screen.getByText(/Design · Strict on · Ask first/)).toBeVisible();
       if (mode === "code") {
         expect(screen.getByText(/Site.*feature\/demo at dddddddd/)).toBeVisible();
         expect(screen.getByText(/1.*280 bytes total/)).toBeVisible();
@@ -634,7 +649,7 @@ it("reviews every commit and its files before moving even when the working tree 
           model: "Example",
           turns: 2,
           bytes: 900,
-          code: {
+          checkout: {
             checkout: {
               repository: "a".repeat(64),
               head: "d".repeat(40),
@@ -867,8 +882,58 @@ it("rechecks the computer before opening its authenticated Chat link and passes 
   }
 });
 
+it("keeps the latest requested destination when the first preview answers last", async () => {
+  const a = { name: "Laptop", memberId: "88888888-8888-4888-8888-888888888888" };
+  const b = { name: "Desktop", memberId: "99999999-9999-4999-8999-999999999999" };
+  const first = Promise.withResolvers<Response>();
+  const previews: string[] = [];
+  vi.stubGlobal("fetch", async (_url: RequestInfo | URL, init?: RequestInit) => {
+    const request = JSON.parse(String(init?.body));
+    if (request.kind === "inspect")
+      return Response.json({ status: "available", computers: [a, b] });
+    previews.push(request.destination);
+    if (request.destination === a.memberId) return first.promise;
+    return Response.json({ status: "scratch", destination: b.memberId, name: b.name });
+  });
+  try {
+    const { result } = renderHook(() =>
+      usePersonalMove(THREAD.threadId, "http://127.0.0.1:1234", "cap"),
+    );
+    await waitFor(() => expect(result.current?.result?.status).toBe("available"));
+    let pending: Promise<void> | undefined;
+    act(() => {
+      pending = result.current?.run({
+        kind: "prompt",
+        prompt: { target: { name: a.name }, continuing: false },
+      });
+    });
+    await waitFor(() => expect(previews).toEqual([a.memberId]));
+    await act(async () =>
+      result.current?.run({
+        kind: "prompt",
+        prompt: { target: { name: b.name }, continuing: true },
+      }),
+    );
+    await act(async () => {
+      first.resolve(Response.json({ status: "scratch", destination: a.memberId, name: a.name }));
+      await pending;
+    });
+    expect(previews).toEqual([a.memberId, b.memberId]);
+    expect(result.current?.result).toMatchObject({ status: "scratch", destination: b.memberId });
+    expect(result.current?.continueAt).toBe(b.memberId);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it.each([
   ["chat", "files"],
+  ["chat", "prompt-files"],
+  ["chat", "prompt"],
+  ["work", "prompt"],
+  ["work", "prompt-back"],
+  ["chat", "prompt-reopen"],
+  ["work", "prompt-offline"],
   ["chat", "sent"],
   ["chat", "missing"],
   ["chat", "refused"],
@@ -924,7 +989,7 @@ it.each([
           model: "example-model",
           turns: 3,
           bytes: 80,
-          ...(outcome === "files"
+          ...(outcome === "files" || outcome === "prompt-files"
             ? { attachmentReview: [{ turn: 1, name: "notes.txt", bytes: 14 }] }
             : {}),
           ...(mode === "work"
@@ -951,35 +1016,99 @@ it.each([
         ...(outcome === "missing" ? {} : mode === "work" ? { nextWork: next } : { nextChat: next }),
       });
     });
-    function Computer() {
+    function Computer({ hidden = false }: { readonly hidden?: boolean }) {
       const transfer = usePersonalMove(
         THREAD.threadId,
         "http://127.0.0.1:1234",
         "local-capability",
       );
+      if (hidden) return null;
       return (
-        <ThreadMoveControls
-          hostName="Laptop"
-          isThisComputer
-          thread={{ ...THREAD, mode }}
-          threadTitle="Release notes"
-          transfer={transfer}
-        />
+        <>
+          <button
+            onClick={() =>
+              void transfer?.run({
+                kind: "prompt",
+                prompt: { target: { name: "Devbox" }, continuing: true },
+              })
+            }
+          >
+            Ask to continue
+          </button>
+          <ThreadMoveControls
+            hostName="Laptop"
+            isThisComputer
+            thread={{ ...THREAD, mode }}
+            threadTitle="Release notes"
+            transfer={transfer}
+          />
+        </>
       );
     }
     try {
       const user = userEvent.setup();
-      render(<Computer />);
-      await user.click(await screen.findByRole("button", { name: "Move to Devbox…" }));
-      if (outcome === "files") {
+      const { rerender } = render(<Computer />);
+      const menu = await screen.findByRole("button", { name: "Move to Devbox…" });
+      const prompted = outcome.startsWith("prompt");
+      if (outcome === "prompt-offline") remote.ready = false;
+      await user.click(prompted ? screen.getByRole("button", { name: "Ask to continue" }) : menu);
+      if (outcome === "files" || outcome === "prompt-files") {
         expect(await screen.findByText(/checks.*model.*files/i)).toBeVisible();
         expect(screen.queryByRole("checkbox", { name: "Continue with one message" })).toBeNull();
-        expect(screen.getByRole("button", { name: "Move conversation" })).toBeEnabled();
+        if (prompted) expect(screen.getByText(/Moves with attachments pause/)).toBeVisible();
+        expect(
+          screen.getByRole("button", { name: prompted ? "Move and pause" : "Move conversation" }),
+        ).toBeEnabled();
+        expect(remote.send).not.toHaveBeenCalled();
         return;
       }
-      expect(await screen.findByRole("button", { name: "Move and pause" })).toBeEnabled();
+      const toggle = await screen.findByRole("checkbox", { name: "Continue with one message" });
+      if (prompted) {
+        expect(toggle).toBeChecked();
+        expect(screen.getByRole("textbox", { name: "Next message" })).toHaveValue(
+          "Continue from where you left off.",
+        );
+        expect(commands).toEqual([
+          { kind: "inspect", threadId: THREAD.threadId },
+          { kind: "inspect", threadId: THREAD.threadId },
+          { kind: "preview", destination, threadId: THREAD.threadId },
+        ]);
+        expect(remote.send).not.toHaveBeenCalled();
+        if (outcome === "prompt-reopen") {
+          const message = screen.getByRole("textbox", { name: "Next message" });
+          await user.clear(message);
+          await user.type(message, "Check the tests");
+          await user.click(toggle);
+          rerender(<Computer hidden />);
+          rerender(<Computer />);
+          expect(screen.getByRole("button", { name: "Move and pause" })).toBeEnabled();
+          await user.click(screen.getByRole("checkbox", { name: "Continue with one message" }));
+          expect(screen.getByRole("textbox", { name: "Next message" })).toHaveValue(
+            "Check the tests",
+          );
+          expect(remote.send).not.toHaveBeenCalled();
+          return;
+        }
+        if (outcome === "prompt-back") {
+          await user.click(screen.getByRole("button", { name: "Back" }));
+          await user.click(await screen.findByRole("button", { name: "Move to Devbox…" }));
+          expect(await screen.findByRole("button", { name: "Move and pause" })).toBeEnabled();
+          expect(screen.queryByRole("textbox", { name: "Next message" })).toBeNull();
+          return;
+        }
+        if (outcome === "prompt-offline") {
+          expect(screen.getByRole("button", { name: "Move and continue" })).toBeDisabled();
+          expect(screen.getByText(/Connect directly to Devbox/)).toBeVisible();
+          await user.click(toggle);
+          expect(screen.getByRole("button", { name: "Move and pause" })).toBeEnabled();
+          return;
+        }
+        await user.clear(screen.getByRole("textbox", { name: "Next message" }));
+      } else {
+        expect(screen.getByRole("button", { name: "Move and pause" })).toBeEnabled();
+        await user.click(toggle);
+      }
       if (mode === "work") expect(screen.getByText(/Notes\/intro.txt/)).toBeVisible();
-      await user.click(screen.getByRole("checkbox", { name: "Continue with one message" }));
       expect(screen.getByText(/may incur charges/i)).toBeVisible();
       const submit = screen.getByRole("button", { name: "Move and continue" });
       expect(submit).toBeDisabled();
@@ -988,7 +1117,9 @@ it.each([
       await user.click(submit);
       expect(
         await screen.findByText(
-          outcome === "sent" ? /next message was accepted/i : /check the conversation/i,
+          outcome === "sent" || outcome === "prompt"
+            ? /next message was accepted/i
+            : /check the conversation/i,
         ),
       ).toBeVisible();
       expect(commands.at(-1)).toEqual({
@@ -1005,7 +1136,7 @@ it.each([
         expect(JSON.parse(request.body)).toEqual(
           mode === "work"
             ? {
-                kind: "start-work-thread-turn",
+                kind: WIRE_THREAD_COMMAND.folder.startTurn,
                 threadId: destinationThreadId,
                 requestId: next.submissionId,
                 turnId: next.submissionId,
@@ -1026,7 +1157,7 @@ it.each([
                 },
               }
             : {
-                kind: "send-chat-turn",
+                kind: WIRE_THREAD_COMMAND.text.sendTurn,
                 threadId: destinationThreadId,
                 ...next,
                 prompt: "Review the draft",
@@ -1040,16 +1171,27 @@ it.each([
   },
 );
 
-it.each(["sent", "missing", "mixed", "pending", "changed", "refused", "lost", "old"] as const)(
+it.each([
+  "sent",
+  "prompt",
+  "missing",
+  "mixed",
+  "pending",
+  "changed",
+  "refused",
+  "lost",
+  "old",
+] as const)(
   "submits one approved Code instruction only for a fresh matching checkout (%s)",
-  async (outcome) => {
+  async (scenario) => {
+    const outcome = scenario === "prompt" ? "sent" : scenario;
     const destination = "88888888-8888-4888-8888-888888888888";
     const destinationThreadId = "99999999-9999-4999-8999-999999999999";
     const submissionId = "11111111-1111-4111-8111-111111111111";
     const checkoutId = "22222222-2222-4222-8222-222222222222";
     const next = { submissionId, expectedVersion: 2 };
     const review = "a".repeat(64);
-    const commands: unknown[] = [];
+    const commands: PersonalMoveCommand[] = [];
     const evidence = {
       contentId: "33333333-3333-4333-8333-333333333333",
       byteLength: 16,
@@ -1129,26 +1271,47 @@ it.each(["sent", "missing", "mixed", "pending", "changed", "refused", "lost", "o
         "local-capability",
       );
       return (
-        <ThreadMoveControls
-          hostName="Laptop"
-          isThisComputer
-          thread={THREAD}
-          threadTitle="Notes"
-          transfer={transfer}
-        />
+        <>
+          <button
+            onClick={() =>
+              void transfer?.run({
+                kind: "prompt",
+                prompt: { target: { memberId: destination }, continuing: true },
+              })
+            }
+          >
+            Ask to continue
+          </button>
+          <ThreadMoveControls
+            hostName="Laptop"
+            isThisComputer
+            thread={THREAD}
+            threadTitle="Notes"
+            transfer={transfer}
+          />
+        </>
       );
     }
     try {
       const user = userEvent.setup();
       render(<Computer />);
-      await user.click(await screen.findByRole("button", { name: "Move to Devbox…" }));
+      const menu = await screen.findByRole("button", { name: "Move to Devbox…" });
+      await user.click(
+        scenario === "prompt" ? screen.getByRole("button", { name: "Ask to continue" }) : menu,
+      );
       await screen.findByText(/Move to Devbox\?/);
       if (outcome === "old") {
         expect(screen.queryByRole("checkbox", { name: "Continue with one message" })).toBeNull();
         return;
       }
-      expect(screen.getByRole("button", { name: "Move and pause" })).toBeEnabled();
-      await user.click(screen.getByRole("checkbox", { name: "Continue with one message" }));
+      if (scenario === "prompt") {
+        const field = screen.getByRole("textbox", { name: "Next message" });
+        expect(field).toHaveValue("Continue from where you left off.");
+        await user.clear(field);
+      } else {
+        expect(screen.getByRole("button", { name: "Move and pause" })).toBeEnabled();
+        await user.click(screen.getByRole("checkbox", { name: "Continue with one message" }));
+      }
       expect(screen.getByText(/Devbox.*Personal.*example-model.*may incur charges/i)).toBeVisible();
       const submit = screen.getByRole("button", { name: "Move and continue" });
       expect(submit).toBeDisabled();
@@ -1169,19 +1332,21 @@ it.each(["sent", "missing", "mixed", "pending", "changed", "refused", "lost", "o
           outcome === "sent" ? /next message was accepted/i : /check the conversation/i,
         ),
       ).toBeVisible();
-      expect(commands[outcome === "sent" ? 3 : 2]).toEqual({
-        kind: "confirm",
-        threadId: THREAD.threadId,
-        destination,
-        review: outcome === "sent" ? "d".repeat(64) : review,
-        ...(outcome === "sent"
-          ? {
-              projectChoice: { projectId: THREAD.threadId, bindingRevisionId: destination },
-              selectedUntracked: ["draft.md"],
-            }
-          : {}),
-        continueCode: true,
-      });
+      expect(commands.filter((command) => command.kind === "confirm")).toEqual([
+        {
+          kind: "confirm",
+          threadId: THREAD.threadId,
+          destination,
+          review: outcome === "sent" ? "d".repeat(64) : review,
+          ...(outcome === "sent"
+            ? {
+                projectChoice: { projectId: THREAD.threadId, bindingRevisionId: destination },
+                selectedUntracked: ["draft.md"],
+              }
+            : {}),
+          continueCode: true,
+        },
+      ]);
       if (outcome === "missing" || outcome === "mixed" || outcome === "pending") {
         expect(remote.send).not.toHaveBeenCalled();
         return;

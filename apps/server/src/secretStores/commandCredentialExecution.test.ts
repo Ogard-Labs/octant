@@ -8,7 +8,7 @@ import { decodeCommandCredentialBinding } from "@octant/contracts/command-creden
 import { decodeSandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import { configureSandboxRestrictionsAuthority } from "../process/sandboxRuntimePolicy";
 import {
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeToolActionAuthority,
   type ProviderExecutionPolicy,
 } from "@octant/contracts";
@@ -24,7 +24,7 @@ import type { ToolEgressRules } from "../harness/nativeHarnessEgressRules";
 import { createCommandCredentialPreparation } from "./commandCredentialPreparation";
 import { CommandCredentialBindings } from "./commandCredentialBindings";
 import { ToolCallAuthorityService } from "../toolCallAuthorityService";
-import { RepositoryTestProcessPort } from "../code/repositoryTestProcessPort";
+import { RepositoryTestProcessPort } from "../checkout/repositoryTestProcessPort";
 import {
   createCommandCredentialExecution,
   pinCommandExecutable,
@@ -93,7 +93,7 @@ function threadFor(
   executionPolicy: ProviderExecutionPolicy,
 ) {
   const now = "2026-11-04T00:00:00.000Z";
-  return decodeCodeThread({
+  return decodeThreadWithCheckout({
     id: f.context.threadId,
     projectId: f.context.projectId,
     bindingRevisionId: randomUUID(),
@@ -182,7 +182,7 @@ describe("fixed command credential execution", () => {
         readThread: () => thread,
         providerKind: () => "codex",
         ordinary: {
-          prepareCodeCommand: async () => ({
+          prepareCheckoutCommand: async () => ({
             status: "admitted",
             callId: randomUUID(),
             admitStart: () => true,
@@ -221,7 +221,7 @@ describe("fixed command credential execution", () => {
     };
     const ordinaryFinish = vi.fn(() => "no-change" as const);
     const ordinary = vi
-      .fn<NativeHarnessComposition["prepareCodeCommand"]>()
+      .fn<NativeHarnessComposition["prepareCheckoutCommand"]>()
       .mockResolvedValueOnce({
         status: "admitted",
         callId: randomUUID(),
@@ -245,7 +245,7 @@ describe("fixed command credential execution", () => {
     const prepare = createCommandCredentialPreparation({
       readThread: () => thread,
       providerKind: () => "codex",
-      ordinary: { prepareCodeCommand: ordinary },
+      ordinary: { prepareCheckoutCommand: ordinary },
       egress: { startLaunch },
       endpoint: { kind: "loopback" },
       fullAccessProcess: { execute: vi.fn() },
@@ -324,7 +324,7 @@ describe("fixed command credential execution", () => {
     const prepare = createCommandCredentialPreparation({
       readThread: () => thread,
       providerKind: () => "codex",
-      ordinary: { prepareCodeCommand: ordinary },
+      ordinary: { prepareCheckoutCommand: ordinary },
       egress: { startLaunch },
       endpoint: { kind: "loopback" },
       fullAccessProcess: port,
@@ -386,7 +386,7 @@ describe("fixed command credential execution", () => {
       readThread: () => threadFor(f, "approval-gated"),
       providerKind: () => "codex",
       ordinary: {
-        prepareCodeCommand: async () => ({ status: "refused", reason: "approval-denied" }),
+        prepareCheckoutCommand: async () => ({ status: "refused", reason: "approval-denied" }),
       },
       egress: { startLaunch },
       endpoint: { kind: "loopback" },
@@ -471,7 +471,7 @@ describe("fixed command credential execution", () => {
         process: port,
         broker: { commandUse: async () => ({ status: "authorized" as const, revision: "one" }) },
         prepare: async ({ signal }) => {
-          const policy = await composition.prepareCodeCommand({
+          const policy = await composition.prepareCheckoutCommand({
             thread,
             checkoutRoot: f.root,
             windowId: f.context.windowId,

@@ -4,7 +4,7 @@ import {
   type LinkedThreadClient,
 } from "@octant/client-runtime/linked-thread-client";
 import type { LinkedThreadAggregate, LinkedThreadPreview } from "@octant/contracts";
-import type { ChatThread } from "@octant/contracts/chat";
+import type { ThreadWithoutFolder } from "@octant/contracts/folderless-threads";
 import { REVIEW_IN_PARALLEL_SKILL_NAME } from "@octant/plugin-host/bundled-skills";
 import { useCallback, useMemo, useState } from "react";
 import {
@@ -16,7 +16,7 @@ import { parseReviewInParallelDraft } from "./parseReviewInParallelDraft";
 export interface LinkedThreadParallelReviewControllerOptions {
   readonly client?: LinkedThreadClient;
   readonly serverUrl?: string;
-  readonly thread?: ChatThread;
+  readonly thread?: ThreadWithoutFolder;
   readonly windowCapability?: string;
   readonly uuid?: () => string;
 }
@@ -99,7 +99,7 @@ export function useLinkedThreadParallelReview(
         }
         setPreview(result.preview);
         setNotice(
-          "Read-only reviewers will be created as independent Chat threads and started after confirmation.",
+          "Read-only reviewers will be created as independent threads without folder access and started after confirmation.",
         );
         setDialogOpen(true);
         return true;

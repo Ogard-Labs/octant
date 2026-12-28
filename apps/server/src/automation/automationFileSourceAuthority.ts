@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { currentProtectedFilesChoice } from "../process/secretGuard";
 import type {
   AutomationId,
@@ -8,7 +9,7 @@ import type {
   AutomationFileSourceReview,
   UtcTimestamp,
 } from "@octant/contracts";
-import type { WorkFilesystemPort } from "../work/workFilesystemPort";
+import type { WorkFilesystemPort } from "../folder/workFilesystemPort";
 import { revalidateAutomationAuthority } from "./automationAuthorityRevalidation";
 import {
   resolveAutomationAuthorityLiveFacts,
@@ -56,10 +57,10 @@ export function workflowRoutineProjectCurrent(
   return (
     String(snapshot.hostId) === deps.hostId &&
     project?.type === snapshot.mode &&
-    (project.type === "work" || project.type === "code") &&
+    (project.type === THREAD_ROUTE.folder || project.type === THREAD_ROUTE.checkout) &&
     project.lifecycle === "active" &&
     project.version === snapshot.projectVersion &&
-    binding.kind !== "chat" &&
+    binding.kind !== THREAD_ROUTE.text &&
     String(project.bindingHistory.at(-1)?.revisionId) === String(binding.bindingRevisionId)
   );
 }
@@ -86,8 +87,9 @@ export function resolveAutomationFileSourceAuthority(
     };
   }
   if (
-    (snapshot.mode !== "work" && snapshot.mode !== "code") ||
-    (snapshot.binding.kind !== "work" && snapshot.binding.kind !== "code") ||
+    (snapshot.mode !== THREAD_ROUTE.folder && snapshot.mode !== THREAD_ROUTE.checkout) ||
+    (snapshot.binding.kind !== THREAD_ROUTE.folder &&
+      snapshot.binding.kind !== THREAD_ROUTE.checkout) ||
     snapshot.trigger.kind !== "file-arrival" ||
     snapshot.targetPolicy !== "new-thread"
   )
@@ -108,7 +110,7 @@ export function resolveAutomationFileSourceAuthority(
   const initial = facts();
   const project = initial.project;
   if (
-    (project?.type !== "work" && project?.type !== "code") ||
+    (project?.type !== THREAD_ROUTE.folder && project?.type !== THREAD_ROUTE.checkout) ||
     !project.binding.canonicalRoot.startsWith("/") ||
     revalidateAutomationAuthority({ definition, run: owner, facts: initial }).kind !== "ok"
   )
@@ -125,7 +127,8 @@ export function resolveAutomationFileSourceAuthority(
     current: () => {
       const current = facts();
       return (
-        (current.project?.type === "work" || current.project?.type === "code") &&
+        (current.project?.type === THREAD_ROUTE.folder ||
+          current.project?.type === THREAD_ROUTE.checkout) &&
         current.project.binding.canonicalRoot === root &&
         revalidateAutomationAuthority({ definition, run: owner, facts: current }).kind === "ok"
       );

@@ -1,6 +1,6 @@
 import type { UsageDashboardClient, UsageQueryFilter } from "@octant/client-runtime";
 import type { SpendCeilingClient } from "@octant/client-runtime/spend-ceiling-client";
-import type { ProviderInstanceId, SpendCeilingThreadType } from "@octant/contracts";
+import type { ProviderInstanceId, ThreadStream } from "@octant/contracts";
 import {
   ThreadSpendCeiling,
   ThreadUsagePanel,
@@ -11,7 +11,7 @@ import { EnvironmentPlanRows } from "./EnvironmentPlanRows";
 
 /** What the mode's Environment knows of the thread's usage. */
 export interface EnvironmentUsageSource {
-  readonly subjectType: SpendCeilingThreadType;
+  readonly subjectType: ThreadStream;
   readonly subjectId: string;
   readonly projectId?: string | undefined;
   /** The account the thread runs on, whose plan the first rows show. */

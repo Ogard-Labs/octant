@@ -567,7 +567,7 @@ public class OctantPushAppDelegateSubscriber: ExpoAppDelegateSubscriber, UNUserN
   private static func openQuickAction(_ shortcutItem: UIApplicationShortcutItem) -> Bool {
     let link: String?
     switch shortcutItem.type {
-    case "octant.quick-action.new-chat": link = "octant://new-chat"
+    case "octant.quick-action.new-thread", "octant.quick-action.new-chat": link = "octant://new-thread"
     case "octant.quick-action.inbox": link = "octant://inbox"
     default: link = nil
     }

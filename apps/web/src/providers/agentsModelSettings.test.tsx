@@ -57,7 +57,7 @@ function client(routing: ReturnType<typeof vi.fn>): Pick<NativeHarnessClient, "r
 }
 
 afterEach(() => {
-  for (const key of ["chat", "chat-welcome", "work", "code"] as const) {
+  for (const key of ["chat", "thread.text:welcome", "work", "code"] as const) {
     setDraftAgentsModel(key, undefined);
   }
 });

@@ -2,8 +2,8 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { loadMobileCodeThread } from "@octant/client-runtime";
-import type { CodeThread } from "@octant/contracts";
+import { loadMobileCheckoutThread } from "@octant/client-runtime";
+import type { ThreadWithCheckout } from "@octant/contracts";
 import { ThemeProvider } from "../../design-system/theme";
 import { createMobileMockScenario } from "../dev/mobileMockScenario";
 import { CodeGitActions, codeGitOffers, type CodeGitStanding } from "./CodeGitActions";
@@ -123,13 +123,16 @@ async function render(standing: Partial<CodeGitStanding> = {}, refuse?: string) 
 async function sample() {
   const transport = createMobileMockScenario("full").transports[0];
   if (transport === undefined) throw new Error("no sample computer");
-  const thread = await loadMobileCodeThread(transport, "60000000-0000-4000-8000-000000000002");
+  const thread = await loadMobileCheckoutThread(transport, "60000000-0000-4000-8000-000000000002");
   expect(thread.executionPolicy).toBe("full-access");
   return { transport, thread };
 }
 
-describe("what the phone offers on a Code thread's checkout", () => {
-  const offers = (policy: CodeThread["executionPolicy"], standing: Partial<CodeGitStanding>) =>
+describe("what the phone offers on a checkout thread's checkout", () => {
+  const offers = (
+    policy: ThreadWithCheckout["executionPolicy"],
+    standing: Partial<CodeGitStanding>,
+  ) =>
     codeGitOffers(
       { executionPolicy: policy },
       { watchingOnly: false, actsAsHostPerson: true, onServer: false, ...standing },

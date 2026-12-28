@@ -115,7 +115,7 @@ describe("placeCompactions", () => {
 
 describe("compaction divider in a transcript", () => {
   const otherSubject = decodeContextSubjectRef({
-    aggregateType: "code-thread",
+    aggregateType: "thread.checkout",
     aggregateId: "70000000-0000-4000-8000-000000000009",
   });
   const otherReceipt = decodeContextCompactionReceipt({

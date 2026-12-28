@@ -1,4 +1,7 @@
-import { createCodeClient, type CodeClient } from "@octant/client-runtime/code-client";
+import {
+  createCheckoutThreadClient,
+  type CheckoutThreadClient,
+} from "@octant/client-runtime/checkout-thread-client";
 import { loadScaffoldCatalog, ScaffoldClientFailure } from "@octant/client-runtime/scaffold-client";
 import type { ScaffoldEntry, ScaffoldRun } from "@octant/contracts/scaffolds";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -10,7 +13,7 @@ export interface ScaffoldCatalogOptions {
   readonly serverUrl?: string;
   readonly windowCapability?: string;
   /** Injected in tests and on hosts that build the clients elsewhere. */
-  readonly code?: Pick<CodeClient, "executeOperation">;
+  readonly code?: Pick<CheckoutThreadClient, "executeOperation">;
   readonly load?: typeof loadScaffoldCatalog;
   readonly uuid?: () => string;
 }
@@ -44,7 +47,7 @@ export function useScaffoldCatalog(options: ScaffoldCatalogOptions): ScaffoldCat
     if (injectedCode !== undefined) return injectedCode;
     if (serverUrl === undefined || windowCapability === undefined) return undefined;
     try {
-      return createCodeClient({ baseUrl: serverUrl, fetch, windowCapability });
+      return createCheckoutThreadClient({ baseUrl: serverUrl, fetch, windowCapability });
     } catch {
       return undefined;
     }

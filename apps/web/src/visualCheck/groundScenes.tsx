@@ -1,11 +1,12 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeAppBackground,
   DEFAULT_THEME_SETTINGS,
   type SidebarVibrancyMode,
   type ThemeSettings,
 } from "@octant/contracts/theme";
-import { decodeWindowId, type WorkspaceTab } from "@octant/contracts/shell";
-import { defaultShellSettings, defaultWindowWorkspace } from "@octant/domain/shell-policy";
+import type { WorkspaceTab } from "@octant/contracts/shell";
+import { defaultShellSettings } from "@octant/domain/shell-policy";
 import {
   enforceSidebarBackgroundAccessibility,
   resolveAppBackground,
@@ -54,14 +55,12 @@ const IDLE_SEARCH: SidebarThreadSearchModel = {
   onShowAll: noop,
 };
 
-const WINDOW_ID = "00000000-0000-4000-8000-000000000301";
-
 /**
  * The kinds SplitWorkspace writes on these panes, held to the contract: the
  * stylesheet clears the pane fill by kind, so a fixture with a kind of its own
  * drew a ground the window never showed.
  */
-const THREAD_PANE_KIND = "code-overview" satisfies WorkspaceTab["kind"];
+const THREAD_PANE_KIND = "thread" satisfies WorkspaceTab["kind"];
 const START_PANE_KIND = "draft-thread" satisfies WorkspaceTab["kind"];
 
 /** The photo a person uploaded, read from a picture that ships in the repo. */
@@ -437,7 +436,7 @@ const PROFILE = { ...defaultShellSettings().userProfile, displayName: "Ada Lovel
 
 function Sidebar(props: { readonly coveredByWorkspace: boolean }) {
   const actions = {
-    "new-code-thread": noop,
+    "new-thread": noop,
     inbox: noop,
     "thread-board": noop,
     "pull-requests": noop,
@@ -447,7 +446,7 @@ function Sidebar(props: { readonly coveredByWorkspace: boolean }) {
   return (
     <ShellSidebar
       backgroundCoveredByWorkspace={props.coveredByWorkspace}
-      codeNavigation={{ actions }}
+      navigation={{ actions }}
       inboxCount={3}
       onAddFolder={noop}
       onOpenArchive={noop}
@@ -455,7 +454,7 @@ function Sidebar(props: { readonly coveredByWorkspace: boolean }) {
       onOpenSettings={noop}
       projectSection={
         <ProjectSidebarSection
-          activityMode="code"
+          activityMode={THREAD_ROUTE.checkout}
           archivedProjects={[]}
           availabilityByProject={new Map()}
           now={new Date(VISUAL_NOW)}
@@ -467,7 +466,7 @@ function Sidebar(props: { readonly coveredByWorkspace: boolean }) {
           onSelectThread={noop}
           projects={[CODE_PROJECT]}
           projectViewsEnabled
-          projectViewsMode="code"
+          projectViewsMode={THREAD_ROUTE.checkout}
           threads={SIDEBAR_THREADS}
         />
       }
@@ -489,7 +488,6 @@ function Sidebar(props: { readonly coveredByWorkspace: boolean }) {
       }}
       settingsShortcut="⌘,"
       threadSearch={IDLE_SEARCH}
-      workspace={{ ...defaultWindowWorkspace(decodeWindowId(WINDOW_ID)), activeMode: "code" }}
     />
   );
 }

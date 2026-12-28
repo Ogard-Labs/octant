@@ -9,14 +9,14 @@ import {
   type AutomationFileArrivalTrigger,
   type AutomationSourceSnapshot,
 } from "@octant/contracts";
-import { readConfinedWorkFile } from "../work/workConfinedRead";
+import { readConfinedWorkFile } from "../folder/workConfinedRead";
 import { currentProtectedFilesChoice, secretGuardRefusal } from "../process/secretGuard";
-import type { WorkFileIdentity, WorkFilesystemPort } from "../work/workFilesystemPort";
+import type { WorkFileIdentity, WorkFilesystemPort } from "../folder/workFilesystemPort";
 import {
   joinWorkPath,
   readContainedWorkDirectoryNames,
   resolveContainedWorkPath,
-} from "../work/workPathConfinement";
+} from "../folder/workPathConfinement";
 
 import { automationSourceSnapshotDigest } from "./automationFileSourceState";
 

@@ -1,6 +1,10 @@
 import { lstat, realpath } from "node:fs/promises";
 import { resolve } from "node:path";
-import type { CodeCheckoutIdentity, CodeFileReference, CodeThread } from "@octant/contracts";
+import type {
+  CodeCheckoutIdentity,
+  CodeFileReference,
+  ThreadWithCheckout,
+} from "@octant/contracts";
 import { admitDesktopBroker, admitsWindow } from "./desktopBrokerAdmission";
 import type { WindowAuthorityStore } from "./windowAuthorityStore";
 
@@ -44,7 +48,7 @@ interface CheckoutTargetRequest {
 }
 
 export function isCodeCheckoutOpenTargetCurrent(input: {
-  readonly thread: Pick<CodeThread, "checkoutId" | "lifecycle">;
+  readonly thread: Pick<ThreadWithCheckout, "checkoutId" | "lifecycle">;
   readonly checkout: Pick<CodeCheckoutIdentity, "id" | "availability">;
 }): boolean {
   return (
@@ -55,7 +59,7 @@ export function isCodeCheckoutOpenTargetCurrent(input: {
 }
 
 export function isCodeExternalEditorTargetCurrent(input: {
-  readonly thread: Pick<CodeThread, "id" | "checkoutId" | "lifecycle">;
+  readonly thread: Pick<ThreadWithCheckout, "id" | "checkoutId" | "lifecycle">;
   readonly checkout: Pick<CodeCheckoutIdentity, "id" | "availability">;
   readonly reference: Pick<
     CodeFileReference,
@@ -231,7 +235,7 @@ export function createCodeCheckoutOpenRouteHandler(options: {
 }
 
 /**
- * Who printed a path a terminal link names: a Code thread's terminal, or a
+ * Who printed a path a terminal link names: a checkout thread's terminal, or a
  * local Project's terminal (named, so the host knows the folder it started
  * in; the Project's main folder when it is not).
  */
@@ -345,8 +349,5 @@ function positive(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 }
 function failure(category: string, status: number): Response {
-  return Response.json(
-    { category, message: "Code external editor target is unavailable." },
-    { status },
-  );
+  return Response.json({ category, message: "External editor target is unavailable." }, { status });
 }

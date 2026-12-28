@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { constants, realpathSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import { access, mkdtemp, open, realpath, rm, stat } from "node:fs/promises";
@@ -59,7 +60,10 @@ import type {
   RecordExternalContentIngestionInput,
 } from "../context/externalContentIngestionStore";
 import type { ExtensionPackageStore } from "./extensionPackageStore";
-import type { ExtensionToolExecutionPort, ExtensionToolThread } from "./extensionChatResolver";
+import type {
+  ExtensionToolExecutionPort,
+  ExtensionToolThread,
+} from "./folderlessExtensionResolver";
 import type { ConnectorAccessTarget } from "./connectorAccessStore";
 import { isMcpInputRequired, readGoogleMcpForm } from "./googleMcpForm";
 import {
@@ -1726,11 +1730,11 @@ export class AgentPluginMcpSessionManager {
         : undefined;
     const editor = googleEditorTools(service);
     const documentTurn =
-      (target.scope.mode === "work" || target.scope.mode === "code") &&
+      (target.scope.mode === THREAD_ROUTE.folder || target.scope.mode === THREAD_ROUTE.checkout) &&
       target.scope.projectId !== null &&
       target.scope.threadId !== null;
     if (editor && (!documentTurn || !target.userAdded)) {
-      throw new Error("Google document tools require a connected Work or Code Project.");
+      throw new Error("Google document tools require a connected Project with a folder.");
     }
     const withSecrets =
       target.userAdded && this.#resolveUserAddedSecrets !== undefined

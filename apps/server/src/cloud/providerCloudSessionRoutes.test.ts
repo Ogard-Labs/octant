@@ -12,7 +12,7 @@ import {
   supportsOpenAiCloudSessions,
 } from "../providers/openAiCloudSessions";
 import {
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
   decodeProviderInstance,
   decodeProviderModelId,
@@ -68,7 +68,7 @@ describe("provider cloud routes", () => {
     const windowId = decodeWindowId("a7550000-0000-4000-8000-000000000001");
     const capability = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnop0";
     store.register({ windowId, capability, now: Date.now() });
-    const threadId = decodeCodeThreadId("a7550000-0000-4000-8000-000000000002");
+    const threadId = decodeThreadId("a7550000-0000-4000-8000-000000000002");
     const now = "2026-11-04T12:00:00.000Z";
     const instance = decodeProviderInstance({
       id: windowId,

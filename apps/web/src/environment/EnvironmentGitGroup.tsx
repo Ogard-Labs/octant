@@ -1,7 +1,7 @@
-import type { CodeEnvironmentObservation } from "@octant/contracts";
+import type { CheckoutEnvironmentObservation } from "@octant/contracts";
 import { FileText, ReviewDiff, Plus, TriangleAlert } from "../ui/icons";
 import type { ReactNode, Ref } from "react";
-import type { CodeEnvironmentControllerStatus } from "./useCodeEnvironmentController";
+import type { CheckoutEnvironmentControllerStatus } from "./useCheckoutEnvironmentController";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { DiffStat } from "../ui/DiffStat";
 import { EnvironmentItem, EnvironmentRow } from "./EnvironmentGroup";
@@ -14,8 +14,8 @@ export interface EnvironmentGitGroupProps {
    */
   readonly action?: { readonly label: string; readonly onClick: () => void } | undefined;
   readonly errorMessage?: string | undefined;
-  readonly observation?: CodeEnvironmentObservation | undefined;
-  readonly status: CodeEnvironmentControllerStatus;
+  readonly observation?: CheckoutEnvironmentObservation | undefined;
+  readonly status: CheckoutEnvironmentControllerStatus;
   /**
    * The host is still reconnecting the checkout after a restart, so nothing
    * has been read yet. The panel said "Repository unavailable" for this, the
@@ -144,7 +144,7 @@ interface ChangesReading {
  * whose edits undo its commits say what is not committed yet.
  */
 function changesReading(
-  observation: Extract<CodeEnvironmentObservation, { readonly status: "ready" }>,
+  observation: Extract<CheckoutEnvironmentObservation, { readonly status: "ready" }>,
 ): ChangesReading {
   const clean = observation.changes === "clean";
   const branch = observation.branchChanges;

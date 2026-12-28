@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
 import {
   isThreadPendingRequest,
   decodeFleetActivity,
@@ -25,7 +27,7 @@ import type { ClientPrincipal } from "./clientPrincipal";
  * is open now, because the menu bar exists for the moment no window is. A
  * window bound to no Project could open no parent and adds nothing. The host
  * keeps a workspace row for every window it ever saved — one dogfooding host
- * held 90, of which 52 were bound to a few Code Projects — while what a window
+ * held 90, of which 52 were bound to a few checkout Projects — while what a window
  * can answer depends only on what it binds, and the menu bar asks every 2 s, so
  * the second window with the same binding only repeated the read.
  */
@@ -37,7 +39,7 @@ export function windowsBoundToAProject(
   for (const { workspace } of workspaces) {
     const { work, code } = workspace.contextByMode;
     if (work.projectId == null && code.projectId == null) continue;
-    const key = `${reachKey(workspace, "work")}|${reachKey(workspace, "code")}`;
+    const key = `${reachKey(workspace, THREAD_ROUTE.folder)}|${reachKey(workspace, THREAD_ROUTE.checkout)}`;
     if (seen.has(key)) continue;
     seen.add(key);
     windows.push(workspace.windowId);
@@ -58,7 +60,7 @@ export function windowsBoundToACodeProject(
   for (const { workspace } of workspaces) {
     const { code } = workspace.contextByMode;
     if (code.projectId == null) continue;
-    const key = reachKey(workspace, "code");
+    const key = reachKey(workspace, THREAD_ROUTE.checkout);
     if (seen.has(key)) continue;
     seen.add(key);
     windows.push(workspace.windowId);
@@ -70,7 +72,7 @@ export function windowsBoundToACodeProject(
  * Two windows answer a reach read alike only when they reach the same
  * Projects: the same lead and the same Projects in their visible panes.
  */
-function reachKey(workspace: WindowWorkspace, mode: "work" | "code"): string {
+function reachKey(workspace: WindowWorkspace, mode: FolderBoundRoute): string {
   const context = workspace.contextByMode[mode];
   const panes = admissionSet(workspace, mode).map(String).sort().join(",");
   return `${String(context.host)}:${String(context.projectId)}:${String(context.boundRoot)}:${panes}`;
@@ -86,7 +88,7 @@ export interface FleetRunningThread {
 
 /** A row before the contract brands its timestamp; the final decode checks every field. */
 interface FleetRow {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   readonly title: string;
   readonly projectName?: string;
@@ -106,9 +108,13 @@ export interface FleetActivitySources {
     principal?: ClientPrincipal,
   ) => Promise<PendingRequestList>;
   /** Running threads from each mode's own navigation read, under that read's access check. */
-  readonly chat: () => ReadonlyArray<FleetRunningThread>;
-  readonly work: (windowId: WindowId) => Promise<ReadonlyArray<FleetRunningThread>>;
-  readonly code: (windowId: WindowId) => Promise<ReadonlyArray<FleetRunningThread>>;
+  readonly [THREAD_ROUTE.text]: () => ReadonlyArray<FleetRunningThread>;
+  readonly [THREAD_ROUTE.folder]: (
+    windowId: WindowId,
+  ) => Promise<ReadonlyArray<FleetRunningThread>>;
+  readonly [THREAD_ROUTE.checkout]: (
+    windowId: WindowId,
+  ) => Promise<ReadonlyArray<FleetRunningThread>>;
   /**
    * Optional single snapshot of persisted local window workspaces shared across
    * `boundCodeWindows`, `boundProjectWindows`, and `offerWindows` within one
@@ -116,7 +122,7 @@ export interface FleetActivitySources {
    */
   readonly readWindowWorkspaces?: () => ReadonlyArray<{ readonly workspace: WindowWorkspace }>;
   /**
-   * Local windows whose persisted workspace binds a Code Project. Code reach is
+   * Local windows whose persisted workspace binds a checkout Project. Code reach is
    * per bound window, and the menu bar's own window binds none, so its Code
    * needs-you rows are what each of these windows could answer.
    */
@@ -126,7 +132,7 @@ export interface FleetActivitySources {
   /** Code approvals, questions, and decisions this window could answer. */
   readonly codePending: (windowId: WindowId) => Promise<ReadonlyArray<PendingRequest>>;
   /**
-   * Local windows whose persisted workspace binds a Work or Code Project. A
+   * Local windows whose persisted workspace binds a folder or checkout Project. A
    * subagent's wait is visible only to a window bound to the parent's project,
    * and the menu bar's own window binds none, so its rows are what each of
    * these windows already lists.
@@ -201,10 +207,10 @@ export class FleetActivityService {
               ),
           )
         : [],
-      modes.includes("work") ? this.#sources.work(windowId) : [],
-      this.#sources.code(windowId),
+      modes.includes(THREAD_ROUTE.folder) ? this.#sources[THREAD_ROUTE.folder](windowId) : [],
+      this.#sources[THREAD_ROUTE.checkout](windowId),
     ]);
-    const chat = modes.includes("chat") ? this.#sources.chat() : [];
+    const textRows = modes.includes(THREAD_ROUTE.text) ? this.#sources[THREAD_ROUTE.text]() : [];
 
     // Each source can have its own oldest wait. Keep the kind, source and time
     // of the same request even when a second window lists this thread too.
@@ -273,9 +279,9 @@ export class FleetActivityService {
     }
     const working: FleetRow[] = [];
     for (const [mode, threads] of [
-      ["chat", chat],
-      ["work", work],
-      ["code", code],
+      [THREAD_ROUTE.text, textRows],
+      [THREAD_ROUTE.folder, work],
+      [THREAD_ROUTE.checkout, code],
     ] as const) {
       for (const thread of threads) {
         if (rows.has(`${mode}:${thread.threadId}`)) continue;
@@ -376,7 +382,7 @@ function pendingRequestSource(request: PendingRequest): FleetActivitySource {
   ) {
     return "session";
   }
-  if (request.kind === "decision" || request.mode === "work") return "journal";
+  if (request.kind === "decision" || request.mode === THREAD_ROUTE.folder) return "journal";
   return "session";
 }
 

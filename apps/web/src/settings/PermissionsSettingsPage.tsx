@@ -58,7 +58,9 @@ export function PermissionsSettingsPage(props: {
         client={view.sandboxRestrictionsClient}
         focusedSetting={focusedSetting}
         initialScope={view.sandboxInitialScope}
-        onOpenStrict={() => onApplyDeepLink({ section: "code", setting: settingId("code-strict") })}
+        onOpenStrict={() =>
+          onApplyDeepLink({ section: "threads", setting: settingId("checkout-strict") })
+        }
         scopes={view.sandboxScopes}
       />
     </div>

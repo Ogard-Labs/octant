@@ -23,16 +23,16 @@ import {
   AUTOMATION_WEBHOOK_SOURCE_ID,
   EventActor,
   decodeAutomationCommand,
-  decodeWorkThreadId,
+  decodeThreadId,
   type HubGrant,
   type UtcTimestamp,
 } from "@octant/contracts";
 import {
-  WORK_TURN_CAPABILITIES,
-  decodeStartWorkThreadTurnCommand,
-  decodeWorkTurnAccepted,
-  decodeWorkTurnUpdated,
-} from "@octant/contracts/work-turns";
+  FOLDER_TURN_CAPABILITIES,
+  decodeStartFolderThreadTurnCommand,
+  decodeFolderTurnAccepted,
+  decodeFolderTurnUpdated,
+} from "@octant/contracts/folder-turns";
 import { AutomationCommandService } from "../automation/automationCommandService";
 import {
   AutomationDispatchService,
@@ -49,13 +49,13 @@ import {
   automationDefinitionDraftFixture,
   automationLocalWindowPrincipal,
 } from "../automation/automationTestFixtures";
-import { createAutomationWorkDispatchPort } from "../automation/automationWorkDispatchPort";
+import { createAutomationFolderDispatchPort } from "../automation/automationFolderDispatchPort";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite } from "../persistence/sqlitePort";
-import { WorkTurnProjection } from "../work/workTurnProjection";
-import { workExternalInputReceipt } from "../work/workExternalInput";
+import { FolderTurnProjection } from "../folder/folderTurnProjection";
+import { folderExternalInputReceipt } from "../folder/workExternalInput";
 import { HubTestNetwork, startHubTestHost, type HubTestHost } from "./hubHost.test-support";
 import { startPublicEntrance } from "./publicEntrance";
 
@@ -180,28 +180,28 @@ describe("webhook triggers through the hub", () => {
       hostId: "local",
       clock: now,
     });
-    const workTurns = new WorkTurnProjection();
+    const folderTurns = new FolderTurnProjection();
     const launchedThreads: string[] = [];
     const launchedTurns: Array<{
       readonly threadId: string;
       readonly prompt: string;
       readonly externalDataText?: string | undefined;
     }> = [];
-    const work = createAutomationWorkDispatchPort({
+    const work = createAutomationFolderDispatchPort({
       threads: {
         bootstrap: async () => ({ threads: [] }),
         execute: async (_scope, raw) => {
           if (typeof raw !== "object" || raw === null || !("threadId" in raw)) {
-            throw new Error("Missing created work thread identity.");
+            throw new Error("Missing created folder thread identity.");
           }
-          const threadId = decodeWorkThreadId(raw.threadId);
+          const threadId = decodeThreadId(raw.threadId);
           launchedThreads.push(String(threadId));
           return { kind: "thread-created", thread: { id: threadId } };
         },
       },
       turns: {
         startFirstTurn: async (_scope, raw, options) => {
-          const command = decodeStartWorkThreadTurnCommand(raw);
+          const command = decodeStartFolderThreadTurnCommand(raw);
           launchedTurns.push({
             threadId: String(command.threadId),
             prompt: command.prompt,
@@ -211,8 +211,8 @@ describe("webhook triggers through the hub", () => {
           const externalInput =
             options?.externalData === undefined
               ? undefined
-              : workExternalInputReceipt(options.externalData);
-          const accepted = decodeWorkTurnAccepted({
+              : folderExternalInputReceipt(options.externalData);
+          const accepted = decodeFolderTurnAccepted({
             kind: "turn-accepted",
             requestId: command.requestId,
             threadId: command.threadId,
@@ -222,10 +222,10 @@ describe("webhook triggers through the hub", () => {
             providerSessionId: command.requestId,
             prompt: command.prompt,
             ...(externalInput === undefined ? {} : { externalInput }),
-            capabilities: WORK_TURN_CAPABILITIES,
+            capabilities: FOLDER_TURN_CAPABILITIES,
             acceptedAt,
           });
-          const completed = decodeWorkTurnUpdated({
+          const completed = decodeFolderTurnUpdated({
             kind: "turn-updated",
             requestId: command.requestId,
             threadId: command.threadId,
@@ -240,7 +240,7 @@ describe("webhook triggers through the hub", () => {
             events: [
               {
                 eventId: randomUUID(),
-                eventName: "work.turn-accepted@1",
+                eventName: "thread.folder.turn-accepted@1",
                 eventVersion: 1,
                 correlationId: randomUUID(),
                 actor,
@@ -249,7 +249,7 @@ describe("webhook triggers through the hub", () => {
               },
               {
                 eventId: randomUUID(),
-                eventName: "work.turn-updated@1",
+                eventName: "thread.folder.turn-updated@1",
                 eventVersion: 1,
                 correlationId: randomUUID(),
                 actor,
@@ -258,14 +258,14 @@ describe("webhook triggers through the hub", () => {
               },
             ],
           });
-          workTurns.apply(accepted);
-          workTurns.apply(completed);
-          const persisted = workTurns.lookup(command.requestId);
+          folderTurns.apply(accepted);
+          folderTurns.apply(completed);
+          const persisted = folderTurns.lookup(command.requestId);
           if (persisted === undefined) throw new Error("Missing journaled Work turn.");
           return { kind: "accepted", turn: persisted };
         },
       },
-      readTurn: (requestId) => workTurns.lookup(requestId),
+      readTurn: (requestId) => folderTurns.lookup(requestId),
       prepareFileInput: async () => () => true,
       markFileInput: () => true,
       clock: now,

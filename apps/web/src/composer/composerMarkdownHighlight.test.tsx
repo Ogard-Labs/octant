@@ -14,7 +14,7 @@ const colorizeCode = vi.hoisted(() =>
   ),
 );
 // The editor's engine does not run in jsdom; the composer reads its HTML.
-vi.mock("../code/monacoRuntime", () => ({ colorizeCode }));
+vi.mock("../checkout/monacoRuntime", () => ({ colorizeCode }));
 
 afterEach(() => colorizeCode.mockClear());
 

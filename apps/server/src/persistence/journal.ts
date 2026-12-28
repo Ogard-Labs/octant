@@ -1,5 +1,10 @@
+import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import { threadMoveHeld } from "./threadMoveOwnership";
 import {
+  AggregateVersion,
+  CodeCheckoutId,
+  ThreadId,
+  FolderThreadAccess,
   CANVAS_AGGREGATE_TYPE,
   CANVAS_CREATED,
   CANVAS_VERSION_APPENDED,
@@ -14,6 +19,7 @@ import {
   type ReplayCursor,
 } from "@octant/contracts";
 import { assignAggregateVersions } from "@octant/domain";
+import { threadRoute } from "@octant/domain/thread-policy";
 import { Schema } from "effect";
 import { EventRegistry } from "./eventRegistry";
 import {
@@ -40,7 +46,7 @@ import {
 } from "./projection";
 import { replayAggregateTypesInOrder } from "./journalHydration";
 import type { SqliteConnection, SqliteStatement } from "./sqlitePort";
-import { threadIdHeldByAnotherMode, threadModeOfAggregateType } from "./threadIdentity";
+import { threadIdHeldByAnotherRoute, threadRouteForStream } from "./threadIdentity";
 
 export interface JournalAppendOptions {
   readonly beforeEvents?: (connection: SqliteConnection) => void | ReadonlyArray<unknown>;
@@ -61,7 +67,7 @@ interface AggregateHeadRow {
 interface JournalRow {
   readonly global_sequence: number;
   readonly event_id: string;
-  readonly aggregate_type: string;
+  readonly stream: string;
   readonly aggregate_id: string;
   readonly aggregate_version: number;
   readonly event_name: string;
@@ -104,6 +110,43 @@ export type JournalCompatibility =
 const decodeAppendRequest = Schema.decodeUnknownSync(AppendEventsRequest);
 const decodeReplayCursor = Schema.decodeUnknownSync(ReplayCursorSchema);
 const decodeEventEnvelope = Schema.decodeUnknownSync(EventEnvelopeSchema);
+
+// The registry validates the entire record. Also match its binding and
+// identity to the envelope, including during the upgrade scan.
+// Otherwise the new shared name could let a valid record pass on the wrong
+// stream and only fail later, when its projection is rebuilt.
+const hasThreadBinding = Schema.is(
+  Schema.Struct({
+    thread: Schema.Struct({
+      id: ThreadId,
+      version: AggregateVersion,
+      access: Schema.optional(FolderThreadAccess),
+      checkoutId: Schema.optional(CodeCheckoutId),
+    }),
+  }),
+);
+
+function acceptsThreadStream(
+  name: string,
+  stream: string,
+  id: string,
+  version: number,
+  payload: unknown,
+): boolean {
+  if (
+    name !== "thread.created@1" &&
+    name !== "thread.updated@1" &&
+    name !== "thread.completion-confirmed@1"
+  )
+    return true;
+  return (
+    hasThreadBinding(payload) &&
+    payload.thread.id === id &&
+    payload.thread.version === version &&
+    threadRoute(payload.thread) === threadRouteForStream(stream) &&
+    (name !== "thread.completion-confirmed@1" || stream === "thread.folder")
+  );
+}
 
 /** The index migration 61 adds; a journal opened on an older schema plans without it. */
 const THREAD_KIND_INDEX = "event_journal_thread_kind_sequence";
@@ -253,21 +296,21 @@ export class Journal {
     this.#selectHead = options.connection.prepare(`
       SELECT aggregate_version
       FROM aggregate_heads
-      WHERE aggregate_type = ? AND aggregate_id = ?
+      WHERE stream = ? AND aggregate_id = ?
     `);
     // Pre-v41 upgrade fixtures construct Journal before `actor_json` exists.
     // Production paths always migrate first; recreate Journal after schema upgrades.
     this.#insertEvent = this.#hasActorJson
       ? options.connection.prepare(`
       INSERT INTO event_journal (
-        event_id, aggregate_type, aggregate_id, aggregate_version,
+        event_id, stream, aggregate_id, aggregate_version,
         event_name, event_version, host_id, correlation_id, causation_id,
         actor_kind, actor_id, actor_json, occurred_at, payload_json
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `)
       : options.connection.prepare(`
       INSERT INTO event_journal (
-        event_id, aggregate_type, aggregate_id, aggregate_version,
+        event_id, stream, aggregate_id, aggregate_version,
         event_name, event_version, host_id, correlation_id, causation_id,
         actor_kind, actor_id, occurred_at, payload_json
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -301,7 +344,7 @@ export class Journal {
     const actorJsonSelect = this.#hasActorJson ? "actor_json" : "NULL AS actor_json";
     this.#replayRows = options.connection.prepare(`
       SELECT
-        global_sequence, event_id, aggregate_type, aggregate_id, aggregate_version,
+        global_sequence, event_id, stream, aggregate_id, aggregate_version,
         event_name, event_version, host_id, correlation_id, causation_id, actor_kind,
         actor_id, ${actorJsonSelect}, occurred_at, payload_json
       FROM event_journal
@@ -313,12 +356,12 @@ export class Journal {
     // are skipped in SQL and never decoded.
     this.#replayBatchedRows = options.connection.prepare(`
       SELECT
-        global_sequence, event_id, aggregate_type, aggregate_id, aggregate_version,
+        global_sequence, event_id, stream, aggregate_id, aggregate_version,
         event_name, event_version, host_id, correlation_id, causation_id, actor_kind,
         actor_id, ${actorJsonSelect}, occurred_at, payload_json
       FROM event_journal
       WHERE global_sequence > ? AND global_sequence <= ?
-        AND (? IS NULL OR aggregate_type IN (SELECT value FROM json_each(?)))
+        AND (? IS NULL OR stream IN (SELECT value FROM json_each(?)))
       ORDER BY global_sequence ASC
       LIMIT ?
     `);
@@ -327,11 +370,11 @@ export class Journal {
     // it may use. That index returns the type's rows already in journal order.
     this.#replayAggregateTypeRows = options.connection.prepare(`
       SELECT
-        global_sequence, event_id, aggregate_type, aggregate_id, aggregate_version,
+        global_sequence, event_id, stream, aggregate_id, aggregate_version,
         event_name, event_version, host_id, correlation_id, causation_id, actor_kind,
         actor_id, ${actorJsonSelect}, occurred_at, payload_json
       FROM event_journal
-      WHERE aggregate_type = ? AND global_sequence > ? AND aggregate_version > 0
+      WHERE stream = ? AND global_sequence > ? AND aggregate_version > 0
       ORDER BY global_sequence ASC
       LIMIT ?
     `);
@@ -344,11 +387,11 @@ export class Journal {
     // `malformed-json` for it exactly as the unnarrowed read does.
     this.#replayNarrowedAggregateTypeRows = options.connection.prepare(`
       SELECT
-        global_sequence, event_id, aggregate_type, aggregate_id, aggregate_version,
+        global_sequence, event_id, stream, aggregate_id, aggregate_version,
         event_name, event_version, host_id, correlation_id, causation_id, actor_kind,
         actor_id, ${actorJsonSelect}, occurred_at, payload_json
       FROM event_journal
-      WHERE aggregate_type = ? AND global_sequence > ? AND aggregate_version > 0
+      WHERE stream = ? AND global_sequence > ? AND aggregate_version > 0
         AND (? IS NULL OR event_name = ?)
         AND (? IS NULL OR event_name <> ?)
         AND (? IS NULL OR CASE WHEN json_valid(payload_json)
@@ -361,7 +404,7 @@ export class Journal {
     this.#aggregateVersionRows = options.connection.prepare(`
       SELECT aggregate_id, max(aggregate_version) AS aggregate_version
       FROM event_journal
-      WHERE aggregate_type = ?
+      WHERE stream = ?
       GROUP BY aggregate_id
     `);
     // Filters on the payload's `threadId` in SQL so a per-thread read never
@@ -372,11 +415,11 @@ export class Journal {
     // every returned row still goes through the registered schema in
     // #decodeRow before a caller sees it.
     this.#latestThreadKindRows = options.connection.prepare(`
-      SELECT global_sequence, event_id, aggregate_type, aggregate_id, aggregate_version,
+      SELECT global_sequence, event_id, stream, aggregate_id, aggregate_version,
         event_name, event_version, host_id, correlation_id, causation_id, actor_kind,
         actor_id, ${actorJsonSelect}, occurred_at, payload_json
       FROM event_journal
-      WHERE aggregate_type = ? AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.threadId') END = ?
+      WHERE stream = ? AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.threadId') END = ?
         AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.event.kind') END = ?
         AND global_sequence < ?
       ORDER BY global_sequence DESC LIMIT ?
@@ -386,11 +429,11 @@ export class Journal {
     // one mutation so a reader looking for the newest restore does not decode
     // every commit and push result before it.
     this.#latestThreadResultRows = options.connection.prepare(`
-      SELECT global_sequence, event_id, aggregate_type, aggregate_id, aggregate_version,
+      SELECT global_sequence, event_id, stream, aggregate_id, aggregate_version,
         event_name, event_version, host_id, correlation_id, causation_id, actor_kind,
         actor_id, ${actorJsonSelect}, occurred_at, payload_json
       FROM event_journal
-      WHERE aggregate_type = ? AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.threadId') END = ?
+      WHERE stream = ? AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.threadId') END = ?
         AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.event.result.kind') END = ?
         AND (? IS NULL OR CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.event.result.mutation') END = ?)
         AND global_sequence < ?
@@ -398,7 +441,7 @@ export class Journal {
     `);
     // The last event of one kind of each aggregate that recorded an anchor
     // event of the thread before a sequence, in the order the anchors were
-    // journaled: a Code turn's own usage figure is its last report, the turns
+    // journaled: a checkout turn's own usage figure is its last report, the turns
     // are the operations that started one, and a fold over them must run in
     // turn order even when an older turn's report landed after a newer one's.
     // Membership is by the anchor, not by where the report landed. The anchor
@@ -416,7 +459,7 @@ export class Journal {
       : "";
     this.#latestThreadKindPerAggregateRows = options.connection.prepare(`
       SELECT anchors.anchor_sequence AS anchor_sequence,
-        event.global_sequence, event.event_id, event.aggregate_type, event.aggregate_id,
+        event.global_sequence, event.event_id, event.stream, event.aggregate_id,
         event.aggregate_version, event.event_name, event.event_version, event.host_id,
         event.correlation_id, event.causation_id, event.actor_kind, event.actor_id,
         ${this.#hasActorJson ? "event.actor_json" : "NULL AS actor_json"}, event.occurred_at,
@@ -424,7 +467,7 @@ export class Journal {
       FROM (
         SELECT aggregate_id, min(global_sequence) AS anchor_sequence
         FROM event_journal ${threadKindIndex}
-        WHERE aggregate_type = ?
+        WHERE stream = ?
           AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.threadId') END = ?
           AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.event.kind') END = ?
           AND global_sequence < ?
@@ -433,7 +476,7 @@ export class Journal {
       JOIN (
         SELECT aggregate_id, max(global_sequence) AS last_sequence
         FROM event_journal ${threadKindIndex}
-        WHERE aggregate_type = ?
+        WHERE stream = ?
           AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.threadId') END = ?
           AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.event.kind') END = ?
         GROUP BY aggregate_id
@@ -447,11 +490,11 @@ export class Journal {
     // version order so the read stops at the match instead of parsing every
     // event the aggregate recorded after it.
     this.#firstAggregateKindRow = options.connection.prepare(`
-      SELECT global_sequence, event_id, aggregate_type, aggregate_id, aggregate_version,
+      SELECT global_sequence, event_id, stream, aggregate_id, aggregate_version,
         event_name, event_version, host_id, correlation_id, causation_id, actor_kind,
         actor_id, ${actorJsonSelect}, occurred_at, payload_json
       FROM event_journal
-      WHERE aggregate_type = ? AND aggregate_id = ?
+      WHERE stream = ? AND aggregate_id = ?
         AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.event.kind') END = ?
       ORDER BY aggregate_version ASC
       LIMIT 1
@@ -459,17 +502,17 @@ export class Journal {
     // The thread predicate is spelled exactly as the expression in the thread
     // indexes, because SQLite only uses an expression index for a textually
     // identical expression. The bare `json_extract` form this replaced
-    // searched on `aggregate_type` alone and read every code-operation row's
+    // searched on `stream` alone and read every code-operation row's
     // payload, on every batch of every thread's history read. The
     // (type, thread, sequence) index (migration 80) returns the rows after the
     // cursor already in order.
     this.#replayAggregateTypeThreadRows = options.connection.prepare(`
       SELECT
-        global_sequence, event_id, aggregate_type, aggregate_id, aggregate_version,
+        global_sequence, event_id, stream, aggregate_id, aggregate_version,
         event_name, event_version, host_id, correlation_id, causation_id, actor_kind,
         actor_id, ${actorJsonSelect}, occurred_at, payload_json
       FROM event_journal
-      WHERE aggregate_type = ?
+      WHERE stream = ?
         AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.threadId') END = ?
         AND global_sequence > ?
       ORDER BY global_sequence ASC
@@ -477,11 +520,11 @@ export class Journal {
     `);
     this.#latestAggregateTypeThreadRows = options.connection.prepare(`
       SELECT
-        global_sequence, event_id, aggregate_type, aggregate_id, aggregate_version,
+        global_sequence, event_id, stream, aggregate_id, aggregate_version,
         event_name, event_version, host_id, correlation_id, causation_id, actor_kind,
         actor_id, ${actorJsonSelect}, occurred_at, payload_json
       FROM event_journal
-      WHERE aggregate_type = ?
+      WHERE stream = ?
         AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.threadId') END = ?
       ORDER BY global_sequence DESC
       LIMIT ?
@@ -491,7 +534,7 @@ export class Journal {
     this.#aggregateTypeThreadHead = options.connection.prepare(`
       SELECT count(*) AS event_count, coalesce(max(global_sequence), 0) AS last_sequence
       FROM event_journal
-      WHERE aggregate_type = ?
+      WHERE stream = ?
         AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.threadId') END = ?
     `);
     // The same counts for many threads in one statement. A Code list read
@@ -506,14 +549,14 @@ export class Journal {
         max(event.global_sequence) AS last_sequence
       FROM json_each(?) AS thread
       CROSS JOIN event_journal AS event
-        ON event.aggregate_type = ?
+        ON event.stream = ?
         AND CASE WHEN json_valid(event.payload_json)
           THEN json_extract(event.payload_json, '$.threadId') END = thread.value
       GROUP BY thread.value
     `);
     // The same thread slice, narrowed in SQL to the aggregates that recorded
     // an event of one kind, plus rows whose event carries a result of one
-    // kind. A reader that folds per-operation history (the Code conversation)
+    // kind. A reader that folds per-operation history (the checkout conversation)
     // ignores every other row, and a thread whose journal was flooded with
     // one-event terminal attaches had 19,026 of those: decoding each one in
     // JavaScript held the event loop for over a second per read.
@@ -527,23 +570,23 @@ export class Journal {
     // reads the result-kind index (migration 63).
     this.#replayThreadAnchoredRows = options.connection.prepare(`
       SELECT
-        global_sequence, event_id, aggregate_type, aggregate_id, aggregate_version,
+        global_sequence, event_id, stream, aggregate_id, aggregate_version,
         event_name, event_version, host_id, correlation_id, causation_id, actor_kind,
         actor_id, ${actorJsonSelect}, occurred_at, payload_json
       FROM event_journal
       WHERE global_sequence IN (
         SELECT global_sequence FROM event_journal
-        WHERE aggregate_type = ?
+        WHERE stream = ?
           AND aggregate_id IN (
             SELECT aggregate_id FROM event_journal
-            WHERE aggregate_type = ?
+            WHERE stream = ?
               AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.threadId') END = ?
               AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.event.kind') END = ?
           )
           AND global_sequence > ?
         UNION ALL
         SELECT global_sequence FROM event_journal
-        WHERE aggregate_type = ?
+        WHERE stream = ?
           AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.threadId') END = ?
           AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.event.result.kind') END = ?
           AND global_sequence > ?
@@ -554,11 +597,11 @@ export class Journal {
     `);
     this.#replayAggregateRows = options.connection.prepare(`
       SELECT
-        global_sequence, event_id, aggregate_type, aggregate_id, aggregate_version,
+        global_sequence, event_id, stream, aggregate_id, aggregate_version,
         event_name, event_version, host_id, correlation_id, causation_id, actor_kind,
         actor_id, ${actorJsonSelect}, occurred_at, payload_json
       FROM event_journal
-      WHERE aggregate_type = ? AND aggregate_id = ? AND aggregate_version > ?
+      WHERE stream = ? AND aggregate_id = ? AND aggregate_version > ?
       ORDER BY aggregate_version ASC
       LIMIT ?
     `);
@@ -568,11 +611,11 @@ export class Journal {
     // the aggregate scoped by sequence, not by version.
     this.#replayAggregateBySequenceRows = options.connection.prepare(`
       SELECT
-        global_sequence, event_id, aggregate_type, aggregate_id, aggregate_version,
+        global_sequence, event_id, stream, aggregate_id, aggregate_version,
         event_name, event_version, host_id, correlation_id, causation_id, actor_kind,
         actor_id, ${actorJsonSelect}, occurred_at, payload_json
       FROM event_journal
-      WHERE aggregate_type = ? AND aggregate_id = ? AND global_sequence > ?
+      WHERE stream = ? AND aggregate_id = ? AND global_sequence > ?
       ORDER BY global_sequence ASC
       LIMIT ?
     `);
@@ -625,9 +668,9 @@ export class Journal {
         // Fence writes here too: background work can arrive after UI admission.
         if (
           [
-            "chat-thread",
-            "code-thread",
-            "work-thread",
+            "thread.text",
+            "thread.checkout",
+            "thread.folder",
             "thread-plan",
             "thread-work-list",
             "thread-follow-up",
@@ -637,8 +680,8 @@ export class Journal {
           throw new JournalInputInvalid({ operation: "append" });
         }
         if (
-          (request.aggregate.aggregateType === "code-operation" ||
-            request.aggregate.aggregateType === "work-turn") &&
+          (request.aggregate.aggregateType === THREAD_PROTOCOL.checkoutOperation ||
+            request.aggregate.aggregateType === THREAD_PROTOCOL.folderTurn) &&
           request.events.some(
             ({ payload }) =>
               typeof payload === "object" &&
@@ -686,11 +729,11 @@ export class Journal {
         // Checked here, inside the append's transaction, so every path that
         // starts a thread is covered and two creations racing on one id
         // cannot both pass.
-        const threadMode = threadModeOfAggregateType(request.aggregate.aggregateType);
+        const threadMode = threadRouteForStream(request.aggregate.aggregateType);
         if (
           head === undefined &&
           threadMode !== undefined &&
-          threadIdHeldByAnotherMode(this.#connection, threadMode, request.aggregate.aggregateId)
+          threadIdHeldByAnotherRoute(this.#connection, threadMode, request.aggregate.aggregateId)
         ) {
           throw new ThreadIdInUse({
             aggregateType: request.aggregate.aggregateType,
@@ -718,6 +761,17 @@ export class Journal {
             const aggregateVersion = assignment.versions[index];
             if (aggregateVersion === undefined) {
               throw new JournalWriteFailed({ operation: "append" });
+            }
+            if (
+              !acceptsThreadStream(
+                pending.eventName,
+                request.aggregate.aggregateType,
+                request.aggregate.aggregateId,
+                aggregateVersion,
+                payload,
+              )
+            ) {
+              throw new JournalInputInvalid({ operation: "append" });
             }
             if (
               !this.#hasActorJson &&
@@ -2193,11 +2247,22 @@ export class Journal {
       throw replayEventInvalid(row, "event-payload-invalid");
     }
 
+    if (
+      !acceptsThreadStream(
+        row.event_name,
+        row.stream,
+        row.aggregate_id,
+        row.aggregate_version,
+        payload,
+      )
+    ) {
+      throw replayEventInvalid(row, "event-envelope-invalid");
+    }
     try {
       return decodeEventEnvelope({
         eventId: row.event_id,
         globalSequence: row.global_sequence,
-        aggregateType: row.aggregate_type,
+        aggregateType: row.stream,
         aggregateId: row.aggregate_id,
         aggregateVersion: row.aggregate_version,
         eventName: row.event_name,

@@ -1,17 +1,20 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { closeSync, constants, fstatSync } from "node:fs";
 import { basename, join } from "node:path";
 import { Schema } from "effect";
 import {
   LOCAL_HOST_ID,
   ProviderExecutionPolicy,
-  WorkAccess,
+  FolderThreadAccess,
   type CodeCheckoutIdentity,
-  type CodeThread,
+  type ThreadWithCheckout,
   type WorkspaceTab,
   type WindowId,
-  type WorkThread,
+  type ThreadWithFolderGrant,
   type WorkspaceLayoutNode,
   type PaneId,
+  type ThreadId,
 } from "@octant/contracts";
 import { activePaneContext } from "@octant/domain/shell-policy";
 import { authorizeCodeOperation, defaultShellSettings, enabledModes } from "@octant/domain";
@@ -20,7 +23,7 @@ import { openConfinedPathSync } from "../confinedPathOpen";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { isRoutineHostScope } from "../routineHostScope";
 import { physicalDirectoryIdentity } from "../threadWorkingDirectoryAuthority";
-import type { WorkArtifactProjection } from "../work/workArtifactProjection";
+import type { WorkArtifactProjection } from "../folder/workArtifactProjection";
 import type { PreviewTarget } from "@octant/contracts/previews";
 
 function physicalFileIdentity(path: string): string | undefined {
@@ -40,32 +43,33 @@ function physicalFileIdentity(path: string): string | undefined {
 function activeThread(
   node: WorkspaceLayoutNode,
   id: PaneId,
-): Extract<WorkspaceTab, { kind: "work-thread" | "code-overview" }> | undefined {
+): Extract<WorkspaceTab, { kind: "thread"; mode: FolderBoundRoute }> | undefined {
   if (node.kind === "split") return activeThread(node.first, id) ?? activeThread(node.second, id);
   const { surface } = node;
   return node.paneId === id &&
-    (surface.kind === "work-thread" || surface.kind === "code-overview") &&
+    surface.kind === "thread" &&
+    surface.mode !== THREAD_ROUTE.text &&
     (surface.hostId === undefined || surface.hostId === LOCAL_HOST_ID)
     ? surface
     : undefined;
 }
 
-const validAccess = Schema.is(WorkAccess);
+const validAccess = Schema.is(FolderThreadAccess);
 const validPolicy = Schema.is(ProviderExecutionPolicy);
 
 /** Re-read the active local thread and its binding at the synchronous publication fence. */
 export function createOfficeScope(input: {
   readonly persistence: Pick<
     PersistenceService,
-    "readWindowWorkspace" | "readProject" | "readShellSettings" | "readCodeThread"
+    "readWindowWorkspace" | "readProject" | "readShellSettings" | "readThreadWithCheckout"
   >;
   readonly effectiveCode: (
     windowId: WindowId,
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
   ) => ProviderExecutionPolicy | undefined;
   readonly artifacts: Pick<WorkArtifactProjection, "snapshot">;
-  readonly readThread: (id: WorkThread["id"]) => WorkThread | undefined;
-  readonly runningAccess: (id: string) => WorkAccess | undefined;
+  readonly readThread: (id: ThreadId) => ThreadWithFolderGrant | undefined;
+  readonly runningAccess: (id: string) => FolderThreadAccess | undefined;
 }) {
   const { persistence } = input;
   return (
@@ -74,7 +78,8 @@ export function createOfficeScope(input: {
     path: string,
     checkout?: CodeCheckoutIdentity,
   ): string | undefined => {
-    const mode = target.boundCodeThreadId === undefined ? "work" : "code";
+    const mode =
+      target.checkoutThreadId === undefined ? THREAD_ROUTE.folder : THREAD_ROUTE.checkout;
     const workspace = persistence.readWindowWorkspace(windowId)?.workspace;
     if (
       isRoutineHostScope(windowId) ||
@@ -104,8 +109,8 @@ export function createOfficeScope(input: {
       return;
     const revision = project.bindingHistory.at(-1);
     const thread =
-      surface.mode === "code"
-        ? persistence.readCodeThread(surface.threadId)
+      surface.mode === THREAD_ROUTE.checkout
+        ? persistence.readThreadWithCheckout(surface.threadId)
         : input.readThread(surface.threadId);
     if (
       !revision ||
@@ -120,7 +125,7 @@ export function createOfficeScope(input: {
       return;
     if ("checkoutId" in thread) {
       if (
-        thread.id !== target.boundCodeThreadId ||
+        thread.id !== target.checkoutThreadId ||
         checkout?.id !== thread.checkoutId ||
         checkout.repositoryId !== thread.repositoryId ||
         checkout.kind === "remote-root" ||
@@ -143,7 +148,7 @@ export function createOfficeScope(input: {
     } else {
       const running = input.runningAccess(thread.id);
       if (
-        mode !== "work" ||
+        mode !== THREAD_ROUTE.folder ||
         thread.completionConfirmed ||
         !validAccess(thread.access) ||
         thread.access === "plan" ||
@@ -165,7 +170,8 @@ export function createOfficeScope(input: {
       const owner =
         entry.projectId === project.id ? project : persistence.readProject(entry.projectId);
       const folder =
-        owner?.type === "work" && approvedWorkingFolderRoot(owner, entry.workingFolderId);
+        owner?.type === THREAD_ROUTE.folder &&
+        approvedWorkingFolderRoot(owner, entry.workingFolderId);
       if (!folder) continue;
       const recorded = join(folder, entry.relativePath);
       if (recorded === path) return;

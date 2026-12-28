@@ -1,6 +1,6 @@
 import {
   LOCAL_HOST_ID,
-  decodeChatThreadId,
+  decodeThreadId,
   decodeProjectId,
   decodeProviderInstanceId,
   decodeWindowId,
@@ -14,7 +14,7 @@ import { createZenRouteHandler } from "./zenRoutes";
 
 const windowId = decodeWindowId("11111111-1111-4111-8111-111111111111");
 const capability = `${"A".repeat(42)}A`;
-const threadId = decodeChatThreadId("22222222-2222-4222-8222-222222222222");
+const threadId = decodeThreadId("22222222-2222-4222-8222-222222222222");
 const catalogRef = decodeZenThreadCatalogRef(`chat:${threadId}`);
 const entry = decodeZenThreadCatalogEntry({
   catalogRef,

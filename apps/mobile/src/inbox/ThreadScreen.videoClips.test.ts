@@ -194,7 +194,7 @@ const jobs = [
   {
     id: jobId,
     status: "completed",
-    threadKind: "work-thread",
+    threadKind: "thread.folder",
     scopeId: threadId,
     profileInstanceId: "e4000000-0000-4000-8000-000000000001",
     driverKind: "gemini-video",

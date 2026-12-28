@@ -22,7 +22,7 @@ export function useThreadRowEnvironment(projectId: unknown): SidebarThreadRowEnv
   const id = projectId === undefined ? undefined : String(projectId);
   const remoteHost =
     serverCodeProjectFor(server.projects, id)?.serverName ??
-    serverCodeProjectFor(server.workProjects, id)?.serverName;
+    serverCodeProjectFor(server.folderProjects, id)?.serverName;
   if (remoteHost !== undefined) return { label: remoteHost, kind: "remote" };
   return { label: localName ?? "This computer", kind: "local" };
 }
@@ -42,7 +42,7 @@ export function useWorkingRowLine(
   const projectId = thread.projectId === undefined ? undefined : String(thread.projectId);
   const host =
     serverCodeProjectFor(server.projects, projectId)?.serverName ??
-    serverCodeProjectFor(server.workProjects, projectId)?.serverName;
+    serverCodeProjectFor(server.folderProjects, projectId)?.serverName;
   return {
     activity: thread.liveStep === undefined ? "Thinking" : liveStepWords(thread.liveStep),
     ...(host === undefined ? {} : { host }),

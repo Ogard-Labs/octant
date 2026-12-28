@@ -10,19 +10,19 @@ describe("usage identity labels", () => {
         names={
           new Map([
             ["provider/p1", "Local provider"],
-            ["chat-thread/t1", "Holiday plans"],
+            ["thread.text/t1", "Holiday plans"],
           ])
         }
       >
         <UsageName kind="provider" id="p1" />
-        <UsageName kind="chat-thread" id="t1" />
+        <UsageName kind="thread.text" id="t1" />
       </UsageNamesProvider>,
     );
     expect(screen.getByText("Local provider")).toHaveAttribute("title", "Local provider\np1");
     expect(screen.getByText("Holiday plans")).toHaveAttribute("title", "Holiday plans\nt1");
   });
   it("keeps unresolved subjects distinguishable without displaying a full UUID", () => {
-    render(<UsageName kind="code-thread" id="12345678-1234-4123-8123-123456789012" />);
+    render(<UsageName kind="thread.checkout" id="12345678-1234-4123-8123-123456789012" />);
     expect(screen.getByText("General thread · 12345678…")).toHaveAttribute(
       "title",
       "12345678-1234-4123-8123-123456789012",
@@ -33,9 +33,9 @@ describe("usage identity labels", () => {
     expect(screen.getByText("Image job · 12345678…")).toBeInTheDocument();
   });
   it("reads usage from purged threads as erased threads, even when a row's subject is purged while it is shown", () => {
-    const { rerender } = render(<UsageName kind="chat-thread" id="t1" />);
+    const { rerender } = render(<UsageName kind="thread.text" id="t1" />);
     expect(screen.getByText("t1")).toBeInTheDocument();
-    rerender(<UsageName kind="chat-thread" id={null} />);
+    rerender(<UsageName kind="thread.text" id={null} />);
     expect(screen.getByText("Erased threads")).toBeInTheDocument();
     rerender(<UsageName kind="thread" id={USAGE_ERASED_THREADS_KEY} />);
     expect(screen.getByText("Erased threads")).toHaveAttribute(

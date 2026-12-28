@@ -116,7 +116,7 @@ export function SidebarNavigation(props: SidebarNavigationProps) {
         data-navigation-id={descriptor.id}
         key={descriptor.id}
         // Invoked without arguments: some handlers take an optional payload
-        // (New chat's prompt) and must not receive the click event as one.
+        // (the initial prompt for a new thread) and must not receive the click event as one.
         onClick={() => action()}
         type="button"
         variant="bare"
@@ -146,9 +146,7 @@ export function SidebarNavigation(props: SidebarNavigationProps) {
  */
 export function navigationIcon(id: SidebarNavigationDescriptorId): IconComponent | undefined {
   switch (id) {
-    case "new-chat":
-    case "new-code-thread":
-    case "new-work-thread":
+    case "new-thread":
       return SquarePen;
     case "automations":
       return CalendarClock;

@@ -1,3 +1,4 @@
+import { ThreadRoute } from "./threadRoute";
 import { Schema } from "effect";
 import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { UtcTimestamp } from "./events";
@@ -60,7 +61,7 @@ export type AutomationFinishWaitTargetStatus = typeof AutomationFinishWaitTarget
 /** One local or remote hub thread a person may pick as the waited-on target in the arm sheet. */
 export const AutomationFinishWaitTargetCandidate = Schema.Struct({
   threadId: GuidString,
-  mode: Schema.Literals(["chat", "work", "code"]),
+  mode: ThreadRoute,
   projectId: ProjectId,
   projectName: boundedText(255),
   title: boundedText(255),

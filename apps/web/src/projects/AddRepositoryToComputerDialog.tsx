@@ -1,3 +1,4 @@
+import { PROJECT_CREATION, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import "../styles/repository-bootstrap-dialog.css";
 import {
   RepositoryBootstrapClientFailure,
@@ -37,7 +38,10 @@ import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggl
 const CLONE_POLL_INTERVAL_MS = 350;
 const LAND_BATCH_MAX_RAW_BYTES = 2 * 1024 * 1024;
 
-type CodeProjectSummary = Extract<ProjectSummary, { readonly type: "code" }>;
+type CheckoutProjectSummary = Extract<
+  ProjectSummary,
+  { readonly type: typeof THREAD_ROUTE.checkout }
+>;
 
 export interface AddRepositoryToComputerCompleted {
   readonly destinationHostId: HostId;
@@ -48,10 +52,10 @@ export interface AddRepositoryToComputerCompleted {
 export interface AddRepositoryToComputerDialogProps {
   readonly open: boolean;
   readonly sourceHostName: string;
-  /** Fixed local Code Project, when opened from that Project's overview or row menu. */
-  readonly project?: CodeProjectSummary;
-  /** Selectable local Code Projects, when opened from a paired computer's Code surface. */
-  readonly localProjects?: ReadonlyArray<CodeProjectSummary>;
+  /** Fixed local checkout Project, when opened from that Project's overview or row menu. */
+  readonly project?: CheckoutProjectSummary;
+  /** Selectable local checkout Projects, when opened from a paired computer's Code surface. */
+  readonly localProjects?: ReadonlyArray<CheckoutProjectSummary>;
   readonly destinations: ReadonlyArray<BootstrapDestinationTarget>;
   readonly loadingDestinations?: boolean;
   readonly initialDestinationHostId?: HostId;
@@ -420,7 +424,7 @@ export function AddRepositoryToComputerDialog(props: AddRepositoryToComputerDial
         return;
       }
 
-      // Bind the newly cloned folder as a Code Project on the receiving computer.
+      // Bind the newly cloned folder as a checkout Project on the receiving computer.
       setPhase({
         kind: "running",
         stage: "binding",
@@ -429,7 +433,7 @@ export function AddRepositoryToComputerDialog(props: AddRepositoryToComputerDial
       });
       const newProjectId = decodeProjectId(globalThis.crypto.randomUUID());
       const created = await activeDestination.projectClient.executeProject({
-        kind: "create-code-project",
+        kind: PROJECT_CREATION.createCheckout,
         projectId: newProjectId,
         expectedVersion: Schema.decodeUnknownSync(AggregateVersion)(0),
         name: currentOp.projectName,
@@ -437,11 +441,11 @@ export function AddRepositoryToComputerDialog(props: AddRepositoryToComputerDial
         hostId: LOCAL_HOST_ID,
       });
       if (!ensureCurrent()) return;
-      if (created.kind !== "code-project-created") {
+      if (created.kind !== PROJECT_CREATION.checkoutCreated) {
         setPhase({
           kind: "failed",
           code: "unavailable",
-          message: `Cloned the repository, but ${activeDestination.displayName} could not bind it as a Code Project.`,
+          message: `Cloned the repository, but ${activeDestination.displayName} could not add it as a Project.`,
         });
         return;
       }
@@ -596,7 +600,7 @@ export function AddRepositoryToComputerDialog(props: AddRepositoryToComputerDial
         </OctantAlert>
       ) : selectableProjects.length === 0 ? (
         <OctantAlert tone="warning">
-          No local Code Projects on {props.sourceHostName} are available to clone yet.
+          No local Projects on {props.sourceHostName} are available to clone yet.
         </OctantAlert>
       ) : (
         <>
@@ -813,7 +817,7 @@ export function AddRepositoryToComputerDialog(props: AddRepositoryToComputerDial
                 {phase.stage === "cloning"
                   ? "Cloning repository…"
                   : phase.stage === "binding"
-                    ? "Binding Code Project…"
+                    ? "Adding Project…"
                     : "Copying selected files…"}
               </strong>
               <span className="repo-bootstrap-dialog__progress-detail">{phase.detail}</span>

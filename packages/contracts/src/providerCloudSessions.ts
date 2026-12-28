@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
 import { ProjectId } from "./projects";
 import { ProviderInstanceId, ProviderModelId } from "./providers";
 import { AggregateVersion, UtcTimestamp } from "./events";
@@ -53,7 +53,7 @@ export type ProviderCloudJobState = typeof ProviderCloudJobState.Type;
 export const ProviderCloudJob = Schema.Struct({
   id: ProviderCloudJobId,
   version: AggregateVersion,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   projectId: ProjectId,
   instanceId: ProviderInstanceId,
   modelId: ProviderModelId,
@@ -80,7 +80,7 @@ const ProviderCloudTaskText = Schema.String.check(
 );
 export const ProviderCloudRequest = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("profiles") }),
-  Schema.Struct({ kind: Schema.Literal("list"), threadId: CodeThreadId }),
+  Schema.Struct({ kind: Schema.Literal("list"), threadId: ThreadId }),
   Schema.Struct({
     kind: Schema.Literal("opt-in"),
     instanceId: ProviderInstanceId,
@@ -89,7 +89,7 @@ export const ProviderCloudRequest = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("start"),
     jobId: ProviderCloudJobId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     instanceId: ProviderInstanceId,
     modelId: ProviderModelId,
     input: ProviderCloudTaskText,

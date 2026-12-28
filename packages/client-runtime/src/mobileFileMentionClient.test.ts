@@ -2,11 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
 import { listMobileThreadDirectory, listMobileThreadMentionFiles } from "./mobileFileMentionClient";
 
-const CODE_THREAD_ID = "11111111-1111-4111-8111-111111111111";
+const CHECKOUT_THREAD_ID = "11111111-1111-4111-8111-111111111111";
 const CHECKOUT_ID = "22222222-2222-4222-8222-222222222222";
 const FILE_ID_A = "33333333-3333-4333-8333-333333333333";
 const FILE_ID_B = "44444444-4444-4444-8444-444444444444";
-const WORK_THREAD_ID = "55555555-5555-4555-8555-555555555555";
+const FOLDER_THREAD_ID = "55555555-5555-4555-8555-555555555555";
 const PROJECT_ID = "66666666-6666-4666-8666-666666666666";
 
 describe("mobile thread file mentions and directory listing", () => {
@@ -17,7 +17,7 @@ describe("mobile thread file mentions and directory listing", () => {
           status: "searched",
           search: {
             kind: "code-search",
-            threadId: CODE_THREAD_ID,
+            threadId: CHECKOUT_THREAD_ID,
             checkoutId: CHECKOUT_ID,
             scope: "path",
             query: "app",
@@ -40,7 +40,7 @@ describe("mobile thread file mentions and directory listing", () => {
 
     const result = await listMobileThreadMentionFiles({
       transport: { hostId: "h1", authenticatedFetch },
-      scope: { mode: "code", threadId: CODE_THREAD_ID, checkoutId: CHECKOUT_ID },
+      scope: { mode: "code", threadId: CHECKOUT_THREAD_ID, checkoutId: CHECKOUT_ID },
       query: "app",
     });
 
@@ -48,7 +48,7 @@ describe("mobile thread file mentions and directory listing", () => {
       expect.objectContaining({
         method: "GET",
         path: "/api/code/files/search",
-        query: `?threadId=${CODE_THREAD_ID}&checkoutId=${CHECKOUT_ID}&scope=path&query=app`,
+        query: `?threadId=${CHECKOUT_THREAD_ID}&checkoutId=${CHECKOUT_ID}&scope=path&query=app`,
       }),
     );
     expect(result).toEqual({
@@ -65,7 +65,7 @@ describe("mobile thread file mentions and directory listing", () => {
           status: "listed",
           listing: {
             kind: "work-file-listing",
-            threadId: WORK_THREAD_ID,
+            threadId: FOLDER_THREAD_ID,
             projectId: PROJECT_ID,
             entries: [
               { kind: "directory", path: "notes" },
@@ -82,7 +82,7 @@ describe("mobile thread file mentions and directory listing", () => {
 
     const result = await listMobileThreadMentionFiles({
       transport: { hostId: "h1", authenticatedFetch },
-      scope: { mode: "work", threadId: WORK_THREAD_ID, projectId: PROJECT_ID },
+      scope: { mode: "work", threadId: FOLDER_THREAD_ID, projectId: PROJECT_ID },
       query: "PLAN",
     });
 
@@ -99,7 +99,7 @@ describe("mobile thread file mentions and directory listing", () => {
         hostId: "h1",
         authenticatedFetch: async () => new Response("{}", { status: 403 }),
       },
-      scope: { mode: "code", threadId: CODE_THREAD_ID, checkoutId: CHECKOUT_ID },
+      scope: { mode: "code", threadId: CHECKOUT_THREAD_ID, checkoutId: CHECKOUT_ID },
     });
 
     expect(result.status).toBe("refused");

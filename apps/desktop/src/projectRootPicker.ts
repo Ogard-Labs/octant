@@ -1,7 +1,9 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomBytes as secureRandomBytes } from "node:crypto";
 import { basename } from "node:path";
 
-export type BoundProjectType = "work" | "code";
+export type BoundProjectType = FolderBoundRoute;
 
 export type ProjectRootPickerResult =
   | Readonly<{ kind: "cancelled" }>
@@ -106,7 +108,7 @@ export function createProjectRootPicker<TWindow extends OwnedWindowPort>(
     count: unknown = "one",
   ): Promise<ProjectRootPickerResult | ProjectRootsPickerResult> => {
     if (
-      (projectType !== "work" && projectType !== "code") ||
+      (projectType !== THREAD_ROUTE.folder && projectType !== THREAD_ROUTE.checkout) ||
       (count !== "one" && count !== "several")
     ) {
       throw new ProjectRootPickerError("Octant rejected an invalid Project root request.");

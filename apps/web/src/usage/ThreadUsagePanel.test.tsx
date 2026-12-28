@@ -83,14 +83,14 @@ describe("ThreadUsagePanel", () => {
       <ThreadUsagePanel
         client={{ load } as UsageDashboardClient}
         subjectId="thread-1"
-        subjectType="chat-thread"
+        subjectType="thread.text"
       />,
     );
 
     await waitFor(() => expect(load).toHaveBeenCalledTimes(1));
     const request = load.mock.calls[0]![0] as UsageDashboardRequest;
     expect(request.filter).toEqual({
-      subjectAggregateType: "chat-thread",
+      subjectAggregateType: "thread.text",
       subjectAggregateId: "thread-1",
     });
   });
@@ -101,7 +101,7 @@ describe("ThreadUsagePanel", () => {
       <ThreadUsagePanel
         client={{ load } as UsageDashboardClient}
         subjectId="thread-1"
-        subjectType="chat-thread"
+        subjectType="thread.text"
       />,
     );
 
@@ -116,7 +116,7 @@ describe("ThreadUsagePanel", () => {
       <ThreadUsagePanel
         client={{ load } as UsageDashboardClient}
         subjectId="thread-1"
-        subjectType="chat-thread"
+        subjectType="thread.text"
       />,
     );
 
@@ -132,7 +132,7 @@ describe("ThreadUsagePanel", () => {
         client={{ load } as UsageDashboardClient}
         spendCeilingClient={{ snapshot, execute: vi.fn() } as never}
         subjectId="73000000-0000-4000-8000-000000000001"
-        subjectType="chat-thread"
+        subjectType="thread.text"
       />,
     );
 
@@ -157,7 +157,7 @@ describe("ThreadUsagePanel", () => {
         client={{ load } as UsageDashboardClient}
         spendCeilingClient={{ snapshot, execute: vi.fn() } as never}
         subjectId="73000000-0000-4000-8000-000000000001"
-        subjectType="chat-thread"
+        subjectType="thread.text"
       />,
     );
 
@@ -172,7 +172,7 @@ describe("ThreadUsagePanel", () => {
       <ThreadUsagePanel
         client={{ load: complete } as UsageDashboardClient}
         subjectId="thread-1"
-        subjectType="chat-thread"
+        subjectType="thread.text"
       />,
     );
     expect(
@@ -185,7 +185,7 @@ describe("ThreadUsagePanel", () => {
       <ThreadUsagePanel
         client={{ load: partial } as UsageDashboardClient}
         subjectId="thread-1"
-        subjectType="chat-thread"
+        subjectType="thread.text"
       />,
     );
     await waitFor(() => expect(partial).toHaveBeenCalledTimes(1));
@@ -199,7 +199,7 @@ describe("ThreadUsagePanel", () => {
       <ThreadUsagePanel
         client={{ load } as UsageDashboardClient}
         subjectId="thread-1"
-        subjectType="chat-thread"
+        subjectType="thread.text"
       />,
     );
     const button = await screen.findByRole("button", {
@@ -217,7 +217,7 @@ describe("ThreadUsagePanel", () => {
         client={{ load } as UsageDashboardClient}
         onOpenUsageDashboard={onOpenUsageDashboard}
         subjectId="thread-1"
-        subjectType="chat-thread"
+        subjectType="thread.text"
       />,
     );
 
@@ -226,7 +226,7 @@ describe("ThreadUsagePanel", () => {
     );
     await userEvent.click(screen.getByRole("button", { name: "Open Usage dashboard" }));
     expect(onOpenUsageDashboard).toHaveBeenCalledWith({
-      subjectAggregateType: "chat-thread",
+      subjectAggregateType: "thread.text",
       subjectAggregateId: "thread-1",
     });
   });
@@ -237,7 +237,7 @@ describe("ThreadUsagePanel", () => {
       <ThreadUsagePanel
         client={{ load } as UsageDashboardClient}
         subjectId="thread-1"
-        subjectType="chat-thread"
+        subjectType="thread.text"
       />,
     );
 
@@ -258,7 +258,7 @@ describe("ThreadUsagePanel", () => {
         spendCeilingClient={{ snapshot, execute: vi.fn() } as never}
         spendCeilingShown
         subjectId="73000000-0000-4000-8000-000000000001"
-        subjectType="chat-thread"
+        subjectType="thread.text"
       />,
     );
     const row = await screen.findByRole("button", { name: "Spend ceiling, None" });
@@ -292,7 +292,7 @@ describe("ThreadUsagePanel", () => {
         spendCeilingClient={{ snapshot, execute: vi.fn() } as never}
         spendCeilingShown
         subjectId="73000000-0000-4000-8000-000000000001"
-        subjectType="chat-thread"
+        subjectType="thread.text"
       />,
     );
     expect(
@@ -328,7 +328,7 @@ describe("ThreadUsagePanel", () => {
           client={client}
           spendCeilingClient={spendCeilingClient}
           subjectId="73000000-0000-4000-8000-000000000001"
-          subjectType="chat-thread"
+          subjectType="thread.text"
         />
       </SettingsDisplayMaskContext>
     );
@@ -382,7 +382,7 @@ describe("ThreadUsagePanel", () => {
           client={undefined}
           spendCeilingClient={{ snapshot, execute }}
           subjectId="73000000-0000-4000-8000-000000000001"
-          subjectType="chat-thread"
+          subjectType="thread.text"
         />
       </SettingsDisplayMaskContext>,
     );
@@ -407,7 +407,7 @@ describe("ThreadUsagePanel", () => {
         spendCeilingClient={{ snapshot, execute: vi.fn() } as never}
         spendCeilingShown
         subjectId="73000000-0000-4000-8000-000000000001"
-        subjectType="chat-thread"
+        subjectType="thread.text"
       />,
     );
     const group = document.querySelector(".thread-usage__ceiling") as HTMLElement;
@@ -445,7 +445,7 @@ describe("ThreadUsagePanel", () => {
         spendCeilingClient={{ snapshot, execute: vi.fn() } as never}
         spendCeilingShown
         subjectId="73000000-0000-4000-8000-000000000001"
-        subjectType="chat-thread"
+        subjectType="thread.text"
       />,
     );
     const row = await screen.findByRole("button", { name: "Spend ceiling, 2M tokens" });
@@ -464,7 +464,7 @@ describe("ThreadUsagePanel", () => {
         spendCeilingClient={{ snapshot, execute: vi.fn() } as never}
         spendCeilingShown
         subjectId={subjectId}
-        subjectType="chat-thread"
+        subjectType="thread.text"
       />
     );
     const { rerender } = renderElement(element("73000000-0000-4000-8000-000000000001"));
@@ -498,7 +498,7 @@ describe("ThreadUsagePanel", () => {
         spendCeilingClient={{ snapshot, execute: vi.fn() } as never}
         spendCeilingShown
         subjectId="thread-1"
-        subjectType="chat-thread"
+        subjectType="thread.text"
       />,
     );
     await waitFor(() =>
@@ -536,7 +536,7 @@ describe("ThreadUsagePanel", () => {
         spendCeilingClient={{ snapshot, execute } as never}
         spendCeilingShown
         subjectId="73000000-0000-4000-8000-000000000001"
-        subjectType="chat-thread"
+        subjectType="thread.text"
       />,
     );
     await openSpendCeiling();
@@ -576,7 +576,7 @@ describe("ThreadUsagePanel", () => {
         spendCeilingClient={{ snapshot, execute } as never}
         spendCeilingShown
         subjectId="73000000-0000-4000-8000-000000000001"
-        subjectType="chat-thread"
+        subjectType="thread.text"
       />,
     );
     await openSpendCeiling();
@@ -615,7 +615,7 @@ describe("ThreadUsagePanel", () => {
         spendCeilingClient={{ snapshot, execute } as never}
         spendCeilingShown
         subjectId="73000000-0000-4000-8000-000000000001"
-        subjectType="chat-thread"
+        subjectType="thread.text"
       />,
     );
     await openSpendCeiling();
@@ -630,7 +630,7 @@ describe("ThreadUsagePanel", () => {
       kind: "raise-spend-ceiling",
       scope: {
         kind: "thread",
-        threadType: "chat-thread",
+        threadType: "thread.text",
         threadId: "73000000-0000-4000-8000-000000000001",
       },
       expectedVersion: 2,
@@ -668,7 +668,7 @@ describe("ThreadUsagePanel", () => {
         spendCeilingClient={{ snapshot, execute: vi.fn() } as never}
         spendCeilingShown
         subjectId="73000000-0000-4000-8000-000000000001"
-        subjectType="chat-thread"
+        subjectType="thread.text"
       />,
     );
     await openSpendCeiling();
@@ -706,7 +706,7 @@ describe("ThreadUsagePanel", () => {
         spendCeilingClient={{ snapshot, execute: vi.fn() } as never}
         spendCeilingShown
         subjectId="73000000-0000-4000-8000-000000000001"
-        subjectType="chat-thread"
+        subjectType="thread.text"
       />,
     );
     await openSpendCeiling();
@@ -727,7 +727,7 @@ describe("ThreadUsagePanel", () => {
       <ThreadUsagePanel
         client={{ load } as UsageDashboardClient}
         subjectId="thread-1"
-        subjectType="chat-thread"
+        subjectType="thread.text"
       />,
     );
 

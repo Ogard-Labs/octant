@@ -1,3 +1,5 @@
+import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { inflateRawSync } from "node:zlib";
 import type { CanvasDocumentRecipe } from "@octant/contracts/canvas-document-recipe";
 import { admitCanvasDesignSystemApply } from "@octant/domain/canvas-design-system-policy";
@@ -183,7 +185,7 @@ export interface CanvasServiceOptions {
 }
 
 export interface CanvasAuthorizationContext {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly projectId: string | null;
   readonly hostId?: string;
   readonly workspace?: import("@octant/contracts/canvas-cards").CanvasWorkspaceScope;
@@ -192,7 +194,7 @@ export interface CanvasAuthorizationContext {
 
 export interface CanvasProjectRecord {
   readonly id: string;
-  readonly type: "chat" | "work" | "code";
+  readonly type: ThreadRoute;
   readonly lifecycle: "active" | "archived";
 }
 
@@ -219,8 +221,8 @@ export interface CanvasServiceDependencies {
     project: CanvasProjectRecord | undefined,
   ) => boolean;
   /**
-   * Whether a Chat thread may own a Canvas of its own: it exists, is active,
-   * and is in no Chat Project. A create that names no Project is refused
+   * Whether a text thread may own a Canvas of its own: it exists, is active,
+   * and is in no memory Project. A create that names no Project is refused
    * without this, so a host that cannot read its threads opens no Canvas
    * bound to one.
    */
@@ -461,7 +463,7 @@ export class CanvasService {
    * Record a Canvas carried here with a thread that moved from another of the
    * person's computers: every version, oldest first, under the ids the move
    * gave them, bound to the moved thread and the Project it moved into (none
-   * for a Chat thread in none). The content is kept as written, so a source
+   * for a text thread in none). The content is kept as written, so a source
    * reference still names the computer it was read on. A Canvas that held
    * outside content there carries that mark from its first version here.
    *
@@ -1851,8 +1853,8 @@ export class CanvasService {
     }
     // A Chat Canvas with no Project belongs to its thread: the request names
     // no Project, the window has none active, and the thread is an active
-    // Chat thread outside any Chat Project. Anything else needs its Project.
-    const threadOwned = request.mode === "chat" && request.workspace.projectId === null;
+    // Text thread outside any memory Project. Anything else needs its Project.
+    const threadOwned = request.mode === THREAD_ROUTE.text && request.workspace.projectId === null;
     if (threadOwned) {
       if (
         project !== undefined ||
@@ -1862,7 +1864,7 @@ export class CanvasService {
         return {
           kind: "denied",
           denialCode: "unavailable",
-          message: "This Chat thread cannot hold an artifact of its own.",
+          message: "This thread cannot hold an artifact of its own.",
         };
       }
     } else if (
@@ -2758,13 +2760,13 @@ export class CanvasService {
   }
 
   /**
-   * The Canvases a thread shows. A Chat thread also shows the Canvases it
-   * owned before it was moved into a Chat Project: they stay the thread's,
+   * The Canvases a thread shows. A text thread also shows the Canvases it
+   * owned before it was moved into a memory Project: they stay the thread's,
    * never the Project's, and a thread that moved would otherwise lose sight
    * of them.
    */
   threadReferenceCards(input: {
-    readonly mode: "chat" | "work" | "code";
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly projectId: string | null;
   }): ReadonlyArray<CanvasThreadReferenceCard> {
@@ -2774,14 +2776,18 @@ export class CanvasService {
       projectId: input.projectId as never,
     });
     const threadOwned =
-      input.mode === "chat" && input.projectId !== null
-        ? this.#projection.byThread({ mode: "chat", threadId: input.threadId, projectId: null })
+      input.mode === THREAD_ROUTE.text && input.projectId !== null
+        ? this.#projection.byThread({
+            mode: THREAD_ROUTE.text,
+            threadId: input.threadId,
+            projectId: null,
+          })
         : [];
     // Resolve the journaled owner's checkout once for the thread, as get() does
     // for a document. Older cards remain readable when the checkout is unavailable.
     const provenance = owned[0]?.currentVersion.definition.provenance;
     const workspace =
-      provenance?.mode === "code" ? this.#resolveWorkspace?.(provenance) : undefined;
+      provenance?.mode === THREAD_ROUTE.checkout ? this.#resolveWorkspace?.(provenance) : undefined;
     return [...threadOwned, ...owned]
       .sort((left, right) =>
         left.updatedAt < right.updatedAt ? -1 : left.updatedAt > right.updatedAt ? 1 : 0,
@@ -2791,7 +2797,7 @@ export class CanvasService {
           version: entry.currentVersion,
           cardId: entry.currentVersion.versionId,
           visualTurnId: entry.visualTurnId,
-          ...(workspace?.kind === "code-worktree" &&
+          ...(workspace?.kind === THREAD_WORKSPACE.checkout &&
           workspace.verified &&
           workspace.projectId === entry.currentVersion.definition.provenance.projectId
             ? { workspace }

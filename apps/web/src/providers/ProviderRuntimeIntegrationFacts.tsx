@@ -96,7 +96,7 @@ function toolsFact(tools: ProviderRuntimeIntegration["tools"], verifiedModels: n
   if (tools.reason === "model-verification-required" && verifiedModels > 0) {
     return {
       value: "Verified models only",
-      detail: `${verifiedModels} verified ${verifiedModels === 1 ? "model" : "models"}, through ${through ?? "tool calls"}. Other models are Chat only, without Browser or Computer.`,
+      detail: `${verifiedModels} verified ${verifiedModels === 1 ? "model" : "models"}, through ${through ?? "tool calls"}. Other models can answer without tools and have no Browser or Computer access.`,
     };
   }
   const reason =

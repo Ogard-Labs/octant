@@ -74,7 +74,7 @@ const codeProject = (
 });
 
 describe("resolveProjectCliCommand", () => {
-  it("adds a Code Project from a folder by default", () => {
+  it("adds a checkout Project from a folder by default", () => {
     expect(resolveProjectCliCommand(["add", "./repo"], {})).toEqual({
       action: "add",
       path: "./repo",
@@ -82,7 +82,7 @@ describe("resolveProjectCliCommand", () => {
     });
   });
 
-  it("adds a Work Project when the caller asks for one", () => {
+  it("adds a folder Project when the caller asks for one", () => {
     expect(resolveProjectCliCommand(["add", "./notes"], { type: "work", name: "Notes" })).toEqual({
       action: "add",
       path: "./notes",
@@ -125,7 +125,7 @@ describe("resolveProjectCliCommand", () => {
 });
 
 describe("runProjectCliCommand", () => {
-  it("binds the folder and creates the Code Project the web UI will list", async () => {
+  it("binds the folder and creates the checkout Project the web UI will list", async () => {
     const fixture = session((request) =>
       request.path === "/api/desktop/project-binding-receipts"
         ? { status: 201, body: { receiptId, projectType: "code", expiresAt: 1 } }
@@ -148,7 +148,7 @@ describe("runProjectCliCommand", () => {
       name: "repo",
       receiptId,
     });
-    expect(fixture.out.join("")).toContain("Code Project repo");
+    expect(fixture.out.join("")).toContain("Project repo");
   });
 
   it("reports the reason Octant refused a Project root", async () => {
@@ -221,7 +221,7 @@ describe("runProjectCliCommand", () => {
     });
   });
 
-  it("remembers Full access for a Code Project at the version Octant last projected", async () => {
+  it("remembers Full access for a checkout Project at the version Octant last projected", async () => {
     const fixture = session((request) =>
       request.path === "/api/projects/bootstrap"
         ? {
@@ -251,7 +251,7 @@ describe("runProjectCliCommand", () => {
     expect(fixture.out.join("")).toContain("Project Repo remembers Full access");
   });
 
-  it("returns a remembered Code Project to approval-gated", async () => {
+  it("returns a remembered checkout Project to approval-gated", async () => {
     const fixture = session((request) =>
       request.path === "/api/projects/bootstrap"
         ? {
@@ -284,7 +284,7 @@ describe("runProjectCliCommand", () => {
     expect(fixture.out.join("")).toContain("Project Repo no longer remembers Full access");
   });
 
-  it("changes nothing when the named Code Project is not a Code Project", async () => {
+  it("changes nothing when the named checkout Project is not a checkout Project", async () => {
     const fixture = session(() => ({
       status: 200,
       body: bootstrap([{ id: "22222222-2222-4222-8222-222222222222", name: "Notes", version: 3 }]),
@@ -298,10 +298,10 @@ describe("runProjectCliCommand", () => {
     });
     expect(code).toBe(1);
     expect(fixture.sent).toHaveLength(1);
-    expect(fixture.err.join("")).toContain("Only Code Projects can remember Full access");
+    expect(fixture.err.join("")).toContain("cannot remember Full access");
   });
 
-  it("sends nothing when the Code Project already remembers Full access", async () => {
+  it("sends nothing when the checkout Project already remembers Full access", async () => {
     const fixture = session(() => ({
       status: 200,
       body: codeProject(

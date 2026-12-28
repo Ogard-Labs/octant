@@ -1,35 +1,35 @@
 import { describe, expect, it } from "vitest";
 import {
-  MOBILE_CHAT_IDLE_REFRESH_INITIAL_DELAY_MS,
-  MOBILE_CHAT_IDLE_REFRESH_MAX_DELAY_MS,
+  MOBILE_FOLDERLESS_IDLE_REFRESH_INITIAL_DELAY_MS,
+  MOBILE_FOLDERLESS_IDLE_REFRESH_MAX_DELAY_MS,
   INITIAL_LIVE_REFRESH_PACE,
   enteredMobileForeground,
   nextLiveRefreshPace,
   nextTranscriptReadPace,
-  nextMobileChatIdleRefreshDelay,
+  nextMobileFolderlessIdleRefreshDelay,
   type LiveRefreshOutcome,
 } from "./threadRefreshPolicy";
 
 describe("mobile thread refresh policy", () => {
   it("backs off repeated empty event replays and caps the delay", () => {
     expect(
-      nextMobileChatIdleRefreshDelay({
-        currentDelayMs: MOBILE_CHAT_IDLE_REFRESH_INITIAL_DELAY_MS,
+      nextMobileFolderlessIdleRefreshDelay({
+        currentDelayMs: MOBILE_FOLDERLESS_IDLE_REFRESH_INITIAL_DELAY_MS,
         receivedFrame: false,
       }),
     ).toBe(1_500);
     expect(
-      nextMobileChatIdleRefreshDelay({
+      nextMobileFolderlessIdleRefreshDelay({
         currentDelayMs: 8_000,
         receivedFrame: false,
       }),
-    ).toBe(MOBILE_CHAT_IDLE_REFRESH_MAX_DELAY_MS);
+    ).toBe(MOBILE_FOLDERLESS_IDLE_REFRESH_MAX_DELAY_MS);
   });
 
   it("resets idle backoff after a replay delivers an event frame", () => {
-    expect(nextMobileChatIdleRefreshDelay({ currentDelayMs: 8_000, receivedFrame: true })).toBe(
-      MOBILE_CHAT_IDLE_REFRESH_INITIAL_DELAY_MS,
-    );
+    expect(
+      nextMobileFolderlessIdleRefreshDelay({ currentDelayMs: 8_000, receivedFrame: true }),
+    ).toBe(MOBILE_FOLDERLESS_IDLE_REFRESH_INITIAL_DELAY_MS);
   });
 
   it("refreshes when the app returns to the foreground, not on background transitions", () => {

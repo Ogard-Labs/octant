@@ -1,13 +1,14 @@
+import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import {
   decodeCodeRelativePath,
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   type CodeCheckoutIdentity,
-  type CodeThread,
-  type CodeThreadId,
+  type ThreadWithCheckout,
   type WindowId,
 } from "@octant/contracts";
 import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
-import type { GitObservationPort } from "../code/gitObservationPort";
+import type { GitObservationPort } from "../checkout/gitObservationPort";
 import type { Journal } from "../persistence/journal";
 import type { ShipCheckoutFacts } from "./shipService";
 
@@ -16,13 +17,13 @@ const REVIEW_LOOKBACK_LIMIT = 32;
 const PROBE_PATH = decodeCodeRelativePath("README.md");
 
 export interface ShipCheckoutObserverOptions {
-  readonly readCodeThread: (threadId: CodeThreadId) => CodeThread | undefined;
+  readonly readThreadWithCheckout: (threadId: ThreadId) => ThreadWithCheckout | undefined;
   readonly readCodeCheckout: (
-    checkoutId: CodeThread["checkoutId"],
+    checkoutId: ThreadWithCheckout["checkoutId"],
   ) => CodeCheckoutIdentity | undefined;
   readonly resolveCheckoutRoot: (input: {
     readonly windowId?: WindowId;
-    readonly thread: CodeThread;
+    readonly thread: ThreadWithCheckout;
     readonly checkout: CodeCheckoutIdentity;
   }) => Promise<string | undefined>;
   readonly gitObservationPort: Pick<GitObservationPort, "observe">;
@@ -32,19 +33,19 @@ export interface ShipCheckoutObserverOptions {
 /**
  * Observes real, live Git working-tree cleanliness, current 40-char HEAD OID,
  * configured remotes, and the most recent clean `run-reviewed` revision for a
- * Code thread. Never fakes cleanliness or review state: any missing, unborn,
+ * checkout thread. Never fakes cleanliness or review state: any missing, unborn,
  * remote, or unreadable checkout returns `undefined` (fail closed).
  */
 export function createShipCheckoutObserver(options: ShipCheckoutObserverOptions) {
   return async (threadId: string, windowId?: WindowId): Promise<ShipCheckoutFacts | undefined> => {
-    let parsedThreadId: CodeThreadId;
+    let parsedThreadId: ThreadId;
     try {
-      parsedThreadId = decodeCodeThreadId(threadId);
+      parsedThreadId = decodeThreadId(threadId);
     } catch {
       return undefined;
     }
 
-    const thread = options.readCodeThread(parsedThreadId);
+    const thread = options.readThreadWithCheckout(parsedThreadId);
     if (thread === undefined || thread.lifecycle !== "active") return undefined;
 
     const checkout = options.readCodeCheckout(thread.checkoutId);
@@ -97,11 +98,11 @@ export function createShipCheckoutObserver(options: ShipCheckoutObserverOptions)
  */
 export function readLatestReviewedRevision(
   journal: Pick<Journal, "latestThreadResults">,
-  threadId: CodeThreadId,
-  checkoutId: CodeThread["checkoutId"],
+  threadId: ThreadId,
+  checkoutId: ThreadWithCheckout["checkoutId"],
 ): string | undefined {
   const envelopes = journal.latestThreadResults({
-    aggregateType: "code-operation",
+    aggregateType: THREAD_PROTOCOL.checkoutOperation,
     threadId: String(threadId),
     resultKind: "run-reviewed",
     limit: REVIEW_LOOKBACK_LIMIT,

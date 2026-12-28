@@ -99,7 +99,7 @@ describe("RememberedToolApprovalsPanel", () => {
 
     const octant = await screen.findByRole("group", { name: "Octant" });
     expect(within(octant).getByText("All tools of files")).toBeInTheDocument();
-    const account = screen.getByRole("group", { name: "Chat outside a Project" });
+    const account = screen.getByRole("group", { name: "Text conversations outside a Project" });
     expect(within(account).getByText("read_file")).toBeInTheDocument();
 
     await user.click(
@@ -110,7 +110,9 @@ describe("RememberedToolApprovalsPanel", () => {
       expect(screen.queryByRole("group", { name: "Octant" })).not.toBeInTheDocument(),
     );
     await user.click(
-      within(account).getByRole("button", { name: "Revoke read_file in Chat outside a Project" }),
+      within(account).getByRole("button", {
+        name: "Revoke read_file in Text conversations outside a Project",
+      }),
     );
     expect(extensionClient.revokeToolGrant).toHaveBeenCalledWith(`sha256:${"5".repeat(64)}`);
   });

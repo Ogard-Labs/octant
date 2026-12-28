@@ -90,7 +90,7 @@ describe("UsageAttributionEntry", () => {
 describe("UsageRecord", () => {
   const validRecord = {
     reconciliationId: ids.reconciliation,
-    subject: { aggregateType: "chat-thread", aggregateId: ids.aggregate },
+    subject: { aggregateType: "thread.text", aggregateId: ids.aggregate },
     providerInstanceId: ids.provider,
     modelId: "gpt-4o",
     requestShape: "chat-turn",

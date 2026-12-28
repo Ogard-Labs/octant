@@ -14,7 +14,7 @@ import { radii, space as mobileSpacing } from "../../design-system/tokens";
 import { t, tShared } from "../language/translate";
 
 /**
- * One Code thread's wake switches on the phone, read and changed through the
+ * One checkout thread's wake switches on the phone, read and changed through the
  * owner routes (docs/design/coordinator-threads.md#talking-to-workers). Each
  * change asks for its own fresh unlock against the reading shown, and the
  * reading is dropped after any answer. The coordinator role is not here. The

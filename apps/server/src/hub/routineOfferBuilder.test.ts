@@ -138,7 +138,7 @@ describe("a routine the hub offered, built on this host", () => {
     expect(projection.listDefinitions()[0]).toMatchObject({ lifecycle: "paused", version: 1 });
   });
 
-  it("is refused for a Project this host does not hold as an active Work Project, and makes nothing", async () => {
+  it("is refused for a Project this host does not hold as an active folder Project, and makes nothing", async () => {
     const { author, projection } = host();
 
     expect(await author(offer, "aa000000-0000-4000-8000-0000000000ff")).toEqual({

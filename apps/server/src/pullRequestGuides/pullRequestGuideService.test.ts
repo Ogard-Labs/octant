@@ -8,20 +8,20 @@ import {
   decodeCodeFileId,
   decodeCodeOperationId,
   decodeCodeRelativePath,
-  decodeCodeThread,
-  decodeCodeThreadId,
+  decodeThreadWithCheckout,
+  decodeThreadId,
   decodeProjectId,
   decodeProviderInstanceId,
   decodeProviderModelId,
   decodePullRequestReviewDiffSnapshot,
   decodeWindowId,
-  type CodeThread,
+  type ThreadWithCheckout,
   type PullRequestReviewRoute,
   type PullRequestReviewTarget,
 } from "@octant/contracts";
 import { Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PullRequestLinkService } from "../code/pullRequestLinkService";
+import { PullRequestLinkService } from "../checkout/pullRequestLinkService";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
@@ -49,7 +49,7 @@ import {
 const NOW = "2026-11-26T12:00:00.000Z";
 const WINDOW_ID = decodeWindowId("10000000-0000-4000-8000-000000000001");
 const PROJECT_ID = decodeProjectId("20000000-0000-4000-8000-000000000001");
-const THREAD_ID = decodeCodeThreadId("30000000-0000-4000-8000-000000000001");
+const THREAD_ID = decodeThreadId("30000000-0000-4000-8000-000000000001");
 const HEAD_1 = "a".repeat(40);
 const HEAD_2 = "b".repeat(40);
 const ROUTE: PullRequestReviewRoute = {
@@ -106,8 +106,8 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-function makeThread(): CodeThread {
-  return decodeCodeThread({
+function makeThread(): ThreadWithCheckout {
+  return decodeThreadWithCheckout({
     id: THREAD_ID,
     projectId: PROJECT_ID,
     bindingRevisionId: "51000000-0000-4000-8000-000000000001",

@@ -36,7 +36,7 @@ export interface CodeFollowPlace {
 export const CODE_FOLLOW_START: CodeFollowPlace = { cursor: 0, text: "" };
 
 /**
- * Follows one running Code turn by its operation frames after a cursor. The
+ * Follows one running checkout turn by its operation frames after a cursor. The
  * computer keeps the answer open and sends each frame as it is journaled; one
  * that cannot answers with a batch and is asked again. The reply text arrives
  * with the frames, so the turn grows without reading the conversation window:

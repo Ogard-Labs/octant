@@ -1,5 +1,5 @@
 import {
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeEventActor,
   decodeProject,
   decodeWindowId,
@@ -31,7 +31,7 @@ export async function assembleCase(fixture: EvaluationCase, orchestration: strin
     { id: coordinatorId, title: "Coordinator", coordinator: true },
     ...fixture.workers.map(({ id, title }) => ({ id, title, coordinatorThreadId: coordinatorId })),
   ].map((thread) =>
-    decodeCodeThread({
+    decodeThreadWithCheckout({
       projectId: fixtureProjectId,
       bindingRevisionId,
       repositoryId: `repo_${"a".repeat(64)}`,

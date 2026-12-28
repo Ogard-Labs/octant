@@ -18,7 +18,7 @@ import {
   type VisitorFetchRequest,
   type VisitorLinkGrant,
   type VisitorProjection,
-  type VisitorThreadMode,
+  type ThreadRoute,
 } from "@octant/contracts";
 import type { ThreadVisitorSetup } from "@octant/contracts/thread-visitor-links";
 import { redactForVisitor, visitorLinkSigningPayload } from "@octant/domain";
@@ -54,7 +54,7 @@ export type VisitorThreadRead =
   | { readonly status: "missing" };
 
 export interface VisitorThreadSource {
-  readonly read: (mode: VisitorThreadMode, threadId: string) => VisitorThreadRead;
+  readonly read: (mode: ThreadRoute, threadId: string) => VisitorThreadRead;
 }
 
 /** What came of sending the grant list. */
@@ -116,7 +116,7 @@ export type SpokeVisitorShared =
 export interface SpokeVisitorView {
   readonly links: ReadonlyArray<{
     readonly linkId: string;
-    readonly mode: VisitorThreadMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly scope: VisitorLinkGrant["scope"];
     readonly expiresAt: number;

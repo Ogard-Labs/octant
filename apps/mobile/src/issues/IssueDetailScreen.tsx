@@ -99,7 +99,7 @@ function IssueDetail(
   const number = issue.forge === "github" ? `#${issue.number}` : issue.identifier;
   const { colors } = useTheme();
   const { transportForHost, health } = useMobileSession();
-  const { startCodeThreadFromIssue } = useNewThread();
+  const { startCheckoutThreadFromIssue } = useNewThread();
   const transport = transportForHost(hostId);
   const offline = transport === undefined || hostHealthIsStale(hostId, health);
 
@@ -372,7 +372,7 @@ function IssueDetail(
                   disabled={offline}
                   label={ISSUES_COPY.startThread}
                   onPress={() =>
-                    startCodeThreadFromIssue({
+                    startCheckoutThreadFromIssue({
                       hostId,
                       reference,
                       title: detail.title,

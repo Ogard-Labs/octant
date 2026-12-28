@@ -5,11 +5,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ProjectRepositorySuggestion } from "@octant/contracts/project-repository-config";
 import { ProjectActionsSection } from "./ProjectActionsSection";
 
-type CodeProjectSummary = Extract<ProjectSummary, { readonly type: "code" }>;
+type CheckoutProjectSummary = Extract<ProjectSummary, { readonly type: "code" }>;
 
 const ACTION_ID = "81000000-0000-4000-8000-000000000001";
 
-function project(actions?: ReadonlyArray<object>): CodeProjectSummary {
+function project(actions?: ReadonlyArray<object>): CheckoutProjectSummary {
   const summary = decodeProjectSummary({
     id: "80000000-0000-4000-8000-000000000001",
     type: "code",

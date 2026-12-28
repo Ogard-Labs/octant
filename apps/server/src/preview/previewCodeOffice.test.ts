@@ -18,8 +18,8 @@ import { dirname, join } from "node:path";
 import {
   decodeCodeCheckoutId,
   decodeCodeCheckoutIdentity,
-  decodeCodeThread,
-  decodeCodeThreadId,
+  decodeThreadWithCheckout,
+  decodeThreadId,
   decodePreviewCodeFileRequest,
   decodePreviewHostId,
   decodeWindowId,
@@ -34,26 +34,29 @@ import {
 } from "@octant/contracts/previews";
 import { decodeWorkArtifactId } from "@octant/contracts/work-artifacts";
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
-import { liveCodeTestSourcePort } from "../code/codeDirectoryPort";
-import { CodeContentStore } from "../code/codeContentStore";
+import { liveCodeTestSourcePort } from "../checkout/codeDirectoryPort";
+import { CodeContentStore } from "../checkout/codeContentStore";
 import {
   CodeOperationService,
   type CodeOperationServiceOptions,
-} from "../code/codeOperationService";
-import { CodeService, type CodePersistencePort } from "../code/codeService";
-import { createManagedWorktreeNodePorts } from "../code/managedWorktreeNodePorts";
-import { ManagedWorktreeReclaimService } from "../code/managedWorktreeReclaim";
-import type { ManagedWorktreeReceipt } from "../code/managedWorktreeReceiptStore";
-import { createExistingWorktreeCodeFileRootAuthority } from "../wiring/code";
+} from "../checkout/codeOperationService";
+import {
+  CheckoutThreadService,
+  type CheckoutThreadPersistencePort,
+} from "../checkout/checkoutThreadService";
+import { createManagedWorktreeNodePorts } from "../checkout/managedWorktreeNodePorts";
+import { ManagedWorktreeReclaimService } from "../checkout/managedWorktreeReclaim";
+import type { ManagedWorktreeReceipt } from "../checkout/managedWorktreeReceiptStore";
+import { createExistingWorktreeCodeFileRootAuthority } from "../wiring/checkoutThreads";
 import {
   documentTask,
   now,
   windowId,
   workspaceFor,
 } from "../documents/cloudDocumentScope.test-support";
-import { liveWorkFilesystem } from "../work/workFilesystemPort";
-import { WorkFilePreviewRefs } from "../work/workFilePreviewRefs";
-import type { WorkArtifactEntry } from "../work/workArtifactProjection";
+import { liveWorkFilesystem } from "../folder/workFilesystemPort";
+import { WorkFilePreviewRefs } from "../folder/workFilePreviewRefs";
+import type { WorkArtifactEntry } from "../folder/workArtifactProjection";
 import {
   packageBytes,
   sharedWorkbookParts,
@@ -64,8 +67,8 @@ import {
   substitute,
   wordParts,
   workbookParts,
-} from "../work/workOfficeRevisionFixtures";
-import { readWorkZip } from "../work/workZipPort";
+} from "../folder/workOfficeRevisionFixtures";
+import { readWorkZip } from "../folder/workZipPort";
 import { CodeFilePreviews } from "./codeFilePreviews";
 import { createOfficeScope } from "./previewOfficeScope";
 import { PreviewService, type PreviewAuthorityContext } from "./previewService";
@@ -101,9 +104,9 @@ async function fixture(
         head: { kind: "branch", name: "feature", oid: "a".repeat(40) },
       })
     : initial;
-  const { owner: work, work: workThread, context: workContext } = documentTask("work", root);
+  const { owner: work, work: folderThread, context: workContext } = documentTask("work", root);
   const workWindow = decodeWindowId(randomUUID());
-  const workWorkspace = workspaceFor(workContext, workWindow, root);
+  const folderWorkspace = workspaceFor(workContext, workWindow, root);
   const artifacts = new Map<WorkArtifactEntry["artifactId"], WorkArtifactEntry>();
   const state = {
     thread: code,
@@ -224,15 +227,15 @@ async function fixture(
     },
     currentIdentity: (path) => ({ canonicalPath: realpathSync(path), ...identity(path) }),
   });
-  const persistence: Partial<CodePersistencePort> = {
-    readCodeThread: () => state.thread,
+  const persistence: Partial<CheckoutThreadPersistencePort> = {
+    readThreadWithCheckout: () => state.thread,
     readCodeCheckout: () => checkout,
     readCodeFileReference: () => undefined,
   };
-  const codeService = new CodeService({
+  const checkoutThreadService = new CheckoutThreadService({
     roots,
     access: { canAccessProject: () => state.canRead, canBrowseProject: () => true },
-    persistence: persistence as CodePersistencePort,
+    persistence: persistence as CheckoutThreadPersistencePort,
     checkouts: { observe: vi.fn() },
     workingDirectories: { resolve: vi.fn() },
     files: { inspect, open: vi.fn(), save: vi.fn() },
@@ -242,7 +245,7 @@ async function fixture(
     clock: () => now,
   });
   const resolve = async (id: WindowId, request: PreviewCodeFileRequest) => {
-    if (managed || options.primary) return codeService.resolvePreviewFile(id, request);
+    if (managed || options.primary) return checkoutThreadService.resolvePreviewFile(id, request);
     if (!state.canRead) return;
     return {
       port: liveCodeTestSourcePort,
@@ -332,7 +335,7 @@ async function fixture(
   });
   const target = await files.mint(windowId, choice);
   if (!target) throw new Error("Expected a Code file");
-  // A second local window can list the same physical file in a Work Project.
+  // A second local window can list the same physical file in a folder Project.
   const workFiles = new WorkFilePreviewRefs({ hostId, uuid: randomUUID });
   const service = new PreviewService({
     hostId,
@@ -358,13 +361,13 @@ async function fixture(
       persistence: {
         readProject: (id) => (id === work.id ? work : owner),
         readWindowWorkspace: (id) => {
-          const workspace = id === workWindow ? workWorkspace : state.workspace;
+          const workspace = id === workWindow ? folderWorkspace : state.workspace;
           return { workspace, aggregateVersion: workspace.version };
         },
         readShellSettings: () => undefined,
-        readCodeThread: () => state.thread,
+        readThreadWithCheckout: () => state.thread,
       },
-      readThread: (id) => (id === workThread.id ? workThread : undefined),
+      readThread: (id) => (id === folderThread.id ? folderThread : undefined),
       runningAccess: () => undefined,
       effectiveCode: () => (state.canOpen ? state.posture : undefined),
       artifacts: { snapshot: () => artifacts },
@@ -1054,10 +1057,10 @@ it("refuses changes in the Code pane, thread, checkout, turn and local window", 
     { executionPolicy: "plan" as const },
     { completedAt: now },
     { markedDoneAt: now },
-    { id: decodeCodeThreadId(randomUUID()) },
+    { id: decodeThreadId(randomUUID()) },
     { checkoutId: decodeCodeCheckoutId(randomUUID()) },
   ]) {
-    state.thread = decodeCodeThread({ ...code, ...patch });
+    state.thread = decodeThreadWithCheckout({ ...code, ...patch });
     expect(await send(change)).toEqual({ kind: "unauthorized" });
   }
   state.thread = code;
@@ -1071,7 +1074,7 @@ it("refuses changes in the Code pane, thread, checkout, turn and local window", 
   expect(localWindowId).toBe(windowId);
   for (const authority of [
     remote,
-    { ...request.authority, activeThreadId: decodeCodeThreadId(randomUUID()) },
+    { ...request.authority, activeThreadId: decodeThreadId(randomUUID()) },
   ]) {
     expect(await service.text({ ...request, authority, request: { target, change } })).toEqual({
       kind: "unauthorized",
@@ -1081,7 +1084,7 @@ it("refuses changes in the Code pane, thread, checkout, turn and local window", 
     {
       mode: "code",
       projectId: code.projectId,
-      threadId: decodeCodeThreadId(randomUUID()),
+      threadId: decodeThreadId(randomUUID()),
       checkoutId: code.checkoutId,
     },
     windowId,

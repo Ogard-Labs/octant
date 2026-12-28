@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   createElement,
   lazy,
@@ -17,20 +19,27 @@ import type {
   ThreadNativeSetupRequest,
 } from "@octant/contracts";
 import type { PickerGroup } from "@octant/domain";
+import { atMentionTail, insertAtMentionText } from "@octant/domain/agent-mentions";
+import {
+  isMoveComputerQuery,
+  readThreadMovePrompt,
+  threadMoveChoices,
+} from "@octant/domain/thread-move-prompt";
+import { useThreadMovePrompt } from "../environment/threadMove/ThreadMovePromptScope";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
 import { useComposerAgents } from "./useComposerAgents";
 import type { ComposerAgentScope } from "./agentMenu";
 import { Bot, File, Folder, Globe, Monitor, Plug, Sparkles } from "../ui/icons";
 import { filterOctantCommands } from "../palette/commandModel";
 import { useOctantCommands } from "../palette/CommandRegistry";
-import { readPathMentionQuery, type PathMentionCandidate } from "../code/pathMentions";
+import { readPathMentionQuery, type PathMentionCandidate } from "../checkout/pathMentions";
 import { useThreadNativeSetupServices } from "../providers/ThreadNativeSetupContext";
 import { OctantListbox, OctantListboxOption, useOctantListbox } from "../ui/base/OctantListbox";
 import type { ComposerInputElement } from "./ComposerInput";
 import {
   SERVER_THREAD_UNAVAILABLE_ROW,
   type ServerConnectorReach,
-} from "../chat/useServerConnectorReach";
+} from "../folderless/useServerConnectorReach";
 const SubagentModelPicker = lazy(() =>
   import("./SubagentModelPicker").then((module) => ({ default: module.SubagentModelPicker })),
 );
@@ -83,7 +92,7 @@ export function composerProviderMentions(
 export type ThreadProviderMentionsTarget =
   | {
       readonly kind: "thread";
-      readonly mode: "work" | "code";
+      readonly mode: FolderBoundRoute;
       readonly threadId: string;
       readonly projectId?: ProjectId | undefined;
       readonly providerInstanceId: ProviderInstanceId | undefined;
@@ -91,14 +100,14 @@ export type ThreadProviderMentionsTarget =
     }
   | {
       readonly kind: "draft";
-      readonly mode: "work" | "code";
+      readonly mode: FolderBoundRoute;
       readonly projectId: ProjectId | undefined;
       readonly providerInstanceId: ProviderInstanceId | undefined;
       readonly executionPolicy?: ProviderExecutionPolicy | undefined;
     };
 
 /**
- * The selected provider's skills and plugins for a Work or Code thread or
+ * The selected provider's skills and plugins for a folder or checkout thread or
  * draft. Starts with the account-level mentions from the picker group and
  * refreshes from the host when `@` opens so Project skills appear (labeled
  * "Project") only while the thread's launch actually loads them.
@@ -122,7 +131,7 @@ export function useThreadProviderMentions(
       ? undefined
       : services?.projects?.find((candidate) => String(candidate.id) === String(target.projectId));
   const trustedKey =
-    project !== undefined && project.type !== "chat"
+    project !== undefined && project.type !== THREAD_ROUTE.text
       ? (project.nativeProviders ?? []).join(",")
       : "";
   const request = useMemo<
@@ -244,10 +253,15 @@ export function useComposerAtMenu(input: {
     token !== undefined &&
     raw !== undefined &&
     input.draft.slice(token.start, token.start + raw.length) === raw;
+  const move = useThreadMovePrompt(input.agentScope?.threadId);
+  const movePrompt = move && readThreadMovePrompt(input.draft, move.computers);
+  const destinations =
+    move && tokenIsCurrent ? threadMoveChoices(move.computers, input.draft, token) : undefined;
+  const ordinaryToken = tokenIsCurrent && destinations === undefined;
   const providerLoad = input.provider?.load;
   const providerScopeKey = input.provider?.scopeKey;
   useEffect(() => {
-    if (!tokenIsCurrent) {
+    if (!ordinaryToken) {
       loadedForOpenRef.current = undefined;
       return;
     }
@@ -272,7 +286,7 @@ export function useComposerAtMenu(input: {
         loadedForOpenRef.current = undefined;
       }
     };
-  }, [tokenIsCurrent, providerLoad, providerScopeKey]);
+  }, [ordinaryToken, providerLoad, providerScopeKey]);
   const providerMentions =
     providerScopeKey !== undefined && loadedMentions?.scopeKey === providerScopeKey
       ? loadedMentions.mentions
@@ -290,7 +304,7 @@ export function useComposerAtMenu(input: {
     scope: input.agentScope,
     groups: input.modelGroups,
     draft: input.draft,
-    token: tokenIsCurrent ? token : undefined,
+    token: ordinaryToken ? token : undefined,
     closeMenu: () => setToken(undefined),
     onDraftChange: input.onDraftChange,
     focus: focusPrompt,
@@ -298,7 +312,23 @@ export function useComposerAtMenu(input: {
   const { modelPicker } = agents;
   const extensions: Array<AtMenuRow> = [];
   const paths: Array<AtMenuRow> = [];
-  if (tokenIsCurrent) {
+  if (tokenIsCurrent && destinations) {
+    const caret = token.start + raw.length;
+    const range = { start: token.start, end: caret + atMentionTail(input.draft, caret).length };
+    for (const item of destinations) {
+      extensions.push({
+        id: "move:" + item.memberId,
+        title: item.label,
+        meta: "Move this thread",
+        icon: "computer",
+        choose: () => {
+          const next = insertAtMentionText(input.draft, range, item.reference);
+          input.onDraftChange(next.draft, next.caret);
+          focusPrompt(next.caret);
+        },
+      });
+    }
+  } else if (tokenIsCurrent) {
     for (const app of input.apps ?? []) {
       if (!app.controller.open) continue;
       extensions.push({
@@ -470,9 +500,11 @@ export function useComposerAtMenu(input: {
 
   const sync = (draft: string, caret: number | null) => {
     const next = caret === null ? undefined : readPathMentionQuery(draft, caret);
-    if (next?.query === token?.query && next?.start === token?.start) return;
-    setToken(next);
-    setHighlightedId(undefined);
+    if (next?.query !== token?.query || next?.start !== token?.start) {
+      setToken(next);
+      setHighlightedId(undefined);
+    }
+    return !!move && !!next && isMoveComputerQuery(draft, next);
   };
   const choose = (row: AtMenuRow) => {
     if (resolving || row.unavailable === true) return;
@@ -525,6 +557,13 @@ export function useComposerAtMenu(input: {
     return listbox.handleKeyDown(event);
   };
   return {
+    askingToMove: movePrompt !== undefined,
+    reviewMove() {
+      if (!move || !movePrompt) return false;
+      setToken(undefined);
+      move.review(movePrompt);
+      return true;
+    },
     active: rows[listbox.activeIndex],
     activeIndex: listbox.activeIndex,
     choose,
@@ -562,7 +601,7 @@ export function ComposerAtTypeahead(props: {
   }
   return createElement(
     "div",
-    { className: "chat-composer__command-typeahead" },
+    { className: "folderless-composer__command-typeahead" },
     createElement(
       OctantListbox,
       {
@@ -572,20 +611,20 @@ export function ComposerAtTypeahead(props: {
             : `${controller.listId}-${controller.active.id}`,
         "aria-label": "Models, providers, computers, skills, tools and files you can mention",
         as: "ul",
-        className: "chat-composer__command-list",
+        className: "folderless-composer__command-list",
         id: controller.listId,
       },
       controller.waiting
         ? createElement(
             "li",
-            { className: "chat-composer__command-empty", role: "status" },
+            { className: "folderless-composer__command-empty", role: "status" },
             "Loading…",
           )
         : null,
       ...controller.rows.map((row, index) =>
         createElement(
           "li",
-          { className: "chat-composer__command-option", key: row.id, role: "presentation" },
+          { className: "folderless-composer__command-option", key: row.id, role: "presentation" },
           createElement(
             OctantListboxOption,
             {
@@ -606,8 +645,8 @@ export function ComposerAtTypeahead(props: {
                   displayName: row.provider.name,
                   size: 16,
                 }),
-            createElement("span", { className: "chat-composer__command-title" }, row.title),
-            createElement("span", { className: "chat-composer__command-meta" }, row.meta),
+            createElement("span", { className: "folderless-composer__command-title" }, row.title),
+            createElement("span", { className: "folderless-composer__command-meta" }, row.meta),
           ),
         ),
       ),

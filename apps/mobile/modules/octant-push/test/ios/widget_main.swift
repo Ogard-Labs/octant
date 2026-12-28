@@ -10,7 +10,7 @@ enum WidgetSnapshotTestMain {
   @MainActor
   static func main() throws {
     // Cold launch keeps the latest tap until the app can consume it.
-    ShortcutEntry.open("octant://new-chat")
+    ShortcutEntry.open("octant://new-thread")
     ShortcutEntry.open("octant://projects")
     var deliveries = 0
     ShortcutEntry.onChange = { deliveries += 1 }

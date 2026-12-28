@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import {
   decodeNativeHarnessRoutingConfiguration,
   type NativeHarnessRoutingSettings,
@@ -38,7 +39,9 @@ const modelRoles = decodeNativeHarnessRoutingConfiguration({
   jobSlots: [],
 });
 
-const flowsIn = (useFlowsIn: "coordinator-threads" | "every-code-thread" | undefined) =>
+const flowsIn = (
+  useFlowsIn: "coordinator-threads" | typeof THREAD_PROTOCOL.everyCheckoutThread | undefined,
+) =>
   decodeReviewFlowsDocument({
     flows: [
       {
@@ -67,7 +70,7 @@ function sources(input: {
   readonly byProject?: ReviewFlowsByProject;
 }): ReviewFlowsBlockSources {
   return {
-    document: () => input.document ?? flowsIn("every-code-thread"),
+    document: () => input.document ?? flowsIn(THREAD_PROTOCOL.everyCheckoutThread),
     modelRoles: () => modelRoles,
     helperAgents: () => true,
     byProject: () => input.byProject,
@@ -94,8 +97,8 @@ const pickedModel: ThreadHelperModel = {
   modelId: "b" as never,
 };
 
-describe("the review flows block for a Code thread a person started", () => {
-  it("sends the ordinary block where flows are for every Code thread and Settings routes agents by model roles", () => {
+describe("the review flows block for a checkout thread a person started", () => {
+  it("sends the ordinary block where flows are for every checkout thread and Settings routes agents by model roles", () => {
     const block = reviewFlowsBlockFor(sources({ helperModels: settingsRoles }), started(), false);
     expect(block?.kind).toBe("review-flows");
     expect(block?.text).toContain("Say which flow you chose.");
@@ -206,21 +209,21 @@ describe("the review flows block for a Code thread a person started", () => {
 describe("the turns a review flows block is built for", () => {
   const named = (path: string) => relative(SOURCE_ROOT, path).replaceAll("\\", "/");
 
-  it("is built by the Code turn runtime alone", () => {
+  it("is built by the checkout runtime alone", () => {
     const builders = sourceModules(SOURCE_ROOT)
       .filter((path) => /\breviewFlowsBlockFor\(/.test(readFileSync(path, "utf8")))
       .map(named)
       .sort();
-    expect(builders).toEqual(["reviewFlows/reviewFlowsBlock.ts", "wiring/codeRuntime.ts"]);
+    expect(builders).toEqual(["reviewFlows/reviewFlowsBlock.ts", "wiring/checkoutRuntime.ts"]);
   });
 
-  it("is never read by a Chat or a Work turn", () => {
-    const chatAndWork = sourceModules(SOURCE_ROOT).filter((path) =>
-      /^(chat|work)\/|^wiring\/(chat|work)[A-Z.]|^(chat|work)[A-Z][A-Za-z]*\.ts$/.test(named(path)),
+  it("is never read by a turn without checkout access", () => {
+    const withoutCheckout = sourceModules(SOURCE_ROOT).filter((path) =>
+      /^folder(?:less)?\/|^(?:wiring\/)?folder(?:less)?[A-Z.]/.test(named(path)),
     );
-    expect(chatAndWork.length).toBeGreaterThan(50);
+    expect(withoutCheckout.length).toBeGreaterThan(50);
     expect(
-      chatAndWork
+      withoutCheckout
         .filter((path) => /reviewFlows|review-flows/i.test(readFileSync(path, "utf8")))
         .map(named),
     ).toEqual([]);

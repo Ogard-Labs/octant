@@ -3,7 +3,7 @@ import type { CodeReviewFindingReference } from "@octant/contracts/code-operatio
 import type { PreviewContextSelection } from "@octant/contracts/previews";
 import type { PermissionMode } from "@octant/contracts/providers";
 import type { SideChatDraftReturnReference } from "@octant/contracts/side-chat-return";
-import type { ThreadMentionChip } from "../chat/ThreadMentionPicker";
+import type { ThreadMentionChip } from "../folderless/ThreadMentionPicker";
 import type { ComposerExtensionSelection } from "./composerExtensionSelection";
 import type { ComposerDraftMode, ComposerThreadDraft } from "./composerThreadDraftStore";
 import type { NewTaskCreateFromSelection } from "./useNewTaskPrompt";

@@ -36,15 +36,15 @@ function formatBytes(bytes: number): string {
  * the preview names is left out: the person confirms exactly this.
  */
 export function moveReview(preview: MovePreview, host: string): MoveReview {
-  const { work, code, sourceSchedules: schedules, name } = preview;
+  const { folder: folderMove, checkout: checkoutMove, sourceSchedules: schedules, name } = preview;
   const moves: MoveReviewEntry[] = [];
   const stays: MoveReviewEntry[] = [];
-  const project = work !== undefined || code !== undefined;
+  const project = folderMove !== undefined || checkoutMove !== undefined;
   const attachments = preview.attachmentReview ?? [];
   const canvases = preview.canvasReview ?? [];
-  const documents = work?.source.scratch ? (preview.scratchDocuments ?? []) : [];
-  const commits = code?.checkout.commits;
-  const changes = code === undefined ? [] : (preview.workingChanges ?? []);
+  const documents = folderMove?.source.scratch ? (preview.scratchDocuments ?? []) : [];
+  const commits = checkoutMove?.checkout.commits;
+  const changes = checkoutMove === undefined ? [] : (preview.workingChanges ?? []);
   const chosen = preview.selectedUntracked ?? [];
 
   moves.push({
@@ -56,37 +56,37 @@ export function moveReview(preview: MovePreview, host: string): MoveReview {
         0 || commits !== undefined,
     ),
   });
-  if (work !== undefined) {
-    const access = tShared(accessLevelName(work.source.plan ? "plan" : "ask-first"));
+  if (folderMove !== undefined) {
+    const access = tShared(accessLevelName(folderMove.source.plan ? "plan" : "ask-first"));
     moves.push({
-      id: "work",
-      text: work.source.scratch
+      id: "folder",
+      text: folderMove.source.scratch
         ? MOVE_COPY.workScratch(access)
-        : MOVE_COPY.workProject(work.project.name, access),
+        : MOVE_COPY.folderProject(folderMove.project.name, access),
     });
     stays.push({
-      id: "work-files",
-      text: work.source.scratch ? MOVE_COPY.scratchFolderStays : MOVE_COPY.projectFilesStay,
+      id: "folder-files",
+      text: folderMove.source.scratch ? MOVE_COPY.scratchFolderStays : MOVE_COPY.projectFilesStay,
     });
   }
-  if (code !== undefined) {
+  if (checkoutMove !== undefined) {
     moves.push({
-      id: "code",
+      id: "checkout",
       text: MOVE_COPY.codeProject(
-        code.project.name,
-        code.checkout.branch,
-        code.checkout.head.slice(0, 8),
+        checkoutMove.project.name,
+        checkoutMove.checkout.branch,
+        checkoutMove.checkout.head.slice(0, 8),
       ),
       items: [
         {
           label: MOVE_COPY.worktree(
-            tShared(accessLevelName(code.checkout.plan ? "plan" : "ask-first")),
+            tShared(accessLevelName(checkoutMove.checkout.plan ? "plan" : "ask-first")),
           ),
         },
       ],
     });
     if (commits === undefined && changes.length === 0 && preview.selectedUntracked === undefined)
-      stays.push({ id: "code-files", text: MOVE_COPY.filesStay });
+      stays.push({ id: "checkout-files", text: MOVE_COPY.filesStay });
   }
   if (project) moves.push({ id: "history", text: MOVE_COPY.recentHistory });
   if (documents.length > 0)
@@ -118,13 +118,13 @@ export function moveReview(preview: MovePreview, host: string): MoveReview {
       id: "research",
       text: MOVE_COPY.research(preview.researchReview.citations, preview.researchReview.notes),
     });
-  if (code !== undefined && commits !== undefined)
+  if (checkoutMove !== undefined && commits !== undefined)
     moves.push({
       id: "commits",
       text: MOVE_COPY.commits(
         commits.count,
         commits.base.slice(0, 8),
-        code.checkout.head.slice(0, 8),
+        checkoutMove.checkout.head.slice(0, 8),
       ),
       note: MOVE_COPY.commitsExplained,
       folded: true,
@@ -161,7 +161,7 @@ export function moveReview(preview: MovePreview, host: string): MoveReview {
   }
   if (preview.sourceProjectTerminal === true)
     stays.push({ id: "terminal", text: MOVE_COPY.terminal(name) });
-  if (code !== undefined && (preview.excludedUntracked ?? 0) > 0)
+  if (checkoutMove !== undefined && (preview.excludedUntracked ?? 0) > 0)
     stays.push({
       id: "excluded",
       text: MOVE_COPY.excludedFiles(preview.excludedUntracked ?? 0),

@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { useEffect, useRef, useState } from "react";
 import { AppState, View } from "react-native";
 import { Text } from "../ui/Text";
@@ -46,7 +48,7 @@ const commandBase = (routine: MobileThreadRoutine) => ({
 interface ThreadRoutinesProps {
   readonly scope?: ThreadRoutineScope | undefined;
   readonly threadId: string;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly projectId?: string | undefined;
   /** Opens the automation's own page. */
   readonly onOpen?: ((target: AutomationTarget) => void) | undefined;
@@ -58,7 +60,7 @@ export function ThreadRoutinesPanel(
 ) {
   const { scope, transport, mode, projectId, threadId } = props;
   const { colors } = useTheme();
-  const missingProject = mode !== "chat" && projectId === undefined;
+  const missingProject = mode !== THREAD_ROUTE.text && projectId === undefined;
   if (!transport || scope?.connected === false || missingProject) {
     if (!scope) return null;
     return (
@@ -175,7 +177,7 @@ function ThreadRoutines(
       {scope?.onCoordinator === undefined ? null : (
         <View style={{ gap: mobileSpacing.xs }}>
           <Text style={{ color: colors.textSecondary }}>
-            {mode === "code"
+            {mode === THREAD_ROUTE.checkout
               ? t("Open the coordinator to see worker proposals and playbooks.")
               : t("Open the coordinator to see worker proposals.")}
           </Text>

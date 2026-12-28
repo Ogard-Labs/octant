@@ -1,4 +1,9 @@
-import { decodeThreadMessageQueueScope, decodeWindowId, type WorkAccess } from "@octant/contracts";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
+import {
+  decodeThreadMessageQueueScope,
+  decodeWindowId,
+  type FolderThreadAccess,
+} from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { createRestrictedDeviceScope } from "../hostPersonScope";
 import { LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
@@ -12,8 +17,7 @@ const readOnly = decodeWindowId("94000000-0000-4000-8000-000000000004");
 const fromHub = decodeWindowId("94000000-0000-4000-8000-000000000005");
 const unknown = decodeWindowId("94000000-0000-4000-8000-000000000006");
 const threadId = "94000000-0000-4000-8000-000000000010";
-const scopeOf = (mode: "chat" | "work" | "code") =>
-  decodeThreadMessageQueueScope({ mode, threadId });
+const scopeOf = (mode: ThreadRoute) => decodeThreadMessageQueueScope({ mode, threadId });
 
 function setup(levels: SteeredTurnLevels | "none" | "unreadable" = "none") {
   const paired = new Set([phone, approveAndSteer, readOnly, fromHub].map(String));
@@ -67,7 +71,7 @@ describe("who may send a message into the running turn", () => {
 });
 
 describe("the limits of a turn the device sends itself", () => {
-  const levels = (running: WorkAccess, own: WorkAccess) => ({ running, own });
+  const levels = (running: FolderThreadAccess, own: FolderThreadAccess) => ({ running, own });
 
   it("keeps a phone's message out of a turn above the level its own turn would run at", () => {
     // A window's Full access for the session is that window's alone.

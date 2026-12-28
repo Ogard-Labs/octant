@@ -12,8 +12,8 @@ const boundedNonEmptyText = (maximumBytes: number) =>
   );
 
 /**
- * How many tool calls one Chat or Work turn keeps below Full access until a
- * person changes it, as many as a Code turn does.
+ * How many tool calls one folderless or folder turn keeps below Full access until a
+ * person changes it, as many as a checkout turn does.
  */
 export const DEFAULT_THREAD_TOOL_STEPS_PER_TURN = 64;
 /** The most a person may set either tool-step limit to. */
@@ -225,7 +225,7 @@ export const ThreadForgeReferences = Schema.Array(ThreadForgeReference).check(
 );
 
 /**
- * How a Work or Code thread delivers a document it makes: as a Canvas, or
+ * How a folder or checkout thread delivers a document it makes: as a Canvas, or
  * with the runtime's own artifact tool, which publishes it to the person's
  * account with the model's provider (Claude artifacts). Absent on a thread
  * means the person has not chosen: it delivers Canvases, and Octant may offer

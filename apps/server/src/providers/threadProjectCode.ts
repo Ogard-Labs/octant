@@ -1,22 +1,24 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { lstat } from "node:fs/promises";
 import { join } from "node:path";
 import {
-  decodeCodeThreadId,
-  decodeWorkThreadId,
-  type CodeThread,
+  decodeThreadId,
+  type ThreadWithCheckout,
   type Project,
   type ProjectId,
   type ProviderInstance,
   type ProviderInstanceId,
   type ThreadProjectCode,
-  type WorkThread,
+  type ThreadWithFolderGrant,
+  type ThreadId,
 } from "@octant/contracts";
 import { projectCodeEntries, projectCodeTrust } from "@octant/domain";
 import { projectTrustsProvider } from "./providerNativeSetup";
 
 export interface ThreadProjectCodeSources {
-  readonly readWorkThread: (threadId: WorkThread["id"]) => WorkThread | undefined;
-  readonly readCodeThread: (threadId: CodeThread["id"]) => CodeThread | undefined;
+  readonly readThreadWithFolderGrant: (threadId: ThreadId) => ThreadWithFolderGrant | undefined;
+  readonly readThreadWithCheckout: (threadId: ThreadId) => ThreadWithCheckout | undefined;
   readonly readProject: (projectId: ProjectId) => Project | undefined;
   readonly readProviderInstance: (id: ProviderInstanceId) => ProviderInstance | undefined;
   /** Whether an entry exists at this path; a symbolic link counts without being followed. */
@@ -26,7 +28,7 @@ export interface ThreadProjectCodeSources {
 }
 
 /**
- * Whether a Work or Code thread's Project holds its key provider's own
+ * Whether a folder or checkout thread's Project holds its key provider's own
  * Project code, and whether the Project trusts that provider for it: outside
  * Strict every Project the person added does, so only a Strict thread whose
  * Project's code the person has not confirmed answers untrusted. Reads
@@ -36,15 +38,18 @@ export interface ThreadProjectCodeSources {
  */
 export async function readThreadProjectCode(
   sources: ThreadProjectCodeSources,
-  input: { readonly threadId: string; readonly mode: "work" | "code" },
+  input: {
+    readonly threadId: string;
+    readonly mode: FolderBoundRoute;
+  },
 ): Promise<ThreadProjectCode> {
   const thread =
-    input.mode === "work"
-      ? sources.readWorkThread(decodeWorkThreadId(input.threadId))
-      : sources.readCodeThread(decodeCodeThreadId(input.threadId));
+    input.mode === THREAD_ROUTE.folder
+      ? sources.readThreadWithFolderGrant(decodeThreadId(input.threadId))
+      : sources.readThreadWithCheckout(decodeThreadId(input.threadId));
   if (thread === undefined) return { status: "none" };
   const project = sources.readProject(thread.projectId);
-  if (project === undefined || project.type === "chat") return { status: "none" };
+  if (project === undefined || project.type === THREAD_ROUTE.text) return { status: "none" };
   const instance = sources.readProviderInstance(thread.providerInstanceId);
   if (instance === undefined) return { status: "none" };
   const entries = projectCodeEntries(instance.driverKind);

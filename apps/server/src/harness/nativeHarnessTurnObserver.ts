@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { WindowsTerminalShell } from "@octant/contracts";
 import {
   decodeNativeHarnessAdvisorIntervention,
@@ -10,7 +11,7 @@ import {
   type ContextSubjectRef,
   type NativeHarnessSlotCandidate,
   type NativeHarnessTurnStopReason,
-  type OctantMode,
+  type ThreadRoute,
   type ProjectId,
   type ProviderContextBlock,
   type ProviderInstanceId,
@@ -46,12 +47,12 @@ export type NativeHarnessTurnAdmission =
 
 export interface NativeHarnessTurnScope {
   readonly threadId: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly providerInstanceId: ProviderInstanceId;
   readonly modelId: ProviderModelId;
   readonly projectId?: ProjectId | undefined;
   /**
-   * The window that sent the turn, for a Code turn: what runs on the thread's
+   * The window that sent the turn, for a checkout turn: what runs on the thread's
    * checkout after the turn (a compaction rule) resolves it under that window.
    */
   readonly windowId?: WindowId | undefined;
@@ -119,7 +120,9 @@ export class NativeHarnessTurnObserver {
     this.#redirects.delete(scope.threadId);
     const goal = this.#goalContext(scope.threadId);
     const servers =
-      scope.mode === "chat" ? undefined : this.#serverContext(scope.projectId, scope.threadId);
+      scope.mode === THREAD_ROUTE.text
+        ? undefined
+        : this.#serverContext(scope.projectId, scope.threadId);
     return [
       ...nativeHarnessInstructions(scope.mode, { windowsShell: this.#options.windowsShell?.() }),
       // Per-turn content, after the stable instructions, so the goal's
@@ -397,12 +400,15 @@ export class NativeHarnessTurnObserver {
   }
 
   /**
-   * The server notes a provider runtime's own Work or Code turn carries, the
+   * The server notes a provider runtime's own folder or checkout turn carries, the
    * same block a harness turn gets from `contextFor`; nothing for a harness
    * turn, which has it already, or for Chat.
    */
   runtimeServerNotes(scope: NativeHarnessTurnScope): ReadonlyArray<ProviderContextBlock> {
-    if (scope.mode === "chat" || this.#options.isHarnessProvider(scope.providerInstanceId)) {
+    if (
+      scope.mode === THREAD_ROUTE.text ||
+      this.#options.isHarnessProvider(scope.providerInstanceId)
+    ) {
       return [];
     }
     const servers = this.#serverContext(scope.projectId, scope.threadId);

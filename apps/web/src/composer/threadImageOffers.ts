@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 /**
  * Pictures another surface of this window has offered to a thread's next
  * message. A composer takes an offer through its own attach path, so every
@@ -16,10 +17,7 @@ export const MAX_WAITING_OFFERS_IN_ALL = 16;
 
 export type ThreadImageOfferKey = string;
 
-export function threadImageOfferKey(
-  mode: "chat" | "work" | "code",
-  threadId: string,
-): ThreadImageOfferKey {
+export function threadImageOfferKey(mode: ThreadRoute, threadId: string): ThreadImageOfferKey {
   return `${mode}:${threadId}`;
 }
 
@@ -78,7 +76,7 @@ export function createThreadImageOffers(): ThreadImageOffers {
     waiting = [...waiting, { key, file, onLateRefusal }].slice(-MAX_WAITING_OFFERS_IN_ALL);
     return undefined;
   };
-  // A thread's pictures are handed over one at a time. The Code composer
+  // A thread's pictures are handed over one at a time. The checkout composer
   // uploads each picture and reads as busy only until one upload ends, so
   // pictures handed over together let a message go out with the first and
   // left the rest attached to the next.
@@ -169,7 +167,7 @@ export const THREAD_FILE_OFFERS_FULL = `A thread holds at most ${MAX_WAITING_OFF
  * named the same way.
  */
 export async function offerFilesToThread(
-  mode: "chat" | "work" | "code",
+  mode: ThreadRoute,
   threadId: string,
   files: ReadonlyArray<File>,
   say: (sentence: string) => void,

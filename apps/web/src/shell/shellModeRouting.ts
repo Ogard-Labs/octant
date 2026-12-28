@@ -1,11 +1,12 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { INDEFINITE_SNOOZE_UNTIL, snoozeWakeLabel, threadShelf, threadWoke } from "@octant/domain";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectThreadsAccess } from "../projects/ProjectThreadsSection";
-import type { ChatThreadNavigationItem, ThreadRowActivity } from "./navigationModel";
+import type { ThreadNavigationItem, ThreadRowActivity } from "./navigationModel";
 import type { ThreadSearchListingStatus } from "./ThreadSearchOverlay";
 
 /**
- * What a Code thread's status dot says.
+ * What a checkout thread's status dot says.
  *
  * A turn parked on the agent's own approval says `attention` before anything
  * else: the thread cannot go on until the person decides, so it is not working.
@@ -13,7 +14,7 @@ import type { ThreadSearchListingStatus } from "./ThreadSearchOverlay";
  * claim the board reasons from. An open follow-up or waiting/interrupted
  * lifecycle outranks unread when the turn has settled. Idle is the rest.
  */
-export function codeThreadActivity(thread: {
+export function checkoutThreadActivity(thread: {
   readonly awaitingInput?: boolean;
   readonly executing?: boolean;
   readonly followUp?: boolean;
@@ -45,7 +46,7 @@ export function codeThreadActivity(thread: {
 export function threadRest(
   thread: {
     readonly completedAt?: string | undefined;
-    readonly checkWait?: ChatThreadNavigationItem["checkWait"];
+    readonly checkWait?: ThreadNavigationItem["checkWait"];
     readonly snooze?:
       | { readonly until: string; readonly at: string; readonly duringTurn?: boolean | undefined }
       | undefined;
@@ -54,7 +55,7 @@ export function threadRest(
     readonly activity?: ThreadRowActivity | undefined;
   },
   input: { readonly now: Date; readonly awaitingInput: boolean },
-): Pick<ChatThreadNavigationItem, "shelf" | "woke" | "wakeLabel"> {
+): Pick<ThreadNavigationItem, "shelf" | "woke" | "wakeLabel"> {
   const signals = {
     now: input.now.toISOString(),
     executing: thread.executing === true || thread.activity === "working",
@@ -105,99 +106,106 @@ export function threadSearchContentListingForStatus(
 }
 
 export function projectThreadsAccessForMode(input: {
-  readonly activeMode: OctantMode;
-  readonly chat: {
+  readonly activeMode: ThreadRoute;
+  readonly [THREAD_ROUTE.text]: {
     readonly status: string;
     readonly errorMessage?: string;
     readonly onRetry: () => void;
     readonly onSelectThread: (threadId: string) => void;
-    /** The sidebar row's own pin, for the Chat Project page's rows. */
+    /** The sidebar row's own pin, for the memory Project page's rows. */
     readonly onPinThread?: (threadId: string, pinned: boolean) => void;
-    readonly threads: ReadonlyArray<ChatThreadNavigationItem>;
+    readonly threads: ReadonlyArray<ThreadNavigationItem>;
   };
-  readonly code: {
+  readonly [THREAD_ROUTE.checkout]: {
     readonly status: string;
     readonly errorMessage?: string;
     readonly onRetry: () => void;
     readonly onSelectThread: (navigationId: string) => void;
-    readonly threads: ReadonlyArray<ChatThreadNavigationItem>;
+    readonly threads: ReadonlyArray<ThreadNavigationItem>;
   };
-  readonly work: {
+  readonly [THREAD_ROUTE.folder]: {
     readonly status: string;
     readonly errorMessage?: string;
     readonly onRetry: () => void;
     readonly onSelectThread: (navigationId: string) => void;
-    /** The sidebar row's own pin; the Work Project page lists its threads with the shared section. */
+    /** The sidebar row's own pin; the folder Project page lists its threads with the shared section. */
     readonly onPinThread?: (threadId: string, pinned: boolean) => void;
-    readonly threads: ReadonlyArray<ChatThreadNavigationItem>;
+    readonly threads: ReadonlyArray<ThreadNavigationItem>;
   };
 }): ProjectThreadsAccess {
-  if (input.activeMode === "chat") {
+  if (input.activeMode === THREAD_ROUTE.text) {
     return {
-      ...(input.chat.status === "disconnected" && input.chat.errorMessage !== undefined
-        ? { errorMessage: input.chat.errorMessage }
+      ...(input[THREAD_ROUTE.text].status === "disconnected" &&
+      input[THREAD_ROUTE.text].errorMessage !== undefined
+        ? { errorMessage: input[THREAD_ROUTE.text].errorMessage }
         : {}),
-      onRetry: input.chat.onRetry,
-      onSelectThread: input.chat.onSelectThread,
-      ...(input.chat.onPinThread === undefined ? {} : { onPinThread: input.chat.onPinThread }),
+      onRetry: input[THREAD_ROUTE.text].onRetry,
+      onSelectThread: input[THREAD_ROUTE.text].onSelectThread,
+      ...(input[THREAD_ROUTE.text].onPinThread === undefined
+        ? {}
+        : { onPinThread: input[THREAD_ROUTE.text].onPinThread }),
       status:
-        input.chat.status === "ready"
+        input[THREAD_ROUTE.text].status === "ready"
           ? "ready"
-          : input.chat.status === "disconnected"
+          : input[THREAD_ROUTE.text].status === "disconnected"
             ? "unavailable"
             : "loading",
-      threads: input.chat.threads,
+      threads: input[THREAD_ROUTE.text].threads,
     };
   }
-  if (input.activeMode === "code") {
+  if (input.activeMode === THREAD_ROUTE.checkout) {
     return {
-      ...(input.code.status === "disconnected" && input.code.errorMessage !== undefined
-        ? { errorMessage: input.code.errorMessage }
+      ...(input[THREAD_ROUTE.checkout].status === "disconnected" &&
+      input[THREAD_ROUTE.checkout].errorMessage !== undefined
+        ? { errorMessage: input[THREAD_ROUTE.checkout].errorMessage }
         : {}),
-      onRetry: input.code.onRetry,
-      onSelectThread: input.code.onSelectThread,
+      onRetry: input[THREAD_ROUTE.checkout].onRetry,
+      onSelectThread: input[THREAD_ROUTE.checkout].onSelectThread,
       status:
-        input.code.status === "disconnected"
+        input[THREAD_ROUTE.checkout].status === "disconnected"
           ? "unavailable"
-          : input.code.status === "ready"
+          : input[THREAD_ROUTE.checkout].status === "ready"
             ? "ready"
             : "loading",
-      threads: input.code.threads,
+      threads: input[THREAD_ROUTE.checkout].threads,
     };
   }
   return {
-    ...(input.work.status === "unavailable" && input.work.errorMessage !== undefined
-      ? { errorMessage: input.work.errorMessage }
+    ...(input[THREAD_ROUTE.folder].status === "unavailable" &&
+    input[THREAD_ROUTE.folder].errorMessage !== undefined
+      ? { errorMessage: input[THREAD_ROUTE.folder].errorMessage }
       : {}),
-    onRetry: input.work.onRetry,
-    onSelectThread: input.work.onSelectThread,
-    ...(input.work.onPinThread === undefined ? {} : { onPinThread: input.work.onPinThread }),
+    onRetry: input[THREAD_ROUTE.folder].onRetry,
+    onSelectThread: input[THREAD_ROUTE.folder].onSelectThread,
+    ...(input[THREAD_ROUTE.folder].onPinThread === undefined
+      ? {}
+      : { onPinThread: input[THREAD_ROUTE.folder].onPinThread }),
     status:
-      input.work.status === "unavailable"
+      input[THREAD_ROUTE.folder].status === "unavailable"
         ? "unavailable"
-        : input.work.status === "ready"
+        : input[THREAD_ROUTE.folder].status === "ready"
           ? "ready"
           : "loading",
-    threads: input.work.threads,
+    threads: input[THREAD_ROUTE.folder].threads,
   };
 }
 
 export function sidebarThreadGroupsForMode(input: {
-  readonly activeMode: OctantMode;
-  readonly codeThreads: ReadonlyArray<ChatThreadNavigationItem>;
-  readonly workThreads: ReadonlyArray<ChatThreadNavigationItem>;
+  readonly activeMode: ThreadRoute;
+  readonly checkoutThreads: ReadonlyArray<ThreadNavigationItem>;
+  readonly folderThreads: ReadonlyArray<ThreadNavigationItem>;
 }):
   | {
-      readonly recents: ReadonlyArray<ChatThreadNavigationItem>;
-      readonly all: ReadonlyArray<ChatThreadNavigationItem>;
-      readonly unfiled: ReadonlyArray<ChatThreadNavigationItem>;
+      readonly recents: ReadonlyArray<ThreadNavigationItem>;
+      readonly all: ReadonlyArray<ThreadNavigationItem>;
+      readonly unfiled: ReadonlyArray<ThreadNavigationItem>;
     }
   | undefined {
-  if (input.activeMode === "code") {
-    return { recents: input.codeThreads, all: input.codeThreads, unfiled: [] };
+  if (input.activeMode === THREAD_ROUTE.checkout) {
+    return { recents: input.checkoutThreads, all: input.checkoutThreads, unfiled: [] };
   }
-  if (input.activeMode === "work") {
-    return { recents: input.workThreads, all: input.workThreads, unfiled: [] };
+  if (input.activeMode === THREAD_ROUTE.folder) {
+    return { recents: input.folderThreads, all: input.folderThreads, unfiled: [] };
   }
   return undefined;
 }

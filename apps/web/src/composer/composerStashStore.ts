@@ -1,3 +1,4 @@
+import { upgradeStashedDrafts } from "./threadDraftMigration";
 import type { HostControlClient } from "@octant/client-runtime/host-control-client";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import type {
@@ -64,8 +65,14 @@ function settled(transaction: IDBTransaction): Promise<void> {
 }
 
 async function open(factory: IDBFactory): Promise<IDBDatabase> {
-  const request = factory.open(DATABASE, 1);
-  request.onupgradeneeded = () => {
+  const request = factory.open(DATABASE, 2);
+  request.onupgradeneeded = ({ oldVersion }) => {
+    if (oldVersion === 1) {
+      const transaction = request.transaction;
+      if (!transaction) throw new Error("Draft storage upgrade requires a transaction.");
+      upgradeStashedDrafts(transaction.objectStore(SAVED), transaction.objectStore(RECOVERED));
+      return;
+    }
     const saved = request.result.createObjectStore(SAVED, { keyPath: "id" });
     saved.createIndex("host", "source.host");
     request.result.createObjectStore(RECOVERED);

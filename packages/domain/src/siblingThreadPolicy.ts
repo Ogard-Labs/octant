@@ -1,6 +1,7 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   HubMemberId,
-  OctantMode,
+  ThreadRoute,
   ProjectId,
   RemoteSiblingThreadReference,
   SiblingThreadAction,
@@ -25,17 +26,17 @@ import type {
   ProjectCrossProjectThreadReads,
   ProjectProviderPolicy,
   ProviderExecutionPolicy,
-  WorkAccess,
+  FolderThreadAccess,
 } from "@octant/contracts";
 import { Schema } from "effect";
-import { clampWorkAccess, workAccessWithin } from "./guardrailPolicy";
+import { clampFolderThreadAccess, folderThreadAccessWithin } from "./guardrailPolicy";
 import { effectiveProjectProviderPolicy } from "./projectProviderPolicy";
 
 const decodeHubMemberId = Schema.decodeUnknownSync(HubMemberIdSchema);
 
 /**
  * Pure policy for the threads tool: which operations a turn is offered, which
- * threads a Work or Code turn may list, read, and wait on, how a reference
+ * threads a folder or checkout turn may list, read, and wait on, how a reference
  * resolves, and the per-turn bounds. Nothing here reads storage or grants
  * authority; the host supplies the facts on every call and owns the taint,
  * the journal, the transcript read, and message delivery.
@@ -51,7 +52,7 @@ export const SIBLING_THREAD_UNREACHABLE = "That thread cannot be read from this 
 
 /**
  * The one sentence every thread action refuses with when its target is
- * outside what the caller may act on: an unknown reference, a Chat thread, a
+ * outside what the caller may act on: an unknown reference, a text thread, a
  * Project the window cannot reach, one whose provider rule does not admit the
  * caller, and one whose person turned agents from other Projects off all read
  * the same, so a refusal never confirms that a thread exists.
@@ -66,15 +67,15 @@ export interface SiblingThreadCaller {
   readonly threadId: SiblingThreadId;
   /** Absent for a thread outside any Project, which reads nothing. */
   readonly projectId: ProjectId | undefined;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   /**
-   * True for every running Work and Code turn on this host: a person's, a
+   * True for every running folder and checkout turn on this host: a person's, a
    * routine's, a message wake's, a launched thread's. Absent or false holds
    * the caller to its own Project (outside agents).
    */
   readonly widerView?: boolean;
   /**
-   * True only for Navigator's conversation: the host's own Chat thread, which
+   * True only for Navigator's conversation: the host's own text thread, which
    * stands in no Project and which the person asks about all of their work.
    */
   readonly hostConversation?: boolean;
@@ -88,7 +89,7 @@ export interface SiblingThreadCaller {
 export interface SiblingThreadFacts {
   readonly threadId: SiblingThreadId;
   readonly projectId: ProjectId | undefined;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   /** Completed or archived. A deleted thread does not resolve at all. */
   readonly closed: boolean;
   /**
@@ -147,17 +148,17 @@ export function siblingThreadAccessible(
   // Both depths decide alike now; callers still name the depth they read at.
   _depth: SiblingThreadReadDepth,
 ): boolean {
-  if (target.mode !== "work" && target.mode !== "code") return false;
+  if (target.mode !== THREAD_ROUTE.folder && target.mode !== THREAD_ROUTE.checkout) return false;
   if (target.projectId === undefined || target.closed) return false;
   if (String(target.threadId) === String(caller.threadId)) return false;
   if (caller.hostConversation === true) {
     return (
-      caller.mode === "chat" &&
+      caller.mode === THREAD_ROUTE.text &&
       target.windowCanReachProject === true &&
       target.providerRuleAdmitsCaller === true
     );
   }
-  if (caller.mode !== "work" && caller.mode !== "code") return false;
+  if (caller.mode !== THREAD_ROUTE.folder && caller.mode !== THREAD_ROUTE.checkout) return false;
 
   const sameProject =
     caller.projectId !== undefined &&
@@ -174,14 +175,14 @@ export function siblingThreadAccessible(
 }
 
 /**
- * Whether a running Work or Code turn may take a thread action on the target,
+ * Whether a running folder or checkout turn may take a thread action on the target,
  * or launch a thread in the target's Project. In its own
  * Project and mode the caller acts as built. Elsewhere on this host it acts
  * only where it reads, as {@link siblingThreadAccessible} decides: it has the
  * wider view, its window reaches that Project, that Project's provider rule
  * admits the caller's model, and its person left agents from other Projects on
  * ({@link crossProjectThreadsOpen}). A closed thread stays actionable, so an
- * agent can reopen or unarchive it; Chat threads and Navigator never are.
+ * agent can reopen or unarchive it; text threads and Navigator never are.
  */
 export function siblingThreadActionable(
   caller: SiblingThreadCaller,
@@ -195,8 +196,8 @@ export function siblingThreadActionable(
   >,
 ): boolean {
   if (caller.hostConversation === true) return false;
-  if (caller.mode !== "work" && caller.mode !== "code") return false;
-  if (target.mode !== "work" && target.mode !== "code") return false;
+  if (caller.mode !== THREAD_ROUTE.folder && caller.mode !== THREAD_ROUTE.checkout) return false;
+  if (target.mode !== THREAD_ROUTE.folder && target.mode !== THREAD_ROUTE.checkout) return false;
   if (caller.projectId === undefined || target.projectId === undefined) return false;
   if (String(caller.projectId) === String(target.projectId) && target.mode === caller.mode) {
     return target.providerRuleAdmitsCaller !== false;
@@ -361,7 +362,7 @@ export function launchModelPair(input: {
  * Approval-gated reads as Ask first, the lower of the two levels it can stand
  * for; a caller that knows its thread's Auto passes that instead.
  */
-export function workAccessOfPosture(posture: ProviderExecutionPolicy): WorkAccess {
+export function folderThreadAccessOfPosture(posture: ProviderExecutionPolicy): FolderThreadAccess {
   return posture === "approval-gated" ? "ask-first" : posture;
 }
 
@@ -374,14 +375,14 @@ export function workAccessOfPosture(posture: ProviderExecutionPolicy): WorkAcces
  * so a launch never starts a thread above either.
  */
 export function crossProjectLaunchLevel(input: {
-  readonly named?: WorkAccess | undefined;
-  readonly caller: WorkAccess;
-  readonly newThread: WorkAccess;
-}): { readonly level: WorkAccess; readonly asks: boolean } {
+  readonly named?: FolderThreadAccess | undefined;
+  readonly caller: FolderThreadAccess;
+  readonly newThread: FolderThreadAccess;
+}): { readonly level: FolderThreadAccess; readonly asks: boolean } {
   if (input.named !== undefined) {
-    return { level: input.named, asks: !workAccessWithin(input.named, input.caller) };
+    return { level: input.named, asks: !folderThreadAccessWithin(input.named, input.caller) };
   }
-  return { level: clampWorkAccess(input.newThread, input.caller), asks: false };
+  return { level: clampFolderThreadAccess(input.newThread, input.caller), asks: false };
 }
 
 /**
@@ -604,7 +605,7 @@ export function siblingThreadActionIngestsContent(action: SiblingThreadAction): 
 
 /**
  * The operations one turn is offered, in the order its enum lists them. The
- * read-only operations reach every Work and Code turn whose profile names the
+ * read-only operations reach every folder and checkout turn whose profile names the
  * tool, Plan included, and Navigator's conversation, which is offered nothing
  * else. Messaging is Code to Code or Work to Work, since a
  * Project has one mode: it is withheld in Plan, from a mode whose turns the
@@ -614,7 +615,7 @@ export function siblingThreadActionIngestsContent(action: SiblingThreadAction): 
  * never alone, so a turn with nothing it may do is offered no tool at all.
  */
 export function threadsToolOperations(input: {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   /** The turn's access posture now; `undefined` where the mode has no Plan. */
   readonly posture: string | undefined;
   readonly profileAllowsRead: boolean;
@@ -657,12 +658,12 @@ export function threadsToolOperations(input: {
    */
   readonly capabilitiesOffered?: boolean;
   /**
-   * Whether the turn is Navigator's own conversation, the one Chat thread the
+   * Whether the turn is Navigator's own conversation, the one text thread the
    * tool reaches. It reads and waits; it messages, starts, and moves nothing.
    */
   readonly hostConversation?: boolean;
 }): ReadonlyArray<ThreadsToolOperation> {
-  if (input.mode === "chat" && input.hostConversation === true) {
+  if (input.mode === THREAD_ROUTE.text && input.hostConversation === true) {
     return input.profileAllowsRead
       ? [
           "help",
@@ -673,7 +674,7 @@ export function threadsToolOperations(input: {
         ]
       : [];
   }
-  if (input.mode !== "work" && input.mode !== "code") return [];
+  if (input.mode !== THREAD_ROUTE.folder && input.mode !== THREAD_ROUTE.checkout) return [];
   const operations: ThreadsToolOperation[] = [];
   if (input.profileAllowsRead) operations.push("list", "read", "wait");
   if (input.profileAllowsRead && input.capabilitiesOffered === true) {
@@ -685,7 +686,11 @@ export function threadsToolOperations(input: {
   ) {
     operations.push("search");
   }
-  if (input.profileAllowsRead && input.extendedLifecycleOffered === true && input.mode === "code") {
+  if (
+    input.profileAllowsRead &&
+    input.extendedLifecycleOffered === true &&
+    input.mode === THREAD_ROUTE.checkout
+  ) {
     operations.push("worktree-status", "worktree-list");
   }
   if (input.profileAllowsRead && input.moveRequestOffered) operations.push("move");
@@ -693,11 +698,11 @@ export function threadsToolOperations(input: {
   if (input.messagingCarried && input.profileAllowsSend && writingLevel !== "plan") {
     operations.push("send", "acknowledge", "receipts");
   }
-  if (input.mode === "code" && input.plannerThread && input.profileAllowsBoard) {
+  if (input.mode === THREAD_ROUTE.checkout && input.plannerThread && input.profileAllowsBoard) {
     operations.push("board");
   }
   if (
-    (input.mode === "code" || input.mode === "work") &&
+    (input.mode === THREAD_ROUTE.checkout || input.mode === THREAD_ROUTE.folder) &&
     input.coordinatorLevel !== undefined &&
     input.coordinatorLevel !== "plan" &&
     input.profileAllowsStart === true
@@ -705,7 +710,7 @@ export function threadsToolOperations(input: {
     operations.push("start");
   }
   if (
-    input.mode === "code" &&
+    input.mode === THREAD_ROUTE.checkout &&
     input.workerOfCoordinator === true &&
     input.posture !== "plan" &&
     input.profileAllowsSend
@@ -732,7 +737,7 @@ export function threadsToolOperations(input: {
     }
   }
   if (
-    input.mode === "code" &&
+    input.mode === THREAD_ROUTE.checkout &&
     input.worktreeMoveOffered === true &&
     input.posture !== "plan" &&
     input.profileAllowsRead

@@ -131,7 +131,7 @@ describe("native Code operation approval", () => {
         dialog: { showMessageBox: vi.fn(async () => ({ response: 0 })) },
         fetch: vi.fn(async () => new Response("private-secret", { status: 403 })) as never,
       }),
-    ).rejects.toThrow("Octant could not approve this Code authority.");
+    ).rejects.toThrow("Octant could not approve this action.");
   });
 
   it("preserves the host-time recovery signal from an unavailable approval response", async () => {

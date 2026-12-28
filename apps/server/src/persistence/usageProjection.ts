@@ -1,3 +1,6 @@
+import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { type ThreadRoute, type ThreadStream } from "@octant/contracts/thread-route";
+import { THREAD_STREAM_BY_ROUTE } from "./threadIdentity";
 import {
   AGENT_RUN_TURN_REQUEST_SHAPE,
   AGENT_RUN_USAGE_AGGREGATE_TYPE,
@@ -16,8 +19,8 @@ import {
   PROMPT_PREDICTION_USAGE_AGGREGATE_TYPE,
   THREAD_TITLE_REQUEST_SHAPE,
   THREAD_TITLE_USAGE_AGGREGATE_TYPE,
-  TOOLS_OFF_CHAT_REQUEST_SHAPE,
-  TOOLS_OFF_CHAT_USAGE_AGGREGATE_TYPE,
+  TOOLS_OFF_THREAD_REQUEST_SHAPE,
+  TOOLS_OFF_THREAD_USAGE_AGGREGATE_TYPE,
   BACKGROUND_SUMMARY_REQUEST_SHAPE,
   BACKGROUND_SUMMARY_USAGE_AGGREGATE_TYPE,
   WORKTREE_BRANCH_SUGGESTION_REQUEST_SHAPE,
@@ -47,14 +50,14 @@ const usageEventNames = new Set(["context.usage-reconciled@1"]);
 /** Maps a usage subject aggregate type to a domain mode when derivable. */
 export function deriveModeFromSubjectType(subjectType: string): string | undefined {
   switch (subjectType) {
-    case "chat-thread":
-      return "chat";
-    case "work-thread":
-      return "work";
-    case "code-thread":
-    // Spend of a Code Project that no thread made, such as a suggested branch name.
+    case "thread.text":
+      return THREAD_ROUTE.text;
+    case "thread.folder":
+      return THREAD_ROUTE.folder;
+    case "thread.checkout":
+    // Spend of a checkout Project that no thread made, such as a suggested branch name.
     case "code-project":
-      return "code";
+      return THREAD_ROUTE.checkout;
     default:
       return undefined;
   }
@@ -86,7 +89,7 @@ export class UsageProjection implements Projection {
       event.aggregateType !== REPO_LESSON_USAGE_AGGREGATE_TYPE &&
       event.aggregateType !== PROMPT_PREDICTION_USAGE_AGGREGATE_TYPE &&
       event.aggregateType !== THREAD_TITLE_USAGE_AGGREGATE_TYPE &&
-      event.aggregateType !== TOOLS_OFF_CHAT_USAGE_AGGREGATE_TYPE &&
+      event.aggregateType !== TOOLS_OFF_THREAD_USAGE_AGGREGATE_TYPE &&
       event.aggregateType !== BACKGROUND_SUMMARY_USAGE_AGGREGATE_TYPE &&
       event.aggregateType !== WORKTREE_BRANCH_SUGGESTION_USAGE_AGGREGATE_TYPE &&
       event.aggregateType !== PULL_REQUEST_REVIEW_USAGE_AGGREGATE_TYPE
@@ -112,13 +115,13 @@ export class UsageProjection implements Projection {
 
     // A child run's usage is journaled beside the run, not on it, but it is
     // the run's spend: its subject is the run itself.
-    // A Shield review is the reviewed Code or Work thread's spend, and a
+    // A Shield review is the reviewed checkout or folder thread's spend, and a
     // person-memory distillation is the distilled thread's.
     const subject = manifest?.subject ?? {
       aggregateType:
         event.aggregateType === PROVIDER_CLOUD_USAGE_AGGREGATE_TYPE ||
         event.aggregateType === PULL_REQUEST_REVIEW_USAGE_AGGREGATE_TYPE
-          ? "code-thread"
+          ? "thread.checkout"
           : event.aggregateType === WORKTREE_BRANCH_SUGGESTION_USAGE_AGGREGATE_TYPE
             ? "code-project"
             : event.aggregateType === AGENT_RUN_USAGE_AGGREGATE_TYPE
@@ -131,7 +134,7 @@ export class UsageProjection implements Projection {
                     event.aggregateType === REPO_LESSON_USAGE_AGGREGATE_TYPE ||
                     event.aggregateType === PROMPT_PREDICTION_USAGE_AGGREGATE_TYPE ||
                     event.aggregateType === THREAD_TITLE_USAGE_AGGREGATE_TYPE ||
-                    event.aggregateType === TOOLS_OFF_CHAT_USAGE_AGGREGATE_TYPE ||
+                    event.aggregateType === TOOLS_OFF_THREAD_USAGE_AGGREGATE_TYPE ||
                     event.aggregateType === BACKGROUND_SUMMARY_USAGE_AGGREGATE_TYPE
                   ? distilledThreadType(connection, event.aggregateId)
                   : event.aggregateType,
@@ -256,7 +259,7 @@ export class UsageProjection implements Projection {
           reconciliation.requestShape === IMAGE_DESCRIPTION_REQUEST_SHAPE ||
           reconciliation.requestShape === PROMPT_PREDICTION_REQUEST_SHAPE ||
           reconciliation.requestShape === THREAD_TITLE_REQUEST_SHAPE ||
-          reconciliation.requestShape === TOOLS_OFF_CHAT_REQUEST_SHAPE ||
+          reconciliation.requestShape === TOOLS_OFF_THREAD_REQUEST_SHAPE ||
           reconciliation.requestShape === BACKGROUND_SUMMARY_REQUEST_SHAPE ||
           reconciliation.requestShape === WORKTREE_BRANCH_SUGGESTION_REQUEST_SHAPE ||
           reconciliation.requestShape === PULL_REQUEST_REVIEW_REQUEST_SHAPE
@@ -279,8 +282,10 @@ export class CodeUsageProjection implements Projection {
   }
 
   apply(connection: SqliteConnection, event: EventEnvelope): void {
-    if (event.eventName !== "code.operation-event-recorded@1") return;
-    assertProjection(event.eventVersion === 1 && event.aggregateType === "code-operation");
+    if (event.eventName !== "thread.checkout.operation-event-recorded@1") return;
+    assertProjection(
+      event.eventVersion === 1 && event.aggregateType === THREAD_PROTOCOL.checkoutOperation,
+    );
     const frame = decodeProjection(() => decodeCodeOperationEventFrame(event.payload));
     const turnEnded =
       frame.event.kind === "operation-state" &&
@@ -292,8 +297,8 @@ export class CodeUsageProjection implements Projection {
     const start = connection
       .prepare(`
       SELECT payload_json, global_sequence FROM event_journal
-      WHERE aggregate_type = 'code-operation' AND aggregate_id = ?
-        AND event_name = 'code.operation-event-recorded@1' AND global_sequence < ?
+      WHERE stream = 'code-operation' AND aggregate_id = ?
+        AND event_name = 'thread.checkout.operation-event-recorded@1' AND global_sequence < ?
         AND json_extract(payload_json, '$.event.kind') = 'conversation-turn-started'
       ORDER BY global_sequence DESC LIMIT 1
     `)
@@ -323,7 +328,7 @@ export class CodeUsageProjection implements Projection {
           model_id, request_shape, quality, input_tokens, output_tokens,
           planned_input_tokens, variance_tokens, schema_version,
           attribution_json, observed_at, last_sequence, host_id, planning_available
-        ) VALUES (?, 'code-thread', ?, ?, ?, 'code-provider-turn', 'unavailable', 0, 0, 0, 0, ?, '[]', ?, ?, ?, 0)
+        ) VALUES (?, 'thread.checkout', ?, ?, ?, 'code-provider-turn', 'unavailable', 0, 0, 0, 0, ?, '[]', ?, ?, ?, 0)
         ON CONFLICT (reconciliation_id) DO NOTHING
       `)
         .run(
@@ -359,7 +364,7 @@ export class CodeUsageProjection implements Projection {
         cost_usd_micros, cost_kind,
         planned_input_tokens, variance_tokens, schema_version,
         attribution_json, observed_at, last_sequence, host_id, planning_available
-      ) VALUES (?, 'code-thread', ?, ?, ?, 'code-provider-turn', 'exact', ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, '[]', ?, ?, ?, 0)
+      ) VALUES (?, 'thread.checkout', ?, ?, ?, 'code-provider-turn', 'exact', ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, '[]', ?, ?, ?, 0)
       ON CONFLICT (reconciliation_id) DO UPDATE SET
         quality = excluded.quality,
         input_tokens = excluded.input_tokens,
@@ -404,8 +409,8 @@ function providerSessionReady(
     connection
       .prepare(`
       SELECT 1 AS present FROM event_journal
-      WHERE aggregate_type = 'code-operation' AND aggregate_id = ?
-        AND event_name = 'code.operation-event-recorded@1'
+      WHERE stream = 'code-operation' AND aggregate_id = ?
+        AND event_name = 'thread.checkout.operation-event-recorded@1'
         AND global_sequence > ? AND global_sequence < ?
         AND json_extract(payload_json, '$.event.kind') = 'provider-session-ready'
       LIMIT 1
@@ -479,48 +484,14 @@ export interface UsageQueryFilter {
   readonly to?: string;
 }
 
-/**
- * The threads of each mode whose Project passes `match`, as a subquery of
- * thread IDs.
- *
- * Chat and Code threads each carry their Project in a durable, indexed
- * `project_id` column. A Work thread has no SQL projection — its
- * ownership lives in the event journal that `WorkThreadProjection` hydrates
- * from — but a Work thread binds exactly one OS-confined Project root, so
- * `WorkThread.projectId` is required and immutable across updates, and the
- * create event is the host's authoritative record of it. `aggregate_id` is the
- * thread ID and is the leading column of the journal's unique key.
- */
-const PROJECT_THREADS = [
-  {
-    mode: "chat",
-    subjectType: "chat-thread",
-    threads: (match: (projectColumn: string) => string) =>
-      `SELECT thread_id FROM chat_thread_projection WHERE ${match("project_id")}`,
-  },
-  {
-    mode: "code",
-    subjectType: "code-thread",
-    threads: (match: (projectColumn: string) => string) =>
-      `SELECT thread_id FROM code_thread_projection WHERE ${match("project_id")}`,
-  },
-  {
-    mode: "work",
-    subjectType: "work-thread",
-    threads: (match: (projectColumn: string) => string) => `
-      SELECT w.aggregate_id FROM event_journal w
-      WHERE w.aggregate_type = 'work-thread'
-        AND w.event_name IN ('work.thread-created@1', 'work.thread-updated@1')
-        AND w.aggregate_version = (
-          SELECT MAX(w2.aggregate_version)
-          FROM event_journal w2
-          WHERE w2.aggregate_type = 'work-thread'
-            AND w2.aggregate_id = w.aggregate_id
-            AND w2.event_name IN ('work.thread-created@1', 'work.thread-updated@1')
-        )
-        AND ${match("json_extract(w.payload_json, '$.thread.projectId')")}`,
-  },
-] as const;
+/** Usage receipts retain the source stream. Every receipt now resolves its
+ * current Project through the same indexed thread row. */
+const PROJECT_THREADS = Object.entries(THREAD_STREAM_BY_ROUTE).map(([mode, subjectType]) => ({
+  mode,
+  subjectType,
+  threads: (match: (projectColumn: string) => string) =>
+    `SELECT thread_id FROM thread_projection WHERE stream = '${subjectType}' AND ${match("project_id")}`,
+}));
 
 /**
  * The owning Project of every Project-bearing usage subject type, as one SQL
@@ -551,7 +522,7 @@ function projectBearingSubjectTerms(
       ({ mode, threads }) => `(subject_type = 'agent-run'
     AND subject_id IN (
       SELECT aggregate_id FROM event_journal
-      WHERE aggregate_type = 'agent-run'
+      WHERE stream = 'agent-run'
         AND event_name = 'agent.run-requested@1'
         AND json_extract(payload_json, '$.run.routingReceipt.mode') = '${mode}'
         AND json_extract(payload_json, '$.run.parentThreadId') IN (${threads(match)})
@@ -566,8 +537,8 @@ function projectBearingSubjectTerms(
       ({ subjectType, threads }) => `(subject_type IN ('image-job', 'video-job')
     AND subject_id IN (
       SELECT aggregate_id FROM event_journal
-      WHERE ((aggregate_type = 'image-job' AND event_name = 'image.job-queued@1')
-        OR (aggregate_type = 'video-job' AND event_name = 'video.job-queued@1'))
+      WHERE ((stream = 'image-job' AND event_name = 'image.job-queued@1')
+        OR (stream = 'video-job' AND event_name = 'video.job-queued@1'))
         AND json_extract(payload_json, '$.job.threadKind') = '${subjectType}'
         AND json_extract(payload_json, '$.job.scopeId') IN (${threads(match)})
     ))`,
@@ -590,7 +561,7 @@ function projectBearingSubjectCount(includeImageJobs: boolean): number {
  *
  * Every usage read resolves Project the same way — from the host's own durable
  * ownership records — so a scoped read cannot report a Project the host would
- * not attribute to it. A subject the host cannot place (an unfiled Chat thread,
+ * not attribute to it. A subject the host cannot place (an unfiled text thread,
  * or a subject type that carries no Project at all, such as the
  * `context-ledger` fallback used when no manifest names a subject) is nobody's
  * Project row and stays out.
@@ -752,30 +723,33 @@ export function usageModeCondition(
   mode: string,
   options: UsageScopeOptions = {},
 ): { readonly sql: string; readonly params: ReadonlyArray<string> } | undefined {
-  if (mode !== "chat" && mode !== "work" && mode !== "code") return undefined;
+  if (mode !== THREAD_ROUTE.text && mode !== THREAD_ROUTE.folder && mode !== THREAD_ROUTE.checkout)
+    return undefined;
   // A child run is in its parent thread's mode, the one its request records,
   // so a mode's total still adds up to the unfiltered one. An image job is in
   // its thread's mode for the dashboard only.
   const imageJobs = options.includeImageJobs === true;
   return {
-    sql: `(subject_type = ?${mode === "code" ? " OR subject_type = 'code-project'" : ""}${
+    sql: `(subject_type = ?${mode === THREAD_ROUTE.checkout ? " OR subject_type = 'code-project'" : ""}${
       imageJobs
         ? `
     OR (subject_type IN ('image-job', 'video-job') AND subject_id IN (
       SELECT aggregate_id FROM event_journal
-      WHERE ((aggregate_type = 'image-job' AND event_name = 'image.job-queued@1')
-        OR (aggregate_type = 'video-job' AND event_name = 'video.job-queued@1'))
+      WHERE ((stream = 'image-job' AND event_name = 'image.job-queued@1')
+        OR (stream = 'video-job' AND event_name = 'video.job-queued@1'))
         AND json_extract(payload_json, '$.job.threadKind') = ?
     ))`
         : ""
     }
     OR (subject_type = 'agent-run' AND subject_id IN (
       SELECT aggregate_id FROM event_journal
-      WHERE aggregate_type = 'agent-run'
+      WHERE stream = 'agent-run'
         AND event_name = 'agent.run-requested@1'
         AND json_extract(payload_json, '$.run.routingReceipt.mode') = ?
     )))`,
-    params: imageJobs ? [`${mode}-thread`, `${mode}-thread`, mode] : [`${mode}-thread`, mode],
+    params: imageJobs
+      ? [THREAD_STREAM_BY_ROUTE[mode], THREAD_STREAM_BY_ROUTE[mode], mode]
+      : [THREAD_STREAM_BY_ROUTE[mode], mode],
   };
 }
 
@@ -883,18 +857,18 @@ function decodeUsageRow(row: UsageRecordProjectionRow): UsageRecord {
 }
 
 /**
- * A review is journaled under the thread id alone. A Work thread's id has a
+ * A review is journaled under the thread id alone. A folder thread's id has a
  * journal of its own, or a purge tombstone once that journal is erased.
  */
 function shieldReviewedThreadType(
   connection: SqliteConnection,
   threadId: string,
-): "work-thread" | "code-thread" {
+): "thread.folder" | "thread.checkout" {
   const isWork =
     connection
       .prepare(
         `SELECT 1 AS present FROM event_journal
-         WHERE aggregate_type = 'work-thread' AND aggregate_id = ? LIMIT 1`,
+         WHERE stream = 'thread.folder' AND aggregate_id = ? LIMIT 1`,
       )
       .get(threadId) !== undefined ||
     connection
@@ -902,23 +876,20 @@ function shieldReviewedThreadType(
         `SELECT 1 AS present FROM thread_purge_tombstone WHERE mode = 'work' AND thread_id = ?`,
       )
       .get(threadId) !== undefined;
-  return isWork ? "work-thread" : "code-thread";
+  return isWork ? "thread.folder" : "thread.checkout";
 }
 
 /** Which mode's thread a distillation was for, by the thread's own history or its tombstone. */
-function distilledThreadType(
-  connection: SqliteConnection,
-  threadId: string,
-): "chat-thread" | "work-thread" | "code-thread" {
+function distilledThreadType(connection: SqliteConnection, threadId: string): ThreadStream {
   for (const [mode, type] of [
-    ["chat", "chat-thread"],
-    ["work", "work-thread"],
+    [THREAD_ROUTE.text, "thread.text"],
+    [THREAD_ROUTE.folder, "thread.folder"],
   ] as const) {
     const present =
       connection
         .prepare(
           `SELECT 1 AS present FROM event_journal
-           WHERE aggregate_type = ? AND aggregate_id = ? LIMIT 1`,
+           WHERE stream = ? AND aggregate_id = ? LIMIT 1`,
         )
         .get(type, threadId) !== undefined ||
       connection
@@ -926,7 +897,7 @@ function distilledThreadType(
         .get(mode, threadId) !== undefined;
     if (present) return type;
   }
-  return "code-thread";
+  return "thread.checkout";
 }
 
 /**
@@ -945,7 +916,7 @@ function subjectPurged(
       connection
         .prepare(
           `SELECT 1 AS present FROM event_journal
-           WHERE aggregate_type = 'agent-run' AND aggregate_id = ?
+           WHERE stream = 'agent-run' AND aggregate_id = ?
              AND event_name = 'agent.run-requested@1'`,
         )
         .get(String(subject.aggregateId)) === undefined
@@ -960,14 +931,14 @@ function subjectPurged(
   );
 }
 
-function usageSubjectMode(aggregateType: string): "chat" | "work" | "code" | undefined {
+function usageSubjectMode(aggregateType: string): ThreadRoute | undefined {
   switch (aggregateType) {
-    case "chat-thread":
-      return "chat";
-    case "work-thread":
-      return "work";
-    case "code-thread":
-      return "code";
+    case "thread.text":
+      return THREAD_ROUTE.text;
+    case "thread.folder":
+      return THREAD_ROUTE.folder;
+    case "thread.checkout":
+      return THREAD_ROUTE.checkout;
     default:
       return undefined;
   }
@@ -992,14 +963,14 @@ function decodeProjection<T>(decode: () => T): T {
 export function readImageJobThread(
   connection: SqliteConnection,
   jobId: string,
-): { readonly mode: "chat" | "work" | "code"; readonly threadId: string } | undefined {
+): { readonly mode: ThreadRoute; readonly threadId: string } | undefined {
   const row = connection
     .prepare(
       `SELECT json_extract(payload_json, '$.job.threadKind') AS thread_kind,
          json_extract(payload_json, '$.job.scopeId') AS scope_id
        FROM event_journal
-       WHERE ((aggregate_type = 'image-job' AND event_name = 'image.job-queued@1')
-           OR (aggregate_type = 'video-job' AND event_name = 'video.job-queued@1'))
+       WHERE ((stream = 'image-job' AND event_name = 'image.job-queued@1')
+           OR (stream = 'video-job' AND event_name = 'video.job-queued@1'))
          AND aggregate_id = ?`,
     )
     .get(jobId) as
@@ -1007,6 +978,7 @@ export function readImageJobThread(
     | undefined;
   if (row === undefined || row.scope_id === null || row.thread_kind === null) return undefined;
   const mode = deriveModeFromSubjectType(row.thread_kind);
-  if (mode !== "chat" && mode !== "work" && mode !== "code") return undefined;
+  if (mode !== THREAD_ROUTE.text && mode !== THREAD_ROUTE.folder && mode !== THREAD_ROUTE.checkout)
+    return undefined;
   return { mode, threadId: row.scope_id };
 }

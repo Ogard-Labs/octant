@@ -1,7 +1,7 @@
 // Notifications for ordinary threads.
 //
 // The host observes thread lifecycle facts as the journal commits them, in
-// every mode: a Chat attempt, a Work turn, or a Code provider turn that
+// every mode: a folderless attempt, a folder turn, or a Code provider turn that
 // completed, failed, or waits on the person; a Work or Code approval request;
 // and an approval or question the harness asked. The asks a host service
 // holds in memory (an MCP tool approval, a memory or routine proposal, an
@@ -34,7 +34,7 @@ import {
   type RemotePushTestResultV1,
   REMOTE_PUSH_DELIVERY_EVENT_NAMES,
   REMOTE_PUSH_DEVICE_JOINED_DELIVERY_EVENT_NAMES,
-  type OctantMode,
+  type ThreadRoute,
   type CodeProjectPullRequestRow,
   type TaskUpdate,
   type TaskFollowCondition,
@@ -67,7 +67,7 @@ const TEST_NOTIFICATION_INTERVAL_MS = 30_000;
 const REQUEST_DELAY_MS = 3_000;
 
 interface NotificationThread {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly title: string;
   readonly projectName?: string;
   readonly projectId?: string;
@@ -100,7 +100,7 @@ export interface ThreadNotificationDeliveryOptions {
   readonly readThread: (threadId: string) => NotificationThread | undefined;
   /** Update the host's outstanding requests and capture this particular ask, if any. */
   readonly observeCommittedEvent: (event: CommittedFact) => (() => boolean) | undefined;
-  readonly openOnDesktop: (threadId: string, mode: OctantMode) => boolean;
+  readonly openOnDesktop: (threadId: string, mode: ThreadRoute) => boolean;
   /** The name the paired computer shows the phone. */
   readonly computerLabel: () => string;
   /** Reads the host's held secret values for the push-label secret floor. */
@@ -185,7 +185,7 @@ export interface CommittedFact {
 // payload against its registered schema; these narrow it without depending on
 // the rest of it.
 const Id = Schema.Trimmed.check(Schema.isNonEmpty()).pipe(Schema.check(Schema.isMaxLength(64)));
-const ChatAttemptUpdated = Schema.Struct({
+const FolderlessAttemptUpdated = Schema.Struct({
   attempt: Schema.Struct({
     id: Id,
     turnId: Schema.optional(Id),
@@ -201,7 +201,7 @@ const ChatAttemptUpdated = Schema.Struct({
     ),
   }),
 });
-const WorkTurnUpdated = Schema.Struct({
+const FolderTurnUpdated = Schema.Struct({
   threadId: Id,
   turnId: Id,
   status: Schema.String,
@@ -215,10 +215,10 @@ const WorkRequestRecorded = Schema.Struct({
     detail: Schema.Struct({ kind: Schema.String }),
   }),
 });
-const CodeRuntimeWorkUpdated = Schema.Struct({
+const CheckoutRuntimeWorkUpdated = Schema.Struct({
   work: Schema.Struct({ id: Id, threadId: Id, kind: Schema.String, state: Schema.String }),
 });
-// A Code turn can ask several approvals and questions; each request is its
+// A checkout turn can ask several approvals and questions; each request is its
 // own run, so a second approval in one turn still reaches the phone.
 const RequestId = Schema.Trimmed.check(Schema.isNonEmpty()).pipe(
   Schema.check(Schema.isMaxLength(255)),
@@ -266,7 +266,7 @@ const WatchWake = Schema.Struct({
 });
 
 function failedCheck(event: CommittedFact): ThreadNotificationFact | undefined {
-  if (event.eventName === "code.operation-event-recorded@1") {
+  if (event.eventName === "thread.checkout.operation-event-recorded@1") {
     const frame = read(TestResult, event.payload);
     const result = frame?.event.result;
     if (
@@ -283,8 +283,8 @@ function failedCheck(event: CommittedFact): ThreadNotificationFact | undefined {
     }
   }
   if (
-    event.eventName === "code.project-pull-request-watch-recorded@1" ||
-    event.eventName === "code.project-pull-request-watch-recorded@2"
+    event.eventName === "checkout.project-pull-request-watch-recorded@1" ||
+    event.eventName === "checkout.project-pull-request-watch-recorded@2"
   ) {
     const wake = read(WatchWake, event.payload);
     if (wake?.change.signals.some((signal) => signal.kind === "checks-failed")) {
@@ -359,8 +359,8 @@ function fact(
 /** The notification a committed event calls for, if any. */
 export function threadNotificationFactOf(event: CommittedFact): ThreadNotificationFact | undefined {
   switch (event.eventName) {
-    case "chat.attempt-updated@1": {
-      const attempt = read(ChatAttemptUpdated, event.payload)?.attempt;
+    case "thread.text.attempt-updated@1": {
+      const attempt = read(FolderlessAttemptUpdated, event.payload)?.attempt;
       if (attempt === undefined) return undefined;
       const kind = lifecycleKind(attempt.outcome);
       if (kind === undefined) return undefined;
@@ -378,13 +378,13 @@ export function threadNotificationFactOf(event: CommittedFact): ThreadNotificati
             }),
       };
     }
-    case "work.turn-updated@1": {
-      const turn = read(WorkTurnUpdated, event.payload);
+    case "thread.folder.turn-updated@1": {
+      const turn = read(FolderTurnUpdated, event.payload);
       // A fork's copy of a source turn finished nowhere; nobody is owed a push.
       if (turn === undefined || turn.carried === true) return undefined;
       return fact(turn.threadId, lifecycleKind(turn.status), turn.turnId);
     }
-    case "work.request-recorded@1": {
+    case "thread.folder.request-recorded@1": {
       const frame = read(WorkRequestRecorded, event.payload);
       if (frame === undefined || frame.kind !== "requested") return undefined;
       const kind =
@@ -400,12 +400,12 @@ export function threadNotificationFactOf(event: CommittedFact): ThreadNotificati
         kind === "approval-needed" ? "approval" : "question",
       );
     }
-    case "code.runtime-work-updated@1": {
-      const work = read(CodeRuntimeWorkUpdated, event.payload)?.work;
+    case "thread.checkout.runtime-work-updated@1": {
+      const work = read(CheckoutRuntimeWorkUpdated, event.payload)?.work;
       if (work === undefined || work.kind !== "provider-turn") return undefined;
       return fact(work.threadId, lifecycleKind(work.state), work.id);
     }
-    case "code.operation-event-recorded@1": {
+    case "thread.checkout.operation-event-recorded@1": {
       const frame = read(CodeOperationEventRecorded, event.payload);
       if (frame === undefined) return undefined;
       if (frame.event.kind === "input-requested") {

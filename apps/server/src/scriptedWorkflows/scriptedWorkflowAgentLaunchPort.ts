@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import {
   MAX_SCRIPTED_WORKFLOW_AGENT_OUTPUT_BYTES,
@@ -5,8 +7,8 @@ import {
   decodeScriptedWorkflowAgentRequest,
   type ScriptedWorkflowAgentRequest,
 } from "@octant/contracts/scripted-workflows";
-import type { MessageSender, WorkThread } from "@octant/contracts";
-import type { ProviderUsageLimit, UtcTimestamp, WorkTurnState } from "@octant/contracts";
+import type { MessageSender, ThreadWithFolderGrant } from "@octant/contracts";
+import type { ProviderUsageLimit, UtcTimestamp, FolderTurnState } from "@octant/contracts";
 import type {
   ScriptedWorkflowFoldedClaim,
   ScriptedWorkflowFoldedRun,
@@ -21,13 +23,13 @@ import type {
   StructuredOutputOwner,
   StructuredOutputStore,
 } from "../structuredOutput/structuredOutputService";
-import { WorkThreadServiceError } from "../work/workThreadService";
+import { FolderThreadServiceError } from "../folder/folderThreadService";
 import {
-  WORK_THREAD_MARKED_DONE_TURN_REFUSAL,
-  WorkTurnServiceError,
-  type WorkTurnAdmission,
-  type WorkTurnStartOptions,
-} from "../work/workTurnService";
+  FOLDER_THREAD_MARKED_DONE_TURN_REFUSAL,
+  FolderTurnServiceError,
+  type FolderTurnAdmission,
+  type FolderTurnStartOptions,
+} from "../folder/folderTurnService";
 import {
   scriptedWorkflowAttemptThreadId,
   scriptedWorkflowThreadLinkId,
@@ -59,18 +61,18 @@ import type {
  */
 export interface ScriptedWorkflowWorkReceiver {
   /** A host-internal read of the thread, whatever its Project now allows. */
-  readonly readThread: (threadId: string) => WorkThread | undefined;
-  /** `create-work-thread` in the host's scope; throws the service's refusal. */
+  readonly readThread: (threadId: string) => ThreadWithFolderGrant | undefined;
+  /** Create a thread with a folder grant in the host's scope. Propagate any refusal. */
   readonly createThread: (command: Readonly<Record<string, unknown>>) => Promise<void>;
-  /** `start-work-thread-turn` in the host's scope, answering a drain as a value. */
+  /** Start the turn in the host's scope, returning a drain as a value. */
   readonly startTurn: (
     command: Readonly<Record<string, unknown>>,
-    options: WorkTurnStartOptions,
-  ) => Promise<WorkTurnAdmission>;
+    options: FolderTurnStartOptions,
+  ) => Promise<FolderTurnAdmission>;
   readonly observeTurn: (
     requestId: string,
   ) =>
-    | { readonly status: "found"; readonly turn: WorkTurnState }
+    | { readonly status: "found"; readonly turn: FolderTurnState }
     | { readonly status: "absent" }
     | { readonly status: "read-failed" };
   /** Stops one turn by its identity; other turns on the thread are left alone. */
@@ -93,7 +95,7 @@ export interface ScriptedWorkflowWorkReceiver {
   /** Why a cut-off turn must wait before it continues (an uncertain tool call), if it must. */
   readonly cutOffHold?: (threadId: string, requestId: string) => string | undefined;
   /** The thread's turns in the order Work accepted them. */
-  readonly turnsOnThread: (threadId: string) => ReadonlyArray<WorkTurnState>;
+  readonly turnsOnThread: (threadId: string) => ReadonlyArray<FolderTurnState>;
   /**
    * The steps Work's restart path takes before it continues a stopped turn,
    * each idempotent: the resumability check and the harness recovery lift.
@@ -313,13 +315,13 @@ export function scriptedWorkflowWorkPredecessorHolds(
     // The attempt's own withdrawn continuations sent nothing; they are not "another turn".
     const withdrawnTurns = new Set(
       claims.flatMap((candidate) =>
-        candidate.identity.mode === "work" && withdrawn(candidate)
+        candidate.identity.mode === THREAD_ROUTE.folder && withdrawn(candidate)
           ? [candidate.identity.requestId]
           : [],
       ),
     );
     const stopped = stoppedClaim(run, claim);
-    if (stopped?.identity.mode !== "work") return false;
+    if (stopped?.identity.mode !== THREAD_ROUTE.folder) return false;
     const read = work.observeTurn(stopped.identity.requestId);
     if (read.status !== "found") return false;
     const predecessor = read.turn;
@@ -335,7 +337,9 @@ export function scriptedWorkflowWorkPredecessorHolds(
     const after = turns.slice(index + 1).filter((requestId) => !withdrawnTurns.has(requestId));
     if (phase === "before-acceptance") return after.length === 0;
     return (
-      own?.identity.mode === "work" && after.length === 1 && after[0] === own.identity.requestId
+      own?.identity.mode === THREAD_ROUTE.folder &&
+      after.length === 1 &&
+      after[0] === own.identity.requestId
     );
   };
 }
@@ -355,7 +359,7 @@ export function truncateReply(text: string): {
 /** How Work recorded the turn's end, by the turn-end order; undefined while it runs or waits. */
 function turnEnd(
   work: ScriptedWorkflowWorkReceiver,
-  turn: WorkTurnState,
+  turn: FolderTurnState,
 ): ScriptedWorkflowReceiverTurnEnd | undefined {
   const endedAt = turn.updatedAt;
   const usageLimit = turn.failure?.usageLimit;
@@ -402,14 +406,14 @@ function turnEnd(
 }
 
 function refusalAnswer(
-  error: WorkTurnServiceError,
+  error: FolderTurnServiceError,
   threadBusy: () => boolean,
 ): ScriptedWorkflowReceiverAnswer {
   switch (error.failure.category) {
     case "unauthorized":
       return "unauthorized";
     case "invalid":
-      return error.failure.message === WORK_THREAD_MARKED_DONE_TURN_REFUSAL
+      return error.failure.message === FOLDER_THREAD_MARKED_DONE_TURN_REFUSAL
         ? "thread-done"
         : "other-refusal";
     case "stale":
@@ -437,7 +441,7 @@ export function createScriptedWorkflowWorkLaunchPort(
       ?.workflowLinkedThreadId;
 
   const owner = (claim: ScriptedWorkflowLaunchClaim): StructuredOutputOwner | undefined =>
-    claim.identity.mode !== "work"
+    claim.identity.mode !== THREAD_ROUTE.folder
       ? undefined
       : {
           key: claimKey(claim),
@@ -449,7 +453,7 @@ export function createScriptedWorkflowWorkLaunchPort(
 
   return {
     prepareThread: async (input): Promise<ScriptedWorkflowPrepareThreadAnswer> => {
-      if (input.claim.identity.mode !== "work") {
+      if (input.claim.identity.mode !== THREAD_ROUTE.folder) {
         return { status: "refused", answer: "other-refusal", message: "Not a Work step." };
       }
       // A thread an earlier claim created is adopted; a continued one must still exist.
@@ -476,7 +480,7 @@ export function createScriptedWorkflowWorkLaunchPort(
       }
       try {
         await work.createThread({
-          kind: "create-work-thread",
+          kind: THREAD_COMMAND.folder.create,
           threadId: input.threadId,
           projectId: input.projectId,
           title:
@@ -496,7 +500,7 @@ export function createScriptedWorkflowWorkLaunchPort(
         return {
           status: "refused",
           answer:
-            error instanceof WorkThreadServiceError && error.failure.category === "unauthorized"
+            error instanceof FolderThreadServiceError && error.failure.category === "unauthorized"
               ? "unauthorized"
               : "other-refusal",
           message: error instanceof Error ? error.message : "The step's thread was not created.",
@@ -522,7 +526,7 @@ export function createScriptedWorkflowWorkLaunchPort(
 
     send: async (input): Promise<ScriptedWorkflowSendAnswer> => {
       const { claim } = input;
-      if (claim.identity.mode !== "work") {
+      if (claim.identity.mode !== THREAD_ROUTE.folder) {
         return { status: "refused", answer: "other-refusal", message: "Not a Work step." };
       }
       const identity = claim.identity;
@@ -576,7 +580,7 @@ export function createScriptedWorkflowWorkLaunchPort(
           return { status: "fenced", recorded: current.status === "refused" };
         }
         const stopped = stoppedClaim(input.run, claim);
-        if (stopped?.identity.mode === "work") {
+        if (stopped?.identity.mode === THREAD_ROUTE.folder) {
           const prepared = await work.prepareContinuation(
             input.threadId,
             stopped.identity.requestId,
@@ -587,7 +591,7 @@ export function createScriptedWorkflowWorkLaunchPort(
         }
       }
       const prompt = promptFor(input.run, claim, input.request, (previous) => {
-        if (previous.identity.mode !== "work") return undefined;
+        if (previous.identity.mode !== THREAD_ROUTE.folder) return undefined;
         const read = work.observeTurn(previous.identity.requestId);
         return read.status === "found" ? read.turn.prompt : undefined;
       });
@@ -605,11 +609,11 @@ export function createScriptedWorkflowWorkLaunchPort(
       let fenced: ReturnType<typeof input.fence> | undefined;
       // The receiver's own refusal (spend ceiling, or an extension no longer in force), journaled before it answered.
       let spend: ReturnType<ScriptedWorkflowOwnership["recordRefusal"]> | undefined;
-      let admission: WorkTurnAdmission;
+      let admission: FolderTurnAdmission;
       try {
         admission = await work.startTurn(
           {
-            kind: "start-work-thread-turn",
+            kind: THREAD_COMMAND.folder.startTurn,
             requestId: identity.requestId,
             threadId: input.threadId,
             turnId: identity.turnId,
@@ -648,7 +652,7 @@ export function createScriptedWorkflowWorkLaunchPort(
         if (fenced !== undefined) {
           return { status: "fenced", recorded: fenced.status === "refused" };
         }
-        if (error instanceof WorkTurnServiceError) {
+        if (error instanceof FolderTurnServiceError) {
           return {
             status: "refused",
             answer: refusalAnswer(error, () => work.threadBusy(input.threadId)),
@@ -678,7 +682,7 @@ export function createScriptedWorkflowWorkLaunchPort(
     },
 
     lookup: async (claim): Promise<ScriptedWorkflowLookupAnswer> => {
-      if (claim.identity.mode !== "work") return { status: "read-failed" };
+      if (claim.identity.mode !== THREAD_ROUTE.folder) return { status: "read-failed" };
       const identity = claim.identity;
       const read = work.observeTurn(identity.requestId);
       if (read.status === "read-failed") return { status: "read-failed" };
@@ -725,7 +729,7 @@ export function createScriptedWorkflowWorkLaunchPort(
     },
 
     interrupt: async (claim) => {
-      if (claim.identity.mode !== "work") return;
+      if (claim.identity.mode !== THREAD_ROUTE.folder) return;
       const read = work.observeTurn(claim.identity.requestId);
       if (read.status === "absent") return;
       // A failed read still stops the claim's turn by identity on its linked
@@ -747,7 +751,7 @@ export function createScriptedWorkflowWorkLaunchPort(
 }
 
 /**
- * What a thread wait reads of a Work thread, as an automation's thread-finish
+ * What a thread wait reads of a folder thread, as an automation's thread-finish
  * wait reads it: only a turn that completed counts as finished, newest by its
  * last update, and Done is the thread's completion mark. A thread a purge
  * erased is `purged`; one archived, moved to another Project or deleted is
@@ -791,17 +795,17 @@ function readThreadWaitFacts(
  * The launch port the driver takes: Work's and Code's adapters behind one
  * port. A claim goes to the adapter of its identity's mode, which the claim
  * journaled from the Project's mode. A thread is Code's when Code's adapter
- * knows it, otherwise Work's. Thread waits read Work threads only.
+ * knows it, otherwise Work's. Thread waits read folder threads only.
  */
 export function createScriptedWorkflowLaunchPort(input: {
-  readonly work: ScriptedWorkflowAgentLaunchPort;
-  readonly code?: ScriptedWorkflowAgentLaunchPort;
-  readonly modeOf: (projectId: string) => "work" | "code" | undefined;
+  readonly [THREAD_ROUTE.folder]: ScriptedWorkflowAgentLaunchPort;
+  readonly [THREAD_ROUTE.checkout]?: ScriptedWorkflowAgentLaunchPort;
+  readonly modeOf: (projectId: string) => FolderBoundRoute | undefined;
 }): ScriptedWorkflowAgentLaunchPort {
   const { work, code } = input;
-  const unavailable = "Code steps are unavailable on this host.";
+  const unavailable = "Steps that need a checkout are unavailable on this host.";
   const of = (claim: ScriptedWorkflowLaunchClaim): ScriptedWorkflowAgentLaunchPort | undefined =>
-    claim.identity.mode === "code" ? code : work;
+    claim.identity.mode === THREAD_ROUTE.checkout ? code : work;
   const threadPort = (threadId: string): ScriptedWorkflowAgentLaunchPort =>
     code?.threadExists?.(threadId) === true ? code : work;
   return {
@@ -831,10 +835,10 @@ export function createScriptedWorkflowLaunchPort(input: {
     // A purged thread is gone from both, so each answers for its own records.
     threadPurged: (threadId) =>
       work.threadPurged?.(threadId) === true || code?.threadPurged?.(threadId) === true,
-    // A host with no Code adapter runs a Code Project's step as Work, which refuses it.
+    // A host with no Code adapter runs a checkout Project's step as Work, which refuses it.
     modeOf: (projectId) => {
       const mode = input.modeOf(projectId);
-      return mode === "code" && code === undefined ? "work" : mode;
+      return mode === THREAD_ROUTE.checkout && code === undefined ? THREAD_ROUTE.folder : mode;
     },
     ...(code?.recoverCreation === undefined ? {} : { recoverCreation: code.recoverCreation }),
     readThreadWait: (wait) => work.readThreadWait(wait),

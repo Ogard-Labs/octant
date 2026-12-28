@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   CANVAS_DESIGN_BRIDGE_CHANNEL,
   CANVAS_SCHEMA_VERSION,
@@ -14,7 +15,7 @@ import type { DesignRunRuntime } from "../canvas/blocks/designRunningFrame";
 import { CanvasDocument } from "../canvas/CanvasDocument";
 import type { TabCapturePort } from "../canvas/tabRecording";
 import { TabCaptureContext } from "../canvas/TabRecordControls";
-import { chatProvenance } from "../canvas/test-fixtures";
+import { folderlessProvenance } from "../canvas/test-fixtures";
 import { DesignArtboard, type StudioPrototypeConnect } from "../canvas/studio/DesignArtboard";
 import { computeFitView, DesignStudio } from "../canvas/studio/DesignStudio";
 import { DesignStudioHostContext, type DesignStudioHost } from "../canvas/studio/designStudioHost";
@@ -152,7 +153,7 @@ const EXPORT_FRAMES = studioExportFrames(
   decodeCanvasDefinition({
     schemaVersion: CANVAS_SCHEMA_VERSION,
     title: "Trip planner",
-    provenance: chatProvenance,
+    provenance: folderlessProvenance,
     sourceManifest: [],
     blocks: [block()],
   }),
@@ -604,7 +605,7 @@ const sceneRun: DesignRunRuntime = {
 const teaser = decodeCanvasDefinition({
   schemaVersion: CANVAS_SCHEMA_VERSION,
   title: "Launch teaser",
-  provenance: chatProvenance,
+  provenance: folderlessProvenance,
   sourceManifest: [],
   blocks: [
     {
@@ -643,7 +644,7 @@ const desktopRun: DesignRunRuntime = {
 const linkFlow = decodeCanvasDefinition({
   schemaVersion: CANVAS_SCHEMA_VERSION,
   title: "Trip app",
-  provenance: chatProvenance,
+  provenance: folderlessProvenance,
   sourceManifest: [],
   blocks: [
     {
@@ -815,7 +816,7 @@ export const DESIGN_STUDIO_RENDERERS = [
     render: () => (
       <ChoosePhone
         location={{
-          mode: "work",
+          mode: THREAD_ROUTE.folder,
           threadId: "00000000-0000-4000-8000-000000000901",
           canvas: { canvasId: "00000000-0000-4000-8000-000000000911", blockId: "trip-site" },
         }}

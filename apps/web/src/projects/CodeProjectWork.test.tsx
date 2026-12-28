@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { decodeCodeProjectReport, decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeThreadId } from "@octant/contracts/thread-id";
+import { decodeCodeProjectReport } from "@octant/contracts/checkout-threads";
 import { otherProjectId, projectConversationCodes, projectId } from "../App.test-fixtures";
 import { CodeProjectWork } from "./CodeProjectWork";
 
@@ -65,14 +66,14 @@ describe("the Project report", () => {
     const { props, worker } = await projectReportFixture();
     const owner = {
       ...worker,
-      threadId: decodeCodeThreadId("00000000-0000-4000-8000-000000000893"),
+      threadId: decodeThreadId("00000000-0000-4000-8000-000000000893"),
       title: "Release planning",
     };
     const row = { ...worker, coordinatorThreadId: owner.threadId };
     const active = { ...owner, coordinator: true as const };
     const other = {
       ...active,
-      threadId: decodeCodeThreadId("00000000-0000-4000-8000-000000000894"),
+      threadId: decodeThreadId("00000000-0000-4000-8000-000000000894"),
       title: "Dependency audit",
     };
     const view = render(<CodeProjectWork {...props} threads={[other, row, active]} />);
@@ -189,8 +190,8 @@ describe("the Project report", () => {
 
   it("filters reports and lets the person settle a completed Project conversation worker inline", async () => {
     const { props, worker } = await projectReportFixture();
-    const otherOwnerId = decodeCodeThreadId("00000000-0000-4000-8000-000000000893");
-    const otherWorkerId = decodeCodeThreadId("00000000-0000-4000-8000-000000000895");
+    const otherOwnerId = decodeThreadId("00000000-0000-4000-8000-000000000893");
+    const otherWorkerId = decodeThreadId("00000000-0000-4000-8000-000000000895");
     vi.mocked(props.client.execute).mockResolvedValue({
       kind: "project-report-page",
       reports: [
@@ -428,7 +429,7 @@ describe("the Project report", () => {
       <CodeProjectWork
         {...props}
         client={client}
-        codeThreads={threads}
+        checkoutThreads={threads}
         threads={[{ ...worker, coordinatorThreadId: props.conversationId }]}
       />,
     );
@@ -551,7 +552,7 @@ describe("the Project report", () => {
     vi.mocked(props.client.execute).mockResolvedValue({ kind: "project-report-page", reports });
     const waiting = {
       ...row,
-      threadId: decodeCodeThreadId("00000000-0000-4000-8000-000000000897"),
+      threadId: decodeThreadId("00000000-0000-4000-8000-000000000897"),
       title: "Pick the retry limit",
       awaitingInput: true,
     };
@@ -590,7 +591,7 @@ describe("the Project report", () => {
       "10000000-0000-4000-8000-000000000089" as typeof props.conversationId;
     const formerWorkerId = "10000000-0000-4000-8000-000000000090" as typeof worker.threadId;
     const baseThread = threads[0]!;
-    const codeThreads = [
+    const checkoutThreads = [
       ...threads,
       {
         ...baseThread,
@@ -649,7 +650,7 @@ describe("the Project report", () => {
       <CodeProjectWork
         {...props}
         client={client}
-        codeThreads={codeThreads}
+        checkoutThreads={checkoutThreads}
         threads={[
           {
             ...worker,

@@ -3,10 +3,10 @@ import { Schema } from "effect";
 import { expect, it } from "vitest";
 import { decodeWindowId, decodeBindingRevisionId } from "@octant/contracts";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
-import { decodeWorkThread } from "@octant/contracts/work-threads";
+import { decodeThreadWithFolderGrant } from "@octant/contracts/folder-threads";
 import { ServerProject } from "@octant/contracts/server-projects";
 import { contextKeyForProject, defaultWindowWorkspace } from "@octant/domain";
-import { serverWorkBindingRevisionId } from "./serverWorkThreads";
+import { serverWorkBindingRevisionId } from "./serverFolderThreads";
 import { createServerWorkActionTask } from "./serverWorkProjectActions";
 
 it("binds Work action authority to the live window's exact server task and invalidates changed access, model, binding and completion", async () => {
@@ -18,7 +18,7 @@ it("binds Work action authority to the live window's exact server task and inval
     mode: "work",
     boundAt: "2026-11-07T10:00:00.000Z",
   });
-  const initial = decodeWorkThread({
+  const initial = decodeThreadWithFolderGrant({
     id: randomUUID(),
     projectId: project.id,
     bindingRevisionId: serverWorkBindingRevisionId(project),
@@ -49,11 +49,11 @@ it("binds Work action authority to the live window's exact server task and inval
     readThread: (id) => (id === thread.id ? thread : undefined),
     workspace: (id) => (id === windowId ? workspace : undefined),
     isWindowLive: (id) => id === windowId && live,
-    workEnabled: () => enabled,
+    folderThreadsEnabled: () => enabled,
   });
   const admitted = await resolve(windowId, project.id, thread.id);
   expect(admitted).toMatchObject({
-    workThreadId: thread.id,
+    folderThreadId: thread.id,
     root: "/srv/notes/reports",
     executionPolicy: "approval-gated",
   });
@@ -64,9 +64,9 @@ it("binds Work action authority to the live window's exact server task and inval
   expect(admitted.current()).toBe(false);
   thread = initial;
   for (const changed of [
-    decodeWorkThread({ ...initial, modelId: "changed" }),
+    decodeThreadWithFolderGrant({ ...initial, modelId: "changed" }),
     { ...initial, bindingRevisionId: decodeBindingRevisionId(randomUUID()) },
-    decodeWorkThread({ ...initial, completedAt: "2026-11-07T11:00:00.000Z" }),
+    decodeThreadWithFolderGrant({ ...initial, completedAt: "2026-11-07T11:00:00.000Z" }),
   ]) {
     thread = changed;
     expect(admitted.current()).toBe(false);

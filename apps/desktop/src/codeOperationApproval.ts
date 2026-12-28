@@ -1,3 +1,4 @@
+import { encodeThreadApproval } from "@octant/contracts/thread-protocol";
 import {
   decodeCodeOperationApprovalChallenge,
   decodeCodeOperationApprovalReceipt,
@@ -12,7 +13,7 @@ export type NativeCodeOperationApprovalRequest = CodeOperationApprovalRequest;
 /** The server has paused authority issuance until host clock recovery completes. */
 export class CodeOperationApprovalUnavailableError extends Error {
   constructor() {
-    super("Octant cannot approve Code authority while host time recovery is required.");
+    super("Octant cannot approve this action while host time recovery is required.");
     this.name = "CodeOperationApprovalUnavailableError";
   }
 }
@@ -57,7 +58,7 @@ export async function requestCodeOperationApprovalFromServer<TWindow>(options: {
       buttons: ["Approve once", "Cancel"],
       defaultId: 1,
       cancelId: 1,
-      title: "Approve Code authority?",
+      title: "Approve this action?",
       message: challenge.message,
       detail: `${challenge.detail}\n\nEffect digest: ${challenge.effectDigest}\nContext digest: ${challenge.contextDigest}`,
       noLink: true,
@@ -71,7 +72,7 @@ export async function requestCodeOperationApprovalFromServer<TWindow>(options: {
     });
   } catch (error) {
     if (error instanceof CodeOperationApprovalUnavailableError) throw error;
-    throw new Error("Octant could not approve this Code authority.");
+    throw new Error("Octant could not approve this action.");
   }
 }
 
@@ -91,7 +92,7 @@ export async function prepareCodeOperationApprovalChallengeFromServer(options: {
     {
       method: "POST",
       headers: approvalHeaders(options),
-      body: JSON.stringify(request),
+      body: JSON.stringify(encodeThreadApproval(request)),
     },
   );
   if (!challengeResponse.ok) throwApprovalResponseFailure(challengeResponse);
@@ -135,7 +136,7 @@ export async function cancelCodeOperationApprovalFromServer(options: {
 
 function throwApprovalResponseFailure(response: Response): never {
   if (response.status === 503) throw new CodeOperationApprovalUnavailableError();
-  throw new Error("Code operation approval request was rejected.");
+  throw new Error("The approval request was rejected.");
 }
 
 function approvalHeaders(options: {

@@ -1,6 +1,6 @@
 import type { TurnUsage } from "@octant/contracts";
 import { Schema } from "effect";
-import type { ToolsOffMessage } from "./toolsOffChatEndpoint";
+import type { ToolsOffMessage } from "./toolsOffThreadEndpoint";
 
 export function toolsOffAnthropicBody(
   modelId: string,

@@ -1,3 +1,4 @@
+import { encodeThreadCommandAtPath } from "@octant/contracts/thread-protocol";
 import { randomBytes, randomUUID } from "node:crypto";
 import {
   readBridgeSecretFile,
@@ -123,7 +124,9 @@ export async function registerLocalControlSession(
           ? { body: new Blob([request.bytes as BlobPart]) }
           : request.body === undefined
             ? {}
-            : { body: JSON.stringify(request.body) }),
+            : {
+                body: JSON.stringify(encodeThreadCommandAtPath(request.path, request.body)),
+              }),
       }).catch(() => undefined);
       if (response === undefined) {
         return {

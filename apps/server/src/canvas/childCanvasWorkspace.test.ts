@@ -21,13 +21,13 @@ import {
 import { prepareAdmittedControlWorkspace } from "../agentRun/agentRunControlService";
 import { AgentRunWorkspaceReceiptStore } from "../agentRun/agentRunWorkspaceReceiptStore";
 import { AgentRunWorkspaceService } from "../agentRun/agentRunWorkspaceService";
-import { ManagedRootGrantStore } from "../code/managedRootGrantStore";
+import { ManagedRootGrantStore } from "../checkout/managedRootGrantStore";
 import {
   createManagedWorktreeNodePorts,
   observeManagedWorktreeExecutionIdentity,
-} from "../code/managedWorktreeNodePorts";
-import { ManagedWorktreeReceiptStore } from "../code/managedWorktreeReceiptStore";
-import { managedTargetPath, ManagedWorktreeService } from "../code/managedWorktreeService";
+} from "../checkout/managedWorktreeNodePorts";
+import { ManagedWorktreeReceiptStore } from "../checkout/managedWorktreeReceiptStore";
+import { managedTargetPath, ManagedWorktreeService } from "../checkout/managedWorktreeService";
 import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjection";
 import { EventRegistry } from "../persistence/eventRegistry";
 import { Journal } from "../persistence/journal";
@@ -99,7 +99,7 @@ const codeProject = {
   binding: { canonicalRoot: checkoutRoot },
   bindingHistory: [{ revisionId: bindingRevisionId }],
 } as const;
-const codeThread = {
+const checkoutThread = {
   lifecycle: "active",
   projectId,
   repositoryId,
@@ -121,7 +121,7 @@ function codeHost(overrides: Partial<ChildCanvasWorkspaceHost> = {}): ChildCanva
   return {
     readRun: () => codeRun(),
     readProject: () => codeProject,
-    readCodeThread: () => codeThread,
+    readThreadWithCheckout: () => checkoutThread,
     findManagedWorktreeReceipt: async () => readyReceipt(),
     ...overrides,
   };
@@ -139,7 +139,7 @@ describe("loadChildCanvasWorkspace", () => {
           binding: { canonicalRoot: "/work" },
           bindingHistory: [{ revisionId: bindingRevisionId }],
         }),
-        readCodeThread: () => undefined,
+        readThreadWithCheckout: () => undefined,
         findManagedWorktreeReceipt: async () => undefined,
       },
       runId,
@@ -164,7 +164,7 @@ describe("loadChildCanvasWorkspace", () => {
           binding: { canonicalRoot: "/work" },
           bindingHistory: [{ revisionId: bindingRevisionId }],
         }),
-        readCodeThread: () => undefined,
+        readThreadWithCheckout: () => undefined,
         findManagedWorktreeReceipt: async () => undefined,
       },
       runId,
@@ -245,8 +245,8 @@ describe("loadChildCanvasWorkspace", () => {
     expect(
       await loadChildCanvasWorkspace(
         codeHost({
-          readCodeThread: () => ({
-            ...codeThread,
+          readThreadWithCheckout: () => ({
+            ...checkoutThread,
             projectId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
           }),
         }),
@@ -416,7 +416,7 @@ async function allocatedChild() {
     }),
     // The parent's own checkout is journaled; the child's worktree is not, so
     // nothing here can answer a checkout lookup for it.
-    readCodeThread: () => ({
+    readThreadWithCheckout: () => ({
       lifecycle: "active",
       projectId,
       repositoryId: observed.repositoryId,

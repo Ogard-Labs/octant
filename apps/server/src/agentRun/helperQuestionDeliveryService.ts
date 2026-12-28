@@ -11,38 +11,36 @@
  * What it holds lives in memory: a restart settles every waiting question,
  * so nothing is delivered for one asked before boot.
  */
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
-  decodeChatThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeCodeOperationId,
-  decodeCodeThreadId,
   decodeProviderSessionId,
-  decodeWorkThreadId,
-  decodeWorkTurnId,
-  decodeWorkTurnRequestId,
+  decodeFolderTurnId,
+  decodeFolderTurnRequestId,
   MAX_HELPER_QUESTION_DELIVERY_BATCH_SIZE,
   type AgentRun,
   type AgentRunId,
-  type ChatThread,
+  type ThreadWithoutFolder,
   type CodeEvidenceReference,
   type CodeOperationCommand,
   type CodeOperationResult,
-  type CodeThread,
-  type CodeThreadId,
+  type ThreadWithCheckout,
   type CommittedAppend,
   type HelperQuestionDeliveryMark,
   type HelperQuestionRequest,
   type Questionnaire,
   type ThreadDeliveryMark,
   type WindowId,
-  type WorkThread,
-  type WorkThreadId,
-  type WorkTurnLookupResult,
+  type ThreadWithFolderGrant,
+  type FolderTurnLookupResult,
 } from "@octant/contracts";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
-import type { ChatService } from "../chat/chatService";
+import type { FolderlessThreadService } from "../folderless/folderlessThreadService";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import { parentThreadsACommitMayFree } from "../sideTasks/sideTaskReportDeliveryService";
-import { sanitizeRequestText } from "../work/workRequestRuntime";
+import { sanitizeRequestText } from "../folder/workRequestRuntime";
 import type { HelperQuestionNote } from "./childPendingRequests";
 
 export interface HelperQuestionEntry {
@@ -112,9 +110,9 @@ export interface HelperQuestionDeliveryServiceOptions {
     message: string,
   ) => Promise<"steered" | "not-steered" | "turn-changed">;
   readonly ports: {
-    readonly chat: HelperQuestionDeliveryModePort;
-    readonly work: HelperQuestionDeliveryModePort;
-    readonly code: HelperQuestionDeliveryModePort;
+    readonly [THREAD_ROUTE.text]: HelperQuestionDeliveryModePort;
+    readonly [THREAD_ROUTE.folder]: HelperQuestionDeliveryModePort;
+    readonly [THREAD_ROUTE.checkout]: HelperQuestionDeliveryModePort;
   };
   readonly clock: () => Date;
   readonly schedule?: (atEpochMs: number, fire: () => void) => unknown;
@@ -233,7 +231,7 @@ export function helperQuestionNote(
     // A Work helper's task is shown as its card shows it, redacted of paths
     // and links; Code and Chat show it as written, as their cards do.
     const written =
-      run.routingReceipt.mode === "work"
+      run.routingReceipt.mode === THREAD_ROUTE.folder
         ? sanitizeRequestText(run.task, "Subagent task")
         : run.task;
     // The task is the parent's own brief, but it is shown inside the note
@@ -474,11 +472,11 @@ export class HelperQuestionDeliveryService {
       if ([...parent.questions.values()].some((question) => question.dispatching)) return;
       const mode = first.run.workspaceReceipt.mode;
       const port =
-        mode === "chat"
-          ? this.#options.ports.chat
-          : mode === "work"
-            ? this.#options.ports.work
-            : this.#options.ports.code;
+        mode === THREAD_ROUTE.text
+          ? this.#options.ports[THREAD_ROUTE.text]
+          : mode === THREAD_ROUTE.folder
+            ? this.#options.ports[THREAD_ROUTE.folder]
+            : this.#options.ports[THREAD_ROUTE.checkout];
       const untold: Array<HelperQuestionEntry & WaitingQuestion> = [];
       let unsure = false;
       for (const question of waiting) {
@@ -652,21 +650,23 @@ const toldIn = (
 };
 
 /** A Chat parent wakes with the host's delivery command. */
-export function createChatHelperQuestionDeliveryPort(input: {
-  readonly readThread: (threadId: ReturnType<typeof decodeChatThreadId>) => ChatThread | undefined;
-  readonly chat: Pick<ChatService, "read" | "execute">;
+export function createFolderlessHelperQuestionDeliveryPort(input: {
+  readonly readThread: (
+    threadId: ReturnType<typeof decodeThreadId>,
+  ) => ThreadWithoutFolder | undefined;
+  readonly [THREAD_ROUTE.text]: Pick<FolderlessThreadService, "read" | "execute">;
 }): HelperQuestionDeliveryModePort {
   const told = (parentThreadId: string, requestIds: ReadonlyArray<string>) =>
     toldIn(() => {
-      const id = decodeChatThreadId(parentThreadId);
+      const id = decodeThreadId(parentThreadId);
       const thread = input.readThread(id);
       if (thread === undefined || thread.toolsOff === true) return undefined;
-      return input.chat.read(id).turns.map((turn) => turn.delivery);
+      return input[THREAD_ROUTE.text].read(id).turns.map((turn) => turn.delivery);
     }, requestIds);
   return {
     alreadyTold: (parentThreadId, requestId) => told(parentThreadId, [requestId]) === true,
     dispatch: async (parentThreadId, mark) => {
-      const threadId = decodeChatThreadId(parentThreadId);
+      const threadId = decodeThreadId(parentThreadId);
       const parent = input.readThread(threadId);
       if (
         parent === undefined ||
@@ -674,18 +674,18 @@ export function createChatHelperQuestionDeliveryPort(input: {
         parent.lifecycle === "deleting" ||
         parent.lifecycle === "deleted"
       )
-        return { kind: "refused", detail: "The parent Chat thread is gone." };
+        return { kind: "refused", detail: "The parent thread is gone." };
       // A person's Done mark holds the question on its card: a wake now
       // would reopen the thread. An archived thread takes no turn until it is
       // unarchived, and that commit offers the question again.
       if (parent.lifecycle === "archived")
-        return { kind: "held", detail: "The parent Chat thread is archived." };
+        return { kind: "held", detail: "The parent thread is archived." };
       if (parent.completedAt !== undefined)
-        return { kind: "held", detail: "The parent Chat thread is marked Done." };
+        return { kind: "held", detail: "The parent thread is marked Done." };
       try {
-        const thread = input.chat.read(threadId).thread;
-        const result = await input.chat.execute({
-          kind: "deliver-chat-helper-question",
+        const thread = input[THREAD_ROUTE.text].read(threadId).thread;
+        const result = await input[THREAD_ROUTE.text].execute({
+          kind: THREAD_COMMAND.text.deliverHelperQuestion,
           threadId: thread.id,
           expectedVersion: thread.version,
           requests: mark.requests,
@@ -707,9 +707,9 @@ export function createChatHelperQuestionDeliveryPort(input: {
 export function createWorkHelperQuestionDeliveryPort(input: {
   readonly uuid: () => string;
   readonly isEnabled: () => boolean;
-  readonly readThread: (threadId: WorkThreadId) => WorkThread | undefined;
-  readonly startFirstTurn: (windowId: WindowId, input: unknown) => Promise<WorkTurnLookupResult>;
-  /** The delivery marks the thread's Work turns journaled. */
+  readonly readThread: (threadId: ThreadId) => ThreadWithFolderGrant | undefined;
+  readonly startFirstTurn: (windowId: WindowId, input: unknown) => Promise<FolderTurnLookupResult>;
+  /** The delivery marks the thread's folder turns journaled. */
   readonly turnDeliveryMarks: (threadId: string) => ReadonlyArray<ThreadDeliveryMark>;
 }): HelperQuestionDeliveryModePort {
   const told = (parentThreadId: string, requestIds: ReadonlyArray<string>) =>
@@ -718,22 +718,22 @@ export function createWorkHelperQuestionDeliveryPort(input: {
     alreadyTold: (parentThreadId, requestId) => told(parentThreadId, [requestId]) === true,
     dispatch: async (parentThreadId, mark, prompt) => {
       if (!input.isEnabled())
-        return { kind: "deferred", detail: "Work is turned off on this host." };
-      const thread = input.readThread(decodeWorkThreadId(parentThreadId));
+        return { kind: "deferred", detail: "Folder threads are turned off on this host." };
+      const thread = input.readThread(decodeThreadId(parentThreadId));
       if (thread === undefined || thread.lifecycle === "deleting" || thread.lifecycle === "deleted")
-        return { kind: "refused", detail: "The parent Work thread is gone." };
+        return { kind: "refused", detail: "The parent thread is gone." };
       if (thread.lifecycle === "archived")
-        return { kind: "held", detail: "The parent Work thread is archived." };
+        return { kind: "held", detail: "The parent thread is archived." };
       if (thread.completionConfirmed === true)
-        return { kind: "held", detail: "The parent Work thread is marked Done." };
+        return { kind: "held", detail: "The parent thread is marked Done." };
       if (thread.bindingRevisionId === undefined)
-        return { kind: "deferred", detail: "The parent Work thread cannot take a turn now." };
+        return { kind: "deferred", detail: "The parent thread cannot take a turn now." };
       try {
         const result = await input.startFirstTurn(ROUTINE_HOST_SCOPE_ID, {
-          kind: "start-work-thread-turn",
-          requestId: decodeWorkTurnRequestId(input.uuid()),
+          kind: THREAD_COMMAND.folder.startTurn,
+          requestId: decodeFolderTurnRequestId(input.uuid()),
           threadId: thread.id,
-          turnId: decodeWorkTurnId(input.uuid()),
+          turnId: decodeFolderTurnId(input.uuid()),
           prompt,
           authority: {
             hostId: LOCAL_HOST_ID,
@@ -762,8 +762,8 @@ export function createWorkHelperQuestionDeliveryPort(input: {
 export function createCodeHelperQuestionDeliveryPort(input: {
   readonly uuid: () => string;
   readonly isEnabled: () => boolean;
-  readonly readThread: (threadId: CodeThreadId) => CodeThread | undefined;
-  readonly busy: (threadId: CodeThreadId) => boolean;
+  readonly readThread: (threadId: ThreadId) => ThreadWithCheckout | undefined;
+  readonly busy: (threadId: ThreadId) => boolean;
   /**
    * The delivery marks journaled on the thread's conversation turns, or
    * undefined while its history is being rebuilt and cannot say.
@@ -771,7 +771,7 @@ export function createCodeHelperQuestionDeliveryPort(input: {
   readonly turnDeliveryMarks: (threadId: string) => ReadonlyArray<ThreadDeliveryMark> | undefined;
   readonly stageEvidence?: (
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     text: string,
   ) => Promise<CodeEvidenceReference> | CodeEvidenceReference;
   readonly executeOperation?: (
@@ -786,24 +786,23 @@ export function createCodeHelperQuestionDeliveryPort(input: {
     alreadyTold: (parentThreadId, requestId) => told(parentThreadId, [requestId]),
     dispatch: async (parentThreadId, mark, prompt) => {
       if (!input.isEnabled())
-        return { kind: "deferred", detail: "Code is turned off on this host." };
-      const thread = input.readThread(decodeCodeThreadId(parentThreadId));
-      if (thread === undefined)
-        return { kind: "refused", detail: "The parent Code thread is gone." };
+        return { kind: "deferred", detail: "General threads are turned off on this host." };
+      const thread = input.readThread(decodeThreadId(parentThreadId));
+      if (thread === undefined) return { kind: "refused", detail: "The parent thread is gone." };
       // An archived parent takes no turn until the person restores it; the
       // question waits on its card meanwhile.
       if (thread.lifecycle !== "active")
-        return { kind: "held", detail: "The parent Code thread is archived." };
+        return { kind: "held", detail: "The parent thread is archived." };
       // A person's Done mark holds the question on its card: a wake now
       // would reopen the thread.
       if (thread.completedAt !== undefined)
-        return { kind: "held", detail: "The parent Code thread is marked Done." };
+        return { kind: "held", detail: "The parent thread is marked Done." };
       if (
         input.stageEvidence === undefined ||
         input.executeOperation === undefined ||
         input.busy(thread.id)
       )
-        return { kind: "deferred", detail: "The parent cannot take a Code turn right now." };
+        return { kind: "deferred", detail: "The parent cannot take a turn right now." };
       try {
         const staged = await input.stageEvidence(ROUTINE_HOST_SCOPE_ID, thread.id, prompt);
         const result = await input.executeOperation(ROUTINE_HOST_SCOPE_ID, {

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Text } from "../ui/Text";
 import {
@@ -35,16 +36,16 @@ import { t, tShared } from "../language/translate";
 /** The plan scrolls inside the card past this height so the answers stay in reach. */
 const PLAN_MAX_HEIGHT = 288;
 
-function workDraftScope(transport: MobileRemoteTransport, threadId: string): string {
+function folderDraftScope(transport: MobileRemoteTransport, threadId: string): string {
   return questionnaireDraftKey(transport.hostId, "work", threadId);
 }
 
-function workDraftKey(
+function folderDraftKey(
   transport: MobileRemoteTransport,
   request: Pick<WorkRequest, "threadId" | "requestId">,
 ): string {
   return questionnaireDraftKey(
-    workDraftScope(transport, String(request.threadId)),
+    folderDraftScope(transport, String(request.threadId)),
     String(request.requestId),
   );
 }
@@ -60,12 +61,12 @@ export interface WorkRequestCardsProps {
 }
 
 /**
- * Everything a Work thread's agent is waiting on a person for, as the desktop
+ * Everything a folder thread's agent is waiting on a person for, as the desktop
  * draws it: the Plan block for a level change, the provider approval for a
  * tool call, and the provider question, one question or a questionnaire. The
  * phone reads the thread's pending requests from the host and sends only the
  * answer and the version it read; the host applies it and journals it as
- * this device. A Chat or Code thread's questions come through
+ * this device. A text or checkout thread's questions come through
  * `PendingQuestionCards`.
  */
 export function WorkRequestCards(props: WorkRequestCardsProps) {
@@ -84,16 +85,18 @@ export function WorkRequestCards(props: WorkRequestCardsProps) {
   // unless the computer's change stream says when to.
   const resource = usePolledResource(load, {
     intervalMs: props.refreshIntervalMs ?? 2_000,
-    follow: useAskFollow(props.transport.hostId, { mode: "work" }),
+    follow: useAskFollow(props.transport.hostId, { mode: THREAD_ROUTE.folder }),
   });
   const requests = pendingWorkRequestsInOrder(resource.value ?? []);
   const loaded = resource.value !== undefined;
-  const waitingKeys = requests.map((request) => workDraftKey(props.transport, request)).join("\n");
+  const waitingKeys = requests
+    .map((request) => folderDraftKey(props.transport, request))
+    .join("\n");
   // A request no longer waiting takes its unsent answers with it.
   useEffect(() => {
     if (!loaded) return;
     forgetSettledQuestionnaireDrafts(
-      workDraftScope(props.transport, props.threadId),
+      folderDraftScope(props.transport, props.threadId),
       waitingKeys === "" ? [] : waitingKeys.split("\n"),
     );
   }, [loaded, waitingKeys, props.transport, props.threadId]);
@@ -346,7 +349,7 @@ function WorkQuestionCard(
   return (
     <QuestionnaireCard
       ask={props.ask}
-      draftKey={workDraftKey(props.transport, props.request)}
+      draftKey={folderDraftKey(props.transport, props.request)}
       onDismiss={
         props.ask.kind === "questionnaire"
           ? () =>

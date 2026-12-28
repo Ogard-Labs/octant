@@ -1250,7 +1250,7 @@ is granted in place of what was taken away.
     own plan mode, `EnterPlanMode` and `ExitPlanMode` work there as in Code.
     Built: Plan is a Work thread's level (`access: "plan"`, and since
     2026-11-21 also a Settings › Threads default and a Work Project's start
-    mode, `WorkDefaultAccess` and `WorkProjectPermissionMode`), journaled through `change-work-thread-access` like
+    mode, `FolderDefaultAccess` and `WorkProjectPermissionMode`), journaled through `change-work-thread-access` like
     any level change and offered by the web and phone access pickers, the
     owner posture card and `octant agent --access plan`. In Plan, Work is
     read-only on the host as Code's Plan is: the provider launches with
@@ -1332,8 +1332,8 @@ is granted in place of what was taken away.
   - **Stalled-turn limit.** At Full access the stalled-turn limit defaults
     to Off; below Full access it stays 30 minutes, and the person may set
     either. Outside Strict, reaching the stalled-turn limit never stops the
-    turn: it journals `turn-stall-noticed` (`chat.turn-stall-noticed@1`,
-    `work.turn-stall-noticed@1`, or Code's `turn-stall-noticed` operation
+    turn: it journals `turn-stall-noticed` (`thread.text.turn-stall-noticed@1`,
+    `thread.folder.turn-stall-noticed@1`, or Code's `turn-stall-noticed` operation
     event) and shows one quiet line in the thread with a **Stop** button
     ([Thread view: Loop and stall notices](thread-view.md#loop-and-stall-notices)).
     Strict keeps 30 minutes at every level and stops the turn as before
@@ -1346,8 +1346,8 @@ is granted in place of what was taken away.
     tool call in between — on providers whose runtime events carry tool inputs
     ([Provider runtimes: Loop detection and provider tool inputs](runtime-claude.md#loop-detection-and-provider-tool-inputs))
     are handled without stopping outside Strict: at every level outside Strict,
-    Octant journals `turn-loop-noticed` (`chat.turn-loop-noticed@1`,
-    `work.turn-loop-noticed@1`, or Code's `turn-loop-noticed`) with the tool
+    Octant journals `turn-loop-noticed` (`thread.text.turn-loop-noticed@1`,
+    `thread.folder.turn-loop-noticed@1`, or Code's `turn-loop-noticed`) with the tool
     name and count and shows one quiet line in the thread with a **Stop**
     button; under Strict, Octant stops the turn, journals `turn-loop-stopped`,
     and leaves the thread ready to accept a new message straight away. On
@@ -1829,13 +1829,13 @@ is granted in place of what was taken away.
   The default access for new threads is first run's question (Auto
   pre-selected and marked Recommended where the chosen provider has a
   reviewer, else Ask first; Full access is never pre-selected), stored as
-  `CodeSettings.defaultExecutionPolicy` with `defaultAutoApprove`. Settings ›
-  Threads › Access changes it (`code.settings-updated@1`); a Code Project may
+  `CheckoutSettings.defaultExecutionPolicy` with `defaultAutoApprove`. Settings ›
+  Threads › Access changes it (`checkout.settings-updated@1`); a Code Project may
   override it (`change-code-project-permission-mode`, journaled
   `project.code-permission-mode-changed@1`, which keeps the older
   `codeAccessPersistence` in step so the Project terminal and `octant project
   access` agree); a thread's own change is journaled as
-  `code.thread-updated@1`. A Project that remembered Full access before
+  `thread.updated@1`. A Project that remembered Full access before
   Project modes existed starts its threads in Full access, as it did. Full
   access needs no native confirmation and is always journaled on the thread:
   session-only Full access is gone, and a session grant left from before is

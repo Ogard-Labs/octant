@@ -6,7 +6,7 @@ import {
   MAX_TOOL_CALL_RECORD_OUTPUT_BYTES,
 } from "@octant/contracts";
 import { afterEach, describe, expect, it } from "vitest";
-import { purgeThreadContent } from "./chatProjection";
+import { purgeThreadContent } from "./folderlessThreadProjection";
 import { applyMigrations, MIGRATIONS } from "./migrations";
 import { openSqlite, type SqliteConnection } from "./sqlitePort";
 import {
@@ -208,17 +208,17 @@ describe("thread tool-call record store", () => {
     ]);
   });
 
-  it("removes a Chat thread's records when the thread is deleted, and keeps none that arrive afterwards", () => {
+  it("removes a text thread's records when the thread is deleted, and keeps none that arrive afterwards", () => {
     const connection = open();
     const chat = { mode: "chat" as const, threadId, turnId };
     writeThreadToolCallPart(connection, part({ mode: "chat" }));
     writeThreadToolCallPart(connection, part({ mode: "chat", threadId: otherThreadId }));
     connection
       .prepare(
-        `INSERT INTO chat_thread_projection (
-          thread_id, lifecycle, schema_version, thread_json, aggregate_version, updated_at,
+        `INSERT INTO thread_projection (
+          stream, thread_id, lifecycle, schema_version, thread_json, aggregate_version, updated_at,
           last_sequence
-        ) VALUES (?, 'deleting', 1, '{}', 1, ?, 1)`,
+        ) VALUES ('thread.text', ?, 'deleting', 1, '{}', 1, ?, 1)`,
       )
       .run(threadId, now);
 
@@ -235,18 +235,21 @@ describe("thread tool-call record store", () => {
     expect(readThreadToolCallRecords(connection, chat)).toEqual([]);
   });
 
-  it("keeps no record for a thread a purge already erased", () => {
-    const connection = open();
-    connection
-      .prepare(
-        `INSERT INTO thread_purge_tombstone (mode, thread_id, purged_at, last_sequence)
-         VALUES ('work', ?, ?, 1)`,
-      )
-      .run(threadId, now);
-    expect(writeThreadToolCallPart(connection, part())).toEqual({
-      status: "refused",
-      reason: "thread-gone",
-    });
-    expect(readThreadToolCallRecords(connection, turn)).toEqual([]);
-  });
+  it.each(["chat", "work"] as const)(
+    "keeps no late tool result after a purge of %s history",
+    (mode) => {
+      const connection = open();
+      connection
+        .prepare(
+          `INSERT INTO thread_purge_tombstone (mode, thread_id, purged_at, last_sequence)
+         VALUES (?, ?, ?, 1)`,
+        )
+        .run(mode, threadId, now);
+      expect(writeThreadToolCallPart(connection, part({ mode }))).toEqual({
+        status: "refused",
+        reason: "thread-gone",
+      });
+      expect(readThreadToolCallRecords(connection, { ...turn, mode })).toEqual([]);
+    },
+  );
 });

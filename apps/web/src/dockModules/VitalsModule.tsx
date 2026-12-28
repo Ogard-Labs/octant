@@ -137,7 +137,7 @@ export default function VitalsModule(props: Props) {
   // A thread in a server Project works on that server, so its load is read
   // over the Project's SSH connection; any other thread reads this host.
   const serverProjects = useServerCodeProjects();
-  const serverProjectId = [...serverProjects.projects, ...serverProjects.workProjects].find(
+  const serverProjectId = [...serverProjects.projects, ...serverProjects.folderProjects].find(
     (project) =>
       props.subject.projectId !== undefined &&
       String(project.projectId) === String(props.subject.projectId),

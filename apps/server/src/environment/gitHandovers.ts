@@ -1,10 +1,6 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
-import {
-  decodeCodeThreadId,
-  decodeProjectId,
-  type EventActor,
-  type WindowId,
-} from "@octant/contracts";
+import { decodeProjectId, type EventActor, type WindowId } from "@octant/contracts";
 import {
   decodeGitHandoverRecord,
   type GitHandoverRecord,
@@ -14,7 +10,7 @@ import {
   type PersonalMoveResult,
 } from "@octant/contracts/thread-move-requests";
 import { projectExtraFolderRoots } from "@octant/domain";
-import type { CodeService } from "../code/codeService";
+import type { CheckoutThreadService } from "../checkout/checkoutThreadService";
 import {
   fetchHandover,
   handoverBranch,
@@ -22,16 +18,17 @@ import {
   handoverIdentity,
   handoverOrigin,
   publishHandover,
-} from "../code/gitHandoverBranch";
-import { cleanMoveCheckout } from "../code/managedWorktreeNodePorts";
-import { writeChatContent } from "../persistence/chatProjection";
+} from "../checkout/gitHandoverBranch";
+import { cleanMoveCheckout } from "../checkout/managedWorktreeNodePorts";
+import { writeFolderlessContent } from "../persistence/folderlessThreadProjection";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { threadMoveHeld } from "../persistence/threadMoveOwnership";
 import { deterministicUuid } from "../deterministicUuid";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import { movePreflightMessage, portableText, shareableProjectName } from "./movePreflight";
-import type { managedMoveCommand, moveProvider } from "./personalCodeMoves";
+import type { managedMoveCommand, moveProvider } from "./personalCheckoutMoves";
 import type { personalMoveHistory } from "./personalMoveHistory";
+import { readMoveCheckout } from "./moveThread";
 
 const aggregateType = "personal-git-handover";
 const refused = (message: string): PersonalMoveResult => ({ status: "refused", message });
@@ -41,8 +38,7 @@ type Inbox = Extract<PersonalMoveCommand, { kind: "list-handovers" | "continue-h
 
 export function gitHandovers(options: {
   readonly persistence: PersistenceService;
-  readonly service: CodeService;
-  readonly idle: (id: string, version: number) => boolean;
+  readonly service: CheckoutThreadService;
   readonly history: ReturnType<typeof personalMoveHistory>;
   readonly provider: () => ReturnType<typeof moveProvider>;
   readonly managedMoveCommand: typeof managedMoveCommand;
@@ -74,7 +70,7 @@ export function gitHandovers(options: {
   const currentProject = (projectId: string) => {
     const project = persistence.readProject(decodeProjectId(projectId));
     if (
-      project?.type === "code" &&
+      project?.type === THREAD_ROUTE.checkout &&
       project.lifecycle === "active" &&
       shareableProjectName(project.name) &&
       !projectExtraFolderRoots(project).length
@@ -107,11 +103,11 @@ export function gitHandovers(options: {
       command: Source,
       windowId: WindowId,
       version: number,
-      allowed: (revision: number) => boolean,
+      authorizedAndIdle: (revision: number) => boolean,
       send: (notice: Notice) => Promise<PersonalMoveReply | undefined>,
     ): Promise<PersonalMoveResult> {
       const { threadId, destination, note } = command;
-      const source = persistence.readCodeThread(decodeCodeThreadId(threadId));
+      const source = readMoveCheckout(connection, threadId);
       if (
         !source ||
         source.lifecycle !== "active" ||
@@ -124,13 +120,10 @@ export function gitHandovers(options: {
         source.toolConstraints?.length ||
         source.workingFolderId ||
         source.profileContext ||
-        !allowed(source.version)
+        !authorizedAndIdle(source.version)
       )
-        return refused("Choose an idle, independent Code thread with one available checkout.");
-      const current = () =>
-        allowed(source.version) &&
-        options.idle(threadId, source.version) &&
-        !threadMoveHeld(journal, threadId);
+        return refused("Choose an idle, independent thread with one available checkout.");
+      const current = () => authorizedAndIdle(source.version) && !threadMoveHeld(journal, threadId);
       if (!note.trim() || note !== note.trim() || !portableText(note) || note.includes("\0"))
         return refused("Remove sensitive text and private paths from the note.");
       const root = await service.moveRoot(windowId, source);
@@ -235,7 +228,7 @@ export function gitHandovers(options: {
       if (command.kind === "list-handovers") {
         const heads = connection
           .prepare(
-            "SELECT aggregate_id FROM event_journal WHERE aggregate_type=? GROUP BY aggregate_id HAVING MAX(aggregate_version)=1 ORDER BY MAX(global_sequence) DESC LIMIT 32",
+            "SELECT aggregate_id FROM event_journal WHERE stream=? GROUP BY aggregate_id HAVING MAX(aggregate_version)=1 ORDER BY MAX(global_sequence) DESC LIMIT 32",
           )
           .all(aggregateType) as readonly { readonly aggregate_id: string }[];
         const items = [];
@@ -287,8 +280,9 @@ export function gitHandovers(options: {
       if (!project || project.bindingHistory.at(-1)?.revisionId !== projectChoice.bindingRevisionId)
         return unavailable;
       if (notice.threadId) {
-        const existing = persistence.readCodeThread(decodeCodeThreadId(notice.threadId));
-        return existing?.projectId === project.id
+        const existing = readMoveCheckout(connection, notice.threadId);
+        return existing?.projectId === project.id &&
+          existing.bindingRevisionId === projectChoice.bindingRevisionId
           ? { status: "handover-started", threadId: notice.threadId }
           : unavailable;
       }
@@ -328,7 +322,13 @@ export function gitHandovers(options: {
           plan: notice.plan,
         };
         const start = options.managedMoveCommand(
-          { ...settings, code: { checkout, project: { ...projectChoice, name: project.name } } },
+          {
+            ...settings,
+            checkout: {
+              checkout,
+              project: { ...projectChoice, name: project.name },
+            },
+          },
           threadId,
           title,
         );
@@ -360,7 +360,7 @@ export function gitHandovers(options: {
               });
               const contentId = randomUUID();
               const digest = handoverDigest(body);
-              writeChatContent(connection, {
+              writeFolderlessContent(connection, {
                 contentId,
                 threadId,
                 role: "user",

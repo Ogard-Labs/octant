@@ -283,7 +283,7 @@ describe("ExtensionToolApprovalPrompt", () => {
       await screen.findByRole("button", { name: "Allow all tools of this server" }),
     ).toBeEnabled();
     expect(screen.getByRole("group", { name: "Extension tool approval" })).toHaveTextContent(
-      "in Chat threads outside a Project without asking",
+      "in text conversations outside a Project without asking",
     );
   });
 

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { decodeThreadRetentionState } from "@octant/contracts/thread-retention";
 import {
   createComposerStashStore,
@@ -11,16 +12,22 @@ async function observePairedDraftPurge() {
   const otherHost = "another-computer";
   const retention = decodeThreadRetentionState({
     windows: [],
-    tombstones: [{ mode: "code", threadId, purgedAt: "2026-11-24T20:00:00.000Z" }],
+    tombstones: [{ mode: THREAD_ROUTE.checkout, threadId, purgedAt: "2026-11-24T20:00:00.000Z" }],
   });
   const store = createComposerStashStore(indexedDB);
-  const purged = { host, mode: "code" as const, projectId: null, composerId: threadId, threadId };
+  const purged = {
+    host,
+    mode: THREAD_ROUTE.checkout,
+    projectId: null,
+    composerId: threadId,
+    threadId,
+  };
   const recovery = { ...purged, composerId: "restored-composer" };
   const sources = [
     { source: purged, text: "Purged draft" },
     { source: recovery, text: "Purged recovery" },
     { source: { ...purged, threadId: archiveId, composerId: archiveId }, text: "Archived" },
-    { source: { ...purged, mode: "work" as const }, text: "Work with the same ID" },
+    { source: { ...purged, mode: THREAD_ROUTE.folder }, text: "Work with the same ID" },
     { source: { ...purged, host: otherHost }, text: "Other computer" },
   ];
   for (const { source, text } of sources) {

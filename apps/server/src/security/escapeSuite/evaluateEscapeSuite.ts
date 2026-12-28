@@ -1,3 +1,5 @@
+import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -42,7 +44,7 @@ export interface EscapeSuiteCaseRow {
   readonly resolutionStep: string;
   readonly auditEvent: string;
   readonly relativePath?: string;
-  readonly mode?: "chat" | "work" | "code";
+  readonly mode?: ThreadRoute;
   readonly componentKind?: string;
   readonly declaredCapabilities?: ReadonlyArray<string>;
   readonly action?: string;
@@ -147,7 +149,7 @@ function resolveDenial(row: EscapeSuiteCaseRow): string {
     case "tool-action-authority": {
       const granted = decodeToolActionAuthority({
         hostId: ids.host,
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         projectId: ids.project,
         rootId: ids.root,
         worktreeId: ids.worktree,
@@ -183,7 +185,7 @@ function resolveDenial(row: EscapeSuiteCaseRow): string {
       return "allowed";
     }
     case "extension-mode-safety": {
-      const safe = isExtensionComponentModeSafe(row.mode ?? "chat", {
+      const safe = isExtensionComponentModeSafe(row.mode ?? THREAD_ROUTE.text, {
         id: "undeclared-shell" as never,
         kind: (row.componentKind ?? "mcp-tool") as never,
         displayName: "shell.exec",
@@ -253,15 +255,15 @@ function resolveDenial(row: EscapeSuiteCaseRow): string {
       try {
         validateWorkspaceReceipt({
           workspaceReceipt: {
-            kind: "code-worktree",
-            mode: "code",
+            kind: THREAD_WORKSPACE.checkout,
+            mode: THREAD_ROUTE.checkout,
             projectId: ids.project as never,
             checkoutRoot: "foreign-project",
             worktreeRoot: "forged-worktree",
             verified: false,
           },
           routingReceipt: {
-            mode: "code",
+            mode: THREAD_ROUTE.checkout,
           } as never,
         });
         return "allowed";

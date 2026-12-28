@@ -14,7 +14,7 @@ export const paneTerminalSlot = (paneId: PaneId, surfaceId: string): string =>
   `pane:${paneId}:${surfaceId}`;
 
 export interface TerminalDockFacts {
-  /** The thread the dock and bottom panel belong to, when it is a Code thread. */
+  /** The thread the dock and bottom panel belong to, when it is a checkout thread. */
   readonly threadId: string | undefined;
   readonly tabs: ReadonlyArray<{ readonly id: string; readonly surface: string }>;
 }

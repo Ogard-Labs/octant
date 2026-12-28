@@ -1,4 +1,4 @@
-import type { CodeThreadId, CoordinatorDoneWhen } from "@octant/contracts";
+import type { ThreadId, CoordinatorDoneWhen } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import {
   COORDINATOR_DONE_WHEN_INITIAL_DELAY_MS,
@@ -10,8 +10,8 @@ import {
   nextCoordinatorDoneWhenCheck,
 } from "./coordinatorDoneWhenPolicy";
 
-const THREAD_A = "10000000-0000-4000-8000-000000000011" as CodeThreadId;
-const THREAD_B = "10000000-0000-4000-8000-000000000012" as CodeThreadId;
+const THREAD_A = "10000000-0000-4000-8000-000000000011" as ThreadId;
+const THREAD_B = "10000000-0000-4000-8000-000000000012" as ThreadId;
 
 const condition: CoordinatorDoneWhen = {
   items: [

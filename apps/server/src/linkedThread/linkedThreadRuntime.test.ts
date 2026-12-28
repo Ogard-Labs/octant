@@ -1,5 +1,6 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { describe, expect, it, vi } from "vitest";
-import type { ChatThread, WindowId } from "@octant/contracts";
+import type { ThreadWithoutFolder, WindowId } from "@octant/contracts";
 import { LINKED_THREAD_REVIEW_ISOLATED_AUTHORITY } from "@octant/domain";
 import { createLinkedThreadRuntime } from "./linkedThreadRuntime";
 
@@ -17,12 +18,12 @@ const sourceThread = {
   version: 2,
   createdAt: now,
   updatedAt: now,
-} as ChatThread;
+} as ThreadWithoutFolder;
 
 describe("createLinkedThreadRuntime", () => {
   it("creates real Chat peers with the source route and starts each review turn", async () => {
     const execute = vi.fn(async (command: Record<string, unknown>) => {
-      if (command.kind === "create-chat-thread") {
+      if (command.kind === THREAD_COMMAND.text.create) {
         return {
           kind: "thread-created",
           thread: {
@@ -33,7 +34,7 @@ describe("createLinkedThreadRuntime", () => {
           },
         };
       }
-      if (command.kind === "send-chat-turn") return { kind: "turn-created" };
+      if (command.kind === THREAD_COMMAND.text.sendTurn) return { kind: "turn-created" };
       throw new Error("unexpected command");
     });
     const service = createLinkedThreadRuntime({
@@ -42,7 +43,7 @@ describe("createLinkedThreadRuntime", () => {
         actorId: "00000000-0000-4000-8000-000000000001" as never,
       },
       chat: { execute } as never,
-      readChatThreadView: () => ({ thread: sourceThread }),
+      readFolderlessThreadView: () => ({ thread: sourceThread }),
     });
     const windowId = "00000000-0000-4000-8000-000000000099" as WindowId;
     const scope = {
@@ -79,13 +80,13 @@ describe("createLinkedThreadRuntime", () => {
       receipt: { status: "accepted" },
     });
     expect(
-      execute.mock.calls.filter(([command]) => command.kind === "create-chat-thread"),
+      execute.mock.calls.filter(([command]) => command.kind === THREAD_COMMAND.text.create),
     ).toHaveLength(2);
     expect(
-      execute.mock.calls.filter(([command]) => command.kind === "send-chat-turn"),
+      execute.mock.calls.filter(([command]) => command.kind === THREAD_COMMAND.text.sendTurn),
     ).toHaveLength(2);
     for (const [command] of execute.mock.calls.filter(
-      ([candidate]) => candidate.kind === "send-chat-turn",
+      ([candidate]) => candidate.kind === THREAD_COMMAND.text.sendTurn,
     )) {
       expect(command).toMatchObject({ prompt: "Review the migration plan." });
     }
@@ -98,7 +99,7 @@ describe("createLinkedThreadRuntime", () => {
         actorId: "00000000-0000-4000-8000-000000000001" as never,
       },
       chat: { execute: vi.fn() } as never,
-      readChatThreadView: () => undefined,
+      readFolderlessThreadView: () => undefined,
     });
     const outcome = await service.execute("00000000-0000-4000-8000-000000000099" as WindowId, {
       kind: "linked-thread-prompt-preview",
@@ -128,7 +129,7 @@ describe("createLinkedThreadRuntime", () => {
   it("reports a created peer even when its first review turn fails", async () => {
     let sendCount = 0;
     const execute = vi.fn(async (command: Record<string, unknown>) => {
-      if (command.kind === "create-chat-thread") {
+      if (command.kind === THREAD_COMMAND.text.create) {
         return {
           kind: "thread-created",
           thread: {
@@ -139,7 +140,7 @@ describe("createLinkedThreadRuntime", () => {
           },
         };
       }
-      if (command.kind === "send-chat-turn") {
+      if (command.kind === THREAD_COMMAND.text.sendTurn) {
         sendCount += 1;
         if (sendCount === 2) throw new Error("provider unavailable");
         return { kind: "turn-created" };
@@ -152,7 +153,7 @@ describe("createLinkedThreadRuntime", () => {
         actorId: "00000000-0000-4000-8000-000000000001" as never,
       },
       chat: { execute } as never,
-      readChatThreadView: () => ({ thread: sourceThread }),
+      readFolderlessThreadView: () => ({ thread: sourceThread }),
     });
     const windowId = "00000000-0000-4000-8000-000000000099" as WindowId;
     const scope = {

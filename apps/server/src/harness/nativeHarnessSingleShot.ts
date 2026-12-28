@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   ProviderAttachmentInput,
   ProviderFailure,
@@ -76,7 +77,7 @@ export async function completeOnceOutcome(input: OneShotInput): Promise<OneShotO
     const connection = yield* input.driver.acquire({
       instanceId: input.providerInstanceId,
       projectRoot: input.projectRoot,
-      mode: "chat",
+      mode: THREAD_ROUTE.text,
     });
     yield* Effect.addFinalizer(() =>
       connection.stop(input.sessionId).pipe(Effect.catch(() => Effect.void)),

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { CodeThread, CodeThreadId } from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
+import type { ThreadWithCheckout } from "@octant/contracts/checkout-threads";
 import type { CodeApprovalId } from "@octant/contracts";
 import {
   collectThreadAttention as resolveAttention,
@@ -20,20 +21,20 @@ const codeBase = {
   executionPolicy: "approval-gated" as const,
   lifecycle: "active" as const,
   providerInstanceId: "provider-one" as never,
-  projectId: "project-1" as CodeThread["projectId"],
+  projectId: "project-1" as ThreadWithCheckout["projectId"],
 };
 
 describe("collecting thread attention", () => {
-  it("reads a finished Chat turn as unread and a durable question as a follow-up", () => {
+  it("reads a finished folderless turn as unread and a durable question as a follow-up", () => {
     expect(
       collectThreadAttentionSignals({
-        chatThreads: [
+        folderlessThreads: [
           { threadId: "chat-a", title: "Unread thread", unread: true },
           { threadId: "chat-b", title: "Asked thread", followUp: true, unread: true },
           { threadId: "chat-c", title: "Quiet thread" },
         ],
-        workThreads: [],
-        codeThreads: [],
+        folderThreads: [],
+        checkoutThreads: [],
       }),
     ).toEqual([
       { threadId: "chat-a", reason: "turn-finished", title: "Unread thread", source: "chat" },
@@ -44,13 +45,13 @@ describe("collecting thread attention", () => {
   it("puts live requests ahead of an unread turn in every mode", () => {
     const row = { title: "Thread", unread: true, activity: "attention" as const };
     const { signals } = collectThreadAttention({
-      chatThreads: [{ ...row, threadId: "chat", awaitingKind: "approval" }],
-      workThreads: [{ ...row, threadId: "work", awaitingKind: "user-input" }],
-      codeThreads: [
+      folderlessThreads: [{ ...row, threadId: "chat", awaitingKind: "approval" }],
+      folderThreads: [{ ...row, threadId: "work", awaitingKind: "user-input" }],
+      checkoutThreads: [
         {
           ...codeBase,
           title: row.title,
-          threadId: "code" as CodeThreadId,
+          threadId: "code" as ThreadId,
           unread: true,
           awaitingInput: true,
         },
@@ -63,15 +64,15 @@ describe("collecting thread attention", () => {
     ]);
   });
 
-  it("reads Work thread attention the same way as Chat", () => {
+  it("reads folder thread attention the same way as Chat", () => {
     expect(
       collectThreadAttentionSignals({
-        chatThreads: [],
-        workThreads: [
+        folderlessThreads: [],
+        folderThreads: [
           { threadId: "work-a", title: "Unread work", unread: true, projectId: "project-1" },
           { threadId: "work-b", title: "Asked work", followUp: true },
         ],
-        codeThreads: [],
+        checkoutThreads: [],
       }),
     ).toEqual([
       {
@@ -85,11 +86,11 @@ describe("collecting thread attention", () => {
     ]);
   });
 
-  it("surfaces a due line in a Work Project's status as its own signal", () => {
+  it("surfaces a due line in a folder Project's status as its own signal", () => {
     expect(
       collectThreadAttentionSignals({
-        chatThreads: [],
-        workThreads: [
+        folderlessThreads: [],
+        folderThreads: [
           {
             threadId: "work-a",
             title: "Renewal prep",
@@ -110,7 +111,7 @@ describe("collecting thread attention", () => {
             },
           },
         ],
-        codeThreads: [],
+        checkoutThreads: [],
       }),
     ).toEqual([
       {
@@ -134,12 +135,12 @@ describe("collecting thread attention", () => {
   it("surfaces Work attention while it waits for a decision or input", () => {
     expect(
       collectThreadAttentionSignals({
-        chatThreads: [],
-        workThreads: [
+        folderlessThreads: [],
+        folderThreads: [
           { threadId: "work-attention", title: "Approval", activity: "attention" },
           { threadId: "work-working", title: "Working", activity: "working" },
         ],
-        codeThreads: [],
+        checkoutThreads: [],
       }),
     ).toEqual([
       {
@@ -155,8 +156,8 @@ describe("collecting thread attention", () => {
   it("reports a pending Work approval as waiting for approval", () => {
     expect(
       collectThreadAttentionSignals({
-        chatThreads: [],
-        workThreads: [
+        folderlessThreads: [],
+        folderThreads: [
           {
             threadId: "work-approval",
             title: "Approval",
@@ -164,7 +165,7 @@ describe("collecting thread attention", () => {
             awaitingKind: "approval",
           },
         ],
-        codeThreads: [],
+        checkoutThreads: [],
       }),
     ).toEqual([
       {
@@ -177,23 +178,23 @@ describe("collecting thread attention", () => {
     ]);
   });
 
-  it("reports a Chat or Code thread whose agent waits on its own approval as waiting for approval", () => {
+  it("reports a text or checkout thread whose agent waits on its own approval as waiting for approval", () => {
     const code = {
       executionPolicy: "approval-gated" as const,
       lifecycle: "active" as const,
       providerInstanceId: "provider-one" as never,
-      projectId: "project-1" as CodeThread["projectId"],
-      threadId: "code-a" as CodeThreadId,
+      projectId: "project-1" as ThreadWithCheckout["projectId"],
+      threadId: "code-a" as ThreadId,
       title: "Fix the parser",
       awaitingInput: true,
     };
     expect(
       collectThreadAttentionSignals({
-        chatThreads: [
+        folderlessThreads: [
           { threadId: "chat-a", title: "Plan", activity: "attention", awaitingKind: "approval" },
         ],
-        workThreads: [],
-        codeThreads: [code],
+        folderThreads: [],
+        checkoutThreads: [code],
       }),
     ).toEqual([
       {
@@ -214,14 +215,14 @@ describe("collecting thread attention", () => {
     ]);
   });
 
-  it("reports a Chat thread whose turn waits on a question as waiting for an answer", () => {
+  it("reports a text thread whose turn waits on a question as waiting for an answer", () => {
     expect(
       collectThreadAttentionSignals({
-        chatThreads: [
+        folderlessThreads: [
           { threadId: "chat-q", title: "Plan", activity: "attention", awaitingKind: "user-input" },
         ],
-        workThreads: [],
-        codeThreads: [],
+        folderThreads: [],
+        checkoutThreads: [],
       }),
     ).toEqual([
       {
@@ -237,8 +238,8 @@ describe("collecting thread attention", () => {
   it("reports a pending Work question as a question", () => {
     expect(
       collectThreadAttentionSignals({
-        chatThreads: [],
-        workThreads: [
+        folderlessThreads: [],
+        folderThreads: [
           {
             threadId: "work-question",
             title: "Question",
@@ -246,7 +247,7 @@ describe("collecting thread attention", () => {
             awaitingKind: "user-input",
           },
         ],
-        codeThreads: [],
+        checkoutThreads: [],
       }),
     ).toEqual([
       {
@@ -259,7 +260,7 @@ describe("collecting thread attention", () => {
     ]);
   });
 
-  it("reports a Code thread parked on a question as a question, once, never as an approval", () => {
+  it("reports a checkout thread parked on a question as a question, once, never as an approval", () => {
     const asking = {
       threadId: "code-a",
       title: "Parser",
@@ -268,15 +269,19 @@ describe("collecting thread attention", () => {
     } as never;
     const signal = { threadId: "code-a", title: "Parser", source: "code" as const };
     expect(
-      collectThreadAttentionSignals({ chatThreads: [], workThreads: [], codeThreads: [asking] }),
+      collectThreadAttentionSignals({
+        folderlessThreads: [],
+        folderThreads: [],
+        checkoutThreads: [asking],
+      }),
     ).toEqual([{ ...signal, reason: "question-asked", detail: "Waiting for your answer." }]);
     // An open thread already names the question itself.
     expect(
       collectThreadAttentionSignals({
-        chatThreads: [],
-        workThreads: [],
-        codeThreads: [asking],
-        codeProviderRequestsByThreadId: {
+        folderlessThreads: [],
+        folderThreads: [],
+        checkoutThreads: [asking],
+        checkoutProviderRequestsByThreadId: {
           "code-a": [{ kind: "user-input", prompt: "Support the older format?" } as never],
         },
       }),
@@ -288,13 +293,17 @@ describe("collecting thread attention", () => {
     (lifecycle) => {
       const thread = {
         ...codeBase,
-        threadId: "held" as CodeThreadId,
+        threadId: "held" as ThreadId,
         title: "Held",
         unread: true,
         lifecycle,
       };
       const signals = (row: typeof thread & { awaitingInput?: boolean }) =>
-        collectThreadAttentionSignals({ chatThreads: [], workThreads: [], codeThreads: [row] });
+        collectThreadAttentionSignals({
+          folderlessThreads: [],
+          folderThreads: [],
+          checkoutThreads: [row],
+        });
       expect(signals(thread)).toEqual([]);
       expect(signals({ ...thread, awaitingInput: true })).toMatchObject([
         { reason: "approval-required", threadId: thread.threadId },
@@ -302,52 +311,54 @@ describe("collecting thread attention", () => {
     },
   );
 
-  it("lists a Code thread that finished a turn in the background, as Home counts it", () => {
+  it("lists a checkout thread that finished a turn in the background, as Home counts it", () => {
     const base = {
       executionPolicy: "approval-gated" as const,
       lifecycle: "active" as const,
       providerInstanceId: "provider-one" as never,
-      projectId: "project-1" as CodeThread["projectId"],
+      projectId: "project-1" as ThreadWithCheckout["projectId"],
     };
     expect(
       collectThreadAttentionSignals({
-        chatThreads: [],
-        workThreads: [],
-        codeThreads: [
+        folderlessThreads: [],
+        folderThreads: [],
+        checkoutThreads: [
           {
             ...base,
-            threadId: "code-done" as CodeThreadId,
+            threadId: "code-done" as ThreadId,
             title: "Finished",
             unread: true,
-            coordinatorThreadId: "project-chat" as CodeThreadId,
+            coordinatorThreadId: "project-chat" as ThreadId,
           },
           {
             ...base,
-            threadId: "project-chat" as CodeThreadId,
+            threadId: "project-chat" as ThreadId,
             title: "Project",
             unreadProjectReports: true,
             projectConversation: true,
           },
           {
             ...base,
-            threadId: "project-inline" as CodeThreadId,
+            threadId: "project-inline" as ThreadId,
             title: "Project with a direct reply",
             projectConversation: true,
             unread: true,
           },
           {
             ...base,
-            threadId: "code-running" as CodeThreadId,
+            threadId: "code-running" as ThreadId,
             title: "Still running",
             unread: true,
             executing: true,
           },
           {
             ...base,
-            threadId: "code-completed" as CodeThreadId,
+            threadId: "code-completed" as ThreadId,
             title: "Completed",
             unread: true,
-            completedAt: "2026-10-01T10:00:00.000Z" as NonNullable<CodeThread["completedAt"]>,
+            completedAt: "2026-10-01T10:00:00.000Z" as NonNullable<
+              ThreadWithCheckout["completedAt"]
+            >,
           },
         ],
       }),
@@ -370,12 +381,12 @@ describe("collecting thread attention", () => {
   });
 
   it("raises a live Code approval with the summary the workspace shows", () => {
-    const threadId = "code-a" as CodeThreadId;
+    const threadId = "code-a" as ThreadId;
     expect(
       collectThreadAttentionSignals({
-        chatThreads: [],
-        workThreads: [],
-        codeProviderRequestsByThreadId: {
+        folderlessThreads: [],
+        folderThreads: [],
+        checkoutProviderRequestsByThreadId: {
           "code-a": [
             {
               kind: "approval",
@@ -385,12 +396,12 @@ describe("collecting thread attention", () => {
             { kind: "input", requestId: "input-1", prompt: "Which branch?", options: [] },
           ],
         },
-        codeThreads: [
+        checkoutThreads: [
           {
             executionPolicy: "approval-gated",
             lifecycle: "active",
             providerInstanceId: "provider-one" as never,
-            projectId: "project-1" as CodeThread["projectId"],
+            projectId: "project-1" as ThreadWithCheckout["projectId"],
             threadId,
             title: "Diff pane",
           },
@@ -416,14 +427,14 @@ describe("collecting thread attention", () => {
     ]);
   });
 
-  it("raises provider requests from a background Code thread that is not active", () => {
-    const activeThreadId = "code-active" as CodeThreadId;
-    const backgroundThreadId = "code-background" as CodeThreadId;
+  it("raises provider requests from a background checkout thread that is not active", () => {
+    const activeThreadId = "code-active" as ThreadId;
+    const backgroundThreadId = "code-background" as ThreadId;
     expect(
       collectThreadAttentionSignals({
-        chatThreads: [],
-        workThreads: [],
-        codeProviderRequestsByThreadId: {
+        folderlessThreads: [],
+        folderThreads: [],
+        checkoutProviderRequestsByThreadId: {
           "code-background": [
             {
               kind: "approval",
@@ -432,12 +443,12 @@ describe("collecting thread attention", () => {
             },
           ],
         },
-        codeThreads: [
+        checkoutThreads: [
           {
             executionPolicy: "approval-gated",
             lifecycle: "active",
             providerInstanceId: "provider-one" as never,
-            projectId: "project-1" as CodeThread["projectId"],
+            projectId: "project-1" as ThreadWithCheckout["projectId"],
             threadId: activeThreadId,
             title: "Active thread",
           },
@@ -445,7 +456,7 @@ describe("collecting thread attention", () => {
             executionPolicy: "approval-gated",
             lifecycle: "active",
             providerInstanceId: "provider-one" as never,
-            projectId: "project-2" as CodeThread["projectId"],
+            projectId: "project-2" as ThreadWithCheckout["projectId"],
             threadId: backgroundThreadId,
             title: "Background thread",
           },
@@ -466,12 +477,12 @@ describe("collecting thread attention", () => {
   it("ignores empty provider-request entries", () => {
     expect(
       collectThreadAttentionSignals({
-        chatThreads: [],
-        workThreads: [],
-        codeProviderRequestsByThreadId: {
+        folderlessThreads: [],
+        folderThreads: [],
+        checkoutProviderRequestsByThreadId: {
           "code-a": [],
         },
-        codeThreads: [],
+        checkoutThreads: [],
       }),
     ).toEqual([]);
   });
@@ -479,13 +490,13 @@ describe("collecting thread attention", () => {
 
 describe("collecting thread stops", () => {
   const now = Date.parse("2026-12-07T12:00:00.000Z");
-  const at = (value: string) => value as NonNullable<CodeThread["completedAt"]>;
+  const at = (value: string) => value as NonNullable<ThreadWithCheckout["completedAt"]>;
 
-  it("raises a failed turn for a Chat, a Work and a Code thread whose row says so", () => {
+  it("raises a failed turn for a Chat, a Work and a checkout thread whose row says so", () => {
     expect(
       collectThreadStops(
         {
-          chatThreads: [
+          folderlessThreads: [
             {
               threadId: "chat-a",
               title: "Chat",
@@ -497,7 +508,7 @@ describe("collecting thread stops", () => {
             // Read already: the person saw the failure, so it is not raised again.
             { threadId: "chat-c", title: "Read", latestTurnFailed: true },
           ],
-          workThreads: [
+          folderThreads: [
             {
               threadId: "work-a",
               title: "Work",
@@ -506,10 +517,10 @@ describe("collecting thread stops", () => {
               projectId: "project-1",
             },
           ],
-          codeThreads: [
+          checkoutThreads: [
             {
               ...codeBase,
-              threadId: "code-a" as CodeThreadId,
+              threadId: "code-a" as ThreadId,
               title: "Code",
               latestTurnFailed: true,
               stopId: "work-1",
@@ -550,7 +561,7 @@ describe("collecting thread stops", () => {
     expect(
       collectThreadStops(
         {
-          chatThreads: [
+          folderlessThreads: [
             {
               threadId: "chat-a",
               title: "Reset named",
@@ -566,8 +577,8 @@ describe("collecting thread stops", () => {
               limited: { resetsAt: at("2026-12-07T11:00:00.000Z") },
             },
           ],
-          workThreads: [],
-          codeThreads: [],
+          folderThreads: [],
+          checkoutThreads: [],
         },
         now,
       ),
@@ -587,7 +598,7 @@ describe("collecting thread stops", () => {
     const snooze = { until: at("2026-12-08T09:00:00.000Z"), at: at("2026-12-07T11:00:00.000Z") };
     const result = collectThreadAttention(
       {
-        chatThreads: [
+        folderlessThreads: [
           {
             threadId: "ended",
             title: "Ended",
@@ -597,8 +608,8 @@ describe("collecting thread stops", () => {
           { threadId: "held", title: "Held", unread: true, snooze },
           { threadId: "limited", title: "Reset", unread: true, limited: { resetsAt: snooze.at } },
         ],
-        workThreads: [],
-        codeThreads: [],
+        folderThreads: [],
+        checkoutThreads: [],
       },
       now,
     );
@@ -611,7 +622,7 @@ describe("collecting thread stops", () => {
     expect(
       collectThreadStops(
         {
-          chatThreads: [
+          folderlessThreads: [
             { threadId: "chat-a", title: "Snoozed", latestTurnFailed: true, snooze, unread: true },
             {
               threadId: "chat-b",
@@ -621,19 +632,21 @@ describe("collecting thread stops", () => {
               completedAt: "2026-12-07T10:00:00.000Z",
             },
           ],
-          workThreads: [{ threadId: "work-a", title: "Snoozed", limited: {}, snooze }],
-          codeThreads: [
+          folderThreads: [{ threadId: "work-a", title: "Snoozed", limited: {}, snooze }],
+          checkoutThreads: [
             {
               ...codeBase,
-              threadId: "code-a" as CodeThreadId,
+              threadId: "code-a" as ThreadId,
               title: "Put away",
               latestTurnFailed: true,
               unread: true,
-              completedAt: "2026-12-07T10:00:00.000Z" as NonNullable<CodeThread["completedAt"]>,
+              completedAt: "2026-12-07T10:00:00.000Z" as NonNullable<
+                ThreadWithCheckout["completedAt"]
+              >,
             },
             {
               ...codeBase,
-              threadId: "code-b" as CodeThreadId,
+              threadId: "code-b" as ThreadId,
               title: "Snoozed",
               latestTurnFailed: true,
               unread: true,
@@ -648,16 +661,19 @@ describe("collecting thread stops", () => {
 
   it("keeps failed and limited turns out of Finished and only visits the failure in the jump", () => {
     const quiet = {
-      chatThreads: [{ threadId: "chat-a", title: "Chat", unread: true }],
-      workThreads: [{ threadId: "work-a", title: "Work", unread: true }],
-      codeThreads: [
-        { ...codeBase, threadId: "code-a" as CodeThreadId, title: "Code", unread: true },
+      folderlessThreads: [{ threadId: "chat-a", title: "Chat", unread: true }],
+      folderThreads: [{ threadId: "work-a", title: "Work", unread: true }],
+      checkoutThreads: [
+        { ...codeBase, threadId: "code-a" as ThreadId, title: "Code", unread: true },
       ],
     };
     const stopped = {
-      chatThreads: quiet.chatThreads.map((row) => ({ ...row, latestTurnFailed: true as const })),
-      workThreads: quiet.workThreads.map((row) => ({ ...row, limited: {} })),
-      codeThreads: quiet.codeThreads.map((row) => ({
+      folderlessThreads: quiet.folderlessThreads.map((row) => ({
+        ...row,
+        latestTurnFailed: true as const,
+      })),
+      folderThreads: quiet.folderThreads.map((row) => ({ ...row, limited: {} })),
+      checkoutThreads: quiet.checkoutThreads.map((row) => ({
         ...row,
         latestTurnFailed: true as const,
         limited: {},
@@ -683,7 +699,7 @@ describe("collecting the threads whose row reads Failed", () => {
     expect(
       collectFailedThreads(
         {
-          chatThreads: [
+          folderlessThreads: [
             { threadId: "read", title: "Read", ...failed },
             { threadId: "running", title: "Running", activity: "working", ...failed },
             { threadId: "asking", title: "Asking", activity: "attention", ...failed },
@@ -696,8 +712,8 @@ describe("collecting the threads whose row reads Failed", () => {
             },
             { threadId: "fine", title: "Fine" },
           ],
-          workThreads: [{ threadId: "work", title: "Work", projectId: "project-1", ...failed }],
-          codeThreads: [],
+          folderThreads: [{ threadId: "work", title: "Work", projectId: "project-1", ...failed }],
+          checkoutThreads: [],
         },
         now,
       ),

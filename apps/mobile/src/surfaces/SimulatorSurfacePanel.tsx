@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -19,7 +20,7 @@ import {
 import {
   decodeAppleActionRequest,
   LOCAL_TOOL_HOST_ID,
-  type CodeThread,
+  type ThreadWithCheckout,
   type DeviceAccessLevel,
 } from "@octant/contracts";
 import type {
@@ -58,7 +59,7 @@ export interface SimulatorSurfacePanelProps {
   readonly onTarget?: ReportRemoteTarget;
   readonly transport: MobileRemoteTransport;
   readonly thread: Pick<
-    CodeThread,
+    ThreadWithCheckout,
     "id" | "checkoutId" | "projectId" | "providerInstanceId" | "executionPolicy"
   >;
   /** Whether the host said this session acts as its own person. */
@@ -110,7 +111,7 @@ const FIRST_PICTURE_MS = 5_000;
 const NEW_SCREEN_MS = 300;
 
 /**
- * A Code thread's Simulator on the phone: the booted Simulators to choose
+ * A checkout thread's Simulator on the phone: the booted Simulators to choose
  * from, the chosen one's screen as the host streams it, and taps, swipes,
  * typing, and Home sent back to it.
  *
@@ -128,7 +129,7 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
     () => ({
       authority: {
         hostId: LOCAL_TOOL_HOST_ID,
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         projectId: thread.projectId,
         providerInstanceId: thread.providerInstanceId,
         extension: { kind: "core" },
@@ -185,7 +186,7 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
       const listed = await listMobileThreadDirectory({
         transport,
         scope: {
-          mode: "code",
+          mode: THREAD_ROUTE.checkout,
           threadId: String(scope.threadId),
           checkoutId: String(scope.checkoutId),
         },

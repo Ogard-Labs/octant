@@ -1,3 +1,9 @@
+import {
+  THREAD_COMMAND_PATH,
+  serializeThreadCommand,
+  THREAD_COMMAND,
+  THREAD_HEADERS,
+} from "@octant/contracts/thread-protocol";
 import type { ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { access, mkdir, mkdtemp, rm } from "node:fs/promises";
@@ -35,7 +41,7 @@ const FIXTURE_IMAGE_BYTES = Uint8Array.from(
     "base64",
   ),
 );
-export interface PackagedChatSmokeDirectories {
+export interface PackagedThreadSmokeDirectories {
   readonly root: string;
   readonly dataDirectory: string;
   readonly configDirectory: string;
@@ -43,14 +49,14 @@ export interface PackagedChatSmokeDirectories {
   readonly attachmentDirectory: string;
 }
 
-export interface PackagedChatProcess {
+export interface PackagedThreadProcess {
   readonly pid: number;
   readonly ppid: number;
   readonly pgid: number;
   readonly command: string;
 }
 
-export function createPackagedChatSmokeDirectories(root: string): PackagedChatSmokeDirectories {
+export function createPackagedThreadSmokeDirectories(root: string): PackagedThreadSmokeDirectories {
   const dataDirectory = join(root, "data");
   return {
     root,
@@ -61,9 +67,9 @@ export function createPackagedChatSmokeDirectories(root: string): PackagedChatSm
   };
 }
 
-export function packagedChatEnvironment(
+export function packagedFolderlessThreadEnvironment(
   source: NodeJS.ProcessEnv,
-  directories: PackagedChatSmokeDirectories,
+  directories: PackagedThreadSmokeDirectories,
 ): NodeJS.ProcessEnv {
   return packagedServerEnvironment(
     { ...source, HOME: directories.configDirectory, TMPDIR: directories.scratchDirectory },
@@ -71,10 +77,10 @@ export function packagedChatEnvironment(
   );
 }
 
-export function findOwnedPackagedChatProcesses(
-  current: readonly PackagedChatProcess[],
+export function findOwnedPackagedThreadProcesses(
+  current: readonly PackagedThreadProcess[],
   options: { readonly appPid: number; readonly serverEntry: string },
-): { readonly app: PackagedChatProcess; readonly server: PackagedChatProcess } {
+): { readonly app: PackagedThreadProcess; readonly server: PackagedThreadProcess } {
   const app = current.find((process) => process.pid === options.appPid);
   if (app === undefined) throw new Error("Packaged Octant managed app identity is unavailable.");
   const server = current.find(
@@ -86,8 +92,8 @@ export function findOwnedPackagedChatProcesses(
   return { app, server };
 }
 
-export function assertNoOwnedPackagedChatProcesses(
-  current: readonly PackagedChatProcess[],
+export function assertNoOwnedPackagedThreadProcesses(
+  current: readonly PackagedThreadProcess[],
   options: {
     readonly appPid: number;
     readonly processGroup: number;
@@ -106,7 +112,7 @@ export function assertNoOwnedPackagedChatProcesses(
   }
 }
 
-interface PackagedChatLifecycleOptions<Setup, Baseline, App, Result> {
+interface PackagedFolderlessThreadLifecycleOptions<Setup, Baseline, App, Result> {
   readonly createRoot: () => Promise<string>;
   readonly setup: (root: string) => Promise<Setup>;
   readonly inspectBaseline: (root: string, setup: Setup) => Promise<Baseline>;
@@ -117,8 +123,8 @@ interface PackagedChatLifecycleOptions<Setup, Baseline, App, Result> {
   readonly removeRoot: (root: string) => Promise<void>;
 }
 
-export async function withPackagedChatLifecycle<Setup, Baseline, App, Result>(
-  options: PackagedChatLifecycleOptions<Setup, Baseline, App, Result>,
+export async function withPackagedFolderlessThreadLifecycle<Setup, Baseline, App, Result>(
+  options: PackagedFolderlessThreadLifecycleOptions<Setup, Baseline, App, Result>,
 ): Promise<Result> {
   let root: string | undefined;
   let setup: Setup | undefined;
@@ -183,7 +189,7 @@ interface ProviderFixture {
   readonly close: () => Promise<void>;
 }
 
-export async function startPackagedChatProviderFixture(): Promise<ProviderFixture> {
+export async function startPackagedThreadProviderFixture(): Promise<ProviderFixture> {
   let receivedNativeImage = false;
   const server = createServer(async (request, response) => {
     const pathname = new URL(request.url ?? "/", "http://127.0.0.1").pathname;
@@ -360,10 +366,10 @@ async function main(): Promise<void> {
   }
   await Promise.all([access(executable, 1), access(serverEntry)]);
   await assertSmokePortAvailable();
-  await withPackagedChatLifecycle({
+  await withPackagedFolderlessThreadLifecycle({
     createRoot: () => mkdtemp(resolve(tmpdir(), "octant-packaged-chat.")),
     setup: async (root) => {
-      const directories = createPackagedChatSmokeDirectories(root);
+      const directories = createPackagedThreadSmokeDirectories(root);
       await Promise.all([
         mkdir(directories.dataDirectory, { recursive: true, mode: 0o700 }),
         mkdir(directories.configDirectory, { recursive: true, mode: 0o700 }),
@@ -372,8 +378,8 @@ async function main(): Promise<void> {
       ]);
       return {
         directories,
-        env: packagedChatEnvironment(process.env, directories),
-        fixture: await startPackagedChatProviderFixture(),
+        env: packagedFolderlessThreadEnvironment(process.env, directories),
+        fixture: await startPackagedThreadProviderFixture(),
       };
     },
     inspectBaseline: () => processIdentities(),
@@ -383,7 +389,7 @@ async function main(): Promise<void> {
         child: app.child,
         outputTail: app.outputTail,
         identities: undefined as
-          | { readonly app: PackagedChatProcess; readonly server: PackagedChatProcess }
+          | { readonly app: PackagedThreadProcess; readonly server: PackagedThreadProcess }
           | undefined,
       };
     },
@@ -393,10 +399,10 @@ async function main(): Promise<void> {
       const capability = await waitForWindowCapability(setup.directories.dataDirectory, 20_000);
       const providerInstanceId = randomUUID();
       await createFixtureProvider(capability, providerInstanceId, setup.fixture.baseUrl);
-      await initializeChatSettings(capability, providerInstanceId);
-      const threadId = await createChatThread(capability);
-      const attachmentId = await uploadChatAttachment(capability, threadId);
-      await smokeChatTurn(capability, threadId, attachmentId);
+      await initializeFolderlessSettings(capability, providerInstanceId);
+      const threadId = await createFolderlessThread(capability);
+      const attachmentId = await uploadFolderlessAttachment(capability, threadId);
+      await smokeFolderlessTurn(capability, threadId, attachmentId);
       setup.fixture.assertReceivedNativeImage();
       await Promise.all([
         access(setup.directories.scratchDirectory),
@@ -417,7 +423,7 @@ async function main(): Promise<void> {
         assertNoProcesses: () =>
           waitForProcessCleanup(
             (remainingMs) =>
-              assertPackagedChatCleanup(
+              assertPackagedThreadCleanup(
                 baseline,
                 app.child.pid,
                 app.identities?.server.pid,
@@ -435,9 +441,9 @@ async function main(): Promise<void> {
   );
 }
 
-async function createChatThread(capability: string): Promise<string> {
-  const result = await chatRequest("/api/chat/commands", capability, {
-    kind: "create-chat-thread",
+async function createFolderlessThread(capability: string): Promise<string> {
+  const result = await threadRequest(THREAD_COMMAND_PATH.text, capability, {
+    kind: THREAD_COMMAND.text.create,
     title: "Packaged Chat smoke",
   });
   if (!isRecord(result) || result.kind !== "thread-created" || !isRecord(result.thread)) {
@@ -467,12 +473,12 @@ async function createFixtureProvider(
   }
 }
 
-async function initializeChatSettings(
+async function initializeFolderlessSettings(
   capability: string,
   providerInstanceId: string,
 ): Promise<void> {
-  const result = await chatRequest("/api/chat/commands", capability, {
-    kind: "update-chat-settings",
+  const result = await threadRequest(THREAD_COMMAND_PATH.text, capability, {
+    kind: THREAD_COMMAND.text.updateSettings,
     expectedVersion: 0,
     defaultProviderInstanceId: providerInstanceId,
     defaultModelId: FIXTURE_MODEL_ID,
@@ -485,28 +491,28 @@ async function initializeChatSettings(
   }
 }
 
-async function smokeChatTurn(
+async function smokeFolderlessTurn(
   capability: string,
   threadId: string,
   attachmentId: string,
 ): Promise<void> {
-  const view = await readChatThread(capability, threadId);
+  const view = await readThreadWithoutFolder(capability, threadId);
   const thread = isRecord(view.thread) ? view.thread : undefined;
   if (thread === undefined || typeof thread.version !== "number") {
-    throw new Error("Packaged Chat thread version evidence is invalid.");
+    throw new Error("Packaged text thread version evidence is invalid.");
   }
-  const result = await chatRequest("/api/chat/commands", capability, {
-    kind: "send-chat-turn",
+  const result = await threadRequest(THREAD_COMMAND_PATH.text, capability, {
+    kind: THREAD_COMMAND.text.sendTurn,
     threadId,
     expectedVersion: thread.version,
     prompt: "Prove this packaged deterministic Chat stream.",
     attachmentIds: [attachmentId],
   });
   if (!isRecord(result) || result.kind !== "turn-created") {
-    throw new Error("Packaged Chat turn creation evidence is invalid.");
+    throw new Error("Packaged folderless turn creation evidence is invalid.");
   }
 
-  const completedView = await waitForCompletedChatThread(capability, threadId, 20_000);
+  const completedView = await waitForCompletedFolderlessThread(capability, threadId, 20_000);
   const assistantText = completedAssistantText(completedView);
   if (assistantText !== "packaged chat smoke") {
     throw new Error(
@@ -541,14 +547,14 @@ async function smokeChatTurn(
   }
 }
 
-async function waitForCompletedChatThread(
+async function waitForCompletedFolderlessThread(
   capability: string,
   threadId: string,
   timeoutMs: number,
 ): Promise<Record<string, unknown>> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    const view = await readChatThread(capability, threadId);
+    const view = await readThreadWithoutFolder(capability, threadId);
     const turns = Array.isArray(view.turns) ? view.turns : [];
     const outcomes = turns.flatMap((turn) => {
       if (!isRecord(turn) || !Array.isArray(turn.attempts)) return [];
@@ -558,14 +564,14 @@ async function waitForCompletedChatThread(
     });
     if (outcomes.includes("completed")) return view;
     if (outcomes.some((outcome) => ["failed", "cancelled", "interrupted"].includes(outcome))) {
-      throw new Error(`Packaged Chat turn ended as ${outcomes.at(-1)}.`);
+      throw new Error(`Packaged folderless turn ended as ${outcomes.at(-1)}.`);
     }
     await delay(50);
   }
-  throw new Error(`Packaged Chat turn did not complete within ${timeoutMs}ms.`);
+  throw new Error(`Packaged folderless turn did not complete within ${timeoutMs}ms.`);
 }
 
-async function readChatThread(
+async function readThreadWithoutFolder(
   capability: string,
   threadId: string,
 ): Promise<Record<string, unknown>> {
@@ -598,16 +604,16 @@ async function providerRequest(path: string, capability: string, body: unknown):
   return await response.json();
 }
 
-async function uploadChatAttachment(capability: string, threadId: string): Promise<string> {
+async function uploadFolderlessAttachment(capability: string, threadId: string): Promise<string> {
   const attachmentId = randomUUID();
   const response = await fetch(new URL("/api/chat/attachments", serverUrl), {
     method: "POST",
     headers: {
       "content-type": "image/png",
       "x-octant-window-capability": capability,
-      "x-octant-chat-thread-id": threadId,
-      "x-octant-chat-attachment-id": attachmentId,
-      "x-octant-chat-display-name": "packaged-chat-smoke.png",
+      [THREAD_HEADERS.text.threadId]: threadId,
+      [THREAD_HEADERS.text.attachmentId]: attachmentId,
+      [THREAD_HEADERS.text.displayName]: "packaged-chat-smoke.png",
     },
     body: FIXTURE_IMAGE_BYTES,
     signal: AbortSignal.timeout(20_000),
@@ -620,14 +626,14 @@ async function uploadChatAttachment(capability: string, threadId: string): Promi
   return attachmentId;
 }
 
-async function chatRequest(path: string, capability: string, body: unknown): Promise<unknown> {
+async function threadRequest(path: string, capability: string, body: unknown): Promise<unknown> {
   const response = await fetch(new URL(path, serverUrl), {
     method: "POST",
     headers: {
       "content-type": "application/json",
       "x-octant-window-capability": capability,
     },
-    body: JSON.stringify(body),
+    body: serializeThreadCommand(body),
     signal: AbortSignal.timeout(20_000),
   });
   if (!response.ok) throw await describeFailedResponse(response, "Packaged Chat request");
@@ -679,13 +685,13 @@ async function waitForWindowCapability(dataDirectory: string, timeoutMs: number)
 async function waitForOwnedProcesses(
   app: ChildProcess,
   timeoutMs: number,
-): Promise<{ readonly app: PackagedChatProcess; readonly server: PackagedChatProcess }> {
+): Promise<{ readonly app: PackagedThreadProcess; readonly server: PackagedThreadProcess }> {
   const appPid = app.pid;
   if (appPid === undefined) throw new Error("Packaged Octant app has no process ID.");
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     try {
-      return findOwnedPackagedChatProcesses(await processIdentities(), { appPid, serverEntry });
+      return findOwnedPackagedThreadProcesses(await processIdentities(), { appPid, serverEntry });
     } catch {
       await delay(50);
     }
@@ -696,11 +702,11 @@ async function waitForOwnedProcesses(
 async function findOwnedProcessesIfPresent(
   app: ChildProcess,
 ): Promise<
-  { readonly app: PackagedChatProcess; readonly server: PackagedChatProcess } | undefined
+  { readonly app: PackagedThreadProcess; readonly server: PackagedThreadProcess } | undefined
 > {
   if (app.pid === undefined) return undefined;
   try {
-    return findOwnedPackagedChatProcesses(await processIdentities(), {
+    return findOwnedPackagedThreadProcesses(await processIdentities(), {
       appPid: app.pid,
       serverEntry,
     });
@@ -709,15 +715,15 @@ async function findOwnedProcessesIfPresent(
   }
 }
 
-async function assertPackagedChatCleanup(
-  baseline: readonly PackagedChatProcess[],
+async function assertPackagedThreadCleanup(
+  baseline: readonly PackagedThreadProcess[],
   appPid: number | undefined,
   serverPid: number | undefined,
   timeoutMs: number,
 ): Promise<void> {
   const current = await processIdentities(timeoutMs);
   if (appPid !== undefined && serverPid !== undefined) {
-    assertNoOwnedPackagedChatProcesses(current, {
+    assertNoOwnedPackagedThreadProcesses(current, {
       appPid,
       processGroup: appPid,
       ownedServerPid: serverPid,
@@ -793,7 +799,7 @@ async function assertSmokePortAvailable(): Promise<void> {
     );
 }
 
-async function processIdentities(timeoutMs = 5_000): Promise<readonly PackagedChatProcess[]> {
+async function processIdentities(timeoutMs = 5_000): Promise<readonly PackagedThreadProcess[]> {
   const output = await runBoundedCommand(
     "/bin/ps",
     ["-ax", "-o", "pid=,ppid=,pgid=,command="],

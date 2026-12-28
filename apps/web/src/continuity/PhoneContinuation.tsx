@@ -6,13 +6,13 @@ import type {
   WorkspaceCommand,
 } from "@octant/contracts/continue-on-desktop";
 import type { AccessActivityPort } from "@octant/client-runtime/access-activity-client";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { createContext, lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 
 const ChoosePhone = lazy(() => import("./ChoosePhone"));
 
 export interface PhoneLocation {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   readonly turnId?: string;
   readonly message?: ContinuationMessage;

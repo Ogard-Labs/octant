@@ -5,7 +5,7 @@ import { ServiceOfferService } from "./serviceOfferService";
 
 it("dispatches a second kind without letting it answer another kind or outlive its turn", async () => {
   const windowId = decodeWindowId("70000000-0000-4000-8000-000000000001");
-  const scope = { threadKind: "chat-thread", scopeId: "thread" };
+  const scope = { threadKind: "thread.text", scopeId: "thread" };
   type View = typeof scope & { readonly offerId: string; readonly kind: "first" | "sample" };
   type Decision = { readonly offerId: string; readonly decision: "keep" | "sample" };
   type Outcome = { readonly status: "kept" | "sampled" };

@@ -31,8 +31,8 @@ import {
   Search,
   SquarePen,
 } from "../ui/icons";
-import "../code/pull-request-page.css";
-import { GitHubRepositoryPicker } from "../code/GitHubRepositoryPicker";
+import "../checkout/pull-request-page.css";
+import { GitHubRepositoryPicker } from "../checkout/GitHubRepositoryPicker";
 import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
 import { useDebouncedValue } from "../lib/useDebouncedValue";
 import { Markdown } from "../markdown/Markdown";
@@ -85,7 +85,7 @@ export interface GitHubIssueBrowserProps {
    * opens on that repository instead of on every recent one.
    */
   readonly projectRepository?: { readonly owner: string; readonly name: string };
-  /** Hands the issue being read to a new Code thread as its context. */
+  /** Hands the issue being read to a new checkout thread as its context. */
   readonly onStartThread?: (issue: RepositoryIssueRow) => void;
   /** Injectable for tests; defaults to `window.localStorage` when available. */
   readonly storage?: Pick<Storage, "getItem" | "setItem">;
@@ -840,7 +840,7 @@ function IssueReader(props: GitHubIssueBrowserProps) {
               Choose a repository
             </OctantButton>
           }
-          detail="Repositories a Code thread has used are listed here together."
+          detail="Repositories your threads have used appear here."
           icon={<Folder size={24} />}
           layout="line"
           title="Choose a repository to read its issues"

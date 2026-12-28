@@ -26,7 +26,7 @@ import {
 } from "../process/seatbeltProfile";
 import { buildBubblewrapLaunch } from "../process/linuxConfinement";
 import { createNativeHarnessShell } from "../harness/nativeHarnessShell";
-import { RepositoryTestProcessPort } from "../code/repositoryTestProcessPort";
+import { RepositoryTestProcessPort } from "../checkout/repositoryTestProcessPort";
 import { createGoogleCliCommandCredentials } from "./googleCliCommandCredentials";
 import { secretStoresJournal } from "./secretStoresJournal";
 import { makeSecretStoreBrokerClient } from "./secretStoreBrokerClient";

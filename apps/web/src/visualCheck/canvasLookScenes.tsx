@@ -1,3 +1,4 @@
+import { THREAD_ROUTE, THREAD_WORKSPACE } from "@octant/contracts/thread-protocol";
 import {
   CANVAS_BRAND_SCHEMES,
   CANVAS_LOOK_IDS,
@@ -45,7 +46,7 @@ import {
   CanvasSelectionAskContext,
   type CanvasSelectionAsk,
 } from "../canvas/selectionAsk/canvasSelectionAsk";
-import { canvasFixture, chatProvenance } from "../canvas/test-fixtures";
+import { canvasFixture, folderlessProvenance } from "../canvas/test-fixtures";
 import {
   CANVAS_SUGGESTION_REVIEW_DESCRIPTION_ID,
   CANVAS_SUGGESTION_REVIEW_TITLE_ID,
@@ -118,7 +119,7 @@ function lookDocument(
   return decodeCanvasDefinition({
     schemaVersion: CANVAS_SCHEMA_VERSION,
     title: `${designSystem?.name ?? look}, ${scheme}`,
-    provenance: chatProvenance,
+    provenance: folderlessProvenance,
     sourceManifest: [],
     ...(designSystem === undefined ? {} : { designSystem }),
     ...(document === undefined ? {} : { document }),
@@ -665,11 +666,11 @@ const SHEET_READING_BLOCKS: ReadonlyArray<unknown> = [
   },
 ];
 
-/** Where the create scenes stand: a Chat thread with no Project. */
+/** Where the create scenes stand: a text thread with no Project. */
 const CREATE_CONTEXT: CanvasCreationContext = {
   hostId: "local" as HostId,
-  mode: "chat",
-  workspace: { kind: "chat-virtual", projectId: null },
+  mode: THREAD_ROUTE.text,
+  workspace: { kind: THREAD_WORKSPACE.text, projectId: null },
   originThreadId: "11111111-1111-4111-8111-111111111111" as CanvasOriginThreadId,
   requestedAuthority: {
     filesystem: false,
@@ -692,13 +693,13 @@ const CREATE_CONTEXT: CanvasCreationContext = {
 function NewCanvasDialog(props: { readonly children: ReactNode }) {
   return (
     <OctantDialog
-      className="chat-workspace__canvas-dialog"
+      className="conversation-workspace__canvas-dialog"
       label="New"
       labelledBy="visual-new-canvas-title"
       onClose={() => undefined}
       open
     >
-      <section aria-label="Artifact tools" className="chat-workspace__canvas">
+      <section aria-label="Artifact tools" className="conversation-workspace__canvas">
         <OctantDialogHeader title="New" titleId="visual-new-canvas-title" />
         <section aria-label="Create artifact" className="canvas-create-panel">
           {props.children}
@@ -762,7 +763,7 @@ function suggestionDefinition(
   return decodeCanvasDefinition({
     schemaVersion: CANVAS_SCHEMA_VERSION,
     title,
-    provenance: chatProvenance,
+    provenance: folderlessProvenance,
     sourceManifest: [],
     blocks: [
       { ...base, blockId: "intro", kind: "rich-text", text: intro },
@@ -1013,7 +1014,7 @@ const PICTURE_FILLS = ["steelblue", "darkseagreen", "sienna"] as const;
 const PICTURE_JOBS: ReadonlyArray<ImageJob> = PICTURE_FILLS.map((_fill, index): ImageJob => ({
   id: `a3000000-0000-4000-8000-00000000010${String(index)}` as never,
   status: "completed",
-  threadKind: "chat-thread",
+  threadKind: "thread.text",
   scopeId: "a3000000-0000-4000-8000-000000000002" as never,
   profileInstanceId: "a3000000-0000-4000-8000-000000000005" as never,
   modelId: "image-model" as never,
@@ -1060,7 +1061,7 @@ function ImagePickerScene() {
         onPick={() => undefined}
         results={PICTURE_RESULTS}
         scopeId={"a3000000-0000-4000-8000-000000000002" as ImageGenerationScopeId}
-        threadKind="chat-thread"
+        threadKind="thread.text"
       />
     </OctantDialog>
   );
@@ -1252,7 +1253,7 @@ const TAB_HEAD = "33333333-3333-4333-8333-333333333333" as never;
 const TAB_DEFINITION = decodeCanvasDefinition({
   schemaVersion: CANVAS_SCHEMA_VERSION,
   title: "Autumn launch plan",
-  provenance: chatProvenance,
+  provenance: folderlessProvenance,
   sourceManifest: [],
   blocks: [
     {
@@ -1276,7 +1277,7 @@ const TAB_DEFINITION = decodeCanvasDefinition({
 const TAB_ROUTES: Pick<CanvasClient, "get" | "history" | "comments" | "comment"> = {
   get: async () => ({
     kind: "ready",
-    workspace: { kind: "chat-virtual", projectId: null },
+    workspace: { kind: THREAD_WORKSPACE.text, projectId: null },
     version: {
       schemaVersion: CANVAS_SCHEMA_VERSION,
       canvasId: TAB_CANVAS_ID,
@@ -1358,7 +1359,7 @@ function CanvasTabScene() {
         tab={{
           kind: "canvas",
           id: "55555555-5555-4555-8555-555555555555" as never,
-          mode: "chat",
+          mode: THREAD_ROUTE.text,
           title: TAB_DEFINITION.title,
           canvasId: TAB_CANVAS_ID,
           projectId: "22222222-2222-4222-8222-222222222222" as never,

@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { describe, it, expect, vi } from "vitest";
-import type { RepositoryTestProcessResult } from "../code/repositoryTestRunner";
+import type { RepositoryTestProcessResult } from "../checkout/repositoryTestRunner";
 import { decodeCommandCredentialBinding } from "@octant/contracts/command-credentials";
 import { onePasswordCommandCredentials } from "@octant/host-runtime";
 import { pinCommandExecutable } from "./commandCredentialExecution";

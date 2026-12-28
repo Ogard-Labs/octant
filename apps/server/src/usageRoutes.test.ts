@@ -98,7 +98,7 @@ function seedUsageData(journal: Journal) {
         payload: {
           manifest: {
             id: ids.manifest,
-            subject: { aggregateType: "chat-thread", aggregateId: ids.aggregate },
+            subject: { aggregateType: "thread.text", aggregateId: ids.aggregate },
             providerInstanceId: ids.provider,
             modelId: "gpt-4o",
             entries: [
@@ -190,7 +190,7 @@ function seedUsageData(journal: Journal) {
 }
 
 /**
- * One Chat thread per Project plus one unfiled thread, each with a usage row.
+ * One text thread per Project plus one unfiled thread, each with a usage row.
  * Written straight to the projections the query and export read, so the fixture
  * states exactly which rows a Project-scoped window may and may not receive.
  */
@@ -203,10 +203,10 @@ function seedProjectScopedUsage(connection: ReturnType<typeof openSqlite>): void
   threads.forEach(([threadId, projectId], index) => {
     connection
       .prepare(`
-        INSERT INTO chat_thread_projection (
-          thread_id, project_id, lifecycle, schema_version, thread_json,
+        INSERT INTO thread_projection (
+          stream, thread_id, project_id, lifecycle, schema_version, thread_json,
           aggregate_version, updated_at, last_sequence
-        ) VALUES (?, ?, 'active', 1, '{}', 1, ?, 1)
+        ) VALUES ('thread.text', ?, ?, 'active', 1, '{}', 1, ?, 1)
       `)
       .run(threadId, projectId, now);
     connection
@@ -216,7 +216,7 @@ function seedProjectScopedUsage(connection: ReturnType<typeof openSqlite>): void
           model_id, request_shape, quality, input_tokens, output_tokens,
           planned_input_tokens, variance_tokens, schema_version,
           attribution_json, observed_at, last_sequence, host_id
-        ) VALUES (?, 'chat-thread', ?, ?, ?, 'chat-turn', 'exact', ?, 50, 95, 5, ?, ?, ?, ?, 'local')
+        ) VALUES (?, 'thread.text', ?, ?, ?, 'chat-turn', 'exact', ?, 50, 95, 5, ?, ?, ?, ?, 'local')
       `)
       .run(
         `65000000-0000-4000-8000-0000000001${index}0`,
@@ -439,7 +439,7 @@ describe("usage routes", () => {
     expect(body.cumulative).toHaveLength(1);
     expect(body.cumulative[0].cumulativeInputTokens).toBe(50);
     expect(body.topConsumers).toHaveLength(1);
-    expect(body.topConsumers[0].subjectType).toBe("chat-thread");
+    expect(body.topConsumers[0].subjectType).toBe("thread.text");
   });
 
   it("filters by mode derived from subject type", async () => {
@@ -701,7 +701,7 @@ describe("usage route scope for a window bound to no Project", () => {
 
       expect(body.records).toHaveLength(1);
       const record = body.records[0];
-      expect(record?.subject).toMatchObject({ aggregateType: "chat-thread" });
+      expect(record?.subject).toMatchObject({ aggregateType: "thread.text" });
       expect(record?.subject).toHaveProperty("aggregateId");
       expect((record!.subject as { readonly aggregateId: string }).aggregateId).toBe(
         ids.unfiledThread,

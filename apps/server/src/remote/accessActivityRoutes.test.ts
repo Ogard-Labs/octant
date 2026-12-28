@@ -95,9 +95,7 @@ function host() {
 
 function version(connection: SqliteConnection, type: string, id: string): number {
   const row = connection
-    .prepare(
-      "SELECT aggregate_version FROM aggregate_heads WHERE aggregate_type = ? AND aggregate_id = ?",
-    )
+    .prepare("SELECT aggregate_version FROM aggregate_heads WHERE stream = ? AND aggregate_id = ?")
     .get(type, id) as { readonly aggregate_version: number } | undefined;
   return row?.aggregate_version ?? 0;
 }

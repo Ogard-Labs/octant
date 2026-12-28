@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useContext, useEffect, useRef, useState } from "react";
 import type { ThreadAttentionSignal } from "../notifications/threadAttention";
 import { ProjectNamed } from "../projects/ProjectMark";
@@ -54,15 +55,15 @@ export function useInboxFinishedThreads(
     latest.current = source;
   });
   const available = source !== undefined;
-  const work = source?.loadWork !== undefined;
+  const includeFolderThreads = source?.loadFolder !== undefined;
   useEffect(() => {
     const current = latest.current;
     if (!available || current === undefined) return;
     let active = true;
     readThreadBoard(
       { version: 1, statuses: ["waiting"] },
-      current.loadCode,
-      current.loadWork,
+      current.loadCheckout,
+      current.loadFolder,
       "any",
     ).then(
       (read) => {
@@ -77,11 +78,11 @@ export function useInboxFinishedThreads(
     return () => {
       active = false;
     };
-  }, [asked, available, revision, work]);
+  }, [asked, available, revision, includeFolderThreads]);
   const listed = (cards ?? []).filter(
     (entry) =>
       threadBoardCardGroup(entry) === "finished" &&
-      boardListsEntry(entry, { work, coordinators: source?.coordinators }),
+      boardListsEntry(entry, { includeFolderThreads, coordinators: source?.coordinators }),
   );
   return {
     status: !available ? "off" : failed ? "failed" : cards === undefined ? "loading" : "ready",
@@ -158,7 +159,7 @@ function FinishedRow(props: {
   readonly reread: () => void;
 }) {
   const { card } = props.entry;
-  const mode = "binding" in card ? "work" : "code";
+  const mode = "binding" in card ? THREAD_ROUTE.folder : THREAD_ROUTE.checkout;
   const threadId = String(card.threadId);
   const age = threadRowShortAge(
     useThreadAgeAt(threadId, props.entry.lastMeaningfulActivityAt),

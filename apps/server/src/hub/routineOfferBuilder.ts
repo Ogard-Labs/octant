@@ -2,9 +2,10 @@
 // Automation command service a window's editor uses. The offer names no
 // Project, profile, or authority, so each is chosen here on this host and only
 // from what carries the least authority: an approval-gated profile, the Work
-// authority every Work turn holds (the shell and Git, asking first), and a
+// authority every folder turn holds (the shell and Git, asking first), and a
 // routine that is paused until the person resumes it.
 
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import {
   decodeAutomationCommand,
@@ -19,7 +20,7 @@ import {
 import type { AgentProfile } from "@octant/contracts/agent-profile";
 import type { ApplyOutcome } from "./spokeProvisionService";
 
-/** What this host knows of a Work Project the person bound a routine to. */
+/** What this host knows of a folder Project the person bound a routine to. */
 export interface RoutineWorkProject {
   readonly projectId: string;
   readonly name: string;
@@ -33,7 +34,7 @@ export interface RoutineOfferDependencies {
   readonly actorId: string;
   /** The scope the routine's author is recorded under; it carries no window authority. */
   readonly authorScopeId: string;
-  /** An active Work Project, or undefined for any other Project, an archived one, or one this host lacks. */
+  /** An active folder Project, or undefined for any other Project, an archived one, or one this host lacks. */
   readonly workProject: (projectId: string) => RoutineWorkProject | undefined;
   readonly profiles: () => Promise<ReadonlyArray<AgentProfile>>;
   /** The provider and model Work starts new threads with, when the person chose one. */
@@ -50,7 +51,7 @@ const failed: ApplyOutcome = { status: "failed", kind: "apply-failed" };
 export function createRoutineOfferAuthor(deps: RoutineOfferDependencies) {
   return async (offer: RoutineOffer, projectId: string): Promise<ApplyOutcome> => {
     // A Code routine binds a checkout that only a window has prepared.
-    if (offer.mode !== "work") return { status: "failed", kind: "kind-unsupported" };
+    if (offer.mode !== THREAD_ROUTE.folder) return { status: "failed", kind: "kind-unsupported" };
     try {
       const project = deps.workProject(projectId);
       const model = deps.workModel();
@@ -58,7 +59,7 @@ export function createRoutineOfferAuthor(deps: RoutineOfferDependencies) {
       const profile = (await deps.profiles()).find(
         (candidate) =>
           candidate.defaultExecutionPolicy === "approval-gated" &&
-          candidate.compatibleModes.includes("work") &&
+          candidate.compatibleModes.includes(THREAD_ROUTE.folder) &&
           (candidate.modelConstraints.length === 0 ||
             candidate.modelConstraints.map(String).includes(model.modelId)),
       );
@@ -79,11 +80,11 @@ export function createRoutineOfferAuthor(deps: RoutineOfferDependencies) {
         displayName: offer.displayName,
         taskPrompt: offer.taskPrompt,
         hostId: deps.hostId,
-        mode: "work",
+        mode: THREAD_ROUTE.folder,
         projectId: project.projectId,
         projectVersion: project.projectVersion,
         binding: {
-          kind: "work",
+          kind: THREAD_ROUTE.folder,
           hostId: deps.hostId,
           projectId: project.projectId,
           projectVersion: project.projectVersion,
@@ -94,7 +95,7 @@ export function createRoutineOfferAuthor(deps: RoutineOfferDependencies) {
           profileId: profile.id,
           profileVersion: profile.version,
           hostId: deps.hostId,
-          mode: "work",
+          mode: THREAD_ROUTE.folder,
           projectId: project.projectId,
           providerInstanceId: model.instanceId,
           modelId: model.modelId,
@@ -113,8 +114,8 @@ export function createRoutineOfferAuthor(deps: RoutineOfferDependencies) {
         deliveryTarget: {
           revisionId: deps.uuid(),
           revision: 1,
-          mode: "work",
-          summary: `A new Work thread in ${project.name} for each run, from a routine offered by the hub.`,
+          mode: THREAD_ROUTE.folder,
+          summary: `Each run of this routine from the hub starts a new thread in ${project.name}.`,
           confirmed: true,
           confirmedBy: deps.actorId,
           confirmedAt: now,
@@ -151,7 +152,7 @@ export function createRoutineOfferAuthor(deps: RoutineOfferDependencies) {
 }
 
 /**
- * The opaque receipt a window's editor derives for a Work Project binding, so a
+ * The opaque receipt a window's editor derives for a folder Project binding, so a
  * routine made here names its binding exactly as one made there does.
  */
 function workBindingReceiptId(projectId: string, bindingRevisionId: string) {

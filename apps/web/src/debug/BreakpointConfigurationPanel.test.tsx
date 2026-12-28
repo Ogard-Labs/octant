@@ -1,30 +1,30 @@
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import {
   CodeDebugClientFailure,
   type CodeDebugClient,
 } from "@octant/client-runtime/code-debug-client";
+import { decodeThreadId } from "@octant/contracts/thread-id";
 import {
   decodeCodeCheckoutId,
   decodeCodeFileId,
   decodeCodeFileMetadata,
   decodeCodeProjectFilePath,
-  decodeCodeThreadId,
-} from "@octant/contracts/code";
+} from "@octant/contracts/checkout-threads";
 import { decodeCodeDebugConfigurationsResult } from "@octant/contracts/code-debug";
 import { decodeProjectId } from "@octant/contracts/projects";
 import { decodeCodeFileOpenResultEnvelope } from "@octant/contracts/code-operations";
 import { act, render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { CodeDebugWindowState, codeDebugThreadKey } from "./codeDebugWindowState";
+import { CodeDebugWindowState, checkoutDebugThreadKey } from "./codeDebugWindowState";
 import { RunDebugPanel } from "./RunDebugPanel";
 
-const threadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000001");
+const threadId = decodeThreadId("20000000-0000-4000-8000-000000000001");
 const checkoutId = decodeCodeCheckoutId("30000000-0000-4000-8000-000000000001");
 const projectId = decodeProjectId("50000000-0000-4000-8000-000000000001");
 const fileId = decodeCodeFileId("60000000-0000-4000-8000-000000000001");
 const path = decodeCodeProjectFilePath("src/main.js");
-const key = codeDebugThreadKey(threadId, checkoutId);
+const key = checkoutDebugThreadKey(threadId, checkoutId);
 const metadata = decodeCodeFileMetadata({
   identity: { device: "1", inode: "2" },
   byteLength: 8,
@@ -70,7 +70,7 @@ function fixture() {
   };
   let currentMetadata = metadata;
   let missing = false;
-  const files: Pick<CodeClient, "openFile" | "content"> = {
+  const files: Pick<CheckoutThreadClient, "openFile" | "content"> = {
     openFile: vi.fn(
       async () =>
         decodeCodeFileOpenResultEnvelope({

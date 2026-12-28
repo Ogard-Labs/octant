@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { MAX_THREAD_READ_POSITIONS_PER_REQUEST } from "@octant/contracts/thread-read-positions";
 
 export type ThreadReadSendOutcome =
@@ -6,7 +7,7 @@ export type ThreadReadSendOutcome =
   | { readonly kind: "unsupported" }
   | { readonly kind: "failed" };
 
-type Mode = "chat" | "work" | "code";
+type Mode = ThreadRoute;
 
 /** What the outbox asks to send; the client decodes it into the wire request. */
 export type ThreadReadSendRequest =

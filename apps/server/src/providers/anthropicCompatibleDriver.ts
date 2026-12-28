@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { anthropicOwnSearchOrigin } from "@octant/domain";
 import {
   decodeProviderFailure,
@@ -13,9 +14,9 @@ import {
 } from "@octant/contracts";
 import { attachedImagesSupport, sendsEveryAttachment } from "./promptImages";
 import {
-  unsupportedChatCapabilities,
-  validateChatTurnInput,
-} from "@octant/provider-sdk/chat-conformance";
+  unsupportedThreadCapabilities,
+  validateFolderlessTurnInput,
+} from "@octant/provider-sdk/thread-conformance";
 import type {
   HarnessEndpointDriver,
   HarnessEndpointRequest,
@@ -86,14 +87,18 @@ const initialCapabilities: ProviderCapabilities = {
   // Octant Harness keeps a Code session's transcript and compacts it. Chat and
   // Work continue their journaled session too, but the host plans and compacts
   // their history and rebuilds a fresh session from it after a compaction.
-  sessionCompaction: { chat: "unsupported", work: "unsupported", code: "supported" },
+  sessionCompaction: {
+    [THREAD_ROUTE.text]: "unsupported",
+    [THREAD_ROUTE.folder]: "unsupported",
+    [THREAD_ROUTE.checkout]: "supported",
+  },
   // Code runs on Octant Harness, which summarizes earlier turns once a step
   // passes the point.
   compactionPoint: "supported",
-  // A rewound Code thread continues a copy of its own transcript cut back at
+  // A rewound checkout thread continues a copy of its own transcript cut back at
   // the last kept turn, so the removed turns never reach the model.
   sessionRollback: "supported",
-  ...unsupportedChatCapabilities,
+  ...unsupportedThreadCapabilities,
 };
 
 export interface AnthropicCompatibleDriverOptions {
@@ -231,7 +236,7 @@ function admitTurn(
   if (!sendsEveryAttachment(turn.attachments)) {
     return failure("unsupported", "This endpoint sends attached images only.");
   }
-  return validateChatTurnInput(
+  return validateFolderlessTurnInput(
     turn,
     {
       ...(observed?.capabilities ?? initialCapabilities),
@@ -534,7 +539,7 @@ function recordProbe(
     ...(options.configuration.authentication !== "none" ? { credentialStatus: "stored" } : {}),
     ...(directoryBinding === undefined ? {} : { directoryBinding }),
     // What requests taught about each model's window, and a person's
-    // override, outlive the probe a Chat turn runs first.
+    // override, outlive the probe a folderless turn runs first.
     models: carryModelContextWindowFacts(result.models, prior?.models),
     capabilities: {
       ...capabilitiesFor(options),

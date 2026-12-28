@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, View } from "react-native";
 import {
@@ -8,9 +9,8 @@ import {
 import {
   decodeCodeCheckoutId,
   decodeCodeTerminalId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
-  decodeWorkThreadId,
   type CodeTerminalId,
   type ProjectAction,
   type ProjectTerminalResult,
@@ -36,8 +36,8 @@ export interface ProjectActionsSheetProps {
   readonly projectName?: string | undefined;
   /** Optional initial saved actions; refreshed from the host when the sheet opens. */
   readonly initialActions?: ReadonlyArray<ProjectAction> | undefined;
-  readonly codeThread?: { readonly threadId: string; readonly checkoutId: string } | undefined;
-  readonly workThreadId?: string | undefined;
+  readonly checkoutThread?: { readonly threadId: string; readonly checkoutId: string } | undefined;
+  readonly folderThreadId?: string | undefined;
   readonly actsAsHostPerson: boolean;
   readonly watchingOnly: boolean;
   readonly stale: boolean;
@@ -60,8 +60,8 @@ export function ProjectActionsSheet(props: ProjectActionsSheetProps) {
     transport,
     projectId,
     projectName,
-    codeThread,
-    workThreadId,
+    checkoutThread,
+    folderThreadId,
     actsAsHostPerson,
     watchingOnly,
     stale,
@@ -101,7 +101,9 @@ export function ProjectActionsSheet(props: ProjectActionsSheetProps) {
       .then((summary) => {
         if (!active) return;
         const saved =
-          summary !== undefined && summary.type !== "chat" ? (summary.actions ?? []) : [];
+          summary !== undefined && summary.type !== THREAD_ROUTE.text
+            ? (summary.actions ?? [])
+            : [];
         setActions(saved);
         setError(undefined);
       })
@@ -119,15 +121,15 @@ export function ProjectActionsSheet(props: ProjectActionsSheetProps) {
   }, [canRun, projectId, props.initialActions, resetRun, transport, visible]);
 
   const resolveThreadScope = () =>
-    codeThread !== undefined
+    checkoutThread !== undefined
       ? {
           thread: {
-            threadId: decodeCodeThreadId(codeThread.threadId),
-            checkoutId: decodeCodeCheckoutId(codeThread.checkoutId),
+            threadId: decodeThreadId(checkoutThread.threadId),
+            checkoutId: decodeCodeCheckoutId(checkoutThread.checkoutId),
           },
         }
-      : workThreadId !== undefined
-        ? { workThreadId: decodeWorkThreadId(workThreadId) }
+      : folderThreadId !== undefined
+        ? { folderThreadId: decodeThreadId(folderThreadId) }
         : {};
 
   const handleSelectAction = async (action: ProjectAction) => {
@@ -177,7 +179,7 @@ export function ProjectActionsSheet(props: ProjectActionsSheetProps) {
         columns: PHONE_COLUMNS,
         rows: PHONE_ROWS,
         ...(preview.action.thread === undefined ? {} : { thread: preview.action.thread }),
-        ...(workThreadId === undefined ? {} : { workThreadId: decodeWorkThreadId(workThreadId) }),
+        ...(folderThreadId === undefined ? {} : { folderThreadId: decodeThreadId(folderThreadId) }),
         projectVersion: preview.projectVersion,
         ...(preview.action.server === undefined
           ? {}

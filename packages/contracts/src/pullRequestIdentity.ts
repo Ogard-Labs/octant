@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { IntegrationPullRequestId } from "./integration";
 import { PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
 import { UtcTimestamp } from "./events";
 import {
   GithubRepositoryName,
@@ -92,16 +92,19 @@ export type PullRequestSwitchKind = typeof PullRequestSwitchKind.Type;
 /** Aggregate type for every linked pull-request identity journal stream. */
 export const CODE_PULL_REQUEST_LINK_AGGREGATE = "code-pull-request-link";
 
-export const CODE_PULL_REQUEST_LINK_CREATED = "code.pull-request-link-created@1";
+export const CODE_PULL_REQUEST_LINK_CREATED = "checkout.pull-request-link-created@1";
 /** A link whose repository `@1` cannot hold, such as a nested GitLab path. */
-export const CODE_PULL_REQUEST_LINK_CREATED_V2 = "code.pull-request-link-created@2";
-export const CODE_PULL_REQUEST_LINK_THREAD_ATTACHED = "code.pull-request-link-thread-attached@1";
+export const CODE_PULL_REQUEST_LINK_CREATED_V2 = "checkout.pull-request-link-created@2";
+export const CODE_PULL_REQUEST_LINK_THREAD_ATTACHED =
+  "checkout.pull-request-link-thread-attached@1";
 export const CODE_PULL_REQUEST_LINK_FORGE_IDS_BACKFILLED =
-  "code.pull-request-link-forge-ids-backfilled@1";
-export const CODE_PULL_REQUEST_LINK_DISPLAY_UPDATED = "code.pull-request-link-display-updated@1";
+  "checkout.pull-request-link-forge-ids-backfilled@1";
+export const CODE_PULL_REQUEST_LINK_DISPLAY_UPDATED =
+  "checkout.pull-request-link-display-updated@1";
 /** A display update whose path `@1` cannot hold. A link never changes forge or host. */
-export const CODE_PULL_REQUEST_LINK_DISPLAY_UPDATED_V2 = "code.pull-request-link-display-updated@2";
-export const CODE_PULL_REQUEST_LINK_MERGED_INTO = "code.pull-request-link-merged-into@1";
+export const CODE_PULL_REQUEST_LINK_DISPLAY_UPDATED_V2 =
+  "checkout.pull-request-link-display-updated@2";
+export const CODE_PULL_REQUEST_LINK_MERGED_INTO = "checkout.pull-request-link-merged-into@1";
 
 /**
  * First journal record of a linked pull request on github.com or a GitHub
@@ -116,7 +119,7 @@ export const CODE_PULL_REQUEST_LINK_MERGED_INTO = "code.pull-request-link-merged
 export const CodePullRequestLinkCreated = Schema.Struct({
   linkId: PullRequestLinkId,
   projectId: ProjectId,
-  threadIds: uniqueArray(CodeThreadId, MAX_CODE_PULL_REQUEST_LINK_THREADS),
+  threadIds: uniqueArray(ThreadId, MAX_CODE_PULL_REQUEST_LINK_THREADS),
   host: GithubRepositoryHost,
   repositoryOwner: GithubRepositoryOwner,
   repositoryName: GithubRepositoryName,
@@ -140,7 +143,7 @@ export type CodePullRequestLinkCreated = typeof CodePullRequestLinkCreated.Type;
 export const CodePullRequestLinkCreatedV2 = Schema.Struct({
   linkId: PullRequestLinkId,
   projectId: ProjectId,
-  threadIds: uniqueArray(CodeThreadId, MAX_CODE_PULL_REQUEST_LINK_THREADS),
+  threadIds: uniqueArray(ThreadId, MAX_CODE_PULL_REQUEST_LINK_THREADS),
   repository: ForgeRepository,
   changeRequest: ChangeRequestIdentity,
   url: Schema.optional(PullRequestUrl),
@@ -152,14 +155,15 @@ export const CodePullRequestLinkCreatedV2 = Schema.Struct({
 export type CodePullRequestLinkCreatedV2 = typeof CodePullRequestLinkCreatedV2.Type;
 
 /**
- * Records an additional Code thread linked to an existing pull-request link.
+ * Records an additional checkout thread linked to an existing pull-request link.
  * Forge-neutral already, so it stays `@1` for every forge.
  */
-export const CodePullRequestLinkThreadAttached = Schema.Struct({
+export const CheckoutPullRequestLinkThreadAttached = Schema.Struct({
   linkId: PullRequestLinkId,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
 });
-export type CodePullRequestLinkThreadAttached = typeof CodePullRequestLinkThreadAttached.Type;
+export type CheckoutPullRequestLinkThreadAttached =
+  typeof CheckoutPullRequestLinkThreadAttached.Type;
 
 /**
  * Backfills missing github.com forge node IDs onto an existing pull-request
@@ -221,7 +225,7 @@ export const CodePullRequestLinkMergedInto = Schema.Struct({
   survivingLinkId: PullRequestLinkId,
   pullRequestNodeId: GithubPullRequestNodeId,
   baseRepositoryNodeId: Schema.optional(GithubRepositoryNodeId),
-  movedThreadIds: uniqueArray(CodeThreadId, MAX_CODE_PULL_REQUEST_LINK_THREADS),
+  movedThreadIds: uniqueArray(ThreadId, MAX_CODE_PULL_REQUEST_LINK_THREADS),
   disabledSwitches: uniqueArray(PullRequestSwitchKind, 3),
 }).check(Schema.makeFilter((value) => String(value.linkId) !== String(value.survivingLinkId)));
 export type CodePullRequestLinkMergedInto = typeof CodePullRequestLinkMergedInto.Type;
@@ -246,8 +250,8 @@ export const decodeCodePullRequestLinkDisplayUpdatedV2 = Schema.decodeUnknownSyn
   CodePullRequestLinkDisplayUpdatedV2,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeCodePullRequestLinkThreadAttached = Schema.decodeUnknownSync(
-  CodePullRequestLinkThreadAttached,
+export const decodeCheckoutPullRequestLinkThreadAttached = Schema.decodeUnknownSync(
+  CheckoutPullRequestLinkThreadAttached,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeCodePullRequestLinkForgeIdsBackfilled = Schema.decodeUnknownSync(

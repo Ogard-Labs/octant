@@ -52,7 +52,7 @@ import type {
   CodeCheckoutOpenRequest,
   TerminalPathOpenOutcome,
   TerminalPathOpenRequest,
-  CodeDeepLink,
+  DesktopDeepLink,
   CodeExternalEditorRequest,
   CodeOperationApprovalAnchor,
   DiscoverComputersOutcome,
@@ -123,7 +123,7 @@ export type {
   CaptureWindowPermissionOutcome,
   CaptureWindowResult,
   CodeCheckoutOpenRequest,
-  CodeDeepLink,
+  DesktopDeepLink,
   CodeExternalEditorRequest,
   CodeOperationApprovalAnchor,
   DiscoverComputersOutcome,
@@ -962,7 +962,7 @@ export interface OctantHostBridge
   readonly subscribeResolvedGlassRefusal?: (
     listener: (refusal: GlassRefusalReason | null) => void,
   ) => () => void;
-  readonly subscribeCodeDeepLinks?: (listener: (target: CodeDeepLink) => void) => () => void;
+  readonly subscribeCodeDeepLinks?: (listener: (target: DesktopDeepLink) => void) => () => void;
   readonly subscribeOpenSettings?: (listener: () => void) => () => void;
   /** Quits through the desktop's guarded shutdown, which may still ask first. */
   readonly requestQuit?: () => void;

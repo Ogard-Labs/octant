@@ -11,10 +11,12 @@ import { RenderedTextFilePreview } from "./RenderedFilePreview";
 import { previewableTextFileKind } from "./renderedFileKind";
 
 const Editor = lazy(() =>
-  import("../code/MonacoEditorAdapter").then((module) => ({ default: module.MonacoEditorAdapter })),
+  import("../checkout/MonacoEditorAdapter").then((module) => ({
+    default: module.MonacoEditorAdapter,
+  })),
 );
 const Diff = lazy(() =>
-  import("../code/MonacoDiffAdapter").then((module) => ({ default: module.MonacoDiffAdapter })),
+  import("../checkout/MonacoDiffAdapter").then((module) => ({ default: module.MonacoDiffAdapter })),
 );
 type Source = Extract<PreviewTextReply, { kind: "ready" | "saved" }>;
 

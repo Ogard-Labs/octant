@@ -1,4 +1,4 @@
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { PaneId, WorkspaceTabId } from "@octant/contracts/shell";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SidebarNavigationDescriptorId } from "./navigationModel";
@@ -15,12 +15,12 @@ export type WindowPage = SidebarNavigationDescriptorId | "home" | "review" | "ar
 export type WindowPlace =
   | {
       readonly kind: "page";
-      readonly mode: OctantMode;
+      readonly mode: ThreadRoute;
       readonly destination: WindowPage;
     }
   | {
       readonly kind: "tab";
-      readonly mode: OctantMode;
+      readonly mode: ThreadRoute;
       readonly paneId: PaneId;
       readonly tabId: WorkspaceTabId;
     };

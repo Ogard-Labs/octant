@@ -2,13 +2,13 @@
    (panels.css): the title at the detail size and weight, one line in the
    meta ink. The chat page's 20px welcome was the largest heading in the
    panel. */
-.right-utility-dock__tool .side-chat .chat-transcript__empty h2 {
+.right-utility-dock__tool .side-chat .conversation-transcript__empty h2 {
   font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-medium);
   letter-spacing: normal;
 }
 
-.right-utility-dock__tool .side-chat .chat-transcript__empty p {
+.right-utility-dock__tool .side-chat .conversation-transcript__empty p {
   max-width: 36ch;
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
@@ -17,12 +17,12 @@
 /* Its first state stands on the line every tool's state shares (dock.css):
    the title 40px above the panel's middle less the mark and its gap. Centred
    between the read-only sentence and the composer, it stood 26px higher. */
-.right-utility-dock__tool .side-chat .chat-transcript__empty {
+.right-utility-dock__tool .side-chat .conversation-transcript__empty {
   position: absolute;
   inset: max(0px, calc(50% - 40px)) 0 auto;
   gap: var(--oct-space-1);
 }
 
-.right-utility-dock__tool .side-chat .chat-transcript__empty > svg {
+.right-utility-dock__tool .side-chat .conversation-transcript__empty > svg {
   margin-bottom: var(--oct-space-2);
 }

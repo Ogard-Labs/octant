@@ -1,6 +1,7 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ProjectBrowserClient } from "@octant/client-runtime/project-browser-client";
 import type { ProjectTerminalClient } from "@octant/client-runtime/project-terminal-client";
-import { decodeCodeTerminalId, type CodeTerminalId } from "@octant/contracts/code";
+import { decodeCodeTerminalId, type CodeTerminalId } from "@octant/contracts/checkout-threads";
 import type { HostId } from "@octant/contracts/host";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { RunningProjectShell } from "@octant/contracts/project-terminals";
@@ -80,7 +81,7 @@ export function StartQuickTools(props: {
   // folder here, and the browser would be this computer's, so neither is offered.
   const serverProjects = useServerCodeProjects();
   const serverProject = serverCodeProjectFor(
-    serverProjects.allProjects ?? [...serverProjects.projects, ...serverProjects.workProjects],
+    serverProjects.allProjects ?? [...serverProjects.projects, ...serverProjects.folderProjects],
     props.projectId,
   );
   const onServer = serverProject !== undefined;
@@ -321,7 +322,11 @@ export function StartQuickTools(props: {
             <ZenProjectResearchDock
               client={services.projectBrowserClient}
               dock={{
-                project: { hostId: services.hostId, projectId: props.projectId, mode: "code" },
+                project: {
+                  hostId: services.hostId,
+                  projectId: props.projectId,
+                  mode: THREAD_ROUTE.checkout,
+                },
                 width: MIN_ZEN_RESEARCH_DOCK_WIDTH,
                 collapsed: false,
               }}

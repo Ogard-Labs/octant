@@ -5,12 +5,13 @@ import {
   PositiveInt,
   STRICT_DECODE_OPTIONS,
 } from "./schemaPrimitives";
-import { CodeCheckoutId, CodeFileId, CodeProjectFilePath, CodeThreadId, CodeDigest } from "./code";
+import { ThreadId } from "./threadId";
+import { CodeCheckoutId, CodeFileId, CodeProjectFilePath, CodeDigest } from "./checkoutThreads";
 import { ProjectId } from "./projects";
 import type { ProviderToolDefinition } from "./providers";
 
 /**
- * Language reads for one file of a Code thread: diagnostics and
+ * Language reads for one file of a checkout thread: diagnostics and
  * go-to-definition, answered by a confined language server the host runs for
  * the thread's checkout. Canonical: docs/design/language-services.md.
  *
@@ -30,7 +31,7 @@ export const MAX_CODE_LANGUAGE_REFERENCES = 1_000;
 export const MAX_CODE_LANGUAGE_REFERENCE_FILES = 64;
 const MAX_POSITION = 2_147_483_647;
 
-const scope = { threadId: CodeThreadId, checkoutId: CodeCheckoutId, fileId: CodeFileId };
+const scope = { threadId: ThreadId, checkoutId: CodeCheckoutId, fileId: CodeFileId };
 
 /** Zero-based line and UTF-16 character offset, as the editor counts them. */
 export const CodeLanguagePosition = Schema.Struct({
@@ -333,7 +334,7 @@ const documentText = Schema.String.check(
 export const CodeLanguageDocumentRequest = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("open"),
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     checkoutId: CodeCheckoutId,
     path: CodeProjectFilePath,
     text: documentText,
@@ -448,7 +449,7 @@ export const CODE_LANGUAGE_TOOL_DEFINITION: ProviderToolDefinition = {
 
 /**
  * How far a person's approval of a `repo-tooling` server reaches: the one
- * checkout the editor's file is in, or every checkout of the Code Project.
+ * checkout the editor's file is in, or every checkout of the checkout Project.
  */
 export const CodeLanguageApprovalScope = Schema.Literals(["checkout", "project"]);
 export type CodeLanguageApprovalScope = typeof CodeLanguageApprovalScope.Type;
@@ -460,7 +461,7 @@ export type CodeLanguageApprovalScope = typeof CodeLanguageApprovalScope.Type;
  * confines the path and picks the server from it, never from the request.
  */
 export const CodeLanguageApprovalRequest = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   path: CodeProjectFilePath,
   scope: CodeLanguageApprovalScope,
@@ -470,7 +471,7 @@ export type CodeLanguageApprovalRequest = typeof CodeLanguageApprovalRequest.Typ
 export const CodeLanguageApprovalResult = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("approved"),
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     checkoutId: CodeCheckoutId,
     scope: CodeLanguageApprovalScope,
   }),
@@ -494,10 +495,10 @@ export type CodeLanguageApprovalResult = typeof CodeLanguageApprovalResult.Type;
 export const CODE_LANGUAGE_SERVER_APPROVAL_AGGREGATE = "code-language-server-approval";
 export const CODE_LANGUAGE_SERVER_EGRESS_AGGREGATE = "code-language-server-egress";
 export const CODE_LANGUAGE_SERVER_EVENT_NAMES = {
-  approvalGranted: "code.language-server-approval-granted@1",
-  egressLaunchStarted: "code.language-server-egress-launch-started@1",
-  egressDecisionsRecorded: "code.language-server-egress-decisions-recorded@1",
-  egressLaunchSummarized: "code.language-server-egress-launch-summarized@1",
+  approvalGranted: "checkout.language-server-approval-granted@1",
+  egressLaunchStarted: "checkout.language-server-egress-launch-started@1",
+  egressDecisionsRecorded: "checkout.language-server-egress-decisions-recorded@1",
+  egressLaunchSummarized: "checkout.language-server-egress-launch-summarized@1",
 } as const;
 
 /**

@@ -844,9 +844,9 @@ describe("a thread wait", () => {
       waitingOn: (id) => h.driver.runsWaitingOnThread(id),
       wake: (id) => woken.push(id),
     });
-    listener?.({ events: [{ aggregateType: "work-thread", aggregateId: threadId }] });
+    listener?.({ events: [{ aggregateType: "thread.folder", aggregateId: threadId }] });
     listener?.({ events: [{ aggregateType: "work-turn", aggregateId: "request-on-thread" }] });
-    listener?.({ events: [{ aggregateType: "work-thread", aggregateId: "another-thread" }] });
+    listener?.({ events: [{ aggregateType: "thread.folder", aggregateId: "another-thread" }] });
     unsubscribe();
 
     expect(woken).toEqual([runId, runId]);

@@ -3,7 +3,7 @@ import {
   type SidebarRowLayoutDialogProps,
   type SidebarRowPreviewThread,
 } from "../settings/SidebarRowLayoutDialog";
-import { threadRowActivity, type ChatThreadNavigationItem } from "../shell/navigationModel";
+import { threadRowActivity, type ThreadNavigationItem } from "../shell/navigationModel";
 import { useHostNetworkName } from "../platform";
 import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import { projectThreadRowKey } from "./projectThreadGrouping";
@@ -14,10 +14,10 @@ import { morePullRequestsThanTheFirst, threadRowCounts } from "./threadRowPullRe
 import { threadRowState, threadRowTime } from "./threadRowState";
 
 type SidebarRowCustomizerProps = Omit<SidebarRowLayoutDialogProps, "previewThreads"> & {
-  readonly threads: ReadonlyArray<ChatThreadNavigationItem>;
+  readonly threads: ReadonlyArray<ThreadNavigationItem>;
   readonly now: number;
   readonly activeThreadId: string | undefined;
-  readonly projectNameForThread: (thread: ChatThreadNavigationItem) => string;
+  readonly projectNameForThread: (thread: ThreadNavigationItem) => string;
 };
 
 export function SidebarRowCustomizer({
@@ -43,10 +43,10 @@ export function SidebarRowCustomizer({
  * line of its own whatever is chosen here, so the preview leaves it out.
  */
 export function useSidebarRowPreviewThreads(
-  threads: ReadonlyArray<ChatThreadNavigationItem>,
+  threads: ReadonlyArray<ThreadNavigationItem>,
   now: number,
   activeThreadId: string | undefined,
-  projectNameForThread: (thread: ChatThreadNavigationItem) => string,
+  projectNameForThread: (thread: ThreadNavigationItem) => string,
 ): ReadonlyArray<SidebarRowPreviewThread> {
   const serverProjects = useServerCodeProjects();
   const clockFormat = useTimestampFormat();
@@ -58,7 +58,7 @@ export function useSidebarRowPreviewThreads(
     const projectName = projectNameForThread(thread);
     const remoteHost =
       serverCodeProjectFor(serverProjects.projects, projectId)?.serverName ??
-      serverCodeProjectFor(serverProjects.workProjects, projectId)?.serverName;
+      serverCodeProjectFor(serverProjects.folderProjects, projectId)?.serverName;
     const counts = threadRowCounts(thread);
     const pullRequest = thread.pullRequests?.items[0];
     const morePullRequests = morePullRequestsThanTheFirst(thread.pullRequests);

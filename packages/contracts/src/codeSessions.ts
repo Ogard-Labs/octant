@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
 import { CodeNativeSessionId } from "./codeOperations";
 import { UtcTimestamp } from "./events";
 import { ImportedSessionHistory } from "./importedSessionHistory";
@@ -18,7 +18,7 @@ export const RUNTIME_STARTED_TURN_PROMPT =
 /**
  * What the host sends, as itself, to start the turn after the person approved
  * a plan. Fixed text: it tells the agent to go on and records in the thread
- * why a turn nobody typed exists. A Code and a Work thread send the same one.
+ * why a turn nobody typed exists. A Code and a folder thread send the same one.
  */
 export const PLAN_APPROVED_TURN_PROMPT =
   "Octant started this turn: the person approved your plan and the thread has left Plan. Carry the plan out now.";
@@ -34,12 +34,12 @@ export const CodeLiveTask = Schema.Struct({
 export type CodeLiveTask = typeof CodeLiveTask.Type;
 
 /**
- * The background tasks a Code thread's provider session still runs after the
+ * The background tasks a checkout thread's provider session still runs after the
  * turn that started them completed. Empty when no session is kept. Not
  * journaled: the tasks are processes on this host, and a restart ends them.
  */
 export const CodeLiveTasks = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   tasks: Schema.Array(CodeLiveTask).check(Schema.isMaxLength(64)),
   /** A turn holds the session now: the person's, or one the runtime started. */
   turnRunning: Schema.Boolean,
@@ -49,7 +49,7 @@ export type CodeLiveTasks = typeof CodeLiveTasks.Type;
 /** The person stops a thread's live tasks, and the session that runs them. */
 export const StopCodeLiveTasks = Schema.Struct({
   kind: Schema.Literal("stop-code-live-tasks"),
-  threadId: CodeThreadId,
+  threadId: ThreadId,
 });
 export type StopCodeLiveTasks = typeof StopCodeLiveTasks.Type;
 export const decodeStopCodeLiveTasks = Schema.decodeUnknownSync(
@@ -89,14 +89,14 @@ export const CodeNativeSession = Schema.Struct({
 export type CodeNativeSession = typeof CodeNativeSession.Type;
 
 /**
- * What a Code thread offers of its provider's own sessions. `adopted` names
+ * What a checkout thread offers of its provider's own sessions. `adopted` names
  * the session the thread continues, when it was started from one, with the
  * earlier conversation its adoption imported; `sessions`
  * lists those it may still start from, and is empty once the thread has a
  * message or a session of its own.
  */
 export const CodeNativeSessions = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   adopted: Schema.optional(
     Schema.Struct({
       nativeSessionId: CodeNativeSessionId,
@@ -131,12 +131,12 @@ export const decodeCodeNativeSessionsBefore = Schema.decodeUnknownSync(
 );
 
 /**
- * The person starts an empty Code thread from a provider session begun
+ * The person starts an empty checkout thread from a provider session begun
  * outside Octant: the thread's next turn resumes that session.
  */
 export const AdoptCodeNativeSession = Schema.Struct({
   kind: Schema.Literal("adopt-code-native-session"),
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   nativeSessionId: CodeNativeSessionId,
 });
 export type AdoptCodeNativeSession = typeof AdoptCodeNativeSession.Type;
@@ -148,7 +148,7 @@ export const decodeAdoptCodeNativeSession = Schema.decodeUnknownSync(
 export const AdoptCodeNativeSessionResult = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("code-native-session-adopted"),
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     nativeSessionId: CodeNativeSessionId,
   }),
   Schema.Struct({
@@ -159,7 +159,7 @@ export const AdoptCodeNativeSessionResult = Schema.Union([
 export type AdoptCodeNativeSessionResult = typeof AdoptCodeNativeSessionResult.Type;
 
 /**
- * The person imports one of a Code Project's outside sessions as a thread of
+ * The person imports one of a checkout Project's outside sessions as a thread of
  * its own, asked from an empty thread on the Project's folder. The host
  * finds the session by listing again; no folder comes from the client.
  * `before` is the session listed just before it, where the host looks first
@@ -168,7 +168,7 @@ export type AdoptCodeNativeSessionResult = typeof AdoptCodeNativeSessionResult.T
  */
 export const ImportCodeNativeSession = Schema.Struct({
   kind: Schema.Literal("import-code-native-session"),
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   nativeSessionId: CodeNativeSessionId,
   before: Schema.optional(CodeNativeSessionsBefore),
 });
@@ -185,7 +185,7 @@ export const decodeImportCodeNativeSession = Schema.decodeUnknownSync(
 export const ImportCodeNativeSessionResult = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("code-native-session-imported"),
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     nativeSessionId: CodeNativeSessionId,
   }),
   Schema.Struct({

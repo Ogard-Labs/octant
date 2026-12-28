@@ -1,5 +1,5 @@
 import type { ProjectId } from "@octant/contracts/projects";
-import type { CodeThreadProviderChoice } from "../code/codeThreadCreate";
+import type { CheckoutProviderChoice } from "../checkout/checkoutThreadCreate";
 
 /**
  * What a draft that named a Project resolves to. `unresolved-selection` is its
@@ -37,11 +37,11 @@ export function resolveDraftProject<TProject extends { readonly id: ProjectId }>
 }
 
 /**
- * Resolve a Work draft's Project across both catalogs: a Work Project on a
+ * Resolve a folder draft's Project across both catalogs: a folder Project on a
  * server is not in the Project catalog, so it is found first, and an id in
  * neither catalog is refused as `resolveDraftProject` refuses it.
  */
-export function resolveWorkDraftProject<
+export function resolveFolderDraftProject<
   TProject extends { readonly id: ProjectId },
   TServer extends { readonly projectId: ProjectId },
 >(input: {
@@ -74,7 +74,7 @@ export function unresolvedDraftProjectMessage(
 }
 
 /**
- * Any directory can be bound as a Code Project, but a Code thread still needs a
+ * Any directory can be bound as a checkout Project, but a checkout thread still needs a
  * repository checkout. Say what to do instead of a generic preparation error.
  */
 export function checkoutNotPreparedMessage(projectName: string): string {
@@ -82,22 +82,22 @@ export function checkoutNotPreparedMessage(projectName: string): string {
 }
 
 /**
- * The model a new Work thread starts on: the one picked in the composer, then
+ * The model a new folder thread starts on: the one picked in the composer, then
  * Work's default from Settings, then the first available. A default the host
  * no longer offers falls through rather than starting a thread nothing serves.
  */
 export function resolveWorkProviderChoice(
-  choices: ReadonlyArray<CodeThreadProviderChoice>,
-  selectedProviderInstanceId?: CodeThreadProviderChoice["instanceId"],
-  selectedModelId?: CodeThreadProviderChoice["modelId"],
+  choices: ReadonlyArray<CheckoutProviderChoice>,
+  selectedProviderInstanceId?: CheckoutProviderChoice["instanceId"],
+  selectedModelId?: CheckoutProviderChoice["modelId"],
   defaults?: {
-    readonly defaultProviderInstanceId?: CodeThreadProviderChoice["instanceId"] | undefined;
-    readonly defaultModelId?: CodeThreadProviderChoice["modelId"] | undefined;
+    readonly defaultProviderInstanceId?: CheckoutProviderChoice["instanceId"] | undefined;
+    readonly defaultModelId?: CheckoutProviderChoice["modelId"] | undefined;
   },
-): CodeThreadProviderChoice | undefined {
+): CheckoutProviderChoice | undefined {
   const find = (
-    instanceId: CodeThreadProviderChoice["instanceId"] | undefined,
-    modelId: CodeThreadProviderChoice["modelId"] | undefined,
+    instanceId: CheckoutProviderChoice["instanceId"] | undefined,
+    modelId: CheckoutProviderChoice["modelId"] | undefined,
   ) => choices.find((choice) => choice.instanceId === instanceId && choice.modelId === modelId);
   return (
     find(selectedProviderInstanceId, selectedModelId) ??
@@ -107,30 +107,30 @@ export function resolveWorkProviderChoice(
 }
 
 /**
- * The model a new Work thread starts on. A pick made in the Work composer
+ * The model a new folder thread starts on. A pick made in the folder composer
  * wins, then the Work default from Settings, then the first model. While the
  * host has not yet said what the default is there is no choice at all, so a
  * thread cannot start on a guess. A host without Work settings keeps the older
  * fallback: the shared draft choice, which Chat and Code picks also move.
  */
-export function resolveWorkDraftChoice(input: {
-  readonly choices: ReadonlyArray<CodeThreadProviderChoice>;
+export function resolveFolderDraftChoice(input: {
+  readonly choices: ReadonlyArray<CheckoutProviderChoice>;
   readonly settingsStatus: "loading" | "ready" | "unsupported";
   readonly defaults?:
     | {
-        readonly defaultProviderInstanceId?: CodeThreadProviderChoice["instanceId"] | undefined;
-        readonly defaultModelId?: CodeThreadProviderChoice["modelId"] | undefined;
+        readonly defaultProviderInstanceId?: CheckoutProviderChoice["instanceId"] | undefined;
+        readonly defaultModelId?: CheckoutProviderChoice["modelId"] | undefined;
       }
     | undefined;
   readonly workSelection?: {
-    readonly providerInstanceId: CodeThreadProviderChoice["instanceId"];
-    readonly modelId: CodeThreadProviderChoice["modelId"];
+    readonly providerInstanceId: CheckoutProviderChoice["instanceId"];
+    readonly modelId: CheckoutProviderChoice["modelId"];
   };
   readonly sharedSelection?: {
-    readonly providerInstanceId: CodeThreadProviderChoice["instanceId"];
-    readonly modelId: CodeThreadProviderChoice["modelId"];
+    readonly providerInstanceId: CheckoutProviderChoice["instanceId"];
+    readonly modelId: CheckoutProviderChoice["modelId"];
   };
-}): CodeThreadProviderChoice | undefined {
+}): CheckoutProviderChoice | undefined {
   if (input.settingsStatus === "loading") return undefined;
   const selection =
     input.workSelection ??

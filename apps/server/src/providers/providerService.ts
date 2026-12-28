@@ -38,7 +38,7 @@ import {
   type ProviderModelId,
   type ProviderModelToolCheck,
   type ProviderExecutionPolicy,
-  type OctantMode,
+  type ThreadRoute,
   type AddedAcpAgentConfiguration,
   type AcpAgentProviderInstance,
   type AddedAcpAgentProviderInstance,
@@ -222,7 +222,7 @@ interface PackagedProviderSmokeTurnCommon {
   readonly sessionId: ProviderSessionId;
   readonly modelId: ProviderModelId;
   readonly prompt: string;
-  readonly mode?: OctantMode;
+  readonly mode?: ThreadRoute;
   readonly executionPolicy?: ProviderExecutionPolicy;
 }
 
@@ -2196,7 +2196,7 @@ export class ProviderService implements ProviderServiceApi {
             ? undefined
             : {
                 outcome: "unsupported",
-                message: `${String(modelId)} did not call the test tool, so it stays Chat only.`,
+                message: `${String(modelId)} did not call the test tool. It remains available for conversation only.`,
               },
         );
         // Re-read the current observed state AFTER the driver call so we merge

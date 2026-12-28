@@ -1,17 +1,16 @@
-import { readToolEnabledChatThread } from "../chat/chatToolAuthority";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { readToolEnabledThreadWithoutFolder } from "../folderless/folderlessToolAuthority";
 import {
-  decodeChatThreadId,
-  decodeCodeCommand,
-  decodeCodeThreadId,
-  type CodeCommand,
-  type CodeCommandResult,
-  type ChatThread,
-  type ChatThreadId,
-  type ChatThreadView,
-  type ChatTurnId,
+  decodeThreadId,
+  type ThreadId,
+  decodeCheckoutThreadCommand,
+  type CheckoutThreadCommand,
+  type CheckoutThreadCommandResult,
+  type ThreadWithoutFolder,
+  type FolderlessThreadView,
+  type FolderlessTurnId,
   type CodeOperationId,
-  type CodeThread,
-  type CodeThreadId,
+  type ThreadWithCheckout,
   type EventEnvelope,
   type Project,
   type ProjectId,
@@ -19,16 +18,19 @@ import {
 import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import type { WindowId } from "@octant/contracts/shell";
 import {
-  chatTurnsThrough,
+  folderlessTurnsThrough,
   defaultDeliveryBranchIntent,
-  type CheckpointChatThreadFacts,
-  type CheckpointCodeThreadFacts,
+  type CheckpointFolderlessThreadFacts,
+  type CheckpointCheckoutThreadFacts,
 } from "@octant/domain";
-import type { ThreadCheckpointChatPort, ThreadCheckpointCodePort } from "./threadCheckpointService";
+import type {
+  ThreadCheckpointTextPort,
+  ThreadCheckpointCheckoutPort,
+} from "./threadCheckpointService";
 
-export interface CheckpointChatPortDeps {
-  readonly readChatThread: (threadId: ChatThreadId) => ChatThread | undefined;
-  readonly readChatThreadView: (threadId: ChatThreadId) => ChatThreadView | undefined;
+export interface CheckpointTextPortDeps {
+  readonly readThreadWithoutFolder: (threadId: ThreadId) => ThreadWithoutFolder | undefined;
+  readonly readFolderlessThreadView: (threadId: ThreadId) => FolderlessThreadView | undefined;
   readonly readProject: (projectId: ProjectId) => Project | undefined;
   readonly execute: (command: unknown) => Promise<unknown>;
 }
@@ -42,22 +44,28 @@ export interface CheckpointChatPortDeps {
  * touching the first, so a checkpoint restore adds a reason to call it rather
  * than a second way to do it.
  */
-export function createCheckpointChatPort(deps: CheckpointChatPortDeps): ThreadCheckpointChatPort {
+export function createCheckpointFolderlessPort(
+  deps: CheckpointTextPortDeps,
+): ThreadCheckpointTextPort {
   return {
-    facts: (threadId: ChatThreadId, turnId: ChatTurnId): CheckpointChatThreadFacts | undefined => {
-      const thread = readToolEnabledChatThread(deps, threadId);
+    facts: (
+      threadId: ThreadId,
+      turnId: FolderlessTurnId,
+    ): CheckpointFolderlessThreadFacts | undefined => {
+      const thread = readToolEnabledThreadWithoutFolder(deps, threadId);
       if (thread === undefined) return undefined;
-      const view = deps.readChatThreadView(threadId);
+      const view = deps.readFolderlessThreadView(threadId);
       const project =
         thread.projectId === undefined ? undefined : deps.readProject(thread.projectId);
       return {
-        mode: "chat",
+        mode: THREAD_ROUTE.text,
         threadId: String(thread.id),
         lifecycle: thread.lifecycle,
         // A revised turn is still journaled but is no longer part of the
         // conversation, and branching from it would show an exchange the user
         // has already replaced.
-        carriesAnchor: view !== undefined && chatTurnsThrough(view.turns, turnId) !== undefined,
+        carriesAnchor:
+          view !== undefined && folderlessTurnsThrough(view.turns, turnId) !== undefined,
         ...(thread.projectId === undefined
           ? {}
           : {
@@ -67,11 +75,11 @@ export function createCheckpointChatPort(deps: CheckpointChatPortDeps): ThreadCh
       };
     },
     branch: async (input) => {
-      const thread = readToolEnabledChatThread(deps, input.threadId);
+      const thread = readToolEnabledThreadWithoutFolder(deps, input.threadId);
       if (thread === undefined) return { status: "refused", reason: "thread-unavailable" };
       const result = await deps
         .execute({
-          kind: "branch-chat-thread",
+          kind: THREAD_COMMAND.text.branch,
           threadId: input.threadId,
           expectedVersion: thread.version,
           turnId: input.turnId,
@@ -79,21 +87,21 @@ export function createCheckpointChatPort(deps: CheckpointChatPortDeps): ThreadCh
         })
         .catch(() => undefined);
       return isThreadCreated(result)
-        ? { status: "created", threadId: decodeChatThreadId(result.thread.id) }
+        ? { status: "created", threadId: decodeThreadId(result.thread.id) }
         : { status: "refused", reason: "restore-refused" };
     },
   };
 }
 
-export interface CheckpointCodePortDeps {
-  readonly readCodeThread: (threadId: CodeThreadId) => CodeThread | undefined;
+export interface CheckpointCheckoutPortDeps {
+  readonly readThreadWithCheckout: (threadId: ThreadId) => ThreadWithCheckout | undefined;
   readonly readProject: (projectId: ProjectId) => Project | undefined;
   /** The first journaled frame of one Code operation, which starts its turn. */
   readonly readOperationStart: (operationId: CodeOperationId) => EventEnvelope | undefined;
   readonly execute: (
     authenticatedWindowId: WindowId,
-    command: CodeCommand,
-  ) => Promise<CodeCommandResult> | CodeCommandResult;
+    command: CheckoutThreadCommand,
+  ) => Promise<CheckoutThreadCommandResult> | CheckoutThreadCommandResult;
   readonly uuid: () => string;
   readonly clock: () => string;
 }
@@ -109,13 +117,15 @@ export interface CheckpointCodePortDeps {
  * branch so returning to a point never competes for the branch the original
  * work is still delivering on.
  */
-export function createCheckpointCodePort(deps: CheckpointCodePortDeps): ThreadCheckpointCodePort {
+export function createCheckpointCodePort(
+  deps: CheckpointCheckoutPortDeps,
+): ThreadCheckpointCheckoutPort {
   return {
     facts: (
-      threadId: CodeThreadId,
+      threadId: ThreadId,
       operationId: CodeOperationId,
-    ): CheckpointCodeThreadFacts | undefined => {
-      const thread = deps.readCodeThread(threadId);
+    ): CheckpointCheckoutThreadFacts | undefined => {
+      const thread = deps.readThreadWithCheckout(threadId);
       if (thread === undefined) return undefined;
       const project = deps.readProject(thread.projectId);
       const envelope = deps.readOperationStart(operationId);
@@ -133,7 +143,7 @@ export function createCheckpointCodePort(deps: CheckpointCodePortDeps): ThreadCh
         }
       }
       return {
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         threadId: String(thread.id),
         lifecycle: thread.lifecycle,
         carriesAnchor,
@@ -143,17 +153,17 @@ export function createCheckpointCodePort(deps: CheckpointCodePortDeps): ThreadCh
       };
     },
     restore: async (input) => {
-      const source = deps.readCodeThread(input.sourceThreadId);
+      const source = deps.readThreadWithCheckout(input.sourceThreadId);
       if (source === undefined) return { status: "refused", reason: "thread-unavailable" };
-      const threadId = decodeCodeThreadId(deps.uuid());
+      const threadId = decodeThreadId(deps.uuid());
       const confirmedAt = deps.clock();
       // A pending outcome proposal belongs to the thread it was raised on; the
       // new thread starts with the confirmed outcome and no open proposal.
       const { proposedOutcome: _pending, ...deliveryTarget } = source.deliveryTarget;
-      let command: CodeCommand;
+      let command: CheckoutThreadCommand;
       try {
-        command = decodeCodeCommand({
-          kind: "create-managed-code-thread",
+        command = decodeCheckoutThreadCommand({
+          kind: THREAD_COMMAND.checkout.createManaged,
           threadId,
           projectId: source.projectId,
           bindingRevisionId: source.bindingRevisionId,

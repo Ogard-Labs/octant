@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
 import {
-  loadMobileCodeEnvironment,
+  loadMobileCheckoutEnvironment,
   loadMobileContextMeter,
   loadMobileLocalServers,
   loadMobileWorkingTreeFileDiff,
@@ -408,7 +408,7 @@ describe("phone thread panes", () => {
   it("reports an older computer only for a refused filter and never returns a different patch", async () => {
     const scope = { threadId, checkoutId };
     const old = transportAnswering(() =>
-      jsonResponse({ message: "Code command is invalid." }, 400),
+      jsonResponse({ message: "Thread command is invalid." }, 400),
     );
     const fetch = vi.spyOn(old, "authenticatedFetch");
     expect(await loadMobileWorkingTreeFileDiff(old, scope, ["later"])).toEqual({
@@ -513,7 +513,7 @@ describe("phone thread panes", () => {
   });
 
   it("says the host refused a read instead of failing when a paired device may not have it", async () => {
-    const read = await loadMobileCodeEnvironment(
+    const read = await loadMobileCheckoutEnvironment(
       transportAnswering(() => jsonResponse({ category: "unauthorized" }, 403)),
       { threadId, projectId },
     );
@@ -539,7 +539,7 @@ describe("phone thread panes", () => {
     });
   });
 
-  it("takes a Code thread's context fill from the newest turn that reported one", async () => {
+  it("takes a checkout thread's context fill from the newest turn that reported one", async () => {
     const turn = (operationId: string, usage?: Record<string, number>) => ({
       operationId,
       providerInstanceId: "10000000-0000-4000-8000-000000000001",

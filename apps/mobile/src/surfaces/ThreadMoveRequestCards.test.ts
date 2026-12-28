@@ -91,6 +91,8 @@ it("names the exact transfer on the selected phone and sends approval only after
   const card = await shown(moves, authenticator);
   expect(card.node.textContent).toContain("Laptop → Studio");
   expect(card.node.textContent).toContain("Design");
+  expect(card.node.textContent).toContain("Thread 00000000 · Expires");
+  expect(card.node.textContent).not.toContain("work ·");
   expect(card.answers()).toEqual(["Decline move", "Approve move"]);
   await card.press("Approve move");
   expect(card.sent).toEqual([]);

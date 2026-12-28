@@ -7,6 +7,7 @@ export type {
   MenuBarRecentThread,
   MenuBarTask,
 } from "@octant/contracts/desktop-bridge";
+import { isPreloadThreadRoute } from "./preloadThreadRoutes";
 import type {
   MenuBarNavigatorStatus,
   MenuBarOpenThread,
@@ -60,7 +61,7 @@ function openThread(value: unknown): MenuBarOpenThread | undefined {
     value === null ||
     Object.keys(value).length !== 2 ||
     !("mode" in value) ||
-    (value.mode !== "chat" && value.mode !== "work" && value.mode !== "code") ||
+    !isPreloadThreadRoute(value.mode) ||
     !("threadId" in value) ||
     typeof value.threadId !== "string" ||
     value.threadId.length === 0 ||

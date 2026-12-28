@@ -255,8 +255,8 @@ describe("CommandPalette", () => {
 
   it("runs the row it marks active when grouping reorders the ranked results", async () => {
     const user = userEvent.setup();
-    const openChatProject = vi.fn();
-    const openTeamChatProject = vi.fn();
+    const openMemoryProject = vi.fn();
+    const openTeamMemoryProject = vi.fn();
     const openChatLog = vi.fn();
     const openChatArchive = vi.fn();
     // Ranked order interleaves the groups: the Project titled "Chat" wins on a
@@ -268,7 +268,7 @@ describe("CommandPalette", () => {
         id: "project:chat",
         title: "Chat",
         group: "Projects",
-        action: { kind: "run", run: openChatProject },
+        action: { kind: "run", run: openMemoryProject },
       },
       {
         id: "thread:log",
@@ -286,7 +286,7 @@ describe("CommandPalette", () => {
         id: "project:team",
         title: "Team chat",
         group: "Projects",
-        action: { kind: "run", run: openTeamChatProject },
+        action: { kind: "run", run: openTeamMemoryProject },
       },
     ]);
 
@@ -302,7 +302,7 @@ describe("CommandPalette", () => {
     await user.keyboard("{Enter}");
 
     // The row the palette drew as active is the command it ran.
-    expect(openTeamChatProject).toHaveBeenCalledOnce();
+    expect(openTeamMemoryProject).toHaveBeenCalledOnce();
     expect(openChatLog).not.toHaveBeenCalled();
 
     await openPalette(user);
@@ -455,7 +455,7 @@ describe("CommandPalette", () => {
           thread("t-front", "On screen", 1),
           thread("t-done", "Put away", 1, { shelf: "completed" }),
           thread("t-server", "On a server", 100, { projectId: "server-project" }),
-          thread(pendingIds.codeThread, "Fix the parser", 1),
+          thread(pendingIds.checkoutThread, "Fix the parser", 1),
         ],
         frontThreadId: "t-front",
         projectNames,
@@ -617,7 +617,7 @@ describe("CommandPalette", () => {
     await user.keyboard("{Enter}");
 
     expect(onOpenThread).toHaveBeenCalledWith({
-      threadId: pendingIds.codeThread,
+      threadId: pendingIds.checkoutThread,
       title: "Fix the parser",
       mode: "code",
       projectId: pendingIds.project,

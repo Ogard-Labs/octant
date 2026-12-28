@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -19,7 +20,7 @@ import {
 } from "./shellPersistenceSchema";
 import {
   ShellProjection,
-  hasChatOrCodeThreads,
+  hasProjectedThreads,
   readEnvironmentPresentation,
   readShellSettings,
   readWindowWorkspace,
@@ -39,8 +40,8 @@ const ids = {
 } as const;
 
 const settings = decodeShellSettings({
-  chatEnabled: false,
-  workEnabled: true,
+  textThreadsEnabled: false,
+  folderThreadsEnabled: true,
   sidebarWidth: 320,
   contextSidebarWidth: 360,
   lastContextSurface: "project-memory",
@@ -74,7 +75,7 @@ const workspace = decodeWindowWorkspace({
   version: 1,
 });
 
-function pane(prefix: string, mode: "chat" | "work" | "code") {
+function pane(prefix: string, mode: ThreadRoute) {
   return {
     kind: "pane" as const,
     nodeId: `${prefix}0000000-0000-4000-8000-000000000001`,
@@ -92,7 +93,7 @@ function pane(prefix: string, mode: "chat" | "work" | "code") {
 // one pane showing the group's active tab.
 function legacyGroup(
   prefix: string,
-  mode: "chat" | "work" | "code",
+  mode: ThreadRoute,
   tabs?: ReadonlyArray<Record<string, unknown>>,
   activeTabId?: string,
 ) {
@@ -185,6 +186,23 @@ afterEach(() => {
 });
 
 describe("ShellProjection", () => {
+  it("upgrades only built-in welcome titles in the matching saved layout", () => {
+    const { chat, work, code } = workspace.layouts;
+    if (chat.kind !== "pane" || work.kind !== "pane" || code.kind !== "pane")
+      throw new Error("expected one pane in each saved layout");
+    const restored = decodePersistedWindowWorkspace({
+      ...workspace,
+      layouts: {
+        chat: { ...chat, surface: { ...chat.surface, title: "Welcome to Chat" } },
+        work: { ...work, surface: { ...work.surface, title: "Welcome to Chat" } },
+        code: { ...code, surface: { ...code.surface, title: "New task" } },
+      },
+    });
+    expect(restored.layouts.chat).toMatchObject({ surface: { title: "New thread" } });
+    expect(restored.layouts.work).toMatchObject({ surface: { title: "Welcome to Chat" } });
+    expect(restored.layouts.code).toMatchObject({ surface: { title: "New thread" } });
+  });
+
   it("restores persisted Project surfaces without downgrading them", () => {
     const code = workspace.layouts.code;
     if (code.kind !== "pane") throw new Error("fixture code layout must be a pane");
@@ -221,11 +239,11 @@ describe("ShellProjection", () => {
     ).toMatchObject({ context });
   });
 
-  it("restores persisted Chat thread surfaces without downgrading them", () => {
+  it("restores persisted text thread surfaces without downgrading them", () => {
     const chat = workspace.layouts.chat;
     if (chat.kind !== "pane") throw new Error("fixture chat layout must be a pane");
-    const chatThreadSurface = {
-      kind: "chat-thread" as const,
+    const folderlessThreadSurface = {
+      kind: "thread" as const,
       id: chat.surface.id,
       threadId: "70000000-0000-4000-8000-000000000021",
       mode: "chat" as const,
@@ -235,9 +253,9 @@ describe("ShellProjection", () => {
     expect(
       decodePersistedWindowWorkspace({
         ...workspace,
-        layouts: { ...workspace.layouts, chat: { ...chat, surface: chatThreadSurface } },
+        layouts: { ...workspace.layouts, chat: { ...chat, surface: folderlessThreadSurface } },
       }).layouts.chat,
-    ).toMatchObject({ surface: chatThreadSurface });
+    ).toMatchObject({ surface: folderlessThreadSurface });
   });
 
   it("restores persisted Code surfaces without downgrading them", () => {
@@ -249,7 +267,7 @@ describe("ShellProjection", () => {
       threadId: "70000000-0000-4000-8000-000000000022",
       mode: "code" as const,
       title: "code.ts",
-      relativePath: "packages/contracts/src/code.ts",
+      relativePath: "packages/contracts/src/checkoutThreads.ts",
     };
 
     expect(
@@ -352,11 +370,11 @@ describe("ShellProjection", () => {
       kind: "welcome",
       id: work.surface.id,
       mode: "work",
-      title: "Welcome to Work",
+      title: "New thread",
     });
   });
 
-  it("preserves draft-thread and work-thread surfaces when mode matches", () => {
+  it("preserves draft and folder thread surfaces when mode matches", () => {
     const code = workspace.layouts.code;
     const work = workspace.layouts.work;
     if (code.kind !== "pane") throw new Error("fixture Code layout must be a pane");
@@ -369,8 +387,8 @@ describe("ShellProjection", () => {
       title: "New Code thread",
       projectId: "10000000-0000-4000-8000-000000000001",
     };
-    const workThreadSurface = {
-      kind: "work-thread" as const,
+    const folderThreadSurface = {
+      kind: "thread" as const,
       id: work.surface.id,
       threadId: "70000000-0000-4000-8000-000000000031",
       mode: "work" as const,
@@ -382,7 +400,7 @@ describe("ShellProjection", () => {
       layouts: {
         ...workspace.layouts,
         code: { ...code, surface: draftSurface },
-        work: { ...work, surface: workThreadSurface },
+        work: { ...work, surface: folderThreadSurface },
       },
     });
     const restoredCode = restored.layouts.code;
@@ -390,7 +408,7 @@ describe("ShellProjection", () => {
     if (restoredCode.kind !== "pane") throw new Error("restored Code layout must be a pane");
     if (restoredWork.kind !== "pane") throw new Error("restored Work layout must be a pane");
     expect(restoredCode.surface).toEqual(draftSurface);
-    expect(restoredWork.surface).toEqual(workThreadSurface);
+    expect(restoredWork.surface).toEqual(folderThreadSurface);
   });
 
   it("recovers thread surfaces found outside their mode layouts as welcome surfaces", () => {
@@ -415,7 +433,7 @@ describe("ShellProjection", () => {
         code: {
           ...code,
           surface: {
-            kind: "work-thread",
+            kind: "thread",
             id: code.surface.id,
             threadId: "70000000-0000-4000-8000-000000000031",
             mode: "work",
@@ -443,7 +461,7 @@ describe("ShellProjection", () => {
         work: {
           ...work,
           surface: {
-            kind: "work-thread",
+            kind: "thread",
             id: work.surface.id,
             mode: "work",
             title: "Missing thread identity",
@@ -470,7 +488,7 @@ describe("ShellProjection", () => {
         chat: {
           ...chat,
           surface: {
-            kind: "code-overview",
+            kind: "thread",
             id: chat.surface.id,
             threadId: "70000000-0000-4000-8000-000000000022",
             mode: "code",
@@ -507,7 +525,7 @@ describe("ShellProjection", () => {
     const restoredCode = restored.layouts.code;
     if (restoredCode.kind !== "pane") throw new Error("restored Code layout must be a pane");
     expect(restoredCode.surface).toMatchObject({
-      kind: "code-overview",
+      kind: "thread",
       id: code.surface.id,
       threadId: "70000000-0000-4000-8000-000000000022",
       mode: "code",
@@ -515,7 +533,7 @@ describe("ShellProjection", () => {
     expect(restoredCode.surface).not.toHaveProperty("relativePath");
   });
 
-  it("recovers a malformed persisted Chat thread surface through the welcome-in-place path", () => {
+  it("recovers a malformed persisted text thread surface through the welcome-in-place path", () => {
     const chat = workspace.layouts.chat;
     if (chat.kind !== "pane") throw new Error("fixture chat layout must be a pane");
 
@@ -526,7 +544,7 @@ describe("ShellProjection", () => {
         chat: {
           ...chat,
           surface: {
-            kind: "chat-thread",
+            kind: "thread",
             id: chat.surface.id,
             mode: "chat",
             title: "Planning",
@@ -541,11 +559,11 @@ describe("ShellProjection", () => {
       kind: "welcome",
       id: chat.surface.id,
       mode: "chat",
-      title: "Welcome to Chat",
+      title: "New thread",
     });
   });
 
-  it("recovers a persisted Chat thread surface found outside the Chat layout", () => {
+  it("recovers a persisted text thread surface found outside the Chat layout", () => {
     const code = workspace.layouts.code;
     if (code.kind !== "pane") throw new Error("fixture Code layout must be a pane");
 
@@ -556,7 +574,7 @@ describe("ShellProjection", () => {
         code: {
           ...code,
           surface: {
-            kind: "chat-thread",
+            kind: "thread",
             id: code.surface.id,
             threadId: "70000000-0000-4000-8000-000000000021",
             mode: "chat",
@@ -574,11 +592,11 @@ describe("ShellProjection", () => {
     });
   });
 
-  it("replays a valid Chat thread surface through the durable shell projection", () => {
+  it("replays a valid text thread surface through the durable shell projection", () => {
     const chat = workspace.layouts.chat;
     if (chat.kind !== "pane") throw new Error("fixture chat layout must be a pane");
-    const chatThreadSurface = {
-      kind: "chat-thread" as const,
+    const folderlessThreadSurface = {
+      kind: "thread" as const,
       id: chat.surface.id,
       threadId: "70000000-0000-4000-8000-000000000021",
       mode: "chat" as const,
@@ -586,14 +604,14 @@ describe("ShellProjection", () => {
     };
     const durableWorkspace = decodeWindowWorkspace({
       ...workspace,
-      layouts: { ...workspace.layouts, chat: { ...chat, surface: chatThreadSurface } },
+      layouts: { ...workspace.layouts, chat: { ...chat, surface: folderlessThreadSurface } },
     });
     const connection = openConnection();
 
     appendShellEvents(connection, durableWorkspace);
 
     expect(readWindowWorkspace(connection, ids.window)?.workspace.layouts.chat).toMatchObject({
-      surface: chatThreadSurface,
+      surface: folderlessThreadSurface,
     });
     connection.close();
   });
@@ -601,7 +619,7 @@ describe("ShellProjection", () => {
   it("collapses a legacy tab group to one pane showing its active tab, dropping the rest", () => {
     const legacy = legacyGroupWorkspace();
     const activeTab = {
-      kind: "code-overview" as const,
+      kind: "thread" as const,
       id: "30000000-0000-4000-8000-000000000004",
       threadId: "70000000-0000-4000-8000-000000000022",
       mode: "code" as const,
@@ -674,22 +692,35 @@ describe("ShellProjection", () => {
   it("checks for retained threads without loading their contents to choose settle defaults", () => {
     const connection = openConnection();
     try {
-      expect(hasChatOrCodeThreads(connection)).toBe(false);
+      expect(hasProjectedThreads(connection)).toBe(false);
       connection.exec(`
-        INSERT INTO chat_thread_projection
-          (thread_id, lifecycle, schema_version, thread_json, aggregate_version, updated_at, last_sequence)
-        VALUES ('chat', 'archived', 1, '{}', 1, 'today', 1)
+        INSERT INTO thread_projection
+          (stream, thread_id, lifecycle, schema_version, thread_json, aggregate_version, updated_at, last_sequence)
+        VALUES ('thread.text', 'chat', 'archived', 1, '{}', 1, 'today', 1)
       `);
-      expect(hasChatOrCodeThreads(connection)).toBe(true);
-      connection.exec("UPDATE chat_thread_projection SET lifecycle = 'deleted'");
-      expect(hasChatOrCodeThreads(connection)).toBe(false);
+      expect(hasProjectedThreads(connection)).toBe(true);
+      connection.exec(
+        "UPDATE thread_projection SET lifecycle = 'deleted' WHERE stream = 'thread.text'",
+      );
+      expect(hasProjectedThreads(connection)).toBe(false);
       connection.exec(`
-        INSERT INTO code_thread_projection
-          (thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
+        INSERT INTO thread_projection
+          (stream, thread_id, project_id, lifecycle, schema_version, thread_json,
            aggregate_version, updated_at, last_sequence)
-        VALUES ('code', 'project', 'checkout', 'waiting', 1, '{}', 1, 'today', 1)
+        VALUES ('thread.folder', 'folder', 'project', 'active', 1, '{}', 1, 'today', 1)
       `);
-      expect(hasChatOrCodeThreads(connection)).toBe(true);
+      expect(hasProjectedThreads(connection)).toBe(true);
+      connection.exec(
+        "UPDATE thread_projection SET lifecycle = 'deleted' WHERE stream = 'thread.folder'",
+      );
+      expect(hasProjectedThreads(connection)).toBe(false);
+      connection.exec(`
+        INSERT INTO thread_projection
+          (stream, thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
+           aggregate_version, updated_at, last_sequence)
+        VALUES ('thread.checkout', 'code', 'project', 'checkout', 'waiting', 1, '{}', 1, 'today', 1)
+      `);
+      expect(hasProjectedThreads(connection)).toBe(true);
     } finally {
       connection.close();
     }
@@ -741,7 +772,7 @@ describe("ShellProjection", () => {
             nodeId: "10000000-0000-4000-8000-000000000011",
             paneId: "10000000-0000-4000-8000-000000000012",
             surface: {
-              kind: "chat-thread",
+              kind: "thread",
               id: "10000000-0000-4000-8000-000000000013",
               threadId: "10000000-0000-4000-8000-000000000014",
               mode: "chat",
@@ -753,7 +784,7 @@ describe("ShellProjection", () => {
             nodeId: "10000000-0000-4000-8000-000000000015",
             paneId: "10000000-0000-4000-8000-000000000016",
             surface: {
-              kind: "chat-thread",
+              kind: "thread",
               id: "10000000-0000-4000-8000-000000000017",
               threadId: "10000000-0000-4000-8000-000000000018",
               mode: "chat",
@@ -1393,7 +1424,7 @@ describe("ShellProjection", () => {
         kind: "welcome",
         id: unsupported.layouts.code.tabs[0]!.id,
         mode: "code",
-        title: "New task",
+        title: "New thread",
       },
     });
     connection.close();
@@ -1578,7 +1609,7 @@ describe("ShellProjection", () => {
       // title can never enter renderer state.
       expect(readWindowWorkspace(connection, ids.window)?.workspace.layouts.code).toMatchObject({
         kind: "pane",
-        surface: { kind: "welcome", title: "New task" },
+        surface: { kind: "welcome", title: "New thread" },
       });
       connection.close();
     },
@@ -1686,8 +1717,8 @@ function envelope(input: {
 
 function legacySettings() {
   return {
-    chatEnabled: false,
-    workEnabled: true,
+    textThreadsEnabled: false,
+    folderThreadsEnabled: true,
     sidebarWidth: 320,
     sidebarMaterial: "opaque",
   } as const;
@@ -1717,7 +1748,7 @@ function insertJournalEvent(connection: SqliteConnection, event: EventEnvelope):
   connection
     .prepare(`
       INSERT INTO event_journal (
-        global_sequence, event_id, aggregate_type, aggregate_id, aggregate_version,
+        global_sequence, event_id, stream, aggregate_id, aggregate_version,
         event_name, event_version, correlation_id, causation_id, actor_kind,
         actor_id, occurred_at, payload_json
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)

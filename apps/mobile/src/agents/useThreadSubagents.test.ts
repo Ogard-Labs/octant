@@ -20,7 +20,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** Reads one Chat thread's subagents from a computer that answers with `answer`. */
+/** Reads one text thread's subagents from a computer that answers with `answer`. */
 async function read(answer: () => Promise<Response>) {
   const seen: { current?: ThreadSubagents } = {};
   const computer = { answer };

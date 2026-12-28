@@ -66,7 +66,7 @@ it("asks on close, keeping the same draft on Cancel or Keep and discarding only 
             share,
             onKeep,
             onDiscard,
-            onNewChatSent: vi.fn(),
+            onNewThreadSent: vi.fn(),
             onPopulateThread: vi.fn(),
             standingForHost: () => ({ actsAsHostPerson: true }),
             rows: [],
@@ -89,7 +89,7 @@ it("asks on close, keeping the same draft on Cancel or Keep and discarding only 
   };
   try {
     await render("initial");
-    await click('[data-testid="mobile-share-dest-new-chat"]');
+    await click('[data-testid="mobile-share-dest-new-thread"]');
     await answer(2);
     expect(onDiscard).not.toHaveBeenCalled();
     expect(onKeep).not.toHaveBeenCalled();
@@ -98,7 +98,8 @@ it("asks on close, keeping the same draft on Cancel or Keep and discarding only 
     expect(onDiscard).not.toHaveBeenCalled();
     await render("reopened");
     expect(
-      node.querySelector<HTMLTextAreaElement>('[data-testid="mobile-share-new-chat-input"]')?.value,
+      node.querySelector<HTMLTextAreaElement>('[data-testid="mobile-share-new-thread-input"]')
+        ?.value,
     ).toBe("Shared link");
     await answer(1);
     expect(onDiscard).toHaveBeenCalledWith(share.id);

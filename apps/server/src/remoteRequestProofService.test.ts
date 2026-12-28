@@ -22,11 +22,11 @@ import {
 
 import {
   decodeCodeProjectPullRequestSwitchTarget,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeWindowId,
 } from "@octant/contracts";
 import { MonotonicRemoteClock } from "./remote/monotonicRemoteClock";
-import { createCodeRouteHandler } from "./codeRoutes";
+import { createCheckoutThreadRouteHandler } from "./checkoutThreadRoutes";
 import { createRemoteDevicePrincipal } from "./clientPrincipal";
 import { bindPrincipalRouteContext } from "./principalRouteContext";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
@@ -35,7 +35,7 @@ import { createPhase1RuntimeRegistries } from "./persistence/runtimeRegistry";
 import {
   CodeProjectPullRequestSwitchService,
   pullRequestAutoFixRoutes,
-} from "./code/codeProjectPullRequestSwitchService";
+} from "./checkout/codeProjectPullRequestSwitchService";
 
 const hostId = "11111111-1111-4111-8111-111111111111";
 const deviceId = "22222222-2222-4222-8222-222222222222";
@@ -283,7 +283,7 @@ describe("RemoteRequestProofService", () => {
           projections: runtime.projections,
           clock,
         });
-        const threadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000001");
+        const threadId = decodeThreadId("20000000-0000-4000-8000-000000000001");
         const githubTarget = decodeCodeProjectPullRequestSwitchTarget({
           projectId: "10000000-0000-4000-8000-000000000001",
           repositoryOwner: "octant",
@@ -350,7 +350,7 @@ describe("RemoteRequestProofService", () => {
               notifyPerson: vi.fn(),
             },
           });
-          const route = createCodeRouteHandler({
+          const route = createCheckoutThreadRouteHandler({
             windowAuthorityStore: windows,
             service: {
               bootstrap: vi.fn(),

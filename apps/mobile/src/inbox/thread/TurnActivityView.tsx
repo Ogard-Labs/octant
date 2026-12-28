@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { Fragment, useCallback, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import {
@@ -159,7 +160,7 @@ export function TurnActivityView(props: {
   readonly toolRecords?:
     | {
         readonly transport: MobileRemoteTransport;
-        readonly mode: "chat" | "work";
+        readonly mode: typeof THREAD_ROUTE.text | typeof THREAD_ROUTE.folder;
         readonly threadId: string;
         readonly turnId: string;
       }

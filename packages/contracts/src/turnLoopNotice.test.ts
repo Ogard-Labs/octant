@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
-  decodeChatTurnLoopNoticed,
-  decodeChatTurnLoopStopped,
-  decodeChatTurnStallNoticed,
+  decodeFolderlessTurnLoopNoticed,
+  decodeFolderlessTurnLoopStopped,
+  decodeFolderlessTurnStallNoticed,
   decodeTurnLoopNotice,
   decodeTurnStallNotice,
-  decodeWorkTurnLoopNoticed,
-  decodeWorkTurnLoopStopped,
-  decodeWorkTurnStallNoticed,
+  decodeFolderTurnLoopNoticed,
+  decodeFolderTurnLoopStopped,
+  decodeFolderTurnStallNoticed,
 } from "./index";
 import { decodeCodeOperationEventFrame } from "./codeOperationEvents";
 
@@ -77,7 +77,7 @@ describe("turn loop and stall notices", () => {
 
   it("decodes Chat, Work, and Code journal events for loop and stall notices", () => {
     expect(
-      decodeChatTurnLoopNoticed({
+      decodeFolderlessTurnLoopNoticed({
         kind: "turn-loop-noticed",
         threadId: uuid,
         turnId: uuid,
@@ -88,7 +88,7 @@ describe("turn loop and stall notices", () => {
       }).toolName,
     ).toBe("octant_search");
     expect(
-      decodeChatTurnLoopStopped({
+      decodeFolderlessTurnLoopStopped({
         kind: "turn-loop-stopped",
         threadId: uuid,
         turnId: uuid,
@@ -99,7 +99,7 @@ describe("turn loop and stall notices", () => {
       }).kind,
     ).toBe("turn-loop-stopped");
     expect(
-      decodeChatTurnStallNoticed({
+      decodeFolderlessTurnStallNoticed({
         kind: "turn-stall-noticed",
         threadId: uuid,
         turnId: uuid,
@@ -110,7 +110,7 @@ describe("turn loop and stall notices", () => {
     ).toBe(1_800_000);
 
     expect(
-      decodeWorkTurnLoopNoticed({
+      decodeFolderTurnLoopNoticed({
         kind: "turn-loop-noticed",
         requestId: uuid,
         threadId: uuid,
@@ -121,7 +121,7 @@ describe("turn loop and stall notices", () => {
       }).count,
     ).toBe(6);
     expect(
-      decodeWorkTurnLoopStopped({
+      decodeFolderTurnLoopStopped({
         kind: "turn-loop-stopped",
         requestId: uuid,
         threadId: uuid,
@@ -132,7 +132,7 @@ describe("turn loop and stall notices", () => {
       }).kind,
     ).toBe("turn-loop-stopped");
     expect(
-      decodeWorkTurnStallNoticed({
+      decodeFolderTurnStallNoticed({
         kind: "turn-stall-noticed",
         requestId: uuid,
         threadId: uuid,

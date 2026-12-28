@@ -1,5 +1,5 @@
 import {
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeMemoryEntryId,
   decodeProjectId,
   decodeWindowId,
@@ -18,7 +18,7 @@ const capability = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000701");
 const projectId = decodeProjectId("00000000-0000-4000-8000-000000000702");
 const entryId = decodeMemoryEntryId("00000000-0000-4000-8000-000000000703");
-const threadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000704");
+const threadId = decodeThreadId("00000000-0000-4000-8000-000000000704");
 const pairedDeviceId = "00000000-0000-4000-8000-000000000705";
 // What a local window's change is journaled as.
 const localUser = { kind: "local-user", actorId: "00000000-0000-4000-8000-000000000002" };
@@ -698,7 +698,7 @@ describe("Project routes", () => {
     expect((await route(localWork))?.status).toBe(200);
   });
 
-  it("refuses a paired device setting a Work Project's Developer tools or actions while a local window keeps both", async () => {
+  it("refuses a paired device setting a folder Project's Developer tools or actions while a local window keeps both", async () => {
     const executeProject = vi.fn(() => ({ kind: "work-project-developer-tools-changed" }));
     const route = routeFixture({ executeProject });
     const headers = {
@@ -1546,7 +1546,7 @@ describe("Project icon change route", () => {
     expect(remoteResponse?.status).toBe(403);
   });
 
-  it("lists to a hub-introduced device only the Code Projects the member's Act item names", async () => {
+  it("lists to a hub-introduced device only the checkout Projects the member's Act item names", async () => {
     const named = decodeProjectId("00000000-0000-4000-8000-000000000710");
     const unnamed = decodeProjectId("00000000-0000-4000-8000-000000000711");
     const chat = decodeProjectId("00000000-0000-4000-8000-000000000712");

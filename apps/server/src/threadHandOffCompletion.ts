@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type {
   ProviderFailure,
   ProviderInstanceId,
@@ -87,7 +88,7 @@ function runCompletion(
   input: {
     readonly providerInstanceId: ProviderInstanceId;
     readonly modelId: ProviderModelId;
-    readonly mode: "chat" | "work" | "code";
+    readonly mode: ThreadRoute;
     readonly projectRoot: string;
     readonly sessionId: ReturnType<typeof decodeProviderSessionId>;
     readonly prompt: string;

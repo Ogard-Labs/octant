@@ -23,7 +23,7 @@ const ids = {
   binding: "88888888-8888-4888-8888-888888888888",
 };
 
-const chatAuthority: AgentRunAuthority = {
+const folderlessThreadAuthority: AgentRunAuthority = {
   filesystem: false,
   shell: false,
   git: false,
@@ -35,7 +35,7 @@ const chatAuthority: AgentRunAuthority = {
 };
 
 const workAuthority: AgentRunAuthority = {
-  ...chatAuthority,
+  ...folderlessThreadAuthority,
   filesystem: true,
   executionPolicy: "approval-gated",
 };
@@ -74,8 +74,8 @@ const eligibleNative: AgentRunNativeCapabilityEvidence = {
 function chatParent(): AgentRunControlParentFacts {
   return {
     parentMode: "chat",
-    parentAuthority: chatAuthority,
-    liveAuthority: chatAuthority,
+    parentAuthority: folderlessThreadAuthority,
+    liveAuthority: folderlessThreadAuthority,
     workspaceParent: { threadId: String(ids.thread), mode: "chat" },
     parentRoute: {
       providerInstanceId: ids.provider,

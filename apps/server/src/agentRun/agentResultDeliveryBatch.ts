@@ -2,7 +2,7 @@ import type {
   AgentRun,
   AgentRunId,
   AgentRunResultDeliveryMark,
-  OctantMode,
+  ThreadRoute,
 } from "@octant/contracts";
 
 /** Legacy marks name one member; a batch explicitly includes that primary member. */
@@ -85,7 +85,7 @@ export function agentResultDeliveryReceipt(
 export function validateAgentResultDelivery(input: {
   readonly delivery: Pick<AgentRunResultDeliveryMark, "runId" | "runIds" | "runGenerations">;
   readonly threadId: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly getById: (id: AgentRunId) => AgentRun | undefined;
 }):
   | { readonly kind: "valid"; readonly runs: ReadonlyArray<AgentRun> }
@@ -103,7 +103,7 @@ export function validateAgentResultDelivery(input: {
     ) {
       return {
         kind: "invalid",
-        detail: `A named subagent run does not belong to this ${input.mode} thread.`,
+        detail: "One of the agent runs belongs to another thread or is no longer available.",
       };
     }
     if (agentRunResultGeneration(run) !== member.generation)

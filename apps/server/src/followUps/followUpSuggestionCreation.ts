@@ -1,12 +1,13 @@
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
-  decodeCodeCommand,
-  decodeCodeThread,
-  decodeCodeThreadId,
+  decodeCheckoutThreadCommand,
+  decodeThreadWithCheckout,
+  decodeThreadId,
+  type ThreadId,
   decodeWindowId,
-  type CodeCommand,
-  type CodeCommandResult,
-  type CodeThread,
-  type CodeThreadId,
+  type CheckoutThreadCommand,
+  type CheckoutThreadCommandResult,
+  type ThreadWithCheckout,
   type HostId,
   type NativeHarnessFollowUpCreation,
   type NativeHarnessFollowUpSuggestion,
@@ -15,10 +16,10 @@ import {
   type ProjectId,
   type ThreadFollowUpSuggestions,
   type WindowId,
-  type WorkThreadCommandResult,
+  type FolderThreadCommandResult,
 } from "@octant/contracts";
 import { defaultDeliveryBranchIntent } from "@octant/domain/code-worktree-source-policy";
-import type { ChatService } from "../chat/chatService";
+import type { FolderlessThreadService } from "../folderless/folderlessThreadService";
 import type { InheritedExternalContentMark } from "../context/inheritedExternalContentMark";
 
 export type FollowUpCreationOutcome =
@@ -41,27 +42,27 @@ export type FollowUpOrigin = Pick<
 >;
 
 export interface FollowUpCreationDependencies {
-  readonly chat: Pick<ChatService, "execute">;
-  readonly work: {
+  readonly [THREAD_ROUTE.text]: Pick<FolderlessThreadService, "execute">;
+  readonly [THREAD_ROUTE.folder]: {
     readonly execute: (
       windowId: WindowId,
       input: unknown,
       executionContext?: { readonly inheritedMark?: InheritedExternalContentMark },
-    ) => Promise<WorkThreadCommandResult> | WorkThreadCommandResult;
+    ) => Promise<FolderThreadCommandResult> | FolderThreadCommandResult;
   };
-  readonly code:
+  readonly [THREAD_ROUTE.checkout]:
     | {
         readonly execute: (
           windowId: WindowId,
-          command: CodeCommand,
+          command: CheckoutThreadCommand,
           signal?: AbortSignal,
           executionContext?: { readonly inheritedMark?: InheritedExternalContentMark },
-        ) => Promise<CodeCommandResult> | CodeCommandResult;
+        ) => Promise<CheckoutThreadCommandResult> | CheckoutThreadCommandResult;
       }
     | undefined;
   /** Whether a thread is marked as having taken in outside content, as its mark reads now. */
   readonly isMarkedWithOutsideContent: (threadId: string) => boolean;
-  readonly readCodeThread: (threadId: CodeThreadId) => CodeThread | undefined;
+  readonly readThreadWithCheckout: (threadId: ThreadId) => ThreadWithCheckout | undefined;
   readonly readProject: (projectId: ProjectId) => Project | undefined;
   readonly hostId: HostId;
   readonly uuid: () => string;
@@ -99,36 +100,36 @@ export async function createFollowUp(
       return { kind: "created", created: creation, onSuggestingModel: true };
     const windowId = decodeWindowId(input.windowId);
     if (creation.kind === "new-worktree") {
-      return await createCodeThread(dependencies, {
+      return await createCheckoutThread(dependencies, {
         windowId,
         view,
         creation,
         placement: "worktree",
       });
     }
-    if (creation.mode === "code") {
-      return await createCodeThread(dependencies, {
+    if (creation.mode === THREAD_ROUTE.checkout) {
+      return await createCheckoutThread(dependencies, {
         windowId,
         view,
         creation,
         placement: "checkout",
       });
     }
-    if (creation.mode === "work") {
+    if (creation.mode === THREAD_ROUTE.folder) {
       if (creation.projectId === undefined) {
-        return refused("A Work follow-up needs a Project to live in.");
+        return refused("Choose a Project for this follow-up.");
       }
       const project = dependencies.readProject(creation.projectId);
       const binding =
         project !== undefined && "bindingHistory" in project
           ? project.bindingHistory.at(-1)
           : undefined;
-      if (binding === undefined) return refused("The Work Project is unavailable.");
+      if (binding === undefined) return refused("The Project is unavailable.");
       const threadId = dependencies.uuid();
-      const result = await dependencies.work.execute(
+      const result = await dependencies[THREAD_ROUTE.folder].execute(
         windowId,
         {
-          kind: "create-work-thread",
+          kind: THREAD_COMMAND.folder.create,
           threadId,
           projectId: creation.projectId,
           title: creation.title,
@@ -140,14 +141,14 @@ export async function createFollowUp(
         inheritedMarkFor(dependencies, view, threadId),
       );
       if (!("kind" in result) || result.kind !== "thread-created") {
-        return refused("The host did not create the Work thread.");
+        return refused("The host did not create the thread.");
       }
       return { kind: "created", created: { ...creation, threadId }, onSuggestingModel: true };
     }
     const threadId = dependencies.uuid();
-    const result = await dependencies.chat.execute(
+    const result = await dependencies[THREAD_ROUTE.text].execute(
       {
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         hostId: dependencies.hostId,
         threadId,
         title: creation.title,
@@ -155,8 +156,7 @@ export async function createFollowUp(
       },
       inheritedMarkFor(dependencies, view, threadId),
     );
-    if (result.kind !== "thread-created")
-      return refused("The host did not create the Chat thread.");
+    if (result.kind !== "thread-created") return refused("The host did not create the thread.");
     // The suggesting model carries over. A provider the new thread cannot
     // take leaves it on its default, still created, and says so.
     const alreadyOnModel =
@@ -164,9 +164,9 @@ export async function createFollowUp(
       String(result.thread.modelId) === String(lead.modelId);
     const onSuggestingModel =
       alreadyOnModel ||
-      (await dependencies.chat
+      (await dependencies[THREAD_ROUTE.text]
         .execute({
-          kind: "change-chat-provider",
+          kind: THREAD_COMMAND.text.changeProvider,
           threadId,
           expectedVersion: result.thread.version,
           providerInstanceId: lead.providerInstanceId,
@@ -186,7 +186,7 @@ export async function createFollowUp(
   }
 }
 
-async function createCodeThread(
+async function createCheckoutThread(
   dependencies: FollowUpCreationDependencies,
   input: {
     readonly windowId: ReturnType<typeof decodeWindowId>;
@@ -195,17 +195,18 @@ async function createCodeThread(
     readonly placement: "checkout" | "worktree";
   },
 ): Promise<FollowUpCreationOutcome> {
-  if (dependencies.code === undefined) return refused("Code is unavailable on this host.");
-  const parent = dependencies.readCodeThread(decodeCodeThreadId(input.view.threadId));
-  if (parent === undefined)
-    return refused("The Code thread this follow-up came from is unavailable.");
+  const checkoutThreads = dependencies[THREAD_ROUTE.checkout];
+  if (checkoutThreads === undefined)
+    return refused("General threads are unavailable on this host.");
+  const parent = dependencies.readThreadWithCheckout(decodeThreadId(input.view.threadId));
+  if (parent === undefined) return refused("The thread this follow-up came from is unavailable.");
   const projectId = input.creation.projectId ?? parent.projectId;
-  const prepared = await dependencies.code.execute(
+  const prepared = await checkoutThreads.execute(
     input.windowId,
-    decodeCodeCommand({ kind: "prepare-code-project-checkout", projectId }),
+    decodeCheckoutThreadCommand({ kind: "prepare-code-project-checkout", projectId }),
   );
   if (prepared.kind !== "checkout-prepared") {
-    return refused("The Code checkout could not be prepared.");
+    return refused("The checkout could not be prepared.");
   }
   const now = dependencies.clock();
   const threadId = dependencies.uuid();
@@ -215,10 +216,10 @@ async function createCodeThread(
     // parent's branch is already checked out in the parent's worktree, and an
     // open outcome proposal belongs to the parent, not to this thread.
     const { proposedOutcome: _parentProposal, ...deliveryTarget } = parent.deliveryTarget;
-    const result = await dependencies.code.execute(
+    const result = await checkoutThreads.execute(
       input.windowId,
-      decodeCodeCommand({
-        kind: "create-managed-code-thread",
+      decodeCheckoutThreadCommand({
+        kind: THREAD_COMMAND.checkout.createManaged,
         threadId,
         projectId,
         bindingRevisionId: prepared.bindingRevisionId,
@@ -251,11 +252,9 @@ async function createCodeThread(
     };
   }
   if (prepared.checkout.head.kind !== "branch") {
-    return refused(
-      "Create or select a branch before starting a Code thread in the current checkout.",
-    );
+    return refused("Create or select a branch before starting a thread in the current checkout.");
   }
-  const thread = decodeCodeThread({
+  const thread = decodeThreadWithCheckout({
     id: threadId,
     projectId,
     bindingRevisionId: prepared.bindingRevisionId,
@@ -277,13 +276,13 @@ async function createCodeThread(
     createdAt: now,
     updatedAt: now,
   });
-  const result = await dependencies.code.execute(
+  const result = await checkoutThreads.execute(
     input.windowId,
-    decodeCodeCommand({ kind: "create-code-thread", thread }),
+    decodeCheckoutThreadCommand({ kind: THREAD_COMMAND.checkout.create, thread }),
     undefined,
     inheritedMarkFor(dependencies, input.view, threadId),
   );
-  if (result.kind !== "thread-created") return refused("The host did not create the Code thread.");
+  if (result.kind !== "thread-created") return refused("The host did not create the thread.");
   return { kind: "created", created: { ...input.creation, threadId }, onSuggestingModel: true };
 }
 
@@ -314,7 +313,7 @@ function refused(message: string): FollowUpCreationOutcome {
 /**
  * What activating a suggestion would create on this thread, decided by the
  * host rather than the model: a new thread lands in the same mode and
- * Project, and only a Code thread in a Project can take a worktree. An
+ * Project, and only a checkout thread in a Project can take a worktree. An
  * explicit `target` override lets the person choose to run any suggestion in
  * the current thread ("Do it here") or in a new thread.
  */
@@ -333,6 +332,11 @@ export function previewFollowUpCreation(
       title: suggestion.title,
     };
   }
-  if (view.mode !== "code" || view.projectId === undefined) return undefined;
-  return { kind: "new-worktree", mode: "code", projectId: view.projectId, title: suggestion.title };
+  if (view.mode !== THREAD_ROUTE.checkout || view.projectId === undefined) return undefined;
+  return {
+    kind: "new-worktree",
+    mode: THREAD_ROUTE.checkout,
+    projectId: view.projectId,
+    title: suggestion.title,
+  };
 }

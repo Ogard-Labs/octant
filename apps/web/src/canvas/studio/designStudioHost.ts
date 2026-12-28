@@ -95,7 +95,7 @@ export interface DesignStudioHost {
     readonly layerId: string;
     readonly prompt: string;
   }) => Promise<DesignStudioAgentOutcome>;
-  /** Opens a Code thread draft in the Canvas's Project with the design attached. */
+  /** Opens a checkout thread draft in the Canvas's Project with the design attached. */
   readonly buildInCode?: (request: {
     readonly blockId: string;
     readonly frameIds: ReadonlyArray<string>;

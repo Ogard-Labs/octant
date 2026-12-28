@@ -2,17 +2,17 @@ import type { MobileInboxMode, MobileInboxRow } from "@octant/client-runtime";
 
 export type ThreadRoleFilter = "coordinators" | "all";
 // Saved views from earlier hosts retain their original scope.
-type ThreadModeFilter = MobileInboxMode | ThreadRoleFilter;
+type ThreadRouteFilter = MobileInboxMode | ThreadRoleFilter;
 
 interface SavedThreadScope {
   readonly hostId: string;
-  readonly mode: ThreadModeFilter;
+  readonly mode: ThreadRouteFilter;
   readonly projectIds: ReadonlyArray<string>;
 }
 
 export interface MobileThreadFilter {
   readonly saved?: SavedThreadScope | undefined;
-  readonly mode: ThreadModeFilter;
+  readonly mode: ThreadRouteFilter;
   readonly hostId: string | "all";
   /** A Project belongs to the computer that holds it. */
   readonly project: { readonly hostId: string; readonly projectId: string } | "all";
@@ -20,7 +20,7 @@ export interface MobileThreadFilter {
 
 export const NO_THREAD_FILTER: MobileThreadFilter = { mode: "all", hostId: "all", project: "all" };
 
-function matchesMode(row: MobileInboxRow, mode: ThreadModeFilter): boolean {
+function matchesMode(row: MobileInboxRow, mode: ThreadRouteFilter): boolean {
   return mode === "all" || (mode === "coordinators" ? row.coordinator === true : row.mode === mode);
 }
 

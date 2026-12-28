@@ -13,7 +13,7 @@ import {
 } from "@octant/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { approvedWorkingFolderChoices } from "../approvedWorkingFolders";
-import { locateWorkCitedFile } from "../code/citedFile";
+import { locateWorkCitedFile } from "../checkout/citedFile";
 import { canvasProjectFileRoot } from "./canvasProjectFileRoot";
 import { searchCanvasProjectFiles } from "./canvasProjectFiles";
 
@@ -83,7 +83,7 @@ function sources(input: {
 }): Parameters<typeof canvasProjectFileRoot>[1] {
   return {
     readProject: (id) => (String(id) === String(input.project.id) ? input.project : undefined),
-    readWorkThread: (id) => (id === threadId ? input.thread : undefined),
+    readThreadWithFolderGrant: (id) => (id === threadId ? input.thread : undefined),
     codeCheckoutRoot: input.codeCheckoutRoot ?? (async () => undefined),
   };
 }
@@ -112,7 +112,7 @@ async function openedFrom(
 }
 
 describe("the folder `@` in a Canvas lists", () => {
-  it("is a Work thread's sub-folder, so a listed path opens that file and not the main folder's", async () => {
+  it("is a folder thread's sub-folder, so a listed path opens that file and not the main folder's", async () => {
     const main = folderWith({ "README.md": "main", "docs/README.md": "docs" });
     const workingDirectory = decodeThreadWorkingDirectory("docs");
     const root = await canvasProjectFileRoot(
@@ -131,7 +131,7 @@ describe("the folder `@` in a Canvas lists", () => {
     expect(opened).toEqual([realpathSync(join(main, "docs", "README.md"))]);
   });
 
-  it("stays in the Work thread's folder when a link in its sub-folder leads outside it", async () => {
+  it("stays in the folder thread's folder when a link in its sub-folder leads outside it", async () => {
     const outside = folderWith({ "secrets.md": "elsewhere" });
     const main = folderWith({ "README.md": "main", "docs/README.md": "docs" });
     symlinkSync(outside, join(main, "linked"));
@@ -162,7 +162,7 @@ describe("the folder `@` in a Canvas lists", () => {
     expect(await rootFor("gone")).toBe(main);
   });
 
-  it("is the extra folder a Work thread works in, and the main folder once that one is removed", async () => {
+  it("is the extra folder a folder thread works in, and the main folder once that one is removed", async () => {
     const main = folderWith({ "plan.md": "main" });
     const extra = folderWith({ "plan.md": "extra" });
     const withExtra = project({ type: "work", root: main, extraRoot: extra });
@@ -197,7 +197,7 @@ describe("the folder `@` in a Canvas lists", () => {
     expect(removed).toBe(main);
   });
 
-  it("is a Code thread's own checkout, a managed worktree included, never the Project's folder", async () => {
+  it("is a checkout thread's own checkout, a managed worktree included, never the Project's folder", async () => {
     const codeCheckoutRoot = vi.fn<
       (threadId: string, projectId: string) => Promise<string | undefined>
     >(async () => "/worktrees/atlas-feature");

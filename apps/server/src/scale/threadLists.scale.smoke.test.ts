@@ -19,7 +19,7 @@ import { createStatementCounter } from "./statementCounter.test-support";
 // Budgets raised since the first recorded values (maintainer decision,
 // 2026-12-14: raised to the measured cost of Work read positions and read-state
 // sync), each set to exactly its measured value:
-// - work-bootstrap bytes: 642,048 -> 714,779 (each Work thread's latest turn
+// - work-bootstrap bytes: 642,048 -> 714,779 (each folder thread's latest turn
 //   position in the bootstrap's activity list).
 // - work-bootstrap bytes: 714,779 -> 759,579, and statements 4,216 -> 4,217
 //   (the person's read state on each runtime and activity row).
@@ -29,9 +29,9 @@ import { createStatementCounter } from "./statementCounter.test-support";
 // - thread-list, first recorded with read state on its rows: 1,445,309 bytes
 //   and 41,272 statements.
 // - thread-list bytes: 1,445,309 -> 1,501,309 (maintainer decision, 2026-12-21:
-//   a Code thread's last turn on its row, 40 bytes on each of the 1,400 rows
+//   a checkout thread's last turn on its row, 40 bytes on each of the 1,400 rows
 //   that carry one).
-// - a Work thread's last turn on its row, the same 40 bytes on 1,400 rows
+// - a folder thread's last turn on its row, the same 40 bytes on 1,400 rows
 //   (maintainer decision, 2026-12-21): work-navigation bytes 642,048 ->
 //   690,874, work-bootstrap bytes 759,579 -> 815,579 and thread-list bytes
 //   1,501,309 -> 1,557,309.
@@ -173,23 +173,24 @@ async function run(): Promise<void> {
   });
 }
 
+// Keep the measurement keys stable across upgrades so reports stay comparable.
 const LABELS: Readonly<Record<string, string>> = {
-  "code-bootstrap": "A Code bootstrap read",
-  "code-navigation": "A Code navigation read",
-  "work-navigation": "A Work navigation read",
-  "chat-navigation": "A Chat navigation read",
-  "code-archived-page": "The first page of archived Code threads",
-  "work-archived-page": "The first page of archived Work threads",
-  "code-thread": "The phone's read of one Code thread",
-  "code-conversation-window": "The phone's newest-turns read of a long Code thread",
-  "code-operation-events": "The phone's read of a running Code turn's frames",
-  "work-thread": "The phone's read of one Work thread",
-  "work-turns-window": "The phone's newest-turns read of a Work thread",
-  "chat-bootstrap": "The phone's Chat inbox list read",
-  "work-bootstrap": "The phone's Work inbox list read",
+  "code-bootstrap": "A checkout bootstrap read",
+  "code-navigation": "A checkout navigation read",
+  "work-navigation": "A folder navigation read",
+  "chat-navigation": "Navigation for threads without a folder",
+  "code-archived-page": "The first archived page for threads with checkouts",
+  "work-archived-page": "The first archived page for threads with folders",
+  "thread.checkout": "The phone's read of one thread with a checkout",
+  "code-conversation-window": "The phone's recent turns in a long thread with a checkout",
+  "code-operation-events": "The phone's frames for an active checkout operation",
+  "thread.folder": "The phone's read of one thread with a folder",
+  "work-turns-window": "The phone's recent turns in a thread with a folder",
+  "chat-bootstrap": "The phone's inbox for threads without a folder",
+  "work-bootstrap": "The phone's inbox for threads with a folder",
   "thread-list": "The phone's one-read list of a computer's current threads",
-  "chat-thread": "The phone's read of one Chat thread",
-  "chat-window": "The phone's newest-turns read of a Chat thread",
+  "thread.text": "The phone's read of one thread without a folder",
+  "chat-window": "The phone's recent turns in a thread without a folder",
 };
 
 function recordBudget(): void {

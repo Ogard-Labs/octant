@@ -1,3 +1,4 @@
+import { ThreadRoute } from "./threadRoute";
 import { Schema } from "effect";
 import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { UtcTimestamp } from "./events";
@@ -11,7 +12,7 @@ export const MAX_THREAD_MESSAGE_STEERED_BODY_CHARACTERS = 200_000;
 export const MAX_THREAD_MESSAGES_STEERED_PER_TURN = 32;
 
 /**
- * A message the person sent into a Chat, Work or Code thread while its turn ran,
+ * A message the person sent into a text, folder or checkout thread while its turn ran,
  * which the runtime took into that turn rather than a turn of its own
  * (maintainer decision, 2026-11-21). The turn carries it so the transcript
  * shows what the person said, and when, inside the turn that heard it.
@@ -43,12 +44,12 @@ export const ThreadMessagesSteeredIntoTurn = Schema.Array(ThreadMessageSteeredIn
 
 /**
  * The journaled record of one steered message: the thread, the turn it
- * entered (a Chat turn id, a Work request id or a Code operation id), and what the person
+ * entered (a folderless turn id, a Work request id or a Code operation id), and what the person
  * wrote. Each mode's transcript read attaches it to the named turn.
  */
 export const ThreadMessageSteered = Schema.Struct({
   kind: Schema.Literal("thread-message-steered"),
-  mode: Schema.Literals(["chat", "work", "code"]),
+  mode: ThreadRoute,
   threadId: MentionableThreadId,
   turnKey: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
   ...ThreadMessageSteeredIntoTurn.fields,

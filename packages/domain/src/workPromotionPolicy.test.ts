@@ -147,11 +147,11 @@ describe("classifyPromotionAuthority", () => {
     expect(classifyPromotionAuthority(clean)).toBe("allow");
   });
 
-  it("denies when the origin is not a Work Project", () => {
+  it("denies when the origin is not a folder Project", () => {
     expect(classifyPromotionAuthority({ ...clean, originProjectType: "chat" })).toBe("deny");
   });
 
-  it("denies when the target is not a Code Project", () => {
+  it("denies when the target is not a checkout Project", () => {
     expect(classifyPromotionAuthority({ ...clean, targetProjectType: "work" })).toBe("deny");
   });
 

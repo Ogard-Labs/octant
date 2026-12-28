@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import type { MobileCodeConversationTurn } from "@octant/client-runtime";
+import type { MobileCheckoutConversationTurn } from "@octant/client-runtime";
 import {
   insertAtSelection,
   recentPrompts,
@@ -11,7 +11,7 @@ const secret = "use sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789ABCD";
 
 it("keeps the person's most recent visible prompts once, without replies, empty words or secrets", () => {
   const turns = ["First", "Second", "Third", secret, " ", "First"].map(
-    (prompt, index): MobileCodeConversationTurn => ({
+    (prompt, index): MobileCheckoutConversationTurn => ({
       operationId: String(index),
       status: "completed",
       prompt,

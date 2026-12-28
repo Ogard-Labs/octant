@@ -1,4 +1,4 @@
-import type { CodeOperationCommand, CodeThread } from "@octant/contracts";
+import type { CodeOperationCommand, ThreadWithCheckout } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { loadMobileBranchChoices, switchMobileCodeBranch } from "./mobileCodeBranchesClient";
 import {
@@ -24,7 +24,7 @@ const checkoutId = "85000000-0000-4000-8000-000000000001";
 const projectId = "86000000-0000-4000-8000-000000000001";
 const oid = "a".repeat(40);
 
-function thread(executionPolicy = "full-access"): CodeThread {
+function thread(executionPolicy = "full-access"): ThreadWithCheckout {
   return {
     id: threadId,
     checkoutId,
@@ -618,7 +618,7 @@ describe("pushing from the phone", () => {
           step === "cancel"
             ? "Pull request creation was cancelled."
             : step === "read"
-              ? "Code operation failed over the remote session."
+              ? "Operation failed over the remote session."
               : "The host did not confirm pull request creation.",
       });
       expect(checkout.kinds()).toEqual(

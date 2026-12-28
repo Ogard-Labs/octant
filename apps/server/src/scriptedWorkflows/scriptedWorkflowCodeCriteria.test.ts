@@ -9,9 +9,9 @@ import {
 import type { ScriptedWorkflowLevel } from "@octant/contracts/scripted-workflows";
 import {
   permissionModeOf,
-  permissionModeOfWorkAccess,
+  permissionModeOfFolderThreadAccess,
   threadAccessOf,
-  workAccessOfPermissionMode,
+  folderThreadAccessOfPermissionMode,
 } from "@octant/domain/guardrail-policy";
 import type { ScriptedWorkflowFoldedClaim } from "@octant/domain/scripted-workflow-policy";
 import { Schema } from "effect";
@@ -20,7 +20,10 @@ import {
   crashAfterLaunchRefused,
   recordCodeStartAnswers,
 } from "./scriptedWorkflowCodeCriteria.test-support";
-import { openCodeThreadInWindow, sendPersonTurn } from "./scriptedWorkflowCodeRestart.test-support";
+import {
+  openCheckoutThreadInWindow,
+  sendPersonTurn,
+} from "./scriptedWorkflowCheckoutThreadRestart.test-support";
 import { scriptedWorkflowThreadLinkId } from "./scriptedWorkflowEventStore";
 import {
   heldReply,
@@ -30,7 +33,7 @@ import {
 } from "./scriptedWorkflowRealHost.test-support";
 
 /*
- * An agent step on a Code Project, through the real Code runtime and the
+ * An agent step on a checkout Project, through the real Code runtime and the
  * fixture provider: the thread it runs on, the level it runs at, when it
  * settles and what it returns, how it waits for a busy thread, and the spend
  * ceiling's refusal of its first, correction and continuation turns. Every claim is
@@ -92,14 +95,14 @@ function reply(
   };
 }
 
-/** Enables a workflow named `name` on the Code Project at `level` and starts a run of it. */
+/** Enables a workflow named `name` on the checkout Project at `level` and starts a run of it. */
 async function startCodeRun(
   host: RealWorkflowHost,
   name: string,
   level: ScriptedWorkflowLevel,
   options: Readonly<Record<string, unknown>>,
 ): Promise<string> {
-  const runId = await host.startRun(host.enable(name, level, PERSON, host.codeProjectId));
+  const runId = await host.startRun(host.enable(name, level, PERSON, host.checkoutProjectId));
   host.script(runId).agent(name, { ...options });
   return runId;
 }
@@ -168,7 +171,7 @@ async function approve(
   threadId: string,
   approvalId: string,
 ): Promise<void> {
-  await openCodeThreadInWindow(host, threadId);
+  await openCheckoutThreadInWindow(host, threadId);
   const answered = record(
     await host.boot.json(`/api/native-harness/sessions/${threadId}/approvals`, "POST", {
       approvalId,
@@ -204,10 +207,10 @@ function lastCodeEnd(host: RealWorkflowHost, operationId: string) {
     .find((entry) => entry.kind === "result" || entry.kind === "state");
 }
 
-// The spend ceiling is the person's, set on the Code Project through the host's route as a window does.
+// The spend ceiling is the person's, set on the checkout Project through the host's route as a window does.
 async function spendReading(host: RealWorkflowHost): Promise<SpendCeilingSnapshot> {
   return decodeSpendCeilingSnapshot(
-    await host.boot.json(`/api/spend-ceilings?projectId=${host.codeProjectId}`, "GET"),
+    await host.boot.json(`/api/spend-ceilings?projectId=${host.checkoutProjectId}`, "GET"),
   );
 }
 
@@ -219,7 +222,7 @@ async function setSpendCeiling(
   const result = decodeSpendCeilingCommandResult(
     await host.boot.json("/api/spend-ceilings/commands", "POST", {
       kind: "set-spend-ceiling",
-      scope: { kind: "project", projectId: host.codeProjectId },
+      scope: { kind: "project", projectId: host.checkoutProjectId },
       expectedVersion: current?.version ?? 0,
       policy,
       window: { kind: "calendar", period: "month", timeZone: "UTC" },
@@ -234,7 +237,7 @@ async function clearSpendCeiling(host: RealWorkflowHost): Promise<void> {
   const result = decodeSpendCeilingCommandResult(
     await host.boot.json("/api/spend-ceilings/commands", "POST", {
       kind: "clear-spend-ceiling",
-      scope: { kind: "project", projectId: host.codeProjectId },
+      scope: { kind: "project", projectId: host.checkoutProjectId },
       expectedVersion: current.version,
     }),
   );
@@ -265,7 +268,7 @@ async function crash(host: RealWorkflowHost): Promise<void> {
 }
 
 describe("a Code agent step through the real Code runtime", () => {
-  it("runs as an ordinary Code thread in the host's own scope with no window open, at the run's level in the thread's stored policy and the turn's session configuration", async () => {
+  it("runs as an ordinary checkout thread in the host's own scope with no window open, at the run's level in the thread's stored policy and the turn's session configuration", async () => {
     const host = await codeHost();
     const levels = ["ask-first", "auto", "full-access"] as const;
     reply(
@@ -310,12 +313,12 @@ describe("a Code agent step through the real Code runtime", () => {
         expect(await windowShows(host, threadId), level).toBe(false);
       }
 
-      // An ordinary Code thread of the Code Project, whose stored policy is the run's level.
+      // An ordinary checkout thread of the checkout Project, whose stored policy is the run's level.
       const thread = code(host).readThread(threadId);
-      if (thread === undefined) throw new Error("the step's Code thread is gone");
-      const access = threadAccessOf(permissionModeOfWorkAccess(level));
-      expect(String(thread.projectId)).toBe(host.codeProjectId);
-      expect(workAccessOfPermissionMode(permissionModeOf(thread)), level).toBe(level);
+      if (thread === undefined) throw new Error("the step's checkout thread is gone");
+      const access = threadAccessOf(permissionModeOfFolderThreadAccess(level));
+      expect(String(thread.projectId)).toBe(host.checkoutProjectId);
+      expect(folderThreadAccessOfPermissionMode(permissionModeOf(thread)), level).toBe(level);
       expect(thread.executionPolicy, level).toBe(access.executionPolicy);
       expect(thread.autoApprove === true, level).toBe(access.autoApprove === true);
       // The turn's own start records the posture its provider session ran under.
@@ -325,7 +328,9 @@ describe("a Code agent step through the real Code runtime", () => {
       expect(started?.["executionPolicy"], level).toBe(access.executionPolicy);
       expect(code(host).providerTurnsOnThread(threadId)).toEqual([operationId]);
       // The host made the thread and ran the turn as itself.
-      expect(new Set(actorsOf(host, "code-thread", threadId)), level).toEqual(new Set(["system"]));
+      expect(new Set(actorsOf(host, "thread.checkout", threadId)), level).toEqual(
+        new Set(["system"]),
+      );
       expect(new Set(actorsOf(host, "code-operation", operationId)), level).toEqual(
         new Set(["system"]),
       );
@@ -360,7 +365,7 @@ describe("a Code agent step through the real Code runtime", () => {
     expect(lastCodeEnd(host, operationId)?.state).toBe("completed");
     expect(settledPayload(host, runId)).toMatchObject({ outcome: "done", reply: "Noted it." });
     expect(claimsOf(host, runId).map((claim) => claim.output?.value)).toEqual([{ label: "bug" }]);
-    // The script reads the accepted value, the final reply and a ref to the step's Code thread.
+    // The script reads the accepted value, the final reply and a ref to the step's checkout thread.
     await host.settle(runId);
     expect(host.script(runId).agent("waits", options)).toMatchObject({
       type: "recorded",
@@ -370,7 +375,7 @@ describe("a Code agent step through the real Code runtime", () => {
         thread: { octantWorkflowThread: `${runId}:1:1` },
       },
     });
-    expect(String(code(host).readThread(threadId)?.projectId)).toBe(host.codeProjectId);
+    expect(String(code(host).readThread(threadId)?.projectId)).toBe(host.checkoutProjectId);
 
     // Without a schema, the step returns its reply as its value.
     const plainOptions = { brief: "[fx:plain] Say what the report is.", corrections: 3 };

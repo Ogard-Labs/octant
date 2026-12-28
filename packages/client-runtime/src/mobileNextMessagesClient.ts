@@ -2,7 +2,7 @@ import {
   decodeHostAnswer,
   FollowUpNextMessage,
   NativeHarnessTurnId,
-  OctantMode,
+  ThreadRoute,
   ThreadFollowUpSuggestions,
 } from "@octant/contracts";
 import { Schema } from "effect";
@@ -10,7 +10,7 @@ import type { MobileRemoteTransport } from "./mobileInboxClient";
 
 const decodeNextMessages = decodeHostAnswer(
   Schema.Struct({
-    mode: OctantMode,
+    mode: ThreadRoute,
     threadId: ThreadFollowUpSuggestions.fields.threadId,
     prediction: Schema.NullOr(
       Schema.Struct({
@@ -26,7 +26,7 @@ const decodeNextMessages = decodeHostAnswer(
 /** The latest reply's existing predictions, in the order the computer offers them. */
 export async function readMobileNextMessages(
   transport: MobileRemoteTransport,
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadId: string,
   signal?: AbortSignal,
 ): Promise<{ readonly turnId: string; readonly messages: ReadonlyArray<string> } | undefined> {

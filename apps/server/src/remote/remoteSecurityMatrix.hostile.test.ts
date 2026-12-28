@@ -156,7 +156,7 @@ function makeConfig(overrides: Partial<RemoteGatewayConfig["listener"]> = {}): R
 }
 
 interface SetupOptions {
-  readonly pushThreadMode?: RemoteGatewayOptions["pushThreadMode"];
+  readonly pushThreadRoute?: RemoteGatewayOptions["pushThreadRoute"];
   readonly config?: RemoteGatewayConfig;
   readonly productDispatch?: RemoteGatewayOptions["productDispatch"];
   /** A stopped host's data directory: the new harness is that host restarted. */
@@ -255,7 +255,7 @@ async function setup(options: SetupOptions = {}): Promise<Harness> {
     uuid,
     clock: () => nowIso,
     pushTokenStore: pushRegistrations,
-    ...(options.pushThreadMode ? { pushThreadMode: options.pushThreadMode } : {}),
+    ...(options.pushThreadRoute ? { pushThreadRoute: options.pushThreadRoute } : {}),
     pushStatus: async () => ({ status: "available" }),
     config: options.config ?? makeConfig(),
   });
@@ -1272,7 +1272,7 @@ function pushRegistrationEvents(harness: Harness): ReadonlyArray<{
 }> {
   return harness.connection
     .prepare(
-      "SELECT event_name, payload_json FROM event_journal WHERE aggregate_type = 'remote-push-registration' ORDER BY global_sequence",
+      "SELECT event_name, payload_json FROM event_journal WHERE stream = 'remote-push-registration' ORDER BY global_sequence",
     )
     .all() as ReadonlyArray<{ readonly event_name: string; readonly payload_json: string }>;
 }
@@ -1280,7 +1280,9 @@ function pushRegistrationEvents(harness: Harness): ReadonlyArray<{
 describe("push registrations follow the paired device (in-memory gateway)", () => {
   it("binds a follow to the signed-in phone and a readable thread across rotation and restart", async () => {
     const threadId = "c0000000-0000-4000-8000-000000000001";
-    const harness = await setup({ pushThreadMode: (id) => (id === threadId ? "chat" : undefined) });
+    const harness = await setup({
+      pushThreadRoute: (id) => (id === threadId ? "chat" : undefined),
+    });
     try {
       const phone = await establishSession(harness, deviceKeypair("Phone"));
       const tablet = await establishSession(harness, deviceKeypair("Tablet"));

@@ -1,4 +1,4 @@
-import type { AgentRunId, CodeThreadId, ProjectId, UtcTimestamp } from "@octant/contracts";
+import type { AgentRunId, ThreadId, ProjectId, UtcTimestamp } from "@octant/contracts";
 import {
   MAX_PLAYBOOK_ANSWER_REASON_LENGTH,
   MAX_PLAYBOOK_FAILURE_ERROR_LENGTH,
@@ -250,7 +250,7 @@ export type PlaybookRunCommand =
   | {
       readonly kind: "start";
       readonly playbookRunId: PlaybookRunId;
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly playbook: Playbook;
       readonly at: UtcTimestamp;
       /** The automation that started it; absent when the coordinator did. */

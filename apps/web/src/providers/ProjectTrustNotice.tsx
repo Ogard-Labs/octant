@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   KEY_PROVIDER_DRIVER_KINDS,
   type KeyProviderDriverKind,
@@ -70,7 +72,7 @@ export function projectTrustSentence(
 }
 
 /**
- * The one prompt a Strict Work or Code thread shows when its Project holds
+ * The one prompt a Strict folder or checkout thread shows when its Project holds
  * its key provider's own Project code that the person has not allowed.
  * Adding the Project is already the person's trust decision for every agent
  * (maintainer decision, 2026-11-18), so the host answers untrusted only under
@@ -83,7 +85,7 @@ export function projectTrustSentence(
  * person anyway.
  */
 export function useProjectTrustNotice(input: {
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly threadId: string;
   readonly projectId: ProjectId | undefined;
   readonly providerInstanceId: ProviderInstanceId | undefined;
@@ -99,7 +101,8 @@ export function useProjectTrustNotice(input: {
   const project = services?.projects?.find(
     (candidate) => String(candidate.id) === String(input.projectId),
   );
-  const liveTrust = project === undefined || project.type === "chat" ? undefined : project;
+  const liveTrust =
+    project === undefined || project.type === THREAD_ROUTE.text ? undefined : project;
   const trustedKinds = liveTrust?.nativeProviders ?? [];
   const trustedKey = trustedKinds.join(",");
   // Kept with the thread and account it answers for, so a thread just opened

@@ -71,7 +71,7 @@ export function createWorkResearchClient(options: WorkResearchClientOptions): Wo
           headers: { "x-octant-window-capability": options.windowCapability },
           ...(signal === undefined ? {} : { signal }),
         },
-        "Work research briefs are unavailable.",
+        "Research briefs are unavailable.",
       );
       const briefs = (body as { briefs?: unknown }).briefs;
       return Array.isArray(briefs) ? (briefs as ReadonlyArray<WorkResearchBriefView>) : [];
@@ -91,7 +91,7 @@ export function createWorkResearchClient(options: WorkResearchClientOptions): Wo
           body: JSON.stringify(command),
           ...(signal === undefined ? {} : { signal }),
         },
-        "Work research command failed.",
+        "Research command failed.",
       );
       return decodeHostAnswer(WorkResearchCommandResult)(body);
     },

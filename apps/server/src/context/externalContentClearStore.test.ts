@@ -391,17 +391,17 @@ describe("clearing a thread's outside-content mark", () => {
   it("refuses to clear a mark whose id threads of two modes share, and journals nothing", () => {
     const host = openHost();
     // History from before the journal refused a second mode's thread under a
-    // held id: one mark answers for a Chat and a Code thread.
-    for (const aggregateType of ["chat-thread", "code-thread"]) {
+    // held id: one mark answers for a Chat and a checkout thread.
+    for (const aggregateType of ["thread.text", "thread.checkout"]) {
       host.connection
         .prepare(
           `INSERT INTO event_journal (
-            event_id, aggregate_type, aggregate_id, aggregate_version, event_name, event_version,
+            event_id, stream, aggregate_id, aggregate_version, event_name, event_version,
             correlation_id, actor_kind, actor_id, occurred_at, payload_json, host_id
           ) VALUES (?, ?, ?, 1, 'fixture.planted@1', 1, ?, 'system', ?, ?, '{}', 'local')`,
         )
         .run(
-          `${aggregateType === "chat-thread" ? "1" : "2"}1111111-1111-4111-8111-111111111111`,
+          `${aggregateType === "thread.text" ? "1" : "2"}1111111-1111-4111-8111-111111111111`,
           aggregateType,
           ids.thread,
           ids.correlation,

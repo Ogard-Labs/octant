@@ -792,8 +792,8 @@ describe("Computer offered on every eligible turn", () => {
         readWindowWorkspaces: () => [],
         readEnvironmentPresentation: () => undefined,
         readProject: () => undefined,
-        readChatThread: () => undefined,
-        readCodeThread: () => undefined,
+        readThreadWithoutFolder: () => undefined,
+        readThreadWithCheckout: () => undefined,
         status: () => ({ state: "current" as const, integrity: "ok" as const }),
         rebuildProjections: () =>
           rebuildProjections({

@@ -19,7 +19,7 @@ import {
   EventName,
   HubMemberId,
   UtcTimestamp,
-  WorkAccess,
+  FolderThreadAccess,
   type EventActor,
 } from "@octant/contracts";
 import { Option, Schema } from "effect";
@@ -43,7 +43,7 @@ const HistoricalLimitedArrivalPayload = Schema.Struct({
   origin: Schema.Struct({
     memberId: HubMemberId,
   }),
-  level: Schema.optional(WorkAccess),
+  level: Schema.optional(FolderThreadAccess),
 });
 
 const HistoricalMovedHistoryEntry = Schema.Struct({
@@ -83,7 +83,7 @@ export function createHistoricalLimitedArrivalReader(
 ): (threadId: string) => { readonly memberId: string } | undefined {
   const selectArrival = connection.prepare(
     `SELECT event_name, event_version, payload_json FROM event_journal
-     WHERE aggregate_type = ? AND aggregate_version > 0 AND event_name IN (?, ?)
+     WHERE stream = ? AND aggregate_version > 0 AND event_name IN (?, ?)
        AND json_extract(payload_json, '$.thread.threadId') = ?
      ORDER BY global_sequence DESC LIMIT 1`,
   );

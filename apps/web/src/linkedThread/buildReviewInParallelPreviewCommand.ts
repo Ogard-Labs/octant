@@ -1,5 +1,6 @@
+import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { LinkedThreadPromptPreviewCommand } from "@octant/contracts";
-import type { ChatThread } from "@octant/contracts/chat";
+import type { ThreadWithoutFolder } from "@octant/contracts/folderless-threads";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { resolveReviewInParallelSkillPrompt } from "@octant/domain";
 
@@ -8,7 +9,7 @@ export type BuildReviewInParallelPreviewCommandResult =
   | { readonly kind: "invalid"; readonly reason: string };
 
 export async function buildReviewInParallelPreviewCommand(input: {
-  readonly thread: ChatThread;
+  readonly thread: ThreadWithoutFolder;
   readonly task: string;
   readonly requestedCount: number;
   readonly requestId: string;
@@ -24,9 +25,9 @@ export async function buildReviewInParallelPreviewCommand(input: {
   }
   const scope = {
     hostId: LOCAL_HOST_ID,
-    mode: "chat" as const,
+    mode: THREAD_ROUTE.text,
     workspace: {
-      kind: "chat-virtual" as const,
+      kind: THREAD_WORKSPACE.text,
       projectId: input.thread.projectId ?? null,
     },
   };

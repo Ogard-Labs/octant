@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import "../../styles/workflow-runs.css";
 import type {
   ScriptedWorkflowRouteButton,
@@ -72,7 +73,7 @@ export interface WorkflowRunDetailProps {
     value: unknown,
   ) => Promise<WorkflowCommandOutcome>;
   readonly onOpenThread: (thread: {
-    readonly mode: "work" | "code";
+    readonly mode: FolderBoundRoute;
     readonly threadId: string;
     readonly title: string;
   }) => void;

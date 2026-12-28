@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import {
   createContext,
@@ -20,7 +22,7 @@ import type { BindingRevisionId, ProjectId, ProjectAction } from "@octant/contra
 import type { ComposerProjectEntry } from "./ComposerProjectSelector";
 
 /**
- * The Code and Work Projects bound to a folder on one of the person's registered
+ * The checkout and folder Projects bound to a folder on one of the person's registered
  * servers, as the host's server Project catalog lists them. Canonical:
  * docs/design/server-projects.md.
  *
@@ -28,7 +30,7 @@ import type { ComposerProjectEntry } from "./ComposerProjectSelector";
  * binds the window, creates the thread, and refuses whatever a server Project
  * does not take.
  */
-export interface ServerCodeProject {
+export interface ServerCheckoutProject {
   readonly projectId: ProjectId;
   readonly name: string;
   /** `alias:folder`, or the folder alone once the server left the registry. */
@@ -37,7 +39,7 @@ export interface ServerCodeProject {
   readonly serverName?: string;
   readonly folder?: string;
   readonly actions?: ReadonlyArray<ProjectAction>;
-  /** A Code Project's own folder checkout, as the host derives it; a routine there binds it. */
+  /** A checkout Project's own folder checkout, as the host derives it; a routine there binds it. */
   readonly codeBinding?: ServerProjectCodeBinding;
   /** The cloud machine behind this server Project, as the provider last reported it. */
   readonly cloudMachine?: ServerProjectCloudMachine;
@@ -51,28 +53,28 @@ export type CloudMachineProjectWakeState =
       readonly message: string;
     };
 
-/** A Work Project on a server, with the binding its Work threads are created against. */
-export interface ServerWorkProject extends ServerCodeProject {
+/** A folder Project on a server, with the binding its folder threads are created against. */
+export interface ServerFolderProject extends ServerCheckoutProject {
   readonly bindingRevisionId: BindingRevisionId;
   readonly developerToolsEnabled?: boolean;
 }
 
-export interface ServerCodeProjects {
+export interface ServerCheckoutProjects {
   /**
    * Whether the catalog above is an answer: `loading` before the first read and
    * `failed` after a read that did not succeed, when both lists are empty because
    * nothing is known, not because no Project is on a server. Absent means ready.
    */
   readonly catalog?: "loading" | "ready" | "failed";
-  readonly projects: ReadonlyArray<ServerCodeProject>;
-  readonly workProjects: ReadonlyArray<ServerWorkProject>;
+  readonly projects: ReadonlyArray<ServerCheckoutProject>;
+  readonly folderProjects: ReadonlyArray<ServerFolderProject>;
   /**
    * Every bound server Project across Code and Work (including Work entries
    * without a thread-creation binding revision), for Project-level tools and wake status.
    */
   readonly allProjects?: ReadonlyArray<
-    ServerCodeProject & {
-      readonly mode: "code" | "work";
+    ServerCheckoutProject & {
+      readonly mode: FolderBoundRoute;
       readonly developerToolsEnabled?: boolean;
     }
   >;
@@ -92,21 +94,21 @@ export interface ServerCodeProjects {
   readonly refreshCloudMachine?: (projectId: ProjectId, machineId: AggregateId) => void;
 }
 
-const NONE: ServerCodeProjects = {
+const NONE: ServerCheckoutProjects = {
   catalog: "ready",
   projects: [],
-  workProjects: [],
+  folderProjects: [],
   refresh: () => undefined,
 };
 
 /** What every surface of a window reads; one source per window polls the host. */
-export const ServerCodeProjectsContext = createContext<ServerCodeProjects>(NONE);
+export const ServerCodeProjectsContext = createContext<ServerCheckoutProjects>(NONE);
 
-export function useServerCodeProjects(): ServerCodeProjects {
+export function useServerCodeProjects(): ServerCheckoutProjects {
   return useContext(ServerCodeProjectsContext);
 }
 
-export function serverCodeProjectFor<Project extends ServerCodeProject>(
+export function serverCodeProjectFor<Project extends ServerCheckoutProject>(
   projects: ReadonlyArray<Project>,
   projectId: ProjectId | string | undefined,
 ): Project | undefined {
@@ -121,13 +123,13 @@ const SERVER_PROJECT_REFRESH_MS = 15_000;
 export function useServerCodeProjectsSource(
   client: Pick<ServerProjectsClient, "read" | "cloudMachinesCommand"> | undefined,
   servers: Pick<ShieldServersClient, "read"> | undefined,
-): ServerCodeProjects {
-  const [projects, setProjects] = useState<ReadonlyArray<ServerCodeProject>>([]);
-  const [workProjects, setWorkProjects] = useState<ReadonlyArray<ServerWorkProject>>([]);
+): ServerCheckoutProjects {
+  const [projects, setProjects] = useState<ReadonlyArray<ServerCheckoutProject>>([]);
+  const [folderProjects, setWorkProjects] = useState<ReadonlyArray<ServerFolderProject>>([]);
   const [allProjects, setAllProjects] = useState<
     ReadonlyArray<
-      ServerCodeProject & {
-        readonly mode: "code" | "work";
+      ServerCheckoutProject & {
+        readonly mode: FolderBoundRoute;
         readonly developerToolsEnabled?: boolean;
       }
     >
@@ -164,7 +166,7 @@ export function useServerCodeProjectsSource(
         const aliases = new Map(
           (registry?.servers ?? []).map((server) => [String(server.serverId), server.alias]),
         );
-        const entryOf = (project: (typeof view.projects)[number]): ServerCodeProject => {
+        const entryOf = (project: (typeof view.projects)[number]): ServerCheckoutProject => {
           const alias = aliases.get(String(project.serverId));
           return {
             projectId: project.id,
@@ -176,15 +178,15 @@ export function useServerCodeProjectsSource(
             ...(project.cloudMachine === undefined ? {} : { cloudMachine: project.cloudMachine }),
           };
         };
-        // A Work Project on a server holds Work threads, never Code ones.
+        // A folder Project on a server holds folder threads, never Code ones.
         const next = view.projects
-          .filter((project) => project.mode !== "work")
-          .map((project): ServerCodeProject => ({
+          .filter((project) => project.mode !== THREAD_ROUTE.folder)
+          .map((project): ServerCheckoutProject => ({
             ...entryOf(project),
             ...(project.codeBinding === undefined ? {} : { codeBinding: project.codeBinding }),
           }));
-        const nextWork = view.projects.flatMap((project): ReadonlyArray<ServerWorkProject> =>
-          project.mode === "work" && project.workBindingRevisionId !== undefined
+        const nextWork = view.projects.flatMap((project): ReadonlyArray<ServerFolderProject> =>
+          project.mode === THREAD_ROUTE.folder && project.workBindingRevisionId !== undefined
             ? [
                 {
                   ...entryOf(project),
@@ -198,7 +200,7 @@ export function useServerCodeProjectsSource(
         );
         const nextAll = view.projects.map((project) => ({
           ...entryOf(project),
-          mode: project.mode === "work" ? ("work" as const) : ("code" as const),
+          mode: project.mode === THREAD_ROUTE.folder ? THREAD_ROUTE.folder : THREAD_ROUTE.checkout,
           ...(project.developerTools === undefined
             ? {}
             : { developerToolsEnabled: project.developerTools.enabled }),
@@ -232,13 +234,13 @@ export function useServerCodeProjectsSource(
   }, [client, refresh]);
   useEffect(() => {
     // Only discard wake state when the host catalog actually answered: a failed
-    // read empties `projects` and `workProjects` temporarily and must not erase
+    // read empties `projects` and `folderProjects` temporarily and must not erase
     // a wake refusal or trap the composer in a silent waking notice on recovery.
     if (catalog !== "ready") return;
     setCloudMachineWake((current) => {
       const keys = Object.keys(current);
       if (keys.length === 0) return current;
-      const all = allProjects.length > 0 ? allProjects : [...projects, ...workProjects];
+      const all = allProjects.length > 0 ? allProjects : [...projects, ...folderProjects];
       let changed = false;
       const next: Record<string, CloudMachineProjectWakeState> = {};
       for (const key of keys) {
@@ -258,7 +260,7 @@ export function useServerCodeProjectsSource(
       }
       return changed ? next : current;
     });
-  }, [allProjects, catalog, projects, workProjects]);
+  }, [allProjects, catalog, projects, folderProjects]);
   const cloudMachinesCommand = client?.cloudMachinesCommand;
   const wakeCloudMachine = useMemo(() => {
     if (cloudMachinesCommand === undefined) return undefined;
@@ -362,7 +364,7 @@ export function useServerCodeProjectsSource(
     () => ({
       catalog,
       projects,
-      workProjects,
+      folderProjects,
       allProjects,
       refresh,
       cloudMachineWake,
@@ -372,7 +374,7 @@ export function useServerCodeProjectsSource(
     [
       catalog,
       projects,
-      workProjects,
+      folderProjects,
       allProjects,
       refresh,
       cloudMachineWake,
@@ -384,7 +386,7 @@ export function useServerCodeProjectsSource(
 
 /** The composer's Project picker rows for the server Projects. */
 export function serverProjectEntries(
-  projects: ReadonlyArray<ServerCodeProject>,
+  projects: ReadonlyArray<ServerCheckoutProject>,
 ): ReadonlyArray<ComposerProjectEntry> {
   return projects.map((project) => ({
     kind: "server-project",

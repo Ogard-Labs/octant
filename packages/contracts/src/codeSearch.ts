@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import { NonEmptyTrimmedString, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CodeCheckoutId, CodeFileId, CodeRelativePath, CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
+import { CodeCheckoutId, CodeFileId, CodeRelativePath } from "./checkoutThreads";
 import { UtcTimestamp } from "./events";
 
 /**
@@ -71,7 +72,7 @@ export const CodeSearchMatch = Schema.Union([
 export type CodeSearchMatch = typeof CodeSearchMatch.Type;
 
 /**
- * One bounded, ephemeral search of the checkout bound to a Code thread.
+ * One bounded, ephemeral search of the checkout bound to a checkout thread.
  *
  * `truncated` is authoritative in the same way the listing's is: the renderer
  * must say the results are incomplete rather than presenting a bounded walk as
@@ -79,7 +80,7 @@ export type CodeSearchMatch = typeof CodeSearchMatch.Type;
  */
 export const CodeSearch = Schema.Struct({
   kind: Schema.Literal("code-search"),
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   scope: CodeSearchScope,
   query: Schema.String.check(Schema.isMaxLength(MAX_CODE_SEARCH_QUERY_LENGTH)),

@@ -5,10 +5,10 @@ import { join } from "node:path";
 import { Effect } from "effect";
 import { expect, it, onTestFinished, vi } from "vitest";
 import {
-  createMobileCodeFromPrompt,
+  createMobileCheckoutThreadWithFirstTurn,
   createMobileScratchProject,
   followMobileCodeOperation,
-  loadMobileCodeConversation,
+  loadMobileCheckoutConversation,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
 import type { CodeOperationStreamFrame } from "@octant/contracts";
@@ -47,7 +47,7 @@ function writtenReply() {
 }
 
 it(
-  "sends a paired phone each word of a running Code turn on the one stream it opened, until the phone may no longer read",
+  "sends a paired phone each word of a running checkout turn on the one stream it opened, until the phone may no longer read",
   { timeout: 90_000 },
   async () => {
     const home = realpathSync(mkdtempSync(join(tmpdir(), "octant-paired-follow-")));
@@ -98,7 +98,7 @@ it(
               });
               if (created.status !== "created") throw new Error(created.message);
               if (!("root" in created.project)) throw new Error("Expected a private Code folder");
-              const row = await createMobileCodeFromPrompt({
+              const row = await createMobileCheckoutThreadWithFirstTurn({
                 project: created.project,
                 providerInstanceId,
                 modelId: FIXTURE_MODEL,
@@ -108,7 +108,9 @@ it(
               reply.say("One");
               const operationId = await vi.waitFor(
                 async () => {
-                  const turn = (await loadMobileCodeConversation(phone, row.threadId)).turns.at(-1);
+                  const turn = (await loadMobileCheckoutConversation(phone, row.threadId)).turns.at(
+                    -1,
+                  );
                   if (turn?.reply !== "One") throw new Error("Nothing was written yet.");
                   return String(turn.operationId);
                 },

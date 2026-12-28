@@ -58,7 +58,7 @@ const unreachable = {
 };
 
 describe("sibling thread policy", () => {
-  it("lists only the other open Code threads of the caller's Project, newest change first", () => {
+  it("lists only the other open checkout threads of the caller's Project, newest change first", () => {
     const listed = listSiblingThreads(caller, [
       sibling(1),
       sibling(2, { stateChangedAt: "2026-10-13T07:00:00.000Z" }),
@@ -86,7 +86,7 @@ describe("sibling thread policy", () => {
     ).toEqual([]);
   });
 
-  it("lists the other open Work threads of a Work caller's Project", () => {
+  it("lists the other open folder threads of a Work caller's Project", () => {
     const workCaller: SiblingThreadCaller = { ...caller, mode: "work" };
     const listed = listSiblingThreads(workCaller, [
       sibling(1, { mode: "work" }),
@@ -313,7 +313,7 @@ describe("sibling thread policy", () => {
       plannerThread: false,
     };
 
-    it("offers a Code turn reading and messaging, and its planner the board too", () => {
+    it("offers a checkout turn reading and messaging, and its planner the board too", () => {
       expect(threadsToolOperations(code)).toEqual([
         "help",
         "list",
@@ -365,7 +365,7 @@ describe("sibling thread policy", () => {
       ]);
     });
 
-    it("offers a Work coordinator start outside Plan, and never offers board or start to an ordinary Work turn", () => {
+    it("offers a Work coordinator start outside Plan, and never offers board or start to an ordinary folder turn", () => {
       const work = { ...code, mode: "work", posture: undefined, plannerThread: true } as const;
       expect(
         threadsToolOperations({
@@ -396,7 +396,7 @@ describe("sibling thread policy", () => {
       expect(threadsToolOperations({ ...work, profileAllowsSend: false })).not.toContain("send");
     });
 
-    it("offers the actions to a Work turn outside Plan, without the worktree reads", () => {
+    it("offers the actions to a folder turn outside Plan, without the worktree reads", () => {
       const work = {
         ...code,
         mode: "work",
@@ -434,7 +434,7 @@ describe("sibling thread policy", () => {
       expect(threadsToolOperations({ ...work, profileAllowsRead: false })).not.toContain("search");
     });
 
-    it("offers move-to-worktree only to an attended Code turn outside Plan on a shared checkout", () => {
+    it("offers move-to-worktree only to an attended checkout turn outside Plan on a shared checkout", () => {
       expect(threadsToolOperations(code)).not.toContain("move-to-worktree");
       expect(threadsToolOperations({ ...code, worktreeMoveOffered: true })).toContain(
         "move-to-worktree",
@@ -574,7 +574,7 @@ describe("sibling thread policy", () => {
       ).toEqual({ level: "ask-first", asks: false });
     });
 
-    it("admits status across reachable Work and Code Projects only when widerView is on and provider policy admits the caller", () => {
+    it("admits status across reachable folder and checkout Projects only when widerView is on and provider policy admits the caller", () => {
       const otherCode = sibling(2, {
         projectId: projectB,
         mode: "code",
@@ -613,7 +613,7 @@ describe("sibling thread policy", () => {
 
       // Without widerView (outside agents), another Project stays unseen.
       expect(siblingThreadAccessible(caller, otherCode, "status")).toBe(false);
-      // With widerView, open Work and Code threads in reachable, policy-admitted Projects show up for status.
+      // With widerView, open folder and checkout threads in reachable, policy-admitted Projects show up for status.
       expect(siblingThreadAccessible(widerCaller, otherCode, "status")).toBe(true);
       expect(siblingThreadAccessible(widerCaller, otherWork, "status")).toBe(true);
       expect(siblingThreadAccessible(widerCaller, chat, "status")).toBe(false);
@@ -666,7 +666,7 @@ describe("sibling thread policy", () => {
       expect(siblingThreadAccessible(navigator, { ...reachable, mode: "code" }, "text")).toBe(true);
     });
 
-    it("keeps from Navigator a thread its window cannot reach, one a provider rule refuses its model, a closed one, and every Chat thread", () => {
+    it("keeps from Navigator a thread its window cannot reach, one a provider rule refuses its model, a closed one, and every text thread", () => {
       const navigator: SiblingThreadCaller = {
         threadId: threadId(1),
         projectId: undefined,
@@ -690,7 +690,7 @@ describe("sibling thread policy", () => {
         expect(siblingThreadAccessible(navigator, hidden, "status")).toBe(false);
         expect(siblingThreadAccessible(navigator, hidden, "text")).toBe(false);
       }
-      // An ordinary Chat thread stays outside the tool whatever view it claims.
+      // An ordinary text thread stays outside the tool whatever view it claims.
       expect(
         siblingThreadAccessible({ ...navigator, hostConversation: false }, reachable, "status"),
       ).toBe(false);

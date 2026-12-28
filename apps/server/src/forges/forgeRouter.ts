@@ -58,8 +58,8 @@ import {
   offeredForgeAdapters,
   type ForgeAdapterEntry,
 } from "@octant/plugin-host/forges";
-import { mapConcurrentOrdered } from "../code/boundedReads";
-import type { CodeOperationPullRequestPort } from "../code/codeOperationService";
+import { mapConcurrentOrdered } from "../checkout/boundedReads";
+import type { CodeOperationPullRequestPort } from "../checkout/codeOperationService";
 import type {
   ForgeActivePullRequestListResult,
   ForgeActivePullRequestRow,
@@ -78,8 +78,8 @@ import type {
   ForgePullRequestSwitchPort,
   ForgePullRequestSwitchObservation,
   ForgePullRequestViewedPort,
-} from "../code/forgePullRequestPorts";
-import { MAX_PULL_REQUEST_CI_RERUNS } from "../code/pullRequestCiPort";
+} from "../checkout/forgePullRequestPorts";
+import { MAX_PULL_REQUEST_CI_RERUNS } from "../checkout/pullRequestCiPort";
 import {
   GitlabCiGate,
   MAX_TRACE_BYTES,

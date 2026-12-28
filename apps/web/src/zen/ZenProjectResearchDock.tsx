@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import "../styles/zen.css";
 import "../styles/zen-surface.css";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
@@ -45,7 +46,7 @@ export interface ZenProjectResearchDockProps {
   /** The dock as the space holds it: which Project's own browser it shows. */
   readonly dock: ZenProjectResearchDockBinding;
   /** Opens the thread that owns an agent page the strip lists. */
-  readonly onOpenThread?: (threadId: string, title: string, mode: "work" | "code") => void;
+  readonly onOpenThread?: (threadId: string, title: string, mode: FolderBoundRoute) => void;
   readonly onCollapse: (collapsed: boolean) => void;
   readonly onUndock: () => void;
 }

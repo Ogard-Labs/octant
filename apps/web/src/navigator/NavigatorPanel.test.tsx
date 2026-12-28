@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   NavigatorAssistantClientFailure,
   type NavigatorAssistantClient,
@@ -293,17 +294,17 @@ describe("NavigatorPanel", () => {
     await user.click(report);
 
     await waitFor(() =>
-      expect(conversation.chatClient.execute).toHaveBeenCalledWith(
+      expect(conversation.folderlessThreadClient.execute).toHaveBeenCalledWith(
         expect.objectContaining({
-          kind: "send-chat-turn",
+          kind: THREAD_COMMAND.text.sendTurn,
           threadId: NAVIGATOR_THREAD_ID,
           prompt: 'Report on the threads you started or messaged: "Flaky upload test".',
         }),
       ),
     );
-    expect(vi.mocked(conversation.chatClient.execute).mock.calls[0]?.[0]).not.toHaveProperty(
-      "typedByPerson",
-    );
+    expect(
+      vi.mocked(conversation.folderlessThreadClient.execute).mock.calls[0]?.[0],
+    ).not.toHaveProperty("typedByPerson");
   });
 
   it("says so plainly when the host serves no Navigator at all", async () => {

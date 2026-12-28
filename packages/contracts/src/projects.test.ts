@@ -91,7 +91,7 @@ const initialBindingRevision = {
 
 const binding = initialBindingRevision.currentBinding;
 
-const chatProject = { ...commonProject, type: "chat" } as const;
+const memoryProject = { ...commonProject, type: "chat" } as const;
 const workProject = {
   ...commonProject,
   type: "work",
@@ -151,12 +151,15 @@ describe("Project identity and rank contracts", () => {
 });
 
 describe("Project read contracts", () => {
-  it.each([chatProject, workProject, codeProject])("decodes a strict $type Project", (project) => {
-    expect(decodeProject(project)).toMatchObject(project);
-    expect(() => decodeProject({ ...project, privateValue: true })).toThrow();
-  });
+  it.each([memoryProject, workProject, codeProject])(
+    "decodes a strict $type Project",
+    (project) => {
+      expect(decodeProject(project)).toMatchObject(project);
+      expect(() => decodeProject({ ...project, privateValue: true })).toThrow();
+    },
+  );
 
-  it.each([chatProject, workProject, codeProject])(
+  it.each([memoryProject, workProject, codeProject])(
     "decodes a $type Project with and without a colour",
     (project) => {
       expect(decodeProject(project).color).toBeUndefined();
@@ -165,7 +168,7 @@ describe("Project read contracts", () => {
     },
   );
 
-  it.each([chatProject, workProject, codeProject])(
+  it.each([memoryProject, workProject, codeProject])(
     "decodes a $type Project with a brand kit and refuses a token name outside the brand vocabulary",
     (project) => {
       const brandKit = { "color-primary": "#0a7d5a", "font-heading": "georgia, serif" };
@@ -218,15 +221,15 @@ describe("Project read contracts", () => {
     }
   });
 
-  it("separates virtual Chat Projects from bound Projects", () => {
-    expect(() => decodeProject({ ...chatProject, binding, bindingHistory: [] })).toThrow();
+  it("separates virtual memory Projects from bound Projects", () => {
+    expect(() => decodeProject({ ...memoryProject, binding, bindingHistory: [] })).toThrow();
     expect(() => decodeProject({ ...workProject, bindingHistory: [] })).toThrow();
     expect(
       decodeProject({ ...codeProject, codeAccessPersistence: "project-default" }),
     ).toMatchObject({ codeAccessPersistence: "project-default" });
   });
 
-  it("reads a Code Project stored before agents could be let to comment or push to the default branch", () => {
+  it("reads a checkout Project stored before agents could be let to comment or push to the default branch", () => {
     const stored = decodeProject(codeProject);
     expect(stored).not.toHaveProperty("agentPullRequestComments");
     expect(stored).not.toHaveProperty("agentDefaultBranchPush");
@@ -318,7 +321,7 @@ describe("Project read contracts", () => {
     const { bindingHistory: _, ...archivedCodeSummary } = codeProject;
     expect(
       decodeProjectBootstrap({
-        active: [chatProject],
+        active: [memoryProject],
         archived: [
           {
             ...archivedCodeSummary,
@@ -471,7 +474,7 @@ describe("Project command contracts", () => {
       expect(decodeScratchProjectPromoted({ project })).toEqual({ project });
     }
     for (const kind of ["scratch-project-created", "scratch-project-promoted"]) {
-      expect(() => decodeProjectCommandResult({ kind, project: chatProject })).toThrow();
+      expect(() => decodeProjectCommandResult({ kind, project: memoryProject })).toThrow();
     }
   });
 
@@ -494,12 +497,12 @@ describe("Project command contracts", () => {
   });
 
   it.each([
-    { kind: "chat-project-created", project: chatProject },
+    { kind: "chat-project-created", project: memoryProject },
     { kind: "work-project-created", project: workProject },
     { kind: "code-project-created", project: codeProject },
-    { kind: "project-renamed", project: chatProject },
-    { kind: "project-moved", project: chatProject },
-    { kind: "project-lifecycle-changed", project: { ...chatProject, lifecycle: "archived" } },
+    { kind: "project-renamed", project: memoryProject },
+    { kind: "project-moved", project: memoryProject },
+    { kind: "project-lifecycle-changed", project: { ...memoryProject, lifecycle: "archived" } },
     { kind: "project-relinked", project: workProject },
   ] as const)("decodes $kind result", (result) => {
     expect(decodeProjectCommandResult(result)).toMatchObject(result);
@@ -507,7 +510,7 @@ describe("Project command contracts", () => {
 
   it("rejects a virtual Chat snapshot as a relink result", () => {
     expect(() =>
-      decodeProjectCommandResult({ kind: "project-relinked", project: chatProject }),
+      decodeProjectCommandResult({ kind: "project-relinked", project: memoryProject }),
     ).toThrow();
   });
 
@@ -727,27 +730,33 @@ describe("Project memory contracts", () => {
 
 describe("Project and memory event payload contracts", () => {
   it("decodes complete Project snapshots for every Project event payload", () => {
-    expect(decodeProjectCreated({ project: chatProject })).toMatchObject({ project: chatProject });
-    expect(decodeProjectRenamed({ project: chatProject })).toMatchObject({ project: chatProject });
-    expect(decodeProjectColorChanged({ project: { ...chatProject, color: "red" } })).toMatchObject({
+    expect(decodeProjectCreated({ project: memoryProject })).toMatchObject({
+      project: memoryProject,
+    });
+    expect(decodeProjectRenamed({ project: memoryProject })).toMatchObject({
+      project: memoryProject,
+    });
+    expect(
+      decodeProjectColorChanged({ project: { ...memoryProject, color: "red" } }),
+    ).toMatchObject({
       project: { color: "red" },
     });
-    expect(decodeProjectOrderChanged({ project: chatProject })).toMatchObject({
-      project: chatProject,
+    expect(decodeProjectOrderChanged({ project: memoryProject })).toMatchObject({
+      project: memoryProject,
     });
-    expect(decodeProjectLifecycleChanged({ project: chatProject })).toMatchObject({
-      project: chatProject,
+    expect(decodeProjectLifecycleChanged({ project: memoryProject })).toMatchObject({
+      project: memoryProject,
     });
     expect(decodeProjectBindingRelinked({ project: workProject })).toMatchObject({
       project: workProject,
     });
-    expect(() => decodeProjectBindingRelinked({ project: chatProject })).toThrow();
+    expect(() => decodeProjectBindingRelinked({ project: memoryProject })).toThrow();
     const scratch = { ...workProject, origin: "scratch" };
     expect(decodeProjectCreated({ project: scratch })).toMatchObject({ project: scratch });
     expect(decodeScratchProjectPromoted({ project: workProject })).toMatchObject({
       project: workProject,
     });
-    expect(() => decodeScratchProjectPromoted({ project: chatProject })).toThrow();
+    expect(() => decodeScratchProjectPromoted({ project: memoryProject })).toThrow();
     expect(
       decodeCodeProjectAccessChanged({
         project: { ...codeProject, codeAccessPersistence: "project-default" },
@@ -911,7 +920,7 @@ describe("Project extra folders", () => {
       }),
     ).toMatchObject({ removedBy: actor, removedAt: updatedAt });
     expect(() =>
-      decodeProjectExtraFolderAdded({ project: chatProject, folder: folder("/a/notes") }),
+      decodeProjectExtraFolderAdded({ project: memoryProject, folder: folder("/a/notes") }),
     ).toThrow();
   });
 

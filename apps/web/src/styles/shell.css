@@ -2678,13 +2678,13 @@ html[data-octant-density="compact"]
       .settings-layer,
       .settings-view,
       .pr-page,
-      .chat-workspace,
-      .work-thread-workspace,
-      .code-thread-workspace,
+      .conversation-workspace,
+      .folder-workspace,
+      .checkout-workspace,
       .draft-thread,
-      .chat-welcome,
-      .work-composer-adapter,
-      .code-composer-adapter,
+      .folderless-welcome,
+      .folder-composer-adapter,
+      .checkout-composer-adapter,
       .browser-workspace,
       .code-delivery-pane,
       .code-diff-pane
@@ -3253,7 +3253,7 @@ html[data-octant-density="compact"]
 
 /* Outside a composer frame (the Work overview quick-start form) the chips row
    aligns with the field instead of taking a frame gutter it does not have. */
-form > .attachment-strip.work-composer-adapter__attachments {
+form > .attachment-strip.folder-composer-adapter__attachments {
   padding: 0 0 var(--oct-space-2);
 }
 
@@ -3396,15 +3396,15 @@ form > .attachment-strip.work-composer-adapter__attachments {
   flex: 0 0 auto;
 }
 
-.work-composer-adapter__hint {
+.folder-composer-adapter__hint {
   margin: 0;
   padding: 0 2px;
   color: var(--octant-text-muted);
   font-size: var(--oct-text-xs);
 }
 
-.work-composer-adapter,
-.work-thread-workspace {
+.folder-composer-adapter,
+.folder-workspace {
   display: flex;
   width: 100%;
   min-height: 0;
@@ -3415,24 +3415,24 @@ form > .attachment-strip.work-composer-adapter__attachments {
   background: var(--octant-workspace);
 }
 
-.work-composer-adapter {
+.folder-composer-adapter {
   background: var(--octant-app-background);
 }
 
-.work-composer-adapter__attach-btn {
+.folder-composer-adapter__attach-btn {
   margin-left: var(--oct-space-1);
   font-size: var(--oct-text-detail);
   text-decoration: underline;
 }
 
-.work-thread-workspace__conversation {
+.folder-workspace__conversation {
   min-height: 0;
   flex: 1 1 0;
   overflow: auto;
   overscroll-behavior: contain;
 }
 
-.work-thread-workspace__transcript {
+.folder-workspace__transcript {
   display: grid;
   width: var(--oct-thread-column);
   gap: var(--oct-space-4);
@@ -3440,7 +3440,7 @@ form > .attachment-strip.work-composer-adapter__attachments {
   margin: 0 auto;
 }
 
-.work-thread-workspace__transcript-trail {
+.folder-workspace__transcript-trail {
   width: var(--oct-thread-column);
   padding-bottom: 28px;
   margin: 0 auto;
@@ -3449,7 +3449,7 @@ form > .attachment-strip.work-composer-adapter__attachments {
 /* The transcript itself wears the design system's turn vocabulary
    (`.turn-user`/`.bubble`, `.turn-agent`, `.runstatus`) so a Work message and
    a Chat message are the same object. Only the opening line is Work's own. */
-.work-thread-workspace__opening {
+.folder-workspace__opening {
   max-width: 62ch;
   margin: 0;
   color: var(--octant-text-muted);
@@ -3461,7 +3461,7 @@ form > .attachment-strip.work-composer-adapter__attachments {
 /* What a turn produced, shown as files rather than narrated in prose. It is a
    discrete object in the transcript, so it takes an edge where the messages
    around it take none. */
-.work-thread-workspace__files {
+.folder-workspace__files {
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-2);
@@ -3471,7 +3471,7 @@ form > .attachment-strip.work-composer-adapter__attachments {
   background: var(--octant-card, var(--octant-workspace));
 }
 
-.work-thread-workspace__file-list {
+.folder-workspace__file-list {
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -3480,7 +3480,7 @@ form > .attachment-strip.work-composer-adapter__attachments {
   list-style: none;
 }
 
-.work-thread-workspace__file {
+.folder-workspace__file {
   display: flex;
   min-width: 0;
   align-items: center;
@@ -3490,23 +3490,23 @@ form > .attachment-strip.work-composer-adapter__attachments {
   font-size: var(--oct-text-xs);
 }
 
-.work-thread-workspace__file > svg {
+.folder-workspace__file > svg {
   flex: 0 0 auto;
   color: var(--octant-text-muted);
 }
 
-.work-thread-workspace__file > span {
+.folder-workspace__file > span {
   overflow-wrap: anywhere;
 }
 
 /* What a provider switch handed to the new session, under the turn header. */
-.work-thread-workspace__handoff {
+.folder-workspace__handoff {
   margin: 0 0 var(--oct-space-2);
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
 }
 
-.code-composer-adapter {
+.checkout-composer-adapter {
   display: flex;
   width: 100%;
   min-height: 0;
@@ -3519,7 +3519,7 @@ form > .attachment-strip.work-composer-adapter__attachments {
 
 /* Worktree source expands from the context bar, not from inside the raised
    composer. It stays unboxed so it does not read as a third card. */
-.code-composer-adapter .code-worktree-source {
+.checkout-composer-adapter .code-worktree-source {
   margin: 0;
   padding: 4px 2px 0;
   background: transparent;
@@ -3612,7 +3612,7 @@ form > .attachment-strip.work-composer-adapter__attachments {
   font-weight: var(--oct-weight-medium);
 }
 
-.code-composer-choice__trigger {
+.checkout-composer-choice__trigger {
   max-width: min(16rem, 46vw);
 }
 
@@ -4168,7 +4168,7 @@ html[data-octant-increased-contrast="true"] .whats-new-card {
 /* The composer adapter paints the app ground for a full pane; inside the
    dialog that drew a square slab over the popup, clipping the composer's
    corners and stopping short of the note under it. */
-.code-project-planner__review .code-composer-adapter {
+.code-project-planner__review .checkout-composer-adapter {
   background: transparent;
 }
 

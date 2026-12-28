@@ -2114,7 +2114,7 @@ starts a Code session at the same level, and a Work turn journals `shell` and
   (`change-work-thread-access`, journaled on the thread); raising a thread or
   the Settings default to Full access is open to a local window and to a device the host's own person paired, as in Code (maintainer decision, 2026-11-12). A caller with narrower authority than the thread (a goal-loop round,
   a routine, a delegated turn) runs the turn at the thread's level clamped to
-  its own (`clampWorkAccess`).
+  its own (`clampFolderThreadAccess`).
 
 - **Developer tools:** a Work Project's switch
   (`change-work-project-developer-tools`, journaled as

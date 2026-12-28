@@ -2,7 +2,7 @@ import {
   LINEAR_MISSING_WRITE_SCOPE,
   MAX_CODE_OPERATION_SUMMARY_BYTES,
   MAX_TRACKER_COMMENT_BYTES,
-  type CodeThread,
+  type ThreadWithCheckout,
   type LinkedIssueRef,
 } from "@octant/contracts";
 import { type ProjectForgeHost, signedOutRemediation } from "../github/projectForgeHost";
@@ -95,27 +95,27 @@ type ToolResult = { readonly result: unknown; readonly isError: boolean };
 export interface LinkedIssueUpdatePort {
   readonly linked: () => ReadonlyArray<LinkedIssueRef>;
   readonly update: (input: {
-    readonly turnThread: CodeThread;
-    readonly current: CodeThread | undefined;
+    readonly turnThread: ThreadWithCheckout;
+    readonly current: ThreadWithCheckout | undefined;
     readonly issue: LinkedIssueRef;
     readonly action: AgentIssueAction;
     readonly signal?: AbortSignal;
   }) => Promise<ToolResult>;
   readonly create?: (input: {
-    readonly turnThread: CodeThread;
-    readonly current: CodeThread | undefined;
+    readonly turnThread: ThreadWithCheckout;
+    readonly current: ThreadWithCheckout | undefined;
     readonly issue: AgentIssueCreateInput;
     readonly signal?: AbortSignal;
   }) => Promise<ToolResult>;
   readonly link?: (input: {
-    readonly turnThread: CodeThread;
-    readonly current: CodeThread | undefined;
+    readonly turnThread: ThreadWithCheckout;
+    readonly current: ThreadWithCheckout | undefined;
     readonly issue: LinkedIssueRef;
     readonly signal?: AbortSignal;
   }) => Promise<ToolResult>;
   readonly unlink?: (input: {
-    readonly turnThread: CodeThread;
-    readonly current: CodeThread | undefined;
+    readonly turnThread: ThreadWithCheckout;
+    readonly current: ThreadWithCheckout | undefined;
     readonly issue: LinkedIssueRef;
     readonly signal?: AbortSignal;
   }) => Promise<ToolResult>;
@@ -168,8 +168,8 @@ export function linkedIssueUpdatePort(updates: AgentIssueUpdates): LinkedIssueUp
 }
 
 async function runAgentIssueLink(input: {
-  readonly turnThread: CodeThread;
-  readonly current: CodeThread | undefined;
+  readonly turnThread: ThreadWithCheckout;
+  readonly current: ThreadWithCheckout | undefined;
   readonly issue: LinkedIssueRef;
   readonly links: AgentIssueLinkPort;
   readonly updates: AgentIssueUpdates;
@@ -218,8 +218,8 @@ async function runAgentIssueLink(input: {
 }
 
 async function runAgentIssueUnlink(input: {
-  readonly turnThread: CodeThread;
-  readonly current: CodeThread | undefined;
+  readonly turnThread: ThreadWithCheckout;
+  readonly current: ThreadWithCheckout | undefined;
   readonly issue: LinkedIssueRef;
   readonly links: AgentIssueLinkPort;
   readonly updates: AgentIssueUpdates;
@@ -271,8 +271,8 @@ async function runAgentIssueUnlink(input: {
 }
 
 async function runAgentIssueCreate(input: {
-  readonly turnThread: CodeThread;
-  readonly current: CodeThread | undefined;
+  readonly turnThread: ThreadWithCheckout;
+  readonly current: ThreadWithCheckout | undefined;
   readonly issue: AgentIssueCreateInput;
   readonly updates: AgentIssueUpdates;
   readonly signal?: AbortSignal;
@@ -403,8 +403,8 @@ async function runAgentIssueCreate(input: {
  * whole text that will be posted.
  */
 export async function runAgentIssueUpdate(input: {
-  readonly turnThread: CodeThread;
-  readonly current: CodeThread | undefined;
+  readonly turnThread: ThreadWithCheckout;
+  readonly current: ThreadWithCheckout | undefined;
   readonly issue: LinkedIssueRef;
   readonly action: AgentIssueAction;
   readonly updates: AgentIssueUpdates;

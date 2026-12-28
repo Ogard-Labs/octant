@@ -310,12 +310,12 @@ describe("AgentsCenter", () => {
 
     await user.click(screen.getByRole("button", { name: "Filter" }));
     expect(await screen.findByRole("group", { name: "Status" })).toBeVisible();
-    expect(screen.getByRole("group", { name: "Mode" })).toBeVisible();
+    expect(screen.getByRole("group", { name: "Threads" })).toBeVisible();
     expect(screen.queryByRole("menuitem", { name: "Reset filters" })).not.toBeInTheDocument();
     await user.click(await screen.findByRole("menuitemradio", { name: "History" }));
     expect(await screen.findByText("No agent runs match.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Filter, 1 active" })).toBeVisible();
-    await user.click(screen.getByRole("menuitemradio", { name: "Work" }));
+    await user.click(screen.getByRole("menuitemradio", { name: "Folder threads" }));
     expect(screen.getByRole("button", { name: "Filter, 2 active" })).toBeVisible();
 
     await user.click(screen.getByRole("menuitem", { name: "Reset filters" }));

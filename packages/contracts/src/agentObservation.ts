@@ -10,7 +10,7 @@ import {
   AgentRunLifecycleStatus,
   AgentRunWorkspaceReceipt,
 } from "./agentRun";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { UtcTimestamp } from "./events";
 import { ProviderChildObservation, ProviderInstanceId, ProviderModelId } from "./providers";
 
@@ -20,7 +20,7 @@ export const AgentObservedChild = Schema.Struct({
   observationId: Schema.NonEmptyString.check(Schema.isMaxLength(2048)),
   parentThreadId: AgentRunParentThreadId,
   parentRunId: Schema.optional(AgentRunId),
-  mode: OctantMode,
+  mode: ThreadRoute,
   /**
    * `stop` only while the thread's running turn holds a connection that can
    * stop this one child without stopping the turn, and the child has not

@@ -55,11 +55,11 @@ describe("opening a thread in the terminal's window", () => {
         (request) =>
           (request.body as { operation: { surface: { kind: string } } }).operation.surface,
       );
-    expect(surfaces.map((surface) => surface.kind)).toEqual(["project", "code-overview"]);
+    expect(surfaces.map((surface) => surface.kind)).toEqual(["project", "thread"]);
     expect(surfaces[1]).toMatchObject({ threadId: "thread-1", mode: "code" });
   });
 
-  it("opens a Chat thread with no Project as the thread alone, and one in a Project after it", async () => {
+  it("opens a text thread with no Project as the thread alone, and one in a Project after it", async () => {
     const bare = recordingSession(true);
     await openAgentWindow(bare.session, {
       mode: "chat",
@@ -73,7 +73,7 @@ describe("opening a thread in the terminal's window", () => {
             (request.body as { operation: { mode: string; surface: { kind: string } } }).operation,
         )
         .map((operation) => `${operation.mode}:${operation.surface.kind}`);
-    expect(surfaceKinds(bare.requests)).toEqual(["chat:chat-thread"]);
+    expect(surfaceKinds(bare.requests)).toEqual(["chat:thread"]);
 
     const filed = recordingSession(true);
     await openAgentWindow(filed.session, {
@@ -81,7 +81,7 @@ describe("opening a thread in the terminal's window", () => {
       project: { id: "project-1", name: "Reading" },
       thread: { id: "chat-2", title: "Filed question" },
     });
-    expect(surfaceKinds(filed.requests)).toEqual(["chat:project", "chat:chat-thread"]);
+    expect(surfaceKinds(filed.requests)).toEqual(["chat:project", "chat:thread"]);
   });
 
   it("keeps a workspace the window already has instead of registering it again", async () => {

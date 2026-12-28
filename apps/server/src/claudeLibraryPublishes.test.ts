@@ -1,8 +1,8 @@
-import type { CodeOperationEventFrame, WorkTurnState } from "@octant/contracts";
+import type { CodeOperationEventFrame, FolderTurnState } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import { foldClaudePublishes } from "@octant/domain";
 import { makeClaudeLibraryPublishes } from "./claudeLibraryPublishes";
-import { summarizeThreadHistory } from "./code/codeOperationEventStore";
+import { summarizeThreadHistory } from "./checkout/codeOperationEventStore";
 
 const project = "20000000-0000-4000-8000-000000000001" as never;
 const page = {
@@ -27,7 +27,7 @@ function toolFrame(
 }
 
 describe("Claude pages read from each thread's journal", () => {
-  it("keeps every published page in a Code thread's summary, so the library finds it there", () => {
+  it("keeps every published page in a checkout thread's summary, so the library finds it there", () => {
     const frames = [
       toolFrame(1, { toolCallId: "call-1", state: "running" }),
       toolFrame(2, { toolCallId: "call-1", state: "succeeded", published: page }),
@@ -37,10 +37,10 @@ describe("Claude pages read from each thread's journal", () => {
     expect(summary.some((frame) => frame.cursor === 2)).toBe(true);
   });
 
-  it("reads a Work turn's published step and a Code thread's published frame, each call once", () => {
+  it("reads a folder turn's published step and a checkout thread's published frame, each call once", () => {
     const publishes = makeClaudeLibraryPublishes({
-      workThreads: () => [{ id: "work-thread", projectId: project, title: "Landing page" }],
-      workTurns: () =>
+      folderThreads: () => [{ id: "thread.folder", projectId: project, title: "Landing page" }],
+      folderTurns: () =>
         [
           {
             updatedAt: "2026-08-18T08:00:00.000Z",
@@ -49,8 +49,8 @@ describe("Claude pages read from each thread's journal", () => {
               { toolCallId: "other-call" },
             ],
           },
-        ] as unknown as ReadonlyArray<WorkTurnState>,
-      codeThreads: () => [{ id: "code-thread", projectId: project, title: "Fix header" }],
+        ] as unknown as ReadonlyArray<FolderTurnState>,
+      checkoutThreads: () => [{ id: "thread.checkout", projectId: project, title: "Fix header" }],
       codeSummary: () => [
         toolFrame(2, { toolCallId: "code-call", published: page }),
         toolFrame(3, { toolCallId: "code-call", published: page }),
@@ -59,21 +59,25 @@ describe("Claude pages read from each thread's journal", () => {
     expect(publishes).toEqual([
       expect.objectContaining({
         mode: "work",
-        threadId: "work-thread",
+        threadId: "thread.folder",
         threadTitle: "Landing page",
         toolCallId: "work-call",
         account: "claude-work",
         artifactType: "Design",
         snapshot: "html",
       }),
-      expect.objectContaining({ mode: "code", threadId: "code-thread", toolCallId: "code-call" }),
+      expect.objectContaining({
+        mode: "code",
+        threadId: "thread.checkout",
+        toolCallId: "code-call",
+      }),
     ]);
   });
 
-  it("places a publish and its update in one Work turn by step order, so the update is the newest version", () => {
+  it("places a publish and its update in one folder turn by step order, so the update is the newest version", () => {
     const records = makeClaudeLibraryPublishes({
-      workThreads: () => [{ id: "work-thread", projectId: project, title: "Landing page" }],
-      workTurns: () =>
+      folderThreads: () => [{ id: "thread.folder", projectId: project, title: "Landing page" }],
+      folderTurns: () =>
         [
           {
             acceptedAt: "2026-08-18T09:00:00.000Z",
@@ -88,8 +92,8 @@ describe("Claude pages read from each thread's journal", () => {
               { toolCallId: "a-update", published: { ...page, title: "Final" } },
             ],
           },
-        ] as unknown as ReadonlyArray<WorkTurnState>,
-      codeThreads: () => [],
+        ] as unknown as ReadonlyArray<FolderTurnState>,
+      checkoutThreads: () => [],
       codeSummary: () => undefined,
     })();
     expect(records.map((record) => [record.toolCallId, record.sequence])).toEqual([
@@ -105,11 +109,11 @@ describe("Claude pages read from each thread's journal", () => {
     expect(sameTurn[0]).toMatchObject({ title: "Final", toolCallId: "a-update" });
   });
 
-  it("lists nothing for a Code thread whose summary must be rebuilt first", () => {
+  it("lists nothing for a checkout thread whose summary must be rebuilt first", () => {
     const publishes = makeClaudeLibraryPublishes({
-      workThreads: () => [],
-      workTurns: () => [],
-      codeThreads: () => [{ id: "code-thread", projectId: project, title: "Fix header" }],
+      folderThreads: () => [],
+      folderTurns: () => [],
+      checkoutThreads: () => [{ id: "thread.checkout", projectId: project, title: "Fix header" }],
       codeSummary: () => undefined,
     })();
     expect(publishes).toEqual([]);

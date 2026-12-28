@@ -1,6 +1,6 @@
 import { ROUTINE_HOST_SCOPE_ID } from "./routineHostScope";
 import {
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeLeasableDesktopProvider,
   decodeProjectExtraFolder,
   decodeMemoryEntryId,
@@ -26,16 +26,16 @@ import {
   type ProjectServiceOptions,
   ProjectService,
 } from "./projectService";
-import { WorkProjectStatusFiles } from "./work/workProjectStatusFiles";
+import { WorkProjectStatusFiles } from "./folder/workProjectStatusFiles";
 import { approvedWorkingFolderChoices, approvedWorkingFolderRoot } from "./approvedWorkingFolders";
 import { createScratchFolderPort, type ScratchFolderPort } from "./scratchFolders";
 import { eventActorForPrincipal } from "./principalEventActor";
-import { resolveCodeCheckoutRoot } from "./code/codeCheckoutRootResolver";
-import { createExistingWorktreeCodeCheckoutObservation } from "./wiring/code";
+import { resolveCodeCheckoutRoot } from "./checkout/codeCheckoutRootResolver";
+import { createExistingWorktreeCodeCheckoutObservation } from "./wiring/checkoutThreads";
 import { ProjectRootPort } from "./projectRootPort";
 
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000601");
-const chatId = decodeProjectId("00000000-0000-4000-8000-000000000602");
+const folderlessThreadId = decodeProjectId("00000000-0000-4000-8000-000000000602");
 const workId = decodeProjectId("00000000-0000-4000-8000-000000000603");
 const entryId = decodeMemoryEntryId("00000000-0000-4000-8000-000000000610");
 const successorId = decodeMemoryEntryId("00000000-0000-4000-8000-000000000611");
@@ -145,7 +145,7 @@ describe("a thread started without a Project", () => {
     const fixture = fixtureService({
       defaultFolder: () => folder,
       ensureDirectory: async () => {},
-      codeSettings: { requireGitRepository: false },
+      checkoutSettings: { requireGitRepository: false },
     });
     const ensure = (projectType: "work" | "code", suffix: string) =>
       fixture.service.executeProject(windowId, {
@@ -183,7 +183,7 @@ describe("a thread started without a Project", () => {
     const fixture = fixtureService({
       defaultFolder: () => "/home/ada/Documents/Octant",
       ensureDirectory,
-      codeSettings: { requireGitRepository: true },
+      checkoutSettings: { requireGitRepository: true },
     });
     await expect(
       fixture.service.executeProject(windowId, {
@@ -255,7 +255,7 @@ describe("a thread started with No project", () => {
     const observeCodeProjectRepository = vi.fn(async () => undefined);
     const fixture = fixtureService({
       scratchFolders: port(),
-      settings: { chatEnabled: true, workEnabled: false },
+      settings: { textThreadsEnabled: true, folderThreadsEnabled: false },
       initializeGitRepository,
       observeCodeProjectRepository,
     });
@@ -290,7 +290,7 @@ describe("a thread started with No project", () => {
     expect(linkedCheckouts).toBeUndefined();
     expect(observeCodeProjectRepository).not.toHaveBeenCalled();
     const thread = {
-      id: decodeCodeThreadId("00000000-0000-4000-8000-000000000901"),
+      id: decodeThreadId("00000000-0000-4000-8000-000000000901"),
       projectId: scratchId,
       bindingRevisionId,
       checkoutId: checkout.id,
@@ -317,12 +317,12 @@ describe("a thread started with No project", () => {
   it("refuses Code scratch creation before disk access for Git-required, non-owner or reused IDs", async () => {
     const scratchFolders = port();
     const prepare = vi.spyOn(scratchFolders, "prepare");
-    const codeSettings = { requireGitRepository: true };
-    const fixture = fixtureService({ scratchFolders, codeSettings, projects: [codeProject()] });
+    const checkoutSettings = { requireGitRepository: true };
+    const fixture = fixtureService({ scratchFolders, checkoutSettings, projects: [codeProject()] });
     await expect(
       fixture.service.executeProject(windowId, createCode(), person),
     ).rejects.toMatchObject({ failure: { category: "unsupported" } });
-    codeSettings.requireGitRepository = false;
+    checkoutSettings.requireGitRepository = false;
     await expect(fixture.service.executeProject(windowId, createCode())).rejects.toMatchObject({
       failure: { category: "unauthorized" },
     });
@@ -524,7 +524,7 @@ describe("a thread started with No project", () => {
   it("refuses while Work is off, and makes nothing on disk", async () => {
     const fixture = fixtureService({
       scratchFolders: port(),
-      settings: { chatEnabled: true, workEnabled: false },
+      settings: { textThreadsEnabled: true, folderThreadsEnabled: false },
     });
     await expect(
       fixture.service.executeProject(windowId, create(scratchId), person),
@@ -780,7 +780,7 @@ describe("ProjectService", () => {
     expect(observeCodeProjectRepository).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps the Code Project usable when remote identity is ambiguous", async () => {
+  it("keeps the checkout Project usable when remote identity is ambiguous", async () => {
     const project = codeProject();
     const fixture = fixtureService({
       projects: [project],
@@ -810,20 +810,24 @@ describe("ProjectService", () => {
       canonicalRoot: path,
     }));
     const fixture = fixtureService({
-      projects: [codeProject(), { ...chatProject(), lifecycle: "archived" }],
+      projects: [codeProject(), { ...memoryProject(), lifecycle: "archived" }],
       validate,
     });
 
     expect(fixture.service.hasActiveProject(workId, "code")).toBe(true);
     expect(fixture.service.hasActiveProject(workId, "work")).toBe(false);
-    expect(fixture.service.hasActiveProject(chatId, "chat")).toBe(false);
+    expect(fixture.service.hasActiveProject(folderlessThreadId, "chat")).toBe(false);
     expect(validate).not.toHaveBeenCalled();
     expect(fixture.status).not.toHaveBeenCalled();
   });
 
   it("validates only the requested Code root and drops changed or abandoned bindings", async () => {
     const selected = codeProject();
-    const other = { ...codeProject(), id: chatId, binding: { canonicalRoot: "/other" } };
+    const other = {
+      ...codeProject(),
+      id: folderlessThreadId,
+      binding: { canonicalRoot: "/other" },
+    };
     const validate = vi.fn(async (_type: "work" | "code", path: string) => ({
       canonicalRoot: path,
     }));
@@ -875,7 +879,7 @@ describe("ProjectService", () => {
 
     await fixture.service.executeProject(windowId, {
       kind: "create-chat-project",
-      projectId: chatId,
+      projectId: folderlessThreadId,
       expectedVersion: 0,
       name: "Research",
       hostId: "local",
@@ -890,17 +894,17 @@ describe("ProjectService", () => {
     await expect(
       fixture.service.executeProject(windowId, {
         kind: "create-chat-project",
-        projectId: chatId,
+        projectId: folderlessThreadId,
         expectedVersion: 0,
         name: "Research",
         hostId: "local",
       }),
     ).resolves.toMatchObject({
       kind: "chat-project-created",
-      project: { id: chatId, name: "Research", type: "chat", version: 1, rank: "0/1" },
+      project: { id: folderlessThreadId, name: "Research", type: "chat", version: 1, rank: "0/1" },
     });
     expect(fixture.append.mock.calls[0]?.[0]).toMatchObject({
-      aggregate: { aggregateType: "project", aggregateId: chatId },
+      aggregate: { aggregateType: "project", aggregateId: folderlessThreadId },
       expectedVersion: 0,
       events: [
         {
@@ -913,7 +917,7 @@ describe("ProjectService", () => {
     await expect(
       fixture.service.executeProject(windowId, {
         kind: "rename-project",
-        projectId: chatId,
+        projectId: folderlessThreadId,
         expectedVersion: 1,
         name: "Signals",
       }),
@@ -922,7 +926,7 @@ describe("ProjectService", () => {
     await expect(
       fixture.service.executeProject(windowId, {
         kind: "change-project-lifecycle",
-        projectId: chatId,
+        projectId: folderlessThreadId,
         expectedVersion: 2,
         lifecycle: "archived",
       }),
@@ -932,7 +936,7 @@ describe("ProjectService", () => {
     });
   });
 
-  it("notifies server-internal listeners after an active Work Project is archived", async () => {
+  it("notifies server-internal listeners after an active folder Project is archived", async () => {
     const fixture = fixtureService({ projects: [workProject()] });
     const archived = vi.fn();
     fixture.service.onWorkProjectArchived(archived);
@@ -950,11 +954,11 @@ describe("ProjectService", () => {
   });
 
   it("rejects duplicate IDs and stale versions before appending", async () => {
-    const fixture = fixtureService({ projects: [chatProject()] });
+    const fixture = fixtureService({ projects: [memoryProject()] });
     await expect(
       fixture.service.executeProject(windowId, {
         kind: "create-chat-project",
-        projectId: chatId,
+        projectId: folderlessThreadId,
         expectedVersion: 0,
         name: "Duplicate",
         hostId: "local",
@@ -963,7 +967,7 @@ describe("ProjectService", () => {
     await expect(
       fixture.service.executeProject(windowId, {
         kind: "rename-project",
-        projectId: chatId,
+        projectId: folderlessThreadId,
         expectedVersion: 0,
         name: "Stale",
       }),
@@ -971,10 +975,10 @@ describe("ProjectService", () => {
     expect(fixture.append).not.toHaveBeenCalled();
 
     const raced = fixtureService({
-      projects: [chatProject()],
+      projects: [memoryProject()],
       appendError: new ConcurrencyConflict({
         aggregateType: "project",
-        aggregateId: chatId,
+        aggregateId: folderlessThreadId,
         expectedVersion: 1,
         actualVersion: 2,
       }),
@@ -982,7 +986,7 @@ describe("ProjectService", () => {
     await expect(
       raced.service.executeProject(windowId, {
         kind: "rename-project",
-        projectId: chatId,
+        projectId: folderlessThreadId,
         expectedVersion: 1,
         name: "Race",
       }),
@@ -1056,8 +1060,10 @@ describe("ProjectService", () => {
   });
 
   it("rejects disabled modes and archived mutations", async () => {
-    const fixture = fixtureService({ settings: { chatEnabled: false, workEnabled: false } });
-    const archived = fixtureService({ projects: [{ ...chatProject(), lifecycle: "archived" }] });
+    const fixture = fixtureService({
+      settings: { textThreadsEnabled: false, folderThreadsEnabled: false },
+    });
+    const archived = fixtureService({ projects: [{ ...memoryProject(), lifecycle: "archived" }] });
     await expect(
       fixture.service.executeProject(windowId, {
         kind: "create-chat-project",
@@ -1070,7 +1076,7 @@ describe("ProjectService", () => {
     await expect(
       archived.service.executeProject(windowId, {
         kind: "rename-project",
-        projectId: chatId,
+        projectId: folderlessThreadId,
         expectedVersion: 1,
         name: "No",
       }),
@@ -1093,7 +1099,7 @@ describe("ProjectService", () => {
     expect(fixture.append).not.toHaveBeenCalled();
   });
 
-  it("initializes Git before journaling a Code Project when create asks for it", async () => {
+  it("initializes Git before journaling a checkout Project when create asks for it", async () => {
     const codeReceipts = new BindingReceiptStore(() => Buffer.alloc(32, 9));
     const codeReceipt = codeReceipts.issue({
       windowId,
@@ -1129,7 +1135,7 @@ describe("ProjectService", () => {
     expect(codeFixture.append).toHaveBeenCalled();
   });
 
-  it("names the Code Project already on a folder instead of adding it twice when asked to skip", async () => {
+  it("names the checkout Project already on a folder instead of adding it twice when asked to skip", async () => {
     const codeReceipts = new BindingReceiptStore(() => Buffer.alloc(32, 11));
     const issue = () =>
       codeReceipts.issue({
@@ -1215,7 +1221,7 @@ describe("ProjectService", () => {
     });
   });
 
-  it("refuses Code Project creation when requested Git initialization fails", async () => {
+  it("refuses checkout Project creation when requested Git initialization fails", async () => {
     const codeReceipts = new BindingReceiptStore(() => Buffer.alloc(32, 10));
     const codeReceipt = codeReceipts.issue({
       windowId,
@@ -1280,27 +1286,27 @@ describe("ProjectService", () => {
     });
 
     const neighbor = {
-      ...chatProject(),
+      ...memoryProject(),
       id: decodeProjectId("00000000-0000-4000-8000-000000000608"),
       rank: "2/1" as never,
     };
-    const moveFixture = fixtureService({ projects: [chatProject(), neighbor] });
+    const moveFixture = fixtureService({ projects: [memoryProject(), neighbor] });
     await expect(
       moveFixture.service.executeProject(windowId, {
         kind: "move-project",
-        projectId: chatId,
+        projectId: folderlessThreadId,
         expectedVersion: 1,
         pinned: false,
         afterProjectId: neighbor.id,
       }),
     ).resolves.toMatchObject({ kind: "project-moved", project: { rank: "1/1", version: 2 } });
 
-    const archived = { ...chatProject(), lifecycle: "archived" as const };
+    const archived = { ...memoryProject(), lifecycle: "archived" as const };
     const restoreFixture = fixtureService({ projects: [archived] });
     await expect(
       restoreFixture.service.executeProject(windowId, {
         kind: "change-project-lifecycle",
-        projectId: chatId,
+        projectId: folderlessThreadId,
         expectedVersion: 1,
         lifecycle: "active",
       }),
@@ -1365,11 +1371,11 @@ describe("ProjectService", () => {
   });
 
   it("pins and unpins through authoritative move transitions", async () => {
-    const fixture = fixtureService({ projects: [chatProject()] });
+    const fixture = fixtureService({ projects: [memoryProject()] });
     await expect(
       fixture.service.executeProject(windowId, {
         kind: "move-project",
-        projectId: chatId,
+        projectId: folderlessThreadId,
         expectedVersion: 1,
         pinned: true,
       }),
@@ -1380,7 +1386,7 @@ describe("ProjectService", () => {
     await expect(
       fixture.service.executeProject(windowId, {
         kind: "move-project",
-        projectId: chatId,
+        projectId: folderlessThreadId,
         expectedVersion: 2,
         pinned: false,
       }),
@@ -1396,8 +1402,8 @@ describe("ProjectService", () => {
     const higherId = decodeProjectId("00000000-0000-4000-8000-000000000699");
     const fixture = fixtureService({
       projects: [
-        { ...chatProject(), id: higherId, name: "Higher" },
-        { ...chatProject(), id: lowerId, name: "Lower" },
+        { ...memoryProject(), id: higherId, name: "Higher" },
+        { ...memoryProject(), id: lowerId, name: "Lower" },
       ],
       sortProjects: true,
     });
@@ -1410,11 +1416,11 @@ describe("ProjectService", () => {
     const deviceId = "92000000-0000-4000-8000-0000000000d6";
     const device = { kind: "remote-device", actorId: deviceId, deviceId } as never;
     const namedBy = async (actor?: never) => {
-      const memory = fixtureService({ projects: [chatProject()] });
+      const memory = fixtureService({ projects: [memoryProject()] });
       const created = await memory.service.executeMemory(
         {
           kind: "create-memory-entry",
-          projectId: chatId,
+          projectId: folderlessThreadId,
           entryId: successorId,
           memoryKind: "fact",
           content: "Releases ship from main only.",
@@ -1454,7 +1460,7 @@ describe("ProjectService", () => {
   });
 
   it("creates every explicit memory kind and returns active history separately", async () => {
-    const fixture = fixtureService({ projects: [chatProject()] });
+    const fixture = fixtureService({ projects: [memoryProject()] });
     const kinds = ["decision", "fact", "preference", "summary", "outcome"] as const;
     for (const [index, memoryKind] of kinds.entries()) {
       const id = decodeMemoryEntryId(
@@ -1463,7 +1469,7 @@ describe("ProjectService", () => {
       await expect(
         fixture.service.executeMemory({
           kind: "create-memory-entry",
-          projectId: chatId,
+          projectId: folderlessThreadId,
           entryId: id,
           memoryKind,
           content: `${memoryKind} content`,
@@ -1474,13 +1480,13 @@ describe("ProjectService", () => {
         entry: { id, kind: memoryKind, content: `${memoryKind} content`, version: index + 1 },
       });
     }
-    await expect(fixture.service.memory(chatId)).resolves.toMatchObject({
-      projectId: chatId,
+    await expect(fixture.service.memory(folderlessThreadId)).resolves.toMatchObject({
+      projectId: folderlessThreadId,
       active: kinds.map((kind) => ({ kind })),
       history: [],
     });
     expect(fixture.append.mock.calls[0]?.[0]).toMatchObject({
-      aggregate: { aggregateType: "project-memory", aggregateId: chatId },
+      aggregate: { aggregateType: "project-memory", aggregateId: folderlessThreadId },
       expectedVersion: 0,
       events: [
         {
@@ -1493,14 +1499,14 @@ describe("ProjectService", () => {
 
   it("rejects memory mutations when the destination or transfer source mode is disabled", async () => {
     const disabledChat = fixtureService({
-      projects: [chatProject(), workProject()],
+      projects: [memoryProject(), workProject()],
       memory: [activeMemory()],
-      settings: { chatEnabled: false, workEnabled: true },
+      settings: { textThreadsEnabled: false, folderThreadsEnabled: true },
     });
     await expect(
       disabledChat.service.executeMemory({
         kind: "create-memory-entry",
-        projectId: chatId,
+        projectId: folderlessThreadId,
         entryId: successorId,
         memoryKind: "fact",
         content: "Must remain unavailable",
@@ -1510,7 +1516,7 @@ describe("ProjectService", () => {
     await expect(
       disabledChat.service.executeMemory({
         kind: "transfer-memory-entry",
-        sourceProjectId: chatId,
+        sourceProjectId: folderlessThreadId,
         sourceEntryId: entryId,
         destinationProjectId: workId,
         destinationEntryId: transferId,
@@ -1520,14 +1526,14 @@ describe("ProjectService", () => {
     expect(disabledChat.append).not.toHaveBeenCalled();
 
     const disabledWork = fixtureService({
-      projects: [chatProject(), workProject()],
+      projects: [memoryProject(), workProject()],
       memory: [activeMemory()],
-      settings: { chatEnabled: true, workEnabled: false },
+      settings: { textThreadsEnabled: true, folderThreadsEnabled: false },
     });
     await expect(
       disabledWork.service.executeMemory({
         kind: "transfer-memory-entry",
-        sourceProjectId: chatId,
+        sourceProjectId: folderlessThreadId,
         sourceEntryId: entryId,
         destinationProjectId: workId,
         destinationEntryId: transferId,
@@ -1538,11 +1544,11 @@ describe("ProjectService", () => {
   });
 
   it("supersedes and retracts only active entries in the command Project", async () => {
-    const fixture = fixtureService({ projects: [chatProject()], memory: [activeMemory()] });
+    const fixture = fixtureService({ projects: [memoryProject()], memory: [activeMemory()] });
     await expect(
       fixture.service.executeMemory({
         kind: "supersede-memory-entry",
-        projectId: chatId,
+        projectId: folderlessThreadId,
         entryId,
         successorEntryId: successorId,
         content: "Corrected",
@@ -1556,7 +1562,7 @@ describe("ProjectService", () => {
     await expect(
       fixture.service.executeMemory({
         kind: "retract-memory-entry",
-        projectId: chatId,
+        projectId: folderlessThreadId,
         entryId: successorId,
         reason: "No longer true",
         expectedVersion: 2,
@@ -1565,7 +1571,7 @@ describe("ProjectService", () => {
       kind: "memory-entry-retracted",
       entry: { id: successorId, status: "retracted", retractionReason: "No longer true" },
     });
-    await expect(fixture.service.memory(chatId)).resolves.toMatchObject({
+    await expect(fixture.service.memory(folderlessThreadId)).resolves.toMatchObject({
       active: [],
       history: [
         { id: entryId, status: "superseded" },
@@ -1575,7 +1581,7 @@ describe("ProjectService", () => {
     await expect(
       fixture.service.executeMemory({
         kind: "supersede-memory-entry",
-        projectId: chatId,
+        projectId: folderlessThreadId,
         entryId,
         successorEntryId: transferId,
         content: "Cannot reactivate",
@@ -1594,7 +1600,7 @@ describe("ProjectService", () => {
   });
 
   it("loads transfer content server-side and mutates only an active destination aggregate", async () => {
-    const archivedSource = { ...chatProject(), lifecycle: "archived" as const };
+    const archivedSource = { ...memoryProject(), lifecycle: "archived" as const };
     const fixture = fixtureService({
       projects: [archivedSource, workProject()],
       memory: [activeMemory()],
@@ -1602,7 +1608,7 @@ describe("ProjectService", () => {
     await expect(
       fixture.service.executeMemory({
         kind: "transfer-memory-entry",
-        sourceProjectId: chatId,
+        sourceProjectId: folderlessThreadId,
         sourceEntryId: entryId,
         destinationProjectId: workId,
         destinationEntryId: transferId,
@@ -1615,7 +1621,7 @@ describe("ProjectService", () => {
         projectId: workId,
         content: "Source truth",
         provenance: {
-          sourceProjectId: chatId,
+          sourceProjectId: folderlessThreadId,
           sourceEntryId: entryId,
           destinationProjectId: workId,
           selectedContent: "Source truth",
@@ -1628,7 +1634,7 @@ describe("ProjectService", () => {
       expectedVersion: 0,
       events: [{ eventName: "memory.entry-transferred@1" }],
     });
-    await expect(fixture.service.memory(chatId)).resolves.toMatchObject({
+    await expect(fixture.service.memory(folderlessThreadId)).resolves.toMatchObject({
       active: [{ id: entryId, content: "Source truth" }],
     });
     await expect(fixture.service.memory(workId)).resolves.toMatchObject({
@@ -1636,12 +1642,12 @@ describe("ProjectService", () => {
     });
 
     const independent = fixtureService({
-      projects: [chatProject(), workProject()],
+      projects: [memoryProject(), workProject()],
       memory: [activeMemory()],
     });
     await independent.service.executeMemory({
       kind: "transfer-memory-entry",
-      sourceProjectId: chatId,
+      sourceProjectId: folderlessThreadId,
       sourceEntryId: entryId,
       destinationProjectId: workId,
       destinationEntryId: transferId,
@@ -1649,7 +1655,7 @@ describe("ProjectService", () => {
     });
     await independent.service.executeMemory({
       kind: "supersede-memory-entry",
-      projectId: chatId,
+      projectId: folderlessThreadId,
       entryId,
       successorEntryId: successorId,
       content: "Source changed",
@@ -1660,13 +1666,13 @@ describe("ProjectService", () => {
     });
 
     const archivedDestination = fixtureService({
-      projects: [chatProject(), { ...workProject(), lifecycle: "archived" }],
+      projects: [memoryProject(), { ...workProject(), lifecycle: "archived" }],
       memory: [activeMemory()],
     });
     await expect(
       archivedDestination.service.executeMemory({
         kind: "transfer-memory-entry",
-        sourceProjectId: chatId,
+        sourceProjectId: folderlessThreadId,
         sourceEntryId: entryId,
         destinationProjectId: workId,
         destinationEntryId: transferId,
@@ -1677,16 +1683,16 @@ describe("ProjectService", () => {
 
   it("rejects malformed memory commands, archived mutations, stale versions, and missing reads", async () => {
     const archived = fixtureService({
-      projects: [{ ...chatProject(), lifecycle: "archived" }],
+      projects: [{ ...memoryProject(), lifecycle: "archived" }],
       memory: [activeMemory()],
     });
-    await expect(archived.service.memory(chatId)).resolves.toMatchObject({
+    await expect(archived.service.memory(folderlessThreadId)).resolves.toMatchObject({
       active: [{ id: entryId }],
     });
     await expect(
       archived.service.executeMemory({
         kind: "create-memory-entry",
-        projectId: chatId,
+        projectId: folderlessThreadId,
         entryId: successorId,
         memoryKind: "fact",
         content: "No",
@@ -1700,11 +1706,11 @@ describe("ProjectService", () => {
       archived.service.memory(decodeProjectId("00000000-0000-4000-8000-000000000699")),
     ).rejects.toMatchObject({ failure: { category: "not-found" } });
 
-    const stale = fixtureService({ projects: [chatProject()], memory: [activeMemory()] });
+    const stale = fixtureService({ projects: [memoryProject()], memory: [activeMemory()] });
     await expect(
       stale.service.executeMemory({
         kind: "create-memory-entry",
-        projectId: chatId,
+        projectId: folderlessThreadId,
         entryId: successorId,
         memoryKind: "fact",
         content: "Stale",
@@ -1714,7 +1720,7 @@ describe("ProjectService", () => {
     await expect(
       stale.service.executeMemory({
         kind: "transfer-memory-entry",
-        sourceProjectId: chatId,
+        sourceProjectId: folderlessThreadId,
         sourceEntryId: entryId,
         destinationProjectId: workId,
         destinationEntryId: transferId,
@@ -1724,11 +1730,11 @@ describe("ProjectService", () => {
     ).rejects.toMatchObject({ failure: { category: "invalid" } });
 
     const raced = fixtureService({
-      projects: [chatProject()],
+      projects: [memoryProject()],
       memory: [activeMemory()],
       appendError: new ConcurrencyConflict({
         aggregateType: "project-memory",
-        aggregateId: chatId,
+        aggregateId: folderlessThreadId,
         expectedVersion: 1,
         actualVersion: 2,
       }),
@@ -1736,7 +1742,7 @@ describe("ProjectService", () => {
     await expect(
       raced.service.executeMemory({
         kind: "create-memory-entry",
-        projectId: chatId,
+        projectId: folderlessThreadId,
         entryId: successorId,
         memoryKind: "fact",
         content: "Raced",
@@ -1756,7 +1762,7 @@ describe("ProjectService", () => {
             yield* Effect.promise(() =>
               service.executeProject(windowId, {
                 kind: "create-chat-project",
-                projectId: chatId,
+                projectId: folderlessThreadId,
                 expectedVersion: 0,
                 name: "Persistent",
                 hostId: "local",
@@ -1765,7 +1771,7 @@ describe("ProjectService", () => {
             yield* Effect.promise(() =>
               service.executeMemory({
                 kind: "create-memory-entry",
-                projectId: chatId,
+                projectId: folderlessThreadId,
                 entryId,
                 memoryKind: "outcome",
                 content: "Survives restart",
@@ -1782,14 +1788,16 @@ describe("ProjectService", () => {
         Effect.scoped(
           Effect.gen(function* () {
             const persistence = yield* Persistence;
-            return yield* Effect.promise(() => persistentService(persistence).memory(chatId));
+            return yield* Effect.promise(() =>
+              persistentService(persistence).memory(folderlessThreadId),
+            );
           }).pipe(
             Effect.provide(makePersistenceLive({ dataDirectory: directory, clock: () => now })),
           ),
         ),
       );
       expect(restored).toMatchObject({
-        projectId: chatId,
+        projectId: folderlessThreadId,
         active: [{ id: entryId, content: "Survives restart", version: 1 }],
         history: [],
       });
@@ -1798,12 +1806,12 @@ describe("ProjectService", () => {
     }
   });
 
-  it("refuses background pull-request refresh on a Chat Project and a stale expected version", async () => {
-    const fixture = fixtureService({ projects: [chatProject(), codeProject()] });
+  it("refuses background pull-request refresh on a memory Project and a stale expected version", async () => {
+    const fixture = fixtureService({ projects: [memoryProject(), codeProject()] });
     await expect(
       fixture.service.executeProject(windowId, {
         kind: "change-code-project-pull-request-background-refresh",
-        projectId: chatId,
+        projectId: folderlessThreadId,
         expectedVersion: 1,
         pullRequestBackgroundRefresh: "enabled",
       }),
@@ -1838,12 +1846,12 @@ describe("ProjectService", () => {
     );
   });
 
-  it("journals one event when a Code Project turns agents' merging off, and refuses a Chat Project", async () => {
-    const fixture = fixtureService({ projects: [chatProject(), codeProject()] });
+  it("journals one event when a checkout Project turns agents' merging off, and refuses a memory Project", async () => {
+    const fixture = fixtureService({ projects: [memoryProject(), codeProject()] });
     await expect(
       fixture.service.executeProject(windowId, {
         kind: "change-code-project-agent-merge",
-        projectId: chatId,
+        projectId: folderlessThreadId,
         expectedVersion: 1,
         agentMerge: "disabled",
       }),
@@ -1865,12 +1873,12 @@ describe("ProjectService", () => {
     );
   });
 
-  it("journals one event when a Code Project turns on its own toolchain and refuses a Chat Project", async () => {
-    const fixture = fixtureService({ projects: [chatProject(), codeProject()] });
+  it("journals one event when a checkout Project turns on its own toolchain and refuses a memory Project", async () => {
+    const fixture = fixtureService({ projects: [memoryProject(), codeProject()] });
     await expect(
       fixture.service.executeProject(windowId, {
         kind: "change-code-project-own-toolchain",
-        projectId: chatId,
+        projectId: folderlessThreadId,
         expectedVersion: 1,
         ownToolchain: "enabled",
       }),
@@ -1893,7 +1901,7 @@ describe("ProjectService", () => {
   });
 
   it("journals one event when a Project keeps an image generation choice and one when it drops it", async () => {
-    const fixture = fixtureService({ projects: [chatProject()] });
+    const fixture = fixtureService({ projects: [memoryProject()] });
     const imageGenerationChoice = {
       profileInstanceId: "a3000000-0000-4000-8000-000000000001",
       modelId: "gpt-image-2",
@@ -1901,7 +1909,7 @@ describe("ProjectService", () => {
     await expect(
       fixture.service.executeProject(windowId, {
         kind: "change-project-image-generation-choice",
-        projectId: chatId,
+        projectId: folderlessThreadId,
         expectedVersion: 1,
         imageGenerationChoice,
       }),
@@ -1911,7 +1919,7 @@ describe("ProjectService", () => {
     });
     const dropped = await fixture.service.executeProject(windowId, {
       kind: "change-project-image-generation-choice",
-      projectId: chatId,
+      projectId: folderlessThreadId,
       expectedVersion: 2,
     });
     expect(dropped).toMatchObject({ kind: "project-image-generation-choice-changed" });
@@ -1923,8 +1931,8 @@ describe("ProjectService", () => {
   });
 
   it("journals one event when a Project of any mode stops agents writing its memory without asking", async () => {
-    const fixture = fixtureService({ projects: [chatProject(), codeProject()] });
-    for (const [index, id] of [chatId, workId].entries()) {
+    const fixture = fixtureService({ projects: [memoryProject(), codeProject()] });
+    for (const [index, id] of [folderlessThreadId, workId].entries()) {
       await expect(
         fixture.service.executeProject(windowId, {
           kind: "change-project-agent-memory-writes",
@@ -1943,12 +1951,12 @@ describe("ProjectService", () => {
     expect(fixture.append).toHaveBeenCalledTimes(2);
   });
 
-  it("journals one event when a Work or Code Project lets agents in other Projects read threads here, and refuses Chat", async () => {
-    const fixture = fixtureService({ projects: [chatProject(), codeProject()] });
+  it("journals one event when a folder or checkout Project lets agents in other Projects read threads here, and refuses Chat", async () => {
+    const fixture = fixtureService({ projects: [memoryProject(), codeProject()] });
     await expect(
       fixture.service.executeProject(windowId, {
         kind: "change-project-cross-project-thread-reads",
-        projectId: chatId,
+        projectId: folderlessThreadId,
         expectedVersion: 1,
         crossProjectThreadReads: "enabled",
       }),
@@ -1972,7 +1980,7 @@ describe("ProjectService", () => {
   });
 
   it("sets a Project's highest level as one event, and tells its observers once it is kept", async () => {
-    const fixture = fixtureService({ projects: [chatProject(), codeProject()] });
+    const fixture = fixtureService({ projects: [memoryProject(), codeProject()] });
     const observed: unknown[] = [];
     fixture.service.onAccessLimitChanged((project, actor) => {
       // The limit is kept before anyone is told of it.
@@ -1990,7 +1998,7 @@ describe("ProjectService", () => {
         { kind: "change-project-access-limit", projectId, expectedVersion: 1, accessLimit },
         device,
       );
-    await expect(change(chatId, "ask-first")).rejects.toMatchObject({
+    await expect(change(folderlessThreadId, "ask-first")).rejects.toMatchObject({
       failure: { category: "invalid" },
     });
     // There is no limit to lift yet.
@@ -2008,12 +2016,12 @@ describe("ProjectService", () => {
     expect(observed).toEqual([["ask-first", 1, "remote-device"]]);
   });
 
-  it("journals one event when a Code Project stops agents commenting on pull requests or lets them push to the default branch", async () => {
-    const fixture = fixtureService({ projects: [chatProject(), codeProject()] });
+  it("journals one event when a checkout Project stops agents commenting on pull requests or lets them push to the default branch", async () => {
+    const fixture = fixtureService({ projects: [memoryProject(), codeProject()] });
     await expect(
       fixture.service.executeProject(windowId, {
         kind: "change-code-project-agent-pull-request-comments",
-        projectId: chatId,
+        projectId: folderlessThreadId,
         expectedVersion: 1,
         agentPullRequestComments: "disabled",
       }),
@@ -2097,7 +2105,7 @@ describe("ProjectService", () => {
     });
   });
 
-  it("saves a Code Project's terminal actions as one journaled event and refuses a Work Project", async () => {
+  it("saves a checkout Project's terminal actions as one journaled event and refuses a folder Project", async () => {
     const fixture = fixtureService({ projects: [codeProject()] });
     const actions = [
       {
@@ -2121,11 +2129,11 @@ describe("ProjectService", () => {
       "project.code-actions-changed@1",
     );
 
-    const work = fixtureService({ projects: [chatProject()] });
+    const work = fixtureService({ projects: [memoryProject()] });
     await expect(
       work.service.executeProject(windowId, {
         kind: "change-code-project-actions",
-        projectId: chatId,
+        projectId: folderlessThreadId,
         expectedVersion: 1,
         actions,
       } as never),
@@ -2433,7 +2441,7 @@ describe("ProjectService", () => {
     }
   });
 
-  it("journals a person turning a Work Project's Developer tools on, with who and when, and refuses a Code Project", async () => {
+  it("journals a person turning a folder Project's Developer tools on, with who and when, and refuses a checkout Project", async () => {
     const fixture = fixtureService({ projects: [workProject()] });
     const result = await fixture.service.executeProject(windowId, {
       kind: "change-work-project-developer-tools",
@@ -2502,7 +2510,7 @@ describe("ProjectService", () => {
     expect(await actorsBy()).toEqual([local, local, local, local]);
   });
 
-  it("saves a Work Project's actions as one journaled event, since Work has the shell", async () => {
+  it("saves a folder Project's actions as one journaled event, since Work has the shell", async () => {
     const fixture = fixtureService({ projects: [workProject()] });
     const actions = [
       {
@@ -2527,7 +2535,7 @@ describe("ProjectService", () => {
     );
   });
 
-  it("lets a Work Project override the mode new threads start in and journals a lowering with its scope", async () => {
+  it("lets a folder Project override the mode new threads start in and journals a lowering with its scope", async () => {
     const fixture = fixtureService({ projects: [workProject()] });
     const result = await fixture.service.executeProject(windowId, {
       kind: "change-work-project-permission-mode",
@@ -2549,7 +2557,7 @@ describe("ProjectService", () => {
     });
   });
 
-  it("does not journal a lowering when a Work Project returns to Ask first or to the Settings default", async () => {
+  it("does not journal a lowering when a folder Project returns to Ask first or to the Settings default", async () => {
     const fixture = fixtureService({ projects: [workProject()] });
     await fixture.service.executeProject(windowId, {
       kind: "change-work-project-permission-mode",
@@ -2560,7 +2568,7 @@ describe("ProjectService", () => {
     expect(fixture.append).toHaveBeenCalledTimes(1);
   });
 
-  it("starts a Work Project in Plan without journaling a lowering", async () => {
+  it("starts a folder Project in Plan without journaling a lowering", async () => {
     const fixture = fixtureService({ projects: [workProject()] });
     const result = await fixture.service.executeProject(windowId, {
       kind: "change-work-project-permission-mode",
@@ -2575,7 +2583,7 @@ describe("ProjectService", () => {
     expect(fixture.append).toHaveBeenCalledTimes(1);
   });
 
-  it("writes STATUS.md and never AGENTS.md into the folder when a Work Project opts into a status file", async () => {
+  it("writes STATUS.md and never AGENTS.md into the folder when a folder Project opts into a status file", async () => {
     const folder = realpathSync(mkdtempSync(join(tmpdir(), "octant-status-opt-in-")));
     try {
       const files = new WorkProjectStatusFiles();
@@ -2672,11 +2680,11 @@ describe("ProjectService", () => {
     );
   });
 
-  it("saves a Chat Project's brand kit through one journaled event and refuses an unsafe value", async () => {
-    const fixture = fixtureService({ projects: [chatProject()] });
+  it("saves a memory Project's brand kit through one journaled event and refuses an unsafe value", async () => {
+    const fixture = fixtureService({ projects: [memoryProject()] });
     const result = await fixture.service.executeProject(windowId, {
       kind: "change-project-brand-kit",
-      projectId: chatId,
+      projectId: folderlessThreadId,
       expectedVersion: 1,
       brandKit: { "color-primary": "#0a7d5a" },
     });
@@ -2691,7 +2699,7 @@ describe("ProjectService", () => {
     await expect(
       fixture.service.executeProject(windowId, {
         kind: "change-project-brand-kit",
-        projectId: chatId,
+        projectId: folderlessThreadId,
         expectedVersion: 2,
         brandKit: { "color-primary": "red; } body { display: none" },
       }),
@@ -2877,10 +2885,10 @@ describe("ProjectService", () => {
   });
 
   it("journals one event per Project colour change and refuses it on an archived Project", async () => {
-    const fixture = fixtureService({ projects: [chatProject()] });
+    const fixture = fixtureService({ projects: [memoryProject()] });
     const result = await fixture.service.executeProject(windowId, {
       kind: "change-project-color",
-      projectId: chatId,
+      projectId: folderlessThreadId,
       expectedVersion: 1,
       color: "purple",
     });
@@ -2893,11 +2901,11 @@ describe("ProjectService", () => {
       "project.color-changed@1",
     );
 
-    const archived = fixtureService({ projects: [{ ...chatProject(), lifecycle: "archived" }] });
+    const archived = fixtureService({ projects: [{ ...memoryProject(), lifecycle: "archived" }] });
     await expect(
       archived.service.executeProject(windowId, {
         kind: "change-project-color",
-        projectId: chatId,
+        projectId: folderlessThreadId,
         expectedVersion: 1,
         color: "red",
       }),
@@ -3015,7 +3023,7 @@ describe("ProjectService", () => {
     }
   });
 
-  it("replays a Code Project access policy across persistence restart", async () => {
+  it("replays a checkout Project access policy across persistence restart", async () => {
     const directory = mkdtempSync(join(tmpdir(), "octant-project-access-service-"));
     const codeId = decodeProjectId("00000000-0000-4000-8000-000000000699");
     const receiptId = `${"A".repeat(42)}A` as never;
@@ -3069,7 +3077,7 @@ describe("ProjectService", () => {
     }
   });
 
-  it("replays a Code Project's delegated Code target and its removal across persistence restart", async () => {
+  it("replays a checkout Project's delegated Code target and its removal across persistence restart", async () => {
     const directory = mkdtempSync(join(tmpdir(), "octant-project-delegated-code-service-"));
     const codeId = decodeProjectId("00000000-0000-4000-8000-00000000069a");
     const receiptId = `${"A".repeat(42)}A` as never;
@@ -3132,7 +3140,7 @@ describe("ProjectService", () => {
 function activeMemory(): MemoryEntry {
   return {
     id: entryId,
-    projectId: chatId,
+    projectId: folderlessThreadId,
     kind: "decision",
     content: "Source truth",
     provenance: { kind: "user-authored" },
@@ -3144,9 +3152,9 @@ function activeMemory(): MemoryEntry {
   };
 }
 
-function chatProject(): Project {
+function memoryProject(): Project {
   return {
-    id: chatId,
+    id: folderlessThreadId,
     type: "chat",
     name: "Chat",
     lifecycle: "active",
@@ -3199,7 +3207,7 @@ function fixtureService(
     hookProjectWindow?: typeof windowId;
     receipts?: BindingReceiptStore;
     nowMs?: number;
-    settings?: { chatEnabled: boolean; workEnabled: boolean };
+    settings?: { textThreadsEnabled: boolean; folderThreadsEnabled: boolean };
     appendError?: Error;
     sortProjects?: boolean;
     memory?: MemoryEntry[];
@@ -3216,7 +3224,7 @@ function fixtureService(
     >;
     defaultFolder?: () => string;
     ensureDirectory?: (path: string) => Promise<void>;
-    codeSettings?: { requireGitRepository: boolean };
+    checkoutSettings?: { requireGitRepository: boolean };
     seedWorkProjectStatusFile?: (
       canonicalRoot: string,
       projectName: string,
@@ -3256,7 +3264,7 @@ function fixtureService(
   });
   const persistence = {
     journal: { append, transaction: <A>(body: () => A): A => body() },
-    readProject: (id: typeof chatId) => projects.find((project) => project.id === id),
+    readProject: (id: typeof folderlessThreadId) => projects.find((project) => project.id === id),
     readWindowWorkspace: (id: typeof windowId) =>
       options.hookProjectWindow === id
         ? {
@@ -3281,16 +3289,16 @@ function fixtureService(
           project.type === "chat" ? "" : project.binding.canonicalRoot,
         ].some((value) => value.toLowerCase().includes(query.trim().toLowerCase())),
       ),
-    readMemoryEntry: (projectId: typeof chatId, id: typeof entryId) =>
+    readMemoryEntry: (projectId: typeof folderlessThreadId, id: typeof entryId) =>
       memory.find((entry) => entry.projectId === projectId && entry.id === id),
-    readProjectMemory: (projectId: typeof chatId) => ({
+    readProjectMemory: (projectId: typeof folderlessThreadId) => ({
       projectId,
       active: memory.filter((entry) => entry.projectId === projectId && entry.status === "active"),
       history: memory.filter((entry) => entry.projectId === projectId && entry.status !== "active"),
     }),
     readShellSettings: () => ({
       settings: {
-        ...(options.settings ?? { chatEnabled: true, workEnabled: true }),
+        ...(options.settings ?? { textThreadsEnabled: true, folderThreadsEnabled: true }),
         sidebarWidth: 280,
         contextSidebarWidth: 360,
         lastContextSurface: null,
@@ -3298,8 +3306,8 @@ function fixtureService(
       },
       aggregateVersion: 0,
     }),
-    readCodeSettings: () =>
-      options.codeSettings === undefined ? undefined : { settings: options.codeSettings },
+    readCheckoutSettings: () =>
+      options.checkoutSettings === undefined ? undefined : { settings: options.checkoutSettings },
     status,
   } as unknown as PersistenceService;
   return {

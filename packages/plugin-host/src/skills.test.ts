@@ -61,7 +61,7 @@ describe("standalone skill catalog", () => {
 
   it("shares a Project-root skill across that Project's threads and keeps nested skills to their exact thread", () => {
     // A Project-root skill used to be unscoped and so reached every Project
-    // and every Chat thread; it now carries its Project.
+    // and every text thread; it now carries its Project.
     const root = {
       ...record(
         `agents-skills-directory:project-root:review:${digestA}`,

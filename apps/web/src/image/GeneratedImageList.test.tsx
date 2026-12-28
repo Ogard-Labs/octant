@@ -19,7 +19,7 @@ function queuedJob(jobScopeId: typeof scopeId): ImageJob {
   return {
     id: "a3000000-0000-4000-8000-000000000004" as never,
     status: "queued",
-    threadKind: "chat-thread",
+    threadKind: "thread.text",
     scopeId: jobScopeId,
     profileInstanceId: "a3000000-0000-4000-8000-000000000005" as never,
     modelId: "image-model" as never,
@@ -80,7 +80,7 @@ describe("GeneratedImageList polling", () => {
         client={client}
         profiles={[]}
         scopeId={scopeId}
-        threadKind="chat-thread"
+        threadKind="thread.text"
       />,
     );
 
@@ -108,14 +108,14 @@ describe("GeneratedImageList polling", () => {
       }) => {
         if (
           requestedScopeId === scopeId &&
-          requestedThreadKind === "chat-thread" &&
+          requestedThreadKind === "thread.text" &&
           list.mock.calls.length === 1
         ) {
           return new Promise<{ readonly jobs: ReadonlyArray<ImageJob> }>((resolve) => {
             resolveInitial = resolve;
           });
         }
-        if (requestedScopeId === scopeId && requestedThreadKind === "chat-thread") {
+        if (requestedScopeId === scopeId && requestedThreadKind === "thread.text") {
           return new Promise<{ readonly jobs: ReadonlyArray<ImageJob> }>((resolve) => {
             resolveOldPoll = resolve;
           });
@@ -131,7 +131,7 @@ describe("GeneratedImageList polling", () => {
         client={client}
         profiles={[]}
         scopeId={scopeId}
-        threadKind="chat-thread"
+        threadKind="thread.text"
       />,
     );
 
@@ -146,7 +146,7 @@ describe("GeneratedImageList polling", () => {
         client={client}
         profiles={[]}
         scopeId={nextScopeId}
-        threadKind="code-thread"
+        threadKind="thread.checkout"
       />,
     );
     expect(list).toHaveBeenCalledTimes(3);
@@ -170,7 +170,7 @@ describe("GeneratedImageList polling", () => {
         client={client}
         profiles={[]}
         scopeId={scopeId}
-        threadKind="chat-thread"
+        threadKind="thread.text"
       />,
     );
 
@@ -182,7 +182,7 @@ describe("GeneratedImageList polling", () => {
         client={client}
         profiles={[]}
         scopeId={nextScopeId}
-        threadKind="code-thread"
+        threadKind="thread.checkout"
       />,
     );
 
@@ -204,13 +204,13 @@ describe("GeneratedImageList polling", () => {
           client={client}
           profiles={[profile()]}
           scopeId={scopeId}
-          threadKind="chat-thread"
+          threadKind="thread.text"
         />
       </WorkspaceContentViewContext.Provider>,
     );
     await user.click(await screen.findByRole("button", { name: "Revise" }));
     expect(open).toHaveBeenCalledWith(
-      `image-generation:chat-thread:${scopeId}:${job.artifacts[0]?.attachmentId}`,
+      `image-generation:thread.text:${scopeId}:${job.artifacts[0]?.attachmentId}`,
       "Revise image",
       expect.any(Function),
     );
@@ -237,7 +237,7 @@ describe("GeneratedImageList polling", () => {
         client={client}
         profiles={[profile()]}
         scopeId={scopeId}
-        threadKind="chat-thread"
+        threadKind="thread.text"
       />,
     );
 
@@ -269,7 +269,7 @@ describe("generated image preview read", () => {
         client={client}
         profiles={[]}
         scopeId={scopeId}
-        threadKind="chat-thread"
+        threadKind="thread.text"
       />,
     );
     expect(await screen.findByRole("button", { name: "Download" })).toBeVisible();
@@ -299,7 +299,7 @@ describe("generated image preview read", () => {
         client={client}
         profiles={[profile()]}
         scopeId={scopeId}
-        threadKind="chat-thread"
+        threadKind="thread.text"
       />,
     );
     await waitFor(() => expect(readers).toHaveLength(1));
@@ -329,7 +329,7 @@ describe("generated image arrival", () => {
           client={client}
           profiles={[profile()]}
           scopeId={scopeId}
-          threadKind="chat-thread"
+          threadKind="thread.text"
         />
       </ImageJobChangeRevisionContext.Provider>
     );
@@ -366,7 +366,7 @@ describe("generated image arrival during a read", () => {
           client={client}
           profiles={[profile()]}
           scopeId={scopeId}
-          threadKind="chat-thread"
+          threadKind="thread.text"
         />
       </ImageJobChangeRevisionContext.Provider>
     );
@@ -407,7 +407,7 @@ describe("generated image attribution", () => {
         client={client}
         profiles={[shared]}
         scopeId={scopeId}
-        threadKind="chat-thread"
+        threadKind="thread.text"
       />,
     );
 

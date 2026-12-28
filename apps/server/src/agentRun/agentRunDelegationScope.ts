@@ -1,7 +1,8 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeAgentRunParentThreadId,
   type NativeHarnessRouteDecision,
-  type OctantMode,
+  type ThreadRoute,
   type ProjectId,
   type ProviderExecutionPolicy,
 } from "@octant/contracts";
@@ -41,14 +42,14 @@ export interface AgentRunDelegationHost {
    */
   readonly coordinatorModelRoles: (
     parentThreadId: string,
-    mode: OctantMode,
+    mode: ThreadRoute,
   ) => Parameters<NativeHarnessRouter["resolve"]>[0]["coordinator"];
   /**
    * What picks the model of a helper of this thread that names neither a model
    * nor a role, from the host's own records, read now: the thread's role and
    * lineage, its own choice, and the person's saved choices.
    */
-  readonly unnamedHelperModel: (parentThreadId: string, mode: OctantMode) => UnnamedHelperModel;
+  readonly unnamedHelperModel: (parentThreadId: string, mode: ThreadRoute) => UnnamedHelperModel;
   /** The model roles a helper may name, with the names a person sees. */
   readonly modelRoles: () => ReadonlyArray<HelperModelRole>;
   readonly recordRouteDecision: (
@@ -66,7 +67,7 @@ export interface AgentRunDelegationHost {
 export interface AgentRunDelegationScope {
   readonly windowId: string;
   readonly parentThreadId: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly projectId?: ProjectId | undefined;
   /**
    * How this caller puts the outside-content question to the thread's person
@@ -145,7 +146,8 @@ export function agentRunDelegationGates(
     // Shield reviews a Code helper's prompts in its own worktree; a Work
     // helper's prompts reach its person, so none keeps Shield.
     shieldReviewsHelpers: (target) =>
-      scope.mode === "code" && host.shieldReviewsAsAuto(scope.parentThreadId, target),
+      scope.mode === THREAD_ROUTE.checkout &&
+      host.shieldReviewsAsAuto(scope.parentThreadId, target),
     routing: {
       // A coordinator's own choice for a role is read before the Project's,
       // for its helpers and for those of the workers it started.

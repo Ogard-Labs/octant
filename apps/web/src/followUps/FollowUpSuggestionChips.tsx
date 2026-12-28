@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   createContext,
   useCallback,
@@ -13,7 +14,7 @@ import type {
   NativeHarnessFollowUpSuggestion,
   NativeHarnessFollowUpTarget,
   NextMessageSuggestionsSetting,
-  OctantMode,
+  ThreadRoute,
   ThreadFollowUpSuggestions,
 } from "@octant/contracts";
 import { nextMessageSuggestionsOn } from "@octant/domain/shell-policy";
@@ -41,13 +42,13 @@ export interface FollowUpSuggestionChipsProps {
     "suggestions" | "preview" | "activate" | "dismiss"
   >;
   readonly threadId: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   /**
    * Called once a follow-up or side task has its thread, with the prompt that
    * should wait in that thread's composer; empty when it was already sent.
    */
   readonly onCreated: (input: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly created: NativeHarnessFollowUpCreation;
     readonly prompt: string;
   }) => void;
@@ -493,14 +494,18 @@ function useUnconfirmedNewThread(threadId: string): UnconfirmedNewThreadDelivery
 }
 
 function newThreadTargetFor(
-  mode: OctantMode,
+  mode: ThreadRoute,
   projectId: ThreadFollowUpSuggestions["projectId"],
   suggestion: NativeHarnessFollowUpSuggestion,
 ): Exclude<NativeHarnessFollowUpTarget, "same-thread"> | undefined {
-  if (suggestion.target === "new-worktree" && mode === "code" && projectId !== undefined) {
+  if (
+    suggestion.target === "new-worktree" &&
+    mode === THREAD_ROUTE.checkout &&
+    projectId !== undefined
+  ) {
     return "new-worktree";
   }
-  if (mode === "work" && projectId === undefined) return undefined;
+  if (mode === THREAD_ROUTE.folder && projectId === undefined) return undefined;
   return "new-thread";
 }
 
@@ -893,11 +898,15 @@ export function EnvironmentSuggestedTasks() {
 /** Where a suggestion would run, as the card's small heading. */
 function targetLabel(
   suggestion: NativeHarnessFollowUpSuggestion,
-  mode: OctantMode,
+  mode: ThreadRoute,
   projectId: ThreadFollowUpSuggestions["projectId"],
 ): string {
   if (suggestion.target === "same-thread") return "Next step here";
-  if (suggestion.target === "new-worktree" && mode === "code" && projectId !== undefined) {
+  if (
+    suggestion.target === "new-worktree" &&
+    mode === THREAD_ROUTE.checkout &&
+    projectId !== undefined
+  ) {
     return "New thread · own worktree";
   }
   return "New thread";

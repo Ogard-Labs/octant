@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { ServerPreviewTunnels } from "./serverProjects/serverPreviewTunnel";
 import { createPrivateKey, randomBytes, randomUUID } from "node:crypto";
 import {
@@ -16,10 +17,10 @@ import { Cause, Effect, Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_HOST_RESOURCE_POLICY,
-  decodeCodeBootstrap,
+  decodeCheckoutThreadBootstrap,
   decodeCodeOperationResult,
-  decodeCodeThread,
-  decodeWorkThreadBootstrap,
+  decodeThreadWithCheckout,
+  decodeFolderThreadBootstrap,
   decodeProviderInstance,
   decodeStableHostId,
   DeviceId,
@@ -46,10 +47,10 @@ import {
 } from "./privateListener.test-certs";
 import { listenerTlsPin } from "./remote/selfMadeListenerCertificate";
 import {
-  admittedParentChatContext,
+  admittedParentFolderlessContext,
   fatalStartupOutput,
   makeConfiguredProviderDriver,
-  MAX_CHAT_ATTACHMENT_BYTES,
+  MAX_FOLDERLESS_ATTACHMENT_BYTES,
   MAX_CODE_FILE_BODY_SIZE,
   MAX_JSON_REQUEST_BODY_SIZE,
   createExistingWorktreeCodeCheckoutObservation,
@@ -66,16 +67,16 @@ import type { ClaudeAgentSdkPort } from "./providers/claudeAgentSdkPort";
 import type { ClaudeProcessPort } from "./providers/claudeProcess";
 import type { AcpProcessPort } from "./providers/acpProcess";
 import { ClaudeResumeIdentityStore } from "./providers/claudeResumeIdentityStore";
-import { ChatService } from "./chat/chatService";
-import { WorkThreadService } from "./work/workThreadService";
+import { FolderlessThreadService } from "./folderless/folderlessThreadService";
+import { FolderThreadService } from "./folder/folderThreadService";
 import { AgentRunPersistenceService } from "./agentRun/agentRunPersistenceService";
 import { createAuthenticatedProductDispatch } from "./authenticatedProductRoutes";
 import { createRemoteDevicePrincipal } from "./clientPrincipal";
 import { ThreadMessageQueueService } from "./messageQueue/threadMessageQueueService";
 import * as contextWiring from "./wiring/context";
 import { ServerProjectStore } from "./serverProjects/serverProjectStore";
-import { ProjectTerminalService } from "./code/projectTerminalService";
-import { CodeSessionAuthorityStore } from "./code/codeSessionAuthorityStore";
+import { ProjectTerminalService } from "./checkout/projectTerminalService";
+import { CodeSessionAuthorityStore } from "./checkout/codeSessionAuthorityStore";
 import { GhAuthenticationPort } from "./github/ghAuthenticationPort";
 
 import * as foundationsWiringModule from "./wiring/foundations";
@@ -147,12 +148,12 @@ describe("startOctantServer", () => {
           const threadId = randomUUID();
           const now = new Date().toISOString();
           (yield* Persistence).journal.append({
-            aggregate: { aggregateType: "chat-thread", aggregateId: threadId },
+            aggregate: { aggregateType: "thread.text", aggregateId: threadId },
             expectedVersion: 0,
             events: [
               {
                 eventId: randomUUID(),
-                eventName: "chat.thread-created@1",
+                eventName: "thread.created@1",
                 eventVersion: 1,
                 correlationId: randomUUID(),
                 actor: { kind: "system", actorId: randomUUID() },
@@ -176,7 +177,7 @@ describe("startOctantServer", () => {
               },
             ],
           });
-          const offersPath = (id: string) => `/api/offers?threadKind=chat-thread&scopeId=${id}`;
+          const offersPath = (id: string) => `/api/offers?threadKind=thread.text&scopeId=${id}`;
           const list = yield* Effect.promise(() => fromPaired(offersPath(threadId)));
           expect(list?.status).toBe(200);
           expect(
@@ -490,8 +491,8 @@ describe("startOctantServer", () => {
       .spyOn(automationWiringModule, "wireAutomation")
       .mockImplementation((input) => {
         expect(foundations).toBeDefined();
-        expect(input.workTurnProjection).toBeDefined();
-        expect(input.workTurnProjection).toBe(foundations?.workTurnProjection);
+        expect(input.folderTurnProjection).toBeDefined();
+        expect(input.folderTurnProjection).toBe(foundations?.folderTurnProjection);
         expect(agents).toBeDefined();
         expect(harness).toBeDefined();
         expect(input.agentRunOrchestration).toBeDefined();
@@ -571,12 +572,14 @@ describe("startOctantServer", () => {
     let queueResponse: Response | Promise<Response> | undefined;
     const reconcile = vi.spyOn(AgentRunPersistenceService.prototype, "reconcileAfterRestart");
     const recoverQueue = vi.spyOn(ThreadMessageQueueService.prototype, "recover");
-    const recover = vi.spyOn(ChatService.prototype, "recoverPendingDeletions").mockResolvedValue();
+    const recover = vi
+      .spyOn(FolderlessThreadService.prototype, "recoverPendingDeletions")
+      .mockResolvedValue();
     const recoverAttachments = vi
-      .spyOn(ChatService.prototype, "recoverManagedAttachments")
+      .spyOn(FolderlessThreadService.prototype, "recoverManagedAttachments")
       .mockResolvedValue();
     const reapSessions = vi
-      .spyOn(ChatService.prototype, "reapStaleProviderSessions")
+      .spyOn(FolderlessThreadService.prototype, "reapStaleProviderSessions")
       .mockResolvedValue({ reaped: 0, resumable: 0, cutOff: [] });
 
     await Effect.runPromise(
@@ -1205,8 +1208,8 @@ describe("startOctantServer", () => {
                     windowId,
                     expectedVersion: 1,
                     settings: {
-                      chatEnabled: false,
-                      workEnabled: false,
+                      textThreadsEnabled: false,
+                      folderThreadsEnabled: false,
                       sidebarWidth: 320,
                       contextSidebarWidth: 360,
                       lastContextSurface: "project-memory",
@@ -1238,8 +1241,8 @@ describe("startOctantServer", () => {
           );
           expect(yield* Effect.promise(() => committedBootstrap.json())).toMatchObject({
             settings: {
-              chatEnabled: false,
-              workEnabled: false,
+              textThreadsEnabled: false,
+              folderThreadsEnabled: false,
               sidebarWidth: 320,
               contextSidebarWidth: 360,
               lastContextSurface: "project-memory",
@@ -1292,7 +1295,7 @@ describe("startOctantServer", () => {
             workspaceVersion: 1,
           });
 
-          const codeCommand = yield* Effect.promise(() =>
+          const checkoutThreadCommand = yield* Effect.promise(() =>
             Promise.resolve(
               routeHandler?.(
                 new Request(new URL("/api/shell/commands", server.url), {
@@ -1308,8 +1311,8 @@ describe("startOctantServer", () => {
               ),
             ).then(assertResponse),
           );
-          expect(codeCommand.status).toBe(200);
-          expect(yield* Effect.promise(() => codeCommand.json())).toMatchObject({
+          expect(checkoutThreadCommand.status).toBe(200);
+          expect(yield* Effect.promise(() => checkoutThreadCommand.json())).toMatchObject({
             kind: "workspace-replaced",
             version: 2,
             workspace: { activeMode: "code", version: 2 },
@@ -1326,7 +1329,7 @@ describe("startOctantServer", () => {
     );
 
     expect(stoppedWithActiveConnections).toBe(true);
-    expect(maxRequestBodySize).toBe(MAX_CHAT_ATTACHMENT_BYTES);
+    expect(maxRequestBodySize).toBe(MAX_FOLDERLESS_ATTACHMENT_BYTES);
     expect(MAX_JSON_REQUEST_BODY_SIZE).toBe(1_048_576);
   });
 
@@ -1488,7 +1491,7 @@ describe("startOctantServer", () => {
             desktopBridgeSecret: "desktop-secret",
             serve: (options) => {
               routeHandler = options.fetch;
-              expect(options.maxRequestBodySize).toBe(MAX_CHAT_ATTACHMENT_BYTES);
+              expect(options.maxRequestBodySize).toBe(MAX_FOLDERLESS_ATTACHMENT_BYTES);
               return { url: new URL("http://127.0.0.1:13773"), stop: () => undefined };
             },
           });
@@ -1593,7 +1596,7 @@ describe("startOctantServer", () => {
     directories.push(directory);
     let routeHandler: ((request: Request) => Response | Promise<Response>) | undefined;
     const bootstrap = vi.fn(async () =>
-      decodeCodeBootstrap({
+      decodeCheckoutThreadBootstrap({
         settings: {
           defaultExecutionPolicy: "approval-gated",
           defaultPermissionPersistence: "current-session",
@@ -1613,7 +1616,7 @@ describe("startOctantServer", () => {
             hostname: "127.0.0.1",
             port: 0,
             desktopBridgeSecret: "desktop-secret",
-            codeService: {
+            checkoutThreadService: {
               bootstrap,
               navigation: vi.fn(async () => ({ threads: [], activity: [], runtime: [] })),
               settings: vi.fn(),
@@ -1626,8 +1629,8 @@ describe("startOctantServer", () => {
             },
             serve: (options) => {
               routeHandler = options.fetch;
-              expect(options.maxRequestBodySize).toBe(MAX_CHAT_ATTACHMENT_BYTES);
-              expect(MAX_CHAT_ATTACHMENT_BYTES).toBeGreaterThan(MAX_CODE_FILE_BODY_SIZE);
+              expect(options.maxRequestBodySize).toBe(MAX_FOLDERLESS_ATTACHMENT_BYTES);
+              expect(MAX_FOLDERLESS_ATTACHMENT_BYTES).toBeGreaterThan(MAX_CODE_FILE_BODY_SIZE);
               expect(MAX_CODE_FILE_BODY_SIZE).toBeGreaterThan(MAX_JSON_REQUEST_BODY_SIZE);
               return { url: new URL("http://127.0.0.1:13773"), stop: () => undefined };
             },
@@ -2518,7 +2521,7 @@ describe("startOctantServer", () => {
     }
   });
 
-  it("starts a Code thread on the plain folder when Git is not required, and files resolve to it", async () => {
+  it("starts a checkout thread on the plain folder when Git is not required, and files resolve to it", async () => {
     const projectId = "00000000-0000-4000-8000-000000001331";
     const revisionId = "00000000-0000-4000-8000-000000001332";
     const root = "/private/plain-folder-project";
@@ -3517,7 +3520,7 @@ describe("startOctantServer", () => {
     );
   });
 
-  it("inspects a Chat Project's context only from a window whose Chat context is that Project", async () => {
+  it("inspects a memory Project's context only from a window whose Chat context is that Project", async () => {
     const directory = mkdtempSync(join(tmpdir(), "octant-server-"));
     directories.push(directory);
     let routeHandler: ((request: Request) => Response | Promise<Response>) | undefined;
@@ -3983,12 +3986,12 @@ describe("startOctantServer", () => {
     expect(serveCalls).toBe(0);
   });
 
-  it("offers Work and Code threads to the cross-mode thread-mention picker", async () => {
+  it("offers folder and checkout threads to the cross-mode thread-mention picker", async () => {
     const directory = mkdtempSync(join(tmpdir(), "octant-server-thread-mentions-"));
     directories.push(directory);
     let routeHandler: ((request: Request) => Response | Promise<Response>) | undefined;
     const now = "2026-08-15T09:00:00.000Z";
-    const codeThread = decodeCodeThread({
+    const checkoutThread = decodeThreadWithCheckout({
       id: "00000000-0000-4000-8000-000000001501",
       projectId: "00000000-0000-4000-8000-000000001502",
       bindingRevisionId: "00000000-0000-4000-8000-000000001503",
@@ -4012,32 +4015,34 @@ describe("startOctantServer", () => {
       createdAt: now,
       updatedAt: now,
     });
-    const workBootstrap = vi.spyOn(WorkThreadService.prototype, "bootstrap").mockResolvedValue(
-      decodeWorkThreadBootstrap({
-        threads: [
-          {
-            id: "00000000-0000-4000-8000-000000001511",
-            projectId: "00000000-0000-4000-8000-000000001512",
-            title: "Work mention target",
-            lifecycle: "active",
-            providerInstanceId: "00000000-0000-4000-8000-000000001513",
-            modelId: "model-a",
-            version: 1,
-            createdAt: now,
-            updatedAt: now,
-          },
-        ],
-      }),
-    );
-    const codeBootstrap = vi.fn(async () =>
-      decodeCodeBootstrap({
+    const folderThreadBootstrap = vi
+      .spyOn(FolderThreadService.prototype, "bootstrap")
+      .mockResolvedValue(
+        decodeFolderThreadBootstrap({
+          threads: [
+            {
+              id: "00000000-0000-4000-8000-000000001511",
+              projectId: "00000000-0000-4000-8000-000000001512",
+              title: "Work mention target",
+              lifecycle: "active",
+              providerInstanceId: "00000000-0000-4000-8000-000000001513",
+              modelId: "model-a",
+              version: 1,
+              createdAt: now,
+              updatedAt: now,
+            },
+          ],
+        }),
+      );
+    const checkoutThreadBootstrap = vi.fn(async () =>
+      decodeCheckoutThreadBootstrap({
         settings: {
           defaultExecutionPolicy: "approval-gated",
           defaultPermissionPersistence: "current-session",
           version: 0,
           updatedAt: now,
         },
-        threads: [codeThread],
+        threads: [checkoutThread],
         checkouts: [],
         activity: [],
       }),
@@ -4051,8 +4056,8 @@ describe("startOctantServer", () => {
               hostname: "127.0.0.1",
               port: 0,
               desktopBridgeSecret: "desktop-secret",
-              codeService: {
-                bootstrap: codeBootstrap,
+              checkoutThreadService: {
+                bootstrap: checkoutThreadBootstrap,
                 navigation: vi.fn(async () => ({ threads: [], activity: [], runtime: [] })),
                 settings: vi.fn(),
                 read: vi.fn(),
@@ -4105,7 +4110,7 @@ describe("startOctantServer", () => {
             const body = (yield* Effect.promise(() => searched.json())) as {
               readonly candidates: ReadonlyArray<{ readonly mode: string }>;
             };
-            // §2/§8: a `#` search from a Chat composer resolves every mode the
+            // §2/§8: a `#` search from a folderless composer resolves every mode the
             // principal can already Open, not Chat alone.
             expect(body.candidates.map((candidate) => candidate.mode).sort()).toEqual([
               "code",
@@ -4113,8 +4118,8 @@ describe("startOctantServer", () => {
             ]);
             // Both listings are the mode's own authorized bootstrap for this
             // exact window, never a raw projection read.
-            expect(workBootstrap).toHaveBeenCalledWith(windowId);
-            expect(codeBootstrap).toHaveBeenCalledWith(windowId);
+            expect(folderThreadBootstrap).toHaveBeenCalledWith(windowId);
+            expect(checkoutThreadBootstrap).toHaveBeenCalledWith(windowId);
             const agents = yield* Effect.promise(() =>
               Promise.resolve(
                 routeHandler?.(
@@ -4139,7 +4144,7 @@ describe("startOctantServer", () => {
         ).pipe(Effect.provide(makePersistenceLive({ dataDirectory: directory }))),
       );
     } finally {
-      workBootstrap.mockRestore();
+      folderThreadBootstrap.mockRestore();
     }
   });
 
@@ -4201,7 +4206,7 @@ describe("startOctantServer", () => {
   });
 });
 
-describe("admittedParentChatContext", () => {
+describe("admittedParentFolderlessContext", () => {
   /** One attempt that ended with `outcome` after emitting `contentId`. */
   const attempt = (outcome: string, contentId: string) => ({
     outcome,
@@ -4212,12 +4217,12 @@ describe("admittedParentChatContext", () => {
   const view = (input: {
     readonly turns: ReadonlyArray<unknown>;
     readonly contents: ReadonlyArray<{ readonly contentId: string; readonly body: string }>;
-  }) => input as unknown as Parameters<typeof admittedParentChatContext>[0];
+  }) => input as unknown as Parameters<typeof admittedParentFolderlessContext>[0];
 
   it("admits the prompt but not the partial text of a parent attempt that failed", () => {
     // A child briefed with an abandoned fragment answers from text the parent
     // never accepted as its answer; the question it was created from stands.
-    const blocks = admittedParentChatContext(
+    const blocks = admittedParentFolderlessContext(
       view({
         turns: [
           {
@@ -4238,7 +4243,7 @@ describe("admittedParentChatContext", () => {
   });
 
   it("admits only the answer a retry produced, not the abandoned attempt before it", () => {
-    const blocks = admittedParentChatContext(
+    const blocks = admittedParentFolderlessContext(
       view({
         turns: [
           {
@@ -4263,7 +4268,7 @@ describe("admittedParentChatContext", () => {
   });
 
   it("admits only the newest answer after a regeneration, never both answers", () => {
-    const blocks = admittedParentChatContext(
+    const blocks = admittedParentFolderlessContext(
       view({
         turns: [
           {
@@ -4288,7 +4293,7 @@ describe("admittedParentChatContext", () => {
   });
 
   it("admits a completed exchange, and never the branch an edit superseded", () => {
-    const blocks = admittedParentChatContext(
+    const blocks = admittedParentFolderlessContext(
       view({
         turns: [
           {
@@ -4341,7 +4346,7 @@ describe("admittedParentChatContext", () => {
       { contentId: `answer-${index + 1}`, body: `answer ${index + 1}` },
     ]);
 
-    const blocks = admittedParentChatContext(view({ turns, contents }));
+    const blocks = admittedParentFolderlessContext(view({ turns, contents }));
 
     expect(blocks).toHaveLength(MAX_AGENT_RUN_ADMITTED_CONTEXT_BLOCKS);
     expect(blocks.every((block) => !block.text.startsWith("partial"))).toBe(true);
@@ -4358,7 +4363,7 @@ function assertResponse(response: Response | undefined): Response {
 describe("sameCanvasSkillScope", () => {
   const alpha = "61000000-0000-4000-8000-000000000001";
   const beta = "61000000-0000-4000-8000-000000000002";
-  function canvas(mode: "chat" | "work" | "code", projectId: string | null) {
+  function canvas(mode: ThreadRoute, projectId: string | null) {
     return {
       mode,
       workspace:

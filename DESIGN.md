@@ -95,11 +95,11 @@ in is, with the day, month and clock in the order the computer's own region uses
 (`interfaceLocale`): a Norwegian computer once read "Wakes lør. 27. des." An empty state's title has no closing period. Copy
 about the host says "this Mac" and "Keychain" only when the host reports macOS,
 "this computer" and "credential store" otherwise. Vocabulary: `this computer`,
-`Project`, `thread`, `artifact` (never Canvas, its [name in
-code](docs/design/canvas.md)), `Agents`, `Automations`, `checkout`, `worktree`, `base
-branch`, `Environment`, `access` (Plan / Ask first / Accept edits / Auto / Full
-access: what an agent may do without asking; `mode` is Chat, Work or Code and
-nothing else), and the state words in the [state table](#colour-roles-and-surfaces). Octant calls one thing by one name: the computer Octant runs on is
+`Project`, `thread`, `artifact` (see [artifacts](docs/design/canvas.md)),
+`Agents`, `Automations`, `checkout`, `worktree`, `base
+branch`, `Environment`, `access` (what an agent may do without asking under
+Plan, Ask first, Accept edits, Auto or Full access), and the state words in
+the [state table](#colour-roles-and-surfaces). Octant calls one thing by one name: the computer Octant runs on is
 `this computer` (or `this Mac` on macOS, or `that computer` / `paired computer`
 from a paired browser) rather than "host", "machine", or "server" (keeping
 network hosts and SSH host aliases, cloud machines and state machines, and
@@ -109,6 +109,14 @@ agent's `Tasks` list, `To-dos`, background tasks, and run prompts distinct),
 and agents a thread starts are `Agents` rather than "subagents", "helpers", or
 "child agents" (keeping coordinator `workers` and `test workers` distinct). The
 word "target" does not appear in the interface.
+
+**One thread list.** Use **New thread**, the title and the Project wherever
+someone starts, finds, moves or resumes a thread. The host stores one type
+of thread. Older commands and saved links still use Chat, Work and Code.
+Show the folder, checkout or permission that matters to a decision.
+Use [the scoped labels](docs/design/thread-lifecycle.md#one-thread-and-its-bindings)
+when a setting or saved filter covers only some threads. Side Chat and
+provider names keep their spelling.
 
 **Plain words.** A sentence in the interface says what the person is waiting
 for, what happened, or what to do next, in the words they use for it. It never
@@ -1648,8 +1656,7 @@ carries the subtle `24×24` hairline-free
 Collapse/Expand all, Sort & Filter (with **New view**), and Add Project controls
 directly; in Groups the last is **New group**, after **Ask an agent to organize**. The heading and its controls share secondary ink at rest. The
 trailing glyphs of Search, New thread and Add Project line up. The Work and
-Code switch is 54px wide, on the tray and with the chosen segment of every
-segmented choice, so the current mode stays distinct even over glass. While the sidebar is hidden,
+Code switch from earlier versions is retired. While the sidebar is hidden,
 the window controls reserve the width of all their buttons before the first pane title. The other header icon buttons have 28px
 faces. All use 16px drawings. While the person is using the search (a press on
 it, the thread-search key, or typing in it) or it holds text, the field takes a

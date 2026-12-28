@@ -1,8 +1,9 @@
+import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   AgentRunCenterSummary,
   AgentRunCenterStatusFilter,
   AgentRunUsageQuality,
-  OctantMode,
+  ThreadRoute,
 } from "@octant/contracts";
 import type { AgentRunCenterQueryInput } from "@octant/client-runtime/agent-run-client";
 import {
@@ -15,7 +16,7 @@ export type AgentsCenterStatusFilter = AgentRunCenterStatusFilter;
 export type AgentsCenterModeFilter = AgentRunCenterQueryInput["mode"];
 
 export interface AgentsCenterThreadTarget {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   /** When present, open the Code child worktree thread instead of the parent. */
   readonly childThreadId?: string;
@@ -30,12 +31,6 @@ const usageQualityLabels: Record<AgentRunUsageQuality, string> = {
 
 export function agentRunUsageQualityLabel(quality: AgentRunUsageQuality): string {
   return usageQualityLabels[quality];
-}
-
-export function agentRunModeLabel(mode: OctantMode): string {
-  if (mode === "chat") return "Chat";
-  if (mode === "work") return "Work";
-  return "Code";
 }
 
 export function agentRunAuthoritySummary(authority: AgentRunCenterSummary["authority"]): string {
@@ -54,9 +49,9 @@ export function agentRunAuthoritySummary(authority: AgentRunCenterSummary["autho
 }
 
 export function agentRunWorkspaceLabel(kind: AgentRunCenterSummary["workspaceKind"]): string {
-  if (kind === "chat-virtual") return "Chat virtual workspace";
-  if (kind === "work-root") return "Work project root";
-  return "Code child worktree";
+  if (kind === THREAD_WORKSPACE.text) return "No folder access";
+  if (kind === THREAD_WORKSPACE.folder) return "Project folder";
+  return "Agent worktree";
 }
 
 export function agentRunRouteLabel(summary: AgentRunCenterSummary): string {
@@ -98,9 +93,9 @@ export function agentRunRecoveryLabel(recoveryReason: string | undefined): strin
 export function agentRunCenterThreadTarget(
   summary: AgentRunCenterSummary,
 ): AgentsCenterThreadTarget {
-  if (summary.mode === "code" && summary.childThreadId !== undefined) {
+  if (summary.mode === THREAD_ROUTE.checkout && summary.childThreadId !== undefined) {
     return {
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       threadId: String(summary.parentThreadId),
       childThreadId: String(summary.childThreadId),
     };

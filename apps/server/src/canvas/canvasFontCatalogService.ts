@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -708,7 +709,7 @@ export function createCanvasFontCatalogService(
         if (font.source.kind === "project-file") {
           if (
             provenance === undefined ||
-            provenance.mode === "chat" ||
+            provenance.mode === THREAD_ROUTE.text ||
             provenance.projectId === null ||
             ports === undefined
           ) {

@@ -97,7 +97,7 @@ it("records real grant and revocation events and restores nothing a person revok
     ).toMatchObject({ kind: "browser-session-revoked" });
     const rows = connection
       .prepare(
-        "SELECT event_name, actor_kind FROM event_journal WHERE aggregate_type = 'browser-session-permission' ORDER BY global_sequence",
+        "SELECT event_name, actor_kind FROM event_journal WHERE stream = 'browser-session-permission' ORDER BY global_sequence",
       )
       .all();
     expect(rows).toEqual([
@@ -144,7 +144,7 @@ const routineTarget: BrowserSessionTarget = {
   }),
 };
 const SESSION_ROWS =
-  "SELECT event_name, actor_kind FROM event_journal WHERE aggregate_type = 'browser-session-permission' ORDER BY global_sequence";
+  "SELECT event_name, actor_kind FROM event_journal WHERE stream = 'browser-session-permission' ORDER BY global_sequence";
 
 const cleanups: Array<() => void> = [];
 afterEach(() => {
@@ -519,7 +519,7 @@ describe("a routine's Browser grant across host restarts", () => {
     expect(
       host.connection
         .prepare(
-          "SELECT event_name, actor_kind, actor_id FROM event_journal WHERE aggregate_type = 'browser-session-permission' ORDER BY global_sequence",
+          "SELECT event_name, actor_kind, actor_id FROM event_journal WHERE stream = 'browser-session-permission' ORDER BY global_sequence",
         )
         .all(),
     ).toEqual([

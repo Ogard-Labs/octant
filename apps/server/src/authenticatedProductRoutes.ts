@@ -1,3 +1,4 @@
+import { THREAD_REMOTE_ACTION } from "@octant/contracts/thread-protocol";
 import { DEVICE_ACCESS_LEVEL_REFUSED_REASON } from "@octant/contracts/remote-access";
 import {
   PAIRED_THREAD_SECRETS_PATH,
@@ -141,7 +142,7 @@ export function classifyProductAction(request: Request): string | undefined {
     return method === "POST" ? "agent-run.request.answer-once" : undefined;
   if (path.startsWith("/api/chat/")) {
     if (method === "POST" && (path.endsWith("/commands") || path === "/api/chat/attachments")) {
-      return "chat.send-turn";
+      return THREAD_REMOTE_ACTION.sendText;
     }
     if (method === "GET" || method === "HEAD") return "project.overview.read";
     return undefined;
@@ -163,8 +164,9 @@ export function classifyProductAction(request: Request): string | undefined {
     }
     if (method === "POST" && path === "/api/work/board") return "project.overview.read";
     // Staging a picture is the first half of sending the thread a turn.
-    if (method === "PUT" && path === "/api/work/attachments") return "work.update-document";
-    if (method === "POST") return "work.update-document";
+    if (method === "PUT" && path === "/api/work/attachments")
+      return THREAD_REMOTE_ACTION.updateDocument;
+    if (method === "POST") return THREAD_REMOTE_ACTION.updateDocument;
     if (method === "GET" || method === "HEAD") return "project.overview.read";
     return undefined;
   }
@@ -195,15 +197,17 @@ export function classifyProductAction(request: Request): string | undefined {
     if (method === "POST" && path === "/api/code/evidence/batch") {
       return "project.overview.read";
     }
-    if (method === "PUT" && path === "/api/code/evidence") return "code.plan-turn";
-    if (method === "PUT" && path === "/api/code/attachments") return "code.plan-turn";
-    if (method === "POST" && path.includes("/threads")) return "code.create-thread";
+    if (method === "PUT" && path === "/api/code/evidence")
+      return THREAD_REMOTE_ACTION.planCheckoutTurn;
+    if (method === "PUT" && path === "/api/code/attachments")
+      return THREAD_REMOTE_ACTION.planCheckoutTurn;
+    if (method === "POST" && path.includes("/threads")) return THREAD_REMOTE_ACTION.createCheckout;
     // Local servers is a catalogued authority of its own, so it must not
-    // ride in on the Code turn action. Admission is granted at the surface's
+    // ride in on the checkout turn action. Admission is granted at the surface's
     // least authority; the service re-derives the actor from the bound
     // principal and the domain policy still keeps a leftover Stop on the host.
     if (method === "POST" && path === "/api/code/local-servers/commands") {
-      return "code.local-servers.list";
+      return THREAD_REMOTE_ACTION.listServers;
     }
     // A person's Desktop tab watches and operates the thread's leased desktop.
     // The route re-derives the person from the bound principal and the lease
@@ -212,7 +216,7 @@ export function classifyProductAction(request: Request): string | undefined {
       method === "POST" &&
       (path === "/api/code/desktops" || path === "/api/code/desktops/frame")
     ) {
-      return "code.desktop.operate";
+      return THREAD_REMOTE_ACTION.operateDesktop;
     }
     // Language services are a read of a thread the device already reaches.
     // Syncing the editor's open documents feeds that read and writes nothing,
@@ -223,14 +227,15 @@ export function classifyProductAction(request: Request): string | undefined {
       method === "POST" &&
       (path === "/api/code/language/read" || path === "/api/code/language/documents")
     ) {
-      return "code.language.read";
+      return THREAD_REMOTE_ACTION.readLanguage;
     }
     // A device confirming an action it asked for; the route itself admits
     // only a device the host's person paired, at Full or Approve and steer.
     if (method === "POST" && path.startsWith("/api/code/operation-approvals/")) {
-      return "code.approve-own-action";
+      return THREAD_REMOTE_ACTION.approveOwnAction;
     }
-    if (method === "POST" && path.endsWith("/commands")) return "code.plan-turn";
+    if (method === "POST" && path.endsWith("/commands"))
+      return THREAD_REMOTE_ACTION.planCheckoutTurn;
     if (method === "GET" || method === "HEAD") return "project.overview.read";
     return undefined;
   }
@@ -340,7 +345,7 @@ export function classifyProductAction(request: Request): string | undefined {
       method === "POST" &&
       (path.endsWith("/revise") || path.endsWith("/refresh") || path.endsWith("/refresh-cancel"))
     ) {
-      return "work.update-document";
+      return THREAD_REMOTE_ACTION.updateDocument;
     }
     return method === "GET" || method === "HEAD" ? "project.overview.read" : undefined;
   }
@@ -383,7 +388,7 @@ export function classifyProductAction(request: Request): string | undefined {
   if (path === "/api/thread-message-queue")
     return method === "GET" ? "project.overview.read" : undefined;
   if (path === "/api/thread-message-queue/commands")
-    return method === "POST" ? "chat.send-turn" : undefined;
+    return method === "POST" ? THREAD_REMOTE_ACTION.sendText : undefined;
   // The Reply detail default and the threads' own levels: a presentation read,
   // never a write. Changing either is a settings replacement: a window's on the
   // shell route, a person-paired device's on the shell settings route, which
@@ -584,7 +589,7 @@ export function classifyProductAction(request: Request): string | undefined {
   if (method === "POST" && path === "/api/thread-mentions/trackers") {
     return "project.overview.read";
   }
-  // A Code thread's Simulator or Android emulator. Its live screen and a
+  // A checkout thread's Simulator or Android emulator. Its live screen and a
   // recorded screenshot are reads; discovery, actions and input operate it,
   // each still decided by the thread's access, with the device confirming
   // below Full access.

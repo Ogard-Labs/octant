@@ -1,3 +1,4 @@
+import { THREAD_REFUSAL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   MAX_FINISHED_CHECKS,
   MAX_FINISHED_CHECK_COMMAND_LENGTH,
@@ -10,7 +11,7 @@ import {
   type FinishedReceiptCheckCommand,
   type FinishedReceiptDiff,
   type FinishedReceiptItem,
-  type OctantMode,
+  type ThreadRoute,
   type ProviderExecutionPolicy,
   type ProviderToolDefinition,
   type ThreadGoal,
@@ -28,7 +29,7 @@ import {
   type NativeHarnessShellPort,
   type NativeHarnessShellRun,
 } from "../harness/nativeHarnessTools";
-import type { GitObservationPort } from "../code/gitObservationPort";
+import type { GitObservationPort } from "../checkout/gitObservationPort";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import type { ThreadFinishedReceiptStore } from "./finishedReceiptStore";
 import { verificationNeeds, type VerificationScope } from "./turnVerification";
@@ -87,7 +88,7 @@ export const REPORT_FINISHED_TOOL_DEFINITION: ProviderToolDefinition = {
 };
 
 export interface ReportFinishedToolOptions {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   readonly projectId: string;
   readonly turnId?: string | undefined;
@@ -98,7 +99,7 @@ export interface ReportFinishedToolOptions {
   /** Profile tool allowlist when bound to a Code profile. */
   readonly toolConstraints?: ReadonlyArray<string> | undefined;
   readonly profileDisplayName?: string | undefined;
-  /** Thread's bound checkout or folder; absent for a Work thread with no folder. */
+  /** Thread's bound checkout or folder; absent for a folder thread with no folder. */
   readonly folder?: string | undefined;
   readonly extraFolders?: ReadonlyArray<string> | undefined;
   /** Host shell runner used to execute check commands. */
@@ -198,7 +199,7 @@ export async function observeFolderFinishedDiff(input: {
 /**
  * `octant_report_finished` for a Work or Code lead outside Plan.
  *
- * Chat threads, Plan turns, and child runs are never offered the tool and are
+ * text threads, Plan turns, and child runs are never offered the tool and are
  * refused if they call it anyway. Every check command runs once under the
  * thread's guardrail level: no prompt at Full access, and the thread's normal
  * approval below it. A failing check prevents recording and returns the last
@@ -211,18 +212,18 @@ export function createReportFinishedTool(options: ReportFinishedToolOptions): Ap
     options.toolConstraints.length > 0 &&
     !isToolAllowedByAllowlist(options.toolConstraints, REPORT_FINISHED_TOOL_NAME);
 
-  if (mode === "chat" || options.isChildRun === true || disallowedByProfile) {
+  if (mode === THREAD_ROUTE.text || options.isChildRun === true || disallowedByProfile) {
     return {
       definitions: [],
       execute: async () =>
         refused(
-          mode === "chat"
-            ? "chat-not-supported"
+          mode === THREAD_ROUTE.text
+            ? THREAD_REFUSAL.textUnsupported
             : options.isChildRun === true
               ? "child-run-not-supported"
               : "profile-disallows-tool",
-          mode === "chat"
-            ? "Chat threads cannot report finished with proof."
+          mode === THREAD_ROUTE.text
+            ? "Reporting finished with proof requires a thread with a folder."
             : options.isChildRun === true
               ? "Child runs report to their parent and cannot use octant_report_finished."
               : `${options.profileDisplayName ?? "This profile"} does not allow ${REPORT_FINISHED_TOOL_NAME}.`,

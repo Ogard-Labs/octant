@@ -8,7 +8,7 @@ import {
 import { describe, expect, it } from "vitest";
 import { automationMessageSender, olderFollowUpSenders } from "./automationMessageSender";
 import {
-  automationChatSubmissionId,
+  automationFolderlessSubmissionId,
   automationCodeOperationId,
   buildAutomationRunForOccurrence,
 } from "./automationRunIdentity";
@@ -53,7 +53,7 @@ describe("a routine as the sender of its turn", () => {
     for (const turnKey of [
       String(started.firstTurnRequestId),
       String(automationCodeOperationId(started)),
-      String(automationChatSubmissionId(started)),
+      String(automationFolderlessSubmissionId(started)),
     ]) {
       expect(senderOf(turnKey, () => prompt)).toEqual({
         kind: "automation",

@@ -7,23 +7,23 @@ import {
   type CodeFileListingEntry,
   type CodeFileListingResult,
 } from "@octant/contracts";
+import type { ThreadId } from "@octant/contracts/thread-id";
 import {
   decodeCodeRelativePath,
   type CodeCheckoutId,
   type CodeRelativePath,
-  type CodeThreadId,
-} from "@octant/contracts/code";
+} from "@octant/contracts/checkout-threads";
 import { classifyPathContainment } from "@octant/domain";
-import type { CodeConfinedFileRead } from "../code/codeConfinedFileRead";
-import type { CodeContentStore } from "../code/codeContentStore";
-import { deriveCodeFileId } from "../code/codeFileIdentity";
+import type { CodeConfinedFileRead } from "../checkout/codeConfinedFileRead";
+import type { CodeContentStore } from "../checkout/codeContentStore";
+import { deriveCodeFileId } from "../checkout/codeFileIdentity";
 import { sniffBinaryImageMediaType } from "../fileImagePreview";
 import {
   MAX_EDITABLE_CODE_FILE_BYTES,
   type CodeFileMetadata,
   type CodeFileOpenResult,
   type CodeFileSaveResult,
-} from "../code/codeFileService";
+} from "../checkout/codeFileService";
 import type { ServerAddress, ServerCall, ServerConnection } from "./serverConnection";
 import { RESOLVE_INSIDE, serverCredentialPathRefusal, withProtectedPaths } from "./serverFiles";
 import { listServerDirectory } from "./serverDirectoryListing";
@@ -97,7 +97,7 @@ export class ServerCodeFiles {
   }
 
   async list(request: {
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly checkoutId: CodeCheckoutId;
     readonly directory?: CodeRelativePath | undefined;
     readonly rootOnly?: boolean | undefined;

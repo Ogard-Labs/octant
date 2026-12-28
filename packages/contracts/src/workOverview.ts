@@ -15,7 +15,7 @@ export const WorkOverviewItem = Schema.Struct({
 export type WorkOverviewItem = typeof WorkOverviewItem.Type;
 
 /**
- * Rebuildable Work Project Overview projection composed from existing
+ * Rebuildable folder Project Overview projection composed from existing
  * artifact / capability / export facts. Not an analytics store.
  */
 export const WorkOverviewProjection = Schema.Struct({

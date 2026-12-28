@@ -1,15 +1,16 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ProjectBootstrap, WindowId } from "@octant/contracts";
-import { resolveConnectedGitHubRepository } from "../code/connectedRepository";
+import { resolveConnectedGitHubRepository } from "../checkout/connectedRepository";
 import type { TrackerMentionSearchSources } from "./trackerMentionSearch";
 
-/** A Work Project's remotes are asked once a minute, not on every keystroke. */
+/** A folder Project's remotes are asked once a minute, not on every keystroke. */
 const REMOTES_MAX_AGE_MS = 60_000;
 
 type Remotes = Parameters<typeof resolveConnectedGitHubRepository>[0];
 
 /**
- * The repository and Linear team of a Project the window holds. A Code Project
- * carries the repository the host already observed; a Work Project's folder is
+ * The repository and Linear team of a Project the window holds. A checkout Project
+ * carries the repository the host already observed; a folder Project's folder is
  * asked, and one with no single GitHub remote simply has none.
  */
 export function createTrackerMentionProjects(input: {
@@ -42,9 +43,9 @@ export function createTrackerMentionProjects(input: {
     );
     if (project === undefined) return undefined;
     const connected =
-      project.type === "code"
+      project.type === THREAD_ROUTE.checkout
         ? project.connectedRepository
-        : project.type === "work"
+        : project.type === THREAD_ROUTE.folder
           ? await folderRepository(project.binding.canonicalRoot)
           : undefined;
     return {

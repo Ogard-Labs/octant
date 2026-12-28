@@ -1,3 +1,4 @@
+import { THREAD_WORKSPACE } from "@octant/contracts/thread-protocol";
 import type {
   AgentRun,
   AgentRunAuthority,
@@ -68,16 +69,16 @@ export interface AgentRunCapacityPort {
 
 export interface AgentRunWorktreePort {
   readonly isVerifiedIsolation: (
-    workspace: Extract<AgentRunWorkspaceReceipt, { kind: "code-worktree" }>,
+    workspace: Extract<AgentRunWorkspaceReceipt, { kind: typeof THREAD_WORKSPACE.checkout }>,
   ) => boolean;
   readonly isParentCheckout: (
-    workspace: Extract<AgentRunWorkspaceReceipt, { kind: "code-worktree" }>,
+    workspace: Extract<AgentRunWorkspaceReceipt, { kind: typeof THREAD_WORKSPACE.checkout }>,
   ) => boolean;
 }
 
 export interface AgentRunWorkBindingPort {
   readonly isCurrent: (
-    workspace: Extract<AgentRunWorkspaceReceipt, { kind: "work-root" }>,
+    workspace: Extract<AgentRunWorkspaceReceipt, { kind: typeof THREAD_WORKSPACE.folder }>,
   ) => boolean;
 }
 
@@ -917,7 +918,7 @@ export class AgentRunOrchestrationService {
     // parent lowered below its helper is the person's answer, so it comes
     // back as a refused command rather than an error.
     const current = this.#persistence.getById(runId);
-    // A workspace that no longer holds (a rebound Work Project, a Code
+    // A workspace that no longer holds (a rebound folder Project, a Code
     // worktree that no longer verifies) is refused the same way, before the
     // retry is journaled.
     const refusal =
@@ -1604,17 +1605,17 @@ export class AgentRunOrchestrationService {
 
   /** Why a run may not execute in its workspace now, or undefined when it may. */
   #workspaceRefusal(workspace: AgentRun["workspaceReceipt"]): string | undefined {
-    if (workspace.kind === "chat-virtual") return undefined;
-    if (workspace.kind === "work-root") {
+    if (workspace.kind === THREAD_WORKSPACE.text) return undefined;
+    if (workspace.kind === THREAD_WORKSPACE.folder) {
       return this.#workBinding !== undefined && !this.#workBinding.isCurrent(workspace)
-        ? "Work AgentRun cannot escape the current Project binding."
+        ? "The agent must stay within the current Project binding."
         : undefined;
     }
-    if (workspace.kind === "code-worktree") {
+    if (workspace.kind === THREAD_WORKSPACE.checkout) {
       if (this.#worktree.isParentCheckout(workspace))
         return "AgentRun cannot execute in the parent checkout.";
       if (!workspace.verified || !this.#worktree.isVerifiedIsolation(workspace))
-        return "Code AgentRun requires a verified isolated worktree.";
+        return "The agent needs a verified isolated worktree.";
       return undefined;
     }
     return "Unsupported AgentRun workspace.";

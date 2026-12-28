@@ -3,15 +3,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   AgentRunResultDeliveryMark,
-  ChatContentReference,
+  FolderlessContentReference,
   ThreadMessagesSteeredIntoTurn,
-  ChatDeleted,
-  ChatTurnId,
+  FolderlessThreadDeleted,
+  FolderlessTurnId,
   EventActor,
   THREAD_RETENTION_EVENT_NAMES,
   ThreadRetentionThreadPurged,
   decodeUtcTimestamp,
-  type OctantMode,
+  type ThreadRoute,
   type ProviderInstanceId,
   type ProviderModelId,
   type WindowId,
@@ -39,8 +39,8 @@ import {
 } from "./personMemoryStore";
 import type { SpendCeilingTurnRequest } from "../spendCeilingService";
 import {
-  chatLastMessageAt,
-  chatPersonMessages,
+  folderlessLastMessageAt,
+  folderlessPersonMessages,
   codeLastMessageAt,
   codePersonMessages,
   personMemorySpend,
@@ -112,7 +112,7 @@ function harness(threads: FakeThread[]) {
     connection,
     registry: registerPersonMemoryEvents(new EventRegistry())
       .register(THREAD_RETENTION_EVENT_NAMES.threadPurged, 1, ThreadRetentionThreadPurged)
-      .register("chat.deleted@1", 1, ChatDeleted)
+      .register("thread.text.deleted@1", 1, FolderlessThreadDeleted)
       .register("hub-and-spokes.delegation-recorded@1", 1, RetiredEventPayload),
     projections,
     clock: () => START,
@@ -292,19 +292,19 @@ describe("person memory", () => {
     ).toEqual(["Prefers CSV over spreadsheets.", "Wrote an invoice export for the shop."]);
   });
 
-  it("leaves out of a Chat thread's messages a turn that delivered a subagent's result", () => {
-    const asked = Schema.decodeUnknownSync(ChatContentReference)({
+  it("leaves out of a text thread's messages a turn that delivered a subagent's result", () => {
+    const asked = Schema.decodeUnknownSync(FolderlessContentReference)({
       contentId: "cccccccc-0000-4000-8000-000000000001",
       digest: "a".repeat(64),
       byteLength: 1,
     });
-    const delivered = Schema.decodeUnknownSync(ChatContentReference)({
+    const delivered = Schema.decodeUnknownSync(FolderlessContentReference)({
       contentId: "cccccccc-0000-4000-8000-000000000002",
       digest: "b".repeat(64),
       byteLength: 1,
     });
-    const turnId = Schema.decodeUnknownSync(ChatTurnId);
-    const messages = chatPersonMessages(
+    const turnId = Schema.decodeUnknownSync(FolderlessTurnId);
+    const messages = folderlessPersonMessages(
       {
         turns: [
           { id: turnId("dddddddd-0000-4000-8000-000000000001"), userMessageRef: asked },
@@ -598,7 +598,7 @@ describe("who person memory reaches", () => {
         inputJson: JSON.stringify({ query: "invoice" }),
       });
       expect(answer?.isError).toBeUndefined();
-      expect(JSON.stringify(answer?.result)).toContain('\\"Invoices\\" (Chat, no Project');
+      expect(JSON.stringify(answer?.result)).toContain('\\"Invoices\\" (no folder, no Project');
     }
 
     for (const windowId of [HUB_DEVICE, undefined]) {
@@ -680,7 +680,7 @@ describe("who person memory reaches", () => {
       inputJson: JSON.stringify({ query: "invoice" }),
     });
     expect(answer?.isError).toBeUndefined();
-    expect(JSON.stringify(answer?.result)).toContain('\\"Invoices\\" (Chat, Shop');
+    expect(JSON.stringify(answer?.result)).toContain('\\"Invoices\\" (no folder, Shop');
 
     // A child with tools disabled gets no search tool.
     expect(access.childToolsFor(lead, { tools: false })).toBeUndefined();
@@ -753,7 +753,7 @@ describe("who person memory reaches", () => {
     expect(access.childToolsFor(otherLead, { tools: true })).toBeUndefined();
   });
 
-  it("withholds person memory from a peer-delegated Work thread and its subagents, including after journal replay", async () => {
+  it("withholds person memory from a peer-delegated folder thread and its subagents, including after journal replay", async () => {
     const h = harness([
       {
         id: THREAD_1,
@@ -937,12 +937,12 @@ describe("what person memory does not learn back", () => {
       }),
     );
     h.journal.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: THREAD_2 },
+      aggregate: { aggregateType: "thread.text", aggregateId: THREAD_2 },
       expectedVersion: 0,
       events: [
         {
           eventId: crypto.randomUUID(),
-          eventName: "chat.deleted@1",
+          eventName: "thread.text.deleted@1",
           eventVersion: 1,
           correlationId: crypto.randomUUID(),
           actor,
@@ -1246,7 +1246,7 @@ describe("saving what the person asks to be remembered, at once", () => {
       },
     });
     const scope = {
-      mode: "chat" as OctantMode,
+      mode: "chat" as ThreadRoute,
       threadId: THREAD_1,
       createdAt: START,
       windowId: LOCAL as WindowId | undefined,
@@ -1341,7 +1341,7 @@ describe("saving what the person asks to be remembered, at once", () => {
     );
   });
 
-  it("offers the tool to a Chat thread with no Project, and a Work or Code thread in one", async () => {
+  it("offers the tool to a text thread with no Project, and a folder or checkout thread in one", async () => {
     const { access, scope } = saving();
     for (const thread of [
       { ...scope },
@@ -1782,9 +1782,7 @@ describe("saving what the person asks to be remembered, at once", () => {
     await remember({ text: "I prefer short answers." });
     const events = (
       h.connection
-        .prepare(
-          "SELECT event_name FROM event_journal WHERE aggregate_type = 'person-memory-entry'",
-        )
+        .prepare("SELECT event_name FROM event_journal WHERE stream = 'person-memory-entry'")
         .all() as ReadonlyArray<{ readonly event_name: string }>
     ).map((row) => row.event_name);
     expect(events.filter((name) => name === "person-memory.entry-saved@1")).toHaveLength(1);
@@ -1973,18 +1971,18 @@ describe("which turns the person typed", () => {
     expect(h.store.countsAsPersonWords(turn("old", "2026-11-01T11:00:00.000Z"))).toBe(true);
   });
 
-  it("picks the person's words out of a Chat thread by their marks", () => {
+  it("picks the person's words out of a text thread by their marks", () => {
     const h = harness([]);
     h.advance("2026-11-01T12:00:00.000Z");
     h.store.typedSince();
     mark(h, "dddddddd-0000-4000-8000-000000000001");
     const ref = (id: string) =>
-      Schema.decodeUnknownSync(ChatContentReference)({
+      Schema.decodeUnknownSync(FolderlessContentReference)({
         contentId: id,
         digest: "a".repeat(64),
         byteLength: 1,
       });
-    const turnId = Schema.decodeUnknownSync(ChatTurnId);
+    const turnId = Schema.decodeUnknownSync(FolderlessTurnId);
     const view = {
       turns: [
         {
@@ -2016,14 +2014,14 @@ describe("which turns the person typed", () => {
       ],
     };
 
-    const messages = chatPersonMessages(view, 60, (turn) =>
+    const messages = folderlessPersonMessages(view, 60, (turn) =>
       h.store.countsAsPersonWords({ mode: "chat", threadId: THREAD_1, ...turn }),
     );
 
     expect(messages.map((message) => message.text)).toEqual(["I typed this", "Said before marks"]);
   });
 
-  it("reads a message steered into a Chat turn as the person's, on its own typed mark, and counts it as the newest thing they wrote", () => {
+  it("reads a message steered into a folderless turn as the person's, on its own typed mark, and counts it as the newest thing they wrote", () => {
     const h = harness([]);
     h.advance("2026-11-01T12:00:00.000Z");
     h.store.typedSince();
@@ -2035,7 +2033,7 @@ describe("which turns the person typed", () => {
       turnId: "dddddddd-0000-4000-8000-000000000001",
     });
     h.store.markTurnTyped({ mode: "chat", threadId: THREAD_1, turnId: steeredId });
-    const userMessageRef = Schema.decodeUnknownSync(ChatContentReference)({
+    const userMessageRef = Schema.decodeUnknownSync(FolderlessContentReference)({
       contentId: "cccccccc-0000-4000-8000-000000000001",
       digest: "a".repeat(64),
       byteLength: 1,
@@ -2044,11 +2042,11 @@ describe("which turns the person typed", () => {
       { messageId: unmarkedId, body: "A button said this", steeredAt: "2026-11-01T12:25:00.000Z" },
       { messageId: steeredId, body: "I always use pnpm", steeredAt: "2026-11-01T12:30:00.000Z" },
     ]);
-    const messages = chatPersonMessages(
+    const messages = folderlessPersonMessages(
       {
         turns: [
           {
-            id: Schema.decodeUnknownSync(ChatTurnId)("dddddddd-0000-4000-8000-000000000001"),
+            id: Schema.decodeUnknownSync(FolderlessTurnId)("dddddddd-0000-4000-8000-000000000001"),
             userMessageRef,
             createdAt: "2026-11-01T12:10:00.000Z",
             steeredMessages,
@@ -2065,26 +2063,28 @@ describe("which turns the person typed", () => {
       ["I always use pnpm", true],
     ]);
     expect(
-      chatLastMessageAt("2026-11-01T12:10:00.000Z", [{ steeredAt: "2026-11-01T12:30:00.000Z" }]),
+      folderlessLastMessageAt("2026-11-01T12:10:00.000Z", [
+        { steeredAt: "2026-11-01T12:30:00.000Z" },
+      ]),
     ).toBe("2026-11-01T12:30:00.000Z");
   });
 
-  it("reads a typed message steered into a Chat turn that began from pasted text", () => {
+  it("reads a typed message steered into a folderless turn that began from pasted text", () => {
     const h = harness([]);
     h.advance("2026-11-01T12:00:00.000Z");
     h.store.typedSince();
     const steeredId = "eeeeeeee-0000-4000-8000-000000000003";
     h.store.markTurnTyped({ mode: "chat", threadId: THREAD_1, turnId: steeredId });
-    const userMessageRef = Schema.decodeUnknownSync(ChatContentReference)({
+    const userMessageRef = Schema.decodeUnknownSync(FolderlessContentReference)({
       contentId: "cccccccc-0000-4000-8000-000000000002",
       digest: "a".repeat(64),
       byteLength: 1,
     });
-    const messages = chatPersonMessages(
+    const messages = folderlessPersonMessages(
       {
         turns: [
           {
-            id: Schema.decodeUnknownSync(ChatTurnId)("dddddddd-0000-4000-8000-000000000002"),
+            id: Schema.decodeUnknownSync(FolderlessTurnId)("dddddddd-0000-4000-8000-000000000002"),
             userMessageRef,
             createdAt: "2026-11-01T12:10:00.000Z",
             steeredMessages: Schema.decodeUnknownSync(ThreadMessagesSteeredIntoTurn)([
@@ -2105,7 +2105,7 @@ describe("which turns the person typed", () => {
     expect(messages.map((message) => message.text)).toEqual(["I always use pnpm"]);
   });
 
-  it("reads the messages steered into a running Work or Code turn with the prompts, in the order they were said", () => {
+  it("reads the messages steered into a running folder or checkout turn with the prompts, in the order they were said", () => {
     const h = harness([]);
     h.advance("2026-11-01T12:00:00.000Z");
     h.store.typedSince();
@@ -2263,9 +2263,7 @@ describe("which turns the person typed", () => {
 
     const names = (
       h.connection
-        .prepare(
-          "SELECT event_name FROM event_journal WHERE aggregate_type = 'person-memory-entry'",
-        )
+        .prepare("SELECT event_name FROM event_journal WHERE stream = 'person-memory-entry'")
         .all() as ReadonlyArray<{ readonly event_name: string }>
     ).map((row) => row.event_name);
     expect(names).toEqual(["person-memory.entry-saved@1"]);
@@ -3066,7 +3064,7 @@ describe("person memory and the journal verification watermark", () => {
       h.connection
         .prepare(
           `SELECT count(*) AS n FROM event_journal WHERE aggregate_version != 1
-           AND aggregate_type IN ('person-memory-cut', 'person-memory-typed', 'person-memory-thread')`,
+           AND stream IN ('person-memory-cut', 'person-memory-typed', 'person-memory-thread')`,
         )
         .get(),
     ).toEqual({ n: 0 });
@@ -3123,9 +3121,9 @@ describe("person memory and the journal verification watermark", () => {
     expect(
       h.connection
         .prepare(
-          `SELECT count(*) AS n FROM aggregate_heads WHERE aggregate_type LIKE 'person-memory-%'
+          `SELECT count(*) AS n FROM aggregate_heads WHERE stream LIKE 'person-memory-%'
            AND NOT EXISTS (SELECT 1 FROM event_journal e
-             WHERE e.aggregate_type = aggregate_heads.aggregate_type
+             WHERE e.stream = aggregate_heads.stream
                AND e.aggregate_id = aggregate_heads.aggregate_id)`,
         )
         .get(),
@@ -3197,7 +3195,7 @@ describe("person memory and the journal verification watermark", () => {
         h.connection
           .prepare(
             `SELECT count(*) AS n FROM event_journal
-             WHERE aggregate_type IN ('person-memory-cut', 'person-memory-typed', 'person-memory-thread')
+             WHERE stream IN ('person-memory-cut', 'person-memory-typed', 'person-memory-thread')
                AND json_extract(payload_json, '$.threadId') = ?`,
           )
           .get(threadId) as { readonly n: number }
@@ -3241,7 +3239,7 @@ describe("person memory and the journal verification watermark", () => {
       forget.connection
         .prepare(
           `SELECT count(*) AS n FROM event_journal
-           WHERE aggregate_type IN ('person-memory-cut', 'person-memory-typed', 'person-memory-thread')`,
+           WHERE stream IN ('person-memory-cut', 'person-memory-typed', 'person-memory-thread')`,
         )
         .get(),
     ).toEqual({ n: 0 });

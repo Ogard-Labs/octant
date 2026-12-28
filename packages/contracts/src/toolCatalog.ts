@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "./threadProtocol";
+import { ThreadRoute } from "./threadRoute";
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { BrowserContextPolicy } from "./browserAutomation";
@@ -77,7 +79,7 @@ export type ClosedToolCatalogEntry = {
   readonly version: number;
   readonly name: string;
   readonly owner: ToolCatalogOwner;
-  readonly modes: ReadonlyArray<"chat" | "work" | "code">;
+  readonly modes: ReadonlyArray<ThreadRoute>;
   readonly requiredCapabilityClass: ToolCatalogCapabilityClass;
   readonly approvalClass: ToolApprovalClass;
   /**
@@ -99,7 +101,7 @@ function entry(input: {
   readonly capabilityId: string;
   readonly version: number;
   readonly owner: ToolCatalogOwner;
-  readonly modes: ReadonlyArray<"chat" | "work" | "code">;
+  readonly modes: ReadonlyArray<ThreadRoute>;
   readonly requiredCapabilityClass: ToolCatalogCapabilityClass;
   readonly approvalClass: ToolApprovalClass;
   readonly irreversibleUnderTaint: boolean;
@@ -162,7 +164,7 @@ const NATIVE_HARNESS_TOOL_POLICY: Readonly<
   Record<
     NativeHarnessToolName,
     {
-      readonly modes: ReadonlyArray<"chat" | "work" | "code">;
+      readonly modes: ReadonlyArray<ThreadRoute>;
       readonly requiredCapabilityClass: ToolCatalogCapabilityClass;
       readonly approvalClass: ToolApprovalClass;
       readonly irreversibleUnderTaint: boolean;
@@ -171,21 +173,21 @@ const NATIVE_HARNESS_TOOL_POLICY: Readonly<
   >
 > = {
   read: {
-    modes: ["work", "code"],
+    modes: [THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
     requiredCapabilityClass: "filesystem",
     approvalClass: "project-file-reads",
     irreversibleUnderTaint: false,
     resultTaintsThread: false,
   },
   grep: {
-    modes: ["work", "code"],
+    modes: [THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
     requiredCapabilityClass: "filesystem",
     approvalClass: "project-file-reads",
     irreversibleUnderTaint: false,
     resultTaintsThread: false,
   },
   glob: {
-    modes: ["work", "code"],
+    modes: [THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
     requiredCapabilityClass: "filesystem",
     approvalClass: "project-file-reads",
     irreversibleUnderTaint: false,
@@ -193,49 +195,49 @@ const NATIVE_HARNESS_TOOL_POLICY: Readonly<
   },
   // Work and Code share the shell at the thread's level.
   bash: {
-    modes: ["work", "code"],
+    modes: [THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
     requiredCapabilityClass: "shell",
     approvalClass: "shell-commands",
     irreversibleUnderTaint: true,
     resultTaintsThread: false,
   },
   edit: {
-    modes: ["work", "code"],
+    modes: [THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
     requiredCapabilityClass: "filesystem",
     approvalClass: "project-file-writes",
     irreversibleUnderTaint: true,
     resultTaintsThread: false,
   },
   write: {
-    modes: ["work", "code"],
+    modes: [THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
     requiredCapabilityClass: "filesystem",
     approvalClass: "project-file-writes",
     irreversibleUnderTaint: true,
     resultTaintsThread: false,
   },
   "web-fetch": {
-    modes: ["chat", "work", "code"],
+    modes: [THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
     requiredCapabilityClass: "network",
     approvalClass: "network-access",
     irreversibleUnderTaint: true,
     resultTaintsThread: true,
   },
   "web-search": {
-    modes: ["chat", "work", "code"],
+    modes: [THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
     requiredCapabilityClass: "network",
     approvalClass: "network-access",
     irreversibleUnderTaint: false,
     resultTaintsThread: true,
   },
   "todo-write": {
-    modes: ["chat", "work", "code"],
+    modes: [THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
     requiredCapabilityClass: "instructions",
     approvalClass: "thread-local",
     irreversibleUnderTaint: false,
     resultTaintsThread: false,
   },
   "context-remaining": {
-    modes: ["chat", "work", "code"],
+    modes: [THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
     requiredCapabilityClass: "instructions",
     approvalClass: "thread-local",
     irreversibleUnderTaint: false,
@@ -246,28 +248,28 @@ const NATIVE_HARNESS_TOOL_POLICY: Readonly<
   // thread lacks. A re-read brings in nothing the thread had not already
   // taken in.
   "journal-lookup": {
-    modes: ["chat", "work", "code"],
+    modes: [THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
     requiredCapabilityClass: "instructions",
     approvalClass: "thread-local",
     irreversibleUnderTaint: false,
     resultTaintsThread: false,
   },
   "second-opinion": {
-    modes: ["chat", "work", "code"],
+    modes: [THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
     requiredCapabilityClass: "instructions",
     approvalClass: "thread-local",
     irreversibleUnderTaint: false,
     resultTaintsThread: false,
   },
   "ask-user": {
-    modes: ["chat", "work", "code"],
+    modes: [THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
     requiredCapabilityClass: "instructions",
     approvalClass: "thread-local",
     irreversibleUnderTaint: false,
     resultTaintsThread: false,
   },
   goal: {
-    modes: ["chat", "work", "code"],
+    modes: [THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
     requiredCapabilityClass: "instructions",
     approvalClass: "thread-local",
     irreversibleUnderTaint: false,
@@ -275,7 +277,7 @@ const NATIVE_HARNESS_TOOL_POLICY: Readonly<
   },
   // A check runs a command, so it is policed exactly as the shell is.
   "goal-check": {
-    modes: ["work", "code"],
+    modes: [THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
     requiredCapabilityClass: "shell",
     approvalClass: "shell-commands",
     irreversibleUnderTaint: true,
@@ -283,9 +285,9 @@ const NATIVE_HARNESS_TOOL_POLICY: Readonly<
   },
   // Reads only skills the activation ladder already made effective for this
   // thread, the same text a person's selection would add to the turn, so it
-  // reaches nothing a Chat thread or a Plan turn lacks.
+  // reaches nothing a text thread or a Plan turn lacks.
   skill: {
-    modes: ["chat", "work", "code"],
+    modes: [THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
     requiredCapabilityClass: "instructions",
     approvalClass: "thread-local",
     irreversibleUnderTaint: false,
@@ -294,7 +296,7 @@ const NATIVE_HARNESS_TOOL_POLICY: Readonly<
   // Each command it runs is also authorized as a `bash` call, so this entry
   // only decides where it is offered and can never be looser than the shell.
   diagnostics: {
-    modes: ["code"],
+    modes: [THREAD_ROUTE.checkout],
     requiredCapabilityClass: "shell",
     approvalClass: "shell-commands",
     irreversibleUnderTaint: true,
@@ -320,7 +322,7 @@ export const CLOSED_TOOL_CATALOG: ReadonlyArray<ClosedToolCatalogEntry> = [
     capabilityId: "browser-automation",
     version: 1,
     owner: "core",
-    modes: ["chat", "work", "code"],
+    modes: [THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
     requiredCapabilityClass: "browser",
     approvalClass: "network-access",
     irreversibleUnderTaint: false,
@@ -332,7 +334,7 @@ export const CLOSED_TOOL_CATALOG: ReadonlyArray<ClosedToolCatalogEntry> = [
     capabilityId: "computer-use",
     version: 1,
     owner: "core",
-    modes: ["chat", "work", "code"],
+    modes: [THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
     requiredCapabilityClass: "computer-use",
     approvalClass: "external-application",
     irreversibleUnderTaint: true,
@@ -344,7 +346,7 @@ export const CLOSED_TOOL_CATALOG: ReadonlyArray<ClosedToolCatalogEntry> = [
     capabilityId: "repository-validation",
     version: 1,
     owner: "core",
-    modes: ["work", "code"],
+    modes: [THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
     requiredCapabilityClass: "validation",
     approvalClass: "project-file-writes",
     irreversibleUnderTaint: false,
@@ -361,7 +363,7 @@ export const CLOSED_TOOL_CATALOG: ReadonlyArray<ClosedToolCatalogEntry> = [
     capabilityId: "code-language",
     version: 1,
     owner: "core",
-    modes: ["code"],
+    modes: [THREAD_ROUTE.checkout],
     requiredCapabilityClass: "filesystem",
     approvalClass: "project-file-reads",
     irreversibleUnderTaint: false,
@@ -379,7 +381,7 @@ export const CLOSED_TOOL_CATALOG: ReadonlyArray<ClosedToolCatalogEntry> = [
     capabilityId: "code-debug",
     version: 1,
     owner: "core",
-    modes: ["code"],
+    modes: [THREAD_ROUTE.checkout],
     requiredCapabilityClass: "shell",
     approvalClass: "shell-commands",
     irreversibleUnderTaint: false,
@@ -397,7 +399,7 @@ export const CLOSED_TOOL_CATALOG: ReadonlyArray<ClosedToolCatalogEntry> = [
     capabilityId: "code-debug-evaluate",
     version: 1,
     owner: "core",
-    modes: ["code"],
+    modes: [THREAD_ROUTE.checkout],
     requiredCapabilityClass: "shell",
     approvalClass: "shell-commands",
     irreversibleUnderTaint: false,
@@ -409,7 +411,7 @@ export const CLOSED_TOOL_CATALOG: ReadonlyArray<ClosedToolCatalogEntry> = [
     capabilityId: "mcp-tool",
     version: 1,
     owner: "extension-namespaced",
-    modes: ["chat", "work", "code"],
+    modes: [THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
     requiredCapabilityClass: "mcp",
     approvalClass: "privilege-expansion",
     irreversibleUnderTaint: true,

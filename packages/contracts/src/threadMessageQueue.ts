@@ -1,21 +1,22 @@
+import { THREAD_ROUTE } from "./threadProtocol";
 import { ConversationInputPolicy } from "./conversationInputs";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { CodeReviewFindingReferences } from "./codeOperations";
 import { SideChatDraftReturnReferences } from "./sideChatReturn";
 import { Schema } from "effect";
 import { OptionalQuestions } from "./questionnaire";
-import { CanvasContextSelection, MAX_CHAT_TURN_CANVAS_SELECTIONS } from "./canvasContext";
-import { SendChatTurnCommand } from "./chat";
-import { CodeAttachmentId, MAX_CODE_TURN_ATTACHMENTS } from "./code";
+import { CanvasContextSelection, MAX_FOLDERLESS_TURN_CANVAS_SELECTIONS } from "./canvasContext";
+import { SendFolderlessTurnCommand } from "./folderlessThreads";
+import { CheckoutAttachmentId, MAX_CHECKOUT_TURN_ATTACHMENTS } from "./checkoutThreads";
 import { ComputerUseDestinationSelection } from "./desktopLease";
 import { AggregateVersion, UtcTimestamp } from "./events";
 import { ExtensionSelection } from "./extensions";
 import { FileMentionPathInput, MAX_FILE_MENTIONS_PER_TURN } from "./fileMention";
 import { MessageSender } from "./messageSender";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { ProviderExecutionPolicy } from "./providers";
 import { MentionableThreadId, MAX_THREAD_MENTIONS_PER_TURN } from "./threadMentionIdentity";
-import { StartWorkThreadTurnCommand } from "./workTurns";
+import { StartFolderThreadTurnCommand } from "./folderTurns";
 
 export const MAX_THREAD_MESSAGE_QUEUE_ITEMS = 32;
 export const MAX_THREAD_MESSAGE_QUEUE_PROMPT_CHARACTERS = 200_000;
@@ -32,55 +33,55 @@ export const ThreadMessageQueueRequestId = Schema.String.pipe(
 );
 export type ThreadMessageQueueRequestId = typeof ThreadMessageQueueRequestId.Type;
 export const ThreadMessageQueueScope = Schema.Struct({
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadId: MentionableThreadId,
 });
 export type ThreadMessageQueueScope = typeof ThreadMessageQueueScope.Type;
 export const ThreadMessageQueuePrompt = Schema.String.check(
   Schema.isMaxLength(MAX_THREAD_MESSAGE_QUEUE_PROMPT_CHARACTERS),
 );
-const chat = SendChatTurnCommand.fields;
-const work = StartWorkThreadTurnCommand.fields;
+const textFields = SendFolderlessTurnCommand.fields;
+const folderFields = StartFolderThreadTurnCommand.fields;
 export const ThreadMessageQueuePayload = Schema.Union([
   Schema.Struct({
-    mode: Schema.Literal("chat"),
-    contextInputPolicy: chat.contextInputPolicy,
+    mode: Schema.Literal(THREAD_ROUTE.text),
+    contextInputPolicy: textFields.contextInputPolicy,
     prompt: ThreadMessageQueuePrompt,
     typedByPerson: Schema.optional(Schema.Literal(true)),
-    attachmentIds: chat.attachmentIds,
-    previewSelections: chat.previewSelections,
-    canvasSelections: chat.canvasSelections,
-    extensionSelections: chat.extensionSelections,
-    threadMentionIds: chat.threadMentionIds,
-    sideChatReturns: chat.sideChatReturns,
+    attachmentIds: textFields.attachmentIds,
+    previewSelections: textFields.previewSelections,
+    canvasSelections: textFields.canvasSelections,
+    extensionSelections: textFields.extensionSelections,
+    threadMentionIds: textFields.threadMentionIds,
+    sideChatReturns: textFields.sideChatReturns,
   }),
   Schema.Struct({
-    mode: Schema.Literal("work"),
-    contextInputPolicy: work.contextInputPolicy,
+    mode: Schema.Literal(THREAD_ROUTE.folder),
+    contextInputPolicy: folderFields.contextInputPolicy,
     prompt: ThreadMessageQueuePrompt,
     typedByPerson: Schema.optional(Schema.Literal(true)),
-    attachmentIds: work.attachmentIds,
-    extensionSelections: work.extensionSelections,
-    computerUseSelection: work.computerUseSelection,
-    computerUseDestination: work.computerUseDestination,
-    threadMentionIds: work.threadMentionIds,
-    sideChatReturns: work.sideChatReturns,
-    fileMentionPaths: work.fileMentionPaths,
-    canvasSelections: work.canvasSelections,
+    attachmentIds: folderFields.attachmentIds,
+    extensionSelections: folderFields.extensionSelections,
+    computerUseSelection: folderFields.computerUseSelection,
+    computerUseDestination: folderFields.computerUseDestination,
+    threadMentionIds: folderFields.threadMentionIds,
+    sideChatReturns: folderFields.sideChatReturns,
+    fileMentionPaths: folderFields.fileMentionPaths,
+    canvasSelections: folderFields.canvasSelections,
   }),
   Schema.Struct({
-    mode: Schema.Literal("code"),
+    mode: Schema.Literal(THREAD_ROUTE.checkout),
     contextInputPolicy: Schema.optional(ConversationInputPolicy),
     reviewFindingReferences: Schema.optional(CodeReviewFindingReferences),
     sideChatReturns: Schema.optional(SideChatDraftReturnReferences),
     prompt: ThreadMessageQueuePrompt,
     typedByPerson: Schema.optional(Schema.Literal(true)),
     attachmentIds: Schema.optional(
-      Schema.Array(CodeAttachmentId).check(Schema.isMaxLength(MAX_CODE_TURN_ATTACHMENTS)),
+      Schema.Array(CheckoutAttachmentId).check(Schema.isMaxLength(MAX_CHECKOUT_TURN_ATTACHMENTS)),
     ),
     canvasSelections: Schema.optional(
       Schema.Array(CanvasContextSelection).check(
-        Schema.isMaxLength(MAX_CHAT_TURN_CANVAS_SELECTIONS),
+        Schema.isMaxLength(MAX_FOLDERLESS_TURN_CANVAS_SELECTIONS),
       ),
     ),
     extensionSelections: Schema.optional(
@@ -100,7 +101,7 @@ export const ThreadMessageQueuePayload = Schema.Union([
   Schema.makeFilter(
     (value) =>
       value.prompt.trim().length > 0 ||
-      (value.mode === "chat" && (value.attachmentIds?.length ?? 0) > 0),
+      (value.mode === THREAD_ROUTE.text && (value.attachmentIds?.length ?? 0) > 0),
   ),
   Schema.makeFilter(
     (value) =>

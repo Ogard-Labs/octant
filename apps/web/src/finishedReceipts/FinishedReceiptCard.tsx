@@ -112,7 +112,7 @@ function FinishedReceiptItemRow(props: { readonly item: FinishedReceiptItem }) {
 }
 
 /**
- * The "Finished, with proof" card shown at the end of a Work or Code turn and
+ * The "Finished, with proof" card shown at the end of a folder or checkout turn and
  * above the last reply on the Review page. Displays the summary, each host-run
  * check or goal criterion with its status and expandable output, the observed
  * diff counts (or unavailable), and stale status when later file changes landed.

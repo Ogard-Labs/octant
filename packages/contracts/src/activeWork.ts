@@ -8,7 +8,7 @@ import {
 import { UtcTimestamp } from "./events";
 import { GithubRepositoryName, GithubRepositoryOwner } from "./githubCatalogue";
 import { LinearIssueIdentifier } from "./linearIssues";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { ProjectId } from "./projects";
 import { ThreadBoardDerivation } from "./threadBoard";
 
@@ -60,7 +60,7 @@ export type ActiveWorkIssue = typeof ActiveWorkIssue.Type;
  */
 export const ActiveWorkRow = Schema.Struct({
   kind: ActiveWorkKind,
-  mode: OctantMode,
+  mode: ThreadRoute,
   /** The thread to open; a subagent's is the thread it works for. */
   threadId: GuidString,
   /** The run a subagent row is, so one thread's subagents stay apart. */

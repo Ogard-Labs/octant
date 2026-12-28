@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   inboxThreadKey,
   type AskingThreadSignal,
@@ -35,7 +36,7 @@ export interface UnlistedWaitingThread extends Omit<ThreadAttentionSignal, "reas
 export interface PairedWaitingThread {
   readonly hostId: string;
   readonly threadId: string;
-  readonly source: "code";
+  readonly source: typeof THREAD_ROUTE.checkout;
   readonly reason: "approval-required" | "question-asked" | "needs-input";
 }
 

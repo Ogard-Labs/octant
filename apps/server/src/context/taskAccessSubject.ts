@@ -1,42 +1,41 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
-  CodeThread,
-  CodeThreadId,
-  CodeSettings,
+  ThreadWithCheckout,
+  CheckoutSettings,
   ContextSubjectRef,
   Project,
   ProjectId,
   WindowId,
-  WorkAccess,
-  WorkSettings,
-  WorkThread,
-  WorkThreadId,
+  FolderThreadAccess,
+  FolderSettings,
+  ThreadWithFolderGrant,
 } from "@octant/contracts";
-import { decodeCodeThreadId, decodeWorkThreadId } from "@octant/contracts";
+import { type ThreadId, decodeThreadId } from "@octant/contracts";
 import {
   defaultPermissionModeFor,
   levelWithinProjectLimit,
   defaultWorkPermissionModeFor,
-  workThreadAccessOf,
+  folderAccessOf,
 } from "@octant/domain/guardrail-policy";
-import type { CodeSessionAuthorityStore } from "../code/codeSessionAuthorityStore";
+import type { CodeSessionAuthorityStore } from "../checkout/codeSessionAuthorityStore";
 import type { TaskAccessSubjectFacts } from "./taskAccessFacts";
 
 export interface TaskAccessSubjectDependencies {
-  readonly code: (id: CodeThreadId) => CodeThread | undefined;
-  readonly work: (id: WorkThreadId) => WorkThread | undefined;
+  readonly [THREAD_ROUTE.checkout]: (id: ThreadId) => ThreadWithCheckout | undefined;
+  readonly [THREAD_ROUTE.folder]: (id: ThreadId) => ThreadWithFolderGrant | undefined;
   readonly project: (id: ProjectId) => Project | undefined;
-  readonly codeSettings: () =>
-    | Pick<CodeSettings, "defaultExecutionPolicy" | "defaultAutoApprove">
+  readonly checkoutSettings: () =>
+    | Pick<CheckoutSettings, "defaultExecutionPolicy" | "defaultAutoApprove">
     | undefined;
-  readonly workSettings: () => Pick<WorkSettings, "defaultAccess"> | undefined;
-  readonly canAccessCodeProject: (scope: WindowId, project: ProjectId) => boolean;
+  readonly folderSettings: () => Pick<FolderSettings, "defaultAccess"> | undefined;
+  readonly canAccessCheckoutProject: (scope: WindowId, project: ProjectId) => boolean;
   readonly session: Pick<CodeSessionAuthorityStore, "effectiveThread">;
-  readonly activeCode: (thread: CodeThread) => CodeThread;
-  readonly runningWork: (id: string) => WorkAccess | undefined;
+  readonly activeCode: (thread: ThreadWithCheckout) => ThreadWithCheckout;
+  readonly runningWork: (id: string) => FolderThreadAccess | undefined;
   /** The existing server Work catalog's exact binding predicate, not a local Project grant. */
-  readonly holdsServerWorkThread?: (thread: WorkThread) => boolean;
+  readonly holdsServerFolderThread?: (thread: ThreadWithFolderGrant) => boolean;
   readonly workStanding?: (
-    thread: WorkThread,
+    thread: ThreadWithFolderGrant,
   ) => "project-unavailable" | "binding-changed" | undefined;
   readonly tainted: (id: string) => boolean;
 }
@@ -45,13 +44,13 @@ export interface TaskAccessSubjectDependencies {
 export function createTaskAccessSubjectReader(deps: TaskAccessSubjectDependencies) {
   return (subject: ContextSubjectRef, windowId: WindowId): TaskAccessSubjectFacts | undefined => {
     const id = String(subject.aggregateId);
-    if (subject.aggregateType === "code-thread") {
-      const thread = deps.code(decodeCodeThreadId(id));
-      if (thread === undefined || !deps.canAccessCodeProject(windowId, thread.projectId))
+    if (subject.aggregateType === "thread.checkout") {
+      const thread = deps.code(decodeThreadId(id));
+      if (thread === undefined || !deps.canAccessCheckoutProject(windowId, thread.projectId))
         return undefined;
       const effective = deps.activeCode(deps.session.effectiveThread(windowId, thread));
       const project = deps.project(thread.projectId);
-      const settings = deps.codeSettings();
+      const settings = deps.checkoutSettings();
       return {
         selected: thread,
         standing:
@@ -69,11 +68,11 @@ export function createTaskAccessSubjectReader(deps: TaskAccessSubjectDependencie
           : {
               default: {
                 mode: defaultPermissionModeFor({
-                  project: project?.type === "code" ? project : undefined,
+                  project: project?.type === THREAD_ROUTE.checkout ? project : undefined,
                   settings,
                 }),
                 scope:
-                  project?.type === "code" &&
+                  project?.type === THREAD_ROUTE.checkout &&
                   (project.defaultPermissionMode !== undefined ||
                     project.codeAccessPersistence === "project-default" ||
                     !levelWithinProjectLimit(
@@ -86,19 +85,19 @@ export function createTaskAccessSubjectReader(deps: TaskAccessSubjectDependencie
             }),
       };
     }
-    if (subject.aggregateType !== "work-thread") return undefined;
-    const thread = deps.work(decodeWorkThreadId(id));
+    if (subject.aggregateType !== "thread.folder") return undefined;
+    const thread = deps.work(decodeThreadId(id));
     if (thread === undefined) return undefined;
-    const onServer = deps.holdsServerWorkThread?.(thread) === true;
+    const onServer = deps.holdsServerFolderThread?.(thread) === true;
     const local = onServer ? undefined : deps.project(thread.projectId);
-    const project = local?.type === "work" ? local : undefined;
+    const project = local?.type === THREAD_ROUTE.folder ? local : undefined;
     if (!onServer && project?.lifecycle !== "active") return undefined;
-    const settings = deps.workSettings();
+    const settings = deps.folderSettings();
     const access = deps.runningWork(id) ?? thread.access;
     const turnRefusal = deps.workStanding?.(thread);
     return {
       selected: {
-        ...workThreadAccessOf(thread.access),
+        ...folderAccessOf(thread.access),
         fullAccessSandbox: thread.fullAccessSandbox,
       },
       ...(turnRefusal === undefined ? {} : { turnRefusal }),
@@ -107,7 +106,7 @@ export function createTaskAccessSubjectReader(deps: TaskAccessSubjectDependencie
         : thread.lifecycle === "active"
           ? "active"
           : "inactive",
-      effective: workThreadAccessOf(access),
+      effective: folderAccessOf(access),
       providerInstanceId: thread.providerInstanceId,
       modelId: thread.modelId,
       outsideContent: deps.tainted(id),

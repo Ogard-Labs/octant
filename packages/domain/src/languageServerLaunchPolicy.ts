@@ -25,7 +25,7 @@ export type LanguageServerStarter = PrincipalKind | "agent";
 
 export interface LanguageServerLaunchRequest {
   readonly launchClass: ExtensionLanguageServerClass;
-  /** The posture the Code thread or its active turn runs at. */
+  /** The posture the checkout thread or its active turn runs at. */
   readonly posture: ProviderExecutionPolicy;
   readonly platform: LanguageServerHostPlatform;
   readonly startedBy: LanguageServerStarter;
@@ -64,7 +64,7 @@ export type LanguageServerLaunchShape =
       readonly execution: "confined-as-terminal";
       readonly forkFilter: "none";
       /**
-       * The Code Project's egress rules, not a thread's: the server serves
+       * The checkout Project's egress rules, not a thread's: the server serves
        * the checkout, not the thread that happened to start it.
        */
       readonly network: "proxied-under-project-rules";

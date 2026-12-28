@@ -131,13 +131,13 @@ describe("placing Canvases above the reply", () => {
   });
 
   it("draws it above the reply when one row both opens the turn and holds its reply", () => {
-    const chatTurns = threadTurnSpans(
+    const folderlessTurns = threadTurnSpans(
       [{ key: "turn-1", at: "2026-10-06T09:00:00.000Z" }],
       (row) => row.key,
       (row) => row.at,
       () => true,
     );
-    const placement = placeThreadCanvases(chatTurns, [
+    const placement = placeThreadCanvases(folderlessTurns, [
       card("summary", {
         presentation: "inline",
         canvasCreatedAt: "2026-10-06T09:01:00.000Z" as never,

@@ -80,13 +80,13 @@ describe("typing with no control focused", () => {
     const user = userEvent.setup();
     render(
       <>
-        <section className="chat-workspace">
+        <section className="conversation-workspace">
           <div data-transcript-window="" tabIndex={-1}>
             Transcript
           </div>
           <Composer name="Main" />
         </section>
-        <section className="chat-workspace">
+        <section className="conversation-workspace">
           <Composer name="Side" />
           <div role="listbox" aria-label="Side chat commands" />
         </section>

@@ -1,6 +1,6 @@
 import { INDEFINITE_SNOOZE_UNTIL } from "@octant/domain";
 import { ThreadSnoozeHost, ThreadSnoozeProvider } from "./ThreadSnooze";
-import { sidebarThreadsWithWorkers } from "../code/coordinatorWorkerListing";
+import { sidebarThreadsWithWorkers } from "../checkout/coordinatorWorkerListing";
 import { describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -378,7 +378,7 @@ describe("ProjectThreadRows", () => {
       projects: [
         { projectId, name: "Service", location: "studio-linux:/srv", serverName: "studio-linux" },
       ],
-      workProjects: [],
+      folderProjects: [],
       refresh: vi.fn(),
     };
     const { rerender } = render(
@@ -1689,7 +1689,7 @@ describe("ProjectThreadRows", () => {
     expect(onSelectThread).not.toHaveBeenCalled();
   });
 
-  it("shows a Code thread's linked pull request in the info card and opens it in Review", async () => {
+  it("shows a checkout thread's linked pull request in the info card and opens it in Review", async () => {
     const user = userEvent.setup();
     const onOpenPullRequest = vi.fn();
     const onOpenPullRequestOnGithub = vi.fn();

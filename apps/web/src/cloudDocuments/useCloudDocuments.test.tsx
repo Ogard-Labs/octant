@@ -1,6 +1,6 @@
 import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { decodeProjectId } from "@octant/contracts/projects";
-import { decodeWorkThreadId } from "@octant/contracts/work-threads";
+import { decodeThreadId } from "@octant/contracts/thread-id";
 import { beforeEach, expect, it, vi } from "vitest";
 import { CloudDocumentsView } from "./CloudDocumentsView";
 import { useCloudDocuments } from "./useCloudDocuments";
@@ -14,7 +14,7 @@ vi.mock("@octant/client-runtime/cloud-documents", () => ({
 const context = {
   mode: "work",
   projectId: decodeProjectId("10000000-0000-4000-8000-000000000001"),
-  threadId: decodeWorkThreadId("30000000-0000-4000-8000-000000000003"),
+  threadId: decodeThreadId("30000000-0000-4000-8000-000000000003"),
 } as const;
 const scope: Parameters<typeof useCloudDocuments>[0] = {
   scopeKey: "pane-1",

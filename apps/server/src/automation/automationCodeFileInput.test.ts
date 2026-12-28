@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { AutomationFileArrivalReceipt, type AutomationRun } from "@octant/contracts";
 import { Schema } from "effect";
-import { liveWorkFilesystem } from "../work/workFilesystemPort";
+import { liveWorkFilesystem } from "../folder/workFilesystemPort";
 import { automationDefinitionFixture, automationRunForDefinition } from "./automationTestFixtures";
 import { prepareAutomationFileSource } from "./automationFileSourceScan";
 import {

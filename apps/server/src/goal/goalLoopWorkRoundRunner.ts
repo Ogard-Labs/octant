@@ -1,33 +1,34 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type {
   WindowId,
-  WorkAccess,
-  WorkThreadId,
-  WorkTurnLookupResult,
-  WorkTurnStreamFrame,
+  FolderThreadAccess,
+  ThreadId,
+  FolderTurnLookupResult,
+  FolderTurnStreamFrame,
 } from "@octant/contracts";
-import { decodeWorkTurnRequestId } from "@octant/contracts";
+import { decodeThreadId, decodeFolderTurnRequestId } from "@octant/contracts";
 import type { GoalLoopRoundOutcome } from "./goalLoopService";
-import type { WorkTurnUsageStore } from "../work/workTurnUsageStore";
+import type { FolderTurnUsageStore } from "../folder/folderTurnUsageStore";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 
-/** The Work turn surface the runner drives, narrowed to what a round needs. */
-export interface GoalLoopWorkTurnPort {
+/** The folder turn surface the runner drives, narrowed to what a round needs. */
+export interface GoalLoopFolderTurnPort {
   readonly startFirstTurn: (
     windowId: WindowId,
     command: unknown,
     options?: {
-      readonly accessCeiling?: WorkAccess;
+      readonly accessCeiling?: FolderThreadAccess;
       readonly admissionCurrent?: () => boolean;
     },
-  ) => Promise<WorkTurnLookupResult>;
+  ) => Promise<FolderTurnLookupResult>;
   readonly subscribe: (
     windowId: WindowId,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     afterSequence: number,
     signal: AbortSignal,
-  ) => AsyncGenerator<WorkTurnStreamFrame>;
+  ) => AsyncGenerator<FolderTurnStreamFrame>;
   /** The live feed cursor for a thread, so the runner subscribes from now. */
-  readonly liveCursor: (threadId: WorkThreadId) => number;
+  readonly liveCursor: (threadId: ThreadId) => number;
 }
 
 /** Everything the runner needs to build the one turn a round is. */
@@ -41,11 +42,11 @@ export interface GoalLoopWorkRoundInput {
 }
 
 export interface CreateGoalLoopWorkRoundRunnerOptions {
-  readonly turns: GoalLoopWorkTurnPort;
-  readonly usage: WorkTurnUsageStore;
-  /** Builds the ordinary Work turn command for this thread and objective. */
+  readonly turns: GoalLoopFolderTurnPort;
+  readonly usage: FolderTurnUsageStore;
+  /** Builds the ordinary folder turn command for this thread and objective. */
   readonly command: (input: GoalLoopWorkRoundInput) => {
-    readonly kind: "start-work-thread-turn";
+    readonly kind: typeof THREAD_COMMAND.folder.startTurn;
     readonly requestId: string;
     readonly threadId: string;
     readonly turnId: string;
@@ -57,7 +58,7 @@ export interface CreateGoalLoopWorkRoundRunnerOptions {
    * in for the mode switch; it is rechecked at the turn's admission so Work
    * turned off while the round was being prepared still refuses the turn.
    */
-  readonly workEnabled: () => boolean;
+  readonly folderThreadsEnabled: () => boolean;
   readonly uuid: () => string;
   readonly now?: () => number;
 }
@@ -65,7 +66,7 @@ export interface CreateGoalLoopWorkRoundRunnerOptions {
 const TERMINAL_TURN_STATUSES = new Set(["completed", "cancelled", "failed", "waiting"]);
 
 /**
- * One goal-loop round is one ordinary Work turn, reported only once the turn
+ * One goal-loop round is one ordinary folder turn, reported only once the turn
  * itself has settled.
  *
  * The previous wiring resolved when startFirstTurn accepted the turn, so the
@@ -84,23 +85,24 @@ export function createGoalLoopWorkRoundRunner(
     // the host, as a routine's run does. It used to borrow whichever local
     // window was registered: with none open the round failed, and with one
     // open it took that window's identity. The ordinary turn path still
-    // rechecks the thread, its Work Project, and the round's authority.
+    // rechecks the thread, its folder Project, and the round's authority.
     const scopeId = ROUTINE_HOST_SCOPE_ID;
     const controller = new AbortController();
     const startedAt = now();
-    let settled: Extract<WorkTurnLookupResult, { kind: "accepted" }> | undefined;
-    let requestId: ReturnType<typeof decodeWorkTurnRequestId> | undefined;
+    let settled: Extract<FolderTurnLookupResult, { kind: "accepted" }> | undefined;
+    let requestId: ReturnType<typeof decodeFolderTurnRequestId> | undefined;
     let charged: { readonly tokens: number } | undefined;
     try {
       const command = options.command(input);
-      requestId = decodeWorkTurnRequestId(command.requestId);
+      requestId = decodeFolderTurnRequestId(command.requestId);
       // Subscribe before the turn starts: a subscription created after the
       // provider's first event would see a frame gap and be sent home with a
       // snapshot-required instead of the settlement this runner waits for.
+      const threadId = decodeThreadId(input.threadId);
       const frames = options.turns.subscribe(
         scopeId,
-        input.threadId as never as WorkThreadId,
-        options.turns.liveCursor(input.threadId as never as WorkThreadId),
+        threadId,
+        options.turns.liveCursor(threadId),
         controller.signal,
       );
       // A round runs under the loop's effective authority. The thread's
@@ -111,7 +113,7 @@ export function createGoalLoopWorkRoundRunner(
           input.authority?.executionPolicy === "auto-accept-edits"
             ? "auto-accept-edits"
             : "ask-first",
-        admissionCurrent: options.workEnabled,
+        admissionCurrent: options.folderThreadsEnabled,
       });
       if (accepted.kind !== "accepted") {
         return {
@@ -121,7 +123,7 @@ export function createGoalLoopWorkRoundRunner(
           detail:
             accepted.kind === "not-created" || accepted.kind === "ambiguous"
               ? accepted.message
-              : "Work turn was not accepted.",
+              : "Turn was not accepted.",
           usageReported: false,
         };
       }
@@ -166,7 +168,7 @@ export function createGoalLoopWorkRoundRunner(
         outcome: "failed",
         tokensSpent: charged?.tokens ?? 0,
         elapsedMs: now() - startedAt,
-        detail: "Work turn ended without a settled state the loop could read.",
+        detail: "Turn ended without a settled state the loop could read.",
         usageReported: charged !== undefined,
       };
     }
@@ -189,7 +191,7 @@ export function createGoalLoopWorkRoundRunner(
         outcome: "failed",
         tokensSpent,
         elapsedMs,
-        detail: "Work turn is waiting for a person to continue it.",
+        detail: "Turn is waiting for a person to continue it.",
         usageReported,
       };
     }
@@ -197,7 +199,7 @@ export function createGoalLoopWorkRoundRunner(
       outcome: "failed",
       tokensSpent,
       elapsedMs,
-      detail: turn.failure === undefined ? `Work turn ${turn.status}.` : turn.failure.message,
+      detail: turn.failure === undefined ? `Turn ${turn.status}.` : turn.failure.message,
       usageReported,
     };
   };
@@ -205,8 +207,8 @@ export function createGoalLoopWorkRoundRunner(
 
 /** Consume the round's reported usage once, so no second reader double-charges. */
 function takeUsage(
-  requestId: ReturnType<typeof decodeWorkTurnRequestId> | undefined,
-  usage: WorkTurnUsageStore,
+  requestId: ReturnType<typeof decodeFolderTurnRequestId> | undefined,
+  usage: FolderTurnUsageStore,
 ): { readonly tokens: number } | undefined {
   if (requestId === undefined) return undefined;
   const observed = usage.take(requestId);

@@ -1,3 +1,5 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
+import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import { decodeCanvasCreateResult } from "@octant/contracts/canvas-cards";
 import { CANVAS_SCHEMA_VERSION } from "@octant/contracts/canvas";
 import { decodeHostId } from "@octant/contracts/host";
@@ -13,7 +15,7 @@ import { decodeReviewFlowsDocument } from "@octant/contracts/review-flows";
 import { ThreadPurgeTombstone } from "@octant/contracts/thread-retention";
 import {
   decodeCodeOperationId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeEventActor,
   decodeWindowId,
 } from "@octant/contracts";
@@ -33,9 +35,9 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { plainFolderCheckoutIdentity } from "./code/codeCheckoutRootResolver";
-import { CodeEvidenceStore } from "./code/codeEvidenceStore";
-import { CodeOperationEventStore } from "./code/codeOperationEventStore";
+import { plainFolderCheckoutIdentity } from "./checkout/codeCheckoutRootResolver";
+import { CodeEvidenceStore } from "./checkout/codeEvidenceStore";
+import { CodeOperationEventStore } from "./checkout/codeOperationEventStore";
 import {
   createLiveHostExportService,
   HostExportService,
@@ -79,7 +81,7 @@ const THREADS = {
   code: ["00000000-0000-4000-8000-000000000904"],
 } as const;
 
-/** A Canvas a Chat thread owns outside every Project, as the live wiring lists it. */
+/** A Canvas a text thread owns outside every Project, as the live wiring lists it. */
 const THREAD_OWNED_CANVAS = {
   canvasId: "11111111-1111-4111-8111-111111111112",
   projectId: null,
@@ -123,7 +125,7 @@ const TOOL_CALL = {
 };
 
 function bundleFor(
-  mode: "chat" | "work" | "code",
+  mode: ThreadRoute,
   threadId: string,
   toolCalls?: ThreadExportSource["toolCalls"],
 ) {
@@ -230,8 +232,8 @@ function service(
         ),
     },
     readSettings: () => ({
-      chatEnabled: true,
-      workEnabled: true,
+      textThreadsEnabled: true,
+      folderThreadsEnabled: true,
       themeMode: "dark",
       apiKey: SEEDED_CREDENTIAL,
       password: SEEDED_CREDENTIAL,
@@ -311,7 +313,7 @@ describe("host export", () => {
     );
   });
 
-  it("exports one bundle per projected thread in every mode, carries a Chat thread's own Canvas whole, and never writes a seeded credential", async () => {
+  it("exports one bundle per projected thread in every mode, carries a text thread's own Canvas whole, and never writes a seeded credential", async () => {
     const resident: number[] = [];
     const fixture = service({
       pageSize: 1,
@@ -407,7 +409,7 @@ describe("host export", () => {
       ],
       otherChecks: [{ name: "Need check", when: "When the need is unclear.", modelRole: "task" }],
       bounds: { fixesAfterFailedCheck: 2 },
-      useFlowsIn: "every-code-thread",
+      useFlowsIn: THREAD_PROTOCOL.everyCheckoutThread,
     });
     const pagesOf = async (fixture: ReturnType<typeof service>) => {
       const collected = [];
@@ -473,6 +475,15 @@ describe("host export", () => {
     const connection = openSqlite(join(directory, "events.sqlite3"));
     try {
       applyMigrations(connection, MIGRATIONS, () => now);
+      for (const id of THREADS.work)
+        connection
+          .prepare(`
+      INSERT INTO thread_projection (
+        stream, thread_id, project_id, lifecycle, schema_version, thread_json,
+        aggregate_version, updated_at, last_sequence
+      ) VALUES ('thread.folder', ?, ?, 'active', 1, '{}', 1, ?, 1)
+    `)
+          .run(id, projectId, now);
       const exportThread = vi.fn(
         async (_window: unknown, _actor: unknown, request: { readonly threadId: string }) => ({
           kind: "exported" as const,
@@ -484,14 +495,17 @@ describe("host export", () => {
         clock: () => now,
         threads: { exportThread } as never,
         connection,
-        listWorkThreadIds: () => [...THREADS.work],
         listProjects: () => [],
         readProjectMemory: (id) => ({ projectId: decodeProjectId(id), active: [], history: [] }),
         personMemoryEntries: () => [],
         instructions: () => ({ yours: "" }),
         projectInstructions: () => [],
         listCanvases: () => [],
-        readSettings: () => ({ chatEnabled: true, workEnabled: true, themeMode: "dark" }),
+        readSettings: () => ({
+          textThreadsEnabled: true,
+          folderThreadsEnabled: true,
+          themeMode: "dark",
+        }),
         listProjectIds: () => [],
       });
       const collected = [];
@@ -533,7 +547,6 @@ describe("host export", () => {
             }),
           } as never,
           connection,
-          listWorkThreadIds: () => [],
           listProjects: () => [
             {
               projectId,
@@ -596,7 +609,11 @@ describe("host export", () => {
               },
             },
           ],
-          readSettings: () => ({ chatEnabled: true, workEnabled: true, themeMode: "dark" }),
+          readSettings: () => ({
+            textThreadsEnabled: true,
+            folderThreadsEnabled: true,
+            themeMode: "dark",
+          }),
           listProjectIds: () => [String(projectId)],
         });
         const collected = [];
@@ -751,10 +768,10 @@ describe("live GET /api/host-control/export across multiple and archived Project
       codeProjectArchived: "20000000-0000-4000-8000-000000000103",
       workProjectArchived: "20000000-0000-4000-8000-000000000104",
       unfiledChat: randomUUID(),
-      codeThreadA: "30000000-0000-4000-8000-000000000201",
-      codeThreadB: "30000000-0000-4000-8000-000000000202",
-      codeThreadArchived: "30000000-0000-4000-8000-000000000203",
-      workThreadArchivedProject: "30000000-0000-4000-8000-000000000204",
+      checkoutThreadA: "30000000-0000-4000-8000-000000000201",
+      checkoutThreadB: "30000000-0000-4000-8000-000000000202",
+      checkoutThreadArchived: "30000000-0000-4000-8000-000000000203",
+      folderThreadArchivedProject: "30000000-0000-4000-8000-000000000204",
       windowWithCodeA: "70000000-0000-4000-8000-000000000301",
       windowWithNoCodeProject: "70000000-0000-4000-8000-000000000302",
     } as const;
@@ -780,12 +797,12 @@ describe("live GET /api/host-control/export across multiple and archived Project
       });
 
       journal.append({
-        aggregate: { aggregateType: "chat-thread", aggregateId: ids.unfiledChat },
+        aggregate: { aggregateType: "thread.text", aggregateId: ids.unfiledChat },
         expectedVersion: 0,
         events: [
           {
             eventId: randomUUID(),
-            eventName: "chat.thread-created@1",
+            eventName: "thread.created@1",
             eventVersion: 1,
             correlationId: randomUUID(),
             actor,
@@ -876,7 +893,7 @@ describe("live GET /api/host-control/export across multiple and archived Project
         return bindingRevisionId;
       };
 
-      const appendCodeThread = (input: {
+      const appendCheckoutThread = (input: {
         readonly threadId: string;
         readonly projectId: string;
         readonly bindingRevisionId: string;
@@ -892,7 +909,7 @@ describe("live GET /api/host-control/export across multiple and archived Project
           events: [
             {
               eventId: randomUUID(),
-              eventName: "code.checkout-observed@1",
+              eventName: "checkout.observed@1",
               eventVersion: 1,
               correlationId: randomUUID(),
               actor,
@@ -912,12 +929,12 @@ describe("live GET /api/host-control/export across multiple and archived Project
           ],
         });
         journal.append({
-          aggregate: { aggregateType: "code-thread", aggregateId: input.threadId },
+          aggregate: { aggregateType: "thread.checkout", aggregateId: input.threadId },
           expectedVersion: 0,
           events: [
             {
               eventId: randomUUID(),
-              eventName: "code.thread-created@1",
+              eventName: "thread.created@1",
               eventVersion: 1,
               correlationId: randomUUID(),
               actor,
@@ -953,7 +970,7 @@ describe("live GET /api/host-control/export across multiple and archived Project
           ],
         });
         const operationId = decodeCodeOperationId(randomUUID());
-        const threadId = decodeCodeThreadId(input.threadId);
+        const threadId = decodeThreadId(input.threadId);
         const promptRef = evidence.put(input.promptText);
         const replyRef = evidence.put(input.replyText);
         codeEvents.append({
@@ -1026,8 +1043,8 @@ describe("live GET /api/host-control/export across multiple and archived Project
         "4/1",
       );
 
-      appendCodeThread({
-        threadId: ids.codeThreadA,
+      appendCheckoutThread({
+        threadId: ids.checkoutThreadA,
         projectId: ids.codeProjectA,
         bindingRevisionId: bindingA,
         title: "Alpha thread",
@@ -1035,8 +1052,8 @@ describe("live GET /api/host-control/export across multiple and archived Project
         replyText: "Alpha ready",
         canonicalRoot: roots.codeA,
       });
-      appendCodeThread({
-        threadId: ids.codeThreadB,
+      appendCheckoutThread({
+        threadId: ids.checkoutThreadB,
         projectId: ids.codeProjectB,
         bindingRevisionId: bindingB,
         title: "Beta thread",
@@ -1044,8 +1061,8 @@ describe("live GET /api/host-control/export across multiple and archived Project
         replyText: "Beta ready",
         canonicalRoot: roots.codeB,
       });
-      appendCodeThread({
-        threadId: ids.codeThreadArchived,
+      appendCheckoutThread({
+        threadId: ids.checkoutThreadArchived,
         projectId: ids.codeProjectArchived,
         bindingRevisionId: bindingArchivedCode,
         title: "Archived Code thread",
@@ -1055,12 +1072,12 @@ describe("live GET /api/host-control/export across multiple and archived Project
       });
 
       journal.append({
-        aggregate: { aggregateType: "work-thread", aggregateId: ids.workThreadArchivedProject },
+        aggregate: { aggregateType: "thread.folder", aggregateId: ids.folderThreadArchivedProject },
         expectedVersion: 0,
         events: [
           {
             eventId: randomUUID(),
-            eventName: "work.thread-created@1",
+            eventName: "thread.created@1",
             eventVersion: 1,
             correlationId: randomUUID(),
             actor,
@@ -1068,7 +1085,7 @@ describe("live GET /api/host-control/export across multiple and archived Project
             payload: {
               kind: "thread-created",
               thread: {
-                id: ids.workThreadArchivedProject,
+                id: ids.folderThreadArchivedProject,
                 projectId: ids.workProjectArchived,
                 title: "Archived Work thread",
                 lifecycle: "active",
@@ -1083,14 +1100,14 @@ describe("live GET /api/host-control/export across multiple and archived Project
         ],
       });
       const workRequestId = randomUUID();
-      const workTurnId = randomUUID();
+      const folderTurnId = randomUUID();
       journal.append({
         aggregate: { aggregateType: "work-turn", aggregateId: workRequestId },
         expectedVersion: 0,
         events: [
           {
             eventId: randomUUID(),
-            eventName: "work.turn-accepted@1",
+            eventName: "thread.folder.turn-accepted@1",
             eventVersion: 1,
             correlationId: randomUUID(),
             actor,
@@ -1098,8 +1115,8 @@ describe("live GET /api/host-control/export across multiple and archived Project
             payload: {
               kind: "turn-accepted",
               requestId: workRequestId,
-              threadId: ids.workThreadArchivedProject,
-              turnId: workTurnId,
+              threadId: ids.folderThreadArchivedProject,
+              turnId: folderTurnId,
               projectId: ids.workProjectArchived,
               authority: {
                 hostId: "local",
@@ -1126,7 +1143,7 @@ describe("live GET /api/host-control/export across multiple and archived Project
           },
           {
             eventId: randomUUID(),
-            eventName: "work.turn-updated@1",
+            eventName: "thread.folder.turn-updated@1",
             eventVersion: 1,
             correlationId: randomUUID(),
             actor,
@@ -1134,8 +1151,8 @@ describe("live GET /api/host-control/export across multiple and archived Project
             payload: {
               kind: "turn-updated",
               requestId: workRequestId,
-              threadId: ids.workThreadArchivedProject,
-              turnId: workTurnId,
+              threadId: ids.folderThreadArchivedProject,
+              turnId: folderTurnId,
               status: "completed",
               response: "Archived memo done",
               transcript: [
@@ -1148,8 +1165,8 @@ describe("live GET /api/host-control/export across multiple and archived Project
         ],
       });
 
-      // Seed windowWithCodeA with ONLY Code Project A open; windowWithNoCodeProject stays open on no Project.
-      const pane = (prefix: string, mode: "chat" | "work" | "code") => ({
+      // Seed windowWithCodeA with ONLY checkout Project A open; windowWithNoCodeProject stays open on no Project.
+      const pane = (prefix: string, mode: ThreadRoute) => ({
         kind: "pane" as const,
         nodeId: `${prefix}0000000-0000-4000-8000-000000000001`,
         paneId: `${prefix}0000000-0000-4000-8000-000000000002`,
@@ -1208,7 +1225,7 @@ describe("live GET /api/host-control/export across multiple and archived Project
     return { ids, secretInCode, secretInWork };
   }
 
-  it("exports all Code and Work threads across multiple, non-open, and archived Projects without widening window-scoped routes", async () => {
+  it("exports all checkout and folder threads across multiple, non-open, and archived Projects without widening window-scoped routes", async () => {
     const root = mkdtempSync(join(tmpdir(), "octant-host-export-live-"));
     tempDirectories.push(root);
     const dataDirectory = join(root, "data");
@@ -1299,8 +1316,8 @@ describe("live GET /api/host-control/export across multiple and archived Project
             registerWindow(ids.windowWithNoCodeProject),
           );
 
-          // (a) & (c): window holds only Code Project A, while Code Project B is active-but-unopened
-          // and Code Project C + Work Project D are archived.
+          // (a) & (c): window holds only checkout Project A, while checkout Project B is active-but-unopened
+          // and checkout Project C + folder Project D are archived.
           const exportFromWindowA = yield* Effect.promise(() => runHostExport(capWithCodeA));
           expect(exportFromWindowA.kind).toBe("exported");
           if (exportFromWindowA.kind === "exported") {
@@ -1310,10 +1327,10 @@ describe("live GET /api/host-control/export across multiple and archived Project
             expect(exportedIds).toEqual(
               [
                 ids.unfiledChat,
-                ids.codeThreadA,
-                ids.codeThreadB,
-                ids.codeThreadArchived,
-                ids.workThreadArchivedProject,
+                ids.checkoutThreadA,
+                ids.checkoutThreadB,
+                ids.checkoutThreadArchived,
+                ids.folderThreadArchivedProject,
               ].sort(),
             );
             const serialized = JSON.stringify(exportFromWindowA.bundle);
@@ -1325,7 +1342,7 @@ describe("live GET /api/host-control/export across multiple and archived Project
             expect(serialized).not.toContain(secretInWork);
           }
 
-          // (b): window has NO Code Project open at all, yet host export still exports every thread.
+          // (b): window has NO checkout Project open at all, yet host export still exports every thread.
           const exportFromEmptyWindow = yield* Effect.promise(() => runHostExport(capWithNoCode));
           expect(exportFromEmptyWindow.kind).toBe("exported");
           if (exportFromEmptyWindow.kind === "exported") {
@@ -1333,32 +1350,32 @@ describe("live GET /api/host-control/export across multiple and archived Project
           }
 
           // Ordinary window-scoped Code and Work routes MUST NOT be widened:
-          // windowWithCodeA can read its own open Code Project A, but cannot read
-          // Code Project B or archived Code Project C, and windowWithNoCodeProject
-          // cannot read Code Project A.
+          // windowWithCodeA can read its own open checkout Project A, but cannot read
+          // Checkout Project B or archived checkout Project C, and windowWithNoCodeProject
+          // cannot read checkout Project A.
           const readCodeA = yield* Effect.promise(() =>
-            call(`/api/code/threads/${ids.codeThreadA}`, {
+            call(`/api/code/threads/${ids.checkoutThreadA}`, {
               headers: { "x-octant-window-capability": capWithCodeA, origin: listenerOrigin },
             }),
           );
           expect(readCodeA.status).toBe(200);
 
           const readCodeB = yield* Effect.promise(() =>
-            call(`/api/code/threads/${ids.codeThreadB}`, {
+            call(`/api/code/threads/${ids.checkoutThreadB}`, {
               headers: { "x-octant-window-capability": capWithCodeA, origin: listenerOrigin },
             }),
           );
           expect(readCodeB.status).toBe(401);
 
           const readCodeArchived = yield* Effect.promise(() =>
-            call(`/api/code/threads/${ids.codeThreadArchived}`, {
+            call(`/api/code/threads/${ids.checkoutThreadArchived}`, {
               headers: { "x-octant-window-capability": capWithCodeA, origin: listenerOrigin },
             }),
           );
           expect(readCodeArchived.status).toBe(401);
 
           const readCodeAFromEmpty = yield* Effect.promise(() =>
-            call(`/api/code/threads/${ids.codeThreadA}`, {
+            call(`/api/code/threads/${ids.checkoutThreadA}`, {
               headers: { "x-octant-window-capability": capWithNoCode, origin: listenerOrigin },
             }),
           );
@@ -1372,7 +1389,7 @@ describe("live GET /api/host-control/export across multiple and archived Project
                 "x-octant-window-capability": capWithCodeA,
                 origin: listenerOrigin,
               },
-              body: JSON.stringify({ mode: "code", threadId: ids.codeThreadB }),
+              body: JSON.stringify({ mode: "code", threadId: ids.checkoutThreadB }),
             }),
           );
           expect(singleThreadExportCodeB.status).toBe(404);
@@ -1385,7 +1402,7 @@ describe("live GET /api/host-control/export across multiple and archived Project
                 "x-octant-window-capability": capWithCodeA,
                 origin: listenerOrigin,
               },
-              body: JSON.stringify({ mode: "work", threadId: ids.workThreadArchivedProject }),
+              body: JSON.stringify({ mode: "work", threadId: ids.folderThreadArchivedProject }),
             }),
           );
           expect(singleThreadExportWorkArchived.status).toBe(404);
@@ -1409,17 +1426,17 @@ describe("live GET /api/host-control/export across multiple and archived Project
                 await post("/api/threads/share-snapshot", { mode, threadId }),
               ),
             );
-          expect((yield* prepare("code", ids.codeThreadB)).kind).toBe("denied");
-          expect((yield* prepare("work", ids.workThreadArchivedProject)).kind).toBe("denied");
+          expect((yield* prepare("code", ids.checkoutThreadB)).kind).toBe("denied");
+          expect((yield* prepare("work", ids.folderThreadArchivedProject)).kind).toBe("denied");
           // The checkout is waiting after restart. Only the ordinary Code bootstrap can verify it.
-          expect((yield* prepare("code", ids.codeThreadA)).kind).toBe("denied");
+          expect((yield* prepare("code", ids.checkoutThreadA)).kind).toBe("denied");
           const bootstrap = yield* Effect.promise(() =>
             call("/api/code/bootstrap", {
               headers: { "x-octant-window-capability": capWithCodeA, origin: listenerOrigin },
             }),
           );
           expect(bootstrap.status).toBe(200);
-          const preparedCode = yield* prepare("code", ids.codeThreadA);
+          const preparedCode = yield* prepare("code", ids.checkoutThreadA);
           if (preparedCode.kind === "denied") throw new Error(preparedCode.message);
           expect(preparedCode).toMatchObject({
             kind: "accepted",

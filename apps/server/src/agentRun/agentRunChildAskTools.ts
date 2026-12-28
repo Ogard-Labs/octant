@@ -1,4 +1,6 @@
-import type { CodeThread, ImageJob, WindowId } from "@octant/contracts";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
+import type { ThreadWithCheckout, ImageJob, WindowId } from "@octant/contracts";
 import { decodeImageGenerationScopeId } from "@octant/contracts";
 import { OCTANT_REQUEST_SECRET_TOOL } from "@octant/contracts/credential-request";
 import type { CredentialOperation } from "@octant/plugin-host/ports/credential-request";
@@ -70,7 +72,8 @@ export function childImageTools(
 ): AppManagedToolSet | undefined {
   const { host, saveUnder, ...image } = input;
   const windowId = host.window();
-  if (!host.attended() || host.mode === "chat" || windowId === undefined) return undefined;
+  if (!host.attended() || host.mode === THREAD_ROUTE.text || windowId === undefined)
+    return undefined;
   const { folder } = host;
   const made = new Set<string>();
   const own = (jobs: ReadonlyArray<ImageJob>) => jobs.filter((job) => made.has(String(job.id)));
@@ -79,7 +82,7 @@ export function childImageTools(
     createThreadImageAgentTools({
       ...image,
       windowId,
-      threadKind: host.mode === "work" ? "work-thread" : "code-thread",
+      threadKind: THREAD_STREAM_BY_ROUTE[host.mode],
       scopeId: decodeImageGenerationScopeId(host.parentThreadId),
       jobs: {
         enqueue: async (job) => {
@@ -129,7 +132,7 @@ export function childCredentialTools(input: {
   readonly host: AgentRunChildToolHost;
   readonly service: CredentialRequests;
   readonly operations: () => ReadonlyArray<CredentialOperation>;
-  readonly readParent: () => CodeThread | undefined;
+  readonly readParent: () => ThreadWithCheckout | undefined;
   readonly windowCurrent: (windowId: WindowId) => boolean;
   readonly secrets?: ThreadSecretOperations | undefined;
   readonly resources?: AgentRunChildResources | undefined;
@@ -139,9 +142,11 @@ export function childCredentialTools(input: {
   const { host, secrets } = input;
   const windowId = host.window();
   if (!host.attended() || windowId === undefined) return undefined;
-  const parent = host.mode === "code" ? input.readParent() : undefined;
+  const parent = host.mode === THREAD_ROUTE.checkout ? input.readParent() : undefined;
   const registered =
-    host.mode === "code" && parent !== undefined && input.allowCredentialTool !== false
+    host.mode === THREAD_ROUTE.checkout &&
+    parent !== undefined &&
+    input.allowCredentialTool !== false
       ? registeredCredentialOperations({
           service: input.service,
           windowId: String(windowId),

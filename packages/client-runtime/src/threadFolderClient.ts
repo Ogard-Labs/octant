@@ -1,4 +1,4 @@
-import { decodeHostAnswer, type OctantMode } from "@octant/contracts";
+import { decodeHostAnswer, type ThreadRoute } from "@octant/contracts";
 import {
   decodeThreadFolderCommand,
   decodeThreadFolderProposalDecisionRequest,
@@ -32,7 +32,7 @@ export interface ThreadFolderClientOptions {
 }
 
 export interface ThreadFolderClient {
-  readState(mode: OctantMode, signal?: AbortSignal): Promise<ThreadFolderStateType>;
+  readState(mode: ThreadRoute, signal?: AbortSignal): Promise<ThreadFolderStateType>;
   execute(command: ThreadFolderCommand): Promise<ThreadFolderStateType>;
   previewRule(
     request: ThreadFolderRulePreviewRequest,
@@ -41,7 +41,7 @@ export interface ThreadFolderClient {
     request: ThreadFolderRelatedSuggestionsRequest,
   ): Promise<ThreadFolderRelatedSuggestionsResponseType>;
   listProposals(
-    mode?: OctantMode,
+    mode?: ThreadRoute,
     signal?: AbortSignal,
   ): Promise<ThreadFolderProposalListResponseType>;
   decideProposal(

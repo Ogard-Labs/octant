@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import "../styles/zen.css";
 import "../styles/zen-surface.css";
 import {
@@ -58,7 +59,7 @@ import {
   getZenBuiltinBackground,
 } from "@octant/contracts/zen";
 import type { NavigatorAssistantModelRef, SettingsDeepLink } from "@octant/contracts";
-import type { CodeTerminalId } from "@octant/contracts/code";
+import type { CodeTerminalId } from "@octant/contracts/checkout-threads";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { RunningProjectShell } from "@octant/contracts/project-terminals";
 import { projectShellOpenedWhere } from "../projects/projectShellOpened";
@@ -112,17 +113,17 @@ export interface ZenSurfaceProps {
   readonly message?: string;
   readonly onExit: () => void;
   readonly onAddTimer?: (durationMs: number) => void;
-  /** Adds a terminal owned by the chosen Code thread to this space. */
+  /** Adds a terminal owned by the chosen checkout thread to this space. */
   readonly onAddTerminal?: (sourceContext: ZenSourceContext) => void;
-  /** Whether the Code thread is present in the current Code snapshot. */
+  /** Whether the checkout thread is present in the current Code snapshot. */
   readonly canAddTerminal?: (sourceContext: ZenSourceContext) => boolean;
-  /** Docks a research browser for the chosen Work or Code thread. */
+  /** Docks a research browser for the chosen folder or checkout thread. */
   readonly onAddBrowser?: (sourceContext: ZenSourceContext) => void;
   /** Reads the thread catalog without opening the Threads panel. */
   readonly onLoadThreads?: () => void;
   /**
-   * The Code Project this window holds, offered as "This Project" for a
-   * terminal with no thread. Absent when the window holds no Code Project or
+   * The checkout Project this window holds, offered as "This Project" for a
+   * terminal with no thread. Absent when the window holds no checkout Project or
    * the host cannot open Project terminals.
    */
   readonly projectTerminalTarget?: { readonly projectId: ProjectId; readonly name: string };
@@ -138,7 +139,7 @@ export interface ZenSurfaceProps {
   /** Pins a card onto a shell another window or device of the person opened. */
   readonly onPickUpProjectTerminal?: (projectId: ProjectId, terminalId: CodeTerminalId) => void;
   /**
-   * The Work or Code Project this window holds, offered as "This Project" for
+   * The folder or checkout Project this window holds, offered as "This Project" for
    * a browser with no thread. Absent when the window holds neither.
    */
   readonly projectBrowserTarget?: { readonly projectId: ProjectId; readonly name: string };
@@ -466,9 +467,10 @@ export function ZenSurface(props: ZenSurfaceProps) {
   const toolCandidates = (props.threadEntries ?? [])
     .filter((entry) =>
       toolTarget === "terminal"
-        ? entry.sourceContext.threadKind === "code" &&
+        ? entry.sourceContext.threadKind === THREAD_ROUTE.checkout &&
           props.canAddTerminal?.(entry.sourceContext) !== false
-        : entry.sourceContext.threadKind === "code" || entry.sourceContext.threadKind === "work",
+        : entry.sourceContext.threadKind === THREAD_ROUTE.checkout ||
+          entry.sourceContext.threadKind === THREAD_ROUTE.folder,
     )
     .sort((left, right) => {
       const focused = (entry: ZenThreadCatalogEntry) =>
@@ -1006,8 +1008,8 @@ export function ZenSurface(props: ZenSurfaceProps) {
         <div className="zen-surface__empty">
           <strong>Put your threads side by side</strong>
           <span>
-            Open Threads to pin the ones you are following, from any mode. Add brings a terminal, a
-            browser, notes, a checklist, or a timer.
+            Open Threads to pin the ones you are following. Add brings a terminal, a browser, notes,
+            a checklist, or a timer.
           </span>
         </div>
       ) : null}
@@ -1328,9 +1330,8 @@ export function ZenSurface(props: ZenSurfaceProps) {
                       text="Browser"
                     />
                   </div>
-                  {/* A terminal runs in a Code thread's checkout and a browser in
-                    a Work or Code thread's browsing context, under that thread's
-                    authority. The person picks which one here instead of first
+                  {/* A terminal runs in the chosen thread's checkout and a browser in
+                    its browsing context, under that thread's authority. The person picks which one here instead of first
                     having to focus a card they may not have pinned. */}
                   {toolTarget === null ? null : (
                     <div
@@ -1415,8 +1416,8 @@ export function ZenSurface(props: ZenSurfaceProps) {
                       {toolCandidates.length === 0 ? (
                         <p className="zen-add-picker__hint" role="status">
                           {toolTarget === "terminal"
-                            ? "No Code thread can open a terminal yet. Start a Code thread in a Project first."
-                            : "No Work or Code thread yet. Start one first."}
+                            ? "No thread can open a terminal yet. Start a thread in a Project with a checkout first."
+                            : "Start a thread with folder access first."}
                         </p>
                       ) : (
                         toolCandidates.map((entry) => (
@@ -1435,7 +1436,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
                           >
                             <span className="zen-add-target__title">{entry.title}</span>
                             <span className="zen-add-target__detail">
-                              {entry.projectLabel} · {entry.mode === "code" ? "Code" : "Work"}
+                              {entry.hostLabel} · {entry.projectLabel}
                             </span>
                           </OctantButton>
                         ))
@@ -1918,8 +1919,7 @@ const REACH_MARGIN_PX = 48;
 
 /** Where a thread runs, for the mark that stands for its Project. */
 function threadPlace(entry: ZenThreadCatalogEntry): string {
-  const mode = `${entry.mode.slice(0, 1).toUpperCase()}${entry.mode.slice(1)}`;
-  return `${entry.hostLabel} · ${mode} · ${entry.projectLabel}`;
+  return `${entry.hostLabel} · ${entry.projectLabel}`;
 }
 
 /** True when a window's title bar cannot be reached on a desk this size. */

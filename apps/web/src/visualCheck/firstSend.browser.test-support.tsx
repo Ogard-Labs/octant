@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createRoot } from "react-dom/client";
 import { FirstSendNotices } from "../composer/FirstSendNotices";
 import { createComposerStashStore, withFirstSendDrafts } from "../composer/composerStashStore";
@@ -7,7 +8,7 @@ import { IconDefaults } from "../ui/IconDefaults";
 
 const store = createComposerStashStore(indexedDB);
 const windowId = "interrupted-first-send";
-const scope = newThreadDraftScope("code");
+const scope = newThreadDraftScope(THREAD_ROUTE.checkout);
 let hostCalls = 0;
 
 async function start() {
@@ -18,7 +19,14 @@ async function start() {
   drafts.write(scope, prompt);
   drafts.writeImages(scope, images);
   const { revision } = await store.track(
-    { host: "local", mode: "code", projectId, threadId: null, composerId: scope, windowId },
+    {
+      host: "local",
+      mode: THREAD_ROUTE.checkout,
+      projectId,
+      threadId: null,
+      composerId: scope,
+      windowId,
+    },
     { text: prompt, caret: prompt.length, files: images, context: [] },
   );
   const operationId = crypto.randomUUID();
@@ -32,7 +40,7 @@ async function start() {
       generation: drafts.generation(scope),
       background: false,
     },
-    identity: { mode: "code", operationId },
+    identity: { mode: THREAD_ROUTE.checkout, operationId },
     host: async () => "original-computer",
     providerInstanceId: crypto.randomUUID(),
     projectId,

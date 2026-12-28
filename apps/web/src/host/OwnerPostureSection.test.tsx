@@ -6,7 +6,7 @@ import { OwnerPostureSection } from "./OwnerPostureSection";
 const target = {
   title: "Release task",
   posture: {
-    subject: { kind: "code-thread", threadId: "50000000-0000-4000-8000-000000000001" },
+    subject: { kind: "thread.checkout", threadId: "50000000-0000-4000-8000-000000000001" },
     posture: "approval-gated",
     persistence: "current-session",
     version: "a".repeat(64),
@@ -26,7 +26,7 @@ function fixture(answer: OwnerActionResult, automatic = false, work = false) {
               ? {
                   title: "Work task",
                   posture: {
-                    subject: { kind: "work-thread", threadId: target.posture.subject.threadId },
+                    subject: { kind: "thread.folder", threadId: target.posture.subject.threadId },
                     posture: "ask-first",
                     version: target.posture.version,
                   },
@@ -59,7 +59,7 @@ describe("owner Code recovery controls", () => {
     render(<OwnerPostureSection spokes={[spoke]} />);
     await user.click(screen.getByRole("button", { name: "Refresh access levels" }));
     await user.click(screen.getByLabelText("Thread or Project"));
-    await user.click(await screen.findByRole("option", { name: "Work thread: Work task" }));
+    await user.click(await screen.findByRole("option", { name: "Thread: Work task" }));
     await user.click(screen.getByLabelText("Requested level"));
     await screen.findByRole("option", { name: "Auto" });
     expect(screen.getByRole("option", { name: "Plan" })).toBeInTheDocument();
@@ -67,7 +67,7 @@ describe("owner Code recovery controls", () => {
     await user.click(screen.getByRole("option", { name: "Auto" }));
     await user.click(screen.getByRole("button", { name: "Apply level" }));
     expect(changePosture).toHaveBeenCalledWith({
-      subject: { kind: "work-thread", threadId: target.posture.subject.threadId },
+      subject: { kind: "thread.folder", threadId: target.posture.subject.threadId },
       expectedVersion: target.posture.version,
       posture: "auto",
     });

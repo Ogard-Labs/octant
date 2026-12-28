@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { PROJECT_CREATION, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { basename, resolve } from "node:path";
 import {
@@ -12,7 +14,7 @@ export type ProjectCliCommand =
   | {
       readonly action: "add";
       readonly path: string;
-      readonly projectType: "work" | "code";
+      readonly projectType: FolderBoundRoute;
       readonly name?: string;
     }
   | { readonly action: "remove"; readonly name: string }
@@ -42,8 +44,8 @@ export function resolveProjectCliCommand(
   if (action === "add") {
     const [path] = rest;
     if (path === undefined || rest.length !== 1) return undefined;
-    const type = flags.type ?? "code";
-    if (type !== "work" && type !== "code") return undefined;
+    const type = flags.type ?? THREAD_ROUTE.checkout;
+    if (type !== THREAD_ROUTE.folder && type !== THREAD_ROUTE.checkout) return undefined;
     const name = flags.name;
     if (name !== undefined && (typeof name !== "string" || name.trim() === "")) return undefined;
     return {
@@ -81,7 +83,7 @@ export async function addProject(
   input: {
     /** An absolute folder path. */
     readonly path: string;
-    readonly projectType: "work" | "code";
+    readonly projectType: FolderBoundRoute;
     readonly name?: string;
   },
 ): Promise<
@@ -108,7 +110,10 @@ export async function addProject(
     path: "/api/projects/commands",
     method: "POST",
     body: {
-      kind: input.projectType === "work" ? "create-work-project" : "create-code-project",
+      kind:
+        input.projectType === THREAD_ROUTE.folder
+          ? PROJECT_CREATION.createFolder
+          : PROJECT_CREATION.createCheckout,
       projectId: randomUUID(),
       expectedVersion: 0,
       name,
@@ -142,9 +147,7 @@ export async function runProjectCliCommand(input: RunProjectCliCommandInput): Pr
       input.stderr.write(`${added.message}\n`);
       return 1;
     }
-    input.stdout.write(
-      `${command.projectType === "work" ? "Work" : "Code"} Project ${added.name}\n`,
-    );
+    input.stdout.write(`Project ${added.name}\n`);
     input.stdout.write(`${added.path}\n`);
     return 0;
   }
@@ -167,9 +170,9 @@ export async function runProjectCliCommand(input: RunProjectCliCommandInput): Pr
     return 1;
   }
   if (command.action === "access") {
-    if (project.type !== "code") {
+    if (project.type !== THREAD_ROUTE.checkout) {
       input.stderr.write(
-        `Project ${project.name} is a ${project.type} Project. Only Code Projects can remember Full access.\n`,
+        `Project ${project.name} cannot remember Full access. Set access for each thread instead.\n`,
       );
       return 1;
     }
@@ -199,7 +202,7 @@ export async function runProjectCliCommand(input: RunProjectCliCommandInput): Pr
     }
     input.stdout.write(
       command.access === "full-access"
-        ? `Project ${project.name} remembers Full access. New Code threads that ask for it start without a per-thread confirmation.\n`
+        ? `Project ${project.name} remembers Full access. New threads that ask for it start without a per-thread confirmation.\n`
         : `Project ${project.name} no longer remembers Full access. It needs a per-thread confirmation again.\n`,
     );
     return 0;

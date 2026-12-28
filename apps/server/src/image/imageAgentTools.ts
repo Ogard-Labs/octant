@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { type ThreadStream } from "@octant/contracts/thread-route";
 import {
   type ImageGenerationCustomSource,
   type ImageGenerationGenerateOffer,
@@ -150,7 +152,7 @@ export const IMAGE_TOOL_WAIT_MS = 120_000;
 const MAX_TOOL_IMAGE_BASE64_LENGTH = 2_097_152;
 
 /**
- * App-managed image generation for a Chat, Work, or Code thread, composed
+ * App-managed image generation for a text, folder or checkout thread, composed
  * through the public `CREATE_IMAGE_MEDIA_TOOL_PLUGIN` over a host-owned
  * `MediaToolHostPort`.
  *
@@ -161,7 +163,7 @@ const MAX_TOOL_IMAGE_BASE64_LENGTH = 2_097_152;
  * profile and model that settles.
  */
 function buildImageGenerationHostPort(options: {
-  readonly threadKind: "chat-thread" | "work-thread" | "code-thread";
+  readonly threadKind: ThreadStream;
   readonly scopeId: ImageGenerationScopeId;
   readonly port: ImageAgentToolPort;
 }): MediaImageGenerationHostPort {
@@ -185,16 +187,16 @@ function buildImageGenerationHostPort(options: {
 }
 
 export function createImageAgentTools(options: {
-  readonly threadKind: "chat-thread" | "work-thread" | "code-thread";
+  readonly threadKind: ThreadStream;
   readonly scopeId: ImageGenerationScopeId;
   readonly port: ImageAgentToolPort;
 }): AppManagedToolSet | undefined {
   const mode =
-    options.threadKind === "chat-thread"
-      ? "chat"
-      : options.threadKind === "work-thread"
-        ? "work"
-        : "code";
+    options.threadKind === "thread.text"
+      ? THREAD_ROUTE.text
+      : options.threadKind === "thread.folder"
+        ? THREAD_ROUTE.folder
+        : THREAD_ROUTE.checkout;
   const mediaPort: MediaToolHostPort = {
     turn: {
       mode,
@@ -212,7 +214,7 @@ export function createImageAgentTools(options: {
 
 async function executeHostImageGeneration(
   options: {
-    readonly threadKind: "chat-thread" | "work-thread" | "code-thread";
+    readonly threadKind: ThreadStream;
     readonly scopeId: ImageGenerationScopeId;
     readonly port: ImageAgentToolPort;
   },
@@ -413,7 +415,7 @@ async function executeHostImageSave(
   if (save === undefined || options.port.readArtifact === undefined) {
     return {
       status: "refused",
-      error: "This thread has no folder to save into. Chat images stay in the thread.",
+      error: "This thread has no folder to save into. Images stay in the thread.",
     };
   }
   const found = findCompletedJobArtifact(
@@ -706,7 +708,7 @@ function waitForTerminal(
  */
 export interface ThreadImageGenerationHostPortInput {
   readonly windowId: WindowId;
-  readonly threadKind: "chat-thread" | "work-thread" | "code-thread";
+  readonly threadKind: ThreadStream;
   readonly scopeId: ImageGenerationScopeId;
   readonly offers: Pick<ImageGenerationOfferService, "offer">;
   readonly kept: Pick<KeptImageGenerationChoices, "remembered" | "forget" | "asksAgain">;
@@ -748,8 +750,8 @@ function threadImageAgentToolPort(input: ThreadImageGenerationHostPortInput): Im
           ...options,
         });
       }
-      // A Chat thread has no folder, so it is never asked to save.
-      if (threadKind === "chat-thread") return { status: "cancelled" };
+      // A text thread has no folder, so it is never asked to save.
+      if (threadKind === "thread.text") return { status: "cancelled" };
       return input.offers.offer({
         windowId: input.windowId,
         offer: { ...offer, threadKind, scopeId },
@@ -770,10 +772,10 @@ function threadImageAgentToolPort(input: ThreadImageGenerationHostPortInput): Im
     readsImages: input.readsImages,
     ...(input.imageSources === undefined ? {} : { imageSources: input.imageSources }),
     ...(input.refusal === undefined ? {} : { refusal: input.refusal }),
-    ...(input.save === undefined || threadKind === "chat-thread"
+    ...(input.save === undefined || threadKind === "thread.text"
       ? {}
       : { save: savesUnaskedOutsideStrict(input.save, input.strict) }),
-    ...(input.iconSets === undefined || threadKind === "chat-thread"
+    ...(input.iconSets === undefined || threadKind === "thread.text"
       ? {}
       : { iconSets: input.iconSets }),
   };

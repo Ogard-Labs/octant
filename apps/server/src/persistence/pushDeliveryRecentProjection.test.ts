@@ -7,7 +7,7 @@ import {
   REMOTE_PUSH_DELIVERY_EVENT_NAMES,
   REMOTE_PUSH_SUMMARY_DELIVERY_EVENT_NAMES,
   REMOTE_PUSH_TEST_DELIVERY_EVENT_NAMES,
-  decodeChatThreadId,
+  decodeThreadId,
   decodeRemotePushDeliveryRecordedV1,
   decodeRemotePushSummaryDeliveryRecordedV1,
   decodeRemotePushTestDeliveryRecordedV1,
@@ -330,8 +330,8 @@ describe("PushDeliveryRecentProjection", () => {
   it("removes a purged thread's delivery records from both the projection and rebuildable journal history", () => {
     const { connection, journal, projection, close } = setupDb();
     try {
-      const purgedThreadId = decodeChatThreadId("44444444-4444-4444-8444-444444444444");
-      const keptThreadId = decodeChatThreadId("55555555-5555-4555-8555-555555555555");
+      const purgedThreadId = decodeThreadId("44444444-4444-4444-8444-444444444444");
+      const keptThreadId = decodeThreadId("55555555-5555-4555-8555-555555555555");
       const now = "2026-11-28T12:00:00.000Z";
 
       appendDelivery(journal, {

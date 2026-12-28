@@ -415,7 +415,7 @@ server checks it before any side effect:
   thread's own standing, because a summary nobody can send next is not worth
   paying for:
   - A Work thread is judged by the decision every Work turn passes
-    (`decideWorkTurnAuthority`), given the authority a window showing the thread
+    (`decideFolderTurnAuthority`), given the authority a window showing the thread
     now would send: its last turn's, on the Project's current binding, with the
     thread's own folder, provider and model. A Project that is archived, gone,
     or unbound, or a thread that is no longer active, refuses
@@ -484,12 +484,12 @@ journal and sends it only to a subscriber that asks with `compaction=1`, as
 `contents=1` is asked for, because a client that decodes frames strictly would
 refuse an event it does not know; a Work thread's turn stream carries it as a
 frame of its own. On that same stream, an attempt's first streamed delta
-journals `chat.attempt-updated@1` (outcome `streaming`, the first response
-reference) and every later delta journals `chat.attempt-response-appended@1`
+journals `thread.text.attempt-updated@1` (outcome `streaming`, the first response
+reference) and every later delta journals `thread.text.attempt-response-appended@1`
 carrying only the reference it appended and the attempt's `updatedAt`, so
 journal bytes per reply are linear in its length. Deltas inside a short burst
 share one journal commit, folded ahead of any full attempt update in the same
-transaction, so the store commits per burst rather than per token. A tool event journals `chat.attempt-tool-step@1` the same way
+transaction, so the store commits per burst rather than per token. A tool event journals `thread.text.attempt-tool-step@1` the same way
 ([Tool calls in Chat and Work](thread-view.md#tool-calls-in-chat-and-work)). The appended frame goes only
 to a subscriber that asks with `appended=1`; every other subscriber still
 receives each delta as a full `attempt-updated` frame read back from the
@@ -884,7 +884,7 @@ prompt is therefore built to be appended, never rewritten:
   stale copy never stands alone. The review flows block names roles and never
   models, so a change to a role's models sends nothing. The rule is
   `providerTurnContextDelta` in
-  `@octant/provider-sdk/chat-conformance`.
+  `@octant/provider-sdk/thread-conformance`.
 - **Orientation and order.** Every mode on every provider opens Octant's
   instructions with one fixed orientation block per mode
   (`apps/server/src/orientation/octantOrientation.ts`). It says the model runs
@@ -1370,7 +1370,7 @@ The selection runs before the turn is journaled, and the host checks that what
 it returned is this thread's, in this thread's Project (a Chat outside any
 Project has none). The record is journaled with the turn, before the provider
 is sent anything: on the Chat attempt (`handoff`, with the attempt's
-`attempt-updated` events) and on Work's `work.turn-accepted@1`. It holds the
+`attempt-updated` events) and on Work's `thread.folder.turn-accepted@1`. It holds the
 reason, the previous provider and model (a switch), the number of messages
 carried, the omission counts, whether the thread had taken in outside content,
 and fixed `nativeSessionTransferred` and `hiddenReasoningTransferred` values of

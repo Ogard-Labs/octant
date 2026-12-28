@@ -1,10 +1,10 @@
-import type { CodeCheckoutId, CodeThreadId } from "@octant/contracts";
+import type { CodeCheckoutId, ThreadId } from "@octant/contracts";
 import type { CodeFileListingClient } from "@octant/client-runtime";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { useAppleProjects } from "./useAppleProjects";
 
-const threadId = "c5b0e039-ee21-40cb-a8b7-7c8d6da68354" as CodeThreadId;
+const threadId = "c5b0e039-ee21-40cb-a8b7-7c8d6da68354" as ThreadId;
 const checkoutId = "c86ab8b6-7cd4-4ecf-8ea8-bbcd78bfabce" as CodeCheckoutId;
 
 function listingClient() {

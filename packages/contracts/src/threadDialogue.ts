@@ -3,14 +3,14 @@ import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { MentionableThreadId } from "./threadMentionIdentity";
 
 /**
- * Chat's blocking ask: one instruction to a Chat thread the turn explicitly
+ * Chat's blocking ask: one instruction to a text thread the turn explicitly
  * mentions, answered with that thread's completed reply. Offered only when the
- * turn mentions a Chat thread; Work and Code threads are reached through their
+ * turn mentions a text thread; folder and checkout threads are reached through their
  * own modes' threads tool, never through this one.
  */
 export const THREAD_DIALOGUE_TOOL_NAME = "octant_ask_thread";
 
-/** The bounded message a Chat provider may deliver to an explicitly mentioned Chat thread. */
+/** The bounded message a Chat provider may deliver to an explicitly mentioned text thread. */
 export const ThreadDialogueMessageInput = Schema.Struct({
   targetThreadId: MentionableThreadId,
   message: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(8_000)),

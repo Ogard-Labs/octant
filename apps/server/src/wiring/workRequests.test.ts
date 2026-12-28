@@ -5,11 +5,11 @@ import { randomUUID } from "node:crypto";
 import { Effect, Schema } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  decodeChatThreadId,
+  decodeThreadId,
   decodeProjectId,
   decodeStableHostId,
   decodeWindowId,
-  decodeWorkThread,
+  decodeThreadWithFolderGrant,
   DeviceId,
   RemoteSessionId,
   ServiceOffer,
@@ -18,14 +18,14 @@ import {
 import { PENDING_REQUEST_SERVICE_OFFERS_MEDIA_TYPE } from "@octant/contracts/pending-requests";
 import { defaultWindowWorkspace } from "@octant/domain";
 import { windowAdmitsProject } from "@octant/domain/shell-policy";
-import { assertReadableChatThread } from "../chat/chatService";
+import { assertReadableThreadWithoutFolder } from "../folderless/folderlessThreadService";
 import {
   createRemoteDevicePrincipal,
   principalActsAsHostPerson,
   type ClientPrincipal,
 } from "../clientPrincipal";
 import { createHubActScopeSlot } from "../hub/hubActScope";
-import { chatImageScopeAllowedForWindow } from "../image/imageScopeAuthority";
+import { folderlessImageScopeAllowedForWindow } from "../image/imageScopeAuthority";
 import { ServiceOfferService } from "../offers/serviceOfferService";
 import { makePersistenceLive, Persistence } from "../persistence/persistenceService";
 import { bindPrincipalRouteContext } from "../principalRouteContext";
@@ -64,12 +64,12 @@ describe("wireWorkRequests service offers", () => {
             [projectThreadId, "Project chat", otherProjectId],
           ] as const) {
             persistence.journal.append({
-              aggregate: { aggregateType: "chat-thread", aggregateId: id },
+              aggregate: { aggregateType: "thread.text", aggregateId: id },
               expectedVersion: 0,
               events: [
                 {
                   eventId: randomUUID(),
-                  eventName: "chat.thread-created@1",
+                  eventName: "thread.created@1",
                   eventVersion: 1,
                   correlationId: randomUUID(),
                   actor,
@@ -97,7 +97,7 @@ describe("wireWorkRequests service offers", () => {
           }
 
           const localWindowId = decodeWindowId(randomUUID());
-          // A second saved window whose offer waits on a Chat thread in a
+          // A second saved window whose offer waits on a text thread in a
           // Project its own layout does not reach, so it cannot open that thread.
           const refusedWindowId = decodeWindowId(randomUUID());
           const menuBarWindowId = decodeWindowId(randomUUID());
@@ -154,7 +154,7 @@ describe("wireWorkRequests service offers", () => {
             Schema.decodeUnknownSync(ServiceOffer)({
               kind: "generate",
               offerId,
-              threadKind: "chat-thread",
+              threadKind: "thread.text",
               scopeId,
               prompt,
               variantCount: 1,
@@ -182,11 +182,11 @@ describe("wireWorkRequests service offers", () => {
           // workspace row and depend on `principal` being threaded from the route.
           const windowCanOpenThread = async (
             windowId: WindowId,
-            threadKind: "chat-thread" | "work-thread" | "code-thread",
+            threadKind: "thread.text" | "thread.folder" | "thread.checkout",
             threadId: string,
             principal?: ClientPrincipal,
           ): Promise<boolean> => {
-            if (threadKind !== "chat-thread") return false;
+            if (threadKind !== "thread.text") return false;
             if (principal?.kind === "remote-device") {
               if (
                 !principalActsAsHostPerson(principal) ||
@@ -195,13 +195,14 @@ describe("wireWorkRequests service offers", () => {
                 return false;
               }
               return (
-                assertReadableChatThread(persistence, decodeChatThreadId(threadId)) !== undefined
+                assertReadableThreadWithoutFolder(persistence, decodeThreadId(threadId)) !==
+                undefined
               );
             }
-            const thread = persistence.readChatThread(decodeChatThreadId(threadId));
+            const thread = persistence.readThreadWithoutFolder(decodeThreadId(threadId));
             const workspace = persistence.readWindowWorkspace(windowId)?.workspace;
-            return chatImageScopeAllowedForWindow({
-              chatAdmits:
+            return folderlessImageScopeAllowedForWindow({
+              admitsFolderlessThread:
                 workspace === undefined
                   ? undefined
                   : (projectId) =>
@@ -271,41 +272,41 @@ describe("wireWorkRequests service offers", () => {
             },
             workProjectStatusReader: {},
             codeActiveWorkForWindow: emptyAsync,
-            baseRouteCodeService: {
+            baseRouteCheckoutThreadService: {
               navigation: async () => ({ threads: [], runtime: [] }),
             },
             codeOperationRuntime: { pendingRequests: emptyAsync },
-            codeTurnDecisions: { listForWindow: emptyAsync },
+            checkoutTurnDecisions: { listForWindow: emptyAsync },
             listCodeWorkerRequests: async (windowId: WindowId) =>
               String(windowId) === String(deviceScope) ? [workerRequest] : [],
-            routeCodeService: {},
+            routeCheckoutThreadService: {},
             nativeHarnessApprovals: { listAll: emptyList, waiting: emptyList },
             nativeHarnessQuestions: { listAll: emptyList, waiting: emptyList },
             nativeHarnessSessions: {
               read: () => undefined,
               threadsWithPendingLeadApprovals: emptyList,
             },
-            chatService: {
+            folderlessThreadService: {
               listPendingQuestions: emptyList,
               listsActiveThread: () => false,
               navigation: () => ({ threads: [] }),
               listSearchableThreads: emptyList,
             },
-            observeWorkThreadRuntime: () => undefined,
+            observeFolderThreadRuntime: () => undefined,
             workflowService: {},
-            workThreadService: {
+            folderThreadService: {
               bootstrap: async () => ({ threads: [] }),
               listSearchableThreads: emptyList,
             },
-            workThreadServiceWithWorkflows: {
+            folderThreadServiceWithWorkflows: {
               navigation: async () => ({ threads: [], runtime: [] }),
             },
             workResearchProjection: { snapshot: () => new Map() },
             finishedReceipts: { boardMark: () => undefined },
             workArtifactProjection: { snapshot: () => new Map() },
             workCoordinatorProjection: { readDesignation: () => undefined },
-            workThreadProjection: { read: () => undefined, list: emptyList },
-            workTurnProjection: { listForThread: emptyList },
+            folderThreadProjection: { read: () => undefined, list: emptyList },
+            folderTurnProjection: { listForThread: emptyList },
           } as unknown as WorkRequestsDependencies);
 
           try {
@@ -422,7 +423,7 @@ describe("wireWorkRequests service offers", () => {
 });
 
 describe("wireWorkRequests active work", () => {
-  it("says each Work thread's board state, under the sidebar's own list, and none that is Done or put away", async () => {
+  it("says each folder thread's board state, under the sidebar's own list, and none that is Done or put away", async () => {
     const dataDirectory = mkdtempSync(join(tmpdir(), "octant-active-work-"));
     tempDirs.push(dataDirectory);
     await Effect.runPromise(
@@ -434,7 +435,7 @@ describe("wireWorkRequests active work", () => {
           const directedProjectId = decodeProjectId(randomUUID());
           const bindingRevisionId = randomUUID();
           const thread = (title: string, extra: Record<string, unknown> = {}) =>
-            decodeWorkThread({
+            decodeThreadWithFolderGrant({
               id: randomUUID(),
               projectId,
               bindingRevisionId,
@@ -518,11 +519,11 @@ describe("wireWorkRequests active work", () => {
               ],
               bootstrap: async () => ({ active: [] }),
             }),
-            codeTurnDecisions: {},
-            baseRouteCodeService: {},
-            routeCodeService: {},
-            chatService: { navigation: () => ({ threads: [] }) },
-            observeWorkThreadRuntime: (threadId: unknown) => ({
+            checkoutTurnDecisions: {},
+            baseRouteCheckoutThreadService: {},
+            routeCheckoutThreadService: {},
+            folderlessThreadService: { navigation: () => ({ threads: [] }) },
+            observeFolderThreadRuntime: (threadId: unknown) => ({
               executing: titleOf(threadId) === "Running",
               awaitingInput: titleOf(threadId) === "Asking",
               interrupted: titleOf(threadId) === "Stopped",
@@ -531,8 +532,8 @@ describe("wireWorkRequests active work", () => {
                 : {}),
             }),
             workflowService: {},
-            workThreadService: {},
-            workThreadServiceWithWorkflows: {
+            folderThreadService: {},
+            folderThreadServiceWithWorkflows: {
               navigation: async () => ({ threads, runtime: [] }),
               bootstrap: async () => ({ threads, runtime: [] }),
             },
@@ -548,8 +549,8 @@ describe("wireWorkRequests active work", () => {
                     }
                   : undefined,
             },
-            workThreadProjection: { read: () => undefined, list: emptyList },
-            workTurnProjection: {
+            folderThreadProjection: { read: () => undefined, list: emptyList },
+            folderTurnProjection: {
               listForThread: (threadId: unknown) =>
                 titleOf(threadId) === "Idle" ? [{ updatedAt: lastTurn }] : [],
             },
@@ -570,7 +571,7 @@ describe("wireWorkRequests active work", () => {
             };
           });
           const board = yield* Effect.promise(async () => {
-            const response = await wired.workThreadRoutes(
+            const response = await wired.folderThreadRoutes(
               new Request("http://127.0.0.1/api/work/board", {
                 method: "POST",
                 headers: { ...headers, "content-type": "application/json" },
@@ -615,7 +616,7 @@ describe("wireWorkRequests active work", () => {
 });
 
 describe("wireWorkRequests archived threads", () => {
-  it("answers the archived Work threads page through the wired service instead of reporting it unavailable", async () => {
+  it("answers the archived folder threads page through the wired service instead of reporting it unavailable", async () => {
     const dataDirectory = mkdtempSync(join(tmpdir(), "octant-archived-work-"));
     tempDirs.push(dataDirectory);
     await Effect.runPromise(
@@ -645,14 +646,14 @@ describe("wireWorkRequests archived threads", () => {
             workProjectStatusReader: {},
             codeActiveWorkForWindow: async () => [],
             activeWorkProjects: {},
-            codeTurnDecisions: {},
-            baseRouteCodeService: {},
-            routeCodeService: {},
-            chatService: {},
-            observeWorkThreadRuntime: () => undefined,
+            checkoutTurnDecisions: {},
+            baseRouteCheckoutThreadService: {},
+            routeCheckoutThreadService: {},
+            folderlessThreadService: {},
+            observeFolderThreadRuntime: () => undefined,
             workflowService: {},
-            workThreadService: {},
-            workThreadServiceWithWorkflows: {
+            folderThreadService: {},
+            folderThreadServiceWithWorkflows: {
               archivedThreads: async (_windowId: unknown, request: unknown) => {
                 requests.push(request);
                 return { threads: [] };
@@ -662,11 +663,11 @@ describe("wireWorkRequests archived threads", () => {
             finishedReceipts: {},
             workArtifactProjection: {},
             workCoordinatorProjection: { readDesignation: () => undefined },
-            workThreadProjection: { read: () => undefined, list: emptyList },
-            workTurnProjection: {},
+            folderThreadProjection: { read: () => undefined, list: emptyList },
+            folderTurnProjection: {},
           } as unknown as WorkRequestsDependencies);
           const response = yield* Effect.promise(async () =>
-            wired.workThreadRoutes(
+            wired.folderThreadRoutes(
               new Request("http://127.0.0.1/api/work/threads/archived?limit=10", {
                 headers: { "x-octant-window-capability": capability },
               }),
@@ -710,14 +711,14 @@ describe("wireWorkRequests Work settings", () => {
             workProjectStatusReader: {},
             codeActiveWorkForWindow: async () => [],
             activeWorkProjects: {},
-            codeTurnDecisions: {},
-            baseRouteCodeService: {},
-            routeCodeService: {},
-            chatService: {},
-            observeWorkThreadRuntime: () => undefined,
+            checkoutTurnDecisions: {},
+            baseRouteCheckoutThreadService: {},
+            routeCheckoutThreadService: {},
+            folderlessThreadService: {},
+            observeFolderThreadRuntime: () => undefined,
             workflowService: {},
-            workThreadService: {},
-            workThreadServiceWithWorkflows: {
+            folderThreadService: {},
+            folderThreadServiceWithWorkflows: {
               settings: () => ({
                 defaultAccess: "ask-first",
                 version: 1,
@@ -728,11 +729,11 @@ describe("wireWorkRequests Work settings", () => {
             finishedReceipts: {},
             workArtifactProjection: {},
             workCoordinatorProjection: { readDesignation: () => undefined },
-            workThreadProjection: { read: () => undefined, list: emptyList },
-            workTurnProjection: {},
+            folderThreadProjection: { read: () => undefined, list: emptyList },
+            folderTurnProjection: {},
           } as unknown as WorkRequestsDependencies);
           const response = yield* Effect.promise(async () =>
-            wired.workThreadRoutes(
+            wired.folderThreadRoutes(
               new Request("http://127.0.0.1/api/work/settings", {
                 headers: { "x-octant-window-capability": capability },
               }),

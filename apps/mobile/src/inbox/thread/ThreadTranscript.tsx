@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ContinuationMessage } from "@octant/contracts/continue-on-desktop";
 import {
   Fragment,
@@ -13,11 +14,11 @@ import { StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import { buildMobilePromptDeepLink } from "../../notifications/deepLinks";
 import {
-  mobileCodeTurnTargets,
-  mobileWorkTurnTargets,
+  mobileCheckoutTurnTargets,
+  mobileFolderTurnTargets,
   threadRoutineReceipts,
-  type MobileCodeConversation,
-  type MobileCodeConversationTurn,
+  type MobileCheckoutConversation,
+  type MobileCheckoutConversationTurn,
   type MobileModelOption,
   type MobileProviderDirectoryEntry,
   type MobileRemoteTransport,
@@ -30,19 +31,19 @@ import {
 } from "@octant/client-runtime/message-sender-words";
 import type { MessageSender } from "@octant/contracts/message-sender";
 import type {
-  ChatAttachment,
-  ChatAttempt,
-  ChatCitation,
-  ChatContentBody,
-  ChatContentId,
-  ChatContentReference,
-  ChatThreadView,
+  FolderlessAttachment,
+  FolderlessAttempt,
+  FolderlessCitation,
+  FolderlessContentBody,
+  FolderlessContentId,
+  FolderlessContentReference,
+  FolderlessThreadView,
   ReplyDetailLevel,
   ThreadDeliveryMark,
-  WorkTurnState,
+  FolderTurnState,
 } from "@octant/contracts";
 import { showsStrictNotice, strictKeptSentence } from "@octant/domain";
-import { activeChatTurns } from "@octant/domain/chat-policy";
+import { activeFolderlessTurns } from "@octant/domain/folderless-thread-policy";
 import { turnWorkedFor } from "@octant/domain/turn-outcome-words";
 import { MOBILE_COPY } from "../../copy";
 import { useAppearance } from "../../appearance/AppearanceContext";
@@ -52,11 +53,11 @@ import { MessageBubble } from "../../ui/MessageBubble";
 import { RoutineReceiptCard } from "../../ui/RoutineReceiptCard";
 import { TranscriptHandoffDivider } from "../../ui/TranscriptHandoffDivider";
 import {
-  mobileChatTranscriptAnnotations,
+  mobileFolderlessTranscriptAnnotations,
   providerMeta,
   resolveMobileTranscriptHandoff,
-  type MobileChatTranscriptAnnotation,
-  type MobileChatTranscriptAnnotations,
+  type MobileFolderlessTranscriptAnnotation,
+  type MobileFolderlessTranscriptAnnotations,
   type MobileTranscriptHandoffEntry,
 } from "../../ui/transcriptHandoffPresentation";
 import { MessageActionsDisabledContext } from "../../ui/MessageActionsDisabledContext";
@@ -64,49 +65,49 @@ import { ThreadLinksContext, type ThreadLinks } from "../../ui/threadLinks";
 import type { MessageActionItem } from "../../ui/MessageActions";
 import { messageTime } from "../../ui/turnTime";
 import {
-  chatAttemptActivity,
-  chatAttemptRuns,
-  codeTurnActivity,
-  isLiveChatAttempt,
-  workTurnActivity,
-  workTurnRuns,
+  folderlessAttemptActivity,
+  folderlessAttemptRuns,
+  checkoutTurnActivity,
+  isLiveFolderlessAttempt,
+  folderTurnActivity,
+  folderTurnRuns,
   type TurnActivity,
 } from "./turnActivity";
-import { isCodeTurnUnderWay } from "./codeConversationPage";
+import { isCheckoutTurnUnderWay } from "./checkoutConversationPage";
 import { TurnActivityView, TurnFilesView, TurnPlanView } from "./TurnActivityView";
 import {
-  chatAttemptOutcome,
-  codeTurnOutcome,
+  folderlessAttemptOutcome,
+  checkoutTurnOutcome,
   usageLimitLine,
-  workTurnOutcome,
+  folderTurnOutcome,
 } from "./turnOutcome";
 import { TurnNote, TurnNotices, TurnOutcomeLine } from "./TurnNotes";
 import { DeliveredMessage } from "./DeliveredMessage";
 import { SenderMessage, SenderRun, SentMessage } from "./SenderMessage";
 import { placeAttachments } from "./attachmentPlacement";
-import { chatTranscriptMessages } from "./chatTranscriptMessages";
+import { folderlessTranscriptMessages } from "./folderlessTranscriptMessages";
 import { SentAttachments, type SentAttachment, type SentAttachmentSource } from "./SentAttachments";
 import { LoadEarlier, type LoadEarlierState } from "./LoadEarlier";
-import type { useChatThread } from "./useChatThread";
+import type { useFolderlessThread } from "./useFolderlessThread";
 import type { MarkedRow, TurnMark } from "./readingPositions";
 import { ThreadCanvasSlot } from "../../canvas/ThreadInlineCanvases";
 import type { ConnectorAppTurn } from "./connectorApp";
 import { t, tShared } from "../../language/translate";
 
-type ChatThread = ReturnType<typeof useChatThread>;
+type ConversationState = ReturnType<typeof useFolderlessThread>;
 
 export interface ThreadTranscriptProps {
-  readonly workTurns: ReadonlyArray<WorkTurnState> | undefined;
-  readonly codeConversation: MobileCodeConversation | undefined;
-  readonly chat: ChatThread;
+  readonly folderTurns: ReadonlyArray<FolderTurnState> | undefined;
+  readonly checkoutConversation: MobileCheckoutConversation | undefined;
+  readonly textState: ConversationState;
   /** A list row can identify a Tools off conversation before the view arrives. */
   readonly toolsOff?: boolean;
   readonly onContinueOnDesktop?:
     | ((turnId: string, message: ContinuationMessage) => void)
     | undefined;
-  /** Opens a Code thread's changes; absent where they cannot be read. */
+  /** Opens a checkout thread's changes; absent where they cannot be read. */
   readonly onOpenReview?: (() => void) | undefined;
-  /** Opens a file a Code reply cites; absent where the host cannot be asked to place it. */
+  /** Opens a file cited in a reply when the host can locate it in the checkout. */
   readonly onOpenCitedFile?: ((path: string) => void) | undefined;
   /** The threads a reply's links are named and opened by. */
   readonly threadLinks?: ThreadLinks | undefined;
@@ -127,10 +128,8 @@ export interface ThreadTranscriptProps {
   readonly providerDirectory?: ReadonlyArray<MobileProviderDirectoryEntry>;
   readonly agentLabels?: ReadonlyMap<string, string> | undefined;
   /**
-   * A turn to bring into view, from a message search hit: its row is marked
-   * so the screen can scroll to it. The id is the
-   * one each mode keys its turns by: a Chat or Work turn id, or the operation
-   * of a Code provider turn.
+   * A message search hit marks the row to scroll to. The row key uses the
+   * operation ID for a checkout and the turn ID otherwise.
    */
   readonly focus?: {
     readonly turnId: string;
@@ -153,7 +152,7 @@ export interface TranscriptRow extends MarkedRow {
   readonly focused: boolean;
   /** References to the text drawn in this row, never put in reading positions. */
   readonly findText?: readonly (string | undefined)[];
-  /** Load earlier and the Chat head: they stay above the turns as earlier ones arrive. */
+  /** Keep Load earlier and the transcript header above newly loaded turns. */
   readonly aboveTurns?: true;
   readonly node: ReactElement;
 }
@@ -161,7 +160,7 @@ export interface TranscriptRow extends MarkedRow {
 const EMPTY_MODEL_OPTIONS: ReadonlyArray<MobileModelOption> = [];
 const EMPTY_PROVIDER_DIRECTORY: ReadonlyArray<MobileProviderDirectoryEntry> = [];
 // A fresh empty list on each render made the rows memo miss on every keystroke.
-const NO_ATTACHMENTS: ReadonlyArray<ChatAttachment> = [];
+const NO_ATTACHMENTS: ReadonlyArray<FolderlessAttachment> = [];
 
 /** What every row of one transcript shares. It changes with the thread, not with its turns. */
 interface TranscriptShared {
@@ -259,7 +258,7 @@ function appsFor(
 
 function toolRecordsFor(
   shared: TranscriptShared,
-  mode: "chat" | "work",
+  mode: typeof THREAD_ROUTE.text | typeof THREAD_ROUTE.folder,
   threadId: string,
   turnId: string,
 ): ComponentProps<typeof TurnActivityView>["toolRecords"] {
@@ -270,7 +269,7 @@ function toolRecordsFor(
 // A search hit names a turn; its row is marked so the list can bring it into view.
 const focusMark = (focused: boolean, testID: string) => (focused ? { testID } : {});
 
-const chatAttachment = (attachment: ChatAttachment): SentAttachment => ({
+const folderlessAttachment = (attachment: FolderlessAttachment): SentAttachment => ({
   id: String(attachment.id),
   displayName: attachment.displayName,
   mediaType: attachment.mediaType,
@@ -278,11 +277,11 @@ const chatAttachment = (attachment: ChatAttachment): SentAttachment => ({
   digest: attachment.digest,
 });
 
-/** What a Work or Code turn's message was sent with, under that message. */
+/** What a folder or checkout turn's message was sent with, under that message. */
 function SentWithTurn(props: {
   readonly shared: TranscriptShared;
   readonly turn: Pick<
-    WorkTurnState | MobileCodeConversationTurn,
+    FolderTurnState | MobileCheckoutConversationTurn,
     "attachments" | "prompt" | "sender"
   >;
 }) {
@@ -332,7 +331,7 @@ function OpeningMessage(
   );
 }
 
-type SteeredMessage = NonNullable<WorkTurnState["steeredMessages"]>[number];
+type SteeredMessage = NonNullable<FolderTurnState["steeredMessages"]>[number];
 
 /** More than this many in a row from one sender fold under one line. */
 const LINES_BEFORE_FOLD = 3;
@@ -344,7 +343,7 @@ const LINES_BEFORE_FOLD = 3;
  * and who wrote them, as on the desktop.
  */
 function SteeredMessages(props: {
-  readonly steered: WorkTurnState["steeredMessages"];
+  readonly steered: FolderTurnState["steeredMessages"];
   readonly replyDetail: ReplyDetailLevel;
   readonly testID: string;
 }) {
@@ -426,8 +425,8 @@ function SentMessages(props: { readonly sent: TurnActivity["sent"]; readonly tes
 
 /** What a turn says once about Strict: the first time, and again when what it kept changes. */
 function strictNote(
-  kept: WorkTurnState["strictKept"],
-  previous: WorkTurnState["strictKept"],
+  kept: FolderTurnState["strictKept"],
+  previous: FolderTurnState["strictKept"],
 ): string | undefined {
   return kept !== undefined && showsStrictNotice(kept, previous)
     ? tShared(strictKeptSentence(kept))
@@ -446,17 +445,17 @@ interface TurnRowProps {
   readonly replyTargets: MobileTurnTargets | undefined;
 }
 
-const WorkTurnRow = memo(function WorkTurnRow(
+const FolderTurnRow = memo(function FolderTurnRow(
   props: TurnRowProps & {
-    readonly turn: WorkTurnState;
+    readonly turn: FolderTurnState;
     readonly limitNote: string | undefined;
   },
 ) {
   const { shared, turn, focused } = props;
   const { styles, replyDetail, onReplyOffset } = shared;
   const id = String(turn.turnId);
-  const live = workTurnRuns(turn);
-  const activity = useMemo(() => workTurnActivity(turn), [turn]);
+  const live = folderTurnRuns(turn);
+  const activity = useMemo(() => folderTurnActivity(turn), [turn]);
   const reply = turn.response ?? "";
   return (
     <View
@@ -464,43 +463,53 @@ const WorkTurnRow = memo(function WorkTurnRow(
       {...focusMark(focused, "mobile-thread-focused-turn")}
     >
       {props.handoff === undefined ? null : (
-        <TranscriptHandoffDivider entry={props.handoff} testID={`mobile-work-handoff-${id}`} />
+        <TranscriptHandoffDivider entry={props.handoff} testID={`mobile-folder-handoff-${id}`} />
       )}
       {turn.delivery === undefined ? (
         <OpeningMessage
           at={turn.acceptedAt}
           body={turn.prompt}
           extraActions={promptActions(shared, {
-            mode: "work",
+            mode: THREAD_ROUTE.folder,
             prompt: turn.prompt,
             projectId: String(turn.projectId),
           })}
           sender={turn.sender}
           shared={shared}
-          testID={`mobile-work-prompt-${id}`}
+          testID={`mobile-folder-prompt-${id}`}
           turnActions={messageActions(shared, id, { role: "user" }, props.promptTargets)}
         />
       ) : (
         <DeliveredMessage
           delivery={turn.delivery}
-          testID={`mobile-work-delivery-${id}`}
+          testID={`mobile-folder-delivery-${id}`}
           text={turn.prompt}
         />
       )}
       <SentWithTurn shared={shared} turn={turn} />
       <TurnActivityView
         activity={activity}
-        connectorApps={appsFor(shared, "work", String(turn.threadId), String(turn.requestId))}
+        connectorApps={appsFor(
+          shared,
+          THREAD_ROUTE.folder,
+          String(turn.threadId),
+          String(turn.requestId),
+        )}
         live={live}
         replyDetail={replyDetail}
-        testID={`mobile-work-activity-${id}`}
-        toolRecords={toolRecordsFor(shared, "work", String(turn.threadId), String(turn.requestId))}
+        testID={`mobile-folder-activity-${id}`}
+        toolRecords={toolRecordsFor(
+          shared,
+          THREAD_ROUTE.folder,
+          String(turn.threadId),
+          String(turn.requestId),
+        )}
         waiting={turn.status === "waiting"}
         workedFor={tShared(turnWorkedFor(turn.status, turn.acceptedAt, turn.updatedAt))}
       />
-      <SentMessages sent={activity.sent} testID={`mobile-work-sent-${id}`} />
+      <SentMessages sent={activity.sent} testID={`mobile-folder-sent-${id}`} />
       {props.strict === undefined ? null : (
-        <TurnNote testID={`mobile-work-strict-${id}`}>{props.strict}</TurnNote>
+        <TurnNote testID={`mobile-folder-strict-${id}`}>{props.strict}</TurnNote>
       )}
       <ThreadCanvasSlot turnId={id} />
       {reply.length === 0 ? null : (
@@ -515,49 +524,49 @@ const WorkTurnRow = memo(function WorkTurnRow(
           }
           replyDetail={replyDetail}
           role="assistant"
-          testID={`mobile-work-reply-${id}`}
+          testID={`mobile-folder-reply-${id}`}
           turnActions={messageActions(shared, id, { role: "assistant" }, props.replyTargets)}
           {...(live ? {} : { at: turn.updatedAt })}
           {...(shared.openCitedFile === undefined ? {} : { onOpenCitedFile: shared.openCitedFile })}
         />
       )}
-      <TurnOutcomeLine outcome={workTurnOutcome(turn)} testID={`mobile-work-outcome-${id}`} />
+      <TurnOutcomeLine outcome={folderTurnOutcome(turn)} testID={`mobile-folder-outcome-${id}`} />
       {props.limitNote === undefined ? null : (
-        <TurnNote testID={`mobile-work-limit-${id}`}>{props.limitNote}</TurnNote>
+        <TurnNote testID={`mobile-folder-limit-${id}`}>{props.limitNote}</TurnNote>
       )}
       <TurnNotices
         loopNotice={turn.loopNotice}
         stallNotice={turn.stallNotice}
-        testID={`mobile-work-notice-${id}`}
+        testID={`mobile-folder-notice-${id}`}
       />
       <SteeredMessages
         replyDetail={replyDetail}
         steered={turn.steeredMessages}
-        testID={`mobile-work-steered-${id}`}
+        testID={`mobile-folder-steered-${id}`}
       />
       <TurnPlanView
         live={live}
         plan={activity.plan}
         replyDetail={replyDetail}
-        testID={`mobile-work-plan-${id}`}
+        testID={`mobile-folder-plan-${id}`}
       />
       {activity.files === undefined ? null : (
-        <TurnFilesView files={activity.files} testID={`mobile-work-files-${id}`} />
+        <TurnFilesView files={activity.files} testID={`mobile-folder-files-${id}`} />
       )}
       {threadRoutineReceipts(turn.toolSteps).map((routine) => (
         <RoutineReceiptCard
           key={routine.routineId}
           routine={routine}
-          testID={`mobile-work-routine-${routine.routineId}`}
+          testID={`mobile-folder-routine-${routine.routineId}`}
         />
       ))}
     </View>
   );
 }, sameRow);
 
-const CodeTurnRow = memo(function CodeTurnRow(
+const CheckoutTurnRow = memo(function CheckoutTurnRow(
   props: TurnRowProps & {
-    readonly turn: MobileCodeConversationTurn;
+    readonly turn: MobileCheckoutConversationTurn;
     readonly live: boolean;
     readonly limitNote: string | undefined;
   },
@@ -567,7 +576,7 @@ const CodeTurnRow = memo(function CodeTurnRow(
   const id = turn.operationId;
   // Held at a usage limit the turn is under way, with nothing of it running.
   const runs = live && turn.usageLimit === undefined;
-  const activity = useMemo(() => codeTurnActivity(turn, runs), [runs, turn]);
+  const activity = useMemo(() => checkoutTurnActivity(turn, runs), [runs, turn]);
   const settled =
     turn.status === "completed" || turn.status === "failed" || turn.status === "interrupted";
   return (
@@ -576,28 +585,28 @@ const CodeTurnRow = memo(function CodeTurnRow(
       {...focusMark(focused, "mobile-thread-focused-turn")}
     >
       {props.handoff === undefined ? null : (
-        <TranscriptHandoffDivider entry={props.handoff} testID={`mobile-code-handoff-${id}`} />
+        <TranscriptHandoffDivider entry={props.handoff} testID={`mobile-checkout-handoff-${id}`} />
       )}
       {turn.delivery !== undefined ? (
         <DeliveredMessage
           delivery={turn.delivery}
-          testID={`mobile-code-delivery-${id}`}
+          testID={`mobile-checkout-delivery-${id}`}
           text={turn.prompt}
         />
       ) : turn.prompt.length > 0 || turn.sender !== undefined ? (
         <OpeningMessage
           at={turn.startedAt}
           body={turn.prompt}
-          extraActions={promptActions(shared, { mode: "code", prompt: turn.prompt })}
+          extraActions={promptActions(shared, { mode: THREAD_ROUTE.checkout, prompt: turn.prompt })}
           sender={turn.sender}
           shared={shared}
-          testID={`mobile-code-prompt-${id}`}
+          testID={`mobile-checkout-prompt-${id}`}
           turnActions={messageActions(shared, id, { role: "user" }, props.promptTargets)}
         />
       ) : turn.promptMissing === true ? (
         <Text
           style={[styles.metaText, styles.promptMissing]}
-          testID={`mobile-code-prompt-missing-${id}`}
+          testID={`mobile-checkout-prompt-missing-${id}`}
         >
           {MOBILE_COPY.promptMissing}
         </Text>
@@ -605,16 +614,16 @@ const CodeTurnRow = memo(function CodeTurnRow(
       <SentWithTurn shared={shared} turn={turn} />
       <TurnActivityView
         activity={activity}
-        connectorApps={appsFor(shared, "code", shared.appThreadId, id)}
+        connectorApps={appsFor(shared, THREAD_ROUTE.checkout, shared.appThreadId, id)}
         live={runs}
         replyDetail={replyDetail}
-        testID={`mobile-code-activity-${id}`}
+        testID={`mobile-checkout-activity-${id}`}
         waiting={turn.status === "waiting"}
         workedFor={tShared(turnWorkedFor(turn.status, turn.startedAt, turn.updatedAt))}
       />
-      <SentMessages sent={activity.sent} testID={`mobile-code-sent-${id}`} />
+      <SentMessages sent={activity.sent} testID={`mobile-checkout-sent-${id}`} />
       {props.strict === undefined ? null : (
-        <TurnNote testID={`mobile-code-strict-${id}`}>{props.strict}</TurnNote>
+        <TurnNote testID={`mobile-checkout-strict-${id}`}>{props.strict}</TurnNote>
       )}
       <ThreadCanvasSlot turnId={id} />
       {turn.reply.length > 0 ? (
@@ -629,58 +638,61 @@ const CodeTurnRow = memo(function CodeTurnRow(
           }
           replyDetail={replyDetail}
           role="assistant"
-          testID={`mobile-code-reply-${id}`}
+          testID={`mobile-checkout-reply-${id}`}
           turnActions={messageActions(shared, id, { role: "assistant" }, props.replyTargets)}
           {...(settled ? { at: turn.updatedAt } : {})}
           {...(shared.openCitedFile === undefined ? {} : { onOpenCitedFile: shared.openCitedFile })}
         />
       ) : turn.status === "completed" && turn.replyMissing !== true ? (
-        <TurnNote testID={`mobile-code-no-reply-${id}`}>{MOBILE_COPY.replyNone}</TurnNote>
+        <TurnNote testID={`mobile-checkout-no-reply-${id}`}>{MOBILE_COPY.replyNone}</TurnNote>
       ) : null}
       {turn.replyMissing === true ? (
-        <TurnNote testID={`mobile-code-reply-missing-${id}`}>
+        <TurnNote testID={`mobile-checkout-reply-missing-${id}`}>
           {turn.reply.length > 0 ? MOBILE_COPY.replyPartMissing : MOBILE_COPY.replyMissing}
         </TurnNote>
       ) : null}
       {turn.replyTruncated === true && !live ? (
-        <TurnNote testID={`mobile-code-cut-${id}`}>{MOBILE_COPY.replyCutShort}</TurnNote>
+        <TurnNote testID={`mobile-checkout-cut-${id}`}>{MOBILE_COPY.replyCutShort}</TurnNote>
       ) : null}
-      <TurnOutcomeLine outcome={codeTurnOutcome(turn)} testID={`mobile-code-outcome-${id}`} />
+      <TurnOutcomeLine
+        outcome={checkoutTurnOutcome(turn)}
+        testID={`mobile-checkout-outcome-${id}`}
+      />
       {props.limitNote === undefined ? null : (
-        <TurnNote testID={`mobile-code-limit-${id}`}>{props.limitNote}</TurnNote>
+        <TurnNote testID={`mobile-checkout-limit-${id}`}>{props.limitNote}</TurnNote>
       )}
       <TurnNotices
         loopNotice={turn.loopNotice}
         stallNotice={turn.stallNotice}
-        testID={`mobile-code-notice-${id}`}
+        testID={`mobile-checkout-notice-${id}`}
       />
       <SteeredMessages
         replyDetail={replyDetail}
         steered={turn.steeredMessages}
-        testID={`mobile-code-steered-${id}`}
+        testID={`mobile-checkout-steered-${id}`}
       />
       {activity.files === undefined ? null : (
         <TurnFilesView
           files={activity.files}
           onReview={shared.openReview}
-          testID={`mobile-code-files-${id}`}
+          testID={`mobile-checkout-files-${id}`}
         />
       )}
       {turn.routines.map((routine) => (
         <RoutineReceiptCard
           key={routine.routineId}
           routine={routine}
-          testID={`mobile-code-routine-${routine.routineId}`}
+          testID={`mobile-checkout-routine-${routine.routineId}`}
         />
       ))}
     </View>
   );
 }, sameRow);
 
-/** Handoffs, image notes and steered messages that stand between a Chat's messages. */
-function ChatAnnotations(props: {
+/** Handoffs, image notes and steered messages that stand between messages in a thread without a folder. */
+function FolderlessThreadAnnotations(props: {
   readonly shared: TranscriptShared;
-  readonly annotations: ReadonlyArray<MobileChatTranscriptAnnotation> | undefined;
+  readonly annotations: ReadonlyArray<MobileFolderlessTranscriptAnnotation> | undefined;
   /** The message or attempt they stand beside. */
   readonly id: string;
   readonly after?: boolean;
@@ -692,20 +704,20 @@ function ChatAnnotations(props: {
       <TranscriptHandoffDivider
         entry={annotation.entry}
         key={index}
-        testID={`mobile-chat-handoff-${after ? `${place}-${index}` : place}`}
+        testID={`mobile-text-handoff-${after ? `${place}-${index}` : place}`}
       />
     ) : annotation.kind === "steered-message" ? (
       <SteeredMessages
         key={index}
         replyDetail={shared.replyDetail}
         steered={[annotation.entry]}
-        testID={`mobile-chat-steered-${id}-${index}`}
+        testID={`mobile-text-steered-${id}-${index}`}
       />
     ) : (
       <Text
         key={index}
         style={shared.styles.metaText}
-        testID={`mobile-chat-${annotation.kind}-${place}-${index}`}
+        testID={`mobile-text-${annotation.kind}-${place}-${index}`}
       >
         {annotation.text}
       </Text>
@@ -713,9 +725,9 @@ function ChatAnnotations(props: {
   );
 }
 
-function ChatSources(props: {
+function FolderlessSources(props: {
   readonly shared: TranscriptShared;
-  readonly citations: ReadonlyArray<ChatCitation> | undefined;
+  readonly citations: ReadonlyArray<FolderlessCitation> | undefined;
 }) {
   return props.citations?.map((citation) => (
     <Text key={String(citation.citationId)} style={props.shared.styles.metaText}>
@@ -724,115 +736,118 @@ function ChatSources(props: {
   ));
 }
 
-/** What a Chat attempt says for itself once whatever it wrote is over. */
-function ChatAttemptEnd(props: {
+/** What a folderless attempt says for itself once whatever it wrote is over. */
+function FolderlessAttemptEnd(props: {
   readonly shared: TranscriptShared;
-  readonly attempt: ChatAttempt;
+  readonly attempt: FolderlessAttempt;
   readonly limitNote: string | undefined;
-  readonly citations: ReadonlyArray<ChatCitation> | undefined;
+  readonly citations: ReadonlyArray<FolderlessCitation> | undefined;
 }) {
   const { attempt } = props;
   const id = String(attempt.id);
   return (
     <>
-      <TurnOutcomeLine outcome={chatAttemptOutcome(attempt)} testID={`mobile-chat-outcome-${id}`} />
+      <TurnOutcomeLine
+        outcome={folderlessAttemptOutcome(attempt)}
+        testID={`mobile-text-outcome-${id}`}
+      />
       {props.limitNote === undefined ? null : (
-        <TurnNote testID={`mobile-chat-limit-${id}`}>{props.limitNote}</TurnNote>
+        <TurnNote testID={`mobile-text-limit-${id}`}>{props.limitNote}</TurnNote>
       )}
       <TurnNotices
         loopNotice={attempt.loopNotice}
         stallNotice={attempt.stallNotice}
-        testID={`mobile-chat-notice-${id}`}
+        testID={`mobile-text-notice-${id}`}
       />
-      <ChatSources citations={props.citations} shared={props.shared} />
+      <FolderlessSources citations={props.citations} shared={props.shared} />
     </>
   );
 }
 
-const chatWorkedFor = (attempt: ChatAttempt) =>
+const folderlessWorkedFor = (attempt: FolderlessAttempt) =>
   tShared(turnWorkedFor(attempt.outcome, attempt.createdAt, attempt.updatedAt));
 
-/** Whether a Chat attempt has thinking, calls or a plan to show, or is at work with none yet. */
-function drawsActivity(attempt: ChatAttempt): boolean {
+/** Whether a folderless attempt has thinking, calls or a plan to show, or is at work with none yet. */
+function drawsActivity(attempt: FolderlessAttempt): boolean {
   return (
     attempt.outcome === "queued" ||
     attempt.outcome === "streaming" ||
     (attempt.toolSteps?.length ?? 0) > 0 ||
     (attempt.tasks?.length ?? 0) > 0 ||
     attempt.reasoningMs !== undefined ||
-    chatWorkedFor(attempt) !== undefined
+    folderlessWorkedFor(attempt) !== undefined
   );
 }
 
 /** Whether an attempt that wrote nothing still leaves something to read. */
 const drawsEnd = (
-  attempt: ChatAttempt,
+  attempt: FolderlessAttempt,
   limitNote: string | undefined,
-  citations: ReadonlyArray<ChatCitation> | undefined,
+  citations: ReadonlyArray<FolderlessCitation> | undefined,
 ): boolean =>
-  chatAttemptOutcome(attempt) !== undefined ||
+  folderlessAttemptOutcome(attempt) !== undefined ||
   limitNote !== undefined ||
   attempt.loopNotice !== undefined ||
   attempt.stallNotice !== undefined ||
   citations !== undefined;
 
 /**
- * What one Chat attempt did, in a row of its own between the question and the
+ * What one folderless attempt did, in a row of its own between the question and the
  * answer. It stands there from the attempt's first moment, so the first words
  * of the answer arrive in the row below and the calls stay as they were.
  */
-const ChatAttemptRow = memo(function ChatAttemptRow(props: {
+const FolderlessAttemptRow = memo(function FolderlessAttemptRow(props: {
   readonly shared: TranscriptShared;
-  readonly attempt: ChatAttempt;
-  readonly before: ReadonlyArray<MobileChatTranscriptAnnotation> | undefined;
+  readonly attempt: FolderlessAttempt;
+  readonly before: ReadonlyArray<MobileFolderlessTranscriptAnnotation> | undefined;
   readonly beforeId: string;
-  readonly after: ReadonlyArray<MobileChatTranscriptAnnotation> | undefined;
+  readonly after: ReadonlyArray<MobileFolderlessTranscriptAnnotation> | undefined;
   /** The attempt wrote nothing, so how it ended is said here. */
   readonly ends: boolean;
   readonly limitNote: string | undefined;
-  readonly citations: ReadonlyArray<ChatCitation> | undefined;
+  readonly citations: ReadonlyArray<FolderlessCitation> | undefined;
 }) {
   const { shared, attempt } = props;
   const id = String(attempt.id);
   const threadId = String(attempt.threadId);
-  const live = chatAttemptRuns(attempt);
-  const activity = useMemo(() => chatAttemptActivity(attempt), [attempt]);
+  const live = folderlessAttemptRuns(attempt);
+  const activity = useMemo(() => folderlessAttemptActivity(attempt), [attempt]);
   return (
     <View style={shared.styles.message}>
-      <ChatAnnotations annotations={props.before} id={props.beforeId} shared={shared} />
+      <FolderlessThreadAnnotations annotations={props.before} id={props.beforeId} shared={shared} />
       <TurnActivityView
         activity={activity}
-        connectorApps={appsFor(shared, "chat", threadId, id)}
+        connectorApps={appsFor(shared, THREAD_ROUTE.text, threadId, id)}
         live={live}
         replyDetail={shared.replyDetail}
-        testID={`mobile-chat-activity-${id}`}
-        toolRecords={toolRecordsFor(shared, "chat", threadId, id)}
+        testID={`mobile-text-activity-${id}`}
+        toolRecords={toolRecordsFor(shared, THREAD_ROUTE.text, threadId, id)}
         waiting={attempt.outcome === "waiting"}
-        workedFor={chatWorkedFor(attempt)}
+        workedFor={folderlessWorkedFor(attempt)}
       />
-      <SentMessages sent={activity.sent} testID={`mobile-chat-sent-${id}`} />
+      <SentMessages sent={activity.sent} testID={`mobile-text-sent-${id}`} />
       <TurnPlanView
         live={live}
         plan={activity.plan}
         replyDetail={shared.replyDetail}
-        testID={`mobile-chat-plan-${id}`}
+        testID={`mobile-text-plan-${id}`}
       />
       {props.ends ? (
-        <ChatAttemptEnd
+        <FolderlessAttemptEnd
           attempt={attempt}
           citations={props.citations}
           limitNote={props.limitNote}
           shared={shared}
         />
       ) : null}
-      <ChatAnnotations after annotations={props.after} id={id} shared={shared} />
+      <FolderlessThreadAnnotations after annotations={props.after} id={id} shared={shared} />
     </View>
   );
 }, sameRow);
 
-const ChatMessageRow = memo(function ChatMessageRow(props: {
+const FolderlessMessageRow = memo(function FolderlessMessageRow(props: {
   readonly shared: TranscriptShared;
-  readonly content: ChatContentBody;
+  readonly content: FolderlessContentBody;
   /** The reply joined from its parts, where its own content holds only the first. */
   readonly joined: string | undefined;
   readonly showVisuals: boolean;
@@ -846,13 +861,13 @@ const ChatMessageRow = memo(function ChatMessageRow(props: {
   readonly focused: boolean;
   readonly retryable: boolean;
   readonly fallbackNote: string | undefined;
-  readonly sentWith: ReadonlyArray<ChatAttachment> | undefined;
-  readonly before: ReadonlyArray<MobileChatTranscriptAnnotation> | undefined;
-  readonly after: ReadonlyArray<MobileChatTranscriptAnnotation> | undefined;
+  readonly sentWith: ReadonlyArray<FolderlessAttachment> | undefined;
+  readonly before: ReadonlyArray<MobileFolderlessTranscriptAnnotation> | undefined;
+  readonly after: ReadonlyArray<MobileFolderlessTranscriptAnnotation> | undefined;
   /** The attempt this is the last message of. */
-  readonly ends: ChatAttempt | undefined;
+  readonly ends: FolderlessAttempt | undefined;
   readonly limitNote: string | undefined;
-  readonly citations: ReadonlyArray<ChatCitation> | undefined;
+  readonly citations: ReadonlyArray<FolderlessCitation> | undefined;
 }) {
   const { shared, content, sentWith } = props;
   const { styles } = shared;
@@ -879,14 +894,14 @@ const ChatMessageRow = memo(function ChatMessageRow(props: {
       {...focusMark(props.focused, "mobile-thread-focused-message")}
       style={[styles.message, props.question ? styles.nextTurn : null]}
     >
-      <ChatAnnotations annotations={props.before} id={id} shared={shared} />
+      <FolderlessThreadAnnotations annotations={props.before} id={id} shared={shared} />
       {props.showVisuals && !user && props.turnId ? (
         <ThreadCanvasSlot turnId={props.turnId} />
       ) : null}
       {props.delivery !== undefined ? (
         <DeliveredMessage
           delivery={props.delivery}
-          testID={`mobile-chat-delivery-${id}`}
+          testID={`mobile-text-delivery-${id}`}
           text={content.body}
         />
       ) : user ? (
@@ -894,7 +909,7 @@ const ChatMessageRow = memo(function ChatMessageRow(props: {
           at={props.at}
           body={content.body}
           extraActions={[
-            ...promptActions(shared, { mode: "chat", prompt: content.body }),
+            ...promptActions(shared, { mode: THREAD_ROUTE.text, prompt: content.body }),
             ...retry,
           ]}
           sender={props.sender}
@@ -908,7 +923,7 @@ const ChatMessageRow = memo(function ChatMessageRow(props: {
           agentLabels={shared.agentLabels}
           at={props.at}
           body={props.joined ?? content.body}
-          streaming={props.ends !== undefined && chatAttemptRuns(props.ends)}
+          streaming={props.ends !== undefined && folderlessAttemptRuns(props.ends)}
           extraActions={retry}
           providerDirectory={shared.providerDirectory}
           replyDetail={shared.replyDetail}
@@ -924,13 +939,13 @@ const ChatMessageRow = memo(function ChatMessageRow(props: {
         />
       )}
       {props.fallbackNote === undefined ? null : (
-        <Text style={styles.metaText} testID={`mobile-chat-fallback-route-${id}`}>
+        <Text style={styles.metaText} testID={`mobile-text-fallback-route-${id}`}>
           {tShared(props.fallbackNote)}
         </Text>
       )}
       {sentWith === undefined || sentWith.length === 0 ? null : (
         <SentAttachments
-          attachments={sentWith.map(chatAttachment)}
+          attachments={sentWith.map(folderlessAttachment)}
           source={shared.attachmentSource}
           user
         />
@@ -939,23 +954,23 @@ const ChatMessageRow = memo(function ChatMessageRow(props: {
         <ThreadCanvasSlot turnId={props.turnId} />
       ) : null}
       {props.ends === undefined ? null : (
-        <ChatAttemptEnd
+        <FolderlessAttemptEnd
           attempt={props.ends}
           citations={props.citations}
           limitNote={props.limitNote}
           shared={shared}
         />
       )}
-      <ChatAnnotations after annotations={props.after} id={id} shared={shared} />
+      <FolderlessThreadAnnotations after annotations={props.after} id={id} shared={shared} />
     </View>
   );
 }, sameRow);
 
-/** Where each Chat attempt stands among the messages the transcript shows. */
-function placeAttempts(turns: ReadonlyArray<ChatTurnView>, shown: ReadonlySet<string>) {
-  const starts = new Map<string, ChatAttempt>();
-  const ends = new Map<string, ChatAttempt>();
-  const unanswered = new Map<string, ChatAttempt[]>();
+/** Where each folderless attempt stands among the messages the transcript shows. */
+function placeAttempts(turns: ReadonlyArray<FolderlessTurnView>, shown: ReadonlySet<string>) {
+  const starts = new Map<string, FolderlessAttempt>();
+  const ends = new Map<string, FolderlessAttempt>();
+  const unanswered = new Map<string, FolderlessAttempt[]>();
   for (const turn of turns) {
     const question = String(turn.userMessageRef.contentId);
     let last = shown.has(question) ? question : undefined;
@@ -979,7 +994,7 @@ function placeAttempts(turns: ReadonlyArray<ChatTurnView>, shown: ReadonlySet<st
   return { starts, ends, unanswered };
 }
 
-type ChatTurnView = ChatThreadView["turns"][number];
+type FolderlessTurnView = FolderlessThreadView["turns"][number];
 
 /**
  * The view as its annotations are placed. They stand beside messages, so an
@@ -987,9 +1002,9 @@ type ChatTurnView = ChatThreadView["turns"][number];
  * image notes and what was sent while it ran then keep to that attempt's row.
  */
 function withAttemptRows(
-  view: ChatThreadView,
-  unanswered: ReadonlyMap<string, ReadonlyArray<ChatAttempt>>,
-): ChatThreadView {
+  view: FolderlessThreadView,
+  unanswered: ReadonlyMap<string, ReadonlyArray<FolderlessAttempt>>,
+): FolderlessThreadView {
   if (unanswered.size === 0) return view;
   const silent = new Set([...unanswered.values()].flat());
   return {
@@ -1013,13 +1028,13 @@ function withAttemptRows(
 }
 
 // Only a place in the transcript: it is never read from or sent to the computer.
-const rowId = (attempt: ChatAttempt) => String(attempt.id) as ChatContentId;
+const rowId = (attempt: FolderlessAttempt) => String(attempt.id) as FolderlessContentId;
 
 function useTranscriptStyles() {
   const { colors } = useTheme();
   const { threadDensity } = useAppearance().preferences;
-  // The list already separates its rows. Each Chat message gets one row,
-  // whereas a Work or Code row holds the whole turn.
+  // A thread without a folder uses one row per message. A folder or checkout
+  // uses one row per turn. The list already supplies spacing between rows.
   const extra = threadDensity === "compact" ? 0 : threadDensity === "spacious" ? 8 : 4;
   const gap = mobileSpacing.xs + extra;
   return useMemo(
@@ -1030,8 +1045,8 @@ function useTranscriptStyles() {
         // the answer above it, so where one turn ends is seen at a glance.
         nextTurn: { paddingTop: 12 + 2 * extra },
         message: { gap: gap / 2 },
-        chatHead: { gap },
-        emptyChat: {
+        folderlessThreadHead: { gap },
+        emptyFolderlessThread: {
           flexGrow: 1,
           justifyContent: "center",
           alignItems: "center",
@@ -1077,16 +1092,16 @@ export function useThreadTranscriptRows(
   props: ThreadTranscriptProps,
 ): ReadonlyArray<TranscriptRow> {
   const styles = useTranscriptStyles();
-  const { chat, workTurns, codeConversation } = props;
+  const { textState, folderTurns, checkoutConversation } = props;
   const modelOptions = props.modelOptions ?? EMPTY_MODEL_OPTIONS;
   const providerDirectory = props.providerDirectory ?? EMPTY_PROVIDER_DIRECTORY;
-  const codeTurns = codeConversation?.turns;
-  const history = props.toolsOff || chat.view?.thread.toolsOff ? chat.view : undefined;
-  const view = history ? undefined : chat.view;
+  const checkoutTurns = checkoutConversation?.turns;
+  const history = props.toolsOff || textState.view?.thread.toolsOff ? textState.view : undefined;
+  const view = history ? undefined : textState.view;
   // The screen builds these on every render. Read through refs, they stay the
   // same for the rows, so a settled reply is not drawn again for them.
-  const retryRef = useRef(chat.retry);
-  retryRef.current = chat.retry;
+  const retryRef = useRef(textState.retry);
+  retryRef.current = textState.retry;
   const retry = useCallback(() => void retryRef.current(), []);
   const onOpenReviewRef = useRef(props.onOpenReview);
   onOpenReviewRef.current = props.onOpenReview;
@@ -1122,16 +1137,19 @@ export function useThreadTranscriptRows(
           },
     [attachmentsMode, attachmentsThreadId, attachmentsTransport],
   );
-  const messages = useMemo(() => (view === undefined ? [] : chatTranscriptMessages(view)), [view]);
-  // A Chat's message holds no time: the turn it opened does, and a reply was
-  // finished when its attempt was. One still being written has none yet.
+  const messages = useMemo(
+    () => (view === undefined ? [] : folderlessTranscriptMessages(view)),
+    [view],
+  );
+  // A folderless message gets its time from the turn it opened. Use the end
+  // of the attempt for a reply and leave a streaming reply without a time.
   const messageTimes = useMemo(() => {
     const times = new Map<string, string>();
     for (const turn of view?.turns ?? []) {
       times.set(String(turn.userMessageRef.contentId), turn.createdAt);
       for (const attempt of turn.attempts) {
         const first = attempt.responseRefs[0];
-        if (first !== undefined && !isLiveChatAttempt(attempt))
+        if (first !== undefined && !isLiveFolderlessAttempt(attempt))
           times.set(String(first.contentId), attempt.updatedAt);
       }
     }
@@ -1140,12 +1158,12 @@ export function useThreadTranscriptRows(
   const attempts = useMemo(
     () =>
       placeAttempts(
-        activeChatTurns(view?.turns ?? []),
+        activeFolderlessTurns(view?.turns ?? []),
         new Set(messages.map((entry) => String(entry.content.contentId))),
       ),
     [messages, view],
   );
-  const chatAnnotations = useMemo<MobileChatTranscriptAnnotations>(() => {
+  const folderlessThreadAnnotations = useMemo<MobileFolderlessTranscriptAnnotations>(() => {
     if (view === undefined) {
       return { beforeContentId: new Map(), afterContentId: new Map(), trailing: [] };
     }
@@ -1154,20 +1172,20 @@ export function useThreadTranscriptRows(
       ...messages.map((entry) => String(entry.content.contentId)),
       ...[...unanswered.values()].flat().map((attempt) => String(attempt.id)),
     ]);
-    return mobileChatTranscriptAnnotations(
+    return mobileFolderlessTranscriptAnnotations(
       withAttemptRows(view, unanswered),
       modelOptions,
       providerDirectory,
       shownIds,
     );
   }, [attempts, messages, modelOptions, providerDirectory, view]);
-  const workHandoffs = useMemo(() => {
+  const folderHandoffs = useMemo(() => {
     const map = new Map<string, MobileTranscriptHandoffEntry>();
-    if (workTurns === undefined) return map;
-    for (let index = 0; index < workTurns.length; index += 1) {
-      const turn = workTurns[index];
+    if (folderTurns === undefined) return map;
+    for (let index = 0; index < folderTurns.length; index += 1) {
+      const turn = folderTurns[index];
       if (turn === undefined) continue;
-      const previous = index > 0 ? workTurns[index - 1] : undefined;
+      const previous = index > 0 ? folderTurns[index - 1] : undefined;
       const entry = resolveMobileTranscriptHandoff({
         previous: previous?.authority,
         current: turn.authority,
@@ -1178,12 +1196,12 @@ export function useThreadTranscriptRows(
       if (entry !== undefined) map.set(String(turn.turnId), entry);
     }
     return map;
-  }, [modelOptions, providerDirectory, workTurns]);
-  const codeHandoffs = useMemo(() => {
+  }, [modelOptions, providerDirectory, folderTurns]);
+  const checkoutHandoffs = useMemo(() => {
     const map = new Map<string, MobileTranscriptHandoffEntry>();
-    if (codeTurns === undefined) return map;
+    if (checkoutTurns === undefined) return map;
     let previous: { readonly providerInstanceId: string; readonly modelId: string } | undefined;
-    for (const turn of codeTurns) {
+    for (const turn of checkoutTurns) {
       const current =
         turn.providerInstanceId !== undefined && turn.modelId !== undefined
           ? { providerInstanceId: turn.providerInstanceId, modelId: turn.modelId }
@@ -1199,9 +1217,9 @@ export function useThreadTranscriptRows(
       if (current !== undefined) previous = current;
     }
     return map;
-  }, [codeTurns, modelOptions, providerDirectory]);
+  }, [checkoutTurns, modelOptions, providerDirectory]);
   // One line per usage-limit stop, except the one the working pill names now.
-  // Code keeps its latest turn's alone, as on the desktop.
+  // For a checkout, show only the latest turn’s note, as on the desktop.
   const { stopInPill } = props;
   const limitNotes = useMemo(() => {
     const notes = new Map<string, string>();
@@ -1216,7 +1234,7 @@ export function useThreadTranscriptRows(
         usageLimitLine(limit, providerName === undefined ? undefined : fullLabel, new Date()),
       );
     };
-    for (const turn of workTurns ?? []) {
+    for (const turn of folderTurns ?? []) {
       const limit = turn.failure?.usageLimit;
       if (limit !== undefined && String(turn.turnId) !== stopInPill)
         add(String(turn.turnId), limit, turn.authority);
@@ -1225,26 +1243,27 @@ export function useThreadTranscriptRows(
       if (attempt.usageLimit !== undefined && String(attempt.id) !== stopInPill)
         add(String(attempt.id), attempt.usageLimit, attempt);
     }
-    const codeTurn = codeConversation?.hasLater === false ? codeTurns?.at(-1) : undefined;
-    if (codeTurn?.usageLimit !== undefined && codeTurn.operationId !== stopInPill)
-      add(codeTurn.operationId, codeTurn.usageLimit, {
-        providerInstanceId: codeTurn.providerInstanceId ?? "",
-        modelId: codeTurn.modelId ?? "",
+    const checkoutTurn =
+      checkoutConversation?.hasLater === false ? checkoutTurns?.at(-1) : undefined;
+    if (checkoutTurn?.usageLimit !== undefined && checkoutTurn.operationId !== stopInPill)
+      add(checkoutTurn.operationId, checkoutTurn.usageLimit, {
+        providerInstanceId: checkoutTurn.providerInstanceId ?? "",
+        modelId: checkoutTurn.modelId ?? "",
       });
     return notes;
   }, [
-    codeConversation?.hasLater,
-    codeTurns,
+    checkoutConversation?.hasLater,
+    checkoutTurns,
     modelOptions,
     providerDirectory,
     stopInPill,
     view,
-    workTurns,
+    folderTurns,
   ]);
   const attachmentsByMessage = useMemo(
     () =>
       view === undefined
-        ? new Map<string, ReadonlyArray<ChatAttachment>>()
+        ? new Map<string, ReadonlyArray<FolderlessAttachment>>()
         : placeAttachments({
             attachments: view.attachments,
             turns: view.turns,
@@ -1257,14 +1276,14 @@ export function useThreadTranscriptRows(
     props.focus?.message?.role === "assistant" ? props.focus.onReplyOffset : undefined;
   const focusContentId =
     props.focus?.message?.contentId ??
-    (focusTurnId === undefined || chat.view === undefined
+    (focusTurnId === undefined || textState.view === undefined
       ? undefined
-      : chat.view.turns
+      : textState.view.turns
           .find((turn) => String(turn.id) === focusTurnId)
           ?.userMessageRef.contentId.toString());
   const { awaitingLiveRead = false, replyDetail, turnActionsFor, onContinueOnDesktop } = props;
   const { threadLinks } = props;
-  const { activeAttempt, retryableAttempt } = chat;
+  const { activeAttempt, retryableAttempt } = textState;
   const canRetry = !awaitingLiveRead && props.allowProductMutations && activeAttempt === undefined;
   const { agentLabels } = props;
   const shared = useMemo<TranscriptShared>(
@@ -1340,16 +1359,16 @@ export function useThreadTranscriptRows(
       );
     }
 
-    // Only committed text belongs here. Ordinary Chat also draws loose content,
+    // History contains only committed text. A live thread can also show loose content,
     // tool activity, prompt links and actions that can start another turn.
     if (history) {
       const byId = new Map(history.contents.map((body) => [body.contentId, body]));
-      const textFor = (ref: ChatContentReference, role: "user" | "assistant") => {
+      const textFor = (ref: FolderlessContentReference, role: "user" | "assistant") => {
         const content = byId.get(ref.contentId);
         return content?.role === role && content.digest === ref.digest ? content.body : undefined;
       };
       if (history.turns.length === 0)
-        row("chat-empty", <Text style={styles.metaText}>{t("No messages yet")}</Text>);
+        row("thread.text.empty", <Text style={styles.metaText}>{t("No messages yet")}</Text>);
       history.turns.forEach((turn, index) => {
         const prompt = turn.userMessageRef;
         const attempt = turn.attempts.at(-1);
@@ -1359,7 +1378,7 @@ export function useThreadTranscriptRows(
         const focusReply = reply !== undefined && reply.contentId === focusContentId;
         const focused = prompt.contentId === focusContentId || focusReply;
         row(
-          `chat:${prompt.contentId}`,
+          `thread.text:${prompt.contentId}`,
           <View
             style={[styles.turn, index === 0 && !hasEarlier ? null : styles.nextTurn]}
             {...focusMark(focused, "mobile-thread-focused-message")}
@@ -1401,27 +1420,30 @@ export function useThreadTranscriptRows(
       return rows;
     }
 
-    if (workTurns !== undefined) {
-      if (workTurns.length === 0)
-        row("work-empty", <Text style={styles.metaText}>{MOBILE_COPY.transcriptEmpty}</Text>);
-      workTurns.forEach((turn, index) => {
+    if (folderTurns !== undefined) {
+      if (folderTurns.length === 0)
+        row(
+          "thread.folder.empty",
+          <Text style={styles.metaText}>{MOBILE_COPY.transcriptEmpty}</Text>,
+        );
+      folderTurns.forEach((turn, index) => {
         const id = String(turn.turnId);
         row(
-          `work:${id}`,
-          <WorkTurnRow
+          `thread.folder:${id}`,
+          <FolderTurnRow
             first={index === 0 && !hasEarlier}
             focused={id === focusTurnId}
-            handoff={workHandoffs.get(id)}
+            handoff={folderHandoffs.get(id)}
             limitNote={limitNotes.get(id)}
-            newest={index === workTurns.length - 1}
-            promptTargets={mobileWorkTurnTargets(workTurns, index, "user")}
+            newest={index === folderTurns.length - 1}
+            promptTargets={mobileFolderTurnTargets(folderTurns, index, "user")}
             replyTargets={
               turn.status === "completed"
-                ? mobileWorkTurnTargets(workTurns, index, "assistant")
+                ? mobileFolderTurnTargets(folderTurns, index, "assistant")
                 : undefined
             }
             shared={shared}
-            strict={strictNote(turn.strictKept, workTurns[index - 1]?.strictKept)}
+            strict={strictNote(turn.strictKept, folderTurns[index - 1]?.strictKept)}
             turn={turn}
           />,
           id === focusTurnId,
@@ -1434,24 +1456,30 @@ export function useThreadTranscriptRows(
         );
       });
     }
-    if (codeTurns !== undefined) {
-      if (codeTurns.length === 0)
-        row("code-empty", <Text style={styles.metaText}>{MOBILE_COPY.transcriptEmpty}</Text>);
-      codeTurns.forEach((turn, index) => {
+    if (checkoutTurns !== undefined) {
+      if (checkoutTurns.length === 0)
+        row(
+          "thread.checkout.empty",
+          <Text style={styles.metaText}>{MOBILE_COPY.transcriptEmpty}</Text>,
+        );
+      checkoutTurns.forEach((turn, index) => {
         const id = turn.operationId;
         row(
-          `code:${id}`,
-          <CodeTurnRow
+          `thread.checkout:${id}`,
+          <CheckoutTurnRow
             first={index === 0 && !hasEarlier}
             focused={id === focusTurnId}
-            handoff={codeHandoffs.get(id)}
+            handoff={checkoutHandoffs.get(id)}
             limitNote={limitNotes.get(id)}
-            live={codeConversation !== undefined && isCodeTurnUnderWay(codeConversation, turn)}
-            newest={index === codeTurns.length - 1}
-            promptTargets={mobileCodeTurnTargets(codeTurns, index, "user")}
-            replyTargets={mobileCodeTurnTargets(codeTurns, index, "assistant")}
+            live={
+              checkoutConversation !== undefined &&
+              isCheckoutTurnUnderWay(checkoutConversation, turn)
+            }
+            newest={index === checkoutTurns.length - 1}
+            promptTargets={mobileCheckoutTurnTargets(checkoutTurns, index, "user")}
+            replyTargets={mobileCheckoutTurnTargets(checkoutTurns, index, "assistant")}
             shared={shared}
-            strict={strictNote(turn.strictKept, codeTurns[index - 1]?.strictKept)}
+            strict={strictNote(turn.strictKept, checkoutTurns[index - 1]?.strictKept)}
             turn={turn}
           />,
           id === focusTurnId,
@@ -1462,8 +1490,8 @@ export function useThreadTranscriptRows(
     }
     if (view !== undefined) {
       rowAboveTurns(
-        "chat-head",
-        <View style={styles.chatHead}>
+        "thread.text.head",
+        <View style={styles.folderlessThreadHead}>
           {view.thread.handoffWarning !== undefined ? (
             <Text style={styles.warningText} testID="mobile-thread-handoff-warning">
               {MOBILE_COPY.handoffWarning}
@@ -1472,7 +1500,7 @@ export function useThreadTranscriptRows(
           {looseAttachments.length > 0 ? (
             <View testID="mobile-thread-meta">
               <SentAttachments
-                attachments={looseAttachments.map(chatAttachment)}
+                attachments={looseAttachments.map(folderlessAttachment)}
                 source={shared.attachmentSource}
                 user={false}
               />
@@ -1482,8 +1510,8 @@ export function useThreadTranscriptRows(
       );
       if (messages.length === 0)
         row(
-          "chat-empty",
-          <View style={styles.emptyChat} testID="mobile-thread-empty">
+          "thread.text.empty",
+          <View style={styles.emptyFolderlessThread} testID="mobile-thread-empty">
             <Text style={styles.emptyTitle}>{MOBILE_COPY.threadStart}</Text>
             <Text style={styles.emptyBody}>{MOBILE_COPY.threadStartHelp}</Text>
           </View>,
@@ -1492,10 +1520,10 @@ export function useThreadTranscriptRows(
         const role = content.role.toLowerCase();
         return role !== "user" && role !== "human";
       });
-      // A Chat turn may have many message rows, but its outcome belongs to
+      // A folderless turn may have many message rows, but its outcome belongs to
       // the last reply alone, or to the prompt if it never got a reply.
-      const outcomeByContentId = new Map<string, ChatAttempt["outcome"]>();
-      const turnByContentId = new Map<string, ChatTurnView>();
+      const outcomeByContentId = new Map<string, FolderlessAttempt["outcome"]>();
+      const turnByContentId = new Map<string, FolderlessTurnView>();
       const knownAttempts = new Set<string>();
       const decisionByTurnId = new Map(
         (view.routeDecisions ?? []).map((entry) => [String(entry.turnId), entry.decision]),
@@ -1525,14 +1553,14 @@ export function useThreadTranscriptRows(
           );
         }
       }
-      const sources = new Map<string, ChatCitation[]>();
-      const looseSources: ChatCitation[] = [];
+      const sources = new Map<string, FolderlessCitation[]>();
+      const looseSources: FolderlessCitation[] = [];
       for (const citation of view.citations) {
         const attemptId = String(citation.attemptId);
         if (!knownAttempts.has(attemptId)) looseSources.push(citation);
         else sources.set(attemptId, [...(sources.get(attemptId) ?? []), citation]);
       }
-      const mayRetry = (attempt: ChatAttempt | undefined) =>
+      const mayRetry = (attempt: FolderlessAttempt | undefined) =>
         canRetry &&
         retryableAttempt !== undefined &&
         attempt !== undefined &&
@@ -1557,12 +1585,12 @@ export function useThreadTranscriptRows(
         const started = attempts.starts.get(id);
         const ended = attempts.ends.get(id);
         const unanswered = attempts.unanswered.get(id) ?? [];
-        const before = chatAnnotations.beforeContentId.get(id);
+        const before = folderlessThreadAnnotations.beforeContentId.get(id);
         const activityAbove = started !== undefined && drawsActivity(started);
         if (activityAbove)
           row(
-            `chat-attempt:${String(started.id)}`,
-            <ChatAttemptRow
+            `thread.text.attempt:${String(started.id)}`,
+            <FolderlessAttemptRow
               after={undefined}
               attempt={started}
               before={before}
@@ -1574,9 +1602,9 @@ export function useThreadTranscriptRows(
             />,
           );
         row(
-          `chat:${id}`,
-          <ChatMessageRow
-            after={chatAnnotations.afterContentId.get(id)}
+          `thread.text:${id}`,
+          <FolderlessMessageRow
+            after={folderlessThreadAnnotations.afterContentId.get(id)}
             at={messageTimes.get(id)}
             before={activityAbove ? undefined : before}
             citations={ended === undefined ? undefined : sources.get(String(ended.id))}
@@ -1608,8 +1636,8 @@ export function useThreadTranscriptRows(
           const attemptId = String(attempt.id);
           const citations = sources.get(attemptId);
           const limitNote = limitNotes.get(attemptId);
-          const above = chatAnnotations.beforeContentId.get(attemptId);
-          const below = chatAnnotations.afterContentId.get(attemptId);
+          const above = folderlessThreadAnnotations.beforeContentId.get(attemptId);
+          const below = folderlessThreadAnnotations.afterContentId.get(attemptId);
           if (
             drawsActivity(attempt) ||
             drawsEnd(attempt, limitNote, citations) ||
@@ -1617,8 +1645,8 @@ export function useThreadTranscriptRows(
             below !== undefined
           )
             row(
-              `chat-attempt:${attemptId}`,
-              <ChatAttemptRow
+              `thread.text.attempt:${attemptId}`,
+              <FolderlessAttemptRow
                 after={below}
                 attempt={attempt}
                 before={above}
@@ -1631,12 +1659,16 @@ export function useThreadTranscriptRows(
             );
         }
       });
-      if (chatAnnotations.trailing.length > 0 || looseSources.length > 0)
+      if (folderlessThreadAnnotations.trailing.length > 0 || looseSources.length > 0)
         row(
-          "chat-trailing",
+          "thread.text.trailing",
           <View style={styles.turn}>
-            <ChatSources citations={looseSources} shared={shared} />
-            <ChatAnnotations annotations={chatAnnotations.trailing} id="trailing" shared={shared} />
+            <FolderlessSources citations={looseSources} shared={shared} />
+            <FolderlessThreadAnnotations
+              annotations={folderlessThreadAnnotations.trailing}
+              id="trailing"
+              shared={shared}
+            />
           </View>,
         );
     }
@@ -1647,10 +1679,10 @@ export function useThreadTranscriptRows(
     attempts,
     awaitingLiveRead,
     canRetry,
-    chatAnnotations,
-    codeConversation,
-    codeHandoffs,
-    codeTurns,
+    folderlessThreadAnnotations,
+    checkoutConversation,
+    checkoutHandoffs,
+    checkoutTurns,
     earlierState,
     focusContentId,
     focusTurnId,
@@ -1667,8 +1699,8 @@ export function useThreadTranscriptRows(
     shared,
     styles,
     view,
-    workHandoffs,
-    workTurns,
+    folderHandoffs,
+    folderTurns,
     threadLinks,
   ]);
 }

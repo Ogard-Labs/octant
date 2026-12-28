@@ -8,8 +8,8 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { PreparedGoogleCliCredentials } from "../secretStores/googleCliCommandCredentials";
 import type { AggregateId, ToolEgressLaunch, ToolEgressLaunchId } from "@octant/contracts";
-import type { HarnessShellScriptInput } from "../code/repositoryTestProcessPort";
-import type { RepositoryTestProcessResult } from "../code/repositoryTestRunner";
+import type { HarnessShellScriptInput } from "../checkout/repositoryTestProcessPort";
+import type { RepositoryTestProcessResult } from "../checkout/repositoryTestRunner";
 import type {
   ToolEgressCallConfirmation,
   ToolEgressLaunchEnd,
@@ -29,7 +29,7 @@ export interface SandboxedProcessPort {
 }
 
 export interface NativeHarnessShellOptions {
-  /** Bound by the host only for a Code Project's local, unconfined commands. */
+  /** Bound by the host only for a checkout Project's local, unconfined commands. */
   readonly githubLaunch?: PrepareGithubLaunch;
   readonly sandboxPolicy?: () => SandboxPolicySelection | undefined;
   readonly process: SandboxedProcessPort;

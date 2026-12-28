@@ -1,6 +1,6 @@
 import { decodeUtcTimestamp } from "@octant/contracts";
 import type { PendingRequestClient } from "@octant/client-runtime/pending-request-client";
-import type { OctantMode } from "@octant/contracts";
+import type { ThreadRoute } from "@octant/contracts";
 import type {
   ThreadPendingRequest,
   WaitingAsk,
@@ -34,7 +34,7 @@ export interface PendingRequestRowsSource extends PendingRequestFreshness {
   readonly answerClients: PendingRequestAnswerClients;
   /** The clients the asks' own cards answer through; see {@link WaitingAskAnswerClients}. */
   readonly askClients?: WaitingAskAnswerClients | undefined;
-  readonly modes: ReadonlyArray<OctantMode>;
+  readonly modes: ReadonlyArray<ThreadRoute>;
   /** The clock the waits read, advanced once a minute by the shell. */
   readonly now: number;
   /**

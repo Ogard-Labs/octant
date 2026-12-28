@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomBytes, randomUUID } from "node:crypto";
 import {
   CONNECT_CODE_LIFETIME_MS,
@@ -638,7 +639,7 @@ export class SignIn {
     return true;
   }
 
-  #tryCode(waiting: Waiting, typed: string): "code" | "server" | undefined {
+  #tryCode(waiting: Waiting, typed: string): typeof THREAD_ROUTE.checkout | "server" | undefined {
     let code = "";
     if (waiting.back !== undefined) {
       // Read as it stands: what a browser carries could look like a code from the server.

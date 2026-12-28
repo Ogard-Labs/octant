@@ -51,12 +51,12 @@
   }
 }
 .project-conversation
-  .code-thread-workspace__conversation:has(:is(.shell-state, .code-project-empty-hero)) {
+  .checkout-workspace__conversation:has(:is(.shell-state, .code-project-empty-hero)) {
   display: flex;
   flex-direction: column;
 }
 .project-conversation
-  .code-thread-workspace__conversation:has(:is(.shell-state, .code-project-empty-hero))
+  .checkout-workspace__conversation:has(:is(.shell-state, .code-project-empty-hero))
   .transcript-find-anchor {
   display: flex;
   flex: 1 1 auto;
@@ -64,7 +64,7 @@
   min-height: 100%;
 }
 .project-conversation
-  .code-thread-workspace__transcript:has(> :is(.shell-state, .code-project-empty-hero)) {
+  .checkout-workspace__transcript:has(> :is(.shell-state, .code-project-empty-hero)) {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
@@ -72,12 +72,12 @@
   justify-content: center;
   min-height: 100%;
 }
-.project-conversation .code-thread-workspace__transcript > .shell-state,
-.project-conversation .code-thread-workspace__transcript > .code-project-empty-hero {
+.project-conversation .checkout-workspace__transcript > .shell-state,
+.project-conversation .checkout-workspace__transcript > .code-project-empty-hero {
   width: auto;
   margin: auto;
 }
-.project-conversation .code-thread-workspace__transcript > .shell-state {
+.project-conversation .checkout-workspace__transcript > .shell-state {
   grid-template-columns: auto auto;
   align-items: center;
 }

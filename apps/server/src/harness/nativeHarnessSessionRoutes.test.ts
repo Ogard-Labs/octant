@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { randomBytes } from "node:crypto";
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -832,7 +833,7 @@ describe("a paired device answering its own managed child's request", () => {
   const questionId = "00000000-0000-4000-8000-000000000655";
   function fixture(
     extra: {
-      readonly mode?: "chat" | "work" | "code";
+      readonly mode?: ThreadRoute;
       readonly hubActScope?: () => HubActScopePort | undefined;
       readonly threadProjectId?: (threadId: string) => string | undefined;
     } = {},

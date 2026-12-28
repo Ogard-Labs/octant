@@ -1,6 +1,6 @@
 import type { DesktopHostRole, DesktopIdentity } from "@octant/host-runtime";
 import type { DesktopPeerPreflight } from "./desktopPeerStatus";
-import { parseCodeDeepLink } from "./codeDeepLinks";
+import { parseDesktopDeepLink } from "./desktopDeepLinks";
 import {
   CANVAS_PROTOTYPE_HOST_SWITCH,
   CANVAS_PROTOTYPE_ROUTES_SWITCH,
@@ -277,7 +277,7 @@ export function resolvePackagedDesktopLaunch(
     }
     if (deepLink) return refused;
     try {
-      parseCodeDeepLink(arg, identity.scheme);
+      parseDesktopDeepLink(arg, identity.scheme);
       deepLink = true;
     } catch {
       return refused;

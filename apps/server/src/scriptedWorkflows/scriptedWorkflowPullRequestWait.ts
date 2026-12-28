@@ -15,7 +15,7 @@ import {
 import type {
   ForgePullRequestHistoryWindow,
   ForgePullRequestSwitchObservation,
-} from "../code/forgePullRequestPorts";
+} from "../checkout/forgePullRequestPorts";
 
 const MAX_HISTORY_IDS = 50;
 const MAX_APPROVAL_NAMES = 10;

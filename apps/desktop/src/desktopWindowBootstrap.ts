@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import type { BrowserWindowConstructorOptions } from "electron";
 import { DESKTOP_FLAVOR_IDENTITIES } from "@octant/host-runtime";
 import { NATIVE_MAIN_AUTHORITY_HEADER } from "@octant/contracts/nightly-browser";
@@ -117,7 +118,7 @@ export function createMainBrowserWindowOptions(options: {
   readonly capability: string;
   readonly windowId: string;
   readonly initialProjectId?: string;
-  readonly initialThreadMode?: "code" | "work";
+  readonly initialThreadMode?: FolderBoundRoute;
   readonly initialThreadId?: string;
   readonly localUpdatePreferences?: boolean;
   /** An Octant Nightly client window, whose bridge omits Octant-only administration. */

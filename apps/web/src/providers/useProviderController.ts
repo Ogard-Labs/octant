@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import {
   OH_MY_PI_MINIMUM_VERSION,
   isOutsideDriverProviderInstance,
@@ -2226,7 +2227,7 @@ export function useProviderController(options: ProviderControllerOptions) {
             ...(client.threadProjectCode === undefined
               ? {}
               : {
-                  readProjectCode: async (threadId: string, mode: "work" | "code") =>
+                  readProjectCode: async (threadId: string, mode: FolderBoundRoute) =>
                     (await client.threadProjectCode?.({ kind: "project-code", threadId, mode }))
                       ?.projectCode ?? { status: "none" as const },
                 }),

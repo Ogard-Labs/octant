@@ -1,8 +1,8 @@
 import type { MobileAutomationCatalog } from "@octant/client-runtime/mobile-automations-client";
 import {
-  automationCodeDraftFixture,
+  automationCheckoutDraftFixture,
   automationDefinitionFixture,
-  automationWorkDraftFixture,
+  automationFolderDraftFixture,
 } from "@octant/domain/automation-fixtures";
 import { draftRoutineFromRequest } from "@octant/domain/routine-request-draft";
 import { describe, expect, it } from "vitest";
@@ -26,8 +26,8 @@ const CONTEXT = { now: NOW, timeZone: "Europe/Oslo" };
 const ACTOR = "aa000000-0000-4000-8000-0000000000b0";
 const NEW_ID = "aa000000-0000-4000-8000-0000000000c0";
 
-const work = automationWorkDraftFixture();
-const code = automationCodeDraftFixture();
+const work = automationFolderDraftFixture();
+const code = automationCheckoutDraftFixture();
 const option = (draft: typeof work, name: string) =>
   ({
     projectId: draft.projectId,

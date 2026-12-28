@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { DesktopPaneClient } from "@octant/client-runtime/desktop-pane-client";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import type { DesktopRecipe, DesktopRecipeKeyChange } from "@octant/contracts/desktop-lease";
@@ -8,7 +10,7 @@ import { DesktopSpendCapSettings } from "../settings/DesktopSpendCapSettings";
 import { SettingsSection } from "../settings/primitives";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 
-type DesktopRecipeProjectSummary = Extract<ProjectSummary, { readonly type: "code" | "work" }>;
+type DesktopRecipeProjectSummary = Extract<ProjectSummary, { readonly type: FolderBoundRoute }>;
 
 export interface RemoteHostDesktopRecipesProps {
   readonly projectClient?: Pick<ProjectClient, "bootstrap" | "executeProject">;
@@ -16,7 +18,7 @@ export interface RemoteHostDesktopRecipesProps {
 }
 
 /**
- * Code Project disposable desktop recipes and host-wide monthly spend cap on a
+ * checkout Project disposable desktop recipes and host-wide monthly spend cap on a
  * browser the host's own person paired at Full. The host accepts recipe and
  * spend-cap changes from a local window or a Full host-person paired device
  * and journals the device as the actor.
@@ -36,7 +38,8 @@ export function RemoteHostDesktopRecipes(props: RemoteHostDesktopRecipesProps) {
       const bootstrap = await projectClient.bootstrap();
       const desktopProjects = bootstrap.active.filter(
         (project): project is DesktopRecipeProjectSummary =>
-          (project.type === "code" || project.type === "work") && project.lifecycle === "active",
+          (project.type === THREAD_ROUTE.checkout || project.type === THREAD_ROUTE.folder) &&
+          project.lifecycle === "active",
       );
       setProjects(desktopProjects);
     } catch {
@@ -56,7 +59,7 @@ export function RemoteHostDesktopRecipes(props: RemoteHostDesktopRecipesProps) {
   const handleChange = useCallback(
     async (recipe: DesktopRecipe | null, key?: DesktopRecipeKeyChange): Promise<boolean> => {
       if (activeProject === undefined || projectClient === undefined) return false;
-      const isWork = activeProject.type === "work";
+      const isWork = activeProject.type === THREAD_ROUTE.folder;
       const result = await projectClient.executeProject({
         kind: isWork ? "change-work-project-desktop-recipe" : "change-code-project-desktop-recipe",
         projectId: activeProject.id,
@@ -86,12 +89,12 @@ export function RemoteHostDesktopRecipes(props: RemoteHostDesktopRecipesProps) {
       ) : activeProject === undefined ? (
         <SettingsSection title="Desktop recipes">
           <p className="text-xs text-muted-foreground">
-            No Code or Work Projects on this computer yet.
+            No Projects with folders on this computer yet.
           </p>
         </SettingsSection>
       ) : (
         <SettingsSection
-          description="Choose the disposable desktop provider, screen size, and lease limits each Code or Work Project uses."
+          description="Choose the disposable desktop provider, screen size, and lease limits each Project with a folder uses."
           title="Desktop recipes"
         >
           {projects.length > 1 ? (

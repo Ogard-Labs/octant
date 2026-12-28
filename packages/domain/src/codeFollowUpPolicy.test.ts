@@ -1,5 +1,5 @@
 import { decodeCodeProjectPullRequestRow, type CodeProjectPullRequestRow } from "@octant/contracts";
-import { decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeThreadId } from "@octant/contracts/thread-id";
 import type { AggregateVersion, UtcTimestamp } from "@octant/contracts/events";
 import { describe, expect, it } from "vitest";
 import {
@@ -11,10 +11,10 @@ import {
   type LinkedPullRequestDefinitiveChecks,
 } from "./codeFollowUpPolicy";
 
-const threadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000001");
+const threadId = decodeThreadId("20000000-0000-4000-8000-000000000001");
 const now = "2026-07-21T12:00:00.000Z" as UtcTimestamp;
 
-describe("code thread follow-up policy", () => {
+describe("checkout thread follow-up policy", () => {
   it("opens follow-up on a new trigger and adopts newer, ignores older", () => {
     const first = evaluateCodeFollowUpTrigger(threadId, undefined, {
       sequence: 5,
@@ -154,7 +154,7 @@ describe("code thread follow-up policy", () => {
 });
 
 describe("failing checks follow-up trigger derivation", () => {
-  const otherThreadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000002");
+  const otherThreadId = decodeThreadId("20000000-0000-4000-8000-000000000002");
   const emptyState: ReadonlyMap<string, LinkedPullRequestDefinitiveChecks> = new Map();
 
   function checksRow(

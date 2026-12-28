@@ -1,5 +1,5 @@
 /**
- * How the next Chat or Work turn gets the conversation so far.
+ * How the next folderless or folder turn gets the conversation so far.
  *
  * A provider either keeps a thread's conversation in a session of its own
  * (`runtime`), which a follow-up must resume, or leaves it to the host

@@ -48,7 +48,7 @@ function offer(overrides: Partial<ImageGenerationOffer> = {}): ImageGenerationOf
   return {
     offerId,
     kind: "generate",
-    threadKind: "code-thread",
+    threadKind: "thread.checkout",
     scopeId,
     prompt: "A lighthouse at dusk, oil painting",
     variantCount: 1,
@@ -77,7 +77,7 @@ function renderPrompt(fake: ServiceOfferClient, keptIn: "project" | "thread" = "
       keptIn={keptIn}
       profiles={profiles}
       scopeId={scopeId}
-      threadKind="code-thread"
+      threadKind="thread.checkout"
       turnActive={false}
     />,
   );
@@ -85,7 +85,7 @@ function renderPrompt(fake: ServiceOfferClient, keptIn: "project" | "thread" = "
 
 const narration = {
   kind: "narrate",
-  threadKind: "code-thread",
+  threadKind: "thread.checkout",
   scopeId,
   offerId,
   requestedAt: "2026-11-07T10:00:00.000Z",
@@ -99,7 +99,7 @@ const narration = {
 };
 const recording = {
   kind: "transcribe",
-  threadKind: "code-thread",
+  threadKind: "thread.checkout",
   scopeId,
   offerId,
   requestedAt: "2026-11-07T10:00:00.000Z",
@@ -110,7 +110,7 @@ const recording = {
 };
 const videoSave = {
   kind: "video-save",
-  threadKind: "code-thread",
+  threadKind: "thread.checkout",
   scopeId,
   offerId,
   requestedAt: "2026-11-07T10:00:00.000Z",
@@ -121,7 +121,7 @@ const videoSave = {
 };
 const imageSave = {
   kind: "save",
-  threadKind: "code-thread",
+  threadKind: "thread.checkout",
   scopeId,
   offerId,
   requestedAt: "2026-11-07T10:00:00.000Z",
@@ -132,7 +132,7 @@ const imageSave = {
 const videoGenerate = {
   offerId,
   kind: "video-generate",
-  threadKind: "code-thread",
+  threadKind: "thread.checkout",
   scopeId,
   prompt: "A paper boat drifting across a pond",
   images: [],
@@ -225,7 +225,7 @@ describe("ServiceOfferPrompt", () => {
     renderPrompt(client);
     await waitFor(() => expect(listed).toHaveBeenCalled());
     await expect(listed.mock.results[0]?.value).resolves.toMatchObject({
-      offers: [{ scopeId, threadKind: "code-thread" }],
+      offers: [{ scopeId, threadKind: "thread.checkout" }],
     });
     // The card's lazy chunk settles after the list does.
     await new Promise((resolve) => setTimeout(resolve, 20));
@@ -240,7 +240,7 @@ describe("ServiceOfferPrompt", () => {
       const fake = client([
         decodeTranscriptionOffer({
           kind: "transcribe",
-          threadKind: "code-thread",
+          threadKind: "thread.checkout",
           scopeId,
           offerId,
           requestedAt: "2026-11-07T10:00:00.000Z",
@@ -274,7 +274,7 @@ describe("ServiceOfferPrompt", () => {
       const fake = client([
         decodeNarrationOffer({
           kind: "narrate",
-          threadKind: "code-thread",
+          threadKind: "thread.checkout",
           scopeId,
           offerId,
           requestedAt: "2026-11-07T10:00:00.000Z",
@@ -311,7 +311,7 @@ describe("ServiceOfferPrompt", () => {
     const fake = client([
       decodeNarrationOffer({
         kind: "narrate",
-        threadKind: "code-thread",
+        threadKind: "thread.checkout",
         scopeId,
         offerId,
         requestedAt: "2026-11-07T10:00:00.000Z",
@@ -342,7 +342,7 @@ describe("ServiceOfferPrompt", () => {
     const videoOffer = decodeVideoGenerateOffer({
       offerId,
       kind: "video-generate",
-      threadKind: "code-thread",
+      threadKind: "thread.checkout",
       scopeId,
       prompt: "A paper boat drifting across a pond",
       images: [],
@@ -443,7 +443,7 @@ describe("ServiceOfferPrompt", () => {
         keptIn="project"
         profiles={[]}
         scopeId={scopeId}
-        threadKind="code-thread"
+        threadKind="thread.checkout"
         turnActive={false}
       />,
     );
@@ -471,7 +471,7 @@ describe("ServiceOfferPrompt", () => {
         keptIn="project"
         profiles={[...profiles, { ...profile(bfl, "BFL", ["flux-pro"]), driverKind: "bfl-image" }]}
         scopeId={scopeId}
-        threadKind="code-thread"
+        threadKind="thread.checkout"
         turnActive={false}
       />,
     );
@@ -552,7 +552,7 @@ describe("ServiceOfferPrompt", () => {
       {
         offerId,
         kind: "save",
-        threadKind: "code-thread",
+        threadKind: "thread.checkout",
         scopeId,
         jobId: "cc000000-0000-4000-8000-000000000030",
         attachmentId: "cc000000-0000-4000-8000-000000000031",
@@ -575,7 +575,7 @@ describe("ServiceOfferPrompt", () => {
       {
         offerId,
         kind: "save",
-        threadKind: "code-thread",
+        threadKind: "thread.checkout",
         scopeId,
         jobId: "cc000000-0000-4000-8000-000000000030",
         attachmentId: "cc000000-0000-4000-8000-000000000031",
@@ -599,7 +599,7 @@ it("requires a fresh diff before applying an edited repository rule", async () =
     kind: "repo-lesson",
     offerId,
     scopeId,
-    threadKind: "code-thread",
+    threadKind: "thread.checkout",
     requestedAt: "2026-11-07T10:00:00.000Z",
     path: "AGENTS.md",
     section: "Lessons",

@@ -28,6 +28,7 @@
 // Run: bun apps/server/src/canvas/canvasNetworkBrowser.smoke.ts
 // Exits 2 with an explanation if no Chromium executable is found.
 
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { access, readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { constants } from "node:fs";
@@ -195,7 +196,7 @@ addEventListener("message", (event) => {
 }
 
 const provenance = {
-  mode: "chat",
+  mode: THREAD_ROUTE.text,
   projectId: "77777777-7777-4777-8777-777777777777",
   threadId: "88888888-8888-4888-8888-888888888888",
 } as unknown as CanvasProvenance;

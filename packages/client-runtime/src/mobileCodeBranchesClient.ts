@@ -1,9 +1,10 @@
+import { THREAD_COMMAND_PATH } from "@octant/contracts/thread-protocol";
 import {
-  CodeCommandResult,
+  CheckoutThreadCommandResult,
   decodeCodeOperationCommand,
   decodeHostAnswer,
   type CodeOperationCommand,
-  type CodeThread,
+  type ThreadWithCheckout,
 } from "@octant/contracts";
 import { decidesCodeEffectsByApproval } from "@octant/domain";
 import { executeMobileCodeOperation } from "./mobileCodeOperationsClient";
@@ -26,7 +27,7 @@ export interface MobileBranchChoices {
   readonly changedPaths: ReadonlyArray<string>;
 }
 
-type SwitchScope = Pick<CodeThread, "id" | "checkoutId" | "projectId">;
+type SwitchScope = Pick<ThreadWithCheckout, "id" | "checkoutId" | "projectId">;
 
 async function readCheckout(transport: MobileRemoteTransport, thread: SwitchScope) {
   const observed = await executeMobileCodeOperation(
@@ -60,7 +61,7 @@ export async function loadMobileBranchChoices(
       readCheckout(transport, thread),
       transport.authenticatedFetch({
         method: "POST",
-        path: "/api/code/commands",
+        path: THREAD_COMMAND_PATH.checkout,
         body: JSON.stringify({ kind: "list-code-worktree-refs", projectId: thread.projectId }),
       }),
     ]);
@@ -68,7 +69,7 @@ export async function loadMobileBranchChoices(
       return { status: checkout.status, message: checkout.message || failure };
     if (!response.ok)
       return { status: response.status === 403 ? "refused" : "unavailable", message: failure };
-    const listed = decodeHostAnswer(CodeCommandResult)(await response.json());
+    const listed = decodeHostAnswer(CheckoutThreadCommandResult)(await response.json());
     if (listed.kind !== "worktree-refs-listed" || listed.projectId !== thread.projectId)
       return { status: "unavailable", message: failure };
     const { head } = checkout.value;
@@ -122,7 +123,7 @@ export type MobileSwitchOutcome =
  */
 export async function switchMobileCodeBranch(input: {
   readonly transport: MobileRemoteTransport;
-  readonly thread: CodeThread;
+  readonly thread: ThreadWithCheckout;
   readonly branch: string;
   readonly stateToken: string;
   readonly dirty: "refuse" | "stash";

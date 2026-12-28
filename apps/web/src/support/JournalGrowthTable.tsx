@@ -1,6 +1,8 @@
+import { THREAD_ROUTES } from "@octant/contracts/thread-protocol";
 import { useEffect, useState, type ReactNode } from "react";
 import type { DiagnosticsExportClient } from "@octant/client-runtime/diagnostics-export-client";
 import type { JournalGrowth } from "@octant/contracts";
+import { THREAD_SCOPE_LABEL } from "@octant/domain/thread-scope-labels";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { SettingsFold } from "../settings/primitives";
 
@@ -140,13 +142,17 @@ function JournalGrowthFold(props: {
   );
 }
 
-/**
- * A kind as a person reads it: "code-thread" is "Code thread". The kind is a
- * fixed word list on the host, so its words are already plain; only the
- * hyphens and the lower-case start were machine.
- */
+/** The host counts all threads together. Earlier hosts can still report the individual scopes. */
 function kindName(kind: string): string {
-  const words = kind.replace(/[-_.]+/g, " ").trim();
+  let name = kind;
+  for (const mode of THREAD_ROUTES) {
+    if (!kind.startsWith(mode + "-")) continue;
+    name = kind.slice(mode.length + 1);
+    if (name === "thread") return THREAD_SCOPE_LABEL[mode];
+    if (name === "settings") return THREAD_SCOPE_LABEL[mode] + " settings";
+    break;
+  }
+  const words = name.replace(/[-_.]+/g, " ").trim();
   return words.length === 0 ? kind : words.charAt(0).toUpperCase() + words.slice(1);
 }
 

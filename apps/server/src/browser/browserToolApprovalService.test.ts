@@ -285,7 +285,7 @@ describe("BrowserToolApprovalService", () => {
     expect(remembered).toHaveLength(1);
   });
 
-  it("a browser approval from a routine's Work turn reaches an open local window", async () => {
+  it("a browser approval from a routine's folder turn reaches an open local window", async () => {
     const otherProjectWindow = "60000000-0000-4000-8000-000000000002" as never;
     const remembered: Array<unknown> = [];
     const service = new BrowserToolApprovalService({

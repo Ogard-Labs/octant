@@ -195,7 +195,8 @@ describe("ExtensionsSettingsView — MCP & Connectors surface", () => {
     await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
     expect(screen.getByText("1.2.0")).toBeInTheDocument();
     expect(screen.getByText("macos")).toBeInTheDocument();
-    expect(screen.getByText("code")).toBeInTheDocument();
+    expect(screen.getByText(/Works in general threads/)).toBeInTheDocument();
+    expect(screen.queryByText(/^(chat|work|code)$/i)).not.toBeInTheDocument();
     expect(screen.getByRole("status", { name: /effective/i })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /marketplace/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /import local/i })).not.toBeInTheDocument();

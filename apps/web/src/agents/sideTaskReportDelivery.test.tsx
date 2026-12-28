@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { decodeSideTaskOffer, type SideTask } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { SideTaskProvider, type SideTaskProviderProps } from "../followUps/SideTaskCards";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import { listsOf } from "../threadReferences/threadReferenceLists.test-support";
 import { ThreadReferencesContext } from "../threadReferences/ThreadReferences";
 import { SideTaskReportCards } from "./SideTaskReportCards";
@@ -144,7 +144,7 @@ describe("SideTaskReportCards", () => {
 
 describe("the thread a report came from", () => {
   const parentThreadId = "00000000-0000-4000-8000-000000000020";
-  const child: ChatThreadNavigationItem = {
+  const child: ThreadNavigationItem = {
     threadId: "00000000-0000-4000-8000-000000000099",
     title: "Install docs thread",
     projectId: "project-1",
@@ -154,7 +154,7 @@ describe("the thread a report came from", () => {
     provider: { displayName: "Claude", driverKind: "claude" },
     modelId: "claude-opus-5-5",
   };
-  const namesake: ChatThreadNavigationItem = {
+  const namesake: ThreadNavigationItem = {
     threadId: "00000000-0000-4000-8000-000000000098",
     title: "Newer docs thread",
     projectId: "project-1",
@@ -193,7 +193,7 @@ describe("the thread a report came from", () => {
 
   async function renderReport(options: {
     readonly childThreadId?: string;
-    readonly listed?: ReadonlyArray<ChatThreadNavigationItem>;
+    readonly listed?: ReadonlyArray<ThreadNavigationItem>;
   }) {
     const onOpen = vi.fn();
     render(

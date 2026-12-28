@@ -1,22 +1,33 @@
+import type { MoveContinuationField } from "@octant/contracts/thread-protocol";
+import type { MovedFirstMessage } from "@octant/client-runtime/thread-move-request-client";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { scheduleVisibleInterval } from "../../polling/documentVisibility";
 import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  moveMessageKey,
+  moveReviewDestination,
+  replaceableMoveRead,
+  type MoveComputer,
+  type ThreadMovePrompt,
+} from "@octant/domain/thread-move-prompt";
 import type {
   PersonalMoveCommand,
   PersonalMoveResult,
 } from "@octant/contracts/thread-move-requests";
 
 type MoveAction =
+  | { readonly kind: "prompt"; readonly prompt: ThreadMovePrompt }
   | { readonly kind: "retry" | "inspect" | "cancel" }
   | Omit<Extract<PersonalMoveCommand, { kind: "preview-handover" }>, "threadId">
   | Omit<Extract<PersonalMoveCommand, { kind: "publish-handover" }>, "threadId">
   | Omit<Extract<PersonalMoveCommand, { kind: "preview" }>, "threadId">
-  | Omit<
-      Extract<PersonalMoveCommand, { kind: "confirm" }>,
-      "threadId" | "continueCode" | "continueWork" | "continueChat"
-    >;
+  | Omit<Extract<PersonalMoveCommand, { kind: "confirm" }>, "threadId" | MoveContinuationField>;
 
 interface MoveState {
   readonly threadId: string;
+  readonly computers?: ReadonlyArray<MoveComputer> | undefined;
+  readonly continueAt?: string | undefined;
+  readonly draft?: { readonly continuing: boolean; readonly prompt: string };
   readonly note?: string | undefined;
   readonly history?: Extract<PersonalMoveResult, { status: "available" }>["history"];
   readonly result?: PersonalMoveResult;
@@ -26,12 +37,11 @@ interface MoveState {
   readonly continuation?: "accepted" | "unconfirmed";
 }
 
-type Complete = Extract<PersonalMoveResult, { status: "complete" }>;
 type ContinueMove = {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly send: (
     threadId: string,
-    next: NonNullable<Complete["nextChat"] | Complete["nextCode"]>,
+    next: MovedFirstMessage,
     signal: AbortSignal,
   ) => Promise<boolean>;
 };
@@ -42,35 +52,51 @@ export function usePersonalMove(
   windowCapability: string | undefined,
 ) {
   const [state, setState] = useState<MoveState>();
-  const active = useRef<AbortController | undefined>(undefined);
+  const active = useRef<{ controller: AbortController; replaceable: boolean } | undefined>(
+    undefined,
+  );
   const run = useCallback(
     async (action: MoveAction, continuation?: ContinueMove) => {
-      if (!baseUrl || !windowCapability || active.current) return;
+      if (!baseUrl || !windowCapability) return;
+      if (active.current) {
+        if (action.kind !== "prompt" || !active.current.replaceable) return;
+        active.current.controller.abort();
+      }
       const request = new AbortController();
-      active.current = request;
-      const command: PersonalMoveCommand =
-        action.kind === "confirm" && continuation
-          ? {
-              ...action,
-              threadId,
-              ...(continuation.mode === "code"
-                ? { continueCode: true as const }
-                : continuation.mode === "work"
-                  ? { continueWork: true as const }
-                  : { continueChat: true as const }),
-            }
-          : { ...action, threadId };
+      active.current = { controller: request, replaceable: replaceableMoveRead(action) };
       setState((previous) => ({ ...previous, threadId, pending: action.kind }));
       let result;
+      let refusedAt: MoveComputer | undefined;
       let accepted = false;
       try {
-        const { requestPersonalMove } =
+        const { requestPersonalMove, previewPromptedMove, movedFirstMessage, moveContinuation } =
           await import("@octant/client-runtime/thread-move-request-client");
-        result = await requestPersonalMove(
-          { baseUrl, windowCapability, fetch: globalThis.fetch },
-          command,
-          request.signal,
-        );
+        const read = (command: PersonalMoveCommand) =>
+          requestPersonalMove(
+            { baseUrl, windowCapability, fetch: globalThis.fetch },
+            command,
+            request.signal,
+          );
+        if (action.kind === "prompt") {
+          const answer = await previewPromptedMove(
+            threadId,
+            action.prompt.target,
+            async (command) => {
+              const reply = await read(command);
+              return reply ? { kind: "result", result: reply } : { kind: "unconfirmed" };
+            },
+          );
+          result = answer.kind === "result" ? answer.result : undefined;
+          refusedAt = answer.refusedAt;
+        } else {
+          result = await read({
+            ...action,
+            threadId,
+            ...(action.kind === "confirm" && continuation
+              ? moveContinuation(continuation.mode)
+              : {}),
+          });
+        }
         if (
           !request.signal.aborted &&
           continuation &&
@@ -78,36 +104,47 @@ export function usePersonalMove(
           result?.status === "complete" &&
           result.destination === action.destination
         ) {
-          const { nextChat, nextWork, nextCode } = result;
-          const next =
-            continuation.mode === "code"
-              ? nextCode
-              : continuation.mode === "work"
-                ? nextWork
-                : nextChat;
-          if (next && [nextChat, nextWork, nextCode].filter(Boolean).length === 1)
+          const next = movedFirstMessage(continuation.mode, result);
+          if (next)
             accepted = await continuation.send(result.destinationThreadId, next, request.signal);
         }
       } catch {
         // A lost response is ambiguous. Only a new inspection can settle it.
       } finally {
-        if (active.current === request) active.current = undefined;
+        if (active.current?.controller === request) active.current = undefined;
       }
       if (request.signal.aborted) return;
+      if (!result && action.kind === "prompt")
+        result = { status: "refused" as const, message: "Couldn’t check the move. Try again." };
       if (result) {
         const reply = result;
+        const reviewing = moveReviewDestination(reply);
+        const previewed = action.kind === "preview" ? action.destination : refusedAt?.memberId;
         setState((previous) => ({
           threadId,
           result: reply,
-          ...(action.kind === "preview" && reply.status === "refused"
+          computers: reply.status === "available" ? reply.computers : previous?.computers,
+          continueAt: (
+            action.kind === "prompt" ? action.prompt.continuing : previous?.continueAt === reviewing
+          )
+            ? reviewing
+            : undefined,
+          ...(action.kind === "preview" &&
+          previous?.draft &&
+          previous.result?.status === "preview" &&
+          reply.status === "preview" &&
+          moveMessageKey(reply) === moveMessageKey(previous.result)
+            ? { draft: previous.draft }
+            : {}),
+          ...(previewed && reply.status === "refused"
             ? {
                 handover: {
-                  destination: action.destination,
+                  destination: previewed,
                   name:
-                    previous?.result?.status === "available"
-                      ? (previous.result.computers.find((c) => c.memberId === action.destination)
-                          ?.name ?? "the other computer")
-                      : "the other computer",
+                    refusedAt?.name ??
+                    previous?.computers?.find((computer) => computer.memberId === previewed)
+                      ?.name ??
+                    "the other computer",
                 },
               }
             : (action.kind === "preview-handover" || action.kind === "publish-handover") &&
@@ -154,7 +191,7 @@ export function usePersonalMove(
     setState(undefined);
     void run({ kind: "inspect" });
     return () => {
-      active.current?.abort();
+      active.current?.controller.abort();
       active.current = undefined;
     };
   }, [run]);
@@ -176,6 +213,20 @@ export function usePersonalMove(
         ? "Moving this conversation. Check progress in Environment."
         : undefined;
   return {
+    // Environment can be closed without leaving the thread. Keep a person's
+    // edits and opt-out with this review, never in persisted composer text.
+    ...(result?.status === "preview"
+      ? {
+          message: {
+            draft: state.draft,
+            change: (draft: NonNullable<MoveState["draft"]>) =>
+              setState((current) => (current?.result === result ? { ...current, draft } : current)),
+          },
+        }
+      : {}),
+    ...(state.computers ? { computers: state.computers } : {}),
+    ...(state.continueAt ? { continueAt: state.continueAt } : {}),
+    ...(pending === "prompt" ? { preparingPrompt: true as const } : {}),
     ...(state.history ? { history: state.history } : {}),
     ...(state.note ? { note: state.note } : {}),
     async readAttachment(index: number) {

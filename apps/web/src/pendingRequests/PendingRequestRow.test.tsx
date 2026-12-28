@@ -4,7 +4,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
-  chatQuestion,
+  folderlessQuestion,
   codeChildQuestion,
   codeQuestion,
   codeDecision,
@@ -278,8 +278,8 @@ describe("a decision card", () => {
 describe("answering a decision", () => {
   function answerClients() {
     return {
-      chatClient: { execute: vi.fn() },
-      codeClient: {
+      folderlessThreadClient: { execute: vi.fn() },
+      checkoutThreadClient: {
         executeOperation: vi.fn(async () => ({
           kind: "provider-turn-state",
           state: "running",
@@ -287,7 +287,7 @@ describe("answering a decision", () => {
         putEvidence: vi.fn(async () => ({ evidenceId: "evidence-1" })),
       },
       workRequestClient: { execute: vi.fn() },
-      workTurnClient: { startFirstTurn: vi.fn(async () => ({ kind: "accepted" })) },
+      folderTurnClient: { startFirstTurn: vi.fn(async () => ({ kind: "accepted" })) },
     };
   }
 
@@ -299,7 +299,7 @@ describe("answering a decision", () => {
     await send({ kind: "choice", label: "Open it" });
     await send({ kind: "choice", label: "Open it", note: "  " });
     await send({ kind: "choice", label: "Open it", note: " after the smoke tests " });
-    const evidence = clients.codeClient.putEvidence.mock.calls as ReadonlyArray<
+    const evidence = clients.checkoutThreadClient.putEvidence.mock.calls as ReadonlyArray<
       ReadonlyArray<unknown>
     >;
     expect(evidence.map((call) => call[1])).toEqual([
@@ -331,11 +331,14 @@ describe("answering a decision", () => {
 
   it("sends a custom Code reply as written and closes just that decision", async () => {
     const request = richDecision({ deferralKey: "a".repeat(64) });
-    const { send, listDecisions, codeClient, resolveDecision } = customReply(request);
+    const { send, listDecisions, checkoutThreadClient, resolveDecision } = customReply(request);
     const text = "Ask Alex first.\n\nKeep the change local.";
     expect(await send(`  ${text}  `)).toEqual({ status: "answered" });
     expect(listDecisions).toHaveBeenCalledExactlyOnceWith(request.threadId);
-    expect(codeClient.putEvidence).toHaveBeenCalledExactlyOnceWith(request.threadId, text);
+    expect(checkoutThreadClient.putEvidence).toHaveBeenCalledExactlyOnceWith(
+      request.threadId,
+      text,
+    );
     expect(resolveDecision).toHaveBeenCalledExactlyOnceWith({
       key: request.deferralKey,
       threadId: request.threadId,
@@ -350,9 +353,9 @@ describe("answering a decision", () => {
       deferralKey: "b".repeat(64),
     });
     if (request.kind !== "decision" || request.mode !== "work") throw new Error("Expected Work");
-    const { send, workTurnClient, resolveDecision } = customReply(request);
+    const { send, folderTurnClient, resolveDecision } = customReply(request);
     expect(await send("Show both charts.")).toEqual({ status: "answered" });
-    expect(workTurnClient.startFirstTurn).toHaveBeenCalledWith(
+    expect(folderTurnClient.startFirstTurn).toHaveBeenCalledWith(
       expect.objectContaining({
         threadId: request.threadId,
         authority: request.answer.authority,
@@ -368,10 +371,10 @@ describe("answering a decision", () => {
 
   it("scopes a pasted historical reply to the current decision on replay", async () => {
     const request = richDecision({ deferralKey: "a".repeat(64) });
-    const { send, codeClient } = customReply(request);
+    const { send, checkoutThreadClient } = customReply(request);
     const text = "Regarding “Another question?”\n\nYes";
     await send(text);
-    expect(codeClient.putEvidence).toHaveBeenCalledExactlyOnceWith(
+    expect(checkoutThreadClient.putEvidence).toHaveBeenCalledExactlyOnceWith(
       request.threadId,
       `Regarding “${request.text}”\n\n${text}`,
     );
@@ -379,7 +382,7 @@ describe("answering a decision", () => {
 
   it("refuses invalid text, missing capabilities and stale custom answers before sending", async () => {
     const request = richDecision({ deferralKey: "a".repeat(64) });
-    const { send, listDecisions, resolveDecision, codeClient } = customReply(request);
+    const { send, listDecisions, resolveDecision, checkoutThreadClient } = customReply(request);
     expect((await send("  \n ")).status).toBe("refused");
     expect((await send("x".repeat(MAX_DECISION_NOTE_LENGTH + 1))).status).toBe("refused");
     expect((await send("Later", { list: vi.fn(), listDecisions })).status).toBe("refused");
@@ -387,35 +390,35 @@ describe("answering a decision", () => {
     expect(listDecisions).not.toHaveBeenCalled();
     listDecisions.mockResolvedValueOnce({ requests: [], truncated: false });
     expect((await send("Later")).status).toBe("refused");
-    expect(codeClient.putEvidence).not.toHaveBeenCalled();
-    expect(codeClient.executeOperation).not.toHaveBeenCalled();
+    expect(checkoutThreadClient.putEvidence).not.toHaveBeenCalled();
+    expect(checkoutThreadClient.executeOperation).not.toHaveBeenCalled();
     expect(resolveDecision).not.toHaveBeenCalled();
   });
 
   it("never treats a custom reply as a live answer, approval or unkeyed choice", async () => {
-    for (const request of [codeQuestion(), chatQuestion(), workApproval(), codeDecision()]) {
+    for (const request of [codeQuestion(), folderlessQuestion(), workApproval(), codeDecision()]) {
       const clients = customReply(request);
       expect((await clients.send("Yes")).status).toBe("refused");
-      expect(clients.chatClient.execute).not.toHaveBeenCalled();
+      expect(clients.folderlessThreadClient.execute).not.toHaveBeenCalled();
       expect(clients.workRequestClient.execute).not.toHaveBeenCalled();
-      expect(clients.codeClient.putEvidence).not.toHaveBeenCalled();
-      expect(clients.codeClient.executeOperation).not.toHaveBeenCalled();
+      expect(clients.checkoutThreadClient.putEvidence).not.toHaveBeenCalled();
+      expect(clients.checkoutThreadClient.executeOperation).not.toHaveBeenCalled();
       expect(clients.resolveDecision).not.toHaveBeenCalled();
     }
   });
 
   it("keeps a refused turn open and reports a lost acknowledgment without inviting a resend", async () => {
-    const { send, codeClient, resolveDecision } = customReply(
+    const { send, checkoutThreadClient, resolveDecision } = customReply(
       richDecision({ deferralKey: "a".repeat(64) }),
     );
-    codeClient.executeOperation.mockRejectedValueOnce(new Error("refused"));
+    checkoutThreadClient.executeOperation.mockRejectedValueOnce(new Error("refused"));
     expect((await send("Later")).status).toBe("refused");
     expect(resolveDecision).not.toHaveBeenCalled();
     resolveDecision.mockResolvedValueOnce(false).mockRejectedValueOnce(new Error("offline"));
     const pending = { status: "answered", resolutionPending: true };
     expect(await send("Later")).toEqual(pending);
     expect(await send("Later")).toEqual(pending);
-    expect(codeClient.executeOperation).toHaveBeenCalledTimes(3);
+    expect(checkoutThreadClient.executeOperation).toHaveBeenCalledTimes(3);
     expect(resolveDecision).toHaveBeenCalledTimes(2);
   });
 });
@@ -619,7 +622,7 @@ describe("an agent approval row", () => {
 
   it.each([
     ["Code", codeQuestion],
-    ["Chat", chatQuestion],
+    ["Chat", folderlessQuestion],
     [
       "Work",
       () =>
@@ -660,9 +663,9 @@ describe("an agent approval row", () => {
       await expect(
         answerPendingRequest(
           {
-            codeClient: { putEvidence, executeOperation },
+            checkoutThreadClient: { putEvidence, executeOperation },
             workRequestClient: { execute },
-            chatClient: { execute },
+            folderlessThreadClient: { execute },
           } as never,
           request,
           { kind: "choice", label: "main" },

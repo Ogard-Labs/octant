@@ -726,7 +726,7 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
    inside it. The workspace inside paints the opaque workspace colour for the
    main window; in a Zen window that painted a grey slab over the glass. */
 .zen-el .zen-thread-element__surface,
-.zen-el :is(.chat-workspace, .work-thread-workspace, .code-thread-workspace, .workspace-pane) {
+.zen-el :is(.conversation-workspace, .folder-workspace, .checkout-workspace, .workspace-pane) {
   border-radius: 0;
   background: transparent;
 }

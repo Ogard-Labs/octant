@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { randomUUID } from "node:crypto";
 import { Schema } from "effect";
 import type { ProviderAttachmentInput } from "@octant/contracts";
@@ -10,14 +12,14 @@ import {
   type ConversationInputReceipt,
   type ConversationInputReference,
 } from "@octant/contracts/conversation-inputs";
+import { THREAD_SCOPE_DIRECTORIES } from "./threadAttachmentPaths";
 import { ManagedAttachmentStore } from "./managedAttachmentStore";
 import { prepareConversationInputs } from "./conversationInputs";
 
 const uuid = Schema.decodeUnknownSync(Schema.String.check(Schema.isGUID()));
 const SNAPSHOT_PREFIX = "continuation-";
-const directories = { chat: "threads", work: "work-threads", code: "code-threads" } as const;
 export interface ConversationInputOwner {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   readonly projectId?: string | null;
 }
@@ -66,7 +68,7 @@ export class ConversationInputTransfer {
     this.#options = options;
     const store = (mode: ConversationInputOwner["mode"]) =>
       new ManagedAttachmentStore(options.dataDirectory, {
-        scopesDirectory: directories[mode],
+        scopesDirectory: THREAD_SCOPE_DIRECTORIES[mode],
         maxBytes: 131072,
         decodeScopeId: uuid,
         // Ordinary attachment recovery skips this namespace; whole-thread purge
@@ -80,7 +82,11 @@ export class ConversationInputTransfer {
         empty: () => new Error("Continuation input manifest is empty."),
         invalidDisplayName: (message) => new Error(message),
       });
-    this.#stores = { chat: store("chat"), work: store("work"), code: store("code") };
+    this.#stores = {
+      [THREAD_ROUTE.text]: store(THREAD_ROUTE.text),
+      [THREAD_ROUTE.folder]: store(THREAD_ROUTE.folder),
+      [THREAD_ROUTE.checkout]: store(THREAD_ROUTE.checkout),
+    };
   }
 
   async read(

@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -21,13 +22,13 @@ import {
 import type { NavigatorAssistantController } from "../navigator/useNavigatorAssistant";
 import { ZenElementIcon, ZenSurface } from "./ZenSurface";
 
-// The assistant panel shows Navigator's conversation as a Chat thread. The
+// The assistant panel shows Navigator's conversation as a text thread. The
 // thread workspace and its stream are stood in for, so a test decides when a
 // turn is running.
 const navigatorChat = vi.hoisted(() => ({ running: false }));
-vi.mock("../chat/useChatController", () => ({
-  createChatReadCursorStore: () => ({}),
-  useChatController: () => ({
+vi.mock("../folderless/useFolderlessThreadController", () => ({
+  createFolderlessThreadReadCursorStore: () => ({}),
+  useFolderlessThreadController: () => ({
     status: "ready",
     retry: () => {},
     activeView: {
@@ -36,8 +37,8 @@ vi.mock("../chat/useChatController", () => ({
     },
   }),
 }));
-vi.mock("../chat/ChatWorkspace", () => ({
-  ChatWorkspace: () => <p>Navigator conversation</p>,
+vi.mock("../folderless/FolderlessWorkspace", () => ({
+  FolderlessWorkspace: () => <p>Navigator conversation</p>,
 }));
 
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000911");
@@ -147,9 +148,7 @@ describe("ZenSurface", () => {
     );
 
     expect(screen.getByText("Put your threads side by side")).toBeVisible();
-    expect(
-      screen.getByText(/Open Threads to pin the ones you are following, from any mode/),
-    ).toBeVisible();
+    expect(screen.getByText(/Open Threads to pin the ones you are following\./)).toBeVisible();
   });
 
   it("keeps the docked research browser out of the transformed canvas", () => {
@@ -977,7 +976,7 @@ describe("ZenSurface", () => {
     expect(onAddProjectBrowser).toHaveBeenCalledWith(projectId);
   });
 
-  it("offers no Project terminal to a window that holds no Code Project", () => {
+  it("offers no Project terminal to a window that holds no checkout Project", () => {
     render(
       <ZenSurface
         barCollapsed={false}
@@ -2137,7 +2136,7 @@ describe("ZenSurface", () => {
 });
 
 describe("ZenSurface live thread cards", () => {
-  const sourceContext = (threadId: string, kind: "chat" | "work" | "code" = "chat") =>
+  const sourceContext = (threadId: string, kind: ThreadRoute = "chat") =>
     ({
       hostId: "local-host",
       mode: kind,
@@ -2148,7 +2147,7 @@ describe("ZenSurface live thread cards", () => {
 
   function threadElement(
     suffix: number,
-    kind: "chat" | "work" | "code" = "chat",
+    kind: ThreadRoute = "chat",
   ): Extract<ZenElementPayload, { readonly kind: "thread" }> {
     return {
       elementId: `00000000-0000-4000-8000-00000000092${suffix}` as ZenElementId,
@@ -2250,7 +2249,7 @@ describe("ZenSurface live thread cards", () => {
         renderLiveThread={({ entry }) => ({
           status: "streaming",
           surface: (
-            <div className="code-thread-workspace__composer" style={{ zIndex: 2 }}>
+            <div className="checkout-workspace__composer" style={{ zIndex: 2 }}>
               {entry.title}
             </div>
           ),
@@ -2375,9 +2374,7 @@ describe("ZenSurface live thread cards", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add terminal" }));
     const group = screen.getByRole("group", { name: "Choose where the terminal runs" });
     expect(within(group).queryByRole("button", { name: /Thread 1/ })).not.toBeInTheDocument();
-    expect(within(group).getByRole("status")).toHaveTextContent(
-      /No Code thread can open a terminal/,
-    );
+    expect(within(group).getByRole("status")).toHaveTextContent(/No thread can open a terminal/);
   });
 
   it("offers the thread whose live composer has focus first", () => {

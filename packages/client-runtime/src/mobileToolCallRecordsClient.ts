@@ -15,7 +15,7 @@ export type MobileToolCallRecordsOutcome =
   | { readonly status: "unavailable"; readonly reason: string };
 
 /**
- * Loads full persisted tool-call payloads for one Chat or Work turn on a Full
+ * Loads full persisted tool-call payloads for one folderless or folder turn on a Full
  * host-person paired device (`POST /api/threads/tool-call-records`). Restricted
  * sessions, older hosts, and network errors return `unavailable` so the UI
  * stays on the inline summary without throwing.

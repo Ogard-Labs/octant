@@ -88,7 +88,7 @@ export function refusalClause(reason: ContextCompactionRefusalReason): string {
     case "spend-ceiling-reached":
       return "a spend ceiling has been reached";
     case "mode-disabled":
-      return "this mode is turned off";
+      return "this thread is unavailable on this computer";
     case "remote-client":
       return "a session is compacted from a window on this computer";
     case "project-unavailable":

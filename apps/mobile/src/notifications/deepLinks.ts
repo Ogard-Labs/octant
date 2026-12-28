@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { cleanLinkedPrompt } from "@octant/domain/linked-prompt-policy";
 
 /**
@@ -10,7 +12,7 @@ export type MobileThreadFocus = "card" | "composer";
 export interface MobileDeepLinkTarget {
   readonly hostId: string;
   readonly threadId: string;
-  readonly mode?: "chat" | "work" | "code";
+  readonly mode?: ThreadRoute;
   readonly focus?: MobileThreadFocus | "snooze";
 }
 
@@ -19,7 +21,7 @@ export interface MobileDeepLinkTarget {
  * the New thread composer after the normal vault gate. Never auto-sends.
  */
 export interface MobilePromptLinkTarget {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly prompt: string;
   readonly removedHiddenChars: number;
   readonly projectId?: string | undefined;
@@ -43,7 +45,7 @@ export interface MobileComputersDeepLinkTarget {
  * always lands behind the normal vault and session gate.
  */
 export type MobileQuickActionTarget =
-  | "new-chat"
+  | "new-thread"
   | "inbox"
   | "threads"
   | "notifications"
@@ -101,7 +103,12 @@ export function parseMobileThreadDeepLink(url: string): MobileDeepLinkTarget | u
     const mode = pathSegments[3];
     const threadId = pathSegments[4];
     if (threadId === undefined || threadId.length === 0) return undefined;
-    if (mode !== "chat" && mode !== "work" && mode !== "code") return undefined;
+    if (
+      mode !== THREAD_ROUTE.text &&
+      mode !== THREAD_ROUTE.folder &&
+      mode !== THREAD_ROUTE.checkout
+    )
+      return undefined;
     return { hostId, threadId, mode, ...focus };
   }
   return undefined;
@@ -178,11 +185,16 @@ export function parseMobilePromptDeepLink(url: string): MobilePromptLinkTarget |
   const { parsed } = link;
   if (parsed.username || parsed.password || parsed.port || parsed.hash) return undefined;
   const [mode, action] = link.segments;
-  if ((mode !== "chat" && mode !== "work" && mode !== "code") || action !== "new") {
+  if (
+    (mode !== THREAD_ROUTE.text &&
+      mode !== THREAD_ROUTE.folder &&
+      mode !== THREAD_ROUTE.checkout) ||
+    action !== "new"
+  ) {
     return undefined;
   }
   const allowedKeys: ReadonlyArray<string> =
-    mode === "code"
+    mode === THREAD_ROUTE.checkout
       ? ["projectId", "repo", "prompt", "provider", "model", "branch"]
       : ["projectId", "prompt", "provider", "model"];
   const values: Record<string, string> = {};
@@ -229,7 +241,7 @@ export function parseMobilePromptDeepLink(url: string): MobilePromptLinkTarget |
 
 /** Builds a shareable `octant://{mode}/new?...` prompt link. */
 export function buildMobilePromptDeepLink(input: {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly prompt: string;
   readonly projectId?: string | undefined;
   readonly repo?: string | undefined;
@@ -243,7 +255,11 @@ export function buildMobilePromptDeepLink(input: {
     params.set("projectId", input.projectId);
   }
   if (input.repo !== undefined && input.repo.length > 0) params.set("repo", input.repo);
-  if (input.mode === "code" && input.branch !== undefined && input.branch.length > 0) {
+  if (
+    input.mode === THREAD_ROUTE.checkout &&
+    input.branch !== undefined &&
+    input.branch.length > 0
+  ) {
     params.set("branch", input.branch);
   }
   if (input.provider !== undefined && input.provider.length > 0) {
@@ -285,7 +301,9 @@ export function parseMobileQuickActionDeepLink(url: string): MobileQuickActionTa
   const segments = octantLinkSegments(url)?.segments;
   if (segments === undefined || segments.length !== 1) return undefined;
   const target = segments[0];
-  return target === "new-chat" ||
+  // A previously pinned shortcut opens the same empty draft after upgrade.
+  if (target === "new-chat") return "new-thread";
+  return target === "new-thread" ||
     target === "inbox" ||
     target === "threads" ||
     target === "notifications" ||

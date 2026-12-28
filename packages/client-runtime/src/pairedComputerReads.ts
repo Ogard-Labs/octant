@@ -1,4 +1,5 @@
-import type { CodeNavigation } from "@octant/contracts/code";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { CheckoutThreadNavigation } from "@octant/contracts/checkout-threads";
 import {
   isThreadPendingRequest,
   type PendingRequestList,
@@ -8,9 +9,9 @@ import {
 import { lastTurnTimes, threadActivityTime } from "@octant/domain/thread-completion-policy";
 import { buildFederatedReadItem, type FederatedReadItem } from "./hostFederationMergedReads";
 
-/** What a paired computer's Code thread shows in this window's lists. */
+/** What a paired computer's checkout thread shows in this window's lists. */
 export interface PairedComputerThreadPayload {
-  readonly mode: "code";
+  readonly mode: typeof THREAD_ROUTE.checkout;
   readonly threadId: string;
   readonly projectId: string;
   /** Running, waiting on the person, or neither, as that computer reports it now. */
@@ -22,7 +23,7 @@ export interface PairedComputerThreadPayload {
 /**
  * An approval, question, or other waiting ask a paired computer holds for the
  * person. Only Code-mode entries are listed: the row opens the thread in that
- * computer's Code start screen, which cannot show a Work or Chat thread.
+ * computer's Code start screen, which cannot show a folder or text thread.
  */
 export interface PairedComputerAskPayload {
   readonly request: ThreadPendingRequest | WaitingAsk;
@@ -40,7 +41,7 @@ export type PairedComputerReadItem = Omit<
  */
 export function pairedComputerReadItems(input: {
   readonly hostId: string;
-  readonly navigation: CodeNavigation;
+  readonly navigation: CheckoutThreadNavigation;
   readonly pendingRequests: PendingRequestList | undefined;
 }): ReadonlyArray<PairedComputerReadItem> {
   const runtime = new Map(input.navigation.runtime.map((entry) => [String(entry.threadId), entry]));
@@ -56,7 +57,7 @@ export function pairedComputerReadItems(input: {
         lastTurnAt: lastTurns.get(String(thread.id)),
       });
       const payload: PairedComputerThreadPayload = {
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         threadId: String(thread.id),
         projectId: String(thread.projectId),
         state:
@@ -83,13 +84,13 @@ export function pairedComputerReadItems(input: {
     });
   const requests = (input.pendingRequests?.requests ?? [])
     .filter(isThreadPendingRequest)
-    .filter((request) => request.mode === "code")
+    .filter((request) => request.mode === THREAD_ROUTE.checkout)
     .map((request) => ({
       request,
       entityId: `${String(request.threadId)}:${request.kind}:${String(request.requestedAt)}`,
     }));
   const waitingAsks = (input.pendingRequests?.asks ?? [])
-    .filter((ask) => ask.mode === "code")
+    .filter((ask) => ask.mode === THREAD_ROUTE.checkout)
     .map((ask) => ({ request: ask, entityId: `ask:${String(ask.askId)}` }));
   const asks = [...requests, ...waitingAsks].map(({ request, entityId }) =>
     withoutPresentation(

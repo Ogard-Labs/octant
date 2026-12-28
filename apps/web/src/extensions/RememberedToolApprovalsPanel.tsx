@@ -13,7 +13,7 @@ import { pluginNameIn, serverNameIn, UNNAMED_PLUGIN } from "./toolGrantLabels";
 /** A Project that is no longer in the list still holds grants until they are revoked. */
 const UNKNOWN_PROJECT = "A Project that is no longer listed";
 /** Approvals remembered for the account, which only threads outside a Project use. */
-const ACCOUNT_GROUP = "Chat outside a Project";
+const ACCOUNT_GROUP = "Text conversations outside a Project";
 
 /** What a row calls its grant: the tool, or every tool of the server. */
 function grantLabel(grant: ExtensionToolGrant, server: string | undefined): string {
@@ -147,8 +147,8 @@ export function RememberedToolApprovalsPanel(props: {
       title="Remembered tool approvals"
     >
       <p className="oct-meta">
-        Tools and servers you chose to always allow, in a Project or for Chat outside a Project.
-        Revoking one makes Octant ask again the next time it runs.
+        Tools and servers you chose to always allow, in a Project or for text conversations outside
+        a Project. Revoking one makes Octant ask again the next time it runs.
       </p>
       {notice === undefined ? null : (
         <SettingsState kind={notice.kind}>{notice.text}</SettingsState>
@@ -178,7 +178,7 @@ export function RememberedToolApprovalsPanel(props: {
               const label = grantLabel(grant, server);
               const place =
                 group.projectId === undefined
-                  ? "in Chat threads outside a Project"
+                  ? "in text conversations outside a Project"
                   : "in this Project";
               return (
                 <SettingsCompactRow

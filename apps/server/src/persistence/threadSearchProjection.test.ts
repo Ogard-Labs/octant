@@ -1,11 +1,12 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { CANVAS_SCHEMA_VERSION } from "@octant/contracts";
-import { CodeEvidenceStore } from "../code/codeEvidenceStore";
-import { writeChatContent } from "./chatProjection";
+import { CodeEvidenceStore } from "../checkout/codeEvidenceStore";
+import { writeFolderlessContent } from "./folderlessThreadProjection";
 import { Journal } from "./journal";
 import { applyMigrations, MIGRATIONS } from "./migrations";
 import { rebuildProjection } from "./projection";
@@ -33,9 +34,9 @@ const ids = {
   provider: "85000000-0000-4000-8000-000000000008",
   session: "85000000-0000-4000-8000-000000000009",
   terminal: "85000000-0000-4000-8000-00000000000a",
-  workThread: "85000000-0000-4000-8000-00000000000b",
+  folderThread: "85000000-0000-4000-8000-00000000000b",
   workRequest: "85000000-0000-4000-8000-00000000000c",
-  workTurn: "85000000-0000-4000-8000-00000000000d",
+  folderTurn: "85000000-0000-4000-8000-00000000000d",
   canvas: "85000000-0000-4000-8000-00000000000e",
 } as const;
 const operation = (index: number) =>
@@ -202,14 +203,14 @@ describe("search across modes", () => {
     try {
       store.thread(ids.thread, "Code side", now);
       store.turn(ids.thread, operation(1), "Ship the quarterly report", []);
-      store.workThread(ids.workThread, "Work side", later);
-      store.workTurn(ids.workThread, ids.workRequest, ids.workTurn, "Draft it", {
+      store.folderThread(ids.folderThread, "Work side", later);
+      store.folderTurn(ids.folderThread, ids.workRequest, ids.folderTurn, "Draft it", {
         response: "The quarterly report is attached",
         wroteFiles: ["reports/q3.md"],
       });
       const visible: ReadonlyArray<ThreadSearchVisibleThread> = [
         code(ids.thread, now),
-        { mode: "work", threadId: ids.workThread, updatedAt: later },
+        { mode: "work", threadId: ids.folderThread, updatedAt: later },
       ];
 
       expect(
@@ -219,7 +220,7 @@ describe("search across modes", () => {
           match.anchorId,
         ]),
       ).toEqual([
-        ["work", "reply", ids.workTurn],
+        ["work", "reply", ids.folderTurn],
         ["code", "prompt", operation(1)],
       ]);
       expect(
@@ -428,15 +429,15 @@ describe("search across modes", () => {
     }
   });
 
-  it("finds a Chat thread by words the person steered into its running turn", () => {
+  it("finds a text thread by words the person steered into its running turn", () => {
     const store = openStore();
     try {
-      const chatThread = "85000000-0000-4000-8000-0000000003b0";
-      const chatTurn = "85000000-0000-4000-8000-0000000003c0";
-      store.chatTurn(chatThread, chatTurn, "Plan the index");
-      store.steered("chat", chatThread, chatTurn, 5, "Prefer a partial index");
+      const folderlessThread = "85000000-0000-4000-8000-0000000003b0";
+      const folderlessTurn = "85000000-0000-4000-8000-0000000003c0";
+      store.folderlessTurn(folderlessThread, folderlessTurn, "Plan the index");
+      store.steered("chat", folderlessThread, folderlessTurn, 5, "Prefer a partial index");
       const visible: ReadonlyArray<ThreadSearchVisibleThread> = [
-        { mode: "chat", threadId: chatThread, updatedAt: now },
+        { mode: "chat", threadId: folderlessThread, updatedAt: now },
       ];
       const found = (query: string) =>
         searchThreads(store.connection, query, visible, 50).matches.map((match) => [
@@ -451,7 +452,7 @@ describe("search across modes", () => {
     }
   });
 
-  it("finds what the person sent into a running Work or Code turn, until a rewind removes the turn, and rebuilds to the same index", () => {
+  it("finds what the person sent into a running folder or checkout turn, until a rewind removes the turn, and rebuilds to the same index", () => {
     const store = openStore();
     try {
       store.thread(ids.thread, "Migration", now);
@@ -459,17 +460,17 @@ describe("search across modes", () => {
       store.steered("code", ids.thread, operation(1), 1, "Skip the backfill please");
       // Two identical corrections are two messages, not one read again.
       store.steered("code", ids.thread, operation(1), 2, "Skip the backfill please");
-      store.workThread(ids.workThread, "Report", later);
-      store.workTurn(ids.workThread, ids.workRequest, ids.workTurn, "Draft it", {
+      store.folderThread(ids.folderThread, "Report", later);
+      store.folderTurn(ids.folderThread, ids.workRequest, ids.folderTurn, "Draft it", {
         response: "Drafted.",
         wroteFiles: [],
       });
-      store.steered("work", ids.workThread, ids.workRequest, 3, "Leave out the appendix");
+      store.steered("work", ids.folderThread, ids.workRequest, 3, "Leave out the appendix");
       // A record naming a turn the index never saw is filed nowhere.
       store.steered("code", ids.thread, operation(9), 4, "Orphaned appendix note");
       const visible: ReadonlyArray<ThreadSearchVisibleThread> = [
         code(ids.thread),
-        { mode: "work", threadId: ids.workThread, updatedAt: later },
+        { mode: "work", threadId: ids.folderThread, updatedAt: later },
       ];
       const found = (query: string) =>
         searchThreads(store.connection, query, visible, 50).matches.map((match) => [
@@ -479,7 +480,7 @@ describe("search across modes", () => {
         ]);
 
       expect(found("backfill")).toEqual([["code", "prompt", operation(1)]]);
-      expect(found("appendix")).toEqual([["work", "prompt", ids.workTurn]]);
+      expect(found("appendix")).toEqual([["work", "prompt", ids.folderTurn]]);
       const rows = () =>
         store.connection
           .prepare("SELECT doc_key, body FROM thread_search_document ORDER BY doc_key")
@@ -551,8 +552,8 @@ describe("search across modes", () => {
       store.terminal(ids.thread, operation(2), 3, "compiling...");
       store.terminal(ids.thread, operation(2), 4, "edited output", true);
       store.rewind(ids.thread, operation(3), operation(2), "conversation");
-      store.chatTurn(ids.otherThread, operation(4), "chat about deploy");
-      store.chatDeleted(ids.otherThread, 2);
+      store.folderlessTurn(ids.otherThread, operation(4), "chat about deploy");
+      store.folderlessThreadDeleted(ids.otherThread, 2);
       // Two turns stream at once into one flush; each burst is led in by the
       // end of its own turn's burst before it.
       store.turn(ids.thread, operation(5), "first interleaved", []);
@@ -572,8 +573,8 @@ describe("search across modes", () => {
         [
           "SELECT * FROM thread_search_document ORDER BY doc_key",
           "SELECT * FROM thread_search_part ORDER BY 1, 2",
-          "SELECT * FROM code_transcript_search_projection ORDER BY operation_id, content_role",
-          "SELECT * FROM code_transcript_reply_part_projection ORDER BY operation_id, sequence",
+          "SELECT * FROM checkout_transcript_search_projection ORDER BY operation_id, content_role",
+          "SELECT * FROM checkout_transcript_reply_part_projection ORDER BY operation_id, sequence",
         ].map((sql) => store.connection.prepare(sql).all());
       const batched = rows();
       for (const name of ["thread-search", "code-transcript-search"]) {
@@ -592,7 +593,7 @@ describe("search across modes", () => {
     }
   });
 
-  it("indexes a persisted legacy Code thread missing outcomeKind and preserves its Canvas across rewinds", () => {
+  it("indexes a persisted legacy checkout thread missing outcomeKind and preserves its Canvas across rewinds", () => {
     const store = openStore();
     try {
       const legacyThreadId = "84000000-0000-4000-8000-000000000999";
@@ -600,14 +601,14 @@ describe("search across modes", () => {
       const op1 = "84000000-0000-4000-8000-000000000901";
       const rewindOp = "84000000-0000-4000-8000-000000000902";
 
-      // Simulate a historical Code thread event written before deliveryTarget.outcomeKind existed.
+      // Simulate a historical checkout thread event written before deliveryTarget.outcomeKind existed.
       store.connection
         .prepare(`
           INSERT INTO event_journal (
-            event_id, aggregate_type, aggregate_id, aggregate_version,
+            event_id, stream, aggregate_id, aggregate_version,
             event_name, event_version, correlation_id, causation_id,
             actor_kind, actor_id, occurred_at, payload_json
-          ) VALUES (?, 'code-thread', ?, 1, 'code.thread-created@1', 1, ?, NULL, 'system', ?, ?, ?)
+          ) VALUES (?, 'thread.checkout', ?, 1, 'thread.created@1', 1, ?, NULL, 'system', ?, ?, ?)
         `)
         .run(
           "84000000-0000-4000-8000-000000009001",
@@ -723,7 +724,7 @@ function openStore() {
     append(
       { aggregateType: "code-operation", aggregateId: operationId },
       cursor - 1,
-      "code.operation-event-recorded@1",
+      "thread.checkout.operation-event-recorded@1",
       { threadId, operationId, cursor, occurredAt: now, event },
     );
   return {
@@ -731,7 +732,7 @@ function openStore() {
     journal,
     registries,
     thread(threadId: string, title: string, updatedAt: string) {
-      append({ aggregateType: "code-thread", aggregateId: threadId }, 0, "code.thread-created@1", {
+      append({ aggregateType: "thread.checkout", aggregateId: threadId }, 0, "thread.created@1", {
         kind: "thread-created",
         thread: {
           id: threadId,
@@ -888,10 +889,10 @@ function openStore() {
         replace,
       });
     },
-    chatTurn(threadId: string, turnId: string, prompt: string) {
+    folderlessTurn(threadId: string, turnId: string, prompt: string) {
       const contentId = "85000000-0000-4000-8000-0000000003a0";
       const digest = createHash("sha256").update(prompt).digest("hex");
-      append({ aggregateType: "chat-thread", aggregateId: threadId }, 0, "chat.thread-created@1", {
+      append({ aggregateType: "thread.text", aggregateId: threadId }, 0, "thread.created@1", {
         kind: "thread-created",
         thread: {
           id: threadId,
@@ -910,12 +911,12 @@ function openStore() {
       eventIndex += 1;
       journal.append(
         {
-          aggregate: { aggregateType: "chat-thread", aggregateId: threadId },
+          aggregate: { aggregateType: "thread.text", aggregateId: threadId },
           expectedVersion: 1,
           events: [
             {
               eventId: `84000000-0000-4000-8000-${String(eventIndex).padStart(12, "0")}`,
-              eventName: "chat.turn-created@1",
+              eventName: "thread.text.turn-created@1",
               eventVersion: 1,
               correlationId: ids.correlation,
               actor: { kind: "system", actorId: ids.actor },
@@ -937,7 +938,7 @@ function openStore() {
         },
         {
           beforeEvents(inner) {
-            writeChatContent(inner, {
+            writeFolderlessContent(inner, {
               contentId,
               threadId,
               role: "user",
@@ -949,11 +950,11 @@ function openStore() {
         },
       );
     },
-    chatDeleted(threadId: string, expectedVersion: number) {
+    folderlessThreadDeleted(threadId: string, expectedVersion: number) {
       append(
-        { aggregateType: "chat-thread", aggregateId: threadId },
+        { aggregateType: "thread.text", aggregateId: threadId },
         expectedVersion,
-        "chat.deleted@1",
+        "thread.text.deleted@1",
         {
           kind: "deleted",
           threadId,
@@ -961,13 +962,7 @@ function openStore() {
         },
       );
     },
-    steered(
-      mode: "chat" | "work" | "code",
-      threadId: string,
-      turnKey: string,
-      index: number,
-      body: string,
-    ) {
+    steered(mode: ThreadRoute, threadId: string, turnKey: string, index: number, body: string) {
       append(
         {
           aggregateType: "thread-message-steering",
@@ -986,8 +981,8 @@ function openStore() {
         },
       );
     },
-    workThread(threadId: string, title: string, updatedAt: string) {
-      append({ aggregateType: "work-thread", aggregateId: threadId }, 0, "work.thread-created@1", {
+    folderThread(threadId: string, title: string, updatedAt: string) {
+      append({ aggregateType: "thread.folder", aggregateId: threadId }, 0, "thread.created@1", {
         kind: "thread-created",
         thread: {
           id: threadId,
@@ -1002,53 +997,63 @@ function openStore() {
         },
       });
     },
-    workTurn(
+    folderTurn(
       threadId: string,
       requestId: string,
       turnId: string,
       prompt: string,
       update: { readonly response?: string; readonly wroteFiles?: ReadonlyArray<string> },
     ) {
-      append({ aggregateType: "work-turn", aggregateId: requestId }, 0, "work.turn-accepted@1", {
-        kind: "turn-accepted",
-        requestId,
-        threadId,
-        turnId,
-        projectId: ids.project,
-        authority: {
-          hostId: "local",
+      append(
+        { aggregateType: "work-turn", aggregateId: requestId },
+        0,
+        "thread.folder.turn-accepted@1",
+        {
+          kind: "turn-accepted",
+          requestId,
+          threadId,
+          turnId,
           projectId: ids.project,
-          bindingRevisionId: ids.binding,
-          workingDirectory: ".",
-          confinementPosture: "project-root-confined",
-          providerInstanceId: ids.provider,
-          modelId: "model-a",
+          authority: {
+            hostId: "local",
+            projectId: ids.project,
+            bindingRevisionId: ids.binding,
+            workingDirectory: ".",
+            confinementPosture: "project-root-confined",
+            providerInstanceId: ids.provider,
+            modelId: "model-a",
+          },
+          providerSessionId: ids.session,
+          prompt,
+          capabilities: {
+            workspace: "project-backed",
+            confinement: "project-root-confined",
+            shell: "denied",
+            git: "denied",
+            worktree: "denied",
+            pullRequest: "denied",
+            code: "denied",
+          },
+          acceptedAt: now,
         },
-        providerSessionId: ids.session,
-        prompt,
-        capabilities: {
-          workspace: "project-backed",
-          confinement: "project-root-confined",
-          shell: "denied",
-          git: "denied",
-          worktree: "denied",
-          pullRequest: "denied",
-          code: "denied",
+      );
+      append(
+        { aggregateType: "work-turn", aggregateId: requestId },
+        1,
+        "thread.folder.turn-updated@1",
+        {
+          kind: "turn-updated",
+          requestId,
+          threadId,
+          turnId,
+          status: "completed",
+          ...(update.response === undefined ? {} : { response: update.response }),
+          ...(update.wroteFiles === undefined
+            ? {}
+            : { wroteFiles: { paths: update.wroteFiles, truncated: false } }),
+          updatedAt: now,
         },
-        acceptedAt: now,
-      });
-      append({ aggregateType: "work-turn", aggregateId: requestId }, 1, "work.turn-updated@1", {
-        kind: "turn-updated",
-        requestId,
-        threadId,
-        turnId,
-        status: "completed",
-        ...(update.response === undefined ? {} : { response: update.response }),
-        ...(update.wroteFiles === undefined
-          ? {}
-          : { wroteFiles: { paths: update.wroteFiles, truncated: false } }),
-        updatedAt: now,
-      });
+      );
     },
   };
 }

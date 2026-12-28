@@ -3,12 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi, type MockedFunction } from "vitest";
 import {
-  decodeChatThread,
+  decodeThreadWithoutFolder,
   decodeProviderInstanceId,
   USAGE_RESUME_CANCELLED,
   USAGE_RESUME_SCHEDULED,
   USAGE_RESUME_SETTLED,
-  type ChatThread,
+  type ThreadWithoutFolder,
   type UsageResumeRecord,
   type UtcTimestamp,
 } from "@octant/contracts";
@@ -101,8 +101,8 @@ function record(overrides: Partial<UsageResumeRecord> = {}): UsageResumeRecord {
   };
 }
 
-function thread(overrides: Record<string, unknown> = {}): ChatThread {
-  return decodeChatThread({
+function thread(overrides: Record<string, unknown> = {}): ThreadWithoutFolder {
+  return decodeThreadWithoutFolder({
     id: ids.thread,
     title: "Provider-neutral Chat",
     lifecycle: "active",
@@ -247,17 +247,17 @@ function resumeRow(connection: SqliteConnection, aggregateType: string, threadId
   return readUsageResumeState(connection, aggregateType, threadId);
 }
 
-function seededChatThread(connection: SqliteConnection) {
+function seededFolderlessThread(connection: SqliteConnection) {
   const store = journal(connection);
   store.append({
-    aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+    aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
     expectedVersion: 0,
-    events: [pending("chat.thread-created@1", { kind: "thread-created", thread: thread() })],
+    events: [pending("thread.created@1", { kind: "thread-created", thread: thread() })],
   });
   store.append({
-    aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+    aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
     expectedVersion: 1,
-    events: [pending("chat.turn-created@1", { kind: "turn-created", turn: turn() })],
+    events: [pending("thread.text.turn-created@1", { kind: "turn-created", turn: turn() })],
   });
   return store;
 }
@@ -267,9 +267,9 @@ describe("UsageResumeService", () => {
     const connection = openConnection();
     const spies = { chat: portSpies(), work: portSpies(), code: portSpies() };
     const { store } = serviceWith(connection, spies);
-    seededChatThread(connection);
+    seededFolderlessThread(connection);
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 2,
       events: [pending(USAGE_RESUME_SCHEDULED, { resume: record() })],
     });
@@ -286,7 +286,7 @@ describe("UsageResumeService", () => {
       expect.objectContaining({ turnId: ids.turn, attemptId: ids.attempt }),
     );
     await vi.waitFor(() =>
-      expect(resumeRow(connection, "chat-thread", ids.thread)?.status).toBe("dispatched"),
+      expect(resumeRow(connection, "thread.text", ids.thread)?.status).toBe("dispatched"),
     );
     expect(listPendingUsageResumes(connection)).toHaveLength(0);
     expect(spies.chat.settleApplied).toHaveBeenCalledWith(
@@ -305,7 +305,7 @@ describe("UsageResumeService", () => {
         _detail: string | undefined,
         version: number,
       ) => ({
-        eventName: "chat.thread-updated@1",
+        eventName: "thread.updated@1",
         payload: {
           kind: "thread-updated",
           thread: thread({
@@ -317,27 +317,27 @@ describe("UsageResumeService", () => {
       }),
     );
     const { store } = serviceWith(connection, spies);
-    seededChatThread(connection);
+    seededFolderlessThread(connection);
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 2,
       events: [pending(USAGE_RESUME_SCHEDULED, { resume: record() })],
     });
 
     fireDue(Date.parse(RESET));
     await vi.waitFor(() =>
-      expect(resumeRow(connection, "chat-thread", ids.thread)?.status).toBe("dispatched"),
+      expect(resumeRow(connection, "thread.text", ids.thread)?.status).toBe("dispatched"),
     );
 
     const envelopes = store.replayAggregate({
-      aggregateType: "chat-thread",
+      aggregateType: "thread.text",
       aggregateId: ids.thread,
       afterVersion: 3,
       limit: 10,
     });
     expect(envelopes.map((envelope) => envelope.eventName)).toEqual([
       USAGE_RESUME_SETTLED,
-      "chat.thread-updated@1",
+      "thread.updated@1",
     ]);
     const updated = envelopes[1]?.payload as {
       thread: { version: number; usageResume?: { status: string } };
@@ -350,14 +350,14 @@ describe("UsageResumeService", () => {
     const connection = openConnection();
     const spies = { chat: portSpies(), work: portSpies(), code: portSpies() };
     const { store } = serviceWith(connection, spies);
-    seededChatThread(connection);
+    seededFolderlessThread(connection);
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 2,
       events: [pending(USAGE_RESUME_SCHEDULED, { resume: record() })],
     });
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 3,
       events: [pending(USAGE_RESUME_CANCELLED, { resume: record() })],
     });
@@ -367,24 +367,24 @@ describe("UsageResumeService", () => {
     await Promise.resolve();
     await new Promise((resolve) => setImmediate(resolve));
     expect(spies.chat.dispatch).not.toHaveBeenCalled();
-    expect(resumeRow(connection, "chat-thread", ids.thread)).toBeUndefined();
+    expect(resumeRow(connection, "thread.text", ids.thread)).toBeUndefined();
   });
 
   it("settles invalidated when a newer turn starts on the scheduled thread", async () => {
     const connection = openConnection();
     const spies = { chat: portSpies(), work: portSpies(), code: portSpies() };
     const { store } = serviceWith(connection, spies);
-    seededChatThread(connection);
+    seededFolderlessThread(connection);
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 2,
       events: [pending(USAGE_RESUME_SCHEDULED, { resume: record() })],
     });
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 3,
       events: [
-        pending("chat.turn-created@1", {
+        pending("thread.text.turn-created@1", {
           kind: "turn-created",
           turn: turn({ id: ids.turn2, sequence: 2 }),
         }),
@@ -392,9 +392,9 @@ describe("UsageResumeService", () => {
     });
 
     await vi.waitFor(() =>
-      expect(resumeRow(connection, "chat-thread", ids.thread)?.status).toBe("invalidated"),
+      expect(resumeRow(connection, "thread.text", ids.thread)?.status).toBe("invalidated"),
     );
-    expect(resumeRow(connection, "chat-thread", ids.thread)?.detail).toContain("newer turn");
+    expect(resumeRow(connection, "thread.text", ids.thread)?.detail).toContain("newer turn");
     fireDue(Date.parse(RESET));
     await new Promise((resolve) => setImmediate(resolve));
     expect(spies.chat.dispatch).not.toHaveBeenCalled();
@@ -404,17 +404,17 @@ describe("UsageResumeService", () => {
     const connection = openConnection();
     const spies = { chat: portSpies(), work: portSpies(), code: portSpies() };
     const { store } = serviceWith(connection, spies);
-    seededChatThread(connection);
+    seededFolderlessThread(connection);
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 2,
       events: [pending(USAGE_RESUME_SCHEDULED, { resume: record() })],
     });
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 3,
       events: [
-        pending("chat.attempt-updated@1", {
+        pending("thread.text.attempt-updated@1", {
           kind: "attempt-updated",
           attempt: (({ usageLimit: _dropped, ...rest }) => rest)(attempt({ outcome: "cancelled" })),
         }),
@@ -422,17 +422,17 @@ describe("UsageResumeService", () => {
     });
 
     await vi.waitFor(() =>
-      expect(resumeRow(connection, "chat-thread", ids.thread)?.status).toBe("invalidated"),
+      expect(resumeRow(connection, "thread.text", ids.thread)?.status).toBe("invalidated"),
     );
   });
 
-  it("settles invalidated when a provider turn runs on a scheduled Code thread", async () => {
+  it("settles invalidated when a provider turn runs on a scheduled checkout thread", async () => {
     const connection = openConnection();
     const spies = { chat: portSpies(), work: portSpies(), code: portSpies() };
     const { store } = serviceWith(connection, spies);
     const { attemptId: _noAttempt, ...codeRecord } = record({ turnId: ids.operation });
     store.append({
-      aggregate: { aggregateType: "code-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.checkout", aggregateId: ids.thread },
       expectedVersion: 0,
       events: [
         pending(USAGE_RESUME_SCHEDULED, {
@@ -444,7 +444,7 @@ describe("UsageResumeService", () => {
       aggregate: { aggregateType: "code-operation", aggregateId: ids.operation },
       expectedVersion: 0,
       events: [
-        pending("code.operation-event-recorded@1", {
+        pending("thread.checkout.operation-event-recorded@1", {
           threadId: ids.thread,
           operationId: ids.operation,
           cursor: 1,
@@ -462,17 +462,17 @@ describe("UsageResumeService", () => {
     });
 
     await vi.waitFor(() =>
-      expect(resumeRow(connection, "code-thread", ids.thread)?.status).toBe("invalidated"),
+      expect(resumeRow(connection, "thread.checkout", ids.thread)?.status).toBe("invalidated"),
     );
   });
 
-  it("settles invalidated when a newer Work turn is accepted on the thread", async () => {
+  it("settles invalidated when a newer folder turn is accepted on the thread", async () => {
     const connection = openConnection();
     const spies = { chat: portSpies(), work: portSpies(), code: portSpies() };
     const { store } = serviceWith(connection, spies);
     const { attemptId: _noAttempt, ...workRecord } = record();
     store.append({
-      aggregate: { aggregateType: "work-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.folder", aggregateId: ids.thread },
       expectedVersion: 0,
       events: [
         pending(USAGE_RESUME_SCHEDULED, {
@@ -481,10 +481,10 @@ describe("UsageResumeService", () => {
       ],
     });
     store.append({
-      aggregate: { aggregateType: "work-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.folder", aggregateId: ids.thread },
       expectedVersion: 1,
       events: [
-        pending("work.turn-accepted@1", {
+        pending("thread.folder.turn-accepted@1", {
           kind: "turn-accepted",
           requestId: ids.request,
           threadId: ids.thread,
@@ -516,7 +516,7 @@ describe("UsageResumeService", () => {
     });
 
     await vi.waitFor(() =>
-      expect(resumeRow(connection, "work-thread", ids.thread)?.status).toBe("invalidated"),
+      expect(resumeRow(connection, "thread.folder", ids.thread)?.status).toBe("invalidated"),
     );
   });
 
@@ -530,16 +530,16 @@ describe("UsageResumeService", () => {
       code: portSpies(),
     };
     const { store } = serviceWith(connection, spies);
-    seededChatThread(connection);
+    seededFolderlessThread(connection);
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 2,
       events: [pending(USAGE_RESUME_SCHEDULED, { resume: record() })],
     });
 
     fireDue(Date.parse(RESET));
     await vi.waitFor(() =>
-      expect(resumeRow(connection, "chat-thread", ids.thread)?.status).toBe("invalidated"),
+      expect(resumeRow(connection, "thread.text", ids.thread)?.status).toBe("invalidated"),
     );
     expect(spies.chat.dispatch).not.toHaveBeenCalled();
   });
@@ -556,18 +556,18 @@ describe("UsageResumeService", () => {
       code: portSpies(),
     };
     const { store } = serviceWith(connection, spies);
-    seededChatThread(connection);
+    seededFolderlessThread(connection);
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 2,
       events: [pending(USAGE_RESUME_SCHEDULED, { resume: record() })],
     });
 
     fireDue(Date.parse(RESET));
     await vi.waitFor(() =>
-      expect(resumeRow(connection, "chat-thread", ids.thread)?.status).toBe("failed"),
+      expect(resumeRow(connection, "thread.text", ids.thread)?.status).toBe("failed"),
     );
-    expect(resumeRow(connection, "chat-thread", ids.thread)?.detail).toBe("A request is pending.");
+    expect(resumeRow(connection, "thread.text", ids.thread)?.detail).toBe("A request is pending.");
   });
 
   it("keeps a continuation a compaction held armed and offers it again when the compaction ends", async () => {
@@ -586,9 +586,9 @@ describe("UsageResumeService", () => {
       code: portSpies(),
     };
     const { store } = serviceWith(connection, spies);
-    seededChatThread(connection);
+    seededFolderlessThread(connection);
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 2,
       events: [pending(USAGE_RESUME_SCHEDULED, { resume: record() })],
     });
@@ -596,7 +596,7 @@ describe("UsageResumeService", () => {
     fireDue(Date.parse(RESET));
     await vi.waitFor(() => expect(spies.chat.dispatch).toHaveBeenCalledOnce());
     // Not spent: still scheduled, and armed to try again.
-    expect(resumeRow(connection, "chat-thread", ids.thread)?.status).toBe("scheduled");
+    expect(resumeRow(connection, "thread.text", ids.thread)?.status).toBe("scheduled");
     expect(listPendingUsageResumes(connection)).toHaveLength(1);
     expect(timers.size).toBe(1);
 
@@ -606,7 +606,7 @@ describe("UsageResumeService", () => {
       events: [
         pending("context.compaction-failed@1", {
           compactionId: "00000000-0000-4000-8000-0000000000c1",
-          subject: { aggregateType: "chat-thread", aggregateId: ids.thread },
+          subject: { aggregateType: "thread.text", aggregateId: ids.thread },
           reason: "summary-failed",
           sessionMayHaveChanged: false,
           failedAt: NOW,
@@ -614,7 +614,7 @@ describe("UsageResumeService", () => {
       ],
     });
     await vi.waitFor(() =>
-      expect(resumeRow(connection, "chat-thread", ids.thread)?.status).toBe("dispatched"),
+      expect(resumeRow(connection, "thread.text", ids.thread)?.status).toBe("dispatched"),
     );
     expect(spies.chat.dispatch).toHaveBeenCalledTimes(2);
   });
@@ -623,9 +623,9 @@ describe("UsageResumeService", () => {
     const connection = openConnection();
     const spies = { chat: portSpies(), work: portSpies(), code: portSpies() };
     const { store } = serviceWith(connection, spies);
-    seededChatThread(connection);
+    seededFolderlessThread(connection);
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 2,
       events: [pending(USAGE_RESUME_SCHEDULED, { resume: record() })],
     });
@@ -638,13 +638,13 @@ describe("UsageResumeService", () => {
     await vi.waitFor(() => expect(spies.chat.dispatch).toHaveBeenCalledOnce());
     // The projection still says scheduled and the pending entry re-armed
     // instead of disappearing until the next restart.
-    expect(resumeRow(connection, "chat-thread", ids.thread)?.status).toBe("scheduled");
+    expect(resumeRow(connection, "thread.text", ids.thread)?.status).toBe("scheduled");
     expect(listPendingUsageResumes(connection)).toHaveLength(1);
     expect(timers.size).toBe(1);
 
     fireDue(nowMs + 30_000);
     await vi.waitFor(() =>
-      expect(resumeRow(connection, "chat-thread", ids.thread)?.status).toBe("dispatched"),
+      expect(resumeRow(connection, "thread.text", ids.thread)?.status).toBe("dispatched"),
     );
   });
 
@@ -652,10 +652,10 @@ describe("UsageResumeService", () => {
     const connection = openConnection();
     const spies = { chat: portSpies(), work: portSpies(), code: portSpies() };
     const { store } = serviceWith(connection, spies);
-    seededChatThread(connection);
+    seededFolderlessThread(connection);
     const farReset = new Date(Date.parse(RESET) + 2_200_000_000).toISOString();
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 2,
       events: [
         pending(USAGE_RESUME_SCHEDULED, {
@@ -682,16 +682,16 @@ describe("UsageResumeService", () => {
     fireDue(Date.parse(farReset));
     await vi.waitFor(() => expect(spies.chat.dispatch).toHaveBeenCalledOnce());
     await vi.waitFor(() =>
-      expect(resumeRow(connection, "chat-thread", ids.thread)?.status).toBe("dispatched"),
+      expect(resumeRow(connection, "thread.text", ids.thread)?.status).toBe("dispatched"),
     );
   });
 
   it("evaluates a resume whose reset passed while the host was away on start", async () => {
     const connection = openConnection();
-    seededChatThread(connection);
+    seededFolderlessThread(connection);
     const store = journal(connection);
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 2,
       events: [
         pending(USAGE_RESUME_SCHEDULED, {
@@ -711,7 +711,7 @@ describe("UsageResumeService", () => {
     expect(timers.size).toBe(0);
     await vi.waitFor(() => expect(spies.chat.dispatch).toHaveBeenCalledOnce());
     await vi.waitFor(() =>
-      expect(resumeRow(connection, "chat-thread", ids.thread)?.status).toBe("dispatched"),
+      expect(resumeRow(connection, "thread.text", ids.thread)?.status).toBe("dispatched"),
     );
   });
 
@@ -722,9 +722,9 @@ describe("UsageResumeService", () => {
     "invalidates on start, arming no timer, a workflow-owned resume whose reset is %s",
     async (_when, resetsAt) => {
       const connection = openConnection();
-      const store = seededChatThread(connection);
+      const store = seededFolderlessThread(connection);
       store.append({
-        aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+        aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
         expectedVersion: 2,
         events: [
           pending(USAGE_RESUME_SCHEDULED, {
@@ -738,7 +738,7 @@ describe("UsageResumeService", () => {
 
       expect(timers.size).toBe(0);
       await vi.waitFor(() =>
-        expect(resumeRow(connection, "chat-thread", ids.thread)?.status).toBe("invalidated"),
+        expect(resumeRow(connection, "thread.text", ids.thread)?.status).toBe("invalidated"),
       );
       expect(spies.chat.inspect).not.toHaveBeenCalled();
       expect(spies.chat.dispatch).not.toHaveBeenCalled();
@@ -750,9 +750,9 @@ describe("UsageResumeService", () => {
     const spies = { chat: portSpies(), work: portSpies(), code: portSpies() };
     let claimed = false;
     const { store } = serviceWith(connection, spies, { ownedTurn: () => claimed });
-    seededChatThread(connection);
+    seededFolderlessThread(connection);
     store.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 2,
       events: [pending(USAGE_RESUME_SCHEDULED, { resume: record() })],
     });
@@ -762,7 +762,7 @@ describe("UsageResumeService", () => {
     fireDue(Date.parse(RESET));
 
     await vi.waitFor(() =>
-      expect(resumeRow(connection, "chat-thread", ids.thread)?.status).toBe("invalidated"),
+      expect(resumeRow(connection, "thread.text", ids.thread)?.status).toBe("invalidated"),
     );
     expect(spies.chat.inspect).not.toHaveBeenCalled();
     expect(spies.chat.dispatch).not.toHaveBeenCalled();

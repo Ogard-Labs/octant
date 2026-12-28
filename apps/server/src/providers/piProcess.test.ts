@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   chmodSync,
   existsSync,
@@ -16,7 +17,7 @@ import { Effect } from "effect";
 import { openSqlite } from "../persistence/sqlitePort";
 import {
   WINDOWS_KEPT_SANDBOX_REFUSAL,
-  WINDOWS_STRICT_CHAT_REFUSAL,
+  WINDOWS_STRICT_FOLDERLESS_REFUSAL,
   WINDOWS_STRICT_REFUSAL,
   windowsStrictRuntimeRefusal,
 } from "@octant/domain/guardrail-policy";
@@ -809,7 +810,7 @@ describe("Pi process boundary", () => {
     });
     expect(await prepare({ mode: "chat", executionPolicy: "approval-gated" })).toMatchObject({
       _tag: "Failure",
-      failure: { category: "incompatible", message: WINDOWS_STRICT_CHAT_REFUSAL },
+      failure: { category: "incompatible", message: WINDOWS_STRICT_FOLDERLESS_REFUSAL },
     });
     expect(await prepare({ executionPolicy: "full-access", strict: true })).toMatchObject({
       _tag: "Failure",
@@ -967,7 +968,7 @@ describe("Pi process boundary", () => {
         temporaryDirectory: f.base,
       });
       const launchFor = (level: {
-        readonly mode: "chat" | "work" | "code";
+        readonly mode: ThreadRoute;
         readonly executionPolicy: ProviderExecutionPolicy;
         readonly strict?: boolean;
         readonly fullAccessSandbox?: boolean;
@@ -1258,7 +1259,7 @@ describe("Pi process boundary", () => {
       prompts: "/own/prompts",
       extensions: ["/own/extensions/guard.ts"],
     };
-    const launch = (mode: "chat" | "work" | "code", policy: ProviderExecutionPolicy) =>
+    const launch = (mode: ThreadRoute, policy: ProviderExecutionPolicy) =>
       piArguments("/bridge.ts", "/sessions", "s-1", mode, policy, [], undefined, own);
     const extensionsOf = (args: ReadonlyArray<string>) =>
       args.flatMap((arg, index) => (args[index - 1] === "--extension" ? [arg] : []));

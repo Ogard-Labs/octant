@@ -13,7 +13,7 @@ import { WindowAuthorityStore } from "./windowAuthorityStore";
 const capability = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000901");
 const projectId = decodeProjectId("00000000-0000-4000-8000-000000000902");
-const chatProjectId = decodeProjectId("00000000-0000-4000-8000-000000000903");
+const memoryProjectId = decodeProjectId("00000000-0000-4000-8000-000000000903");
 
 let root: string;
 let outside: string;
@@ -44,7 +44,7 @@ function route(designSystem?: unknown) {
               binding: { canonicalRoot: root },
               ...(designSystem === undefined ? {} : { designSystem }),
             },
-            { id: chatProjectId, type: "chat", name: "Notes" },
+            { id: memoryProjectId, type: "chat", name: "Notes" },
           ],
         }) as never,
     },
@@ -224,8 +224,8 @@ describe("design system routes", () => {
     ).toBe(400);
   });
 
-  it("offers nothing for a Chat Project, which has no folder", async () => {
-    expect((await get(`/api/design-systems?projectId=${chatProjectId}`))?.status).toBe(404);
+  it("offers nothing for a memory Project, which has no folder", async () => {
+    expect((await get(`/api/design-systems?projectId=${memoryProjectId}`))?.status).toBe(404);
   });
 
   it("lists and saves a design system for a device the host's own person paired, and for no other device", async () => {

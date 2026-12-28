@@ -1,3 +1,4 @@
+import { ThreadStream } from "./threadRoute";
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AggregateVersion, UtcTimestamp } from "./events";
@@ -176,9 +177,6 @@ export const VIDEO_JOB_STATUSES = [
 export const VideoJobStatus = Schema.Literals(VIDEO_JOB_STATUSES);
 export type VideoJobStatus = typeof VideoJobStatus.Type;
 
-export const VideoJobThreadKind = Schema.Literals(["chat-thread", "work-thread", "code-thread"]);
-export type VideoJobThreadKind = typeof VideoJobThreadKind.Type;
-
 /**
  * Whether the provider still holds its own copy of the job (prompt, images
  * and clip). `held` is a cleanup the host still owes; it survives a restart
@@ -209,7 +207,7 @@ export type VideoCostEstimateUsdMicros = typeof VideoCostEstimateUsdMicros.Type;
 export const VideoJob = Schema.Struct({
   id: VideoJobId,
   status: VideoJobStatus,
-  threadKind: VideoJobThreadKind,
+  threadKind: ThreadStream,
   scopeId: ImageGenerationScopeId,
   profileInstanceId: ProviderInstanceId,
   /** Historical jobs can also name the retired outside driver. */

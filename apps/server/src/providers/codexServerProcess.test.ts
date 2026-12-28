@@ -15,12 +15,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect, Exit, Scope } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
-import { decodeWindowId, type CodeThread } from "@octant/contracts";
+import { decodeWindowId, type ThreadWithCheckout } from "@octant/contracts";
 import type { ServerProject } from "@octant/contracts/server-projects";
 import type { ProviderServerPlacement } from "@octant/provider-sdk/driver";
 import { ServerConnection } from "../serverProjects/serverConnection";
 import {
-  bindServerCodeTurn,
+  bindServerCheckoutTurn,
   SERVER_PLACEMENT_STRICT_REFUSAL,
   serverCodeCheckout,
 } from "../serverProjects/serverProjectThreads";
@@ -171,7 +171,7 @@ function placedThread(folder: string) {
     providerInstanceId: "00000000-0000-4000-8000-0000000000ee",
     modelId: "gpt-model",
     executionPolicy: "approval-gated",
-  } as unknown as CodeThread;
+  } as unknown as ThreadWithCheckout;
   return { project, thread };
 }
 
@@ -182,7 +182,7 @@ function bind(
   runtimes = new ServerRuntimeRecords({ connection, hostId: () => "stand-in-host" }),
 ) {
   const { project, thread } = placedThread(folder);
-  return bindServerCodeTurn(
+  return bindServerCheckoutTurn(
     {
       store: {
         codeProject: (id) => (id === String(project.id) ? project : undefined),

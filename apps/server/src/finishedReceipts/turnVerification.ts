@@ -1,5 +1,7 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { FinishedReceiptRecorded } from "@octant/contracts";
-import type { GitObservationPort } from "../code/gitObservationPort";
+import type { GitObservationPort } from "../checkout/gitObservationPort";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 
 type ScreenshotSource = NonNullable<
@@ -89,7 +91,7 @@ export function turnVerification(
   };
 }
 
-export function verificationNeeds(mode: "work" | "code", scope?: VerificationScope) {
+export function verificationNeeds(mode: FolderBoundRoute, scope?: VerificationScope) {
   const paths =
     scope?.paths
       .map((path) => path.replaceAll("\\", "/"))
@@ -108,7 +110,7 @@ export function verificationNeeds(mode: "work" | "code", scope?: VerificationSco
     ui,
     journey:
       ui ||
-      (mode === "code" &&
+      (mode === THREAD_ROUTE.checkout &&
         (scope === undefined ||
           scope.incomplete === true ||
           paths.length > 0 ||

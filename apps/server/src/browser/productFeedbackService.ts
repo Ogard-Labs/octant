@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import {
   ActorId,
   AggregateId,
@@ -45,7 +46,7 @@ export type ProductFeedbackClaimDecision =
 class FeedbackCommitRetired extends Error {}
 
 interface FeedbackThreadScope {
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly current: () => boolean;
 }
 

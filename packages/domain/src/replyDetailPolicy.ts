@@ -4,7 +4,7 @@ import {
   type ThreadReplyDetail,
   type ThreadReplyDetails,
 } from "@octant/contracts/shell";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 
 /**
  * Reply detail: how much of a turn's thinking and tool calls a transcript
@@ -38,7 +38,7 @@ export const REPLY_DETAIL_DESCRIPTIONS: Readonly<Record<ReplyDetailLevel, string
 };
 
 export interface ReplyDetailThread {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
 }
 

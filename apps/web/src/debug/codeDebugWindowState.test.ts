@@ -5,9 +5,13 @@ import {
   decodeCodeFileId,
   decodeCodeFileMetadata,
   decodeCodeProjectFilePath,
-} from "@octant/contracts/code";
+} from "@octant/contracts/checkout-threads";
 import { decodeProjectId } from "@octant/contracts/projects";
-import { CodeDebugWindowState, codeDebugThreadKey, fileBreakpoints } from "./codeDebugWindowState";
+import {
+  CodeDebugWindowState,
+  checkoutDebugThreadKey,
+  fileBreakpoints,
+} from "./codeDebugWindowState";
 
 class MemoryStorage implements Storage {
   readonly #values = new Map<string, string>();
@@ -43,7 +47,7 @@ const scope = {
   origin: "http://127.0.0.1:13773",
   windowId: "40000000-0000-4000-8000-000000000001",
 };
-const key = codeDebugThreadKey(
+const key = checkoutDebugThreadKey(
   "20000000-0000-4000-8000-000000000001",
   "30000000-0000-4000-8000-000000000001",
 );
@@ -118,7 +122,7 @@ describe("breakpoint configuration survives only within its endpoint and window"
     const store = new CodeDebugWindowState({ ...scope, storage });
     expect(
       store.read(
-        codeDebugThreadKey(
+        checkoutDebugThreadKey(
           "20000000-0000-4000-8000-000000000002",
           "30000000-0000-4000-8000-000000000001",
         ),
@@ -126,7 +130,7 @@ describe("breakpoint configuration survives only within its endpoint and window"
     ).toBe(0);
     expect(
       store.read(
-        codeDebugThreadKey(
+        checkoutDebugThreadKey(
           "20000000-0000-4000-8000-000000000001",
           "30000000-0000-4000-8000-000000000002",
         ),
@@ -218,7 +222,7 @@ describe("breakpoint configuration survives only within its endpoint and window"
       storage,
       origin: "http://127.0.0.1:13774",
     });
-    const otherThread = codeDebugThreadKey(
+    const otherThread = checkoutDebugThreadKey(
       "20000000-0000-4000-8000-000000000002",
       "30000000-0000-4000-8000-000000000001",
     );

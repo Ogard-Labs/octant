@@ -1,10 +1,11 @@
+import { THREAD_NAVIGATION_TOPIC } from "./threadProtocol";
 import { Schema } from "effect";
 import { NonNegativeInt, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 
 export const MachineChangeTopic = Schema.Literals([
-  "chat-navigation",
-  "work-navigation",
-  "code-navigation",
+  THREAD_NAVIGATION_TOPIC.text,
+  THREAD_NAVIGATION_TOPIC.folder,
+  THREAD_NAVIGATION_TOPIC.checkout,
   "projects",
   "extensions",
   "computer-use",

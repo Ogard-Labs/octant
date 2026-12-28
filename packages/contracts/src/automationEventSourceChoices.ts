@@ -42,7 +42,7 @@ export const AutomationEventSourceChoice = Schema.Struct({
    */
   readsBack: Schema.optional(Schema.Literal(true)),
   /**
-   * An agent in a Work or Code thread may create and edit a routine on this
+   * An agent in a folder or checkout thread may create and edit a routine on this
    * source, through the same fields and the provider's own `bind` (maintainer
    * decision, 2026-12-09). Absent, only the person sets it.
    */

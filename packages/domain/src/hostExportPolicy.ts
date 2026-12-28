@@ -7,6 +7,7 @@
  * forbidden-key walk is the closed check before a page is written.
  */
 
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   decodeHostExportBundle,
   decodeHostExportCanvas,
@@ -91,8 +92,8 @@ export function hostExportOmissions(unrepresentableRecords = 0): ReadonlyArray<H
 }
 
 export interface HostExportSettingsSource {
-  readonly chatEnabled: boolean;
-  readonly workEnabled: boolean;
+  readonly textThreadsEnabled: boolean;
+  readonly folderThreadsEnabled: boolean;
   readonly themeMode: HostExportSettingsSummary["themeMode"];
   readonly streamReplies?: boolean;
   /** Present only so a caller cannot sneak a credential past the type. Never copied. */
@@ -106,8 +107,8 @@ export function projectHostExportSettings(
   source: HostExportSettingsSource,
 ): HostExportSettingsSummary {
   return decodeHostExportSettingsSummary({
-    chatEnabled: source.chatEnabled,
-    workEnabled: source.workEnabled,
+    textThreadsEnabled: source.textThreadsEnabled,
+    folderThreadsEnabled: source.folderThreadsEnabled,
     themeMode: source.themeMode,
     ...(source.streamReplies === undefined ? {} : { streamReplies: source.streamReplies }),
   });
@@ -116,7 +117,7 @@ export function projectHostExportSettings(
 export interface HostExportProjectSource {
   readonly projectId: ProjectId;
   readonly name: string;
-  readonly type: "chat" | "work" | "code";
+  readonly type: ThreadRoute;
   readonly lifecycle: "active" | "archived";
   /** Present only so a binding or credential cannot be copied by accident. Never copied. */
   readonly canonicalRoot?: unknown;
@@ -136,7 +137,7 @@ export function projectHostExportProject(source: HostExportProjectSource): HostE
 /**
  * Include a Canvas only when its definition decodes and carries no forbidden
  * key. A dropped Canvas is an omission, not a partial definition. A Canvas a
- * Chat thread owns outside every Project (no Project in the record) is a
+ * text thread owns outside every Project (no Project in the record) is a
  * Canvas the host holds like any other and is kept; the record once required
  * a Project, which silently left every such Canvas out of the cut.
  */

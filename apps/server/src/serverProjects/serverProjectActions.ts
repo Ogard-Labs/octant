@@ -1,14 +1,14 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import { posix } from "node:path";
 import { Schema } from "effect";
 import {
   AggregateVersion,
-  type CodeThreadId,
+  type ThreadId,
   type CodeCheckoutId,
   type ProjectId,
   type ProviderExecutionPolicy,
   type WindowId,
-  type WorkThreadId,
 } from "@octant/contracts";
 import type { ServerProject } from "@octant/contracts/server-projects";
 import type { ShieldServer } from "@octant/contracts/shield-servers";
@@ -16,11 +16,11 @@ import type {
   ProjectActionPlacementRequest,
   ProjectTerminalServiceOptions,
   ServerProjectActionPlacement,
-} from "../code/projectTerminalService";
+} from "../checkout/projectTerminalService";
 import {
   MAX_ACTION_SOURCE_BYTES,
   projectActionSuggestionsFromSources,
-} from "../code/projectActionSuggestions";
+} from "../checkout/projectActionSuggestions";
 import { ServerFileSystem, RESOLVE_INSIDE, withProtectedPaths } from "./serverFiles";
 import {
   SSH_KEY_CONFIRMATION_MESSAGE,
@@ -29,7 +29,7 @@ import {
   type ServerConnection,
 } from "./serverConnection";
 import { serverCodeCheckout } from "./serverProjectThreads";
-import { serverWorkBindingRevisionId } from "./serverWorkThreads";
+import { serverWorkBindingRevisionId } from "./serverFolderThreads";
 import type { ServerProjectStore } from "./serverProjectStore";
 
 const DIRECTORY_ID = `stat -Lc '%d:%i' . 2>/dev/null || stat -f '%d:%i' . 2>/dev/null`;
@@ -57,7 +57,7 @@ status=$?; [ "$status" -eq 255 ] && status=254
 exit "$status"`;
 
 export interface ServerActionTask {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
   readonly root: string;
   readonly executionPolicy: ProviderExecutionPolicy;
@@ -65,7 +65,7 @@ export interface ServerActionTask {
   readonly current: () => boolean;
 }
 export interface ServerWorkActionTask {
-  readonly workThreadId: WorkThreadId;
+  readonly folderThreadId: ThreadId;
   readonly root: string;
   readonly executionPolicy: ProviderExecutionPolicy;
   readonly authorityRevision: string;
@@ -83,7 +83,7 @@ export function createServerProjectActions(options: {
   readonly workTask?: (
     windowId: WindowId,
     projectId: ProjectId,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
   ) => Promise<ServerWorkActionTask | undefined>;
 }): Pick<ProjectTerminalServiceOptions, "placeServerAction" | "suggestServerActions"> {
   const serverRevision = (project: ServerProject, server: ShieldServer) =>
@@ -150,20 +150,23 @@ export function createServerProjectActions(options: {
       const action = project.actions?.find((row) => row.id === command.actionId);
       if (action === undefined || action.preparesWorktrees === true)
         return refused("This server Project has no such runnable saved action.");
-      if (command.thread !== undefined && command.workThreadId !== undefined)
+      const { folderThreadId } = command;
+      if (command.thread !== undefined && folderThreadId !== undefined)
         return refused("Choose one thread for this action.");
       if (
-        project.mode === "work" ? command.thread !== undefined : command.workThreadId !== undefined
+        project.mode === THREAD_ROUTE.folder
+          ? command.thread !== undefined
+          : folderThreadId !== undefined
       )
-        return refused("This server action cannot use a thread from another mode.");
+        return refused("The thread needs a compatible binding for this server action.");
       const task =
-        command.workThreadId !== undefined
-          ? await options.workTask?.(windowId, project.id, command.workThreadId)
+        folderThreadId !== undefined
+          ? await options.workTask?.(windowId, project.id, folderThreadId)
           : command.thread === undefined
             ? undefined
             : await options.task(windowId, project.id, command.thread);
       if (
-        (command.thread !== undefined || command.workThreadId !== undefined) &&
+        (command.thread !== undefined || folderThreadId !== undefined) &&
         (task === undefined || !task.current())
       )
         return refused("This server checkout or thread authority changed.");
@@ -235,8 +238,8 @@ export function createServerProjectActions(options: {
               task === undefined
                 ? undefined
                 : {
-                    ...("workThreadId" in task
-                      ? { workThreadId: task.workThreadId }
+                    ...("folderThreadId" in task
+                      ? { folderThreadId: task.folderThreadId }
                       : { threadId: task.threadId, checkoutId: task.checkoutId }),
                     authority: task.authorityRevision,
                   },
@@ -250,8 +253,8 @@ export function createServerProjectActions(options: {
         ...(branch === "" ? {} : { branch }),
         ...(task === undefined
           ? {}
-          : "workThreadId" in task
-            ? { workThreadId: task.workThreadId }
+          : "folderThreadId" in task
+            ? { folderThreadId: task.folderThreadId }
             : {
                 thread: {
                   threadId: task.threadId,
@@ -275,7 +278,7 @@ export function createServerProjectActions(options: {
         projectVersion,
         receipt,
         bindingRevisionId:
-          project.mode === "work"
+          project.mode === THREAD_ROUTE.folder
             ? serverWorkBindingRevisionId(project)
             : serverCodeCheckout(project).bindingRevisionId,
         current: () => current(project, server) && task?.current() !== false,
@@ -287,7 +290,7 @@ export function createServerProjectActions(options: {
             head,
             branch,
             action.command,
-            project.mode === "work" ? "closed" : "terminal",
+            project.mode === THREAD_ROUTE.folder ? "closed" : "terminal",
           ]),
         ),
       };

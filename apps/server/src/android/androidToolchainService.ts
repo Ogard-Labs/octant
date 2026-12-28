@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { AndroidArtifactScope } from "./androidRuntimeStore";
 import { createHash, randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
@@ -262,7 +263,7 @@ export class AndroidToolchainService {
     }
     if (
       request.authority.extension.kind !== "core" ||
-      request.authority.mode !== "code" ||
+      request.authority.mode !== THREAD_ROUTE.checkout ||
       !sameToolActionAuthority(request.authority, context.authority) ||
       request.threadId !== context.threadId ||
       request.checkoutId !== context.checkoutId

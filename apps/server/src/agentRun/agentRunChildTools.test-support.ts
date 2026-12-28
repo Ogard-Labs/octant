@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { vi } from "vitest";
 import { decodeAgentRun, type AgentRun, type ProviderExecutionPolicy } from "@octant/contracts";
 import type { AgentRunChildToolHost } from "./agentRunChildTools";
@@ -9,7 +10,7 @@ export const CHILD_PARENT = "33333333-3333-4333-8333-333333333333";
 
 export function childRun(
   overrides: {
-    readonly mode?: "chat" | "work" | "code";
+    readonly mode?: ThreadRoute;
     readonly policy?: ProviderExecutionPolicy;
     readonly tools?: boolean;
     readonly root?: string;

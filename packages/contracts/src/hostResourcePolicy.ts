@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { UtcTimestamp } from "./events";
@@ -41,9 +42,9 @@ const Count = NonNegativeInt;
  * prevent-app-suspension assertion. Carries no thread titles or paths.
  */
 export const DesktopAgentWorkTurns = Schema.Struct({
-  chat: Count,
-  work: Count,
-  code: Count,
+  [THREAD_ROUTE.text]: Count,
+  [THREAD_ROUTE.folder]: Count,
+  [THREAD_ROUTE.checkout]: Count,
 });
 export type DesktopAgentWorkTurns = typeof DesktopAgentWorkTurns.Type;
 

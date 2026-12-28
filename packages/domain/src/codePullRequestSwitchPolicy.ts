@@ -16,7 +16,7 @@ import {
   type CodeProjectPullRequestWatchSignal,
   type CodeProjectPullRequestWatchStopReason,
   type CodeProjectPullRequestWatchUntil,
-  type CodeThreadFollowUp,
+  type CheckoutThreadFollowUp,
 } from "@octant/contracts";
 import type { PullRequestLinkRecord } from "./pullRequestIdentityPolicy";
 
@@ -72,7 +72,7 @@ export function pullRequestHandoffLines(reason: string | undefined): string[] {
 }
 
 export function followUpAwaitsPerson(
-  followUp: Pick<CodeThreadFollowUp, "state" | "origin" | "reason"> | undefined,
+  followUp: Pick<CheckoutThreadFollowUp, "state" | "origin" | "reason"> | undefined,
 ): boolean {
   if (followUp?.state !== "open") return false;
   if (followUp.origin !== "automatic") return true;

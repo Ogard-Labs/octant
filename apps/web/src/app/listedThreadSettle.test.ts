@@ -1,8 +1,8 @@
 import { decodeAggregateVersion } from "@octant/contracts";
-import { decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeThreadId } from "@octant/contracts/thread-id";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { CodeThreadNavigationItem } from "../code/useCodeController";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { CheckoutThreadNavigationItem } from "../checkout/useCheckoutThreadController";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import { couldNot } from "../shell/windowNotice";
 import { listedThreadSettle } from "./listedThreadSettle";
 import type { ThreadRestShellActions } from "./threadRestRowActions";
@@ -13,13 +13,13 @@ const WORK = "00000000-0000-4000-8000-0000000000d1";
 const OTHER = "00000000-0000-4000-8000-0000000000c2";
 const accepted = { status: "ok", version: decodeAggregateVersion(4) } as const;
 
-const codeRow = (row: Partial<CodeThreadNavigationItem> = {}) =>
+const codeRow = (row: Partial<CheckoutThreadNavigationItem> = {}) =>
   ({
-    threadId: decodeCodeThreadId(CODE),
+    threadId: decodeThreadId(CODE),
     title: "Fix the parser",
     ...row,
-  }) as CodeThreadNavigationItem;
-const workRow = (row: Partial<ChatThreadNavigationItem> = {}): ChatThreadNavigationItem => ({
+  }) as CheckoutThreadNavigationItem;
+const workRow = (row: Partial<ThreadNavigationItem> = {}): ThreadNavigationItem => ({
   threadId: WORK,
   title: "Quarterly brief",
   ...row,
@@ -27,9 +27,11 @@ const workRow = (row: Partial<ChatThreadNavigationItem> = {}): ChatThreadNavigat
 
 function shell(row: { readonly title: string; readonly pinned?: boolean }) {
   const sent = {
-    completeCodeThread: vi.fn<ThreadRestShellActions["completeCodeThread"]>(async () => accepted),
-    reopenCodeThread: vi.fn(async () => accepted),
-    setCodeThreadPin: vi.fn(async () => accepted),
+    completeCheckoutThread: vi.fn<ThreadRestShellActions["completeCheckoutThread"]>(
+      async () => accepted,
+    ),
+    reopenCheckoutThread: vi.fn(async () => accepted),
+    setCheckoutThreadPin: vi.fn(async () => accepted),
     tryWorkRestCommand: vi.fn(async () => accepted),
     setWindowNotice: vi.fn(),
     threadRestRow: () => row,
@@ -56,25 +58,25 @@ describe("Settle on a page that lists finished threads", () => {
     expect(settle({ mode: "work", threadId: CODE })).toBeUndefined();
   });
 
-  it.each<[string, Partial<CodeThreadNavigationItem>]>([
+  it.each<[string, Partial<CheckoutThreadNavigationItem>]>([
     ["is working", { executing: true }],
     ["waits for the person", { awaitingInput: true }],
     ["is settled", { completedAt: "2026-07-22T10:00:00.000Z" as never }],
     ["carries an old Done mark", { markedDone: true }],
     ["is a coordinator", { coordinator: true }],
-    ["is a coordinator's worker", { coordinatorThreadId: decodeCodeThreadId(OTHER) }],
-  ])("is not offered on a Code thread that %s", (_state, row) => {
+    ["is a coordinator's worker", { coordinatorThreadId: decodeThreadId(OTHER) }],
+  ])("is not offered on a checkout thread that %s", (_state, row) => {
     const settle = listedThreadSettle(unsent, [codeRow(row)], []);
     expect(settle({ mode: "code", threadId: CODE })).toBeUndefined();
   });
 
-  it.each<[string, Partial<ChatThreadNavigationItem>]>([
+  it.each<[string, Partial<ThreadNavigationItem>]>([
     ["is working", { activity: "working" }],
     ["waits for the person", { activity: "attention" }],
     ["is settled", { completedAt: "2026-07-22T10:00:00.000Z" }],
     ["carries an old Done mark", { workDone: true }],
     ["is a coordinator's worker", { coordinatorThreadId: OTHER }],
-  ])("is not offered on a Work thread that %s", (_state, row) => {
+  ])("is not offered on a folder thread that %s", (_state, row) => {
     const settle = listedThreadSettle(unsent, [], [workRow(row)]);
     expect(settle({ mode: "work", threadId: WORK })).toBeUndefined();
   });
@@ -85,7 +87,7 @@ describe("Settle on a page that lists finished threads", () => {
     const settle = listedThreadSettle(actions, [codeRow()], []);
 
     await expect(settle({ mode: "code", threadId: CODE })?.(onUndone)).resolves.toBe(true);
-    expect(sent.completeCodeThread).toHaveBeenCalledExactlyOnceWith(CODE);
+    expect(sent.completeCheckoutThread).toHaveBeenCalledExactlyOnceWith(CODE);
     expect(threadRestUndoStore.current()).toMatchObject({
       title: "Settled",
       detail: "Fix the parser",
@@ -94,16 +96,16 @@ describe("Settle on a page that lists finished threads", () => {
 
     threadRestUndoStore.current()?.undo();
     await vi.waitFor(() => expect(onUndone).toHaveBeenCalledOnce());
-    expect(sent.reopenCodeThread).toHaveBeenCalledExactlyOnceWith(CODE, {
+    expect(sent.reopenCheckoutThread).toHaveBeenCalledExactlyOnceWith(CODE, {
       expectedVersion: accepted.version,
       undoesSettle: true,
     });
-    expect(sent.setCodeThreadPin).toHaveBeenCalledExactlyOnceWith(CODE, true, accepted.version);
+    expect(sent.setCheckoutThreadPin).toHaveBeenCalledExactlyOnceWith(CODE, true, accepted.version);
   });
 
   it("says a refusal as the sidebar does, and offers no Undo", async () => {
     const { sent, actions } = shell({ title: "Fix the parser" });
-    sent.completeCodeThread.mockResolvedValue({
+    sent.completeCheckoutThread.mockResolvedValue({
       status: "refused",
       message: "This thread is still working.",
     });

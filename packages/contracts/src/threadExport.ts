@@ -15,7 +15,7 @@ import { UtcTimestamp } from "./events";
 import { HostId } from "./host";
 import { ImageArtifactId, ImageJobId } from "./imageGeneration";
 import { MessageSenderKind } from "./messageSender";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { ProjectId } from "./projects";
 import { ProviderInstanceId, ProviderModelId } from "./providers";
 import { ThreadExportToolCall } from "./threadToolCallRecords";
@@ -29,10 +29,8 @@ export const ThreadExportFormat = Schema.Literal(THREAD_EXPORT_FORMAT);
 export type ThreadExportFormat = typeof ThreadExportFormat.Type;
 
 /**
- * Opaque thread identity. Chat, Work, and Code each brand their own id; the
- * export names the mode beside a UUID so it does not have to re-brand three
- * ways. Path separators and schemes are refused so a host path cannot ride
- * this field.
+ * The export pairs a UUID with its journal route to disambiguate older
+ * histories. Reject path separators and schemes at the import boundary.
  */
 export const ThreadExportId = Schema.String.check(
   Schema.isGUID(),
@@ -41,7 +39,7 @@ export const ThreadExportId = Schema.String.check(
 export type ThreadExportId = typeof ThreadExportId.Type;
 
 export const ThreadExportRequest = Schema.Struct({
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadId: ThreadExportId,
 });
 export type ThreadExportRequest = typeof ThreadExportRequest.Type;
@@ -157,7 +155,7 @@ export const ThreadExportBranchOrigin = Schema.Struct({
 export type ThreadExportBranchOrigin = typeof ThreadExportBranchOrigin.Type;
 
 export const ThreadExportProvenance = Schema.Struct({
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadId: ThreadExportId,
   hostId: HostId,
   projectId: Schema.optional(ProjectId),
@@ -188,7 +186,7 @@ export type ThreadExportOmission = typeof ThreadExportOmission.Type;
 export const ThreadExportHeader = Schema.Struct({
   format: ThreadExportFormat,
   threadId: ThreadExportId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   title: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(400)),
   projectId: Schema.optional(ProjectId),
   hostId: HostId,

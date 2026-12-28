@@ -1,10 +1,11 @@
-import type { OctantMode } from "@octant/contracts";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 import type { PersonMemoryStore } from "./personMemoryStore";
 
 /** The threads a refresh point is read for; the mode says where the journal keeps its turns. */
 export interface PersonMemoryCutOffScope {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   readonly projectId?: string | undefined;
   readonly createdAt: string;
@@ -94,11 +95,11 @@ function latestCompactionAt(
   const sql =
     kind === "context"
       ? `SELECT occurred_at AS at FROM event_journal INDEXED BY event_journal_context_compaction
-         WHERE aggregate_type = 'context-ledger' AND event_name = 'context.compaction-completed@1'
+         WHERE stream = 'context-ledger' AND event_name = 'context.compaction-completed@1'
            AND aggregate_id = ?
          ORDER BY global_sequence DESC LIMIT 1`
       : `SELECT occurred_at AS at FROM event_journal INDEXED BY event_journal_harness_compaction
-         WHERE aggregate_type = 'native-harness-transcript'
+         WHERE stream = 'native-harness-transcript'
            AND event_name = 'native-harness-transcript-compacted@1'
            AND aggregate_id = ?
          ORDER BY global_sequence DESC LIMIT 1`;
@@ -116,25 +117,25 @@ function newestSessionId(
   scope: PersonMemoryCutOffScope,
 ): string | undefined {
   const row =
-    scope.mode === "chat"
+    scope.mode === THREAD_ROUTE.text
       ? connection
           .prepare(
             `SELECT COALESCE(json_extract(payload_json, '$.attempt.providerSessionId'),
                              json_extract(payload_json, '$.turn.attempts[0].providerSessionId')) AS session
              FROM event_journal
-             WHERE aggregate_type = 'chat-thread' AND aggregate_id = ?
-               AND event_name IN ('chat.turn-created@1', 'chat.attempt-updated@1')
+             WHERE stream = 'thread.text' AND aggregate_id = ?
+               AND event_name IN ('thread.text.turn-created@1', 'thread.text.attempt-updated@1')
              ORDER BY global_sequence DESC LIMIT 1`,
           )
           .get(scope.threadId)
-      : scope.mode === "work"
+      : scope.mode === THREAD_ROUTE.folder
         ? connection
             .prepare(
               `SELECT json_extract(payload_json, '$.providerSessionId') AS session
                FROM event_journal
-               WHERE aggregate_type = 'work-turn'
+               WHERE stream = 'work-turn'
                  AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.threadId') END = ?
-                 AND event_name = 'work.turn-accepted@1'
+                 AND event_name = 'thread.folder.turn-accepted@1'
                ORDER BY global_sequence DESC LIMIT 1`,
             )
             .get(scope.threadId)
@@ -142,7 +143,7 @@ function newestSessionId(
             .prepare(
               `SELECT json_extract(payload_json, '$.event.sessionId') AS session
                FROM event_journal
-               WHERE aggregate_type = 'code-operation'
+               WHERE stream = 'code-operation'
                  AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.threadId') END = ?
                  AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.event.kind') END = 'provider-session-ready'
                ORDER BY global_sequence DESC LIMIT 1`,

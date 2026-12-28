@@ -8,7 +8,7 @@ import {
   type ApprovalOutsideContent,
   type MemoryCommandResult,
   type MemoryProvenance,
-  type OctantMode,
+  type ThreadRoute,
   type ProjectId,
   type ProjectMemoryChange,
   type ProjectMemoryView,
@@ -86,7 +86,7 @@ export function createProjectMemoryTools(input: {
   readonly windowId: WindowId;
   readonly thread: {
     readonly id: string;
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly projectId: ProjectId;
   };
   /** The Project's memory now, or undefined when the Project is gone. */

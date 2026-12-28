@@ -15,7 +15,7 @@ describe("Linux host tools", () => {
     expect(missing.map((tool) => tool.name)).toEqual(["bwrap", "lsof"]);
     const notice = formatMissingLinuxHostTools(missing);
     expect(notice).toContain("sudo apt-get install -y bubblewrap lsof");
-    expect(notice).toContain("Work and Code terminals");
+    expect(notice).toContain("Thread terminals");
     expect(notice).toContain("Running services");
   });
 

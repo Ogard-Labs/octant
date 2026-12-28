@@ -1,7 +1,9 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { type ThreadStream } from "@octant/contracts/thread-route";
 import {
   decodeProviderSessionId,
   decodeUtcTimestamp,
-  MAX_CODE_ATTACHMENT_BYTES,
+  MAX_CHECKOUT_ATTACHMENT_BYTES,
   nativeHarnessSlotCandidateKey,
   type ImageDescribedBy,
   type NativeHarnessCandidateRejectionReason,
@@ -95,7 +97,7 @@ export interface ImageDescriberSources {
 /** Who a describe is spent for. */
 export interface ImageDescriptionScope {
   readonly threadId: string;
-  readonly threadType: "chat-thread" | "work-thread" | "code-thread";
+  readonly threadType: ThreadStream;
 }
 
 export interface ImageDescriptionSpend {
@@ -189,7 +191,7 @@ export class ImageDescriber {
     if (!isDescribableImageMediaType(image.mediaType)) {
       return { kind: "refused", reason: `${image.name} is not a PNG, JPEG, GIF, or WebP image.` };
     }
-    if (image.bytes.byteLength === 0 || image.bytes.byteLength > MAX_CODE_ATTACHMENT_BYTES) {
+    if (image.bytes.byteLength === 0 || image.bytes.byteLength > MAX_CHECKOUT_ATTACHMENT_BYTES) {
       return { kind: "refused", reason: `${image.name} is empty or larger than 10 MB.` };
     }
     const tried = new Set<string>();
@@ -263,9 +265,9 @@ export class ImageDescriber {
     const facts = (candidate: NativeHarnessSlotCandidate): NativeHarnessCandidateFacts => {
       const fact = factsOf(candidate);
       const refusals: NativeHarnessCandidateRejectionReason[] = [];
-      // A Chat thread outside any Project, or in a Chat Project, has no
+      // A text thread outside any Project, or in a memory Project, has no
       // provider policy to apply; every other Project's rules are read.
-      const ruled = project !== undefined && project.type !== "chat";
+      const ruled = project !== undefined && project.type !== THREAD_ROUTE.text;
       if (ruled && !fact.allowed) refusals.push("project-incompatible");
       if (!this.#sources.takesImage(candidate, mediaType)) refusals.push("capability-incompatible");
       return {

@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { describe, expect, it, vi } from "vitest";
 import { mergeThreadRowActions, selectThreadFromRow } from "./mergeThreadRowActions";
 import { openThreadGroups } from "./threadGroups.test-fixture";
@@ -24,7 +25,7 @@ describe("commands in a mixed thread list", () => {
   it("offers groups to a row of every kind, keeps rename on Code and nothing with Tools off", async () => {
     const groups = (await openThreadGroups()).groups();
     const list = { byMode, onStartRenameThread: vi.fn(), groups };
-    const grouping = (mode: "chat" | "work" | "code") => ({
+    const grouping = (mode: ThreadRoute) => ({
       thread: { mode, threadId: thread.threadId },
       groups,
     });

@@ -1,10 +1,11 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   AgentRun,
   AgentRunAuthority,
   AgentRunExecutionKind,
   AgentRunRole,
   AggregateVersion,
-  OctantMode,
+  ThreadRoute,
   ProviderCapabilitySupport,
 } from "@octant/contracts";
 import { defaultAgentRunAuthorityCeilingForMode } from "./agentRunAuthorityCeiling";
@@ -12,7 +13,7 @@ import { AgentRunPolicyRejected, clampAgentRunAuthorityAgainstLiveGrant } from "
 
 export { AgentRunPolicyRejected };
 
-const CHAT_ROLES = ["research"] as const satisfies ReadonlyArray<AgentRunRole>;
+const FOLDERLESS_ROLES = ["research"] as const satisfies ReadonlyArray<AgentRunRole>;
 const WORK_ROLES = [
   "research",
   "implementation",
@@ -70,30 +71,30 @@ function assertExpectedVersion(run: AgentRun, expectedVersion: AggregateVersion)
  * inside the bound root. Code implementation and review require isolated
  * worktrees, so research is not offered there.
  */
-export function allowedAgentRunRolesForMode(mode: OctantMode): ReadonlyArray<AgentRunRole> {
+export function allowedAgentRunRolesForMode(mode: ThreadRoute): ReadonlyArray<AgentRunRole> {
   switch (mode) {
-    case "chat":
-      return CHAT_ROLES;
-    case "work":
+    case THREAD_ROUTE.text:
+      return FOLDERLESS_ROLES;
+    case THREAD_ROUTE.folder:
       return WORK_ROLES;
-    case "code":
+    case THREAD_ROUTE.checkout:
       return CODE_ROLES;
   }
 }
 
-export function isAgentRunRoleAllowedForMode(mode: OctantMode, role: AgentRunRole): boolean {
+export function isAgentRunRoleAllowedForMode(mode: ThreadRoute, role: AgentRunRole): boolean {
   return allowedAgentRunRolesForMode(mode).some((allowed) => allowed === role);
 }
 
-export function assertAgentRunRoleAllowedForMode(mode: OctantMode, role: AgentRunRole): void {
+export function assertAgentRunRoleAllowedForMode(mode: ThreadRoute, role: AgentRunRole): void {
   if (!isAgentRunRoleAllowedForMode(mode, role)) {
     reject(
       "unsupported-transition",
-      mode === "chat"
-        ? "Chat children are limited to the research role."
-        : mode === "code"
-          ? "Code children are limited to implementation or review roles."
-          : "This parent mode cannot admit the requested child role.",
+      mode === THREAD_ROUTE.text
+        ? "Subagents in this thread can only do research."
+        : mode === THREAD_ROUTE.checkout
+          ? "Subagents in this thread can only implement or review changes."
+          : "This thread cannot start a subagent in that role.",
     );
   }
 }
@@ -103,7 +104,7 @@ export function assertAgentRunRoleAllowedForMode(mode: OctantMode, role: AgentRu
  * the mode ceiling. Callers never take a renderer-supplied authority.
  */
 export function deriveAgentRunRequestedAuthority(input: {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly liveParentGrant: AgentRunAuthority;
   readonly projectCeiling?: AgentRunAuthority;
   readonly globalCeiling?: AgentRunAuthority;

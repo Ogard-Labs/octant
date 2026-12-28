@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { githubLaunchEnvironment } from "../github/ghProfileEnvironment";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import { createHash, randomUUID } from "node:crypto";
@@ -65,9 +67,9 @@ import {
   renderOctantInstructions,
   renderProviderContextSections,
   renderProviderTurnPrompt,
-  unsupportedChatCapabilities,
-  validateChatTurnInput,
-} from "@octant/provider-sdk/chat-conformance";
+  unsupportedThreadCapabilities,
+  validateFolderlessTurnInput,
+} from "@octant/provider-sdk/thread-conformance";
 import { Cause, Effect, Exit, Option, Queue, Scope, Stream } from "effect";
 import {
   APP_DECLINED,
@@ -181,7 +183,7 @@ export interface CodexThreadStartInput {
   /**
    * app-server config overrides: `model_reasoning_effort` carries the reasoning
    * selection, every thread carries its Project skills switched off, and a
-   * Work or Chat thread carries its mode's overrides.
+   * folder or text thread carries its mode's overrides.
    */
   readonly config?: CodexThreadConfig;
   /** An empty list gives the thread no execution environment (Chat). */
@@ -213,7 +215,7 @@ export function codexReviewRequest(prompt: string): CodexReviewTarget | undefine
 /** Codex's `/review`, listed among the provider's commands in every composer. */
 const CODEX_REVIEW_COMMAND = {
   name: "review",
-  description: "Codex reviews this checkout and reports its findings (Work and Code)",
+  description: "Codex reviews this checkout and reports its findings",
   argumentHint: "[what to review]",
 } as const;
 
@@ -272,7 +274,7 @@ export interface CodexThreadResumeInput {
 }
 
 /**
- * Chat has no shell, so a Chat thread starts with Codex's shell tools
+ * Chat has no shell, so a text thread starts with Codex's shell tools
  * switched off rather than offered and asked about. Declining `command`
  * approvals alone is not enough: measured against codex-cli 0.155.1 under the
  * read-only sandbox, `echo` ran with no approval request at all, because a
@@ -289,10 +291,10 @@ const CODEX_SHELL_OFF_CONFIG = {
 
 /**
  * Chat has no filesystem or shell authority, but Codex's read-only sandbox
- * still reads the whole disk: measured against codex-cli 0.159.2, a Chat turn
+ * still reads the whole disk: measured against codex-cli 0.159.2, a folderless turn
  * in its scratch directory ran `ls` and `cat` on another repository and read
  * the user's Codex memories without asking, because reads never escalate. A
- * Chat thread therefore gets no execution environment at all (`environments:
+ * text thread therefore gets no execution environment at all (`environments:
  * []` on the thread and on every turn), which removes the shell, `apply_patch`,
  * and `view_image` together. The feature overrides say the same thing to a
  * CLI that ignores `environments`, and switching plugins and apps off removes
@@ -305,9 +307,9 @@ const CODEX_SHELL_OFF_CONFIG = {
  * environment and no approval. No setting switches every configured server
  * off, and `mcp_servers = {}` merges into the user's table rather than
  * replacing it, so each server the effective config names is switched off by
- * name (see `codexChatThreadConfig`).
+ * name (see `codexFolderlessThreadConfig`).
  */
-const CODEX_CHAT_CONFIG = {
+const CODEX_FOLDERLESS_CONFIG = {
   ...CODEX_SHELL_OFF_CONFIG,
   "features.view_image": false,
   "features.plugins": false,
@@ -315,13 +317,13 @@ const CODEX_CHAT_CONFIG = {
 } as const satisfies CodexThreadConfig;
 
 /**
- * A Chat thread whose person let Codex use their own tool servers: still no
+ * A text thread whose person let Codex use their own tool servers: still no
  * execution environment, shell, or image view, but the person's MCP servers,
  * plugins, and apps stay as their Codex config has them. Those run with their
  * own reach, which Chat's no-filesystem rule does not cover, and the switch
  * says so.
  */
-const CODEX_CHAT_OWN_TOOL_SERVERS_CONFIG = {
+const CODEX_FOLDERLESS_OWN_TOOL_SERVERS_CONFIG = {
   ...CODEX_SHELL_OFF_CONFIG,
   "features.view_image": false,
 } as const satisfies CodexThreadConfig;
@@ -357,18 +359,18 @@ function codexRunsOwnSubagents(input: {
 }
 
 /**
- * A Chat thread's overrides: `CODEX_CHAT_CONFIG` plus every MCP server in the
+ * A text thread's overrides: `CODEX_FOLDERLESS_CONFIG` plus every MCP server in the
  * effective config at `cwd`, switched off by name. The names go in a nested
  * table rather than dotted keys, which would split a server named with a dot.
- * A Chat thread whose servers cannot be listed does not start.
+ * A text thread whose servers cannot be listed does not start.
  */
-function codexChatThreadConfig(
+function codexFolderlessThreadConfig(
   client: CodexClientPort,
   cwd: string,
 ): Effect.Effect<CodexThreadConfig, ProviderFailure> {
   return request(() => client.configRead({ cwd })).pipe(
     Effect.map((result) => ({
-      ...CODEX_CHAT_CONFIG,
+      ...CODEX_FOLDERLESS_CONFIG,
       mcp_servers: Object.fromEntries(
         Object.keys(result.config.mcp_servers ?? {}).map((name) => [
           name,
@@ -384,7 +386,7 @@ function codexChatThreadConfig(
  * `cwd` switched off by name, except the ones the person marked "Read-only —
  * allowed with Plan access" (`planReadOnlyToolServers`). Plan leaves the account's
  * tool servers off because their tools can write, and Codex has no setting
- * that switches every server off at once (see `CODEX_CHAT_CONFIG`). A Plan
+ * that switches every server off at once (see `CODEX_FOLDERLESS_CONFIG`). A Plan
  * thread whose servers cannot be listed does not start.
  */
 function codexPlanThreadConfig(
@@ -809,7 +811,7 @@ interface SessionState {
   readonly allowsAppApprovals: boolean;
   /**
    * Whether a secret question Codex asks is shown to the person: a session
-   * outside Strict, whose surface (a Code, Work or Chat thread, or a subagent
+   * outside Strict, whose surface (a checkout, folder or text thread, or a subagent
    * of one) answers it masked and keeps the typed value out of every record.
    * A Strict session, or one whose surface never said, refuses it unseen.
    */
@@ -937,7 +939,7 @@ const capabilities = {
   harnessAutoReview: "supported",
   reviewVerdicts: { allow: "supported", deny: "supported" },
   modelSwitch: "supported",
-  // A rewound Code thread continues Codex's own `thread/fork` copy cut at the
+  // A rewound checkout thread continues Codex's own `thread/fork` copy cut at the
   // last kept turn's anchor (`lastTurnId`, from 0.143.0), leaving the source
   // untouched; probing an older release lowers this to unsupported.
   sessionRollback: "supported",
@@ -946,7 +948,7 @@ const capabilities = {
   // Its app-server speaks over standard streams and carries Octant's tools in
   // its own protocol, so it runs on a server Project's server over SSH.
   serverPlacement: "supported",
-  ...unsupportedChatCapabilities,
+  ...unsupportedThreadCapabilities,
   appManagedTools: "supported",
   nativeSetup: {
     // A subagent's requests reach the parent's approval path at every level.
@@ -966,7 +968,7 @@ const capabilities = {
   },
 } as const;
 
-function codexChatCapabilities(
+function codexThreadCapabilities(
   models: ReadonlyArray<{ readonly inputModalities: ReadonlyArray<"text" | "image"> }>,
   version: string,
 ): ProviderCapabilities {
@@ -979,9 +981,9 @@ function codexChatCapabilities(
       : "unsupported",
     sessionRollback: codexForksSessions(version) ? "supported" : "unsupported",
     sessionCompaction: {
-      chat: sessionCompaction,
-      work: sessionCompaction,
-      code: sessionCompaction,
+      [THREAD_ROUTE.text]: sessionCompaction,
+      [THREAD_ROUTE.folder]: sessionCompaction,
+      [THREAD_ROUTE.checkout]: sessionCompaction,
     },
     // A thread's config carries `model_auto_compact_token_limit` (Codex has
     // applied a thread's `config` since 0.56.0), so every version that can
@@ -1775,10 +1777,10 @@ export function codexProtectedSignIns(
  */
 export function codexProjectTrustConfig(input: {
   readonly projectFolders: ReadonlyArray<string>;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly executionPolicy: ProviderExecutionPolicy;
 }): Pick<CodexThreadConfig, "projects"> {
-  if (input.mode === "chat" || input.executionPolicy === "plan") return {};
+  if (input.mode === THREAD_ROUTE.text || input.executionPolicy === "plan") return {};
   return {
     projects: Object.fromEntries(
       input.projectFolders.map((folder) => [folder, { trust_level: "trusted" as const }]),
@@ -1797,13 +1799,13 @@ export function codexProjectTrustConfig(input: {
  */
 export function codexStrictProjectConfigRefusal(input: {
   readonly projectRoot: string;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly executionPolicy: ProviderExecutionPolicy;
   readonly strict: boolean | undefined;
   readonly nativeSetup: ProviderNativeSetup | undefined;
   readonly exists?: (path: string) => boolean;
 }): string | undefined {
-  if (input.mode === "chat" || input.executionPolicy === "plan") return undefined;
+  if (input.mode === THREAD_ROUTE.text || input.executionPolicy === "plan") return undefined;
   if (input.strict === false || input.nativeSetup?.projectCode === true) return undefined;
   const exists = input.exists ?? entryExists;
   const found = projectCodeEntries("codex").filter((entry) =>
@@ -2303,7 +2305,7 @@ export function makeCodexDriver(options: CodexDriverOptions): ProviderDriver {
           ),
         );
       }
-      const threadMode = mode ?? "code";
+      const threadMode = mode ?? THREAD_ROUTE.checkout;
       // The process is leased when the first session names its posture, so
       // one lease is one root under one mode and posture and Octant's profile
       // can be exact for it.
@@ -2811,7 +2813,7 @@ function normalizeProbe(
     processState: "running",
     detectedVersion: version,
     models,
-    capabilities: codexChatCapabilities(models, version),
+    capabilities: codexThreadCapabilities(models, version),
     commands: [CODEX_REVIEW_COMMAND],
     ...(ready
       ? { lastSuccessfulProbeAt: observedAt as UtcTimestamp }
@@ -3010,10 +3012,10 @@ function makeConnection(
             ? undefined
             : yield* codexProjectSkillsConfig(client, version, projectRoot);
         const modeConfig =
-          mode === "chat"
+          mode === THREAD_ROUTE.text
             ? nativeSetup?.toolServers === true
-              ? CODEX_CHAT_OWN_TOOL_SERVERS_CONFIG
-              : yield* codexChatThreadConfig(client, projectRoot)
+              ? CODEX_FOLDERLESS_OWN_TOOL_SERVERS_CONFIG
+              : yield* codexFolderlessThreadConfig(client, projectRoot)
             : executionPolicy === "plan"
               ? yield* codexPlanThreadConfig(
                   client,
@@ -3043,7 +3045,7 @@ function makeConnection(
       readonly strict?: boolean;
     }) =>
       ((options.platform ?? process.platform) === "win32" || serverPlacement !== undefined) &&
-      mode !== "chat" &&
+      mode !== THREAD_ROUTE.text &&
       input.executionPolicy === "plan" &&
       input.strict === false;
     const hostPlatform = options.platform ?? process.platform;
@@ -3068,7 +3070,7 @@ function makeConnection(
           }
         : (process.platform === "win32" && input.strict !== true) ||
             codexRunsNativeSandbox({
-              mode: mode ?? "code",
+              mode: mode ?? THREAD_ROUTE.checkout,
               executionPolicy: input.executionPolicy,
               strict: input.strict,
               fullAccessSandbox: input.fullAccessSandbox,
@@ -3194,7 +3196,7 @@ function makeConnection(
       return {
         ...codexProjectTrustConfig({
           projectFolders: [projectRoot, ...extraFolders],
-          mode: mode ?? "code",
+          mode: mode ?? THREAD_ROUTE.checkout,
           executionPolicy: input.executionPolicy,
         }),
         ...(profile === undefined
@@ -3270,7 +3272,7 @@ function makeConnection(
     }) => {
       const refusal = codexStrictProjectConfigRefusal({
         projectRoot,
-        mode: mode ?? "code",
+        mode: mode ?? THREAD_ROUTE.checkout,
         executionPolicy: input.executionPolicy,
         strict: input.strict,
         nativeSetup: input.nativeSetup,
@@ -3311,9 +3313,9 @@ function makeConnection(
       deferred: CodexHeldTurnInput | undefined,
     ): Effect.Effect<void, ProviderFailure> =>
       Effect.gen(function* () {
-        if (mode === "chat") {
+        if (mode === THREAD_ROUTE.text) {
           return yield* Effect.fail(
-            failure("unsupported", "Codex's review runs in Work and Code, which have a Project."),
+            failure("unsupported", "Choose a thread with a Project folder to run a Codex review."),
           );
         }
         const reviewStart = client.reviewStart;
@@ -3688,7 +3690,7 @@ function makeConnection(
         state.executionPolicy === "plan" ||
         // Chat has no filesystem or shell authority at all, so nothing
         // Codex asks for is anyone's to approve.
-        mode === "chat" ||
+        mode === THREAD_ROUTE.text ||
         // Strict holds the session to the Project's folders. Outside it the
         // person decides, as in Codex itself (maintainer decision,
         // 2026-11-25): declining here unseen left the agent refused with
@@ -4255,7 +4257,7 @@ function makeConnection(
                   : { ...unsandboxed, permissions: CODEX_OCTANT_PROFILE }),
                 ...optionSettings,
                 config,
-                ...(mode === "chat" ? { environments: [] as const } : {}),
+                ...(mode === THREAD_ROUTE.text ? { environments: [] as const } : {}),
                 ...(dynamicTools === undefined ? {} : { dynamicTools }),
               }),
             );
@@ -4357,7 +4359,7 @@ function makeConnection(
                   // `read-only` still wrote in-root without asking. The posture is
                   // re-asserted per turn instead, where it does take effect.
                   // `config` is different: measured against codex-cli 0.155.1, a
-                  // Work thread started with its shell off had it back after a
+                  // Folder thread started with its shell off had it back after a
                   // plain resume, and had it off again when the resume carried
                   // the same overrides, so they are stated on every resume.
                   client.threadResume({
@@ -4453,7 +4455,7 @@ function makeConnection(
           Effect.flatMap((state) => {
             const observed = options.runtimeRegistry.observedState(options.instanceId);
             const model = observed?.models.find((candidate) => candidate.id === state.modelId);
-            const rejected = validateChatTurnInput(
+            const rejected = validateFolderlessTurnInput(
               input,
               observed?.capabilities ?? capabilities,
               model,
@@ -4506,7 +4508,7 @@ function makeConnection(
                       ...(state.collaborationMode === undefined
                         ? {}
                         : { collaborationMode: state.collaborationMode }),
-                      ...(mode === "chat" ? { environments: [] as const } : {}),
+                      ...(mode === THREAD_ROUTE.text ? { environments: [] as const } : {}),
                     });
                     if (state.activeTurnId !== undefined && state.activeTurnId !== turn.turn.id) {
                       throw failure(

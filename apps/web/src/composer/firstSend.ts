@@ -1,22 +1,25 @@
-import type { ChatClient } from "@octant/client-runtime/chat-client";
-import type { CodeClient } from "@octant/client-runtime/code-client";
-import { findWorkThread, type WorkThreadClient } from "@octant/client-runtime/work-thread-client";
-import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
-import { decodeChatThreadId } from "@octant/contracts/chat";
-import { decodeCodeThreadId } from "@octant/contracts/code";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { FolderlessThreadClient } from "@octant/client-runtime/folderless-thread-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
+import {
+  findThreadWithFolderGrant,
+  type FolderThreadClient,
+} from "@octant/client-runtime/folder-thread-client";
+import type { FolderTurnClient } from "@octant/client-runtime/folder-turn-client";
+import { decodeThreadId } from "@octant/contracts/thread-id";
 import { decodeCodeOperationId } from "@octant/contracts/code-operations";
-import { decodeWorkTurnRequestId } from "@octant/contracts";
+import { decodeFolderTurnRequestId } from "@octant/contracts";
 import type { ComposerStashLocation } from "./composerStashDraft";
 
 export type FirstSendIdentity =
-  | { readonly mode: "chat"; readonly submissionId: string }
+  | { readonly mode: typeof THREAD_ROUTE.text; readonly submissionId: string }
   | {
-      readonly mode: "work";
+      readonly mode: typeof THREAD_ROUTE.folder;
       readonly requestId: string;
       readonly turnId: string;
       readonly authorityHostId: string;
     }
-  | { readonly mode: "code"; readonly operationId: string };
+  | { readonly mode: typeof THREAD_ROUTE.checkout; readonly operationId: string };
 
 /** Opaque identifiers only. The draft itself has one owner in the composer store. */
 export type FirstSendReceipt = FirstSendIdentity & {
@@ -32,10 +35,10 @@ export type FirstSendReceipt = FirstSendIdentity & {
 
 export interface FirstSendClients {
   readonly host: () => Promise<string>;
-  readonly chat: Pick<ChatClient, "thread"> | undefined;
-  readonly work: Pick<WorkThreadClient, "thread" | "bootstrap">;
-  readonly turns: Pick<WorkTurnClient, "lookupFirstTurn">;
-  readonly code: Pick<CodeClient, "thread" | "conversationWindow">;
+  readonly [THREAD_ROUTE.text]: Pick<FolderlessThreadClient, "thread"> | undefined;
+  readonly [THREAD_ROUTE.folder]: Pick<FolderThreadClient, "thread" | "bootstrap">;
+  readonly turns: Pick<FolderTurnClient, "lookupFirstTurn">;
+  readonly [THREAD_ROUTE.checkout]: Pick<CheckoutThreadClient, "thread" | "conversationWindow">;
 }
 
 export type FirstSendOutcome =
@@ -52,8 +55,11 @@ const unknown = { kind: "unknown" } as const;
 
 /** A lost create reply and a failed account switch both precede dispatch.
  * Only the original host can confirm the default account's thread exists. */
-export function chatBeforeDispatch(receipt: FirstSendReceipt): boolean {
-  return receipt.mode === "chat" && (receipt.phase === "creating" || receipt.phase === "created");
+export function folderlessBeforeDispatch(receipt: FirstSendReceipt): boolean {
+  return (
+    receipt.mode === THREAD_ROUTE.text &&
+    (receipt.phase === "creating" || receipt.phase === "created")
+  );
 }
 
 /** Only a positive read on the original authorized host can recover an existing thread.
@@ -99,14 +105,14 @@ export async function checkFirstSend(
       ) {
         // Chat creates under the default account before applying a selection.
         // If that step stopped, the original private draft is still unsent.
-        if (chatBeforeDispatch(receipt)) return { kind: "saved-only", title: thread.title };
+        if (folderlessBeforeDispatch(receipt)) return { kind: "saved-only", title: thread.title };
         return unknown;
       }
       return { kind: phase === "sending" ? "accepted" : "unsent", title: thread.title, location };
     };
     switch (receipt.mode) {
-      case "chat": {
-        const view = await clients.chat?.thread(decodeChatThreadId(threadId));
+      case THREAD_ROUTE.text: {
+        const view = await clients[THREAD_ROUTE.text]?.thread(decodeThreadId(threadId));
         if (view === undefined || view.thread.toolsOff === true) return unknown;
         if (
           phase === "sending" &&
@@ -117,12 +123,12 @@ export async function checkFirstSend(
           return unknown;
         return existing(view.thread);
       }
-      case "work": {
-        const thread = await findWorkThread(clients.work, threadId);
+      case THREAD_ROUTE.folder: {
+        const thread = await findThreadWithFolderGrant(clients[THREAD_ROUTE.folder], threadId);
         if (thread === undefined || thread.id !== threadId) return unknown;
         if (phase === "sending") {
           const result = await clients.turns.lookupFirstTurn(
-            decodeWorkTurnRequestId(receipt.requestId),
+            decodeFolderTurnRequestId(receipt.requestId),
           );
           if (
             result.kind !== "accepted" ||
@@ -138,13 +144,14 @@ export async function checkFirstSend(
         }
         return existing(thread, thread.bindingRevisionId);
       }
-      case "code": {
-        const id = decodeCodeThreadId(threadId);
-        const { thread, checkout } = await clients.code.thread(id);
+      case THREAD_ROUTE.checkout: {
+        const id = decodeThreadId(threadId);
+        const checkoutClient = clients[THREAD_ROUTE.checkout];
+        const { thread, checkout } = await checkoutClient.thread(id);
         if (thread.id !== id || thread.checkoutId !== checkout.id) return unknown;
         if (phase === "sending") {
-          if (!clients.code.conversationWindow) return unknown;
-          const page = await clients.code.conversationWindow(id, {
+          if (!checkoutClient.conversationWindow) return unknown;
+          const page = await checkoutClient.conversationWindow(id, {
             limit: 1,
             through: decodeCodeOperationId(receipt.operationId),
           });

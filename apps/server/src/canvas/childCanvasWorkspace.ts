@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { Schema } from "effect";
 import {
   decodeBindingRevisionId,
@@ -14,8 +16,8 @@ import {
 import type {
   ManagedWorktreeReceipt,
   ManagedWorktreeReceiptLookup,
-} from "../code/managedWorktreeReceiptStore";
-import { recognizedManagedTargetPath } from "../code/managedWorktreeService";
+} from "../checkout/managedWorktreeReceiptStore";
+import { recognizedManagedTargetPath } from "../checkout/managedWorktreeService";
 
 /**
  * The Canvas scope a managed child may write, decided by the host.
@@ -28,12 +30,12 @@ import { recognizedManagedTargetPath } from "../code/managedWorktreeService";
  * so no checkout record is consulted.
  */
 export interface ChildCanvasBinding {
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly projectId: string;
   readonly workspace: CanvasWorkspaceScope;
   readonly project: {
     readonly id: string;
-    readonly type: "work" | "code";
+    readonly type: FolderBoundRoute;
     readonly lifecycle: "active";
   };
 }
@@ -53,7 +55,7 @@ export interface ChildCanvasProjectFacts {
 export interface ChildCanvasWorkspaceHost {
   readonly readRun: (runId: string) => AgentRun | undefined;
   readonly readProject: (projectId: string) => ChildCanvasProjectFacts | undefined;
-  readonly readCodeThread: (threadId: string) =>
+  readonly readThreadWithCheckout: (threadId: string) =>
     | {
         readonly lifecycle: string;
         readonly projectId: string;
@@ -93,8 +95,8 @@ export async function loadChildCanvasWorkspace(
   const run = host.readRun(runId);
   if (run === undefined) return refused("unresolved");
   const receipt = run.workspaceReceipt;
-  if (receipt.kind === "chat-virtual") return refused("unresolved");
-  if (receipt.kind === "work-root") {
+  if (receipt.kind === THREAD_WORKSPACE.text) return refused("unresolved");
+  if (receipt.kind === THREAD_WORKSPACE.folder) {
     return resolveWork(host, receipt);
   }
   return resolveCode(host, run, receipt);
@@ -102,13 +104,17 @@ export async function loadChildCanvasWorkspace(
 
 function resolveWork(
   host: ChildCanvasWorkspaceHost,
-  receipt: Extract<AgentRun["workspaceReceipt"], { readonly kind: "work-root" }>,
+  receipt: Extract<AgentRun["workspaceReceipt"], { readonly kind: typeof THREAD_WORKSPACE.folder }>,
 ): ChildCanvasWorkspaceResolution {
   const project = host.readProject(String(receipt.projectId));
   if (project === undefined || String(project.id) !== String(receipt.projectId)) {
     return refused("foreign-project");
   }
-  if (project.type !== "work" || project.lifecycle !== "active" || project.binding === undefined) {
+  if (
+    project.type !== THREAD_ROUTE.folder ||
+    project.lifecycle !== "active" ||
+    project.binding === undefined
+  ) {
     return refused("unresolved");
   }
   const revision = project.bindingHistory?.at(-1);
@@ -124,14 +130,14 @@ function resolveWork(
   return {
     status: "ready",
     binding: {
-      mode: "work",
+      mode: THREAD_ROUTE.folder,
       projectId: String(receipt.projectId),
       workspace: {
-        kind: "work-root",
+        kind: THREAD_WORKSPACE.folder,
         projectId: receipt.projectId,
         rootId,
       },
-      project: { id: String(project.id), type: "work", lifecycle: "active" },
+      project: { id: String(project.id), type: THREAD_ROUTE.folder, lifecycle: "active" },
     },
   };
 }
@@ -139,7 +145,10 @@ function resolveWork(
 async function resolveCode(
   host: ChildCanvasWorkspaceHost,
   run: AgentRun,
-  receipt: Extract<AgentRun["workspaceReceipt"], { readonly kind: "code-worktree" }>,
+  receipt: Extract<
+    AgentRun["workspaceReceipt"],
+    { readonly kind: typeof THREAD_WORKSPACE.checkout }
+  >,
 ): Promise<ChildCanvasWorkspaceResolution> {
   if (!receipt.verified || receipt.worktreeRoot === receipt.checkoutRoot) {
     return refused("unresolved");
@@ -148,13 +157,13 @@ async function resolveCode(
   if (project === undefined) return refused("unresolved");
   if (String(project.id) !== String(receipt.projectId)) return refused("foreign-project");
   if (
-    project.type !== "code" ||
+    project.type !== THREAD_ROUTE.checkout ||
     project.lifecycle !== "active" ||
     project.bindingHistory === undefined
   ) {
     return refused("unresolved");
   }
-  const thread = host.readCodeThread(String(run.parentThreadId));
+  const thread = host.readThreadWithCheckout(String(run.parentThreadId));
   if (
     thread === undefined ||
     thread.lifecycle !== "active" ||
@@ -220,17 +229,17 @@ async function resolveCode(
   return {
     status: "ready",
     binding: {
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       projectId: String(receipt.projectId),
       workspace: {
-        kind: "code-worktree",
+        kind: THREAD_WORKSPACE.checkout,
         projectId: receipt.projectId,
         repositoryId: decodeCodeRepositoryId(repositoryId),
         bindingRevisionId: decodeBindingRevisionId(String(thread.bindingRevisionId)),
         checkoutId: decodeCodeCheckoutId(checkoutId),
         verified: true,
       },
-      project: { id: String(project.id), type: "code", lifecycle: "active" },
+      project: { id: String(project.id), type: THREAD_ROUTE.checkout, lifecycle: "active" },
     },
   };
 }

@@ -418,7 +418,7 @@ describe("a paired browser's Project tools", () => {
     );
   });
 
-  it("shows saved actions for Work Projects only when Developer tools are enabled, and shows nothing when read-only", async () => {
+  it("shows saved actions for folder Projects only when Developer tools are enabled, and shows nothing when read-only", async () => {
     const actionId = decodeProjectActionId("80000000-0000-4000-8000-000000000078");
     const workProject = (developerToolsEnabled: boolean) =>
       decodeProjectSummary({

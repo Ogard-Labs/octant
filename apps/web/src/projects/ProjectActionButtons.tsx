@@ -46,7 +46,7 @@ function folderName(path: string): string {
 }
 
 /**
- * The Code Project's saved actions in the active pane's header: up to three as
+ * The checkout Project's saved actions in the active pane's header: up to three as
  * one-press buttons (fewer where the header is narrow), the rest in one menu with where they run. Each one
  * opens the host-resolved preview before a dedicated run; the host decides
  * which checkout and authority may run the saved line. Drawn into the header's

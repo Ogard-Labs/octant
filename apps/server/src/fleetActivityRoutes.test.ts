@@ -29,7 +29,7 @@ import { WindowAuthorityStore } from "./windowAuthorityStore";
 const capability = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000801");
 const projectId = decodeProjectId("00000000-0000-4000-8000-000000000901");
-const codeThread = "00000000-0000-4000-8000-000000000904";
+const checkoutThread = "00000000-0000-4000-8000-000000000904";
 
 function serviceOffer(requestedAt: string): WaitingAsk {
   return decodeWaitingAsk({
@@ -37,7 +37,7 @@ function serviceOffer(requestedAt: string): WaitingAsk {
     askId: "00000000-0000-4000-8000-000000000919",
     mode: "code",
     projectId,
-    threadId: codeThread,
+    threadId: checkoutThread,
     threadTitle: "Fix the parser",
     text: "Generate an image?",
     requestedAt,
@@ -49,13 +49,13 @@ it("marks an offer's thread as needing you without listing the offer itself", as
   const { route } = fixture({
     pending: [],
     asks: [offer],
-    code: [{ threadId: codeThread, title: "Fix the parser", projectId }],
+    code: [{ threadId: checkoutThread, title: "Fix the parser", projectId }],
   });
   expect(await (await route(request()))?.json()).toEqual({
     threads: [
       {
         mode: "code",
-        threadId: codeThread,
+        threadId: checkoutThread,
         title: "Fix the parser",
         projectName: "Reports",
         state: "needs-you",
@@ -71,12 +71,12 @@ const codeApproval = decodePendingRequest({
   mode: "code",
   kind: "approval",
   projectId,
-  threadId: codeThread,
+  threadId: checkoutThread,
   threadTitle: "Fix the parser",
   text: "Allow `bun test`?",
   requestedAt: "2026-10-06T08:01:00.000Z",
   answer: {
-    threadId: codeThread,
+    threadId: checkoutThread,
     checkoutId: "00000000-0000-4000-8000-000000000905",
     approvalId: "00000000-0000-4000-8000-000000000906",
   },
@@ -92,14 +92,14 @@ const workApproval = decodePendingRequest({
   answer: { requestId: "00000000-0000-4000-8000-000000000903", expectedVersion: 1 },
 });
 
-const workThread = "00000000-0000-4000-8000-000000000902";
+const folderThread = "00000000-0000-4000-8000-000000000902";
 const childRun = "00000000-0000-4000-8000-000000000a01";
 const waitingChild = (kind: "child-approval" | "child-question", requestedAt: string) =>
   decodePendingRequest({
     mode: "work",
     kind,
     projectId,
-    threadId: workThread,
+    threadId: folderThread,
     threadTitle: "Quarterly report",
     child: { runId: childRun, role: "research", task: "Collect the figures." },
     text: kind === "child-approval" ? "Run `bun install`." : "Which quarter?",
@@ -114,13 +114,13 @@ describe("fleet activity route", () => {
       mode: "code",
       kind: "decision",
       projectId,
-      threadId: codeThread,
+      threadId: checkoutThread,
       threadTitle: "Fix the parser",
       text: "Which format?",
       requestedAt: "2026-10-06T07:58:00.000Z",
       options: [{ label: "Text", recommended: true }],
       answer: {
-        threadId: codeThread,
+        threadId: checkoutThread,
         checkoutId: "00000000-0000-4000-8000-000000000905",
         operationId: "00000000-0000-4000-8000-000000000906",
       },
@@ -135,13 +135,13 @@ describe("fleet activity route", () => {
     const body = await (await route(menuRequest()))?.json();
     expect(body.threads).toMatchObject([
       {
-        threadId: codeThread,
+        threadId: checkoutThread,
         waitKind: "input",
         since: decision.requestedAt,
         activitySource: "journal",
       },
       {
-        threadId: workThread,
+        threadId: folderThread,
         waitKind: "input",
         since: question.requestedAt,
         activitySource: "session",
@@ -178,7 +178,7 @@ describe("fleet activity route", () => {
     expect(body.threads).toEqual([
       {
         mode: "work",
-        threadId: workThread,
+        threadId: folderThread,
         title: "Quarterly report",
         projectName: "Reports",
         state: "needs-you",
@@ -201,7 +201,7 @@ describe("fleet activity route", () => {
             mode: "work",
             kind,
             projectId,
-            threadId: workThread,
+            threadId: folderThread,
             threadTitle: "Quarterly report",
             text: "edit: summary.md",
             requestedAt: "2026-10-06T08:02:00.000Z",
@@ -212,7 +212,7 @@ describe("fleet activity route", () => {
       expect(body.threads).toEqual([
         {
           mode: "work",
-          threadId: workThread,
+          threadId: folderThread,
           title: "Quarterly report",
           projectName: "Reports",
           state: "needs-you",
@@ -230,7 +230,7 @@ describe("fleet activity route", () => {
       chat: [{ threadId: "chat-1", title: "Trip plan", turnStartedAt: "2026-10-06T08:05:00.000Z" }],
       code: [
         // A held turn still runs while it waits on the approval: listed once, as needs-you.
-        { threadId: codeThread, title: "Fix the parser", projectId },
+        { threadId: checkoutThread, title: "Fix the parser", projectId },
         {
           threadId: "00000000-0000-4000-8000-000000000910",
           title: "Ship it",
@@ -255,7 +255,7 @@ describe("fleet activity route", () => {
         },
         {
           mode: "code",
-          threadId: codeThread,
+          threadId: checkoutThread,
           title: "Fix the parser",
           projectName: "Reports",
           state: "needs-you",
@@ -292,7 +292,7 @@ describe("fleet activity route", () => {
       mode: "code",
       kind: "child-approval",
       projectId,
-      threadId: codeThread,
+      threadId: checkoutThread,
       threadTitle: "Fix the parser",
       child: { runId: childRun, role: "implementation", task: "Check the grammar." },
       text: "Allow `bun test`?",
@@ -307,7 +307,7 @@ describe("fleet activity route", () => {
     expect(body.threads).toEqual([
       {
         mode: "code",
-        threadId: codeThread,
+        threadId: checkoutThread,
         title: "Fix the parser",
         projectName: "Reports",
         state: "needs-you",
@@ -340,7 +340,7 @@ describe("fleet activity route", () => {
       const body = await (await route(menuRequest()))?.json();
       expect(body.threads).toMatchObject([
         {
-          threadId: codeThread,
+          threadId: checkoutThread,
           waitKind,
           since: waitKind === "input" ? requestedAt : codeApproval.requestedAt,
           offerWindowId: bound,
@@ -366,7 +366,7 @@ describe("fleet activity route", () => {
     expect(localBody.threads).toEqual([
       {
         mode: "code",
-        threadId: codeThread,
+        threadId: checkoutThread,
         title: "Fix the parser",
         projectName: "Reports",
         state: "needs-you",
@@ -430,7 +430,7 @@ describe("fleet activity route", () => {
     expect(windowsBoundToAProject([{ workspace: defaultWindowWorkspace(unbound) }])).toEqual([]);
   });
 
-  it("asks for a Code request once per bound Code Project, not once per saved window", () => {
+  it("asks for a Code request once per bound checkout Project, not once per saved window", () => {
     const first = decodeWindowId("00000000-0000-4000-8000-000000000821");
     const sameProject = decodeWindowId("00000000-0000-4000-8000-000000000822");
     const otherProject = decodeWindowId("00000000-0000-4000-8000-000000000823");
@@ -461,7 +461,7 @@ describe("fleet activity route", () => {
   it("leaves a waiting subagent out of the menu bar when its mode is off", async () => {
     const boundWindow = decodeWindowId("00000000-0000-4000-8000-000000000802");
     const { route } = fixture({
-      settings: { ...defaultShellSettings(), workEnabled: false },
+      settings: { ...defaultShellSettings(), folderThreadsEnabled: false },
       pending: [],
       boundProjectWindows: [boundWindow],
       childPending: async () => [waitingChild("child-approval", "2026-10-06T08:02:00.000Z")],
@@ -481,7 +481,7 @@ describe("fleet activity route", () => {
     expect(body.threads).toEqual([
       expect.objectContaining({
         mode: "code",
-        threadId: codeThread,
+        threadId: checkoutThread,
         state: "needs-you",
         activitySource: "session",
       }),
@@ -492,7 +492,11 @@ describe("fleet activity route", () => {
 
   it("asks a disabled mode for nothing", async () => {
     const { route, sources } = fixture({
-      settings: { ...defaultShellSettings(), chatEnabled: false, workEnabled: false },
+      settings: {
+        ...defaultShellSettings(),
+        textThreadsEnabled: false,
+        folderThreadsEnabled: false,
+      },
       chat: [{ threadId: "chat-1", title: "Trip plan" }],
     });
     const body = await (await route(request()))?.json();
@@ -562,7 +566,7 @@ describe("fleet activity route", () => {
     const response = await route(remote);
     expect(response?.status).toBe(200);
     const body = await response?.json();
-    expect(body.threads).toEqual([expect.objectContaining({ threadId: workThread })]);
+    expect(body.threads).toEqual([expect.objectContaining({ threadId: folderThread })]);
     expect(body.threads[0]).not.toHaveProperty("waitKind");
     expect(body.threads[0]).not.toHaveProperty("offerWindowId");
     expect(sources.pending).toHaveBeenCalledExactlyOnceWith(

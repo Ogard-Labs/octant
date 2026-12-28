@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ProjectOrigin, ProjectSummary } from "@octant/contracts/projects";
 
 export const SCRATCH_PROJECT_GROUP_LABEL = "No Project";
@@ -12,7 +13,9 @@ export function isScratchProject(
     | { readonly type: ProjectSummary["type"]; readonly origin?: ProjectOrigin | undefined }
     | undefined,
 ): boolean {
-  return project !== undefined && project.type !== "chat" && project.origin === "scratch";
+  return (
+    project !== undefined && project.type !== THREAD_ROUTE.text && project.origin === "scratch"
+  );
 }
 
 /** Filters scratch Projects out of real-Project pickers, switchers, and lists. */

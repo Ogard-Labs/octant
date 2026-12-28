@@ -1,3 +1,4 @@
+import { encodeThreadApproval } from "@octant/contracts/thread-protocol";
 import {
   decodeCodeOperationApprovalChallenge,
   decodeCodeOperationApprovalReceipt,
@@ -48,7 +49,10 @@ export function createCodeOperationApprovalClient(
     });
   return {
     ask: async (request) => {
-      const response = await post("/api/code/operation-approvals/challenges", request);
+      const response = await post(
+        "/api/code/operation-approvals/challenges",
+        encodeThreadApproval(request),
+      );
       if (!response.ok) return { status: "refused", message: await refusal(response) };
       return {
         status: "asking",

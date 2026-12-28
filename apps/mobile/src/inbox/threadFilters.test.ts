@@ -21,7 +21,7 @@ const ids = (filter: Partial<typeof NO_THREAD_FILTER>) =>
   filterThreads(rows, { ...NO_THREAD_FILTER, ...filter }).map((item) => item.threadId);
 
 describe("Threads", () => {
-  it("lists Chat, Work and Code threads from every computer", () => {
+  it("lists text, folder and checkout threads from every computer", () => {
     expect(ids({})).toEqual(["chat", "work", "code", "code on laptop"]);
   });
 

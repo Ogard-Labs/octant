@@ -141,7 +141,7 @@ export class PersonMemorySynchronization {
         erase();
         // A memory aggregate retains only its current payload, like a local entry.
         connection
-          .prepare("DELETE FROM aggregate_heads WHERE aggregate_type = ? AND aggregate_id = ?")
+          .prepare("DELETE FROM aggregate_heads WHERE stream = ? AND aggregate_id = ?")
           .run(aggregate.aggregateType, aggregate.aggregateId);
         deleteJournalEvents(connection, [aggregate]);
         journal.append({

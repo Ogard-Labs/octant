@@ -1,7 +1,7 @@
 import {
   decodeMentionableThreadId,
   decodeProjectId,
-  type OctantMode,
+  type ThreadRoute,
   type ProviderInstanceId,
 } from "@octant/contracts";
 import {
@@ -38,7 +38,7 @@ export interface PersonTurnMessage {
 export function createRememberPersonTools(input: {
   readonly store: Pick<PersonMemoryStore, "saveFromOpenThread" | "saveRefusal" | "isTurnTyped">;
   readonly thread: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly projectId?: string | undefined;
     readonly title: string;

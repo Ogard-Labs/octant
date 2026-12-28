@@ -629,7 +629,7 @@ describe("Desktop pane", () => {
     );
   });
 
-  it("carries mode: 'work' on Work thread desktop requests and frames", async () => {
+  it("carries mode: 'work' on folder thread desktop requests and frames", async () => {
     const { client, requests, frame } = fakeClient({ overview: overviewOf([lease()]) });
     render(<DesktopPane client={client} mode="work" threadId={threadId} />);
     fireEvent.click(await screen.findByRole("button", { name: "Show desktop" }));

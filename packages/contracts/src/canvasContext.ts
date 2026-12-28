@@ -21,7 +21,7 @@ const BoundedToken = Schema.Trimmed.check(
   Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._:-]*$/),
 );
 
-export const MAX_CHAT_TURN_CANVAS_SELECTIONS = 16;
+export const MAX_FOLDERLESS_TURN_CANVAS_SELECTIONS = 16;
 
 export const CanvasContextSelectionId = brandedUuid("CanvasContextSelectionId");
 export type CanvasContextSelectionId = typeof CanvasContextSelectionId.Type;

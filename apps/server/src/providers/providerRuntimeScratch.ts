@@ -1,7 +1,8 @@
+import { THREAD_ROUTES } from "@octant/contracts/thread-protocol";
 import { chmod, lstat, readdir, realpath, rm, unlink } from "node:fs/promises";
 import { basename, join } from "node:path";
 
-import type { CommittedAppend, OctantMode } from "@octant/contracts";
+import type { CommittedAppend, ThreadRoute } from "@octant/contracts";
 import {
   PERSON_MEMORY_THREAD_UNTRACED,
   PersonMemoryThreadUntraced,
@@ -83,7 +84,7 @@ export interface ThreadRuntimeScratchOptions {
   /** The person's home folder; links above it are resolved, not refused. */
   readonly home: string;
   readonly leavesNoTrace: (thread: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
   }) => boolean;
   readonly onDiagnostic?: (message: string) => void;
@@ -109,7 +110,7 @@ export class ThreadRuntimeScratch {
    * for the want of one.
    */
   async forLaunch(thread: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
   }): Promise<ProviderRuntimeScratch | undefined> {
     const { platform, uid, dataDirectory, home } = this.#options;
@@ -221,12 +222,12 @@ export class ThreadRuntimeScratch {
  */
 export function keepsThreadRuntimeScratch(input: {
   readonly readThread: Readonly<
-    Record<OctantMode, (threadId: string) => { readonly lifecycle: string } | undefined>
+    Record<ThreadRoute, (threadId: string) => { readonly lifecycle: string } | undefined>
   >;
   readonly leavesNoTrace: ThreadRuntimeScratchOptions["leavesNoTrace"];
 }): (threadId: string) => boolean {
   return (threadId) => {
-    for (const mode of ["chat", "work", "code"] as const) {
+    for (const mode of THREAD_ROUTES) {
       try {
         const thread = input.readThread[mode](threadId);
         if (thread === undefined) continue;

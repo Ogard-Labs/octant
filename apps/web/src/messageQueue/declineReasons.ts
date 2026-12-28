@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadMessageQueue } from "./useThreadMessageQueue";
 
 /**
@@ -9,15 +11,15 @@ import type { ThreadMessageQueue } from "./useThreadMessageQueue";
  */
 export async function sendDeclineReasonAsMessage(input: {
   readonly queue: Pick<ThreadMessageQueue, "enqueue">;
-  readonly mode: "code" | "work";
+  readonly mode: FolderBoundRoute;
   readonly reason: string;
   readonly keepInComposer: (text: string) => void;
 }): Promise<void> {
   try {
     const acknowledged = await input.queue.enqueue(
-      input.mode === "code"
-        ? { mode: "code", prompt: input.reason }
-        : { mode: "work", prompt: input.reason },
+      input.mode === THREAD_ROUTE.checkout
+        ? { mode: THREAD_ROUTE.checkout, prompt: input.reason }
+        : { mode: THREAD_ROUTE.folder, prompt: input.reason },
     );
     if (acknowledged === "refused") input.keepInComposer(input.reason);
   } catch {

@@ -3,7 +3,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "nod
 import { monitorEventLoopDelay } from "node:perf_hooks";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { decodeCodeThreadId, decodeWorkspaceTabId } from "@octant/contracts";
+import { decodeThreadId, decodeWorkspaceTabId } from "@octant/contracts";
 import { afterAll, expect, it } from "vitest";
 import { SCALE_FIXTURE } from "./scaleFixture";
 import { scaleReads, withScaleHost } from "./scaleHarness.test-support";
@@ -110,9 +110,9 @@ it.skipIf(!enabled)(
               kind: "switch-project-surface",
               mode: "code",
               surface: {
-                kind: "code-overview",
+                kind: "thread",
                 mode: "code",
-                threadId: decodeCodeThreadId(threadId),
+                threadId: decodeThreadId(threadId),
                 id: decodeWorkspaceTabId(randomUUID()),
                 title: "Measured thread",
               },

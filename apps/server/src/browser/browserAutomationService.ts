@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { BrowserComponentReadBudget } from "@octant/host-runtime";
 import type {
   BrowserDownloadDestination,
@@ -688,7 +690,7 @@ export class BrowserAutomationService {
   claimFlowRun(input: {
     readonly windowId: WindowId;
     readonly threadId: BrowserThreadId;
-    readonly mode: "work" | "code";
+    readonly mode: FolderBoundRoute;
     readonly current: (requiresApprovedPage?: boolean) => boolean;
   }): BrowserFlowCustody | undefined {
     const key = String(input.threadId);
@@ -3603,7 +3605,7 @@ export class BrowserAutomationService {
           "stale",
           "The Browser page changed while its site was being checked.",
         );
-      if (record.authority.mode === "chat" || observed?.url === undefined)
+      if (record.authority.mode === THREAD_ROUTE.text || observed?.url === undefined)
         return browserCredentialRefusal(
           "unsupported",
           "This page has no eligible task and HTTPS site.",
@@ -4598,7 +4600,7 @@ export class BrowserAutomationService {
       owned.record.state === "active" &&
       !owned.dedicated &&
       owned.record.presentation !== "native-live" &&
-      owned.record.authority.mode !== "chat" &&
+      owned.record.authority.mode !== THREAD_ROUTE.text &&
       !owned.abort.signal.aborted &&
       !this.#isUnattendedScope(owned.windowId, owned.threadId) &&
       this.#authorityIsActive(owned);
@@ -4704,7 +4706,7 @@ export class BrowserAutomationService {
       owned !== undefined &&
       owned.record.state === "active" &&
       !owned.dedicated &&
-      owned.record.authority.mode !== "chat" &&
+      owned.record.authority.mode !== THREAD_ROUTE.text &&
       !owned.abort.signal.aborted &&
       !this.#isUnattendedScope(owned.windowId, owned.threadId) &&
       this.#authorityIsActive(owned) &&
@@ -5184,7 +5186,7 @@ export class BrowserAutomationService {
     const authority = owned.record.authority;
     if (
       this.#pageSessions === undefined ||
-      authority.mode === "chat" ||
+      authority.mode === THREAD_ROUTE.text ||
       !isRecordedBrowserSession({
         openedByPerson: input.openedByPerson === true,
         mode: authority.mode,

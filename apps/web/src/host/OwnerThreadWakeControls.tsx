@@ -10,7 +10,7 @@ import {
 import { OctantButton } from "../ui/base/OctantButton";
 
 /**
- * One Code thread's wake switches, read and changed through the owner routes
+ * One checkout thread's wake switches, read and changed through the owner routes
  * (docs/design/coordinator-threads.md#talking-to-workers). Each change asks for
  * its own fresh unlock and is sent against the reading shown; after any answer
  * the reading is dropped, so a spent or uncertain change never leaves a button

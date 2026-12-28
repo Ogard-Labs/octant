@@ -1,10 +1,10 @@
-import type { OctantMode } from "@octant/contracts/modes";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ThreadRowActions } from "../projects/ThreadRowMenu";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import type { ShellActions } from "./shellActions";
-import { decodeWorkThreadId, type AggregateVersion } from "@octant/contracts";
-import { decodeChatThreadId } from "@octant/contracts/chat";
-import { decodeCodeThreadId, type CodeCheckTarget } from "@octant/contracts/code";
+import { decodeThreadId, type AggregateVersion } from "@octant/contracts";
+import { type CodeCheckTarget } from "@octant/contracts/checkout-threads";
 import { couldNot, couldNotLoadNotice } from "../shell/windowNotice";
 
 export type ThreadRestRowActions = Pick<
@@ -51,7 +51,7 @@ export type ThreadRestOutcome =
 
 /** The row a change was made from, read before the change is sent. */
 export type ThreadRestRow = Pick<
-  ChatThreadNavigationItem,
+  ThreadNavigationItem,
   | "title"
   | "markedDone"
   | "workDone"
@@ -93,7 +93,7 @@ export function nextThreadRestChange(): number {
 /** One thread's change, gathered while the sidebar sends a selection's commands. */
 export interface ThreadRestBatchItem {
   readonly actions: ThreadRestShellActions;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   readonly change: ThreadRestChange;
   readonly before: ThreadRestRow | undefined;
@@ -126,24 +126,24 @@ export function runAsOneThreadRestBatch(send: () => void): void {
 
 export type ThreadRestShellActions = Pick<
   ShellActions,
-  | "archiveChatThread"
-  | "archiveCodeThread"
-  | "restoreChatThread"
-  | "restoreCodeThread"
-  | "completeChatThread"
-  | "reopenChatThread"
-  | "snoozeChatThread"
-  | "wakeChatThread"
-  | "completeCodeThread"
-  | "reopenCodeThread"
+  | "archiveFolderlessThread"
+  | "archiveCheckoutThread"
+  | "restoreFolderlessThread"
+  | "restoreCheckoutThread"
+  | "completeFolderlessThread"
+  | "reopenFolderlessThread"
+  | "snoozeFolderlessThread"
+  | "wakeFolderlessThread"
+  | "completeCheckoutThread"
+  | "reopenCheckoutThread"
   | "loadPendingChecks"
-  | "snoozeCodeThread"
-  | "wakeCodeThread"
-  | "setCodeThreadPin"
-  | "setChatThreadPin"
-  | "setCodeThreadAutoSettle"
-  | "setChatThreadAutoSettle"
-  | "restoreCodeThreadDoneMark"
+  | "snoozeCheckoutThread"
+  | "wakeCheckoutThread"
+  | "setCheckoutThreadPin"
+  | "setFolderlessThreadPin"
+  | "setCheckoutThreadAutoSettle"
+  | "setFolderlessThreadAutoSettle"
+  | "restoreCheckoutThreadDoneMark"
   | "tryWorkRestCommand"
   | "setWindowNotice"
   | "threadRestRow"
@@ -158,7 +158,7 @@ export type ThreadRestShellActions = Pick<
  */
 export function runRestChange(
   actions: ThreadRestShellActions,
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadId: string,
   change: ThreadRestChange,
   before: ThreadRestRow | undefined = actions.threadRestRow(mode, threadId),
@@ -198,7 +198,7 @@ export function runRestChange(
 export function restoreArchivedThread(
   actions: ThreadRestShellActions,
   thread: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly title: string;
     /** A Work task marked Done, which Restore un-marks and its Undo marks again. */
@@ -237,21 +237,21 @@ export const AUTO_SETTLE_ACT = "change automatic settling";
  */
 export function threadRestRowActions(
   actions: ThreadRestShellActions,
-): Record<OctantMode, ThreadRestRowActions> {
-  const run = (mode: OctantMode, threadId: string, change: ThreadRestChange): void => {
+): Record<ThreadRoute, ThreadRestRowActions> {
+  const run = (mode: ThreadRoute, threadId: string, change: ThreadRestChange): void => {
     void runRestChange(actions, mode, threadId, change);
   };
   // Never is a standing choice, not a state change, so it offers no Undo: the
   // same menu item takes it back.
-  const setAutoSettle = (mode: OctantMode, threadId: string, autoSettle: "default" | "never") => {
+  const setAutoSettle = (mode: ThreadRoute, threadId: string, autoSettle: "default" | "never") => {
     const sent =
-      mode === "code"
-        ? actions.setCodeThreadAutoSettle(decodeCodeThreadId(threadId), autoSettle)
-        : mode === "chat"
-          ? actions.setChatThreadAutoSettle(decodeChatThreadId(threadId), autoSettle)
+      mode === THREAD_ROUTE.checkout
+        ? actions.setCheckoutThreadAutoSettle(decodeThreadId(threadId), autoSettle)
+        : mode === THREAD_ROUTE.text
+          ? actions.setFolderlessThreadAutoSettle(decodeThreadId(threadId), autoSettle)
           : actions.tryWorkRestCommand(threadId, (expectedVersion) => ({
-              kind: "set-work-thread-auto-settle",
-              threadId: decodeWorkThreadId(threadId),
+              kind: THREAD_COMMAND.folder.setAutoSettle,
+              threadId: decodeThreadId(threadId),
               expectedVersion,
               autoSettle,
             }));
@@ -261,7 +261,7 @@ export function threadRestRowActions(
       }
     });
   };
-  const rowActions = (mode: OctantMode): ThreadRestRowActions => ({
+  const rowActions = (mode: ThreadRoute): ThreadRestRowActions => ({
     onPinThread: (threadId, pinned) => run(mode, threadId, { kind: pinned ? "pin" : "unpin" }),
     onSetAutoSettle: (threadId, autoSettle) => setAutoSettle(mode, threadId, autoSettle),
     onCompleteThread: (threadId) => run(mode, threadId, { kind: "settle" }),
@@ -272,11 +272,11 @@ export function threadRestRowActions(
     onArchiveThread: (threadId) => run(mode, threadId, { kind: "archive" }),
   });
   return {
-    code: {
-      ...rowActions("code"),
+    [THREAD_ROUTE.checkout]: {
+      ...rowActions(THREAD_ROUTE.checkout),
       checkChoicesFor: (threadId) => {
         const load = actions.loadPendingChecks;
-        const row = actions.threadRestRow("code", threadId);
+        const row = actions.threadRestRow(THREAD_ROUTE.checkout, threadId);
         if (!load || row?.checkWaitSupported !== true) return undefined;
         return {
           threadId,
@@ -284,7 +284,7 @@ export function threadRestRowActions(
           // Custom → Back reloads the request. Keep the version that opened
           // the chooser even if another window has since replaced the snooze.
           choose: (id, choice) =>
-            run("code", id, {
+            run(THREAD_ROUTE.checkout, id, {
               kind: "snooze-checks",
               target: choice.target,
               expectedVersion: row.codeVersion ?? choice.expectedVersion,
@@ -292,7 +292,7 @@ export function threadRestRowActions(
         };
       },
     },
-    chat: rowActions("chat"),
-    work: rowActions("work"),
+    [THREAD_ROUTE.text]: rowActions(THREAD_ROUTE.text),
+    [THREAD_ROUTE.folder]: rowActions(THREAD_ROUTE.folder),
   };
 }

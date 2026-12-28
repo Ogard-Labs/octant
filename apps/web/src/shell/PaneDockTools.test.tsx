@@ -41,7 +41,7 @@ const model = (overrides: Partial<DockToolButtonsModel> = {}): DockToolButtonsMo
 });
 
 function header(tools: Partial<PaneDockTools> = {}, active = true) {
-  // A pane at rest draws its own thread's controls, here a Code thread's.
+  // A pane at rest draws its own thread's controls, here a checkout thread's.
   const value: PaneDockTools = {
     model: model(),
     activePaneId: paneId,

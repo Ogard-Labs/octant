@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
 import { isAbsolute } from "node:path";
 import type { PermissionMode } from "@octant/contracts";
 import type { HostRefusal } from "./agentHost";
@@ -63,9 +65,9 @@ export const AGENT_MCP_HELP = [
   "octant agent mcp",
   "",
   "A stdio MCP server that lets another agent start and follow work in Octant on",
-  "this computer: start a Chat, Work or Code thread (in a repository's Project when",
-  "given a folder), send it more, read where it got to, answer its questions, and",
-  "stop it. Approvals and Full access stay with you, in Octant.",
+  "this computer. Start a thread, send a message, read its progress, answer",
+  "questions or stop it. Pass a folder to use its Project. Approvals and Full",
+  "access stay with you in Octant.",
   "",
   "Add it to an MCP client as the command `octant agent mcp`.",
   "",
@@ -80,7 +82,7 @@ const MAX_REPLY_CHARACTERS = 20_000;
 const INSTRUCTIONS =
   "Octant is the person's agent workspace on this computer. start_work opens an agent " +
   "in Octant with a task: pass `folder` (an absolute path) to work in a repository or " +
-  "folder, which opens a Code or Work thread in the Octant Project that holds it. The " +
+  "folder, which opens a thread in the Octant Project that holds it. The " +
   "thread runs in Octant, where the person sees it and answers its approvals; follow " +
   "it with read_thread, continue it with send_message. Approvals are never answered " +
   "here, and Full access is only turned on by the person in Octant.";
@@ -125,8 +127,7 @@ export const AGENT_MCP_TOOLS: ReadonlyArray<JsonObject> = [
     title: "Start work in Octant",
     description:
       "Open an agent in Octant and give it a task. To work in a repository or folder, pass `folder` " +
-      "(absolute path): the thread opens in the Octant Project holding it, a Code thread in a Code " +
-      "Project and a Work thread in a Work Project. Without a folder or Project it is a Chat thread. " +
+      "(absolute path). The thread opens in the Octant Project holding it. Without a folder or Project, the thread has no file access. " +
       "Replies with the thread id as soon as the turn starts unless `wait` is true.",
     inputSchema: {
       type: "object",
@@ -139,14 +140,14 @@ export const AGENT_MCP_TOOLS: ReadonlyArray<JsonObject> = [
         project: { type: "string", description: "An Octant Project's name, instead of a folder." },
         mode: {
           type: "string",
-          enum: ["auto", "chat", "work", "code"],
+          enum: ["auto", THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
           description:
-            "auto (default) follows the Project: a Code Project starts a Code thread, a Work Project a Work thread, none a Chat thread.",
+            "Use auto (default) to follow the Project. Without a Project the thread has no folder. Keep an explicit choice compatible with the Project.",
         },
         addProject: {
           type: "boolean",
           description:
-            "When no Octant Project holds `folder`, add it as one first: a Code Project, or a Work Project for mode work. Set it only when the person asked to work in that folder.",
+            "When no Octant Project holds `folder`, add it as a Project first. The default is a checkout unless a folder is requested. Set only when the person asked to work in that folder.",
         },
         title: {
           type: "string",
@@ -161,7 +162,7 @@ export const AGENT_MCP_TOOLS: ReadonlyArray<JsonObject> = [
           type: "string",
           enum: [...ACCESS_LEVELS],
           description:
-            "The level a new Work or Code thread starts at; Octant's own default when absent. Full access is only turned on by the person in Octant.",
+            "The initial access level for a thread with a folder. Omit to use Octant’s default. Full access is only turned on by the person in Octant.",
         },
         ...WAIT_PROPERTIES,
       },
@@ -295,12 +296,16 @@ export const AGENT_MCP_TOOLS: ReadonlyArray<JsonObject> = [
     name: "add_project",
     title: "Add an Octant Project",
     description:
-      "Add a folder as an Octant Project, so threads can work in it. Code for a repository, Work for other folders. Only when the person asked to work in that folder.",
+      "Add a folder as a Project only when the person asked to work there. Use type `code` for a repository or `work` for a folder.",
     inputSchema: {
       type: "object",
       properties: {
         folder: { type: "string", description: "Absolute path of the folder." },
-        type: { type: "string", enum: ["code", "work"], description: "Default code." },
+        type: {
+          type: "string",
+          enum: [THREAD_ROUTE.checkout, THREAD_ROUTE.folder],
+          description: "Default code.",
+        },
         name: { type: "string", description: "The Project's name; the folder's name when absent." },
       },
       required: ["folder"],
@@ -318,7 +323,7 @@ export const AGENT_MCP_TOOLS: ReadonlyArray<JsonObject> = [
     name: "list_threads",
     title: "List Octant threads",
     description:
-      "Active Octant threads, newest first: one Project's when `folder` or `project` is given, otherwise every Project's and the Chat threads.",
+      "List active threads, newest first. Pass `folder` or `project` to limit the list to one Project.",
     inputSchema: {
       type: "object",
       properties: {
@@ -361,7 +366,7 @@ export interface AgentToolPolicy {
   readonly tools: ReadonlySet<string>;
   readonly projectAllowed: (projectId: string) => boolean;
   readonly threadAllowed: (threadId: string) => boolean;
-  /** The level a new Work or Code thread starts at when the call names none. */
+  /** The level a new folder or checkout thread starts at when the call names none. */
   readonly defaultAccess: PermissionMode;
   /** Whether the person chose Full access for this caller's grant, so a call may name it. */
   readonly allowsFullAccess: boolean;
@@ -403,7 +408,7 @@ function withFullAccessOffered(tool: JsonObject | undefined): JsonObject {
           ...asJsonObject(properties["access"]),
           enum: [...ACCESS_LEVELS_WITH_FULL_ACCESS],
           description:
-            "The level a new Work or Code thread starts at; this grant's highest level when absent. The person chose Full access for this grant.",
+            "The initial access level for a thread with a folder. Omit to use this grant’s highest level. The person chose Full access for this grant.",
         },
       },
     },
@@ -575,7 +580,7 @@ type ToolCall =
       readonly prompt: string;
       readonly folder?: string;
       readonly project?: string;
-      readonly mode: "auto" | "chat" | "work" | "code";
+      readonly mode: "auto" | ThreadRoute;
       readonly addProject: boolean;
       readonly title?: string;
       readonly model?: string;
@@ -612,7 +617,7 @@ type ToolCall =
   | {
       readonly tool: "add_project";
       readonly folder: string;
-      readonly type: "code" | "work";
+      readonly type: FolderBoundRoute;
       readonly name?: string;
     }
   | {
@@ -692,7 +697,13 @@ export function parseToolArguments(
             prompt: required("prompt"),
             ...optional("folder", at),
             ...optional("project", project),
-            mode: choice("mode", ["auto", "chat", "work", "code"] as const) ?? "auto",
+            mode:
+              choice("mode", [
+                "auto",
+                THREAD_ROUTE.text,
+                THREAD_ROUTE.folder,
+                THREAD_ROUTE.checkout,
+              ] as const) ?? "auto",
             addProject: flag("addProject"),
             ...optional("title", text("title", false)),
             ...optional("model", text("model", false)),
@@ -767,7 +778,9 @@ export function parseToolArguments(
           call: {
             tool: "add_project",
             folder: at,
-            type: choice("type", ["code", "work"] as const) ?? "code",
+            type:
+              choice("type", [THREAD_ROUTE.checkout, THREAD_ROUTE.folder] as const) ??
+              THREAD_ROUTE.checkout,
             ...optional("name", text("name", false)),
           },
         };
@@ -990,15 +1003,15 @@ async function startWork(
       }
     }
   }
-  if (mode !== "chat" && call.folder !== undefined) {
+  if (mode !== THREAD_ROUTE.text && call.folder !== undefined) {
     const projects = await readActiveProjects(session);
     if (projects.kind === "refused") return refused(projects);
     const holding = projectHolding(projects.active, call.folder);
-    const wantedType = mode === "work" ? "work" : "code";
+    const wantedType = mode === THREAD_ROUTE.folder ? THREAD_ROUTE.folder : THREAD_ROUTE.checkout;
     if (holding === undefined) {
       if (!call.addProject) {
         return {
-          value: `No Octant Project holds ${call.folder}. If the person asked to work there, call start_work again with addProject: true to add it as a ${wantedType === "code" ? "Code" : "Work"} Project, or use mode "chat".`,
+          value: `No Octant Project holds ${call.folder}. If the person asked to work there, call start_work again with addProject: true to add it as a Project (type "${wantedType}"), or omit the folder and Project for a thread without folder access.`,
           isError: true,
         };
       }
@@ -1007,21 +1020,21 @@ async function startWork(
       addedProject = added.name;
     } else if (mode !== "auto" && holding.type !== mode) {
       return {
-        value: `"${holding.name}" is a ${holding.type} Project; mode ${mode} needs a ${mode} one. Use mode "auto".`,
+        value: `"${holding.name}" does not support mode "${mode}". Use "auto" to follow the Project.`,
         isError: true,
       };
     }
   }
-  if (mode !== "chat" && call.folder === undefined && call.project === undefined) {
+  if (mode !== THREAD_ROUTE.text && call.folder === undefined && call.project === undefined) {
     // Nothing names a Project, and the server's own working directory is not
     // the caller's, so it is never guessed from.
     if (mode !== "auto") {
       return {
-        value: `A ${mode} thread works in a Project: pass \`folder\` or \`project\`.`,
+        value: "Choose a Project by passing `folder` or `project`.",
         isError: true,
       };
     }
-    mode = "chat";
+    mode = THREAD_ROUTE.text;
   }
   // Limits are checked before anything is created, so a refused turn leaves
   // no empty thread behind.
@@ -1033,7 +1046,7 @@ async function startWork(
     projectName: call.project,
     cwd: call.folder,
     model: call.model,
-    access: call.access ?? (mode === "chat" ? undefined : policy?.defaultAccess),
+    access: call.access ?? (mode === THREAD_ROUTE.text ? undefined : policy?.defaultAccess),
     // A grant cannot remember a level on a Project; its Full access is the thread's.
     ...(policy === undefined ? {} : { fullAccessScope: "thread" as const }),
   });
@@ -1055,7 +1068,7 @@ async function sendAndFollow(
   session: OpenedLocalControlSession,
   thread: {
     readonly threadId: string;
-    readonly mode: "chat" | "work" | "code";
+    readonly mode: ThreadRoute;
     readonly projectName?: string;
   },
   prompt: string,

@@ -1,8 +1,9 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import "../styles/remote-shell.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { ConnectionDiagnosisNote } from "../host/ConnectionDiagnosisNote";
 import { ContinuityScreenContext } from "../continuity/continuityScreen";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 
 // Loaded with the notices it shows, so the shell's first load carries none of it.
@@ -115,7 +116,7 @@ export function RemoteShellView(props: RemoteShellViewProps) {
   // open it, so opening it again after moving away opens it again, and opening
   // the one already open keeps its composer and staged attachments.
   const [openedThread, setOpenedThread] = useState<{
-    readonly thread: { readonly mode: OctantMode; readonly threadId: string };
+    readonly thread: { readonly mode: ThreadRoute; readonly threadId: string };
     readonly count: number;
   }>();
   const connected = canExecuteRemoteProductMutation(state);
@@ -462,9 +463,9 @@ export function RemoteShellView(props: RemoteShellViewProps) {
               hostName={hosts[0]?.displayName ?? "Paired computer"}
               revision={
                 standing.actsAsHostPerson
-                  ? machineChanges.chatNavigation +
-                    machineChanges.workNavigation +
-                    machineChanges.codeNavigation
+                  ? machineChanges.navigation[THREAD_ROUTE.text] +
+                    machineChanges.navigation[THREAD_ROUTE.folder] +
+                    machineChanges.navigation[THREAD_ROUTE.checkout]
                   : activeWorkTick
               }
               onOpen={(thread) => {
@@ -535,7 +536,7 @@ export function RemoteShellView(props: RemoteShellViewProps) {
             {...(openedThread === undefined
               ? {}
               : { initialThread: openedThread.thread, initialThreadRequest: openedThread.count })}
-            mode="code"
+            mode={THREAD_ROUTE.checkout}
             hostName={remoteHostName}
             {...(standing.actsAsHostPerson ? { machineChanges } : {})}
             {...(portForwards === undefined ? {} : { portForwards })}
@@ -550,7 +551,7 @@ export function RemoteShellView(props: RemoteShellViewProps) {
         computerName={remoteHostName}
         agentGrants={agentGrants}
         currentDeviceId={session?.deviceId}
-        codeClient={clients.code}
+        checkoutThreadClient={clients[THREAD_ROUTE.checkout]}
         {...(clients.desktop === undefined ? {} : { desktopClient: clients.desktop })}
         diagnosticsClient={diagnosticsClient}
         {...(discoveryClient === undefined ? {} : { discoveryClient })}
@@ -561,9 +562,9 @@ export function RemoteShellView(props: RemoteShellViewProps) {
         pairedDevices={pairedDevices}
         projectClient={clients.project}
         providerClient={clients.provider}
-        {...(clients.code.providerCloudSessions === undefined
+        {...(clients[THREAD_ROUTE.checkout].providerCloudSessions === undefined
           ? {}
-          : { providerCloudSessionClient: clients.code.providerCloudSessions })}
+          : { providerCloudSessionClient: clients[THREAD_ROUTE.checkout].providerCloudSessions })}
         {...(providerDeviceSignIn === undefined ? {} : { providerDeviceSignIn })}
         providerKeys={providerKeys}
         {...(personPort === undefined ? {} : { personPort })}

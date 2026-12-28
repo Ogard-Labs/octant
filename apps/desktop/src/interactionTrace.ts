@@ -56,7 +56,10 @@ function isHostInteractionLayer(value: string): value is HostInteractionLayer {
  * The renderer's first Chat read. Until it is answered the window says
  * "Connecting to Chat…", so its send and answer bound that wait.
  */
-export function isChatBootstrapRequest(requestUrl: string, serverOrigin: string): boolean {
+export function isFolderlessThreadBootstrapRequest(
+  requestUrl: string,
+  serverOrigin: string,
+): boolean {
   try {
     const url = new URL(requestUrl);
     return url.origin === serverOrigin && url.pathname === "/api/chat/bootstrap";

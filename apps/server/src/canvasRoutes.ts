@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { isAgentGrantSession, principalActsAsHostPerson } from "./clientPrincipal";
 import type { FoundConnectorApp } from "./connectorAppSource";
 import { eventActorForPrincipal } from "./principalEventActor";
@@ -361,7 +363,7 @@ export interface CanvasRouteDependencies {
    */
   readonly desktopBridgeSecret?: string;
   /**
-   * The host's snapshot of a page a Work or Code thread published, when the
+   * The host's snapshot of a page a folder or checkout thread published, when the
    * window may read that thread. Absent leaves published pages unrunnable.
    */
   readonly findPublishedSnapshot?: (
@@ -3006,7 +3008,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
           // A Canvas carries its Project, so a choice made here is remembered
           // for that Project. The host folder is the same choice made for a
           // thread filed nowhere, and travels through the same command; a
-          // Canvas owned by a Chat thread outside every Project uses it.
+          // Canvas owned by a text thread outside every Project uses it.
           const provenance = entry.currentVersion.definition.provenance;
           const scope: CanvasExportFolderScope = provenance.projectId === null ? "host" : "project";
           const folder = folders.folderFor(
@@ -3021,7 +3023,10 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
             // Chat and Work browse the same folders; only Code is offered a
             // mode of its own, and the browser records the mode a candidate
             // was listed under.
-            mode: provenance.mode === "code" ? "code" : "work",
+            mode:
+              provenance.mode === THREAD_ROUTE.checkout
+                ? THREAD_ROUTE.checkout
+                : THREAD_ROUTE.folder,
           };
           return jsonResponse(decodeCanvasExportFolderView(view), 200, origin);
         }
@@ -3120,7 +3125,11 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
         const mode = url.searchParams.get("mode");
         const threadId = url.searchParams.get("threadId") ?? "";
         const projectParam = url.searchParams.get("projectId");
-        if (mode !== "chat" && mode !== "work" && mode !== "code") {
+        if (
+          mode !== THREAD_ROUTE.text &&
+          mode !== THREAD_ROUTE.folder &&
+          mode !== THREAD_ROUTE.checkout
+        ) {
           return failureResponse("Artifact thread card mode is invalid.", 400, origin);
         }
         try {
@@ -3169,7 +3178,12 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
         const command = ComposerArtifactCommandName.literals.find(
           (candidate) => candidate === url.searchParams.get("command"),
         );
-        if ((mode !== "chat" && mode !== "work" && mode !== "code") || command === undefined) {
+        if (
+          (mode !== THREAD_ROUTE.text &&
+            mode !== THREAD_ROUTE.folder &&
+            mode !== THREAD_ROUTE.checkout) ||
+          command === undefined
+        ) {
           return failureResponse("Thread artifact request is invalid.", 400, origin);
         }
         try {
@@ -3220,11 +3234,11 @@ type AuthorizedCanvasContext =
   | {
       readonly kind: "ok";
       readonly activeContext: CanvasActiveContext;
-      /** Absent for a Canvas owned by a Chat thread outside every Project. */
+      /** Absent for a Canvas owned by a text thread outside every Project. */
       readonly project:
         | {
             readonly id: string;
-            readonly type: "chat" | "work" | "code";
+            readonly type: ThreadRoute;
             readonly lifecycle: "active" | "archived";
           }
         | undefined;
@@ -3301,7 +3315,7 @@ async function resolveCreateContext(
   // the request names; the service checks that thread before anything is
   // journaled. Every other mode needs an admitted Project.
   if (resolvedContext.projectId === null) {
-    return resolvedContext.mode === "chat"
+    return resolvedContext.mode === THREAD_ROUTE.text
       ? { kind: "ok", activeContext: resolvedContext, project: undefined }
       : { kind: "unauthorized" };
   }
@@ -3336,8 +3350,12 @@ async function resolveNamedScopeContext(
   projectId: ProjectId | null,
 ): Promise<AuthorizedCanvasContext> {
   if (projectId === null) {
-    return mode === "chat"
-      ? { kind: "ok", activeContext: { mode: "chat", projectId: null }, project: undefined }
+    return mode === THREAD_ROUTE.text
+      ? {
+          kind: "ok",
+          activeContext: { mode: THREAD_ROUTE.text, projectId: null },
+          project: undefined,
+        }
       : { kind: "unauthorized" };
   }
   const bootstrap = await dependencies.projects.bootstrap(scopeId);
@@ -3412,17 +3430,17 @@ async function resolveThreadReferenceCards(
     );
   }
   const { windowId } = reader;
-  // A Chat thread in no Project lists the Canvases it owns itself; they are
+  // A text thread in no Project lists the Canvases it owns itself; they are
   // read wherever the thread is, so a window in Chat is all it takes.
   if (projectId === null) {
-    if (mode !== "chat") return [];
+    if (mode !== THREAD_ROUTE.text) return [];
     let activeContext: CanvasActiveContext | undefined;
     try {
       activeContext = await dependencies.activeContextResolver(windowId);
     } catch {
       return [];
     }
-    if (activeContext?.mode !== "chat") return [];
+    if (activeContext?.mode !== THREAD_ROUTE.text) return [];
     return dependencies.canvasService.threadReferenceCards({ mode, threadId, projectId: null });
   }
   const authority = await resolveInventoryAuthority(dependencies, windowId, projectId);
@@ -3477,11 +3495,11 @@ async function resolveAuthorizedContext(
   }
   if (activeContext === undefined) return { kind: "unauthorized" };
   const provenance = entry.currentVersion.definition.provenance;
-  // A Canvas owned by a Chat thread outside every Project has no Project to
+  // A Canvas owned by a text thread outside every Project has no Project to
   // match the window against: any window in Chat reaches it, and the Canvas
   // authority itself checks that its thread still exists.
   if (provenance.projectId === null) {
-    return activeContext.mode === "chat"
+    return activeContext.mode === THREAD_ROUTE.text
       ? { kind: "ok", activeContext, project: undefined }
       : { kind: "unauthorized" };
   }
@@ -3530,7 +3548,7 @@ async function resolveAuthorizedContext(
  * names is checked before anything is read: the caller is this computer's own
  * person (a paired device or an agent reaches a Canvas through its thread,
  * never a Project's folder), the window may read the Canvas, and the Canvas
- * belongs to a Work or Code Project with a folder. The search reads names
+ * belongs to a folder or checkout Project with a folder. The search reads names
  * alone, never a file's bytes, and offers no protected file.
  */
 export async function searchProjectFilesForWindow(
@@ -3557,9 +3575,9 @@ export async function searchProjectFilesForWindow(
     dependencies.canvasProjection.getById(canvasId)?.currentVersion.definition.provenance;
   if (
     context.project === undefined ||
-    context.project.type === "chat" ||
+    context.project.type === THREAD_ROUTE.text ||
     provenance === undefined ||
-    provenance.mode === "chat"
+    provenance.mode === THREAD_ROUTE.text
   ) {
     return refused("no-project", "This artifact is in no Project with a folder.");
   }
@@ -3755,7 +3773,7 @@ async function resolvePairedReadContext(
     mode: provenance.mode,
     projectId: provenance.projectId,
   };
-  // A Chat thread's own Canvas, from before the thread was filed anywhere,
+  // A text thread's own Canvas, from before the thread was filed anywhere,
   // stays the thread's wherever it is filed now.
   if (provenance.projectId === null) return { kind: "ok", activeContext, project: undefined };
   if (thread.projectId === null || String(thread.projectId) !== String(provenance.projectId)) {

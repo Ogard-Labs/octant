@@ -3,7 +3,7 @@ import { importCanvasHtmlPage } from "@octant/domain";
 import { useMemo } from "react";
 import { DesignBlock } from "../canvas/blocks/DesignBlock";
 import type { DesignRunRuntime } from "../canvas/blocks/designRunningFrame";
-import { ChatRichText } from "../chat/ChatRichText";
+import { FolderlessRichText } from "../folderless/FolderlessRichText";
 
 type Snapshot = NonNullable<ThreadPublishedPage["snapshot"]>;
 
@@ -28,7 +28,7 @@ export function PublishedSnapshot(props: {
       </p>
       {props.snapshot.format === "markdown" ? (
         <div className="published-snapshot__markdown">
-          <ChatRichText body={props.snapshot.content} />
+          <FolderlessRichText body={props.snapshot.content} />
         </div>
       ) : (
         <HtmlSnapshot

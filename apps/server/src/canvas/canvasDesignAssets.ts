@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   CANVAS_DESIGN_ASSET_MAX_BYTES,
   CANVAS_DESIGN_ASSETS_MAX_BYTES,
@@ -29,9 +31,9 @@ import {
 } from "@octant/domain";
 import { sniffGeneratedImageMediaType } from "../image/generatedImageStore";
 import { isProtectedSecretPath } from "../process/secretGuard";
-import { readConfinedWorkFile } from "../work/workConfinedRead";
-import type { WorkFilesystemPort } from "../work/workFilesystemPort";
-import { joinWorkPath, resolveContainedWorkPath } from "../work/workPathConfinement";
+import { readConfinedWorkFile } from "../folder/workConfinedRead";
+import type { WorkFilesystemPort } from "../folder/workFilesystemPort";
+import { joinWorkPath, resolveContainedWorkPath } from "../folder/workPathConfinement";
 
 /**
  * What one source read produced: the bytes, or why there are none. A port
@@ -83,11 +85,11 @@ export interface CanvasDesignAssetPorts {
     readonly maximumBytes: number;
   }) => Promise<CanvasDesignAssetRead>;
   /**
-   * A file under the folder a Work thread is bound to, or the checkout a Code
+   * A file under the folder a folder thread is bound to, or the checkout a Code
    * thread is bound to. Never called for Chat.
    */
   readonly projectFile: (input: {
-    readonly mode: "work" | "code";
+    readonly mode: FolderBoundRoute;
     readonly projectId: string;
     readonly threadId: string;
     readonly path: string;
@@ -128,7 +130,7 @@ async function readCanvasDesignAssetSource(
   }
   if (source.kind === "browser-capture") {
     // Chat keeps no captures for a design: the Browser is a Work and Code tool.
-    return provenance.mode === "chat"
+    return provenance.mode === THREAD_ROUTE.text
       ? { status: "unavailable", reason: "refused" }
       : ports.browserCapture({
           captureId: source.captureId,
@@ -136,8 +138,8 @@ async function readCanvasDesignAssetSource(
           maximumBytes,
         });
   }
-  if (provenance.mode === "chat" || provenance.projectId === null) {
-    // A Chat Project is virtual: it has no folder for a path to name, and so
+  if (provenance.mode === THREAD_ROUTE.text || provenance.projectId === null) {
+    // A memory Project is virtual: it has no folder for a path to name, and so
     // nothing was ever kept from one.
     return { status: "unavailable", reason: "refused" };
   }

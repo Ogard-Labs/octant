@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ContinuationLine } from "@octant/contracts/continue-on-desktop";
 import type { ThreadPanePaths } from "./threadPanesPresentation";
 import { useEffect, useMemo, useState } from "react";
@@ -7,7 +8,7 @@ import { pullRequestStateInk } from "../ui/statusPresentation";
 import {
   listMobileThreadDirectory,
   loadMobileCodeBoardCard,
-  loadMobileCodeEnvironment,
+  loadMobileCheckoutEnvironment,
   loadMobileCodeFilePreview,
   loadMobileContextMeter,
   loadMobileGitHistory,
@@ -29,7 +30,7 @@ import {
   type MobileRemoteTransport,
   type MobileSubagent,
 } from "@octant/client-runtime";
-import type { CodeOperationCommand, CodeThread } from "@octant/contracts";
+import type { CodeOperationCommand, ThreadWithCheckout } from "@octant/contracts";
 import { CreatePullRequestSheet } from "../pulls/CreatePullRequestSheet";
 import { CodeGitActions, type CodeGitStanding } from "../git/CodeGitActions";
 import type { RemoteThreadSurfaceKind } from "@octant/client-runtime";
@@ -95,18 +96,18 @@ export interface ThreadPanesContentProps {
   readonly transport: MobileRemoteTransport;
   readonly mode: MobileInboxMode;
   readonly threadId: string;
-  /** The Project id for Work threads, used to list the bound folder in Files. */
-  readonly workProjectId?: string | undefined;
-  /** The Code thread once loaded; Environment, Review, and Files need its Project and checkout. */
-  readonly codeThread: CodeThread | undefined;
+  /** The Project id for folder threads, used to list the bound folder in Files. */
+  readonly folderProjectId?: string | undefined;
+  /** The checkout thread once loaded; Environment, Review, and Files need its Project and checkout. */
+  readonly checkoutThread: ThreadWithCheckout | undefined;
   readonly hasGitCheckout: boolean;
   /** Full-screen views besides the conversation the host would fill (Browser today). */
   readonly views: ReadonlyArray<MobileThreadSurfaceOption>;
   readonly onOpenView: (view: RemoteThreadSurfaceKind) => void;
   /**
-   * The device's own tools this thread offers, which the host takes only
-   * from a device its own person paired: the Project terminal and Private
-   * page in Work and Code, Import HTML in Chat. Empty for any other session.
+   * Only a device paired by the host person can use these tools.
+   * A folder or checkout offers the Project terminal and Private page.
+   * A thread without a folder offers Import HTML.
    */
   readonly tools: ReadonlyArray<ThreadTool>;
   readonly onOpenTool: (tool: ThreadTool) => void;
@@ -125,7 +126,7 @@ export interface ThreadPanesContentProps {
   readonly onOpenCanvases?: (() => void) | undefined;
   /** The thread's Goal in one line, opened in a sheet of its own; absent where there is none to show. */
   readonly goal?: { readonly detail: string; readonly onOpen: () => void } | undefined;
-  /** Opens a Code thread's linked pull request on the phone's shared PR page. */
+  /** Opens a checkout thread's linked pull request on the phone's shared PR page. */
   readonly onOpenPullRequest?: ((target: MobilePullRequestSwitchTarget) => void) | undefined;
   /** True when this thread's Project lives on a registered remote Linux server. */
   readonly onServer?: boolean;
@@ -187,12 +188,12 @@ export function ThreadPanesContent(props: ThreadPanesContentProps) {
   }, [initialPane, visible, props.activePane]);
   const active = panes.some((entry) => entry.id === pane) ? pane : (panes[0]?.id ?? "context");
   const scope =
-    props.codeThread === undefined
+    props.checkoutThread === undefined
       ? undefined
       : {
           threadId: props.threadId,
-          projectId: String(props.codeThread.projectId),
-          checkoutId: String(props.codeThread.checkoutId),
+          projectId: String(props.checkoutThread.projectId),
+          checkoutId: String(props.checkoutThread.checkoutId),
         };
   const git: CodeGitStanding = {
     watchingOnly: props.watchingOnly === true,
@@ -261,7 +262,11 @@ export function ThreadPanesContent(props: ThreadPanesContentProps) {
       {props.tools.length === 0 ? null : (
         <View style={styles.views}>
           <ListSection
-            title={props.mode === "chat" ? MOBILE_COPY.canvasSection : MOBILE_COPY.projectTools}
+            title={
+              props.mode === THREAD_ROUTE.text
+                ? MOBILE_COPY.canvasSection
+                : MOBILE_COPY.projectTools
+            }
           >
             {props.tools.map((tool, index) => (
               <ListRow
@@ -295,7 +300,7 @@ export function ThreadPanesContent(props: ThreadPanesContentProps) {
           hostLabel={props.hostLabel}
           focus={props.focusDiff?.checkoutId === scope.checkoutId ? props.focusDiff : undefined}
           scope={scope}
-          codeThread={props.codeThread}
+          checkoutThread={props.checkoutThread}
           git={git}
           transport={props.transport}
           onContinueOnDesktop={props.onContinueOnDesktop}
@@ -307,7 +312,7 @@ export function ThreadPanesContent(props: ThreadPanesContentProps) {
               <Loading />
             ) : (
               <EnvironmentPane
-                codeThread={props.codeThread}
+                checkoutThread={props.checkoutThread}
                 confirmCodeOperation={props.confirmCodeOperation}
                 git={git}
                 onOpenAgents={() => setPane("agents")}
@@ -329,14 +334,14 @@ export function ThreadPanesContent(props: ThreadPanesContentProps) {
                 props.mode,
                 props.threadId,
                 scope?.checkoutId,
-                props.workProjectId,
+                props.folderProjectId,
               ])}
               paths={props.paths}
-              codeScope={scope}
+              checkoutScope={scope}
               mode={props.mode}
               threadId={props.threadId}
               transport={props.transport}
-              workProjectId={props.workProjectId}
+              folderProjectId={props.folderProjectId}
             />
           ) : active === "context" ? (
             <ContextPane mode={props.mode} threadId={props.threadId} transport={props.transport} />
@@ -467,7 +472,7 @@ function EnvironmentPane(props: {
   readonly transport: MobileRemoteTransport;
   readonly scope: PaneScope;
   readonly sites: ThreadSites;
-  readonly codeThread: CodeThread | undefined;
+  readonly checkoutThread: ThreadWithCheckout | undefined;
   readonly onServer: boolean;
   readonly watchingOnly: boolean;
   readonly git: CodeGitStanding;
@@ -487,7 +492,7 @@ function EnvironmentPane(props: {
   const [createPrOpen, setCreatePrOpen] = useState(false);
   const key = `${props.transport.hostId}:${props.scope.threadId}:${String(refreshEpoch)}`;
   const environment = usePaneRead(
-    () => loadMobileCodeEnvironment(props.transport, props.scope),
+    () => loadMobileCheckoutEnvironment(props.transport, props.scope),
     `env:${key}`,
   );
   const servers = usePaneRead(
@@ -560,8 +565,8 @@ function EnvironmentPane(props: {
             props.git.actsAsHostPerson &&
             !props.onServer &&
             !props.watchingOnly &&
-            props.codeThread !== undefined &&
-            props.codeThread.executionPolicy !== "plan" ? (
+            props.checkoutThread !== undefined &&
+            props.checkoutThread.executionPolicy !== "plan" ? (
               <ListRow
                 accessory="none"
                 icon="arrow-down"
@@ -571,7 +576,7 @@ function EnvironmentPane(props: {
                   pullBusy
                     ? undefined
                     : () => {
-                        const targetThread = props.codeThread;
+                        const targetThread = props.checkoutThread;
                         if (targetThread === undefined) return;
                         Alert.alert(
                           t("Fast-forward branch?"),
@@ -659,7 +664,7 @@ function EnvironmentPane(props: {
           </>
         )}
       </ListSection>
-      {observation?.status === "ready" && props.codeThread !== undefined ? (
+      {observation?.status === "ready" && props.checkoutThread !== undefined ? (
         <CodeGitActions
           commitsAhead={observation.commitsAhead}
           onDone={(outcome) => {
@@ -668,7 +673,7 @@ function EnvironmentPane(props: {
           }}
           place="environment"
           standing={props.git}
-          thread={props.codeThread}
+          thread={props.checkoutThread}
           transport={props.transport}
         />
       ) : null}
@@ -800,8 +805,8 @@ function EnvironmentPane(props: {
                 !(
                   linked?.kind === "none" &&
                   !props.watchingOnly &&
-                  props.codeThread !== undefined &&
-                  props.codeThread.executionPolicy !== "plan"
+                  props.checkoutThread !== undefined &&
+                  props.checkoutThread.executionPolicy !== "plan"
                 )
               }
               onPress={openLinked}
@@ -820,8 +825,8 @@ function EnvironmentPane(props: {
         })()}
         {linked?.kind === "none" &&
         !props.watchingOnly &&
-        props.codeThread !== undefined &&
-        props.codeThread.executionPolicy !== "plan" ? (
+        props.checkoutThread !== undefined &&
+        props.checkoutThread.executionPolicy !== "plan" ? (
           <>
             <ListRow
               accessory="none"
@@ -836,7 +841,7 @@ function EnvironmentPane(props: {
               confirmOperation={props.confirmCodeOperation}
               onClose={() => setCreatePrOpen(false)}
               onCreated={() => setRefreshEpoch((n) => n + 1)}
-              thread={props.codeThread}
+              thread={props.checkoutThread}
               transport={props.transport}
               visible={createPrOpen}
             />
@@ -885,7 +890,7 @@ function ReviewPane(props: {
   readonly onContinueOnDesktop?: ThreadPanesContentProps["onContinueOnDesktop"];
   readonly transport: MobileRemoteTransport;
   readonly scope: PaneScope;
-  readonly codeThread: CodeThread | undefined;
+  readonly checkoutThread: ThreadWithCheckout | undefined;
   readonly git: CodeGitStanding;
 }) {
   const { colors } = useTheme();
@@ -1073,12 +1078,12 @@ function ReviewPane(props: {
             tone={colors.textSecondary}
           />
         ) : null}
-        {files.length > 0 && props.codeThread !== undefined ? (
+        {files.length > 0 && props.checkoutThread !== undefined ? (
           <CodeGitActions
             onDone={() => setRefreshEpoch((n) => n + 1)}
             place="review"
             standing={props.git}
-            thread={props.codeThread}
+            thread={props.checkoutThread}
             transport={props.transport}
           />
         ) : null}
@@ -1277,7 +1282,7 @@ function AgentsPane(props: {
             testID="mobile-pane-agents-open"
           />
         </ListSection>
-      ) : refused && props.mode === "code" ? (
+      ) : refused && props.mode === THREAD_ROUTE.checkout ? (
         <CodeAgentCounts threadId={props.threadId} transport={props.transport} />
       ) : unanswered === "reading" ? (
         <Loading />
@@ -1346,8 +1351,8 @@ function FilesPane(props: {
   readonly transport: MobileRemoteTransport;
   readonly mode: MobileInboxMode;
   readonly threadId: string;
-  readonly workProjectId: string | undefined;
-  readonly codeScope: PaneScope | undefined;
+  readonly folderProjectId: string | undefined;
+  readonly checkoutScope: PaneScope | undefined;
 }) {
   const { colors } = useTheme();
   const [directory, visit] = useState<string | undefined>(() => props.paths?.directory());
@@ -1360,19 +1365,19 @@ function FilesPane(props: {
   const [imageModal, setImageModal] = useState<ImagePreviewModalState | undefined>();
 
   const scope =
-    props.mode === "code"
-      ? props.codeScope === undefined
+    props.mode === THREAD_ROUTE.checkout
+      ? props.checkoutScope === undefined
         ? undefined
         : ({
-            mode: "code",
-            threadId: props.codeScope.threadId,
-            checkoutId: props.codeScope.checkoutId,
+            mode: THREAD_ROUTE.checkout,
+            threadId: props.checkoutScope.threadId,
+            checkoutId: props.checkoutScope.checkoutId,
           } as const)
-      : props.mode === "work" && props.workProjectId !== undefined
+      : props.mode === THREAD_ROUTE.folder && props.folderProjectId !== undefined
         ? ({
-            mode: "work",
+            mode: THREAD_ROUTE.folder,
             threadId: props.threadId,
-            projectId: props.workProjectId,
+            projectId: props.folderProjectId,
           } as const)
         : undefined;
 
@@ -1413,7 +1418,7 @@ function FilesPane(props: {
     setOpeningPath(entry.path);
     setPreviewError(undefined);
     let read: MobileFilePreviewRead;
-    if (scope.mode === "code") {
+    if (scope.mode === THREAD_ROUTE.checkout) {
       read = await loadMobileCodeFilePreview({
         transport: props.transport,
         threadId: scope.threadId,

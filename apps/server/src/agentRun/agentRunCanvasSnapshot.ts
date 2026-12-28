@@ -1,3 +1,4 @@
+import { THREAD_WORKSPACE } from "@octant/contracts/thread-protocol";
 import {
   decodeAgentRunCanvasSnapshotResult,
   decodeCanvasCreateRequestId,
@@ -7,18 +8,18 @@ import {
   type AgentRunCanvasSnapshotResult,
   type CanvasBlock,
   type CanvasWorkspaceScope,
-  type OctantMode,
+  type ThreadRoute,
 } from "@octant/contracts";
 import { CANVAS_CARD_SCHEMA_VERSION } from "@octant/contracts/canvas-cards";
 
 export interface AgentRunForestCanvasProject {
   readonly id: string;
-  readonly type: "chat" | "work" | "code";
+  readonly type: ThreadRoute;
   readonly lifecycle: "active" | "archived";
 }
 
 export interface AgentRunForestCanvasCreateContext {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly projectId: string | null;
   readonly hostId?: string;
   readonly workspace?: CanvasWorkspaceScope;
@@ -26,17 +27,17 @@ export interface AgentRunForestCanvasCreateContext {
 }
 
 export interface CreateAgentRunForestCanvasSnapshotInput {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly parentThreadId: string;
   readonly title: string;
   readonly blocks: ReadonlyArray<CanvasBlock>;
   readonly uuid: () => string;
   readonly resolveWorkspace: (input: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
   }) => CanvasWorkspaceScope | undefined;
   readonly readProject: (projectId: string) => AgentRunForestCanvasProject | undefined;
-  readonly readChatProjectId: (threadId: string) => string | undefined;
+  readonly readMemoryProjectId: (threadId: string) => string | undefined;
   readonly createCanvas: (
     request: unknown,
     context: AgentRunForestCanvasCreateContext,
@@ -50,7 +51,7 @@ export interface CreateAgentRunForestCanvasSnapshotInput {
       readonly versionId: unknown;
       readonly title: string;
       readonly originThreadId: unknown;
-      readonly scope: { readonly mode: OctantMode; readonly workspace: CanvasWorkspaceScope };
+      readonly scope: { readonly mode: ThreadRoute; readonly workspace: CanvasWorkspaceScope };
     };
   };
 }
@@ -85,7 +86,11 @@ export function createAgentRunForestCanvasSnapshot(
     return { kind: "denied", message: "The thread's workspace is unavailable." };
   }
 
-  const projectId = projectIdForSnapshot(workspace, input.parentThreadId, input.readChatProjectId);
+  const projectId = projectIdForSnapshot(
+    workspace,
+    input.parentThreadId,
+    input.readMemoryProjectId,
+  );
   if (projectId === undefined) {
     return { kind: "denied", message: "The thread's Project is unavailable." };
   }
@@ -153,11 +158,11 @@ export function createAgentRunForestCanvasSnapshot(
 function projectIdForSnapshot(
   workspace: CanvasWorkspaceScope,
   parentThreadId: string,
-  readChatProjectId: (threadId: string) => string | undefined,
+  readMemoryProjectId: (threadId: string) => string | undefined,
 ): string | undefined {
   if (workspace.projectId !== null && workspace.projectId !== undefined) {
     return String(workspace.projectId);
   }
-  if (workspace.kind !== "chat-virtual") return undefined;
-  return readChatProjectId(parentThreadId);
+  if (workspace.kind !== THREAD_WORKSPACE.text) return undefined;
+  return readMemoryProjectId(parentThreadId);
 }

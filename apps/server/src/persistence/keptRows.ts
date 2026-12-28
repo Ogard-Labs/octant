@@ -1,8 +1,10 @@
+import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
+import { threadRouteForStream } from "./threadIdentity";
 import {
-  decodeCodeThreadActivity,
-  type ChatThread,
-  type CodeThread,
-  type CodeThreadActivity,
+  decodeCheckoutThreadActivity,
+  type Thread,
+  type ThreadWithCheckout,
+  type CheckoutThreadActivity,
   type EventEnvelope,
   type Project,
 } from "@octant/contracts";
@@ -10,11 +12,11 @@ import type { SqliteConnection } from "./sqlitePort";
 
 /**
  * How many characters of stored row JSON, per kind of row, one store keeps
- * decoded between reads. Decoding the Code thread rows was about half of a
+ * decoded between reads. Decoding the checkout thread rows was about half of a
  * 100 ms Code list read at 6,000 threads (Effect Schema plus the row checks),
  * and every list read decoded every row again although almost none had
- * changed. A Code thread row measured about 1 KB of JSON, so this keeps about
- * 4,000 threads of each kind, or roughly 4 MB of text plus its decoded copy.
+ * changed. A checkout thread row measured about 1 KB of JSON, so this keeps about
+ * 4,000 threads in total, or roughly 4 MB of text plus its decoded copy.
  * Past it the least recently read rows are decoded afresh on their next read,
  * as the kept operation histories are past their frame bound.
  */
@@ -35,7 +37,7 @@ interface KeptRow<V> {
  * version, the same aggregate version, the same checked columns and the very
  * same stored JSON it was decoded from. Decoding is a pure function of those, so a read never returns
  * a value older than the row it just read, even for a row rewritten at an
- * unchanged version (Chat thread rows are upserted on `>=`). Commits, purges
+ * unchanged version (text thread rows are upserted on `>=`). Commits, purges
  * and rebuilds also drop rows, so what is kept does not outlive its row.
  */
 export class KeptRows<V> {
@@ -106,18 +108,18 @@ export class KeptRows<V> {
   }
 }
 
-class KeptCodeThreads extends KeptRows<CodeThread> {
+class KeptThreads extends KeptRows<Thread> {
   readonly #lists = new Map<
     "navigation" | "coordinator",
-    { readonly dataVersion: number; readonly threads: ReadonlyArray<CodeThread> }
+    { readonly dataVersion: number; readonly threads: ReadonlyArray<ThreadWithCheckout> }
   >();
 
   /** Only the host service observes commits. Direct projection reads always read SQLite. */
   list(
     scope: "navigation" | "coordinator",
     connection: SqliteConnection,
-    read: () => ReadonlyArray<CodeThread>,
-  ): ReadonlyArray<CodeThread> {
+    read: () => ReadonlyArray<ThreadWithCheckout>,
+  ): ReadonlyArray<ThreadWithCheckout> {
     // data_version covers other connections. Local commits, purges and
     // rebuilds call forget or clear, as does any replacement or eviction.
     const dataVersion = connection.pragma("data_version", { simple: true });
@@ -151,16 +153,16 @@ class KeptCodeThreads extends KeptRows<CodeThread> {
 
 // Only the exact immutable activity row vouches for its intervening frames.
 // Nothing about the stream is exposed in the wire projection.
-const textSince = new WeakMap<CodeThreadActivity, number>();
+const textSince = new WeakMap<CheckoutThreadActivity, number>();
 
-export function activityOnlyAddedTextSince(row: CodeThreadActivity, sequence: number): boolean {
+export function activityOnlyAddedTextSince(row: CheckoutThreadActivity, sequence: number): boolean {
   return sequence <= row.lastSequence && (textSince.get(row) ?? row.lastSequence) <= sequence;
 }
 
 /** Track the latest streamed text per existing row until the next navigation read.
  * A first operation, any other kind of frame or a missing publication means
  * reading the projection again. Direct projection reads always use SQLite. */
-class KeptCodeActivity {
+class KeptCheckoutActivity {
   #snapshot:
     | {
         readonly dataVersion: number;
@@ -169,7 +171,7 @@ class KeptCodeActivity {
           number,
           { readonly lastSequence: number; readonly lastTurnAt: string }
         >;
-        readonly rows: CodeThreadActivity[];
+        readonly rows: CheckoutThreadActivity[];
       }
     | undefined;
 
@@ -179,12 +181,12 @@ class KeptCodeActivity {
 
   committed(event: EventEnvelope): void {
     const snapshot = this.#snapshot;
-    if (snapshot === undefined || event.aggregateType !== "code-operation") return;
+    if (snapshot === undefined || event.aggregateType !== THREAD_PROTOCOL.checkoutOperation) return;
     // The projection already validated the frame before commit. Only text
     // always moves both columns and can carry neither a child nor a forge write.
     const frame = event.payload;
     if (
-      event.eventName === "code.operation-event-recorded@1" &&
+      event.eventName === "thread.checkout.operation-event-recorded@1" &&
       typeof frame === "object" &&
       frame !== null &&
       "threadId" in frame &&
@@ -211,8 +213,8 @@ class KeptCodeActivity {
 
   navigation(
     connection: SqliteConnection,
-    read: () => ReadonlyArray<CodeThreadActivity>,
-  ): ReadonlyArray<CodeThreadActivity> {
+    read: () => ReadonlyArray<CheckoutThreadActivity>,
+  ): ReadonlyArray<CheckoutThreadActivity> {
     const dataVersion = connection.pragma("data_version", { simple: true });
     const snapshot = this.#snapshot;
     if (snapshot === undefined || dataVersion !== snapshot.dataVersion) {
@@ -237,7 +239,7 @@ class KeptCodeActivity {
           return read();
         }
         const next = Object.freeze(
-          decodeCodeThreadActivity({ threadId: prior.threadId, ...change }),
+          decodeCheckoutThreadActivity({ threadId: prior.threadId, ...change }),
         );
         textSince.set(next, textSince.get(prior) ?? prior.lastSequence);
         rows[index] = next;
@@ -250,10 +252,9 @@ class KeptCodeActivity {
 }
 
 export interface StoreKeptRows {
-  readonly codeThreads: KeptCodeThreads;
-  codeActivity: ReadonlyArray<CodeThreadActivity>;
-  readonly navigationActivity: KeptCodeActivity;
-  readonly chatThreads: KeptRows<ChatThread>;
+  readonly threads: KeptThreads;
+  checkoutActivity: ReadonlyArray<CheckoutThreadActivity>;
+  readonly navigationActivity: KeptCheckoutActivity;
   readonly projects: KeptRows<Project>;
 }
 
@@ -264,10 +265,9 @@ export function keptRowsOf(connection: SqliteConnection): StoreKeptRows {
   let kept = keptByConnection.get(connection);
   if (kept === undefined) {
     kept = {
-      codeThreads: new KeptCodeThreads(),
-      codeActivity: [],
-      navigationActivity: new KeptCodeActivity(),
-      chatThreads: new KeptRows<ChatThread>(),
+      threads: new KeptThreads(),
+      checkoutActivity: [],
+      navigationActivity: new KeptCheckoutActivity(),
       projects: new KeptRows<Project>(),
     };
     keptByConnection.set(connection, kept);
@@ -281,11 +281,10 @@ export function forgetKeptAggregate(connection: SqliteConnection, aggregate: Eve
   if (kept === undefined) return;
   kept.navigationActivity.committed(aggregate);
   const id = String(aggregate.aggregateId);
-  if (aggregate.aggregateType === "code-thread") {
+  if (threadRouteForStream(aggregate.aggregateType) !== undefined) {
     // Schedules, settlements and cancellations also journal on the thread.
-    kept.codeThreads.forget(id);
-  } else if (aggregate.aggregateType === "code-planner") kept.codeThreads.plannerChanged();
-  else if (aggregate.aggregateType === "chat-thread") kept.chatThreads.forget(id);
+    kept.threads.forget(id);
+  } else if (aggregate.aggregateType === "code-planner") kept.threads.plannerChanged();
   else if (aggregate.aggregateType === "project") kept.projects.forget(id);
 }
 
@@ -293,9 +292,8 @@ export function forgetKeptAggregate(connection: SqliteConnection, aggregate: Eve
 export function forgetKeptRows(connection: SqliteConnection): void {
   const kept = keptByConnection.get(connection);
   if (kept === undefined) return;
-  kept.codeThreads.clear();
-  kept.codeActivity = [];
+  kept.threads.clear();
+  kept.checkoutActivity = [];
   kept.navigationActivity.clear();
-  kept.chatThreads.clear();
   kept.projects.clear();
 }

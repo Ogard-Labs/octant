@@ -189,7 +189,7 @@ function routes(
 }
 
 describe("Desktop pane routes", () => {
-  it("checks the paired person and current Code thread before opening the host screen", async () => {
+  it("checks the paired person and current checkout thread before opening the host screen", async () => {
     const hostDisplay = vi.fn(
       async () => ({ status: "viewing", viewId: decodeDesktopViewId(viewId) }) as const,
     );
@@ -517,7 +517,7 @@ describe("Desktop pane routes", () => {
     });
   });
 
-  it("forwards mode: 'work' on Work thread desktop pane and frame requests while defaulting absent mode to code", async () => {
+  it("forwards mode: 'work' on folder thread desktop pane and frame requests while defaulting absent mode to code", async () => {
     const { handler, service } = routes();
     await handler(post("/api/code/desktops", { kind: "overview", threadId, mode: "work" }));
     expect(service.overview).toHaveBeenLastCalledWith(

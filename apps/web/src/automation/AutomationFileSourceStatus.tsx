@@ -248,8 +248,8 @@ export function AutomationFileSourceStatus(props: {
               </dl>
             )}
             <p>
-              Run once starts one new Work thread with the confirmed settings. Skip records these
-              files as the new baseline without a run. Either starts a new allowance of{" "}
+              Run once starts one new thread with the confirmed settings. Skip records these files
+              as the new baseline without a run. Either starts a new allowance of{" "}
               {automation.trigger.automaticStartLimit} automatic runs.
             </p>
             <p>{review?.source.heldFiles.length ?? 0} changed surviving files in this review:</p>

@@ -4,7 +4,7 @@ export const ADD_PROJECT_COPY = {
   addProject: t("Add project"),
   adding: t("Adding…"),
   computer: t("Computer"),
-  aboutFolder: t("Agents in this Project read and change files in this folder."),
+  aboutFolder: t("Agents can read and change files in this folder and use Git when available."),
   name: t("Project name"),
   namePlaceholder: t("Untitled Project"),
   nameMissing: t("Add a name first."),

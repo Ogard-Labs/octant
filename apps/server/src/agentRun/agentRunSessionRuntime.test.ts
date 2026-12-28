@@ -251,7 +251,7 @@ function otherTurnSubmission(capacityScheduler: ReturnType<typeof scheduler>) {
   return capacityScheduler.submit({
     reservationId: "77777777-7777-4777-8777-777777777777" as never,
     subject: decodeContextSubjectRef({
-      aggregateType: "code-thread",
+      aggregateType: "thread.checkout",
       aggregateId: "88888888-8888-4888-8888-888888888888",
     }),
     providerInstanceId: providerInstanceId as never,
@@ -2163,7 +2163,7 @@ describe("createAgentRunSessionRuntime", () => {
     );
     expect(admit).toHaveBeenCalledWith(
       expect.objectContaining({
-        threadType: "chat-thread",
+        threadType: "thread.text",
         projectId: "88888888-8888-4888-8888-888888888888",
       }),
     );
@@ -2198,7 +2198,7 @@ describe("createAgentRunSessionRuntime", () => {
     );
 
     // The child is ordinary work: a wait this host already observed applies to
-    // it exactly as it applies to a Chat turn.
+    // it exactly as it applies to a folderless turn.
     expect(() => runtime.start(agentRun())).toThrowError(
       expect.objectContaining({ reason: "capacity-unavailable" }),
     );

@@ -17,7 +17,7 @@ export type OwnerThreadWakeReading =
   | { readonly status: "read"; readonly wake: OwnerThreadWake }
   | { readonly status: "problem"; readonly message: string };
 
-/** Reads one Code thread's wake switches; an administration session covers it. */
+/** Reads one checkout thread's wake switches; an administration session covers it. */
 export async function readOwnerThreadWake(
   client: Partial<Pick<OwnerAdministrationClient, "readThreadWake">>,
   threadId: string,

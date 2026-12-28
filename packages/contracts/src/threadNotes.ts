@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { UtcTimestamp } from "./events";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { MentionableThreadId } from "./threadMentionIdentity";
 
 export const ThreadNoteId = Schema.String.pipe(
@@ -77,7 +77,7 @@ const RecapExcerpt = Schema.String.check(Schema.isMaxLength(MAX_THREAD_RECAP_EXC
  */
 export const ThreadRecap = Schema.Struct({
   threadId: MentionableThreadId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   title: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(400)),
   /** The person's messages in the window read. */
   asks: NonNegativeInt,

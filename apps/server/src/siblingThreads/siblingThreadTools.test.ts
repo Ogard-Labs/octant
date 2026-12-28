@@ -27,7 +27,7 @@ import {
   type SiblingThreadId,
   type ThreadMentionTranscriptEntry,
   type WindowId,
-  type WorkAccess,
+  type FolderThreadAccess,
 } from "@octant/contracts";
 import {
   SIBLING_THREAD_UNACTIONABLE,
@@ -45,11 +45,11 @@ import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { erasePurgedThread } from "../persistence/threadPurge";
 import { openSqlite } from "../persistence/sqlitePort";
-import type { CodePlannerToolPort } from "../code/codePlannerTools";
-import type { WorktreeMoveAnswer } from "../code/agentWorktreeMove";
+import type { CodePlannerToolPort } from "../checkout/codePlannerTools";
+import type { WorktreeMoveAnswer } from "../checkout/agentWorktreeMove";
 import { navigatorThreadSource } from "./navigatorThreadSource";
 import type { CoordinatorToolPort } from "./siblingThreadTools";
-import { createWorkThreadReadPort } from "./workThreadReadPort";
+import { createFolderThreadReadPort } from "./folderThreadReadPort";
 import {
   SiblingThreadsService,
   createThreadsTools,
@@ -119,7 +119,7 @@ interface HarnessOptions {
   readonly toolConstraints?: ReadonlyArray<string>;
   readonly mode?: "work" | "code";
   readonly answerProvider?: ProviderInstanceId;
-  /** The caller is Navigator's conversation: a Chat thread no Project holds. */
+  /** The caller is Navigator's conversation: a text thread no Project holds. */
   readonly navigator?: boolean;
   readonly planner?: CodePlannerToolPort;
   readonly coordinator?: CoordinatorToolPort;
@@ -341,7 +341,7 @@ function harness(options: HarnessOptions = {}) {
 }
 
 /**
- * The Work records behind a Work turn's search: one Work thread per snapshot
+ * The Work records behind a folder turn's search: one folder thread per snapshot
  * the test names, each with one completed turn saying `said`.
  */
 function workReadsOver(
@@ -349,7 +349,7 @@ function workReadsOver(
   said: ReadonlyMap<string, string>,
 ) {
   const turnReads: string[] = [];
-  const workThread = (entry: SiblingThreadSnapshot) =>
+  const folderThread = (entry: SiblingThreadSnapshot) =>
     ({
       id: String(entry.threadId),
       projectId: entry.projectId,
@@ -359,11 +359,11 @@ function workReadsOver(
       lifecycle: "active",
       updatedAt: entry.stateChangedAt,
     }) as never;
-  const port = createWorkThreadReadPort({
-    listThreads: () => [...threads.values()].map(workThread),
+  const port = createFolderThreadReadPort({
+    listThreads: () => [...threads.values()].map(folderThread),
     readThread: (threadId) => {
       const entry = threads.get(String(threadId));
-      return entry === undefined ? undefined : workThread(entry);
+      return entry === undefined ? undefined : folderThread(entry);
     },
     turns: async (_windowId, threadId) => {
       turnReads.push(String(threadId));
@@ -483,7 +483,7 @@ describe("the sibling threads tool", () => {
     expect(marks()).toHaveLength(1);
   });
 
-  it("lists only the other open Code threads of the caller's Project, most recently changed first", async () => {
+  it("lists only the other open checkout threads of the caller's Project, most recently changed first", async () => {
     const { call, threads } = harness();
     threads.set(
       String(ids.idle),
@@ -1032,9 +1032,9 @@ describe("the sibling threads tool", () => {
     ).toMatchObject({ reason: "policy" });
   });
 
-  it("lets a Work turn list, read, and wait on the other open Work threads of its own Project", async () => {
+  it("lets a folder turn list, read, and wait on the other open folder threads of its own Project", async () => {
     const { tools, call, threads } = harness({ mode: "work" });
-    // The same Project, now a Work Project: every thread in it is a Work thread.
+    // The same Project, now a folder Project: every thread in it is a folder thread.
     for (const [key, entry] of threads) threads.set(key, { ...entry, mode: "work" });
     const schema = tools.definitions[0]?.inputSchema as {
       readonly properties: Record<string, { readonly enum?: ReadonlyArray<string> }>;
@@ -1063,7 +1063,7 @@ describe("the sibling threads tool", () => {
     ).toMatchObject({ status: "refused", reason: "rate-limited" });
   });
 
-  it("a Work turn's search finds a sibling Work thread by title and by message text and marks the caller", async () => {
+  it("a folder turn's search finds a sibling folder thread by title and by message text and marks the caller", async () => {
     const said = new Map([[String(ids.idle), "The deploy checklist lives in docs/release.md."]]);
     const threadsForPort = new Map<string, SiblingThreadSnapshot>();
     const reads = workReadsOver(threadsForPort, said);
@@ -1103,7 +1103,7 @@ describe("the sibling threads tool", () => {
     expect(marks()).toHaveLength(2);
   });
 
-  it("a Work turn's search admits no thread its plain read refuses", async () => {
+  it("a folder turn's search admits no thread its plain read refuses", async () => {
     const said = new Map([
       [String(ids.idle), "secret plan"],
       [String(ids.completed), "secret plan"],
@@ -1215,14 +1215,14 @@ describe("the sibling threads tool", () => {
     });
   });
 
-  it("never lets a Work turn see a Code thread, nor a Code turn a Work thread", async () => {
+  it("never lets a folder turn see a checkout thread, nor a checkout turn a folder thread", async () => {
     const work = harness({ mode: "work" });
     work.threads.set(String(ids.caller), snapshot(ids.caller, { mode: "work" }));
 
     const listed = unframe((await work.call({ operation: "list" })).result) as {
       readonly threads: ReadonlyArray<{ readonly reference: string }>;
     };
-    // Of this mixed Project only its one Work thread is the Work caller's sibling.
+    // Of this mixed Project only its one folder thread is the Work caller's sibling.
     expect(listed.threads.map((row) => row.reference)).toEqual([referenceTo(ids.work)]);
     expect(
       (await work.call({ operation: "read", reference: referenceTo(ids.idle) })).result,
@@ -1552,6 +1552,9 @@ describe("moving the caller's own thread into a worktree through the threads too
       for (const invalid of [
         { reference: "another" },
         { continueCode: true },
+        { continuationPrompt: "Run this on the other computer." },
+        { suggestContinuation: "true" },
+        { computerName: "A different computer" },
         { member: "other" },
         { reason: " " },
       ])
@@ -1565,6 +1568,21 @@ describe("moving the caller's own thread into a worktree through the threads too
         thread: { mode, threadId: String(ids.caller) },
         memberId: member,
         reason: move.reason,
+      });
+      requestMove.mockClear();
+      expect(
+        await own.call({
+          operation: "move",
+          reason: "The laptop needs to restart.",
+          computerName: "Office Mac",
+          suggestContinuation: true,
+        }),
+      ).toMatchObject({ result: { status: "proposed" }, isError: false });
+      expect(requestMove).toHaveBeenCalledExactlyOnceWith({
+        thread: { mode, threadId: String(ids.caller) },
+        reason: "The laptop needs to restart.",
+        computerName: "Office Mac",
+        suggestContinuation: true,
       });
       requestMove.mockClear();
     }
@@ -1807,7 +1825,7 @@ describe("acting on another computer's threads", () => {
 
   it("refuses a pending approval when the link or the caller's access changes", async () => {
     let version = 1;
-    let access: WorkAccess = "ask-first";
+    let access: FolderThreadAccess = "ask-first";
     const h = remoteHarness(
       { status: "acted", response: { result: { status: "sent" }, isError: false } },
       undefined,
@@ -1866,7 +1884,7 @@ describe("acting on another computer's threads", () => {
 
   it("holds a thread another computer's agent started here to the threads that agent's computer started at or below its grant now, and starts none", async () => {
     const steered: string[] = [];
-    let grant: WorkAccess | undefined = "auto";
+    let grant: FolderThreadAccess | undefined = "auto";
     const h = harness({
       lifecycle: {
         sendDirect: async (call: { readonly reference: string }) => {

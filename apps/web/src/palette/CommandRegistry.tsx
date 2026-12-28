@@ -1,8 +1,8 @@
 import type { ThreadPendingRequest } from "@octant/contracts/pending-requests";
 import { createContext, useContext, useMemo, useRef, type ReactNode } from "react";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ChildPendingRequest } from "../pendingRequests/pendingRequests";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import type { CommandThread } from "./buildOctantCommands";
 import type { OctantCommand } from "./commandModel";
 import type {
@@ -66,7 +66,7 @@ function sameCommandList(
 }
 
 /** A thread as its sidebar row holds it, with the mode that owns it. */
-export type PaletteThread = ChatThreadNavigationItem & { readonly mode: OctantMode };
+export type PaletteThread = ThreadNavigationItem & { readonly mode: ThreadRoute };
 
 /**
  * The window's threads as the palette lists them. They are read when it

@@ -1,26 +1,30 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   decodeConversationInputReference,
   type ConversationInputReference,
 } from "@octant/contracts/conversation-inputs";
-import { activeChatTurns, chatTurnAnsweredAttempt } from "@octant/domain/chat-policy";
+import {
+  activeFolderlessTurns,
+  folderlessTurnAnsweredAttempt,
+} from "@octant/domain/folderless-thread-policy";
 import {
   MAX_AGENT_RUN_ADMITTED_CONTEXT_BLOCKS,
   MAX_AGENT_RUN_ADMITTED_CONTEXT_CHARACTERS,
-  MAX_CODE_CONVERSATION_PAGE_SIZE,
-  type CodeConversationPage,
+  MAX_CHECKOUT_CONVERSATION_PAGE_SIZE,
+  type CheckoutConversationPage,
   type CodeEvidenceReference,
-  type CodeThread,
-  type CodeThreadActivity,
-  type CodeThreadId,
-  type ChatThread,
-  type ChatThreadId,
-  type ChatThreadView,
+  type ThreadWithCheckout,
+  type CheckoutThreadActivity,
+  type ThreadId,
+  type Thread,
+  type ThreadWithoutFolder,
+  type FolderlessThreadView,
   type ProviderContextBlock,
-  type WorkThread,
-  type WorkThreadId,
-  type WorkTurnState,
+  type ThreadWithFolderGrant,
+  type FolderTurnState,
 } from "@octant/contracts";
-import type { ReadCodeConversationInput } from "../code/codeOperationEventStore";
+import type { ReadCheckoutConversationInput } from "../checkout/codeOperationEventStore";
 
 /** Evidence reads load a whole body, so reject oversized references before reading. */
 export const MAX_PARENT_CONTEXT_SOURCE_BYTES = 256 * 1024;
@@ -29,9 +33,9 @@ export const MAX_PARENT_CONTEXT_CODE_PAGES = 16;
 
 type SourcePoint = Readonly<Record<string, string | number>>;
 interface ParentContextSource {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly threadId: string;
-  /** Absent for a Chat thread outside any Project. */
+  /** Absent for a text thread outside any Project. */
   readonly projectId?: string;
   readonly threadVersion: number;
   readonly externalContentIngested: boolean;
@@ -109,10 +113,7 @@ export interface ImportedConversationHistory {
   readonly messages: ReadonlyArray<ImportedConversationMessage>;
 }
 
-type ThreadSource = Pick<
-  WorkThread | CodeThread | ChatThread,
-  "id" | "projectId" | "version" | "lifecycle"
->;
+type ThreadSource = Pick<Thread, "id" | "projectId" | "version" | "lifecycle">;
 interface MessageSource {
   readonly kind: "user-message" | "assistant-message";
   readonly point: SourcePoint;
@@ -187,7 +188,7 @@ function addImportedMessages(
 function addSteeredMessages(
   selected: { add(message: MessageSource): void },
   attribution: SourcePoint,
-  steered: WorkTurnState["steeredMessages"],
+  steered: FolderTurnState["steeredMessages"],
   inherited?: boolean,
 ): void {
   for (const message of steered ?? [])
@@ -453,22 +454,20 @@ function recentMessages(
 }
 
 export interface AdmittedParentWorkContextInput {
-  readonly threadId: WorkThreadId;
+  readonly threadId: ThreadId;
   /** Who the selection is for; a child's parent context when absent. */
   readonly purpose?: ConversationSelectionPurpose;
   readonly externalContentIngested: boolean;
   readonly readThread: (
-    threadId: WorkThreadId,
-  ) => Pick<WorkThread, "id" | "projectId" | "version" | "lifecycle"> | undefined;
+    threadId: ThreadId,
+  ) => Pick<ThreadWithFolderGrant, "id" | "projectId" | "version" | "lifecycle"> | undefined;
   /** The durable projection, without live delta overlays. */
-  readonly readTurns: (threadId: WorkThreadId) => ReadonlyArray<WorkTurnState>;
+  readonly readTurns: (threadId: ThreadId) => ReadonlyArray<FolderTurnState>;
   /**
    * Earlier messages imported from an outside provider session, read ahead of
    * native turns for fork, provider-switch, and rewind handoffs.
    */
-  readonly readImportedHistory?: (
-    threadId: WorkThreadId,
-  ) => ImportedConversationHistory | undefined;
+  readonly readImportedHistory?: (threadId: ThreadId) => ImportedConversationHistory | undefined;
 }
 
 /**
@@ -534,7 +533,7 @@ export function admittedParentWorkContext(
                 decodeConversationInputReference({
                   source: {
                     ...(attachment.source ?? {
-                      mode: "work",
+                      mode: THREAD_ROUTE.folder,
                       threadId: String(turn.threadId),
                       attachmentId: String(attachment.attachmentId),
                       projectId: String(turn.projectId),
@@ -569,7 +568,7 @@ export function admittedParentWorkContext(
     if (point === undefined) return { status: "unavailable", reason: "source-empty" };
     const result = selected.finish(
       {
-        mode: "work",
+        mode: THREAD_ROUTE.folder,
         threadId: String(thread.id),
         projectId: String(thread.projectId),
         threadVersion: thread.version,
@@ -595,8 +594,8 @@ export function admittedParentWorkContext(
   }
 }
 
-export interface AdmittedChatConversationInput {
-  readonly threadId: ChatThreadId;
+export interface AdmittedFolderlessConversationInput {
+  readonly threadId: ThreadId;
   readonly purpose: Extract<
     ConversationSelectionPurpose,
     "child-delegation" | "provider-switch" | "branch" | "rewind"
@@ -608,13 +607,16 @@ export interface AdmittedChatConversationInput {
    */
   readonly excludeTurnId?: string;
   readonly readThread: (
-    threadId: ChatThreadId,
-  ) => Pick<ChatThread, "id" | "projectId" | "version" | "lifecycle" | "toolsOff"> | undefined;
+    threadId: ThreadId,
+  ) =>
+    | Pick<ThreadWithoutFolder, "id" | "projectId" | "version" | "lifecycle" | "toolsOff">
+    | undefined;
   /** The durable projection of the thread's turns and message bodies. */
   readonly readView: (
-    threadId: ChatThreadId,
+    threadId: ThreadId,
   ) =>
-    | (Pick<ChatThreadView, "turns" | "contents"> & Partial<Pick<ChatThreadView, "attachments">>)
+    | (Pick<FolderlessThreadView, "turns" | "contents"> &
+        Partial<Pick<FolderlessThreadView, "attachments">>)
     | undefined;
 }
 
@@ -627,8 +629,8 @@ export interface AdmittedChatConversationInput {
  * accepted, so it is counted as an unfinished reply instead. The turn being
  * sent is not in the projection yet, so it is never part of its own handoff.
  */
-export function admittedChatConversationContext(
-  input: AdmittedChatConversationInput,
+export function admittedFolderlessConversationContext(
+  input: AdmittedFolderlessConversationInput,
 ): AgentRunParentContextSelection {
   try {
     const thread = input.readThread(input.threadId);
@@ -647,7 +649,7 @@ export function admittedChatConversationContext(
       view.contents.map((content) => [String(content.contentId), content.body]),
     );
     const selected = recentMessages(input.purpose);
-    const turns = activeChatTurns(view.turns);
+    const turns = activeFolderlessTurns(view.turns);
     const seen = new Set<string>();
     let unfinishedReplies = 0;
     let attachments = 0;
@@ -658,7 +660,7 @@ export function admittedChatConversationContext(
       if (String(turn.id) === input.excludeTurnId) continue;
       if (seen.has(String(turn.id))) return { status: "unavailable", reason: "source-changed" };
       seen.add(String(turn.id));
-      const answered = chatTurnAnsweredAttempt(turn);
+      const answered = folderlessTurnAnsweredAttempt(turn);
       point = {
         turnId: String(turn.id),
         sequence: turn.sequence,
@@ -694,7 +696,7 @@ export function admittedChatConversationContext(
               : [
                   decodeConversationInputReference({
                     source: {
-                      mode: "chat",
+                      mode: THREAD_ROUTE.text,
                       threadId: String(input.threadId),
                       attachmentId: String(attachment.id),
                       projectId: thread.projectId === undefined ? null : String(thread.projectId),
@@ -754,7 +756,7 @@ export function admittedChatConversationContext(
     if (point === undefined) return { status: "unavailable", reason: "source-empty" };
     const result = selected.finish(
       {
-        mode: "chat",
+        mode: THREAD_ROUTE.text,
         threadId: String(thread.id),
         ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
         threadVersion: thread.version,
@@ -772,13 +774,13 @@ export function admittedChatConversationContext(
 }
 
 export interface AdmittedParentCodeContextInput {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly externalContentIngested: boolean;
   readonly readThread: (
-    threadId: CodeThreadId,
-  ) => Pick<CodeThread, "id" | "projectId" | "version" | "lifecycle"> | undefined;
-  readonly readActivity: (threadId: CodeThreadId) => CodeThreadActivity | undefined;
-  readonly conversation: (input: ReadCodeConversationInput) => CodeConversationPage;
+    threadId: ThreadId,
+  ) => Pick<ThreadWithCheckout, "id" | "projectId" | "version" | "lifecycle"> | undefined;
+  readonly readActivity: (threadId: ThreadId) => CheckoutThreadActivity | undefined;
+  readonly conversation: (input: ReadCheckoutConversationInput) => CheckoutConversationPage;
   /** CodeEvidenceStore.read verifies the immutable digest and byte length. */
   readonly readEvidence: (reference: CodeEvidenceReference) => string | undefined;
   /** Defaults to a child reading its parent. */
@@ -820,7 +822,7 @@ export interface AdmittedParentCodeContextInput {
    * first left out.
    */
   readonly inherited?: {
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly throughOperationId: string;
     readonly externalContentIngested: boolean;
   };
@@ -828,16 +830,14 @@ export interface AdmittedParentCodeContextInput {
    * Earlier messages imported from an outside provider session, read ahead of
    * native turns for fork, provider-switch, and rewind handoffs.
    */
-  readonly readImportedHistory?: (
-    threadId: CodeThreadId,
-  ) => ImportedConversationHistory | undefined;
+  readonly readImportedHistory?: (threadId: ThreadId) => ImportedConversationHistory | undefined;
 }
 
 type CodeScan =
   | {
       readonly status: "scanned";
       readonly thread: ThreadSource;
-      readonly activity: CodeThreadActivity;
+      readonly activity: CheckoutThreadActivity;
       readonly cursor: number;
       readonly through: boolean;
       readonly unfinishedReplies: number;
@@ -845,12 +845,12 @@ type CodeScan =
     }
   | { readonly status: "unavailable"; readonly reason: AgentRunParentContextUnavailableReason };
 
-/** Feeds one Code thread's public messages, oldest first, into a shared window. */
-function scanCodeConversation(
+/** Feeds one checkout thread's public messages, oldest first, into a shared window. */
+function scanCheckoutConversation(
   input: AdmittedParentCodeContextInput,
   selected: ReturnType<typeof recentMessages>,
   read: {
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly excludeOperationId?: string;
     readonly throughOperationId?: string;
     readonly afterOperationId?: string;
@@ -887,7 +887,7 @@ function scanCodeConversation(
     const page = input.conversation({
       threadId: read.threadId,
       afterCursor: cursor,
-      limit: MAX_CODE_CONVERSATION_PAGE_SIZE,
+      limit: MAX_CHECKOUT_CONVERSATION_PAGE_SIZE,
     });
     if (String(page.threadId) !== String(read.threadId))
       return { status: "unavailable", reason: "foreign-thread" };
@@ -933,7 +933,7 @@ function scanCodeConversation(
                 inputs: turn.attachments.map((attachment) =>
                   decodeConversationInputReference({
                     source: {
-                      mode: "code",
+                      mode: THREAD_ROUTE.checkout,
                       threadId: String(read.threadId),
                       attachmentId: String(attachment.attachmentId),
                       projectId: String(thread.projectId),
@@ -985,7 +985,7 @@ function codeSource(
   throughOperationId: string | undefined,
 ): ParentContextSource {
   return {
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     threadId: String(scan.thread.id),
     projectId: String(scan.thread.projectId),
     threadVersion: scan.thread.version,
@@ -1023,7 +1023,7 @@ export function admittedParentCodeContext(
     // are older than any turn the fork ran itself.
     let inherited: Extract<CodeScan, { readonly status: "scanned" }> | undefined;
     if (input.inherited !== undefined) {
-      const scan = scanCodeConversation(input, selected, {
+      const scan = scanCheckoutConversation(input, selected, {
         threadId: input.inherited.threadId,
         throughOperationId: input.inherited.throughOperationId,
         inherited: true,
@@ -1032,7 +1032,7 @@ export function admittedParentCodeContext(
         return { status: "unavailable", reason: scan.reason, part: "inherited" };
       inherited = scan;
     }
-    const own = scanCodeConversation(input, selected, {
+    const own = scanCheckoutConversation(input, selected, {
       threadId: input.threadId,
       ...(input.excludeOperationId === undefined
         ? {}

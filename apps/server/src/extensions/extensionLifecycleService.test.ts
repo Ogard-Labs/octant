@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { ExtensionActivationScope } from "@octant/contracts/extensions";
 import { randomUUID } from "node:crypto";
 import { chmod, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
@@ -70,7 +71,7 @@ function inspection(
     declaredCapabilities: capabilities,
     entryPoint: "runtime/main.mjs",
   },
-  modes: ReadonlyArray<"chat" | "work" | "code"> = ["code"],
+  modes: ReadonlyArray<ThreadRoute> = ["code"],
   /** The publisher key the host verified for this version, when it is signed. */
   signedBy?: string,
 ) {

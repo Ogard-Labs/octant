@@ -1,4 +1,6 @@
-import { readToolEnabledChatThread } from "../chat/chatToolAuthority";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
+import { threadRoute } from "@octant/domain/thread-policy";
 import { randomUUID } from "node:crypto";
 import {
   CorrelationId,
@@ -6,18 +8,14 @@ import {
   LOCAL_HOST_ID,
   THREAD_TITLE_REQUEST_SHAPE,
   THREAD_TITLE_USAGE_AGGREGATE_TYPE,
-  decodeChatThreadId,
-  decodeCodeThreadId,
+  decodeThreadId,
+  type Thread,
   decodeProviderSessionId,
   decodeSpendCeilingReservationId,
   decodeUtcTimestamp,
-  decodeWorkThread,
-  decodeWorkThreadId,
-  type ChatThread,
-  type CodeThread,
-  type OctantMode,
+  decodeThreadWithFolderGrant,
+  type ThreadRoute,
   type ProviderInstanceId,
-  type WorkThread,
 } from "@octant/contracts";
 import {
   pairedTodoThreadTitle,
@@ -30,7 +28,7 @@ import type { ProviderDriver } from "@octant/provider-sdk/driver";
 import { readSubscriptionOAuthCredential } from "@octant/provider-sdk/subscription-oauth";
 import { Schema } from "effect";
 import { completeOnceOutcome } from "../harness/nativeHarnessSingleShot";
-import { readAggregateVersion } from "../persistence/chatProjection";
+import { readAggregateVersion } from "../persistence/folderlessThreadProjection";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { readSpendCeiling } from "../persistence/spendCeilingProjection";
 import { redactHostSecrets } from "../process/secretRedaction";
@@ -39,7 +37,7 @@ import type { CompatibleFetch } from "../providers/openAiCompatibleEndpoint";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { recordOneShotUsage } from "../shield/shieldUsageLedger";
 import type { SpendCeilingService } from "../spendCeilingService";
-import type { WorkThreadProjection } from "../work/workThreadProjection";
+import type { FolderThreadProjection } from "../folder/folderThreadProjection";
 
 const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
 const decodeEventId = Schema.decodeUnknownSync(EventId);
@@ -50,7 +48,7 @@ const MAX_PROMPT_LENGTH = 2_000;
 const MAX_TITLE_LENGTH = 80;
 
 export type ThreadTitleRequest = (
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadId: string,
   prompt: string,
 ) => Promise<void>;
@@ -62,13 +60,13 @@ export type ThreadTitleRequest = (
  */
 export type ThreadTitleGenerator = ThreadTitleRequest & {
   readonly regenerate: (
-    mode: OctantMode,
+    mode: ThreadRoute,
     threadId: string,
     prompt: string,
   ) => Promise<string | undefined>;
 };
 
-type TitleThread = { readonly mode: OctantMode; readonly threadId: string };
+type TitleThread = { readonly mode: ThreadRoute; readonly threadId: string };
 
 /** A saved key can never bill the API on a request configured to use a plan. */
 export function threadTitleSubscriptionCredentials(
@@ -89,13 +87,12 @@ export function createThreadTitleGenerator(input: {
     | "connection"
     | "journal"
     | "readShellSettings"
-    | "readChatThread"
-    | "readCodeThread"
+    | "readThread"
     | "readProject"
     | "readProviderInstance"
     | "readProviderCatalog"
   >;
-  readonly workThreads: Pick<WorkThreadProjection, "read" | "apply">;
+  readonly folderThreads: Pick<FolderThreadProjection, "apply">;
   readonly fetch?: CompatibleFetch;
   readonly resolveDriver: (
     id: ProviderInstanceId,
@@ -107,7 +104,7 @@ export function createThreadTitleGenerator(input: {
   readonly spendCeiling: Pick<SpendCeilingService, "admit" | "settle" | "abandon">;
   readonly scratchRoot: string;
 }): ThreadTitleGenerator {
-  const { persistence, workThreads } = input;
+  const { persistence, folderThreads } = input;
   const providerFetch = input.fetch ?? globalThis.fetch;
   const inFlight = new Set<string>();
   const selectedModel = () => {
@@ -116,22 +113,13 @@ export function createThreadTitleGenerator(input: {
     const choice = setting.source === "api" ? setting.apiModel : setting.subscriptionModel;
     return choice === undefined ? undefined : { source: setting.source, ...choice };
   };
-  const readThread = (
-    mode: OctantMode,
-    id: string,
-  ): ChatThread | CodeThread | WorkThread | undefined => {
-    switch (mode) {
-      case "chat":
-        return readToolEnabledChatThread(persistence, decodeChatThreadId(id));
-      case "code":
-        return persistence.readCodeThread(decodeCodeThreadId(id));
-      case "work":
-        return workThreads.read(decodeWorkThreadId(id));
-    }
+  const readThread = (mode: ThreadRoute, id: string): Thread | undefined => {
+    const thread = persistence.readThread(decodeThreadId(id));
+    if (thread && !thread.toolsOff && threadRoute(thread) === mode) return thread;
   };
 
   async function generate(
-    mode: OctantMode,
+    mode: ThreadRoute,
     threadId: string,
     prompt: string,
     regenerating = false,
@@ -169,7 +157,8 @@ export function createThreadTitleGenerator(input: {
         const project = persistence.readProject(projectId);
         if (
           project?.lifecycle !== "active" ||
-          (project.type !== "chat" && !isProviderAllowedByProjectPolicy(project, instance, model))
+          (project.type !== THREAD_ROUTE.text &&
+            !isProviderAllowedByProjectPolicy(project, instance, model))
         )
           return undefined;
       }
@@ -178,7 +167,7 @@ export function createThreadTitleGenerator(input: {
     const instance = eligibleEndpoint();
     if (instance === undefined) return;
 
-    const threadType = `${mode}-thread` as const;
+    const threadType = THREAD_STREAM_BY_ROUTE[mode];
     const unchangedThread = () => {
       const currentChoice = selectedModel();
       const current = readThread(mode, threadId);
@@ -296,7 +285,7 @@ export function createThreadTitleGenerator(input: {
       events: [
         {
           eventId: decodeEventId(randomUUID()),
-          eventName: `${mode}.thread-updated@1`,
+          eventName: "thread.updated@1",
           eventVersion: 1,
           correlationId: decodeCorrelationId(randomUUID()),
           hostId: LOCAL_HOST_ID,
@@ -306,14 +295,14 @@ export function createThreadTitleGenerator(input: {
         },
       ],
     });
-    if (mode === "work") {
-      workThreads.apply({ ...payload, thread: decodeWorkThread(payload.thread) });
+    if (mode === THREAD_ROUTE.folder) {
+      folderThreads.apply({ ...payload, thread: decodeThreadWithFolderGrant(payload.thread) });
     }
     return title;
   }
 
   const once = async (
-    mode: OctantMode,
+    mode: ThreadRoute,
     threadId: string,
     prompt: string,
     regenerating: boolean,
@@ -334,7 +323,7 @@ export function createThreadTitleGenerator(input: {
     await once(mode, threadId, prompt, false);
   };
   return Object.assign(firstTurn, {
-    regenerate: (mode: OctantMode, threadId: string, prompt: string) =>
+    regenerate: (mode: ThreadRoute, threadId: string, prompt: string) =>
       once(mode, threadId, prompt, true),
   });
 }

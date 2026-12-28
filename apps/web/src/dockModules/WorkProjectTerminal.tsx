@@ -1,10 +1,10 @@
 import type { ProjectTerminalClient } from "@octant/client-runtime/project-terminal-client";
-import type { WorkThreadId } from "@octant/contracts";
-import { decodeCodeTerminalId, type CodeTerminalId } from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts";
+import { decodeCodeTerminalId, type CodeTerminalId } from "@octant/contracts/checkout-threads";
 import type { ProjectId } from "@octant/contracts/projects";
 import { Suspense, useContext, useEffect, useState } from "react";
-import { publishRunningProgram } from "../code/terminalShellPrograms";
-import { TerminalTabCloseContext } from "../code/terminalTabClose";
+import { publishRunningProgram } from "../checkout/terminalShellPrograms";
+import { TerminalTabCloseContext } from "../checkout/terminalTabClose";
 import { useTabActivatedThisSession } from "../shell/TabActivation";
 import { forgetWorkDockShell, knownWorkDockShell, rememberWorkDockShell } from "./workDockShells";
 import { dockTerminalTabKey, workspaceDockTabId } from "./workspaceDockTab";
@@ -21,7 +21,7 @@ type Shell =
 
 /**
  * A Work window's Terminal tool: the person's own shell for the active local
- * Work Project, through the same Project terminal Zen's card shows. Opening
+ * folder Project, through the same Project terminal Zen's card shows. Opening
  * the tool is the person's act, so it starts the shell, with the Project's
  * Developer tools switch on or off. A tab that only came back with the layout
  * reattaches the shell it had and starts none until the person brings it
@@ -31,9 +31,9 @@ export function WorkProjectTerminal(props: {
   readonly client: ProjectTerminalClient;
   readonly projectId: ProjectId;
   readonly tabId: string;
-  readonly workThreadId: WorkThreadId;
+  readonly folderThreadId: ThreadId;
 }) {
-  const { client, projectId, tabId, workThreadId } = props;
+  const { client, projectId, tabId, folderThreadId } = props;
   const closeTab = useContext(TerminalTabCloseContext);
   const activated = useTabActivatedThisSession(workspaceDockTabId(tabId, "terminal"));
   const [asked, setAsked] = useState(false);
@@ -41,7 +41,7 @@ export function WorkProjectTerminal(props: {
   const [shell, setShell] = useState<Shell>({ kind: "starting" });
   const mayStart = activated || asked;
   useEffect(() => {
-    const place = { projectId, workThreadId: String(workThreadId), tabId };
+    const place = { projectId, folderThreadId: String(folderThreadId), tabId };
     let current = true;
     const start = async () => {
       if (!mayStart) {
@@ -76,7 +76,7 @@ export function WorkProjectTerminal(props: {
           terminalId,
           columns: 100,
           rows: 30,
-          workThreadId,
+          folderThreadId,
         });
         if (started.kind === "project-terminal-refused") {
           forget();
@@ -150,7 +150,7 @@ export function WorkProjectTerminal(props: {
     return () => {
       current = false;
     };
-  }, [attempt, client, mayStart, projectId, tabId, workThreadId]);
+  }, [attempt, client, mayStart, projectId, tabId, folderThreadId]);
 
   if (shell.kind === "starting") {
     return <OctantEmpty state="loading" title="Starting the Project terminal" />;
@@ -185,7 +185,7 @@ export function WorkProjectTerminal(props: {
         live
         {...(closeTab === undefined ? {} : { onCloseTab: closeTab })}
         onRunningProgram={(program) =>
-          publishRunningProgram(dockTerminalTabKey(tabId, String(workThreadId)), program)
+          publishRunningProgram(dockTerminalTabKey(tabId, String(folderThreadId)), program)
         }
         projectId={projectId}
         startedHere={shell.startedHere}

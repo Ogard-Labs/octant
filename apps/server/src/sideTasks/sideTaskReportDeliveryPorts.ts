@@ -1,32 +1,34 @@
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
-  decodeChatThreadId,
+  decodeThreadId,
+  type Thread,
   decodeCodeOperationId,
-  decodeCodeThreadId,
   decodeProviderSessionId,
-  decodeWorkThreadId,
-  decodeWorkTurnId,
-  decodeWorkTurnRequestId,
-  type ChatThread,
-  type ChatThreadView,
+  decodeFolderTurnId,
+  decodeFolderTurnRequestId,
+  type ThreadWithoutFolder,
+  type FolderlessThreadView,
   type CodeEvidenceReference,
   type CodeOperationCommand,
   type CodeOperationResult,
-  type CodeThread,
-  type CodeThreadId,
+  type ThreadWithCheckout,
+  type ThreadId,
   type SideTaskReportDeliveryMark,
   type SideTaskReportOwed,
   type ThreadDeliveryMark,
   type WindowId,
-  type WorkThread,
-  type WorkThreadId,
-  type WorkTurnLookupResult,
-  type WorkTurnState,
+  type ThreadWithFolderGrant,
+  type FolderTurnLookupResult,
+  type FolderTurnState,
 } from "@octant/contracts";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
-import { CodeServiceError } from "../code/codeService";
-import { WorkTurnServiceError } from "../work/workTurnService";
-import { ChatServiceError, type ChatService } from "../chat/chatService";
+import { CheckoutThreadServiceError } from "../checkout/checkoutThreadService";
+import { FolderTurnServiceError } from "../folder/folderTurnService";
+import {
+  FolderlessThreadServiceError,
+  type FolderlessThreadService,
+} from "../folderless/folderlessThreadService";
 import { sideTaskReportDeliveryPrompt } from "./sideTaskReportDeliveryPrompt";
 
 /**
@@ -87,7 +89,7 @@ export function noteRunningParent(
 }
 
 /** A deletion is final from its request on: no reopen brings the thread back. */
-const threadIsGone = (thread: Pick<ChatThread | WorkThread, "lifecycle">): boolean =>
+const threadIsGone = (thread: Pick<Thread, "lifecycle">): boolean =>
   thread.lifecycle === "deleting" || thread.lifecycle === "deleted";
 
 const refusalDetail = (error: unknown): string =>
@@ -135,40 +137,40 @@ const markCovers = (mark: ThreadDeliveryMark | undefined, reportId: string): boo
 export function createWorkSideTaskReportDeliveryPort(input: {
   readonly uuid: () => string;
   readonly isEnabled: () => boolean;
-  readonly readThread: (threadId: WorkThreadId) => WorkThread | undefined;
-  readonly listTurns: (threadId: WorkThreadId) => ReadonlyArray<WorkTurnState>;
-  readonly startFirstTurn: (windowId: WindowId, input: unknown) => Promise<WorkTurnLookupResult>;
+  readonly readThread: (threadId: ThreadId) => ThreadWithFolderGrant | undefined;
+  readonly listTurns: (threadId: ThreadId) => ReadonlyArray<FolderTurnState>;
+  readonly startFirstTurn: (windowId: WindowId, input: unknown) => Promise<FolderTurnLookupResult>;
 }): SideTaskReportDeliveryModePort {
   return {
     alreadyDelivered: (parentThreadId, reportId) =>
       input
-        .listTurns(decodeWorkThreadId(parentThreadId))
+        .listTurns(decodeThreadId(parentThreadId))
         .some((turn) => markCovers(turn.delivery, reportId)),
     dispatch: async (parentThreadId, reports) => {
       const first = reports[0];
-      if (first === undefined || first.parentMode !== "work") {
+      if (first === undefined || first.parentMode !== THREAD_ROUTE.folder) {
         return { kind: "refused", detail: "No side-task reports were supplied." };
       }
       const delivery = reportMark(reports);
       if (!input.isEnabled()) {
-        return { kind: "deferred", detail: "Work is turned off on this host." };
+        return { kind: "deferred", detail: "Folder threads are turned off on this host." };
       }
-      const thread = input.readThread(decodeWorkThreadId(parentThreadId));
+      const thread = input.readThread(decodeThreadId(parentThreadId));
       if (thread === undefined || threadIsGone(thread)) {
-        return { kind: "refused", detail: "The parent Work thread is gone." };
+        return { kind: "refused", detail: "The parent thread is gone." };
       }
       if (thread.bindingRevisionId === undefined) {
-        return { kind: "deferred", detail: "The parent has no current Work binding." };
+        return { kind: "deferred", detail: "The parent thread no longer has a linked folder." };
       }
       if (thread.completionConfirmed === true) {
-        return { kind: "deferred", detail: "The parent Work thread is marked Done." };
+        return { kind: "deferred", detail: "The parent thread is marked Done." };
       }
       try {
         const result = await input.startFirstTurn(ROUTINE_HOST_SCOPE_ID, {
-          kind: "start-work-thread-turn",
-          requestId: decodeWorkTurnRequestId(input.uuid()),
+          kind: THREAD_COMMAND.folder.startTurn,
+          requestId: decodeFolderTurnRequestId(input.uuid()),
           threadId: thread.id,
-          turnId: decodeWorkTurnId(input.uuid()),
+          turnId: decodeFolderTurnId(input.uuid()),
           prompt: sideTaskReportDeliveryPrompt(reports),
           authority: {
             hostId: LOCAL_HOST_ID,
@@ -191,15 +193,15 @@ export function createWorkSideTaskReportDeliveryPort(input: {
                   : "The delivery was not admitted.",
             };
       } catch (error) {
-        if (error instanceof WorkTurnServiceError && error.failure.category === "stale") {
+        if (error instanceof FolderTurnServiceError && error.failure.category === "stale") {
           return {
             kind: "deferred",
-            detail: "The parent Work thread is mid-turn.",
+            detail: "The parent thread is mid-turn.",
             parentRunning: true,
           };
         }
         if (input.readThread(thread.id)?.completionConfirmed === true) {
-          return { kind: "deferred", detail: "The parent Work thread is marked Done." };
+          return { kind: "deferred", detail: "The parent thread is marked Done." };
         }
         return { kind: "deferred", detail: refusalDetail(error) };
       }
@@ -214,15 +216,15 @@ export function createWorkSideTaskReportDeliveryPort(input: {
  */
 export function createCodeSideTaskReportDeliveryPort(input: {
   readonly uuid: () => string;
-  readonly readThread: (threadId: CodeThreadId) => CodeThread | undefined;
+  readonly readThread: (threadId: ThreadId) => ThreadWithCheckout | undefined;
   /** Whether the thread's session is being compacted, which holds every new turn. */
-  readonly compacting?: (threadId: CodeThreadId) => boolean;
-  readonly busy: (threadId: CodeThreadId) => boolean;
+  readonly compacting?: (threadId: ThreadId) => boolean;
+  readonly busy: (threadId: ThreadId) => boolean;
   /** The report marks journaled on the thread's conversation turns. */
   readonly turnDeliveryMarks: (threadId: string) => ReadonlyArray<ThreadDeliveryMark>;
   readonly stageEvidence?: (
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     text: string,
   ) => Promise<CodeEvidenceReference> | CodeEvidenceReference;
   readonly executeOperation?: (
@@ -235,23 +237,23 @@ export function createCodeSideTaskReportDeliveryPort(input: {
       input.turnDeliveryMarks(parentThreadId).some((mark) => markCovers(mark, reportId)),
     dispatch: async (parentThreadId, reports) => {
       const first = reports[0];
-      if (first === undefined || first.parentMode !== "code") {
+      if (first === undefined || first.parentMode !== THREAD_ROUTE.checkout) {
         return { kind: "refused", detail: "No side-task reports were supplied." };
       }
       const delivery = reportMark(reports);
-      const thread = input.readThread(decodeCodeThreadId(parentThreadId));
+      const thread = input.readThread(decodeThreadId(parentThreadId));
       if (thread === undefined) {
-        return { kind: "refused", detail: "The parent Code thread is gone." };
+        return { kind: "refused", detail: "The parent thread is gone." };
       }
       if (
         input.stageEvidence === undefined ||
         input.executeOperation === undefined ||
         input.busy(thread.id)
       ) {
-        return { kind: "deferred", detail: "The parent cannot take a Code turn right now." };
+        return { kind: "deferred", detail: "The parent cannot take a turn right now." };
       }
       if (input.compacting?.(thread.id) === true) {
-        return { kind: "deferred", detail: "The parent Code thread's session is being compacted." };
+        return { kind: "deferred", detail: "The parent thread's session is being compacted." };
       }
       try {
         const prompt = await input.stageEvidence(
@@ -279,7 +281,7 @@ export function createCodeSideTaskReportDeliveryPort(input: {
                   : "The delivery was not admitted.",
             };
       } catch (error) {
-        if (error instanceof CodeServiceError && error.failure.category === "waiting") {
+        if (error instanceof CheckoutThreadServiceError && error.failure.category === "waiting") {
           return { kind: "deferred", detail: error.failure.message };
         }
         return { kind: "deferred", detail: refusalDetail(error) };
@@ -294,34 +296,32 @@ export function createCodeSideTaskReportDeliveryPort(input: {
  * names the report ids; the service composes the prompt from the journaled
  * reports and journals the turn with the report mark.
  */
-export function createChatSideTaskReportDeliveryPort(input: {
-  readonly readThread: (threadId: ReturnType<typeof decodeChatThreadId>) => ChatThread | undefined;
-  readonly readThreadView: (
-    threadId: ReturnType<typeof decodeChatThreadId>,
-  ) => ChatThreadView | undefined;
-  readonly chat: Pick<ChatService, "read" | "execute">;
+export function createFolderlessSideTaskReportDeliveryPort(input: {
+  readonly readThread: (threadId: ThreadId) => ThreadWithoutFolder | undefined;
+  readonly readThreadView: (threadId: ThreadId) => FolderlessThreadView | undefined;
+  readonly [THREAD_ROUTE.text]: Pick<FolderlessThreadService, "read" | "execute">;
 }): SideTaskReportDeliveryModePort {
   return {
     alreadyDelivered: (parentThreadId, reportId) => {
-      const threadId = decodeChatThreadId(parentThreadId);
+      const threadId = decodeThreadId(parentThreadId);
       return (input.readThreadView(threadId)?.turns ?? []).some((turn) =>
         markCovers(turn.delivery, reportId),
       );
     },
     dispatch: async (parentThreadId, reports) => {
       const first = reports[0];
-      if (first === undefined || first.parentMode !== "chat") {
+      if (first === undefined || first.parentMode !== THREAD_ROUTE.text) {
         return { kind: "refused", detail: "No side-task reports were supplied." };
       }
-      const threadId = decodeChatThreadId(parentThreadId);
+      const threadId = decodeThreadId(parentThreadId);
       const parent = input.readThread(threadId);
       if (parent === undefined || threadIsGone(parent)) {
-        return { kind: "refused", detail: "The parent Chat thread is gone." };
+        return { kind: "refused", detail: "The parent thread is gone." };
       }
       try {
-        const thread = input.chat.read(threadId).thread;
-        const result = await input.chat.execute({
-          kind: "deliver-chat-side-task-report",
+        const thread = input[THREAD_ROUTE.text].read(threadId).thread;
+        const result = await input[THREAD_ROUTE.text].execute({
+          kind: THREAD_COMMAND.text.deliverSideTaskReport,
           threadId: thread.id,
           expectedVersion: thread.version,
           reportIds: reports.map((report) => report.reportId),
@@ -334,14 +334,14 @@ export function createChatSideTaskReportDeliveryPort(input: {
         // so the report still holds a settle meanwhile. `waiting` also covers a
         // model pool with no model to take the turn, which only the person can
         // change: whether a turn is running is asked of the thread itself.
-        if (error instanceof ChatServiceError && error.failure.category === "stale") {
+        if (error instanceof FolderlessThreadServiceError && error.failure.category === "stale") {
           return {
             kind: "deferred",
-            detail: "The parent Chat thread changed; trying again.",
+            detail: "The parent thread changed. Trying again.",
             parentRunning: true,
           };
         }
-        if (error instanceof ChatServiceError && error.failure.category === "waiting") {
+        if (error instanceof FolderlessThreadServiceError && error.failure.category === "waiting") {
           return { kind: "deferred", detail: error.failure.message };
         }
         return {

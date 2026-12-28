@@ -1,0 +1,1288 @@
+/*
+ * The transcript, welcome screen and composer build on the shared styles
+ * in octant.css. All threads use the same reply typography and code blocks.
+ * These rules also cover streaming, editing and suggestion placement.
+ */
+
+.conversation-workspace {
+  display: flex;
+  width: 100%;
+  min-height: 0;
+  height: 100%;
+  flex: 1 1 auto;
+  flex-direction: column;
+  color: var(--oct-fg);
+  background: var(--oct-bg);
+}
+
+.folderless-welcome {
+  background: var(--octant-app-background);
+}
+
+.conversation-workspace__load-state {
+  display: grid;
+  width: min(100% - 40px, 420px);
+  justify-items: start;
+  gap: var(--oct-space-2);
+  margin: auto;
+}
+
+.conversation-workspace__load-state > p {
+  margin: 0;
+  color: var(--oct-muted);
+  font-size: var(--oct-text-sm);
+  line-height: 1.5;
+}
+
+/* The window thread strip owns title and Project context. This row therefore
+   carries only live run state and the overflow action instead of repeating a
+   second title/meta header above the transcript. */
+.conversation-workspace__header {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 4px 20px 0;
+  background: transparent;
+}
+
+/* With the menu's button in the pane's header, the row holds nothing at rest:
+   it takes no height, and comes back only for the receipt line an action
+   leaves. */
+.conversation-workspace__header[data-menu-in-pane-header="true"] {
+  min-height: 0;
+  padding-top: 0;
+}
+
+/* The overflow trigger and its outcome receipt stack at the header's end.
+   The receipt exists only after an action ran, so the column must not
+   reserve height for it and push the title row apart when it is absent. */
+.conversation-workspace__thread-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  margin-inline-start: auto;
+}
+
+.conversation-workspace__canvas {
+  margin-block: 8px 0;
+}
+
+/* This computer's host is out of reach and the window says so once, in its notice
+   stack: the panes dim rather than repeat it. They stay as interactive as they
+   were, so a draft can still be written. */
+[data-connection-lost="true"] {
+  opacity: var(--oct-disabled-opacity);
+}
+
+/* Grows from nothing, as Code's does, so a long conversation never squeezes
+   the card that asks above the composer. */
+.conversation-workspace__conversation {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 0;
+  flex-direction: column;
+  /* Lets Jump to latest stand in the composer's 24px margin below. */
+  overflow: clip;
+  overflow-clip-margin: var(--oct-space-6);
+}
+
+/* The scroll frame and its padding are the system's `.transcript-scroll`;
+   the welcome pane sets the empty conversation’s layout. */
+.conversation-transcript:has(.conversation-transcript__empty) {
+  display: grid;
+  grid-template-rows: minmax(220px, 1fr) auto;
+}
+
+.conversation-transcript__empty {
+  display: grid;
+  min-height: 0;
+  align-content: center;
+  justify-items: center;
+  gap: var(--oct-space-2);
+  margin: 0;
+  text-align: center;
+}
+
+.conversation-transcript__empty h2,
+.conversation-transcript__empty p {
+  margin: 0;
+}
+
+.conversation-transcript__empty h2 {
+  color: var(--oct-fg);
+  font-size: var(--oct-text-xl);
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+.conversation-transcript__empty p {
+  max-width: 44ch;
+  color: var(--oct-muted);
+  font-size: var(--oct-text-sm);
+  line-height: 1.5;
+}
+
+/* Provenance the transcript states rather than implies: a branched thread, or
+   a conversation whose earlier revisions stay in history. */
+.conversation-transcript__provenance {
+  padding: var(--oct-space-2) var(--oct-space-3);
+  margin: 0 0 20px;
+  color: var(--oct-muted);
+  background: var(--oct-surface-warm);
+  border-radius: var(--oct-radius-sm);
+  font-size: var(--oct-text-xs);
+  line-height: 1.45;
+}
+
+/* The terminal session a Work or Code thread started from: folded above the
+   thread's own turns, in the provenance tint, since it is a record of what
+   was said elsewhere rather than turns of this thread. */
+.imported-history {
+  margin: 0 0 20px;
+  color: var(--oct-muted);
+  background: var(--oct-surface-warm);
+  border-radius: var(--oct-radius-sm);
+  font-size: var(--oct-text-xs);
+  line-height: 1.45;
+}
+
+.imported-history__summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--oct-space-1) var(--oct-space-2);
+  padding: var(--oct-space-2) var(--oct-space-3);
+  cursor: default;
+}
+
+.imported-history__title {
+  min-width: 0;
+  color: var(--oct-fg);
+  overflow-wrap: anywhere;
+}
+
+.imported-history__meta {
+  color: var(--oct-meta);
+}
+
+.imported-history__note {
+  overflow-wrap: anywhere;
+  padding: 0 var(--oct-space-3);
+  margin: 0 0 var(--oct-space-2);
+}
+
+.imported-history__entries {
+  display: grid;
+  gap: var(--oct-space-3);
+  max-height: 60vh;
+  padding: var(--oct-space-2) var(--oct-space-3) var(--oct-space-3);
+  margin: 0;
+  overflow-y: auto;
+  list-style: none;
+  border-top: 1px solid var(--oct-border);
+}
+
+.imported-history__role {
+  display: block;
+  margin-bottom: var(--oct-space-1);
+  color: var(--oct-meta);
+}
+
+.imported-history__text {
+  margin: 0;
+  color: var(--oct-fg);
+  font-size: var(--oct-text-sm);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* What a provider switch or a branch handed to the new session, under the
+   divider that marks it. */
+.conversation-transcript__handoff {
+  margin: 0 0 var(--oct-space-2);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
+/* The row under a detached range: Load later beside Jump to latest. One
+   height in every state, like the Load earlier row, since a row that changed
+   size under the reader would move what they were reading. */
+.conversation-transcript__range-end {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--oct-space-2);
+  height: var(--oct-space-8);
+  margin-top: var(--oct-space-5);
+  overflow: hidden;
+}
+
+.conversation-transcript__range-note {
+  white-space: nowrap;
+}
+
+/* A finished reply's More actions stands at the end of its foot line: at the
+   turn's top corner it lay over the reply's first line. */
+.turn-action-menu:has(> .turn-actions, > .turn-agent > .turn-actions:last-child)
+  > .turn-action-menu__more {
+  top: auto;
+  bottom: 0;
+}
+
+.turn-action-menu:has(> .turn-agent > .turn-actions:last-child:not([data-latest="true"]))
+  > .turn-action-menu__more {
+  bottom: calc(var(--oct-space-2) * -1);
+}
+
+/* The person's hover row gives its space up when it ends the turn, as
+   components.css means it to; the menu's own control comes after it, so the
+   rule there missed and a stopped turn stood 50px under its message. The row
+   keeps room at its end for More actions, which stands on it after copy, link
+   and time: at the turn's top corner it lay inside the bubble. */
+.turn-user .turn-message-meta:has(+ .turn-action-menu__more) {
+  margin-bottom: calc(var(--oct-space-5) * -1);
+}
+
+:is(
+  .turn-user .turn-message-meta:has(+ .turn-action-menu__more),
+  .turn-action-menu > .turn-user > .turn-message-meta:last-child
+) {
+  padding-inline-end: calc(var(--oct-space-8) + var(--oct-space-1));
+}
+
+:is(
+  .turn-user .turn-message-meta + *,
+  .turn-action-menu:has(> .turn-user > .turn-message-meta:last-child) > *
+).turn-action-menu__more {
+  top: auto;
+  bottom: calc(var(--oct-space-5) * -1);
+}
+
+/* A transcript row groups one turn, the person's message, then each attempt.
+   The pieces sit 20px apart, the same distance the window keeps between
+   rows in every thread, so a message and its reply read at one rhythm. */
+.conversation-transcript__turn .turn-action-menu {
+  display: grid;
+  gap: 20px;
+}
+
+.conversation-workspace__export-status {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--oct-muted);
+  font-size: var(--oct-text-xs);
+  line-height: 1.4;
+  text-align: end;
+}
+
+.conversation-transcript__citations,
+.thread-work-shelf ol {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+/* Keep the shared thread column's inline margins; a list reset previously
+   pulled assistant replies against the pane divider while the composer stayed inset. */
+.conversation-transcript__turns {
+  padding: 0;
+  margin-block: 0;
+  list-style: none;
+}
+
+.conversation-transcript__turn {
+  display: grid;
+  gap: 20px;
+}
+
+/* Shared reply text. Body and lists read at the transcript size.
+   The markdown headings a reply carries are a scale of their own under the
+   page's titles (see the heading rules below). */
+.thread-rich-text {
+  /* Reply headings follow reading size, independent of the interface scale. */
+  --oct-text-reply-h1: round(calc(var(--oct-transcript-font-size) * 22 / 15), 1px);
+  --oct-text-reply-h2: round(calc(var(--oct-transcript-font-size) * 18 / 15), 1px);
+  --oct-text-reply-h3: round(calc(var(--oct-transcript-font-size) * 16 / 15), 1px);
+  display: grid;
+  gap: var(--oct-space-3);
+  font-size: var(--oct-transcript-font-size);
+  line-height: var(--oct-leading-body);
+}
+
+/* Running text keeps the prose measure of the reading width the person chose
+   (Narrow, Medium, Wide), so the setting moves the text as well as the column
+   and a line never grows too long to read. Tables, code and receipts are not
+   running text and take the whole column. */
+.thread-rich-text > :is(p, ul, ol, blockquote, h1, h2, h3, h4) {
+  max-width: var(--oct-thread-prose);
+}
+
+.thread-rich-text h1,
+.thread-rich-text h2,
+.thread-rich-text h3,
+.thread-rich-text h4,
+.thread-rich-text p,
+.thread-rich-text ul,
+.thread-rich-text ol,
+.thread-rich-text blockquote,
+.thread-rich-text pre {
+  margin: 0;
+}
+
+.thread-rich-text h1,
+.thread-rich-text h2,
+.thread-rich-text h3,
+.thread-rich-text h4 {
+  color: var(--oct-fg-strong);
+  font-family: var(--oct-font-display);
+  font-weight: var(--oct-weight-strong);
+  line-height: 1.3;
+}
+
+.thread-rich-text :is(h1, h2, h3, h4):not(:first-child) {
+  margin-top: var(--oct-space-3);
+}
+
+.thread-rich-text h1 {
+  font-size: var(--oct-text-reply-h1);
+  letter-spacing: var(--oct-tracking-tight);
+}
+
+.thread-rich-text h2 {
+  font-size: var(--oct-text-reply-h2);
+}
+
+.thread-rich-text h3 {
+  font-size: var(--oct-text-reply-h3);
+}
+
+.thread-rich-text h4 {
+  font-size: var(--oct-transcript-font-size);
+}
+
+/* Running text in a reply takes a little more air than the interface's body,
+   on a whole pixel: 24px at 15px. A table's cells are not running text and
+   take the meta line with the table's own rules. */
+.thread-rich-text :is(p, li) {
+  line-height: var(--oct-line-reading);
+}
+
+/* Tailwind preflight strips list markers; restore them for message content. */
+.thread-rich-text ul,
+.thread-rich-text ol {
+  display: grid;
+  gap: 4px;
+  padding-left: 16px;
+}
+
+.thread-rich-text ul {
+  list-style: disc;
+}
+
+.thread-rich-text ol {
+  list-style: decimal;
+}
+
+.thread-rich-text li::marker {
+  color: var(--oct-muted);
+}
+
+.thread-rich-text blockquote {
+  padding-left: var(--oct-space-3);
+  color: var(--oct-muted);
+  border-left: 1px solid var(--oct-border);
+}
+
+/* An inline identifier: a quiet chip one pixel step under the text around
+   it, since the mono face draws larger than the reading face at one size. A
+   bordered box on every path and file name turned a sentence listing several
+   into a row of buttons, so the chip is only a soft fill. */
+.thread-rich-text code {
+  padding: 1px var(--oct-space-1);
+  color: var(--oct-fg);
+  background: color-mix(in oklab, var(--oct-wash-ink) 7%, transparent);
+  border: 0;
+  border-radius: 4px;
+  font-family: var(--oct-font-mono);
+  font-size: var(--oct-text-transcript-code);
+}
+
+/* Inline code takes no line of its own height: the mono face's taller box grew
+   a reply line that held code from 22 to 23px. A code block keeps its own
+   leading. */
+.thread-rich-text :not(pre) > code {
+  line-height: 1;
+}
+
+/* A file the reply cites: it reads as a link (`.reading-link`), and opens the
+   file in Files beside the thread. The button's recipe is a block-level
+   control (inline-flex, no wrapping, its own type size), so a long path in a
+   sentence would have pushed the line apart. A cited path in code keeps the
+   grey code chip in the ink, as Code draws it: the pointer and the link's
+   underline on hover say it opens. */
+.markdown-cited-file {
+  display: inline;
+  height: auto;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  white-space: normal;
+  user-select: text;
+  cursor: pointer;
+}
+
+/* A fenced block: a header strip naming the language, with a ghost copy
+   control at its end, then the code at the detail size on a surface set into
+   the page. Every thread uses the same markup. */
+.code-block {
+  container-type: inline-size;
+  overflow: hidden;
+  margin: 0;
+  border: 1px solid var(--oct-border);
+  border-radius: var(--oct-radius-md);
+  background: var(--octant-app-background);
+}
+
+.code-block__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-2);
+  min-height: 32px;
+  padding: var(--oct-space-1) var(--oct-space-1) var(--oct-space-1) var(--oct-space-3);
+  color: var(--oct-fg-2);
+  background: var(--oct-fill-4);
+  border-bottom: 1px solid var(--oct-border-soft);
+  font-family: var(--oct-font-display);
+  font-size: var(--oct-text-xs);
+  line-height: var(--oct-line-meta);
+}
+
+.code-block__language {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Sized to the strip; the ghost recipe paints it. */
+.code-block__copy {
+  height: auto;
+  min-height: 24px;
+  line-height: var(--oct-line-meta);
+  margin-inline-start: auto;
+  padding-inline: var(--oct-space-2);
+  gap: 4px;
+  font-size: var(--oct-text-xs);
+}
+
+.code-block__pre {
+  margin: 0;
+  padding: var(--oct-space-3) 12px;
+  overflow: auto;
+  color: var(--oct-fg);
+  font-family: var(--oct-font-mono);
+  font-size: var(--oct-text-transcript-code);
+  line-height: var(--oct-line-reading);
+}
+
+/* A line that runs past the edge fades there instead of stopping mid-letter. A
+   scroll timeline drives it, so code that fits, and code scrolled to its end,
+   draws none; without scroll timelines the fade rests at nothing. */
+@property --code-fade {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes code-fade {
+  from {
+    --code-fade: 32px;
+  }
+}
+
+html:not([data-octant-increased-contrast="true"]) .code-block__pre {
+  mask-image: linear-gradient(to right, black calc(100% - var(--code-fade)), transparent);
+  animation: code-fade linear both;
+  animation-range: calc(100% - 32px) 100%;
+  animation-timeline: scroll(self inline);
+}
+
+@media (forced-colors: active) {
+  html .code-block__pre.code-block__pre {
+    mask-image: none;
+  }
+}
+
+.code-block__pre code {
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  font-size: inherit;
+  white-space: pre;
+}
+
+/* Under 480px a long line wraps rather than scrolling sideways: beside a side
+   panel the column cut the first line mid-word behind a sideways bar. Wider
+   columns scroll and keep the code's shape: at 680 a 900 window wrapped. */
+@container (width < 480px) {
+  .code-block__pre code {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
+
+.conversation-transcript__quoteable {
+  position: relative;
+}
+
+/* A reply rendered as its distilled parts: thinking folds into the shared
+   `.thinking` register above, and the blocks keep one grid of spacing so a
+   folded reply reads like one document, not stacked unrelated cards. */
+.conversation-transcript__parts {
+  display: grid;
+  gap: var(--oct-space-3);
+}
+
+.conversation-transcript__quote-offer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--oct-space-2);
+}
+
+.conversation-transcript__support-correlation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-2);
+  margin-top: var(--oct-space-1);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
+.conversation-transcript__support-correlation p {
+  margin: 0;
+}
+
+.conversation-transcript__support-correlation code {
+  font-family: var(--oct-font-mono);
+  font-size: var(--oct-text-xs);
+  color: var(--oct-muted);
+}
+
+.conversation-transcript__citations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--oct-space-1) var(--oct-space-3);
+  padding-top: var(--oct-space-2);
+  margin-top: var(--oct-space-3);
+  border-top: 1px solid var(--oct-border-soft);
+}
+
+.conversation-transcript__citations a {
+  color: var(--oct-muted);
+  font-size: var(--oct-text-xs);
+  line-height: 1.4;
+  text-decoration-color: var(--oct-border);
+  text-underline-offset: 2px;
+}
+
+.conversation-transcript__citations a:hover {
+  color: var(--oct-fg);
+  text-decoration-color: currentColor;
+}
+
+.thread-work-shelf {
+  position: relative;
+  z-index: 1;
+  width: min(100%, 800px);
+  flex: 0 0 auto;
+  padding: 0 clamp(20px, 4vw, 48px);
+  margin: 0 auto;
+  background: var(--oct-bg);
+  border-top: 1px solid var(--oct-border);
+}
+
+.thread-work-shelf__summary {
+  display: flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-2);
+}
+
+.thread-work-shelf__toggle,
+.thread-work-shelf__history > button {
+  display: inline-flex;
+  min-height: 28px;
+  align-items: center;
+  gap: var(--oct-space-1);
+  padding: 0 var(--oct-space-2);
+  cursor: default;
+  font-size: var(--oct-text-xs);
+  text-align: left;
+}
+
+.thread-work-shelf__history > button {
+  color: var(--oct-muted);
+  border-radius: var(--oct-radius-sm);
+}
+
+.thread-work-shelf__history > button:hover {
+  color: var(--oct-fg);
+  background: var(--oct-fg-soft);
+}
+.thread-work-shelf__history > button:active {
+  background: var(--oct-wash-pressed);
+}
+
+.thread-work-shelf__narrow-label {
+  display: none;
+}
+
+.thread-work-shelf__follow-up {
+  max-width: min(52%, 360px);
+  padding: var(--oct-space-1) var(--oct-space-2);
+  margin: 0;
+  overflow: hidden;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.thread-work-shelf__content {
+  max-height: min(34vh, 280px);
+  padding: 0 0 var(--oct-space-3);
+  overflow: auto;
+}
+
+.thread-work-shelf__current-items > li {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px var(--oct-space-2);
+  border-top: 1px solid var(--oct-border);
+}
+
+.thread-work-shelf__item-copy {
+  min-width: 0;
+}
+
+.thread-work-shelf__item-copy > span,
+.thread-work-shelf__history li > span {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--oct-muted);
+  font-size: var(--oct-text-xs);
+  line-height: 1.3;
+}
+
+.thread-work-shelf__current-items li[data-status="blocked"] .thread-work-shelf__item-copy > span {
+  color: var(--octant-warning-text);
+}
+
+.thread-work-shelf__item-copy strong {
+  display: block;
+  color: var(--oct-fg);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-medium);
+  line-height: 1.35;
+}
+
+.thread-work-shelf__item-copy p {
+  margin: var(--oct-space-1) 0 0;
+  color: var(--oct-muted);
+  font-size: var(--oct-text-xs);
+  line-height: 1.4;
+}
+
+.thread-work-shelf__item-actions,
+.thread-work-shelf form {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.thread-work-shelf__item-actions button,
+.thread-work-shelf form button {
+  min-height: 24px;
+  padding: 0 var(--oct-space-1);
+  color: var(--oct-muted);
+  background: transparent;
+  border: 1px solid var(--oct-border);
+  border-radius: 4px;
+  cursor: default;
+  font-size: var(--oct-text-xs);
+}
+
+.thread-work-shelf__item-actions button:hover,
+.thread-work-shelf form button:hover {
+  color: var(--oct-fg);
+  background: var(--oct-fg-soft);
+  border-color: var(--octant-border-strong);
+}
+.thread-work-shelf__item-actions button:active,
+.thread-work-shelf form button:active {
+  background: var(--oct-wash-pressed);
+}
+
+.thread-work-shelf form {
+  max-width: 100%;
+}
+
+.thread-work-shelf form label {
+  display: grid;
+  gap: var(--oct-space-1);
+  color: var(--oct-muted);
+  font-size: var(--oct-text-xs);
+}
+
+.thread-work-shelf__history {
+  padding: var(--oct-space-2) 0 0;
+  border-top: 1px solid var(--oct-border);
+}
+
+.thread-work-shelf__history ol {
+  display: grid;
+  gap: 4px;
+  padding: var(--oct-space-2) var(--oct-space-2) 2px;
+  color: var(--oct-muted);
+  font-size: var(--oct-text-xs);
+}
+
+/* The composer's frame, placement, focus state, input, chips row, strip,
+   notice pill, and send control are the system's (`.composer`,
+   `.thread-composer`, `.composer-notices`); this block only pads the pieces
+   the system does not know about. */
+/* Selection lists are ULs so assistive technology counts them; the chips
+   themselves are the system's. */
+.folderless-composer .composer-chips {
+  margin: 0;
+  list-style: none;
+}
+
+.folderless-composer__selection-receipt {
+  color: var(--oct-meta);
+}
+
+/*
+ * Every composer that supports `#thread` places these suggestions above
+ * the composer bar to keep the message visible.
+ */
+/* A float, as the `/` typeahead is (components.css paints it). */
+.thread-mention__typeahead {
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.thread-mention__list {
+  display: flex;
+  flex-direction: column;
+  padding: var(--oct-menu-inset);
+  margin: 0;
+  list-style: none;
+}
+
+/* The shared menu row, as in the `/` command typeahead. */
+.thread-mention__option > button {
+  width: 100%;
+  height: var(--oct-menu-row-h);
+  justify-content: flex-start;
+  gap: var(--oct-space-1);
+  padding-inline: var(--oct-menu-row-inset);
+}
+
+/* The keyboard's row is a secondary button, a step lit over the float: its
+   meta steps up with it, as on a row under the pointer. */
+.thread-mention__option > button[data-variant="secondary"] {
+  --octant-text-muted: var(--octant-text-primary);
+  --oct-meta: var(--octant-text-primary);
+  --muted-foreground: var(--octant-text-primary);
+}
+
+.thread-mention__meta {
+  margin-left: auto;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
+.thread-mention__empty {
+  padding: var(--oct-space-2) var(--oct-space-3);
+  margin: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
+@media (max-width: 680px) {
+  .thread-work-shelf {
+    padding-inline: 16px;
+  }
+
+  .thread-work-shelf[data-narrow="true"] .thread-work-shelf__wide-label {
+    display: none;
+  }
+
+  .thread-work-shelf[data-narrow="true"] .thread-work-shelf__narrow-label {
+    display: inline;
+  }
+
+  .thread-work-shelf__summary {
+    align-items: flex-start;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    padding-block: 4px;
+  }
+
+  .thread-work-shelf__follow-up {
+    max-width: 100%;
+    padding-left: var(--oct-space-2);
+  }
+
+  .thread-work-shelf__current-items > li {
+    flex-direction: column;
+  }
+
+  .thread-work-shelf__item-actions,
+  .thread-work-shelf form {
+    justify-content: flex-start;
+  }
+}
+
+html[data-octant-increased-contrast="true"] .thread-work-shelf {
+  border-color: var(--octant-border-strong);
+}
+
+html[data-octant-increased-contrast="true"] .thread-work-shelf__item-actions button,
+html[data-octant-increased-contrast="true"] .thread-work-shelf form button {
+  border-color: var(--oct-muted);
+}
+
+/* Side Chat sidecar tab. */
+.side-chat {
+  display: flex;
+  min-height: 0;
+  height: 100%;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+
+.side-chat__header {
+  display: grid;
+  gap: 2px;
+  padding: var(--oct-space-3) var(--oct-space-4);
+  border-bottom: 1px solid var(--oct-border);
+}
+
+.side-chat__title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-1);
+  margin: 0;
+  color: var(--oct-fg);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-medium);
+}
+
+/* Read-only tracker tags, drawn as a reference (ui/inline-reference.css). The
+   raw token stays visible so the transcript matches the journal text; title
+   and status live on the tooltip and the word beside it. */
+.tracker-reference-text {
+  white-space: pre-wrap;
+}
+
+/* Inline prompt tokens (/command, @file, $skill) in a person's sent message:
+   soft semantic-tinted spans so structured prompts scan immediately without
+   turning plain text into clickable chrome. Mono stays monochrome. */
+.prompt-token {
+  display: inline;
+  padding: 1px var(--oct-space-1);
+  border-radius: var(--oct-radius-sm);
+  font-family: var(--oct-font-mono);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-medium);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.prompt-token--command,
+.prompt-token--agent,
+.prompt-token--file {
+  background: var(--oct-accent-tint);
+  color: var(--oct-accent-fg);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--oct-accent) 22%, transparent);
+}
+
+.prompt-token--skill {
+  background: var(--oct-skill-tint);
+  color: var(--octant-palette-purple);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--octant-palette-purple) 26%, transparent);
+}
+
+:root[data-octant-style="mono"] .prompt-token {
+  background: var(--oct-fill-2);
+  color: var(--oct-fg-strong);
+  box-shadow: inset 0 0 0 1px var(--oct-hairline);
+}
+
+.tracker-reference-chip__tooltip {
+  display: grid;
+  gap: var(--oct-space-1);
+  width: min(280px, calc(100vw - 52px));
+  overflow-wrap: anywhere;
+  line-height: var(--oct-leading-detail);
+}
+
+.tracker-reference-chip__title {
+  color: var(--oct-fg);
+  font-weight: var(--oct-weight-medium);
+}
+
+.tracker-reference-chip__state {
+  font-size: var(--oct-text-xs);
+}
+
+.thread-rich-text .inline-reference__meta,
+.thread-rich-text .tracker-reference-chip__state {
+  font-size: var(--oct-text-transcript-code);
+}
+
+.tracker-reference-hints {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tracker-reference-hints > li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tracker-reference-hints__title {
+  overflow: hidden;
+  color: var(--oct-muted);
+  font-size: var(--oct-text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The microphone is a quiet mark like its neighbours. While it records it is
+   the stop: the danger ink on its glyph, with no fill and no pulse, since the
+   field never holds two filled buttons and the pill's bars are what moves. */
+.composer-voice {
+  display: inline-flex;
+}
+.composer-voice__button[data-recording="true"] > svg {
+  color: var(--oct-danger-fg);
+}
+
+/* Syntax the one renderer added that the two hand-written parsers it replaced
+   could not produce: a table, a nested list, and struck text. Without these a
+   table arrived with browser default borders, which read as a foreign object
+   on a dark ground. */
+/* Keep semantic table display intact on <table> while allowing wide tables to
+   scroll horizontally inside a keyboard-focusable wrapper. */
+.thread-rich-text .markdown-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.thread-rich-text table {
+  display: table;
+  width: 100%;
+  border-collapse: collapse;
+  font-size: inherit;
+}
+.thread-rich-text th,
+.thread-rich-text td {
+  padding: var(--oct-space-2) var(--oct-space-3);
+  line-height: var(--oct-line-meta);
+  /* Rows are told apart by one hairline under each, not a box round every
+     cell: a full grid drew a heavy mesh over a reply. */
+  border: 0;
+  border-bottom: 1px solid var(--oct-hairline);
+  text-align: start;
+  vertical-align: top;
+}
+.thread-rich-text th {
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-strong);
+  border-bottom-color: var(--oct-border);
+}
+.thread-rich-text :is(th, td):first-child {
+  padding-inline-start: 0;
+}
+.thread-rich-text :is(th, td):last-child {
+  padding-inline-end: 0;
+}
+.thread-rich-text li > ul,
+.thread-rich-text li > ol {
+  margin-top: 4px;
+}
+.thread-rich-text del {
+  color: var(--oct-muted);
+}
+/* A task list carries its own marker, so the bullet would be a second one. */
+.thread-rich-text li:has(> input[type="checkbox"]) {
+  list-style: none;
+  margin-left: -20px;
+}
+.thread-rich-text li > input[type="checkbox"] {
+  margin-inline-end: var(--oct-space-1);
+}
+
+/* An image is named rather than loaded, so it reads as a placeholder instead
+   of as ordinary prose that happens to be missing. */
+.thread-rich-text .markdown-image {
+  color: var(--oct-muted);
+  font-style: italic;
+}
+
+.transcript-selection-thread {
+  position: relative;
+}
+
+.transcript-selection-thread__offer {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--oct-space-2);
+  margin-top: var(--oct-space-2);
+}
+
+/* A zero-height sticky anchor: the bar floats over the transcript without
+   moving the rows or the scroll margin the virtualizer measures. */
+.transcript-find-anchor {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  height: 0;
+}
+
+.transcript-find {
+  position: absolute;
+  /* Below the transcript's edge fade (one space-3), which dimmed the bar's top
+     edge while the transcript was scrolled. */
+  top: var(--oct-space-3);
+  right: var(--oct-space-3);
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-1);
+  padding: var(--oct-space-1) var(--oct-space-2);
+  border: 1px solid var(--oct-border-soft);
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-surface);
+}
+
+/* Jump to latest stands in the gap between the transcript and the composer,
+   centred on the column, 8px above the composer: the frame's sibling, so it
+   never lies on a line of text. Hung from the frame's padded foot, it sat on
+   the text, and rose to mid-pane over a held queue. The conversation frame reaches
+   under a glass composer by the overlap. A card or queue under the transcript
+   takes the gap, so the control keeps to the frame's foot. */
+.transcript-jump-anchor {
+  position: relative;
+  z-index: 3;
+  flex: none;
+  height: 0;
+}
+
+.transcript-jump {
+  position: absolute;
+  bottom: calc(var(--oct-composer-overlap, 0px) - var(--oct-space-4));
+  left: 50%;
+  translate: -50%;
+}
+
+/* While it shows, the text is gone 12px above the control's top edge. */
+.transcript-scroll:has(+ .transcript-jump-anchor) {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    var(--oct-fg) var(--oct-space-3),
+    var(--oct-fg) calc(100% - var(--oct-space-12) - var(--oct-composer-overlap, 0px)),
+    transparent calc(100% - var(--oct-space-6) - var(--oct-composer-overlap, 0px))
+  );
+}
+
+:is(.transcript-jump-anchor, .conversation-workspace__conversation):has(
+    ~ :not(:empty) ~ .thread-composer
+  )
+  .transcript-jump {
+  bottom: var(--oct-space-1);
+}
+
+/* The turn rail stands in the gutter left of the thread column, centred on
+   the frame. Its anchor is sticky at half the frame's height and has no height
+   itself, so it moves no row and leaves the virtualizer's margin alone. The
+   rail shows while the pointer is in its band of the gutter or focus is on it:
+   drawn at rest, unlabelled marks floated beside every turn. */
+.transcript-outline-anchor {
+  position: sticky;
+  top: 50%;
+  z-index: 3;
+  height: 0;
+}
+
+.transcript-outline {
+  position: absolute;
+  padding: var(--oct-space-3);
+  opacity: 0;
+  transform: translateY(-50%);
+  transition: opacity var(--oct-motion-fast) ease;
+}
+
+.transcript-outline:is(:hover, :focus-within) {
+  opacity: 1;
+}
+
+.transcript-outline__marks {
+  display: flex;
+  flex-direction: column;
+  max-height: 40vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  /* A bar would cover the 24px of marks; the rail scrolls to the current one. */
+  scrollbar-width: none;
+  /* Wheeling past either end would otherwise scroll the transcript behind it. */
+  overscroll-behavior-y: contain;
+}
+
+/* A mark is a whole 8px step of the rail, so the pointer never falls between
+   two; a thread with more turns than fit shrinks the steps before it scrolls. */
+.transcript-outline__item {
+  display: flex;
+  flex: 0 1 8px;
+  min-height: 4px;
+}
+
+/* The button recipe is 26px tall and centres its content; a mark is its step's
+   height, or each one overlapped the next and took its pointer, and its line
+   grows from the rail's left edge. */
+.transcript-outline__mark {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 24px;
+  height: auto;
+  min-height: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.transcript-outline__mark::before {
+  content: "";
+  width: 24px;
+  height: 1px;
+  background: var(--oct-meta);
+  opacity: 0.6;
+  transform: scaleX(0.333333);
+  transform-origin: left center;
+  transition:
+    transform var(--oct-motion-fast) ease,
+    opacity var(--oct-motion-fast) ease;
+}
+
+.transcript-outline__mark:hover::before,
+.transcript-outline__mark:focus-visible::before {
+  transform: scaleX(0.666667);
+  opacity: 1;
+}
+
+.transcript-outline__mark[aria-current]::before {
+  height: 2px;
+  background: var(--oct-fg);
+  transform: scaleX(1);
+  opacity: 1;
+}
+
+/* The preview card stands 8px right of the rail, centred on its mark. */
+.transcript-outline__card {
+  position: absolute;
+  left: calc(100% - var(--oct-space-1));
+  width: max-content;
+  max-width: 320px;
+  padding: var(--oct-space-3);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.transcript-outline__prompt,
+.transcript-outline__reply {
+  margin: 0;
+  overflow: hidden;
+}
+
+.transcript-outline__prompt {
+  color: var(--oct-fg);
+  font-size: var(--oct-text-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.transcript-outline__reply {
+  display: -webkit-box;
+  margin-top: var(--oct-space-2);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-sm);
+  line-height: 20px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .transcript-outline,
+  .transcript-outline__mark::before {
+    transition: none;
+  }
+}
+
+.transcript-find__status {
+  min-width: 4.5rem;
+  font-size: var(--oct-text-xs);
+  color: var(--oct-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+::highlight(transcript-find) {
+  background-color: color-mix(in srgb, var(--oct-accent) 28%, transparent);
+}
+
+::highlight(transcript-find-current) {
+  background-color: color-mix(in srgb, var(--oct-accent) 60%, transparent);
+}
+
+/* The to-do a new-thread draft was started from, beside Create from. */
+/* Inset to the composer card's own edge, which sits one step in. */
+.draft-todo-source {
+  display: inline-flex;
+  padding-inline: var(--oct-space-2);
+  max-width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: var(--oct-space-1);
+}
+
+.draft-todo-source__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

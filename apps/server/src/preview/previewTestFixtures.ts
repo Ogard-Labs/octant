@@ -1,4 +1,4 @@
-import { readWorkZip, writeWorkZip, type WorkZipEntry } from "../work/workZipPort";
+import { readWorkZip, writeWorkZip, type WorkZipEntry } from "../folder/workZipPort";
 
 const textEncoder = new TextEncoder();
 

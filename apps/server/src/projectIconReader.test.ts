@@ -5,7 +5,7 @@ import { createProjectIconReader, type ProjectIconLookup } from "./projectIcon";
 describe("Project icon reader", () => {
   const windowId = decodeWindowId("00000000-0000-4000-8000-000000000a01");
   const codeId = decodeProjectId("00000000-0000-4000-8000-000000000a02");
-  const chatId = decodeProjectId("00000000-0000-4000-8000-000000000a03");
+  const folderlessThreadId = decodeProjectId("00000000-0000-4000-8000-000000000a03");
   const unknownId = decodeProjectId("00000000-0000-4000-8000-000000000a04");
   const hit: ProjectIconLookup = {
     status: "found",
@@ -20,7 +20,7 @@ describe("Project icon reader", () => {
       bootstrap: vi.fn(async () => ({
         active: [
           { id: codeId, type: "code", binding: { canonicalRoot: "/opaque/code" } },
-          { id: chatId, type: "chat" },
+          { id: folderlessThreadId, type: "chat" },
         ],
       })),
     };
@@ -40,9 +40,9 @@ describe("Project icon reader", () => {
     expect(find).toHaveBeenCalledWith("/opaque/code", accepted);
   });
 
-  it("gives a Chat Project no icon because it has no folder", async () => {
+  it("gives a memory Project no icon because it has no folder", async () => {
     const { find, read } = reader();
-    expect(await read(windowId, chatId)).toEqual({ status: "none" });
+    expect(await read(windowId, folderlessThreadId)).toEqual({ status: "none" });
     expect(find).not.toHaveBeenCalled();
   });
 
@@ -126,7 +126,7 @@ describe("Project icon reader", () => {
     expect(await withNothing(windowId, codeId)).toEqual({ status: "none" });
   });
 
-  it("lets a Chat Project show a chosen icon even though it has no folder", async () => {
+  it("lets a memory Project show a chosen icon even though it has no folder", async () => {
     const chosen: ProjectIconLookup = {
       status: "found",
       bytes: new Uint8Array(new ArrayBuffer(2)),
@@ -134,14 +134,19 @@ describe("Project icon reader", () => {
       etag: '"2-2"',
     };
     const find = vi.fn(async (_root: string) => hit);
-    const projects = { bootstrap: vi.fn(async () => ({ active: [{ id: chatId, type: "chat" }] })) };
+    const projects = {
+      bootstrap: vi.fn(async () => ({ active: [{ id: folderlessThreadId, type: "chat" }] })),
+    };
     const read = createProjectIconReader({
       projects: projects as never,
       find,
       custom: { read: async () => chosen },
     }).read;
 
-    expect(await read(windowId, chatId)).toMatchObject({ source: "custom", foundAvailable: false });
+    expect(await read(windowId, folderlessThreadId)).toMatchObject({
+      source: "custom",
+      foundAvailable: false,
+    });
     expect(find).not.toHaveBeenCalled();
   });
 });

@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "./threadProtocol";
+import { FolderBoundRoute, ThreadRoute } from "./threadRoute";
 import { ApprovalAnswerOffers } from "./approvalAnswers";
 import { personDecides } from "./hostAnswer";
 import {
@@ -8,8 +10,12 @@ import {
 } from "./schemaPrimitives";
 import { Schema } from "effect";
 import { AgentRunId, AgentRunParentThreadId, AgentRunRole } from "./agentRun";
-import { AnswerChatTurnQuestionCommand, ChatAttemptQuestion, ChatThreadId } from "./chat";
-import { CodeApprovalId, CodeCheckoutId, CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
+import {
+  AnswerFolderlessTurnQuestionCommand,
+  FolderlessAttemptQuestion,
+} from "./folderlessThreads";
+import { CodeApprovalId, CodeCheckoutId } from "./checkoutThreads";
 import {
   CodeApprovalSummaryText,
   CodeOperationId,
@@ -36,8 +42,7 @@ import {
   ScriptedWorkflowRunId,
   ScriptedWorkflowStepName,
 } from "./scriptedWorkflowAsk";
-import { WorkThreadId } from "./workThreads";
-import { WorkTurnAuthority, WorkTurnId } from "./workTurns";
+import { FolderTurnAuthority, FolderTurnId } from "./folderTurns";
 
 /**
  * The fenced block a Work or Code reply closes with when it hands the person a
@@ -177,16 +182,16 @@ export type WorkPendingRequestAnswer = typeof WorkPendingRequestAnswer.Type;
 
 const WorkPendingRequestFields = {
   ...PendingRequestFields,
-  mode: Schema.Literal("work"),
+  mode: Schema.Literal(THREAD_ROUTE.folder),
   projectId: ProjectId,
-  threadId: WorkThreadId,
+  threadId: ThreadId,
   text: WorkRequestSanitizedText,
   answer: WorkPendingRequestAnswer,
 } as const;
 
 /** `answer-provider-approval` takes these beside its fresh operation id and decision. */
 export const CodePendingApprovalAnswer = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   approvalId: CodeApprovalId,
 });
@@ -194,7 +199,7 @@ export type CodePendingApprovalAnswer = typeof CodePendingApprovalAnswer.Type;
 
 /** `answer-provider-input` takes these beside its fresh operation id and response evidence. */
 export const CodePendingQuestionAnswer = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   requestId: CodeProviderRequestId,
 });
@@ -202,9 +207,9 @@ export type CodePendingQuestionAnswer = typeof CodePendingQuestionAnswer.Type;
 
 const CodePendingRequestFields = {
   ...PendingRequestFields,
-  mode: Schema.Literal("code"),
+  mode: Schema.Literal(THREAD_ROUTE.checkout),
   projectId: ProjectId,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
 } as const;
 
 /**
@@ -213,34 +218,34 @@ const CodePendingRequestFields = {
  * asked, so the same decision keeps one identity across reads.
  */
 export const CodePendingDecisionAnswer = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   operationId: CodeOperationId,
 });
 export type CodePendingDecisionAnswer = typeof CodePendingDecisionAnswer.Type;
 
 /**
- * `start-work-thread-turn` takes these beside its fresh request and turn ids
+ * A new turn with a folder grant takes these beside its fresh request and turn ids
  * and the option's text as prompt. `authority` is the thread's current one as
  * the composer would send it; the host checks it again when the turn starts.
  * `turnId` names the turn that asked.
  */
 export const WorkPendingDecisionAnswer = Schema.Struct({
-  threadId: WorkThreadId,
-  turnId: WorkTurnId,
-  authority: WorkTurnAuthority,
+  threadId: ThreadId,
+  turnId: FolderTurnId,
+  authority: FolderTurnAuthority,
 });
 export type WorkPendingDecisionAnswer = typeof WorkPendingDecisionAnswer.Type;
 
-/** `answer-chat-turn-question` takes these beside the answer text. */
-export const ChatPendingQuestionAnswer = Schema.Struct({
-  threadId: AnswerChatTurnQuestionCommand.fields.threadId,
-  expectedVersion: AnswerChatTurnQuestionCommand.fields.expectedVersion,
-  turnId: AnswerChatTurnQuestionCommand.fields.turnId,
-  attemptId: AnswerChatTurnQuestionCommand.fields.attemptId,
-  requestId: AnswerChatTurnQuestionCommand.fields.requestId,
+/** `thread.text.answerTurnQuestion` takes these beside the answer text. */
+export const FolderlessPendingQuestionAnswer = Schema.Struct({
+  threadId: AnswerFolderlessTurnQuestionCommand.fields.threadId,
+  expectedVersion: AnswerFolderlessTurnQuestionCommand.fields.expectedVersion,
+  turnId: AnswerFolderlessTurnQuestionCommand.fields.turnId,
+  attemptId: AnswerFolderlessTurnQuestionCommand.fields.attemptId,
+  requestId: AnswerFolderlessTurnQuestionCommand.fields.requestId,
 });
-export type ChatPendingQuestionAnswer = typeof ChatPendingQuestionAnswer.Type;
+export type FolderlessPendingQuestionAnswer = typeof FolderlessPendingQuestionAnswer.Type;
 
 const sameThread = (request: {
   readonly threadId: unknown;
@@ -261,10 +266,10 @@ const ChildPendingRequestFields = {
   ...PendingRequestFields,
   /**
    * Work or Code only: those are the modes whose threads have an Agents tab to
-   * answer in. A Chat thread has no dock, so a row for its subagent would send
+   * answer in. A text thread has no dock, so a row for its subagent would send
    * the person to a place with nothing to answer.
    */
-  mode: Schema.Literals(["work", "code"]),
+  mode: FolderBoundRoute,
   projectId: Schema.optional(ProjectId),
   /** The parent thread the subagent works under. */
   threadId: AgentRunParentThreadId,
@@ -295,12 +300,12 @@ const isCodeQuestionText = Schema.is(CodeQuestionPromptText);
  * prompt (a Code task is shown as written).
  */
 const childTextKeepsModeBounds = (request: {
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly kind: "child-approval" | "child-question";
   readonly text: string;
   readonly child: { readonly task: string };
 }): boolean =>
-  request.mode === "work"
+  request.mode === THREAD_ROUTE.folder
     ? isWorkRequestText(request.text) && isWorkRequestText(request.child.task)
     : request.kind === "child-approval"
       ? isCodeApprovalText(request.text)
@@ -321,9 +326,9 @@ const childTextKeepsModeBounds = (request: {
  */
 const LeadApprovalFields = {
   ...PendingRequestFields,
-  mode: Schema.Literals(["chat", "work", "code"]),
+  mode: ThreadRoute,
   kind: Schema.Literal("lead-approval"),
-  /** Absent for a Chat thread filed under no Project. */
+  /** Absent for a text thread filed under no Project. */
   projectId: Schema.optional(ProjectId),
   threadId: AgentRunParentThreadId,
   text: NonEmptyTrimmedString,
@@ -339,33 +344,33 @@ const MAX_LEAD_APPROVAL_TEXT_LENGTH = 240;
  * bound of a Code approval summary, and Chat keeps the harness summary bound.
  */
 const leadTextKeepsModeBounds = (request: {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly text: string;
 }): boolean =>
-  request.mode === "work"
+  request.mode === THREAD_ROUTE.folder
     ? isWorkRequestText(request.text)
-    : request.mode === "code"
+    : request.mode === THREAD_ROUTE.checkout
       ? isCodeApprovalText(request.text)
       : request.text.length <= MAX_LEAD_APPROVAL_TEXT_LENGTH;
 
 /**
- * A Work thread's lead waiting on its own `ask-user` question. Like the lead's
+ * A folder thread's lead waiting on its own `ask-user` question. Like the lead's
  * approval, the row finds the question and cannot answer it: there is no
  * `answer` and no `options`. The thread's inline question card answers it
  * through the harness session's own route, which checks the window and the
  * principal first. Work only: a Code lead's question goes through Code's inline
  * question path and is listed as a Code question, and a Chat lead's question
- * parks the Chat attempt and is listed as a Chat question, each with its own
+ * parks the folderless attempt and is listed as a Chat question, each with its own
  * answer handle. A question a restart left behind reaches no turn and is never
  * listed, so there is no `lostInRestart`. The text is Work's sanitized request
  * text, with no path or URL.
  */
 const LeadQuestionFields = {
   ...PendingRequestFields,
-  mode: Schema.Literal("work"),
+  mode: Schema.Literal(THREAD_ROUTE.folder),
   kind: Schema.Literal("lead-question"),
   projectId: ProjectId,
-  threadId: WorkThreadId,
+  threadId: ThreadId,
   text: WorkRequestSanitizedText,
   /** The whole set when the lead asked several things at once, so the row can count them. */
   questionnaire: Schema.optional(WorkQuestionnaire),
@@ -391,7 +396,7 @@ export const WorkflowQuestionPendingRequest = Schema.Struct({
   attempt: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
   workflow: ScriptedWorkflowName,
   projectId: ProjectId,
-  mode: Schema.Literals(["chat", "work", "code"]),
+  mode: ThreadRoute,
   step: ScriptedWorkflowStepName,
   title: ScriptedWorkflowAskRequest.fields.title,
   detail: ScriptedWorkflowPendingDetail,
@@ -468,11 +473,11 @@ export const PendingRequest = Schema.Union([
     .check(Schema.makeFilter(sameThread, { jsonSchema: {} })),
   Schema.Struct({
     ...PendingRequestFields,
-    mode: Schema.Literal("work"),
+    mode: Schema.Literal(THREAD_ROUTE.folder),
     kind: Schema.Literal("decision"),
     historical: Schema.optional(Schema.Boolean),
     projectId: ProjectId,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     text: TurnDecisionAskText,
     why: Schema.optional(TurnDecisionWhyText),
     urgent: Schema.optional(Schema.Boolean),
@@ -517,7 +522,7 @@ export const PendingRequest = Schema.Union([
       Schema.makeFilter(
         (request) =>
           childTextKeepsModeBounds(request) &&
-          (request.mode !== "work" ||
+          (request.mode !== THREAD_ROUTE.folder ||
             request.questionnaire === undefined ||
             isWorkQuestionnaire(request.questionnaire)),
         { jsonSchema: {} },
@@ -530,20 +535,20 @@ export const PendingRequest = Schema.Union([
   WorkflowQuestionPendingRequest,
   Schema.Struct({
     ...PendingRequestFields,
-    mode: Schema.Literal("chat"),
+    mode: Schema.Literal(THREAD_ROUTE.text),
     kind: Schema.Literal("question"),
-    /** Absent for a Chat thread filed under no Project. */
+    /** Absent for a text thread filed under no Project. */
     projectId: Schema.optional(ProjectId),
-    threadId: ChatThreadId,
-    text: ChatAttemptQuestion.fields.prompt,
-    attachmentKinds: ChatAttemptQuestion.fields.attachmentKinds,
-    imageMediaTypes: ChatAttemptQuestion.fields.imageMediaTypes,
-    options: ChatAttemptQuestion.fields.options,
+    threadId: ThreadId,
+    text: FolderlessAttemptQuestion.fields.prompt,
+    attachmentKinds: FolderlessAttemptQuestion.fields.attachmentKinds,
+    imageMediaTypes: FolderlessAttemptQuestion.fields.imageMediaTypes,
+    options: FolderlessAttemptQuestion.fields.options,
     /** The whole set, when the agent asked several things at once. */
     questionnaire: Schema.optional(Questionnaire),
     /** The question asks for a secret; only the thread's masked field answers it. */
     secret: Schema.optional(Schema.Literal(true)),
-    answer: ChatPendingQuestionAnswer,
+    answer: FolderlessPendingQuestionAnswer,
   })
 
     .check(Schema.makeFilter(sameThread, { jsonSchema: {} })),
@@ -617,8 +622,8 @@ export const PENDING_REQUEST_DECISIONS_MEDIA_TYPE = "application/vnd.octant.deci
 export const WaitingAsk = Schema.Struct({
   kind: WaitingAskKind,
   askId: GuidString,
-  mode: Schema.Literals(["chat", "work", "code"]),
-  /** Absent for a Chat thread filed under no Project. */
+  mode: ThreadRoute,
+  /** Absent for a text thread filed under no Project. */
   projectId: Schema.optional(ProjectId),
   threadId: GuidString,
   threadTitle: NonEmptyTrimmedString,
@@ -639,7 +644,7 @@ const DecisionKey = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/));
 export const DecisionSuggestion = Schema.Struct({
   ...PendingRequestFields,
   deferralKey: DecisionKey,
-  mode: Schema.Literals(["chat", "work", "code"]),
+  mode: ThreadRoute,
   projectId: Schema.optional(ProjectId),
   threadId: GuidString,
   sourceTurnId: GuidString,

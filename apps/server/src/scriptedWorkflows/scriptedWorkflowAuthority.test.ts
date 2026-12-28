@@ -15,8 +15,8 @@ import type {
   ScriptedWorkflowRunEvent,
 } from "@octant/contracts/scripted-workflows";
 import { Schema } from "effect";
-import { decodeWorkTurnFailure } from "@octant/contracts";
-import { WorkTurnServiceError } from "../work/workTurnService";
+import { decodeFolderTurnFailure } from "@octant/contracts";
+import { FolderTurnServiceError } from "../folder/folderTurnService";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ClientPrincipal } from "../clientPrincipal";
 import {
@@ -305,7 +305,7 @@ describe("the live authority facts", () => {
       expect(claimTimeFacts).toEqual(["hold"]);
     });
 
-    it("a Code thread at another level reads as thread-changed", async () => {
+    it("a checkout thread at another level reads as thread-changed", async () => {
       const host = await realHost();
       const runId = await startAgent(host);
       await vi.waitFor(() => expect(host.names(runId)).toContain("step-settled"), WAIT);
@@ -314,19 +314,19 @@ describe("the live authority facts", () => {
       )?.workflowLinkedThreadId;
       if (threadId === undefined) throw new Error("the step has no thread");
       const claim = { runId, seq: 1, attempt: 1, slot: "first", claim: 1 };
-      const codeThreadAt = (access: string) =>
+      const checkoutThreadAt = (access: string) =>
         createScriptedWorkflowLiveFacts({
           ...host.factSources,
           store: host.engine.store,
           readThread: () => undefined,
-          readCodeThread: (id) =>
+          readThreadWithCheckout: (id) =>
             id === threadId
               ? { access, providerInstanceId: host.providerInstanceId, modelId: FIXTURE_MODEL }
               : undefined,
         })(runOf(host, runId), claim, "admission");
 
-      expect(codeThreadAt("auto")).toBe("hold");
-      expect(codeThreadAt("full-access")).toBe("thread-changed");
+      expect(checkoutThreadAt("auto")).toBe("hold");
+      expect(checkoutThreadAt("full-access")).toBe("thread-changed");
     });
   });
 
@@ -378,12 +378,12 @@ describe("the live authority facts", () => {
     it("is journaled as an authority refusal at admission before Work answers, and pauses the run", async () => {
       const host = await realHost();
       const journaled: string[][] = [];
-      // Work decides this from its own catalog (workTurnService.test.ts); here it answers as it does then.
+      // Work decides this from its own catalog (folderTurnService.test.ts); here it answers as it does then.
       vi.spyOn(host.engine.host.work, "startTurn").mockImplementation(async (_command, options) => {
         options.recordAuthorityRefusal?.();
         journaled.push(host.names(runId));
-        throw new WorkTurnServiceError(
-          decodeWorkTurnFailure({
+        throw new FolderTurnServiceError(
+          decodeFolderTurnFailure({
             category: "unauthorized",
             message: "A selected extension is no longer installed, trusted and enabled.",
           }),

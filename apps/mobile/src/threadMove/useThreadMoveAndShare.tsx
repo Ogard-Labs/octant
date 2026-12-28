@@ -1,6 +1,7 @@
 import { useCallback, useState, type ReactNode } from "react";
 import type { MobileInboxRow, MobileRemoteTransport } from "@octant/client-runtime";
 import type { MovedThreadReference } from "@octant/contracts";
+import type { MoveComputer, ThreadMovePrompt } from "@octant/domain/thread-move-prompt";
 import type { ThreadNotice } from "../inbox/thread/ResumeBar";
 import { useRemoteSessionStanding } from "../inbox/useRemoteSessionStanding";
 import type { ScreenHeaderAction } from "../navigation/ScreenHeader";
@@ -29,6 +30,8 @@ export interface ThreadMoveAndShareInput {
 
 export interface ThreadMoveAndShare {
   readonly actions: ReadonlyArray<ScreenHeaderAction>;
+  readonly computers?: ReadonlyArray<MoveComputer>;
+  readonly reviewPrompt?: (prompt: ThreadMovePrompt) => void;
   /** Stands above the composer while a move holds the thread. */
   readonly notice: ThreadNotice | undefined;
   /** Why the thread takes no message, while a move holds it. */
@@ -112,6 +115,12 @@ export function useThreadMoveAndShare(input: ThreadMoveAndShareInput): ThreadMov
   ];
   return {
     actions,
+    computers: state.computers ?? [],
+    reviewPrompt: (prompt) => {
+      if (subject === undefined || moveHoldsThread(state)) return;
+      setOpened({ subject, sheet: "move" });
+      void move.run({ kind: "prompt", prompt });
+    },
     notice: moveNotice(state, open("move"), openThere),
     heldReason: moveHoldsThread(state)
       ? result?.status === "complete" && !state.uncertain

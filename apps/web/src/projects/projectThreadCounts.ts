@@ -1,6 +1,6 @@
 import type { ThreadRowActivity } from "../shell/navigationModel";
 
-/** A Work or Code thread as the Projects page counts it. */
+/** A folder or checkout thread as the Projects page counts it. */
 export interface CountedModeThread {
   readonly id: string;
   readonly lifecycle: string;
@@ -20,7 +20,7 @@ export interface CountedNavigationRow extends CountedRowState {
 }
 
 /** A row of the Chat sidebar, which lists only threads that are not archived. */
-export interface CountedChatRow extends CountedRowState {
+export interface CountedFolderlessThreadRow extends CountedRowState {
   readonly projectId?: string | undefined;
 }
 
@@ -37,14 +37,14 @@ export const NO_PROJECT_WORK: ProjectWork = { threads: 0, working: 0, needsYou: 
 
 /**
  * What each Project holds, keyed by Project id, as the Projects page's cards
- * say it: every Work and Code thread that is not archived, every row the
+ * say it: every folder and checkout thread that is not archived, every row the
  * Chat sidebar lists under the Project, how many of them work or ask, and
  * when one last moved.
  */
 export function projectWork(input: {
   readonly modeThreads: ReadonlyArray<CountedModeThread>;
   readonly navigationRows: ReadonlyArray<CountedNavigationRow>;
-  readonly chatRows: ReadonlyArray<CountedChatRow>;
+  readonly textThreadRows: ReadonlyArray<CountedFolderlessThreadRow>;
 }): ReadonlyMap<string, ProjectWork> {
   const rows = new Map(input.navigationRows.map((row) => [String(row.threadId), row]));
   const work = new Map<string, ProjectWork>();
@@ -70,9 +70,9 @@ export function projectWork(input: {
     if (row?.projectConversation === true) continue;
     add(String(thread.projectId), row);
   }
-  // A Chat Project's threads are the rows the Chat sidebar lists under it:
-  // left out, a Chat Project with six threads read 0.
-  for (const row of input.chatRows) {
+  // A memory Project's threads are the rows the Chat sidebar lists under it:
+  // left out, a memory Project with six threads read 0.
+  for (const row of input.textThreadRows) {
     if (row.projectId !== undefined) add(row.projectId, row);
   }
   return work;

@@ -16,7 +16,7 @@ export interface ThreadHarnessSessionRead {
 /**
  * One reader of a thread's harness session for everything that shows it in
  * its pane: the cards in the stack above the composer and the notes inside it.
- * Each card used to read the session on its own, so an open Work thread asked
+ * Each card used to read the session on its own, so an open folder thread asked
  * the host the same question three times on open and kept a refresh timer per
  * card while it waited on the person.
  */

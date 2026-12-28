@@ -1,3 +1,4 @@
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   useCallback,
   useEffect,
@@ -7,15 +8,20 @@ import {
   useRef,
   useState,
 } from "react";
-import { CodeClientFailure, type CodeClient } from "@octant/client-runtime/code-client";
+import {
+  CheckoutThreadClientFailure,
+  type CheckoutThreadClient,
+} from "@octant/client-runtime/checkout-thread-client";
+import type { ThreadId } from "@octant/contracts/thread-id";
+import type { AggregateVersion } from "@octant/contracts/events";
 import {
   decodeCodeRelativePath,
-  type CodeThread,
-  type CodeThreadRepositoryCommand,
-  type CodeThreadRepositoryResult,
-} from "@octant/contracts/code";
+  type ThreadWithCheckout,
+  type ThreadRepositoryCommand,
+  type ThreadRepositoryResult,
+} from "@octant/contracts/checkout-threads";
 import { decodeBindingReceiptId } from "@octant/contracts/projects";
-import { filesCloseScope, registerFilesCloseEntry } from "../code/filesCloseGuard";
+import { filesCloseScope, registerFilesCloseEntry } from "../checkout/filesCloseGuard";
 import type { OctantHostBridge } from "../shell/hostBridge";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -29,20 +35,20 @@ import { OctantTextarea } from "../ui/base/OctantTextarea";
 import "./thread-repositories.css";
 
 export interface RepositoryControls extends Pick<
-  CodeThread,
+  ThreadWithCheckout,
   "version" | "checkoutId" | "bindingRevisionId"
 > {
-  readonly client: Pick<CodeClient, "execute">;
+  readonly client: Pick<CheckoutThreadClient, "execute">;
   readonly bridge: Pick<OctantHostBridge, "selectProjectRoot">;
   readonly unavailable?: boolean;
   readonly hostId?: string;
 }
 
-type Selection = Extract<CodeThreadRepositoryResult, { kind: "thread-repositories" }>;
+type Selection = Extract<ThreadRepositoryResult, { kind: "thread-repositories" }>;
 type Repository = Selection["repositories"][number];
-type OpenFile = Extract<CodeThreadRepositoryResult, { kind: "thread-repository-file" }>;
-type Changes = Extract<CodeThreadRepositoryResult, { kind: "thread-repository-diff" }> & {
-  readonly expectedVersion: CodeThread["version"];
+type OpenFile = Extract<ThreadRepositoryResult, { kind: "thread-repository-file" }>;
+type Changes = Extract<ThreadRepositoryResult, { kind: "thread-repository-diff" }> & {
+  readonly expectedVersion: AggregateVersion;
 };
 type Access = NonNullable<Repository["fileAccess"]>;
 type AgentAccess = NonNullable<Repository["agentAccess"]>;
@@ -78,7 +84,7 @@ function restoreLineEndings(value: string, original: string) {
 /** These permissions belong to one thread and never add a Project folder. */
 export default function ThreadRepositoriesDialog(
   props: RepositoryControls & {
-    readonly threadId: CodeThread["id"];
+    readonly threadId: ThreadId;
     readonly plan: boolean;
     readonly onClose: () => void;
   },
@@ -106,7 +112,7 @@ export default function ThreadRepositoriesDialog(
       } catch (error) {
         if (!controller.signal.aborted) {
           setProblem(
-            error instanceof CodeClientFailure
+            error instanceof CheckoutThreadClientFailure
               ? error.message
               : "Could not verify the folder or repository. Refresh and try again.",
           );
@@ -124,7 +130,7 @@ export default function ThreadRepositoriesDialog(
   const read = useCallback(
     async (signal: AbortSignal) => {
       const result = await client.execute(
-        { kind: "read-code-thread-repositories", threadId, expectedVersion: version },
+        { kind: THREAD_COMMAND.checkout.readRepositories, threadId, expectedVersion: version },
         signal,
       );
       if (signal.aborted) return;
@@ -160,14 +166,14 @@ export default function ThreadRepositoriesDialog(
     void run(read);
   }
 
-  async function change(command: CodeThreadRepositoryCommand, signal: AbortSignal) {
+  async function change(command: ThreadRepositoryCommand, signal: AbortSignal) {
     // A dispatched index receipt cannot be reused, even if the reply is lost.
-    if (command.kind === "update-code-thread-repository-index") {
+    if (command.kind === THREAD_COMMAND.checkout.updateRepositoryIndex) {
       setDiffs((all) => withoutDiff(all, command.checkoutId));
     }
     const result = await client.execute(command, signal);
     if (signal.aborted) return;
-    if (command.kind === "update-code-thread-repository-index") {
+    if (command.kind === THREAD_COMMAND.checkout.updateRepositoryIndex) {
       if (
         result.kind !== "thread-repository-index-updated" ||
         result.threadId !== threadId ||
@@ -197,10 +203,14 @@ export default function ThreadRepositoriesDialog(
   const locked = dirty || busy || props.unavailable === true;
   const attachVersion = locked || selection?.stopping ? undefined : selection?.selectionVersion;
 
-  function attach(kind: "select-code-thread-folder" | "select-code-thread-repository") {
+  function attach(
+    kind:
+      | typeof THREAD_COMMAND.checkout.selectFolder
+      | typeof THREAD_COMMAND.checkout.selectRepository,
+  ) {
     if (attachVersion === undefined) return;
     void run(async (signal) => {
-      const picked = await props.bridge.selectProjectRoot("code");
+      const picked = await props.bridge.selectProjectRoot(THREAD_ROUTE.checkout);
       if (signal.aborted || picked.kind === "cancelled") return;
       await change(
         {
@@ -223,7 +233,7 @@ export default function ThreadRepositoriesDialog(
       const result = await client.execute(
         {
           ...scope,
-          kind: "save-code-thread-repository-file",
+          kind: THREAD_COMMAND.checkout.saveRepositoryFile,
           checkoutId,
           expectedSelectionVersion: editing.selectionVersion,
           relativePath,
@@ -331,13 +341,13 @@ export default function ThreadRepositoriesDialog(
               stopping={selection.stopping === true}
               onRemove={() =>
                 void run((signal) =>
-                  change({ ...target, kind: "remove-code-thread-repository" }, signal),
+                  change({ ...target, kind: THREAD_COMMAND.checkout.removeRepository }, signal),
                 )
               }
               onAccess={(fileAccess) =>
                 void run((signal) =>
                   change(
-                    { ...target, kind: "set-code-thread-repository-access", fileAccess },
+                    { ...target, kind: THREAD_COMMAND.checkout.setRepositoryAccess, fileAccess },
                     signal,
                   ),
                 )
@@ -345,7 +355,11 @@ export default function ThreadRepositoriesDialog(
               onAgentAccess={(agentAccess) =>
                 void run((signal) =>
                   change(
-                    { ...target, kind: "set-code-thread-repository-agent-access", agentAccess },
+                    {
+                      ...target,
+                      kind: THREAD_COMMAND.checkout.setRepositoryAgentAccess,
+                      agentAccess,
+                    },
                     signal,
                   ),
                 )
@@ -355,7 +369,7 @@ export default function ThreadRepositoriesDialog(
                 void run(async (signal) => {
                   setDiffs((all) => withoutDiff(all, checkoutId));
                   const result = await client.execute(
-                    { ...target, kind: "read-code-thread-repository-diff", scope: which },
+                    { ...target, kind: THREAD_COMMAND.checkout.readRepositoryDiff, scope: which },
                     signal,
                   );
                   if (signal.aborted) return;
@@ -377,7 +391,7 @@ export default function ThreadRepositoriesDialog(
                   change(
                     {
                       ...target,
-                      kind: "update-code-thread-repository-index",
+                      kind: THREAD_COMMAND.checkout.updateRepositoryIndex,
                       scope: which,
                       indexReceipt,
                     },
@@ -399,7 +413,7 @@ export default function ThreadRepositoriesDialog(
                     return;
                   }
                   const result = await client.execute(
-                    { ...target, kind: "open-code-thread-repository-file", relativePath },
+                    { ...target, kind: THREAD_COMMAND.checkout.openRepositoryFile, relativePath },
                     signal,
                   );
                   if (signal.aborted) return;
@@ -473,7 +487,7 @@ export default function ThreadRepositoriesDialog(
           type="button"
           variant="outline"
           disabled={attachVersion === undefined}
-          onClick={() => attach("select-code-thread-folder")}
+          onClick={() => attach(THREAD_COMMAND.checkout.selectFolder)}
         >
           Attach folder
         </OctantButton>
@@ -481,7 +495,7 @@ export default function ThreadRepositoriesDialog(
           type="button"
           variant="solid"
           disabled={attachVersion === undefined}
-          onClick={() => attach("select-code-thread-repository")}
+          onClick={() => attach(THREAD_COMMAND.checkout.selectRepository)}
         >
           Attach repository
         </OctantButton>

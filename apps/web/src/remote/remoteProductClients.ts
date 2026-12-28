@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   createThreadReadPositionClient,
   type ThreadReadPositionClient,
@@ -51,7 +52,10 @@ import {
   createContextClient,
   type ContextClient,
 } from "@octant/client-runtime/context-client";
-import { createChatClient, type ChatClient } from "@octant/client-runtime/chat-client";
+import {
+  createFolderlessThreadClient,
+  type FolderlessThreadClient,
+} from "@octant/client-runtime/folderless-thread-client";
 import {
   createThreadImageResults,
   type ThreadImageResults,
@@ -62,7 +66,10 @@ import {
   createNativeHarnessClient,
   type NativeHarnessClient,
 } from "@octant/client-runtime/native-harness-client";
-import { createCodeClient, type CodeClient } from "@octant/client-runtime/code-client";
+import {
+  createCheckoutThreadClient,
+  type CheckoutThreadClient,
+} from "@octant/client-runtime/checkout-thread-client";
 import { createPlaybookClient, type PlaybookClient } from "@octant/client-runtime/playbook-client";
 import {
   createFolderBrowseClient,
@@ -108,9 +115,9 @@ import {
   type WorkRequestClient,
 } from "@octant/client-runtime/work-request-client";
 import {
-  createWorkThreadClient,
-  type WorkThreadClient,
-} from "@octant/client-runtime/work-thread-client";
+  createFolderThreadClient,
+  type FolderThreadClient,
+} from "@octant/client-runtime/folder-thread-client";
 import {
   createServerProjectsClient,
   type ServerProjectsClient,
@@ -131,7 +138,10 @@ import {
   createThreadExportClient,
   type ThreadExportClient,
 } from "@octant/client-runtime/thread-export-client";
-import { createWorkTurnClient, type WorkTurnClient } from "@octant/client-runtime/work-turn-client";
+import {
+  createFolderTurnClient,
+  type FolderTurnClient,
+} from "@octant/client-runtime/folder-turn-client";
 import {
   createServiceOfferClient,
   type ServiceOfferClient,
@@ -301,23 +311,23 @@ export interface RemoteProductClients {
   readonly serviceOffers?: ServiceOfferClient;
   readonly imageResults?: ThreadImageResults;
   readonly videoResults?: ThreadVideoResults;
-  readonly chat: ChatClient;
+  readonly [THREAD_ROUTE.text]: FolderlessThreadClient;
   /** Carries this browser's reads to the host that keeps them for its person. */
   readonly threadReadPositionClient?: ThreadReadPositionClient;
   readonly canvas: CanvasClient;
   readonly desktop?: DesktopPaneClient;
-  readonly code: CodeClient;
+  readonly [THREAD_ROUTE.checkout]: CheckoutThreadClient;
   /** Coordinator playbooks read and control over a paired host-person session. */
   readonly playbooks?: Pick<PlaybookClient, "read" | "execute">;
   readonly harnessQuestions?: Pick<NativeHarnessClient, "session" | "answerQuestion">;
   /**
-   * A Code thread's files, listed, searched and watched for the Files panel.
+   * A checkout thread's files, listed, searched and watched for the Files panel.
    * The host judges every read: its folder for any session that can open the
    * thread, a file elsewhere on the host for its own person alone.
    */
   readonly codeFileListing?: CodeFileListingClient;
   /**
-   * A Code thread's iOS Simulator: its destinations, its live screen and its
+   * A checkout thread's iOS Simulator: its destinations, its live screen and its
    * input. The host takes it from a device its own person paired at Full or
    * at Approve and steer.
    */
@@ -338,8 +348,8 @@ export interface RemoteProductClients {
   readonly github?: GithubClient;
   readonly githubClone?: GithubCloneClient;
   readonly provider: ProviderClient;
-  readonly workThread: WorkThreadClient;
-  readonly workTurn: WorkTurnClient;
+  readonly folderThread: FolderThreadClient;
+  readonly folderTurn: FolderTurnClient;
   readonly workMutation: WorkMutationClient;
   readonly workRequest: WorkRequestClient;
   /** Read-only sync status; setting up, joining, and revoking require Full access. */
@@ -352,7 +362,7 @@ export interface RemoteProductClients {
   /** Only a writable Full session may prepare a thread snapshot. */
   readonly shareSnapshot?: ThreadExportClient["shareSnapshot"];
   /**
-   * Bounded, redacted structured tool-call records for Chat and Work turns;
+   * Bounded, redacted structured tool-call records for folderless and folder turns;
    * offered only when this browser acts as the host's person at Full access.
    */
   readonly toolCallRecords?: Pick<ThreadExportClient, "readToolCallRecords">;
@@ -639,7 +649,7 @@ export function createRemoteProductClients(
     serviceOffers: createServiceOfferClient(port),
     imageResults: createThreadImageResults(port),
     videoResults: createThreadVideoResults(port),
-    chat: createChatClient(port),
+    [THREAD_ROUTE.text]: createFolderlessThreadClient(port),
     threadReadPositionClient: createThreadReadPositionClient(port),
     // Reading a Canvas never grants a paired browser the host's export,
     // credential, editing or share-management authority.
@@ -656,7 +666,7 @@ export function createRemoteProductClients(
     },
     // A host may ask this paired browser's merge for an owner unlock first;
     // the browser gives it with its passkey if it is an owner of that host.
-    code: createCodeClient({
+    [THREAD_ROUTE.checkout]: createCheckoutThreadClient({
       ...port,
       ...(options.threadEvents === undefined ? {} : { threadEvents: options.threadEvents }),
       ownerMergeUnlock: browserOwnerMergeUnlock({
@@ -676,8 +686,8 @@ export function createRemoteProductClients(
     github: createGithubClient(port),
     githubClone: createGithubCloneClient(port),
     provider: createProviderClient({ ...port, probeViaCommand: true }),
-    workThread: createWorkThreadClient(port),
-    workTurn: createWorkTurnClient(port),
+    folderThread: createFolderThreadClient(port),
+    folderTurn: createFolderTurnClient(port),
     workMutation: createWorkMutationClient(port),
     workRequest: createWorkRequestClient(port),
     replyDetail: createReplyDetailClient(port),

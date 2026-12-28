@@ -4,7 +4,7 @@ import {
   forgetTypedComposerText,
   noteTypedComposerText,
 } from "@octant/client-runtime/typed-composer-text";
-import { decodeProjectId, decodeWorkThreadId } from "@octant/contracts";
+import { decodeProjectId, decodeThreadId } from "@octant/contracts";
 import { decodeCanvasId } from "@octant/contracts/canvas";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -18,7 +18,7 @@ import {
 
 const thread = {
   mode: "work" as const,
-  threadId: decodeWorkThreadId("33333333-3333-4333-8333-333333333333"),
+  threadId: decodeThreadId("33333333-3333-4333-8333-333333333333"),
   projectId: decodeProjectId("77777777-7777-4777-8777-777777777777"),
 };
 const scope = "work:33333333-3333-4333-8333-333333333333";

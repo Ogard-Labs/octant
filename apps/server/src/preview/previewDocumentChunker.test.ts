@@ -16,7 +16,7 @@ import {
   DEFAULT_DOCUMENT_BUDGET,
 } from "./previewDocumentChunker";
 import { buildDocxFixture, buildReviewDocumentFixture } from "./previewTestFixtures";
-import { readWorkZip, writeWorkZip } from "../work/workZipPort";
+import { readWorkZip, writeWorkZip } from "../folder/workZipPort";
 
 const root = mkdtempSync(join(tmpdir(), "preview-document-"));
 const filePath = join(root, "doc.docx");

@@ -47,7 +47,7 @@ const threadOwnedCanvas = {
 };
 
 describe("projectHostExportCanvas", () => {
-  it("keeps a Canvas owned by a Chat thread outside every Project, with its whole definition", () => {
+  it("keeps a Canvas owned by a text thread outside every Project, with its whole definition", () => {
     expect(projectHostExportCanvas(threadOwnedCanvas)).toEqual(threadOwnedCanvas);
   });
 
@@ -74,8 +74,8 @@ describe("authorizeHostExport", () => {
 describe("host export secrets", () => {
   it("drops a seeded credential from the settings summary and the project cut", () => {
     const settings = projectHostExportSettings({
-      chatEnabled: true,
-      workEnabled: false,
+      textThreadsEnabled: true,
+      folderThreadsEnabled: false,
       themeMode: "dark",
       apiKey: SEEDED_CREDENTIAL,
       password: SEEDED_CREDENTIAL,
@@ -94,8 +94,8 @@ describe("host export secrets", () => {
     expect(serialized).not.toContain("/Users/ada/secret");
     expect(threadExportContainsForbiddenKey({ settings, project })).toBe(false);
     expect(settings).toEqual({
-      chatEnabled: true,
-      workEnabled: false,
+      textThreadsEnabled: true,
+      folderThreadsEnabled: false,
       themeMode: "dark",
     });
     expect(project).toEqual({
@@ -110,8 +110,8 @@ describe("host export secrets", () => {
     const encoded = encodeHostExportPage({
       kind: "settings",
       settings: {
-        chatEnabled: true,
-        workEnabled: true,
+        textThreadsEnabled: true,
+        folderThreadsEnabled: true,
         themeMode: "system",
         apiKey: SEEDED_CREDENTIAL,
       },

@@ -1,21 +1,22 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   CodeCheckoutId,
   CodeCheckoutIdentity,
-  CodeThread,
-  CodeThreadId,
+  ThreadWithCheckout,
+  ThreadId,
   ProjectId,
   WindowId,
 } from "@octant/contracts";
 import type { ProjectService } from "../projectService";
 import type { LocalServerScopeBinding, LocalServerScopeResolver } from "./localServerService";
 
-export interface CodeThreadLocalServerSource {
-  readonly readThread: (threadId: CodeThreadId) => CodeThread | undefined;
+export interface CheckoutLocalServerSource {
+  readonly readThread: (threadId: ThreadId) => ThreadWithCheckout | undefined;
   readonly readCheckout: (checkoutId: CodeCheckoutId) => CodeCheckoutIdentity | undefined;
   /** Canonical root of the checkout this thread is bound to, or undefined. */
   readonly resolveCheckoutRoot: (
     authenticatedWindowId: WindowId,
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     checkout: CodeCheckoutIdentity,
     signal?: AbortSignal,
   ) => Promise<string | undefined>;
@@ -23,9 +24,9 @@ export interface CodeThreadLocalServerSource {
   readonly ownedPids: () => ReadonlySet<number>;
 }
 
-export interface CodeThreadLocalServerScopeOptions {
+export interface CheckoutLocalServerScopeOptions {
   readonly projects: Pick<ProjectService, "bootstrap">;
-  readonly source: CodeThreadLocalServerSource;
+  readonly source: CheckoutLocalServerSource;
 }
 
 /**
@@ -33,8 +34,8 @@ export interface CodeThreadLocalServerScopeOptions {
  *
  * Returning `undefined` is the fail-closed answer for every reason a request
  * cannot be served: the thread is not in this Project, the Project is not an
- * active Code Project reachable from this window, or the checkout root cannot
- * be resolved. Local servers requires a bound Code Project, so a thread the
+ * active checkout Project reachable from this window, or the checkout root cannot
+ * be resolved. Local servers requires a bound checkout Project, so a thread the
  * window cannot resolve one for simply has no scope rather than a degraded one.
  *
  * The thread's own execution policy becomes the posture, which is what makes a
@@ -45,13 +46,13 @@ export interface CodeThreadLocalServerScopeOptions {
  * supplies it per request and no construction-time default can silently make a
  * paired device look like the host user.
  */
-export function createCodeThreadLocalServerScopeResolver(
-  options: CodeThreadLocalServerScopeOptions,
+export function createCheckoutLocalServerScopeResolver(
+  options: CheckoutLocalServerScopeOptions,
 ): LocalServerScopeResolver {
   return {
     async resolve(
       authenticatedWindowId: WindowId,
-      threadId: CodeThreadId,
+      threadId: ThreadId,
       projectId: ProjectId,
       signal?: AbortSignal,
     ): Promise<LocalServerScopeBinding | undefined> {
@@ -60,7 +61,11 @@ export function createCodeThreadLocalServerScopeResolver(
 
       const bootstrap = await options.projects.bootstrap(authenticatedWindowId);
       const project = bootstrap.active.find((candidate) => candidate.id === projectId);
-      if (project === undefined || project.type !== "code" || project.lifecycle !== "active") {
+      if (
+        project === undefined ||
+        project.type !== THREAD_ROUTE.checkout ||
+        project.lifecycle !== "active"
+      ) {
         return undefined;
       }
 
@@ -74,11 +79,11 @@ export function createCodeThreadLocalServerScopeResolver(
       );
       if (currentCheckoutRoot === undefined) return undefined;
 
-      // Other Code Projects this window can already see are the only "user
+      // Other checkout Projects this window can already see are the only "user
       // project" roots the classifier trusts; nothing here discovers folders
       // the window has no binding for.
       const userProjectRoots = bootstrap.active
-        .filter((candidate) => candidate.type === "code")
+        .filter((candidate) => candidate.type === THREAD_ROUTE.checkout)
         .map((candidate) => candidate.binding.canonicalRoot);
 
       return {

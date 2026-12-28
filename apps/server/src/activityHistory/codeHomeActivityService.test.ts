@@ -11,7 +11,7 @@ import {
 const windowId = "83000000-0000-4000-8000-0000000000aa" as WindowId;
 const otherWindow = "83000000-0000-4000-8000-0000000000bb" as WindowId;
 const project = "83000000-0000-4000-8000-000000000004";
-const codeThread = "83000000-0000-4000-8000-000000000020";
+const checkoutThread = "83000000-0000-4000-8000-000000000020";
 const otherThread = "83000000-0000-4000-8000-000000000022";
 const defaultForgeScope = [`${project}|octant-dev/octant`];
 const now = decodeUtcTimestamp("2026-08-20T10:00:00.000Z");
@@ -26,7 +26,7 @@ const runFact = (
 ): ActivityFact => ({
   identity: `${source}:${runId}`,
   occurredAt: now,
-  threadId: codeThread,
+  threadId: checkoutThread,
   projectId: project,
   metadataJson: JSON.stringify({
     source,
@@ -40,7 +40,7 @@ const runFact = (
 const mergeFact = (overrides: Record<string, unknown> = {}): ActivityFact => ({
   identity: "octant-dev/octant#42",
   occurredAt: now,
-  threadId: codeThread,
+  threadId: checkoutThread,
   projectId: project,
   metadataJson: JSON.stringify({
     repositoryOwner: "octant-dev",
@@ -173,7 +173,7 @@ describe("CodeHomeActivityService", () => {
   });
 
   it("excludes a fact witnessed only by a thread the window cannot read", async () => {
-    const { read } = fixture([mergeFact()], { deniedThreads: new Set([codeThread]) });
+    const { read } = fixture([mergeFact()], { deniedThreads: new Set([checkoutThread]) });
     const view = await read(readQuery("prs-merged"));
     expect(view.count).toBe(0);
     expect(view.records).toHaveLength(0);
@@ -185,7 +185,7 @@ describe("CodeHomeActivityService", () => {
     });
     const view = await read(readQuery("prs-merged"));
     expect(view.records).toHaveLength(1);
-    expect(view.records[0]).toMatchObject({ threadId: codeThread });
+    expect(view.records[0]).toMatchObject({ threadId: checkoutThread });
   });
 
   it("pages twenty-six records exactly and ignores facts journaled after the snapshot", async () => {
@@ -348,7 +348,7 @@ describe("CodeHomeActivityService", () => {
     expect(view.count).toBe(1);
     expect(view.comparisonCount).toBe(1);
 
-    denied.add(codeThread);
+    denied.add(checkoutThread);
     const page = await service.read(
       windowId,
       { kind: "page", snapshotId: view.snapshotId!, offset: 0 },
@@ -741,7 +741,7 @@ describe("CodeHomeActivityService", () => {
     });
     const first = await service.read(windowId, readQuery("prs-merged"), () => true);
     expect(first.count).toBe(1);
-    denied.add(codeThread);
+    denied.add(checkoutThread);
     const next = await service.read(
       windowId,
       { kind: "page", snapshotId: first.snapshotId!, offset: 0 },

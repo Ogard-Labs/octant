@@ -992,7 +992,7 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   }
 }
 
-.code-thread-environment {
+.checkout-environment {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -1002,7 +1002,7 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   height: 100%;
 }
 
-.code-thread-environment__content {
+.checkout-environment__content {
   display: flex;
   flex: 1 1 auto;
   min-width: 0;
@@ -1012,7 +1012,7 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
 /* Kept for AgentRunHierarchy, which still reports its errors under this
    class inside the auxiliary panel. The workspace's own notices moved to
    the system `.callout` recipe in the thread column below. */
-.code-thread-workspace__error {
+.checkout-workspace__error {
   margin: 0;
   padding: var(--oct-space-3) clamp(20px, 4vw, 48px);
   color: var(--oct-fg);

@@ -1,7 +1,7 @@
 import type { CanvasGetOutcome } from "@octant/contracts";
 import type { CanvasBlock, CanvasDesignSystem } from "@octant/contracts/canvas";
 import type { HomeCustomCanvasBlockWidget } from "@octant/contracts/home-widgets";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectId } from "@octant/contracts/projects";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { decodeCanvasForRender } from "../../canvas/canvasRuntime";
@@ -17,7 +17,7 @@ const LazyHomeCanvasBlockBody = lazy(() =>
 );
 
 interface CanvasProvenanceTarget {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly projectId: ProjectId | null;
   readonly title: string;
 }

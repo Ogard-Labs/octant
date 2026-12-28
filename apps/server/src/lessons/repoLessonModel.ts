@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import {
   REPO_LESSON_USAGE_AGGREGATE_TYPE,
@@ -35,7 +36,7 @@ export function createRepoLessonModel(deps: {
   readonly routing: Pick<NativeHarnessRoutingStore, "host" | "projectOverride">;
   readonly accountUnavailable: (id: ProviderInstanceId) => string | undefined;
   readonly allowed: (
-    project: Exclude<Project, { readonly type: "chat" }>,
+    project: Exclude<Project, { readonly type: typeof THREAD_ROUTE.text }>,
     providerId: ProviderInstanceId,
     modelId: ProviderModelId,
   ) => boolean;
@@ -49,7 +50,11 @@ export function createRepoLessonModel(deps: {
     if (signal?.aborted === true) return undefined;
     const projectId = decodeProjectId(root.projectId);
     const project = persistence.readProject(projectId);
-    if (project === undefined || project.type === "chat" || project.lifecycle !== "active")
+    if (
+      project === undefined ||
+      project.type === THREAD_ROUTE.text ||
+      project.lifecycle !== "active"
+    )
       return undefined;
     const override = deps.routing.projectOverride(projectId)?.configuration;
     const decision = resolveNativeHarnessRoute({

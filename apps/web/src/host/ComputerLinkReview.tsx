@@ -608,8 +608,8 @@ function AccessFields({
             Send checkpoints to {peer.name}
           </label>
           <span className="connections-map__node-meta">
-            After each turn, a copy of each idle Work and Code thread goes to {peer.name}, so you
-            can continue there if this computer sleeps. Nothing is billed.
+            After each turn, Octant copies eligible idle threads to {peer.name} so you can continue
+            there if this computer sleeps. Nothing is billed.
             {!canSend &&
               " Allow moves to " +
                 peer.name +

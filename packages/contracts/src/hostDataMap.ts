@@ -10,7 +10,7 @@
 
 import { Schema } from "effect";
 import { HostControlServiceMode } from "./hostControl";
-import { ProjectId } from "./projects";
+import { ProjectId, ProjectType } from "./projects";
 import { SettingsDeepLink } from "./settings";
 
 const BoundedName = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256));
@@ -109,7 +109,7 @@ export const HostDataMapHost = Schema.Struct({
 });
 export type HostDataMapHost = typeof HostDataMapHost.Type;
 
-export const HostDataMapProjectType = Schema.Literals(["chat", "work", "code"]);
+export const HostDataMapProjectType = ProjectType;
 export type HostDataMapProjectType = typeof HostDataMapProjectType.Type;
 
 export const HostDataMapProject = Schema.Struct({

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   AggregateId,
   AggregateVersion,
@@ -10,7 +11,7 @@ import {
   TurnMetricsRecord,
   decodeTurnMetricsRecord,
   decodeTurnMetricsSummary,
-  type OctantMode,
+  type ThreadRoute,
   type TurnDiagnosticsReport,
   type TurnMetricsSummary,
   type TurnUsage,
@@ -40,10 +41,10 @@ export function registerTurnMetricsEvents(registry: EventRegistry): EventRegistr
 }
 
 /** The turn kinds a usage subject names, so a read can be narrowed the way a usage read is. */
-const MODE_BY_SUBJECT_TYPE: Readonly<Record<string, OctantMode>> = {
-  "chat-thread": "chat",
-  "work-thread": "work",
-  "code-thread": "code",
+const MODE_BY_SUBJECT_TYPE: Readonly<Record<string, ThreadRoute>> = {
+  "thread.text": THREAD_ROUTE.text,
+  "thread.folder": THREAD_ROUTE.folder,
+  "thread.checkout": THREAD_ROUTE.checkout,
 };
 
 export interface TurnMetricsFilter {

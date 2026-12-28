@@ -1,11 +1,11 @@
-import type { OctantMode, ProviderInstanceId, WindowId } from "@octant/contracts";
+import type { ThreadRoute, ProviderInstanceId, WindowId } from "@octant/contracts";
 import { combineAppManagedToolSets, type AppManagedToolSet } from "../providers/appManagedToolSet";
 import { createPastThreadsTools } from "./pastThreadsTool";
 import { createRememberPersonTools, type PersonTurnMessage } from "./rememberPersonTool";
 import type { PersonMemoryStore } from "./personMemoryStore";
 
 export interface PersonMemoryTurnScope {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   readonly projectId?: string | undefined;
   readonly createdAt: string;
@@ -39,7 +39,7 @@ export interface PersonMemoryAccess {
    * data a service could read.
    */
   readonly markTurnTyped: (input: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly turnId: string;
     readonly projectId?: string | undefined;
@@ -83,7 +83,7 @@ export function createPersonMemoryAccess(input: {
   readonly isRestrictedDeviceScope?: (scopeId: WindowId) => boolean;
   /**
    * Threads that must never read host-wide person memory even under a host
-   * scope (for example, Work threads created to run a peer-delegated task).
+   * scope (for example, folder threads created to run a peer-delegated task).
    */
   readonly isThreadWithheld?: (threadId: string) => boolean;
   readonly projectLabel: (projectId: string) => string | undefined;
@@ -107,7 +107,7 @@ export function createPersonMemoryAccess(input: {
     input.isRestrictedDeviceScope?.(windowId) !== true &&
     input.isThreadWithheld?.(threadId) !== true;
   const toolsForThread = (thread: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly projectId?: string | undefined;
   }): AppManagedToolSet | undefined =>

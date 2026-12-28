@@ -1,7 +1,7 @@
 import {
   decodeWorkRequest,
   decodeWorkRequestId,
-  decodeWorkThreadId,
+  decodeThreadId,
   decodeProjectId,
   decodeWindowId,
   type WorkRequestCommandResult,
@@ -18,7 +18,7 @@ import { createWorkRequestRouteHandler } from "./workRequestRoutes";
 const capability = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000801");
 const projectId = decodeProjectId("00000000-0000-4000-8000-000000000901");
-const threadId = decodeWorkThreadId("00000000-0000-4000-8000-000000000902");
+const threadId = decodeThreadId("00000000-0000-4000-8000-000000000902");
 const requestId = decodeWorkRequestId("00000000-0000-4000-8000-000000000903");
 
 const pendingRequest = decodeWorkRequest({
@@ -117,7 +117,7 @@ describe("Work request routes", () => {
 
   it("maps request failures to typed HTTP responses", async () => {
     const execute = vi.fn(async () => {
-      throw requestFailure("not-found", "Work request was not found.");
+      throw requestFailure("not-found", "Request was not found.");
     });
     const route = routeFixture({ execute });
     const response = await route(
@@ -134,7 +134,7 @@ describe("Work request routes", () => {
     expect(response?.status).toBe(404);
     expect(await response?.json()).toEqual({
       code: "not-found",
-      message: "Work request was not found.",
+      message: "Request was not found.",
     });
   });
 

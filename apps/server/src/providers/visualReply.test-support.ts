@@ -2,7 +2,7 @@ import {
   decodeProviderSessionId,
   type CanvasDesignBlock,
   type ProviderInstanceId,
-  type OctantMode,
+  type ThreadRoute,
 } from "@octant/contracts";
 import { importCanvasHtmlPage } from "@octant/domain";
 import type { ProviderDriver } from "@octant/provider-sdk/driver";
@@ -27,7 +27,7 @@ async function runVisualTurn(
   driver: ProviderDriver,
   instanceId: ProviderInstanceId,
   projectRoot: string,
-  mode: OctantMode,
+  mode: ThreadRoute,
   publish: (title: string, block: CanvasDesignBlock) => string,
 ) {
   const sessionId = decodeProviderSessionId(crypto.randomUUID());
@@ -119,7 +119,7 @@ export async function verifySavedVisualReply(
   driver: ProviderDriver,
   instanceId: ProviderInstanceId,
   projectRoot: string,
-  mode: OctantMode,
+  mode: ThreadRoute,
   executable?: string,
 ) {
   const block = await reopenSavedVisual(mode, "Seatmeter", (publish) =>

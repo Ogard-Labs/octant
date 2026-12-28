@@ -7,7 +7,7 @@ import DecisionsModule from "../dockModules/DecisionsModule";
 import { inboxThreadKey, type ThreadAttentionSignal } from "../notifications/threadAttention";
 import { homeDetail } from "../home/homeCounts";
 import {
-  chatQuestion,
+  folderlessQuestion,
   codeApproval,
   codeQuestion,
   decisionIds,
@@ -78,7 +78,7 @@ describe("the window's decisions", () => {
   it("defers the same question for the jump, notices and badge until it is due", () => {
     const deferredUntil = "2026-10-06T12:00:00.000Z";
     const deferred = decodeThreadPendingRequest({
-      ...chatQuestion(),
+      ...folderlessQuestion(),
       deferredUntil,
       deferralKey: "8".repeat(64),
     });
@@ -114,7 +114,7 @@ describe("the window's decisions", () => {
     expect(inboxWaitingThreads(read, [signal], Date.parse(deferredUntil))).toEqual(due);
     expect(
       inboxWaitingThreads(
-        { ...read, requests: [deferred, chatQuestion()] },
+        { ...read, requests: [deferred, folderlessQuestion()] },
         [signal],
         decisions.now,
       ),
@@ -179,7 +179,7 @@ describe("the window's decisions", () => {
       if (!read) throw new Error("Expected a loaded read.");
       return waitingDecisions(read, decisions.now, {
         mode: "code",
-        threadId: pendingIds.codeThread,
+        threadId: pendingIds.checkoutThread,
       });
     };
     expect(kinds(codeApproval())).toEqual({ count: 1, asks: "approval" });
@@ -203,8 +203,8 @@ describe("the window's decisions", () => {
       signals: [],
     });
     const read = { ...shared.read, requests: [...shared.read.requests, earlier] };
-    const code = { mode: "code", threadId: pendingIds.codeThread } as const;
-    const work = { mode: "work", threadId: pendingIds.workThread } as const;
+    const code = { mode: "code", threadId: pendingIds.checkoutThread } as const;
+    const work = { mode: "work", threadId: pendingIds.folderThread } as const;
     expect(decisionCount(read, decisions.now, code)).toBe(3);
     expect(decisionCount(read, decisions.now, { ...code, mode: "work" })).toBe(0);
     expect(decisionCount(read, decisions.now, work)).toBe(1);
@@ -249,7 +249,7 @@ describe("the window's decisions", () => {
 
   it("opens a title in its own thread and Project without jumping to a reply or opening Find", () => {
     const { actions, access } = setup();
-    for (const row of [decision, suggestion, chatQuestion()]) {
+    for (const row of [decision, suggestion, folderlessQuestion()]) {
       access.decisions.onOpenThread(row);
       expect(actions.openSearchResult).toHaveBeenLastCalledWith(
         {
@@ -274,7 +274,7 @@ describe("the window's decisions", () => {
     expect(actions.openSearchResult).toHaveBeenCalledWith(
       expect.objectContaining({
         mode: "code",
-        threadId: pendingIds.codeThread,
+        threadId: pendingIds.checkoutThread,
         projectId: pendingIds.project,
         turnId: suggestion.sourceTurnId,
         field: "reply",
@@ -286,7 +286,7 @@ describe("the window's decisions", () => {
       expect.objectContaining({ turnId: decisionIds.operation }),
       undefined,
     );
-    access.onOpenSource(chatQuestion());
+    access.onOpenSource(folderlessQuestion());
     expect(actions.openSearchResult).toHaveBeenLastCalledWith(
       expect.objectContaining({ mode: "chat", turnId: pendingIds.turn }),
       undefined,
@@ -311,7 +311,7 @@ describe("the window's decisions", () => {
       pendingRequestClient: { list: vi.fn(), listDecisions },
     };
     const subject = {
-      threadId: pendingIds.codeThread,
+      threadId: pendingIds.checkoutThread,
       mode: "code",
       hostId: String(LOCAL_HOST_ID),
     } as const;
@@ -329,7 +329,7 @@ describe("the window's decisions", () => {
     const truncated = { ...access, decisions: { ...decisions, shared } };
     rerender(<DecisionsModule subject={subject} decisionAccess={truncated} />);
     expect(await screen.findByText(decision.text)).toBeVisible();
-    expect(listDecisions).toHaveBeenCalledWith(pendingIds.codeThread, expect.any(AbortSignal));
+    expect(listDecisions).toHaveBeenCalledWith(pendingIds.checkoutThread, expect.any(AbortSignal));
     rerender(
       <DecisionsModule subject={{ ...subject, hostId: "paired" }} decisionAccess={truncated} />,
     );
@@ -346,7 +346,11 @@ describe("the window's decisions", () => {
       asks: [host, { ...host, hostId: "offline", computer: "Laptop", readOnly: true }],
       onOpen: vi.fn(),
     };
-    const subject = { threadId: pendingIds.codeThread, mode: "code", hostId: "paired" } as const;
+    const subject = {
+      threadId: pendingIds.checkoutThread,
+      mode: "code",
+      hostId: "paired",
+    } as const;
     const shared = access.decisions.shared;
     if (!shared) throw new Error("Expected a shared read.");
     expect(decisionCount(shared.read, access.decisions.now, subject, paired.asks)).toBe(1);
@@ -369,7 +373,7 @@ describe("the window's decisions", () => {
     expect(screen.queryByText("Reply")).toBeNull();
     expect(screen.queryByText(suggestion.text)).toBeNull();
     await user.click(screen.getByRole("button", { name: "Open thread" }));
-    expect(paired.onOpen).toHaveBeenCalledWith("paired", pendingIds.codeThread);
+    expect(paired.onOpen).toHaveBeenCalledWith("paired", pendingIds.checkoutThread);
     rerender(
       <DecisionsModule
         subject={{ ...subject, hostId: "offline" }}

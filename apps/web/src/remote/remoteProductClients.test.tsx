@@ -1,5 +1,5 @@
 import { createDefaultDeviceKeyStore, createRemoteSessionBridge } from "@octant/client-runtime";
-import { decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeThreadId } from "@octant/contracts/thread-id";
 import { decodeProviderInstanceId } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { ORIGIN, readyPairedBridge } from "../host/pairedComputerTestBridge.test-support";
@@ -34,7 +34,7 @@ describe("remote product clients", () => {
     expect(createRemoteProductClients(bridge).code.threadEvents).toBeUndefined();
 
     const clients = createRemoteProductClients(bridge, { threadEvents: "poll" });
-    const thread = decodeCodeThreadId("a1b2c3d4-0000-4000-8000-000000000001");
+    const thread = decodeThreadId("a1b2c3d4-0000-4000-8000-000000000001");
     for await (const frame of clients.code.subscribe(thread, 4, new AbortController().signal)) {
       void frame;
     }
@@ -49,7 +49,7 @@ describe("remote product clients", () => {
   it("builds the restore client from the session's port, and not with the shell's clients", async () => {
     const sent: URL[] = [];
     const bridge = await readyPairedBridge(sent);
-    const thread = decodeCodeThreadId("a1b2c3d4-0000-4000-8000-000000000001");
+    const thread = decodeThreadId("a1b2c3d4-0000-4000-8000-000000000001");
     expect(createRemoteProductClients(bridge)).not.toHaveProperty("worktrees");
     await createArchivedWorktreesClient(remoteProductPort(bridge))
       .restore(thread)

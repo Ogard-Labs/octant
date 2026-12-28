@@ -147,7 +147,7 @@ function decodeRow(row: SpendCeilingProjectionRow): SpendCeilingState {
       ? { kind: "project", projectId: row.scope_key as never }
       : {
           kind: "thread",
-          threadType: row.thread_type ?? "chat-thread",
+          threadType: row.thread_type ?? "thread.text",
           threadId: row.scope_key,
         };
   return decodeSpendCeilingState({

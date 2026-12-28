@@ -3,7 +3,7 @@ import {
   type ProjectViewFilters,
 } from "@octant/contracts/project-view";
 import type { AggregateVersion, UtcTimestamp } from "@octant/contracts/events";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   DEFAULT_THREAD_FOLDER_COLOUR,
   DEFAULT_THREAD_FOLDER_ICON,
@@ -74,7 +74,7 @@ const STOPWORDS = new Set([
   "task",
 ]);
 
-export function defaultThreadFolderState(mode: OctantMode): ThreadFolderState {
+export function defaultThreadFolderState(mode: ThreadRoute): ThreadFolderState {
   return {
     mode,
     folders: [],

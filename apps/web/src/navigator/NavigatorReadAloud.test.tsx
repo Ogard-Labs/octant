@@ -20,9 +20,9 @@ import { useNavigatorAssistant } from "./useNavigatorAssistant";
 // Read-aloud speaks what the host holds once a turn stops running. The thread
 // workspace and its stream are stood in for, so a test decides when that is.
 const chat = vi.hoisted(() => ({ running: false }));
-vi.mock("../chat/useChatController", () => ({
-  createChatReadCursorStore: () => ({}),
-  useChatController: () => ({
+vi.mock("../folderless/useFolderlessThreadController", () => ({
+  createFolderlessThreadReadCursorStore: () => ({}),
+  useFolderlessThreadController: () => ({
     status: "ready",
     retry: () => {},
     activeView: {
@@ -31,8 +31,8 @@ vi.mock("../chat/useChatController", () => ({
     },
   }),
 }));
-vi.mock("../chat/ChatWorkspace", () => ({
-  ChatWorkspace: () => <p>Navigator conversation</p>,
+vi.mock("../folderless/FolderlessWorkspace", () => ({
+  FolderlessWorkspace: () => <p>Navigator conversation</p>,
 }));
 
 afterEach(() => {

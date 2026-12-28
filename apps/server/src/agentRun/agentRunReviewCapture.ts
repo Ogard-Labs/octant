@@ -4,8 +4,8 @@ import {
   type AgentRunReviewSnapshot,
   type ProviderExecutionPolicy,
 } from "@octant/contracts";
-import { GitMutationPort } from "../code/gitMutationPort";
-import { GitObservationPort } from "../code/gitObservationPort";
+import { GitMutationPort } from "../checkout/gitMutationPort";
+import { GitObservationPort } from "../checkout/gitObservationPort";
 
 export interface AgentRunReviewCapture {
   readonly begin: (

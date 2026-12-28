@@ -5,16 +5,16 @@ import { join } from "node:path";
 import { Effect } from "effect";
 import { expect, it, onTestFinished, vi } from "vitest";
 import {
-  createMobileCodeFromPrompt,
+  createMobileCheckoutThreadWithFirstTurn,
   createMobileScratchProject,
   createRemoteProductFetch,
-  fetchMobileCodeProjects,
-  loadMobileCodeConversation,
-  MobileCodeCreationFailure,
+  fetchMobileCheckoutProjects,
+  loadMobileCheckoutConversation,
+  MobileCheckoutCreationFailure,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
-import { createCodeClient } from "@octant/client-runtime/code-client";
-import { decodeCodeThreadId } from "@octant/contracts";
+import { createCheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
+import { decodeThreadId } from "@octant/contracts";
 import { DEFAULT_FOLDER_ENVIRONMENT } from "@octant/host-runtime";
 import { makePersistenceLive } from "../persistence/persistenceService";
 import {
@@ -34,7 +34,7 @@ function withHost<T>(
     host: Host,
     devices: Devices,
     phone: MobileRemoteTransport,
-    browser: ReturnType<typeof createCodeClient>,
+    browser: ReturnType<typeof createCheckoutThreadClient>,
   ) => Promise<T>,
 ) {
   return Effect.runPromise(
@@ -62,7 +62,7 @@ function withHost<T>(
                   return connection.authenticatedFetch(request);
                 },
               },
-              createCodeClient({
+              createCheckoutThreadClient({
                 baseUrl: "http://127.0.0.1",
                 windowCapability: "",
                 threadEvents: "poll",
@@ -150,17 +150,17 @@ it(
             return response;
           },
         };
-        const retry = await createMobileCodeFromPrompt({ ...draft, transport }).then(
+        const retry = await createMobileCheckoutThreadWithFirstTurn({ ...draft, transport }).then(
           () => {
             throw new Error("Expected the first reply to be lost");
           },
           (cause: unknown) => {
-            if (!(cause instanceof MobileCodeCreationFailure)) throw cause;
+            if (!(cause instanceof MobileCheckoutCreationFailure)) throw cause;
             return cause.retry;
           },
         );
         expect(lost).toBe(true);
-        const threadId = decodeCodeThreadId(retry.threadId);
+        const threadId = decodeThreadId(retry.threadId);
         await vi.waitFor(
           async () => {
             const history = await browser.conversationWindow?.(threadId, { limit: 10 });
@@ -178,9 +178,13 @@ it(
     );
     await withHost(directory, first.devices, async ({ json, admin }, devices, phone, browser) => {
       const { draft, retry, threadId, checkoutId } = first;
-      const row = await createMobileCodeFromPrompt({ ...draft, transport: phone, retry });
+      const row = await createMobileCheckoutThreadWithFirstTurn({
+        ...draft,
+        transport: phone,
+        retry,
+      });
       expect(row.threadId).toBe(threadId);
-      const history = await loadMobileCodeConversation(phone, threadId);
+      const history = await loadMobileCheckoutConversation(phone, threadId);
       expect(history.turns).toMatchObject([
         { operationId: retry.operationId, prompt, reply: answer },
       ]);
@@ -198,7 +202,7 @@ it(
         await createMobileScratchProject(phone, { title: "Second trip", projectType: "code" }),
       ).toMatchObject({ status: "refused", reason: "unauthorized" });
       // A refused write must leave an authenticated reader and exactly one folder.
-      expect(await fetchMobileCodeProjects(phone, [], { includeScratch: true })).toMatchObject([
+      expect(await fetchMobileCheckoutProjects(phone, [], { includeScratch: true })).toMatchObject([
         { projectId: draft.project.projectId },
       ]);
       expect((await browser.conversationWindow?.(threadId, { limit: 10 }))?.turns).toMatchObject([

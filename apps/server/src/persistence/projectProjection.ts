@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeMemoryEntry,
   decodeMemoryEntryCreated,
@@ -334,9 +335,11 @@ export function searchProjects(
   const projects = readProjects(connection, filter);
   if (normalized.length === 0) return projects;
   return projects.filter((project) =>
-    [project.name, project.type, project.type === "chat" ? "" : project.binding.canonicalRoot].some(
-      (value) => value.toLowerCase().includes(normalized),
-    ),
+    [
+      project.name,
+      project.type,
+      project.type === THREAD_ROUTE.text ? "" : project.binding.canonicalRoot,
+    ].some((value) => value.toLowerCase().includes(normalized)),
   );
 }
 

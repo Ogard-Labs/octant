@@ -2,7 +2,7 @@ import {
   decodeCodeCheckoutId,
   decodeCodeCheckoutIdentity,
   decodeWorktreeReceiptId,
-} from "@octant/contracts/code";
+} from "@octant/contracts/checkout-threads";
 import { decodeCodeBranchPreview } from "@octant/contracts/code-branch-preview";
 import { describe, expect, it } from "vitest";
 import {

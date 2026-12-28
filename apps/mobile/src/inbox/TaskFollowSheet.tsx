@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useEffect, useState } from "react";
 import { ScrollView, View } from "react-native";
 import {
@@ -5,7 +6,7 @@ import {
   saveMobileTaskFollow,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
-import type { OctantMode, TaskFollowCondition } from "@octant/contracts";
+import type { ThreadRoute, TaskFollowCondition } from "@octant/contracts";
 import { space } from "../../design-system";
 import { mobileNotificationPort } from "../notifications/mobileNotificationPort";
 import { BottomSheet } from "../ui/BottomSheet";
@@ -25,7 +26,7 @@ const choices = [
 export function TaskFollowSheet(props: {
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly onClose: () => void;
 }) {
   const { transport, threadId, mode, onClose } = props;
@@ -111,17 +112,17 @@ export function TaskFollowSheet(props: {
           <ListSection
             title={t("Notify this phone when")}
             footer={
-              mode === "code"
+              mode === THREAD_ROUTE.checkout
                 ? t`This phone will only alert for your choice on this thread. Normal alerts resume after the first match. Your notification settings still apply. PR checks and readiness update when the computer refreshes linked PRs.`
                 : t`This phone will only alert for your choice on this thread. Normal alerts resume after the first match. Your notification settings still apply.`
             }
           >
             {choices.map(([kind, label]) =>
-              kind === "merge-ready" && mode !== "code" ? null : (
+              kind === "merge-ready" && mode !== THREAD_ROUTE.checkout ? null : (
                 <ListRow
                   key={kind}
                   label={
-                    kind === "failure" && mode === "code"
+                    kind === "failure" && mode === THREAD_ROUTE.checkout
                       ? t("Work, tests or PR checks fail")
                       : label
                   }

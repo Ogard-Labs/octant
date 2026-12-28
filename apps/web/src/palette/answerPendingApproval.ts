@@ -1,10 +1,14 @@
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import {
   WorkRequestClientFailure,
   type WorkRequestClient,
 } from "@octant/client-runtime/work-request-client";
 import { decodeCodeOperationId } from "@octant/contracts";
-import { codeFailure, providerAnswerOutcome } from "../code/codeControllerState";
+import {
+  checkoutThreadFailure,
+  providerAnswerOutcome,
+} from "../checkout/checkoutThreadControllerState";
 import { approvedOnlyInThread } from "../pendingRequests/pendingRequests";
 import type { ApprovalDecision, ApprovalPendingRequest } from "./needsYouCommands";
 
@@ -24,14 +28,14 @@ export async function answerPendingApproval(input: {
   readonly request: ApprovalPendingRequest;
   readonly decision: ApprovalDecision;
   readonly workRequestClient: WorkRequestClient;
-  readonly codeClient: CodeClient;
+  readonly checkoutThreadClient: CheckoutThreadClient;
 }): Promise<PendingApprovalOutcome> {
   const { request, decision } = input;
   if (approvedOnlyInThread(request)) {
     return { status: "refused", message: "Open the thread to answer this approval." };
   }
   try {
-    if (request.mode === "work") {
+    if (request.mode === THREAD_ROUTE.folder) {
       await input.workRequestClient.execute({
         kind: "resolve-work-request",
         requestId: request.answer.requestId,
@@ -40,7 +44,7 @@ export async function answerPendingApproval(input: {
       });
       return { status: "answered" };
     }
-    const result = await input.codeClient.executeOperation({
+    const result = await input.checkoutThreadClient.executeOperation({
       kind: "answer-provider-approval",
       operationId: decodeCodeOperationId(globalThis.crypto.randomUUID()),
       threadId: request.answer.threadId,
@@ -53,11 +57,11 @@ export async function answerPendingApproval(input: {
     return {
       status: "refused",
       message:
-        request.mode === "work"
+        request.mode === THREAD_ROUTE.folder
           ? error instanceof WorkRequestClientFailure
             ? error.message
             : "The answer could not be delivered."
-          : codeFailure(error).message,
+          : checkoutThreadFailure(error).message,
     };
   }
 }

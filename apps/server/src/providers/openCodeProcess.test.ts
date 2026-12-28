@@ -21,7 +21,7 @@ import { Effect, Result, Fiber } from "effect";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   WINDOWS_KEPT_SANDBOX_REFUSAL,
-  WINDOWS_STRICT_CHAT_REFUSAL,
+  WINDOWS_STRICT_FOLDERLESS_REFUSAL,
   WINDOWS_STRICT_REFUSAL,
   windowsStrictRuntimeRefusal,
 } from "@octant/domain/guardrail-policy";
@@ -30,7 +30,7 @@ import {
   createOwnOpenCodeProfile,
   createPrivateOpenCodeProfile,
   makeOpenCodeProcessLive,
-  OPENCODE_CHAT_PLAN_REFUSAL,
+  OPENCODE_FOLDERLESS_PLAN_REFUSAL,
   OPENCODE_UPGRADE_MESSAGE,
   openCodeServerArgs,
   projectOpenCodeRuntimeConfig,
@@ -970,9 +970,9 @@ describe("OpenCodeProcessPort", () => {
       ],
       [
         { mode: "chat", executionPolicy: "approval-gated", strict: true },
-        WINDOWS_STRICT_CHAT_REFUSAL,
+        WINDOWS_STRICT_FOLDERLESS_REFUSAL,
       ],
-      [{ mode: "chat", executionPolicy: "plan" }, WINDOWS_STRICT_CHAT_REFUSAL],
+      [{ mode: "chat", executionPolicy: "plan" }, WINDOWS_STRICT_FOLDERLESS_REFUSAL],
     ] as const) {
       const prepare = vi.fn((input: { executable: string; args: ReadonlyArray<string> }) => ({
         command: input.executable,
@@ -1094,7 +1094,7 @@ describe("OpenCodeProcessPort", () => {
       );
       expect(refused).toMatchObject({
         category: "unsupported",
-        message: OPENCODE_CHAT_PLAN_REFUSAL,
+        message: OPENCODE_FOLDERLESS_PLAN_REFUSAL,
       });
       expect(servePrepared).toBe(false);
     }
@@ -1474,7 +1474,7 @@ describe("OpenCodeProcessPort", () => {
 
   // The agent is a loopback HTTP server, so the confinement has to let it
   // listen on the port this launch reserved. Without the bind it exits before
-  // readiness when OS egress is none. Chat and Work turns now allow the
+  // readiness when OS egress is none. Folderless and folder turns now allow the
   // provider endpoints; Plan still needs the bind.
   it("lets the confined server listen on the port it reserved", async () => {
     const fixture = profileRecordingWrapper("isolation-supported");

@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import type { ResultQuoteSource } from "../composer/resultQuoteDraft";
 import { followSelectionWithin } from "./selectionOwner";
 import type { ProjectId } from "@octant/contracts/projects";
@@ -17,7 +18,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantContextMenu } from "../ui/base/OctantContextMenu";
 
 export interface SelectionThreadRequest {
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly projectId: ProjectId;
   readonly prompt: string;
 }
@@ -49,17 +50,17 @@ export function selectionAsBlockQuote(text: string): string {
  * offer nothing.
  */
 export function SelectionThreadScope(props: {
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly projectId: ProjectId | undefined;
   /** Adds selected reply text to this thread's own composer as a quote chip. */
-  readonly onAddToChat?: ((text: string, source?: ResultQuoteSource) => void) | undefined;
+  readonly onAddToThread?: ((text: string, source?: ResultQuoteSource) => void) | undefined;
   readonly children: ReactNode;
 }) {
   const start = useContext(SelectionThreadStarterContext);
-  const { mode, projectId, onAddToChat } = props;
+  const { mode, projectId, onAddToThread } = props;
   const quote = useMemo(
     () => [
-      ...(onAddToChat === undefined ? [] : [{ label: "Add to chat", run: onAddToChat }]),
+      ...(onAddToThread === undefined ? [] : [{ label: "Add to thread", run: onAddToThread }]),
       ...(start === undefined || projectId === undefined
         ? []
         : [
@@ -70,7 +71,7 @@ export function SelectionThreadScope(props: {
             },
           ]),
     ],
-    [mode, projectId, start, onAddToChat],
+    [mode, projectId, start, onAddToThread],
   );
   return (
     <QuoteSelectionContext.Provider value={quote}>{props.children}</QuoteSelectionContext.Provider>
@@ -88,7 +89,7 @@ function selectionWithin(container: HTMLElement | null): string {
 }
 
 /**
- * Wraps one assistant reply. Selecting text in it offers "Add to chat" (a quote
+ * Wraps one assistant reply. Selecting text in it offers "Add to thread" (a quote
  * chip in this thread's composer) and "New thread from selection" as small
  * actions under the reply and in the right-click menu.
  */
@@ -99,13 +100,14 @@ export function SelectionThreadSurface(props: {
 }) {
   const actions = useContext(QuoteSelectionContext);
   const { resultSource, onResultQuote } = props;
-  const addToChat = onResultQuote ?? actions.find((action) => action.label === "Add to chat")?.run;
+  const addToThread =
+    onResultQuote ?? actions.find((action) => action.label === "Add to thread")?.run;
   const quote =
     resultSource === undefined
       ? actions
-      : addToChat === undefined
+      : addToThread === undefined
         ? []
-        : [{ label: "Add to chat", run: (text: string) => addToChat(text, resultSource) }];
+        : [{ label: "Add to thread", run: (text: string) => addToThread(text, resultSource) }];
   const containerRef = useRef<HTMLDivElement>(null);
   const offerRef = useRef<HTMLDivElement>(null);
   const [offer, setOffer] = useState("");

@@ -1,3 +1,4 @@
+import { PROJECT_CREATION } from "@octant/contracts/thread-protocol";
 import {
   AggregateVersion,
   LOCAL_HOST_ID,
@@ -181,7 +182,7 @@ export async function selectMobileFolder(
   );
 }
 
-/** Turns a clone-issued one-time binding receipt into an ordinary Code Project on that computer. */
+/** Turns a clone-issued one-time binding receipt into an ordinary checkout Project on that computer. */
 export async function createMobileCodeProject(
   transport: MobileRemoteTransport,
   input: {
@@ -200,7 +201,7 @@ export async function createMobileCodeProject(
       return { status: "refused", message: "Project name cannot be empty." };
     }
     payload = {
-      kind: "create-code-project",
+      kind: PROJECT_CREATION.createCheckout,
       projectId,
       expectedVersion: Schema.decodeUnknownSync(AggregateVersion)(0),
       name,
@@ -221,12 +222,12 @@ export async function createMobileCodeProject(
     },
     decodeHostAnswer(ProjectCommandResult),
     {
-      refused: "This computer did not permit creating a Code Project from this phone.",
-      unavailable: "Cloned the repository, but this computer could not add the Code Project.",
+      refused: "This computer did not allow this phone to create a Project.",
+      unavailable: "Cloned the repository, but this computer could not add the Project.",
     },
   );
   if (outcome.status !== "ready") return outcome;
-  if (outcome.value.kind !== "code-project-created") {
+  if (outcome.value.kind !== PROJECT_CREATION.checkoutCreated) {
     return {
       status: "unavailable",
       message: "Cloned the repository, but this computer returned an unexpected Project answer.",

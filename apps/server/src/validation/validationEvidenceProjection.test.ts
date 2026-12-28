@@ -156,15 +156,47 @@ function createStore(migrations = MIGRATIONS): {
 
 describe("ValidationEvidenceProjection", () => {
   it("upgrades existing evidence without changing its scope, sequence, or journal", () => {
-    const { store, connection } = createStore(MIGRATIONS.filter(({ version }) => version < 82));
-    store.appendPlan({ plan: makePlan(), expectedVersion: 0 });
-    store.appendEvidence({ evidence: makeEvidence(), expectedVersion: 1 });
+    // Keep the pre-82 table and journal layout. Reuse real envelopes
+    // without opening today's journal against a historical database.
+    const { store } = createStore();
+    const events = [
+      store.appendPlan({ plan: makePlan(), expectedVersion: 0 }),
+      store.appendEvidence({ evidence: makeEvidence(), expectedVersion: 1 }),
+    ];
+    const connection = openConnection(MIGRATIONS.filter(({ version }) => version < 82));
+    const projection = new ValidationEvidenceProjection();
+    for (const event of events) {
+      connection
+        .prepare(`INSERT INTO event_journal (
+        event_id, aggregate_type, aggregate_id, aggregate_version, event_name,
+        event_version, correlation_id, actor_kind, actor_id, occurred_at, payload_json
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 'local-user', ?, ?, ?)`)
+        .run(
+          event.eventId,
+          event.aggregateType,
+          event.aggregateId,
+          event.aggregateVersion,
+          event.eventName,
+          event.eventVersion,
+          event.correlationId,
+          ids.actor,
+          event.occurredAt,
+          JSON.stringify(event.payload),
+        );
+      projection.apply(connection, event);
+    }
     const snapshot = readValidationEvidenceSnapshot(connection, authority, now);
-    const journal = connection.prepare("SELECT * FROM event_journal").all();
+    const rows = () =>
+      connection
+        .prepare(
+          `SELECT global_sequence, event_id, aggregate_type, aggregate_id, aggregate_version, event_name, event_version, correlation_id, actor_kind, actor_id, occurred_at, payload_json FROM event_journal ORDER BY global_sequence`,
+        )
+        .all();
+    const journal = rows();
     applyMigrations(connection, MIGRATIONS, () => now);
     expect(readValidationEvidenceSnapshot(connection, authority, now)).toEqual(snapshot);
     expect(readValidationEvidenceSequence(connection, authority)).toBe(2);
-    expect(connection.prepare("SELECT * FROM event_journal").all()).toEqual(journal);
+    expect(rows()).toEqual(journal);
     for (const mode of ["work", "code"]) {
       expect(() =>
         connection

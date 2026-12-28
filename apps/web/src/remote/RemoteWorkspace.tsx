@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { PairedProjectRequest } from "../projects/addRepositoryToComputerContext";
 import { PairedThreadBrowser, type ThreadServerPreview } from "../host/PairedThreadBrowser";
 import type { CodeOperationId } from "@octant/contracts/code-operations";
@@ -5,32 +6,34 @@ import { prepareThreadLink } from "../thread/threadExport";
 import { VideoClientContext } from "../video/ThreadVideoClips";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { readContinuationLink } from "../continuity/continuationLink";
-import { decodeChatThreadId, decodeCodeThreadId } from "@octant/contracts";
+import { decodeThreadId, type ThreadId } from "@octant/contracts";
 import { ConversationInputClientContext } from "../continuity/ConversationInputs";
-import type { ChatThreadId } from "@octant/contracts/chat";
-import type { CodeCheckoutIdentity, CodeThread, CodeThreadId } from "@octant/contracts/code";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { CodeCheckoutIdentity, ThreadWithCheckout } from "@octant/contracts/checkout-threads";
+import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { CanvasThreadReferenceCard } from "@octant/contracts/canvas-cards";
 import { decodeWorkspaceTabId } from "@octant/contracts/shell";
 import type { ProviderRegistrySnapshot } from "@octant/contracts/providers";
-import type { WorkThread } from "@octant/contracts/work-threads";
+import type { ThreadWithFolderGrant } from "@octant/contracts/folder-threads";
 import { buildModelPickerGroups, type PickerGroup } from "@octant/domain";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { HomePinningContext } from "../home/homePinningContext";
 import { CanvasWorkspaceTab } from "../canvas/CanvasWorkspaceTab";
-import { createChatReadCursorStore, useChatController } from "../chat/useChatController";
+import {
+  createFolderlessThreadReadCursorStore,
+  useFolderlessThreadController,
+} from "../folderless/useFolderlessThreadController";
 import { ThreadAsksContext } from "../transcript/threadAsks";
-import { CodeThreadWorkspace } from "../code/CodeThreadWorkspace";
-import { createCodeReadCursorStore } from "../code/codeControllerState";
-import { useCodeController } from "../code/useCodeController";
+import { CheckoutWorkspace } from "../checkout/CheckoutWorkspace";
+import { createCheckoutThreadReadCursorStore } from "../checkout/checkoutThreadControllerState";
+import { useCheckoutThreadController } from "../checkout/useCheckoutThreadController";
 import type { MachineChangeRevisions } from "../polling/useMachineChangeFeed";
 import { createThreadReadSync, type ThreadReadSync } from "../threads/threadReadSync";
-import { RemoteAccessDefaults, RemoteChatGenerationDefaults } from "./RemoteAccessDefaults";
+import { RemoteAccessDefaults, RemoteFolderlessGenerationDefaults } from "./RemoteAccessDefaults";
 import { RemoteCoordinatorProposals } from "./RemoteCoordinatorProposals";
 import { RemoteProjectTools } from "./RemoteProjectTools";
 import { RemoteCodeFiles } from "./RemoteCodeFiles";
-import { confirmFilesClose, filesCloseScope } from "../code/filesCloseGuard";
+import { confirmFilesClose, filesCloseScope } from "../checkout/filesCloseGuard";
 import {
   RemoteCodePullRequest,
   RemoteCodeReview,
@@ -53,10 +56,10 @@ import type { RemoteShellSettingsPort } from "./useRemoteShellSettings";
 import { useAppleProjects } from "../apple/useAppleProjects";
 import { useDeviceApprovals } from "./deviceApprovals";
 import type { CitedFile } from "../markdown/citedFile";
-import type { CodeReviewFileRequest } from "../code/codeReviewNavigation";
+import type { CodeReviewFileRequest } from "../checkout/codeReviewNavigation";
 import {
-  RemoteCodeThreadStart,
-  type RemoteCodeThreadStartProps,
+  RemoteCheckoutThreadStart,
+  type RemoteCheckoutThreadStartProps,
   type createPairedThreadDraft,
 } from "./RemoteThreadStart";
 import { HostProviderAccountsContext } from "../providers/hostProviderAccounts";
@@ -67,8 +70,8 @@ import { OctantButton } from "../ui/base/OctantButton";
 import "../styles/machine-connections-map.css";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
-import { createWorkReadCursorStore } from "../work/workReadCursors";
-import { useWorkThreadNavigation } from "../work/useWorkThreadNavigation";
+import { createFolderThreadReadCursorStore } from "../folder/folderThreadReadCursors";
+import { useFolderThreadNavigation } from "../folder/useFolderThreadNavigation";
 import {
   canvasClientFor,
   externalContentClientFor,
@@ -100,7 +103,7 @@ import { ThreadNoticesWithoutWindow } from "../shell/threadNotices";
 import { ToolCallRecordsClientContext } from "../transcript/toolCallRecordsReader";
 
 const RemoteHarnessQuestions = lazy(() => import("./RemoteHarnessQuestions"));
-const RemoteCoordinatorPlaybooksPanel = lazy(() => import("../code/CoordinatorPlaybooksPanel"));
+const RemoteCoordinatorPlaybooksPanel = lazy(() => import("../checkout/CoordinatorPlaybooksPanel"));
 
 const RemoteDesktopPane = lazy(async () => ({
   default: (await import("../desktop/DesktopPane")).DesktopPane,
@@ -108,14 +111,14 @@ const RemoteDesktopPane = lazy(async () => ({
 
 export interface RemoteWorkspaceProps {
   readonly newThreadDraft?: ReturnType<typeof createPairedThreadDraft> | undefined;
-  readonly initialThread?: { readonly mode: OctantMode; readonly threadId: string };
+  readonly initialThread?: { readonly mode: ThreadRoute; readonly threadId: string };
   /**
    * Counts each time `initialThread` is asked for again. A new count opens it in
    * the mounted surface, so opening the thread already open keeps its composer.
    */
   readonly initialThreadRequest?: number;
   readonly clients: RemoteProductClients;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly stashScope?: ComposerStashScope;
   /** False while the session is stale: reads stay visible, sends are refused. */
   readonly connected: boolean;
@@ -133,7 +136,7 @@ export interface RemoteWorkspaceProps {
   readonly canWatchVideoClips?: boolean;
   /**
    * True for a browser its host's person paired at Full or at Approve and
-   * steer: it drives a Code thread's Simulator and confirms its own actions
+   * steer: it drives a checkout thread's Simulator and confirms its own actions
    * on the page, where a window confirms natively.
    */
   readonly confirmsOwnActions?: boolean;
@@ -261,12 +264,14 @@ export function RemoteWorkspace(rawProps: RemoteWorkspaceProps) {
 
 const QUIET_READING: ReplyDetailReading = { defaultLevel: "low", threads: [] };
 
-const ChatWorkspace = lazy(() =>
-  import("../chat/ChatWorkspace").then((module) => ({ default: module.ChatWorkspace })),
+const FolderlessWorkspace = lazy(() =>
+  import("../folderless/FolderlessWorkspace").then((module) => ({
+    default: module.FolderlessWorkspace,
+  })),
 );
-const WorkThreadWorkspace = lazy(() =>
-  import("../work/WorkThreadWorkspace").then((module) => ({
-    default: module.WorkThreadWorkspace,
+const FolderWorkspace = lazy(() =>
+  import("../folder/FolderWorkspace").then((module) => ({
+    default: module.FolderWorkspace,
   })),
 );
 
@@ -279,7 +284,7 @@ const WorkThreadWorkspace = lazy(() =>
  */
 function useRemoteReplyDetail(
   client: ReplyDetailClient,
-  mode: OctantMode,
+  mode: ThreadRoute,
   actsAsHostPerson: boolean,
 ): ReplyDetailSource {
   const [reading, setReading] = useState<ReplyDetailReading>(QUIET_READING);
@@ -319,15 +324,19 @@ type RemoteThreadReference = NonNullable<RemoteWorkspaceProps["initialThread"]>;
 
 // Tools off is fixed at creation. Keep a positive read across thread switches
 // and older list or view responses that omit the flag.
-function useToolsOffChatIds(chat: ReturnType<typeof useChatController>): ReadonlySet<string> {
+function useToolsOffThreadIds(
+  textController: ReturnType<typeof useFolderlessThreadController>,
+): ReadonlySet<string> {
   const [known, setKnown] = useState<ReadonlySet<string>>(() => new Set());
-  const viewedId = chat.activeView?.thread.toolsOff ? chat.activeView.thread.id : undefined;
+  const viewedId = textController.activeView?.thread.toolsOff
+    ? textController.activeView.thread.id
+    : undefined;
   const ids = useMemo(() => {
     const next = new Set(known);
     if (viewedId !== undefined) next.add(viewedId);
-    for (const row of chat.navigation) if (row.toolsOff) next.add(row.threadId);
+    for (const row of textController.navigation) if (row.toolsOff) next.add(row.threadId);
     return next.size === known.size ? known : next;
-  }, [chat.navigation, known, viewedId]);
+  }, [textController.navigation, known, viewedId]);
   if (ids !== known) setKnown(ids);
   return ids;
 }
@@ -352,7 +361,7 @@ function RemoteModeSurface(
     [props.actsAsHostPerson, providerController.instances, providerController.threadNativeSetup],
   );
   const groups = useMemo(() => {
-    const forMode = (mode: OctantMode) =>
+    const forMode = (mode: ThreadRoute) =>
       buildModelPickerGroups({
         instances: providerController.instances,
         observedByInstance: providerController.observedByInstance,
@@ -360,7 +369,11 @@ function RemoteModeSurface(
         hiddenModels: providerController.defaults.hiddenModels,
         mode,
       });
-    return { chat: forMode("chat"), work: forMode("work"), code: forMode("code") };
+    return {
+      [THREAD_ROUTE.text]: forMode(THREAD_ROUTE.text),
+      [THREAD_ROUTE.folder]: forMode(THREAD_ROUTE.folder),
+      [THREAD_ROUTE.checkout]: forMode(THREAD_ROUTE.checkout),
+    };
   }, [
     providerController.instances,
     providerController.observedByInstance,
@@ -370,7 +383,7 @@ function RemoteModeSurface(
   const serverProjectsClient = useMemo(() => {
     if (
       props.actsAsHostPerson !== true ||
-      props.mode === "chat" ||
+      props.mode === THREAD_ROUTE.text ||
       props.clients.serverProjects === undefined
     ) {
       return undefined;
@@ -384,7 +397,7 @@ function RemoteModeSurface(
     props.mode,
     props.readOnly,
   ]);
-  const serverCodeProjects = useServerCodeProjectsSource(serverProjectsClient, undefined);
+  const serverCheckoutProjects = useServerCodeProjectsSource(serverProjectsClient, undefined);
   const [canvas, setCanvas] = useState<{
     readonly card: CanvasThreadReferenceCard;
     readonly client: RemoteProductClients["canvas"];
@@ -415,82 +428,108 @@ function RemoteModeSurface(
     ...(props.worktreePort === undefined ? {} : { worktreePort: props.worktreePort }),
   };
   const readSync = useRemoteReadSync(common);
-  const chatId =
-    props.selected?.mode === "chat" ? decodeChatThreadId(props.selected.threadId) : undefined;
+  const folderlessThreadId =
+    props.selected?.mode === THREAD_ROUTE.text
+      ? decodeThreadId(props.selected.threadId)
+      : undefined;
   const codeId =
-    props.selected?.mode === "code" ? decodeCodeThreadId(props.selected.threadId) : undefined;
-  const chatReadCursorStore = useMemo(
-    () => createChatReadCursorStore(undefined, readSync),
+    props.selected?.mode === THREAD_ROUTE.checkout
+      ? decodeThreadId(props.selected.threadId)
+      : undefined;
+  const folderlessThreadReadCursorStore = useMemo(
+    () => createFolderlessThreadReadCursorStore(undefined, readSync),
     [readSync],
   );
-  const chat = useChatController({
-    client: props.clients.chat,
-    ...(chatId === undefined ? {} : { activeThreadId: chatId }),
+  const textController = useFolderlessThreadController({
+    client: props.clients[THREAD_ROUTE.text],
+    ...(folderlessThreadId === undefined ? {} : { activeThreadId: folderlessThreadId }),
     navigationRefreshMs: props.machineChanges ? REMOTE_RECOVERY_READ_MS : 5_000,
-    ...(props.machineChanges ? { changeRevision: props.machineChanges.chatNavigation } : {}),
-    ...(readSync === undefined ? {} : { readCursorStore: chatReadCursorStore, readSync }),
+    ...(props.machineChanges
+      ? { changeRevision: props.machineChanges.navigation[THREAD_ROUTE.text] }
+      : {}),
+    ...(readSync === undefined
+      ? {}
+      : { readCursorStore: folderlessThreadReadCursorStore, readSync }),
   });
-  const workReadCursorStore = useMemo(
-    () => createWorkReadCursorStore(undefined, readSync),
+  const folderThreadReadCursorStore = useMemo(
+    () => createFolderThreadReadCursorStore(undefined, readSync),
     [readSync],
   );
-  const work = useWorkThreadNavigation(props.clients.workThread, {
-    watchedThreadId: props.selected?.mode === "work" ? props.selected.threadId : undefined,
+  const folderNavigation = useFolderThreadNavigation(props.clients.folderThread, {
+    watchedThreadId:
+      props.selected?.mode === THREAD_ROUTE.folder ? props.selected.threadId : undefined,
     navigationRefreshMs: props.machineChanges ? REMOTE_RECOVERY_READ_MS : 5_000,
-    ...(props.machineChanges ? { changeRevision: props.machineChanges.workNavigation } : {}),
-    ...(readSync === undefined ? {} : { readCursorStore: workReadCursorStore, readSync }),
+    ...(props.machineChanges
+      ? { changeRevision: props.machineChanges.navigation[THREAD_ROUTE.folder] }
+      : {}),
+    ...(readSync === undefined ? {} : { readCursorStore: folderThreadReadCursorStore, readSync }),
   });
   const codeProps = {
     ...common,
-    providerGroups: groups.code,
+    providerGroups: groups[THREAD_ROUTE.checkout],
     ...(props.portForwards === undefined ? {} : { portForwards: props.portForwards }),
     ...(props.hostName === undefined ? {} : { hostName: props.hostName }),
   };
-  const code = useRemoteCodeController(codeProps, codeId);
+  const checkoutController = useRemoteCheckoutThreadController(codeProps, codeId);
   const fullAccess = common.actsAsHostPerson && !common.readOnly;
-  const toolsOffChatIds = useToolsOffChatIds(chat);
-  const toolsOff = chatId !== undefined && toolsOffChatIds.has(chatId);
-  const canShareChat = chatId !== undefined && chat.activeView?.thread.id === chatId && !toolsOff;
+  const toolsOffThreadIds = useToolsOffThreadIds(textController);
+  const toolsOff = folderlessThreadId !== undefined && toolsOffThreadIds.has(folderlessThreadId);
+  const canShareFolderlessThread =
+    folderlessThreadId !== undefined &&
+    textController.activeView?.thread.id === folderlessThreadId &&
+    !toolsOff;
   const threads = useMemo(
     () =>
       [
-        ...chat.navigation
-          .filter((row) => fullAccess || !toolsOffChatIds.has(row.threadId))
-          .map((row) => ({ ...row, mode: "chat" as const })),
-        ...work.navigation.map((row) => ({ ...row, mode: "work" as const })),
-        ...code.navigation
+        ...textController.navigation
+          .filter((row) => fullAccess || !toolsOffThreadIds.has(row.threadId))
+          .map((row) => ({ ...row, mode: THREAD_ROUTE.text })),
+        ...folderNavigation.navigation.map((row) => ({ ...row, mode: THREAD_ROUTE.folder })),
+        ...checkoutController.navigation
           .filter((row) => row.lifecycle === "active" && !row.projectConversation)
-          .map((row) => ({ ...row, mode: "code" as const })),
+          .map((row) => ({ ...row, mode: THREAD_ROUTE.checkout })),
       ].sort(
         (a, b) =>
           Number(b.pinned === true) - Number(a.pinned === true) ||
           (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""),
       ),
-    [chat.navigation, work.navigation, code.navigation, fullAccess, toolsOffChatIds],
+    [
+      textController.navigation,
+      folderNavigation.navigation,
+      checkoutController.navigation,
+      fullAccess,
+      toolsOffThreadIds,
+    ],
   );
   const current = threads.find(
     (row) => row.mode === props.mode && row.threadId === props.selected?.threadId,
   );
   const listedWork =
-    props.selected?.mode === "work"
-      ? work.bootstrap?.threads.find(
+    props.selected?.mode === THREAD_ROUTE.folder
+      ? folderNavigation.bootstrap?.threads.find(
           (thread) => thread.lifecycle === "active" && thread.id === props.selected?.threadId,
         )
       : undefined;
-  const selectedController = { chat, work, code }[props.mode];
+  const selectedController = {
+    [THREAD_ROUTE.text]: textController,
+    [THREAD_ROUTE.folder]: folderNavigation,
+    [THREAD_ROUTE.checkout]: checkoutController,
+  }[props.mode];
   const missing =
-    chat.status === "disconnected" ||
-    work.status === "unavailable" ||
-    code.status === "disconnected";
+    textController.status === "disconnected" ||
+    folderNavigation.status === "unavailable" ||
+    checkoutController.status === "disconnected";
   const loading =
-    chat.status === "loading" || work.status === "loading" || code.status === "loading";
-  const [draftDestination, setDraftDestination] = useState<"work" | "code" | null>();
+    textController.status === "loading" ||
+    folderNavigation.status === "loading" ||
+    checkoutController.status === "loading";
+  const [draftDestination, setDraftDestination] = useState<FolderBoundRoute | null>();
   const accessDestination = draftDestination === undefined ? props.mode : draftDestination;
   const start = common.readOnly ? null : (
     <RemoteCodeStart
       {...codeProps}
       key={props.newThreadDraft?.owner}
-      controller={code}
+      controller={checkoutController}
       workspace={{
         draft: props.newThreadDraft,
         onDraftDestination: setDraftDestination,
@@ -502,32 +541,32 @@ function RemoteModeSurface(
           : { projectRevision: props.machineChanges.projects }),
         ...(common.actsAsHostPerson
           ? {
-              work: {
-                threadClient: props.clients.workThread,
-                turnClient: props.clients.workTurn,
-                providerGroups: groups.work,
-                onCreated: (thread: WorkThread) => {
-                  void work.refresh();
-                  onSelect({ mode: "work", threadId: thread.id });
+              folder: {
+                threadClient: props.clients.folderThread,
+                turnClient: props.clients.folderTurn,
+                providerGroups: groups[THREAD_ROUTE.folder],
+                onCreated: (thread: ThreadWithFolderGrant) => {
+                  void folderNavigation.refresh();
+                  onSelect({ mode: THREAD_ROUTE.folder, threadId: thread.id });
                 },
               },
             }
           : {}),
       }}
-      onCreated={(thread) => onSelect({ mode: "code", threadId: thread.id })}
+      onCreated={(thread) => onSelect({ mode: THREAD_ROUTE.checkout, threadId: thread.id })}
     />
   );
   let surface = null;
   if (toolsOff && !fullAccess) {
     surface = <OctantEmpty state="neutral" title="This conversation is unavailable" />;
-  } else if (chatId !== undefined) {
+  } else if (folderlessThreadId !== undefined) {
     surface = (
-      <RemoteChatSurface
+      <RemoteFolderlessThreadSurface
         {...common}
-        controller={chat}
-        activeThreadId={chatId}
+        controller={textController}
+        activeThreadId={folderlessThreadId}
         toolsOff={toolsOff}
-        providerGroups={groups.chat}
+        providerGroups={groups[THREAD_ROUTE.text]}
         {...(providerController.snapshot === undefined
           ? {}
           : { providerSnapshot: providerController.snapshot })}
@@ -535,18 +574,24 @@ function RemoteModeSurface(
     );
   } else if (listedWork !== undefined) {
     surface = (
-      <RemoteWorkSurface
+      <RemoteFolderSurface
         {...common}
-        workNavigation={work}
+        folderThreadNavigation={folderNavigation}
         activeThread={listedWork}
-        providerGroups={groups.work}
+        providerGroups={groups[THREAD_ROUTE.folder]}
       />
     );
   } else if (codeId !== undefined) {
-    surface = <RemoteCodeConversation {...codeProps} controller={code} activeThreadId={codeId} />;
+    surface = (
+      <RemoteCheckoutConversation
+        {...codeProps}
+        controller={checkoutController}
+        activeThreadId={codeId}
+      />
+    );
   }
   return (
-    <ServerCodeProjectsContext.Provider value={serverCodeProjects}>
+    <ServerCodeProjectsContext.Provider value={serverCheckoutProjects}>
       <ThreadNativeSetupProvider services={threadNativeSetupServices}>
         <HostProviderAccountsContext value={providerController.instances}>
           <RemoteThreadPane
@@ -555,7 +600,9 @@ function RemoteModeSurface(
             threads={threads}
             activeThreadId={props.selected?.threadId}
             shareSnapshot={
-              fullAccess && current !== undefined && (current.mode !== "chat" || canShareChat)
+              fullAccess &&
+              current !== undefined &&
+              (current.mode !== THREAD_ROUTE.text || canShareFolderlessThread)
                 ? props.clients.shareSnapshot
                 : undefined
             }
@@ -576,24 +623,26 @@ function RemoteModeSurface(
           </RemoteThreadPane>
         </HostProviderAccountsContext>
       </ThreadNativeSetupProvider>
-      {props.actsAsHostPerson === true && props.mode === "chat" ? (
-        <RemoteChatGenerationDefaults
+      {props.actsAsHostPerson === true && props.mode === THREAD_ROUTE.text ? (
+        <RemoteFolderlessGenerationDefaults
           connected={props.connected}
           projectClient={props.clients.project}
         />
       ) : null}
       {props.actsAsHostPerson === true &&
-      (accessDestination === "work" || accessDestination === "code") ? (
+      (accessDestination === THREAD_ROUTE.folder || accessDestination === THREAD_ROUTE.checkout) ? (
         <RemoteAccessDefaults
-          codeClient={props.clients.code}
+          checkoutThreadClient={props.clients[THREAD_ROUTE.checkout]}
           connected={props.connected}
           key={accessDestination}
           mode={accessDestination}
           projectClient={props.clients.project}
-          workThreadClient={props.clients.workThread}
+          folderThreadClient={props.clients.folderThread}
         />
       ) : null}
-      {props.actsAsHostPerson === true && props.readOnly !== true && props.mode !== "chat" ? (
+      {props.actsAsHostPerson === true &&
+      props.readOnly !== true &&
+      props.mode !== THREAD_ROUTE.text ? (
         <RemoteProjectTools
           key={`tools-${props.mode}`}
           mode={props.mode}
@@ -672,11 +721,11 @@ function useRemoteReadSync(props: {
   );
 }
 
-function RemoteChatSurface(
+function RemoteFolderlessThreadSurface(
   props: RemoteSurfaceProps & {
     readonly providerSnapshot?: ProviderRegistrySnapshot;
-    readonly controller: ReturnType<typeof useChatController>;
-    readonly activeThreadId: ChatThreadId;
+    readonly controller: ReturnType<typeof useFolderlessThreadController>;
+    readonly activeThreadId: ThreadId;
     readonly toolsOff: boolean;
   },
 ) {
@@ -699,14 +748,14 @@ function RemoteChatSurface(
               actsAsHostPerson: props.actsAsHostPerson,
               readOnly: props.readOnly === true,
               clients: props.clients,
-              mode: "chat",
+              mode: THREAD_ROUTE.text,
               threadId: String(activeThreadId),
             })
       }
     >
       <OutsideContentRow />
       <Suspense fallback={<OctantEmpty state="loading" title="Loading conversation" />}>
-        <ChatWorkspace
+        <FolderlessWorkspace
           canvasClient={canvasClient}
           controller={controller}
           {...serviceOfferProps(props)}
@@ -733,7 +782,7 @@ function RemoteChatSurface(
 }
 
 function pairedQuestions(
-  props: RemoteSurfaceProps | RemoteCodeSurfaceProps,
+  props: RemoteSurfaceProps | RemoteCheckoutSurfaceProps,
   threadId: string,
   updatedAt: string,
 ) {
@@ -752,19 +801,19 @@ function pairedQuestions(
   );
 }
 
-function RemoteWorkSurface(
+function RemoteFolderSurface(
   props: RemoteSurfaceProps & {
-    readonly workNavigation: ReturnType<typeof useWorkThreadNavigation>;
-    readonly activeThread: WorkThread;
+    readonly folderThreadNavigation: ReturnType<typeof useFolderThreadNavigation>;
+    readonly activeThread: ThreadWithFolderGrant;
   },
 ) {
   const [desktopOpenedThreadId, setDesktopOpenedThreadId] = useState<string | undefined>(undefined);
-  const { activeThread, workNavigation } = props;
+  const { activeThread, folderThreadNavigation } = props;
   const serverProjects = useServerCodeProjects();
   const activeServerProject =
     activeThread === undefined
       ? undefined
-      : serverCodeProjectFor(serverProjects.workProjects, activeThread.projectId);
+      : serverCodeProjectFor(serverProjects.folderProjects, activeThread.projectId);
   const serverResources =
     props.actsAsHostPerson && props.readOnly !== true && activeServerProject !== undefined
       ? props.clients.serverProjects?.resources
@@ -790,12 +839,12 @@ function RemoteWorkSurface(
           actsAsHostPerson: props.actsAsHostPerson,
           readOnly: props.readOnly === true,
           clients: props.clients,
-          mode: "work",
+          mode: THREAD_ROUTE.folder,
           threadId: String(activeThread.id),
         })}
       >
         <OutsideContentRow />
-        <RemoteWorkThreadWithTools
+        <RemoteFolderThreadWithTools
           browserClient={props.actsAsHostPerson ? props.clients.browserAutomation : undefined}
           desktopClient={props.connected && !props.readOnly ? props.clients.desktop : undefined}
           onDesktopOpen={() => setDesktopOpenedThreadId(String(activeThread.id))}
@@ -807,7 +856,7 @@ function RemoteWorkSurface(
           threadId={String(activeThread.id)}
         >
           <Suspense fallback={<OctantEmpty state="loading" title="Loading conversation" />}>
-            <WorkThreadWorkspace
+            <FolderWorkspace
               actsAsHostPerson={props.actsAsHostPerson}
               pairedDevice
               readOnly={props.readOnly === true}
@@ -829,8 +878,8 @@ function RemoteWorkSurface(
               onOpenCanvas={props.onOpenCanvas}
               onOpenCanvasInSidebar={props.onOpenCanvas}
               canvasOpenLabel="Open artifact"
-              threadClient={props.clients.workThread}
-              turnClient={props.clients.workTurn}
+              threadClient={props.clients.folderThread}
+              turnClient={props.clients.folderTurn}
               mutationClient={props.clients.workMutation}
               requestClient={props.clients.workRequest}
               pairedThreadSecrets={props.actsAsHostPerson ? props.clients.threadSecrets : undefined}
@@ -842,21 +891,21 @@ function RemoteWorkSurface(
               {...(props.extensionClient === undefined
                 ? {}
                 : { extensionClient: props.extensionClient })}
-              onThreadUpdated={workNavigation.applyThread}
+              onThreadUpdated={folderThreadNavigation.applyThread}
             />
           </Suspense>
-        </RemoteWorkThreadWithTools>
+        </RemoteFolderThreadWithTools>
       </OutsideContentProvider>
     </ThreadAsksContext>
   );
 }
 
 /**
- * A Work thread in a paired browser with its Browser and (for a server Project)
+ * A folder thread in a paired browser with its Browser and (for a server Project)
  * Vitals beside it, for the host's own person: the same tool row and panel as
- * a Code thread's.
+ * a checkout thread's.
  */
-function RemoteWorkThreadWithTools(props: {
+function RemoteFolderThreadWithTools(props: {
   readonly browserClient: RemoteProductClients["browserAutomation"];
   readonly desktopClient?: RemoteProductClients["desktop"];
   readonly onDesktopOpen?: () => void;
@@ -904,20 +953,23 @@ function RemoteWorkThreadWithTools(props: {
           <RemoteThreadDesktop
             client={props.desktopClient}
             key={props.threadId}
-            mode="work"
+            mode={THREAD_ROUTE.folder}
             {...(props.onDesktopOpen === undefined ? {} : { onOpen: props.onDesktopOpen })}
             threadId={props.threadId}
           />
         )}
       </div>
-      <div className="remote-code-thread" data-tool={activeTool === undefined ? "closed" : "open"}>
+      <div
+        className="remote-checkout-thread"
+        data-tool={activeTool === undefined ? "closed" : "open"}
+      >
         {props.children}
         {activeTool === "browser" && props.browserClient !== undefined ? (
           <RemoteThreadToolPanel onClose={() => setTool(undefined)} title="Browser">
             <RemoteThreadBrowser
               client={props.browserClient}
               key={props.threadId}
-              mode="work"
+              mode={THREAD_ROUTE.folder}
               projectId={props.projectId}
               {...(props.shellSettingsPort === undefined
                 ? {}
@@ -940,10 +992,10 @@ function RemoteWorkThreadWithTools(props: {
   );
 }
 
-export interface RemoteCodeSurfaceProps extends Omit<RemoteSurfaceProps, "clients"> {
+export interface RemoteCheckoutSurfaceProps extends Omit<RemoteSurfaceProps, "clients"> {
   readonly worktreePort?: RemoteProductPort;
   /** Canvas is absent where its routes do not reach the host (a desktop window's paired computer). */
-  readonly clients: Pick<RemoteProductClients, "code" | "project"> & {
+  readonly clients: Pick<RemoteProductClients, typeof THREAD_ROUTE.checkout | "project"> & {
     readonly shareSnapshot?: RemoteProductClients["shareSnapshot"];
     readonly threadReadPositionClient?: RemoteProductClients["threadReadPositionClient"];
     readonly desktop?: RemoteProductClients["desktop"];
@@ -979,8 +1031,8 @@ export interface RemoteCodeSurfaceProps extends Omit<RemoteSurfaceProps, "client
    * other computers' threads. A new value opens that thread; the person can
    * still pick another one here.
    */
-  readonly initialThreadId?: CodeThreadId;
-  readonly onActiveThreadChange?: ((threadId: CodeThreadId | undefined) => void) | undefined;
+  readonly initialThreadId?: ThreadId;
+  readonly onActiveThreadChange?: ((threadId: ThreadId | undefined) => void) | undefined;
   /**
    * Counts each time the desktop asks for `initialThreadId`. Picking the same
    * thread again after the person moved to another one here must still open
@@ -990,7 +1042,7 @@ export interface RemoteCodeSurfaceProps extends Omit<RemoteSurfaceProps, "client
   /** What the open thread shows above its conversation, such as its servers on that computer. */
   /** `checkout` is the thread's checkout as the host's bootstrap names it, when it does. */
   readonly renderThreadExtras?: (
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     checkout: CodeCheckoutIdentity | undefined,
     preview: (page: ThreadServerPreview) => void,
   ) => ReactNode;
@@ -1004,18 +1056,18 @@ export interface RemoteCodeSurfaceProps extends Omit<RemoteSurfaceProps, "client
 }
 
 /**
- * A host's Code threads over a remote session: the list, the start form for a
+ * A host's checkout threads over a remote session: the list, the start form for a
  * device the host's own person paired, and the open thread. The paired browser
  * shows its host's; a desktop window shows a paired computer's here too.
  */
-export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
-  const [activeThreadId, setActiveThreadId] = useState<CodeThreadId | undefined>(() => {
-    if (props.initialThread?.mode === "code")
-      return decodeCodeThreadId(props.initialThread.threadId);
+export function RemoteCheckoutSurface(props: RemoteCheckoutSurfaceProps) {
+  const [activeThreadId, setActiveThreadId] = useState<ThreadId | undefined>(() => {
+    if (props.initialThread?.mode === THREAD_ROUTE.checkout)
+      return decodeThreadId(props.initialThread.threadId);
     if (props.initialThreadId !== undefined) return props.initialThreadId;
     if (props.followsContinuationLink === false) return undefined;
     const link = readContinuationLink(globalThis.location?.href ?? "");
-    return link?.mode === "code" ? decodeCodeThreadId(link.threadId) : undefined;
+    return link?.mode === THREAD_ROUTE.checkout ? decodeThreadId(link.threadId) : undefined;
   });
   const { initialThreadId, initialThreadRequest, onActiveThreadChange } = props;
   useEffect(() => {
@@ -1023,23 +1075,23 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
     return () => onActiveThreadChange?.(undefined);
   }, [activeThreadId, onActiveThreadChange]);
   const requestedCode =
-    props.initialThread?.mode === "code" ? props.initialThread.threadId : undefined;
+    props.initialThread?.mode === THREAD_ROUTE.checkout ? props.initialThread.threadId : undefined;
   useEffect(() => {
-    if (requestedCode !== undefined) setActiveThreadId(decodeCodeThreadId(requestedCode));
+    if (requestedCode !== undefined) setActiveThreadId(decodeThreadId(requestedCode));
     else if (initialThreadId !== undefined) setActiveThreadId(initialThreadId);
   }, [requestedCode, initialThreadId, initialThreadRequest]);
-  const controller = useRemoteCodeController(props, activeThreadId);
+  const controller = useRemoteCheckoutThreadController(props, activeThreadId);
   const select = (threadId: string) => {
     props.onNavigate();
-    setActiveThreadId(decodeCodeThreadId(threadId));
+    setActiveThreadId(decodeThreadId(threadId));
   };
   return (
     <RemoteThreadPane
-      mode="code"
+      mode={THREAD_ROUTE.checkout}
       readOnly={props.readOnly === true}
       threads={controller.navigation
         .filter((row) => row.lifecycle === "active" && !row.projectConversation)
-        .map((row) => ({ ...row, mode: "code" as const }))}
+        .map((row) => ({ ...row, mode: THREAD_ROUTE.checkout }))}
       activeThreadId={activeThreadId}
       shareSnapshot={
         props.actsAsHostPerson && !props.readOnly ? props.clients.shareSnapshot : undefined
@@ -1059,7 +1111,7 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
       }
     >
       {activeThreadId === undefined ? null : (
-        <RemoteCodeConversation
+        <RemoteCheckoutConversation
           {...props}
           controller={controller}
           activeThreadId={activeThreadId}
@@ -1069,41 +1121,41 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
   );
 }
 
-function useRemoteCodeController(
-  props: RemoteCodeSurfaceProps,
-  activeThreadId: CodeThreadId | undefined,
+function useRemoteCheckoutThreadController(
+  props: RemoteCheckoutSurfaceProps,
+  activeThreadId: ThreadId | undefined,
 ) {
   const readSync = useRemoteReadSync(props);
-  const codeReadCursorStore = useMemo(
-    () => createCodeReadCursorStore(undefined, readSync),
+  const checkoutThreadReadCursorStore = useMemo(
+    () => createCheckoutThreadReadCursorStore(undefined, readSync),
     [readSync],
   );
-  return useCodeController({
-    client: props.clients.code,
+  return useCheckoutThreadController({
+    client: props.clients[THREAD_ROUTE.checkout],
     ...(activeThreadId === undefined ? {} : { activeThreadId }),
     navigationRefreshMs: props.machineChanges ? REMOTE_RECOVERY_READ_MS : 5_000,
     ...(props.machineChanges
       ? {
-          changeRevision: props.machineChanges.codeNavigation,
+          changeRevision: props.machineChanges.navigation[THREAD_ROUTE.checkout],
           followUpRevision: props.machineChanges.threadFollowUps,
           messageQueueRevision: props.machineChanges.threadMessageQueue,
         }
       : {}),
-    ...(readSync === undefined ? {} : { readCursorStore: codeReadCursorStore, readSync }),
+    ...(readSync === undefined ? {} : { readCursorStore: checkoutThreadReadCursorStore, readSync }),
   });
 }
 
 function RemoteCodeStart(
-  props: RemoteCodeSurfaceProps &
-    Pick<RemoteCodeThreadStartProps, "controller" | "onCreated" | "workspace">,
+  props: RemoteCheckoutSurfaceProps &
+    Pick<RemoteCheckoutThreadStartProps, "controller" | "onCreated" | "workspace">,
 ) {
   const { controller } = props;
   const terminalSessionClient =
     props.actsAsHostPerson && !props.readOnly ? props.clients.terminalSessions : undefined;
   return (
-    <RemoteCodeThreadStart
+    <RemoteCheckoutThreadStart
       actsAsHostPerson={props.actsAsHostPerson}
-      codeClient={props.clients.code}
+      checkoutThreadClient={props.clients[THREAD_ROUTE.checkout]}
       connected={props.connected}
       controller={controller}
       {...(props.actsAsHostPerson && props.clients.folderBrowse !== undefined
@@ -1130,10 +1182,10 @@ function RemoteCodeStart(
   );
 }
 
-function RemoteCodeConversation(
-  props: RemoteCodeSurfaceProps & {
-    readonly controller: ReturnType<typeof useCodeController>;
-    readonly activeThreadId: CodeThreadId;
+function RemoteCheckoutConversation(
+  props: RemoteCheckoutSurfaceProps & {
+    readonly controller: ReturnType<typeof useCheckoutThreadController>;
+    readonly activeThreadId: ThreadId;
   },
 ) {
   const { controller, activeThreadId } = props;
@@ -1156,7 +1208,10 @@ function RemoteCodeConversation(
             if (cancelled) return;
             const ids = new Set(
               bootstrap.active
-                .filter((project) => project.type === "code" && project.lifecycle === "active")
+                .filter(
+                  (project) =>
+                    project.type === THREAD_ROUTE.checkout && project.lifecycle === "active",
+                )
                 .map((project) => String(project.id)),
             );
             setActProjectIds((current) => {
@@ -1234,7 +1289,7 @@ function RemoteCodeConversation(
       ? props.clients.browserAutomation
       : undefined;
   const [localPage, setLocalPage] = useState<{
-    threadId: CodeThreadId;
+    threadId: ThreadId;
     page: ThreadServerPreview;
     key: string;
   }>();
@@ -1274,14 +1329,14 @@ function RemoteCodeConversation(
       <RemoteThreadBrowser
         client={browserClient}
         key={activeThread.id}
-        mode="code"
+        mode={THREAD_ROUTE.checkout}
         projectId={activeThread.projectId}
         {...(shellSettingsPort === undefined ? {} : { shellSettingsPort })}
         threadId={String(activeThread.id)}
       />
     );
   const [attributionTurn, setAttributionTurn] = useState<{
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly operationId: CodeOperationId;
   }>();
   const [citedRequest, setCitedRequest] = useState<{ readonly file: CitedFile }>();
@@ -1306,7 +1361,7 @@ function RemoteCodeConversation(
   const attributionReveal = useMemo(
     () => ({
       providers: props.providerGroups,
-      reveal: (threadId: CodeThreadId, operationId: CodeOperationId) => {
+      reveal: (threadId: ThreadId, operationId: CodeOperationId) => {
         if (String(threadId) !== String(activeThreadId)) return;
         chooseTool(undefined, () => setAttributionTurn({ threadId, operationId }));
       },
@@ -1353,7 +1408,7 @@ function RemoteCodeConversation(
           actsAsHostPerson: props.actsAsHostPerson,
           readOnly: threadReadOnly,
           clients: props.clients,
-          mode: "code",
+          mode: THREAD_ROUTE.checkout,
           threadId: String(activeThreadId),
         })}
       >
@@ -1389,7 +1444,7 @@ function RemoteCodeConversation(
         {activeThread === undefined ? null : (
           <RemoteCoordinatorProposals
             actsAsHostPerson={props.actsAsHostPerson && !threadReadOnly}
-            client={props.clients.code}
+            client={props.clients[THREAD_ROUTE.checkout]}
             connected={props.connected}
             thread={activeThread}
           />
@@ -1465,10 +1520,10 @@ function RemoteCodeConversation(
           </Suspense>
         ) : null}
         <div
-          className="remote-code-thread"
+          className="remote-checkout-thread"
           data-tool={activeTool === undefined ? "closed" : "open"}
         >
-          <CodeThreadWorkspace
+          <CheckoutWorkspace
             {...(attributionTurn !== undefined &&
             String(attributionTurn.threadId) === String(activeThreadId)
               ? {
@@ -1645,7 +1700,7 @@ function RemoteCodeConversation(
 
 function RemoteThreadDesktop(props: {
   readonly threadId: string;
-  readonly mode?: "code" | "work";
+  readonly mode?: FolderBoundRoute;
   readonly client: NonNullable<RemoteProductClients["desktop"]>;
   readonly onOpen?: () => void;
 }) {
@@ -1681,7 +1736,7 @@ function pairedOutsideContentThread(input: {
   readonly actsAsHostPerson: boolean;
   readonly readOnly: boolean;
   readonly clients: ExternalContentClientSource;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
 }): OutsideContentThread | undefined {
   const client = externalContentClientFor(input.clients, input.actsAsHostPerson && !input.readOnly);
@@ -1710,7 +1765,7 @@ function serviceOfferProps({
 }
 
 interface RemoteThreadPaneProps {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threads: ReadonlyArray<
     RemoteThreadReference & { readonly title: string; readonly unread?: boolean }
   >;
@@ -1728,7 +1783,7 @@ interface RemoteThreadPaneProps {
 function RemoteThreadPane(props: RemoteThreadPaneProps) {
   const [sharing, setSharing] = useState(false);
   const [shareNotice, setShareNotice] = useState<{
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly id: string;
     readonly message: string;
   }>();

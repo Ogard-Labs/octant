@@ -1,11 +1,12 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import {
   THREAD_RETENTION_EVENT_NAMES,
-  decodeChatDeleted,
+  decodeFolderlessThreadDeleted,
   decodeThreadRetentionThreadPurged,
   type CommittedAppend,
   type EventActor,
-  type OctantMode,
+  type ThreadRoute,
   type UtcTimestamp,
 } from "@octant/contracts";
 import {
@@ -118,7 +119,7 @@ export function personMemoryThreadAggregateId(
 
 /** The thread a new turn belongs to, as person memory needs to know it. */
 export interface PersonMemoryThreadScope {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   readonly projectId?: string | undefined;
   /** Where the thread's block is cut: its creation, or its latest refresh point. */
@@ -263,7 +264,7 @@ export class PersonMemoryStore {
    * already there is not written again.
    */
   markTurnTyped(input: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly turnId: string;
     readonly projectId?: string | undefined;
@@ -292,7 +293,7 @@ export class PersonMemoryStore {
    * Where a thread's block was last cut at a turn that started a session of its
    * own, or `undefined` when no turn has.
    */
-  blockCut(thread: { readonly mode: OctantMode; readonly threadId: string }): string | undefined {
+  blockCut(thread: { readonly mode: ThreadRoute; readonly threadId: string }): string | undefined {
     return this.#cuts.get(threadKey(thread));
   }
 
@@ -304,7 +305,7 @@ export class PersonMemoryStore {
    * part in memory is cut nowhere.
    */
   startBlockCut(thread: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly projectId?: string | undefined;
   }): string | undefined {
@@ -330,7 +331,7 @@ export class PersonMemoryStore {
   }
 
   isTurnTyped(input: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly turnId: string;
   }): boolean {
@@ -339,7 +340,7 @@ export class PersonMemoryStore {
 
   /** The marked turn ids of a thread, for a reader that picks the person's words out of a thread. */
   typedTurnIds(thread: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
   }): ReadonlySet<string> {
     return new Set(this.#typedTurns.get(threadKey(thread)));
@@ -353,7 +354,7 @@ export class PersonMemoryStore {
    * not the person's.
    */
   countsAsPersonWords(turn: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly turnId: string;
     readonly began: string;
@@ -399,18 +400,18 @@ export class PersonMemoryStore {
    * old `thread-remembered` reads as learned to the thread's end.
    */
   learnedThrough(thread: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
   }): LearnedThrough | undefined {
     return this.#learned.get(threadKey(thread));
   }
 
   /** How often the thread's memory was erased while this host ran; read before a model call. */
-  erasures(thread: { readonly mode: OctantMode; readonly threadId: string }): number {
+  erasures(thread: { readonly mode: ThreadRoute; readonly threadId: string }): number {
     return this.#erasures.get(threadKey(thread)) ?? 0;
   }
 
-  leavesNoTrace(thread: { readonly mode: OctantMode; readonly threadId: string }): boolean {
+  leavesNoTrace(thread: { readonly mode: ThreadRoute; readonly threadId: string }): boolean {
     return this.#untraced.has(threadKey(thread));
   }
 
@@ -422,7 +423,7 @@ export class PersonMemoryStore {
 
   /** Whether a thread takes part in memory at all: read from, written from, or searched in. */
   threadTakesPart(scope: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly projectId?: string | undefined;
   }): boolean {
@@ -457,7 +458,7 @@ export class PersonMemoryStore {
 
   /** Whether a thread is offered the past-threads tool. */
   searchOffered(scope: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly projectId?: string | undefined;
   }): boolean {
@@ -466,7 +467,7 @@ export class PersonMemoryStore {
 
   search(
     scope: {
-      readonly mode: OctantMode;
+      readonly mode: ThreadRoute;
       readonly threadId: string;
       readonly projectId?: string | undefined;
     },
@@ -560,7 +561,7 @@ export class PersonMemoryStore {
 
   /** Why a thread may not save an entry now; `undefined` when it may. */
   saveRefusal(scope: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly projectId?: string | undefined;
   }): "memory-off" | "project-kept-out" | "leaves-no-trace" | undefined {
@@ -802,7 +803,7 @@ export class PersonMemoryStore {
   }
 
   #forgetThread(
-    thread: PersonMemoryThreadRef | { readonly mode: OctantMode; readonly threadId: string },
+    thread: PersonMemoryThreadRef | { readonly mode: ThreadRoute; readonly threadId: string },
     actor?: EventActor,
   ): void {
     const key = threadKey(thread);
@@ -919,7 +920,7 @@ export class PersonMemoryStore {
     const { connection } = this.#dependencies;
     connection.transaction(() => {
       const forgetHead = connection.prepare(
-        "DELETE FROM aggregate_heads WHERE aggregate_type = ? AND aggregate_id = ?",
+        "DELETE FROM aggregate_heads WHERE stream = ? AND aggregate_id = ?",
       );
       for (const { aggregateType, aggregateId } of aggregates)
         forgetHead.run(aggregateType, aggregateId);
@@ -934,7 +935,7 @@ export class PersonMemoryStore {
   #aggregatesOfType(aggregateType: string): ReadonlyArray<AggregateKey> {
     return (
       this.#dependencies.connection
-        .prepare(`SELECT DISTINCT aggregate_id FROM event_journal WHERE aggregate_type = ?`)
+        .prepare(`SELECT DISTINCT aggregate_id FROM event_journal WHERE stream = ?`)
         .all(aggregateType) as ReadonlyArray<{ readonly aggregate_id: string }>
     ).map((row) => ({ aggregateType, aggregateId: row.aggregate_id }));
   }
@@ -953,7 +954,7 @@ export class PersonMemoryStore {
     const rows = this.#dependencies.connection
       .prepare(
         `SELECT DISTINCT aggregate_id FROM event_journal
-         WHERE aggregate_type = ? AND json_extract(payload_json, '$.threadId') = ?
+         WHERE stream = ? AND json_extract(payload_json, '$.threadId') = ?
            AND json_extract(payload_json, '${modePath}') = ?`,
       )
       .all(aggregateType, String(thread.threadId), thread.mode) as ReadonlyArray<{
@@ -999,12 +1000,15 @@ export class PersonMemoryStore {
    */
   #onCommitted(append: CommittedAppend): void {
     for (const event of append.events) {
-      let thread: { readonly mode: OctantMode; readonly threadId: string } | undefined;
+      let thread: { readonly mode: ThreadRoute; readonly threadId: string } | undefined;
       if (event.eventName === THREAD_RETENTION_EVENT_NAMES.threadPurged) {
         const purged = decodeThreadRetentionThreadPurged(event.payload);
         thread = { mode: purged.mode, threadId: String(purged.threadId) };
-      } else if (event.eventName === "chat.deleted@1") {
-        thread = { mode: "chat", threadId: String(decodeChatDeleted(event.payload).threadId) };
+      } else if (event.eventName === "thread.text.deleted@1") {
+        thread = {
+          mode: THREAD_ROUTE.text,
+          threadId: String(decodeFolderlessThreadDeleted(event.payload).threadId),
+        };
       }
       if (thread === undefined) continue;
       this.#gone.add(threadKey(thread));
@@ -1033,7 +1037,7 @@ export class PersonMemoryStore {
       "SELECT 1 FROM thread_purge_tombstone WHERE mode = ? AND thread_id = ?",
     );
     const deleted = connection.prepare(
-      "SELECT 1 FROM chat_thread_projection WHERE thread_id = ? AND lifecycle = 'deleted'",
+      "SELECT 1 FROM thread_projection WHERE stream = 'thread.text' AND thread_id = ? AND lifecycle = 'deleted'",
     );
     const sources = new Map(
       [...this.#entries.values()].flatMap(({ sources }) =>
@@ -1044,7 +1048,7 @@ export class PersonMemoryStore {
       const id = String(source.threadId);
       if (
         purged.get(source.mode, id) !== undefined ||
-        (source.mode === "chat" && deleted.get(id) !== undefined)
+        (source.mode === THREAD_ROUTE.text && deleted.get(id) !== undefined)
       ) {
         this.#gone.add(key);
         this.#forgetThread(source);
@@ -1170,9 +1174,7 @@ function readVersion(
   aggregateId: string,
 ): number {
   const row = connection
-    .prepare(
-      `SELECT aggregate_version FROM aggregate_heads WHERE aggregate_type = ? AND aggregate_id = ?`,
-    )
+    .prepare(`SELECT aggregate_version FROM aggregate_heads WHERE stream = ? AND aggregate_id = ?`)
     .get(aggregateType, aggregateId) as { readonly aggregate_version: number } | undefined;
   return row?.aggregate_version ?? 0;
 }

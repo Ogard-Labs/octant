@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   ThreadCheckpoint,
   ThreadCheckpointAnchorRequest,
@@ -39,7 +40,7 @@ const refusalText: Record<ThreadCheckpointRefusalReason, string> = {
   "revision-unavailable": "This computer did not record a revision for this message.",
   "checkpoint-forgotten": "This checkpoint has been put away.",
   "project-unavailable": "This thread's Project is unavailable.",
-  "restore-unavailable": "This computer cannot take up threads in that mode.",
+  "restore-unavailable": "This computer cannot start a thread from this checkpoint.",
   "restore-refused": "This computer turned the new thread down.",
 };
 
@@ -117,7 +118,10 @@ export function useThreadCheckpoints(options: ThreadCheckpointsOptions): ThreadC
     for (const checkpoint of checkpoints) {
       if (checkpoint.lifecycle !== "marked") continue;
       const anchor = checkpoint.anchor;
-      map.set(String(anchor.mode === "chat" ? anchor.turnId : anchor.operationId), checkpoint);
+      map.set(
+        String(anchor.mode === THREAD_ROUTE.text ? anchor.turnId : anchor.operationId),
+        checkpoint,
+      );
     }
     return map;
   }, [checkpoints]);

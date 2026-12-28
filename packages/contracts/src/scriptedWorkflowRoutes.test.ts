@@ -77,7 +77,7 @@ describe("workflow route contract", () => {
     });
   });
 
-  it("decodes a turn-owner query for a Work turn and for a Code operation, and refuses one that names neither", () => {
+  it("decodes a turn-owner query for a folder turn and for a Code operation, and refuses one that names neither", () => {
     expect(
       decodeScriptedWorkflowRouteQuery.turnOwner({ mode: "work", threadId: "t", turnId: "u" }),
     ).toEqual({

@@ -3,7 +3,8 @@ import {
   decodeCanvasBlock,
   decodeCanvasVersionId,
 } from "@octant/contracts/canvas";
-import { decodeCodeCheckoutId, decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeThreadId } from "@octant/contracts/thread-id";
+import { decodeCodeCheckoutId } from "@octant/contracts/checkout-threads";
 import { decodeCodeBranchConflicts } from "@octant/contracts/code-branch-preview";
 import { decodeCodeOperationId } from "@octant/contracts/code-operations";
 import { decodeCodeChangesSinceMessageResult } from "@octant/contracts/code-changes-since-message";
@@ -11,9 +12,9 @@ import { decodeAggregateVersion } from "@octant/contracts/events";
 import { decodeProjectId } from "@octant/contracts/projects";
 import { createRoot } from "react-dom/client";
 import { PlanBlock } from "../canvas/blocks/PlanBlock";
-import { BoardBranchConflicts } from "../code/BoardBranchConflicts";
-import "../code/board-branch-preview.css";
-import { CodeMessageReview } from "../code/CodeMessageReview";
+import { BoardBranchConflicts } from "../checkout/BoardBranchConflicts";
+import "../checkout/board-branch-preview.css";
+import { CodeMessageReview } from "../checkout/CodeMessageReview";
 import { ParallelRunComparisonPanel } from "../linkedThread/ParallelRunComparisonPanel";
 import { reviewedAttempts } from "../linkedThread/parallelRunComparison.test-support";
 import { SnoozeDialog } from "../projects/ThreadSnoozeDialog";
@@ -24,7 +25,7 @@ import { TranscriptWindow } from "../transcript/TranscriptWindow";
 import { IconDefaults } from "../ui/IconDefaults";
 
 const checkoutId = decodeCodeCheckoutId("20000000-0000-4000-8000-000000000001");
-const threadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000002");
+const threadId = decodeThreadId("20000000-0000-4000-8000-000000000002");
 const sinceOperationId = decodeCodeOperationId("20000000-0000-4000-8000-000000000003");
 const projectId = decodeProjectId("20000000-0000-4000-8000-000000000004");
 const readChangesSinceMessage = async () =>
@@ -124,7 +125,7 @@ window.showThreadReturn = (step) => {
     return;
   }
   if (step === "conflicts") {
-    const other = decodeCodeThreadId("20000000-0000-4000-8000-000000000005");
+    const other = decodeThreadId("20000000-0000-4000-8000-000000000005");
     const first = {
       projectId,
       threadId,

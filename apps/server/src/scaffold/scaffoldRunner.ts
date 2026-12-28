@@ -4,7 +4,7 @@ import {
   type ScaffoldEntry,
   type ScaffoldRun,
 } from "@octant/contracts/scaffolds";
-import type { CodeCheckoutId, CodeThreadId, ProviderExecutionPolicy } from "@octant/contracts";
+import type { CodeCheckoutId, ThreadId, ProviderExecutionPolicy } from "@octant/contracts";
 import { planScaffold, scaffoldRefusalText } from "@octant/domain";
 
 export interface ScaffoldProcessResult {
@@ -48,7 +48,7 @@ export interface ScaffoldRunInput {
   readonly runId: string;
   readonly entry: ScaffoldEntry;
   readonly directoryName: string;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
   readonly executionPolicy: ProviderExecutionPolicy;
   readonly checkoutRoot: string;

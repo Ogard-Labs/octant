@@ -19,7 +19,7 @@ import {
   type PullRequestLinkRegistryState,
 } from "@octant/domain/pull-request-identity-policy";
 import { Option, Schema } from "effect";
-import type { PullRequestLinkReader } from "../code/pullRequestLinkService";
+import type { PullRequestLinkReader } from "../checkout/pullRequestLinkService";
 
 const decodeRepositoryOwner = Schema.decodeUnknownSync(GithubRepositoryOwner);
 const decodeRepositoryName = Schema.decodeUnknownSync(GithubRepositoryName);

@@ -1,7 +1,7 @@
 import {
   decodeCoordinatorDoneWhen,
   MAX_COORDINATOR_DONE_WHEN_ITEMS,
-  type CodeThreadId,
+  type ThreadId,
   type CoordinatorBounds,
   type CoordinatorDoneWhen,
   type CoordinatorDoneWhenItem,
@@ -28,7 +28,7 @@ export interface CoordinatorWorkerLevelChoice {
 /** Host-checked done-when condition editor, shown on a running coordinator beside its bounds. */
 export interface CoordinatorDoneWhenEditor {
   readonly value: CoordinatorDoneWhen | undefined;
-  readonly threads: ReadonlyArray<{ readonly id: CodeThreadId; readonly title: string }>;
+  readonly threads: ReadonlyArray<{ readonly id: ThreadId; readonly title: string }>;
   readonly defaultRepository?: string | undefined;
   readonly onSave: (bounds: CoordinatorBounds, doneWhen: CoordinatorDoneWhen | undefined) => void;
 }
@@ -46,7 +46,7 @@ const DONE_WHEN_KINDS: ReadonlyArray<{ readonly id: DoneWhenKind; readonly label
 
 function formatDoneWhenItem(
   item: CoordinatorDoneWhenItem,
-  threads: ReadonlyArray<{ readonly id: CodeThreadId; readonly title: string }>,
+  threads: ReadonlyArray<{ readonly id: ThreadId; readonly title: string }>,
 ): string {
   if (item.kind === "thread-done") {
     const match = threads.find((thread) => String(thread.id) === String(item.threadId));

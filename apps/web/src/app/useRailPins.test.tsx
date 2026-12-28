@@ -11,8 +11,8 @@ describe("useRailPins", () => {
     const { result } = renderHook(() =>
       useRailPins({
         settings: {
-          chatEnabled: true,
-          workEnabled: false,
+          textThreadsEnabled: true,
+          folderThreadsEnabled: false,
           sidebarPinnedProjects: ["chat", "work", "gone", "code"] as unknown as ProjectId[],
         },
         allProjects: [

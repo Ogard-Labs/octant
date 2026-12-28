@@ -2,15 +2,15 @@ import { describe, expect, it, vi } from "vitest";
 import type {
   CodeCheckoutId,
   CodeCheckoutIdentity,
-  CodeThread,
-  CodeThreadId,
+  ThreadWithCheckout,
+  ThreadId,
   ProjectId,
   WindowId,
 } from "@octant/contracts";
-import { createCodeThreadLocalServerScopeResolver } from "./localServerScopeResolver";
+import { createCheckoutLocalServerScopeResolver } from "./localServerScopeResolver";
 
 const windowId = "44444444-4444-4444-8444-444444444444" as WindowId;
-const threadId = "11111111-1111-4111-8111-111111111111" as CodeThreadId;
+const threadId = "11111111-1111-4111-8111-111111111111" as ThreadId;
 const projectId = "22222222-2222-4222-8222-222222222222" as ProjectId;
 const checkoutId = "33333333-3333-4333-8333-333333333333" as CodeCheckoutId;
 
@@ -19,20 +19,20 @@ const thread = {
   projectId,
   checkoutId,
   executionPolicy: "plan",
-} as unknown as CodeThread;
+} as unknown as ThreadWithCheckout;
 
 const checkout = { id: checkoutId } as unknown as CodeCheckoutIdentity;
 
 function resolver(
   overrides: {
-    readonly thread?: CodeThread | undefined;
+    readonly thread?: ThreadWithCheckout | undefined;
     readonly root?: string | undefined;
     readonly projectType?: "code" | "work";
     readonly ownedPids?: ReadonlySet<number>;
     readonly checkout?: CodeCheckoutIdentity;
   } = {},
 ) {
-  return createCodeThreadLocalServerScopeResolver({
+  return createCheckoutLocalServerScopeResolver({
     projects: {
       bootstrap: vi.fn().mockResolvedValue({
         active: [
@@ -58,7 +58,7 @@ function resolver(
   });
 }
 
-describe("code thread local server scope", () => {
+describe("checkout thread local server scope", () => {
   it("resolves the thread posture and the visible user project roots", async () => {
     const scope = await resolver({ ownedPids: new Set([4213]) }).resolve(
       windowId,

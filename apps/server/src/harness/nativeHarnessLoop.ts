@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import {
   decodeProviderFailure,
@@ -10,7 +11,7 @@ import {
   type CorrelationId,
   type NativeHarnessTranscriptToolCall,
   type NativeHarnessTranscriptToolResult,
-  type OctantMode,
+  type ThreadRoute,
   type ProviderContextBlock,
   type ProviderDriverKind,
   type ProviderFailure,
@@ -31,7 +32,7 @@ import type {
 } from "@octant/provider-sdk/driver";
 import { preparesInBackground } from "@octant/domain/context-compaction";
 import { estimateTurnCostUsd } from "@octant/domain/turn-metrics-display";
-import { renderProviderTurnPrompt } from "@octant/provider-sdk/chat-conformance";
+import { renderProviderTurnPrompt } from "@octant/provider-sdk/thread-conformance";
 import { Effect, Option, PubSub, Schema, Stream, type Scope } from "effect";
 import { PREDICT_NEXT_MESSAGE } from "../followUps/nativePromptPrediction";
 import { isContextOverflowFailure } from "../providers/contextOverflowRefusal";
@@ -80,8 +81,8 @@ const OMITTED_HISTORY_NOTE =
  * session has no folder, so its lead is pointed at its task list only:
  * naming files on disk would send it after something it cannot reach.
  */
-function workStillReflected(mode: OctantMode | undefined): string {
-  return mode === "chat" || mode === undefined
+function workStillReflected(mode: ThreadRoute | undefined): string {
+  return mode === THREAD_ROUTE.text || mode === undefined
     ? "Your task list still reflects that work."
     : "Your task list and the files on disk still reflect that work.";
 }
@@ -89,11 +90,11 @@ function workStillReflected(mode: OctantMode | undefined): string {
 /**
  * The note in front of a cut. It names message numbers only when the lead is
  * offered `journal-lookup` and every number it names is already journaled, so
- * the model is never handed a handle it cannot fetch. A Chat thread has no
+ * the model is never handed a handle it cannot fetch. A text thread has no
  * folder, so its note does not point the lead at files it cannot reach.
  */
 function omittedHistoryNote(
-  mode: OctantMode | undefined,
+  mode: ThreadRoute | undefined,
   journaledBefore: number | undefined,
 ): string {
   const note = `${OMITTED_HISTORY_NOTE} ${workStillReflected(mode)}`;
@@ -108,9 +109,9 @@ function omittedHistoryNote(
  * A Chat session has no folder, so its summary is asked for no files or
  * changes: naming them would send the lead after something it cannot reach.
  */
-function compactionInstruction(mode: OctantMode): string {
+function compactionInstruction(mode: ThreadRoute): string {
   const preserve =
-    mode === "chat"
+    mode === THREAD_ROUTE.text
       ? [
           "Summarize the conversation excerpts below so the conversation can",
           "continue without them. Preserve the request and goal, decisions, the",
@@ -118,7 +119,7 @@ function compactionInstruction(mode: OctantMode): string {
           "open.",
         ]
       : [
-          `Summarize the ${mode === "code" ? "coding" : "work"} session excerpts below so the session can continue`,
+          `Summarize the ${mode === THREAD_ROUTE.checkout ? "coding" : "work"} session excerpts below so the session can continue`,
           "without them. Preserve the task and goal, decisions, the files and",
           "identifiers involved, what was changed, what was verified, and what is",
           "still open.",
@@ -154,7 +155,7 @@ export interface NativeHarnessConnectionOptions {
   /** The driver the session's resume cursor names, so only that driver resumes it. */
   readonly driverKind: ProviderDriverKind;
   readonly projectRoot: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly transport: NativeHarnessTransport;
   readonly transcripts: NativeHarnessTranscriptStore;
   /** The endpoint's verdict on a turn's input; a failure refuses the turn before anything is recorded. */
@@ -2108,7 +2109,7 @@ export function createNativeHarnessConnection(
             state.steering.push({ text: message, resolve }),
           );
         }),
-      ...(options.mode === "code"
+      ...(options.mode === THREAD_ROUTE.checkout
         ? {
             compact: ({ sessionId }) =>
               Effect.tryPromise({
@@ -2367,7 +2368,7 @@ function turnStarts(messages: ReadonlyArray<NativeHarnessMessage>): ReadonlyArra
  */
 function compactionSummaryMessage(
   compaction: NativeHarnessTranscriptCompaction,
-  mode: OctantMode,
+  mode: ThreadRoute,
 ): NativeHarnessMessage {
   const replaced =
     compaction.turns === 1
@@ -2444,7 +2445,7 @@ function clipCompactionItem(value: string): string {
 function afterCompaction(
   messages: NativeHarnessMessage[],
   compaction: NativeHarnessTranscriptCompaction | undefined,
-  mode: OctantMode,
+  mode: ThreadRoute,
 ): {
   readonly messages: NativeHarnessMessage[];
   readonly compaction: NativeHarnessTranscriptCompaction | undefined;
@@ -2582,7 +2583,7 @@ export function fitRequest(
     readonly reduceOnce?: boolean | undefined;
     readonly journalNumberOf?: ((message: NativeHarnessMessage) => number | undefined) | undefined;
     /** The session's mode; absent, the note points at no folder. */
-    readonly mode?: OctantMode | undefined;
+    readonly mode?: ThreadRoute | undefined;
   },
 ): NativeHarnessRequest | undefined {
   if (options?.reduceOnce !== true && endpoint.fits(request)) return request;

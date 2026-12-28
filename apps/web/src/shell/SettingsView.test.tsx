@@ -1,10 +1,14 @@
 import { OctantCommandProvider } from "../palette/CommandRegistry";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
 import { buildTurnDiagnosticsReport } from "@octant/domain";
-import { decodeChatBootstrap } from "@octant/contracts/chat";
+import { decodeFolderlessThreadBootstrap } from "@octant/contracts/folderless-threads";
 import { decodeTodoListHostView } from "@octant/contracts/todos";
 import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
-import type { ProviderInstance, SettingsDeepLink } from "@octant/contracts";
+import {
+  decodeSettingsDeepLink,
+  type ProviderInstance,
+  type SettingsDeepLink,
+} from "@octant/contracts";
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -22,8 +26,8 @@ import { SettingsView, type SettingsViewProps } from "./SettingsView";
 import { TodoListHostSettingsContext } from "../todos/todoListHostSettingsContext";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
 import type { ReviewFlowsView } from "@octant/contracts/review-flows";
-import type { ChatController } from "../chat/useChatController";
-import type { CodeController } from "../code/useCodeController";
+import type { FolderlessThreadController } from "../folderless/useFolderlessThreadController";
+import type { CheckoutThreadController } from "../checkout/useCheckoutThreadController";
 import type { DiscoveryController } from "../providers/useDiscoveryController";
 import type { ProviderController } from "../providers/useProviderController";
 import type { OctantHostBridge } from "./hostBridge";
@@ -39,9 +43,9 @@ const retiredAccount = {
   version: 1,
 };
 
-function chatControllerFixture(): ChatController {
+function folderlessThreadControllerFixture(): FolderlessThreadController {
   return {
-    bootstrap: decodeChatBootstrap({
+    bootstrap: decodeFolderlessThreadBootstrap({
       settings: {
         defaultProviderInstanceId: "10000000-0000-4000-8000-000000000001",
         defaultModelId: "model-a",
@@ -54,10 +58,10 @@ function chatControllerFixture(): ChatController {
       threads: [],
     }),
     updateSettings: vi.fn(async () => true),
-  } as unknown as ChatController;
+  } as unknown as FolderlessThreadController;
 }
 
-function codeControllerFixture(): CodeController {
+function checkoutThreadControllerFixture(): CheckoutThreadController {
   return {
     bootstrap: {
       settings: {
@@ -72,7 +76,7 @@ function codeControllerFixture(): CodeController {
     },
     client: {},
     updateSettings: vi.fn(async () => true),
-  } as unknown as CodeController;
+  } as unknown as CheckoutThreadController;
 }
 
 function providerControllerFixture(): ProviderController {
@@ -118,7 +122,7 @@ function renderSettings(overrides: Partial<SettingsViewProps> = {}) {
 
 const COMPACTION_PAGE = { initialDeepLink: { section: "compaction" } } as const;
 const NOTIFICATIONS_PAGE = { initialDeepLink: { section: "notifications" } } as const;
-const THREADS_PAGE = { initialDeepLink: { section: "code" } } as const;
+const THREADS_PAGE = { initialDeepLink: { section: "threads" } } as const;
 
 function pageNamed(label: string) {
   const section = Object.values(octantSettingsNavigation).find((each) => each.label === label);
@@ -175,7 +179,7 @@ it("starts background Browser ownership off and saves only an explicit local cho
  * one: it shows on the access row once Full access is chosen.
  */
 const LONG_ROW_SENTENCES: ReadonlyMap<string, string> = new Map([
-  ["work-default-access", "the Full access risk is read before choosing Full access"],
+  ["folder-default-access", "the Full access risk is read before choosing Full access"],
   ["secret-store-google-cli-review", "how far a Google token reaches is read before it is stored"],
 ]);
 
@@ -360,9 +364,9 @@ describe("SettingsView", () => {
 
   it("keeps Coordinators on Orchestration and off Threads", async () => {
     renderSettings({
-      codeController: codeControllerFixture(),
+      checkoutThreadController: checkoutThreadControllerFixture(),
       // The link an earlier layout wrote for Threads & files.
-      initialDeepLink: { section: "code", setting: "code-coordinator-starting" },
+      initialDeepLink: { section: "threads", setting: "code-coordinator-starting" },
     });
     expectOpen("Orchestration");
     expect(screen.getByRole("combobox", { name: "Starting workers" })).toBeVisible();
@@ -1129,7 +1133,7 @@ describe("SettingsView", () => {
   ] as const)(
     "opens a link to the folded %s page on %s, which has no row of its own",
     (section, page) => {
-      renderSettings({ initialDeepLink: { section } });
+      renderSettings({ initialDeepLink: decodeSettingsDeepLink({ section }) });
       expectOpen(page);
       const rail = screen.getByRole("navigation", { name: "Settings sections" });
       for (const folded of [
@@ -1157,9 +1161,9 @@ describe("SettingsView", () => {
   it("holds text conversations and folder threads in one closed fold at the end of Threads", async () => {
     const user = userEvent.setup();
     const { props } = renderSettings({
-      chatController: chatControllerFixture(),
-      codeController: codeControllerFixture(),
-      workSettings: {
+      folderlessThreadController: folderlessThreadControllerFixture(),
+      checkoutThreadController: checkoutThreadControllerFixture(),
+      folderSettings: {
         busy: false,
         message: undefined,
         settings: { defaultAccess: "ask-first", strict: false, restartContinuation: true },
@@ -1176,12 +1180,12 @@ describe("SettingsView", () => {
       "Composer",
       "Replies",
       "Settled threads",
-      "Earlier thread kinds",
+      "Visibility and defaults",
     ]);
 
     const title = screen.getByText("Text conversations and folder threads");
     const fold = title.closest("details");
-    if (fold === null) throw new Error("The earlier thread kinds are not in a fold.");
+    if (fold === null) throw new Error("The thread visibility controls are missing.");
     expect(fold).not.toHaveAttribute("open");
     // Closed, it says whether either kind is out of New thread.
     expect(within(fold).getByText("Both shown")).toBeVisible();
@@ -1203,13 +1207,17 @@ describe("SettingsView", () => {
     expect(work.getByRole("group", { name: "Default access for folder threads" })).toBeVisible();
 
     await user.click(work.getByRole("switch", { name: "Show folder threads" }));
-    expect(props.onSettingsChange).toHaveBeenCalledWith({ workEnabled: false });
+    expect(props.onSettingsChange).toHaveBeenCalledWith({ folderThreadsEnabled: false });
   });
 
-  it("keeps the fold for the earlier thread kinds while both are hidden, so either can be shown again", async () => {
+  it("keeps visibility controls available when both scopes are hidden", async () => {
     const user = userEvent.setup();
     const { props } = renderSettings({
-      settings: { ...defaultShellSettings(), chatEnabled: false, workEnabled: false },
+      settings: {
+        ...defaultShellSettings(),
+        textThreadsEnabled: false,
+        folderThreadsEnabled: false,
+      },
     });
     navigateTo("Threads");
     expect(screen.getByText("Both hidden")).toBeVisible();
@@ -1217,7 +1225,7 @@ describe("SettingsView", () => {
     const show = screen.getByRole("switch", { name: "Show text conversations" });
     expect(show).not.toBeChecked();
     await user.click(show);
-    expect(props.onSettingsChange).toHaveBeenCalledWith({ chatEnabled: true });
+    expect(props.onSettingsChange).toHaveBeenCalledWith({ textThreadsEnabled: true });
   });
 
   it.each([
@@ -1228,9 +1236,9 @@ describe("SettingsView", () => {
     async (page, rows) => {
       const user = userEvent.setup();
       renderSettings({
-        chatController: chatControllerFixture(),
-        codeController: codeControllerFixture(),
-        workSettings: {
+        folderlessThreadController: folderlessThreadControllerFixture(),
+        checkoutThreadController: checkoutThreadControllerFixture(),
+        folderSettings: {
           busy: false,
           message: undefined,
           settings: { defaultAccess: "ask-first", strict: false, restartContinuation: true },
@@ -1270,8 +1278,8 @@ describe("SettingsView", () => {
 
   it("focuses a Chat row from a link written for the old Chat page", () => {
     renderSettings({
-      chatController: chatControllerFixture(),
-      initialDeepLink: { section: "chat", setting: "chat-research-backend" },
+      folderlessThreadController: folderlessThreadControllerFixture(),
+      initialDeepLink: { section: "threads", setting: "text-research-backend" },
     });
     expectOpen("Threads");
     // Its row is in the closed fold, which the link opens.
@@ -2035,14 +2043,14 @@ describe("SettingsView", () => {
   });
 
   it("keeps the active Chat field and draft when another default is saved", () => {
-    const controller = chatControllerFixture();
-    const { props, rerender } = renderSettings({ chatController: controller });
+    const controller = folderlessThreadControllerFixture();
+    const { props, rerender } = renderSettings({ folderlessThreadController: controller });
     navigateTo("Threads");
     fireEvent.click(screen.getByText("Text conversations and folder threads"));
     const field = screen.getByLabelText("Instructions for text conversations");
     field.focus();
     fireEvent.change(field, { target: { value: "An unfinished draft" } });
-    const bootstrap = decodeChatBootstrap({
+    const bootstrap = decodeFolderlessThreadBootstrap({
       ...controller.bootstrap,
       settings: {
         ...controller.bootstrap?.settings,
@@ -2050,7 +2058,7 @@ describe("SettingsView", () => {
         defaultResearchEnabled: true,
       },
     });
-    rerender(<SettingsView {...props} chatController={{ ...controller, bootstrap }} />);
+    rerender(<SettingsView {...props} folderlessThreadController={{ ...controller, bootstrap }} />);
     expect(screen.getByLabelText("Instructions for text conversations")).toBe(field);
     expect(field).toHaveFocus();
     expect(field).toHaveValue("An unfinished draft");
@@ -2058,12 +2066,12 @@ describe("SettingsView", () => {
   });
 
   it("integrates authoritative Chat defaults as a searchable section", () => {
-    const chatController = {
-      ...chatControllerFixture(),
+    const folderlessThreadController = {
+      ...folderlessThreadControllerFixture(),
       settingsMessage:
         "Text conversation settings changed elsewhere. Review the updated values and save again.",
-    } as ChatController;
-    renderSettings({ chatController });
+    } as FolderlessThreadController;
+    renderSettings({ folderlessThreadController });
 
     navigateTo("Threads");
     fireEvent.click(screen.getByText("Text conversations and folder threads"));
@@ -2076,8 +2084,8 @@ describe("SettingsView", () => {
 
   it("integrates authoritative Code defaults as a searchable section", () => {
     renderSettings({
-      codeController: codeControllerFixture(),
-      initialDeepLink: { section: "code", setting: "code-require-git" },
+      checkoutThreadController: checkoutThreadControllerFixture(),
+      initialDeepLink: { section: "threads", setting: "checkout-require-git" },
     });
     expectOpen("Threads");
     expect(screen.getByRole("switch", { name: "Require a Git repository" })).toHaveFocus();
@@ -3112,7 +3120,7 @@ describe("SettingsView", () => {
     // Embedded, it adds no second page title to Settings.
     expect(screen.queryByRole("heading", { name: "Diagnostics" })).toBeNull();
     fireEvent.click(within(turns).getByRole("button", { name: /Open the thread/ }));
-    expect(onOpenUsageSubject).toHaveBeenCalledWith("work-thread", threadId);
+    expect(onOpenUsageSubject).toHaveBeenCalledWith("thread.folder", threadId);
   });
 
   it("draws the Usage dashboard under the page's one title", async () => {
@@ -3121,7 +3129,7 @@ describe("SettingsView", () => {
         records: [
           {
             reconciliationId: "rec-1",
-            subject: { aggregateType: "chat-thread", aggregateId: "thread-1" },
+            subject: { aggregateType: "thread.text", aggregateId: "thread-1" },
             providerInstanceId: "provider-1",
             modelId: "gpt-4o",
             requestShape: "chat-turn",
@@ -4007,7 +4015,7 @@ describe("SettingsView", () => {
     const user = userEvent.setup();
     renderSettings({
       ...THREADS_PAGE,
-      codeController: codeControllerFixture(),
+      checkoutThreadController: checkoutThreadControllerFixture(),
       themeController: {
         draft: DEFAULT_THEME_SETTINGS,
         applyPatch: vi.fn(async () => true),
@@ -4022,7 +4030,7 @@ describe("SettingsView", () => {
       "Composer",
       "Replies",
       "Settled threads",
-      "Earlier thread kinds",
+      "Visibility and defaults",
     ]);
     const replies = screen.getByRole("heading", { name: "Replies" }).closest("section")!;
     replies.scrollIntoView = vi.fn();

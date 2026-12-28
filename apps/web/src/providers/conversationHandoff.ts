@@ -1,21 +1,21 @@
 import type {
-  ChatAttempt,
-  ChatAttemptHandoff,
-  ChatTurn,
+  FolderlessAttempt,
+  FolderlessAttemptHandoff,
+  FolderlessTurn,
   ProviderInstanceId,
-  WorkTurnHandoff,
+  FolderTurnHandoff,
 } from "@octant/contracts";
 import {
   accountMoveMayCopySession,
   providerKeepsConversation,
   type PickerGroup,
 } from "@octant/domain";
-import { activeChatTurns } from "@octant/domain/chat-policy";
+import { activeFolderlessTurns } from "@octant/domain/folderless-thread-policy";
 import {
   accountMoveSessionDisclosure,
   conversationHandoffDisclosure,
   omissionsDisclosure,
-} from "../code/providerSwitchHandoff";
+} from "../checkout/providerSwitchHandoff";
 import {
   handoffAccountOf,
   pendingTranscriptHandoff,
@@ -29,13 +29,13 @@ function count(value: number, one: string, many: string): string {
 }
 
 /**
- * What a Chat attempt or Work turn handed to its new provider session and what
+ * What a folderless attempt or folder turn handed to its new provider session and what
  * stayed behind, in one sentence. A provider switch reads like Code's, so the
  * three modes disclose a handoff the same way; a branch says the source's later
  * replies did not come with it.
  */
 export function threadHandoffDisclosure(
-  handoff: ChatAttemptHandoff | WorkTurnHandoff,
+  handoff: FolderlessAttemptHandoff | FolderTurnHandoff,
   label: (selection: { readonly providerInstanceId: string; readonly modelId: string }) => string,
 ): string {
   if (handoff.reason === "provider-switch") return conversationHandoffDisclosure(handoff, label);
@@ -63,16 +63,16 @@ export function threadHandoffDisclosure(
 }
 
 /**
- * The attempt whose session a Chat thread's next message takes up, read the
+ * The attempt whose session a text thread's next message takes up, read the
  * way the host reads it when the message arrives. A rewound tail turn ran in
  * a session that still holds the turns the person removed, so it is never
  * taken up again; an attempt that ran on a kept turn since the rewind (a
  * retry) started a session of its own and is the one to carry on from. With
  * nothing kept the thread starts again as it did at first.
  */
-export function chatSessionTail(turns: ReadonlyArray<ChatTurn>): {
-  readonly turn: ChatTurn | undefined;
-  readonly attempt: ChatAttempt | undefined;
+export function folderlessSessionTail(turns: ReadonlyArray<FolderlessTurn>): {
+  readonly turn: FolderlessTurn | undefined;
+  readonly attempt: FolderlessAttempt | undefined;
   /** The thread was rewound and no attempt has run since. */
   readonly rewound: boolean;
 } {
@@ -80,11 +80,11 @@ export function chatSessionTail(turns: ReadonlyArray<ChatTurn>): {
   const rewoundAt = tail?.rewound?.rewoundAt;
   if (rewoundAt === undefined)
     return { turn: tail, attempt: tail?.attempts.at(-1), rewound: false };
-  const kept = activeChatTurns(turns);
+  const kept = activeFolderlessTurns(turns);
   const since = kept
     .flatMap((turn) => turn.attempts.map((attempt) => ({ turn, attempt })))
     .filter(({ attempt }) => attempt.createdAt > rewoundAt)
-    .reduce<{ turn: ChatTurn; attempt: ChatAttempt } | undefined>(
+    .reduce<{ turn: FolderlessTurn; attempt: FolderlessAttempt } | undefined>(
       (latest, candidate) =>
         latest === undefined || candidate.attempt.createdAt >= latest.attempt.createdAt
           ? candidate
@@ -178,7 +178,7 @@ export function pendingThreadHandoff(input: {
   /** A branch (Chat) or fork (Work) that has run no turn of its own yet. */
   readonly copyWithoutSession?: "branch" | "fork" | undefined;
   /** What `latest` was to hand over and may never have delivered (`undeliveredHandoff`). */
-  readonly undelivered?: ChatAttemptHandoff | WorkTurnHandoff | undefined;
+  readonly undelivered?: FolderlessAttemptHandoff | FolderTurnHandoff | undefined;
   /**
    * `latest` is still going. Its own handoff may yet be delivered, so no
    * boundary is drawn for it again: drawn while the switching turn streamed,

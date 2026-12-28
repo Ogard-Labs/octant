@@ -3,7 +3,7 @@ import {
   saveMobileReplyDetail,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
-import type { OctantMode, ReplyDetailLevel, ReplyDetailReading } from "@octant/contracts";
+import type { ThreadRoute, ReplyDetailLevel, ReplyDetailReading } from "@octant/contracts";
 import {
   effectiveReplyDetail,
   threadReplyDetailOverride,
@@ -34,7 +34,7 @@ export interface ThreadReplyDetail {
  */
 export function useThreadReplyDetail(input: {
   readonly transport: MobileRemoteTransport | undefined;
-  readonly mode: OctantMode | undefined;
+  readonly mode: ThreadRoute | undefined;
   readonly threadId: string | undefined;
   readonly onScreen: boolean;
 }): ThreadReplyDetail {

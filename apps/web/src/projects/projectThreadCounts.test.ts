@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import { projectWork } from "./projectThreadCounts";
 
 describe("projectWork", () => {
-  it("counts the threads the Chat sidebar lists under a Chat Project", () => {
+  it("counts the threads the Chat sidebar lists under a memory Project", () => {
     const counts = projectWork({
       modeThreads: [],
       navigationRows: [],
-      chatRows: [
+      textThreadRows: [
         { projectId: "chat-project" },
         { projectId: "chat-project" },
         { projectId: "chat-project" },
@@ -18,7 +18,7 @@ describe("projectWork", () => {
     expect([...counts.keys()]).toEqual(["chat-project"]);
   });
 
-  it("counts Work and Code threads that are not archived, and not a Project's own conversation", () => {
+  it("counts folder and checkout threads that are not archived, and not a Project's own conversation", () => {
     const counts = projectWork({
       modeThreads: [
         { id: "work-a", lifecycle: "active", projectId: "work-project" },
@@ -34,7 +34,7 @@ describe("projectWork", () => {
         { threadId: "code-a" },
         { threadId: "code-conversation", projectConversation: true },
       ],
-      chatRows: [{ projectId: "chat-project" }],
+      textThreadRows: [{ projectId: "chat-project" }],
     });
 
     expect(Object.fromEntries([...counts].map(([id, { threads }]) => [id, threads]))).toEqual({
@@ -56,7 +56,7 @@ describe("projectWork", () => {
         { threadId: "b", activity: "attention", updatedAt: "2026-08-01T12:00:00.000Z" },
         { threadId: "c", updatedAt: "2026-08-01T11:00:00.000Z" },
       ],
-      chatRows: [],
+      textThreadRows: [],
     });
     expect(work.get("code")).toEqual({
       threads: 3,

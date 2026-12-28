@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useMemo } from "react";
 import { decisionWakeTimes, windowWaitingThreads } from "../decisions/decisionAccess";
 import type { OtherComputerAsk } from "../home/sections/reads/sources";
@@ -38,10 +39,10 @@ interface WindowAttentionInput extends ThreadAttentionSources {
  * visible in the window can answer its own notifications. */
 export function useWindowThreadAttention(input: WindowAttentionInput) {
   const {
-    chatThreads,
-    workThreads,
-    codeThreads,
-    codeProviderRequestsByThreadId,
+    folderlessThreads,
+    folderThreads,
+    checkoutThreads,
+    checkoutProviderRequestsByThreadId,
     pending,
     paired,
     pairedWaitsWithoutDetails,
@@ -51,12 +52,14 @@ export function useWindowThreadAttention(input: WindowAttentionInput) {
   const index = useMemo(
     () =>
       indexThreadAttention({
-        chatThreads,
-        workThreads,
-        codeThreads,
-        ...(codeProviderRequestsByThreadId === undefined ? {} : { codeProviderRequestsByThreadId }),
+        folderlessThreads,
+        folderThreads,
+        checkoutThreads,
+        ...(checkoutProviderRequestsByThreadId === undefined
+          ? {}
+          : { checkoutProviderRequestsByThreadId }),
       }),
-    [chatThreads, workThreads, codeThreads, codeProviderRequestsByThreadId],
+    [folderlessThreads, folderThreads, checkoutThreads, checkoutProviderRequestsByThreadId],
   );
 
   const wakeTimes = useMemo(
@@ -69,7 +72,7 @@ export function useWindowThreadAttention(input: WindowAttentionInput) {
     [index, snoozeClockNow],
   );
   const cursor = currentPaired
-    ? waitingThreadKey({ ...currentPaired, source: "code" })
+    ? waitingThreadKey({ ...currentPaired, source: THREAD_ROUTE.checkout })
     : currentThreadKey;
   const visibleKey = currentPaired
     ? currentPaired.covered

@@ -153,7 +153,7 @@ async function launch(executable: string, profile: "cold" | "warm" | "warm-prime
       const at = (name: string) => current.find((mark) => mark.name === name)?.at;
       if (
         at("ready-to-show") !== undefined &&
-        at("chat-bootstrap-answered") !== undefined &&
+        at("thread-bootstrap-answered") !== undefined &&
         at("usable-painted") !== undefined &&
         (seededFolder === undefined || at("thread-rows-painted") !== undefined)
       )

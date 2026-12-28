@@ -1,30 +1,36 @@
+import {
+  THREAD_COMMAND_PATH,
+  serializeThreadCommand,
+  THREAD_HEADERS,
+  THREAD_PROTOCOL,
+} from "@octant/contracts/thread-protocol";
 import { sameMobilePullRequest } from "./mobilePullRequestTarget";
 import { postWithTypedClaim } from "./typedClaim";
-import { stagedCodeAttachmentIds } from "./stagedCodeAttachmentIds";
+import { stagedCheckoutAttachmentIds } from "./stagedCheckoutAttachmentIds";
 import { decidesCodeEffectsByApproval, newTestSkips, type NewTestSkip } from "@octant/domain";
 import {
   HELD_STREAM_MEDIA_TYPE,
-  MAX_CODE_CONVERSATION_PAGE_SIZE,
+  MAX_CHECKOUT_CONVERSATION_PAGE_SIZE,
   MAX_CODE_EVIDENCE_BATCH_ITEMS,
   MAX_CODE_OPERATION_TEXT_BYTES,
   type CodeApprovalId,
-  type CodeConversationTurn,
+  type CheckoutConversationTurn,
   type ThreadRoutineReceipt,
   type CodeOperationCommand,
   type ComputerUseDestinationSelection,
   type SideChatDraftReturnReference,
   CodeOperationResult,
   type CodePullRequestReview,
-  CodeThread,
-  CodeThreadView,
-  CodeConversationPage,
-  CodeConversationWindow,
-  CodeCommandResult,
+  ThreadWithCheckout,
+  CheckoutThreadView,
+  CheckoutConversationPage,
+  CheckoutConversationWindow,
+  CheckoutThreadCommandResult,
   CodePlannerProposalOutcome,
   CodePlannerView,
   CodeEvidenceBatchResponse,
   CodeEvidenceReference,
-  CodeFailure,
+  CheckoutThreadFailure,
   decodeCodeOperationCommand,
   decodeHostAnswer,
   OWNER_UNLOCK_HEADER,
@@ -38,7 +44,7 @@ import {
 } from "@octant/contracts";
 import type { CodeOperationStreamFrame } from "@octant/contracts/code-operation-events";
 import { MobileInboxFailure, type MobileRemoteTransport } from "./mobileInboxClient";
-import { fetchMobileCodeSettings } from "./mobileHostSettings";
+import { fetchMobileCheckoutSettings } from "./mobileHostSettings";
 import { iterateNdjsonLineBatches } from "./ndjsonStream";
 import { threadRoutineReceipts } from "./threadRoutineReceipts";
 import type {
@@ -77,22 +83,22 @@ function newOperationId(): string {
 }
 
 /**
- * Resolve a Code thread (including checkoutId) through its own read. The host
- * bootstrap lists every Code thread, so a phone polling an open thread through
+ * Resolve a checkout thread (including checkoutId) through its own read. The host
+ * bootstrap lists every checkout thread, so a phone polling an open thread through
  * it downloaded the whole list on every tick. The thread read shows the
  * thread as its window sees it, so its execution policy is the effective one.
  */
-export async function loadMobileCodeThreadView(
+export async function loadMobileCheckoutThreadView(
   transport: MobileRemoteTransport,
   threadId: string,
-): Promise<CodeThreadView> {
+): Promise<CheckoutThreadView> {
   const view = await decodeJson(
     await transport.authenticatedFetch({
       method: "GET",
       path: `/api/code/threads/${encodeURIComponent(threadId)}`,
     }),
-    decodeHostAnswer(CodeThreadView),
-    "Could not load the Code thread from the host.",
+    decodeHostAnswer(CheckoutThreadView),
+    "Could not load the thread from the host.",
   );
   if (
     String(view.thread.id) !== threadId ||
@@ -104,11 +110,11 @@ export async function loadMobileCodeThreadView(
   return view;
 }
 
-export async function loadMobileCodeThread(
+export async function loadMobileCheckoutThread(
   transport: MobileRemoteTransport,
   threadId: string,
-): Promise<CodeThread> {
-  return (await loadMobileCodeThreadView(transport, threadId)).thread;
+): Promise<ThreadWithCheckout> {
+  return (await loadMobileCheckoutThreadView(transport, threadId)).thread;
 }
 
 /** One pending worker a coordinator proposed, with the version a decision echoes. */
@@ -122,7 +128,7 @@ export type MobileCoordinatorProposal = CoordinatorProposalEntry;
  */
 export async function loadMobileCoordinatorProposals(
   transport: MobileRemoteTransport,
-  thread: Pick<CodeThread, "id" | "projectId">,
+  thread: Pick<ThreadWithCheckout, "id" | "projectId">,
 ): Promise<ReadonlyArray<MobileCoordinatorProposal>> {
   const view = await decodeJson(
     await transport.authenticatedFetch({
@@ -149,10 +155,10 @@ export function mobileCoordinatorProposalPort(
       decodeJson(
         await transport.authenticatedFetch({
           method: "POST",
-          path: "/api/code/commands",
-          body: JSON.stringify(command),
+          path: THREAD_COMMAND_PATH.checkout,
+          body: serializeThreadCommand(command),
         }),
-        decodeHostAnswer(CodeCommandResult),
+        decodeHostAnswer(CheckoutThreadCommandResult),
         "The host could not prepare the worker.",
       ),
     executePlannerProposal: async (command) =>
@@ -160,7 +166,7 @@ export function mobileCoordinatorProposalPort(
         await transport.authenticatedFetch({
           method: "POST",
           path: "/api/code/planner/proposals/commands",
-          body: JSON.stringify(command),
+          body: serializeThreadCommand(command),
         }),
         decodeHostAnswer(CodePlannerProposalOutcome),
         "The proposal decision could not reach the host.",
@@ -173,7 +179,7 @@ export function mobileCoordinatorProposalPort(
           body: text,
           headers: {
             "content-type": "text/plain; charset=utf-8",
-            "x-octant-code-thread-id": String(threadId),
+            [THREAD_HEADERS.checkout.threadId]: String(threadId),
           },
           contentType: "text/plain; charset=utf-8",
         }),
@@ -182,7 +188,7 @@ export function mobileCoordinatorProposalPort(
       ),
     executeOperation: (command) => executeMobileCodeOperation(transport, command),
     readBranchPrefix: async () => {
-      const { response, decode } = await fetchMobileCodeSettings(transport);
+      const { response, decode } = await fetchMobileCheckoutSettings(transport);
       const settings = await decodeJson(
         response,
         decode,
@@ -200,8 +206,8 @@ export async function executeMobileCodeOperation(
   const response = await postWithTypedClaim(command, (body) =>
     transport.authenticatedFetch({
       method: "POST",
-      path: "/api/code/commands",
-      body: JSON.stringify(body),
+      path: THREAD_COMMAND_PATH.checkout,
+      body: serializeThreadCommand(body),
     }),
   );
   if (!response.ok) {
@@ -228,16 +234,16 @@ export async function executeMobileCodeOperation(
     }
     throw new MobileInboxFailure(
       response.status === 403 ? "rejected" : "unavailable",
-      "Code operation failed over the remote session.",
+      "Operation failed over the remote session.",
     );
   }
   const result = await decodeJson(
     response,
     decodeHostAnswer(CodeOperationResult),
-    "Code operation failed over the remote session.",
+    "Operation failed over the remote session.",
   );
   if (result.operationId !== command.operationId) {
-    throw new MobileInboxFailure("unavailable", "Code operation identity mismatch.");
+    throw new MobileInboxFailure("unavailable", "The host returned a different operation.");
   }
   return result;
 }
@@ -533,12 +539,12 @@ export async function setMobileMergeWhenReady(
     : outcome;
 }
 
-export interface MobileCodeConversationTurn {
+export interface MobileCheckoutConversationTurn {
   readonly operationId: string;
-  readonly status: CodeConversationTurn["status"];
+  readonly status: CheckoutConversationTurn["status"];
   readonly providerInstanceId?: string;
   readonly modelId?: string;
-  readonly handoff?: CodeConversationTurn["handoff"];
+  readonly handoff?: CheckoutConversationTurn["handoff"];
   readonly prompt: string;
   /** The computer no longer gives the prompt's text, which is not a prompt with none. */
   readonly promptMissing?: true;
@@ -553,62 +559,62 @@ export interface MobileCodeConversationTurn {
   /** The computer no longer gives some of the reply's text; `reply` holds the pieces it does. */
   readonly replyMissing?: true;
   /** Why a turn that failed or was interrupted ended, in the host's sanitized words. */
-  readonly failure?: Pick<NonNullable<CodeConversationTurn["failure"]>, "message">;
+  readonly failure?: Pick<NonNullable<CheckoutConversationTurn["failure"]>, "message">;
   /** The person asked to stop this turn, whatever reason its end carries. */
   readonly stopRequested?: true;
   /** What Strict kept for the launch this turn ran on; absent when it was not Strict. */
-  readonly strictKept?: NonNullable<CodeConversationTurn["strictKept"]>;
+  readonly strictKept?: NonNullable<CheckoutConversationTurn["strictKept"]>;
   /** The host started this turn to deliver owed reports; its message is not the person's. */
-  readonly delivery?: NonNullable<CodeConversationTurn["delivery"]>;
+  readonly delivery?: NonNullable<CheckoutConversationTurn["delivery"]>;
   /** Who sent the turn's message when it was not the person here. */
-  readonly sender?: NonNullable<CodeConversationTurn["sender"]>;
+  readonly sender?: NonNullable<CheckoutConversationTurn["sender"]>;
   /** What the turn did besides writing its message, oldest first; reasoning text is not read. */
-  readonly steps: ReadonlyArray<MobileCodeTurnStep>;
+  readonly steps: ReadonlyArray<MobileCheckoutTurnStep>;
   readonly stepsTruncated: boolean;
   readonly reasoningMs?: number;
   /** What changed in the checkout while the turn ran; absent when the host did not observe it. */
-  readonly changedFiles?: NonNullable<CodeConversationTurn["changedFiles"]>;
-  readonly loopNotice?: NonNullable<CodeConversationTurn["loopNotice"]>;
-  readonly stallNotice?: NonNullable<CodeConversationTurn["stallNotice"]>;
+  readonly changedFiles?: NonNullable<CheckoutConversationTurn["changedFiles"]>;
+  readonly loopNotice?: NonNullable<CheckoutConversationTurn["loopNotice"]>;
+  readonly stallNotice?: NonNullable<CheckoutConversationTurn["stallNotice"]>;
   /** The routines the turn's tool calls created, for the receipt cards under it. */
   readonly routines: ReadonlyArray<ThreadRoutineReceipt>;
   /**
    * The provider usage limit a waiting turn stopped at, so the phone can offer
    * to resume it at reset. Absent on every other turn.
    */
-  readonly usageLimit?: NonNullable<CodeConversationTurn["failure"]>["usageLimit"];
+  readonly usageLimit?: NonNullable<CheckoutConversationTurn["failure"]>["usageLimit"];
   /** The person's messages the runtime took into this turn while it ran; absent when none. */
-  readonly steeredMessages?: NonNullable<CodeConversationTurn["steeredMessages"]>;
+  readonly steeredMessages?: NonNullable<CheckoutConversationTurn["steeredMessages"]>;
   /** What the person sent with the turn's message, for the pictures under it; absent when nothing. */
-  readonly attachments?: NonNullable<CodeConversationTurn["attachments"]>;
+  readonly attachments?: NonNullable<CheckoutConversationTurn["attachments"]>;
   readonly startedAt: string;
   readonly updatedAt: string;
 }
 
-export type MobileCodeTurnStep = Extract<
-  NonNullable<CodeConversationTurn["steps"]>[number],
+export type MobileCheckoutTurnStep = Extract<
+  NonNullable<CheckoutConversationTurn["steps"]>[number],
   { readonly kind: "tool" | "review" }
 >;
 
 /**
- * How many of a Code thread's turns the phone reads at once: the newest, those
+ * How many of a checkout thread's turns the phone reads at once: the newest, those
  * ending at a message search hit, or the page before the oldest it shows.
  * Load earlier adds pages, so a live turn's page stays small.
  */
-export const MOBILE_CODE_CONVERSATION_TURNS = 20;
+export const MOBILE_CHECKOUT_CONVERSATION_TURNS = 20;
 
 /**
  * How many pieces of evidence one page resolves. A reply can take up to 256 of
  * them, so this holds the longest one whole and leaves room for older turns.
  */
-export const MOBILE_CODE_CONVERSATION_EVIDENCE_ITEMS = 8 * MAX_CODE_EVIDENCE_BATCH_ITEMS;
+export const MOBILE_CHECKOUT_CONVERSATION_EVIDENCE_ITEMS = 8 * MAX_CODE_EVIDENCE_BATCH_ITEMS;
 
 /** The forward walk's page bound, for a host without the window read. */
 const MAX_MOBILE_FORWARD_PAGES = 100;
 
-export interface MobileCodeConversation {
+export interface MobileCheckoutConversation {
   /** One contiguous run of the thread's turns, oldest first: its newest unless `hasLater`. */
-  readonly turns: ReadonlyArray<MobileCodeConversationTurn>;
+  readonly turns: ReadonlyArray<MobileCheckoutConversationTurn>;
   /** The thread has turns older than the first one here. */
   readonly hasEarlier: boolean;
   /** The thread has turns newer than the last one here: the run ends at an earlier turn. */
@@ -621,17 +627,17 @@ export interface MobileCodeConversation {
 }
 
 /**
- * A Code thread's newest turn, its identity and status alone, from one turn
+ * A checkout thread's newest turn, its identity and status alone, from one turn
  * of the window read and none of the text behind it: the phone's light look at
  * a thread it shows settled, since a turn started elsewhere reaches it no
  * other way, and one may start and finish between two looks. Null for a
  * thread with no turn; undefined from a host without the window read.
  */
-export async function readMobileCodeNewestTurn(
+export async function readMobileCheckoutNewestTurn(
   transport: MobileRemoteTransport,
   threadId: string,
 ): Promise<
-  Pick<MobileCodeConversationTurn, "operationId" | "status" | "usageLimit"> | null | undefined
+  Pick<MobileCheckoutConversationTurn, "operationId" | "status" | "usageLimit"> | null | undefined
 > {
   const response = await transport.authenticatedFetch({
     method: "GET",
@@ -641,11 +647,11 @@ export async function readMobileCodeNewestTurn(
   if (response.status === 404) return undefined;
   const window = await decodeJson(
     response,
-    decodeHostAnswer(CodeConversationWindow),
-    "Could not load the Code conversation from the host.",
+    decodeHostAnswer(CheckoutConversationWindow),
+    "Could not load the conversation from the host.",
   );
   if (String(window.threadId) !== threadId) {
-    throw new MobileInboxFailure("unavailable", "Code conversation identity mismatch.");
+    throw new MobileInboxFailure("unavailable", "The host returned a different conversation.");
   }
   const newest = window.turns.at(-1);
   return newest === undefined
@@ -660,13 +666,13 @@ export async function readMobileCodeNewestTurn(
 }
 
 /**
- * A Code thread's newest turns with the text behind every prompt and reply.
+ * A checkout thread's newest turns with the text behind every prompt and reply.
  * The window route hands back references; the evidence batch route resolves
  * them, in as many batches as they take. Turns are kept newest first while
  * their references fit the page's bound, so the newest turn always shows whole
  * and an older turn is left out rather than shown blank.
  */
-export async function loadMobileCodeConversation(
+export async function loadMobileCheckoutConversation(
   transport: MobileRemoteTransport,
   threadId: string,
   options: {
@@ -684,17 +690,17 @@ export async function loadMobileCodeConversation(
     readonly before?: string;
     /**
      * Text a previous read of this thread already holds, keyed as
-     * `MobileCodeConversation.text`. A part found here is never requested
+     * `MobileCheckoutConversation.text`. A part found here is never requested
      * again: a part's text cannot change, and a running turn's new words come
      * as new parts. Known parts still count toward the page's evidence bound
-     * (`MOBILE_CODE_CONVERSATION_EVIDENCE_ITEMS`), so the page kept is the
+     * (`MOBILE_CHECKOUT_CONVERSATION_EVIDENCE_ITEMS`), so the page kept is the
      * page a read without them would keep.
      */
     readonly knownText?: ReadonlyMap<string, string>;
   } = {},
-): Promise<MobileCodeConversation> {
-  const read = await readCodeTurns(transport, threadId, options);
-  const kept: CodeConversationTurn[] = [];
+): Promise<MobileCheckoutConversation> {
+  const read = await readCheckoutTurns(transport, threadId, options);
+  const kept: CheckoutConversationTurn[] = [];
   const wanted: EvidenceItem[] = [];
   for (const turn of [...read.turns].reverse()) {
     const items = [
@@ -704,7 +710,10 @@ export async function loadMobileCodeConversation(
         contentId: String(part.contentId),
       })),
     ];
-    if (kept.length > 0 && wanted.length + items.length > MOBILE_CODE_CONVERSATION_EVIDENCE_ITEMS) {
+    if (
+      kept.length > 0 &&
+      wanted.length + items.length > MOBILE_CHECKOUT_CONVERSATION_EVIDENCE_ITEMS
+    ) {
       break;
     }
     kept.unshift(turn);
@@ -766,7 +775,7 @@ export async function loadMobileCodeConversation(
       ...(turn.delivery === undefined ? {} : { delivery: turn.delivery }),
       ...(turn.sender === undefined ? {} : { sender: turn.sender }),
       steps: (turn.steps ?? []).filter(
-        (step): step is MobileCodeTurnStep => step.kind !== "reasoning",
+        (step): step is MobileCheckoutTurnStep => step.kind !== "reasoning",
       ),
       stepsTruncated: turn.stepsTruncated === true,
       ...(turn.reasoningMs === undefined ? {} : { reasoningMs: turn.reasoningMs }),
@@ -799,7 +808,7 @@ interface EvidenceItem {
   readonly contentId: string;
 }
 
-const EVIDENCE_UNREAD = "Could not load the Code conversation text from the host.";
+const EVIDENCE_UNREAD = "Could not load the conversation text from the host.";
 
 /** How many parts of refused batches are asked for at once, to spare a phone's connection. */
 const EVIDENCE_PARTS_AT_ONCE = 4;
@@ -866,7 +875,7 @@ async function readEvidenceBatch(
     EVIDENCE_UNREAD,
   );
   if (String(batch.threadId) !== threadId) {
-    throw new MobileInboxFailure("unavailable", "Code evidence identity mismatch.");
+    throw new MobileInboxFailure("unavailable", "The host returned details for a different turn.");
   }
   return batch.items;
 }
@@ -879,7 +888,7 @@ async function readEvidenceBatch(
 async function refusedByCode(response: Response): Promise<boolean> {
   try {
     const answer: unknown = await response.clone().json();
-    decodeHostAnswer(CodeFailure)(answer);
+    decodeHostAnswer(CheckoutThreadFailure)(answer);
     return !Object.hasOwn(answer as object, "product");
   } catch {
     return false;
@@ -894,12 +903,12 @@ async function refusedByCode(response: Response): Promise<boolean> {
  * forward read lists turns oldest first, so it is walked to the end and only
  * its tail is kept.
  */
-async function readCodeTurns(
+async function readCheckoutTurns(
   transport: MobileRemoteTransport,
   threadId: string,
   anchor: { readonly through?: string | undefined; readonly before?: string | undefined },
 ): Promise<{
-  readonly turns: ReadonlyArray<CodeConversationTurn>;
+  readonly turns: ReadonlyArray<CheckoutConversationTurn>;
   readonly hasEarlier: boolean;
   readonly hasLater: boolean;
 }> {
@@ -914,7 +923,7 @@ async function readCodeTurns(
   let response = await transport.authenticatedFetch({
     method: "GET",
     path: `${path}/window`,
-    query: `?limit=${MOBILE_CODE_CONVERSATION_TURNS}${anchored}`,
+    query: `?limit=${MOBILE_CHECKOUT_CONVERSATION_TURNS}${anchored}`,
   });
   if (before !== undefined && through === undefined && response.status === 409) {
     throw new MobileInboxFailure("stale", "The earlier turns changed; read the thread again.");
@@ -923,21 +932,21 @@ async function readCodeTurns(
     response = await transport.authenticatedFetch({
       method: "GET",
       path: `${path}/window`,
-      query: `?limit=${MOBILE_CODE_CONVERSATION_TURNS}`,
+      query: `?limit=${MOBILE_CHECKOUT_CONVERSATION_TURNS}`,
     });
   }
   if (response.status !== 404) {
     const window = await decodeJson(
       response,
-      decodeHostAnswer(CodeConversationWindow),
-      "Could not load the Code conversation from the host.",
+      decodeHostAnswer(CheckoutConversationWindow),
+      "Could not load the conversation from the host.",
     );
     if (String(window.threadId) !== threadId) {
-      throw new MobileInboxFailure("unavailable", "Code conversation identity mismatch.");
+      throw new MobileInboxFailure("unavailable", "The host returned a different conversation.");
     }
     return { turns: window.turns, hasEarlier: window.hasEarlier, hasLater: window.hasLater };
   }
-  const turns: CodeConversationTurn[] = [];
+  const turns: CheckoutConversationTurn[] = [];
   let listed = 0;
   let cursor = 0;
   for (let pages = 1; ; pages += 1) {
@@ -945,21 +954,21 @@ async function readCodeTurns(
       await transport.authenticatedFetch({
         method: "GET",
         path,
-        query: `?afterCursor=${cursor}&limit=${MAX_CODE_CONVERSATION_PAGE_SIZE}`,
+        query: `?afterCursor=${cursor}&limit=${MAX_CHECKOUT_CONVERSATION_PAGE_SIZE}`,
       }),
-      decodeHostAnswer(CodeConversationPage),
-      "Could not load the Code conversation from the host.",
+      decodeHostAnswer(CheckoutConversationPage),
+      "Could not load the conversation from the host.",
     );
     if (String(page.threadId) !== threadId) {
-      throw new MobileInboxFailure("unavailable", "Code conversation identity mismatch.");
+      throw new MobileInboxFailure("unavailable", "The host returned a different conversation.");
     }
     listed += page.turns.length;
     turns.push(...page.turns);
     // Only the tail is shown, so nothing older than it is held while walking.
-    turns.splice(0, Math.max(0, turns.length - MOBILE_CODE_CONVERSATION_TURNS));
+    turns.splice(0, Math.max(0, turns.length - MOBILE_CHECKOUT_CONVERSATION_TURNS));
     if (!page.hasMore) break;
     if (page.nextCursor <= cursor || pages >= MAX_MOBILE_FORWARD_PAGES) {
-      throw new MobileInboxFailure("unavailable", "The Code conversation did not advance.");
+      throw new MobileInboxFailure("unavailable", "The conversation did not advance.");
     }
     cursor = page.nextCursor;
   }
@@ -967,18 +976,18 @@ async function readCodeTurns(
 }
 
 /**
- * Send a follow-up on an existing Code thread: stage the prompt as evidence,
+ * Send a follow-up on an existing checkout thread: stage the prompt as evidence,
  * then start a provider turn on the thread's own checkout. The posture is the
  * thread's; the phone asks for nothing wider, and approvals the turn raises
  * stay on the host.
  */
-export async function sendMobileCodeTurn(input: {
+export async function sendMobileCheckoutTurn(input: {
   /** The person typed the prompt into the composer; a claim, believed only on their own routes. */
   readonly typedByPerson?: true;
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;
   readonly prompt: string;
-  /** Images already staged for this thread with `uploadMobileCodeAttachment`. */
+  /** Images already staged for this thread with `uploadMobileCheckoutAttachment`. */
   readonly attachmentIds?: ReadonlyArray<string>;
   /** Relative `@file` paths picked in the composer; the host classifies and reads them. */
   readonly fileMentionPaths?: ReadonlyArray<string>;
@@ -994,9 +1003,9 @@ export async function sendMobileCodeTurn(input: {
     throw new MobileInboxFailure("unavailable", "Prompt text is required.");
   }
   if (new TextEncoder().encode(prompt).byteLength > MAX_CODE_OPERATION_TEXT_BYTES) {
-    throw new MobileInboxFailure("rejected", "Code prompts must be at most 64 KiB.");
+    throw new MobileInboxFailure("rejected", "Prompts must be at most 64 KiB.");
   }
-  const thread = await loadMobileCodeThread(input.transport, input.threadId);
+  const thread = await loadMobileCheckoutThread(input.transport, input.threadId);
   const evidence = await decodeJson(
     await input.transport.authenticatedFetch({
       method: "PUT",
@@ -1004,7 +1013,7 @@ export async function sendMobileCodeTurn(input: {
       body: prompt,
       headers: {
         "content-type": "text/plain; charset=utf-8",
-        "x-octant-code-thread-id": String(thread.id),
+        [THREAD_HEADERS.checkout.threadId]: String(thread.id),
       },
       contentType: "text/plain; charset=utf-8",
     }),
@@ -1025,7 +1034,7 @@ export async function sendMobileCodeTurn(input: {
     ...(input.attachmentIds === undefined || input.attachmentIds.length === 0
       ? {}
       : {
-          attachmentIds: stagedCodeAttachmentIds(input.attachmentIds),
+          attachmentIds: stagedCheckoutAttachmentIds(input.attachmentIds),
         }),
     ...(input.fileMentionPaths === undefined || input.fileMentionPaths.length === 0
       ? {}
@@ -1039,7 +1048,7 @@ export async function sendMobileCodeTurn(input: {
       : { computerUseDestination: input.computerUseDestination }),
   });
   if (started.kind !== "provider-turn-state") {
-    throw new MobileInboxFailure("unavailable", "The host did not start the Code turn.");
+    throw new MobileInboxFailure("unavailable", "The host did not start the turn.");
   }
   return started;
 }
@@ -1063,7 +1072,7 @@ export type MobilePushTargetRead =
 /** Where a push from this observation goes: the branch, to its own name on its remote. */
 export function mobilePushTarget(
   observed: Extract<CodeOperationResult, { readonly kind: "git-observed" }>,
-  thread: Pick<CodeThread, "deliveryTarget">,
+  thread: Pick<ThreadWithCheckout, "deliveryTarget">,
 ): MobilePushTargetRead {
   if (observed.head.kind !== "branch") return { status: "no-branch" };
   const names = observed.remotes.map((remote) => String(remote.name));
@@ -1090,7 +1099,7 @@ export function mobilePushTarget(
 
 export async function readMobilePushTarget(
   transport: MobileRemoteTransport,
-  thread: CodeThread,
+  thread: ThreadWithCheckout,
 ): Promise<MobilePushTargetRead> {
   const observed = await executeMobileCodeOperation(
     transport,
@@ -1145,13 +1154,13 @@ export type MobilePushOutcome =
     };
 
 /**
- * Pushes the branch a Code thread's checkout stands on to its own name on its
+ * Pushes the branch a checkout thread's checkout stands on to its own name on its
  * remote. It never forces. `shownBranch` is the branch the person's button
  * named: a checkout that has moved since is refused rather than pushed unseen.
  */
 export async function pushMobileCodeBranch(input: {
   readonly transport: MobileRemoteTransport;
-  readonly thread: CodeThread;
+  readonly thread: ThreadWithCheckout;
   readonly shownBranch?: string;
   readonly shownTarget?: MobilePushTarget;
   readonly confirmOperation?: (command: CodeOperationCommand) => Promise<string | undefined>;
@@ -1267,13 +1276,13 @@ export type MobileCreatePullRequestOutcome =
     };
 
 /**
- * Opens a pull request for a Code thread's delivery branch (optionally pushing
+ * Opens a pull request for a checkout thread's delivery branch (optionally pushing
  * unpushed local commits first). On approval-gated threads, mints a one-use
  * device approval through `confirmOperation` for push and create.
  */
 export async function createMobilePullRequest(input: {
   readonly transport: MobileRemoteTransport;
-  readonly thread: CodeThread;
+  readonly thread: ThreadWithCheckout;
   readonly title: string;
   readonly body: string;
   readonly baseBranch?: string;
@@ -1447,12 +1456,12 @@ export type MobilePullBranchOutcome =
   | { readonly status: "refused"; readonly message: string };
 
 /**
- * Fast-forwards a Code thread's checkout to its delivery remote branch of the
+ * Fast-forwards a checkout thread's checkout to its delivery remote branch of the
  * same name (`observe-git` -> `pull-git`). Never merges or rebases.
  */
 export async function pullMobileCodeBranch(input: {
   readonly transport: MobileRemoteTransport;
-  readonly thread: CodeThread;
+  readonly thread: ThreadWithCheckout;
   readonly confirmOperation?: (command: CodeOperationCommand) => Promise<string | undefined>;
 }): Promise<MobilePullBranchOutcome> {
   if (input.thread.executionPolicy === "plan") {
@@ -1528,7 +1537,7 @@ const TERMINAL_BROWSER_GRANT_REFUSALS: Readonly<Record<TerminalBrowserGrantRefus
   {
     "not-local-window":
       "Only the person at a window on this computer can change Browser access for a terminal.",
-    "not-a-code-thread": "Only a Code thread's terminal can use the Browser.",
+    [THREAD_PROTOCOL.checkoutRequired]: "This terminal cannot use the Browser.",
     "thread-not-active":
       "This thread is archived or settled, so its terminal cannot change Browser access.",
     "window-cannot-open-thread": "This session cannot open this thread's Project.",
@@ -1538,10 +1547,10 @@ const TERMINAL_BROWSER_GRANT_REFUSALS: Readonly<Record<TerminalBrowserGrantRefus
     "grant-unavailable": "Octant could not change Browser access for this terminal.",
   };
 
-/** Revokes an active Terminal Browser grant on a Code thread terminal without stopping the shell. */
+/** Revokes an active Terminal Browser grant on a checkout thread terminal without stopping the shell. */
 export async function revokeMobileTerminalBrowserGrant(input: {
   readonly transport: MobileRemoteTransport;
-  readonly thread: Pick<CodeThread, "id" | "checkoutId">;
+  readonly thread: Pick<ThreadWithCheckout, "id" | "checkoutId">;
   readonly terminalId: string;
 }): Promise<
   | { readonly status: "revoked"; readonly result: CodeOperationResult }
@@ -1633,7 +1642,7 @@ export async function followMobileCodeOperation(input: {
   if (!response.ok) {
     throw new MobileInboxFailure(
       response.status === 403 ? "rejected" : "unavailable",
-      "Could not follow the Code turn on the host.",
+      "Could not follow the turn on the host.",
     );
   }
   input.onHeard?.();
@@ -1676,7 +1685,7 @@ export async function followMobileCodeOperation(input: {
     if (frames.length > 0) input.onFrames(frames);
     if (ending === "snapshot-required") return { status: "snapshot-required" };
     if (ending === "invalid") {
-      throw new MobileInboxFailure("unavailable", "The host returned an invalid Code turn stream.");
+      throw new MobileInboxFailure("unavailable", "The host returned an invalid turn stream.");
     }
   }
   return { status: "closed" };

@@ -1,4 +1,8 @@
-import { decodeNavigatorProposalDecision, type WindowId } from "@octant/contracts";
+import {
+  encodeNavigatorOpenRequestList,
+  decodeNavigatorProposalDecision,
+  type WindowId,
+} from "@octant/contracts";
 import type { NavigatorFollowedThreads } from "./navigatorFollowedThreads";
 import type { NavigatorOpenRequests } from "./navigatorOpenRequests";
 import type { NavigatorProposalService } from "./navigatorProposalService";
@@ -126,7 +130,10 @@ export function createNavigatorAssistantRouteHandler(
 
     if (request.method === "POST" && url.pathname === TAKE_OPENS_PATH) {
       return json(
-        { kind: "navigator-open-list", opens: dependencies.opens.take(windowId) },
+        encodeNavigatorOpenRequestList({
+          kind: "navigator-open-list",
+          opens: dependencies.opens.take(windowId),
+        }),
         200,
         origin,
       );

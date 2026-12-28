@@ -16,7 +16,7 @@ import type {
   ImageArtifactId,
   ImageDescribedBy,
   ImageJobId,
-  OctantMode,
+  ThreadRoute,
   ProviderInstanceId,
   ProviderModelId,
   ProviderToolDefinition,
@@ -66,7 +66,7 @@ export interface MediaToolCallInput {
  * Exposes no window id, thread id, filesystem path, or host service handle.
  */
 export interface MediaToolTurnContext {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   /** Whether this turn has a confined thread folder (Work/Code; false in Chat). */
   readonly hasFolder: boolean;
   /** Whether the host runs this turn unattended (routine, goal loop, resume). */
@@ -354,6 +354,6 @@ export interface MediaToolSet {
 export interface MediaToolPluginDefinition {
   readonly kind: MediaToolContributionKind;
   readonly id: string;
-  readonly modes: ReadonlyArray<OctantMode>;
+  readonly modes: ReadonlyArray<ThreadRoute>;
   readonly createTools: (port: MediaToolHostPort) => MediaToolSet | undefined;
 }

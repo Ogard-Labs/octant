@@ -73,7 +73,7 @@ import {
   type UnpackVerifiedBuildInput,
   type UnpackVerifiedBuildResult,
 } from "./hostUpdateRunner";
-import { readAggregateVersion } from "./persistence/chatProjection";
+import { readAggregateVersion } from "./persistence/folderlessThreadProjection";
 import type { Journal } from "./persistence/journal";
 import type { SqliteConnection } from "./persistence/sqlitePort";
 import {
@@ -2457,7 +2457,7 @@ export class HostUpdateService {
       const rows = this.#options.connection
         .prepare(
           `SELECT payload_json FROM event_journal
-           WHERE aggregate_type = ? AND event_name = ?
+           WHERE stream = ? AND event_name = ?
            ORDER BY global_sequence DESC
            LIMIT ?`,
         )

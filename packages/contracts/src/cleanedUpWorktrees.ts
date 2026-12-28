@@ -1,16 +1,16 @@
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
 import { ProjectId } from "./projects";
 
 /**
- * A Code thread whose worktree folder the host removed to save space and can
+ * A checkout thread whose worktree folder the host removed to save space and can
  * bring back: its branch, history and checkpoints are kept. `cleaning-up` and
  * `restoring` are a cleanup or restore a restart interrupted; the thread takes
  * no turn in any of the three states until the checkout is restored.
  */
 export const CleanedUpWorktree = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   projectId: ProjectId,
   title: Schema.String.check(Schema.isMaxLength(512)),
   branch: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(255)),
@@ -27,7 +27,7 @@ export type CleanedUpWorktreeList = typeof CleanedUpWorktreeList.Type;
 
 /** Restoring carries `confirmed: true`: the window asks first. */
 export const RestoreCleanedUpWorktreeRequest = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   confirmed: Schema.Literal(true),
 });
 export type RestoreCleanedUpWorktreeRequest = typeof RestoreCleanedUpWorktreeRequest.Type;
@@ -52,7 +52,7 @@ export type CleanedUpWorktreeRefusalReason = typeof CleanedUpWorktreeRefusalReas
 export const RestoreCleanedUpWorktreeResult = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("cleaned-up-worktree-restored"),
-    threadId: CodeThreadId,
+    threadId: ThreadId,
   }),
   Schema.Struct({
     kind: Schema.Literal("cleaned-up-worktree-refused"),

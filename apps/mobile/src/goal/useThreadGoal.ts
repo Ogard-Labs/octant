@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo } from "react-native";
 import {
@@ -38,7 +39,7 @@ interface HeldGoal {
 export interface ThreadGoalState {
   /**
    * `off`: nothing to offer here, because the thread is a Chat, this phone may
-   * not read Goals, or a Code thread has none. `unsupported`: the computer
+   * not read Goals, or a checkout thread has none. `unsupported`: the computer
    * runs an Octant without this for a phone.
    */
   readonly state: "off" | "loading" | "ready" | "unsupported" | "unavailable";
@@ -83,7 +84,7 @@ export function useThreadGoal(input: {
     input.enabled &&
     transport !== undefined &&
     threadId !== undefined &&
-    (mode === "work" || mode === "code");
+    (mode === THREAD_ROUTE.folder || mode === THREAD_ROUTE.checkout);
   const [supported, setSupported] = useState(true);
   const load = useCallback(async () => {
     if (transport === undefined || threadId === undefined)
@@ -220,14 +221,14 @@ export function useThreadGoal(input: {
     !enabled || status === "refused"
       ? "off"
       : status === "unsupported"
-        ? mode === "code"
+        ? mode === THREAD_ROUTE.checkout
           ? "off"
           : "unsupported"
         : held !== undefined
-          ? mode === "code" && goal === null
+          ? mode === THREAD_ROUTE.checkout && goal === null
             ? "off"
             : "ready"
-          : mode === "code"
+          : mode === THREAD_ROUTE.checkout
             ? "off"
             : resource.error !== undefined
               ? "unavailable"

@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { createHash } from "node:crypto";
 import { decodeContextSubjectRef, type ThreadConnectorAppReceipt } from "@octant/contracts";
 import { isDeletingOrPurgedSubject } from "./agentRunContentStore";
@@ -6,7 +7,7 @@ import {
   copyThreadConnectorAppNotes,
   purgeThreadConnectorAppNotes,
 } from "./threadConnectorAppNoteStore";
-import { THREAD_AGGREGATE_TYPE_BY_MODE } from "./threadIdentity";
+import { THREAD_STREAM_BY_ROUTE } from "./threadIdentity";
 
 /**
  * The interactive app a connector's tool named, kept beside its call so the
@@ -17,7 +18,7 @@ import { THREAD_AGGREGATE_TYPE_BY_MODE } from "./threadIdentity";
  * content a purge has to destroy, and a rebuild must not clear what no replay
  * can restore. A page is kept once per thread, however many calls draw it.
  */
-export type ThreadConnectorAppMode = "chat" | "work" | "code";
+export type ThreadConnectorAppMode = ThreadRoute;
 
 export type ConnectorAppPermission = "camera" | "microphone" | "geolocation" | "clipboardWrite";
 
@@ -118,7 +119,7 @@ export function writeThreadConnectorApp(
   },
 ): ConnectorAppKeepOutcome {
   const subject = decodeContextSubjectRef({
-    aggregateType: THREAD_AGGREGATE_TYPE_BY_MODE[input.mode],
+    aggregateType: THREAD_STREAM_BY_ROUTE[input.mode],
     aggregateId: input.threadId,
   });
   // A late call must not bring content back while a deletion runs or after a purge.

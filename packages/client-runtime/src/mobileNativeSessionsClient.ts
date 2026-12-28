@@ -16,7 +16,7 @@ export type {
 
 /**
  * Lists adoptable provider-native sessions and any adopted session history for
- * a Code thread (`GET /api/code-native-sessions?threadId=...`).
+ * a checkout thread (`GET /api/code-native-sessions?threadId=...`).
  */
 export async function loadMobileCodeNativeSessions(input: {
   readonly transport: MobileRemoteTransport;
@@ -37,7 +37,7 @@ export async function loadMobileCodeNativeSessions(input: {
   }
 }
 
-/** Adopts a provider-native session into an empty Code thread. */
+/** Adopts a provider-native session into an empty checkout thread. */
 export async function adoptMobileCodeNativeSession(input: {
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;
@@ -67,7 +67,7 @@ export async function adoptMobileCodeNativeSession(input: {
 
 /**
  * Lists adoptable provider-native sessions and any adopted session history for
- * a Work thread (`GET /api/work-native-sessions?threadId=...`).
+ * a folder thread (`GET /api/work-native-sessions?threadId=...`).
  */
 export async function loadMobileWorkNativeSessions(input: {
   readonly transport: MobileRemoteTransport;
@@ -88,7 +88,7 @@ export async function loadMobileWorkNativeSessions(input: {
   }
 }
 
-/** Adopts a provider-native session into an empty Work thread. */
+/** Adopts a provider-native session into an empty folder thread. */
 export async function adoptMobileWorkNativeSession(input: {
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;

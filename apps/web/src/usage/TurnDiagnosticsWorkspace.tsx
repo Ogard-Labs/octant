@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import {
   Fragment,
@@ -11,7 +12,7 @@ import {
 } from "react";
 import type {
   DiagnosticsPercentiles,
-  OctantMode,
+  ThreadRoute,
   ProviderInstance,
   TurnDiagnosticsBucketSize,
   TurnDiagnosticsReport,
@@ -24,7 +25,7 @@ import { formatCacheHit } from "@octant/domain";
 import { Copy, RefreshCw } from "../ui/icons";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
-import { THREAD_TYPE_FILTER_OPTIONS } from "../shell/threadTypeLabels";
+import { THREAD_SCOPE_FILTER_OPTIONS } from "../shell/threadScopeLabels";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { Surface, SurfaceHeader, SurfaceSection } from "../surface/SurfaceHeader";
 import { DiagnosticsDashboardView } from "./DiagnosticsDashboardView";
@@ -181,10 +182,10 @@ const RETRY_WORDS = {
   "empty-completion": "Empty reply",
 } as const;
 
-const SUBJECT_TYPE: Readonly<Record<OctantMode, string>> = {
-  chat: "chat-thread",
-  work: "work-thread",
-  code: "code-thread",
+const SUBJECT_TYPE: Readonly<Record<ThreadRoute, string>> = {
+  [THREAD_ROUTE.text]: "thread.text",
+  [THREAD_ROUTE.folder]: "thread.folder",
+  [THREAD_ROUTE.checkout]: "thread.checkout",
 };
 
 type DiagnosticsRequest = Parameters<UsageClient["diagnostics"]>[0];
@@ -213,7 +214,7 @@ export function TurnDiagnosticsWorkspace(props: TurnDiagnosticsWorkspaceProps) {
   const now = props.now ?? Date.now;
   const [preset, setPreset] = useState<RangePreset>("7d");
   const [bucket, setBucket] = useState<TurnDiagnosticsBucketSize>("day");
-  const [filter, setFilter] = useState<{ mode?: OctantMode; providerInstanceId?: string }>({});
+  const [filter, setFilter] = useState<{ mode?: ThreadRoute; providerInstanceId?: string }>({});
   // The moment a relative range is measured back from: set when the range is
   // chosen or the page is refreshed, so a re-render never moves the window.
   const [anchor, setAnchor] = useState(() => now());
@@ -401,13 +402,13 @@ export function TurnDiagnosticsWorkspace(props: TurnDiagnosticsWorkspaceProps) {
           />
         </label>
         <label className="usage-workspace__field">
-          <span className="sr-only">Thread type</span>
+          <span className="sr-only">Thread scope</span>
           <OctantSelectField
-            aria-label="Filter diagnostics by thread type"
+            aria-label="Filter diagnostics by thread scope"
             onValueChange={(value) =>
-              setFilter((previous) => withField(previous, "mode", value as OctantMode | ""))
+              setFilter((previous) => withField(previous, "mode", value as ThreadRoute | ""))
             }
-            options={THREAD_TYPE_FILTER_OPTIONS}
+            options={THREAD_SCOPE_FILTER_OPTIONS}
             value={filter.mode ?? ""}
           />
         </label>
@@ -974,10 +975,10 @@ function Figure(props: { readonly label: string; readonly value: string }) {
 }
 
 function withField<K extends "mode" | "providerInstanceId">(
-  previous: { mode?: OctantMode; providerInstanceId?: string },
+  previous: { mode?: ThreadRoute; providerInstanceId?: string },
   key: K,
   value: string,
-): { mode?: OctantMode; providerInstanceId?: string } {
+): { mode?: ThreadRoute; providerInstanceId?: string } {
   const next = { ...previous };
   if (value === "") delete next[key];
   else Object.assign(next, { [key]: value });

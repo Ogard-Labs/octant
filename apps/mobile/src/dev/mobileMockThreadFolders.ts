@@ -1,4 +1,5 @@
-import type { OctantMode } from "@octant/contracts";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts";
 import {
   decodeThreadFolderCommand,
   decodeThreadFolderState,
@@ -26,18 +27,18 @@ function json(value: unknown, status = 200): Response {
 
 /**
  * The sample computer's thread folders, changed through the same policy a
- * computer applies. One folder has a Work and a Code thread in it, so the
+ * computer applies. One folder has a Work and a checkout thread in it, so the
  * sample shows a folder that spans both.
  */
 export function createMockThreadFolders(input: {
   readonly clock: SampleClock;
   readonly on: () => boolean;
-  readonly filed: { readonly work: string; readonly code: string };
+  readonly filed: { readonly folder: string; readonly checkout: string };
 }) {
   const { clock } = input;
   let made = 0;
   const nextId = () => `9f000000-0000-4000-8000-${String(++made).padStart(12, "0")}`;
-  const sample = (mode: OctantMode, threadId: string): ThreadFolderState => {
+  const sample = (mode: ThreadRoute, threadId: string): ThreadFolderState => {
     const folderId = nextId();
     return decodeThreadFolderState({
       mode,
@@ -58,9 +59,9 @@ export function createMockThreadFolders(input: {
       version: 1,
     });
   };
-  const lists = new Map<OctantMode, ThreadFolderState>([
-    ["work", sample("work", input.filed.work)],
-    ["code", sample("code", input.filed.code)],
+  const lists = new Map<ThreadRoute, ThreadFolderState>([
+    [THREAD_ROUTE.folder, sample(THREAD_ROUTE.folder, input.filed.folder)],
+    [THREAD_ROUTE.checkout, sample(THREAD_ROUTE.checkout, input.filed.checkout)],
   ]);
 
   const refuse = (status: number, category: string, message: string) =>

@@ -4,24 +4,24 @@ import {
   type ProjectGithubAccounts,
   type ProjectGithubLoginFailure,
 } from "../github/projectGithubAccounts";
-import type { CodeCheckoutId, CodeThreadId, ProjectId, GithubProfileRef } from "@octant/contracts";
+import type { CodeCheckoutId, ThreadId, ProjectId, GithubProfileRef } from "@octant/contracts";
 import type {
   ForgeDeliveryTarget,
   ForgePullRequestPort,
   ForgePullRequestSwitchPort,
   ForgePullRequestViewedPort,
-} from "../code/forgePullRequestPorts";
-import { GhPullRequestActionPort } from "../code/ghPullRequestActionPort";
+} from "../checkout/forgePullRequestPorts";
+import { GhPullRequestActionPort } from "../checkout/ghPullRequestActionPort";
 import {
   createGhCommandPort,
   GhPullRequestPort,
   type GhCommandPort,
-} from "../code/ghPullRequestPort";
-import { GhPullRequestSwitchPort } from "../code/ghPullRequestSwitchPort";
-import { GhPullRequestViewedPort } from "../code/ghPullRequestViewedPort";
+} from "../checkout/ghPullRequestPort";
+import { GhPullRequestSwitchPort } from "../checkout/ghPullRequestSwitchPort";
+import { GhPullRequestViewedPort } from "../checkout/ghPullRequestViewedPort";
 
 export type DeliveryTargetResolver = (
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId?: CodeCheckoutId,
 ) => Promise<ForgeDeliveryTarget | undefined>;
 
@@ -49,7 +49,7 @@ export interface GithubForgeBridge {
   /** Settles once the admitted hosts were read at least once. */
   readonly hostsSettled?: () => Promise<void>;
   readonly ports?: GithubForgeBridgePorts;
-  readonly threadProject?: (threadId: CodeThreadId) => ProjectId | undefined;
+  readonly threadProject?: (threadId: ThreadId) => ProjectId | undefined;
   readonly withProject?: <T>(
     projectId: ProjectId,
     host: string,
@@ -65,7 +65,7 @@ export function createGithubForgeBridge(options: {
   readonly projects?: {
     readonly accounts: Pick<ProjectGithubAccounts, "resolve">;
     readonly profile: (projectId: ProjectId) => GithubProfileRef | undefined;
-    readonly threadProject: (threadId: CodeThreadId) => ProjectId | undefined;
+    readonly threadProject: (threadId: ThreadId) => ProjectId | undefined;
   };
   readonly ghExecutable?: string;
   readonly admittedHosts: () => ReadonlySet<string>;

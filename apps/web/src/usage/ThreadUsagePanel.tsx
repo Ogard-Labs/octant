@@ -1,3 +1,4 @@
+import { isThreadStream } from "@octant/contracts/thread-route";
 import { ChartNoAxesColumn, CircleSlash } from "../ui/icons";
 import {
   EnvironmentGroup,
@@ -13,7 +14,6 @@ import {
 import {
   decodeAggregateVersion,
   type SpendCeilingSnapshot,
-  type SpendCeilingThreadType,
   type UsageQueryFilter,
 } from "@octant/contracts";
 import type { UsageDashboardClient } from "@octant/client-runtime";
@@ -133,10 +133,6 @@ function requestsReading(requests: number, withoutUsage: number): string {
     : `${count} · ${withoutUsage.toLocaleString("en")} without usage`;
 }
 
-function isThreadType(value: string): value is SpendCeilingThreadType {
-  return value === "chat-thread" || value === "work-thread" || value === "code-thread";
-}
-
 function displayedSpendRemaining(
   snapshot: SpendCeilingSnapshot | undefined,
 ): ReadonlyArray<string> | undefined {
@@ -183,7 +179,7 @@ export function useThreadSpendCeiling(subject: SpendCeilingSubject): SpendCeilin
     if (client === undefined) return;
     const snapshot = await client.snapshot({
       threadId: subjectId,
-      ...(isThreadType(subjectType) ? { threadType: subjectType } : {}),
+      ...(isThreadStream(subjectType) ? { threadType: subjectType } : {}),
       ...(projectId === undefined ? {} : { projectId }),
     });
     if (current.current === key) setAnswer({ key, snapshot });
@@ -214,7 +210,7 @@ export function ThreadSpendCeiling(props: {
 }) {
   const { client, snapshot, subject } = props.ceiling;
   const display = useSettingsDisplay();
-  const threadType = isThreadType(subject.subjectType) ? subject.subjectType : undefined;
+  const threadType = isThreadStream(subject.subjectType) ? subject.subjectType : undefined;
   const [budget, setBudget] = useState("");
   const [turns, setTurns] = useState("");
   const [hours, setHours] = useState("");

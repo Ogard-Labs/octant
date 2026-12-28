@@ -4,7 +4,7 @@ import { parkedStopReleased } from "./providerAccountMovePolicy";
 
 /** A thread's latest turn, as far as a usage-limit stop cares. */
 export interface UsageLimitStopCandidate {
-  /** A Chat attempt's outcome, or a Work or Code turn's status. */
+  /** A folderless attempt's outcome, or a folder or checkout turn's status. */
   readonly state: string | undefined;
   readonly limit: ProviderUsageLimit | undefined;
   readonly turnId: string | undefined;

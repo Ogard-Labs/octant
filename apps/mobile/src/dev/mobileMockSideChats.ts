@@ -2,8 +2,8 @@ import {
   decodeSideChatDraftPrepared,
   decodeSideChatSidecar,
   decodeThreadMentionCommand,
-  type ChatThreadView,
-  type OctantMode,
+  type FolderlessThreadView,
+  type ThreadRoute,
   type SideChatSidecar,
 } from "@octant/contracts";
 
@@ -13,7 +13,7 @@ import {
  */
 
 export interface MockSideChatSource {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly title: string;
   readonly version: number;
 }
@@ -29,7 +29,7 @@ export function createMockSideChats(input: {
   readonly source: (threadId: string) => MockSideChatSource | undefined;
   /** Makes an empty conversation the lists do not hold. */
   readonly createConversation: (threadId: string, title: string) => void;
-  readonly conversation: (threadId: string) => ChatThreadView | undefined;
+  readonly conversation: (threadId: string) => FolderlessThreadView | undefined;
   readonly stamp: () => string;
 }) {
   const bySource = new Map<string, SideChatSidecar>();

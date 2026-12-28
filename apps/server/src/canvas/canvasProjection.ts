@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   CANVAS_AGGREGATE_TYPE,
   decodeCanvasCreated,
@@ -36,7 +37,7 @@ export interface CanvasProvenanceKey {
   /** The Canvas's Project, or null for a Chat Canvas that belongs to its thread alone. */
   readonly projectId: ProjectId | null;
   readonly threadId: string;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
 }
 
 /**

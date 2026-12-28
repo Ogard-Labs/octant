@@ -1,6 +1,8 @@
+import { THREAD_PROTOCOL } from "./threadProtocol";
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CodeTerminalId, CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
+import { CodeTerminalId } from "./checkoutThreads";
 import { UtcTimestamp } from "./events";
 import { WindowId } from "./shell";
 export {
@@ -9,14 +11,14 @@ export {
 } from "./terminalBrowserEnvironment";
 
 /**
- * The two variables a Code thread terminal is started with when its Browser
+ * The two variables a checkout thread terminal is started with when its Browser
  * grant is on. The first is the loopback address of the terminal's own
  * endpoint, the second the bearer token for it. A provider CLI the person types
  * into that terminal inherits them; nothing else on the machine receives them.
  */
 export const TERMINAL_BROWSER_GRANT_EVENT_NAMES = {
-  issued: "code.terminal-browser-grant-issued@1",
-  revoked: "code.terminal-browser-grant-revoked@1",
+  issued: "checkout.terminal-browser-grant-issued@1",
+  revoked: "checkout.terminal-browser-grant-revoked@1",
 } as const;
 
 export const TerminalBrowserGrantId = Schema.String.pipe(
@@ -28,8 +30,8 @@ export type TerminalBrowserGrantId = typeof TerminalBrowserGrantId.Type;
 /**
  * Why the host would not mint, or would not switch off, a grant. Each reason is
  * one the person can act on: `not-local-window` is a paired device asking,
- * `not-a-code-thread` covers an unknown id and a Work or Chat thread alike (a
- * Work thread has no shell, and the answer must not say which it was),
+ * the checkout refusal covers both an unknown ID and a thread without
+ * a checkout, so the answer cannot disclose which one it was,
  * `thread-not-active` is an archived or put-away thread, `window-cannot-open-thread`
  * is a window that does not hold the thread's Project, `browser-unavailable` is a
  * host or thread that lends no Browser, `terminal-already-granted` is a second
@@ -39,7 +41,7 @@ export type TerminalBrowserGrantId = typeof TerminalBrowserGrantId.Type;
  */
 export const TerminalBrowserGrantRefusalReason = Schema.Literals([
   "not-local-window",
-  "not-a-code-thread",
+  THREAD_PROTOCOL.checkoutRequired,
   "thread-not-active",
   "window-cannot-open-thread",
   "browser-unavailable",
@@ -68,7 +70,7 @@ export type TerminalBrowserGrantRevokeReason = typeof TerminalBrowserGrantRevoke
 
 const GrantTarget = {
   grantId: TerminalBrowserGrantId,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   terminalId: CodeTerminalId,
 } as const;
 

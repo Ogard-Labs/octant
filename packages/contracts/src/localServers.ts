@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
 import { UtcTimestamp } from "./events";
 import { ProjectId } from "./projects";
 
@@ -113,7 +113,7 @@ export type LocalServerBindScope = typeof LocalServerBindScope.Type;
 export const LocalServerHealth = Schema.Literals(["listening", "unresponsive", "unknown"]);
 export type LocalServerHealth = typeof LocalServerHealth.Type;
 
-/** Whether the listener belongs to this Code thread's checkout or is a leftover. */
+/** Whether the listener belongs to this checkout thread's checkout or is a leftover. */
 export const LocalServerAttribution = Schema.Literals(["current-checkout", "other"]);
 export type LocalServerAttribution = typeof LocalServerAttribution.Type;
 
@@ -169,12 +169,12 @@ export const LocalServerListener = Schema.Struct({
 export type LocalServerListener = typeof LocalServerListener.Type;
 
 /**
- * One ephemeral observation for a bound Code thread. `currentCheckout` rows
+ * One ephemeral observation for a bound checkout thread. `currentCheckout` rows
  * render above `other` leftovers; the split is authoritative rather than a
  * renderer-side sort so remote clients see the same grouping.
  */
 export const LocalServerSnapshot = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   projectId: ProjectId,
   currentCheckout: Schema.Array(LocalServerListener),
   other: Schema.Array(LocalServerListener),
@@ -197,7 +197,7 @@ export type LocalServerStopConfirmation = typeof LocalServerStopConfirmation.Typ
 
 const CommandFields = {
   requestId: LocalServerRequestId,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   projectId: ProjectId,
 } as const;
 
@@ -286,7 +286,7 @@ export const RunningServiceOwnership = Schema.Literals(["octant-owned", "left-ov
 export type RunningServiceOwnership = typeof RunningServiceOwnership.Type;
 
 /**
- * One server running in a Code Project, as the start screen sees it.
+ * One server running in a checkout Project, as the start screen sees it.
  *
  * It is a classified listener plus the Project (and, when the host could tell,
  * the thread and branch) it belongs to. A listener that cannot be attributed to
@@ -317,7 +317,7 @@ export const RunningService = Schema.Struct({
   projectId: ProjectId,
   projectName: NonEmptyTrimmedString,
   /** The thread whose own worktree the server runs in, when that is knowable. */
-  thread: Schema.optional(Schema.Struct({ threadId: CodeThreadId, title: NonEmptyTrimmedString })),
+  thread: Schema.optional(Schema.Struct({ threadId: ThreadId, title: NonEmptyTrimmedString })),
   branch: Schema.optional(NonEmptyTrimmedString),
 });
 export type RunningService = typeof RunningService.Type;

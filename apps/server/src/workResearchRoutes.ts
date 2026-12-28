@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeWorkResearchCommand,
   decodeWorkResearchCommandResult,
@@ -6,7 +7,7 @@ import {
   type ProjectId,
   type WindowId,
 } from "@octant/contracts";
-import type { WorkResearchBriefEntry } from "./work/workResearchProjection";
+import type { WorkResearchBriefEntry } from "./folder/workResearchProjection";
 import { authenticateProjectRequest } from "./projectBindingRoutes";
 import type { PersistenceService } from "./persistence/persistenceService";
 import type { ProjectService } from "./projectService";
@@ -19,7 +20,7 @@ const HEADERS = "content-type, x-octant-window-capability";
 const COMMANDS_PATH = "/api/work/research/commands";
 const BRIEFS_PATH = "/api/work/research/briefs";
 const UNREBUILT_MESSAGE =
-  "Work research is unavailable on this host until its projection is rebuilt from the journal.";
+  "Research is unavailable on this host until its records are rebuilt from the journal.";
 
 export interface WorkResearchRouteDependencies {
   readonly service: {
@@ -52,7 +53,7 @@ export interface WorkResearchRouteDependencies {
  *
  * The service, event store, and projection enforce provenance, source policy,
  * and citation authority; this route only proves window authority and that the
- * command's Project is an active Work Project reachable from that window,
+ * command's Project is an active folder Project reachable from that window,
  * then hands the decoded command to the service. Project access is re-checked
  * per request rather than trusted from the renderer.
  */
@@ -115,7 +116,7 @@ async function handleBriefs(
     if (error instanceof WorkResearchRouteRejected) {
       return failure(error.message, error.status, origin);
     }
-    return failure("Octant Work research service is unavailable.", 503, origin);
+    return failure("Octant research service is unavailable.", 503, origin);
   }
 
   if (!dependencies.projectionRebuilt()) {
@@ -183,7 +184,7 @@ async function handleCommand(
     if (error instanceof WorkResearchRouteRejected) {
       return failure(error.message, error.status, origin);
     }
-    return failure("Octant Work research service is unavailable.", 503, origin);
+    return failure("Octant research service is unavailable.", 503, origin);
   }
 }
 
@@ -211,12 +212,20 @@ async function assertAccessibleWorkProject(
 ): Promise<void> {
   const bootstrap = await dependencies.projects.bootstrap(authenticatedWindowId);
   const accessible = bootstrap.active.find((candidate) => candidate.id === projectId);
-  if (accessible === undefined || accessible.type !== "work" || accessible.lifecycle !== "active") {
-    throw new WorkResearchRouteRejected("Work Project is unavailable for this window.", 404);
+  if (
+    accessible === undefined ||
+    accessible.type !== THREAD_ROUTE.folder ||
+    accessible.lifecycle !== "active"
+  ) {
+    throw new WorkResearchRouteRejected("Project is unavailable for this window.", 404);
   }
   const project = dependencies.persistence.readProject(projectId);
-  if (project === undefined || project.type !== "work" || project.lifecycle !== "active") {
-    throw new WorkResearchRouteRejected("Work Project is unavailable for this window.", 404);
+  if (
+    project === undefined ||
+    project.type !== THREAD_ROUTE.folder ||
+    project.lifecycle !== "active"
+  ) {
+    throw new WorkResearchRouteRejected("Project is unavailable for this window.", 404);
   }
 }
 
