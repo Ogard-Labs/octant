@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { decodeThreadWithCheckout } from "@octant/contracts/code";
+import { decodeThreadWithCheckout } from "@octant/contracts/checkout-threads";
 import {
   CoordinatorMenu,
   CoordinatorWorkerCards,
@@ -460,7 +460,7 @@ describe("branch combination preview from Workers panel", () => {
           projectId: coordinatorThread.projectId,
           projectName: "Octant",
           coordinatorThread,
-          codeClient: { previewBranches, putEvidence, executeOperation } as never,
+          checkoutThreadClient: { previewBranches, putEvidence, executeOperation } as never,
           threads: [coordinatorThread, workerA, workerB, workerC],
           checkouts: [
             {

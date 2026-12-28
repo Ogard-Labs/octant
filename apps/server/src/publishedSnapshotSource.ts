@@ -5,17 +5,17 @@ import {
   type PublishedSnapshotRunRequest,
   type ThreadPublishedSnapshot,
   type WindowId,
-  type WorkTurnState,
+  type FolderTurnState,
 } from "@octant/contracts";
 
 const CODE_CONVERSATION_PAGE = 50;
 
 export interface PublishedSnapshotSourceDependencies {
   /** Every turn of a Work thread, under the window's read check. */
-  readonly workTurns: (
+  readonly folderTurns: (
     windowId: WindowId,
     threadId: ThreadId,
-  ) => Promise<ReadonlyArray<WorkTurnState>>;
+  ) => Promise<ReadonlyArray<FolderTurnState>>;
   /** One forward page of a Code thread's conversation, under the window's read check. */
   readonly codeConversation?: (
     windowId: WindowId,
@@ -36,7 +36,7 @@ export function makePublishedSnapshotSource(dependencies: PublishedSnapshotSourc
     request: PublishedSnapshotRunRequest,
   ): Promise<ThreadPublishedSnapshot | undefined> => {
     if (request.mode === "work") {
-      const turns = await dependencies.workTurns(windowId, decodeThreadId(request.threadId));
+      const turns = await dependencies.folderTurns(windowId, decodeThreadId(request.threadId));
       for (const turn of turns) {
         const step = turn.toolSteps?.find(
           (candidate) => candidate.toolCallId === request.toolCallId,

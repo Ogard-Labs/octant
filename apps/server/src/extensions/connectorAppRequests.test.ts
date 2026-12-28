@@ -21,7 +21,7 @@ import {
 import type { ConnectorAppHostRequest } from "@octant/contracts/connector-apps";
 import type { ProviderConnection } from "@octant/provider-sdk/driver";
 import { AGENT_PLUGINS_MCP_SCHEMA } from "@octant/plugin-host/agent-plugins";
-import { CodeTurnRunner } from "../code/codeTurnRunner";
+import { CheckoutTurnRunner } from "../code/checkoutTurnRunner";
 import { EXTERNAL_CONTENT_FRAME_CLOSE } from "../context/externalContentFraming";
 import type { ExternalContentIngestionResult } from "../context/externalContentIngestionStore";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
@@ -217,10 +217,10 @@ describe("a connector app's requests", () => {
     const send = vi.fn((): Effect.Effect<void> => Effect.void);
     await Effect.runPromise(
       Effect.scoped(
-        new CodeTurnRunner({
+        new CheckoutTurnRunner({
           timeoutMs: 150,
           connectorAppNotes: (id) => connectorAppNotesContext(connection, "code", id, () => false),
-        }).run(codeTurn(send)),
+        }).run(checkoutTurn(send)),
       ),
     );
     const [sentTurn] = send.mock.calls[0] as unknown as [{ context: Array<{ text: string }> }];
@@ -845,7 +845,7 @@ function effectiveSnapshot(projectId: string | null = null): ExtensionEffectiveS
 }
 
 /** One Code turn that sends its prompt and completes, through `send`. */
-function codeTurn(send: ProviderConnection["send"]) {
+function checkoutTurn(send: ProviderConnection["send"]) {
   const providerInstanceId = decodeProviderInstanceId("87000000-0000-4000-8000-000000000001");
   const sessionId = decodeProviderSessionId("87000000-0000-4000-8000-000000000002");
   const completed = {

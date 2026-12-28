@@ -22,9 +22,9 @@ import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { CodePlannerService, type CodePlannerServiceOptions } from "./codePlannerService";
-import { CodeProjection } from "../persistence/codeProjection";
+import { CheckoutThreadProjection } from "../persistence/checkoutThreadProjection";
 import { rebuildProjection } from "../persistence/projection";
-import { createCodeRouteHandler } from "../codeRoutes";
+import { createCodeRouteHandler } from "../checkoutThreadRoutes";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { createPlannerProposalTask } from "../../../web/src/code/plannerProposalCreation";
 
@@ -476,7 +476,7 @@ describe("a coordinator's proposal chosen from the roles", () => {
     rebuildProjection({
       connection: world.persistence.connection,
       journal: world.persistence.journal,
-      projection: new CodeProjection(),
+      projection: new CheckoutThreadProjection(),
       clock: () => now,
     });
     const replayed = new CodePlannerService({
@@ -534,7 +534,7 @@ describe("planner work proposals", () => {
     rebuildProjection({
       connection: world.persistence.connection,
       journal: world.persistence.journal,
-      projection: new CodeProjection(),
+      projection: new CheckoutThreadProjection(),
       clock: () => now,
     });
     const restarted = new CodePlannerService({

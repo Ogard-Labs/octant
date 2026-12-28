@@ -1,7 +1,11 @@
 import { useFileDisplay } from "../privacy/displayMask";
 import "../styles/files-viewer.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
-import type { CodeFileId, CodeFileMetadata, CodeRelativePath } from "@octant/contracts/code";
+import type {
+  CodeFileId,
+  CodeFileMetadata,
+  CodeRelativePath,
+} from "@octant/contracts/checkout-threads";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import { ChevronRight, RefreshCw, Search, X } from "../ui/icons";
 import {

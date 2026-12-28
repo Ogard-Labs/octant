@@ -11,7 +11,7 @@ import {
 } from "@octant/contracts";
 import { CodeEvidenceStore } from "../code/codeEvidenceStore";
 import { CodeOperationEventStore } from "../code/codeOperationEventStore";
-import { writeChatContent } from "../persistence/chatProjection";
+import { writeFolderlessContent } from "../persistence/folderlessThreadProjection";
 import type { PersistenceService } from "../persistence/persistenceService";
 
 /**
@@ -50,7 +50,7 @@ export interface ScaleFixtureSummary {
   readonly firstThreadIds: { readonly work: string; readonly code: string; readonly chat: string };
   /** A live Code turn: its thread and open operation. */
   readonly liveCode: { readonly threadId: string; readonly operationId: string };
-  readonly liveCodeTurns: ReadonlyArray<{
+  readonly liveCheckoutTurns: ReadonlyArray<{
     readonly threadId: ThreadId;
     readonly operationId: CodeOperationId;
     readonly cursor: number;
@@ -246,7 +246,7 @@ export function seedScaleStore(
 
   let archived = 0;
   const liveFolderThreadIds: ThreadId[] = [];
-  const liveCodeTurns: Array<ScaleFixtureSummary["liveCodeTurns"][number]> = [];
+  const liveCheckoutTurns: Array<ScaleFixtureSummary["liveCheckoutTurns"][number]> = [];
   let sampledCode: ScaleFixtureSummary["sampledCode"] | undefined;
   const firstThreadIds: { work?: string; code?: string; chat?: string } = {};
 
@@ -323,7 +323,7 @@ export function seedScaleStore(
         },
         {
           beforeEvents(connection) {
-            writeChatContent(connection, { ...content, body, threadId: id, role: "user" });
+            writeFolderlessContent(connection, { ...content, body, threadId: id, role: "user" });
           },
         },
       );
@@ -461,7 +461,7 @@ export function seedScaleStore(
         },
       });
       if (live && turn === turns - 1) {
-        liveCodeTurns.push({ ...operation, cursor: reply.cursor });
+        liveCheckoutTurns.push({ ...operation, cursor: reply.cursor });
         continue;
       }
       codeEvents.append({
@@ -473,7 +473,7 @@ export function seedScaleStore(
     if (turns > 1 && !isArchived(index)) sampledCode ??= { threadId: String(id), turns };
   });
 
-  const [liveCode] = liveCodeTurns;
+  const [liveCode] = liveCheckoutTurns;
   if (
     firstThreadIds.chat === undefined ||
     firstThreadIds.work === undefined ||
@@ -492,8 +492,8 @@ export function seedScaleStore(
       code: options.threadsPerMode,
     },
     archived,
-    liveRuns: liveCodeTurns.length + liveFolderThreadIds.length,
-    liveCodeTurns,
+    liveRuns: liveCheckoutTurns.length + liveFolderThreadIds.length,
+    liveCheckoutTurns,
     liveFolderThreadIds,
     firstThreadIds: {
       chat: firstThreadIds.chat,

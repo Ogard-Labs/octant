@@ -19,7 +19,7 @@ import {
   decodeWindowId,
 } from "@octant/contracts";
 import { decodeThreadId } from "@octant/contracts/thread-id";
-import { decodeCodeCheckoutId, decodeCodeDeliveryTarget } from "@octant/contracts/code";
+import { decodeCodeCheckoutId, decodeCodeDeliveryTarget } from "@octant/contracts/checkout-threads";
 import type { RequiredChecksState } from "@octant/domain/code-pull-request-action-policy";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Journal } from "../persistence/journal";
@@ -47,7 +47,7 @@ import {
   PullRequestLinkService,
   type PullRequestLinkSwitchReconciler,
 } from "./pullRequestLinkService";
-import { createProjectPullRequestPorts } from "../wiring/code";
+import { createProjectPullRequestPorts } from "../wiring/checkoutThreads";
 import { joinCheckoutBoardPullRequests } from "./threadBoardPullRequestJoin";
 
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000901");

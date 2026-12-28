@@ -14,7 +14,7 @@ import {
   ScriptedWorkflowRevisionId,
 } from "@octant/contracts/scripted-workflows";
 import { Schema } from "effect";
-import type { AutomationWorkDispatchPort } from "./automationModeDispatchPorts";
+import type { AutomationFolderDispatchPort } from "./automationModeDispatchPorts";
 
 /**
  * Deterministic Automation fixtures shared by the event store, projection,
@@ -302,12 +302,12 @@ export function automationRunFixture(
 
 /**
  * Closed Work gate for tests that exercise Code dispatch or an unavailable
- * first-turn runtime. Production hosts wire createAutomationWorkDispatchPort
+ * first-turn runtime. Production hosts wire createAutomationFolderDispatchPort
  * instead.
  */
-export function unavailableAutomationWorkDispatchPort(
+export function unavailableAutomationFolderDispatchPort(
   reason = "This host cannot start the automation’s first turn.",
-): AutomationWorkDispatchPort {
+): AutomationFolderDispatchPort {
   return {
     available: false,
     unavailableReason: reason,

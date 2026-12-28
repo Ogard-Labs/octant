@@ -7,7 +7,7 @@ import {
   STRICT_DECODE_OPTIONS,
 } from "./schemaPrimitives";
 import { ThreadId } from "./threadId";
-import { CodeCheckoutId } from "./code";
+import { CodeCheckoutId } from "./checkoutThreads";
 import { DeviceHostCapabilities, DeviceOpenUrl, DeviceOrientation } from "./deviceHost";
 import { CorrelationId, EventActor, UtcTimestamp } from "./events";
 import { ToolActionApproval, ToolActionAuthority, ToolActionId } from "./toolActions";

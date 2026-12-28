@@ -1,6 +1,6 @@
 import type { PermissionMode } from "@octant/contracts/providers";
 import type { ProjectAccessLimit, ProjectSummary } from "@octant/contracts/projects";
-import type { WorkAccess } from "@octant/contracts";
+import type { FolderThreadAccess } from "@octant/contracts";
 import { createContext, useContext } from "react";
 import {
   clampToProjectLimit,
@@ -28,15 +28,15 @@ export interface GuardrailDefaults {
 
 /** The defaults a thread's level can come from, read from Settings and the Projects. */
 export function guardrailDefaultsOf(input: {
-  readonly codeSettings: Parameters<typeof defaultPermissionModeFor>[0]["settings"];
-  readonly workSettings: { readonly defaultAccess: WorkAccess } | undefined;
+  readonly checkoutSettings: Parameters<typeof defaultPermissionModeFor>[0]["settings"];
+  readonly folderSettings: { readonly defaultAccess: FolderThreadAccess } | undefined;
   readonly projects: ReadonlyArray<ProjectSummary>;
 }): GuardrailDefaults {
-  const code = defaultPermissionModeFor({ settings: input.codeSettings });
+  const code = defaultPermissionModeFor({ settings: input.checkoutSettings });
   const work =
-    input.workSettings === undefined
+    input.folderSettings === undefined
       ? undefined
-      : defaultWorkPermissionModeFor({ settings: input.workSettings });
+      : defaultWorkPermissionModeFor({ settings: input.folderSettings });
   const overrides: Array<[string, PermissionMode | undefined]> = [];
   const limits: Array<[string, ProjectAccessLimit]> = [];
   for (const project of input.projects) {

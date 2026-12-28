@@ -4,7 +4,7 @@ import { Schema } from "effect";
 import {
   LOCAL_HOST_ID,
   ProviderExecutionPolicy,
-  WorkAccess,
+  FolderThreadAccess,
   type CodeCheckoutIdentity,
   type ThreadWithCheckout,
   type WorkspaceTab,
@@ -52,7 +52,7 @@ function activeThread(
     : undefined;
 }
 
-const validAccess = Schema.is(WorkAccess);
+const validAccess = Schema.is(FolderThreadAccess);
 const validPolicy = Schema.is(ProviderExecutionPolicy);
 
 /** Re-read the active local thread and its binding at the synchronous publication fence. */
@@ -67,7 +67,7 @@ export function createOfficeScope(input: {
   ) => ProviderExecutionPolicy | undefined;
   readonly artifacts: Pick<WorkArtifactProjection, "snapshot">;
   readonly readThread: (id: ThreadId) => ThreadWithFolderGrant | undefined;
-  readonly runningAccess: (id: string) => WorkAccess | undefined;
+  readonly runningAccess: (id: string) => FolderThreadAccess | undefined;
 }) {
   const { persistence } = input;
   return (

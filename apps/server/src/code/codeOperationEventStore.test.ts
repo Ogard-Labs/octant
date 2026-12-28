@@ -18,7 +18,7 @@ import {
   decodeCodeNativeSessionId,
   decodeProviderModelId,
   decodeCodeCheckoutId,
-  type CodeConversationTurn,
+  type CheckoutConversationTurn,
   type CodeOperationEvent,
   type CodeOperationId,
   type WindowId,
@@ -27,7 +27,7 @@ import {
   CodeOperationEventFrame,
   decodeCodeOperationEvent,
 } from "@octant/contracts/code-operation-events";
-import { foldCodeTurnUsage } from "@octant/domain";
+import { foldCheckoutTurnUsage } from "@octant/domain";
 import { Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AgentResultSteered, ThreadMessageSteered } from "@octant/contracts";
@@ -2282,7 +2282,7 @@ describe("CodeOperationEventStore conversation window", () => {
     const store = createStore(fixture.journal);
     const seeded = seedHistory(store);
 
-    const forward: Array<CodeConversationTurn> = [];
+    const forward: Array<CheckoutConversationTurn> = [];
     let cursor = 0;
     for (;;) {
       const page = store.conversation({
@@ -2301,12 +2301,12 @@ describe("CodeOperationEventStore conversation window", () => {
       limit: 100,
       providerInstanceId: secondProvider,
     });
-    const total = foldCodeTurnUsage(
+    const total = foldCheckoutTurnUsage(
       undefined,
       forward.flatMap((turn) => (turn.usage === undefined ? [] : [turn.usage])),
     );
 
-    const loaded: Array<CodeConversationTurn> = [];
+    const loaded: Array<CheckoutConversationTurn> = [];
     let newest = true;
     let before: CodeOperationId | undefined;
     for (;;) {
@@ -2330,7 +2330,7 @@ describe("CodeOperationEventStore conversation window", () => {
       loaded.unshift(...window.turns);
       // Whatever has loaded, its seed and its turns are the thread's total.
       expect(
-        foldCodeTurnUsage(
+        foldCheckoutTurnUsage(
           window.earlierUsage,
           loaded.flatMap((turn) => (turn.usage === undefined ? [] : [turn.usage])),
         ),
@@ -2451,7 +2451,7 @@ describe("CodeOperationEventStore conversation window", () => {
     const read = store.conversationWindow({ threadId, limit: 1 });
     if (read.status !== "ok") throw new Error("window refused");
     expect(read.window.earlierUsage).toEqual(
-      foldCodeTurnUsage(
+      foldCheckoutTurnUsage(
         undefined,
         forward.turns.flatMap((turn) => (turn.usage === undefined ? [] : [turn.usage])),
       ),

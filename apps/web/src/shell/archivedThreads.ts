@@ -1,8 +1,8 @@
 import type {
-  ChatArchivedThreads,
-  CodeArchivedThreads,
+  FolderlessArchivedThreads,
+  CheckoutArchivedThreads,
   ThreadQuietUpdate,
-  WorkArchivedThreads,
+  FolderArchivedThreads,
 } from "@octant/contracts";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { threadActivityTime } from "@octant/domain/thread-completion-policy";
@@ -145,9 +145,9 @@ function loadedHorizon(sources: ReadonlyArray<ArchivePages>): ArchiveRow | undef
 
 /** The host's archive pages, a kind of thread at a time; navigation lists none of them. */
 export interface ArchiveReaders {
-  readonly chatClient?: ArchiveReader<ChatArchivedThreads["threads"][number]>;
-  readonly codeClient?: ArchiveReader<CodeArchivedThreads["threads"][number]>;
-  readonly workClient?: ArchiveReader<WorkArchivedThreads["threads"][number]>;
+  readonly folderlessThreadClient?: ArchiveReader<FolderlessArchivedThreads["threads"][number]>;
+  readonly checkoutThreadClient?: ArchiveReader<CheckoutArchivedThreads["threads"][number]>;
+  readonly folderArchiveClient?: ArchiveReader<FolderArchivedThreads["threads"][number]>;
 }
 
 /**
@@ -168,7 +168,7 @@ export function useArchivedThreads(
   readonly loadingMore: boolean;
   readonly loadOlder: () => void;
 } {
-  const chat = useArchivePages(readers.chatClient, revision, (thread) => ({
+  const chat = useArchivePages(readers.folderlessThreadClient, revision, (thread) => ({
     mode: "chat",
     threadId: String(thread.id),
     title: thread.title,
@@ -176,7 +176,7 @@ export function useArchivedThreads(
     updatedAt: thread.updatedAt,
     ...(thread.quietUpdate === undefined ? {} : { quietUpdate: thread.quietUpdate }),
   }));
-  const code = useArchivePages(readers.codeClient, revision, (thread) => ({
+  const code = useArchivePages(readers.checkoutThreadClient, revision, (thread) => ({
     mode: "code",
     threadId: String(thread.id),
     title: thread.title,
@@ -184,7 +184,7 @@ export function useArchivedThreads(
     updatedAt: thread.updatedAt,
     ...(thread.quietUpdate === undefined ? {} : { quietUpdate: thread.quietUpdate }),
   }));
-  const work = useArchivePages(readers.workClient, revision, (thread) => ({
+  const work = useArchivePages(readers.folderArchiveClient, revision, (thread) => ({
     mode: "work",
     threadId: String(thread.id),
     title: thread.title,

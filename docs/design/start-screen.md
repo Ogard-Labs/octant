@@ -1783,7 +1783,7 @@ Models.
   draws, its loading outline and the Coordinator option),
   `apps/web/src/composer/WelcomeHeading.test.tsx`,
   `apps/web/src/shell/NewThreadFoot.test.tsx` and
-  `apps/web/src/chat/ChatWelcome.test.tsx`; how it opens and what becomes of a
+  `apps/web/src/chat/FolderlessWelcome.test.tsx`; how it opens and what becomes of a
   draft: `apps/web/src/App.newThreadDrafts.test.tsx`.
 - What opens at launch: `apps/web/src/home/homeAtLaunch.test.ts` and the launch
   cases in `apps/web/src/App.test.tsx`.
@@ -1794,7 +1794,7 @@ Models.
   `apps/web/src/home/useHomeBoard.test.tsx`; each read: the suites in
   `apps/web/src/home/sections/reads/`; local unpushed-branch observation and
   routes: `apps/server/src/code/codeBranchesToPushService.test.ts` and
-  `apps/server/src/codeRoutes.test.ts`.
+  `apps/server/src/checkoutThreadRoutes.test.ts`.
 - The sections' order, columns and what a board from before becomes:
   `packages/domain/src/homeSectionsPolicy.test.ts`.
 - Visual scenes of the real components: `new-thread`, `new-thread-no-project`, `home-page`,

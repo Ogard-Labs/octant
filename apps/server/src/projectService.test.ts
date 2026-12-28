@@ -31,7 +31,7 @@ import { approvedWorkingFolderChoices, approvedWorkingFolderRoot } from "./appro
 import { createScratchFolderPort, type ScratchFolderPort } from "./scratchFolders";
 import { eventActorForPrincipal } from "./principalEventActor";
 import { resolveCodeCheckoutRoot } from "./code/codeCheckoutRootResolver";
-import { createExistingWorktreeCodeCheckoutObservation } from "./wiring/code";
+import { createExistingWorktreeCodeCheckoutObservation } from "./wiring/checkoutThreads";
 import { ProjectRootPort } from "./projectRootPort";
 
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000601");
@@ -145,7 +145,7 @@ describe("a thread started without a Project", () => {
     const fixture = fixtureService({
       defaultFolder: () => folder,
       ensureDirectory: async () => {},
-      codeSettings: { requireGitRepository: false },
+      checkoutSettings: { requireGitRepository: false },
     });
     const ensure = (projectType: "work" | "code", suffix: string) =>
       fixture.service.executeProject(windowId, {
@@ -183,7 +183,7 @@ describe("a thread started without a Project", () => {
     const fixture = fixtureService({
       defaultFolder: () => "/home/ada/Documents/Octant",
       ensureDirectory,
-      codeSettings: { requireGitRepository: true },
+      checkoutSettings: { requireGitRepository: true },
     });
     await expect(
       fixture.service.executeProject(windowId, {
@@ -317,12 +317,12 @@ describe("a thread started with No project", () => {
   it("refuses Code scratch creation before disk access for Git-required, non-owner or reused IDs", async () => {
     const scratchFolders = port();
     const prepare = vi.spyOn(scratchFolders, "prepare");
-    const codeSettings = { requireGitRepository: true };
-    const fixture = fixtureService({ scratchFolders, codeSettings, projects: [codeProject()] });
+    const checkoutSettings = { requireGitRepository: true };
+    const fixture = fixtureService({ scratchFolders, checkoutSettings, projects: [codeProject()] });
     await expect(
       fixture.service.executeProject(windowId, createCode(), person),
     ).rejects.toMatchObject({ failure: { category: "unsupported" } });
-    codeSettings.requireGitRepository = false;
+    checkoutSettings.requireGitRepository = false;
     await expect(fixture.service.executeProject(windowId, createCode())).rejects.toMatchObject({
       failure: { category: "unauthorized" },
     });
@@ -3218,7 +3218,7 @@ function fixtureService(
     >;
     defaultFolder?: () => string;
     ensureDirectory?: (path: string) => Promise<void>;
-    codeSettings?: { requireGitRepository: boolean };
+    checkoutSettings?: { requireGitRepository: boolean };
     seedWorkProjectStatusFile?: (
       canonicalRoot: string,
       projectName: string,
@@ -3300,8 +3300,8 @@ function fixtureService(
       },
       aggregateVersion: 0,
     }),
-    readCodeSettings: () =>
-      options.codeSettings === undefined ? undefined : { settings: options.codeSettings },
+    readCheckoutSettings: () =>
+      options.checkoutSettings === undefined ? undefined : { settings: options.checkoutSettings },
     status,
   } as unknown as PersistenceService;
   return {

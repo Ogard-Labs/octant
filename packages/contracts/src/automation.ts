@@ -37,7 +37,7 @@ import { Schema } from "effect";
 import { AgentProfileId } from "./agentProfile";
 import { AgentRunAuthority } from "./agentRun";
 import { personDecides } from "./hostAnswer";
-import { CodeCheckoutId, CodeRepositoryId, WorktreeReceiptId } from "./code";
+import { CodeCheckoutId, CodeRepositoryId, WorktreeReceiptId } from "./checkoutThreads";
 import { ActorId, AggregateVersion, UtcTimestamp } from "./events";
 import { HostId } from "./host";
 import { BindingReceiptId, BindingRevisionId, ProjectId } from "./projects";

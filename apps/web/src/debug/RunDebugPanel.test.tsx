@@ -8,7 +8,7 @@ import {
   decodeCodeCheckoutId,
   decodeCodeFileId,
   decodeCodeFileMetadata,
-} from "@octant/contracts/code";
+} from "@octant/contracts/checkout-threads";
 import {
   decodeCodeDebugSessionId,
   decodeCodeDebugConfiguration,

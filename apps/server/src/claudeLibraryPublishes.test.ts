@@ -1,4 +1,4 @@
-import type { CodeOperationEventFrame, WorkTurnState } from "@octant/contracts";
+import type { CodeOperationEventFrame, FolderTurnState } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import { foldClaudePublishes } from "@octant/domain";
 import { makeClaudeLibraryPublishes } from "./claudeLibraryPublishes";
@@ -40,7 +40,7 @@ describe("Claude pages read from each thread's journal", () => {
   it("reads a Work turn's published step and a Code thread's published frame, each call once", () => {
     const publishes = makeClaudeLibraryPublishes({
       folderThreads: () => [{ id: "thread.folder", projectId: project, title: "Landing page" }],
-      workTurns: () =>
+      folderTurns: () =>
         [
           {
             updatedAt: "2026-08-18T08:00:00.000Z",
@@ -49,7 +49,7 @@ describe("Claude pages read from each thread's journal", () => {
               { toolCallId: "other-call" },
             ],
           },
-        ] as unknown as ReadonlyArray<WorkTurnState>,
+        ] as unknown as ReadonlyArray<FolderTurnState>,
       checkoutThreads: () => [{ id: "thread.checkout", projectId: project, title: "Fix header" }],
       codeSummary: () => [
         toolFrame(2, { toolCallId: "code-call", published: page }),
@@ -77,7 +77,7 @@ describe("Claude pages read from each thread's journal", () => {
   it("places a publish and its update in one Work turn by step order, so the update is the newest version", () => {
     const records = makeClaudeLibraryPublishes({
       folderThreads: () => [{ id: "thread.folder", projectId: project, title: "Landing page" }],
-      workTurns: () =>
+      folderTurns: () =>
         [
           {
             acceptedAt: "2026-08-18T09:00:00.000Z",
@@ -92,7 +92,7 @@ describe("Claude pages read from each thread's journal", () => {
               { toolCallId: "a-update", published: { ...page, title: "Final" } },
             ],
           },
-        ] as unknown as ReadonlyArray<WorkTurnState>,
+        ] as unknown as ReadonlyArray<FolderTurnState>,
       checkoutThreads: () => [],
       codeSummary: () => undefined,
     })();
@@ -112,7 +112,7 @@ describe("Claude pages read from each thread's journal", () => {
   it("lists nothing for a Code thread whose summary must be rebuilt first", () => {
     const publishes = makeClaudeLibraryPublishes({
       folderThreads: () => [],
-      workTurns: () => [],
+      folderTurns: () => [],
       checkoutThreads: () => [{ id: "thread.checkout", projectId: project, title: "Fix header" }],
       codeSummary: () => undefined,
     })();

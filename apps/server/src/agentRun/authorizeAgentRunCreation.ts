@@ -1,5 +1,5 @@
 import { readAgentThread } from "../threadReadAuthority";
-import { readToolEnabledThreadWithoutFolder } from "../chat/chatToolAuthority";
+import { readToolEnabledThreadWithoutFolder } from "../chat/folderlessToolAuthority";
 import {
   decodeThreadId,
   type ThreadId,
@@ -14,7 +14,7 @@ import {
   type ProviderExecutionPolicy,
   type ProviderInstanceId,
   type WindowId,
-  type WorkAccess,
+  type FolderThreadAccess,
   type ThreadWithFolderGrant,
   type WorkspaceLayoutNode,
 } from "@octant/contracts";
@@ -68,9 +68,9 @@ type FolderThreadReader = (
  */
 interface WorkParentGrantReads {
   readonly strict?: (threadId: string) => boolean;
-  readonly runningWorkTurnAccess?: (threadId: string) => WorkAccess | undefined;
+  readonly runningFolderTurnAccess?: (threadId: string) => FolderThreadAccess | undefined;
   /** Whether the running turn started with the kept sandbox; undefined when none runs. */
-  readonly runningWorkTurnSandbox?: (threadId: string) => boolean | undefined;
+  readonly runningFolderTurnSandbox?: (threadId: string) => boolean | undefined;
 }
 
 /**
@@ -127,14 +127,14 @@ const workParentGrantFor = (
   let keepsSandbox = thread.fullAccessSandbox === true;
   try {
     strict = reads.strict?.(threadId) !== false;
-    const running = reads.runningWorkTurnAccess?.(threadId);
+    const running = reads.runningFolderTurnAccess?.(threadId);
     if (running !== undefined) {
       level = clampTurnAccessPosture({
         requested: folderAccessOf(running).executionPolicy,
         thread: stored,
       });
     }
-    keepsSandbox = keepsSandbox || reads.runningWorkTurnSandbox?.(threadId) === true;
+    keepsSandbox = keepsSandbox || reads.runningFolderTurnSandbox?.(threadId) === true;
   } catch {
     strict = true;
   }
@@ -158,7 +158,7 @@ const workParentReviewed = (
   if (thread.access !== "auto" || grant.executionPolicy !== "approval-gated") return false;
   try {
     if (reads.strict?.(threadId) !== false) return false;
-    const running = reads.runningWorkTurnAccess?.(threadId);
+    const running = reads.runningFolderTurnAccess?.(threadId);
     return running === undefined || running === "auto" || running === "full-access";
   } catch {
     return false;
@@ -212,7 +212,7 @@ export type CodeParentActiveTurn = (thread: ThreadWithCheckout) => ThreadWithChe
 export function parentRunsAtFullAccess(
   input: {
     readonly persistence: Pick<PersistenceService, "readThread">;
-    readonly runningWorkTurnAccess: (threadId: string) => WorkAccess | undefined;
+    readonly runningFolderTurnAccess: (threadId: string) => FolderThreadAccess | undefined;
     readonly codeParentActiveTurn: CodeParentActiveTurn;
   },
   parentThreadId: string,
@@ -222,7 +222,7 @@ export function parentRunsAtFullAccess(
     if (parent === undefined || !hasThreadFolder(parent)) return false;
     if (hasThreadCheckout(parent))
       return input.codeParentActiveTurn(parent).executionPolicy === "full-access";
-    return (input.runningWorkTurnAccess(parentThreadId) ?? parent.access) === "full-access";
+    return (input.runningFolderTurnAccess(parentThreadId) ?? parent.access) === "full-access";
   } catch {
     return false;
   }
@@ -382,12 +382,12 @@ export function boundAgentRunLiveAuthority(
     persistence: input.persistence,
     run: input.run,
     ...(input.strict === undefined ? {} : { strict: input.strict }),
-    ...(input.runningWorkTurnAccess === undefined
+    ...(input.runningFolderTurnAccess === undefined
       ? {}
-      : { runningWorkTurnAccess: input.runningWorkTurnAccess }),
-    ...(input.runningWorkTurnSandbox === undefined
+      : { runningFolderTurnAccess: input.runningFolderTurnAccess }),
+    ...(input.runningFolderTurnSandbox === undefined
       ? {}
-      : { runningWorkTurnSandbox: input.runningWorkTurnSandbox }),
+      : { runningFolderTurnSandbox: input.runningFolderTurnSandbox }),
     ...(input.readThreadWithFolderGrant === undefined
       ? {}
       : { readThreadWithFolderGrant: input.readThreadWithFolderGrant }),

@@ -2,7 +2,7 @@ import {
   MAX_CODE_CONVERSATION_PAGE_SIZE,
   type CodeCheckpoint,
   type CodeConversationPage,
-  type CodeConversationTurn,
+  type CheckoutConversationTurn,
   type ThreadId,
 } from "@octant/contracts";
 import type { ReadCodeConversationInput } from "./codeOperationEventStore";
@@ -18,8 +18,8 @@ export function checkoutThreadTurns(
   conversation: (input: ReadCodeConversationInput) => CodeConversationPage,
   threadId: ThreadId,
   options: { readonly includeRewound?: boolean } = {},
-): ReadonlyArray<CodeConversationTurn> | undefined {
-  const turns: CodeConversationTurn[] = [];
+): ReadonlyArray<CheckoutConversationTurn> | undefined {
+  const turns: CheckoutConversationTurn[] = [];
   let cursor = 0;
   for (let page = 0; page < MAX_FORK_PAGES; page += 1) {
     const listed = conversation({
@@ -58,7 +58,7 @@ export type CodeForkPointChoice =
  * still shows; a fork from a removed turn is refused as not found.
  */
 export function chooseCodeForkPoint(
-  turns: ReadonlyArray<CodeConversationTurn>,
+  turns: ReadonlyArray<CheckoutConversationTurn>,
   throughOperationId: string,
   shown?: ReadonlySet<string>,
 ): CodeForkPointChoice {
@@ -89,7 +89,7 @@ export type CodeRewindFilePoint =
   | { readonly kind: "refused"; readonly reason: "not-found" | "unrecorded" };
 
 export function chooseCodeRewindFilePoint(
-  turns: ReadonlyArray<CodeConversationTurn>,
+  turns: ReadonlyArray<CheckoutConversationTurn>,
   fromOperationId: string,
 ): CodeRewindFilePoint {
   const from = turns.findIndex((turn) => String(turn.operationId) === fromOperationId);

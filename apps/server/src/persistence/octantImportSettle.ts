@@ -16,7 +16,7 @@ import {
   decodeThreadWakeupChangedV2,
 } from "@octant/contracts";
 import { reapsStaleProviderSession } from "@octant/domain";
-import { transitionChatAttempt } from "@octant/domain/chat-policy";
+import { transitionFolderlessAttempt } from "@octant/domain/folderless-thread-policy";
 import { Schema } from "effect";
 
 const decodeUtcTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
@@ -41,16 +41,16 @@ import {
 import { THREAD_MESSAGE_QUEUE_CHANGED } from "../messageQueue/threadMessageQueuePersistence";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import {
-  WorkTurnProjection,
-  hydrateWorkTurnProjectionFromJournal,
-} from "../work/workTurnProjection";
+  FolderTurnProjection,
+  hydrateFolderTurnProjectionFromJournal,
+} from "../work/folderTurnProjection";
 import { AggregateHeadsProjection } from "./aggregateHeadsProjection";
 import {
-  ChatProjection,
+  FolderlessThreadProjection,
   readThreadsWithoutFolder,
   readFolderlessThreadView,
-} from "./chatProjection";
-import { CodeProjection } from "./codeProjection";
+} from "./folderlessThreadProjection";
+import { CheckoutThreadProjection } from "./checkoutThreadProjection";
 import { listPendingUsageResumes, UsageResumeProjection } from "./usageResumeProjection";
 import type { EventRegistry } from "./eventRegistry";
 import { Journal } from "./journal";
@@ -123,21 +123,21 @@ export function settleOctantInFlightWork(input: {
     journal,
     projections: [
       new AggregateHeadsProjection(),
-      new ChatProjection(),
-      new CodeProjection(),
+      new FolderlessThreadProjection(),
+      new CheckoutThreadProjection(),
       new FolderThreadEvents(),
       new UsageResumeProjection(),
     ],
     clock: input.clock,
   });
   settled += settleUsageResumes(input.connection, append, input.clock);
-  settled += settleChatAttempts(input.connection, append, input.clock);
+  settled += settleFolderlessAttempts(input.connection, append, input.clock);
   settled += settleWakeups(input.connection, append);
   settled += settleAutomations(input.connection, append, input.clock);
   settled += settleGoalLoops(input.connection, append);
   settled += settleQueues(input.connection, append);
   settled += settleApprovals(input.connection, append, input.clock);
-  settled += settleWorkTurns(journal, append, input.clock);
+  settled += settleFolderTurns(journal, append, input.clock);
   const open = createCoordinatorWakeJournal({
     journal,
     connection: input.connection,
@@ -233,9 +233,9 @@ function settleUsageResumes(
 /**
  * Every Chat answer the journal still reads as running is interrupted, the
  * way the host's own start reaps the ones its previous run was giving
- * (ChatService.reapStaleProviderSessions).
+ * (FolderlessThreadService.reapStaleProviderSessions).
  */
-function settleChatAttempts(
+function settleFolderlessAttempts(
   connection: SqliteConnection,
   append: Append,
   clock: () => string,
@@ -252,7 +252,7 @@ function settleChatAttempts(
         staleAfterMs: 0,
       });
       if (disposition.kind === "retain") continue;
-      const interrupted = transitionChatAttempt(attempt, {
+      const interrupted = transitionFolderlessAttempt(attempt, {
         outcome: "interrupted",
         updatedAt: decodeUtcTimestamp(clock()),
       });
@@ -273,9 +273,9 @@ function settleChatAttempts(
 }
 
 /** Every Work turn still accepted or running fails as cut off, the way the host's own start settles them. */
-function settleWorkTurns(journal: Journal, append: Append, clock: () => string): number {
-  const turns = new WorkTurnProjection();
-  const hydrated = hydrateWorkTurnProjectionFromJournal({
+function settleFolderTurns(journal: Journal, append: Append, clock: () => string): number {
+  const turns = new FolderTurnProjection();
+  const hydrated = hydrateFolderTurnProjectionFromJournal({
     replay: (cursor) =>
       journal.replayAggregateType({
         aggregateType: cursor.aggregateType ?? "work-turn",

@@ -3403,7 +3403,7 @@ describe("canvas routes", () => {
             ? { kind: "readable", projectId: null }
             : { kind: "refused" },
         chatSteps: () => [],
-        workTurns: async () =>
+        folderTurns: async () =>
           [
             {
               requestId: "turn-1",
@@ -3613,7 +3613,7 @@ describe("canvas routes", () => {
       return makeConnectorAppSource({
         readAuthority: async () => ({ kind: "readable", projectId: null }),
         chatSteps: () => [],
-        workTurns: async () =>
+        folderTurns: async () =>
           [
             {
               requestId: "turn-1",

@@ -221,7 +221,7 @@ describe("answering a Needs-you row from the sidebar", () => {
     await user.click(await screen.findByRole("button", { name: "Thread actions" }));
     expect(await screen.findByRole("menuitem", { name: "Allow once" })).toBeInTheDocument();
     await user.click(screen.getByRole("menuitem", { name: "Deny" }));
-    expect(clients.codeClient.executeOperation).toHaveBeenCalledWith(
+    expect(clients.checkoutThreadClient.executeOperation).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "answer-provider-approval", decision: "denied" }),
     );
   });
@@ -233,7 +233,7 @@ describe("answering a Needs-you row from the sidebar", () => {
     await rowSays("Wants to set a repository secret");
     await user.pointer({ keys: "[MouseRight>]", target: row() });
     await user.click(await screen.findByRole("menuitem", { name: "Allow once" }));
-    expect(clients.codeClient.executeOperation).toHaveBeenCalledWith(
+    expect(clients.checkoutThreadClient.executeOperation).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "answer-provider-approval", decision: "approved" }),
     );
   });
@@ -244,7 +244,7 @@ describe("answering a Needs-you row from the sidebar", () => {
     render(<Sidebar source={source([approval], clients)} />);
     const group = await answersOnceRead();
     await user.click(within(group).getByRole("button", { name: "Allow once" }));
-    expect(clients.codeClient.executeOperation).toHaveBeenCalledWith(
+    expect(clients.checkoutThreadClient.executeOperation).toHaveBeenCalledWith(
       expect.objectContaining({
         kind: "answer-provider-approval",
         approvalId: "approval-thread-waiting",
@@ -256,14 +256,14 @@ describe("answering a Needs-you row from the sidebar", () => {
   it("denies through the same answer command, and shows the host's refusal in one quiet line", async () => {
     const user = userEvent.setup();
     const clients = answerClients();
-    clients.codeClient.executeOperation.mockResolvedValue({
+    clients.checkoutThreadClient.executeOperation.mockResolvedValue({
       kind: "operation-failed",
       failure: { message: "The approval was already answered." },
     } as never);
     render(<Sidebar source={source([approval], clients)} />);
     const group = await answersOnceRead();
     await user.click(within(group).getByRole("button", { name: "Deny" }));
-    expect(clients.codeClient.executeOperation).toHaveBeenCalledWith(
+    expect(clients.checkoutThreadClient.executeOperation).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "answer-provider-approval", decision: "denied" }),
     );
     expect(await screen.findByRole("status")).toHaveTextContent(
@@ -316,7 +316,7 @@ describe("answering a Needs-you row from the sidebar", () => {
           .getAllByRole("button")
           .map((button) => button.textContent),
       ).toEqual(["Open thread"]);
-      expect(clients.codeClient.executeOperation).not.toHaveBeenCalled();
+      expect(clients.checkoutThreadClient.executeOperation).not.toHaveBeenCalled();
       expect(clients.workRequestClient.execute).not.toHaveBeenCalled();
       unmount();
     }
@@ -334,7 +334,7 @@ describe("answering a Needs-you row from the sidebar", () => {
     const group = await answersOnceRead();
     expect(group.parentElement).toHaveTextContent("Wants to set a repository secret");
     await user.click(within(group).getByRole("button", { name: "Allow once" }));
-    expect(clients.codeClient.executeOperation).toHaveBeenCalledWith(
+    expect(clients.checkoutThreadClient.executeOperation).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "answer-provider-approval", decision: "approved" }),
     );
   });

@@ -6,7 +6,7 @@ import {
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
 import {
-  isCodeTurnUnderWay,
+  isCheckoutTurnUnderWay,
   rereadsCheckoutThread,
   loadCodeConversationPage,
   looksForTurnStartedElsewhere,
@@ -117,16 +117,18 @@ describe("whether a Code turn is under way", () => {
 
   it("takes the newest turn the host still calls incomplete for the one the agent works on", () => {
     const [older, newest] = ended(false).turns;
-    expect(isCodeTurnUnderWay(ended(false), newest!)).toBe(true);
-    expect(isCodeTurnUnderWay(ended(false), older!)).toBe(false);
+    expect(isCheckoutTurnUnderWay(ended(false), newest!)).toBe(true);
+    expect(isCheckoutTurnUnderWay(ended(false), older!)).toBe(false);
     // The last turn of an earlier page is not the thread's newest.
-    expect(isCodeTurnUnderWay(ended(true), newest!)).toBe(false);
+    expect(isCheckoutTurnUnderWay(ended(true), newest!)).toBe(false);
   });
 
   it("counts a turn held for the person, and no turn that ended", () => {
     const shown = ended(false);
-    expect(isCodeTurnUnderWay(shown, { operationId: "older", status: "waiting" })).toBe(true);
-    expect(isCodeTurnUnderWay(shown, { operationId: "newest", status: "completed" })).toBe(false);
+    expect(isCheckoutTurnUnderWay(shown, { operationId: "older", status: "waiting" })).toBe(true);
+    expect(isCheckoutTurnUnderWay(shown, { operationId: "newest", status: "completed" })).toBe(
+      false,
+    );
   });
 });
 

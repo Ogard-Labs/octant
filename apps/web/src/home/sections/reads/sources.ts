@@ -7,7 +7,10 @@ import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import type { GithubClient } from "@octant/client-runtime/github-client";
 import type { GithubCloneClient } from "@octant/client-runtime/github-clone-client";
-import { CodeClientFailure, type CodeClient } from "@octant/client-runtime/code-client";
+import {
+  CheckoutThreadClientFailure,
+  type CheckoutThreadClient,
+} from "@octant/client-runtime/checkout-thread-client";
 import type { UsageClient } from "@octant/client-runtime/usage-client";
 import {
   decodeUtcTimestamp,
@@ -75,7 +78,7 @@ export interface PullRequestsReadSource {
   /** The GitHub login each Code Project was given of its own, which wins there. */
   readonly projectLogins?: ReadonlyMap<string, string>;
   /** The one cached read the Pull requests page already uses; Home calls it once per Refresh. */
-  readonly load: CodeClient["queryProjectPullRequests"];
+  readonly load: CheckoutThreadClient["queryProjectPullRequests"];
   readonly onOpenRow: (row: PullRequestCardRow) => void;
   /** Opens the Pull requests page, which lists every row a section leaves out. */
   readonly onOpenAll: () => void;
@@ -164,7 +167,7 @@ type RepositoriesReadResult = Exclude<YourRepositoriesReadResult, { readonly sta
 export interface BranchesToPushReadSource {
   readonly availability: HomeReadAvailability;
   /** Local-only bounded host Git read; absent on remote windows or older hosts. */
-  readonly read: CodeClient["readBranchesToPush"] | undefined;
+  readonly read: CheckoutThreadClient["readBranchesToPush"] | undefined;
   /** Closes Home and opens the thread's Git commit/push pane or the Project. */
   readonly onPush: (branch: CodeBranchToPush) => void;
 }
@@ -341,7 +344,7 @@ export interface TurnsReadSource {
 }
 
 export interface ActivityReadSource {
-  readonly read: NonNullable<CodeClient["readHomeActivity"]>;
+  readonly read: NonNullable<CheckoutThreadClient["readHomeActivity"]>;
   /**
    * Home's timeframe and which history the counts come from. A count pinned
    * to a timeframe of its own long ago is kept here and not read: Home has
@@ -464,12 +467,12 @@ function once<T>(load: () => Promise<T>): () => Promise<T> {
 }
 
 async function readBranchesToPushResult(
-  read: NonNullable<CodeClient["readBranchesToPush"]>,
+  read: NonNullable<CheckoutThreadClient["readBranchesToPush"]>,
 ): Promise<BranchesToPushReadResult> {
   try {
     return { status: "ready", view: await read() };
   } catch (error) {
-    if (error instanceof CodeClientFailure) {
+    if (error instanceof CheckoutThreadClientFailure) {
       if (error.status === 403 || error.category === "unauthorized") {
         return {
           status: "unavailable",

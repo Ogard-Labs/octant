@@ -18,7 +18,7 @@ import {
   CodeFileId,
   CodeRelativePath,
   CodeReviewFindingId,
-} from "./code";
+} from "./checkoutThreads";
 import { CodeOperationId, CodeReviewLocation } from "./codeOperations";
 import { AggregateVersion, UtcTimestamp } from "./events";
 import { GithubRepositoryName, GithubRepositoryOwner } from "./githubCatalogue";

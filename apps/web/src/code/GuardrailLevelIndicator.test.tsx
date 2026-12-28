@@ -44,8 +44,8 @@ describe("thread guardrail level", () => {
     renderLevel(
       "auto",
       guardrailDefaultsOf({
-        codeSettings: { defaultExecutionPolicy: "approval-gated" },
-        workSettings: { defaultAccess: "ask-first" },
+        checkoutSettings: { defaultExecutionPolicy: "approval-gated" },
+        folderSettings: { defaultAccess: "ask-first" },
         projects: [workProject({ defaultPermissionMode: "auto" })],
       }),
     );
@@ -56,8 +56,8 @@ describe("thread guardrail level", () => {
   it("says a level comes from the Project when its highest level holds the person's default", () => {
     const defaults = (accessLimit: "no-full-access" | "ask-first") =>
       guardrailDefaultsOf({
-        codeSettings: { defaultExecutionPolicy: "approval-gated" },
-        workSettings: { defaultAccess: "auto" },
+        checkoutSettings: { defaultExecutionPolicy: "approval-gated" },
+        folderSettings: { defaultAccess: "auto" },
         projects: [workProject({ accessLimit })],
       });
     renderLevel("ask-first", defaults("ask-first"));
@@ -72,8 +72,8 @@ describe("thread guardrail level", () => {
     renderLevel(
       "auto",
       guardrailDefaultsOf({
-        codeSettings: { defaultExecutionPolicy: "approval-gated" },
-        workSettings: { defaultAccess: "auto" },
+        checkoutSettings: { defaultExecutionPolicy: "approval-gated" },
+        folderSettings: { defaultAccess: "auto" },
         projects: [workProject()],
       }),
     );
@@ -84,8 +84,8 @@ describe("thread guardrail level", () => {
     renderLevel(
       "full-access",
       guardrailDefaultsOf({
-        codeSettings: { defaultExecutionPolicy: "approval-gated" },
-        workSettings: { defaultAccess: "ask-first" },
+        checkoutSettings: { defaultExecutionPolicy: "approval-gated" },
+        folderSettings: { defaultAccess: "ask-first" },
         projects: [workProject()],
       }),
     );

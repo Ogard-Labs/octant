@@ -9,7 +9,7 @@ import {
   type ChildResultBlock,
 } from "@octant/domain/child-result-delivery";
 import { useContext, useEffect, useId, useState, type ReactNode } from "react";
-import { ChatRichText } from "../chat/ChatRichText";
+import { FolderlessRichText } from "../chat/FolderlessRichText";
 import { modelDisplayName } from "../providers/providerModelLabel";
 import { OctantButton } from "../ui/base/OctantButton";
 import { ResultDisclosure } from "./AgentRunResults";
@@ -250,7 +250,7 @@ export function FoldedText(props: {
       data-result-quote-target={target === undefined ? undefined : ""}
       tabIndex={target === undefined ? undefined : -1}
     >
-      {props.markdown === true ? <ChatRichText body={props.text} /> : <p>{props.text}</p>}
+      {props.markdown === true ? <FolderlessRichText body={props.text} /> : <p>{props.text}</p>}
     </div>
   );
   return (

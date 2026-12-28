@@ -93,13 +93,13 @@ export function pendingReader(
 
 export function answerClients() {
   return {
-    chatClient: { execute: vi.fn(async () => ({})) },
-    codeClient: {
+    folderlessThreadClient: { execute: vi.fn(async () => ({})) },
+    checkoutThreadClient: {
       executeOperation: vi.fn(async () => ({ kind: "operation-accepted" })),
       putEvidence: vi.fn(async () => ({ evidenceId: "evidence-1" })),
     },
     workRequestClient: { execute: vi.fn(async () => ({})) },
-    workTurnClient: { startFirstTurn: vi.fn(async () => ({ kind: "accepted" })) },
+    folderTurnClient: { startFirstTurn: vi.fn(async () => ({ kind: "accepted" })) },
   };
 }
 

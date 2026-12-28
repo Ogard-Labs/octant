@@ -1,7 +1,7 @@
 import { decodeDiagnosticFailureCode, decodeUtcTimestamp } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import {
-  chatAttemptFailureSentence,
+  folderlessAttemptFailureSentence,
   reviewVerdictWords,
   STOPPED_BY_ANOTHER,
   stoppedByPerson,
@@ -42,20 +42,24 @@ describe("Why a Chat attempt failed", () => {
     } as const;
     const failure = { code: decodeDiagnosticFailureCode("rate-limited") };
     expect(
-      chatAttemptFailureSentence({ ...failure, diagnostic, message: "This folder is missing." }),
+      folderlessAttemptFailureSentence({
+        ...failure,
+        diagnostic,
+        message: "This folder is missing.",
+      }),
     ).toBe("This folder is missing.");
-    expect(chatAttemptFailureSentence({ ...failure, diagnostic })).toBe(
+    expect(folderlessAttemptFailureSentence({ ...failure, diagnostic })).toBe(
       "Provider authentication is required.",
     );
-    expect(chatAttemptFailureSentence(failure)).toBe(
+    expect(folderlessAttemptFailureSentence(failure)).toBe(
       "The provider is rate-limited; retry shortly.",
     );
   });
 
   it("still says so for a code nobody wrote a sentence for", () => {
-    expect(chatAttemptFailureSentence({ code: decodeDiagnosticFailureCode("some-new-slug") })).toBe(
-      "The turn failed.",
-    );
+    expect(
+      folderlessAttemptFailureSentence({ code: decodeDiagnosticFailureCode("some-new-slug") }),
+    ).toBe("The turn failed.");
   });
 });
 

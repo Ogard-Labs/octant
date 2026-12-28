@@ -17,7 +17,7 @@ import { createManagedWorktreeNodePorts } from "../code/managedWorktreeNodePorts
 import {
   createExistingWorktreeCodeFileRootAuthority,
   deriveExistingWorktreeCheckoutId,
-} from "../wiring/code";
+} from "../wiring/checkoutThreads";
 import { saveGeneratedCodeImage, saveGeneratedImageUnder } from "./generatedImageSave";
 
 const bytes = Uint8Array.from([0x89, 0x50, 0x4e, 0x47]);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decodeCodeRelativePath, type CodeCheckoutId } from "@octant/contracts/code";
+import { decodeCodeRelativePath, type CodeCheckoutId } from "@octant/contracts/checkout-threads";
 import {
   CodeDebugStartRefusalReason,
   decodeCodeDebugConfiguration,

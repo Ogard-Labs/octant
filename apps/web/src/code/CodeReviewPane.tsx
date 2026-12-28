@@ -1,12 +1,12 @@
 import "./code-review-pane.css";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { ThreadId } from "@octant/contracts/thread-id";
 import type {
   CodeCheckoutId,
   CodeFileId,
   CodeRelativePath,
   CodeReviewFindingId,
-} from "@octant/contracts/code";
+} from "@octant/contracts/checkout-threads";
 import type {
   CodeOperationId,
   CodePullRequestReviewComment,
@@ -204,14 +204,14 @@ export interface CodeReviewTarget {
 }
 
 export interface CodeReviewPaneProps {
-  readonly client: Pick<CodeClient, "executeOperation">;
+  readonly client: Pick<CheckoutThreadClient, "executeOperation">;
   readonly repoLessonNotes?: true;
   readonly createFindingId: () => CodeReviewFindingId;
   readonly createOperationId: () => CodeOperationId;
   readonly executionPolicy: ProviderExecutionPolicy;
   readonly findings: ReadonlyArray<CodeReviewFinding>;
   readonly requestApproval?: (input: {
-    readonly command: Parameters<CodeClient["executeOperation"]>[0];
+    readonly command: Parameters<CheckoutThreadClient["executeOperation"]>[0];
   }) => Promise<boolean>;
   readonly scope: { readonly checkoutId: CodeCheckoutId; readonly threadId: ThreadId };
   readonly target?: CodeReviewTarget;

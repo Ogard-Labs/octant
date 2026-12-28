@@ -8,7 +8,7 @@ import { actsAsHostPerson, type PrincipalKind } from "@octant/domain/remote-acce
 import type { GoogleWorkspaceAccess } from "@octant/domain";
 import { hubActRefusal, type HubActScopePort } from "./hub/hubActScope";
 import type { McpOAuthClientRegistration } from "@octant/contracts/host-oauth";
-import { CodeWorktreeLocation } from "@octant/contracts/code";
+import { CodeWorktreeLocation } from "@octant/contracts/checkout-threads";
 import type { ToolExtensionId } from "@octant/contracts";
 import type {
   ExtensionCommand,

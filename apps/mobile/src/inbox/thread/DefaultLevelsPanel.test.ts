@@ -48,7 +48,7 @@ const codeProject = {
   codeAccessPersistence: "current-session",
   defaultPermissionMode: "ask-first",
 };
-const codeSettings = {
+const checkoutSettings = {
   version: 9,
   defaultExecutionPolicy: "approval-gated",
   defaultPermissionPersistence: "current-session",
@@ -69,8 +69,8 @@ function host(hostId: string, project: object = codeProject) {
             input.path === "/api/projects/bootstrap"
               ? { active: [project], archived: [], availability: [], memory: [] }
               : input.path === "/api/code/settings"
-                ? codeSettings
-                : { settings: codeSettings, threads: [], checkouts: [] },
+                ? checkoutSettings
+                : { settings: checkoutSettings, threads: [], checkouts: [] },
           ),
         );
       }

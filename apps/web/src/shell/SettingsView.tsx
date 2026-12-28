@@ -97,9 +97,9 @@ import { BrowserFlowsSection } from "../browser/BrowserFlowsSection";
 import { BrowserProfilesSection } from "../browser/BrowserProfilesSection";
 import { BrowserExtensionsSection } from "../browser/BrowserExtensionsSection";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
-import type { ChatController } from "../chat/useChatController";
-import type { CodeController } from "../code/useCodeController";
-import { CodeSettingsView } from "../code/CodeSettingsView";
+import type { FolderlessThreadController } from "../chat/useFolderlessThreadController";
+import type { CheckoutThreadController } from "../code/useCheckoutThreadController";
+import { CheckoutSettingsView } from "../code/CheckoutSettingsView";
 import { CodeWorktreeSettingsSection } from "../code/CodeWorktreeSettingsSection";
 import { UsageDashboard } from "../usage/UsageDashboard";
 import { ProviderUsageHistoryWorkspace } from "../usage/ProviderUsageHistoryWorkspace";
@@ -229,7 +229,7 @@ import {
 } from "@octant/domain";
 import { SidebarRowDetailsSettings } from "../settings/SidebarRowDetailsSettings";
 import { ThreadGroupsSettings } from "../settings/ThreadGroupsSettings";
-import type { WorkSettingsController } from "../work/useWorkSettings";
+import type { FolderSettingsController } from "../work/useFolderSettings";
 import {
   AppBackgroundSettings,
   type BackgroundImageLibrary,
@@ -336,10 +336,10 @@ export interface SettingsViewProps {
   readonly offerEnvFileCloning?: boolean;
   readonly pickSkillFolder?: () => Promise<string | undefined>;
   readonly pickWorktreeFolder?: () => Promise<string | undefined>;
-  readonly chatController?: ChatController;
+  readonly folderlessThreadController?: FolderlessThreadController;
   /** Work's defaults for new threads; absent where no Work host is reachable. */
-  readonly workSettings?: WorkSettingsController;
-  readonly codeController?: CodeController;
+  readonly folderSettings?: FolderSettingsController;
+  readonly checkoutThreadController?: CheckoutThreadController;
   readonly nativeBoundsAvailable: boolean;
   /** Leaves Settings for what it covers, on an Escape nothing inside had a use for. */
   readonly onBack?: () => void;
@@ -683,49 +683,51 @@ export function SettingsView(props: SettingsViewProps) {
   );
   // What the thread pages keep on the host answers with the same mark, a field
   // that saves as it loses focus included.
-  const sourceCodeController = props.codeController;
-  const codeController = useMemo(
+  const sourceCheckoutThreadController = props.checkoutThreadController;
+  const checkoutThreadController = useMemo(
     () =>
-      sourceCodeController === undefined
+      sourceCheckoutThreadController === undefined
         ? undefined
         : {
-            ...sourceCodeController,
-            updateSettings: (...change: Parameters<typeof sourceCodeController.updateSettings>) =>
-              acknowledge(sourceCodeController.updateSettings(...change)),
+            ...sourceCheckoutThreadController,
+            updateSettings: (
+              ...change: Parameters<typeof sourceCheckoutThreadController.updateSettings>
+            ) => acknowledge(sourceCheckoutThreadController.updateSettings(...change)),
           },
-    [acknowledge, sourceCodeController],
+    [acknowledge, sourceCheckoutThreadController],
   );
-  const sourceChatController = props.chatController;
-  const chatController = useMemo(
+  const sourceFolderlessThreadController = props.folderlessThreadController;
+  const folderlessThreadController = useMemo(
     () =>
-      sourceChatController === undefined
+      sourceFolderlessThreadController === undefined
         ? undefined
         : {
-            ...sourceChatController,
-            updateSettings: (...change: Parameters<typeof sourceChatController.updateSettings>) =>
-              acknowledge(sourceChatController.updateSettings(...change)),
+            ...sourceFolderlessThreadController,
+            updateSettings: (
+              ...change: Parameters<typeof sourceFolderlessThreadController.updateSettings>
+            ) => acknowledge(sourceFolderlessThreadController.updateSettings(...change)),
           },
-    [acknowledge, sourceChatController],
+    [acknowledge, sourceFolderlessThreadController],
   );
-  const sourceWorkSettings = props.workSettings;
-  const workSettings = useMemo(
+  const sourceFolderSettings = props.folderSettings;
+  const folderSettings = useMemo(
     () =>
-      sourceWorkSettings === undefined
+      sourceFolderSettings === undefined
         ? undefined
         : {
-            ...sourceWorkSettings,
-            update: (...change: Parameters<typeof sourceWorkSettings.update>) =>
-              acknowledge(sourceWorkSettings.update(...change)),
+            ...sourceFolderSettings,
+            update: (...change: Parameters<typeof sourceFolderSettings.update>) =>
+              acknowledge(sourceFolderSettings.update(...change)),
           },
-    [acknowledge, sourceWorkSettings],
+    [acknowledge, sourceFolderSettings],
   );
   const savingProps: SettingsViewProps = {
     ...props,
     onSettingsChange,
     ...(themeController === undefined ? {} : { themeController }),
-    ...(codeController === undefined ? {} : { codeController }),
-    ...(chatController === undefined ? {} : { chatController }),
-    ...(workSettings === undefined ? {} : { workSettings }),
+    ...(checkoutThreadController === undefined ? {} : { checkoutThreadController }),
+    ...(folderlessThreadController === undefined ? {} : { folderlessThreadController }),
+    ...(folderSettings === undefined ? {} : { folderSettings }),
   };
 
   const { activeSection, clearFocus } = route;
@@ -1390,14 +1392,14 @@ function ActiveSectionContent({
           {computerPicker("threads-computer", "thread rules")}
           {selectedRemoteProviderHost === undefined ? (
             <ThreadsSettings
-              chatController={props.chatController}
-              codeController={props.codeController}
+              folderlessThreadController={props.folderlessThreadController}
+              checkoutThreadController={props.checkoutThreadController}
               focusedSetting={focusedSetting}
               onOpenProviders={openProviders}
               onSettingsChange={props.onSettingsChange}
               providerController={props.providerController}
               settings={props.settings}
-              workSettings={props.workSettings}
+              folderSettings={props.folderSettings}
             />
           ) : (
             <Suspense fallback={null}>
@@ -1417,15 +1419,15 @@ function ActiveSectionContent({
     case "editor":
       return (
         <div className="settings-section-stack" id="settings-editor">
-          {props.codeController?.bootstrap === undefined ? (
+          {props.checkoutThreadController?.bootstrap === undefined ? (
             <TerminalSettings focusedSetting={focusedSetting} />
           ) : (
-            <CodeSettingsView
+            <CheckoutSettingsView
               focusedSetting={focusedSetting}
-              onUpdate={props.codeController.updateSettings}
+              onUpdate={props.checkoutThreadController.updateSettings}
               part="editor"
-              readCodeToolchains={props.codeController.readCodeToolchains}
-              settings={props.codeController.bootstrap.settings}
+              readCodeToolchains={props.checkoutThreadController.readCodeToolchains}
+              settings={props.checkoutThreadController.bootstrap.settings}
             />
           )}
           <OpenInApplicationSettings
@@ -1513,12 +1515,12 @@ function ActiveSectionContent({
                 }
               />
             )}
-            {props.codeController?.bootstrap === undefined ? null : (
-              <CodeSettingsView
+            {props.checkoutThreadController?.bootstrap === undefined ? null : (
+              <CheckoutSettingsView
                 focusedSetting={focusedSetting}
-                onUpdate={props.codeController.updateSettings}
+                onUpdate={props.checkoutThreadController.updateSettings}
                 part="devices"
-                settings={props.codeController.bootstrap.settings}
+                settings={props.checkoutThreadController.bootstrap.settings}
               />
             )}
           </ComputerUseSettingsView>
@@ -1619,11 +1621,11 @@ function ActiveSectionContent({
               >
                 <ModelEndpointSettingsView
                   {...providerSettingsViewProps(props.providerController, props.hostBridge)}
-                  {...(props.codeController?.client.providerCloudSessions === undefined
+                  {...(props.checkoutThreadController?.client.providerCloudSessions === undefined
                     ? {}
                     : {
                         providerCloudSessionClient:
-                          props.codeController.client.providerCloudSessions,
+                          props.checkoutThreadController.client.providerCloudSessions,
                       })}
                   {...(props.discoveryController?.snapshot === undefined
                     ? {}
@@ -1764,22 +1766,22 @@ function ActiveSectionContent({
             </Suspense>
           ) : (
             <>
-              {props.codeController?.bootstrap === undefined ? (
+              {props.checkoutThreadController?.bootstrap === undefined ? (
                 <SettingsSection title="Coordinators">
                   <div className="setgroup">
                     <CoordinatorsPerProjectSetting {...limits} />
                   </div>
                 </SettingsSection>
               ) : (
-                <CodeSettingsView
+                <CheckoutSettingsView
                   focusedSetting={focusedSetting}
                   onOpenSettings={onApplyDeepLink}
-                  onUpdate={props.codeController.updateSettings}
+                  onUpdate={props.checkoutThreadController.updateSettings}
                   part="coordinators"
-                  settings={props.codeController.bootstrap.settings}
+                  settings={props.checkoutThreadController.bootstrap.settings}
                 >
                   <CoordinatorsPerProjectSetting {...limits} />
-                </CodeSettingsView>
+                </CheckoutSettingsView>
               )}
               {props.nativeHarnessClient === undefined ? (
                 props.agentRunSettingsClient === undefined ? null : (
@@ -1830,7 +1832,7 @@ function ActiveSectionContent({
                 {(remote) => (
                   <RemoteNavigatorSettings
                     port={remote.port}
-                    codeClient={remote.code}
+                    checkoutThreadClient={remote.code}
                     providerController={remote.providerController}
                     focusedSetting={focusedSetting}
                     onOpenProviders={openModelEndpoints}
@@ -1852,8 +1854,10 @@ function ActiveSectionContent({
               {props.providerController === undefined ? null : (
                 <div id="settings-automatic-models">
                   <AutomaticModelSettings
-                    codeSettings={props.codeController?.bootstrap?.settings}
-                    onCodeUpdate={props.codeController?.updateSettings ?? (async () => false)}
+                    checkoutSettings={props.checkoutThreadController?.bootstrap?.settings}
+                    onCodeUpdate={
+                      props.checkoutThreadController?.updateSettings ?? (async () => false)
+                    }
                     onOpenModelEndpoints={openModelEndpoints}
                     onThreadTitlesChange={(threadTitles) =>
                       props.onSettingsChange({ threadTitles })
@@ -3295,20 +3299,20 @@ function TextSection({ focusedSetting, props, capabilities }: AppearanceSectionP
 
 function WorktreesSection({ focusedSetting, props, capabilities }: AppearanceSectionProps) {
   const [refreshKey, setRefreshKey] = useState(0);
-  const executeCodeCommand = props.codeController?.execute;
+  const executeCheckoutThreadCommand = props.checkoutThreadController?.execute;
   const checkLocation = useCallback(
     async (location: string, signal: AbortSignal) => {
-      const result = await executeCodeCommand?.(
+      const result = await executeCheckoutThreadCommand?.(
         { kind: "check-code-worktree-location", location },
         signal,
       );
       return result?.kind === "worktree-location-checked" ? result : undefined;
     },
-    [executeCodeCommand],
+    [executeCheckoutThreadCommand],
   );
   const runCleanupNow = useCallback(
     async (signal: AbortSignal) => {
-      const result = await executeCodeCommand?.(
+      const result = await executeCheckoutThreadCommand?.(
         { kind: "run-code-worktree-cleanup-sweep" },
         signal,
       );
@@ -3320,17 +3324,17 @@ function WorktreesSection({ focusedSetting, props, capabilities }: AppearanceSec
       }
       return undefined;
     },
-    [executeCodeCommand],
+    [executeCheckoutThreadCommand],
   );
   return (
     <div className="settings-code-stack" id="settings-worktrees">
-      {props.codeController?.bootstrap === undefined ? null : (
+      {props.checkoutThreadController?.bootstrap === undefined ? null : (
         <CodeWorktreeSettingsSection
           offerEnvFileCloning={capabilities.envFileCloningOffered === true}
           codeProjects={props.codeProjects}
           focusedSetting={focusedSetting}
-          onUpdate={props.codeController.updateSettings}
-          settings={props.codeController.bootstrap.settings}
+          onUpdate={props.checkoutThreadController.updateSettings}
+          settings={props.checkoutThreadController.bootstrap.settings}
           {...(props.pickWorktreeFolder === undefined
             ? {}
             : { pickLocation: props.pickWorktreeFolder })}
@@ -4028,10 +4032,10 @@ function privacyThreadsFromSettings(
   const codeConversations = new Set(
     options.conversations
       ? []
-      : (props.codeController?.bootstrap?.projectConversationIds ?? []).map(String),
+      : (props.checkoutThreadController?.bootstrap?.projectConversationIds ?? []).map(String),
   );
   return [
-    ...(props.chatController?.bootstrap?.threads ?? []).map((thread) => ({
+    ...(props.folderlessThreadController?.bootstrap?.threads ?? []).map((thread) => ({
       id: String(thread.id),
       title: thread.title,
       mode: "chat" as const,
@@ -4043,7 +4047,7 @@ function privacyThreadsFromSettings(
         title: thread.title,
         mode: "work" as const,
       })),
-    ...(props.codeController?.bootstrap?.threads ?? [])
+    ...(props.checkoutThreadController?.bootstrap?.threads ?? [])
       .filter((thread) => !codeConversations.has(String(thread.id)))
       .map((thread) => ({
         id: String(thread.id),

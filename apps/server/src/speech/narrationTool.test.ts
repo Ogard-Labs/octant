@@ -33,7 +33,7 @@ import { ServiceOfferService } from "../offers/serviceOfferService";
 import { applyProtectedFilesChoice, currentProtectedFilesChoice } from "../process/secretGuard";
 import { threadWorkingDirectoryCurrent } from "../threadWorkingDirectoryAuthority";
 import { resolveThreadCheckoutRoot } from "../wiring/canvas";
-import { resolveCurrentCodeTurnRoot } from "../wiring/codeRuntime";
+import { resolveCurrentCheckoutTurnRoot } from "../wiring/codeRuntime";
 import { makeOpenAiCompatibleSpeechAdapter } from "./speechAdapter";
 import { createSpeechGates } from "./speechGates";
 import { narrationDecision, ThreadNarration, type NarrationPosture } from "./narrationTool";
@@ -368,7 +368,7 @@ it("writes into a Code thread's linked git worktree rather than the main project
   const pinnedCheckout = threadWorkingDirectoryCurrent(worktreeRoot, worktreeRoot);
   const f = fixture("thread.checkout", {
     root: () =>
-      resolveCurrentCodeTurnRoot({
+      resolveCurrentCheckoutTurnRoot({
         thread: view.thread,
         checkoutRoot: worktreeRoot,
         pinnedCheckout,

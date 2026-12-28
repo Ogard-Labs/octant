@@ -1,6 +1,10 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type { ThreadId } from "@octant/contracts/thread-id";
-import type { ThreadFollowUp, ThreadWorkCommand, ThreadWorkItem } from "@octant/contracts/chat";
+import type {
+  ThreadFollowUp,
+  ThreadWorkCommand,
+  ThreadWorkItem,
+} from "@octant/contracts/folderless-threads";
 import type { AggregateVersion, UtcTimestamp } from "@octant/contracts/events";
 
 export type ThreadWorkPolicyRejectionCode =

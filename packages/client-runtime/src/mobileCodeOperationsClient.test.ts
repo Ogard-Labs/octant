@@ -19,7 +19,7 @@ import {
   observeMobilePullRequest,
   readMobileCodeNewestTurn,
   revokeMobileTerminalBrowserGrant,
-  sendMobileCodeTurn,
+  sendMobileCheckoutTurn,
 } from "./mobileCodeOperationsClient";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
 
@@ -1417,7 +1417,7 @@ describe("mobile Code follow-through", () => {
   it("stages a follow-up prompt as evidence and starts a provider turn on the thread's checkout", async () => {
     const requests: Array<{ method: string; path: string; body?: string }> = [];
     const port = transport(requests);
-    const started = await sendMobileCodeTurn({
+    const started = await sendMobileCheckoutTurn({
       transport: port,
       threadId,
       prompt: "  Also lint  ",
@@ -1433,7 +1433,7 @@ describe("mobile Code follow-through", () => {
       checkoutId,
     });
     await expect(
-      sendMobileCodeTurn({ transport: port, threadId, prompt: " " }),
+      sendMobileCheckoutTurn({ transport: port, threadId, prompt: " " }),
     ).rejects.toMatchObject({ category: "unavailable" });
   });
 
@@ -1464,7 +1464,7 @@ describe("mobile Code follow-through", () => {
   it("sends a follow-up after reading that thread alone", async () => {
     const requests: Array<{ method: string; path: string }> = [];
 
-    await sendMobileCodeTurn({ transport: transport(requests), threadId, prompt: "Also lint" });
+    await sendMobileCheckoutTurn({ transport: transport(requests), threadId, prompt: "Also lint" });
 
     expect(requests.map((request) => request.path)).not.toContain("/api/code/bootstrap");
     expect(requests.filter((request) => request.path.startsWith("/api/code/threads/"))).toEqual([
@@ -1494,7 +1494,7 @@ describe("mobile Code follow-through", () => {
     const requests: Array<{ method: string; path: string; body?: string }> = [];
     const port = transport(requests);
     const photoId = "88000000-0000-4000-8000-000000000001";
-    await sendMobileCodeTurn({
+    await sendMobileCheckoutTurn({
       transport: port,
       threadId,
       prompt: "Match this mockup",
@@ -1510,13 +1510,13 @@ describe("mobile Code follow-through", () => {
   it("sends picked @file mention paths with the Code follow-up and omits empty lists", async () => {
     const requests: Array<{ method: string; path: string; body?: string }> = [];
     const port = transport(requests);
-    await sendMobileCodeTurn({
+    await sendMobileCheckoutTurn({
       transport: port,
       threadId,
       prompt: "Inspect @src/index.ts",
       fileMentionPaths: ["src/index.ts"],
     });
-    await sendMobileCodeTurn({
+    await sendMobileCheckoutTurn({
       transport: port,
       threadId,
       prompt: "No mentions",
@@ -1542,7 +1542,7 @@ describe("mobile Code follow-through", () => {
       attemptId: "00000000-0000-4000-8000-0000000000a4",
       answerDigest: "a".repeat(64),
     };
-    await sendMobileCodeTurn({
+    await sendMobileCheckoutTurn({
       transport: transport(requests),
       threadId,
       prompt: "Use this",

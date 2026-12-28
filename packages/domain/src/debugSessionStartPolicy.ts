@@ -1,5 +1,5 @@
 import { actsAsHostPerson, type PrincipalKind } from "./remoteAccessPolicy";
-import type { CodeCheckoutId } from "@octant/contracts/code";
+import type { CodeCheckoutId } from "@octant/contracts/checkout-threads";
 import type {
   CodeDebugConfiguration,
   CodeDebugConfigurationDigest,

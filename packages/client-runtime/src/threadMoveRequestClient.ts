@@ -475,7 +475,7 @@ export async function submitMovedCodeMessage(input: {
 // Use the same owner-authorized Project command as a new No project
 // thread. Even a cancelled review must not disclose its title.
 export async function createMoveScratchFolder(transport: FederatedRemoteTransport) {
-  const { createMobileScratchProject } = await import("./mobileWorkClient");
+  const { createMobileScratchProject } = await import("./mobileFolderThreadClient");
   const projectId = globalThis.crypto.randomUUID();
   const result = await createMobileScratchProject(transport, {
     projectId,

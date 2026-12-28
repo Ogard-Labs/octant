@@ -2,23 +2,23 @@ import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   decodeHostAnswer,
   ProjectBootstrap,
-  type CodeSettings,
+  type CheckoutSettings,
   type ThreadWithCheckout,
   type PermissionMode,
   type ProjectAccessLimit,
   type ProjectSummary,
-  type WorkSettings,
+  type FolderSettings,
   type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import {
   levelWithinProjectLimit,
   permissionModeOf,
-  permissionModeOfWorkAccess,
+  permissionModeOfFolderThreadAccess,
   threadAccessOf,
-  workAccessOfPermissionMode,
+  folderThreadAccessOfPermissionMode,
   folderAccessOfMode,
 } from "@octant/domain";
-import { fetchMobileCodeSettings, fetchMobileWorkSettings } from "./mobileHostSettings";
+import { fetchMobileCheckoutSettings, fetchMobileFolderSettings } from "./mobileHostSettings";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
 
 /**
@@ -73,7 +73,7 @@ export function mobileDefaultLevelChoices(
 
 export function mobileThreadLevel(subject: MobileThreadLevelSubject): PermissionMode {
   return subject.mode === "work"
-    ? permissionModeOfWorkAccess(subject.thread.access)
+    ? permissionModeOfFolderThreadAccess(subject.thread.access)
     : permissionModeOf({
         executionPolicy: subject.thread.executionPolicy,
         autoApprove: subject.thread.autoApprove,
@@ -212,12 +212,12 @@ export async function changeMobileProjectLevel(input: {
 
 /** The host's settings that hold the level new threads start at. */
 export type MobileDefaultLevelSubject =
-  | { readonly mode: "code"; readonly settings: CodeSettings }
-  | { readonly mode: "work"; readonly settings: WorkSettings };
+  | { readonly mode: "code"; readonly settings: CheckoutSettings }
+  | { readonly mode: "work"; readonly settings: FolderSettings };
 
 export function mobileDefaultLevel(subject: MobileDefaultLevelSubject): PermissionMode {
   return subject.mode === "work"
-    ? permissionModeOfWorkAccess(subject.settings.defaultAccess)
+    ? permissionModeOfFolderThreadAccess(subject.settings.defaultAccess)
     : permissionModeOf({
         executionPolicy: subject.settings.defaultExecutionPolicy,
         autoApprove: subject.settings.defaultAutoApprove,
@@ -237,7 +237,7 @@ export async function changeMobileDefaultLevel(input: {
 }): Promise<MobileThreadLevelChange> {
   const { subject } = input;
   if (subject.mode === "work") {
-    const defaultAccess = workAccessOfPermissionMode(input.level);
+    const defaultAccess = folderThreadAccessOfPermissionMode(input.level);
     const { settings } = subject;
     return sendLevelCommand(
       input.transport,
@@ -293,14 +293,14 @@ export async function loadMobileDefaultLevels(input: {
     const [projects, settings] = await Promise.all([
       input.transport.authenticatedFetch({ method: "GET", path: "/api/projects/bootstrap" }),
       input.mode === "work"
-        ? fetchMobileWorkSettings(input.transport).then((read) => ({
+        ? fetchMobileFolderSettings(input.transport).then((read) => ({
             response: read.response,
             subject: (body: unknown): MobileDefaultLevelSubject | undefined => {
               const work = read.decode(body);
               return work === undefined ? undefined : { mode: "work", settings: work };
             },
           }))
-        : fetchMobileCodeSettings(input.transport).then((read) => ({
+        : fetchMobileCheckoutSettings(input.transport).then((read) => ({
             response: read.response,
             subject: (body: unknown): MobileDefaultLevelSubject | undefined => ({
               mode: "code",

@@ -1,6 +1,6 @@
 import {
   decodeProviderSessionId,
-  type CodeConversationTurn,
+  type CheckoutConversationTurn,
   type ThreadWithCheckout,
   type CheckoutForkOrigin,
   type NativeHarnessTranscriptMessage,
@@ -119,7 +119,7 @@ export interface CodeForkHarnessSeedDependencies {
   /** Every turn of a Code thread, oldest first; undefined when it cannot all be read. */
   readonly sourceTurns: (
     threadId: CheckoutForkOrigin["threadId"],
-  ) => ReadonlyArray<CodeConversationTurn> | undefined;
+  ) => ReadonlyArray<CheckoutConversationTurn> | undefined;
   /**
    * The provider conversation each of the thread's turns ran on, by
    * operation id. A turn's own `sessionId` names the session it asked for,

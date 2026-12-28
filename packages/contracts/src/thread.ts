@@ -1,12 +1,12 @@
 import { Schema } from "effect";
-import { ThreadWithoutFolder, ThreadConversationFields } from "./chat";
-import { ThreadWithCheckout, CheckoutForkOrigin, ThreadCheckoutFields } from "./code";
+import { ThreadWithoutFolder, ThreadConversationFields } from "./folderlessThreads";
+import { ThreadWithCheckout, CheckoutForkOrigin, ThreadCheckoutFields } from "./checkoutThreads";
 import { BindingRevisionId, ProjectId } from "./projects";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ThreadFields, ThreadLifecycle, ThreadWorkspaceFields } from "./threadFields";
 import {
   ThreadDocumentFields,
-  WorkAccess,
+  FolderThreadAccess,
   ThreadWithFolderGrant,
   FolderForkOrigin,
 } from "./folderThreads";
@@ -30,7 +30,7 @@ const ThreadRecord = Schema.Struct({
   forkedFrom: Schema.optional(Schema.Union([FolderForkOrigin, CheckoutForkOrigin])),
   ...ThreadDocumentFields,
   // A default from an old folder API must never add access to another snapshot.
-  access: Schema.optional(WorkAccess),
+  access: Schema.optional(FolderThreadAccess),
   ...ThreadCheckoutFields,
   repositoryId: Schema.optional(ThreadCheckoutFields.repositoryId),
   checkoutId: Schema.optional(ThreadCheckoutFields.checkoutId),

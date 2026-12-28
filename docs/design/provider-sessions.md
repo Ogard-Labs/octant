@@ -415,7 +415,7 @@ server checks it before any side effect:
   thread's own standing, because a summary nobody can send next is not worth
   paying for:
   - A Work thread is judged by the decision every Work turn passes
-    (`decideWorkTurnAuthority`), given the authority a window showing the thread
+    (`decideFolderTurnAuthority`), given the authority a window showing the thread
     now would send: its last turn's, on the Project's current binding, with the
     thread's own folder, provider and model. A Project that is archived, gone,
     or unbound, or a thread that is no longer active, refuses

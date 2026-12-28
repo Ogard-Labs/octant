@@ -3,7 +3,7 @@ import { lstatSync } from "node:fs";
 import { join } from "node:path";
 import { MAX_CODE_REPOSITORY_TEXT_BYTES } from "@octant/contracts";
 import type {
-  CodeFailure,
+  CheckoutThreadFailure,
   CodeFileSaveResultEnvelope,
   CodeSelectedRepository,
   ThreadRepositoryCommand,
@@ -53,7 +53,7 @@ export async function executeSelectedFile(input: {
   readonly port: CodeFileOperationPort;
   readonly current: () => boolean;
   readonly save: SaveSelectedFile;
-  readonly failure: (category: CodeFailure["category"], message: string) => Error;
+  readonly failure: (category: CheckoutThreadFailure["category"], message: string) => Error;
 }): Promise<ThreadRepositoryResult> {
   const { command, selected, port, failure } = input;
   const {

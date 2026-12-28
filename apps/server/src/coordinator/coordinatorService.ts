@@ -2,16 +2,16 @@ import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   AGENT_MESSAGE_EVENT_NAMES,
   decodeAgentMessageSent,
-  decodeCodeCommand,
+  decodeCheckoutThreadCommand,
   decodeThreadWithCheckout,
   decodeCoordinatorStartInput,
   decodeCoordinatorWorkerEscalationInput,
   decodeUtcTimestamp,
   SIBLING_THREAD_EVENT_NAMES,
-  type CodeCommand,
-  type CodeCommandResult,
+  type CheckoutThreadCommand,
+  type CheckoutThreadCommandResult,
   type CodePlannerWorkProposal,
-  type CodeSettings,
+  type CheckoutSettings,
   type ThreadWithCheckout,
   type ThreadId,
   type CoordinatorBounds,
@@ -66,7 +66,7 @@ import {
   workerModelHandles,
   workerRoleAbove,
   workerRolesConfigured,
-  workAccessOfPosture,
+  folderThreadAccessOfPosture,
   type CoordinatorDoneWhenEvaluation,
   type CoordinatorDoneWhenPullRequestFact,
   type CoordinatorDoneWhenScheduleState,
@@ -160,7 +160,7 @@ export interface CoordinatorServicePorts {
     worker: ThreadWithCheckout,
   ) => Promise<number | undefined> | number | undefined;
   readonly readProject: (projectId: ProjectId) => Project | undefined;
-  readonly readSettings: () => CodeSettings | undefined;
+  readonly readSettings: () => CheckoutSettings | undefined;
   /**
    * Whether a thread is its Project's designated planner, as the designation
    * reads now. The planner reads as a coordinator whose starts always need
@@ -194,7 +194,7 @@ export interface CoordinatorServicePorts {
   /** The ordinary Code command path, with host-only execution context. */
   readonly executeCode: (
     windowId: WindowId,
-    command: CodeCommand,
+    command: CheckoutThreadCommand,
     executionContext: {
       readonly inheritedMark?: InheritedExternalContentMark;
       readonly coordinatorThreadId?: ThreadId;
@@ -203,7 +203,7 @@ export interface CoordinatorServicePorts {
       /** The review flow the start named; journaled on the worker's record. */
       readonly coordinatorFlow?: string;
     },
-  ) => Promise<CodeCommandResult>;
+  ) => Promise<CheckoutThreadCommandResult>;
   /**
    * The review flows as Settings has them now. Absent, the host has none and
    * a `start` that names one is answered `flow-unknown`.
@@ -1330,7 +1330,7 @@ export class CoordinatorService {
         mode: "code",
         title: call.title,
         prompt: call.prompt,
-        level: workAccessOfPosture(decision.level),
+        level: folderThreadAccessOfPosture(decision.level),
         ask,
         ...(call.providerInstanceId === undefined
           ? {}
@@ -1526,7 +1526,7 @@ export class CoordinatorService {
     call: CoordinatorStartInput,
     facts: {
       readonly projectId: string;
-      readonly settings: CodeSettings | undefined;
+      readonly settings: CheckoutSettings | undefined;
       readonly linked: boolean;
       /** The calling coordinator keeps its own Review flows choice of Off. */
       readonly coordinatorOff: boolean;
@@ -2643,7 +2643,10 @@ export class CoordinatorService {
     try {
       const prepared = await this.#ports.executeCode(
         windowId,
-        decodeCodeCommand({ kind: "prepare-code-project-checkout", projectId: caller.projectId }),
+        decodeCheckoutThreadCommand({
+          kind: "prepare-code-project-checkout",
+          projectId: caller.projectId,
+        }),
         {},
       );
       if (prepared.kind !== "checkout-prepared") {
@@ -2659,7 +2662,7 @@ export class CoordinatorService {
           : await this.#ports
               .executeCode(
                 windowId,
-                decodeCodeCommand({
+                decodeCheckoutThreadCommand({
                   kind: "list-code-worktree-branch-names",
                   projectId: caller.projectId,
                 }),
@@ -2679,7 +2682,7 @@ export class CoordinatorService {
         /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/.test(deliveryTarget.proposedBaseBranch);
       const marked = this.#ports.isMarked(String(caller.id));
       const sourceBranch = sourceBranchOverride ?? deliveryTarget.proposedBaseBranch;
-      const command = decodeCodeCommand({
+      const command = decodeCheckoutThreadCommand({
         kind: THREAD_COMMAND.checkout.createManaged,
         threadId,
         projectId: caller.projectId,

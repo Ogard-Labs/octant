@@ -12,7 +12,7 @@ import {
   USAGE_RESUME_SCHEDULED,
   type ProviderUsageLimit,
   type UtcTimestamp,
-  type WorkTurnState,
+  type FolderTurnState,
 } from "@octant/contracts";
 import {
   decodeScriptedWorkflowAgentRequest,
@@ -22,7 +22,7 @@ import { judgeScriptedWorkflowThreadWait } from "@octant/domain/scripted-workflo
 import { RESTART_CONTINUATION_PROMPT, restartContinuationId } from "../harness/restartContinuation";
 import { makePersistenceLive, Persistence } from "../persistence/persistenceService";
 import type { PersistenceService } from "../persistence/persistenceService";
-import { readAggregateVersion } from "../persistence/chatProjection";
+import { readAggregateVersion } from "../persistence/folderlessThreadProjection";
 import { JournalWriteFailed } from "../persistence/journalErrors";
 import {
   createScriptedWorkflowWorkLaunchPort,
@@ -167,7 +167,7 @@ function claimsOf(host: RealWorkflowHost, runId: string) {
   return runOf(host, runId).steps[0]?.attempts.at(-1)?.claims ?? [];
 }
 
-function turnsOn(host: RealWorkflowHost, threadId: string): ReadonlyArray<WorkTurnState> {
+function turnsOn(host: RealWorkflowHost, threadId: string): ReadonlyArray<FolderTurnState> {
   return host.engine.host.work.turnsOnThread(threadId);
 }
 
@@ -1294,7 +1294,7 @@ function codeStepOf(host: RealWorkflowHost, runId: string, seq = 1, slot = "firs
 }
 
 /** The provider turns on a Code thread, oldest first, by operation id. */
-function codeTurnsOn(host: RealWorkflowHost, threadId: string): ReadonlyArray<string> {
+function checkoutTurnsOn(host: RealWorkflowHost, threadId: string): ReadonlyArray<string> {
   return host.engine.host.code?.providerTurnsOnThread(threadId) ?? [];
 }
 
@@ -1499,7 +1499,7 @@ describe("a workflow's Code turns", () => {
     await pausedAs(host, step.runId, "cut-off");
 
     // Nothing continued it: no continuation operation, no request, no attempt record.
-    expect(codeTurnsOn(host, step.threadId)).toEqual([step.operationId]);
+    expect(checkoutTurnsOn(host, step.threadId)).toEqual([step.operationId]);
     expect(host.codeOperationRecords(restartContinuationId(step.operationId))).toEqual([]);
     expect(host.provider.requestsMarked("[fx:code-cut]")).toHaveLength(1);
     expect(codeContinuationAttempts(host)).toEqual([]);
@@ -1522,7 +1522,7 @@ describe("a workflow's Code turns", () => {
       /"category":"unauthorized".*belongs to the workflow run .*code-step.*Continue it from the run/,
     );
     expect(usageResumeRows(limited, stopped.threadId)).toEqual([]);
-    expect(codeTurnsOn(limited, stopped.threadId)).toEqual([stopped.operationId]);
+    expect(checkoutTurnsOn(limited, stopped.threadId)).toEqual([stopped.operationId]);
   }, 120_000);
 
   it("the person's resume-at-reset default never continues a workflow-owned Code turn that stopped at its limit while running", async () => {
@@ -1557,7 +1557,7 @@ describe("a workflow's Code turns", () => {
     expect(codeContinuationAttempts(host)).toEqual([]);
     expect(harnessResumes(host, step.threadId)).toBe(0);
     expect(checkoutAvailability(host, step.threadId)).toBe("waiting");
-    expect(codeTurnsOn(host, step.threadId)).toEqual([step.operationId]);
+    expect(checkoutTurnsOn(host, step.threadId)).toEqual([step.operationId]);
     expect(host.provider.requests).toHaveLength(1);
     expect(host.names(step.runId).filter((name) => name === "launch-claimed")).toHaveLength(1);
 
@@ -1566,7 +1566,7 @@ describe("a workflow's Code turns", () => {
 
     // Only the workflow's own claim lifted the session and recovered the checkout, and ran a turn of its own.
     const own = codeStepOf(host, step.runId, 1, "continuation-1");
-    expect(codeTurnsOn(host, step.threadId)).toEqual([step.operationId, own.operationId]);
+    expect(checkoutTurnsOn(host, step.threadId)).toEqual([step.operationId, own.operationId]);
     expect(harnessResumes(host, step.threadId)).toBe(1);
     expect(checkoutAvailability(host, step.threadId)).toBe("available");
     expect(codeContinuationAttempts(host)).toEqual([]);
@@ -1588,7 +1588,7 @@ describe("a workflow's Code turns", () => {
       if (claim.slot === "continuation-1")
         asked.push({
           ownTurnOpened:
-            own?.mode === "code" && codeTurnsOn(host, step.threadId).includes(own.operationId),
+            own?.mode === "code" && checkoutTurnsOn(host, step.threadId).includes(own.operationId),
           holds: answer,
         });
       return answer;
@@ -1693,7 +1693,7 @@ describe("a workflow's Code turns", () => {
       interval: 50,
     });
     expect(host.provider.requestsMarked("[fx:code-reply]")).toHaveLength(1);
-    expect(codeTurnsOn(host, step.threadId)).toEqual([step.operationId, reply]);
+    expect(checkoutTurnsOn(host, step.threadId)).toEqual([step.operationId, reply]);
     expect(
       scriptedWorkflowTurnOwner(
         host.engine.store.projection,

@@ -1,6 +1,6 @@
 import "../styles/code-line-attribution.css";
 import { useContext, useEffect, useState } from "react";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type {
   CodeLineAttributionQuery,
   CodeLineAttributionResult,
@@ -10,7 +10,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantPopover } from "../ui/base/OctantPopover";
 import { History } from "../ui/icons";
 import { providerModelLabel } from "../providers/providerModelLabel";
-import { CodeTurnAttributionRevealContext } from "./codeTurnAttributionReveal";
+import { CheckoutTurnAttributionRevealContext } from "./checkoutTurnAttributionReveal";
 
 import type { MonacoHoveredLine } from "./MonacoEditorAdapter";
 import { attributionTime, lineOriginLabel, LINE_ATTRIBUTION_ACTION } from "./lineAttributionAction";
@@ -20,7 +20,7 @@ export type EditorLineAttributionRequest =
   | { readonly kind: "unavailable"; readonly message: string };
 
 export function CodeLineAttributionPopover(props: {
-  readonly client: NonNullable<CodeClient["readLineAttribution"]>;
+  readonly client: NonNullable<CheckoutThreadClient["readLineAttribution"]>;
   readonly threadId: ThreadId;
   readonly hoveredLine: MonacoHoveredLine | undefined;
   readonly top: number;
@@ -28,7 +28,7 @@ export function CodeLineAttributionPopover(props: {
   readonly onAsk: (startLine: number, endLine: number, top: number) => void;
   readonly onClose: () => void;
 }) {
-  const presentation = useContext(CodeTurnAttributionRevealContext);
+  const presentation = useContext(CheckoutTurnAttributionRevealContext);
   const [answer, setAnswer] = useState<{
     readonly request: EditorLineAttributionRequest;
     readonly result: CodeLineAttributionResult;

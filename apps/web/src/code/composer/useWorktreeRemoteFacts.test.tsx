@@ -1,4 +1,7 @@
-import type { CodeCommand, CodeCommandResult } from "@octant/contracts/code";
+import type {
+  CheckoutThreadCommand,
+  CheckoutThreadCommandResult,
+} from "@octant/contracts/checkout-threads";
 import type { ProjectId } from "@octant/contracts/projects";
 import { decodeProjectId } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
@@ -10,16 +13,18 @@ const projectId2 = decodeProjectId("00000000-0000-4000-8000-000000001002");
 
 describe("useWorktreeRemoteFacts", () => {
   it("D3: fetches server-authoritative remote facts when a project is selected and execute is available", async () => {
-    const execute = vi.fn(async (command: CodeCommand): Promise<CodeCommandResult | undefined> => {
-      if (command.kind === "get-worktree-remote-facts") {
-        return {
-          kind: "worktree-remote-facts-retrieved",
-          projectId: command.projectId,
-          facts: { remotes: ["origin"], defaultRemote: "origin", upstreamRemote: "origin" },
-        };
-      }
-      return undefined;
-    });
+    const execute = vi.fn(
+      async (command: CheckoutThreadCommand): Promise<CheckoutThreadCommandResult | undefined> => {
+        if (command.kind === "get-worktree-remote-facts") {
+          return {
+            kind: "worktree-remote-facts-retrieved",
+            projectId: command.projectId,
+            facts: { remotes: ["origin"], defaultRemote: "origin", upstreamRemote: "origin" },
+          };
+        }
+        return undefined;
+      },
+    );
 
     const { result } = renderHook(() =>
       useWorktreeRemoteFacts({ execute, projectId, enabled: true }),
@@ -53,7 +58,7 @@ describe("useWorktreeRemoteFacts", () => {
   });
 
   it("D3: returns undefined when the server returns no remote facts so Start from origin is disabled", async () => {
-    const execute = vi.fn(async (): Promise<CodeCommandResult | undefined> => ({
+    const execute = vi.fn(async (): Promise<CheckoutThreadCommandResult | undefined> => ({
       kind: "worktree-remote-facts-retrieved",
       projectId,
       facts: { remotes: [] },
@@ -68,7 +73,7 @@ describe("useWorktreeRemoteFacts", () => {
   });
 
   it("D3: returns undefined when the execute call throws so the composer fails closed", async () => {
-    const execute = vi.fn(async (): Promise<CodeCommandResult | undefined> => {
+    const execute = vi.fn(async (): Promise<CheckoutThreadCommandResult | undefined> => {
       throw new Error("server unavailable");
     });
 
@@ -81,16 +86,18 @@ describe("useWorktreeRemoteFacts", () => {
   });
 
   it("drops a confirmed plain folder while the next Project's observation is pending", async () => {
-    const execute = vi.fn(async (command: CodeCommand): Promise<CodeCommandResult | undefined> => {
-      if (command.kind !== "get-worktree-remote-facts") return undefined;
-      if (command.projectId === projectId2) return new Promise<undefined>(() => undefined);
-      return {
-        kind: "worktree-remote-facts-retrieved",
-        projectId,
-        facts: { remotes: [] },
-        plainFolder: true,
-      };
-    });
+    const execute = vi.fn(
+      async (command: CheckoutThreadCommand): Promise<CheckoutThreadCommandResult | undefined> => {
+        if (command.kind !== "get-worktree-remote-facts") return undefined;
+        if (command.projectId === projectId2) return new Promise<undefined>(() => undefined);
+        return {
+          kind: "worktree-remote-facts-retrieved",
+          projectId,
+          facts: { remotes: [] },
+          plainFolder: true,
+        };
+      },
+    );
     const { result, rerender } = renderHook(
       (id: ProjectId) => useWorktreeRemoteFacts({ execute, projectId: id }),
       { initialProps: projectId },
@@ -107,11 +114,11 @@ describe("useWorktreeRemoteFacts", () => {
     // first signal is actually aborted and the stale result never overwrites
     // the newer one.
     let firstSignal: AbortSignal | undefined;
-    let firstResolve: ((value: CodeCommandResult | undefined) => void) | undefined;
-    const firstPromise = new Promise<CodeCommandResult | undefined>((resolve) => {
+    let firstResolve: ((value: CheckoutThreadCommandResult | undefined) => void) | undefined;
+    const firstPromise = new Promise<CheckoutThreadCommandResult | undefined>((resolve) => {
       firstResolve = resolve;
     });
-    const execute = vi.fn(async (command: CodeCommand, signal?: AbortSignal) => {
+    const execute = vi.fn(async (command: CheckoutThreadCommand, signal?: AbortSignal) => {
       if (command.kind === "get-worktree-remote-facts" && command.projectId === projectId) {
         firstSignal = signal;
         // Hang until aborted or resolved — return the hanging promise.

@@ -38,8 +38,8 @@ import {
   setMobileThreadRest,
   setMobileThreadRestartContinuation,
   setMobileUsageResume,
-  stopMobileCodeTurn,
-  stopMobileWorkTurn,
+  stopMobileCheckoutTurn,
+  stopMobileFolderTurn,
   type MobileAttachmentSource,
   type MobileInboxRow,
   type MobileMentionFileScope,
@@ -233,8 +233,8 @@ import {
   threadPullRequestMarks,
   threadPullRequestStatus,
 } from "./threadRowState";
-import { isLiveWorkTurn, turnSubagents } from "./thread/turnActivity";
-import { workTurnUnderWay } from "./thread/workTurnRun";
+import { isLiveFolderTurn, turnSubagents } from "./thread/turnActivity";
+import { folderTurnUnderWay } from "./thread/folderTurnRun";
 import { runMutation } from "./thread/runMutation";
 import { orSilent } from "./thread/silence";
 import { useTurnControl } from "./thread/useTurnControl";
@@ -908,14 +908,14 @@ export function ThreadScreen(props: ThreadScreenProps) {
   // cover (waiting, or a host without them) is re-read on a short cadence so
   // the reply grows in place; the polling stops the moment the turn settles, and
   // while another screen covers this one.
-  const workTurnLive = work.live;
-  const codeTurnLive = code.live;
+  const folderTurnLive = work.live;
+  const checkoutTurnLive = code.live;
   const turnRereads =
     props.onScreen !== false && (mode === "work" ? work.rereads : mode === "code" && code.rereads);
   const turnOutOfReach = mode === "work" ? work.outOfReach : mode === "code" && code.outOfReach;
   const writing =
     mode === "work"
-      ? work.turns?.some(workTurnUnderWay) === true
+      ? work.turns?.some(folderTurnUnderWay) === true
       : code.runningTurn?.status === "incomplete";
   const [liveReadsFailing, setLiveReadsFailing] = useState(false);
   useEffect(() => {
@@ -958,7 +958,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   // cadence; a turn it does not show, even one that already finished,
   // refreshes it once, and for a running turn the re-reads above take over.
   const codeLooksForNewTurn = mode === "code" && code.looksForNewTurn;
-  const noticeCodeTurn = code.noticeTurnStartedElsewhere;
+  const noticeCheckoutTurn = code.noticeTurnStartedElsewhere;
   useEffect(() => {
     if (!codeLooksForNewTurn) return;
     let inFlight = false;
@@ -968,10 +968,10 @@ export function ThreadScreen(props: ThreadScreenProps) {
       const done = () => {
         inFlight = false;
       };
-      void orSilent(noticeCodeTurn(), undefined).then(done, done);
+      void orSilent(noticeCheckoutTurn(), undefined).then(done, done);
     }, MOBILE_CHAT_IDLE_REFRESH_MAX_DELAY_MS);
     return () => clearInterval(timer);
-  }, [codeLooksForNewTurn, noticeCodeTurn]);
+  }, [codeLooksForNewTurn, noticeCheckoutTurn]);
 
   const turnActions = useThreadTurnActions({
     transport,
@@ -988,7 +988,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     gate: staleGate,
     prompt,
     setPrompt,
-    turnLive: chat.activeAttempt !== undefined || workTurnLive || codeTurnLive,
+    turnLive: chat.activeAttempt !== undefined || folderTurnLive || checkoutTurnLive,
     refresh,
     onOpenThread: props.onOpenThread,
     folderlessThread: chat.view?.thread,
@@ -1127,10 +1127,10 @@ export function ThreadScreen(props: ThreadScreenProps) {
   // What a turn makes is listed again as an attempt starts or ends. A Chat's
   // sequence moves with every streamed frame, and each move would drop the
   // read under way and ask again.
-  const newestChatAttempt = chat.view?.turns.at(-1)?.attempts.at(-1);
+  const newestFolderlessAttempt = chat.view?.turns.at(-1)?.attempts.at(-1);
   const turnRefreshKey =
     selected?.mode === "chat"
-      ? `chat:${String(chat.view?.turns.length ?? 0)}:${String(newestChatAttempt?.id ?? "")}:${newestChatAttempt?.outcome ?? ""}`
+      ? `chat:${String(chat.view?.turns.length ?? 0)}:${String(newestFolderlessAttempt?.id ?? "")}:${newestFolderlessAttempt?.outcome ?? ""}`
       : conversationRefreshKey;
   const moveAndShare = useThreadMoveAndShare({
     transport:
@@ -1309,12 +1309,12 @@ export function ThreadScreen(props: ThreadScreenProps) {
     if (isUnanswered) void turnControl.queueMessage(typed, timing);
     else unlessMayBeSent(() => void turnControl.queueMessage(typed, timing));
   };
-  const runningWorkTurn = workTurnLive
-    ? work.turns?.findLast((turn) => isLiveWorkTurn(turn))
+  const runningFolderTurn = folderTurnLive
+    ? work.turns?.findLast((turn) => isLiveFolderTurn(turn))
     : undefined;
-  const runningCodeTurn = code.runningTurn;
+  const runningCheckoutTurn = code.runningTurn;
   const mayAct = !offlineDemo && composerAccess.editable && staleGate.allowProductMutations;
-  const turnLive = chat.activeAttempt !== undefined || workTurnLive || codeTurnLive;
+  const turnLive = chat.activeAttempt !== undefined || folderTurnLive || checkoutTurnLive;
   const turnControl = useTurnControl({
     ...shared(
       historyOnly ||
@@ -1331,21 +1331,21 @@ export function ThreadScreen(props: ThreadScreenProps) {
     stopTurn:
       !mayAct || transport === undefined
         ? undefined
-        : runningWorkTurn !== undefined
+        : runningFolderTurn !== undefined
           ? () =>
-              stopMobileWorkTurn({
+              stopMobileFolderTurn({
                 transport,
-                threadId: String(runningWorkTurn.threadId),
-                turnId: String(runningWorkTurn.turnId),
-                requestId: String(runningWorkTurn.requestId),
+                threadId: String(runningFolderTurn.threadId),
+                turnId: String(runningFolderTurn.turnId),
+                requestId: String(runningFolderTurn.requestId),
               })
-          : runningCodeTurn !== undefined && code.thread !== undefined
+          : runningCheckoutTurn !== undefined && code.thread !== undefined
             ? () =>
-                stopMobileCodeTurn({
+                stopMobileCheckoutTurn({
                   transport,
                   threadId: String(code.thread?.id),
                   checkoutId: String(code.thread?.checkoutId),
-                  turnOperationId: runningCodeTurn.operationId,
+                  turnOperationId: runningCheckoutTurn.operationId,
                 })
             : undefined,
     attachmentIds: pendingAttachments.map((attachment) => attachment.id),
@@ -1366,7 +1366,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const queues = mayAct && turnLive && turnControl.queue !== undefined;
   const queueAwaited = mayAct && turnLive && turnControl.queueUnread;
   const mayQueue = queues || (isUnanswered && turnControl.queue !== undefined);
-  const subagents = runningWorkTurn === undefined ? [] : turnSubagents(runningWorkTurn);
+  const subagents = runningFolderTurn === undefined ? [] : turnSubagents(runningFolderTurn);
   const subagentsWorking = subagents.filter((agent) => agent.working).length;
   const threadAgents = useThreadSubagents({
     transport: historyOnly ? undefined : transport,
@@ -1459,7 +1459,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
       }),
     );
   };
-  const runningChatTurn = chat.view?.turns.at(-1);
+  const runningFolderlessTurn = chat.view?.turns.at(-1);
   const [resumeBusy, setResumeBusy] = useState(false);
   const resetLabel = (resetsAt: string | undefined) =>
     resetsAt === undefined
@@ -2036,7 +2036,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     replyDetail: replyDetail.level,
     stopInPill: pillHidden ? undefined : usageLimitStop?.id,
     turnActionsFor: !historyOnly && saved.shown === undefined ? turnActionsFor : NO_TURN_ACTIONS,
-    workTurns: saved.shown?.mode === "work" ? saved.shown.turns : work.turns,
+    folderTurns: saved.shown?.mode === "work" ? saved.shown.turns : work.turns,
   });
   // Set below, once it is known what floats over the transcript.
   const listTop = useRef(0);
@@ -2435,8 +2435,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
   // by the computer, so there an ask must stand before it says so.
   const turnHeld =
     chat.activeAttempt?.outcome === "waiting" ||
-    runningWorkTurn?.status === "waiting" ||
-    runningCodeTurn?.status === "waiting";
+    runningFolderTurn?.status === "waiting" ||
+    runningCheckoutTurn?.status === "waiting";
   const needsPerson =
     turnLive && (question || checkedRow?.waitingAsk !== undefined || (turnHeld && mode !== "code"));
   const pillState = workingPill({
@@ -2466,8 +2466,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
     usageLimitPill === undefined &&
     currentRow !== undefined &&
     checkedRow === undefined;
-  const newestCodeTurn = code.conversation?.turns.at(-1);
-  const newestWorkTurn = work.turns?.at(-1);
+  const newestCheckoutTurn = code.conversation?.turns.at(-1);
+  const newestFolderTurn = work.turns?.at(-1);
   useTurnAnnouncements({
     thread: draftKey,
     onScreen,
@@ -2475,13 +2475,13 @@ export function ThreadScreen(props: ThreadScreenProps) {
     words: pillShown && !pillGuesses ? (pillSpoken ?? pillLabel) : undefined,
     ending:
       mode === "chat"
-        ? turnEnding(runningChatTurn?.attempts.at(-1)?.outcome, undefined)
+        ? turnEnding(runningFolderlessTurn?.attempts.at(-1)?.outcome, undefined)
         : mode === "work"
-          ? turnEnding(newestWorkTurn?.status, newestWorkTurn?.failure?.message)
+          ? turnEnding(newestFolderTurn?.status, newestFolderTurn?.failure?.message)
           : turnEnding(
-              newestCodeTurn?.status,
-              newestCodeTurn?.failure?.message,
-              newestCodeTurn?.stopRequested,
+              newestCheckoutTurn?.status,
+              newestCheckoutTurn?.failure?.message,
+              newestCheckoutTurn?.stopRequested,
             ),
   });
   const savedWhen =
@@ -3383,8 +3383,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
       : undefined;
   const runningSince =
     mode === "chat"
-      ? runningChatTurn?.createdAt
-      : (runningWorkTurn?.acceptedAt ?? runningCodeTurn?.startedAt);
+      ? runningFolderlessTurn?.createdAt
+      : (runningFolderTurn?.acceptedAt ?? runningCheckoutTurn?.startedAt);
   const composer = (
     <FloatingComposer
       busy={pillShown}

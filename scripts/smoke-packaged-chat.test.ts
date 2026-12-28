@@ -9,7 +9,7 @@ import {
   isFinalizedPackagedAttachment,
   packagedChatEnvironment,
   startPackagedChatProviderFixture,
-  withPackagedChatLifecycle,
+  withPackagedFolderlessThreadLifecycle,
   type PackagedChatProcess,
 } from "./smoke-packaged-chat";
 
@@ -39,7 +39,7 @@ describe("packaged Chat smoke isolation", () => {
   it("routes setup, baseline, spawn, and verification through one cleanup owner", async () => {
     const source = await readFile(new URL("./smoke-packaged-chat.ts", import.meta.url), "utf8");
 
-    expect(source).toContain("withPackagedChatLifecycle");
+    expect(source).toContain("withPackagedFolderlessThreadLifecycle");
   });
 
   it("serves deterministic streamed provider evidence only on loopback", async () => {
@@ -67,7 +67,7 @@ describe("packaged Chat smoke isolation", () => {
     const source = await readFile(new URL("./smoke-packaged-chat.ts", import.meta.url), "utf8");
     const fixture = await startPackagedChatProviderFixture();
     try {
-      expect(source).toMatch(/smokeChatTurn\(capability,\s*threadId,\s*attachmentId/);
+      expect(source).toMatch(/smokeFolderlessTurn\(capability,\s*threadId,\s*attachmentId/);
       expect(source).toContain("attachmentIds: [attachmentId]");
       expect(source).toContain("setup.fixture.assertReceivedNativeImage()");
 
@@ -144,7 +144,7 @@ describe("packaged Chat smoke isolation", () => {
     async (stage) => {
       const calls: string[] = [];
       await expect(
-        withPackagedChatLifecycle({
+        withPackagedFolderlessThreadLifecycle({
           createRoot: async () => "/tmp/root",
           setup: async () => {
             if (stage === "setup") throw new Error("setup failed");
@@ -172,7 +172,7 @@ describe("packaged Chat smoke isolation", () => {
   it("cleans a spawned app and root when verification fails", async () => {
     const calls: string[] = [];
     await expect(
-      withPackagedChatLifecycle({
+      withPackagedFolderlessThreadLifecycle({
         createRoot: async () => "/tmp/root",
         setup: async () => "setup",
         inspectBaseline: async () => "baseline",
@@ -189,7 +189,7 @@ describe("packaged Chat smoke isolation", () => {
   });
 
   it("preserves primary and cleanup failure causes", async () => {
-    const failure = await withPackagedChatLifecycle({
+    const failure = await withPackagedFolderlessThreadLifecycle({
       createRoot: async () => "/tmp/root",
       setup: async () => "setup",
       inspectBaseline: async () => "baseline",

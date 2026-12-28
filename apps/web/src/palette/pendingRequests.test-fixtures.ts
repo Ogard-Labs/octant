@@ -66,7 +66,7 @@ export function codeQuestion(): ThreadPendingRequest {
   });
 }
 
-export function chatQuestion(): ThreadPendingRequest {
+export function folderlessQuestion(): ThreadPendingRequest {
   return decodeThreadPendingRequest({
     mode: "chat",
     kind: "question",
@@ -87,7 +87,7 @@ export function chatQuestion(): ThreadPendingRequest {
 
 export const decisionIds = {
   operation: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-  workTurn: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+  folderTurn: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
   binding: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
   provider: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
 } as const;
@@ -129,7 +129,7 @@ export function workDecision(): ThreadPendingRequest {
     requestedAt: "2026-10-06T08:05:00.000Z",
     answer: {
       threadId: pendingIds.folderThread,
-      turnId: decisionIds.workTurn,
+      turnId: decisionIds.folderTurn,
       authority: {
         hostId: "local",
         projectId: pendingIds.project,

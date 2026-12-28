@@ -3,7 +3,10 @@ import {
   decodeConversationInputReference,
   type ConversationInputReference,
 } from "@octant/contracts/conversation-inputs";
-import { activeChatTurns, chatTurnAnsweredAttempt } from "@octant/domain/chat-policy";
+import {
+  activeFolderlessTurns,
+  folderlessTurnAnsweredAttempt,
+} from "@octant/domain/folderless-thread-policy";
 import {
   MAX_AGENT_RUN_ADMITTED_CONTEXT_BLOCKS,
   MAX_AGENT_RUN_ADMITTED_CONTEXT_CHARACTERS,
@@ -18,7 +21,7 @@ import {
   type FolderlessThreadView,
   type ProviderContextBlock,
   type ThreadWithFolderGrant,
-  type WorkTurnState,
+  type FolderTurnState,
 } from "@octant/contracts";
 import type { ReadCodeConversationInput } from "../code/codeOperationEventStore";
 
@@ -184,7 +187,7 @@ function addImportedMessages(
 function addSteeredMessages(
   selected: { add(message: MessageSource): void },
   attribution: SourcePoint,
-  steered: WorkTurnState["steeredMessages"],
+  steered: FolderTurnState["steeredMessages"],
   inherited?: boolean,
 ): void {
   for (const message of steered ?? [])
@@ -458,7 +461,7 @@ export interface AdmittedParentWorkContextInput {
     threadId: ThreadId,
   ) => Pick<ThreadWithFolderGrant, "id" | "projectId" | "version" | "lifecycle"> | undefined;
   /** The durable projection, without live delta overlays. */
-  readonly readTurns: (threadId: ThreadId) => ReadonlyArray<WorkTurnState>;
+  readonly readTurns: (threadId: ThreadId) => ReadonlyArray<FolderTurnState>;
   /**
    * Earlier messages imported from an outside provider session, read ahead of
    * native turns for fork, provider-switch, and rewind handoffs.
@@ -645,7 +648,7 @@ export function admittedChatConversationContext(
       view.contents.map((content) => [String(content.contentId), content.body]),
     );
     const selected = recentMessages(input.purpose);
-    const turns = activeChatTurns(view.turns);
+    const turns = activeFolderlessTurns(view.turns);
     const seen = new Set<string>();
     let unfinishedReplies = 0;
     let attachments = 0;
@@ -656,7 +659,7 @@ export function admittedChatConversationContext(
       if (String(turn.id) === input.excludeTurnId) continue;
       if (seen.has(String(turn.id))) return { status: "unavailable", reason: "source-changed" };
       seen.add(String(turn.id));
-      const answered = chatTurnAnsweredAttempt(turn);
+      const answered = folderlessTurnAnsweredAttempt(turn);
       point = {
         turnId: String(turn.id),
         sequence: turn.sequence,

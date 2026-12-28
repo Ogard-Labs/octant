@@ -11,7 +11,7 @@ import {
   MAX_THREAD_MENTION_TRANSCRIPT_ENTRIES,
   decodeAggregateVersion,
   decodeCodeCheckoutId,
-  decodeCodeCommand,
+  decodeCheckoutThreadCommand,
   decodeCodeOperationId,
   decodeThreadId,
   decodeProjectId,
@@ -57,7 +57,7 @@ import {
   validateQuestionnaireAnswer,
 } from "@octant/domain";
 import { parseAgentThreadMessage } from "@octant/domain/agent-thread-message";
-import { createFolderThreadReadPort, workTranscriptEntries } from "./folderThreadReadPort";
+import { createFolderThreadReadPort, folderTranscriptEntries } from "./folderThreadReadPort";
 import {
   CHECKOUT_REQUIRED_MESSAGE,
   createFolderThreadLifecyclePort,
@@ -339,7 +339,7 @@ describe("structured output validation and octant_submit_output", () => {
       listThreads: () => [thread],
       readProjectRoot: () => "/repo/root",
       readCheckoutPath: async () => ({ path: "/repo/root", branch: "main" }),
-      executeCodeCommand: async () => ({ kind: "thread-updated", thread }) as never,
+      executeCheckoutThreadCommand: async () => ({ kind: "thread-updated", thread }) as never,
       executeCodeOperation: async (_window, command) => {
         ops.push(command);
         return { kind: "provider-turn-state", state: "running" } as never;
@@ -425,7 +425,7 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
       listThreads: () => [t],
       readProjectRoot: () => "/repo/root",
       readCheckoutPath: () => ({ path: "/repo/worktrees/feat-auth", branch: "feat/auth" }),
-      executeCodeCommand: async (_w, cmd) => {
+      executeCheckoutThreadCommand: async (_w, cmd) => {
         commands.push(cmd);
         if (cmd.kind === "prepare-code-project-checkout") {
           return {
@@ -673,7 +673,7 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
           status: "completed" as const,
         })),
       askApproval,
-      executeCodeCommand: async (_w, cmd) => {
+      executeCheckoutThreadCommand: async (_w, cmd) => {
         commands.push(cmd as unknown as Record<string, unknown>);
         if (cmd.kind === THREAD_COMMAND.checkout.fork) {
           return {
@@ -992,7 +992,7 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
       listThreads: () => [worktreeCaller],
       readProjectRoot: () => "/repo/root",
       readCheckoutPath: async () => ({ path: "/repo/worktrees/feat-auth", branch: "feat/auth" }),
-      executeCodeCommand: async (_w, cmd) => {
+      executeCheckoutThreadCommand: async (_w, cmd) => {
         commands.push(cmd as unknown as Record<string, unknown>);
         if (cmd.kind === "prepare-code-project-checkout") {
           return {
@@ -1267,7 +1267,8 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
       listThreads: () => [callerThread, foreignThread],
       readProjectRoot: () => "/repo/root",
       readCheckoutPath: async () => ({ path: "/repo/root", branch: "main" }),
-      executeCodeCommand: async () => ({ kind: "thread-updated", thread: callerThread }) as never,
+      executeCheckoutThreadCommand: async () =>
+        ({ kind: "thread-updated", thread: callerThread }) as never,
       executeCodeOperation: async (_w, cmd) => {
         ops.push(cmd as unknown as Record<string, unknown>);
         if (failTurnStart) {
@@ -1578,7 +1579,7 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
           listThreads: () => [callerThread],
           readProjectRoot: () => attachWorkspace,
           readCheckoutPath: async () => ({ path: attachWorkspace, branch: "main" }),
-          executeCodeCommand: async () =>
+          executeCheckoutThreadCommand: async () =>
             ({ kind: "thread-updated", thread: callerThread }) as never,
           executeCodeOperation: async (_w, cmd) =>
             ({
@@ -1648,7 +1649,7 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
       listThreads: () => [callerThread],
       readProjectRoot: () => "/repo/root",
       readCheckoutPath: async () => ({ path: "/repo/root", branch: "main" }),
-      executeCodeCommand: async (_w, cmd) => {
+      executeCheckoutThreadCommand: async (_w, cmd) => {
         if (cmd.kind === "prepare-code-project-checkout") {
           return {
             kind: "checkout-prepared",
@@ -1838,7 +1839,7 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
       readProjectRoot: () => "/repo/root",
       readCheckoutPath: () => ({ path: "/repo/root", branch: "main" }),
       readCompletedOperations: () => [{ operationId: String(completedOpId), status: "completed" }],
-      executeCodeCommand: async (_w, cmd) => {
+      executeCheckoutThreadCommand: async (_w, cmd) => {
         executedCommands.push(cmd as unknown as Record<string, unknown>);
         return { kind: "thread-updated", thread: siblingThread } as never;
       },
@@ -2091,7 +2092,7 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
       executionPolicy: "approval-gated",
     });
     const askApproval = vi.fn(async (_threadId: unknown, _summary: string) => "denied" as const);
-    const executeCodeCommand = vi.fn();
+    const executeCheckoutThreadCommand = vi.fn();
     const executeCodeOperation = vi.fn();
 
     const lifecycle = createCheckoutThreadLifecyclePort({
@@ -2101,7 +2102,7 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
       listThreads: () => [callerThread],
       readProjectRoot: () => "/repo/root",
       readCheckoutPath: async () => ({ path: "/repo/root", branch: "main" }),
-      executeCodeCommand: executeCodeCommand as never,
+      executeCheckoutThreadCommand: executeCheckoutThreadCommand as never,
       executeCodeOperation: executeCodeOperation as never,
       stagePrompt: async (_w, _t, text) => ({ text }) as never,
       readTranscript: () => [],
@@ -2137,7 +2138,7 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
     expect(launchPrompt).toContain("worktree:feature/audit");
     expect(launchPrompt).toContain("Run the deployment script and push the tag.");
     expect(launchPrompt).toContain('"Idle reviewer" [access: Ask first');
-    expect(executeCodeCommand).not.toHaveBeenCalled();
+    expect(executeCheckoutThreadCommand).not.toHaveBeenCalled();
 
     const hugeMessage = "m".repeat(2_200);
     expect(
@@ -2161,7 +2162,7 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
     ).toMatchObject({ isError: true, result: { error: "approval-too-large" } });
     // Oversized approvals are rejected before asking or mutating.
     expect(askApproval).toHaveBeenCalledTimes(1);
-    expect(executeCodeCommand).not.toHaveBeenCalled();
+    expect(executeCheckoutThreadCommand).not.toHaveBeenCalled();
     expect(executeCodeOperation).not.toHaveBeenCalled();
   });
 
@@ -2205,7 +2206,7 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
               },
             ]
           : [],
-      executeCodeCommand: async (_w, cmd) => {
+      executeCheckoutThreadCommand: async (_w, cmd) => {
         commands.push(cmd as unknown as Record<string, unknown>);
         if (cmd.kind === "prepare-code-project-checkout") {
           return {
@@ -2535,7 +2536,8 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
       listThreads: () => [callerThread, siblingThread],
       readProjectRoot: () => "/repo/root",
       readCheckoutPath: async () => ({ path: "/repo/root", branch: "main" }),
-      executeCodeCommand: async () => ({ kind: "thread-updated", thread: callerThread }) as never,
+      executeCheckoutThreadCommand: async () =>
+        ({ kind: "thread-updated", thread: callerThread }) as never,
       executeCodeOperation: async () =>
         ({ kind: "operation-accepted", operationId: completedOpId }) as never,
       stagePrompt: async () => ({ kind: "inline", text: "" }) as never,
@@ -2696,7 +2698,7 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
       readProjectRoot: () => "/repo/root",
       readCheckoutPath: async () => ({ path: "/repo/root", branch: "main" }),
       readCompletedOperations: () => [{ operationId: completedOpId, status: "completed" }],
-      executeCodeCommand: async (_windowId, cmd) => {
+      executeCheckoutThreadCommand: async (_windowId, cmd) => {
         if (cmd.kind === THREAD_COMMAND.checkout.rename) {
           renames.push(cmd.title);
           return { kind: "thread-updated", thread: siblingThread } as never;
@@ -2840,7 +2842,7 @@ describe("paged reads of Work threads", () => {
   const otherWorkProject = decodeProjectId("a2000000-0000-4000-8000-000000000002");
 
   /** A completed Work turn: the person asked `index`, the agent answered it. */
-  function workTurn(index: number, overrides: Record<string, unknown> = {}) {
+  function folderTurn(index: number, overrides: Record<string, unknown> = {}) {
     return {
       requestId: `turn-${String(index)}`,
       status: "completed",
@@ -2910,8 +2912,8 @@ describe("paged reads of Work threads", () => {
       ],
     ]);
     const turnsByThread = new Map<string, ReadonlyArray<never>>([
-      [String(workSibling), Array.from({ length: 30 }, (_, index) => workTurn(index))],
-      [String(workElsewhere), [workTurn(0)]],
+      [String(workSibling), Array.from({ length: 30 }, (_, index) => folderTurn(index))],
+      [String(workElsewhere), [folderTurn(0)]],
     ]);
     const records = new Map<string, ReadonlyArray<never>>();
     const folderThread = (entry: SiblingThreadSnapshot) =>
@@ -3023,7 +3025,7 @@ describe("paged reads of Work threads", () => {
       ]);
 
       turnsByThread.set(String(workSibling), [
-        workTurn(0, {
+        folderTurn(0, {
           toolSteps: [
             {
               toolCallId: "call-1",
@@ -3033,7 +3035,7 @@ describe("paged reads of Work threads", () => {
             },
           ],
         }),
-        workTurn(1, {
+        folderTurn(1, {
           status: "running",
           transcript: [
             { role: "user", text: "question 1" },
@@ -3084,7 +3086,7 @@ describe("paged reads of Work threads", () => {
   });
 
   it("a paged read's activity view leaves out a turn on another provider when every answer came from one", () => {
-    const failedElsewhere = workTurn(1, {
+    const failedElsewhere = folderTurn(1, {
       status: "failed",
       authority: { providerInstanceId: "provider-b" },
       transcript: [
@@ -3094,7 +3096,7 @@ describe("paged reads of Work threads", () => {
       toolSteps: [{ toolCallId: "call-2", toolName: "mail_read", state: "completed" }],
       failure: { category: "failed", message: "The provider stopped." },
     });
-    const entries = workTranscriptEntries([workTurn(0), failedElsewhere], "activity", () => [
+    const entries = folderTranscriptEntries([folderTurn(0), failedElsewhere], "activity", () => [
       {
         toolCallId: "call-2",
         toolName: "mail_read",
@@ -3114,10 +3116,10 @@ describe("paged reads of Work threads", () => {
     ]);
     // With answers from more than one provider, admission has already asked
     // the connector rule about the whole thread, so nothing is left out.
-    const mixed = workTranscriptEntries(
+    const mixed = folderTranscriptEntries(
       [
-        workTurn(0),
-        workTurn(2, { authority: { providerInstanceId: "provider-b" } }),
+        folderTurn(0),
+        folderTurn(2, { authority: { providerInstanceId: "provider-b" } }),
         failedElsewhere,
       ],
       "activity",
@@ -3185,7 +3187,7 @@ describe("paged reads of Code threads", () => {
   const otherWorkProject = decodeProjectId("a3000000-0000-4000-8000-000000000002");
 
   /** A Code turn as the conversation reader returns it; evidence parts are their text. */
-  function codeTurn(index: number, overrides: Record<string, unknown> = {}) {
+  function checkoutTurn(index: number, overrides: Record<string, unknown> = {}) {
     return {
       operationId: `op-${String(index)}`,
       providerInstanceId: "provider-a",
@@ -3207,9 +3209,9 @@ describe("paged reads of Code threads", () => {
   function codeFixture(options: { readonly readsPerTurn?: number } = {}) {
     const callerThread = makeThread();
     const siblingThread = makeThread({ id: siblingThreadId, title: "Billing" });
-    let siblingTurns: ReadonlyArray<ReturnType<typeof codeTurn>> | undefined = Array.from(
+    let siblingTurns: ReadonlyArray<ReturnType<typeof checkoutTurn>> | undefined = Array.from(
       { length: 30 },
-      (_, index) => codeTurn(index),
+      (_, index) => checkoutTurn(index),
     );
     const partsRead: string[] = [];
     const lifecycle = createCheckoutThreadLifecyclePort({
@@ -3224,7 +3226,8 @@ describe("paged reads of Code threads", () => {
       listThreads: () => [callerThread, siblingThread],
       readProjectRoot: () => "/repo/root",
       readCheckoutPath: async () => ({ path: "/repo/root", branch: "main" }),
-      executeCodeCommand: async () => ({ kind: "thread-updated", thread: callerThread }) as never,
+      executeCheckoutThreadCommand: async () =>
+        ({ kind: "thread-updated", thread: callerThread }) as never,
       executeCodeOperation: async () =>
         ({ kind: "operation-accepted", operationId: completedOpId }) as never,
       stagePrompt: async () => ({ kind: "inline", text: "" }) as never,
@@ -3284,7 +3287,7 @@ describe("paged reads of Code threads", () => {
       await tools.execute({ name: SIBLING_THREADS_TOOL_NAME, inputJson: JSON.stringify(input) });
     return {
       run,
-      setSiblingTurns: (next: ReadonlyArray<ReturnType<typeof codeTurn>> | undefined) => {
+      setSiblingTurns: (next: ReadonlyArray<ReturnType<typeof checkoutTurn>> | undefined) => {
         siblingTurns = next;
       },
       partsRead,
@@ -3312,7 +3315,7 @@ describe("paged reads of Code threads", () => {
       ]);
 
       setSiblingTurns([
-        codeTurn(0, {
+        checkoutTurn(0, {
           steps: [
             {
               kind: "tool",
@@ -3325,7 +3328,7 @@ describe("paged reads of Code threads", () => {
             { kind: "reasoning", content: "private" },
           ],
         }),
-        codeTurn(1, {
+        checkoutTurn(1, {
           status: "failed",
           assistant: ["half an answer"],
           failure: { category: "failed", message: "The provider stopped." },
@@ -3358,19 +3361,19 @@ describe("paged reads of Code threads", () => {
 
   it("a paged read of a Code thread leaves out what another provider wrote before the turns admission checked", () => {
     const turns = [
-      codeTurn(0, {
+      checkoutTurn(0, {
         providerInstanceId: "provider-b",
         assistant: ["older connector output"],
         steps: [{ kind: "tool", toolCallId: "c", toolName: "mail_read", state: "completed" }],
       }),
-      codeTurn(100, {
+      checkoutTurn(100, {
         providerInstanceId: "provider-b",
         status: "failed",
         assistant: [],
         failure: { category: "failed", message: "connector said no" },
       }),
       ...Array.from({ length: MAX_THREAD_MENTION_TRANSCRIPT_ENTRIES }, (_, index) =>
-        codeTurn(index + 1),
+        checkoutTurn(index + 1),
       ),
     ];
     for (const view of ["messages", "activity"] as const) {
@@ -3385,7 +3388,7 @@ describe("paged reads of Code threads", () => {
     }
     // With answers from two providers among the checked turns, admission has
     // already asked the connector rule about the thread, so nothing is left out.
-    const mixed = [...turns, codeTurn(99, { providerInstanceId: "provider-b" })];
+    const mixed = [...turns, checkoutTurn(99, { providerInstanceId: "provider-b" })];
     expect(
       codeTranscriptEntries(mixed, "messages", (part) => part).map((entry) => entry.text),
     ).toContain("older connector output");
@@ -3395,9 +3398,9 @@ describe("paged reads of Code threads", () => {
     const { run, setSiblingTurns, partsRead, close } = codeFixture();
     try {
       setSiblingTurns([
-        ...Array.from({ length: 29 }, (_, index) => codeTurn(index)),
-        codeTurn(29, { assistant: ["answer 2", "9 tail"] }),
-        codeTurn(30, { status: "interrupted", assistant: ["streamed half"] }),
+        ...Array.from({ length: 29 }, (_, index) => checkoutTurn(index)),
+        checkoutTurn(29, { assistant: ["answer 2", "9 tail"] }),
+        checkoutTurn(30, { status: "interrupted", assistant: ["streamed half"] }),
       ]);
       const search = async (query: string) =>
         unframed((await run({ operation: "search", query })).result) as {
@@ -4063,7 +4066,7 @@ describe("thread actions for every running turn", () => {
       listThreads: () => [caller, sibling, ...others],
       readProjectRoot: () => "/repo/root",
       readCheckoutPath: async () => ({ path: "/repo/root", branch: "main" }),
-      executeCodeCommand: async (_w, command) => {
+      executeCheckoutThreadCommand: async (_w, command) => {
         commands.push(command as unknown as Record<string, unknown>);
         if (command.kind === "prepare-code-project-checkout") {
           return {
@@ -4103,7 +4106,7 @@ describe("thread actions for every running turn", () => {
     const caller = makeThread({ executionPolicy: "approval-gated" });
     const { port } = codePort(caller, {
       readThread: (id) => (String(id) === String(siblingThreadId) ? never : caller),
-      executeCodeCommand: async (_w, command, _signal, context) => {
+      executeCheckoutThreadCommand: async (_w, command, _signal, context) => {
         commands.push(command as unknown as Record<string, unknown>);
         contexts.push(context);
         return { kind: "thread-updated", thread: never } as never;
@@ -4312,7 +4315,7 @@ describe("thread actions for every running turn", () => {
     });
     const renameFails = codePort(makeThread(), {
       regenerateTitle: async () => "Fresh title",
-      executeCodeCommand: async () => {
+      executeCheckoutThreadCommand: async () => {
         throw new Error("Code state changed; reload.");
       },
     });
@@ -4590,7 +4593,7 @@ describe("thread actions across Projects", () => {
       listThreads: () => [caller, foreign],
       readProjectRoot: () => "/repo/root",
       readCheckoutPath: async () => ({ path: "/repo/root", branch: "main" }),
-      executeCodeCommand: async (_w, command, _signal, context) => {
+      executeCheckoutThreadCommand: async (_w, command, _signal, context) => {
         commands.push(command as unknown as Record<string, unknown>);
         contexts.push(context);
         return { kind: "thread-updated", thread: foreign } as never;
@@ -5087,7 +5090,7 @@ describe("thread actions across Projects", () => {
     const shutOut = decodeWindowId("10000000-0000-4000-8000-0000000000ff");
     const host = createCrossProjectLaunchHost({
       readProject: (id) => (id === String(foreignProjectId) ? codeProject : undefined),
-      codeSettings: () => ({ defaultExecutionPolicy: "auto-accept-edits" }),
+      checkoutSettings: () => ({ defaultExecutionPolicy: "auto-accept-edits" }),
       workDefaultAccess: () => "auto",
       windowMayStartIn: (window) => window !== String(shutOut),
       defaultModel: () => ({ providerInstanceId: "anthropic-1", modelId: "claude-x" }),
@@ -5190,7 +5193,7 @@ describe("thread actions across Projects", () => {
     const hostFor = (read: ReturnType<typeof project>) =>
       createCrossProjectLaunchHost({
         readProject: () => read,
-        codeSettings: () => undefined,
+        checkoutSettings: () => undefined,
         workDefaultAccess: () => "auto",
         windowMayStartIn: () => true,
         defaultModel: () => ({ providerInstanceId: "anthropic-1", modelId: "claude-x" }),
@@ -5237,7 +5240,7 @@ describe("thread actions across Projects", () => {
     // With no default model saved, a launch naming none is refused before the card.
     const noDefault = createCrossProjectLaunchHost({
       readProject: () => project(),
-      codeSettings: () => undefined,
+      checkoutSettings: () => undefined,
       workDefaultAccess: () => "auto",
       windowMayStartIn: () => true,
       defaultModel: () => undefined,
@@ -5370,7 +5373,7 @@ describe("a launch onto a new worktree from a detached checkout", () => {
       listThreads: () => [caller],
       readProjectRoot: () => "/repo/root",
       readCheckoutPath: async () => ({ path: "/repo/root" }),
-      executeCodeCommand: async (_w, cmd) => {
+      executeCheckoutThreadCommand: async (_w, cmd) => {
         commands.push(cmd as unknown as Record<string, unknown>);
         if (cmd.kind === "prepare-code-project-checkout") {
           return {
@@ -5404,7 +5407,7 @@ describe("a launch onto a new worktree from a detached checkout", () => {
     expect(launched.isError).toBe(false);
     const created = commands.find((cmd) => cmd.kind === THREAD_COMMAND.checkout.createManaged);
     expect(created).toMatchObject({ sourceBranch: oid });
-    expect(() => decodeCodeCommand(created)).not.toThrow();
+    expect(() => decodeCheckoutThreadCommand(created)).not.toThrow();
   });
 
   it("keeps the caller's own base when only the Project's checkout is detached", async () => {
@@ -5427,7 +5430,7 @@ describe("a launch onto a new worktree from a detached checkout", () => {
       listThreads: () => [caller],
       readProjectRoot: () => "/repo/root",
       readCheckoutPath: async () => ({ path: "/repo/root" }),
-      executeCodeCommand: async (_w, cmd) => {
+      executeCheckoutThreadCommand: async (_w, cmd) => {
         commands.push(cmd as unknown as Record<string, unknown>);
         if (cmd.kind === "prepare-code-project-checkout") {
           return {
@@ -5461,6 +5464,6 @@ describe("a launch onto a new worktree from a detached checkout", () => {
     expect(launched.isError).toBe(false);
     const created = commands.find((cmd) => cmd.kind === THREAD_COMMAND.checkout.createManaged);
     expect(created).toMatchObject({ sourceBranch: "main" });
-    expect(() => decodeCodeCommand(created)).not.toThrow();
+    expect(() => decodeCheckoutThreadCommand(created)).not.toThrow();
   });
 });

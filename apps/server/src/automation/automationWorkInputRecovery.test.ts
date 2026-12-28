@@ -1,15 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  decodeWorkTurnAccepted,
-  decodeWorkTurnState,
+  decodeFolderTurnAccepted,
+  decodeFolderTurnState,
   decodeThreadId,
-  decodeWorkTurnId,
-  decodeWorkTurnRequestId,
+  decodeFolderTurnId,
+  decodeFolderTurnRequestId,
   WORK_TURN_CAPABILITIES,
-  type WorkTurnState,
+  type FolderTurnState,
 } from "@octant/contracts";
-import { WorkTurnProjection } from "../work/workTurnProjection";
-import { workExternalInputReceipt } from "../work/workExternalInput";
+import { FolderTurnProjection } from "../work/folderTurnProjection";
+import { folderExternalInputReceipt } from "../work/workExternalInput";
 import { automationFileContext, automationDispatchPromptText } from "./automationFileContext";
 import { automationPromptDigest } from "./automationAuthorityRevalidation";
 import {
@@ -22,9 +22,9 @@ import {
   deterministicAutomationUuid,
 } from "./automationRunIdentity";
 import {
-  createAutomationWorkDispatchPort,
-  type CreateAutomationWorkDispatchPortOptions,
-} from "./automationWorkDispatchPort";
+  createAutomationFolderDispatchPort,
+  type CreateAutomationFolderDispatchPortOptions,
+} from "./automationFolderDispatchPort";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 
 function fixture() {
@@ -62,14 +62,14 @@ function fixture() {
   const context = automationFileContext(run);
   if (context === undefined) throw new Error("Expected file context");
   const threadId = decodeThreadId("aa000000-0000-4000-8000-0000000000d0");
-  const projection = new WorkTurnProjection();
+  const projection = new FolderTurnProjection();
   projection.apply(
-    decodeWorkTurnAccepted({
+    decodeFolderTurnAccepted({
       kind: "turn-accepted",
       requestId: run.firstTurnRequestId,
       providerSessionId: run.firstTurnRequestId,
       threadId,
-      turnId: decodeWorkTurnId(
+      turnId: decodeFolderTurnId(
         deterministicAutomationUuid(`automation-work-turn:${run.occurrenceKey}`),
       ),
       projectId: definition.projectId,
@@ -83,17 +83,17 @@ function fixture() {
         modelId: definition.executionProfile.modelId,
       },
       prompt: definition.taskPrompt,
-      externalInput: workExternalInputReceipt(context),
+      externalInput: folderExternalInputReceipt(context),
       capabilities: WORK_TURN_CAPABILITIES,
       acceptedAt: definition.createdAt,
     }),
   );
-  const turn = projection.lookup(decodeWorkTurnRequestId(run.firstTurnRequestId));
+  const turn = projection.lookup(decodeFolderTurnRequestId(run.firstTurnRequestId));
   if (turn === undefined) throw new Error("Expected acceptance");
   const prepare = vi.fn(async () => () => true);
   const mark = vi.fn(() => true);
-  const start = vi.fn<CreateAutomationWorkDispatchPortOptions["turns"]["startFirstTurn"]>();
-  const options: CreateAutomationWorkDispatchPortOptions = {
+  const start = vi.fn<CreateAutomationFolderDispatchPortOptions["turns"]["startFirstTurn"]>();
+  const options: CreateAutomationFolderDispatchPortOptions = {
     threads: {
       bootstrap: async () => ({ threads: [] }),
       execute: async () => ({ kind: "unused" }),
@@ -115,45 +115,48 @@ function fixture() {
   return { options, input, turn, prepare, mark, start };
 }
 
-const changed = (turn: WorkTurnState, patch: Readonly<Record<string, unknown>>) =>
-  decodeWorkTurnState({ ...turn, ...patch });
+const changed = (turn: FolderTurnState, patch: Readonly<Record<string, unknown>>) =>
+  decodeFolderTurnState({ ...turn, ...patch });
 
 describe("retained Work routine input evidence", () => {
   it.each([
     [
       "legacy acceptance",
-      (turn: WorkTurnState) => {
+      (turn: FolderTurnState) => {
         const { externalInput: _receipt, ...legacy } = turn;
-        return decodeWorkTurnState(legacy);
+        return decodeFolderTurnState(legacy);
       },
     ],
     [
       "different reference",
-      (turn: WorkTurnState) =>
+      (turn: FolderTurnState) =>
         changed(turn, { externalInput: { ...turn.externalInput, referenceId: "another-batch" } }),
     ],
     [
       "different frame",
-      (turn: WorkTurnState) =>
+      (turn: FolderTurnState) =>
         changed(turn, { externalInput: { ...turn.externalInput, digest: "c".repeat(64) } }),
     ],
     [
       "request",
-      (turn: WorkTurnState) => changed(turn, { requestId: "aa000000-0000-4000-8000-000000000081" }),
+      (turn: FolderTurnState) =>
+        changed(turn, { requestId: "aa000000-0000-4000-8000-000000000081" }),
     ],
     [
       "turn",
-      (turn: WorkTurnState) => changed(turn, { turnId: "aa000000-0000-4000-8000-000000000082" }),
+      (turn: FolderTurnState) => changed(turn, { turnId: "aa000000-0000-4000-8000-000000000082" }),
     ],
     [
       "thread",
-      (turn: WorkTurnState) => changed(turn, { threadId: "aa000000-0000-4000-8000-000000000083" }),
+      (turn: FolderTurnState) =>
+        changed(turn, { threadId: "aa000000-0000-4000-8000-000000000083" }),
     ],
     [
       "Project",
-      (turn: WorkTurnState) => changed(turn, { projectId: "aa000000-0000-4000-8000-000000000084" }),
+      (turn: FolderTurnState) =>
+        changed(turn, { projectId: "aa000000-0000-4000-8000-000000000084" }),
     ],
-    ["fixed task", (turn: WorkTurnState) => changed(turn, { prompt: "Another task" })],
+    ["fixed task", (turn: FolderTurnState) => changed(turn, { prompt: "Another task" })],
     ...[
       "hostId",
       "projectId",
@@ -165,7 +168,7 @@ describe("retained Work routine input evidence", () => {
       (field) =>
         [
           field,
-          (turn: WorkTurnState) =>
+          (turn: FolderTurnState) =>
             changed(turn, {
               authority: {
                 ...turn.authority,
@@ -181,7 +184,10 @@ describe("retained Work routine input evidence", () => {
     ),
   ] as const)("does not adopt %s or prepare/deliver new input", async (_label, alter) => {
     const f = fixture();
-    const port = createAutomationWorkDispatchPort({ ...f.options, readTurn: () => alter(f.turn) });
+    const port = createAutomationFolderDispatchPort({
+      ...f.options,
+      readTurn: () => alter(f.turn),
+    });
     expect(await port.startOrRecoverFirstTurn(f.input)).toMatchObject({
       kind: "failed",
       reason: "recovery-failed",
@@ -197,10 +203,10 @@ describe("retained Work routine input evidence", () => {
     const f = fixture();
     const { readTurn: _reader, ...withoutReader } = f.options;
     expect(
-      await createAutomationWorkDispatchPort(withoutReader).startOrRecoverFirstTurn(f.input),
+      await createAutomationFolderDispatchPort(withoutReader).startOrRecoverFirstTurn(f.input),
     ).toMatchObject({ kind: "failed", reason: "recovery-failed" });
     expect(
-      await createAutomationWorkDispatchPort(f.options).startOrRecoverFirstTurn({
+      await createAutomationFolderDispatchPort(f.options).startOrRecoverFirstTurn({
         ...f.input,
         promptDigest: automationPromptDigest("obsolete task"),
       }),
@@ -214,7 +220,7 @@ describe("retained Work routine input evidence", () => {
     async (kind) => {
       const f = fixture();
       f.start.mockResolvedValue({ kind, turn: { requestId: f.input.firstTurnRequestId } });
-      const outcome = await createAutomationWorkDispatchPort({
+      const outcome = await createAutomationFolderDispatchPort({
         ...f.options,
         readTurn: () => undefined,
       }).startOrRecoverFirstTurn(f.input);
@@ -233,7 +239,7 @@ describe("retained Work routine input evidence", () => {
     async (change) => {
       const f = fixture();
       const read = vi
-        .fn<(requestId: WorkTurnState["requestId"]) => WorkTurnState | undefined>()
+        .fn<(requestId: FolderTurnState["requestId"]) => FolderTurnState | undefined>()
         .mockReturnValueOnce(undefined)
         .mockReturnValue(
           change === "missing"
@@ -242,7 +248,7 @@ describe("retained Work routine input evidence", () => {
         );
       f.start.mockResolvedValue({ kind: "accepted", turn: f.turn });
       expect(
-        await createAutomationWorkDispatchPort({
+        await createAutomationFolderDispatchPort({
           ...f.options,
           readTurn: read,
         }).startOrRecoverFirstTurn(f.input),

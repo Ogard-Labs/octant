@@ -2,7 +2,7 @@ import { ChildWorktreeSnapshotId, ChildWorktreeSourceReview } from "./childWorkt
 import { NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { Schema } from "effect";
 import { ThreadId } from "./threadId";
-import { CodeTerminalId, CodeCheckoutId, WorktreeReceiptId } from "./code";
+import { CodeTerminalId, CodeCheckoutId, WorktreeReceiptId } from "./checkoutThreads";
 import {
   CodeOperationId,
   MAX_CODE_OPERATION_TERMINAL_INPUT_BYTES,

@@ -3,7 +3,7 @@ import {
   agentThreadMessageHeader,
   agentThreadMessageWakePrompt,
 } from "@octant/domain/agent-thread-message";
-import { ChatRichText } from "../chat/ChatRichText";
+import { FolderlessRichText } from "../chat/FolderlessRichText";
 import {
   ThreadReferencesContext,
   type ThreadReferenceLists,
@@ -89,7 +89,7 @@ function ThreadMessagesScene() {
           );
         })}
         <article className="turn-agent">
-          <ChatRichText body={REPLY} />
+          <FolderlessRichText body={REPLY} />
         </article>
       </div>
     </ThreadReferencesContext.Provider>

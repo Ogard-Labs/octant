@@ -15,8 +15,8 @@ import {
   type WindowId,
 } from "@octant/contracts";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
-import type { ChatServiceExecutionContext } from "../chat/chatService";
-import type { CodeServiceExecutionContext } from "../code/codeService";
+import type { FolderlessThreadServiceExecutionContext } from "../chat/folderlessThreadService";
+import type { CheckoutThreadServiceExecutionContext } from "../code/checkoutThreadService";
 import type { FolderThreadExecutionContext } from "../work/folderThreadService";
 import type { UsageLimitStop } from "./usageLimitDefaults";
 
@@ -26,7 +26,10 @@ export interface UsageLimitDefaultCommandPorts {
   /** The thread aggregate's current version, read when the command is built. */
   readonly readVersion: (aggregateType: ThreadStream, threadId: string) => number;
   readonly chat: {
-    readonly execute: (input: unknown, context?: ChatServiceExecutionContext) => Promise<unknown>;
+    readonly execute: (
+      input: unknown,
+      context?: FolderlessThreadServiceExecutionContext,
+    ) => Promise<unknown>;
   };
   readonly work: {
     readonly execute: (
@@ -40,7 +43,7 @@ export interface UsageLimitDefaultCommandPorts {
       windowId: WindowId,
       input: never,
       signal?: AbortSignal,
-      context?: CodeServiceExecutionContext,
+      context?: CheckoutThreadServiceExecutionContext,
     ) => unknown;
   };
 }

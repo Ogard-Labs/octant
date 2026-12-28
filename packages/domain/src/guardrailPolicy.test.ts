@@ -19,7 +19,7 @@ import {
   levelWithinProjectLimit,
   projectAccessLimitName,
   projectLimitRefusal,
-  workAccessWithinProjectLimit,
+  folderThreadAccessWithinProjectLimit,
   isWindowsStrictConfinedTurn,
   windowsProviderLaunch,
   windowsStrictRuntimeRefusal,
@@ -29,19 +29,19 @@ import {
   WINDOWS_STRICT_REFUSAL,
   outsideContentRecordedOnly,
   permissionModeOf,
-  permissionModeOfWorkAccess,
+  permissionModeOfFolderThreadAccess,
   refusesFullAccessSandbox,
   resolveStrict,
-  clampWorkAccess,
+  clampFolderThreadAccess,
   chosenAutoReviewer,
   resolveAutoReviewer,
   resolveGuardrail,
   shieldReviewsPrompts,
   shieldRoutesApprovals,
   threadAccessOf,
-  workAccessOfPermissionMode,
+  folderThreadAccessOfPermissionMode,
   folderAccessOf,
-  workTurnCapabilityFacts,
+  folderTurnCapabilityFacts,
   workLevelChangeTarget,
   folderAccessOfMode,
   workProjectNewThreadAccess,
@@ -518,28 +518,28 @@ describe("Work levels", () => {
     expect(folderAccessOf("full-access")).toEqual(threadAccessOf("full-access"));
     expect(folderAccessOf("plan")).toEqual(threadAccessOf("plan"));
     // Plan is a Work default as any other level is (maintainer decision, 2026-11-21).
-    expect(workAccessOfPermissionMode("plan")).toBe("plan");
+    expect(folderThreadAccessOfPermissionMode("plan")).toBe("plan");
     expect(folderAccessOfMode("plan")).toBe("plan");
-    expect(workAccessOfPermissionMode("accept-edits")).toBe("auto-accept-edits");
+    expect(folderThreadAccessOfPermissionMode("accept-edits")).toBe("auto-accept-edits");
   });
 
   it("maps each Work level back to the Code mode that stands for it", () => {
     for (const mode of ["auto", "ask-first", "accept-edits", "plan", "full-access"] as const) {
-      expect(permissionModeOfWorkAccess(folderAccessOfMode(mode))).toBe(mode);
+      expect(permissionModeOfFolderThreadAccess(folderAccessOfMode(mode))).toBe(mode);
     }
   });
 
   it("records shell and Git at the level a Work turn ran with", () => {
-    expect(workTurnCapabilityFacts("ask-first")).toMatchObject({
+    expect(folderTurnCapabilityFacts("ask-first")).toMatchObject({
       shell: "guarded",
       git: "guarded",
       confinement: "project-root-confined",
     });
-    expect(workTurnCapabilityFacts("auto")).toMatchObject({
+    expect(folderTurnCapabilityFacts("auto")).toMatchObject({
       shell: "provider-review",
       git: "provider-review",
     });
-    expect(workTurnCapabilityFacts("full-access")).toMatchObject({
+    expect(folderTurnCapabilityFacts("full-access")).toMatchObject({
       shell: "full-access",
       git: "full-access",
       confinement: "unconfined",
@@ -549,18 +549,18 @@ describe("Work levels", () => {
   });
 
   it("never lets a caller's ceiling widen a Work turn", () => {
-    expect(clampWorkAccess("full-access", "ask-first")).toBe("ask-first");
-    expect(clampWorkAccess("full-access", "auto-accept-edits")).toBe("auto-accept-edits");
-    expect(clampWorkAccess("auto-accept-edits", "full-access")).toBe("auto-accept-edits");
-    expect(clampWorkAccess("auto", "auto-accept-edits")).toBe("ask-first");
-    expect(clampWorkAccess("ask-first", "full-access")).toBe("ask-first");
-    expect(clampWorkAccess("auto", "auto")).toBe("auto");
-    expect(clampWorkAccess("plan", "full-access")).toBe("plan");
-    expect(clampWorkAccess("full-access", "plan")).toBe("plan");
+    expect(clampFolderThreadAccess("full-access", "ask-first")).toBe("ask-first");
+    expect(clampFolderThreadAccess("full-access", "auto-accept-edits")).toBe("auto-accept-edits");
+    expect(clampFolderThreadAccess("auto-accept-edits", "full-access")).toBe("auto-accept-edits");
+    expect(clampFolderThreadAccess("auto", "auto-accept-edits")).toBe("ask-first");
+    expect(clampFolderThreadAccess("ask-first", "full-access")).toBe("ask-first");
+    expect(clampFolderThreadAccess("auto", "auto")).toBe("auto");
+    expect(clampFolderThreadAccess("plan", "full-access")).toBe("plan");
+    expect(clampFolderThreadAccess("full-access", "plan")).toBe("plan");
   });
 
   it("records a Plan turn with neither shell nor Git", () => {
-    expect(workTurnCapabilityFacts("plan")).toMatchObject({
+    expect(folderTurnCapabilityFacts("plan")).toMatchObject({
       shell: "denied",
       git: "denied",
       confinement: "project-root-confined",
@@ -644,11 +644,11 @@ describe("a Project's highest level", () => {
   });
 
   it("holds a Work level the same way", () => {
-    expect(workAccessWithinProjectLimit("full-access", "no-full-access")).toBe("ask-first");
-    expect(workAccessWithinProjectLimit("auto", "no-full-access")).toBe("auto");
-    expect(workAccessWithinProjectLimit("auto", "ask-first")).toBe("ask-first");
-    expect(workAccessWithinProjectLimit("plan", "ask-first")).toBe("plan");
-    expect(workAccessWithinProjectLimit("full-access", undefined)).toBe("full-access");
+    expect(folderThreadAccessWithinProjectLimit("full-access", "no-full-access")).toBe("ask-first");
+    expect(folderThreadAccessWithinProjectLimit("auto", "no-full-access")).toBe("auto");
+    expect(folderThreadAccessWithinProjectLimit("auto", "ask-first")).toBe("ask-first");
+    expect(folderThreadAccessWithinProjectLimit("plan", "ask-first")).toBe("plan");
+    expect(folderThreadAccessWithinProjectLimit("full-access", undefined)).toBe("full-access");
   });
 
   it("holds the level new threads start at, wherever that level comes from", () => {

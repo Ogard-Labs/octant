@@ -3,10 +3,10 @@ import {
   CodeDebugClientFailure,
   type CodeDebugClient,
 } from "@octant/client-runtime/code-debug-client";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { ThreadId } from "@octant/contracts/thread-id";
-import type { CodeCheckoutId, CodeRelativePath } from "@octant/contracts/code";
+import type { CodeCheckoutId, CodeRelativePath } from "@octant/contracts/checkout-threads";
 import type {
   CodeDebugAdapterAttachMode,
   CodeDebugAdapterSummary,
@@ -81,7 +81,7 @@ type Editing =
     };
 
 export interface RunDebugPanelProps {
-  readonly fileClient?: Pick<CodeClient, "openFile" | "content">;
+  readonly fileClient?: Pick<CheckoutThreadClient, "openFile" | "content">;
   readonly projectId?: ProjectId;
   readonly client: CodeDebugClient;
   readonly threadId: ThreadId;

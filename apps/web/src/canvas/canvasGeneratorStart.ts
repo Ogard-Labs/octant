@@ -1,12 +1,12 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type { AggregateVersion } from "@octant/contracts/events";
 import type { ThreadId } from "@octant/contracts/thread-id";
-import { decodeChatAttachmentId } from "@octant/contracts/chat";
+import { decodeFolderlessAttachmentId } from "@octant/contracts/folderless-threads";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { Dispatch, SetStateAction } from "react";
 import type { LinkedModels } from "../app/PromptLinkHost";
 import type { ShellActions } from "../app/shellActions";
-import type { ChatController } from "../chat/useChatController";
+import type { FolderlessThreadController } from "../chat/useFolderlessThreadController";
 import { fitAttachmentImage } from "../composer/attachmentImageFit";
 import { afterDraftKept } from "../composer/newThreadDrafts";
 import { newThreadDraftScope, type NewTaskDrafts } from "../composer/useNewTaskPrompt";
@@ -15,7 +15,7 @@ import type { CanvasGeneratorRequest } from "./CanvasGeneratorDialog";
 /** What starting the generator's thread needs from the window. */
 export interface CanvasGeneratorStartPort {
   readonly chat: Pick<
-    ChatController,
+    FolderlessThreadController,
     "execute" | "lastExecuteError" | "reportError" | "upload" | "discard"
   >;
   /** The Chat Project on screen, when it is an active Chat Project. */
@@ -149,11 +149,11 @@ async function uploadPictures(
   chat: CanvasGeneratorStartPort["chat"],
   threadId: ThreadId,
   pictures: ReadonlyArray<File>,
-): Promise<ReadonlyArray<ReturnType<typeof decodeChatAttachmentId>> | undefined> {
-  const uploaded: Array<ReturnType<typeof decodeChatAttachmentId>> = [];
+): Promise<ReadonlyArray<ReturnType<typeof decodeFolderlessAttachmentId>> | undefined> {
+  const uploaded: Array<ReturnType<typeof decodeFolderlessAttachmentId>> = [];
   try {
     for (const picture of pictures) {
-      const attachmentId = decodeChatAttachmentId(globalThis.crypto.randomUUID());
+      const attachmentId = decodeFolderlessAttachmentId(globalThis.crypto.randomUUID());
       await chat.upload({
         threadId,
         attachmentId,

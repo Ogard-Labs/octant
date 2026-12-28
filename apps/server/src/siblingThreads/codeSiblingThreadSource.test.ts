@@ -8,7 +8,7 @@ import {
   type WindowId,
 } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
-import type { ProjectedCodeRuntimeWork } from "../persistence/codeProjection";
+import type { ProjectedCodeRuntimeWork } from "../persistence/checkoutThreadProjection";
 import {
   codeSiblingThreadSource,
   codeSiblingThreadState,

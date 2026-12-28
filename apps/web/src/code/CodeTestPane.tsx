@@ -1,6 +1,6 @@
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { ThreadId } from "@octant/contracts/thread-id";
-import type { CodeCheckoutId, CodeTestRunId } from "@octant/contracts/code";
+import type { CodeCheckoutId, CodeTestRunId } from "@octant/contracts/checkout-threads";
 import type { CodeOperationId, CodeOperationResult } from "@octant/contracts/code-operations";
 import type {
   CodeRepositoryTestConcern,
@@ -42,7 +42,7 @@ type ActiveTestRun = {
 };
 
 export interface CodeTestPaneProps {
-  readonly client: Pick<CodeClient, "executeOperation" | "operationContent">;
+  readonly client: Pick<CheckoutThreadClient, "executeOperation" | "operationContent">;
   readonly createOperationId: () => CodeOperationId;
   readonly createTestRunId: () => CodeTestRunId;
   readonly definitions: ReadonlyArray<CodeRepositoryTestDefinition>;
@@ -55,7 +55,7 @@ export interface CodeTestPaneProps {
   /** Adds a request about one failure to the thread's unsent message, which the person sends. */
   readonly onAskToFix?: (request: string) => void;
   readonly requestApproval?: (input: {
-    readonly command: Parameters<CodeClient["executeOperation"]>[0];
+    readonly command: Parameters<CheckoutThreadClient["executeOperation"]>[0];
   }) => Promise<boolean>;
   readonly result?: TestResult;
   readonly scope: { readonly checkoutId: CodeCheckoutId; readonly threadId: ThreadId };

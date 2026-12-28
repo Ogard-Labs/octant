@@ -41,7 +41,7 @@ import {
   type AutomationCommandResult,
   type AutomationDefinition,
   type AutomationThreadDefinition,
-  type WorkAccess,
+  type FolderThreadAccess,
   type AutomationFinishWaitRemoteMember,
   type AutomationFinishWaitTargetCandidate,
   type AutomationId,
@@ -191,12 +191,12 @@ export interface AutomationRouteDependencies {
   readonly readThreadLevel?: (input: {
     readonly mode: AutomationMode;
     readonly threadId: string;
-  }) => WorkAccess | undefined;
+  }) => FolderThreadAccess | undefined;
   /** The level a Project's new threads start at now; absent where it is not read. */
   readonly readProjectLevel?: (input: {
     readonly mode: AutomationMode;
     readonly projectId: string;
-  }) => WorkAccess | undefined;
+  }) => FolderThreadAccess | undefined;
   /**
    * Reads a local target thread's current finish state (including baseline
    * completed turn id) when arming a `thread-finished` trigger or one-shot wait.

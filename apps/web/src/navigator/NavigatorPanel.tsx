@@ -9,14 +9,14 @@ import {
   NavigatorQuickConversation,
   type NavigatorQuickChatOptions,
 } from "./NavigatorQuickChat";
-import type { ChatClient } from "@octant/client-runtime/chat-client";
+import type { FolderlessThreadClient } from "@octant/client-runtime/folderless-thread-client";
 import type {
   NavigatorAssistantModelRef,
   NavigatorAssistantSnapshot,
   SettingsDeepLink,
 } from "@octant/contracts";
 import type { ThreadId } from "@octant/contracts/thread-id";
-import type { FolderlessThreadView } from "@octant/contracts/chat";
+import type { FolderlessThreadView } from "@octant/contracts/folderless-threads";
 import type { ProviderRegistrySnapshot } from "@octant/contracts/providers";
 import type { PickerGroup } from "@octant/domain";
 import {
@@ -29,8 +29,11 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import type { ChatWorkspacePageThread } from "../chat/ChatWorkspace";
-import { useChatController, type ChatReadCursorStore } from "../chat/useChatController";
+import type { FolderlessWorkspacePageThread } from "../chat/FolderlessWorkspace";
+import {
+  useFolderlessThreadController,
+  type FolderlessThreadReadCursorStore,
+} from "../chat/useFolderlessThreadController";
 import { ComposerModelPicker } from "../providers/ComposerModelPicker";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
@@ -43,8 +46,8 @@ import type {
 
 // The thread workspace is the largest thing either Navigator front shows, and
 // neither shows it until Navigator has a model and a conversation.
-const ChatWorkspace = lazy(() =>
-  import("../chat/ChatWorkspace").then((module) => ({ default: module.ChatWorkspace })),
+const FolderlessWorkspace = lazy(() =>
+  import("../chat/FolderlessWorkspace").then((module) => ({ default: module.FolderlessWorkspace })),
 );
 
 /**
@@ -53,8 +56,8 @@ const ChatWorkspace = lazy(() =>
  * may choose from.
  */
 export interface NavigatorConversationClients {
-  readonly chatClient: ChatClient;
-  readonly readCursorStore: ChatReadCursorStore;
+  readonly folderlessThreadClient: FolderlessThreadClient;
+  readonly readCursorStore: FolderlessThreadReadCursorStore;
   readonly modelGroups: ReadonlyArray<PickerGroup>;
   readonly providerSnapshot?: ProviderRegistrySnapshot;
   /** Lists and answers what Navigator asked to do; absent, no card is shown. */
@@ -131,7 +134,7 @@ export interface NavigatorPanelProps {
    * its next message carries unless the person removes it. Absent where the
    * window shows no thread, and in Zen.
    */
-  readonly pageThread?: ChatWorkspacePageThread;
+  readonly pageThread?: FolderlessWorkspacePageThread;
   /**
    * Surface-specific content rendered above the conversation, such as Zen's
    * tool-capability notice. It is passed in rather than known here so the
@@ -499,15 +502,15 @@ function NavigatorConversation(props: {
   readonly onBegun: (begun: boolean) => void;
   readonly takeFocus: boolean;
   readonly onTurnSettled: { readonly current: () => void };
-  readonly pageThread?: ChatWorkspacePageThread;
+  readonly pageThread?: FolderlessWorkspacePageThread;
   readonly threadId: ThreadId;
 }) {
-  const controller = useChatController({
+  const controller = useFolderlessThreadController({
     // The App-level controller already refreshes navigation; this one only
     // follows its own thread.
     navigationRefreshMs: 0,
     activeThreadId: props.threadId,
-    client: props.clients.chatClient,
+    client: props.clients.folderlessThreadClient,
     readCursorStore: props.clients.readCursorStore,
   });
   const view = controller.activeView;
@@ -581,7 +584,7 @@ function NavigatorConversation(props: {
           </p>
         }
       >
-        <ChatWorkspace
+        <FolderlessWorkspace
           controller={controller}
           hostPrompt={({ turnActive, className }) => (
             <>

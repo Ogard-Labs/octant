@@ -1,4 +1,4 @@
-import { readToolEnabledThreadWithoutFolder } from "../chat/chatToolAuthority";
+import { readToolEnabledThreadWithoutFolder } from "../chat/folderlessToolAuthority";
 import { createDesktopComputerUsePort } from "../computerUse/desktopComputerUsePort";
 import { resolveCodeCheckoutRoot } from "../code/codeCheckoutRootResolver";
 import {
@@ -18,7 +18,7 @@ import {
   type DesktopPreviewRequest,
   type DesktopPreviewAnswer,
   type ShellSettings,
-  type WorkAccess,
+  type FolderThreadAccess,
 } from "@octant/contracts";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
 import { resolveBoundThreadWorkingDirectory } from "../threadWorkingDirectoryAuthority";
@@ -173,7 +173,7 @@ export type ComputerUseDependencies = Pick<ServerStart, "options" | "persistence
     | "resolveThreadStrict"
   > & {
     /** The level a Work thread's running turn holds; wired later, read per call. */
-    readonly runningWorkTurnAccess: (threadId: string) => WorkAccess | undefined;
+    readonly runningFolderTurnAccess: (threadId: string) => FolderThreadAccess | undefined;
     /** Marks a thread's running turn as answered from outside a local window; wired later. */
     readonly answeredElsewhere: (threadId: string) => void;
   };
@@ -626,7 +626,7 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
                 : owner.mode === "work" &&
                   folderThreadProjection.read(decodeThreadId(owner.threadId))?.access ===
                     "full-access" &&
-                  (deps.runningWorkTurnAccess(owner.threadId) ?? "full-access") === "full-access",
+                  (deps.runningFolderTurnAccess(owner.threadId) ?? "full-access") === "full-access",
           externalContentIngested: (owner) =>
             readThreadExternalContentTaint(persistence.connection, owner.threadId)
               .externalContentIngested ||

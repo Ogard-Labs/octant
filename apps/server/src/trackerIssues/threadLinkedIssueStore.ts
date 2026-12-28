@@ -24,7 +24,7 @@ import {
 } from "@octant/contracts";
 import { sameLinkedIssue } from "@octant/domain/tracker-issue-write-policy";
 import { Schema } from "effect";
-import { readAggregateVersion } from "../persistence/chatProjection";
+import { readAggregateVersion } from "../persistence/folderlessThreadProjection";
 import type { Journal } from "../persistence/journal";
 import { ConcurrencyConflict } from "../persistence/journalErrors";
 import type { SqliteConnection } from "../persistence/sqlitePort";

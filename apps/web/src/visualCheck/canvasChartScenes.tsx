@@ -6,7 +6,7 @@ import {
 import { chartExampleBlocks } from "@octant/domain";
 import { CanvasDocument } from "../canvas/CanvasDocument";
 import { SharedSnapshotView } from "../canvas/CanvasSharePanel";
-import { chatProvenance } from "../canvas/test-fixtures";
+import { folderlessProvenance } from "../canvas/test-fixtures";
 import {
   CANVAS_CHANGE_CHARTS_SCENE,
   CANVAS_DATA_STORY_SCENE,
@@ -23,7 +23,7 @@ import { drawn } from "./surfaceScenes";
 const changeCharts = decodeCanvasDefinition({
   schemaVersion: CANVAS_SCHEMA_VERSION,
   title: "Quarter in review",
-  provenance: chatProvenance,
+  provenance: folderlessProvenance,
   sourceManifest: [],
   blocks: chartExampleBlocks().filter(
     (block) =>
@@ -40,7 +40,7 @@ const changeCharts = decodeCanvasDefinition({
 const dataStory = decodeCanvasDefinition({
   schemaVersion: CANVAS_SCHEMA_VERSION,
   title: "Plans in 2026",
-  provenance: chatProvenance,
+  provenance: folderlessProvenance,
   sourceManifest: [],
   blocks: [
     {

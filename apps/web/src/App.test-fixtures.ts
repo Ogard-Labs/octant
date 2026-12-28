@@ -19,8 +19,11 @@ import {
   type WorkspaceLayoutNode,
 } from "@octant/contracts";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
-import { ChatClientFailure, type ChatClient } from "@octant/client-runtime/chat-client";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import {
+  FolderlessThreadClientFailure,
+  type FolderlessThreadClient,
+} from "@octant/client-runtime/folderless-thread-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { ContextClient } from "@octant/client-runtime/context-client";
 import type { ProviderClient } from "@octant/client-runtime/provider-client";
 import {
@@ -40,18 +43,18 @@ import { compactionStateFixture, contextFixture } from "./context/contextFixture
 import { type SplitWorkspaceProps } from "./shell/SplitWorkspace";
 import type { WorkspaceSurfaceDragHandle } from "./shell/useWorkspaceTabDrag";
 import {
-  decodeChatBootstrap,
-  decodeChatNavigation,
-  decodeChatCommandResult,
+  decodeFolderlessThreadBootstrap,
+  decodeFolderlessThreadNavigation,
+  decodeFolderlessThreadCommandResult,
   decodeThreadWithoutFolder,
   decodeFolderlessThreadView,
   type ThreadWithoutFolder,
-} from "@octant/contracts/chat";
+} from "@octant/contracts/folderless-threads";
 import {
   decodeCheckoutThreadActivity,
   decodeCodeProjectReport,
   decodeThreadWithCheckout,
-} from "@octant/contracts/code";
+} from "@octant/contracts/checkout-threads";
 
 /**
  * Shell settings for a host that has already resolved first run. These suites
@@ -303,7 +306,7 @@ export function codeShellBootstrap(): ShellBootstrap {
   };
 }
 
-export function chats(options: { readonly threadProjectId?: string } = {}): ChatClient {
+export function chats(options: { readonly threadProjectId?: string } = {}): FolderlessThreadClient {
   const now = "2026-07-20T08:00:00.000Z";
   const providerInstanceId = "10000000-0000-4000-8000-000000000001";
   const oldThread = {
@@ -331,10 +334,13 @@ export function chats(options: { readonly threadProjectId?: string } = {}): Chat
     attachmentThumbnail: vi.fn(async () => new Blob()),
     // A host from before thread windows: the client falls back to the whole read.
     threadWindow: vi.fn(async () => {
-      throw new ChatClientFailure({ category: "unsupported", message: "Not found." }, 404);
+      throw new FolderlessThreadClientFailure(
+        { category: "unsupported", message: "Not found." },
+        404,
+      );
     }),
     bootstrap: vi.fn(async () =>
-      decodeChatBootstrap({
+      decodeFolderlessThreadBootstrap({
         settings: {
           defaultProviderInstanceId: providerInstanceId,
           defaultModelId: "model-a",
@@ -347,9 +353,9 @@ export function chats(options: { readonly threadProjectId?: string } = {}): Chat
         threads: created ? [createdThread, oldThread] : [oldThread],
       }),
     ),
-    execute: vi.fn<ChatClient["execute"]>(async (command) => {
+    execute: vi.fn<FolderlessThreadClient["execute"]>(async (command) => {
       if (command.kind === THREAD_COMMAND.text.sendTurn)
-        return decodeChatCommandResult({
+        return decodeFolderlessThreadCommandResult({
           kind: "turn-created",
           turn: {
             id: crypto.randomUUID(),
@@ -367,10 +373,10 @@ export function chats(options: { readonly threadProjectId?: string } = {}): Chat
           },
         });
       created = true;
-      return decodeChatCommandResult({ kind: "thread-created", thread: createdThread });
+      return decodeFolderlessThreadCommandResult({ kind: "thread-created", thread: createdThread });
     }),
     navigation: vi.fn(async () =>
-      decodeChatNavigation({
+      decodeFolderlessThreadNavigation({
         threads: (created ? [createdThread, oldThread] : [oldThread]).map((thread) => ({
           id: thread.id,
           ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
@@ -426,7 +432,7 @@ export function archivedFolderlessThread(): ThreadWithoutFolder {
  * a host with that many listed threads answers. Rows are fresh objects on every
  * call, so a list read after a change never shares identity with the one before.
  */
-export async function checkoutThreadRows(base: CodeClient, count: number) {
+export async function checkoutThreadRows(base: CheckoutThreadClient, count: number) {
   const first = (await base.navigation()).threads[0];
   if (first === undefined) throw new Error("The Code fixture listed no thread.");
   return (version = 0, changed?: { readonly index: number; readonly title: string }) =>
@@ -443,7 +449,7 @@ export async function checkoutThreadRows(base: CodeClient, count: number) {
     });
 }
 
-export function codes(): CodeClient {
+export function codes(): CheckoutThreadClient {
   const now = "2026-07-21T12:00:00.000Z";
   const checkout = {
     id: "40000000-0000-4000-8000-000000000001",
@@ -576,7 +582,7 @@ export function codes(): CodeClient {
   };
 }
 
-export async function projectConversationCodes(): Promise<CodeClient> {
+export async function projectConversationCodes(): Promise<CheckoutThreadClient> {
   const api = codes();
   const bootstrap = await api.bootstrap();
   const view = await api.thread(checkoutThreadId);
@@ -622,7 +628,7 @@ export async function projectConversationCodes(): Promise<CodeClient> {
     bootstrap: async () => ({ ...bootstrap, threads, projectConversationIds, activity, runtime }),
     navigation: async () => ({ threads, projectConversationIds, activity, runtime }),
     thread: async (id) => ({ ...view, thread: id === conversation.id ? conversation : worker }),
-    execute: vi.fn<CodeClient["execute"]>(async (command, signal) => {
+    execute: vi.fn<CheckoutThreadClient["execute"]>(async (command, signal) => {
       if (command.kind === THREAD_COMMAND.checkout.openProjectConversation)
         return { kind: "project-conversation-opened", thread: conversation };
       if (command.kind === "read-code-project-report-page")
@@ -907,7 +913,7 @@ export function codesRecordingCreates() {
     // not serve; the controller reports the failure instead of crashing.
     throw new Error(`Unhandled ${command.kind}`);
   });
-  return { ...value, execute } as unknown as CodeClient & { execute: typeof execute };
+  return { ...value, execute } as unknown as CheckoutThreadClient & { execute: typeof execute };
 }
 
 export function hostClient() {

@@ -88,7 +88,7 @@ export interface ComposerProjectSelectorProps {
   readonly selection?: ComposerProjectSelection;
   readonly onSelect: (entry: ComposerProjectEntry) => void;
   readonly onAddFolder: () => void;
-  readonly onOpenCodeSettings?: () => void;
+  readonly onOpenCheckoutSettings?: () => void;
   readonly github?: ComposerProjectGithubSource;
   readonly disabled?: boolean;
   /**
@@ -644,11 +644,11 @@ function ProjectMenu(props: ComposerProjectSelectorProps & { readonly close: () 
               </div>
             )}
           </OctantListbox>
-          {props.onOpenCodeSettings === undefined ? null : (
+          {props.onOpenCheckoutSettings === undefined ? null : (
             <OctantButton
               onClick={() => {
                 close();
-                props.onOpenCodeSettings?.();
+                props.onOpenCheckoutSettings?.();
               }}
               size="sm"
               type="button"

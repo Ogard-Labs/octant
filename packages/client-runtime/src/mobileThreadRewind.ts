@@ -2,22 +2,22 @@ import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   decodeThreadId,
   decodeHostAnswer,
-  decodeWorkTurnRequestId,
-  ChatCommandResult,
-  CodeCommandResult,
+  decodeFolderTurnRequestId,
+  FolderlessThreadCommandResult,
+  CheckoutThreadCommandResult,
   FolderThreadCommandResult,
   FolderThreadRewindResult,
-  type ChatContentBody,
+  type FolderlessContentBody,
   type FolderlessThreadView,
   type CodeOperationCommand,
   type CodeOperationResult,
   type CodeRewindFilesUnavailableReason,
   type ThreadWithCheckout,
   type ThreadWithFolderGrant,
-  type WorkTurnState,
+  type FolderTurnState,
 } from "@octant/contracts";
 import type { MessageSender } from "@octant/contracts/message-sender";
-import { activeChatTurns, decidesCodeEffectsByApproval } from "@octant/domain";
+import { activeFolderlessTurns, decidesCodeEffectsByApproval } from "@octant/domain";
 import { messageSenderOf } from "./messageSenderWords";
 import { rewindFileChanges, type RewindFileChanges, type RewindFileScope } from "./rewindFiles";
 import { executeMobileCodeOperation } from "./mobileCodeOperationsClient";
@@ -113,7 +113,7 @@ export interface MobileTurnTargets {
 }
 
 export interface MobileChatMessage {
-  readonly content: ChatContentBody;
+  readonly content: FolderlessContentBody;
   readonly targets?: MobileTurnTargets;
 }
 
@@ -123,7 +123,7 @@ export interface MobileChatMessage {
  * the desktop; Chat's `contents` also carry the text of those turns.
  */
 export function mobileChatMessages(view: FolderlessThreadView): ReadonlyArray<MobileChatMessage> {
-  const active = activeChatTurns(view.turns);
+  const active = activeFolderlessTurns(view.turns);
   const activeIds = new Set(active.map((turn) => String(turn.id)));
   const turnRefs = (turn: FolderlessThreadView["turns"][number]): ReadonlyArray<string> => [
     String(turn.userMessageRef.contentId),
@@ -262,7 +262,7 @@ export async function forkMobileFolderlessThread(input: {
       turnId: input.throughTurnId,
       title: mobileForkTitle(input.thread.title, "branch"),
     },
-    decode: decodeHostAnswer(ChatCommandResult),
+    decode: decodeHostAnswer(FolderlessThreadCommandResult),
     failure: "The thread could not be forked. This thread is unchanged.",
   });
   if (result.kind !== "thread-created") {
@@ -289,7 +289,7 @@ export async function rewindMobileFolderlessThread(input: {
       expectedVersion: input.thread.version,
       turnId: input.fromTurnId,
     },
-    decode: decodeHostAnswer(ChatCommandResult),
+    decode: decodeHostAnswer(FolderlessThreadCommandResult),
     failure: "The rewind did not go through. Nothing changed.",
   });
   if (result.kind !== "thread-rewound") {
@@ -338,7 +338,7 @@ export async function rewindMobileFolderThread(input: {
     path: "/api/work/turns/rewind",
     body: {
       kind: THREAD_COMMAND.folder.rewind,
-      rewindId: decodeWorkTurnRequestId(globalThis.crypto.randomUUID()),
+      rewindId: decodeFolderTurnRequestId(globalThis.crypto.randomUUID()),
       threadId: input.threadId,
       fromRequestId: input.fromRequestId,
     },
@@ -348,8 +348,8 @@ export async function rewindMobileFolderThread(input: {
 }
 
 /** What Work's messages offer; a turn that settled has both a prompt and, once answered, a reply. */
-export function mobileWorkTurnTargets(
-  turns: ReadonlyArray<WorkTurnState>,
+export function mobileFolderTurnTargets(
+  turns: ReadonlyArray<FolderTurnState>,
   index: number,
   role: "user" | "assistant",
 ): MobileTurnTargets {
@@ -386,7 +386,7 @@ export function mobileWorkTurnTargets(
  * the first of them offers no fork: the turn before it is either absent from
  * the thread or not here to name. A reply forks only once its turn has finished.
  */
-export function mobileCodeTurnTargets(
+export function mobileCheckoutTurnTargets(
   turns: ReadonlyArray<{
     readonly operationId: string;
     readonly status: string;
@@ -441,7 +441,7 @@ export async function forkMobileCheckoutThread(input: {
       throughOperationId: input.throughOperationId,
       title: mobileForkTitle(input.sourceTitle, "fork"),
     },
-    decode: decodeHostAnswer(CodeCommandResult),
+    decode: decodeHostAnswer(CheckoutThreadCommandResult),
     failure: "The thread could not be forked. This thread is unchanged.",
   });
   if (result.kind !== "managed-thread-created") {

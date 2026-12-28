@@ -1,4 +1,7 @@
-import type { MobileCodeConversation, MobileCodeConversationTurn } from "@octant/client-runtime";
+import type {
+  MobileCodeConversation,
+  MobileCheckoutConversationTurn,
+} from "@octant/client-runtime";
 import type { CodeOperationStreamFrame } from "@octant/contracts/code-operation-events";
 import { codeOperationEventEndsOperation } from "@octant/domain/code-operation-end-policy";
 
@@ -67,7 +70,7 @@ export function withAcceptedTurn(
   prompt: string,
 ): MobileCodeConversation {
   const now = new Date().toISOString();
-  const turn: MobileCodeConversationTurn = {
+  const turn: MobileCheckoutConversationTurn = {
     operationId,
     status: "incomplete",
     prompt,
@@ -108,14 +111,14 @@ export function growRunningReply(
 
 /** The turn with the reply its frames built, which says nothing of what a read lacked of it. */
 function withStreamedReply(
-  turn: MobileCodeConversationTurn,
+  turn: MobileCheckoutConversationTurn,
   reply: string,
-): MobileCodeConversationTurn {
+): MobileCheckoutConversationTurn {
   const { replyTruncated: _cut, replyMissing: _lost, ...whole } = turn;
   return { ...whole, reply };
 }
 
-const isRunning = (turn: MobileCodeConversationTurn) =>
+const isRunning = (turn: MobileCheckoutConversationTurn) =>
   turn.status === "incomplete" || turn.status === "waiting";
 
 /**
@@ -125,9 +128,9 @@ const isRunning = (turn: MobileCodeConversationTurn) =>
  * lack a part from the middle that the frames brought.
  */
 function keepStreamedReply(
-  held: MobileCodeConversationTurn,
-  read: MobileCodeConversationTurn,
-): MobileCodeConversationTurn {
+  held: MobileCheckoutConversationTurn,
+  read: MobileCheckoutConversationTurn,
+): MobileCheckoutConversationTurn {
   return isRunning(held) &&
     isRunning(read) &&
     held.reply.length > read.reply.length &&
@@ -137,7 +140,10 @@ function keepStreamedReply(
 }
 
 /** Whether a re-read turn shows what the held one already shows. */
-function sameTurn(held: MobileCodeConversationTurn, read: MobileCodeConversationTurn): boolean {
+function sameTurn(
+  held: MobileCheckoutConversationTurn,
+  read: MobileCheckoutConversationTurn,
+): boolean {
   return (
     held.operationId === read.operationId &&
     held.status === read.status &&

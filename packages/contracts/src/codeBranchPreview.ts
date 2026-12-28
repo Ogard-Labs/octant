@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { ThreadId } from "./threadId";
-import { CodeCheckoutId, CodeDigest, CodeRelativePath, CodeRepositoryId } from "./code";
+import { CodeCheckoutId, CodeDigest, CodeRelativePath, CodeRepositoryId } from "./checkoutThreads";
 import { boundedNonEmptyText, GitBranchName, GitObjectId } from "./codeOperations";
 import { BindingRevisionId, ProjectId } from "./projects";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";

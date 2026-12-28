@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { AgentProfile } from "@octant/contracts/agent-profile";
-import type { CodeBootstrap, ThreadWithCheckout } from "@octant/contracts/code";
+import type {
+  CheckoutThreadBootstrap,
+  ThreadWithCheckout,
+} from "@octant/contracts/checkout-threads";
 import type { ProjectSummary } from "@octant/contracts/projects";
 import { decodeBindingReceiptId } from "@octant/contracts/projects";
 import {
@@ -65,7 +68,7 @@ function approvalGatedProfile(overrides: Partial<AgentProfile> = {}): AgentProfi
   } as AgentProfile;
 }
 
-function managedCodeBootstrap(): CodeBootstrap {
+function managedCheckoutThreadBootstrap(): CheckoutThreadBootstrap {
   const thread = {
     id: AUTOMATION_UI_TEST_IDS.thread,
     projectId: AUTOMATION_UI_TEST_IDS.otherProject,
@@ -110,7 +113,7 @@ function managedCodeBootstrap(): CodeBootstrap {
       },
     ],
     activity: [],
-  } as unknown as CodeBootstrap;
+  } as unknown as CheckoutThreadBootstrap;
 }
 
 describe("automationEditorCatalog", () => {
@@ -245,7 +248,7 @@ describe("automationEditorCatalog", () => {
       projects: [codeProject()],
       profiles: [],
       providerChoicesByMode: { work: [], code: [] },
-      codeBootstrap: managedCodeBootstrap(),
+      checkoutThreadBootstrap: managedCheckoutThreadBootstrap(),
     });
     expect(withCheckout.projects).toHaveLength(1);
     expect(withCheckout.projects[0]?.binding).toMatchObject({
@@ -359,7 +362,7 @@ describe("automationEditorCatalog", () => {
   });
 
   it("omits Code Projects whose managed checkout lacks an ownership receipt", () => {
-    const bootstrap = managedCodeBootstrap();
+    const bootstrap = managedCheckoutThreadBootstrap();
     const catalog = buildAutomationEditorCatalog({
       hostId: "local",
       hostLabel: "This Mac",
@@ -367,7 +370,7 @@ describe("automationEditorCatalog", () => {
       projects: [codeProject()],
       profiles: [],
       providerChoicesByMode: { work: [], code: [] },
-      codeBootstrap: {
+      checkoutThreadBootstrap: {
         ...bootstrap,
         checkouts: [
           {
@@ -380,7 +383,7 @@ describe("automationEditorCatalog", () => {
           },
         ],
         activity: [],
-      } as unknown as CodeBootstrap,
+      } as unknown as CheckoutThreadBootstrap,
     });
     expect(catalog.projects).toHaveLength(0);
     // Workflows read the Project's own folder, not a routine's checkout, so

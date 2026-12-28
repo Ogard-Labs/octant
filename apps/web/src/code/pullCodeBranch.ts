@@ -1,4 +1,4 @@
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { CodeApprovalId, CodeCheckoutId, ThreadId } from "@octant/contracts";
 import type { ProviderExecutionPolicy } from "@octant/contracts/providers";
 import type { ProjectSummary } from "@octant/contracts/projects";
@@ -16,7 +16,7 @@ export type PullCodeBranchOutcome =
  * the host takes the click as the request (maintainer decision, 2026-12-07).
  */
 export async function pullCodeBranch(
-  client: Pick<CodeClient, "executeOperation">,
+  client: Pick<CheckoutThreadClient, "executeOperation">,
   /** The thread, whose own Strict choice comes first. */
   thread: Parameters<typeof resolveStrict>[0]["thread"] & {
     readonly id: ThreadId;
@@ -27,7 +27,7 @@ export async function pullCodeBranch(
   settings: Parameters<typeof resolveStrict>[0]["settings"],
   requestApproval:
     | ((
-        command: Parameters<CodeClient["executeOperation"]>[0],
+        command: Parameters<CheckoutThreadClient["executeOperation"]>[0],
       ) => Promise<CodeApprovalId | undefined>)
     | undefined,
   // Positional, so the first window load, which builds this call, carries
@@ -55,7 +55,7 @@ export async function pullCodeBranch(
             : "The checkout is not on a branch that can be pulled.",
       };
     }
-    const command: Parameters<CodeClient["executeOperation"]>[0] = {
+    const command: Parameters<CheckoutThreadClient["executeOperation"]>[0] = {
       kind: "pull-git",
       operationId: nextUuid() as never,
       gitOperationId: nextUuid() as never,

@@ -412,7 +412,7 @@ export function createCodeProviderFileReview(options: {
       if (!driver || !found || !binding) return refused("no-session");
       const posture = () => {
         const active = effective();
-        // Match CodeTurnRunner even on legacy sandbox settings. A legacy
+        // Match CheckoutTurnRunner even on legacy sandbox settings. A legacy
         // sandbox still confines Full access but launches without Strict.
         const sandbox = sandboxCommandState(thread.id);
         const strict =

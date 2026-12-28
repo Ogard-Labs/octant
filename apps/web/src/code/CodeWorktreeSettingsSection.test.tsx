@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-support";
-import type { CodeSettingsUpdate } from "./CodeSettingsView";
+import type { CheckoutSettingsUpdate } from "./CheckoutSettingsView";
 import { CodeWorktreeSettingsSection } from "./CodeWorktreeSettingsSection";
 
 const settings = {
@@ -27,7 +27,7 @@ async function openLocation(user: ReturnType<typeof userEvent.setup>): Promise<H
 
 describe("CodeWorktreeSettingsSection", () => {
   it("enables dependency cloning by default and lets a Project with its own settings turn it off", async () => {
-    const update = vi.fn(async (_input: CodeSettingsUpdate) => true);
+    const update = vi.fn(async (_input: CheckoutSettingsUpdate) => true);
     const project = projects[0].id;
     const custom = {
       ...settings,
@@ -67,7 +67,7 @@ describe("CodeWorktreeSettingsSection", () => {
   });
 
   it("offers Also clone .env files only for a Project on this computer, even when following defaults", async () => {
-    const update = vi.fn(async (_input: CodeSettingsUpdate) => true);
+    const update = vi.fn(async (_input: CheckoutSettingsUpdate) => true);
     const user = userEvent.setup();
     const envSwitch = () => screen.queryByRole("switch", { name: "Also clone .env files" });
     const panel = (offer: boolean, selected: ReadonlyArray<string>) => (
@@ -105,7 +105,7 @@ describe("CodeWorktreeSettingsSection", () => {
   });
 
   it("shows defaults and saves custom location, start-from-remote, naming, and cleanup choices", async () => {
-    const update = vi.fn(async (_input: CodeSettingsUpdate) => true);
+    const update = vi.fn(async (_input: CheckoutSettingsUpdate) => true);
     render(<CodeWorktreeSettingsSection onUpdate={update} settings={settings as never} />);
     const user = userEvent.setup();
 
@@ -163,7 +163,7 @@ describe("CodeWorktreeSettingsSection", () => {
   });
 
   it("reveals advanced cleanup controls via progressive disclosure and saves settled, unchanged, and ignored-files policies", async () => {
-    const update = vi.fn(async (_input: CodeSettingsUpdate) => true);
+    const update = vi.fn(async (_input: CheckoutSettingsUpdate) => true);
     render(<CodeWorktreeSettingsSection onUpdate={update} settings={settings as never} />);
     const user = userEvent.setup();
 
@@ -190,7 +190,7 @@ describe("CodeWorktreeSettingsSection", () => {
   });
 
   it("supports per-Project overrides and returning a Project to every-Project settings", async () => {
-    const update = vi.fn(async (_input: CodeSettingsUpdate) => true);
+    const update = vi.fn(async (_input: CheckoutSettingsUpdate) => true);
     const { rerender } = render(
       <CodeWorktreeSettingsSection
         codeProjects={projects}
@@ -263,7 +263,7 @@ describe("CodeWorktreeSettingsSection", () => {
   });
 
   it("refuses invalid worktree locations and invalid branch prefixes without saving", async () => {
-    const update = vi.fn(async (_input: CodeSettingsUpdate) => true);
+    const update = vi.fn(async (_input: CheckoutSettingsUpdate) => true);
     render(<CodeWorktreeSettingsSection onUpdate={update} settings={settings as never} />);
     const user = userEvent.setup();
 
@@ -313,7 +313,7 @@ describe("CodeWorktreeSettingsSection", () => {
   });
 
   it("writes explicit null in a Project override when disabling global inactivity, settled cleanup, or custom location", async () => {
-    const update = vi.fn(async (_input: CodeSettingsUpdate) => true);
+    const update = vi.fn(async (_input: CheckoutSettingsUpdate) => true);
     const globalEnabled = {
       ...settings,
       worktrees: {
@@ -430,7 +430,7 @@ describe("CodeWorktreeSettingsSection", () => {
   });
 
   it("supports Browse folder selection, live location status preview, and running cleanup now", async () => {
-    const update = vi.fn(async (_input: CodeSettingsUpdate) => true);
+    const update = vi.fn(async (_input: CheckoutSettingsUpdate) => true);
     const pickLocation = vi.fn(async () => "/Volumes/FastSSD/Worktrees");
     const checkLocation = vi.fn(async (path: string) => ({
       kind: "worktree-location-checked" as const,
@@ -497,7 +497,7 @@ describe("CodeWorktreeSettingsSection", () => {
   });
 
   it("refuses blank settled-days input instead of saving zero and resets when a selected Project disappears", async () => {
-    const update = vi.fn(async (_input: CodeSettingsUpdate) => true);
+    const update = vi.fn(async (_input: CheckoutSettingsUpdate) => true);
     const projectA = { id: "10000000-0000-4000-8000-000000000001", name: "Alpha" };
     const { rerender } = render(
       <CodeWorktreeSettingsSection

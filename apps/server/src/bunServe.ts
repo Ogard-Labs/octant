@@ -1,5 +1,5 @@
 import { OCTANT_TLS_KEY_EXCHANGE_GROUPS } from "@octant/contracts";
-import { MAX_CHAT_ATTACHMENT_BYTES } from "./chat/chatAttachmentStore";
+import { MAX_CHAT_ATTACHMENT_BYTES } from "./chat/folderlessAttachmentStore";
 import { parseListenerRequestHost, requestUrlStaysOnHost } from "./listenerRequestHost";
 import { deriveTransportFactsFromPeer } from "./remoteRequestFacts";
 import type { RequestTransportFacts, Serve } from "./server";

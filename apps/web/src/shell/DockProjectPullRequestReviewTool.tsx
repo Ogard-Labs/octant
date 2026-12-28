@@ -39,7 +39,7 @@ import {
   usePullRequestCatalog,
   type HeldPullRequestFact,
 } from "../code/PullRequestReferenceCatalog";
-import type { CheckoutThreadRestOutcome } from "../code/useCodeController";
+import type { CheckoutThreadRestOutcome } from "../code/useCheckoutThreadController";
 import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
 import type { ProjectPullRequestPersonAction } from "../code/ProjectPullRequestActions";
 import {

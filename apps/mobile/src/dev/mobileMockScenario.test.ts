@@ -1,9 +1,9 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { describe, expect, it } from "vitest";
 import {
-  decodeChatBootstrap,
+  decodeFolderlessThreadBootstrap,
   decodeCodeBoardView,
-  decodeCodeBootstrap,
+  decodeCheckoutThreadBootstrap,
   decodeProviderRegistrySnapshot,
   decodeThreadExportRequest,
   decodeFolderThreadBootstrap,
@@ -54,8 +54,8 @@ import {
   restoreArchivedMobileThread,
   setMobileThreadRest,
   searchMobileTranscripts,
-  sendMobileChatTurn,
-  sendMobileCodeTurn,
+  sendMobileFolderlessTurn,
+  sendMobileCheckoutTurn,
 } from "@octant/client-runtime";
 import { WORK_GOAL_LOOP_CEILING } from "@octant/domain";
 import {
@@ -128,7 +128,7 @@ describe("mobile mock scenarios", () => {
     expect(JSON.stringify(inbox)).not.toContain(sidecarThreadId);
 
     const view = await loadMobileFolderlessThread(transport, sidecarThreadId);
-    await sendMobileChatTurn({
+    await sendMobileFolderlessTurn({
       transport,
       threadId: sidecarThreadId,
       expectedVersion: view.thread.version,
@@ -263,9 +263,9 @@ describe("mobile mock scenarios", () => {
     ]);
 
     const [chat, work, code] = await Promise.all([
-      chatResponse.json().then(decodeChatBootstrap),
+      chatResponse.json().then(decodeFolderlessThreadBootstrap),
       workResponse.json().then(decodeFolderThreadBootstrap),
-      codeResponse.json().then(decodeCodeBootstrap),
+      codeResponse.json().then(decodeCheckoutThreadBootstrap),
     ]);
 
     expect(chat.threads).toHaveLength(3);
@@ -409,7 +409,7 @@ describe("mobile mock scenarios", () => {
       modelId: "balanced",
       threadId,
     });
-    await sendMobileCodeTurn({
+    await sendMobileCheckoutTurn({
       transport,
       threadId,
       prompt: "Also lint the new screen",
@@ -445,7 +445,7 @@ describe("the sample workspace a store reviewer browses", () => {
     const seeded = mobileChatMessages(before).map((message) => message.content.body);
     expect(seeded.length).toBeGreaterThan(0);
 
-    await sendMobileChatTurn({
+    await sendMobileFolderlessTurn({
       transport,
       threadId: SAMPLE_CHAT_ID,
       expectedVersion: before.thread.version,
@@ -472,7 +472,7 @@ describe("the sample workspace a store reviewer browses", () => {
       modelId: "thorough",
     });
     expect(changed.modelId).toBe("thorough");
-    await sendMobileChatTurn({
+    await sendMobileFolderlessTurn({
       transport,
       threadId: SAMPLE_CHAT_ID,
       expectedVersion: changed.version,
@@ -494,7 +494,7 @@ describe("the sample workspace a store reviewer browses", () => {
       expect(age(row.freshness)).toBeGreaterThanOrEqual(0);
       expect(age(row.freshness)).toBeLessThan(30 * DAY);
     }
-    const code = decodeCodeBootstrap(
+    const code = decodeCheckoutThreadBootstrap(
       await (
         await transport.authenticatedFetch({ method: "GET", path: "/api/code/bootstrap" })
       ).json(),
@@ -516,7 +516,7 @@ describe("the sample workspace a store reviewer browses", () => {
     const live = createMobileMockScenario("full", { clock: () => now }).transports[0]!;
     now = new Date("2026-11-29T12:20:00.000Z");
     const view = await loadMobileFolderlessThread(live, SAMPLE_CHAT_ID);
-    await sendMobileChatTurn({
+    await sendMobileFolderlessTurn({
       transport: live,
       threadId: SAMPLE_CHAT_ID,
       expectedVersion: view.thread.version,
@@ -528,7 +528,7 @@ describe("the sample workspace a store reviewer browses", () => {
 
     const fixed = createMobileMockScenario("full").transports[0]!;
     const fixedView = await loadMobileFolderlessThread(fixed, SAMPLE_CHAT_ID);
-    await sendMobileChatTurn({
+    await sendMobileFolderlessTurn({
       transport: fixed,
       threadId: SAMPLE_CHAT_ID,
       expectedVersion: fixedView.thread.version,

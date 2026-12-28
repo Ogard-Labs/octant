@@ -48,7 +48,7 @@ const snapshot = {
   ],
 } as never;
 
-const codeSettings = {
+const checkoutSettings = {
   defaultExecutionPolicy: "approval-gated",
   defaultPermissionPersistence: "current-session",
   requireGitRepository: true,
@@ -81,7 +81,7 @@ describe("Automatic model calls", () => {
       const [settings, setSettings] = useState<ThreadTitleSettings>();
       return (
         <AutomaticModelSettings
-          codeSettings={undefined}
+          checkoutSettings={undefined}
           onCodeUpdate={vi.fn()}
           onThreadTitlesChange={setSettings}
           personMemoryClient={undefined}
@@ -125,7 +125,7 @@ describe("Automatic model calls", () => {
     const open = vi.fn();
     render(
       <AutomaticModelSettings
-        codeSettings={undefined}
+        checkoutSettings={undefined}
         onCodeUpdate={vi.fn()}
         personMemoryClient={undefined}
         onThreadTitlesChange={vi.fn()}
@@ -148,7 +148,7 @@ describe("Automatic model calls", () => {
   it("shows a failed title-model save and keeps the saved choice", async () => {
     render(
       <AutomaticModelSettings
-        codeSettings={undefined}
+        checkoutSettings={undefined}
         onCodeUpdate={vi.fn()}
         onThreadTitlesChange={vi.fn(async () => false)}
         personMemoryClient={undefined}
@@ -165,7 +165,7 @@ describe("Automatic model calls", () => {
     const { client } = fakeMemory(memoryView());
     render(
       <AutomaticModelSettings
-        codeSettings={codeSettings}
+        checkoutSettings={checkoutSettings}
         onCodeUpdate={vi.fn(async () => true)}
         personMemoryClient={client}
         providerSnapshot={snapshot}
@@ -186,7 +186,7 @@ describe("Automatic model calls", () => {
     const { client } = fakeMemory(memoryView());
     const { rerender } = render(
       <AutomaticModelSettings
-        codeSettings={codeSettings}
+        checkoutSettings={checkoutSettings}
         onCodeUpdate={update}
         personMemoryClient={client}
         providerSnapshot={snapshot}
@@ -202,9 +202,9 @@ describe("Automatic model calls", () => {
     );
     rerender(
       <AutomaticModelSettings
-        codeSettings={
+        checkoutSettings={
           {
-            ...(codeSettings as object),
+            ...(checkoutSettings as object),
             shieldModel: { providerInstanceId: LOCAL, modelId: "local-small" },
           } as never
         }
@@ -221,7 +221,7 @@ describe("Automatic model calls", () => {
     const { client } = fakeMemory(memoryView());
     render(
       <AutomaticModelSettings
-        codeSettings={codeSettings}
+        checkoutSettings={checkoutSettings}
         onCodeUpdate={vi.fn(async () => false)}
         personMemoryClient={client}
         providerSnapshot={snapshot}
@@ -239,7 +239,7 @@ describe("Automatic model calls", () => {
     const { client, change } = fakeMemory(memoryView({ pastThreadSearch: false }));
     render(
       <AutomaticModelSettings
-        codeSettings={codeSettings}
+        checkoutSettings={checkoutSettings}
         onCodeUpdate={vi.fn(async () => true)}
         personMemoryClient={client}
         providerSnapshot={snapshot}
@@ -266,9 +266,9 @@ describe("Automatic model calls", () => {
     );
     render(
       <AutomaticModelSettings
-        codeSettings={
+        checkoutSettings={
           {
-            ...(codeSettings as object),
+            ...(checkoutSettings as object),
             shieldModel: { providerInstanceId: LOCAL, modelId: "local-small" },
           } as never
         }
@@ -292,7 +292,7 @@ describe("Automatic model calls", () => {
     );
     render(
       <AutomaticModelSettings
-        codeSettings={codeSettings}
+        checkoutSettings={checkoutSettings}
         onCodeUpdate={vi.fn(async () => true)}
         personMemoryClient={client}
         providerSnapshot={snapshot}
@@ -309,7 +309,7 @@ describe("Automatic model calls", () => {
     const { client, change } = fakeMemory(memoryView({ pastThreadSearch: false }));
     render(
       <AutomaticModelSettings
-        codeSettings={codeSettings}
+        checkoutSettings={checkoutSettings}
         onCodeUpdate={vi.fn(async () => true)}
         personMemoryClient={client}
         providerSnapshot={snapshot}
@@ -346,7 +346,7 @@ describe("Automatic model calls", () => {
     );
     render(
       <AutomaticModelSettings
-        codeSettings={codeSettings}
+        checkoutSettings={checkoutSettings}
         onCodeUpdate={vi.fn(async () => true)}
         personMemoryClient={client}
         providerSnapshot={snapshot}

@@ -18,7 +18,7 @@ import { CodeFileExplorerPanel, type CodeFileExplorerPanelProps } from "./CodeFi
 import { confirmFilesClose, modelUri } from "./filesCloseGuard";
 import { noticeTouches } from "./useCodeFileChangeWatch";
 import { useCodeEditorFile } from "./useCodeEditorFile";
-import type { CodeController } from "./useCodeController";
+import type { CheckoutThreadController } from "./useCheckoutThreadController";
 import type { CitedFile } from "../markdown/citedFile";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { HostFileView, type HostFileAnswer } from "./HostFileView";
@@ -54,7 +54,7 @@ const HOST_TAB_PREFIX = "host:";
 
 export interface CodeFilesViewerProps {
   readonly controller: Pick<
-    CodeController,
+    CheckoutThreadController,
     | "client"
     | "conversation"
     | "editorDrafts"

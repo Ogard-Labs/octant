@@ -6,7 +6,7 @@
  * disclosure copy the renderer presents. It never mutates a checkout or ref.
  */
 
-import type { CodeWorktreeSourcePreview } from "@octant/contracts/code";
+import type { CodeWorktreeSourcePreview } from "@octant/contracts/checkout-threads";
 
 export interface WorktreeRemoteFacts {
   readonly remotes: ReadonlyArray<string>;

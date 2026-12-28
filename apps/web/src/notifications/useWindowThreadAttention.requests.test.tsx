@@ -4,7 +4,7 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { decisionsFixture } from "../decisions/decisions.test-fixtures";
 import {
-  chatQuestion,
+  folderlessQuestion,
   codeApproval,
   codeQuestion,
   decisionIds,
@@ -107,7 +107,7 @@ it("restores a deferred local question to the jump when due without a navigation
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-12-07T12:00:00.000Z"));
   const request = decodeThreadPendingRequest({
-    ...chatQuestion(),
+    ...folderlessQuestion(),
     deferredUntil: "2026-12-07T12:00:05.000Z",
     deferralKey: "8".repeat(64),
   });

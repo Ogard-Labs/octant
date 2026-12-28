@@ -1,4 +1,4 @@
-import type { FolderlessThreadView, ChatTurnId } from "@octant/contracts/chat";
+import type { FolderlessThreadView, FolderlessTurnId } from "@octant/contracts/folderless-threads";
 import {
   useEffect,
   useId,
@@ -24,15 +24,15 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { ArrowUp, Lock, MessageCircle } from "../ui/icons";
 import { resolvedContent } from "./chatReply";
-import { chatTurnKey } from "./chatTranscriptWindow";
-import { useChatTurnSender } from "./chatTurnSender";
-import type { ChatController } from "./useChatController";
+import { folderlessTurnKey } from "./folderlessTranscriptWindow";
+import { useFolderlessTurnSender } from "./folderlessTurnSender";
+import type { FolderlessThreadController } from "./useFolderlessThreadController";
 
 interface ToolsOffConversationProps {
-  readonly controller: ChatController;
+  readonly controller: FolderlessThreadController;
   readonly view: FolderlessThreadView;
   readonly readOnly: boolean;
-  readonly revealTurnId: ChatTurnId | undefined;
+  readonly revealTurnId: FolderlessTurnId | undefined;
   readonly onTurnRevealed: (() => void) | undefined;
 }
 
@@ -97,7 +97,7 @@ function ToolsOffTranscript(props: ToolsOffConversationProps) {
   const detached = transcriptWindow?.detached;
   const shown = detached?.view ?? props.view;
   const page = detached ?? transcriptWindow;
-  const senderOf = useChatTurnSender();
+  const senderOf = useFolderlessTurnSender();
   const contents = useMemo(
     () => new Map(shown.contents.map((content) => [String(content.contentId), content])),
     [shown.contents],
@@ -124,7 +124,7 @@ function ToolsOffTranscript(props: ToolsOffConversationProps) {
       estimateSize={160}
       gap={20}
       followOutput={detached === undefined}
-      itemKey={chatTurnKey}
+      itemKey={folderlessTurnKey}
       awaitingRefresh={transcriptWindow?.awaitingRefresh === true}
       items={shown.turns}
       itemTag="li"
@@ -229,7 +229,7 @@ function ToolsOffTranscript(props: ToolsOffConversationProps) {
 // The ordinary composer mounts the context meter, suggestions, subagents and
 // attachment handlers. Use its visual primitives with a plain textarea here.
 function ToolsOffComposer(props: {
-  readonly controller: ChatController;
+  readonly controller: FolderlessThreadController;
   /** The connection and what happened in the thread, for the pill or the quiet line. */
   readonly news: ReadonlyArray<ComposerNoticeItem>;
   readonly view: FolderlessThreadView;

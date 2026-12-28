@@ -3,12 +3,12 @@ import { afterDraftKept } from "../composer/newThreadDrafts";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
-import type { ChatClient } from "@octant/client-runtime/chat-client";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { FolderlessThreadClient } from "@octant/client-runtime/folderless-thread-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { GithubClient } from "@octant/client-runtime/github-client";
 import type { GithubCloneClient } from "@octant/client-runtime/github-clone-client";
-import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
-import type { CodeCheckoutIdentity, ThreadWithCheckout } from "@octant/contracts/code";
+import type { FolderTurnClient } from "@octant/client-runtime/folder-turn-client";
+import type { CodeCheckoutIdentity, ThreadWithCheckout } from "@octant/contracts/checkout-threads";
 import {
   type CodeBoardQuery,
   type CodeBoardView,
@@ -25,7 +25,7 @@ import { useMemo } from "react";
 import { useRetainedRecord } from "../polling/useRetainedRecord";
 import type { FolderThreadClient } from "@octant/client-runtime/folder-thread-client";
 import type { BoardEntry } from "../threadBoard/readThreadBoard";
-import type { CheckoutThreadNavigationItem } from "../code/useCodeController";
+import type { CheckoutThreadNavigationItem } from "../code/useCheckoutThreadController";
 import type {
   HomeReadSources,
   HomeGitlabPullRequests,
@@ -111,11 +111,11 @@ export interface HomeStartInput {
   readonly agentRunClient: AgentRunClient;
   readonly browserAutomationClient: BrowserAutomationClient | undefined;
   readonly canvasClient?: CanvasClient | undefined;
-  readonly chatClient: ChatClient;
+  readonly folderlessThreadClient: FolderlessThreadClient;
   readonly codeCheckouts: ReadonlyArray<CodeCheckoutIdentity>;
-  readonly codeClient: CodeClient;
+  readonly checkoutThreadClient: CheckoutThreadClient;
   /** Active Code threads held in window memory across all modes, for Pinned threads. */
-  readonly codeNavigation?: ReadonlyArray<CheckoutThreadNavigationItem> | undefined;
+  readonly checkoutThreadNavigation?: ReadonlyArray<CheckoutThreadNavigationItem> | undefined;
   /** The Chat and Work rows the window lists, whichever mode is in front, for Pinned threads. */
   readonly pinnableThreads?: ReadonlyArray<WorkingNowThread> | undefined;
   /** Active Code Projects on this computer: their repositories, and the GitHub login of each. */
@@ -198,7 +198,7 @@ export interface HomeStartInput {
   /** The threads the sidebar counts as Finished, of every kind. */
   readonly finishedThreads: ReadonlyArray<WorkingNowThread>;
   readonly workRequestClient: LaunchedShellClients["workRequestClient"];
-  readonly workTurnClient: WorkTurnClient;
+  readonly folderTurnClient: FolderTurnClient;
   readonly workspace: ShellController["workspace"];
   /** The host's board of Code and Work threads, read while Home is open. */
   readonly board: HomeBoard;
@@ -227,9 +227,9 @@ export type HomeSources = Omit<
   | "workingNowModes"
 > & {
   /** Code's own navigation revision: Home reads the board again when it moves. */
-  readonly codeNavigationRevision: number;
+  readonly checkoutThreadNavigationRevision: number;
   /** Work's, for the same read. */
-  readonly workNavigationRevision: number;
+  readonly folderThreadNavigationRevision: number;
   /** What the window's thread lists count, for Home's own line of them. */
   readonly counts: HomeThreadCounts;
   readonly loadCodeBoard: (query: CodeBoardQuery) => Promise<CodeBoardView>;
@@ -363,9 +363,9 @@ function buildHomeReadSources(
     activePaneId,
     agentRunClient,
     browserAutomationClient,
-    chatClient,
+    folderlessThreadClient,
     codeCheckouts,
-    codeClient,
+    checkoutThreadClient,
     checkoutThreads,
     feedRevision,
     githubPullRequestCapability,
@@ -397,7 +397,7 @@ function buildHomeReadSources(
     workingNowProviders,
     workingNowThreads,
     workRequestClient,
-    workTurnClient,
+    folderTurnClient,
     workspace,
     usageClient,
   } = input;
@@ -482,7 +482,7 @@ function buildHomeReadSources(
     );
   }
   const readBranchesToPush =
-    workingNowHost === undefined ? codeClient.readBranchesToPush : undefined;
+    workingNowHost === undefined ? checkoutThreadClient.readBranchesToPush : undefined;
   const branchesToPushAvailability: HomeReadAvailability =
     workingNowHost !== undefined
       ? {
@@ -524,35 +524,35 @@ function buildHomeReadSources(
       ...(thread.workDone === true ? { markedDone: true } : {}),
       ...(thread.updatedAt === undefined ? {} : { updatedAt: thread.updatedAt }),
     }));
-  const pinnedCheckoutThreads: ReadonlyArray<PinnedThreadEntry> = (input.codeNavigation ?? []).map(
-    (entry) => {
-      const branch = entry.checkoutChip?.label ?? threadBranchById.get(String(entry.threadId));
-      return {
-        threadId: String(entry.threadId),
-        title: entry.title,
-        projectId: String(entry.projectId),
-        ...(entry.pinned === undefined ? {} : { pinned: entry.pinned }),
-        lifecycle: entry.lifecycle,
-        ...(entry.projectConversation === undefined
-          ? {}
-          : { projectConversation: entry.projectConversation }),
-        ...(entry.executing === undefined ? {} : { executing: entry.executing }),
-        ...(entry.awaitingInput === undefined ? {} : { awaitingInput: entry.awaitingInput }),
-        ...(entry.awaitingKind === undefined ? {} : { awaitingKind: entry.awaitingKind }),
-        ...(entry.completedAt === undefined ? {} : { completedAt: entry.completedAt }),
-        ...(entry.markedDone === undefined ? {} : { markedDone: entry.markedDone }),
-        ...(branch === undefined ? {} : { branch }),
-        ...(entry.updatedAt === undefined ? {} : { updatedAt: entry.updatedAt }),
-      };
-    },
-  );
+  const pinnedCheckoutThreads: ReadonlyArray<PinnedThreadEntry> = (
+    input.checkoutThreadNavigation ?? []
+  ).map((entry) => {
+    const branch = entry.checkoutChip?.label ?? threadBranchById.get(String(entry.threadId));
+    return {
+      threadId: String(entry.threadId),
+      title: entry.title,
+      projectId: String(entry.projectId),
+      ...(entry.pinned === undefined ? {} : { pinned: entry.pinned }),
+      lifecycle: entry.lifecycle,
+      ...(entry.projectConversation === undefined
+        ? {}
+        : { projectConversation: entry.projectConversation }),
+      ...(entry.executing === undefined ? {} : { executing: entry.executing }),
+      ...(entry.awaitingInput === undefined ? {} : { awaitingInput: entry.awaitingInput }),
+      ...(entry.awaitingKind === undefined ? {} : { awaitingKind: entry.awaitingKind }),
+      ...(entry.completedAt === undefined ? {} : { completedAt: entry.completedAt }),
+      ...(entry.markedDone === undefined ? {} : { markedDone: entry.markedDone }),
+      ...(branch === undefined ? {} : { branch }),
+      ...(entry.updatedAt === undefined ? {} : { updatedAt: entry.updatedAt }),
+    };
+  });
   const allProjectNames = input.allProjectNames ?? workingNowProjectNames;
   const viewerLogin = githubPullRequestCapability?.login ?? "";
   const openPullRequests = () => {
     actions.closeWorkspaceReaders();
     actions.setCodePullRequestsOpen(true);
   };
-  const readHomeActivity = codeClient.readHomeActivity;
+  const readHomeActivity = checkoutThreadClient.readHomeActivity;
   return {
     mode: activeMode,
     handovers,
@@ -587,7 +587,12 @@ function buildHomeReadSources(
       pendingRequestClient === undefined
         ? undefined
         : {
-            answerClients: { chatClient, codeClient, workRequestClient, workTurnClient },
+            answerClients: {
+              folderlessThreadClient,
+              checkoutThreadClient,
+              workRequestClient,
+              folderTurnClient,
+            },
             askClients: needsYouAskClients,
             onOpenAsk: (ask) => openThread(ask.mode, String(ask.threadId)),
             coordinatorTitles: needsYouCoordinatorTitles,

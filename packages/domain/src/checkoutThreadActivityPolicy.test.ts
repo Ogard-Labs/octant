@@ -2,7 +2,7 @@ import type { CodeOperationEvent } from "@octant/contracts/code-operation-events
 import { describe, expect, it } from "vitest";
 import {
   codeOperationEventIsTurnActivity,
-  latestCodeTurnActivity,
+  latestCheckoutTurnActivity,
 } from "./checkoutThreadActivityPolicy";
 
 // The rule reads only an event's kind, a result's kind and failure cause and
@@ -101,13 +101,13 @@ describe("codeOperationEventIsTurnActivity", () => {
   });
 });
 
-describe("latestCodeTurnActivity", () => {
+describe("latestCheckoutTurnActivity", () => {
   const turn = event({ kind: "provider-content" });
   const look = result("git-observed");
 
   it("is the newest turn frame, whatever a window read after it", () => {
     expect(
-      latestCodeTurnActivity([
+      latestCheckoutTurnActivity([
         { occurredAt: "2026-12-18T09:00:00.000Z", event: turn },
         { occurredAt: "2026-12-18T09:04:00.000Z", event: turn },
         { occurredAt: "2026-12-21T08:00:00.000Z", event: look },
@@ -117,9 +117,9 @@ describe("latestCodeTurnActivity", () => {
   });
 
   it("is undefined for a thread a window only read", () => {
-    expect(latestCodeTurnActivity([])).toBeUndefined();
+    expect(latestCheckoutTurnActivity([])).toBeUndefined();
     expect(
-      latestCodeTurnActivity([{ occurredAt: "2026-12-21T08:00:00.000Z", event: look }]),
+      latestCheckoutTurnActivity([{ occurredAt: "2026-12-21T08:00:00.000Z", event: look }]),
     ).toBeUndefined();
   });
 });

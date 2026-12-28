@@ -8,7 +8,10 @@ import {
   useRef,
   useState,
 } from "react";
-import { CodeClientFailure, type CodeClient } from "@octant/client-runtime/code-client";
+import {
+  CheckoutThreadClientFailure,
+  type CheckoutThreadClient,
+} from "@octant/client-runtime/checkout-thread-client";
 import type { ThreadId } from "@octant/contracts/thread-id";
 import type { AggregateVersion } from "@octant/contracts/events";
 import {
@@ -16,7 +19,7 @@ import {
   type ThreadWithCheckout,
   type ThreadRepositoryCommand,
   type ThreadRepositoryResult,
-} from "@octant/contracts/code";
+} from "@octant/contracts/checkout-threads";
 import { decodeBindingReceiptId } from "@octant/contracts/projects";
 import { filesCloseScope, registerFilesCloseEntry } from "../code/filesCloseGuard";
 import type { OctantHostBridge } from "../shell/hostBridge";
@@ -35,7 +38,7 @@ export interface RepositoryControls extends Pick<
   ThreadWithCheckout,
   "version" | "checkoutId" | "bindingRevisionId"
 > {
-  readonly client: Pick<CodeClient, "execute">;
+  readonly client: Pick<CheckoutThreadClient, "execute">;
   readonly bridge: Pick<OctantHostBridge, "selectProjectRoot">;
   readonly unavailable?: boolean;
   readonly hostId?: string;
@@ -109,7 +112,7 @@ export default function ThreadRepositoriesDialog(
       } catch (error) {
         if (!controller.signal.aborted) {
           setProblem(
-            error instanceof CodeClientFailure
+            error instanceof CheckoutThreadClientFailure
               ? error.message
               : "Could not verify the folder or repository. Refresh and try again.",
           );

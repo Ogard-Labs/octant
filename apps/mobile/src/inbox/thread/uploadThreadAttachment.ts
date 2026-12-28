@@ -1,8 +1,8 @@
 import {
   MobileInboxFailure,
-  uploadMobileChatAttachment,
-  uploadMobileCodeAttachment,
-  uploadMobileWorkAttachment,
+  uploadMobileFolderlessAttachment,
+  uploadMobileCheckoutAttachment,
+  uploadMobileFolderAttachment,
   type MobileAttachmentMode,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
@@ -47,13 +47,13 @@ export async function uploadStagedThreadAttachment(
     bytes: item.bytes,
   };
   if (mode === "chat") {
-    const attachment = await uploadMobileChatAttachment(upload);
+    const attachment = await uploadMobileFolderlessAttachment(upload);
     return { id: String(attachment.id), displayName: attachment.displayName };
   }
   const reference =
     mode === "work"
-      ? await uploadMobileWorkAttachment(upload)
-      : await uploadMobileCodeAttachment(upload);
+      ? await uploadMobileFolderAttachment(upload)
+      : await uploadMobileCheckoutAttachment(upload);
   return { id: String(reference.attachmentId), displayName: reference.displayName };
 }
 

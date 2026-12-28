@@ -8,7 +8,7 @@ import type {
   WorkspacePresetSkillReport,
 } from "@octant/contracts/workspace-presets";
 import type { ThreadId } from "@octant/contracts/thread-id";
-import type { CodeCheckoutId } from "@octant/contracts/code";
+import type { CodeCheckoutId } from "@octant/contracts/checkout-threads";
 import { useCallback, useEffect, useState } from "react";
 
 export interface WorkspacePresetsOptions {

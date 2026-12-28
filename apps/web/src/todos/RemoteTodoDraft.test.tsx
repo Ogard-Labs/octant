@@ -24,7 +24,7 @@ vi.mock("../remote/remoteProductClients", async (importOriginal) => ({
   createRemoteProductClients: () => ({
     chat: api,
     folderThread: { execute: api.executeWork },
-    workTurn: { startFirstTurn: api.startWork },
+    folderTurn: { startFirstTurn: api.startWork },
   }),
 }));
 vi.mock("../providers/useProviderController", () => ({
@@ -37,8 +37,8 @@ vi.mock("../providers/useProviderController", () => ({
 vi.mock("../projects/useProjectController", () => ({
   useProjectController: () => ({ allProjects: [] }),
 }));
-vi.mock("../code/useCodeController", () => ({
-  useCodeController: () => ({
+vi.mock("../code/useCheckoutThreadController", () => ({
+  useCheckoutThreadController: () => ({
     execute: api.executeCode,
     startThreadTurn: api.startCode,
     lastExecuteError: { current: undefined },

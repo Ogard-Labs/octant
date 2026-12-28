@@ -4,7 +4,7 @@ import {
   type CodeConversationPage,
   type ThreadToolStep,
   type WindowId,
-  type WorkTurnState,
+  type FolderTurnState,
 } from "@octant/contracts";
 import type { ConnectorAppRunRequest } from "@octant/contracts/connector-apps";
 import type {
@@ -24,10 +24,10 @@ export interface ConnectorAppSourceDependencies {
     attemptId: string,
   ) => ReadonlyArray<ThreadToolStep> | undefined;
   /** Every turn of a Work thread, under the window's read check. */
-  readonly workTurns: (
+  readonly folderTurns: (
     windowId: WindowId,
     threadId: ThreadId,
-  ) => Promise<ReadonlyArray<WorkTurnState>>;
+  ) => Promise<ReadonlyArray<FolderTurnState>>;
   /** One forward page of a Code thread's conversation, under the window's read check. */
   readonly codeConversation?: (
     windowId: WindowId,
@@ -89,7 +89,7 @@ async function stepDigest(
     return steps?.find((step) => step.toolCallId === request.toolCallId)?.connectorApp?.pageDigest;
   }
   if (request.mode === "work") {
-    const turns = await dependencies.workTurns(windowId, decodeThreadId(request.threadId));
+    const turns = await dependencies.folderTurns(windowId, decodeThreadId(request.threadId));
     const turn = turns.find((candidate) => String(candidate.requestId) === request.turnId);
     return turn?.toolSteps?.find((step) => step.toolCallId === request.toolCallId)?.connectorApp
       ?.pageDigest;

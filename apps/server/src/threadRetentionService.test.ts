@@ -15,10 +15,10 @@ import {
 import { decodeThreadRetentionThreadId } from "@octant/contracts/thread-retention";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  writeChatContent,
+  writeFolderlessContent,
   readThreadWithoutFolder,
   readThreadsWithoutFolder,
-} from "./persistence/chatProjection";
+} from "./persistence/folderlessThreadProjection";
 import { Journal } from "./persistence/journal";
 import { applyMigrations, MIGRATIONS } from "./persistence/migrations";
 import { rebuildProjection } from "./persistence/projection";
@@ -190,7 +190,7 @@ function seedFolderlessThread(
       }),
     ],
   });
-  writeChatContent(connection, {
+  writeFolderlessContent(connection, {
     contentId: randomUUID(),
     threadId,
     role: "user",

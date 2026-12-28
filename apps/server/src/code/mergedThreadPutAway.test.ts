@@ -4,9 +4,9 @@ import type {
   ThreadLinkedPullRequest,
   CheckoutThreadOperationalMetadataView,
 } from "@octant/contracts";
-import { decodeCodeDeliveryTarget } from "@octant/contracts/code";
+import { decodeCodeDeliveryTarget } from "@octant/contracts/checkout-threads";
 import { describe, expect, it, vi } from "vitest";
-import type { MergedThreadPutAwayOutcome } from "./codeService";
+import type { MergedThreadPutAwayOutcome } from "./checkoutThreadService";
 import {
   MergedThreadPutAway,
   threadDeliversPullRequest,

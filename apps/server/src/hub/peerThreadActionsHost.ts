@@ -8,7 +8,7 @@ import {
   type ThreadWithCheckout,
   type ProjectId,
   type SiblingThreadId,
-  type WorkAccess,
+  type FolderThreadAccess,
   type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import { permissionModeOf, folderAccessOfMode } from "@octant/domain";
@@ -122,7 +122,7 @@ export function createPeerThreadActionsHost(
           ? { projectId: String(input.projectId) }
           : { threadId: String(input.threadId) },
       );
-      const ceiling = (): WorkAccess => input.ceiling;
+      const ceiling = (): FolderThreadAccess => input.ceiling;
 
       if (input.operation === "launch") {
         const launchHost = deps.work()?.launchHost;

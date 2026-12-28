@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { XtermAdapterRuntime } from "./XtermTerminalAdapter";
-import { CodeClientFailure } from "@octant/client-runtime/code-client";
+import { CheckoutThreadClientFailure } from "@octant/client-runtime/checkout-thread-client";
 import { CodeTerminalPane } from "./CodeTerminalPane";
 import type { WorkspaceTab } from "@octant/contracts/shell";
 import { workspaceSurfaceTitle } from "../shell/workspaceTabLifecycle";
@@ -14,7 +14,7 @@ import { useRunningPrograms } from "./terminalRunningPrograms";
 import { publishRunningProgram } from "./terminalShellPrograms";
 import { TerminalSettings } from "./TerminalSettings";
 import { octantSettingsRegistry } from "../settings/octantSettingsRegistry";
-import { codeClient, ids, scope, terminalResult } from "./CodeDeliveryPane.test-fixtures";
+import { checkoutThreadClient, ids, scope, terminalResult } from "./CodeDeliveryPane.test-fixtures";
 import { MarkdownFileActionsContext } from "../markdown/markdownLinkActions";
 import { TerminalEditorContext } from "./terminalEditor";
 
@@ -53,7 +53,7 @@ describe("CodeTerminalPane", () => {
     const onOpenAnotherTerminal = vi.fn();
     render(
       <CodeTerminalPane
-        client={codeClient({ evidence: "ready" })}
+        client={checkoutThreadClient({ evidence: "ready" })}
         createOperationId={() => ids.operation as never}
         executionPolicy="full-access"
         loadRuntime={xtermRuntime("selected output").loadRuntime}
@@ -87,7 +87,7 @@ describe("CodeTerminalPane", () => {
           inset: false,
           children: (
             <CodeTerminalPane
-              client={codeClient({ evidence: "ready" })}
+              client={checkoutThreadClient({ evidence: "ready" })}
               createOperationId={() => ids.operation as never}
               executionPolicy="full-access"
               loadRuntime={xtermRuntime().loadRuntime}
@@ -109,7 +109,7 @@ describe("CodeTerminalPane", () => {
 
   it("lists the terminal's actions in the bar, changes the list with the state and floats no menu over the output", async () => {
     const props = {
-      client: codeClient({ evidence: "ready" }),
+      client: checkoutThreadClient({ evidence: "ready" }),
       createOperationId: () => ids.operation as never,
       executionPolicy: "full-access" as const,
       loadRuntime: xtermRuntime().loadRuntime,
@@ -149,7 +149,7 @@ describe("CodeTerminalPane", () => {
   it("floats the actions menu over the output where no bar hosts it", () => {
     render(
       <CodeTerminalPane
-        client={codeClient({ evidence: "ready" })}
+        client={checkoutThreadClient({ evidence: "ready" })}
         createOperationId={() => ids.operation as never}
         executionPolicy="full-access"
         loadRuntime={xtermRuntime().loadRuntime}
@@ -164,7 +164,7 @@ describe("CodeTerminalPane", () => {
     const runtime = xtermRuntime();
     render(
       <CodeTerminalPane
-        client={codeClient({ evidence: "ready" })}
+        client={checkoutThreadClient({ evidence: "ready" })}
         createOperationId={() => ids.operation as never}
         executionPolicy="full-access"
         loadRuntime={runtime.loadRuntime}
@@ -217,7 +217,7 @@ describe("CodeTerminalPane", () => {
       <TerminalEditorContext value={editor}>
         <MarkdownFileActionsContext.Provider value={{ openCitedFile }}>
           <CodeTerminalPane
-            client={codeClient({ evidence: "ready" })}
+            client={checkoutThreadClient({ evidence: "ready" })}
             createOperationId={() => ids.operation as never}
             executionPolicy="full-access"
             loadRuntime={runtime.loadRuntime}
@@ -250,7 +250,7 @@ describe("CodeTerminalPane", () => {
       <TerminalEditorContext value={editor}>
         <MarkdownFileActionsContext.Provider value={{ openCitedFile }}>
           <CodeTerminalPane
-            client={codeClient({ evidence: "ready" })}
+            client={checkoutThreadClient({ evidence: "ready" })}
             createOperationId={() => ids.operation as never}
             executionPolicy="full-access"
             loadRuntime={runtime.loadRuntime}
@@ -275,7 +275,7 @@ describe("CodeTerminalPane", () => {
     render(
       <MarkdownFileActionsContext.Provider value={{ openCitedFile }}>
         <CodeTerminalPane
-          client={codeClient({ evidence: "ready" })}
+          client={checkoutThreadClient({ evidence: "ready" })}
           createOperationId={() => ids.operation as never}
           executionPolicy="full-access"
           loadRuntime={runtime.loadRuntime}
@@ -303,7 +303,7 @@ describe("CodeTerminalPane", () => {
     render(
       <MarkdownFileActionsContext.Provider value={{ openCitedFile }}>
         <CodeTerminalPane
-          client={codeClient({ evidence: "ready" })}
+          client={checkoutThreadClient({ evidence: "ready" })}
           createOperationId={() => ids.operation as never}
           executionPolicy="full-access"
           loadRuntime={runtime.loadRuntime}
@@ -325,7 +325,7 @@ describe("CodeTerminalPane", () => {
     const runtime = xtermRuntime();
     render(
       <CodeTerminalPane
-        client={codeClient({ evidence: "ready" })}
+        client={checkoutThreadClient({ evidence: "ready" })}
         createOperationId={() => ids.operation as never}
         executionPolicy="full-access"
         loadRuntime={runtime.loadRuntime}
@@ -344,8 +344,8 @@ describe("CodeTerminalPane", () => {
     );
   });
 
-  it("loads authoritative replay and routes input and resize through codeClient", async () => {
-    const client = codeClient({ evidence: "ready\n" });
+  it("loads authoritative replay and routes input and resize through checkoutThreadClient", async () => {
+    const client = checkoutThreadClient({ evidence: "ready\n" });
     const runtime = xtermRuntime();
     render(
       <CodeTerminalPane
@@ -374,7 +374,7 @@ describe("CodeTerminalPane", () => {
   });
 
   it("cancels a pending resize when the terminal returns to its last sent dimensions", async () => {
-    const client = codeClient({ evidence: "ready\n" });
+    const client = checkoutThreadClient({ evidence: "ready\n" });
     const runtime = xtermRuntime();
     render(
       <CodeTerminalPane
@@ -399,7 +399,7 @@ describe("CodeTerminalPane", () => {
   });
 
   it("makes Plan replay read-only and shows truncation and exit evidence", async () => {
-    const client = codeClient({ evidence: "older output" });
+    const client = checkoutThreadClient({ evidence: "older output" });
     const runtime = xtermRuntime();
     render(
       <CodeTerminalPane
@@ -427,7 +427,7 @@ describe("CodeTerminalPane", () => {
   });
 
   it("offers Change access beside the Plan-mode notice and opens the Access menu without changing mode", async () => {
-    const client = codeClient({ evidence: "older output" });
+    const client = checkoutThreadClient({ evidence: "older output" });
     const runtime = xtermRuntime();
     const onOpenModeMenu = vi.fn();
     render(
@@ -451,7 +451,7 @@ describe("CodeTerminalPane", () => {
   });
 
   it("keeps a running terminal interactive for input and resize", async () => {
-    const client = codeClient({ evidence: "ready" });
+    const client = checkoutThreadClient({ evidence: "ready" });
     const runtime = xtermRuntime();
     render(
       <CodeTerminalPane
@@ -470,7 +470,7 @@ describe("CodeTerminalPane", () => {
   });
 
   it("keeps the terminal adapter mounted when an authoritative resize result arrives", async () => {
-    const client = codeClient({ evidence: "ready" });
+    const client = checkoutThreadClient({ evidence: "ready" });
     (client.executeOperation as ReturnType<typeof vi.fn>).mockResolvedValue({
       ...terminalResult,
       operationId: "70000000-0000-4000-8000-000000000002",
@@ -495,7 +495,7 @@ describe("CodeTerminalPane", () => {
   });
 
   it("coalesces adjacent printable keystrokes into one terminal write", async () => {
-    const client = codeClient({ evidence: "ready" });
+    const client = checkoutThreadClient({ evidence: "ready" });
     const runtime = xtermRuntime();
     render(
       <CodeTerminalPane
@@ -518,7 +518,7 @@ describe("CodeTerminalPane", () => {
   });
 
   it("keeps printable keystrokes that arrive during an in-flight write as one follow-up write", async () => {
-    const client = codeClient({ evidence: "ready" });
+    const client = checkoutThreadClient({ evidence: "ready" });
     let resolveFirst: ((value: typeof terminalResult) => void) | undefined;
     (client.executeOperation as ReturnType<typeof vi.fn>)
       .mockImplementationOnce(
@@ -559,7 +559,7 @@ describe("CodeTerminalPane", () => {
   });
 
   it("does not merge a newline, paste, or control key into a printable burst", async () => {
-    const client = codeClient({ evidence: "ready" });
+    const client = checkoutThreadClient({ evidence: "ready" });
     const runtime = xtermRuntime();
     render(
       <CodeTerminalPane
@@ -586,7 +586,7 @@ describe("CodeTerminalPane", () => {
   });
 
   it("flushes coalesced keystrokes before a resize", async () => {
-    const client = codeClient({ evidence: "ready" });
+    const client = checkoutThreadClient({ evidence: "ready" });
     const runtime = xtermRuntime();
     render(
       <CodeTerminalPane
@@ -614,7 +614,7 @@ describe("CodeTerminalPane", () => {
   });
 
   it("preserves a hundred printable characters without loss, reordering, or duplication", async () => {
-    const client = codeClient({ evidence: "ready" });
+    const client = checkoutThreadClient({ evidence: "ready" });
     const runtime = xtermRuntime();
     render(
       <CodeTerminalPane
@@ -636,7 +636,7 @@ describe("CodeTerminalPane", () => {
   });
 
   it("keeps buffered input bound to the terminal that received it", async () => {
-    const client = codeClient({ evidence: "ready" });
+    const client = checkoutThreadClient({ evidence: "ready" });
     let resolveFirst: ((value: typeof terminalResult) => void) | undefined;
     (client.executeOperation as ReturnType<typeof vi.fn>)
       .mockImplementationOnce(
@@ -689,7 +689,7 @@ describe("CodeTerminalPane", () => {
   });
 
   it("turns a disconnected input command into an actionable pane error", async () => {
-    const client = codeClient({ evidence: "ready" });
+    const client = checkoutThreadClient({ evidence: "ready" });
     (client.executeOperation as ReturnType<typeof vi.fn>).mockRejectedValue(
       new Error("transport closed"),
     );
@@ -710,9 +710,9 @@ describe("CodeTerminalPane", () => {
   });
 
   it("names the transport failure and the lost keystroke when a terminal write is refused", async () => {
-    const client = codeClient({ evidence: "ready" });
+    const client = checkoutThreadClient({ evidence: "ready" });
     (client.executeOperation as ReturnType<typeof vi.fn>).mockRejectedValue(
-      new CodeClientFailure({
+      new CheckoutThreadClientFailure({
         category: "disconnected",
         message: "Octant Code service is unavailable.",
       }),
@@ -736,7 +736,7 @@ describe("CodeTerminalPane", () => {
   });
 
   it("does not reload cumulative terminal replay from input command results", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     (client.operationContent as ReturnType<typeof vi.fn>)
       .mockResolvedValueOnce(new TextEncoder().encode("before\n"))
       .mockResolvedValueOnce(new TextEncoder().encode("after\n"));
@@ -769,7 +769,7 @@ describe("CodeTerminalPane", () => {
   });
 
   it("streams asynchronous terminal output without requiring a second command", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     (client.operationContent as ReturnType<typeof vi.fn>)
       .mockResolvedValueOnce(new TextEncoder().encode("ready\n"))
       .mockResolvedValueOnce(new TextEncoder().encode("TERMINAL_OK\n"));
@@ -815,7 +815,7 @@ describe("CodeTerminalPane", () => {
   });
 
   it("uses text inlined in the stream instead of reading each chunk again", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     (client.operationContent as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
       new TextEncoder().encode("ready\n"),
     );
@@ -847,7 +847,7 @@ describe("CodeTerminalPane", () => {
   });
 
   it("loads replay before subscribing so a slower baseline cannot overwrite live output", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     let resolveReplay: ((value: Uint8Array) => void) | undefined;
     (client.operationContent as ReturnType<typeof vi.fn>)
       .mockImplementationOnce(
@@ -887,7 +887,7 @@ describe("CodeTerminalPane", () => {
   });
 
   it("keeps accumulated live output when the terminal exits naturally", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     (client.operationContent as ReturnType<typeof vi.fn>)
       .mockResolvedValueOnce(new TextEncoder().encode("ready\n"))
       .mockResolvedValueOnce(new TextEncoder().encode("TERMINAL_OK\n"));
@@ -928,7 +928,7 @@ describe("CodeTerminalPane", () => {
   });
 
   it("paints output from the live stream without reading the journal", async () => {
-    const client = codeClient({ evidence: "ready\n" });
+    const client = checkoutThreadClient({ evidence: "ready\n" });
     const frames = [{ text: "TERMINAL_OK\n", replace: false, characters: 18, state: "running" }];
     (client.watchTerminal as ReturnType<typeof vi.fn>).mockImplementation(async function* (
       _request: unknown,
@@ -976,7 +976,7 @@ describe("CodeTerminalPane", () => {
   ])(
     "draws a shell it started as an opening once and anything else as a replay (started here: $startedHere)",
     async ({ startedHere, openings }) => {
-      const client = codeClient({ evidence: "" });
+      const client = checkoutThreadClient({ evidence: "" });
       // A first frame, then the same shell's history again after a dropped stream.
       const frames = [
         { text: "opening\n", replace: true, characters: 8, state: "running" },
@@ -1030,7 +1030,7 @@ describe("CodeTerminalPane", () => {
   );
 
   it("asks for the current output when the replay it holds was truncated by the host", async () => {
-    const client = codeClient({ evidence: "tail only\n" });
+    const client = checkoutThreadClient({ evidence: "tail only\n" });
     const requests: unknown[] = [];
     (client.watchTerminal as ReturnType<typeof vi.fn>).mockImplementation(async function* (
       request: unknown,
@@ -1063,7 +1063,7 @@ describe("CodeTerminalPane", () => {
   });
 
   it("resumes a dropped live stream from the last offset it received", async () => {
-    const client = codeClient({ evidence: "" });
+    const client = checkoutThreadClient({ evidence: "" });
     const requests: unknown[] = [];
     let attempt = 0;
     (client.watchTerminal as ReturnType<typeof vi.fn>).mockImplementation(async function* (
@@ -1113,7 +1113,7 @@ describe("CodeTerminalPane", () => {
   });
 
   it("keeps a split copy across a program update but breaks it on empty reconnect history", async () => {
-    const client = codeClient({ evidence: "" });
+    const client = checkoutThreadClient({ evidence: "" });
     const mounted = Promise.withResolvers<void>();
     const appendOutput = vi.fn();
     const prefix = "\u001b]52;c;YQ==";
@@ -1173,7 +1173,7 @@ describe("CodeTerminalPane", () => {
   });
 
   it("reads the journal once the host refuses the live stream, without showing a byte twice", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     (client.operationContent as ReturnType<typeof vi.fn>)
       .mockResolvedValueOnce(new TextEncoder().encode("ready\n"))
       .mockResolvedValueOnce(new TextEncoder().encode("TERMINAL_OK\n"));
@@ -1191,7 +1191,7 @@ describe("CodeTerminalPane", () => {
         } as never;
         return;
       }
-      throw new CodeClientFailure({ category: "unauthorized", message: "Refused." });
+      throw new CheckoutThreadClientFailure({ category: "unauthorized", message: "Refused." });
     });
     (client.subscribeOperation as ReturnType<typeof vi.fn>).mockImplementationOnce(() =>
       (async function* () {
@@ -1216,7 +1216,7 @@ describe("CodeTerminalPane", () => {
   });
 
   it("shows the shell's exit from the live stream and stops reading", async () => {
-    const client = codeClient({ evidence: "" });
+    const client = checkoutThreadClient({ evidence: "" });
     (client.watchTerminal as ReturnType<typeof vi.fn>).mockImplementation(async function* () {
       yield {
         terminalId: ids.terminal,
@@ -1253,7 +1253,7 @@ describe("CodeTerminalPane", () => {
   });
 
   it("replays a terminal-output frame when its content fetch fails transiently", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     (client.operationContent as ReturnType<typeof vi.fn>)
       .mockResolvedValueOnce(new TextEncoder().encode("ready\n"))
       .mockRejectedValueOnce(new Error("temporary content failure"))
@@ -1286,7 +1286,7 @@ describe("CodeTerminalPane", () => {
   });
 
   it("streams live chunks directly to the terminal sink without re-rendering CodeTerminalPane", async () => {
-    const client = codeClient({ evidence: "" });
+    const client = checkoutThreadClient({ evidence: "" });
     const appendOutput = vi.fn();
     const replaceOutput = vi.fn();
     const setOutput = vi.fn();
@@ -1379,7 +1379,7 @@ describe("CodeTerminalPane", () => {
   });
 
   it("stops running terminals and explicitly restarts terminal results", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     const operationIds = [
       "70000000-0000-4000-8000-000000000002",
       "70000000-0000-4000-8000-000000000003",
@@ -1439,7 +1439,7 @@ describe("CodeTerminalPane", () => {
   });
 
   it("offers a shell a host restart ended back in one click as a fresh start the host may refuse", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     vi.mocked(client.executeOperation).mockResolvedValueOnce({
       kind: "operation-failed",
       operationId: "70000000-0000-4000-8000-000000000004",
@@ -1496,7 +1496,7 @@ describe("CodeTerminalPane", () => {
   });
 
   it("restarts the terminal in one of the Project's extra folders the person picks", async () => {
-    const client = codeClient({ evidence: "ready" });
+    const client = checkoutThreadClient({ evidence: "ready" });
     const operationIds = [
       "70000000-0000-4000-8000-000000000002",
       "70000000-0000-4000-8000-000000000003",
@@ -1546,7 +1546,7 @@ describe("CodeTerminalPane", () => {
   it("offers no folder pick when the Project has no extra folder", async () => {
     render(
       <CodeTerminalPane
-        client={codeClient({ evidence: "ready" })}
+        client={checkoutThreadClient({ evidence: "ready" })}
         createOperationId={() => ids.operation as never}
         executionPolicy="full-access"
         restart={{
@@ -1570,7 +1570,7 @@ describe("CodeTerminalPane", () => {
     const runtime = xtermRuntime("error: missing token\n");
     render(
       <CodeTerminalPane
-        client={codeClient({ evidence: "ready" })}
+        client={checkoutThreadClient({ evidence: "ready" })}
         createOperationId={() => ids.operation as never}
         executionPolicy="full-access"
         loadRuntime={runtime.loadRuntime}
@@ -1592,7 +1592,7 @@ describe("CodeTerminalPane", () => {
     const runtime = xtermRuntime("   ");
     render(
       <CodeTerminalPane
-        client={codeClient({ evidence: "ready" })}
+        client={checkoutThreadClient({ evidence: "ready" })}
         createOperationId={() => ids.operation as never}
         executionPolicy="full-access"
         loadRuntime={runtime.loadRuntime}
@@ -1612,7 +1612,7 @@ describe("CodeTerminalPane", () => {
 
   it("opens another terminal without disturbing this one", async () => {
     const onOpenAnotherTerminal = vi.fn();
-    const client = codeClient({ evidence: "ready" });
+    const client = checkoutThreadClient({ evidence: "ready" });
     render(
       <CodeTerminalPane
         client={client}
@@ -1634,7 +1634,7 @@ describe("CodeTerminalPane", () => {
 
   it("offers to open the thread's provider in a terminal of its own, next to New terminal", async () => {
     const open = vi.fn();
-    const client = codeClient({ evidence: "ready" });
+    const client = checkoutThreadClient({ evidence: "ready" });
     render(
       <CodeTerminalPane
         client={client}
@@ -1657,7 +1657,7 @@ describe("CodeTerminalPane", () => {
   });
 
   it("says a provider's own session stays outside the thread's record and restarts the provider, not a shell", async () => {
-    const client = codeClient({ evidence: "ready" });
+    const client = checkoutThreadClient({ evidence: "ready" });
     render(
       <CodeTerminalPane
         client={client}
@@ -1704,7 +1704,7 @@ describe("CodeTerminalPane running program", () => {
 
   /** A live stream the test feeds one frame at a time. */
   function liveClient() {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     const queued: Array<Record<string, unknown>> = [];
     let wake: (() => void) | undefined;
     (client.watchTerminal as ReturnType<typeof vi.fn>).mockImplementation(async function* (
@@ -1741,7 +1741,7 @@ describe("CodeTerminalPane running program", () => {
     };
   }
 
-  function pane(client: ReturnType<typeof codeClient>) {
+  function pane(client: ReturnType<typeof checkoutThreadClient>) {
     return (
       <>
         <CodeTerminalPane
@@ -1763,7 +1763,7 @@ describe("CodeTerminalPane running program", () => {
     fireEvent.click(await screen.findByRole("menuitem", { name: "Stop terminal" }));
   }
 
-  const stopSent = (client: ReturnType<typeof codeClient>) =>
+  const stopSent = (client: ReturnType<typeof checkoutThreadClient>) =>
     (client.executeOperation as ReturnType<typeof vi.fn>).mock.calls.some(
       ([command]) => (command as { kind: string }).kind === "stop-terminal",
     );
@@ -1853,7 +1853,7 @@ describe("CodeTerminalPane running program", () => {
     const onCloseSplit = vi.fn();
     render(
       <CodeTerminalPane
-        client={codeClient({ evidence: "ready" })}
+        client={checkoutThreadClient({ evidence: "ready" })}
         createOperationId={() => ids.operation as never}
         executionPolicy="plan"
         loadRuntime={runtime.loadRuntime}
@@ -1928,7 +1928,7 @@ describe("CodeTerminalPane Browser switch", () => {
   } as const;
 
   function renderSwitch(
-    client: ReturnType<typeof codeClient>,
+    client: ReturnType<typeof checkoutThreadClient>,
     overrides: Partial<Parameters<typeof CodeTerminalPane>[0]> = {},
   ) {
     let next = 0;
@@ -1948,7 +1948,7 @@ describe("CodeTerminalPane Browser switch", () => {
   }
 
   it("restarts the terminal with the Browser only after the person agrees, and shows it on from the host's answer", async () => {
-    const client = codeClient({ evidence: "ready" });
+    const client = checkoutThreadClient({ evidence: "ready" });
     vi.mocked(client.executeOperation).mockImplementation(async (command) => {
       if (command.kind === "stop-terminal") {
         return {
@@ -2004,7 +2004,7 @@ describe("CodeTerminalPane Browser switch", () => {
   });
 
   it("shows a grant the host reports and switches it off without restarting the shell", async () => {
-    const client = codeClient({ evidence: "ready" });
+    const client = checkoutThreadClient({ evidence: "ready" });
     vi.mocked(client.executeOperation).mockImplementation(
       async (command) =>
         ({
@@ -2054,7 +2054,7 @@ describe("CodeTerminalPane Browser switch", () => {
   ] as const)(
     "says why the host refused with %s, and does not pretend the terminal has the Browser",
     async (reason, sentence) => {
-      const client = codeClient({ evidence: "ready" });
+      const client = checkoutThreadClient({ evidence: "ready" });
       vi.mocked(client.executeOperation).mockImplementation(
         async (command) =>
           (command.kind === "start-terminal"
@@ -2092,7 +2092,7 @@ describe("CodeTerminalPane Browser switch", () => {
   );
 
   it("offers no Browser in Plan or on a terminal this window cannot restart", async () => {
-    const plan = renderSwitch(codeClient(), {
+    const plan = renderSwitch(checkoutThreadClient(), {
       executionPolicy: "plan",
       onOpenAnotherTerminal: vi.fn(),
     });
@@ -2105,7 +2105,7 @@ describe("CodeTerminalPane Browser switch", () => {
 
     render(
       <CodeTerminalPane
-        client={codeClient()}
+        client={checkoutThreadClient()}
         createOperationId={() => ids.operation as never}
         executionPolicy="approval-gated"
         loadRuntime={xtermRuntime().loadRuntime}
@@ -2122,7 +2122,7 @@ describe("CodeTerminalPane Browser switch", () => {
   });
 });
 
-function terminalWriteData(client: ReturnType<typeof codeClient>): readonly string[] {
+function terminalWriteData(client: ReturnType<typeof checkoutThreadClient>): readonly string[] {
   return (client.executeOperation as ReturnType<typeof vi.fn>).mock.calls.flatMap((call) => {
     const command = call[0] as { readonly kind?: string; readonly data?: string };
     return command.kind === "write-terminal" && command.data !== undefined ? [command.data] : [];

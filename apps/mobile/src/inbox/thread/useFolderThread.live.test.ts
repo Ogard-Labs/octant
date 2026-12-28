@@ -54,7 +54,7 @@ vi.mock("@octant/client-runtime", async (importOriginal) => ({
     host.records += 1;
     return { id: "work-1", version: host.version };
   },
-  loadMobileWorkTurns: async (
+  loadMobileFolderTurns: async (
     _transport: unknown,
     _threadId: string,
     options?: { readonly before?: string; readonly limit?: number },
@@ -74,8 +74,8 @@ vi.mock("@octant/client-runtime", async (importOriginal) => ({
     if (limit === undefined || window.turns.length <= limit) return window;
     return { ...window, turns: window.turns.slice(-limit), hasEarlier: true };
   },
-  sendMobileWorkTurn: async () => host.sent,
-  followMobileWorkTurns: (input: {
+  sendMobileFolderTurn: async () => host.sent,
+  followMobileFolderTurns: (input: {
     readonly afterSequence: number;
     readonly signal: AbortSignal;
     readonly onFrames: (frames: ReadonlyArray<unknown>) => void;

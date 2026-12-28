@@ -25,7 +25,7 @@ import {
   MAX_PENDING_IMAGE_GENERATION_OFFERS,
   type ServiceOffer,
   type WindowId,
-  type WorkAccess,
+  type FolderThreadAccess,
 } from "@octant/contracts";
 import {
   boundAgentRunLiveAuthority,
@@ -158,9 +158,9 @@ export type AuthorityDependencies = Pick<ServerStart, "options" | "persistence">
     "browserAuthority" | "personDevices" | "folderThreadProjection" | "resolveThreadStrict"
   > & {
     /** The level a Work thread's running turn holds; wired later, read per call. */
-    readonly runningWorkTurnAccess: (threadId: string) => WorkAccess | undefined;
+    readonly runningFolderTurnAccess: (threadId: string) => FolderThreadAccess | undefined;
     /** Whether that turn started with the kept sandbox; wired later, read per call. */
-    readonly runningWorkTurnSandbox: (threadId: string) => boolean | undefined;
+    readonly runningFolderTurnSandbox: (threadId: string) => boolean | undefined;
   };
 
 export function waitingAsksForTurns(codeActiveTurns: CodeActiveTurns) {
@@ -281,15 +281,15 @@ export function wireAuthority(deps: AuthorityDependencies) {
           : work !== undefined || project?.type === "work"
             ? "work"
             : "code";
-      const codeSettings = persistence.readCodeSettings()?.settings;
-      const workSettings = deps.folderThreadProjection.settings();
-      const settings = mode === "work" ? workSettings : codeSettings;
+      const checkoutSettings = persistence.readCheckoutSettings()?.settings;
+      const folderSettings = deps.folderThreadProjection.settings();
+      const settings = mode === "work" ? folderSettings : checkoutSettings;
       const defaultExecutionPolicy = accessWithinProjectLimit(
         project?.type !== "chat" && project?.defaultPermissionMode !== undefined
           ? threadAccessOf(project.defaultPermissionMode)
           : mode === "work"
-            ? folderAccessOf(workSettings?.defaultAccess ?? "ask-first")
-            : { executionPolicy: codeSettings?.defaultExecutionPolicy ?? "approval-gated" },
+            ? folderAccessOf(folderSettings?.defaultAccess ?? "ask-first")
+            : { executionPolicy: checkoutSettings?.defaultExecutionPolicy ?? "approval-gated" },
         project === undefined || project.type === "chat" ? undefined : project.accessLimit,
       ).executionPolicy;
       return {
@@ -611,8 +611,8 @@ export function wireAuthority(deps: AuthorityDependencies) {
       windowAuthorityStore,
       readThreadWithFolderGrant: (threadId) => folderThreadProjection.read(threadId),
       strict: deps.resolveThreadStrict,
-      runningWorkTurnAccess: deps.runningWorkTurnAccess,
-      runningWorkTurnSandbox: deps.runningWorkTurnSandbox,
+      runningFolderTurnAccess: deps.runningFolderTurnAccess,
+      runningFolderTurnSandbox: deps.runningFolderTurnSandbox,
     });
   const browserCaptureStore = new BrowserCaptureStore(persistence.dataDirectory);
   const browserCaptures = new BrowserCaptureService({

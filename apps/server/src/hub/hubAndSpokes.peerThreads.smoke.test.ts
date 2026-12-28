@@ -24,7 +24,7 @@ import {
   decodeSiblingThreadId,
   decodeWindowId,
   type ProjectId,
-  type WorkAccess,
+  type FolderThreadAccess,
 } from "@octant/contracts";
 import {
   SIBLING_THREAD_UNREACHABLE,
@@ -210,7 +210,7 @@ function unframe(result: unknown): unknown {
  * first, and each thread a launch starts at the ceiling it was given.
  */
 function fakeActionsHost(onLaunch?: () => void) {
-  const levels = new Map<string, WorkAccess>([[String(remoteThreadId), "ask-first"]]);
+  const levels = new Map<string, FolderThreadAccess>([[String(remoteThreadId), "ask-first"]]);
   const runs: Array<Parameters<PeerThreadActionsHostPort["run"]>[0]> = [];
   const host: Pick<PeerThreadActionsHostPort, "thread" | "run"> = {
     thread: (projectId, threadId) => {
@@ -2366,7 +2366,7 @@ describe("another computer's agents starting and steering threads here", () => {
     const act = (
       operation: "launch" | "send" | "interrupt",
       target: { readonly threadId?: string; readonly memberId?: string },
-      callerLevel: WorkAccess = "auto",
+      callerLevel: FolderThreadAccess = "auto",
       message = "Also check lint.",
     ) =>
       asker.service.actRemote({
@@ -2591,7 +2591,10 @@ describe("another computer's agents starting and steering threads here", () => {
       expect(spokeB.spoke.status().membership).toBe("member");
     });
     const asker = makeAskerService(spokeA);
-    const read = (operation: "queue" | "pending-requests", callerLevel: WorkAccess = "plan") =>
+    const read = (
+      operation: "queue" | "pending-requests",
+      callerLevel: FolderThreadAccess = "plan",
+    ) =>
       asker.service.actRemote({
         callerThreadId,
         source: asker.source,

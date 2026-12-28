@@ -1,9 +1,9 @@
 import {
   MAX_AGENT_RUN_ADMITTED_CONTEXT_BLOCKS,
   MAX_AGENT_RUN_ADMITTED_CONTEXT_CHARACTERS,
-  type ChatBranchConversationHandoff,
+  type FolderlessBranchConversationHandoff,
   type RewindConversationHandoff,
-  type WorkForkConversationHandoff,
+  type FolderForkConversationHandoff,
   type ProviderInstanceId,
   type ProviderModelId,
   type ProviderSwitchConversationHandoff,
@@ -89,7 +89,7 @@ export function withHandoverSummary(
   };
 }
 
-export function branchHandoffRecord(selection: Available): ChatBranchConversationHandoff {
+export function branchHandoffRecord(selection: Available): FolderlessBranchConversationHandoff {
   return {
     reason: "branch",
     messages: conversationMessages(selection),
@@ -112,15 +112,15 @@ export function restartHandoffRecord(
 export function restartHandoffRecord(
   selection: Available,
   reason: "fork",
-): WorkForkConversationHandoff;
+): FolderForkConversationHandoff;
 export function restartHandoffRecord(
   selection: Available,
   reason: "rewind" | "fork",
-): RewindConversationHandoff | WorkForkConversationHandoff;
+): RewindConversationHandoff | FolderForkConversationHandoff;
 export function restartHandoffRecord(
   selection: Available,
   reason: "rewind" | "fork",
-): RewindConversationHandoff | WorkForkConversationHandoff {
+): RewindConversationHandoff | FolderForkConversationHandoff {
   return {
     reason,
     messages: conversationMessages(selection),

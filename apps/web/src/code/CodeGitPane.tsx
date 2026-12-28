@@ -1,9 +1,9 @@
 import "./code-git-pane.css";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { ThreadId } from "@octant/contracts/thread-id";
-import type { CodeCheckoutId, CodeGitOperationId } from "@octant/contracts/code";
+import type { CodeCheckoutId, CodeGitOperationId } from "@octant/contracts/checkout-threads";
 import type { CodeOperationId, CodeOperationResult } from "@octant/contracts/code-operations";
-import type { CodeApprovalId } from "@octant/contracts/code";
+import type { CodeApprovalId } from "@octant/contracts/checkout-threads";
 import type { CheckoutSubmodulesView } from "@octant/contracts/project-repositories";
 import type { ProviderExecutionPolicy } from "@octant/contracts/providers";
 import { decidesCodeEffectsByApproval } from "@octant/domain";
@@ -84,8 +84,8 @@ function isFullyStaged(entry: GitStatusCode): boolean {
 
 export interface CodeGitPaneProps {
   /** Reading the observation's diff draws the chosen file's lines under the list. */
-  readonly client: Pick<CodeClient, "executeOperation"> &
-    Partial<Pick<CodeClient, "operationContent">>;
+  readonly client: Pick<CheckoutThreadClient, "executeOperation"> &
+    Partial<Pick<CheckoutThreadClient, "operationContent">>;
   readonly createGitOperationId: () => CodeGitOperationId;
   readonly createOperationId: () => CodeOperationId;
   readonly executionPolicy: ProviderExecutionPolicy;
@@ -95,7 +95,7 @@ export interface CodeGitPaneProps {
   /** Reads the checkout's status again. */
   readonly onRefresh?: () => void;
   readonly requestApproval?: (
-    command: Parameters<CodeClient["executeOperation"]>[0],
+    command: Parameters<CheckoutThreadClient["executeOperation"]>[0],
   ) => Promise<CodeApprovalId | undefined>;
   readonly scope: { readonly checkoutId: CodeCheckoutId; readonly threadId: ThreadId };
   /**
@@ -145,7 +145,9 @@ export function CodeGitPane(props: CodeGitPaneProps) {
       ),
     ),
   ];
-  const authorization = async (command: Parameters<CodeClient["executeOperation"]>[0]) => {
+  const authorization = async (
+    command: Parameters<CheckoutThreadClient["executeOperation"]>[0],
+  ) => {
     if (props.executionPolicy === "full-access") return { kind: "full-access" } as const;
     // The person's own pull is fast-forward only and needs no card outside
     // Strict (maintainer decision, 2026-12-07); the host checks the same.
@@ -159,7 +161,7 @@ export function CodeGitPane(props: CodeGitPaneProps) {
   const execute = async (
     action: ApprovalAction,
     exactScope: ReadonlyArray<string>,
-    command: Parameters<CodeClient["executeOperation"]>[0],
+    command: Parameters<CheckoutThreadClient["executeOperation"]>[0],
   ) => {
     if (busy) return;
     setBusy(true);
@@ -237,7 +239,7 @@ export function CodeGitPane(props: CodeGitPaneProps) {
   };
 
   const remoteName = remote;
-  const pushCommand = (): Parameters<CodeClient["executeOperation"]>[0] | undefined => {
+  const pushCommand = (): Parameters<CheckoutThreadClient["executeOperation"]>[0] | undefined => {
     if (head.kind !== "branch" || remoteName === undefined) return undefined;
     const localRef = `refs/heads/${head.name}` as const;
     const remoteRef = props.observation.upstream?.mergeRef ?? localRef;

@@ -5,7 +5,7 @@ import { createCheckpointChatPort, createCheckpointCodePort } from "./threadChec
 
 const ids = {
   folderlessThread: "22222222-2222-4222-8222-222222222222",
-  chatTurn: "33333333-3333-4333-8333-333333333333",
+  folderlessTurn: "33333333-3333-4333-8333-333333333333",
   checkoutThread: "44444444-4444-4444-8444-444444444444",
   operation: "55555555-5555-4555-8555-555555555555",
   project: "66666666-6666-4666-8666-666666666666",
@@ -87,7 +87,7 @@ describe("Chat's side of a checkpoint", () => {
     const outcome = await port.branch({
       authenticatedWindowId: ids.window as never,
       threadId: ids.folderlessThread as never,
-      turnId: ids.chatTurn as never,
+      turnId: ids.folderlessTurn as never,
       title: "Second direction",
     });
 
@@ -95,7 +95,7 @@ describe("Chat's side of a checkpoint", () => {
       kind: THREAD_COMMAND.text.branch,
       threadId: ids.folderlessThread,
       expectedVersion: 9,
-      turnId: ids.chatTurn,
+      turnId: ids.folderlessTurn,
       title: "Second direction",
     });
     expect(outcome).toEqual({ status: "created", threadId: ids.branch });
@@ -115,7 +115,7 @@ describe("Chat's side of a checkpoint", () => {
       await port.branch({
         authenticatedWindowId: ids.window as never,
         threadId: ids.folderlessThread as never,
-        turnId: ids.chatTurn as never,
+        turnId: ids.folderlessTurn as never,
         title: "Second direction",
       }),
     ).toEqual({ status: "refused", reason: "restore-refused" });

@@ -18,11 +18,11 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { ThreadWatchHandoff } from "./PullRequestHandoff";
-import type { CodeClient } from "@octant/client-runtime";
+import type { CheckoutThreadClient } from "@octant/client-runtime";
 import {
-  createCodeClient,
+  createCheckoutThreadClient,
   PullRequestControlsUnavailableError,
-} from "@octant/client-runtime/code-client";
+} from "@octant/client-runtime/checkout-thread-client";
 import { CodeProjectPullRequests, createFirstVisitFetch } from "./CodeProjectPullRequests";
 
 const projectA = "10000000-0000-4000-8000-000000000001";
@@ -392,7 +392,7 @@ describe("CodeProjectPullRequests", () => {
     render(
       <ThreadWatchHandoff
         client={{
-          ...createCodeClient({
+          ...createCheckoutThreadClient({
             baseUrl: "http://127.0.0.1",
             windowCapability: "test",
             fetch: vi.fn(),
@@ -456,7 +456,7 @@ describe("CodeProjectPullRequests", () => {
           {
             queryProjectPullRequests: query,
             mergeProjectPullRequest: merge,
-          } as unknown as CodeClient
+          } as unknown as CheckoutThreadClient
         }
         projectId={projectAId}
         threadId={selected}
@@ -3021,7 +3021,7 @@ describe("GitLab merge requests on the Pull requests page", () => {
         mayStartAutoFix
         onDismissLine={vi.fn()}
         client={{
-          ...createCodeClient({
+          ...createCheckoutThreadClient({
             baseUrl: "http://127.0.0.1",
             windowCapability: "test",
             fetch: vi.fn(),

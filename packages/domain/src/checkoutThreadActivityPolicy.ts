@@ -77,7 +77,7 @@ export function codeOperationEventIsTurnActivity(event: CodeOperationEvent): boo
  * When the last of these events was a turn moving, or `undefined` when none
  * was. Times are the host's canonical UTC stamps, which order as text.
  */
-export function latestCodeTurnActivity<T extends string>(
+export function latestCheckoutTurnActivity<T extends string>(
   frames: Iterable<{ readonly occurredAt: T; readonly event: CodeOperationEvent }>,
 ): T | undefined {
   let latest: T | undefined;

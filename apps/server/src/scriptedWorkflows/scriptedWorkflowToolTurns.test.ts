@@ -5,9 +5,9 @@ import { scriptedWorkflowThreadLinkId } from "./scriptedWorkflowEventStore";
 import {
   createCodeProject,
   createCheckoutThread,
-  startCodeTurnAs,
+  startCheckoutTurnAs,
   type CodeFixtureProject,
-} from "./scriptedWorkflowCodeTurns.test-support";
+} from "./scriptedWorkflowCheckoutTurns.test-support";
 import {
   RealWorkflowHost,
   pairDevice,
@@ -135,10 +135,10 @@ async function turn(
   const prompt = `[fx:${marker}] Use the workflows tool.`;
   if (env === "host" || env.mode === "work") {
     const scope = env === "host" ? "host" : env.scope === "window" ? "window" : { device: DEVICE };
-    const requestId = await host.startWorkTurnAs(scope, threadId, prompt);
+    const requestId = await host.startFolderTurnAs(scope, threadId, prompt);
     await expect.poll(() => host.turn(requestId)?.status, WAIT).toBe("completed");
   } else {
-    await startCodeTurnAs(
+    await startCheckoutTurnAs(
       host,
       fixture.project,
       env.scope === "window" ? "window" : { device: DEVICE },

@@ -1,7 +1,7 @@
 import type { CodeBoardCard, CodeBoardView, CodePlannerView } from "@octant/contracts";
 import type { ProjectAvailability, ProjectSummary } from "@octant/contracts/projects";
 import { decodeWorkspaceLayoutNode, decodeWorkspaceTab } from "@octant/contracts/shell";
-import type { CodeController } from "../code/useCodeController";
+import type { CheckoutThreadController } from "../code/useCheckoutThreadController";
 import { CODE_PROJECT, RELEASE_NOTES, STOREFRONT, VISUAL_NOW } from "./fixtures";
 
 /**
@@ -172,7 +172,7 @@ export const PROJECT_PAGE_CONTROLLER = {
       ? { awaitingInput: true, awaitingKind: "approval" }
       : {}),
   })),
-} as unknown as CodeController;
+} as unknown as CheckoutThreadController;
 
 export const PROJECT_PAGE_AVAILABILITY = {
   projectId: CODE_PROJECT.id,

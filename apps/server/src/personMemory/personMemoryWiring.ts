@@ -1,11 +1,11 @@
 import { THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
-import { readToolEnabledThreadWithoutFolder } from "../chat/chatToolAuthority";
+import { readToolEnabledThreadWithoutFolder } from "../chat/folderlessToolAuthority";
 import { randomUUID } from "node:crypto";
 import {
   type ThreadWithoutFolder,
   type ThreadWithCheckout,
   type FolderlessThreadView,
-  type ChatTurn,
+  type FolderlessTurn,
   decodeThreadId,
   decodeProjectId,
   decodeProviderSessionId,
@@ -16,7 +16,7 @@ import {
   type ProviderInstanceId,
   type ProviderModelId,
 } from "@octant/contracts";
-import { activeChatTurns } from "@octant/domain";
+import { activeFolderlessTurns } from "@octant/domain";
 import {
   resolveModelContextWindow,
   type ModelContextWindowFacts,
@@ -269,7 +269,7 @@ export function chatPersonMessages(
   view: {
     readonly turns: ReadonlyArray<
       Pick<
-        ChatTurn,
+        FolderlessTurn,
         "id" | "supersedes" | "rewound" | "delivery" | "userMessageRef" | "steeredMessages"
       > & {
         readonly createdAt?: string;
@@ -286,7 +286,7 @@ export function chatPersonMessages(
   typed: (turnId: string) => boolean = () => false,
 ): ReadonlyArray<PersonMessage> {
   const bodies = new Map(view.contents.map((content) => [String(content.contentId), content.body]));
-  return activeChatTurns(view.turns)
+  return activeFolderlessTurns(view.turns)
     .filter((turn) => turn.delivery === undefined)
     .flatMap((turn) => {
       const text = bodies.get(String(turn.userMessageRef.contentId));

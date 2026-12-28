@@ -19,7 +19,7 @@ import { CanvasContextElementTarget } from "./canvasContext";
 import { isExportCredentialFreeText } from "./canvasExportText";
 import { CanvasVersionId } from "./canvasIdentity";
 import { ThreadId } from "./threadId";
-import { CodeProjectFilePath, CodeTerminalId, CodeTestRunId } from "./code";
+import { CodeProjectFilePath, CodeTerminalId, CodeTestRunId } from "./checkoutThreads";
 import {
   BrowserContextId,
   BrowserRecordingFrameRate,

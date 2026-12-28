@@ -4,7 +4,7 @@ import type {
   ProviderInstanceId,
   ProviderModelId,
   WindowId,
-  WorkAccess,
+  FolderThreadAccess,
   ThreadWithFolderGrant,
 } from "@octant/contracts";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
@@ -36,7 +36,7 @@ export interface ThreadsToolCaller<Thread extends ThreadWithCheckout | ThreadWit
    * The caller's level now, which a launch names a level against: the
    * thread's running turn's, or a helper's own, never its parent's Auto.
    */
-  readonly callerAccess: () => WorkAccess;
+  readonly callerAccess: () => FolderThreadAccess;
   /**
    * The model that receives what the tool returns, which a Project's provider
    * rule and connector history are checked against: the thread's own, or a

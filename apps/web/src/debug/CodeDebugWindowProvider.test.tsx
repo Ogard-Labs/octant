@@ -4,7 +4,7 @@ import {
   decodeCodeFileId,
   decodeCodeFileMetadata,
   decodeCodeProjectFilePath,
-} from "@octant/contracts/code";
+} from "@octant/contracts/checkout-threads";
 import { decodeProjectId } from "@octant/contracts/projects";
 import { CodeDebugWindowProvider, useCodeDebugWindowStore } from "./CodeDebugWindowProvider";
 import { codeDebugThreadKey, fileBreakpoints } from "./codeDebugWindowState";

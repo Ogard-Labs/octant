@@ -8,7 +8,7 @@
  * and the thread then waits on the new account as a plain handoff does.
  */
 import type { ThreadRoute } from "@octant/contracts/thread-route";
-import { activeChatTurns } from "@octant/domain/chat-policy";
+import { activeFolderlessTurns } from "@octant/domain/folderless-thread-policy";
 import {
   decodeThreadId,
   type ThreadUsageLimitContinuation,
@@ -136,7 +136,7 @@ export class UsageLimitHandoffContinuation {
       }
       const moved = movedAgain(String(thread.providerInstanceId));
       if (moved !== undefined) return moved;
-      const tail = activeChatTurns(deps.chat.readThreadView(threadId)?.turns ?? []).at(-1);
+      const tail = activeFolderlessTurns(deps.chat.readThreadView(threadId)?.turns ?? []).at(-1);
       return String(tail?.attempts.at(-1)?.id) === stop.stopId ? undefined : replaced;
     }
     if (stop.mode === "work") {

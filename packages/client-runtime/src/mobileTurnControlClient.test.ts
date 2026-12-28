@@ -10,8 +10,8 @@ import {
   removeMobileQueuedMessage,
   resumeMobileMessageQueue,
   sendMobileQueuedMessageNow,
-  stopMobileCodeTurn,
-  stopMobileWorkTurn,
+  stopMobileCheckoutTurn,
+  stopMobileFolderTurn,
 } from "./mobileTurnControlClient";
 
 const threadId = "60000000-0000-4000-8000-000000000001";
@@ -53,7 +53,7 @@ describe("stopping a turn from the phone", () => {
     const { sent, transport } = host(() =>
       Response.json({ kind: "turn-cancelled", requestId, threadId, turnId, status: "cancelled" }),
     );
-    expect(await stopMobileWorkTurn({ transport, threadId, turnId, requestId })).toEqual({
+    expect(await stopMobileFolderTurn({ transport, threadId, turnId, requestId })).toEqual({
       status: "stopped",
     });
     expect(sent).toEqual([
@@ -72,7 +72,7 @@ describe("stopping a turn from the phone", () => {
         operation: "cancel-provider-turn",
       }),
     );
-    await stopMobileCodeTurn({ transport, threadId, checkoutId, turnOperationId: turnId });
+    await stopMobileCheckoutTurn({ transport, threadId, checkoutId, turnOperationId: turnId });
     expect(sent[0]?.body).toMatchObject({
       kind: "cancel-provider-turn",
       threadId,
@@ -91,7 +91,7 @@ describe("stopping a turn from the phone", () => {
       }),
     );
     expect(
-      await stopMobileCodeTurn({ transport, threadId, checkoutId, turnOperationId: turnId }),
+      await stopMobileCheckoutTurn({ transport, threadId, checkoutId, turnOperationId: turnId }),
     ).toMatchObject({ status: "refused" });
   });
 
@@ -99,7 +99,7 @@ describe("stopping a turn from the phone", () => {
     const { transport } = host(() =>
       Response.json({ message: "This device may not stop turns here." }, { status: 403 }),
     );
-    expect(await stopMobileWorkTurn({ transport, threadId, turnId, requestId })).toEqual({
+    expect(await stopMobileFolderTurn({ transport, threadId, turnId, requestId })).toEqual({
       status: "refused",
       message: "This device may not stop turns here.",
     });
@@ -400,10 +400,10 @@ describe("sending a message through the thread's queue", () => {
       fileMentionPaths: ["src/app.ts"],
     });
     expect(chatResult.status).toBe("queued");
-    const chatCommand = chatSent.find(
+    const folderlessThreadCommand = chatSent.find(
       (entry) => entry.path === "/api/thread-message-queue/commands",
     );
-    expect(chatCommand?.body.payload).not.toHaveProperty("fileMentionPaths");
+    expect(folderlessThreadCommand?.body.payload).not.toHaveProperty("fileMentionPaths");
   });
 });
 

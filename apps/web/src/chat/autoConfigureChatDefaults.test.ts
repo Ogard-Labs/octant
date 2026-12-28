@@ -1,13 +1,13 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { describe, expect, it } from "vitest";
-import { decodeChatBootstrap } from "@octant/contracts/chat";
+import { decodeFolderlessThreadBootstrap } from "@octant/contracts/folderless-threads";
 import { autoConfigureChatDefaults, chatDefaultModelCommand } from "./autoConfigureChatDefaults";
 
 const now = "2026-08-06T00:00:00.000Z";
 
 describe("autoConfigureChatDefaults", () => {
   it("selects the first eligible detected provider model for an unconfigured profile", () => {
-    const bootstrap = decodeChatBootstrap({
+    const bootstrap = decodeFolderlessThreadBootstrap({
       settings: {
         defaultResearchEnabled: false,
         defaultResearchRouting: "automatic",
@@ -50,7 +50,7 @@ describe("autoConfigureChatDefaults", () => {
   });
 
   it("does not replace an explicit default or select an ineligible group", () => {
-    const configured = decodeChatBootstrap({
+    const configured = decodeFolderlessThreadBootstrap({
       settings: {
         defaultProviderInstanceId: "10000000-0000-4000-8000-000000000002",
         defaultModelId: "model-a",
@@ -66,7 +66,7 @@ describe("autoConfigureChatDefaults", () => {
   });
 
   it("does not auto-select a hidden model when no visible model remains", () => {
-    const settings = decodeChatBootstrap({
+    const settings = decodeFolderlessThreadBootstrap({
       settings: {
         defaultResearchEnabled: false,
         defaultResearchRouting: "automatic",
@@ -93,7 +93,7 @@ describe("autoConfigureChatDefaults", () => {
       providerInstanceId: "10000000-0000-4000-8000-000000000003",
       modelId: "model-b",
     };
-    const settings = decodeChatBootstrap({
+    const settings = decodeFolderlessThreadBootstrap({
       settings: {
         defaultProviderInstanceId: "10000000-0000-4000-8000-000000000002",
         defaultModelId: "model-a",

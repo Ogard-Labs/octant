@@ -5,12 +5,12 @@ import { ReviewWorkspace } from "../gitHistory/ReviewWorkspace";
 import { decodeThreadId } from "@octant/contracts";
 import { Suspense } from "react";
 import type { CodeLineNotesSendResult } from "../code/CodeLineNotes";
-import type { CodeController } from "../code/useCodeController";
+import type { CheckoutThreadController } from "../code/useCheckoutThreadController";
 
 type Props = Pick<
   ThreadUtilityDockContentProps,
-  | "codeClient"
-  | "codeController"
+  | "checkoutThreadClient"
+  | "checkoutThreadController"
   | "codeDiffLayout"
   | "checkoutThreadView"
   | "hostBridge"
@@ -39,7 +39,7 @@ const LINE_NOTES_REFUSED: CodeLineNotesSendResult = {
  * pending, where sending them again would repeat the instructions.
  */
 export function sendLineNotesAsFollowUp(
-  controller: Pick<CodeController, "sendFollowUp">,
+  controller: Pick<CheckoutThreadController, "sendFollowUp">,
   message: string,
 ): Promise<CodeLineNotesSendResult> {
   return new Promise((resolve) => {
@@ -81,7 +81,7 @@ export default function ReviewModule(props: Props) {
     return unavailable("review", "Open a thread with a checkout.");
   }
   const threadId = decodeThreadId(props.subject.threadId);
-  const controller = props.codeController;
+  const controller = props.checkoutThreadController;
   // Line notes go out as an ordinary follow-up through the thread's own
   // controller, so the host applies the same mode and access checks as the
   // composer. Only the controller showing this thread may send for it.
@@ -107,7 +107,9 @@ export default function ReviewModule(props: Props) {
         {...(props.onAgentReviewBack === undefined
           ? {}
           : { onAgentReviewBack: props.onAgentReviewBack })}
-        {...(props.codeClient === undefined ? {} : { client: props.codeClient })}
+        {...(props.checkoutThreadClient === undefined
+          ? {}
+          : { client: props.checkoutThreadClient })}
         {...(props.codeDiffLayout === undefined ? {} : { defaultDiffLayout: props.codeDiffLayout })}
         {...(props.checkoutThreadView === undefined ? {} : { view: props.checkoutThreadView })}
         threadId={threadId}

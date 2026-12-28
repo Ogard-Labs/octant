@@ -67,7 +67,7 @@ import {
   renderProviderContextSections,
   renderProviderTurnPrompt,
   unsupportedChatCapabilities,
-  validateChatTurnInput,
+  validateFolderlessTurnInput,
 } from "@octant/provider-sdk/chat-conformance";
 import { Cause, Effect, Exit, Option, Queue, Scope, Stream } from "effect";
 import {
@@ -4454,7 +4454,7 @@ function makeConnection(
           Effect.flatMap((state) => {
             const observed = options.runtimeRegistry.observedState(options.instanceId);
             const model = observed?.models.find((candidate) => candidate.id === state.modelId);
-            const rejected = validateChatTurnInput(
+            const rejected = validateFolderlessTurnInput(
               input,
               observed?.capabilities ?? capabilities,
               model,

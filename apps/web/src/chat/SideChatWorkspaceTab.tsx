@@ -1,5 +1,5 @@
 import { createThreadMentionClient, type ThreadMentionClient } from "@octant/client-runtime";
-import type { ChatClient } from "@octant/client-runtime/chat-client";
+import type { FolderlessThreadClient } from "@octant/client-runtime/folderless-thread-client";
 import type { ThreadId } from "@octant/contracts/thread-id";
 import {
   decodeMentionableThreadId,
@@ -15,11 +15,14 @@ import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { ToolUnavailable } from "../shell/ToolUnavailable";
 import { RefreshCw } from "../ui/icons";
 import { SideChatPanel } from "./SideChatPanel";
-import { useChatController, type ChatReadCursorStore } from "./useChatController";
+import {
+  useFolderlessThreadController,
+  type FolderlessThreadReadCursorStore,
+} from "./useFolderlessThreadController";
 import { useSayInThread } from "../shell/threadNotices";
 
-const ChatWorkspace = lazy(() =>
-  import("./ChatWorkspace").then((module) => ({ default: module.ChatWorkspace })),
+const FolderlessWorkspace = lazy(() =>
+  import("./FolderlessWorkspace").then((module) => ({ default: module.FolderlessWorkspace })),
 );
 
 /**
@@ -34,8 +37,8 @@ export type SideChatProviderView = Pick<
 
 export interface SideChatWorkspaceTabProps {
   readonly tab: Extract<WorkspaceTab, { kind: "side-chat" }>;
-  readonly chatClient: ChatClient;
-  readonly chatReadCursorStore: ChatReadCursorStore;
+  readonly folderlessThreadClient: FolderlessThreadClient;
+  readonly folderlessThreadReadCursorStore: FolderlessThreadReadCursorStore;
   readonly providerController?: SideChatProviderView;
   /** Injected mention client; otherwise built from the loopback server URL. */
   readonly threadMentionClient?: ThreadMentionClient;
@@ -94,8 +97,8 @@ export function SideChatWorkspaceTab(props: SideChatWorkspaceTabProps) {
         ) : (
           <SideChatSidecarSurface
             key={String(sidecarThreadId)}
-            chatClient={props.chatClient}
-            chatReadCursorStore={props.chatReadCursorStore}
+            folderlessThreadClient={props.folderlessThreadClient}
+            folderlessThreadReadCursorStore={props.folderlessThreadReadCursorStore}
             {...(mentionClient === undefined ? {} : { threadMentionClient: mentionClient })}
             {...(props.providerController === undefined
               ? {}
@@ -121,8 +124,8 @@ export function SideChatWorkspaceTab(props: SideChatWorkspaceTabProps) {
  * approve a tool, act on the source thread, or spawn a second sidecar.
  */
 function SideChatSidecarSurface(props: {
-  readonly chatClient: ChatClient;
-  readonly chatReadCursorStore: ChatReadCursorStore;
+  readonly folderlessThreadClient: FolderlessThreadClient;
+  readonly folderlessThreadReadCursorStore: FolderlessThreadReadCursorStore;
   readonly providerController?: SideChatProviderView;
   readonly sidecarThreadId: ThreadId;
   readonly sidecar: SideChatSidecar;
@@ -130,13 +133,13 @@ function SideChatSidecarSurface(props: {
   readonly reach: string;
   readonly threadMentionClient?: ThreadMentionClient;
 }) {
-  const controller = useChatController({
+  const controller = useFolderlessThreadController({
     // The App-level controller already refreshes navigation from the Machine
     // change feed; a second timer here only repeated its reads once a second.
     navigationRefreshMs: 0,
     activeThreadId: props.sidecarThreadId,
-    client: props.chatClient,
-    readCursorStore: props.chatReadCursorStore,
+    client: props.folderlessThreadClient,
+    readCursorStore: props.folderlessThreadReadCursorStore,
   });
   const [returnPending, setReturnPending] = useState(false);
   const sayInThread = useSayInThread();
@@ -183,7 +186,7 @@ function SideChatSidecarSurface(props: {
   }
   return (
     <Suspense fallback={<OctantEmpty state="loading" title="Loading Side Chat" />}>
-      <ChatWorkspace
+      <FolderlessWorkspace
         controller={controller}
         emptyConversation={{ title: "Ask about this thread", detail: props.reach }}
         firstMessagePlaceholder="Ask something on the side…"

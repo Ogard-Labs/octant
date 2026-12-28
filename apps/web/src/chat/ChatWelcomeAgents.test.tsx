@@ -14,7 +14,7 @@ import {
   setDraftAgentsModel,
   type AgentsModelSettings,
 } from "../providers/agentsModelSettings";
-import { ChatWelcome } from "./ChatWelcome";
+import { FolderlessWelcome } from "./FolderlessWelcome";
 
 const providerId = decodeProviderInstanceId("80000000-0000-4000-8000-000000000001");
 const modelId = decodeProviderModelId("plain-model");
@@ -71,7 +71,7 @@ function groups(): ReadonlyArray<PickerGroup> {
 function welcome(settings: AgentsModelSettings | undefined) {
   return (
     <AgentsModelSettingsContext value={settings}>
-      <ChatWelcome
+      <FolderlessWelcome
         onCreateChat={vi.fn()}
         providerGroups={groups()}
         selectedModelId={modelId}

@@ -1,5 +1,5 @@
 import { ProjectClientFailure } from "@octant/client-runtime/project-client";
-import { ChatClientFailure } from "@octant/client-runtime/chat-client";
+import { FolderlessThreadClientFailure } from "@octant/client-runtime/folderless-thread-client";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -224,7 +224,7 @@ describe("ChatProjectOverview", () => {
           {
             thread: vi.fn(async () =>
               Promise.reject(
-                new ChatClientFailure({
+                new FolderlessThreadClientFailure({
                   category: "unauthorized",
                   message: "Window authority is invalid.",
                 }),

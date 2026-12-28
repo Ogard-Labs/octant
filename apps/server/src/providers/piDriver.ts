@@ -35,7 +35,7 @@ import type {
 import { OH_MY_PI_MINIMUM_VERSION } from "@octant/contracts/providers";
 import { launchOwnChannels } from "./providerOwnChannels";
 import {
-  rejectUnsupportedChatTurn,
+  rejectUnsupportedFolderlessTurn,
   renderProviderTurnPrompt,
   textOnlyInputModalities,
   unsupportedChatCapabilities,
@@ -1765,7 +1765,7 @@ function makeConnection(
               .observedState(options.instanceId)
               ?.models.find((candidate) => String(candidate.id) === state.modelId);
             const imageInput = model?.inputModalities.includes("image") === true;
-            return rejectUnsupportedChatTurn(
+            return rejectUnsupportedFolderlessTurn(
               input,
               capabilitiesFor(
                 factories.appManagedTools.get() ? "supported" : "unsupported",

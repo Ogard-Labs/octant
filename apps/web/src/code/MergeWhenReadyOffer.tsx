@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { CodeClient } from "@octant/client-runtime";
+import type { CheckoutThreadClient } from "@octant/client-runtime";
 import type { CodeProjectPullRequestSwitchTarget } from "@octant/contracts";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
@@ -8,7 +8,7 @@ import { NewTestSkipNotice } from "./NewTestSkipNotice";
 import { pullRequestControlsLoadMessage, switchRefusalCopy } from "./ProjectPullRequestSupport";
 
 export type MergeWhenReadyOfferClient = Pick<
-  CodeClient,
+  CheckoutThreadClient,
   | "queryProjectPullRequestDetail"
   | "refreshProjectPullRequestDetail"
   | "setProjectPullRequestMergeWhenReady"

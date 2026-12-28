@@ -20,7 +20,7 @@
  * host-enforced on every call.
  */
 import type { AgentRunId } from "@octant/contracts/agent-run";
-import type { CodeReviewFindingId } from "@octant/contracts/code";
+import type { CodeReviewFindingId } from "@octant/contracts/checkout-threads";
 import type { CodeReviewFinding } from "@octant/contracts/code-operations";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/providers";
 import type {
@@ -57,7 +57,7 @@ export {
   decodePullRequestReviewerId,
 } from "@octant/contracts/pull-request-reviewer";
 export type { AgentRunId } from "@octant/contracts/agent-run";
-export type { CodeReviewFindingId } from "@octant/contracts/code";
+export type { CodeReviewFindingId } from "@octant/contracts/checkout-threads";
 export type { CodeReviewFinding, CodeReviewLocation } from "@octant/contracts/code-operations";
 export type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/providers";
 

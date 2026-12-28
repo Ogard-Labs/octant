@@ -1,6 +1,10 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { describe, expect, it } from "vitest";
-import { decodeChatCommand, decodeCodeCommand, decodeFolderThreadCommand } from "@octant/contracts";
+import {
+  decodeFolderlessThreadCommand,
+  decodeCheckoutThreadCommand,
+  decodeFolderThreadCommand,
+} from "@octant/contracts";
 import { decodeStableHostId } from "@octant/contracts/remote-access";
 import { createInMemoryDeviceKeyStore } from "./remotePairingClient";
 import { createRemoteSessionBridge } from "./remoteSessionBridge";
@@ -47,7 +51,7 @@ async function pemFromPublicKey(publicKey: CryptoKey): Promise<string> {
 const now = "2026-08-03T00:00:00.000Z";
 const providerInstanceId = "10000000-0000-4000-8000-000000000001";
 const fallbackProviderInstanceId = "10000000-0000-4000-8000-000000000009";
-let lastChatCommand: ReturnType<typeof decodeChatCommand> | undefined;
+let lastFolderlessThreadCommand: ReturnType<typeof decodeFolderlessThreadCommand> | undefined;
 const folderThread = {
   id: "20000000-0000-4000-8000-000000000001",
   projectId: "30000000-0000-4000-8000-000000000001",
@@ -61,7 +65,7 @@ const folderThread = {
 };
 
 async function readyBridge(): Promise<ReturnType<typeof createRemoteSessionBridge>> {
-  lastChatCommand = undefined;
+  lastFolderlessThreadCommand = undefined;
   const server = createFakeRemoteServer({
     handleProductRequest({ method, path, body }) {
       if (method === "GET" && path === "/api/chat/bootstrap") {
@@ -83,8 +87,8 @@ async function readyBridge(): Promise<ReturnType<typeof createRemoteSessionBridg
         });
       }
       if (method === "POST" && path === "/api/chat/commands") {
-        const command = decodeChatCommand(body);
-        lastChatCommand = command;
+        const command = decodeFolderlessThreadCommand(body);
+        lastFolderlessThreadCommand = command;
         if (command.kind !== THREAD_COMMAND.text.updateSettings) {
           return Response.json({ category: "invalid" }, { status: 400 });
         }
@@ -120,7 +124,7 @@ async function readyBridge(): Promise<ReturnType<typeof createRemoteSessionBridg
         });
       }
       if (method === "POST" && path === "/api/code/commands") {
-        const command = decodeCodeCommand(body);
+        const command = decodeCheckoutThreadCommand(body);
         if (command.kind !== THREAD_COMMAND.checkout.updateSettings) {
           return Response.json({ category: "invalid" }, { status: 400 });
         }
@@ -168,7 +172,7 @@ describe("remoteProductMutations", () => {
     const bridge = await readyBridge();
     await expect(exerciseRemoteChatSurface({ bridge })).resolves.toEqual({ ok: true });
     await expect(exerciseRemoteChatMutation({ bridge })).resolves.toEqual({ ok: true });
-    expect(lastChatCommand).toMatchObject({
+    expect(lastFolderlessThreadCommand).toMatchObject({
       kind: THREAD_COMMAND.text.updateSettings,
       providerFallback: {
         providerInstanceId: fallbackProviderInstanceId,

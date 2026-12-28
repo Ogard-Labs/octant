@@ -1,7 +1,7 @@
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { CodeDebugClient } from "@octant/client-runtime/code-debug-client";
 import { decodeThreadId } from "@octant/contracts/thread-id";
-import { decodeCodeCheckoutId } from "@octant/contracts/code";
+import { decodeCodeCheckoutId } from "@octant/contracts/checkout-threads";
 import {
   decodeCodeDebugConfiguration,
   decodeCodeDebugConfigurationsResult,
@@ -9,7 +9,7 @@ import {
   decodeCodeDebugSessionResult,
   type CodeDebugSessionCall,
 } from "@octant/contracts/code-debug";
-import type { CodeRelativePath } from "@octant/contracts/code";
+import type { CodeRelativePath } from "@octant/contracts/checkout-threads";
 import { decodeCodeOperationResult } from "@octant/contracts/code-operations";
 import { decodeCodeRepositoryTestDefinition } from "@octant/contracts/code-test-definitions";
 import type { HostResourceSnapshot } from "@octant/contracts/host-resources";
@@ -122,7 +122,7 @@ function Tests(props: { readonly output: string; readonly verdict: "passed" | "f
   const client: CodeTestPaneProps["client"] = {
     executeOperation: async () => await new Promise<never>(noop),
     operationContent: async () => new TextEncoder().encode(props.output),
-  } satisfies Pick<CodeClient, "executeOperation" | "operationContent">;
+  } satisfies Pick<CheckoutThreadClient, "executeOperation" | "operationContent">;
   return (
     <CodeTestPane
       client={client}

@@ -3,7 +3,7 @@ import type { ProjectClient } from "@octant/client-runtime/project-client";
 import {
   decodeAggregateVersion,
   decodeBindingRevisionId,
-  decodeCodeAttachmentReference,
+  decodeCheckoutAttachmentReference,
   decodeCodeCheckoutId,
   decodeCodeEnvironmentObservation,
   decodeCodeProjectPullRequestView,
@@ -2312,7 +2312,7 @@ describe("CheckoutEnvironment branch and move actions", () => {
         project={codeProject()}
         projectClient={projectClient(readyObservation())}
         sources={[
-          decodeCodeAttachmentReference({
+          decodeCheckoutAttachmentReference({
             attachmentId: "10000000-0000-4000-8000-000000000001",
             displayName: "overview.png",
             mediaType: "image/png",

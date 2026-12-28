@@ -43,7 +43,7 @@ import {
 } from "@octant/client-runtime";
 import { principalActsAsHostPerson } from "../clientPrincipal";
 import { createAuthenticatedProductDispatch } from "../authenticatedProductRoutes";
-import { createCodeRouteHandler } from "../codeRoutes";
+import { createCodeRouteHandler } from "../checkoutThreadRoutes";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { hubActScopeFromHost } from "./hubActScope";
 import { createHubAdministrationRouteHandler } from "./hubAdministrationRoutes";
@@ -272,7 +272,7 @@ function desktopWindow(host: HubTestHost, network: HubTestNetwork) {
 }
 
 /** A host's Code route as production builds it, over a Code service that keeps the threads it starts. */
-function memberCodeRoutes(member: { current?: HubTestHost }) {
+function memberCheckoutThreadRoutes(member: { current?: HubTestHost }) {
   const started: Array<{ readonly projectId: string }> = [];
   const operated: Array<{ readonly kind: string; readonly threadId: string }> = [];
   const routes = createCodeRouteHandler({
@@ -320,9 +320,9 @@ function memberCodeRoutes(member: { current?: HubTestHost }) {
 async function startWorld() {
   const network = new HubTestNetwork();
   const bHost: { current?: HubTestHost } = {};
-  const bCode = memberCodeRoutes(bHost);
+  const bCode = memberCheckoutThreadRoutes(bHost);
   const hubHost: { current?: HubTestHost } = {};
-  const hubCode = memberCodeRoutes(hubHost);
+  const hubCode = memberCheckoutThreadRoutes(hubHost);
   const hub = await startHubTestHost({
     name: "Mac mini",
     address: "100.101.102.103",

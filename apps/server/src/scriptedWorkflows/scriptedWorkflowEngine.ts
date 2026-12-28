@@ -10,7 +10,10 @@ import {
   type WindowId,
 } from "@octant/contracts";
 import { personalSignInRefusals } from "@octant/contracts/acp-agent-profiles";
-import { permissionModeOf, workAccessOfPermissionMode } from "@octant/domain/guardrail-policy";
+import {
+  permissionModeOf,
+  folderThreadAccessOfPermissionMode,
+} from "@octant/domain/guardrail-policy";
 import { SCRIPTED_WORKFLOW_RETRY_DELAY_MS } from "@octant/domain/scripted-workflow-policy";
 import { isDeviceRegistrationCurrent } from "../extensions/pairedDeviceApprovalAuthority";
 import type { ExtensionProcessPort } from "../extensions/extensionSupervisor";
@@ -51,7 +54,7 @@ import { ScriptedWorkflowEventStore } from "./scriptedWorkflowEventStore";
 import {
   wakeScriptedWorkflowRunsOnCodeOperations,
   wakeScriptedWorkflowRunsOnThreads,
-  wakeScriptedWorkflowRunsOnWorkTurns,
+  wakeScriptedWorkflowRunsOnFolderTurns,
   type ScriptedWorkflowAttachment,
   type ScriptedWorkflowHost,
 } from "./scriptedWorkflowHost";
@@ -350,7 +353,7 @@ export function createScriptedWorkflowEngine(
               ? undefined
               : {
                   // The level a Code thread runs at, in the words the run's level uses.
-                  access: workAccessOfPermissionMode(permissionModeOf(thread)),
+                  access: folderThreadAccessOfPermissionMode(permissionModeOf(thread)),
                   providerInstanceId: String(thread.providerInstanceId),
                   modelId: String(thread.modelId),
                 };
@@ -542,7 +545,7 @@ export function createScriptedWorkflowEngine(
   });
 
   const recovery = gateScriptedWorkflowRecovery(() => running.recoverAll());
-  const unsubscribeWake = wakeScriptedWorkflowRunsOnWorkTurns({
+  const unsubscribeWake = wakeScriptedWorkflowRunsOnFolderTurns({
     journal: host.journal,
     projection: host.projection,
     wake: (runId) => {

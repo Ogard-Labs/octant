@@ -1,6 +1,6 @@
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import type { UnsavedFileChoice } from "./UnsavedFileDialog";
-import type { CodeCheckoutId, CodeFileId } from "@octant/contracts/code";
+import type { CodeCheckoutId, CodeFileId } from "@octant/contracts/checkout-threads";
 
 /**
  * The unsaved-edit answer for one open Code file. Each editor registers the

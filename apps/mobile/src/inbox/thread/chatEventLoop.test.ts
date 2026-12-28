@@ -42,11 +42,11 @@ vi.mock("react-native", () => ({
 }));
 vi.mock("@octant/client-runtime", () => ({
   // A settled attempt is the frame a held view cannot absorb.
-  applyChatAttemptFrame: (view: FakeView, { sequence, event }: Frame) =>
+  applyFolderlessAttemptFrame: (view: FakeView, { sequence, event }: Frame) =>
     event.kind === "attempt-settled"
       ? undefined
       : { ...view, lastSequence: sequence, words: view.words + (event.text ?? "*") },
-  latestActiveChatAttempt: (view: FakeView) => view.attempt,
+  latestActiveFolderlessAttempt: (view: FakeView) => view.attempt,
   subscribeMobileChatEvents: async function* (open: Open) {
     host.opened.push({ at: Date.now(), afterSequence: open.afterSequence });
     const stream = (host.streams.shift() as Stream | undefined) ?? endless;

@@ -3,8 +3,8 @@ import {
   decodeThreadWorkingDirectory,
   decodeThreadId,
   type ThreadId,
-  decodeWorkTurnId,
-  decodeWorkTurnRequestId,
+  decodeFolderTurnId,
+  decodeFolderTurnRequestId,
   type CreateFolderThreadCommand,
   type ProjectAccessLimit,
   type WorkCoordinatorWorkerLevel,
@@ -12,11 +12,11 @@ import {
 } from "@octant/contracts";
 import type { HostId } from "@octant/contracts/host";
 import type { FolderThreadClient } from "@octant/client-runtime/folder-thread-client";
-import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
+import type { FolderTurnClient } from "@octant/client-runtime/folder-turn-client";
 import { accessLevelName } from "@octant/domain/access-level-names";
 import {
   levelWithinProjectLimit,
-  permissionModeOfWorkAccess,
+  permissionModeOfFolderThreadAccess,
 } from "@octant/domain/guardrail-policy";
 import {
   finishWorkCoordinatorAttempt,
@@ -52,7 +52,7 @@ export function allowedApprovalLevels(
   return LEVELS.filter(
     (id) =>
       LEVEL_RANK[id] <= maxRank &&
-      levelWithinProjectLimit(permissionModeOfWorkAccess(id), accessLimit),
+      levelWithinProjectLimit(permissionModeOfFolderThreadAccess(id), accessLimit),
   ).map((id) => ({
     id,
     label: accessLevelName(id),
@@ -91,7 +91,7 @@ export async function approveWorkCoordinatorProposal(input: {
   readonly coordinatorThread: ThreadWithFolderGrant;
   readonly level: WorkCoordinatorWorkerLevel;
   readonly client: Pick<FolderThreadClient, "executeCoordinatorProposal">;
-  readonly turnClient?: Pick<WorkTurnClient, "startFirstTurn">;
+  readonly turnClient?: Pick<FolderTurnClient, "startFirstTurn">;
   readonly hostId?: HostId;
   readonly storage?: WorkCoordinatorAttemptStorage | undefined;
   readonly generateThreadId?: () => ThreadId;
@@ -216,9 +216,9 @@ export async function approveWorkCoordinatorProposal(input: {
     try {
       const started = await input.turnClient.startFirstTurn({
         kind: THREAD_COMMAND.folder.startTurn,
-        requestId: decodeWorkTurnRequestId(globalThis.crypto.randomUUID()),
+        requestId: decodeFolderTurnRequestId(globalThis.crypto.randomUUID()),
         threadId: created.id,
-        turnId: decodeWorkTurnId(globalThis.crypto.randomUUID()),
+        turnId: decodeFolderTurnId(globalThis.crypto.randomUUID()),
         prompt: entry.proposal.intent,
         authority: {
           hostId: input.hostId,

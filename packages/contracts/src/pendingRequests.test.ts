@@ -21,7 +21,7 @@ const ids = {
   turn: "88888888-8888-4888-8888-888888888888",
   attempt: "99999999-9999-4999-8999-999999999999",
   operation: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-  workTurn: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+  folderTurn: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
   binding: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
   childRun: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
 } as const;
@@ -119,7 +119,7 @@ const codeQuestion = {
   answer: { threadId: ids.checkoutThread, checkoutId: ids.checkout, requestId: "question-1" },
 } as const;
 
-const chatQuestion = {
+const folderlessQuestion = {
   mode: "chat",
   kind: "question",
   threadId: ids.folderlessThread,
@@ -187,7 +187,7 @@ const workDecision = {
   requestedAt,
   answer: {
     threadId: ids.folderThread,
-    turnId: ids.workTurn,
+    turnId: ids.folderTurn,
     authority: {
       hostId: "local",
       projectId: ids.project,
@@ -333,7 +333,7 @@ describe("pending request contract", () => {
       requests: [
         workApproval,
         codeQuestion,
-        chatQuestion,
+        folderlessQuestion,
         {
           mode: "code",
           kind: "approval",
@@ -430,7 +430,7 @@ describe("pending request contract", () => {
 
   it("refuses an approval that carries options or a handle from another mode", () => {
     expect(() => decodePendingRequest({ ...workApproval, options: [{ label: "Yes" }] })).toThrow();
-    expect(() => decodePendingRequest({ ...chatQuestion, kind: "approval" })).toThrow();
+    expect(() => decodePendingRequest({ ...folderlessQuestion, kind: "approval" })).toThrow();
     expect(() =>
       decodePendingRequest({ ...workApproval, answer: { ...workApproval.answer, extra: true } }),
     ).toThrow();

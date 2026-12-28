@@ -1719,7 +1719,7 @@ export class ProjectService implements ProjectServiceApi {
     this.#assertModeEnabled(type);
     if (
       type === "code" &&
-      this.#persistence.readCodeSettings?.()?.settings.requireGitRepository === true
+      this.#persistence.readCheckoutSettings?.()?.settings.requireGitRepository === true
     ) {
       throw new ProjectServiceError({
         category: "unsupported",

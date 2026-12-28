@@ -10,10 +10,10 @@ import type {
 import type { ThreadId } from "@octant/contracts/thread-id";
 import type {
   CodeCheckTarget,
-  CodeCommand,
-  CodeFailure,
+  CheckoutThreadCommand,
+  CheckoutThreadFailure,
   ThreadWithCheckout,
-} from "@octant/contracts/code";
+} from "@octant/contracts/checkout-threads";
 import type { ProjectId } from "@octant/contracts/projects";
 import { reopenMayMarkSettleUndo } from "@octant/domain/thread-completion-policy";
 
@@ -33,8 +33,8 @@ export const OUTSIDE_WINDOW_WORDS =
 
 /** What a row says when the host refused its change. */
 export function restRefusalWords(
-  command: CodeCommand,
-  failure: Pick<CodeFailure, "category" | "message"> | undefined,
+  command: CheckoutThreadCommand,
+  failure: Pick<CheckoutThreadFailure, "category" | "message"> | undefined,
 ): string {
   // Waiting for checks asks for a person as well, and the host says so itself.
   if (
@@ -46,7 +46,10 @@ export function restRefusalWords(
   return failure?.message ?? "This computer could not change this thread.";
 }
 
-export function renameCheckoutThread(thread: ThreadWithCheckout, title: string): CodeCommand {
+export function renameCheckoutThread(
+  thread: ThreadWithCheckout,
+  title: string,
+): CheckoutThreadCommand {
   return {
     kind: THREAD_COMMAND.checkout.rename,
     threadId: thread.id,
@@ -55,7 +58,10 @@ export function renameCheckoutThread(thread: ThreadWithCheckout, title: string):
   };
 }
 
-export function moveCheckoutThread(thread: ThreadWithCheckout, projectId: ProjectId): CodeCommand {
+export function moveCheckoutThread(
+  thread: ThreadWithCheckout,
+  projectId: ProjectId,
+): CheckoutThreadCommand {
   return {
     kind: THREAD_COMMAND.checkout.move,
     threadId: thread.id,
@@ -68,7 +74,7 @@ export function pinCheckoutThread(
   thread: ThreadWithCheckout,
   pinned: boolean,
   expectedVersion = thread.version,
-): CodeCommand {
+): CheckoutThreadCommand {
   return {
     kind: THREAD_COMMAND.checkout.pin,
     threadId: thread.id,
@@ -77,7 +83,7 @@ export function pinCheckoutThread(
   };
 }
 
-export function archiveCheckoutThread(thread: ThreadWithCheckout): CodeCommand {
+export function archiveCheckoutThread(thread: ThreadWithCheckout): CheckoutThreadCommand {
   return {
     kind: THREAD_COMMAND.checkout.changeLifecycle,
     threadId: thread.id,
@@ -87,7 +93,7 @@ export function archiveCheckoutThread(thread: ThreadWithCheckout): CodeCommand {
 }
 
 /** Restore: Archive's own command with `active`, which the host admits where it admits Archive. */
-export function restoreCheckoutThread(thread: ThreadWithCheckout): CodeCommand {
+export function restoreCheckoutThread(thread: ThreadWithCheckout): CheckoutThreadCommand {
   return {
     kind: THREAD_COMMAND.checkout.changeLifecycle,
     threadId: thread.id,
@@ -99,7 +105,7 @@ export function restoreCheckoutThread(thread: ThreadWithCheckout): CodeCommand {
 export function completeCheckoutThread(
   thread: ThreadWithCheckout,
   expectedVersion = thread.version,
-): CodeCommand {
+): CheckoutThreadCommand {
   return {
     kind: THREAD_COMMAND.checkout.complete,
     threadId: thread.id,
@@ -118,7 +124,7 @@ export function reopenCheckoutThread(
     readonly undoesSettle?: true;
     readonly expectedVersion?: AggregateVersion;
   } = {},
-): CodeCommand {
+): CheckoutThreadCommand {
   return {
     kind: THREAD_COMMAND.checkout.reopen,
     threadId: thread.id,
@@ -133,7 +139,7 @@ export function reopenCheckoutThread(
 export function restoreCheckoutThreadDoneMark(
   thread: ThreadWithCheckout,
   expectedVersion = thread.version,
-): CodeCommand {
+): CheckoutThreadCommand {
   return {
     kind: THREAD_COMMAND.checkout.markDone,
     threadId: thread.id,
@@ -153,7 +159,7 @@ export function unlinkThreadPullRequest(
     readonly repositoryName: string;
     readonly number: number;
   },
-): CodeCommand {
+): CheckoutThreadCommand {
   return {
     kind: THREAD_COMMAND.checkout.unlinkPullRequest,
     threadId: thread.id,
@@ -174,7 +180,7 @@ export function snoozeCheckoutThread(
   thread: ThreadWithCheckout,
   until: UtcTimestamp,
   expectedVersion = thread.version,
-): CodeCommand {
+): CheckoutThreadCommand {
   return {
     kind: THREAD_COMMAND.checkout.snooze,
     threadId: thread.id,
@@ -187,7 +193,7 @@ export function snoozeCheckoutThreadUntilChecks(
   thread: ThreadWithCheckout,
   target: CodeCheckTarget,
   expectedVersion = thread.version,
-): CodeCommand {
+): CheckoutThreadCommand {
   return {
     kind: THREAD_COMMAND.checkout.snoozeUntilChecks,
     threadId: thread.id,
@@ -199,7 +205,7 @@ export function snoozeCheckoutThreadUntilChecks(
 export function wakeCheckoutThread(
   thread: ThreadWithCheckout,
   expectedVersion = thread.version,
-): CodeCommand {
+): CheckoutThreadCommand {
   return {
     kind: THREAD_COMMAND.checkout.wake,
     threadId: thread.id,
@@ -215,7 +221,7 @@ export function setCheckoutThreadCoordinator(
   thread: ThreadWithCheckout,
   coordinator: boolean,
   workerLevel?: CoordinatorWorkerLevel,
-): CodeCommand {
+): CheckoutThreadCommand {
   return {
     kind: THREAD_COMMAND.checkout.setCoordinator,
     threadId: thread.id,
@@ -229,7 +235,7 @@ export function setCheckoutThreadCoordinator(
 export function setCheckoutThreadCoordinatorBounds(
   thread: ThreadWithCheckout,
   bounds: CoordinatorBounds,
-): CodeCommand {
+): CheckoutThreadCommand {
   return {
     kind: THREAD_COMMAND.checkout.setCoordinatorBounds,
     threadId: thread.id,
@@ -245,7 +251,7 @@ export function setCheckoutThreadCoordinatorBounds(
 export function setCheckoutThreadCoordinatorChoices(
   thread: ThreadWithCheckout,
   choices: CoordinatorChoices,
-): CodeCommand {
+): CheckoutThreadCommand {
   return {
     kind: THREAD_COMMAND.checkout.setCoordinatorChoices,
     threadId: thread.id,
@@ -258,7 +264,7 @@ export function setCheckoutThreadCoordinatorChoices(
 export function setCheckoutThreadCoordinatorDoneWhen(
   thread: ThreadWithCheckout,
   doneWhen: CoordinatorDoneWhen | undefined,
-): CodeCommand {
+): CheckoutThreadCommand {
   return {
     kind: THREAD_COMMAND.checkout.setCoordinatorDoneWhen,
     threadId: thread.id,
@@ -271,7 +277,7 @@ export function setCheckoutThreadCoordinatorDoneWhen(
 export function setCheckoutThreadMessageWake(
   thread: ThreadWithCheckout,
   wake: boolean,
-): CodeCommand {
+): CheckoutThreadCommand {
   return {
     kind: THREAD_COMMAND.checkout.setMessageWake,
     threadId: thread.id,
@@ -284,7 +290,7 @@ export function setCheckoutThreadMessageWake(
 export function setCheckoutThreadAutoSettle(
   thread: ThreadWithCheckout,
   autoSettle: "default" | "never",
-): CodeCommand {
+): CheckoutThreadCommand {
   return {
     kind: THREAD_COMMAND.checkout.setAutoSettle,
     threadId: thread.id,
@@ -297,7 +303,7 @@ export function setCheckoutThreadAutoSettle(
 export function setCheckoutThreadRestartContinuation(
   thread: ThreadWithCheckout,
   continueAfterRestart: boolean,
-): CodeCommand {
+): CheckoutThreadCommand {
   return {
     kind: THREAD_COMMAND.checkout.setRestartContinuation,
     threadId: thread.id,
@@ -310,7 +316,7 @@ export function setCheckoutThreadRestartContinuation(
 export function setCheckoutThreadCoordinatorWake(
   thread: ThreadWithCheckout,
   wake: boolean,
-): CodeCommand {
+): CheckoutThreadCommand {
   return {
     kind: THREAD_COMMAND.checkout.setCoordinatorWake,
     threadId: thread.id,

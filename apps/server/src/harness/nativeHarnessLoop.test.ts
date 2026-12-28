@@ -5,7 +5,7 @@ import { join } from "node:path";
 import {
   decodeProviderInstanceId,
   decodeProviderSessionId,
-  type CodeConversationTurn,
+  type CheckoutConversationTurn,
   type ThreadWithCheckout,
   type ProviderFailure,
   type ProviderModelId,
@@ -3536,7 +3536,7 @@ describe("compacting an Octant Harness session", () => {
         operationId,
         sessionId: "asked",
         status: "completed",
-      })) as never as ReadonlyArray<CodeConversationTurn>;
+      })) as never as ReadonlyArray<CheckoutConversationTurn>;
       const fork = decodeProviderSessionId("80000000-0000-4000-8000-000000000903");
 
       await seedCodeForkHarnessSession(

@@ -6,7 +6,7 @@ import {
   MAX_TOOL_CALL_RECORD_OUTPUT_BYTES,
 } from "@octant/contracts";
 import { afterEach, describe, expect, it } from "vitest";
-import { purgeThreadContent } from "./chatProjection";
+import { purgeThreadContent } from "./folderlessThreadProjection";
 import { applyMigrations, MIGRATIONS } from "./migrations";
 import { openSqlite, type SqliteConnection } from "./sqlitePort";
 import {

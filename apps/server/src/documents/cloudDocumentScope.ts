@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import {
   LOCAL_HOST_ID,
   ProviderExecutionPolicy,
-  WorkAccess,
+  FolderThreadAccess,
   type CodeCheckoutIdentity,
   type ThreadWithCheckout,
   type PaneId,
@@ -16,7 +16,7 @@ import type { CloudDocumentContext } from "@octant/contracts/cloud-documents";
 import { activePaneContext } from "@octant/domain/shell-policy";
 import { Schema } from "effect";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
-import type { CodeFileRootResolution } from "../code/codeService";
+import type { CodeFileRootResolution } from "../code/checkoutThreadService";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { physicalDirectoryIdentity } from "../threadWorkingDirectoryAuthority";
@@ -28,7 +28,7 @@ function surfaceOf(layout: WorkspaceLayoutNode, pane: PaneId): WorkspaceTab | un
   return layout.paneId === pane ? layout.surface : undefined;
 }
 
-const validAccess = Schema.is(WorkAccess);
+const validAccess = Schema.is(FolderThreadAccess);
 const validPolicy = Schema.is(ProviderExecutionPolicy);
 
 export function createCloudDocumentScopeResolver(input: {
@@ -40,7 +40,7 @@ export function createCloudDocumentScopeResolver(input: {
   readonly canOpen: (id: WindowId, mode: "work" | "code", threadId: string) => boolean;
   readonly modeEnabled: (mode: "work" | "code") => boolean;
   readonly readWork: (id: ThreadId) => ThreadWithFolderGrant | undefined;
-  readonly runningWork: (id: string) => WorkAccess | undefined;
+  readonly runningWork: (id: string) => FolderThreadAccess | undefined;
   readonly effectiveCode: (id: WindowId, thread: ThreadWithCheckout) => ProviderExecutionPolicy;
   readonly verifyCheckout: (
     id: WindowId,

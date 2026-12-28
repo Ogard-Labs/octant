@@ -40,11 +40,11 @@ import {
   CodeOperationService,
   type CodeOperationServiceOptions,
 } from "../code/codeOperationService";
-import { CodeService, type CodePersistencePort } from "../code/codeService";
+import { CheckoutThreadService, type CodePersistencePort } from "../code/checkoutThreadService";
 import { createManagedWorktreeNodePorts } from "../code/managedWorktreeNodePorts";
 import { ManagedWorktreeReclaimService } from "../code/managedWorktreeReclaim";
 import type { ManagedWorktreeReceipt } from "../code/managedWorktreeReceiptStore";
-import { createExistingWorktreeCodeFileRootAuthority } from "../wiring/code";
+import { createExistingWorktreeCodeFileRootAuthority } from "../wiring/checkoutThreads";
 import {
   documentTask,
   now,
@@ -103,7 +103,7 @@ async function fixture(
     : initial;
   const { owner: work, work: folderThread, context: workContext } = documentTask("work", root);
   const workWindow = decodeWindowId(randomUUID());
-  const workWorkspace = workspaceFor(workContext, workWindow, root);
+  const folderWorkspace = workspaceFor(workContext, workWindow, root);
   const artifacts = new Map<WorkArtifactEntry["artifactId"], WorkArtifactEntry>();
   const state = {
     thread: code,
@@ -229,7 +229,7 @@ async function fixture(
     readCodeCheckout: () => checkout,
     readCodeFileReference: () => undefined,
   };
-  const codeService = new CodeService({
+  const checkoutThreadService = new CheckoutThreadService({
     roots,
     access: { canAccessProject: () => state.canRead, canBrowseProject: () => true },
     persistence: persistence as CodePersistencePort,
@@ -242,7 +242,7 @@ async function fixture(
     clock: () => now,
   });
   const resolve = async (id: WindowId, request: PreviewCodeFileRequest) => {
-    if (managed || options.primary) return codeService.resolvePreviewFile(id, request);
+    if (managed || options.primary) return checkoutThreadService.resolvePreviewFile(id, request);
     if (!state.canRead) return;
     return {
       port: liveCodeTestSourcePort,
@@ -358,7 +358,7 @@ async function fixture(
       persistence: {
         readProject: (id) => (id === work.id ? work : owner),
         readWindowWorkspace: (id) => {
-          const workspace = id === workWindow ? workWorkspace : state.workspace;
+          const workspace = id === workWindow ? folderWorkspace : state.workspace;
           return { workspace, aggregateVersion: workspace.version };
         },
         readShellSettings: () => undefined,

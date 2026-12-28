@@ -1124,7 +1124,7 @@ export class McpServerSignIn {
       return refused("unavailable", "No loopback port was free for the sign-in callback.");
     }
     const redirectUri = `http://${setup?.redirectHostname ?? "127.0.0.1"}:${port}/oauth/callback`;
-    let deviceCodeClientRegistered = canTryDeviceCode;
+    let deviceCheckoutThreadClientRegistered = canTryDeviceCode;
     let registered: { kind: "registered"; clientId: string } | { kind: "refused"; message: string };
     if (setup !== undefined) {
       registered = { kind: "registered", clientId: setup.clientId };
@@ -1136,7 +1136,7 @@ export class McpServerSignIn {
         true,
       );
       if (registered.kind !== "registered") {
-        deviceCodeClientRegistered = false;
+        deviceCheckoutThreadClientRegistered = false;
         registered = await this.#register(
           discovered.registrationEndpoint ?? "",
           redirectUri,
@@ -1155,7 +1155,7 @@ export class McpServerSignIn {
     if (registered.kind !== "registered") return refused("issuer-unsupported", registered.message);
     if (
       canTryDeviceCode &&
-      deviceCodeClientRegistered &&
+      deviceCheckoutThreadClientRegistered &&
       discovered.deviceAuthorizationEndpoint !== undefined
     ) {
       const deviceDescriptor: HostOAuthDescriptor = {

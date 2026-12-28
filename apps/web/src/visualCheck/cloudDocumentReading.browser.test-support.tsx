@@ -1,6 +1,6 @@
 import type { CloudDocumentEdit } from "@octant/contracts/cloud-documents";
 import { decodeThreadId } from "@octant/contracts/thread-id";
-import { decodeCodeCheckoutId } from "@octant/contracts/code";
+import { decodeCodeCheckoutId } from "@octant/contracts/checkout-threads";
 import { decodeProjectId } from "@octant/contracts/projects";
 import { createRoot } from "react-dom/client";
 import type { CloudDocuments } from "../cloudDocuments/cloudDocuments";

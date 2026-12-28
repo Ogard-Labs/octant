@@ -1,6 +1,6 @@
 import type { PreviewClient } from "@octant/client-runtime/preview-client";
 import { decodeThreadId } from "@octant/contracts/thread-id";
-import { decodeCodeCheckoutId, decodeCodeRelativePath } from "@octant/contracts/code";
+import { decodeCodeCheckoutId, decodeCodeRelativePath } from "@octant/contracts/checkout-threads";
 import { createRoot } from "react-dom/client";
 import DocumentModule from "../dockModules/DocumentModule";
 import { DocumentComposerContext } from "../preview/documentComposer";

@@ -19,7 +19,7 @@ import { createServerWorkFileListing } from "./serverWorkFiles";
 import { serverWorkBindingRevisionId } from "./serverFolderThreads";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
-import { decodeCodeCheckoutId, decodeCodeRelativePath } from "@octant/contracts/code";
+import { decodeCodeCheckoutId, decodeCodeRelativePath } from "@octant/contracts/checkout-threads";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CodeContentStore } from "../code/codeContentStore";
 import { ServerCodeFiles } from "./serverCodeFiles";

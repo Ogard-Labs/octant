@@ -1,7 +1,7 @@
 import { decodeWindowId } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
-import { CodeServiceError } from "./code/codeService";
-import { createCodeRouteHandler, type CodeRouteService } from "./codeRoutes";
+import { CheckoutThreadServiceError } from "./code/checkoutThreadService";
+import { createCodeRouteHandler, type CodeRouteService } from "./checkoutThreadRoutes";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
 
 /**
@@ -285,7 +285,7 @@ describe("Code file watch route", () => {
     const { handler } = createRoute({
       watchFiles: () =>
         Promise.reject(
-          new CodeServiceError({
+          new CheckoutThreadServiceError({
             category: "unauthorized",
             message: "File watching is unauthorized.",
           }),
@@ -310,7 +310,7 @@ describe("Code file watch route", () => {
     const { handler } = createRoute({
       watchFiles: () =>
         Promise.reject(
-          new CodeServiceError({
+          new CheckoutThreadServiceError({
             category: "unavailable",
             message: "File authority is unavailable.",
           }),

@@ -10,7 +10,7 @@ import {
 const ids = {
   checkpoint: "11111111-1111-4111-8111-111111111111",
   folderlessThread: "22222222-2222-4222-8222-222222222222",
-  chatTurn: "33333333-3333-4333-8333-333333333333",
+  folderlessTurn: "33333333-3333-4333-8333-333333333333",
   checkoutThread: "44444444-4444-4444-8444-444444444444",
   operation: "55555555-5555-4555-8555-555555555555",
   project: "66666666-6666-4666-8666-666666666666",
@@ -80,7 +80,7 @@ function harness(
 
 const markChat = {
   kind: "mark-thread-checkpoint",
-  anchor: { mode: "chat", threadId: ids.folderlessThread, turnId: ids.chatTurn },
+  anchor: { mode: "chat", threadId: ids.folderlessThread, turnId: ids.folderlessTurn },
   label: "Before the rewrite",
 } as const;
 
@@ -92,7 +92,7 @@ const markCode = {
 
 const storedChatCheckpoint = decodeThreadCheckpoint({
   id: ids.checkpoint,
-  anchor: { mode: "chat", threadId: ids.folderlessThread, turnId: ids.chatTurn },
+  anchor: { mode: "chat", threadId: ids.folderlessThread, turnId: ids.folderlessTurn },
   label: "Before the rewrite",
   projectId: ids.project,
   lifecycle: "marked",
@@ -193,7 +193,7 @@ describe("taking a thread up again from a point", () => {
     expect(chat.branch).toHaveBeenCalledWith({
       authenticatedWindowId: windowId,
       threadId: ids.folderlessThread,
-      turnId: ids.chatTurn,
+      turnId: ids.folderlessTurn,
       title: "Second direction",
     });
     expect(result).toMatchObject({

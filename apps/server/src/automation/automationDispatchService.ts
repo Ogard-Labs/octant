@@ -35,9 +35,9 @@ import type { AutomationProjection } from "./automationProjection";
 import { deterministicAutomationUuid } from "./automationRunIdentity";
 import type {
   AutomationCapacityAdmissionPort,
-  AutomationChatDispatchPort,
-  AutomationCodeDispatchPort,
-  AutomationWorkDispatchPort,
+  AutomationFolderlessDispatchPort,
+  AutomationCheckoutDispatchPort,
+  AutomationFolderDispatchPort,
 } from "./automationModeDispatchPorts";
 import { isRoutineHostScope, ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 
@@ -69,10 +69,10 @@ export interface AutomationDispatchServiceOptions {
     definition: AutomationWorkflowDefinition,
     run: AutomationRun,
   ) => Promise<AutomationWorkflowHandoffPreparation>;
-  readonly code: AutomationCodeDispatchPort;
-  readonly work: AutomationWorkDispatchPort;
+  readonly code: AutomationCheckoutDispatchPort;
+  readonly work: AutomationFolderDispatchPort;
   /** Absent, a Chat routine is refused as `unsupported-mode`. */
-  readonly chat?: AutomationChatDispatchPort;
+  readonly chat?: AutomationFolderlessDispatchPort;
   readonly capacity: AutomationCapacityAdmissionPort;
   /**
    * True while the host drains before an update. A run then waits without a
@@ -156,9 +156,9 @@ export class AutomationDispatchService implements AutomationDispatchPort {
   readonly #store: AutomationDispatchServiceOptions["store"];
   readonly #projection: AutomationProjection;
   readonly #prepareWorkflow: AutomationDispatchServiceOptions["prepareWorkflow"];
-  readonly #code: AutomationCodeDispatchPort;
-  readonly #work: AutomationWorkDispatchPort;
-  readonly #chat: AutomationChatDispatchPort | undefined;
+  readonly #code: AutomationCheckoutDispatchPort;
+  readonly #work: AutomationFolderDispatchPort;
+  readonly #chat: AutomationFolderlessDispatchPort | undefined;
   readonly #capacity: AutomationCapacityAdmissionPort;
   readonly #refusesNewRuns: (() => boolean) | undefined;
   readonly #resolveFacts: AutomationDispatchServiceOptions["resolveFacts"];

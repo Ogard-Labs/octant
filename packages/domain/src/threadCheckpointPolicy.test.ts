@@ -1,5 +1,5 @@
 import { decodeThreadId } from "@octant/contracts/thread-id";
-import { decodeChatTurnId } from "@octant/contracts/chat";
+import { decodeFolderlessTurnId } from "@octant/contracts/folderless-threads";
 import { decodeCodeOperationId } from "@octant/contracts/code-operations";
 import { describe, expect, it } from "vitest";
 import {
@@ -12,7 +12,7 @@ import {
 const ids = {
   checkpoint: "11111111-1111-4111-8111-111111111111",
   folderlessThread: decodeThreadId("22222222-2222-4222-8222-222222222222"),
-  chatTurn: decodeChatTurnId("33333333-3333-4333-8333-333333333333"),
+  folderlessTurn: decodeFolderlessTurnId("33333333-3333-4333-8333-333333333333"),
   checkoutThread: decodeThreadId("44444444-4444-4444-8444-444444444444"),
   operation: decodeCodeOperationId("55555555-5555-4555-8555-555555555555"),
   project: "66666666-6666-4666-8666-666666666666",
@@ -41,7 +41,7 @@ const codeFacts: CheckpointCheckoutThreadFacts = {
 
 const chatCheckpoint = {
   id: ids.checkpoint,
-  anchor: { mode: "chat", threadId: ids.folderlessThread, turnId: ids.chatTurn },
+  anchor: { mode: "chat", threadId: ids.folderlessThread, turnId: ids.folderlessTurn },
   lifecycle: "marked",
 } as const;
 
@@ -85,7 +85,7 @@ describe("marking a checkpoint", () => {
 
   it("refuses a turn that is no longer part of the conversation", () => {
     const decision = planThreadCheckpointMark({
-      anchor: { mode: "chat", threadId: ids.folderlessThread, turnId: ids.chatTurn },
+      anchor: { mode: "chat", threadId: ids.folderlessThread, turnId: ids.folderlessTurn },
       thread: { ...chatFacts, carriesAnchor: false },
     });
     expect(decision).toEqual({ status: "refuses", reason: "anchor-unavailable" });
@@ -93,7 +93,7 @@ describe("marking a checkpoint", () => {
 
   it("refuses a thread the host no longer holds", () => {
     const decision = planThreadCheckpointMark({
-      anchor: { mode: "chat", threadId: ids.folderlessThread, turnId: ids.chatTurn },
+      anchor: { mode: "chat", threadId: ids.folderlessThread, turnId: ids.folderlessTurn },
       thread: undefined,
     });
     expect(decision).toEqual({ status: "refuses", reason: "thread-unavailable" });
@@ -101,7 +101,7 @@ describe("marking a checkpoint", () => {
 
   it("refuses a checkpoint on a thread that is being deleted", () => {
     const decision = planThreadCheckpointMark({
-      anchor: { mode: "chat", threadId: ids.folderlessThread, turnId: ids.chatTurn },
+      anchor: { mode: "chat", threadId: ids.folderlessThread, turnId: ids.folderlessTurn },
       thread: { ...chatFacts, lifecycle: "deleting" },
     });
     expect(decision).toEqual({ status: "refuses", reason: "thread-unavailable" });
@@ -109,7 +109,7 @@ describe("marking a checkpoint", () => {
 
   it("refuses an anchor pointing at a thread in the other mode", () => {
     const decision = planThreadCheckpointMark({
-      anchor: { mode: "chat", threadId: ids.folderlessThread, turnId: ids.chatTurn },
+      anchor: { mode: "chat", threadId: ids.folderlessThread, turnId: ids.folderlessTurn },
       thread: codeFacts,
     });
     expect(decision).toEqual({ status: "refuses", reason: "thread-unavailable" });
@@ -118,12 +118,12 @@ describe("marking a checkpoint", () => {
   it("marks an unfiled Chat thread without inventing a Project", () => {
     const { projectId: _unfiled, ...unfiled } = chatFacts;
     const decision = planThreadCheckpointMark({
-      anchor: { mode: "chat", threadId: ids.folderlessThread, turnId: ids.chatTurn },
+      anchor: { mode: "chat", threadId: ids.folderlessThread, turnId: ids.folderlessTurn },
       thread: unfiled,
     });
     expect(decision).toEqual({
       status: "marks",
-      anchor: { mode: "chat", threadId: ids.folderlessThread, turnId: ids.chatTurn },
+      anchor: { mode: "chat", threadId: ids.folderlessThread, turnId: ids.folderlessTurn },
     });
   });
 });
@@ -137,7 +137,7 @@ describe("restoring from a checkpoint", () => {
     expect(decision).toEqual({
       status: "branches-thread",
       threadId: ids.folderlessThread,
-      turnId: ids.chatTurn,
+      turnId: ids.folderlessTurn,
     });
   });
 

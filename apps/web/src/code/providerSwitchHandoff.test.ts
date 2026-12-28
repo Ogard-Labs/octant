@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { CodeConversationTurnHandoff } from "@octant/contracts";
+import type { CheckoutConversationTurnHandoff } from "@octant/contracts";
 import { conversationHandoffDisclosure } from "./providerSwitchHandoff";
 
 const none = {
@@ -15,7 +15,7 @@ const none = {
 };
 
 type SwitchHandoff = Extract<
-  CodeConversationTurnHandoff,
+  CheckoutConversationTurnHandoff,
   { readonly previousProviderInstanceId: unknown; readonly messages: unknown }
 >;
 

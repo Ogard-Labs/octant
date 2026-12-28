@@ -11,7 +11,7 @@ import type {
   ManagedCheckoutThreadCreationPort,
   ManagedCheckoutThreadPrepareOutcome,
   ManagedCheckoutThreadPreparation,
-} from "./codeService";
+} from "./checkoutThreadService";
 import type { ManagedWorktreeReceiptStore } from "./managedWorktreeReceiptStore";
 import type {
   ManagedWorktreeRepositoryPort,

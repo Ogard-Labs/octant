@@ -19,11 +19,11 @@ import {
   type WindowId,
   type FolderForkOrigin,
 } from "@octant/contracts";
-import { activeChatTurns } from "@octant/domain";
+import { activeFolderlessTurns } from "@octant/domain";
 import { randomUUID } from "node:crypto";
 import { Schema } from "effect";
 import { CODE_OPERATION_EVENT_RECORDED } from "../code/codeOperationEventStore";
-import { readAggregateVersion } from "../persistence/chatProjection";
+import { readAggregateVersion } from "../persistence/folderlessThreadProjection";
 import type { Journal } from "../persistence/journal";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 import type { ConnectorAccessStore } from "./connectorAccessStore";
@@ -301,7 +301,7 @@ function historyEnd(connection: SqliteConnection, slice: HistorySlice): number |
   return sequence === undefined ? undefined : sequence + 1;
 }
 
-function copiedChatTurn(
+function copiedFolderlessTurn(
   connection: SqliteConnection,
   threadId: string,
   sourceVersion: number,
@@ -327,7 +327,7 @@ function copiedChatTurn(
     readonly supersedes: string | null;
     readonly rewound: number;
   }>;
-  return activeChatTurns(
+  return activeFolderlessTurns(
     rows.map((row) => ({
       id: row.id,
       ...(row.supersedes === null ? {} : { supersedes: row.supersedes }),
@@ -375,7 +375,12 @@ function inheritedPoint(
       .get(slice.threadId, ancestor.copiedTurnCount + 1, slice.through.id);
     const position = journalSequence(copy);
     if (position !== undefined && position < ancestor.copiedTurnCount) {
-      const id = copiedChatTurn(connection, ancestor.threadId, inherited.sourceVersion, position);
+      const id = copiedFolderlessTurn(
+        connection,
+        ancestor.threadId,
+        inherited.sourceVersion,
+        position,
+      );
       return id === undefined ? undefined : { ...inherited, id };
     }
   }

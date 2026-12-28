@@ -1,5 +1,5 @@
-import type { ChatClient } from "@octant/client-runtime/chat-client";
-import type { ThreadWithoutFolder } from "@octant/contracts/chat";
+import type { FolderlessThreadClient } from "@octant/client-runtime/folderless-thread-client";
+import type { ThreadWithoutFolder } from "@octant/contracts/folderless-threads";
 import { useEffect, useState } from "react";
 import { useDebouncedValue } from "../lib/useDebouncedValue";
 
@@ -11,7 +11,7 @@ import { useDebouncedValue } from "../lib/useDebouncedValue";
 export type ArchivedFolderlessThreadSearchStatus = "idle" | "loading" | "ready" | "unavailable";
 
 export interface ArchivedFolderlessThreadSearchOptions {
-  readonly client: Pick<ChatClient, "search">;
+  readonly client: Pick<FolderlessThreadClient, "search">;
   readonly query: string;
   /** False while the Chat search overlay is closed, so nothing is requested. */
   readonly enabled: boolean;

@@ -5,7 +5,7 @@ import {
   decodeThreadId,
   type ThreadId,
   type CodeEnvironmentObservation,
-  type CodeTurnChangedFiles,
+  type CheckoutTurnChangedFiles,
   type MentionableThreadId,
   type ThreadRoute,
   type ProjectId,
@@ -29,7 +29,7 @@ import {
   recordReaderMark,
   type ThreadOutsideContentMarks,
 } from "../context/inheritedExternalContentMark";
-import type { SideChatSourceContext } from "./chatService";
+import type { SideChatSourceContext } from "./folderlessThreadService";
 import { walkCodeConversation, type SideChatSourceResolution } from "./threadMentionService";
 
 /**
@@ -236,7 +236,9 @@ export interface SideChatSourceStatePorts {
       afterCursor: number,
       limit: number,
     ) => Promise<{
-      readonly turns: ReadonlyArray<{ readonly changedFiles?: CodeTurnChangedFiles | undefined }>;
+      readonly turns: ReadonlyArray<{
+        readonly changedFiles?: CheckoutTurnChangedFiles | undefined;
+      }>;
       readonly nextCursor: number;
       readonly hasMore: boolean;
     }>;

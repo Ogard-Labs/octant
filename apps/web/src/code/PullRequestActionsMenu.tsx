@@ -24,7 +24,7 @@ import {
   OctantMenuTrigger,
 } from "../ui/base/OctantMenu";
 import { AppWindow, ExternalLink, Globe, Link, Ellipsis, PanelRight, Unplug } from "../ui/icons";
-import type { CheckoutThreadRestOutcome } from "./useCodeController";
+import type { CheckoutThreadRestOutcome } from "./useCheckoutThreadController";
 
 /**
  * A pull request as the window names it. `forge` is set for a GitLab merge

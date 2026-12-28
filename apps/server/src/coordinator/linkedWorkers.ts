@@ -5,7 +5,7 @@ import {
   ProjectId,
   type CoordinatorWorkerState,
   type ThreadMemberActionSentPayload,
-  type WorkAccess,
+  type FolderThreadAccess,
 } from "@octant/contracts";
 import { accessLevelName, parseRemoteSiblingThreadReference } from "@octant/domain";
 import { Schema } from "effect";
@@ -36,7 +36,7 @@ interface LinkedStart {
   readonly mode: "work" | "code";
   readonly title: string;
   readonly prompt: string;
-  readonly level: WorkAccess;
+  readonly level: FolderThreadAccess;
   readonly ask: boolean;
   readonly providerInstanceId?: string;
   readonly modelId?: string;

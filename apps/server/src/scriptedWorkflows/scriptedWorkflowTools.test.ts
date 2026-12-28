@@ -15,7 +15,7 @@ import {
   pageScriptedWorkflowText,
   refuseScriptedWorkflowToolInHostScope,
   scriptedWorkflowLevelOfCodeAccess,
-  scriptedWorkflowLevelOfWorkAccess,
+  scriptedWorkflowLevelOfFolderThreadAccess,
   scriptedWorkflowToolOffered,
   scriptedWorkflowToolRefusal,
   type ScriptedWorkflowToolSource,
@@ -782,10 +782,12 @@ describe("the workflows tool", () => {
 
 describe("the level an agent's thread holds", () => {
   it("maps a Work access and a Code posture to a workflow level, and Plan or none to no level", () => {
-    expect(scriptedWorkflowLevelOfWorkAccess("auto")).toBe("auto");
-    expect(scriptedWorkflowLevelOfWorkAccess("auto-accept-edits")).toBe("auto-accept-edits");
-    expect(scriptedWorkflowLevelOfWorkAccess("plan")).toBeUndefined();
-    expect(scriptedWorkflowLevelOfWorkAccess(undefined)).toBeUndefined();
+    expect(scriptedWorkflowLevelOfFolderThreadAccess("auto")).toBe("auto");
+    expect(scriptedWorkflowLevelOfFolderThreadAccess("auto-accept-edits")).toBe(
+      "auto-accept-edits",
+    );
+    expect(scriptedWorkflowLevelOfFolderThreadAccess("plan")).toBeUndefined();
+    expect(scriptedWorkflowLevelOfFolderThreadAccess(undefined)).toBeUndefined();
     expect(scriptedWorkflowLevelOfCodeAccess({ executionPolicy: "full-access" })).toBe(
       "full-access",
     );

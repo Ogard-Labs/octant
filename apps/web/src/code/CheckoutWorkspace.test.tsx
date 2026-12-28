@@ -10,10 +10,10 @@ import { queueTestHost } from "../messageQueue/queueTestHost.test-fixture";
 import { decodeThreadMentionCandidate, type ThreadMessageQueueResult } from "@octant/contracts";
 import type { ThreadMentionClient } from "@octant/client-runtime";
 import {
-  decodeCodeAttachmentId,
+  decodeCheckoutAttachmentId,
   decodeCodeCheckoutId,
   decodeCodeRelativePath,
-} from "@octant/contracts/code";
+} from "@octant/contracts/checkout-threads";
 import { decodeExtensionSelection } from "@octant/contracts/extensions";
 import { PlanClientFailure, type PlanClient } from "@octant/client-runtime/plan-client";
 import type { CodeBoardCard, CodeBoardView, ThreadPlan } from "@octant/contracts";
@@ -50,8 +50,8 @@ import {
   speechTestSettings,
   uninstallFakeMicrophone,
 } from "../voice/speechTestSupport";
-import type { CodeAttachmentClient } from "./CheckoutWorkspace";
-import type { CodeController } from "./useCodeController";
+import type { CheckoutAttachmentClient } from "./CheckoutWorkspace";
+import type { CheckoutThreadController } from "./useCheckoutThreadController";
 import type { PickerGroup } from "@octant/domain";
 import { WorktreeLaunchContext, type WorktreeLaunch } from "./worktreeLaunchContext";
 import { AgentsModelSettingsContext } from "../providers/agentsModelSettings";
@@ -474,7 +474,7 @@ describe("Code host queue", () => {
         openSideChat: vi.fn(),
         execute: vi.fn(),
       };
-      const attachments: CodeAttachmentClient = {
+      const attachments: CheckoutAttachmentClient = {
         putAttachment: vi.fn(async (input) => ({
           attachmentId: input.attachmentId,
           displayName: input.displayName,
@@ -725,7 +725,7 @@ describe("Code host queue", () => {
     const response = Promise.withResolvers<ThreadMessageQueueResult>();
     host.execute.mockImplementationOnce(() => response.promise);
     const user = userEvent.setup();
-    const attachments: CodeAttachmentClient = {
+    const attachments: CheckoutAttachmentClient = {
       putAttachment: vi.fn(async (input) => ({
         attachmentId: input.attachmentId,
         displayName: input.displayName,
@@ -775,7 +775,7 @@ describe("Code host queue", () => {
       const response = Promise.withResolvers<ThreadMessageQueueResult>();
       host.execute.mockImplementationOnce(() => response.promise);
       const user = userEvent.setup();
-      const attachments: CodeAttachmentClient = {
+      const attachments: CheckoutAttachmentClient = {
         putAttachment: vi.fn(async (input) => ({
           attachmentId: input.attachmentId,
           displayName: input.displayName,
@@ -847,7 +847,7 @@ describe("CheckoutWorkspace", () => {
     const base = controller();
     const view = base.activeView;
     if (!view) throw new Error("Expected a Code view");
-    const pane = (overrides: Partial<CodeController> = {}) => (
+    const pane = (overrides: Partial<CheckoutThreadController> = {}) => (
       <DocumentComposerProvider scope="code">
         <DocumentPaneActive value={true}>
           <CheckoutWorkspace controller={{ ...base, ...overrides }} threadId={threadId} />
@@ -1174,7 +1174,7 @@ describe("CheckoutWorkspace", () => {
   });
 
   describe("a thread whose worktree was cleaned up", () => {
-    const withCleanup = (overrides: Partial<CodeController> = {}) => {
+    const withCleanup = (overrides: Partial<CheckoutThreadController> = {}) => {
       const base = controller();
       return controller({
         activeView: { ...base.activeView!, worktreeCleanup: "cleaned-up" },
@@ -1326,7 +1326,7 @@ describe("CheckoutWorkspace", () => {
       const user = userEvent.setup();
       let answer: (value: unknown) => void = () => undefined;
       const worktreePort = restorePort(() => new Promise((resolve) => (answer = resolve)));
-      const workspace = (controllerFor: CodeController, id: unknown) => (
+      const workspace = (controllerFor: CheckoutThreadController, id: unknown) => (
         <CheckoutWorkspace
           actsAsHostPerson
           controller={controllerFor}
@@ -3796,7 +3796,7 @@ describe("CheckoutWorkspace", () => {
     const user = userEvent.setup();
     const sendFollowUp = vi.fn(async () => true);
     const reference = {
-      attachmentId: decodeCodeAttachmentId("40000000-0000-4000-8000-000000000001"),
+      attachmentId: decodeCheckoutAttachmentId("40000000-0000-4000-8000-000000000001"),
       // The host decides the name it kept; the composer shows that one back.
       displayName: "pasted.png",
       mediaType: "image/png" as const,
@@ -4096,7 +4096,7 @@ describe("CheckoutWorkspace", () => {
 
   it("offers a started thread only the models its next turn will accept, plus every other provider", async () => {
     const user = userEvent.setup();
-    const execute = vi.fn(async () => undefined) as CodeController["execute"];
+    const execute = vi.fn(async () => undefined) as CheckoutThreadController["execute"];
     const switching = providerGroup();
     const firstSection = switching.sections[0];
     if (firstSection === undefined) throw new Error("Expected a section.");
@@ -4167,7 +4167,7 @@ describe("CheckoutWorkspace", () => {
 
   it("changes the thread's mode in one click from the composer", async () => {
     const user = userEvent.setup();
-    const execute = vi.fn(async () => undefined) as CodeController["execute"];
+    const execute = vi.fn(async () => undefined) as CheckoutThreadController["execute"];
     render(
       <CheckoutWorkspace
         controller={controller({ execute })}
@@ -4292,7 +4292,7 @@ describe("CheckoutWorkspace", () => {
     const user = userEvent.setup();
     const answerProviderRequest = vi.fn(
       async () => true,
-    ) as CodeController["answerProviderRequest"];
+    ) as CheckoutThreadController["answerProviderRequest"];
     render(
       <CheckoutWorkspace
         controller={controller({
@@ -4471,7 +4471,7 @@ describe("CheckoutWorkspace", () => {
         const declineProviderApproval = vi.fn(async () => "delivered" as const);
         const answerProviderRequest = vi.fn(
           async () => true,
-        ) as CodeController["answerProviderRequest"];
+        ) as CheckoutThreadController["answerProviderRequest"];
         render(
           <CheckoutWorkspace
             controller={controller({
@@ -4539,7 +4539,7 @@ describe("CheckoutWorkspace", () => {
     const user = userEvent.setup();
     const answerProviderRequest = vi.fn(
       async () => true,
-    ) as CodeController["answerProviderRequest"];
+    ) as CheckoutThreadController["answerProviderRequest"];
     render(
       <CheckoutWorkspace
         controller={controller({
@@ -5324,8 +5324,8 @@ describe("CheckoutWorkspace", () => {
         sections: [{ ...group.sections[0], models }],
       }) as never;
     const workspace = (
-      reply: Partial<CodeController["conversation"][number]>,
-      state: Partial<CodeController>,
+      reply: Partial<CheckoutThreadController["conversation"][number]>,
+      state: Partial<CheckoutThreadController>,
     ) => (
       <CheckoutWorkspace
         controller={{
@@ -6481,7 +6481,10 @@ const checkpoint = { worktree: "c".repeat(40), index: "d".repeat(40) } as never;
 /** The checkout the test controller's view is on. */
 const viewCheckoutId = "20000000-0000-4000-8000-000000000002";
 
-function workspaceWithWorktreeLaunch(overrides: Partial<CodeController>, blocked = false) {
+function workspaceWithWorktreeLaunch(
+  overrides: Partial<CheckoutThreadController>,
+  blocked = false,
+) {
   const checkoutId = decodeCodeCheckoutId("20000000-0000-4000-8000-000000000002");
   const launch: WorktreeLaunch = {
     threadId,
@@ -6512,9 +6515,9 @@ function workspaceWithWorktreeLaunch(overrides: Partial<CodeController>, blocked
 }
 
 function controller(
-  overrides: Partial<CodeController> = {},
+  overrides: Partial<CheckoutThreadController> = {},
   activeThreadId = threadId,
-): CodeController {
+): CheckoutThreadController {
   return {
     activeView: {
       checkout: {
@@ -6578,7 +6581,9 @@ function withPlan(ui: ReactElement): ReactElement {
   );
 }
 
-function controllerWithBoard(queryBoard: CodeController["client"]["queryBoard"]): CodeController {
+function controllerWithBoard(
+  queryBoard: CheckoutThreadController["client"]["queryBoard"],
+): CheckoutThreadController {
   const base = controller();
   return {
     ...base,
@@ -6848,7 +6853,7 @@ describe("the Agents row in a Code thread's model picker", () => {
   /** The workspace over the test thread with these fields on its record. */
   function workspace(
     thread: Record<string, unknown>,
-    overrides: Partial<CodeController> = {},
+    overrides: Partial<CheckoutThreadController> = {},
     settings: typeof switchOn | { readonly perThread: false } = switchOn,
   ) {
     const base = controller(overrides);

@@ -1,5 +1,5 @@
 import type { ChildWorktreeSnapshotData } from "@octant/contracts";
-import type { CodeWorktreeIgnoredFilesPolicy } from "@octant/contracts/code";
+import type { CodeWorktreeIgnoredFilesPolicy } from "@octant/contracts/checkout-threads";
 import { branchNameTaken } from "@octant/domain/code-worktree-naming";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";

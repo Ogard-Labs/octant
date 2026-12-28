@@ -18,7 +18,7 @@ import { startOctantServer } from "../server";
 import type { WindowAuthorityStore } from "../windowAuthorityStore";
 import * as browser from "./browser";
 import * as code from "./codeRuntime";
-import * as work from "./work";
+import * as work from "./folderThreads";
 
 it("composes the real persisted Code and hydrated Work feedback owner through server factories", async () => {
   const directory = mkdtempSync(join(tmpdir(), "octant-feedback-composition-"));
@@ -31,8 +31,8 @@ it("composes the real persisted Code and hydrated Work feedback owner through se
     windows?: WindowAuthorityStore;
   } = {};
   const wireBrowser = browser.wireBrowser;
-  const wireCode = code.wireCodeRuntime;
-  const wireWork = work.wireWork;
+  const wireCheckoutThreads = code.wireCodeRuntime;
+  const wireFolderThreads = work.wireFolderThreads;
   const spies = [
     vi.spyOn(browser, "wireBrowser").mockImplementation((deps) =>
       wireBrowser(deps).pipe(
@@ -51,11 +51,11 @@ it("composes the real persisted Code and hydrated Work feedback owner through se
     ),
     vi.spyOn(code, "wireCodeRuntime").mockImplementation((deps) => {
       observed.code = deps.resolveFeedbackThread;
-      return wireCode(deps);
+      return wireCheckoutThreads(deps);
     }),
-    vi.spyOn(work, "wireWork").mockImplementation((deps) => {
+    vi.spyOn(work, "wireFolderThreads").mockImplementation((deps) => {
       observed.work = deps.resolveFeedbackThread;
-      return wireWork(deps);
+      return wireFolderThreads(deps);
     }),
   ];
   try {

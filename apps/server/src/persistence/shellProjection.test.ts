@@ -250,7 +250,7 @@ describe("ShellProjection", () => {
       threadId: "70000000-0000-4000-8000-000000000022",
       mode: "code" as const,
       title: "code.ts",
-      relativePath: "packages/contracts/src/code.ts",
+      relativePath: "packages/contracts/src/checkoutThreads.ts",
     };
 
     expect(

@@ -2,22 +2,22 @@ import {
   noteTypedComposerText,
   threadDraftScope,
 } from "@octant/client-runtime/typed-composer-text";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { ThreadId } from "@octant/contracts/thread-id";
-import type { CodeBootstrap } from "@octant/contracts/code";
+import type { CheckoutThreadBootstrap } from "@octant/contracts/checkout-threads";
 import type { CodeOperationId } from "@octant/contracts/code-operations";
 import { memo, useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { useThreadActivityRevision } from "../polling/ThreadActivityRevisions";
 import { isDocumentPath } from "../shell/writtenDocuments";
 import {
-  useCodeController,
-  type CodeController,
+  useCheckoutThreadController,
+  type CheckoutThreadController,
   type CodeKeptThread,
-  type CodeReadCursorStore,
-} from "./useCodeController";
+  type CheckoutThreadReadCursorStore,
+} from "./useCheckoutThreadController";
 
 type CodeProviderRequestsByThreadId = Readonly<
-  Record<string, ReadonlyArray<CodeController["providerRequests"][number]>>
+  Record<string, ReadonlyArray<CheckoutThreadController["providerRequests"][number]>>
 >;
 
 const EMPTY_CODE_PROVIDER_REQUESTS_BY_THREAD_ID: CodeProviderRequestsByThreadId = {};
@@ -48,14 +48,14 @@ function sameCodeProviderRequestsByThreadId(
  * the client; they share no view, no draft, no turn, and no stream.
  */
 export interface CheckoutThreadControllers {
-  readonly get: (threadId: ThreadId) => CodeController | undefined;
+  readonly get: (threadId: ThreadId) => CheckoutThreadController | undefined;
   /**
    * What a surface bound to this thread may draw now: its running controller,
    * or what a thread the window left recently showed last. A left thread runs
    * nothing and receives nothing, so `get` does not answer one; its surface
    * draws it only until the thread's own slot has mounted again.
    */
-  readonly shown: (threadId: ThreadId) => CodeController | undefined;
+  readonly shown: (threadId: ThreadId) => CheckoutThreadController | undefined;
   readonly holdAccessNotice: (threadId: ThreadId, text: string) => void;
   /** Wakes the listener when any open thread's controller moves. */
   readonly subscribe: (listener: () => void) => () => void;
@@ -87,11 +87,14 @@ export interface CheckoutThreadControllerRegistry extends CheckoutThreadControll
     /** The turn the refused start named, which may tell the refusal in the transcript. */
     refusedTurn?: CodeOperationId,
   ) => void;
-  readonly publish: (threadId: ThreadId, controller: CodeController) => void;
+  readonly publish: (threadId: ThreadId, controller: CheckoutThreadController) => void;
   /** What a recently left thread showed, for its next controller to start from. */
   readonly kept: (threadId: ThreadId) => CodeKeptThread | undefined;
   /** Lets go of what left threads showed unless the window still lists them on this host. */
-  readonly keepOnly: (client: CodeClient, threadIds: ReadonlyArray<ThreadId> | undefined) => void;
+  readonly keepOnly: (
+    client: CheckoutThreadClient,
+    threadIds: ReadonlyArray<ThreadId> | undefined,
+  ) => void;
   readonly refreshConversation: (threadId: ThreadId) => void;
   readonly release: (threadId: ThreadId) => void;
 }
@@ -100,13 +103,13 @@ export interface CheckoutThreadControllerRegistry extends CheckoutThreadControll
 const MAX_KEPT_CHECKOUT_THREADS = 8;
 
 export function createCheckoutThreadControllers(): CheckoutThreadControllerRegistry {
-  const byThread = new Map<string, CodeController>();
+  const byThread = new Map<string, CheckoutThreadController>();
   // Oldest left first.
   const keptByThread = new Map<
     string,
-    { readonly thread: CodeKeptThread; readonly drawn: CodeController }
+    { readonly thread: CodeKeptThread; readonly drawn: CheckoutThreadController }
   >();
-  const keep = (key: string, controller: CodeController) => {
+  const keep = (key: string, controller: CheckoutThreadController) => {
     const thread = controller.keepThread?.();
     keptByThread.delete(key);
     if (thread === undefined) return;
@@ -269,9 +272,9 @@ export interface ActiveCodeToolActivitySummary {
 }
 
 export interface ActiveCheckoutThreadShellFacts {
-  readonly activeView: CodeController["activeView"];
+  readonly activeView: CheckoutThreadController["activeView"];
   readonly displayReady: boolean;
-  readonly threadUsage: CodeController["threadUsage"];
+  readonly threadUsage: CheckoutThreadController["threadUsage"];
   readonly writtenDocumentPaths: ReadonlyArray<string>;
   readonly appleToolActivity: ActiveCodeToolActivitySummary;
   readonly androidToolActivity: ActiveCodeToolActivitySummary;
@@ -281,7 +284,7 @@ const NO_WRITTEN_DOCUMENT_PATHS: ReadonlyArray<string> = [];
 const NO_TOOL_ACTIVITY: ActiveCodeToolActivitySummary = { watch: false, activityKey: "" };
 
 function extractWrittenDocumentPaths(
-  turnActivity: CodeController["turnActivity"],
+  turnActivity: CheckoutThreadController["turnActivity"],
 ): ReadonlyArray<string> {
   if (turnActivity.size === 0) return NO_WRITTEN_DOCUMENT_PATHS;
   const seen = new Set<string>();
@@ -297,7 +300,7 @@ function extractWrittenDocumentPaths(
 }
 
 function extractToolActivitySummary(
-  turnActivity: CodeController["turnActivity"],
+  turnActivity: CheckoutThreadController["turnActivity"],
   toolName: "octant_apple" | "octant_android",
 ): ActiveCodeToolActivitySummary {
   if (turnActivity.size === 0) return NO_TOOL_ACTIVITY;
@@ -404,10 +407,10 @@ export function useCheckoutThreadShellFacts(
  * thread reads as absent, which surfaces render as their own loading state
  * rather than borrowing whatever thread happens to be in front.
  */
-export function useCheckoutThreadController(
+export function useShownCheckoutThreadController(
   controllers: CheckoutThreadControllers | undefined,
   threadId: ThreadId | undefined,
-): CodeController | undefined {
+): CheckoutThreadController | undefined {
   const subscribe = useCallback(
     (listener: () => void) =>
       controllers === undefined || threadId === undefined
@@ -446,7 +449,10 @@ export function useOpenCheckoutThreadProviderRequests(
     [controllers, threadIds],
   );
   const read = useCallback(() => {
-    const next: Record<string, ReadonlyArray<CodeController["providerRequests"][number]>> = {};
+    const next: Record<
+      string,
+      ReadonlyArray<CheckoutThreadController["providerRequests"][number]>
+    > = {};
     for (const threadId of threadIds) {
       const requests = controllers.get(threadId)?.providerRequests ?? [];
       if (requests.length > 0) {
@@ -467,11 +473,11 @@ export function useOpenCheckoutThreadProviderRequests(
 }
 
 export interface CheckoutThreadControllerSlotsProps {
-  readonly navigationBootstrap: CodeBootstrap | undefined;
+  readonly navigationBootstrap: CheckoutThreadBootstrap | undefined;
   readonly registry: CheckoutThreadControllerRegistry;
   readonly threadIds: ReadonlyArray<ThreadId>;
-  readonly client: CodeClient;
-  readonly readCursorStore: CodeReadCursorStore;
+  readonly client: CheckoutThreadClient;
+  readonly readCursorStore: CheckoutThreadReadCursorStore;
 }
 
 /**
@@ -527,15 +533,15 @@ export function CheckoutThreadControllerSlots(props: CheckoutThreadControllerSlo
  * straight back through here as another publish.
  */
 const CheckoutThreadControllerSlot = memo(function CheckoutThreadControllerSlot(props: {
-  readonly navigation: { readonly bootstrap: CodeBootstrap | undefined };
-  readonly client: CodeClient;
+  readonly navigation: { readonly bootstrap: CheckoutThreadBootstrap | undefined };
+  readonly client: CheckoutThreadClient;
   readonly followUpRevision: number | undefined;
   readonly messageQueueRevision: number | undefined;
-  readonly readCursorStore: CodeReadCursorStore;
+  readonly readCursorStore: CheckoutThreadReadCursorStore;
   readonly registry: CheckoutThreadControllerRegistry;
   readonly threadId: ThreadId;
 }) {
-  const controller = useCodeController({
+  const controller = useCheckoutThreadController({
     activeThreadId: props.threadId,
     kept: props.registry.kept(props.threadId),
     navigation: props.navigation,

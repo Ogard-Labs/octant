@@ -52,11 +52,14 @@ import {
   WorkCoordinatorProjection,
 } from "../work/workCoordinatorProjection";
 import {
-  hydrateWorkTurnProjectionFromJournal,
-  settleWorkTurnsCutOffByRestart,
-  WorkTurnProjection,
-} from "../work/workTurnProjection";
-import { keepWorkTurnSnapshots, readWorkTurnSnapshot } from "../work/workTurnProjectionSnapshot";
+  hydrateFolderTurnProjectionFromJournal,
+  settleFolderTurnsCutOffByRestart,
+  FolderTurnProjection,
+} from "../work/folderTurnProjection";
+import {
+  keepFolderTurnSnapshots,
+  readFolderTurnSnapshot,
+} from "../work/folderTurnProjectionSnapshot";
 import type { ServerStart } from "./serverShape";
 import { createWindowReachReader, type ZenDeskSlot } from "../windowReach";
 import {
@@ -110,17 +113,17 @@ export function wireFoundations(deps: FoundationsDependencies) {
     }),
     "Work coordinator",
   );
-  const scannedTurns = persistence.takeScannedWorkTurns?.();
-  const workTurnProjection = scannedTurns?.projection ?? new WorkTurnProjection();
+  const scannedTurns = persistence.takeScannedFolderTurns?.();
+  const folderTurnProjection = scannedTurns?.projection ?? new FolderTurnProjection();
   // A snapshot an earlier start or stop saved spares replaying every Work row;
   // any doubt about it means the full rebuild below, as without one.
-  const workTurnSnapshot = readWorkTurnSnapshot(
+  const folderTurnSnapshot = readFolderTurnSnapshot(
     persistence.connection,
     persistence.journalFingerprint,
     persistence.journal.headSequence(),
   );
   requireJournalHydration(
-    hydrateWorkTurnProjectionFromJournal({
+    hydrateFolderTurnProjectionFromJournal({
       replay: (cursor) =>
         persistence.journal.replayAggregateType({
           ...Schema.decodeUnknownSync(ReplayCursor)({
@@ -129,27 +132,27 @@ export function wireFoundations(deps: FoundationsDependencies) {
           }),
           aggregateType: cursor.aggregateType ?? "work-turn",
         }),
-      projection: workTurnProjection,
+      projection: folderTurnProjection,
       ...(scannedTurns === undefined ? {} : { scannedTurns }),
-      ...(workTurnSnapshot === undefined ? {} : { snapshot: workTurnSnapshot }),
+      ...(folderTurnSnapshot === undefined ? {} : { snapshot: folderTurnSnapshot }),
     }),
     "Work turn",
   );
   const settledAt = new Date().toISOString();
   // Journal each restart settlement before advancing memory so a failed write
   // never leaves the projection ahead of the stream.
-  const workTurnsCutOffByRestart = settleWorkTurnsCutOffByRestart({
-    projection: workTurnProjection,
+  const folderTurnsCutOffByRestart = settleFolderTurnsCutOffByRestart({
+    projection: folderTurnProjection,
     journal: persistence.journal,
     settledAt,
     uuid: randomUUID,
     actorId: OCTANT_LOCAL_ACTOR_ID,
   });
   // Saved after the settlements, on a timer, so readiness never waits on it.
-  const workTurnSnapshots = keepWorkTurnSnapshots({
+  const folderTurnSnapshots = keepFolderTurnSnapshots({
     connection: persistence.connection,
     journal: persistence.journal,
-    projection: workTurnProjection,
+    projection: folderTurnProjection,
     fingerprint: persistence.journalFingerprint,
     clock: () => new Date().toISOString(),
   });
@@ -366,8 +369,8 @@ export function wireFoundations(deps: FoundationsDependencies) {
       const project = persistence.readProject(projectId as ProjectId);
       return project?.type === "chat" ? undefined : project;
     },
-    codeSettings: () => persistence.readCodeSettings()?.settings,
-    workSettings: () => folderThreadProjection.settings(),
+    checkoutSettings: () => persistence.readCheckoutSettings()?.settings,
+    folderSettings: () => folderThreadProjection.settings(),
   } satisfies StrictReads;
   const resolveThreadStrict = createStrictResolver(strictReads);
   const resolveProjectStrict = createProjectStrictResolver(strictReads);
@@ -407,9 +410,9 @@ export function wireFoundations(deps: FoundationsDependencies) {
     workArtifactProjection,
     workCoordinatorProjection,
     folderThreadProjection,
-    workTurnProjection,
-    workTurnSnapshots,
-    workTurnsCutOffByRestart,
+    folderTurnProjection,
+    folderTurnSnapshots,
+    folderTurnsCutOffByRestart,
   };
 }
 

@@ -7,7 +7,7 @@ import { WorkspaceViewStateContext } from "../shell/workspaceViewState";
 import { CodeProviderFileReview } from "./CodeProviderFileReview";
 import type { CodeReviewLineSelection } from "./CodeLocalReview";
 import type { CodeReviewPathRequest } from "./codeReviewNavigation";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { ThreadId } from "@octant/contracts/thread-id";
 import type {
   CodeApprovalId,
@@ -15,12 +15,12 @@ import type {
   CodeDiffLayout,
   CodeGitOperationId,
   CodeRelativePath,
-} from "@octant/contracts/code";
+} from "@octant/contracts/checkout-threads";
 import type {
   CodeEvidenceReference,
   CodeOperationId,
   CodeOperationResult,
-  CodeTurnReviewCapture,
+  CheckoutTurnReviewCapture,
 } from "@octant/contracts/code-operations";
 import type { ProviderExecutionPolicy } from "@octant/contracts/providers";
 import { decidesCodeEffectsByApproval } from "@octant/domain";
@@ -75,7 +75,7 @@ export type CodeDiffProjection =
       readonly checkoutId: CodeCheckoutId;
       readonly threadId: ThreadId;
       readonly operationId: CodeOperationId;
-      readonly capture: CodeTurnReviewCapture;
+      readonly capture: CheckoutTurnReviewCapture;
       readonly text: string;
     }
   | {
@@ -99,7 +99,7 @@ export interface CodeDiffPaneProps {
   readonly onSelectReviewLine?: (selection: CodeReviewLineSelection, text: string) => void;
   readonly requestedCodeReviewFile?: CodeReviewPathRequest;
   readonly client: Pick<
-    CodeClient,
+    CheckoutThreadClient,
     | "operationContent"
     | "executeOperation"
     | "readProviderFileReview"
@@ -121,7 +121,7 @@ export interface CodeDiffPaneProps {
   /** Opens a changed file as an editor tab; absent when no editor is bound. */
   readonly onOpenFile?: (path: string) => void;
   readonly requestApproval?: (
-    command: Parameters<CodeClient["executeOperation"]>[0],
+    command: Parameters<CheckoutThreadClient["executeOperation"]>[0],
   ) => Promise<CodeApprovalId | undefined>;
   /**
    * The checkout moved while this snapshot was on screen. Review keeps the

@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { NonEmptyTrimmedString, NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ThreadId } from "./threadId";
-import { CodeCheckoutId } from "./code";
+import { CodeCheckoutId } from "./checkoutThreads";
 import { AggregateVersion, UtcTimestamp } from "./events";
 import { ProjectId } from "./projects";
 import { ThreadWorkingDirectory, ApprovedWorkingFolder } from "./workingDirectory";

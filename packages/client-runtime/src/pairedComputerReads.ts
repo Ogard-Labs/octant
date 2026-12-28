@@ -1,4 +1,4 @@
-import type { CodeNavigation } from "@octant/contracts/code";
+import type { CheckoutThreadNavigation } from "@octant/contracts/checkout-threads";
 import {
   isThreadPendingRequest,
   type PendingRequestList,
@@ -40,7 +40,7 @@ export type PairedComputerReadItem = Omit<
  */
 export function pairedComputerReadItems(input: {
   readonly hostId: string;
-  readonly navigation: CodeNavigation;
+  readonly navigation: CheckoutThreadNavigation;
   readonly pendingRequests: PendingRequestList | undefined;
 }): ReadonlyArray<PairedComputerReadItem> {
   const runtime = new Map(input.navigation.runtime.map((entry) => [String(entry.threadId), entry]));

@@ -11,7 +11,7 @@ import {
   type WindowId,
   type ThreadId,
   type WorkProject,
-  type WorkTurnState,
+  type FolderTurnState,
 } from "@octant/contracts";
 import {
   decodeMovedConversation,
@@ -34,7 +34,7 @@ import {
   validScratchDocuments,
 } from "./scratchDocuments";
 import { moveSpaceAvailable, shareableProjectName } from "./movePreflight";
-import type { WorkTurnService } from "../work/workTurnService";
+import type { FolderTurnService } from "../work/folderTurnService";
 import { moveAttachments } from "./moveAttachments";
 import { personalMoveHistory } from "./personalMoveHistory";
 
@@ -74,7 +74,7 @@ function compatible(project: WorkProject) {
   );
 }
 
-function portableTurn(turn: WorkTurnState) {
+function portableTurn(turn: FolderTurnState) {
   return (
     turn.status === "completed" &&
     !turn.attachments?.some((file) => file.source) &&
@@ -121,10 +121,10 @@ export function personalWorkMoves(options: {
   readonly service: FolderThreadService;
   readonly projection: FolderThreadProjection;
   readonly turnProjection: {
-    readonly listForThread: (id: ThreadId) => ReadonlyArray<WorkTurnState>;
+    readonly listForThread: (id: ThreadId) => ReadonlyArray<FolderTurnState>;
   };
   readonly exporter: Pick<ThreadExportService, "exportThread">;
-  readonly readAttachment: WorkTurnService["readAttachment"];
+  readonly readAttachment: FolderTurnService["readAttachment"];
   readonly busy: (id: ThreadId) => boolean;
 }) {
   const { persistence, projection, turnProjection, service, busy } = options;

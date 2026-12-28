@@ -3,7 +3,7 @@ import { arch, cpus, homedir, release, totalmem } from "node:os";
 import {
   decodeSupportBundleExported,
   SUPPORT_BUNDLE_EXPORTED_EVENT,
-  type CodeSettings,
+  type CheckoutSettings,
   type CorrelationId,
   type DiagnosticHostHealth,
   type EventActor,
@@ -59,7 +59,7 @@ export interface SupportBundleSources {
   >;
   /** Local crash records the desktop kept, newest first. */
   readonly readCrashRecords?: () => Promise<ReadonlyArray<SupportBundleCrashRecord>>;
-  readonly codeSettings: () => CodeSettings | undefined;
+  readonly checkoutSettings: () => CheckoutSettings | undefined;
   readonly checkoutThreadPolicies: () => ReadonlyArray<string>;
   readonly platformCapabilities: ReadonlyArray<string>;
   /** A fresh inspection; its integrity check runs off the host thread where it can. */
@@ -195,7 +195,7 @@ function readConfinement(
   diagnostics: HostRuntimeDiagnostics | undefined,
 ): SupportBundleFacts["confinement"] {
   if (diagnostics === undefined) throw new Error("Host diagnostics are unavailable.");
-  const settings = sources.codeSettings();
+  const settings = sources.checkoutSettings();
   const threadsByExecutionPolicy: Record<string, number> = {};
   for (const policy of sources.checkoutThreadPolicies()) {
     threadsByExecutionPolicy[policy] = (threadsByExecutionPolicy[policy] ?? 0) + 1;

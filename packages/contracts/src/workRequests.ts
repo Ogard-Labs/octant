@@ -10,7 +10,7 @@ import { ProjectId } from "./projects";
 import { AggregateVersion, UtcTimestamp } from "./events";
 import { MAX_PROVIDER_PLAN_CHARACTERS, ProviderInstanceId, ProviderSessionId } from "./providers";
 import { ThreadId } from "./threadId";
-import { WorkAccess } from "./folderThreads";
+import { FolderThreadAccess } from "./folderThreads";
 import { MAX_QUESTION_OPTIONS, Questionnaire, QuestionnaireResponse } from "./questionnaire";
 
 const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>
@@ -156,7 +156,7 @@ export type WorkLevelChangePlan = typeof WorkLevelChangePlan.Type;
  * for the level the thread returns to, with the plan it hands over.
  */
 export const WorkLevelChangeRequest = Schema.Struct({
-  to: WorkAccess,
+  to: FolderThreadAccess,
   plan: Schema.optional(WorkLevelChangePlan),
 })
 

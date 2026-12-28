@@ -196,7 +196,7 @@ export interface NativeHarnessJournaledSession {
  * That is not always the last turn's: regenerating an earlier turn appends its
  * attempt to that turn after the tail ran, on a session of its own.
  */
-export function newestChatAttemptSession(
+export function newestFolderlessAttemptSession(
   turns: ReadonlyArray<{
     readonly attempts: ReadonlyArray<
       NativeHarnessJournaledSession & { readonly createdAt: string }

@@ -1,9 +1,9 @@
 import type { CoordinatorWorkerListing, ProjectId } from "@octant/contracts";
 import { useState } from "react";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
-import { CoordinatorWorkerListingChecks } from "./CodeSettingsView";
+import { CoordinatorWorkerListingChecks } from "./CheckoutSettingsView";
 import { workerListingFor } from "./coordinatorWorkerListing";
-import type { CodeController } from "./useCodeController";
+import type { CheckoutThreadController } from "./useCheckoutThreadController";
 
 const LISTING_RULE =
   "Where this Project's coordinators' workers are listed besides the coordinator itself. Requests from workers always reach Needs you.";
@@ -17,7 +17,7 @@ const LISTING_RULE =
  * host replaces the stored one with what it receives.
  */
 export function CodeProjectCoordinatorWorkerListing(props: {
-  readonly controller: Pick<CodeController, "bootstrap" | "status" | "updateSettings">;
+  readonly controller: Pick<CheckoutThreadController, "bootstrap" | "status" | "updateSettings">;
   readonly projectId: ProjectId;
   /** Under the Project page's Planner and workers row, a level 4. */
   readonly headingLevel?: 4;

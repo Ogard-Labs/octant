@@ -13,7 +13,7 @@ import {
   decodeCanvasGetOutcome,
   decodeCanvasHistoryOutcome,
   decodeCanvasThreadReferenceCardsOutcome,
-  decodeCodeCommandResult,
+  decodeCheckoutThreadCommandResult,
   decodeCodeFileOpenResultEnvelope,
   decodeCodeFileSaveResultEnvelope,
   decodeCheckoutThreadView,
@@ -157,7 +157,7 @@ async function startHolidayThread(
   if (scratch.kind !== "scratch-project-created") throw new Error("Expected a scratch folder.");
   expect(scratch.project).toMatchObject({ id: projectId, type: "code", origin: "scratch" });
   await open({ kind: "draft-thread", projectId });
-  const prepared = decodeCodeCommandResult(
+  const prepared = decodeCheckoutThreadCommandResult(
     await json("/api/code/commands", "POST", { kind: "prepare-code-project-checkout", projectId }),
   );
   if (prepared.kind !== "checkout-prepared") throw new Error("Expected a checkout.");
@@ -170,7 +170,7 @@ async function startHolidayThread(
     checkoutId: checkout.id,
   };
   const now = new Date().toISOString();
-  const created = decodeCodeCommandResult(
+  const created = decodeCheckoutThreadCommandResult(
     await json("/api/code/commands", "POST", {
       kind: THREAD_COMMAND.checkout.create,
       thread: {

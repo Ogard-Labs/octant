@@ -20,8 +20,8 @@ function launched(fetch: typeof globalThis.fetch) {
     automationClient: undefined,
     browserAutomationClient: undefined,
     canvasClient: undefined,
-    chatClient: undefined,
-    codeClient: undefined,
+    folderlessThreadClient: undefined,
+    checkoutThreadClient: undefined,
     computerUseClient: undefined,
     contextClient: undefined,
     extensionClient: undefined,
@@ -30,7 +30,7 @@ function launched(fetch: typeof globalThis.fetch) {
     planClient: undefined,
     shipClient: undefined,
     folderThreadClient: undefined,
-    workTurnClient: undefined,
+    folderTurnClient: undefined,
   };
   return createLaunchedShellClients(options);
 }

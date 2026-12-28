@@ -8,7 +8,7 @@ import {
 } from "@octant/client-runtime/typed-composer-text";
 import { decodeThreadWorkingDirectory, type ThreadWorkingFolderChoice } from "@octant/contracts";
 import { ApprovedWorkingFolderControl } from "../environment/ApprovedWorkingFolderControl";
-import { serverCheckoutThreadProviderGroups } from "../code/composer/serverCodeComposer";
+import { serverCheckoutThreadProviderGroups } from "../code/composer/serverCheckoutComposer";
 import { useDraftModelOptions } from "../providers/useDraftModelOptions";
 import type { AutoReview } from "../code/autoReview";
 import {
@@ -56,7 +56,11 @@ import type {
 import { LOCAL_HOST_ID, type HostId, type HostIdentity } from "@octant/contracts/host";
 import type { GithubClient } from "@octant/client-runtime/github-client";
 import type { GithubCloneClient } from "@octant/client-runtime/github-clone-client";
-import type { CodeCommand, CodeCommandResult, CodeSettings } from "@octant/contracts/code";
+import type {
+  CheckoutThreadCommand,
+  CheckoutThreadCommandResult,
+  CheckoutSettings,
+} from "@octant/contracts/checkout-threads";
 import type {
   GithubIssueContextRequest,
   LinearIssueContextRequest,
@@ -89,11 +93,11 @@ import {
 } from "react";
 import { joinDefaultFolderDisplayPath } from "../settings/defaultFolderDisplay";
 import {
-  CodeComposerAdapter,
-  type CodeComposerSubmitInput,
-} from "../code/composer/CodeComposerAdapter";
+  CheckoutComposerAdapter,
+  type CheckoutComposerSubmitInput,
+} from "../code/composer/CheckoutComposerAdapter";
 import { useWorktreeRemoteFacts } from "../code/composer/useWorktreeRemoteFacts";
-import { WorkComposerAdapter } from "../work/composer/WorkComposerAdapter";
+import { FolderComposerAdapter } from "../work/composer/FolderComposerAdapter";
 import { pickerHasReadyInstance } from "../providers/pickerReadiness";
 import { ComposerModelPicker } from "../providers/ComposerModelPicker";
 import { useDraftAgentsChoice } from "../providers/agentsModelSettings";
@@ -211,7 +215,7 @@ export interface DraftThreadWorkspaceProps {
    */
   readonly startsInBackground?: boolean;
   readonly onCreateCheckoutThread?: (
-    input: CodeComposerSubmitInput,
+    input: CheckoutComposerSubmitInput,
     projectId?: ProjectId,
   ) => boolean | void | Promise<boolean | void>;
   /**
@@ -220,21 +224,23 @@ export interface DraftThreadWorkspaceProps {
    */
   readonly codeStartsInBackground?: boolean;
   readonly codeExecute?: (
-    command: CodeCommand,
+    command: CheckoutThreadCommand,
     signal?: AbortSignal,
-  ) => Promise<CodeCommandResult | undefined>;
+  ) => Promise<CheckoutThreadCommandResult | undefined>;
   /**
    * The Code settings a new thread's access falls back on when its Project
    * names none; null while this window has not read them.
    */
-  readonly codeSettings?: CodeSettings | null;
-  readonly worktreeSettings?: import("@octant/contracts/code").CodeWorktreeSettings | undefined;
+  readonly checkoutSettings?: CheckoutSettings | null;
+  readonly worktreeSettings?:
+    | import("@octant/contracts/checkout-threads").CodeWorktreeSettings
+    | undefined;
   /** Whether the selected provider has a reviewer of its own, so Auto applies. */
   readonly autoSupported?: boolean;
   /** Who would answer the new thread's prompts at Auto, or why nobody can. */
   readonly autoReview?: AutoReview;
   readonly onAttachFolder?: () => void;
-  readonly onOpenCodeSettings?: () => void;
+  readonly onOpenCheckoutSettings?: () => void;
   /** Opens Providers & Models from the start composer while none is ready. */
   readonly onOpenSettings?: () => void;
   /**
@@ -867,8 +873,8 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
       emphasize={hasCodeModel && selectedProjectId === undefined && !codeScratchFolders}
       onAddFolder={addFolder}
       onOpenChange={(open) => setPickerHeld(open ? pickerPlace : undefined)}
-      {...(defaultFolderEntry?.disabled === true && props.onOpenCodeSettings !== undefined
-        ? { onOpenCodeSettings: props.onOpenCodeSettings }
+      {...(defaultFolderEntry?.disabled === true && props.onOpenCheckoutSettings !== undefined
+        ? { onOpenCheckoutSettings: props.onOpenCheckoutSettings }
         : {})}
       onSelect={(entry) => {
         if (entry.kind === "saved-project" || entry.kind === "server-project") {
@@ -978,12 +984,12 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     // has open. Unknown until that Project and the settings have been read.
     const accessProject = props.projects?.find(({ id }) => id === selectedProjectId);
     const defaultPermissionMode =
-      props.codeSettings === null ||
+      props.checkoutSettings === null ||
       (selectedProjectId !== undefined && accessProject === undefined && !projectAvailable)
         ? undefined
         : defaultPermissionModeFor({
             project: accessProject?.type === "code" ? accessProject : undefined,
-            settings: props.codeSettings ?? { defaultExecutionPolicy: "approval-gated" },
+            settings: props.checkoutSettings ?? { defaultExecutionPolicy: "approval-gated" },
           });
     const nextStep = !hasCodeModel
       ? !pickerHasReadyInstance(codeGroups)
@@ -995,7 +1001,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
         ? "Choose a Project before sending."
         : undefined;
     const composer = (
-      <CodeComposerAdapter
+      <CheckoutComposerAdapter
         allowNoProject={codeScratchFolders}
         agentsChoice={agentsChoice}
         toolsOffControl={toolsOff.control}
@@ -1036,7 +1042,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
         {...(worktreeRemoteFacts === undefined ? {} : { worktreeRemoteFacts })}
         defaultPermissionMode={defaultPermissionMode}
         defaultPermissionPersistence={
-          props.codeSettings?.defaultPermissionPersistence ?? "current-session"
+          props.checkoutSettings?.defaultPermissionPersistence ?? "current-session"
         }
         {...(props.worktreeSettings === undefined
           ? {}
@@ -1145,7 +1151,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     const onServer = selectedServerProject !== undefined;
     return (
       <>
-        <WorkComposerAdapter
+        <FolderComposerAdapter
           {...(props.startsInBackground === true ? { startsInBackground: true } : {})}
           {...(props.workScratchFolders === true ? { allowNoProject: true } : {})}
           {...(promptRequest === undefined ? {} : { promptRequest })}

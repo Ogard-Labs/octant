@@ -4,7 +4,7 @@ import {
   decodeCanvasVersionId,
 } from "@octant/contracts/canvas";
 import { decodeThreadId } from "@octant/contracts/thread-id";
-import { decodeCodeCheckoutId } from "@octant/contracts/code";
+import { decodeCodeCheckoutId } from "@octant/contracts/checkout-threads";
 import { decodeCodeBranchConflicts } from "@octant/contracts/code-branch-preview";
 import { decodeCodeOperationId } from "@octant/contracts/code-operations";
 import { decodeCodeChangesSinceMessageResult } from "@octant/contracts/code-changes-since-message";

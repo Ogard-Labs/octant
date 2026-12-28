@@ -58,8 +58,8 @@ describe("WorkspaceRailLayers", () => {
   it("keeps Automations hidden when that host capability is absent", async () => {
     render(
       <App
-        chatClient={chats()}
-        codeClient={codes()}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={codes()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -85,8 +85,8 @@ describe("WorkspaceRailLayers", () => {
     const codeApi = codes();
     render(
       <App
-        chatClient={chats()}
-        codeClient={codeApi}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={codeApi}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -149,8 +149,8 @@ describe("WorkspaceRailLayers", () => {
     );
     render(
       <App
-        chatClient={chats()}
-        codeClient={codeApi}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={codeApi}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects({
           ...bootstrap,
@@ -176,8 +176,8 @@ describe("WorkspaceRailLayers", () => {
     const user = userEvent.setup();
     render(
       <App
-        chatClient={chats()}
-        codeClient={codes()}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={codes()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -283,8 +283,8 @@ describe("WorkspaceRailLayers", () => {
 
     render(
       <App
-        chatClient={chats()}
-        codeClient={codes()}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={codes()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -343,8 +343,8 @@ describe("WorkspaceRailLayers", () => {
     render(
       <App
         automationClient={automationApi}
-        chatClient={chats()}
-        codeClient={codeApi}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={codeApi}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -386,8 +386,8 @@ describe("WorkspaceRailLayers", () => {
   it("does not keep a GitHub placeholder overlay after the destination is absent", async () => {
     render(
       <App
-        chatClient={chats()}
-        codeClient={codes()}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={codes()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -473,8 +473,8 @@ describe("WorkspaceRailLayers", () => {
     const codeApi = codes();
     render(
       <App
-        chatClient={chats()}
-        codeClient={codeApi}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={codeApi}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={workProjects()}
         projectWindowCapability={projectWindowCapability}
@@ -519,8 +519,8 @@ describe("WorkspaceRailLayers", () => {
     };
     const app = (
       <App
-        chatClient={chats()}
-        codeClient={codes()}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={codes()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={workProjects()}
         projectWindowCapability={projectWindowCapability}
@@ -550,8 +550,8 @@ describe("WorkspaceRailLayers", () => {
     const user = userEvent.setup();
     render(
       <App
-        chatClient={chats()}
-        codeClient={codes()}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={codes()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -573,8 +573,8 @@ describe("WorkspaceRailLayers", () => {
     const codeApi = codes();
     render(
       <App
-        chatClient={chats()}
-        codeClient={codeApi}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={codeApi}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -606,8 +606,8 @@ describe("WorkspaceRailLayers", () => {
         automationClient={
           { list: vi.fn(async () => ({ items: [] })) } as unknown as AutomationClient
         }
-        chatClient={chats()}
-        codeClient={codes()}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={codes()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}

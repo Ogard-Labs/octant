@@ -19,7 +19,7 @@ import {
   type SiblingThreadKind,
   type SiblingThreadState,
   type WindowId,
-  type WorkAccess,
+  type FolderThreadAccess,
   type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import type { ActiveWorkRow } from "@octant/contracts/active-work";
@@ -61,7 +61,7 @@ export interface HostSiblingThreadsDependencies {
   readonly readCapabilities?: (input: {
     readonly projectId?: ProjectId;
     readonly search?: string;
-    readonly ceiling?: WorkAccess;
+    readonly ceiling?: FolderThreadAccess;
     readonly forComposer?: true;
   }) => {
     readonly targets: PeerThreadsCapabilitiesResponse["targets"];
@@ -87,7 +87,10 @@ export interface HostSiblingThreadsSlot {
 export type PeerActionsRecord = Pick<PeerThreadActionsJournal, "recordSent" | "startedBy"> & {
   readonly requestMove?: SiblingThreadSource["requestMove"];
   readonly linkedWorkers?: LinkedWorkerPort;
-  readonly threadActionsLevel: (memberId: string, projectId: ProjectId) => WorkAccess | undefined;
+  readonly threadActionsLevel: (
+    memberId: string,
+    projectId: ProjectId,
+  ) => FolderThreadAccess | undefined;
 };
 
 export function createHostSiblingThreadsSlot(): HostSiblingThreadsSlot {
@@ -343,7 +346,7 @@ export function createPeerThreadsHostPort(
         const { state, stateChangedAt } = codeSiblingThreadState(thread, deps.code);
         const activeRow = rowByThreadId.get(String(thread.id));
         const hasCompletedTurn =
-          latestCompletedCodeTurn(deps.code.runtimeWorks(thread.id)).lastCompletedTurnId !==
+          latestCompletedCheckoutTurn(deps.code.runtimeWorks(thread.id)).lastCompletedTurnId !==
           undefined;
         rows.push({
           threadId: decodeSiblingThreadId(String(thread.id)),
@@ -370,7 +373,7 @@ export function createPeerThreadsHostPort(
         const { state, stateChangedAt } = workSiblingThreadState(thread, deps.work);
         const activeRow = rowByThreadId.get(String(thread.id));
         const hasCompletedTurn =
-          latestCompletedWorkTurn(deps.work.turnUpdates(thread.id)).lastCompletedTurnId !==
+          latestCompletedFolderTurn(deps.work.turnUpdates(thread.id)).lastCompletedTurnId !==
           undefined;
         rows.push({
           threadId: decodeSiblingThreadId(String(thread.id)),
@@ -459,7 +462,7 @@ export function createPeerThreadsHostPort(
           return undefined;
         }
         const works = deps.code.runtimeWorks(code.id);
-        const latestCompleted = latestCompletedCodeTurn(works);
+        const latestCompleted = latestCompletedCheckoutTurn(works);
         const doneAt = code.markedDoneAt ?? code.completedAt;
         if (doneAt !== undefined) {
           return { state: "done", doneAt: String(doneAt), ...latestCompleted };
@@ -479,7 +482,7 @@ export function createPeerThreadsHostPort(
         if (String(work.projectId) !== String(projectId) || work.lifecycle !== "active") {
           return undefined;
         }
-        const latestCompleted = latestCompletedWorkTurn(deps.work.turnUpdates(work.id));
+        const latestCompleted = latestCompletedFolderTurn(deps.work.turnUpdates(work.id));
         if (work.completedAt !== undefined || work.completionConfirmed === true) {
           const doneAt = work.markedDoneAt ?? work.completedAt ?? work.updatedAt;
           return {
@@ -541,7 +544,9 @@ function mapSiblingStateToPeer(state: SiblingThreadState): PeerThreadsStateSumma
   return state === "waiting-for-person" ? "waiting" : state;
 }
 
-function latestCompletedCodeTurn(works: ReturnType<CodeSiblingThreadEvidence["runtimeWorks"]>): {
+function latestCompletedCheckoutTurn(
+  works: ReturnType<CodeSiblingThreadEvidence["runtimeWorks"]>,
+): {
   readonly lastCompletedTurnId?: string;
   readonly lastCompletedTurnAt?: string;
 } {
@@ -561,7 +566,7 @@ function latestCompletedCodeTurn(works: ReturnType<CodeSiblingThreadEvidence["ru
     : { lastCompletedTurnId: latest.id, lastCompletedTurnAt: latest.updatedAt };
 }
 
-function latestCompletedWorkTurn(turns: ReturnType<WorkSiblingThreadEvidence["turnUpdates"]>): {
+function latestCompletedFolderTurn(turns: ReturnType<WorkSiblingThreadEvidence["turnUpdates"]>): {
   readonly lastCompletedTurnId?: string;
   readonly lastCompletedTurnAt?: string;
 } {

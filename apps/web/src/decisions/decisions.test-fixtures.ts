@@ -64,7 +64,7 @@ export function decisionsFixture(
         refresh: () => undefined,
       },
       answerClients: {
-        codeClient: {
+        checkoutThreadClient: {
           putEvidence: async () => ({ evidenceId: "evidence-1" }),
           executeOperation: async () => ({ kind: "provider-turn-state", state: "running" }),
         },

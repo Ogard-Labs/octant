@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { Schema } from "effect";
-import { WorkAccess, ProviderExecutionPolicy, type ThreadId } from "@octant/contracts";
+import { FolderThreadAccess, ProviderExecutionPolicy, type ThreadId } from "@octant/contracts";
 import type {
   ThreadWithCheckout,
   CodeCheckoutIdentity,
@@ -11,7 +11,7 @@ import type {
   Project,
   ThreadWithFolderGrant,
 } from "@octant/contracts";
-import type { CodeService } from "../code/codeService";
+import type { CheckoutThreadService } from "../code/checkoutThreadService";
 import type { ProjectService } from "../projectService";
 import type { FolderThreadService } from "../work/folderThreadService";
 
@@ -49,7 +49,7 @@ export function createOwnerPostureHost(options: {
   readonly readCheckout: (
     checkoutId: ThreadWithCheckout["checkoutId"],
   ) => CodeCheckoutIdentity | undefined;
-  readonly code: Pick<CodeService, "changeOwnerPosture"> | undefined;
+  readonly code: Pick<CheckoutThreadService, "changeOwnerPosture"> | undefined;
   readonly projects: Pick<ProjectService, "changeOwnerPosture">;
   readonly work?: {
     readonly readThreads: () => ReadonlyArray<ThreadWithFolderGrant>;
@@ -166,7 +166,7 @@ export function createOwnerPostureHost(options: {
           options.work.changeAccess({
             threadId: current.id,
             expectedVersion: current.version,
-            access: Schema.decodeUnknownSync(WorkAccess)(request.posture),
+            access: Schema.decodeUnknownSync(FolderThreadAccess)(request.posture),
             ...authority,
           });
         } else if (!("persistence" in request)) {

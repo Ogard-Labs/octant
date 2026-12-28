@@ -10,7 +10,7 @@ import {
   decodeWindowWorkspace,
   decodeThreadWithFolderGrant,
   type ProviderExecutionPolicy,
-  type WorkAccess,
+  type FolderThreadAccess,
 } from "@octant/contracts";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { approvedWorkingFolderChoices } from "../approvedWorkingFolders";
@@ -30,7 +30,7 @@ function fixture(mode: "work" | "code", worktree?: "existing-worktree" | "manage
     current: true,
     canOpen: true,
     enabled: true,
-    running: undefined as WorkAccess | undefined,
+    running: undefined as FolderThreadAccess | undefined,
     effective: "approval-gated" as ProviderExecutionPolicy,
   };
   const verifyCheckout = vi.fn<

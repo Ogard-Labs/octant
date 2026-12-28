@@ -28,9 +28,9 @@ import {
   sourceQualifiedSkillId,
   type ExtensionAddressingCatalog,
 } from "@octant/plugin-host";
-import type { ChatExtensionSelectionContextResolver } from "../chat/chatService";
-import { ChatServiceError } from "../chat/chatService";
-import type { AppManagedToolSet } from "../chat/chatTurnRunner";
+import type { FolderlessExtensionSelectionContextResolver } from "../chat/folderlessThreadService";
+import { FolderlessThreadServiceError } from "../chat/folderlessThreadService";
+import type { AppManagedToolSet } from "../chat/folderlessTurnRunner";
 import {
   deriveCatalogEpoch,
   type CapabilityActiveScope,
@@ -257,7 +257,7 @@ export function createExtensionChatResolver(options: {
     readonly extensionId: string;
     readonly componentId: string;
   }) => Promise<boolean>;
-}): ChatExtensionSelectionContextResolver {
+}): FolderlessExtensionSelectionContextResolver {
   return async ({ phase, thread, selections, windowId, skipOffered }) => {
     const snapshot = options.snapshot();
     const subject = chatSelectionSubject(thread);
@@ -318,7 +318,7 @@ export function createExtensionChatResolver(options: {
       loadMaterial: (entry) => options.materialLoader.load({ entry, effectiveSnapshot, snapshot }),
     });
     if (composed.status === "blocked") {
-      throw new ChatServiceError({
+      throw new FolderlessThreadServiceError({
         category: "unavailable",
         message: `Selected extension is unavailable (${composed.reasons.join(", ")}).`,
       });
@@ -341,7 +341,7 @@ function extensionToolSet(
   if (definitions.length === 0) return undefined;
   const availability = execution.availability({ thread, definitions });
   if (availability !== "available") {
-    throw new ChatServiceError({
+    throw new FolderlessThreadServiceError({
       category: availability,
       message: "Selected extension tools are not available for execution.",
     });

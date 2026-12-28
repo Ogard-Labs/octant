@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import {
   automationIsFollowUp,
   MAX_CHAT_TURN_ATTACHMENTS,
-  decodeChatAttachmentId,
+  decodeFolderlessAttachmentId,
   decodeEventActor,
   decodeUtcTimestamp,
   decodeThreadId,
@@ -32,16 +32,22 @@ import {
   type PersonalMoveResult,
 } from "@octant/contracts/thread-move-requests";
 import { attachmentBytes, transferableAttachment, moveAttachments } from "./moveAttachments";
-import { activeChatTurns, chatTurnAnsweredAttempt } from "@octant/domain/chat-policy";
+import {
+  activeFolderlessTurns,
+  folderlessTurnAnsweredAttempt,
+} from "@octant/domain/folderless-thread-policy";
 import { resolveMoveComputer } from "@octant/domain/thread-move-prompt";
 import { hasThreadCheckout, isFolderlessThread, threadRoute } from "@octant/domain/thread-policy";
-import type { ChatService } from "../chat/chatService";
+import type { FolderlessThreadService } from "../chat/folderlessThreadService";
 import {
   restoredInventory,
   type NewFileSelection,
   type selectNewFiles,
 } from "../code/moveWorkingChanges";
-import { readChatContent, writeChatContent } from "../persistence/chatProjection";
+import {
+  readFolderlessContent,
+  writeFolderlessContent,
+} from "../persistence/folderlessThreadProjection";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { moveHead, INCOMING_MOVE, OUTGOING_MOVE } from "../persistence/threadMoveOwnership";
 import { portableText } from "./movePreflight";
@@ -102,7 +108,7 @@ interface MoveOptions {
     | "readProviderInstance"
   >;
   readonly chat: Pick<
-    ChatService,
+    FolderlessThreadService,
     "idleForMove" | "providerForMove" | "read" | "importMovedThread" | "readAttachmentWithMetadata"
   >;
   readonly self: () => string;
@@ -522,7 +528,7 @@ export class PersonalThreadMoves {
   async #folderlessSnapshot(thread: Thread) {
     const { chat } = this.#options;
     const view = chat.read(thread.id);
-    const turns = activeChatTurns(view.turns);
+    const turns = activeFolderlessTurns(view.turns);
     if (
       view.thread.id !== thread.id ||
       view.thread.version !== thread.version ||
@@ -556,7 +562,7 @@ export class PersonalThreadMoves {
       turns.some(
         (turn, index) =>
           index > firstWithFiles &&
-          (chatTurnAnsweredAttempt(turn) ?? turn.attempts.at(-1))?.inputReceipt?.policy ===
+          (folderlessTurnAnsweredAttempt(turn) ?? turn.attempts.at(-1))?.inputReceipt?.policy ===
             "text-only",
       )
     )
@@ -2472,7 +2478,7 @@ export class PersonalThreadMoves {
           this.#durable(() => {
             const keptUntil = move.checkpoint ? this.#keepCheckpoint(move) : undefined;
             const stored = note && storeMoveNote(connection, destinationThreadId, note);
-            writeChatContent(connection, {
+            writeFolderlessContent(connection, {
               contentId,
               threadId: destinationThreadId,
               role: "user",
@@ -2496,7 +2502,7 @@ export class PersonalThreadMoves {
           });
         } else if (
           !prior.contentId ||
-          digest(readChatContent(connection, prior.contentId)?.body ?? "") !== move.digest
+          digest(readFolderlessContent(connection, prior.contentId)?.body ?? "") !== move.digest
         )
           return denied;
         phones?.finish(move);
@@ -2529,7 +2535,7 @@ export class PersonalThreadMoves {
       connection
         .prepare("DELETE FROM chat_content_store WHERE content_id=? AND thread_id=?")
         .run(prior.contentId, destinationThreadId);
-    const content = readChatContent(connection, prior.contentId);
+    const content = readFolderlessContent(connection, prior.contentId);
     if (
       !content ||
       content.threadId !== destinationThreadId ||
@@ -2571,7 +2577,7 @@ export class PersonalThreadMoves {
           });
           const contentId = randomUUID();
           const sum = digest(body);
-          writeChatContent(connection, {
+          writeFolderlessContent(connection, {
             contentId,
             threadId: destinationThreadId,
             role: "user",
@@ -2629,7 +2635,7 @@ export class PersonalThreadMoves {
       // provider IDs, no destination driver can resume a source session.
       const origin = decodeProviderInstanceId(randomUUID());
       const attachments = conversation.attachments?.map((file) => ({
-        attachmentId: decodeChatAttachmentId(randomUUID()),
+        attachmentId: decodeFolderlessAttachmentId(randomUUID()),
         displayName: file.name,
         mediaType: file.mediaType,
         bytes: attachmentBytes(file),

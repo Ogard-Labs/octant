@@ -1,6 +1,6 @@
 import type { ThreadExportClient } from "@octant/client-runtime/thread-export-client";
 import type { ThreadHandOffClient } from "@octant/client-runtime/thread-hand-off-client";
-import type { FolderlessThreadView } from "@octant/contracts/chat";
+import type { FolderlessThreadView } from "@octant/contracts/folderless-threads";
 import type { ThreadHandOffOutcome } from "@octant/contracts/thread-hand-off";
 import {
   Copy,
@@ -33,7 +33,7 @@ import { OctantMenu, type OctantMenuItem } from "../ui/base/OctantMenu";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { buildChatMarkdownExport } from "./chatMarkdownExport";
-import { useChatTurnSender } from "./chatTurnSender";
+import { useFolderlessTurnSender } from "./folderlessTurnSender";
 import { MoveToAccountDialog, type MoveToAccountDialogProps } from "./MoveToAccountDialog";
 import { MoveToProjectDialog, type MoveToProjectDialogProps } from "./MoveToProjectDialog";
 import "./folderless-thread-actions.css";
@@ -112,7 +112,7 @@ export function FolderlessThreadActionsMenu(props: FolderlessThreadActionsMenuPr
   const [refusal, setRefusal] = useState<string>();
   const [moveOpen, setMoveOpen] = useState(false);
   const [accountMoveOpen, setAccountMoveOpen] = useState(false);
-  const senderOf = useChatTurnSender();
+  const senderOf = useFolderlessTurnSender();
   const handOffClient = useMemo(
     () =>
       resolveThreadHandOffClient({

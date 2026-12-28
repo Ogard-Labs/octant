@@ -37,14 +37,14 @@ import type { AuthorityWiring } from "./authority";
 import type { AgentRunsWiring } from "./agentRuns";
 import type { FoundationsWiring } from "./foundations";
 import type { ProvidersWiring } from "./providers";
-import type { CodeWiring } from "./code";
+import type { CheckoutThreadWiring } from "./checkoutThreads";
 import type { CanvasWiring } from "./canvas";
 
 export type ReplicaDependencies = Pick<ServerStart, "options" | "persistence"> &
   Pick<AuthorityWiring, "windowAuthorityStore"> &
   Pick<FoundationsWiring, "folderThreadProjection"> &
   Pick<ProvidersWiring, "providerDataDirectory"> &
-  Pick<CodeWiring, "folderBrowseService"> &
+  Pick<CheckoutThreadWiring, "folderBrowseService"> &
   Pick<AgentRunsWiring, "externalContentIngestionStore"> &
   Pick<
     CanvasWiring,

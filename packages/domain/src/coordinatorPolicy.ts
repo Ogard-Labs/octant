@@ -13,7 +13,7 @@ import {
   type CoordinatorWorkerState,
   type ProviderExecutionPolicy,
 } from "@octant/contracts";
-import { ACCESS_POSTURE_RANK } from "./codePolicy";
+import { ACCESS_POSTURE_RANK } from "./checkoutThreadPolicy";
 
 /**
  * Pure policy for coordinator threads (docs/design/coordinator-threads.md)

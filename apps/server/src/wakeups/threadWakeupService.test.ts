@@ -26,7 +26,7 @@ import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { settleOctantInFlightWork } from "../persistence/octantImportSettle";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
-import { wakeupTurnOutcome } from "../work/workTurnService";
+import { wakeupTurnOutcome } from "../work/folderTurnService";
 import {
   ThreadWakeupService,
   threadWakeupSender,

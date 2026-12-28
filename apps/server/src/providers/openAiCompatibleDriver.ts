@@ -22,7 +22,7 @@ import {
 } from "@octant/contracts";
 import {
   unsupportedChatCapabilities,
-  validateChatTurnInput,
+  validateFolderlessTurnInput,
 } from "@octant/provider-sdk/chat-conformance";
 import type {
   HarnessEndpointDriver,
@@ -259,7 +259,7 @@ export function makeOpenAiCompatibleDriver(
                 planProfileOf(options) === "chatgpt-plan" ? chatGptPlanModelsListing : undefined,
               );
               // Do NOT run a generating tool-echo turn during routine probes:
-              // ChatService.#prepareTurnExecution calls driver.probe() before
+              // FolderlessThreadService.#prepareTurnExecution calls driver.probe() before
               // every Chat turn, so a probe-time tool echo would add an
               // unadvertised paid request per turn and would only test the
               // first listed model while setting the provider-level
@@ -328,7 +328,7 @@ function admitTurn(
   if (!sendsEveryAttachment(input.attachments)) {
     return failure("unsupported", "This endpoint sends attached images only.");
   }
-  return validateChatTurnInput(input, effectiveCapabilities, model);
+  return validateFolderlessTurnInput(input, effectiveCapabilities, model);
 }
 
 interface CompatiblePlanContext {

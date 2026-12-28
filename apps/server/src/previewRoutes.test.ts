@@ -476,9 +476,9 @@ describe("Preview routes", () => {
     const codeRecords = new Map([
       ["opaque-token-1", { relativePath: "notes.md", displayName: "notes.md" }],
     ]);
-    const codeService = makeService(codeRoot, codeRecords);
+    const checkoutThreadService = makeService(codeRoot, codeRecords);
     try {
-      const allowedRoute = createRoute(codeService, {
+      const allowedRoute = createRoute(checkoutThreadService, {
         projectType: "code",
         activeThreadId: checkoutThreadId,
       });
@@ -498,7 +498,7 @@ describe("Preview routes", () => {
         manifest: { target: { checkoutThreadId } },
       });
 
-      const deniedRoute = createRoute(codeService, { projectType: "code" });
+      const deniedRoute = createRoute(checkoutThreadService, { projectType: "code" });
       const denied = await deniedRoute(
         new Request("http://127.0.0.1/api/preview/open", {
           method: "POST",

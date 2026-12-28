@@ -1,7 +1,7 @@
 import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CodeCheckoutId, CodeRepositoryId } from "./code";
+import { CodeCheckoutId, CodeRepositoryId } from "./checkoutThreads";
 import { BindingRevisionId, ProjectId } from "./projects";
 import {
   PermissionPersistence,

@@ -522,7 +522,7 @@ describe("a marked run's ingestion receipt", () => {
       const prepared = await prepareContinuation(thread, requestId);
       if (person === undefined) {
         clearThread(host, threadId);
-        person = await host.startWorkTurnAs("host", threadId, "[fx:person] Look at this.");
+        person = await host.startFolderTurnAs("host", threadId, "[fx:person] Look at this.");
         await vi.waitFor(() => expect(host.turn(person ?? "")?.status).toBe("running"), WAIT);
       }
       return prepared;

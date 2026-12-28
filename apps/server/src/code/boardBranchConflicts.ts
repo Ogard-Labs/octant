@@ -1,5 +1,5 @@
 import { join, win32 } from "node:path";
-import { decodeCodeRelativePath, type CodeRelativePath } from "@octant/contracts/code";
+import { decodeCodeRelativePath, type CodeRelativePath } from "@octant/contracts/checkout-threads";
 import type {
   CodeBranchConflictQuery,
   CodeBranchConflicts,
@@ -13,7 +13,7 @@ import {
   type BoardBranchAccess,
   type BoardBranchEntry as Entry,
 } from "./boardBranchPreview";
-import type { CodeFileRootResolution } from "./codeService";
+import type { CodeFileRootResolution } from "./checkoutThreadService";
 import type { GitObservationPort } from "./gitObservationPort";
 
 type Root = Pick<CodeFileRootResolution, "rootPath" | "rootIdentity" | "current">;

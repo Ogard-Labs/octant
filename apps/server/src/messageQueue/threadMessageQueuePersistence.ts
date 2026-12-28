@@ -13,7 +13,7 @@ import {
   CodeOperationId,
   WindowId,
   THREAD_RETENTION_EVENT_NAMES,
-  decodeChatDeleted,
+  decodeFolderlessThreadDeleted,
   decodeThreadRetentionThreadPurged,
   decodeThreadMessageQueuePayload,
   decodeThreadMessageQueueScope,
@@ -160,7 +160,7 @@ export class ThreadMessageQueueProjection implements Projection {
       activeScopesByConnection.delete(connection);
       const p =
         event.eventName === "chat.deleted@1"
-          ? { mode: "chat", threadId: decodeChatDeleted(event.payload).threadId }
+          ? { mode: "chat", threadId: decodeFolderlessThreadDeleted(event.payload).threadId }
           : decodeThreadRetentionThreadPurged(event.payload);
       const id = queueId(
         Schema.decodeUnknownSync(ThreadMessageQueueScope, { onExcessProperty: "error" })({

@@ -8,8 +8,8 @@ import { isBootstrapSensitiveIgnoredPath } from "@octant/domain/repository-boots
 import { removeImageMetadata } from "../attachments/imageMetadataRemoval";
 import {
   MAX_CHAT_ATTACHMENT_BYTES,
-  sanitizeChatAttachmentDisplayName,
-} from "../chat/chatAttachmentStore";
+  sanitizeFolderlessAttachmentDisplayName,
+} from "../chat/folderlessAttachmentStore";
 export function attachmentBytes(file: MovedAttachment) {
   return "text" in file ? Buffer.from(file.text) : Buffer.from(file.imageBase64, "base64");
 }
@@ -19,7 +19,7 @@ export function transferableAttachment(file: MovedAttachment) {
   if (
     !portableText(name) ||
     isBootstrapSensitiveIgnoredPath(name) ||
-    sanitizeChatAttachmentDisplayName(name) !== name
+    sanitizeFolderlessAttachmentDisplayName(name) !== name
   )
     return false;
   if ("imageBase64" in file) {

@@ -1,7 +1,7 @@
 import type { FolderBrowseClient } from "@octant/client-runtime/folder-browse-client";
 import type { GithubRepositoryRow } from "@octant/contracts";
 import type { ThreadId } from "@octant/contracts/thread-id";
-import type { CodeCheckoutId, CodeRelativePath } from "@octant/contracts/code";
+import type { CodeCheckoutId, CodeRelativePath } from "@octant/contracts/checkout-threads";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { FirstRunOnboardingStatus } from "@octant/contracts/shell";
 import type { ProjectId } from "@octant/contracts/projects";

@@ -1,5 +1,5 @@
 import type { ProjectTerminalClient } from "@octant/client-runtime/project-terminal-client";
-import { CodeTerminalId } from "@octant/contracts/code";
+import { CodeTerminalId } from "@octant/contracts/checkout-threads";
 import type { ProjectId } from "@octant/contracts/projects";
 import { Schema } from "effect";
 

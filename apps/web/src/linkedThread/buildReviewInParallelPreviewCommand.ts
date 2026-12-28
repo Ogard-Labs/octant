@@ -1,5 +1,5 @@
 import type { LinkedThreadPromptPreviewCommand } from "@octant/contracts";
-import type { ThreadWithoutFolder } from "@octant/contracts/chat";
+import type { ThreadWithoutFolder } from "@octant/contracts/folderless-threads";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { resolveReviewInParallelSkillPrompt } from "@octant/domain";
 

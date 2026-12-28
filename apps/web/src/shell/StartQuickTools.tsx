@@ -1,6 +1,6 @@
 import type { ProjectBrowserClient } from "@octant/client-runtime/project-browser-client";
 import type { ProjectTerminalClient } from "@octant/client-runtime/project-terminal-client";
-import { decodeCodeTerminalId, type CodeTerminalId } from "@octant/contracts/code";
+import { decodeCodeTerminalId, type CodeTerminalId } from "@octant/contracts/checkout-threads";
 import type { HostId } from "@octant/contracts/host";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { RunningProjectShell } from "@octant/contracts/project-terminals";

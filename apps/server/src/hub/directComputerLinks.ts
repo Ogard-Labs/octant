@@ -19,7 +19,7 @@ import {
   type PeerGrant,
   type RosterMember,
   type UtcTimestamp,
-  type WorkAccess,
+  type FolderThreadAccess,
 } from "@octant/contracts";
 import type { PersonMemorySyncComputer } from "@octant/contracts/person-memory";
 import { HOST_HELLO_CLIENT_NONCE_PARAMETER, HostHelloV1 } from "@octant/contracts/remote-access";
@@ -775,7 +775,7 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
       return match === undefined ? undefined : peerGrantThreadActionLevel(peer, match);
     },
   };
-  function level(id: string): WorkAccess | undefined {
+  function level(id: string): FolderThreadAccess | undefined {
     const peer = incoming(id);
     return peer && peerGrantLevel(peer.grant);
   }

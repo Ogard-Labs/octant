@@ -5,7 +5,7 @@ import {
   CodeFileId,
   CodeFileMetadata,
   CodeProjectFilePath,
-} from "@octant/contracts/code";
+} from "@octant/contracts/checkout-threads";
 import {
   CodeDebugBreakpoint,
   MAX_CODE_DEBUG_BREAKPOINT_FILES,

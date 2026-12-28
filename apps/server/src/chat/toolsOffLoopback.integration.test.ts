@@ -5,7 +5,7 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { decodeChatCommandResult, decodeFolderlessThreadView } from "@octant/contracts";
+import { decodeFolderlessThreadCommandResult, decodeFolderlessThreadView } from "@octant/contracts";
 import { DEFAULT_FOLDER_ENVIRONMENT } from "@octant/host-runtime";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { withLocalWindow } from "../localWindow.test-support";
@@ -101,7 +101,7 @@ it(
         configuration,
       });
       await json(probe, "POST", {});
-      const result = decodeChatCommandResult(
+      const result = decodeFolderlessThreadCommandResult(
         await json(commands, "POST", {
           kind: THREAD_COMMAND.text.createToolsOff,
           title: "Plan a trip",

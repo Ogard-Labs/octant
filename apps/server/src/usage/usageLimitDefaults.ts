@@ -28,8 +28,8 @@
  */
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
-  decodeChatAttemptUpdated,
-  decodeWorkTurnUpdated,
+  decodeFolderlessAttemptUpdated,
+  decodeFolderTurnUpdated,
   type CommittedAppend,
   type EventEnvelope,
   type ProviderUsageLimit,
@@ -155,7 +155,7 @@ export interface UsageLimitDefaultsOptions {
 export function usageLimitStopOf(event: EventEnvelope): UsageLimitStop | undefined {
   switch (event.eventName) {
     case "chat.attempt-updated@1": {
-      const { attempt } = decodeChatAttemptUpdated(event.payload);
+      const { attempt } = decodeFolderlessAttemptUpdated(event.payload);
       if (attempt.outcome !== "waiting" || attempt.usageLimit === undefined) return undefined;
       return {
         mode: "chat",
@@ -166,7 +166,7 @@ export function usageLimitStopOf(event: EventEnvelope): UsageLimitStop | undefin
       };
     }
     case "work.turn-updated@1": {
-      const updated = decodeWorkTurnUpdated(event.payload);
+      const updated = decodeFolderTurnUpdated(event.payload);
       if (updated.status !== "waiting" || updated.failure?.usageLimit === undefined) {
         return undefined;
       }

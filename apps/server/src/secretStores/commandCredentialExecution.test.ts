@@ -182,7 +182,7 @@ describe("fixed command credential execution", () => {
         readThread: () => thread,
         providerKind: () => "codex",
         ordinary: {
-          prepareCodeCommand: async () => ({
+          prepareCheckoutCommand: async () => ({
             status: "admitted",
             callId: randomUUID(),
             admitStart: () => true,
@@ -221,7 +221,7 @@ describe("fixed command credential execution", () => {
     };
     const ordinaryFinish = vi.fn(() => "no-change" as const);
     const ordinary = vi
-      .fn<NativeHarnessComposition["prepareCodeCommand"]>()
+      .fn<NativeHarnessComposition["prepareCheckoutCommand"]>()
       .mockResolvedValueOnce({
         status: "admitted",
         callId: randomUUID(),
@@ -245,7 +245,7 @@ describe("fixed command credential execution", () => {
     const prepare = createCommandCredentialPreparation({
       readThread: () => thread,
       providerKind: () => "codex",
-      ordinary: { prepareCodeCommand: ordinary },
+      ordinary: { prepareCheckoutCommand: ordinary },
       egress: { startLaunch },
       endpoint: { kind: "loopback" },
       fullAccessProcess: { execute: vi.fn() },
@@ -324,7 +324,7 @@ describe("fixed command credential execution", () => {
     const prepare = createCommandCredentialPreparation({
       readThread: () => thread,
       providerKind: () => "codex",
-      ordinary: { prepareCodeCommand: ordinary },
+      ordinary: { prepareCheckoutCommand: ordinary },
       egress: { startLaunch },
       endpoint: { kind: "loopback" },
       fullAccessProcess: port,
@@ -386,7 +386,7 @@ describe("fixed command credential execution", () => {
       readThread: () => threadFor(f, "approval-gated"),
       providerKind: () => "codex",
       ordinary: {
-        prepareCodeCommand: async () => ({ status: "refused", reason: "approval-denied" }),
+        prepareCheckoutCommand: async () => ({ status: "refused", reason: "approval-denied" }),
       },
       egress: { startLaunch },
       endpoint: { kind: "loopback" },
@@ -471,7 +471,7 @@ describe("fixed command credential execution", () => {
         process: port,
         broker: { commandUse: async () => ({ status: "authorized" as const, revision: "one" }) },
         prepare: async ({ signal }) => {
-          const policy = await composition.prepareCodeCommand({
+          const policy = await composition.prepareCheckoutCommand({
             thread,
             checkoutRoot: f.root,
             windowId: f.context.windowId,

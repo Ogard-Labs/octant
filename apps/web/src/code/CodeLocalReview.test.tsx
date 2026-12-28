@@ -4,22 +4,25 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
-  decodeCodeBootstrap,
+  decodeCheckoutThreadBootstrap,
   decodeCodeOperationId,
   decodeCheckoutThreadView,
   decodeCodeOperationResult,
   decodeCodeReviewFinding,
   decodeCodeReviewCorrectionPrepared,
-  decodeCodeConversationTurn,
+  decodeCheckoutConversationTurn,
   decodeCodeConversationPage,
-  decodeCodeTurnReviewCapture,
-  type CodeTurnReviewCapture,
+  decodeCheckoutTurnReviewCapture,
+  type CheckoutTurnReviewCapture,
   type CodeReviewFinding,
 } from "@octant/contracts";
 import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
-import { codeClient, ids, scope } from "./CodeDeliveryPane.test-fixtures";
+import { checkoutThreadClient, ids, scope } from "./CodeDeliveryPane.test-fixtures";
 import { CheckoutWorkspace } from "./CheckoutWorkspace";
-import { useCodeController, createCodeReadCursorStore } from "./useCodeController";
+import {
+  useCheckoutThreadController,
+  createCheckoutThreadReadCursorStore,
+} from "./useCheckoutThreadController";
 import { DockReviewTool } from "../shell/DockReviewTool";
 import {
   composerThreadDrafts,
@@ -68,7 +71,7 @@ const view = decodeCheckoutThreadView({
   },
   lastSequence: 1,
 });
-const bootstrap = decodeCodeBootstrap({
+const bootstrap = decodeCheckoutThreadBootstrap({
   threads: [view.thread],
   checkouts: [view.checkout],
   settings: {
@@ -95,7 +98,7 @@ afterEach(() => {
 
 function fixture(busy: boolean, captured = false) {
   const text = captured ? patch + "@@ -12 +12 @@\n-  same edge text  \n+same edge text\n" : patch;
-  const client = codeClient({ evidence: text });
+  const client = checkoutThreadClient({ evidence: text });
   const queue = queueTestHost();
   let finding: CodeReviewFinding | undefined;
   const anchor = {
@@ -111,7 +114,7 @@ function fixture(busy: boolean, captured = false) {
     side: "original",
     capturedAt: now,
   };
-  const firstCapture = decodeCodeTurnReviewCapture({
+  const firstCapture = decodeCheckoutTurnReviewCapture({
     checkoutId: ids.checkout,
     version: 1,
     cursor: 10,
@@ -147,7 +150,7 @@ function fixture(busy: boolean, captured = false) {
     ],
     omissions: ["Other findings and full files omitted."],
   });
-  const completed = decodeCodeConversationTurn({
+  const completed = decodeCheckoutConversationTurn({
     operationId: ids.operation,
     checkoutId: ids.checkout,
     providerInstanceId: provider,
@@ -327,9 +330,9 @@ function fixture(busy: boolean, captured = false) {
       state: "running",
     });
   });
-  const readCursorStore = createCodeReadCursorStore();
+  const readCursorStore = createCheckoutThreadReadCursorStore();
   function Surface() {
-    const controller = useCodeController({
+    const controller = useCheckoutThreadController({
       client,
       activeThreadId: scope.threadId,
       readCursorStore,
@@ -360,7 +363,7 @@ function fixture(busy: boolean, captured = false) {
     queue,
     firstCapture,
     text,
-    publishCapture: (capture: CodeTurnReviewCapture, capturedText: string) => {
+    publishCapture: (capture: CheckoutTurnReviewCapture, capturedText: string) => {
       latestCapture = capture;
       capturedTexts.set(String(capture.diff.contentId), capturedText);
     },
@@ -495,7 +498,7 @@ it.each(["timeout", "client changed", "bad bytes"] as const)(
       } else if (reason === "client changed") {
         const second = fixture(true, true);
         const text = second.text.replace("new value", "new owner");
-        const capture = decodeCodeTurnReviewCapture({
+        const capture = decodeCheckoutTurnReviewCapture({
           ...second.firstCapture,
           version: 2,
           cursor: 20,
@@ -577,7 +580,7 @@ it("keeps a live captured version and its selected anchor through metadata recon
     ).toHaveLength(selected.length);
     const contentReads = vi.mocked(f.client.operationContent).mock.calls.length;
     const nextText = f.text.replace("new value", "later edit");
-    const next = decodeCodeTurnReviewCapture({
+    const next = decodeCheckoutTurnReviewCapture({
       ...f.firstCapture,
       cursor: 20,
       version: 2,

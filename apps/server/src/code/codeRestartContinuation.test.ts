@@ -7,7 +7,7 @@ import {
 } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import {
-  continueCodeTurnsCutOffByRestart,
+  continueCheckoutTurnsCutOffByRestart,
   type CodeRestartContinuationPorts,
 } from "./codeRestartContinuation";
 import type { CodeOperationOwnership } from "./codeOperationObservation";
@@ -143,7 +143,7 @@ describe("Code restart continuation and a workflow's turn", () => {
       ownership: (operationId) => (operationId === owned ? "owned" : "not-owned"),
     });
 
-    const report = await continueCodeTurnsCutOffByRestart(ports);
+    const report = await continueCheckoutTurnsCutOffByRestart(ports);
 
     expect(calls).toEqual([
       `ownership:${owned}`,
@@ -163,7 +163,7 @@ describe("Code restart continuation and a workflow's turn", () => {
       },
     });
 
-    const report = await continueCodeTurnsCutOffByRestart(ports);
+    const report = await continueCheckoutTurnsCutOffByRestart(ports);
 
     expect(calls.some((call) => call.startsWith("settleCutOffOperation"))).toBe(false);
     for (const call of continuationCalls) expect(calls).not.toContain(call);
@@ -178,7 +178,7 @@ describe("Code restart continuation and a workflow's turn", () => {
       ownership: (operationId) => (operationId === owned ? "released" : "not-owned"),
     });
 
-    const report = await continueCodeTurnsCutOffByRestart(ports);
+    const report = await continueCheckoutTurnsCutOffByRestart(ports);
 
     expect(calls).toEqual([`ownership:${owned}`, `settleCutOffTurns:${String(threadId)}`]);
     expect(report).toBeUndefined();
@@ -191,7 +191,7 @@ describe("Code restart continuation and a workflow's turn", () => {
       ownership: () => "not-owned",
     });
 
-    const report = await continueCodeTurnsCutOffByRestart(ports);
+    const report = await continueCheckoutTurnsCutOffByRestart(ports);
 
     expect(calls).toEqual([
       `ownership:${ordinary}`,
@@ -222,7 +222,7 @@ describe("Code restart continuation and a workflow's turn", () => {
       ownership: (operationId) => (operationId === owned ? "owned" : "not-owned"),
     });
 
-    const report = await continueCodeTurnsCutOffByRestart(ports);
+    const report = await continueCheckoutTurnsCutOffByRestart(ports);
 
     expect(calls.slice(0, 3)).toEqual([
       `ownership:${owned}`,

@@ -78,14 +78,14 @@ import {
   ContextPlanCreated,
   ContextSummaryCreated,
   ContextUsageReconciled,
-  ChatAttachmentUpdated,
-  ChatAttemptResponseAppended,
-  ChatAttemptToolStepChanged,
-  ChatAttemptUpdated,
-  ChatCitationRecorded,
-  ChatDeleted,
-  ChatDeletionRequested,
-  ChatSettingsUpdated,
+  FolderlessAttachmentUpdated,
+  FolderlessAttemptResponseAppended,
+  FolderlessAttemptToolStepChanged,
+  FolderlessAttemptUpdated,
+  FolderlessCitationRecorded,
+  FolderlessThreadDeleted,
+  FolderlessThreadDeletionRequested,
+  FolderlessSettingsUpdated,
   ThreadCreated,
   ThreadUpdated,
   FolderThreadCreated,
@@ -93,11 +93,11 @@ import {
   PersistedCheckoutThreadCreated,
   PersistedCheckoutThreadUpdated,
   FolderlessThreadRewound,
-  ChatTurnCreated,
-  ChatTurnLoopNoticed,
-  ChatTurnLoopStopped,
-  ChatTurnStallNoticed,
-  ChatTurnRouteDecided,
+  FolderlessTurnCreated,
+  FolderlessTurnLoopNoticed,
+  FolderlessTurnLoopStopped,
+  FolderlessTurnStallNoticed,
+  FolderlessTurnRouteDecided,
   CodeProjectAccessChanged,
   CodeProjectGithubProfileChanged,
   CodeProjectNewThreadWorkspaceChanged,
@@ -194,21 +194,21 @@ import {
   CodePlannerProposalUpdated,
   CheckoutThreadFollowUpUpdated,
   PersistedCheckoutThreadFollowUpUpdated,
-  CodeSettingsUpdated,
+  CheckoutSettingsUpdated,
   CodeCheckWaitRecorded,
   CodeProjectConversationBound,
   ThreadRepositoriesSelected,
   WorkArtifactMutationFrame,
   FolderThreadCompletionConfirmed,
-  WorkSettingsUpdated,
+  FolderSettingsUpdated,
   WORK_COORDINATOR_EVENT_NAMES,
   WorkCoordinatorDesignationUpdated,
   WorkCoordinatorProposalUpdated,
-  WorkTurnAccepted,
-  WorkTurnLoopNoticed,
-  WorkTurnLoopStopped,
-  WorkTurnStallNoticed,
-  WorkTurnUpdated,
+  FolderTurnAccepted,
+  FolderTurnLoopNoticed,
+  FolderTurnLoopStopped,
+  FolderTurnStallNoticed,
+  FolderTurnUpdated,
   FolderThreadRewound,
   WorkPromotionFrame,
   WorkResearchFrame,
@@ -546,8 +546,8 @@ import {
 import { Schema } from "effect";
 import { AggregateHeadsProjection } from "./aggregateHeadsProjection";
 import { AgentProfileProjection } from "./agentProfileProjection";
-import { ChatProjection } from "./chatProjection";
-import { CodeProjection } from "./codeProjection";
+import { FolderlessThreadProjection } from "./folderlessThreadProjection";
+import { CheckoutThreadProjection } from "./checkoutThreadProjection";
 import { CodeTranscriptSearchProjection } from "./codeTranscriptSearchProjection";
 import { ThreadSearchProjection } from "./threadSearchProjection";
 import { ContextProjection } from "./contextProjection";
@@ -911,7 +911,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register("thread.personal-move@1", 1, PersonalMoveRecord)
     .register("thread.git-handover@1", 1, GitHandoverRecord)
     .register("thread.personal-history@1", 1, PersonalMoveHistory)
-    .register("chat.settings-updated@1", 1, ChatSettingsUpdated)
+    .register("chat.settings-updated@1", 1, FolderlessSettingsUpdated)
     // A folder writer can omit its default access. A checkout writer must
     // always confirm a delivery outcome. Only replay can supply the old one.
     .register("thread.created@1", 1, Schema.Union([ThreadCreated, FolderThreadCreated]), {
@@ -929,16 +929,16 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
       ]),
     })
     .register("thread.transcript-rewound@1", 1, FolderlessThreadRewound)
-    .register("chat.turn-created@1", 1, ChatTurnCreated)
-    .register("chat.attempt-updated@1", 1, ChatAttemptUpdated)
-    .register("chat.attempt-response-appended@1", 1, ChatAttemptResponseAppended)
-    .register("chat.attempt-tool-step@1", 1, ChatAttemptToolStepChanged)
-    .register("chat.turn-loop-noticed@1", 1, ChatTurnLoopNoticed)
-    .register("chat.turn-loop-stopped@1", 1, ChatTurnLoopStopped)
-    .register("chat.turn-stall-noticed@1", 1, ChatTurnStallNoticed)
-    .register("chat.turn-route-decided@1", 1, ChatTurnRouteDecided)
-    .register("chat.attachment-updated@1", 1, ChatAttachmentUpdated)
-    .register("chat.citation-recorded@1", 1, ChatCitationRecorded)
+    .register("chat.turn-created@1", 1, FolderlessTurnCreated)
+    .register("chat.attempt-updated@1", 1, FolderlessAttemptUpdated)
+    .register("chat.attempt-response-appended@1", 1, FolderlessAttemptResponseAppended)
+    .register("chat.attempt-tool-step@1", 1, FolderlessAttemptToolStepChanged)
+    .register("chat.turn-loop-noticed@1", 1, FolderlessTurnLoopNoticed)
+    .register("chat.turn-loop-stopped@1", 1, FolderlessTurnLoopStopped)
+    .register("chat.turn-stall-noticed@1", 1, FolderlessTurnStallNoticed)
+    .register("chat.turn-route-decided@1", 1, FolderlessTurnRouteDecided)
+    .register("chat.attachment-updated@1", 1, FolderlessAttachmentUpdated)
+    .register("chat.citation-recorded@1", 1, FolderlessCitationRecorded)
     .register("thread.work-updated@1", 1, ThreadWorkUpdated)
     .register("thread.follow-up-updated@1", 1, ThreadFollowUpUpdated)
     .register(THREAD_GOAL_EVENT_NAMES.updated, 1, ThreadGoalUpdated)
@@ -951,9 +951,9 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register(PLAYBOOK_EVENT_NAMES.runSettled, 1, PlaybookRunSettled)
     .register(PLAYBOOK_EVENT_NAMES.limitsSet, 1, PlaybookLimitsSet)
     .register(NAVIGATOR_ASSISTANT_EVENT_NAMES.threadBound, 1, NavigatorAssistantThreadBound)
-    .register("chat.deletion-requested@1", 1, ChatDeletionRequested)
-    .register("chat.deleted@1", 1, ChatDeleted)
-    .register("code.settings-updated@1", 1, CodeSettingsUpdated)
+    .register("chat.deletion-requested@1", 1, FolderlessThreadDeletionRequested)
+    .register("chat.deleted@1", 1, FolderlessThreadDeleted)
+    .register("code.settings-updated@1", 1, CheckoutSettingsUpdated)
     .register("code.project-conversation-bound@1", 1, CodeProjectConversationBound)
     .register(WORK_PROJECT_CONVERSATION_BOUND_EVENT, 1, WorkProjectConversationBound)
     .register("thread.repositories-selected@1", 1, ThreadRepositoriesSelected)
@@ -1139,14 +1139,14 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register(DIAGNOSTICS_EXPORT_RECEIPT_RECORDED, 1, DiagnosticsExportReceiptRecorded)
     .register(SUPPORT_BUNDLE_EXPORTED_EVENT, 1, SupportBundleExported)
     .register("thread.completion-confirmed@1", 1, FolderThreadCompletionConfirmed)
-    .register("work.settings-updated@1", 1, WorkSettingsUpdated)
+    .register("work.settings-updated@1", 1, FolderSettingsUpdated)
     .register(WORK_COORDINATOR_EVENT_NAMES.designationUpdated, 1, WorkCoordinatorDesignationUpdated)
     .register(WORK_COORDINATOR_EVENT_NAMES.proposalUpdated, 1, WorkCoordinatorProposalUpdated)
-    .register("work.turn-accepted@1", 1, WorkTurnAccepted)
-    .register("work.turn-updated@1", 1, WorkTurnUpdated)
-    .register("work.turn-loop-noticed@1", 1, WorkTurnLoopNoticed)
-    .register("work.turn-loop-stopped@1", 1, WorkTurnLoopStopped)
-    .register("work.turn-stall-noticed@1", 1, WorkTurnStallNoticed)
+    .register("work.turn-accepted@1", 1, FolderTurnAccepted)
+    .register("work.turn-updated@1", 1, FolderTurnUpdated)
+    .register("work.turn-loop-noticed@1", 1, FolderTurnLoopNoticed)
+    .register("work.turn-loop-stopped@1", 1, FolderTurnLoopStopped)
+    .register("work.turn-stall-noticed@1", 1, FolderTurnStallNoticed)
     .register("thread.folder-rewound@1", 1, FolderThreadRewound)
     .register("work.artifact-mutation-recorded@1", 1, WorkArtifactMutationFrame)
     .register("work.promotion-recorded@1", 1, WorkPromotionFrame)
@@ -1392,8 +1392,8 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
       .register(new CodeUsageProjection())
       .register(new DiagnosticsExportProjection())
       .register(new ShellProjection())
-      .register(new ChatProjection())
-      .register(new CodeProjection())
+      .register(new FolderlessThreadProjection())
+      .register(new CheckoutThreadProjection())
       .register(new FolderThreadEvents())
       .register(new CodeTranscriptSearchProjection())
       .register(new ThreadSearchProjection())

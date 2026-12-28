@@ -34,7 +34,7 @@ import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import type { SideTaskReportEntry } from "../sideTasks/sideTaskReportStore";
 import { SERVER_PROJECT_FILE_ATTACHMENT_REFUSAL } from "../attachments/attachedFiles";
-import { turnBlocksInPlaceRestore } from "@octant/domain/code-policy";
+import { turnBlocksInPlaceRestore } from "@octant/domain/checkout-thread-policy";
 import { STOPPED_BY_ANOTHER } from "@octant/domain/turn-outcome-words";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -54,7 +54,7 @@ import { admitComposerArtifactPrompt } from "@octant/domain/composer-artifact-co
 import { createAuthenticatedProductDispatch } from "../authenticatedProductRoutes";
 import type { ComposerPromptAdmit } from "../composer/composerPromptAdmission";
 import { CodeProjectAccess } from "../codeProjectAccess";
-import { createCodeRouteHandler } from "../codeRoutes";
+import { createCodeRouteHandler } from "../checkoutThreadRoutes";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import type { ProviderTerminalLaunch } from "../providers/providerTerminal";
 

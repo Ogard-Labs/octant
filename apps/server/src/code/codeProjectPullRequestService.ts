@@ -53,7 +53,7 @@ import {
   MAX_PULL_REQUEST_CHECK_RUNS,
   UtcTimestamp as UtcTimestampSchema,
 } from "@octant/contracts";
-import { decodeCodeCheckoutId } from "@octant/contracts/code";
+import { decodeCodeCheckoutId } from "@octant/contracts/checkout-threads";
 import {
   boundActivePullRequestRefresh,
   CODE_PROJECT_PULL_REQUEST_MAX_PULL_REQUESTS,

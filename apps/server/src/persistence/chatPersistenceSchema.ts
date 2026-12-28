@@ -3,10 +3,10 @@ import type { ThreadId } from "@octant/contracts";
 export const CHAT_PROJECTION_SCHEMA_VERSION = 1;
 export const CHAT_SETTINGS_KEY = "chat-settings";
 
-export type ChatContentRole = "user" | "assistant" | "research" | "snippet" | "move-note";
+export type FolderlessContentRole = "user" | "assistant" | "research" | "snippet" | "move-note";
 export type ChatPurgeState = "pending" | "completed";
 
-export interface ChatSettingsProjectionRow {
+export interface FolderlessSettingsProjectionRow {
   readonly projection_key: string;
   readonly schema_version: number;
   readonly settings_json: string;
@@ -24,7 +24,7 @@ export interface FolderlessThreadProjectionRow {
   readonly last_sequence: number;
 }
 
-export interface ChatTurnProjectionRow {
+export interface FolderlessTurnProjectionRow {
   readonly turn_id: string;
   readonly thread_id: string;
   readonly sequence: number;
@@ -35,7 +35,7 @@ export interface ChatTurnProjectionRow {
   readonly last_sequence: number;
 }
 
-export interface ChatAttemptProjectionRow {
+export interface FolderlessAttemptProjectionRow {
   readonly attempt_id: string;
   readonly turn_id: string;
   readonly thread_id: string;
@@ -45,7 +45,7 @@ export interface ChatAttemptProjectionRow {
   readonly last_sequence: number;
 }
 
-export interface ChatTurnRouteProjectionRow {
+export interface FolderlessTurnRouteProjectionRow {
   readonly turn_id: string;
   readonly thread_id: string;
   readonly schema_version: number;
@@ -55,16 +55,16 @@ export interface ChatTurnRouteProjectionRow {
   readonly last_sequence: number;
 }
 
-export interface ChatContentStoreRow {
+export interface FolderlessContentStoreRow {
   readonly content_id: string;
   readonly thread_id: string;
-  readonly content_role: ChatContentRole;
+  readonly content_role: FolderlessContentRole;
   readonly body_text: string;
   readonly digest: string;
   readonly byte_length: number;
 }
 
-export interface ChatAttachmentProjectionRow {
+export interface FolderlessAttachmentProjectionRow {
   readonly attachment_id: string;
   readonly thread_id: string;
   readonly turn_id: string | null;
@@ -74,7 +74,7 @@ export interface ChatAttachmentProjectionRow {
   readonly last_sequence: number;
 }
 
-export interface ChatCitationProjectionRow {
+export interface FolderlessCitationProjectionRow {
   readonly citation_id: string;
   readonly thread_id: string;
   readonly turn_id: string;
@@ -97,11 +97,11 @@ export interface ChatSearchProjectionRow {
  * Per-content (message body) search row. Turn identity stays with the row so
  * a hit can deep-link without stuffing every body into the title search_text.
  */
-export interface ChatTranscriptSearchProjectionRow {
+export interface FolderlessTranscriptSearchProjectionRow {
   readonly content_id: string;
   readonly turn_id: string;
   readonly thread_id: string;
-  readonly content_role: ChatContentRole;
+  readonly content_role: FolderlessContentRole;
   readonly schema_version: number;
   readonly search_text: string;
   readonly updated_at: string;
@@ -134,10 +134,10 @@ export interface ChatPurgeProjectionRow {
   readonly last_sequence: number;
 }
 
-export interface ProjectedChatContent {
+export interface ProjectedFolderlessContent {
   readonly contentId: string;
   readonly threadId: ThreadId;
-  readonly role: ChatContentRole;
+  readonly role: FolderlessContentRole;
   readonly body: string;
   readonly digest: string;
   readonly byteLength: number;
@@ -149,7 +149,7 @@ export interface PendingChatPurge {
   readonly lastSequence: number;
 }
 
-export function assertChatProjectionSchema(schemaVersion: number): void {
+export function assertFolderlessThreadProjectionSchema(schemaVersion: number): void {
   if (schemaVersion !== CHAT_PROJECTION_SCHEMA_VERSION) {
     throw new Error("unsupported Chat projection schema version");
   }

@@ -1505,12 +1505,12 @@ describe("the public-block visual language", () => {
     const chat = readFileSync(join(webRoot, "styles/chat.css"), "utf8");
     const styles = readFileSync(join(webRoot, "styles.css"), "utf8");
     const transcripts = [
-      "chat/ChatTranscript.tsx",
+      "chat/FolderlessTranscript.tsx",
       "work/FolderWorkspace.tsx",
       "code/CheckoutWorkspace.tsx",
     ].map((path) => readFileSync(join(webRoot, path), "utf8"));
     const composers = [
-      "chat/ChatComposer.tsx",
+      "chat/FolderlessComposer.tsx",
       "work/FolderWorkspace.tsx",
       "code/CheckoutWorkspace.tsx",
     ].map((path) => readFileSync(join(webRoot, path), "utf8"));
@@ -1730,9 +1730,9 @@ describe("the public-block visual language", () => {
 
   it("leads a start screen's strip with where the thread will run, and keeps no row of its own above or below the box", () => {
     for (const path of [
-      "chat/ChatWelcome.tsx",
-      "work/composer/WorkComposerAdapter.tsx",
-      "code/composer/CodeComposerAdapter.tsx",
+      "chat/FolderlessWelcome.tsx",
+      "work/composer/FolderComposerAdapter.tsx",
+      "code/composer/CheckoutComposerAdapter.tsx",
       "shell/DraftThreadWorkspace.tsx",
     ]) {
       const source = readFileSync(join(webRoot, path), "utf8");

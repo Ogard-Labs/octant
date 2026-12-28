@@ -29,7 +29,7 @@ import {
   type PeerThreadActResponse,
   type PeerThreadsCapabilitiesResponse,
   type PeerThreadsGrantResponse,
-  type WorkAccess,
+  type FolderThreadAccess,
   type PeerThreadReadResponse,
   type PeerThreadState,
   type PeerThreadStateResponse,
@@ -46,7 +46,7 @@ import {
   parseSiblingThreadReference,
   readThreadsScopeAllowsProject,
   remoteSiblingThreadReference,
-  workAccessWithin,
+  folderThreadAccessWithin,
 } from "@octant/domain";
 import type { LaunchStartRecord } from "../siblingThreads/crossProjectLaunch";
 import { Schema } from "effect";
@@ -92,7 +92,7 @@ export interface PeerThreadsHostPort {
   readonly capabilities?: (input: {
     readonly projectId?: ProjectId;
     readonly search?: string;
-    readonly ceiling?: WorkAccess;
+    readonly ceiling?: FolderThreadAccess;
     readonly forComposer?: true;
   }) => {
     readonly targets: PeerThreadsCapabilitiesResponse["targets"];
@@ -138,7 +138,7 @@ export interface PeerThreadActionsHostPort {
   readonly thread: (
     projectId: ProjectId,
     threadId: SiblingThreadId,
-  ) => { readonly mode: "work" | "code"; readonly level: WorkAccess } | undefined;
+  ) => { readonly mode: "work" | "code"; readonly level: FolderThreadAccess } | undefined;
   readonly startedBy: (threadId: string) => PeerThreadStart | undefined;
   readonly run: (input: {
     readonly operation: PeerThreadActOperation;
@@ -146,7 +146,7 @@ export interface PeerThreadActionsHostPort {
     readonly mode: "work" | "code";
     readonly threadId?: SiblingThreadId;
     readonly fields: Readonly<Record<string, unknown>>;
-    readonly ceiling: WorkAccess;
+    readonly ceiling: FolderThreadAccess;
     readonly from: {
       readonly memberId: string;
       readonly computer: string;
@@ -174,7 +174,7 @@ export interface PeerThreadsServiceOptions {
   readonly liveThreadActionLevel?: (
     memberId: string,
     projectId: ProjectId,
-  ) => WorkAccess | undefined;
+  ) => FolderThreadAccess | undefined;
   /** Holds every thread the member's agents started here to the grant as it now stands. */
   readonly holdMemberThreads?: (memberId: string) => Promise<void>;
 }
@@ -476,7 +476,7 @@ export class PeerThreadsService {
       return { status: "refused", kind: "unauthorized" };
     }
     const requestedLevel = request.callerLevel ?? "full-access";
-    let ceiling: WorkAccess | undefined;
+    let ceiling: FolderThreadAccess | undefined;
     if (request.projectId !== undefined) {
       const actDecision = sender.threadActions({
         projectId: request.projectId,
@@ -496,7 +496,8 @@ export class PeerThreadsService {
     } else if (sender.mayDo.threadActions !== undefined) {
       const grantLevel = sender.mayDo.threadActions.level;
       ceiling =
-        request.callerLevel !== undefined && workAccessWithin(request.callerLevel, grantLevel)
+        request.callerLevel !== undefined &&
+        folderThreadAccessWithin(request.callerLevel, grantLevel)
           ? request.callerLevel
           : grantLevel;
     }
@@ -660,7 +661,7 @@ export class PeerThreadsService {
       if (
         grantNow === undefined ||
         started === undefined ||
-        !workAccessWithin(started.level, grantNow)
+        !folderThreadAccessWithin(started.level, grantNow)
       ) {
         startsAboveGrant.add(threadId);
         return "above-grant";
@@ -719,7 +720,7 @@ export class PeerThreadsService {
     sender: Extract<AuthenticatedMemberSender, { readonly status: "member" }>,
     request: ReturnType<typeof decodePeerThreadActRequest>,
     actions: PeerThreadActionsHostPort,
-    target: { readonly mode: "work" | "code"; readonly level: WorkAccess } | undefined,
+    target: { readonly mode: "work" | "code"; readonly level: FolderThreadAccess } | undefined,
     entry: Omit<HubThreadActionPayload, "occurredAt" | "outcome">,
     refuse: () => PeerThreadsActOutcome,
   ): Promise<PeerThreadsActOutcome> {

@@ -13,7 +13,7 @@ import {
 import { decodeHostOAuthJournalRecord } from "@octant/contracts/host-oauth";
 import type { Journal } from "../../persistence/journal";
 import type { SqliteConnection } from "../../persistence/sqlitePort";
-import { readAggregateVersion } from "../../persistence/chatProjection";
+import { readAggregateVersion } from "../../persistence/folderlessThreadProjection";
 import { OCTANT_LOCAL_ACTOR_ID } from "../../shellService";
 
 const AGGREGATE_TYPE = "host-oauth";

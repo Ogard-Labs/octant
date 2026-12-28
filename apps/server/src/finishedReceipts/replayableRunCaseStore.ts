@@ -81,7 +81,7 @@ export interface ReplayableRunCaseStoreOptions {
   readonly maxCases?: number | undefined;
 }
 
-interface WorkTurnFact {
+interface FolderTurnFact {
   readonly sequence: number;
   readonly requestId: string;
   readonly turnId: string;
@@ -90,7 +90,7 @@ interface WorkTurnFact {
   readonly model?: ReplayableRunCaseModel | undefined;
 }
 
-interface CodeTurnFact {
+interface CheckoutTurnFact {
   readonly sequence: number;
   readonly operationId: string;
   readonly promptRef?: CodePromptEvidenceReference | undefined;
@@ -130,8 +130,8 @@ class ReplayableRunCaseAccumulator {
   readonly #projects = new Map<string, string>();
   readonly #folderThreadModels = new Map<string, ReplayableRunCaseModel>();
   readonly #checkoutThreadModels = new Map<string, ReplayableRunCaseModel>();
-  readonly #workTurns = new Map<string, WorkTurnFact[]>();
-  readonly #codeTurns = new Map<string, CodeTurnFact[]>();
+  readonly #folderTurns = new Map<string, FolderTurnFact[]>();
+  readonly #checkoutTurns = new Map<string, CheckoutTurnFact[]>();
   readonly #untraced = new Map<string, ReplayableRunCaseThreadRef>();
   readonly #purged = new Map<string, ReplayableRunCaseThreadRef>();
   readonly #receipts: RecordedReceiptFact[] = [];
@@ -174,7 +174,7 @@ class ReplayableRunCaseAccumulator {
           const authority = asRecord(payload?.authority);
           const model = extractModel(authority) ?? extractModel(payload);
           const isDelivery = payload?.delivery !== undefined;
-          const list = this.#workTurns.get(threadId) ?? [];
+          const list = this.#folderTurns.get(threadId) ?? [];
           list.push({
             sequence: envelope.globalSequence,
             requestId,
@@ -183,7 +183,7 @@ class ReplayableRunCaseAccumulator {
             isDelivery,
             ...(model === undefined ? {} : { model }),
           });
-          this.#workTurns.set(threadId, list);
+          this.#folderTurns.set(threadId, list);
         }
         return;
       }
@@ -196,9 +196,9 @@ class ReplayableRunCaseAccumulator {
             )
           : undefined;
         if (threadId !== undefined && removed !== undefined && removed.size > 0) {
-          const existing = this.#workTurns.get(threadId);
+          const existing = this.#folderTurns.get(threadId);
           if (existing !== undefined) {
-            this.#workTurns.set(
+            this.#folderTurns.set(
               threadId,
               existing.filter((turn) => !removed.has(turn.requestId)),
             );
@@ -235,7 +235,7 @@ class ReplayableRunCaseAccumulator {
         const model = extractModel(event);
         const promptRef = extractCodeEvidenceReference(event.prompt);
         const inlinePrompt = typeof event.prompt === "string" ? event.prompt : undefined;
-        const list = this.#codeTurns.get(threadId) ?? [];
+        const list = this.#checkoutTurns.get(threadId) ?? [];
         list.push({
           sequence: envelope.globalSequence,
           operationId,
@@ -244,14 +244,14 @@ class ReplayableRunCaseAccumulator {
           ...(model === undefined ? {} : { model }),
           rewound: false,
         });
-        this.#codeTurns.set(threadId, list);
+        this.#checkoutTurns.set(threadId, list);
         return;
       }
       if (event.kind === "operation-result") {
         const result = asRecord(event.result);
         if (result?.kind === "thread-rewound" && result.scope !== "files") {
           const fromOperationId = readStringField(result, "fromOperationId");
-          const list = this.#codeTurns.get(threadId);
+          const list = this.#checkoutTurns.get(threadId);
           if (fromOperationId !== undefined && list !== undefined) {
             const anchor = list.find((turn) => turn.operationId === fromOperationId);
             if (anchor !== undefined) {
@@ -334,7 +334,7 @@ class ReplayableRunCaseAccumulator {
 
   referencedCodeEvidenceIds(): ReadonlyArray<string> {
     const ids = new Set<string>();
-    for (const turns of this.#codeTurns.values()) {
+    for (const turns of this.#checkoutTurns.values()) {
       for (const turn of turns) {
         if (turn.promptRef !== undefined) {
           ids.add(turn.promptRef.contentId);
@@ -381,13 +381,13 @@ class ReplayableRunCaseAccumulator {
 
   #snapshotInitialRequest(receipt: FinishedReceiptRecorded): InitialRequestSnapshot | undefined {
     if (receipt.mode === "work") {
-      const turns = this.#workTurns.get(receipt.threadId);
+      const turns = this.#folderTurns.get(receipt.threadId);
       if (turns === undefined || turns.length === 0) return undefined;
       const firstUserTurn = turns.find((turn) => !turn.isDelivery) ?? turns[0];
       return firstUserTurn === undefined ? undefined : { kind: "text", text: firstUserTurn.prompt };
     }
 
-    const turns = this.#codeTurns.get(receipt.threadId);
+    const turns = this.#checkoutTurns.get(receipt.threadId);
     if (turns === undefined || turns.length === 0) return undefined;
     const firstSurviving = turns.find((turn) => !turn.rewound);
     if (firstSurviving === undefined) return undefined;
@@ -405,7 +405,7 @@ class ReplayableRunCaseAccumulator {
     receiptSequence: number,
   ): ReplayableRunCaseModel | undefined {
     if (receipt.mode === "work") {
-      const turns = this.#workTurns.get(receipt.threadId) ?? [];
+      const turns = this.#folderTurns.get(receipt.threadId) ?? [];
       if (receipt.turnId !== undefined) {
         const matched = turns.find(
           (turn) => turn.turnId === receipt.turnId && turn.model !== undefined,
@@ -421,7 +421,7 @@ class ReplayableRunCaseAccumulator {
       return this.#folderThreadModels.get(receipt.threadId);
     }
 
-    const turns = this.#codeTurns.get(receipt.threadId) ?? [];
+    const turns = this.#checkoutTurns.get(receipt.threadId) ?? [];
     if (receipt.turnId !== undefined) {
       const matched = turns.find(
         (turn) => turn.operationId === receipt.turnId && turn.model !== undefined,

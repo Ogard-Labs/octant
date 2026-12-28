@@ -9,7 +9,7 @@ import {
   type ThreadSecretMemoryRecord,
 } from "@octant/contracts/thread-secrets";
 import { Schema } from "effect";
-import { readAggregateVersion } from "../persistence/chatProjection";
+import { readAggregateVersion } from "../persistence/folderlessThreadProjection";
 import type { Journal } from "../persistence/journal";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 import type { ProviderCredentialStore } from "../providers/credentialBrokerClient";

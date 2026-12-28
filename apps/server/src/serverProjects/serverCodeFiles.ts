@@ -12,7 +12,7 @@ import {
   decodeCodeRelativePath,
   type CodeCheckoutId,
   type CodeRelativePath,
-} from "@octant/contracts/code";
+} from "@octant/contracts/checkout-threads";
 import { classifyPathContainment } from "@octant/domain";
 import type { CodeConfinedFileRead } from "../code/codeConfinedFileRead";
 import type { CodeContentStore } from "../code/codeContentStore";

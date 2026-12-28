@@ -4,7 +4,7 @@ import type { ProjectGithubAccounts } from "../github/projectGithubAccounts";
 import {
   readToolEnabledThreadWithoutFolder,
   readToolEnabledChatView,
-} from "../chat/chatToolAuthority";
+} from "../chat/folderlessToolAuthority";
 import type { ComputerLinksPort } from "../environment/computerLinkRequests";
 import {
   enabledModes,
@@ -68,7 +68,7 @@ import {
   type ProviderContextBlock,
   type UtcTimestamp,
   type WindowId,
-  type WorkAccess,
+  type FolderThreadAccess,
 } from "@octant/contracts";
 import {
   authorizeAgentRunCreation,
@@ -82,8 +82,8 @@ import {
   createAgentRunChildToolHosts,
 } from "../agentRun/agentRunChildTools";
 import { isRoutineHostScope } from "../routineHostScope";
-import { stableCodeFileId } from "./code";
-import { readFolderlessThreadView } from "../chat/chatService";
+import { stableCodeFileId } from "./checkoutThreads";
+import { readFolderlessThreadView } from "../chat/folderlessThreadService";
 import { FolderThreadProjection } from "../work/folderThreadProjection";
 import { awaitsLeadApproval } from "../harness/leadApprovalAttention";
 import { ManagedWorktreeReceiptStore } from "../code/managedWorktreeReceiptStore";
@@ -185,10 +185,10 @@ import { ThreadFinishedReceiptStore } from "../finishedReceipts/finishedReceiptS
 import { effectiveAgentRunExecutionTarget } from "@octant/domain/agent-run-policy";
 import type { MultiModelCandidateRuntimeFacts } from "@octant/domain/multi-model-pool-policy";
 import {
-  activeChatTurns,
+  activeFolderlessTurns,
   browserToolTransport,
   clampTurnAccessPosture,
-  chatTurnAnsweredAttempt,
+  folderlessTurnAnsweredAttempt,
   modelCanTakeDelegatedWork,
   isNativeHarnessDriverKind,
   isToolAllowedByAllowlist,
@@ -521,7 +521,7 @@ export function resolveAgentRunParentThreadTitle(input: {
  * The bounded parent-thread selection a Chat child is admitted with.
  *
  * Superseded turns stay journaled but are no longer part of the conversation
- * the parent is having, so the selection is folded with `activeChatTurns`: an
+ * the parent is having, so the selection is folded with `activeFolderlessTurns`: an
  * abandoned branch must never ride along beside its replacement. For the same
  * reason only a `completed` attempt contributes an answer, because an attempt
  * that failed, was interrupted or cancelled, or has not finished arriving left
@@ -540,7 +540,7 @@ export function admittedParentChatContext(
     if (text.length === 0) return;
     blocks.push({ kind, text });
   };
-  for (const turn of activeChatTurns(view.turns)) {
+  for (const turn of activeFolderlessTurns(view.turns)) {
     admit("user-message", bodies.get(String(turn.userMessageRef.contentId)));
     // Admitted before the block budget is spent, not after: an abandoned
     // fragment that reached `blocks` would occupy a slot the cap below then
@@ -551,7 +551,7 @@ export function admittedParentChatContext(
     // No block kind can mark text as partial, so an unfinished attempt
     // contributes nothing, and a regeneration's replaced answer contributes
     // nothing the same way; the turn's prompt is still admitted above.
-    const attempt = chatTurnAnsweredAttempt(turn);
+    const attempt = folderlessTurnAnsweredAttempt(turn);
     if (attempt === undefined) continue;
     for (const reference of attempt.responseRefs) {
       admit("assistant-message", bodies.get(String(reference.contentId)));
@@ -616,7 +616,7 @@ export function createAgentRunControlWorkspace(
 function outsideContentGatesHelpers(
   persistence: PersistenceService,
   turnLevels: {
-    readonly runningWorkTurnAccess: (threadId: string) => WorkAccess | undefined;
+    readonly runningFolderTurnAccess: (threadId: string) => FolderThreadAccess | undefined;
     readonly codeParentActiveTurn: CodeParentActiveTurn;
     readonly resolveThreadStrict: (threadId: string) => boolean;
   },
@@ -856,7 +856,7 @@ export type AgentRunsDependencies = Pick<ServerStart, "options" | "persistence">
     | "selectCodeConversation"
     | "workCoordinatorProjection"
     | "folderThreadProjection"
-    | "workTurnProjection"
+    | "folderTurnProjection"
     | "resolveThreadStrict"
   > & {
     /** Each thread's durable folder for its runtime's own scratch. */
@@ -866,9 +866,9 @@ export type AgentRunsDependencies = Pick<ServerStart, "options" | "persistence">
     /** Available once the integration ports are wired, before any child starts. */
     readonly projectGithubAccounts: () => Pick<ProjectGithubAccounts, "launch">;
     /** The level a Work thread's running turn holds; wired later, read per call. */
-    readonly runningWorkTurnAccess: (threadId: string) => WorkAccess | undefined;
+    readonly runningFolderTurnAccess: (threadId: string) => FolderThreadAccess | undefined;
     /** Whether that turn started with the kept sandbox; wired later, read per call. */
-    readonly runningWorkTurnSandbox: (threadId: string) => boolean | undefined;
+    readonly runningFolderTurnSandbox: (threadId: string) => boolean | undefined;
     /** Emits a live work-list refresh when a subagent's wait state changes without journaling. */
     readonly onAgentRunWaitStateChanged?: () => void;
     /** The host's own keep-awake hold; absent when the desktop app owns the host. */
@@ -946,11 +946,11 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     personMemoryAccess,
     providerRuntimeRegistry,
     selectCodeConversation,
-    runningWorkTurnAccess,
-    runningWorkTurnSandbox,
+    runningFolderTurnAccess,
+    runningFolderTurnSandbox,
     windowAuthorityStore,
     folderThreadProjection,
-    workTurnProjection,
+    folderTurnProjection,
   } = deps;
 
   // The agent's own approval is the same wait a question is: the thread cannot
@@ -1244,7 +1244,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
               }));
           return {
             toolConstraints: [],
-            inPlan: coordinatorPlan || (runningWorkTurnAccess(id) ?? thread.access) === "plan",
+            inPlan: coordinatorPlan || (runningFolderTurnAccess(id) ?? thread.access) === "plan",
             // The level the lead's own gate judges, Strict included.
             carriesTools: carries(
               thread,
@@ -1715,7 +1715,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
           isTainted: (waiter) =>
             outsideContentGatesHelpers(
               persistence,
-              { runningWorkTurnAccess, codeParentActiveTurn, resolveThreadStrict },
+              { runningFolderTurnAccess, codeParentActiveTurn, resolveThreadStrict },
               String(waiter.parentThreadId),
             ) && !threadStandingAnswers.covers(String(waiter.parentThreadId), "delegation", true),
           parentThread: (waiter) => readAgentRunParentThread(persistence, waiter),
@@ -1796,8 +1796,8 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
         activeTurn: codeParentActiveTurn,
         liveTurnProvider: (threadId) => liveTurns.connection(threadId)?.providerInstanceId,
         strict: resolveThreadStrict,
-        runningWorkTurnAccess,
-        runningWorkTurnSandbox,
+        runningFolderTurnAccess,
+        runningFolderTurnSandbox,
       }),
     poolRouting: ({ request }) => {
       if (request.pool === undefined) return undefined;
@@ -1865,7 +1865,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
                   threadId: decodeThreadId(String(parentThreadId)),
                   externalContentIngested,
                   readThread: (id) => folderThreadProjection.read(id),
-                  readTurns: (id) => workTurnProjection.listForThread(id),
+                  readTurns: (id) => folderTurnProjection.listForThread(id),
                 })
               : selectCodeConversation(decodeThreadId(String(parentThreadId)));
           return selection.status === "available" ? selection : { unavailable: selection.reason };
@@ -1892,7 +1892,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
   const readHostCapabilities = (input: {
     readonly projectId?: ProjectId;
     readonly search?: string;
-    readonly ceiling?: WorkAccess;
+    readonly ceiling?: FolderThreadAccess;
     readonly forComposer?: true;
   }) => {
     const executionPolicy =
@@ -2105,7 +2105,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     outsideContentGatesHelpers: (parentThreadId) =>
       outsideContentGatesHelpers(
         persistence,
-        { runningWorkTurnAccess, codeParentActiveTurn, resolveThreadStrict },
+        { runningFolderTurnAccess, codeParentActiveTurn, resolveThreadStrict },
         parentThreadId,
       ),
     standingAnswers: threadStandingAnswers,
@@ -2297,7 +2297,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       });
     }
     if (route === "work") {
-      const turns = workTurnProjection.listForThread(decodeThreadId(parentThreadId));
+      const turns = folderTurnProjection.listForThread(decodeThreadId(parentThreadId));
       return observedChildren({
         parentThreadId,
         stoppable,
@@ -2410,7 +2410,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
   };
   /**
    * Synchronous per-candidate runtime facts for child pool routing,
-   * mirroring ChatService's probe semantics but reading only the already
+   * mirroring FolderlessThreadService's probe semantics but reading only the already
    * observed provider state (the same source as the readiness gate above):
    * an unconfigured, disabled, foreign-host, or not-yet-observed candidate
    * is honestly ineligible rather than probed at request time.
@@ -2469,7 +2469,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     /** The level a parent thread runs at, for the outside-content gate on helpers. */
     parentRunsAtFullAccess: (parentThreadId: string) =>
       parentRunsAtFullAccess(
-        { persistence, runningWorkTurnAccess, codeParentActiveTurn },
+        { persistence, runningFolderTurnAccess, codeParentActiveTurn },
         parentThreadId,
       ),
     agentRunChildWorktree,

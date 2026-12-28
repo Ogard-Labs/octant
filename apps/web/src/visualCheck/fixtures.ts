@@ -4,10 +4,10 @@ import type { ProviderUsageLimitsClient } from "@octant/client-runtime/provider-
 import type { UsageDashboardClient } from "@octant/client-runtime";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import type { PullRequestReviewClient } from "@octant/client-runtime";
-import type { CodeAttachmentReader } from "../code/CodeAttachmentGallery";
+import type { CheckoutAttachmentReader } from "../code/CheckoutAttachmentGallery";
 import {
   decodeAgentRunCenterSummary,
-  decodeCodeAttachmentReference,
+  decodeCheckoutAttachmentReference,
   decodeThreadId,
   decodeLocalUsageHistoryResponse,
   decodeProjectId,
@@ -22,7 +22,7 @@ import {
   decodeWorkspaceTabId,
   type AgentRunCenterSummary,
   type ClaudeAccountAccent,
-  type CodeAttachmentReference,
+  type CheckoutAttachmentReference,
   type CodeEnvironmentObservation,
   type DiscoverySnapshot,
   type LocalUsageHistoryResponse,
@@ -725,8 +725,8 @@ export function codeProjectClient(): ProjectClient {
 }
 
 /** One picture a thread was given, for the Environment panel's Sources row. */
-export const CODE_SOURCES: ReadonlyArray<CodeAttachmentReference> = [
-  decodeCodeAttachmentReference({
+export const CODE_SOURCES: ReadonlyArray<CheckoutAttachmentReference> = [
+  decodeCheckoutAttachmentReference({
     attachmentId: "00000000-0000-4000-8000-000000000a01",
     displayName: "settings-wireframe.png",
     mediaType: "image/png",
@@ -738,7 +738,7 @@ export const CODE_SOURCES: ReadonlyArray<CodeAttachmentReference> = [
 const ONE_PIXEL_PNG =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 
-export function codeSourceClient(): CodeAttachmentReader {
+export function codeSourceClient(): CheckoutAttachmentReader {
   return {
     attachment: async () => ({
       bytes: Uint8Array.from(atob(ONE_PIXEL_PNG), (character) => character.charCodeAt(0)),

@@ -9,12 +9,15 @@ import {
 } from "@octant/contracts";
 import { decodeWorkBoardView } from "@octant/contracts/work-board";
 import {
-  decodeChatCommandResult,
-  decodeChatNavigation,
+  decodeFolderlessThreadCommandResult,
+  decodeFolderlessThreadNavigation,
   decodeThreadWithoutFolder,
-} from "@octant/contracts/chat";
-import { ChatClientFailure, type ChatClient } from "@octant/client-runtime/chat-client";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+} from "@octant/contracts/folderless-threads";
+import {
+  FolderlessThreadClientFailure,
+  type FolderlessThreadClient,
+} from "@octant/client-runtime/folderless-thread-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import * as machineChanges from "@octant/client-runtime/machine-change-client";
 import type { FolderThreadClient } from "@octant/client-runtime/folder-thread-client";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -56,11 +59,11 @@ import { workBoardCard } from "./threadBoard/boardCards.test-fixtures";
  * a suite of its own is what keeps both sets honest.
  */
 describe("thread rest from the sidebar", () => {
-  function shell(codeClient: CodeClient, providerClient = providers()) {
+  function shell(checkoutThreadClient: CheckoutThreadClient, providerClient = providers()) {
     return (
       <App
-        chatClient={chats()}
-        codeClient={codeClient}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={checkoutThreadClient}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -71,11 +74,11 @@ describe("thread rest from the sidebar", () => {
   }
 
   /* Chat mode with no thread open, which is how a sidebar row is used. */
-  function chatShell(chatClient: ChatClient) {
+  function chatShell(folderlessThreadClient: FolderlessThreadClient) {
     return (
       <App
-        chatClient={chatClient}
-        codeClient={codes()}
+        folderlessThreadClient={folderlessThreadClient}
+        checkoutThreadClient={codes()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -99,7 +102,7 @@ describe("thread rest from the sidebar", () => {
     await import("./projects/ThreadSnoozeDialog");
   });
 
-  async function renderCodeWorkspace(api: CodeClient) {
+  async function renderCodeWorkspace(api: CheckoutThreadClient) {
     render(shell(api));
     // The sidebar can appear before the initial workspace takes focus and closes an open menu.
     await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
@@ -107,7 +110,7 @@ describe("thread rest from the sidebar", () => {
   }
 
   it("validates a custom local wake time before snoozing the selected thread", async () => {
-    const api: CodeClient = {
+    const api: CheckoutThreadClient = {
       ...codes(),
       execute: vi.fn(async () => {
         throw { category: "invalid", message: "This thread is waiting on you." };
@@ -337,7 +340,7 @@ describe("thread rest from the sidebar", () => {
   );
 
   it("says why the host refused to snooze a Code thread from its sidebar row", async () => {
-    const codeApi: CodeClient = {
+    const codeApi: CheckoutThreadClient = {
       ...codes(),
       execute: vi.fn(async () => {
         throw { category: "invalid", message: "This thread is waiting on you." };
@@ -365,7 +368,7 @@ describe("thread rest from the sidebar", () => {
   });
 
   it("snoozes the Code thread in front from the command palette", async () => {
-    const codeApi: CodeClient = {
+    const codeApi: CheckoutThreadClient = {
       ...codes(),
       execute: vi.fn(async () => {
         throw { category: "invalid", message: "This thread is waiting on you." };
@@ -500,10 +503,10 @@ describe("thread rest from the sidebar", () => {
   });
 
   it("says why the host refused to snooze a Chat thread from its sidebar row", async () => {
-    const chatApi: ChatClient = {
+    const chatApi: FolderlessThreadClient = {
       ...chats(),
       execute: vi.fn(async () => {
-        throw new ChatClientFailure({
+        throw new FolderlessThreadClientFailure({
           category: "invalid",
           message: "This thread is waiting on you.",
         });
@@ -608,7 +611,7 @@ describe("thread rest from the sidebar", () => {
     // The host as the window sees it: one thread, whose pin and lifecycle the
     // commands change and every later read reports.
     let held = listed;
-    const execute = vi.fn<ChatClient["execute"]>(async (command) => {
+    const execute = vi.fn<FolderlessThreadClient["execute"]>(async (command) => {
       if (command.kind === THREAD_COMMAND.text.pin) {
         const { pinned: _pinned, ...unpinned } = held;
         held = decodeThreadWithoutFolder({
@@ -623,21 +626,21 @@ describe("thread rest from the sidebar", () => {
           version: held.version + 1,
         });
       } else {
-        throw new ChatClientFailure({
+        throw new FolderlessThreadClientFailure({
           category: "invalid",
           message: "This fixture serves no such command.",
         });
       }
-      return decodeChatCommandResult({ kind: "thread-updated", thread: held });
+      return decodeFolderlessThreadCommandResult({ kind: "thread-updated", thread: held });
     });
-    const chatApi: ChatClient = {
+    const chatApi: FolderlessThreadClient = {
       ...base,
       bootstrap: vi.fn(async () => ({
         ...(await base.bootstrap()),
         threads: held.lifecycle === "active" ? [held] : [],
       })),
       navigation: vi.fn(async () =>
-        decodeChatNavigation({
+        decodeFolderlessThreadNavigation({
           threads:
             held.lifecycle === "active"
               ? [
@@ -810,7 +813,7 @@ describe("thread rest from the sidebar", () => {
       };
       render(
         <App
-          codeClient={codes()}
+          checkoutThreadClient={codes()}
           launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
           projectClient={workProjects()}
           projectWindowCapability={projectWindowCapability}

@@ -1,4 +1,4 @@
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -45,7 +45,7 @@ vi.mock("./code/xtermRuntime", () => ({
  * its tab forward and waiting for it to attach before the caret can go there.
  */
 describe("cycling terminals from the keyboard in the shell", () => {
-  function runningShells(): CodeClient {
+  function runningShells(): CheckoutThreadClient {
     return {
       ...codes(),
       executeOperation: vi.fn(async (command) =>
@@ -58,7 +58,7 @@ describe("cycling terminals from the keyboard in the shell", () => {
             } as never)
           : ({ kind: "operation-accepted", operationId: command.operationId } as never),
       ),
-    } as CodeClient;
+    } as CheckoutThreadClient;
   }
 
   const shownTerminal = (): HTMLElement =>
@@ -104,7 +104,7 @@ describe("cycling terminals from the keyboard in the shell", () => {
     const user = userEvent.setup();
     render(
       <App
-        codeClient={runningShells()}
+        checkoutThreadClient={runningShells()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
@@ -155,7 +155,7 @@ describe("cycling terminals from the keyboard in the shell", () => {
       );
     render(
       <App
-        codeClient={codeApi}
+        checkoutThreadClient={codeApi}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
@@ -203,15 +203,16 @@ describe("cycling terminals from the keyboard in the shell", () => {
     const running = runningShells();
     const codeApi = {
       ...running,
-      executeOperation: vi.fn(async (command: Parameters<CodeClient["executeOperation"]>[0]) =>
-        command.kind === "stop-terminal"
-          ? ({ kind: "operation-failed", operationId: command.operationId, failure } as never)
-          : running.executeOperation(command),
+      executeOperation: vi.fn(
+        async (command: Parameters<CheckoutThreadClient["executeOperation"]>[0]) =>
+          command.kind === "stop-terminal"
+            ? ({ kind: "operation-failed", operationId: command.operationId, failure } as never)
+            : running.executeOperation(command),
       ),
-    } as CodeClient;
+    } as CheckoutThreadClient;
     render(
       <App
-        codeClient={codeApi}
+        checkoutThreadClient={codeApi}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}

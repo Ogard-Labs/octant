@@ -9,7 +9,7 @@ import {
   type PersonalMoveResult,
 } from "@octant/contracts/thread-move-requests";
 import { projectExtraFolderRoots } from "@octant/domain";
-import type { CodeService } from "../code/codeService";
+import type { CheckoutThreadService } from "../code/checkoutThreadService";
 import {
   fetchHandover,
   handoverBranch,
@@ -19,7 +19,7 @@ import {
   publishHandover,
 } from "../code/gitHandoverBranch";
 import { cleanMoveCheckout } from "../code/managedWorktreeNodePorts";
-import { writeChatContent } from "../persistence/chatProjection";
+import { writeFolderlessContent } from "../persistence/folderlessThreadProjection";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { threadMoveHeld } from "../persistence/threadMoveOwnership";
 import { deterministicUuid } from "../deterministicUuid";
@@ -37,7 +37,7 @@ type Inbox = Extract<PersonalMoveCommand, { kind: "list-handovers" | "continue-h
 
 export function gitHandovers(options: {
   readonly persistence: PersistenceService;
-  readonly service: CodeService;
+  readonly service: CheckoutThreadService;
   readonly history: ReturnType<typeof personalMoveHistory>;
   readonly provider: () => ReturnType<typeof moveProvider>;
   readonly managedMoveCommand: typeof managedMoveCommand;
@@ -353,7 +353,7 @@ export function gitHandovers(options: {
               });
               const contentId = randomUUID();
               const digest = handoverDigest(body);
-              writeChatContent(connection, {
+              writeFolderlessContent(connection, {
                 contentId,
                 threadId,
                 role: "user",

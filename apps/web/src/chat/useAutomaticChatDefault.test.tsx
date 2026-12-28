@@ -1,10 +1,16 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
-import { createChatClient } from "@octant/client-runtime/chat-client";
-import { decodeChatSettings, type ChatBootstrap } from "@octant/contracts/chat";
+import { createFolderlessThreadClient } from "@octant/client-runtime/folderless-thread-client";
+import {
+  decodeFolderlessSettings,
+  type FolderlessThreadBootstrap,
+} from "@octant/contracts/folderless-threads";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAutomaticChatDefault } from "./useAutomaticChatDefault";
-import { useChatController, type ChatFailureListener } from "./useChatController";
+import {
+  useFolderlessThreadController,
+  type FolderlessThreadFailureListener,
+} from "./useFolderlessThreadController";
 
 const provider = "10000000-0000-4000-8000-000000000001";
 
@@ -45,7 +51,7 @@ function hostAnswering(answer: () => Response | Promise<Response>) {
     host.posts.push({ model: command.defaultModelId, version: command.expectedVersion });
     return host.answer();
   });
-  const client = createChatClient({
+  const client = createFolderlessThreadClient({
     baseUrl: "http://127.0.0.1:4310",
     fetch: fetch as never,
     windowCapability: "A".repeat(43),
@@ -63,7 +69,7 @@ const lost = () => Promise.reject(new TypeError("Failed to fetch"));
 function open(first: ReturnType<typeof hostAnswering>, modelId = "model-a") {
   return renderHook(
     ({ client, groups }) => {
-      const controller = useChatController({ client, navigationRefreshMs: 0 });
+      const controller = useFolderlessThreadController({ client, navigationRefreshMs: 0 });
       useAutomaticChatDefault({ host: client, controller, groups });
       return controller;
     },
@@ -194,22 +200,29 @@ describe("useAutomaticChatDefault", () => {
   });
 
   it("keeps a refusal while the controller lets go of its settings and reads them again", async () => {
-    const settings = decodeChatSettings(hostAnswering(refuse).settings);
+    const settings = decodeFolderlessSettings(hostAnswering(refuse).settings);
     const updateSettings = vi.fn(
-      async (_command: unknown, automatic?: { readonly onFailure: ChatFailureListener }) => {
+      async (
+        _command: unknown,
+        automatic?: { readonly onFailure: FolderlessThreadFailureListener },
+      ) => {
         automatic?.onFailure("unavailable", 503);
         return false;
       },
     );
     const host = {};
     const { rerender } = renderHook(
-      ({ bootstrap }: { readonly bootstrap: ChatBootstrap | undefined }) =>
+      ({ bootstrap }: { readonly bootstrap: FolderlessThreadBootstrap | undefined }) =>
         useAutomaticChatDefault({
           host,
           controller: { bootstrap, updateSettings },
           groups: offering("model-a"),
         }),
-      { initialProps: { bootstrap: { settings, threads: [] } as ChatBootstrap | undefined } },
+      {
+        initialProps: {
+          bootstrap: { settings, threads: [] } as FolderlessThreadBootstrap | undefined,
+        },
+      },
     );
     await pass(0);
     rerender({ bootstrap: undefined });

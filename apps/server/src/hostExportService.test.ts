@@ -1100,7 +1100,7 @@ describe("live GET /api/host-control/export across multiple and archived Project
         ],
       });
       const workRequestId = randomUUID();
-      const workTurnId = randomUUID();
+      const folderTurnId = randomUUID();
       journal.append({
         aggregate: { aggregateType: "work-turn", aggregateId: workRequestId },
         expectedVersion: 0,
@@ -1116,7 +1116,7 @@ describe("live GET /api/host-control/export across multiple and archived Project
               kind: "turn-accepted",
               requestId: workRequestId,
               threadId: ids.folderThreadArchivedProject,
-              turnId: workTurnId,
+              turnId: folderTurnId,
               projectId: ids.workProjectArchived,
               authority: {
                 hostId: "local",
@@ -1152,7 +1152,7 @@ describe("live GET /api/host-control/export across multiple and archived Project
               kind: "turn-updated",
               requestId: workRequestId,
               threadId: ids.folderThreadArchivedProject,
-              turnId: workTurnId,
+              turnId: folderTurnId,
               status: "completed",
               response: "Archived memo done",
               transcript: [

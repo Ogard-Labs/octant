@@ -1,5 +1,5 @@
 import type { ThreadId } from "@octant/contracts/thread-id";
-import type { CodeDiffLayout } from "@octant/contracts/code";
+import type { CodeDiffLayout } from "@octant/contracts/checkout-threads";
 
 export const CODE_DIFF_LAYOUT_STORAGE_KEY = "octant.code.diff-layout.v1";
 

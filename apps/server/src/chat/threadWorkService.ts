@@ -6,10 +6,10 @@ import {
   CorrelationId,
   EventId,
   UtcTimestamp,
-  decodeChatFailure,
+  decodeFolderlessThreadFailure,
   ThreadFollowUpCommand as ThreadFollowUpCommandSchema,
   ThreadWorkCommand as ThreadWorkCommandSchema,
-  type ChatFailure,
+  type FolderlessThreadFailure,
   type ThreadId,
   type ThreadFollowUp,
   type ThreadFollowUpUpdated,
@@ -38,7 +38,7 @@ import {
   readThreadWorkList,
   readThreadWorkState,
   type ProjectedThreadWorkState,
-} from "../persistence/chatProjection";
+} from "../persistence/folderlessThreadProjection";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 
 const decodeActorId = Schema.decodeUnknownSync(ActorId);
@@ -70,7 +70,7 @@ export interface ThreadWorkServiceOptions {
 export class ThreadWorkServiceError extends Error {
   override readonly name = "ThreadWorkServiceError";
 
-  constructor(readonly failure: ChatFailure) {
+  constructor(readonly failure: FolderlessThreadFailure) {
     super(failure.message);
   }
 }
@@ -199,7 +199,7 @@ export class ThreadWorkService {
       );
       if (currentVersion !== command.expectedVersion) {
         throw new ThreadWorkServiceError(
-          decodeChatFailure({
+          decodeFolderlessThreadFailure({
             category: "stale",
             message: "Thread follow-up changed; reload and retry.",
           }),
@@ -383,7 +383,7 @@ export class ThreadWorkService {
     const settings = this.#persistence.readShellSettings()?.settings ?? defaultShellSettings();
     if (!settings.textThreadsEnabled) {
       throw new ThreadWorkServiceError(
-        decodeChatFailure({
+        decodeFolderlessThreadFailure({
           category: "unavailable",
           message: "Text conversations are turned off.",
         }),
@@ -406,19 +406,19 @@ export class ThreadWorkService {
     if (error instanceof ThreadWorkPolicyRejected) {
       if (error.code === "stale-version") {
         return new ThreadWorkServiceError(
-          decodeChatFailure({
+          decodeFolderlessThreadFailure({
             category: "stale",
             message: "Thread work changed; reload and retry.",
           }),
         );
       }
       return new ThreadWorkServiceError(
-        decodeChatFailure({ category: "invalid", message: error.message }),
+        decodeFolderlessThreadFailure({ category: "invalid", message: error.message }),
       );
     }
     if (error instanceof ConcurrencyConflict) {
       return new ThreadWorkServiceError(
-        decodeChatFailure({
+        decodeFolderlessThreadFailure({
           category: "stale",
           message: "Thread work changed; reload and retry.",
         }),
@@ -429,7 +429,10 @@ export class ThreadWorkService {
     }
     if (error instanceof Error && error.name === "EventPayloadInvalid") {
       return new ThreadWorkServiceError(
-        decodeChatFailure({ category: "invalid", message: "Thread work command is invalid." }),
+        decodeFolderlessThreadFailure({
+          category: "invalid",
+          message: "Thread work command is invalid.",
+        }),
       );
     }
     return this.#unavailable();
@@ -437,7 +440,7 @@ export class ThreadWorkService {
 
   #unavailable(error?: unknown): ThreadWorkServiceError {
     return new ThreadWorkServiceError(
-      decodeChatFailure({
+      decodeFolderlessThreadFailure({
         category: "unavailable",
         message: persistenceFailureMessage(error, "Thread work storage is unavailable."),
       }),

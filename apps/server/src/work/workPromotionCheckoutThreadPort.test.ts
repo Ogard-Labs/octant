@@ -45,7 +45,7 @@ describe("createWorkPromotionCheckoutThreadPort", () => {
     );
 
     const port = createWorkPromotionCheckoutThreadPort({
-      codeService: {
+      checkoutThreadService: {
         execute: execute as never,
         bootstrap: async () => ({ threads: [], checkouts: [], settings: {} }) as never,
       },
@@ -76,7 +76,7 @@ describe("createWorkPromotionCheckoutThreadPort", () => {
 
   it("still rejects filesystem authority markers in the origin summary", async () => {
     const port = createWorkPromotionCheckoutThreadPort({
-      codeService: {
+      checkoutThreadService: {
         execute: async (_windowId, command) => {
           if (command.kind === "prepare-code-project-checkout") {
             return {

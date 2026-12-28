@@ -57,7 +57,7 @@ import {
   type ThreadMentionTranscriptEntry,
   type ThreadsToolOperation,
   type WindowId,
-  type WorkAccess,
+  type FolderThreadAccess,
 } from "@octant/contracts";
 import {
   MAX_AGENT_MESSAGE_RECIPIENTS,
@@ -78,22 +78,22 @@ import {
   siblingThreadReference,
   siblingThreadWaitMs,
   threadsToolOperations,
-  workAccessOfPosture,
-  workAccessWithin,
+  folderThreadAccessOfPosture,
+  folderThreadAccessWithin,
   type SiblingThreadCaller,
   type SiblingThreadFacts,
   type SiblingThreadReadDepth,
 } from "@octant/domain";
 import { Schema } from "effect";
 import type { MemberActionSent } from "../hub/peerThreadActionsJournal";
-import { launchDetails, workAccessOf } from "./crossProjectLaunch";
+import { launchDetails, folderThreadAccessOf } from "./crossProjectLaunch";
 import type { RemoteThreadsPort } from "../hub/remoteThreadsClient";
 import { frameExternalContentForModel } from "../context/externalContentFraming";
 import type {
   ExternalContentIngestionResult,
   RecordExternalContentIngestionInput,
 } from "../context/externalContentIngestionStore";
-import { readAggregateVersion } from "../persistence/chatProjection";
+import { readAggregateVersion } from "../persistence/folderlessThreadProjection";
 import type { Journal } from "../persistence/journal";
 import { ConcurrencyConflict } from "../persistence/journalErrors";
 import type { SqliteConnection } from "../persistence/sqlitePort";
@@ -239,13 +239,13 @@ export interface SiblingThreadSource {
    * Project here, or undefined where it no longer names the Project. Read on
    * every action, so lowering or ending the grant holds the threads they started.
    */
-  readonly memberActs?: (memberId: string, projectId: ProjectId) => WorkAccess | undefined;
+  readonly memberActs?: (memberId: string, projectId: ProjectId) => FolderThreadAccess | undefined;
   /** A Work or Code thread's level now, where the source can read it. */
-  readonly threadLevel?: (threadId: SiblingThreadId) => WorkAccess | undefined;
+  readonly threadLevel?: (threadId: SiblingThreadId) => FolderThreadAccess | undefined;
   readonly readCapabilities?: (input: {
     readonly projectId?: ProjectId;
     readonly search?: string;
-    readonly ceiling?: WorkAccess;
+    readonly ceiling?: FolderThreadAccess;
   }) => {
     readonly targets: ReadonlyArray<unknown>;
     readonly unavailableTargets: ReadonlyArray<unknown>;
@@ -498,7 +498,7 @@ export class SiblingThreadsService {
     readonly threadId?: SiblingThreadId;
     readonly operation: PeerThreadActOperation;
     readonly fields: Readonly<Record<string, unknown>>;
-    readonly callerLevel: WorkAccess;
+    readonly callerLevel: FolderThreadAccess;
     readonly signal?: AbortSignal;
   }): Promise<ThreadLifecycleToolOutcome> {
     const refusedAs = (outcome: SiblingThreadOutcome): ThreadLifecycleToolOutcome => ({
@@ -1590,7 +1590,7 @@ export function createThreadsTools(input: {
    * action on another member's computer carries it, and that computer holds
    * the action to the lower of it and the level its grant gives this one.
    */
-  readonly callerAccess?: () => WorkAccess;
+  readonly callerAccess?: () => FolderThreadAccess;
   /** The host's message delivery, where this mode's turns carry messages. */
   readonly messaging?: Pick<
     AgentMessageService,
@@ -1837,7 +1837,7 @@ export function createThreadsTools(input: {
             return policy("capabilities projectId must be a Project UUID.");
           }
         }
-        const callerLevel = input.callerAccess?.() ?? workAccessOfPosture(currentPosture());
+        const callerLevel = input.callerAccess?.() ?? folderThreadAccessOfPosture(currentPosture());
         if (typeof fields.member === "string" && fields.member.trim().length > 0) {
           let memberId: HubMemberId;
           try {
@@ -2017,7 +2017,9 @@ export function createThreadsTools(input: {
             : input.source.memberActs?.(held, target.projectId);
         const targetLevel = input.source.threadLevel?.(target.threadId);
         return (
-          level !== undefined && targetLevel !== undefined && workAccessWithin(targetLevel, level)
+          level !== undefined &&
+          targetLevel !== undefined &&
+          folderThreadAccessWithin(targetLevel, level)
         );
       };
       /** One action on a thread, or a launch, on another member's computer. */
@@ -2035,7 +2037,7 @@ export function createThreadsTools(input: {
         // The receiving computer names its own thread and Project; the rest
         // of the call is the action's own fields.
         const { operation: _operation, reference: _reference, member: _member, ...rest } = fields;
-        const callerLevel = input.callerAccess?.() ?? workAccessOfPosture(currentPosture());
+        const callerLevel = input.callerAccess?.() ?? folderThreadAccessOfPosture(currentPosture());
         // Strict on this thread holds here, as for the same action on this
         // computer: a content read counts against the turn's read cap, and
         // every write asks the person first, in the local action's words.
@@ -2074,7 +2076,8 @@ export function createThreadsTools(input: {
             if (
               !current() ||
               currentPosture() === "plan" ||
-              callerLevel !== (input.callerAccess?.() ?? workAccessOfPosture(currentPosture()))
+              callerLevel !==
+                (input.callerAccess?.() ?? folderThreadAccessOfPosture(currentPosture()))
             ) {
               return policy("The link or access changed. Review the action again.");
             }
@@ -3233,7 +3236,7 @@ function remoteActionSummary(
     readonly projectId: ProjectId;
     readonly threadId?: SiblingThreadId;
   },
-  callerLevel: WorkAccess,
+  callerLevel: FolderThreadAccess,
 ): string {
   const text = (value: unknown) => (typeof value === "string" ? value : "");
   const thread = `"${
@@ -3262,7 +3265,7 @@ function remoteActionSummary(
         `Start ${String(specs.length)} thread(s) in Project ${String(target.projectId)} on another computer?`,
         ...specs.map(
           (spec) =>
-            `- "${spec.title}" at ${accessLevelName(spec.level === undefined ? callerLevel : workAccessOf(spec.level))} or lower${launchDetails(spec)}${spec.message === undefined ? "" : `: ${spec.message}`}`,
+            `- "${spec.title}" at ${accessLevelName(spec.level === undefined ? callerLevel : folderThreadAccessOf(spec.level))} or lower${launchDetails(spec)}${spec.message === undefined ? "" : `: ${spec.message}`}`,
         ),
       ].join("\n");
     }

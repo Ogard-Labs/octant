@@ -17,11 +17,11 @@ import {
   TOOL_EGRESS_THREAD_AGGREGATE,
   decodeCodeCheckoutIdentity,
   decodeCodeRelativePath,
-  decodeCodeSettings,
+  decodeCheckoutSettings,
   decodeThreadWithCheckout,
   decodeEventActor,
   decodeToolActionAuthority,
-  type CodeSettings,
+  type CheckoutSettings,
   type ThreadWithCheckout,
   type CustomCodeDebugAdapter,
   type WindowId,
@@ -246,7 +246,7 @@ async function host(
     clock: () => now,
   });
 
-  let settings: CodeSettings = decodeCodeSettings({
+  let settings: CheckoutSettings = decodeCheckoutSettings({
     defaultExecutionPolicy: "approval-gated",
     defaultPermissionPersistence: "current-session",
     requireGitRepository: false,
@@ -474,7 +474,7 @@ async function host(
     installed,
     configuration,
     install: async (spec: CustomCodeDebugAdapter) => {
-      settings = decodeCodeSettings({
+      settings = decodeCheckoutSettings({
         ...settings,
         version: settings.version + 1,
         codeToolchains: {
@@ -486,7 +486,7 @@ async function host(
     },
     enable: async () => {
       const adapters = settings.codeToolchains?.customDebugAdapters ?? [];
-      settings = decodeCodeSettings({
+      settings = decodeCheckoutSettings({
         ...settings,
         version: settings.version + 1,
         codeToolchains: {
@@ -497,7 +497,7 @@ async function host(
     },
     switchComponent: async (desired: boolean) => {
       const adapters = settings.codeToolchains?.customDebugAdapters ?? [];
-      settings = decodeCodeSettings({
+      settings = decodeCheckoutSettings({
         ...settings,
         version: settings.version + 1,
         codeToolchains: {

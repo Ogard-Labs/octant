@@ -155,7 +155,7 @@ withWorker("the workflow skill's examples", () => {
           }
         : { kind: "text", text: "Checked." };
     const thread = await host.createFolderThread();
-    const turn = await host.startWorkTurnAs(
+    const turn = await host.startFolderTurnAs(
       "window",
       thread,
       "[fx:check-tests] Check the workflow.",

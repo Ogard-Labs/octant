@@ -1,7 +1,7 @@
 import { memo, useContext, useMemo, useState } from "react";
 import { StyleSheet, View, type ViewProps } from "react-native";
 import * as Clipboard from "expo-clipboard";
-import type { ChatMessagePart, ReplyDetailLevel } from "@octant/contracts";
+import type { FolderlessMessagePart, ReplyDetailLevel } from "@octant/contracts";
 import type { MobileProviderDirectoryEntry } from "@octant/client-runtime";
 import { agentMentionDraft } from "./agentMentionDraft";
 import { radii, useTheme } from "../../design-system";
@@ -13,7 +13,7 @@ import { MessageMenu } from "./MessageMenu";
 import { ReadAloudContext } from "../voice/ReadAloudContext";
 import { READ_ALOUD_COPY } from "../voice/readAloudCopy";
 import { MOBILE_COPY } from "../copy";
-import { resolveChatMessageParts } from "./messageDocument";
+import { resolveFolderlessMessageParts } from "./messageDocument";
 import { ReasoningPart } from "./ReasoningPart";
 import { ToolActivity, type ToolCall } from "./ToolActivity";
 import { mobileReplyDetailPresentation } from "./replyDetailPresentation";
@@ -36,7 +36,7 @@ export interface MessageBubbleProps {
   readonly providerDirectory?: ReadonlyArray<MobileProviderDirectoryEntry>;
   readonly agentLabels?: ReadonlyMap<string, string> | undefined;
   /** Structured parts from host when present (preferred over body fences). */
-  readonly parts?: ReadonlyArray<ChatMessagePart>;
+  readonly parts?: ReadonlyArray<FolderlessMessagePart>;
   readonly testID?: string;
   readonly onReplyLayout?: ViewProps["onLayout"];
   /**
@@ -61,11 +61,11 @@ export interface MessageBubbleProps {
 }
 
 type DisplayPart =
-  | Exclude<ChatMessagePart, { readonly kind: "tool" }>
+  | Exclude<FolderlessMessagePart, { readonly kind: "tool" }>
   | { readonly kind: "tools"; readonly calls: ReadonlyArray<ToolCall> };
 
 /** Joins consecutive tool calls so a run of them draws as one rail. */
-function groupToolCalls(parts: ReadonlyArray<ChatMessagePart>): ReadonlyArray<DisplayPart> {
+function groupToolCalls(parts: ReadonlyArray<FolderlessMessagePart>): ReadonlyArray<DisplayPart> {
   const grouped: Array<DisplayPart> = [];
   for (const part of parts) {
     if (part.kind !== "tool") {
@@ -116,7 +116,7 @@ export const MessageBubble = memo(function MessageBubble(props: MessageBubblePro
   const parts = useMemo(
     () =>
       groupToolCalls(
-        resolveChatMessageParts({
+        resolveFolderlessMessageParts({
           role: props.role,
           body: props.body,
           ...(props.parts === undefined ? {} : { parts: props.parts }),

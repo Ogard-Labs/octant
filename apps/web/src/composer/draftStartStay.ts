@@ -1,5 +1,5 @@
 import { findPickerModel, type ModelPickerSelection, type PickerGroup } from "@octant/domain";
-import type { WorkAccess } from "@octant/contracts";
+import type { FolderThreadAccess } from "@octant/contracts";
 import type { FirstSendReceipt } from "./firstSend";
 
 /** What one start reached, as the create path reports it to a composer that stays. */
@@ -18,7 +18,7 @@ export interface DraftStartStay {
   readonly queued?: FirstSendReceipt;
   readonly report: (outcome: DraftStartOutcome) => void;
   /** The level chosen for a Work thread when it was sent: the next draft may choose another. */
-  readonly workAccess?: WorkAccess;
+  readonly folderThreadAccess?: FolderThreadAccess;
 }
 
 export interface DraftStartResult {

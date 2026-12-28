@@ -9,7 +9,7 @@ import type { PendingRequestRead } from "../pendingRequests/usePendingRequests";
 import { gitlabPullRequestReads } from "../code/gitlabPullRequestReads";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { CodeCheckChoice } from "../code/checkoutThreadCommands";
-import type { ThreadWithCheckout } from "@octant/contracts/code";
+import type { ThreadWithCheckout } from "@octant/contracts/checkout-threads";
 import {
   decodeUtcTimestamp,
   type WorkBoardQuery,
@@ -33,7 +33,7 @@ import {
   buildAutomationEditorCatalog,
 } from "@octant/domain/automation-editor-catalog";
 import type { AgentProfile } from "@octant/contracts/agent-profile";
-import type { CodeBootstrap } from "@octant/contracts/code";
+import type { CheckoutThreadBootstrap } from "@octant/contracts/checkout-threads";
 import type { ThreadNavigationItem } from "../shell/navigationModel";
 import type { CheckoutProviderChoice } from "../code/checkoutThreadCreate";
 import type { ServerCodeProject, ServerWorkProject } from "../projects/serverProjectEntries";
@@ -67,7 +67,7 @@ import type { OctantHostBridge } from "../shell/hostBridge";
 import type { useShellController } from "../shell/useShellController";
 import { WorkspaceRailLayers, type WorkspaceRailLayersProps } from "../shell/WorkspaceRailLayers";
 import type { useFolderThreadNavigation } from "../work/useFolderThreadNavigation";
-import type { CodeController } from "../code/useCodeController";
+import type { CheckoutThreadController } from "../code/useCheckoutThreadController";
 import { codeBoardCoordinators, coordinatorTitleByWorker } from "../code/codeBoardCoordinators";
 import { workerListingFor } from "../code/coordinatorWorkerListing";
 import type { createLaunchedShellClients } from "./createLaunchedShellClients";
@@ -89,10 +89,10 @@ export interface AutomationCatalogSource {
   readonly chatProviderChoices: ReadonlyArray<CheckoutProviderChoice>;
   readonly workProviderChoices: ReadonlyArray<CheckoutProviderChoice>;
   readonly codeProviderChoices: ReadonlyArray<CheckoutProviderChoice>;
-  readonly codeBootstrap?: CodeBootstrap;
+  readonly checkoutThreadBootstrap?: CheckoutThreadBootstrap;
   readonly serverCodeProjects: ReadonlyArray<ServerCodeProject>;
   readonly serverWorkProjects: ReadonlyArray<ServerWorkProject>;
-  readonly chatNavigationRows: ReadonlyArray<ThreadNavigationItem>;
+  readonly folderlessThreadNavigationRows: ReadonlyArray<ThreadNavigationItem>;
 }
 
 export interface ReaderPagesContainerProps {
@@ -128,8 +128,8 @@ export interface ReaderPagesContainerProps {
     | "startNewThread"
     | "selectProjectPullRequest"
     | "selectProjectPullRequestIdentity"
-    | "sendBackChatTurn"
-    | "sendBackCodeTurn"
+    | "sendBackFolderlessTurn"
+    | "sendBackCheckoutTurn"
     | "sendPullRequestLineNotes"
     | "setAgentsCenterOpen"
     | "setArtifactLibraryOpen"
@@ -185,8 +185,8 @@ export interface ReaderPagesContainerProps {
   /** Off when the Board plugin is switched off. */
   readonly threadBoardAvailable: boolean;
   readonly boardProjects: WorkspaceRailLayersProps["boardProjects"];
-  readonly codeNavigationRows: CodeController["navigation"];
-  readonly boardCheckouts?: CodeBootstrap["checkouts"] | undefined;
+  readonly checkoutThreadNavigationRows: CheckoutThreadController["navigation"];
+  readonly boardCheckouts?: CheckoutThreadBootstrap["checkouts"] | undefined;
   /** The Show workers choice, so the board lists workers only where it was asked to. */
   readonly codeWorkerListingSettings?: Parameters<typeof workerListingFor>[0];
   readonly codePullRequestsOpen: boolean;
@@ -250,7 +250,7 @@ export interface ReaderPagesContainerProps {
   readonly serverUrl: string;
   readonly settings: NonNullable<ShellController["settings"]>;
   readonly windowCapability: string;
-  readonly workNavigationRows: ReturnType<typeof useFolderThreadNavigation>["navigation"];
+  readonly folderThreadNavigationRows: ReturnType<typeof useFolderThreadNavigation>["navigation"];
   readonly workProviderGroups: ReturnType<typeof buildModelPickerGroups>;
   readonly folderThreads: ReadonlyArray<ThreadWithFolderGrant> | undefined;
   readonly workspace: NonNullable<ShellController["workspace"]>;
@@ -316,7 +316,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     boundCodeProjectId,
     threadBoardOpen,
     boardProjects,
-    codeNavigationRows,
+    checkoutThreadNavigationRows,
     codeWorkerListingSettings,
     codePullRequestsOpen,
     codeProviderGroups,
@@ -355,7 +355,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     serverUrl,
     settings,
     windowCapability,
-    workNavigationRows,
+    folderThreadNavigationRows,
     workProviderGroups,
     folderThreads,
     workspace,
@@ -369,15 +369,15 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     agentRunClient,
     automationClient,
     automationNotificationClient,
-    chatClient,
-    codeClient,
+    folderlessThreadClient,
+    checkoutThreadClient,
     pullRequestReviewClient,
     imageGenerationClient,
     pendingRequestClient,
     loadScriptedWorkflowClient,
     workRequestClient,
     folderThreadClient,
-    workTurnClient,
+    folderTurnClient,
   } = props.clients;
   // Threads with a request waiting for the person, as `mode:threadId` keys, so
   // the Workflows page can tell a step's own turn waiting for the person.
@@ -443,14 +443,14 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     ],
   );
   const answerClients = useMemo(
-    () => ({ chatClient, codeClient, workRequestClient, workTurnClient }),
-    [chatClient, codeClient, workRequestClient, workTurnClient],
+    () => ({ folderlessThreadClient, checkoutThreadClient, workRequestClient, folderTurnClient }),
+    [folderlessThreadClient, checkoutThreadClient, workRequestClient, folderTurnClient],
   );
 
   // A worker's row names its coordinator, read from the window's thread list.
   const workerCoordinatorTitles = useMemo(
-    () => coordinatorTitleByWorker(codeNavigationRows),
-    [codeNavigationRows],
+    () => coordinatorTitleByWorker(checkoutThreadNavigationRows),
+    [checkoutThreadNavigationRows],
   );
 
   // Build the Automation editor catalog strictly on demand when the Automation
@@ -496,16 +496,16 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
             .filter((group) => group.runtime === "octant-harness")
             .map((group) => String(group.instance.id)),
         ].join("\0");
-  const automationCatalogCodeBootstrapKey =
-    !automationCenterVisible || automationCatalogSource?.codeBootstrap === undefined
+  const automationCatalogCheckoutThreadBootstrapKey =
+    !automationCenterVisible || automationCatalogSource?.checkoutThreadBootstrap === undefined
       ? ""
       : [
-          String(automationCatalogSource.codeBootstrap.settings.version),
-          ...automationCatalogSource.codeBootstrap.threads.map(
+          String(automationCatalogSource.checkoutThreadBootstrap.settings.version),
+          ...automationCatalogSource.checkoutThreadBootstrap.threads.map(
             (thread) =>
               `${String(thread.id)}:${String(thread.projectId)}:${String(thread.checkoutId)}:${String(thread.bindingRevisionId)}:${String(thread.repositoryId)}`,
           ),
-          ...automationCatalogSource.codeBootstrap.checkouts.map((checkout) => {
+          ...automationCatalogSource.checkoutThreadBootstrap.checkouts.map((checkout) => {
             const ownership =
               checkout.kind === "managed-worktree" ? String(checkout.ownershipReceiptId) : "";
             return `${String(checkout.id)}:${checkout.kind}:${checkout.availability}:${ownership}`;
@@ -533,9 +533,9 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
           modelId: String(choice.modelId),
         })),
       },
-      ...(automationCatalogSource.codeBootstrap === undefined
+      ...(automationCatalogSource.checkoutThreadBootstrap === undefined
         ? {}
-        : { codeBootstrap: automationCatalogSource.codeBootstrap }),
+        : { checkoutThreadBootstrap: automationCatalogSource.checkoutThreadBootstrap }),
       serverProjects: {
         code: automationCatalogSource.serverCodeProjects,
         work: automationCatalogSource.serverWorkProjects,
@@ -550,7 +550,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     });
   }, [
     automationCenterVisible,
-    automationCatalogCodeBootstrapKey,
+    automationCatalogCheckoutThreadBootstrapKey,
     automationCatalogProfileKey,
     automationCatalogProjectKey,
     automationCatalogProviderKey,
@@ -563,9 +563,9 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     !automationCenterVisible || automationCatalogSource === undefined
       ? undefined
       : automationThreadOptions({
-          chat: automationCatalogSource.chatNavigationRows,
-          work: workNavigationRows,
-          code: codeNavigationRows,
+          chat: automationCatalogSource.folderlessThreadNavigationRows,
+          work: folderThreadNavigationRows,
+          code: checkoutThreadNavigationRows,
         });
   const automationThreadChoicesKey =
     automationThreadChoices === undefined
@@ -597,8 +597,8 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
   // The Board, the Inbox and Active work settle a finished thread as its
   // sidebar row does, and offer it by what that row says now.
   const settleListed = useMemo(
-    () => listedThreadSettle(actions, codeNavigationRows, workNavigationRows),
-    [actions, codeNavigationRows, workNavigationRows],
+    () => listedThreadSettle(actions, checkoutThreadNavigationRows, folderThreadNavigationRows),
+    [actions, checkoutThreadNavigationRows, folderThreadNavigationRows],
   );
   const activeWork = useMemo<ActiveWorkViewProps>(
     () => ({
@@ -746,10 +746,10 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
             },
             onSendBack: (entry: ReviewEntry, prompt: string): Promise<ReviewActionOutcome> => {
               if (entry.mode === "code") {
-                return actions.sendBackCodeTurn(decodeThreadId(entry.threadId), prompt);
+                return actions.sendBackCheckoutTurn(decodeThreadId(entry.threadId), prompt);
               }
               if (entry.mode === "chat") {
-                return actions.sendBackChatTurn(decodeThreadId(entry.threadId), prompt);
+                return actions.sendBackFolderlessTurn(decodeThreadId(entry.threadId), prompt);
               }
               return Promise.resolve({
                 status: "refused",
@@ -790,14 +790,26 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     () =>
       projectWork({
         modeThreads: [...(folderThreads ?? []), ...(checkoutThreads ?? [])],
-        navigationRows: [...workNavigationRows, ...codeNavigationRows],
+        navigationRows: [...folderThreadNavigationRows, ...checkoutThreadNavigationRows],
         chatRows: folderlessThreadRows ?? [],
       }),
-    [folderlessThreadRows, codeNavigationRows, checkoutThreads, workNavigationRows, folderThreads],
+    [
+      folderlessThreadRows,
+      checkoutThreadNavigationRows,
+      checkoutThreads,
+      folderThreadNavigationRows,
+      folderThreads,
+    ],
   );
 
-  const archiveChatReader = useMemo(() => archiveReaderOf(chatClient), [chatClient]);
-  const archiveCodeReader = useMemo(() => archiveReaderOf(codeClient), [codeClient]);
+  const archiveChatReader = useMemo(
+    () => archiveReaderOf(folderlessThreadClient),
+    [folderlessThreadClient],
+  );
+  const archiveCodeReader = useMemo(
+    () => archiveReaderOf(checkoutThreadClient),
+    [checkoutThreadClient],
+  );
   const archiveWorkReader = useMemo(
     () => archiveReaderOf(folderThreadClient),
     [folderThreadClient],
@@ -899,11 +911,16 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
       <ProjectReviewModule
         key={projectPullRequestKey(row)}
         layout="page"
-        load={(next) => codeClient.queryProjectPullRequestDetail(next)}
+        load={(next) => checkoutThreadClient.queryProjectPullRequestDetail(next)}
         onMerge={(method, headSha) =>
-          codeClient.mergeProjectPullRequest === undefined || headSha === ""
+          checkoutThreadClient.mergeProjectPullRequest === undefined || headSha === ""
             ? Promise.resolve({ status: "unavailable", reason: "unavailable" } as const)
-            : codeClient.mergeProjectPullRequest({ ...query, method, headSha, confirmed: true })
+            : checkoutThreadClient.mergeProjectPullRequest({
+                ...query,
+                method,
+                headSha,
+                confirmed: true,
+              })
         }
         onOpenChat={actions.openProjectPullRequestChat}
         onOpenLinkedThread={(thread) =>
@@ -911,34 +928,48 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         }
         onSendLineNotes={actions.sendPullRequestLineNotes}
         query={query}
-        refresh={(command) => codeClient.refreshProjectPullRequestDetail(command)}
+        refresh={(command) => checkoutThreadClient.refreshProjectPullRequestDetail(command)}
         updatedAt={row.updatedAt}
-        loadPullRequests={(next) => codeClient.queryProjectPullRequests(next)}
-        {...(codeClient.mergeProjectPullRequestStack === undefined
-          ? {}
-          : { mergeStack: codeClient.mergeProjectPullRequestStack.bind(codeClient) })}
-        {...(codeClient.rebaseProjectPullRequestStack === undefined
-          ? {}
-          : { rebaseStack: codeClient.rebaseProjectPullRequestStack.bind(codeClient) })}
-        {...(codeClient.queryProjectPullRequestSwitches === undefined
-          ? {}
-          : { loadSwitches: codeClient.queryProjectPullRequestSwitches.bind(codeClient) })}
-        {...(codeClient.readProjectPullRequestActionContext === undefined ||
-        codeClient.actOnProjectPullRequest === undefined
+        loadPullRequests={(next) => checkoutThreadClient.queryProjectPullRequests(next)}
+        {...(checkoutThreadClient.mergeProjectPullRequestStack === undefined
           ? {}
           : {
-              loadActionContext: codeClient.readProjectPullRequestActionContext.bind(codeClient),
-              act: codeClient.actOnProjectPullRequest.bind(codeClient),
-              draftDescription: pullRequestDescriptionDraft(codeClient),
+              mergeStack:
+                checkoutThreadClient.mergeProjectPullRequestStack.bind(checkoutThreadClient),
             })}
-        {...(codeClient.setProjectPullRequestMergeWhenReady === undefined
+        {...(checkoutThreadClient.rebaseProjectPullRequestStack === undefined
           ? {}
           : {
-              setMergeWhenReady: codeClient.setProjectPullRequestMergeWhenReady.bind(codeClient),
+              rebaseStack:
+                checkoutThreadClient.rebaseProjectPullRequestStack.bind(checkoutThreadClient),
             })}
-        {...(codeClient.setProjectPullRequestAutoFix === undefined
+        {...(checkoutThreadClient.queryProjectPullRequestSwitches === undefined
           ? {}
-          : { setAutoFix: codeClient.setProjectPullRequestAutoFix.bind(codeClient) })}
+          : {
+              loadSwitches:
+                checkoutThreadClient.queryProjectPullRequestSwitches.bind(checkoutThreadClient),
+            })}
+        {...(checkoutThreadClient.readProjectPullRequestActionContext === undefined ||
+        checkoutThreadClient.actOnProjectPullRequest === undefined
+          ? {}
+          : {
+              loadActionContext:
+                checkoutThreadClient.readProjectPullRequestActionContext.bind(checkoutThreadClient),
+              act: checkoutThreadClient.actOnProjectPullRequest.bind(checkoutThreadClient),
+              draftDescription: pullRequestDescriptionDraft(checkoutThreadClient),
+            })}
+        {...(checkoutThreadClient.setProjectPullRequestMergeWhenReady === undefined
+          ? {}
+          : {
+              setMergeWhenReady:
+                checkoutThreadClient.setProjectPullRequestMergeWhenReady.bind(checkoutThreadClient),
+            })}
+        {...(checkoutThreadClient.setProjectPullRequestAutoFix === undefined
+          ? {}
+          : {
+              setAutoFix:
+                checkoutThreadClient.setProjectPullRequestAutoFix.bind(checkoutThreadClient),
+            })}
         pullRequestReviewClient={pullRequestReviewClient}
       />
     );
@@ -1024,13 +1055,13 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
             },
           })
         }
-        codeClient={codeClient}
+        checkoutThreadClient={checkoutThreadClient}
         {...(settings.folderThreadsEnabled
           ? {
               workBoard: {
                 loadBoard: (query: WorkBoardQuery) => folderThreadClient.queryBoard(query),
                 unreadThreadIds: new Set(
-                  workNavigationRows
+                  folderThreadNavigationRows
                     .filter((thread) => thread.unread === true)
                     .map((thread) => String(thread.threadId)),
                 ),
@@ -1042,13 +1073,13 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
           threadBoardOpen &&
           activeProject?.type === "code" &&
           activeProject.lifecycle === "active" &&
-          codeClient.branchConflicts
+          checkoutThreadClient.branchConflicts
             ? {
                 projectId: activeProject.id,
-                read: codeClient.branchConflicts,
+                read: checkoutThreadClient.branchConflicts,
                 revision: String(activeProject.version),
                 current: {
-                  navigation: codeNavigationRows,
+                  navigation: checkoutThreadNavigationRows,
                   threads: checkoutThreads ?? [],
                   checkouts: props.boardCheckouts ?? [],
                 },
@@ -1134,12 +1165,12 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         }}
         {...(selectedProjectPullRequestKey === undefined ? {} : { selectedProjectPullRequestKey })}
         codeBoardCoordinators={codeBoardCoordinators(
-          codeNavigationRows,
+          checkoutThreadNavigationRows,
           (projectId) => workerListingFor(codeWorkerListingSettings, projectId).board,
         )}
         unreadThreadIds={
           new Set(
-            codeNavigationRows
+            checkoutThreadNavigationRows
               .filter((thread) => thread.unread === true)
               .map((thread) => String(thread.threadId)),
           )
@@ -1153,7 +1184,12 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
           )
         }
         boardPendingRequests={{
-          answerClients: { chatClient, codeClient, workRequestClient, workTurnClient },
+          answerClients: {
+            folderlessThreadClient,
+            checkoutThreadClient,
+            workRequestClient,
+            folderTurnClient,
+          },
           feedRevision: navigationRevision,
           now,
           onOpenSubagent: actions.openSubagentRequest,
@@ -1194,9 +1230,15 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
           });
         }}
         archiveOpen={archiveOpen}
-        {...(archiveChatReader === undefined ? {} : { archiveChatClient: archiveChatReader })}
-        {...(archiveCodeReader === undefined ? {} : { archiveCodeClient: archiveCodeReader })}
-        {...(archiveWorkReader === undefined ? {} : { archiveWorkClient: archiveWorkReader })}
+        {...(archiveChatReader === undefined
+          ? {}
+          : { archiveFolderlessThreadClient: archiveChatReader })}
+        {...(archiveCodeReader === undefined
+          ? {}
+          : { archiveCheckoutThreadClient: archiveCodeReader })}
+        {...(archiveWorkReader === undefined
+          ? {}
+          : { archiveFolderThreadClient: archiveWorkReader })}
         archiveProjects={archiveProjects}
         onOpenArchivedThread={actions.openArchivedThread}
         onRestoreArchivedThread={actions.restoreArchivedThread}

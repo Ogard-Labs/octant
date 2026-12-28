@@ -13,7 +13,7 @@ import {
   type WorkBoardView,
   type ThreadWithFolderGrant,
   type ThreadId,
-  type WorkTurnState,
+  type FolderTurnState,
 } from "@octant/contracts";
 import { Schema } from "effect";
 import {
@@ -97,10 +97,10 @@ export interface WorkBoardEvidenceSource {
  */
 export function boardRuntimeActivityFromTurnsAndSignals(input: {
   readonly turns: ReadonlyArray<{
-    readonly status: WorkTurnState["status"];
-    readonly failure?: WorkTurnState["failure"];
-    readonly transcript: WorkTurnState["transcript"];
-    readonly carriedFrom?: WorkTurnState["carriedFrom"];
+    readonly status: FolderTurnState["status"];
+    readonly failure?: FolderTurnState["failure"];
+    readonly transcript: FolderTurnState["transcript"];
+    readonly carriedFrom?: FolderTurnState["carriedFrom"];
   }>;
   readonly pendingRequest: boolean;
   readonly pendingRequestKind?: "approval" | "user-input";
@@ -178,8 +178,8 @@ export function boardRuntimeActivityFromTurnsAndSignals(input: {
 }
 
 function turnInterrupted(turn: {
-  readonly failure?: WorkTurnState["failure"];
-  readonly transcript: WorkTurnState["transcript"];
+  readonly failure?: FolderTurnState["failure"];
+  readonly transcript: FolderTurnState["transcript"];
 }): boolean {
   if (turn.failure?.category === "interrupted") return true;
   return turn.transcript.some(

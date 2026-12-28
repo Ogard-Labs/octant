@@ -12,7 +12,7 @@ import type {
   ThreadBoardPullRequestIdentity,
 } from "@octant/contracts";
 import type { AutomationNotificationClient } from "@octant/client-runtime/automation-notification-client";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { ArtifactLibraryEntry } from "@octant/contracts/artifact-library";
 import type { ArtifactLibrarySurfaceProps } from "../artifacts/ArtifactLibrarySurface";
 import type { ImageGenerationClient } from "@octant/client-runtime/image-generation-client";
@@ -108,7 +108,7 @@ export interface WorkspaceRailLayersProps {
   readonly linearIssuesOpen: boolean;
   readonly linearClient: IntegrationClient;
   readonly onStartLinearThread?: (issue: LinearIssueThreadStart) => void;
-  readonly codeClient: CodeClient;
+  readonly checkoutThreadClient: CheckoutThreadClient;
   /** Omitted if this host has disabled its existing Work threads. */
   readonly workBoard?: Pick<FolderBoardProps, "loadBoard" | "unreadThreadIds">;
   readonly boardConflicts?: CheckoutBoardProps["conflicts"];
@@ -146,9 +146,9 @@ export interface WorkspaceRailLayersProps {
   /** Lets a waiting Board card answer its thread's question; absent without a reader. */
   readonly boardPendingRequests?: BoardPendingRequestSource;
   readonly archiveOpen?: boolean;
-  readonly archiveChatClient?: ArchiveViewProps["chatClient"];
-  readonly archiveCodeClient?: ArchiveViewProps["codeClient"];
-  readonly archiveWorkClient?: ArchiveViewProps["workClient"];
+  readonly archiveFolderlessThreadClient?: ArchiveViewProps["folderlessThreadClient"];
+  readonly archiveCheckoutThreadClient?: ArchiveViewProps["checkoutThreadClient"];
+  readonly archiveFolderThreadClient?: ArchiveViewProps["folderArchiveClient"];
   readonly archiveProjects?: ReadonlyArray<ArchiveProject>;
   readonly onOpenArchivedThread?: (entry: ArchivedThreadEntry) => void;
   readonly onRestoreArchivedThread?: ArchiveViewProps["onRestoreThread"];
@@ -215,7 +215,7 @@ export interface WorkspaceRailLayersProps {
 
 export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
   const boards: ThreadBoardSource = {
-    loadCode: (query) => props.codeClient.queryBoard(query),
+    loadCode: (query) => props.checkoutThreadClient.queryBoard(query),
     loadWork: props.workBoard?.loadBoard,
     coordinators: props.codeBoardCoordinators,
   };
@@ -309,10 +309,10 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
         <div className="code-board-layer">
           <LazyRailSurface label="Pull requests">
             <CodeProjectPullRequests
-              babysitClient={props.codeClient}
+              babysitClient={props.checkoutThreadClient}
               isNarrow={props.isNarrow}
-              load={(query) => props.codeClient.queryProjectPullRequests(query)}
-              refresh={(command) => props.codeClient.refreshProjectPullRequests(command)}
+              load={(query) => props.checkoutThreadClient.queryProjectPullRequests(query)}
+              refresh={(command) => props.checkoutThreadClient.refreshProjectPullRequests(command)}
               {...(props.onOpenProjects === undefined
                 ? {}
                 : { onOpenProjects: props.onOpenProjects })}
@@ -354,11 +354,11 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
             <CheckoutBoard
               key={props.workBoard === undefined ? "code" : "combined"}
               isNarrow={props.isNarrow}
-              loadBoard={(query) => props.codeClient.queryBoard(query)}
-              previewBranches={props.codeClient.previewBranches}
+              loadBoard={(query) => props.checkoutThreadClient.queryBoard(query)}
+              previewBranches={props.checkoutThreadClient.previewBranches}
               conflicts={props.boardConflicts}
               resolveUnconfirmedStep={(card, workId, outcome) =>
-                resolveUnconfirmedStep(props.codeClient, card, workId, outcome)
+                resolveUnconfirmedStep(props.checkoutThreadClient, card, workId, outcome)
               }
               {...(props.workBoard === undefined
                 ? {}
@@ -393,15 +393,15 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
         <div className="archive-layer">
           <LazyRailSurface label="Archive">
             <ArchiveView
-              {...(props.archiveChatClient === undefined
+              {...(props.archiveFolderlessThreadClient === undefined
                 ? {}
-                : { chatClient: props.archiveChatClient })}
-              {...(props.archiveCodeClient === undefined
+                : { folderlessThreadClient: props.archiveFolderlessThreadClient })}
+              {...(props.archiveCheckoutThreadClient === undefined
                 ? {}
-                : { codeClient: props.archiveCodeClient })}
-              {...(props.archiveWorkClient === undefined
+                : { checkoutThreadClient: props.archiveCheckoutThreadClient })}
+              {...(props.archiveFolderThreadClient === undefined
                 ? {}
-                : { workClient: props.archiveWorkClient })}
+                : { folderArchiveClient: props.archiveFolderThreadClient })}
               onOpenThread={props.onOpenArchivedThread}
               {...(props.onRestoreArchivedThread === undefined
                 ? {}

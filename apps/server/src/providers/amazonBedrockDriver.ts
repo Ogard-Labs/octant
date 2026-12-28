@@ -16,7 +16,7 @@ import { amazonBedrockRuntimeHost, amazonBedrockSigningScope } from "@octant/dom
 import { resolveModelInputModalities } from "@octant/domain/model-context-window";
 import {
   unsupportedChatCapabilities,
-  validateChatTurnInput,
+  validateFolderlessTurnInput,
 } from "@octant/provider-sdk/chat-conformance";
 import {
   cloudIamFailure,
@@ -392,7 +392,7 @@ function admitTurn(
   const model = observed?.models.find((candidate) => String(candidate.id) === String(modelId));
   const isVerifiedModel =
     observed?.verifiedToolModelIds?.some((id) => String(id) === String(modelId)) ?? false;
-  return validateChatTurnInput(
+  return validateFolderlessTurnInput(
     turn,
     {
       ...(observed?.capabilities ?? initialCapabilities),

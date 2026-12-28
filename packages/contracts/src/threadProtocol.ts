@@ -15,6 +15,12 @@ export const THREAD_ROUTES = [
   THREAD_ROUTE.checkout,
 ] as const;
 
+export const THREAD_NAVIGATION_TOPIC = {
+  text: "chat-navigation",
+  folder: "work-navigation",
+  checkout: "code-navigation",
+} as const;
+
 // Earlier workspace tabs and signed source receipts retain these exact keys.
 export const PREVIOUS_THREAD_KEY = {
   text: "chat-thread",

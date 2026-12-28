@@ -1,13 +1,13 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import type { WorkComposerImages } from "./useWorkComposerImages";
+import type { FolderComposerImages } from "./useFolderComposerImages";
 import { WorkImageAttachmentChips } from "./WorkImageAttachmentChips";
 
 function imagesOf(
   names: ReadonlyArray<string>,
   others: ReadonlyArray<File> = [],
-): WorkComposerImages {
+): FolderComposerImages {
   return {
     staged: [
       ...names.map((name, index) => ({
@@ -25,7 +25,7 @@ function imagesOf(
     ],
     message: undefined,
     remove: vi.fn(),
-  } as unknown as WorkComposerImages;
+  } as unknown as FolderComposerImages;
 }
 
 describe("WorkImageAttachmentChips", () => {

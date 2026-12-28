@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
-import { ThreadWithoutFolder, decodeThreadWithoutFolder } from "./chat";
-import { ThreadWithCheckout, decodeThreadWithCheckout } from "./code";
+import { ThreadWithoutFolder, decodeThreadWithoutFolder } from "./folderlessThreads";
+import { ThreadWithCheckout, decodeThreadWithCheckout } from "./checkoutThreads";
 import { decodeThread, decodeThreadId, ThreadId, type Thread } from "./thread";
 import { decodeThreadWithFolderGrant, ThreadWithFolderGrant } from "./folderThreads";
 

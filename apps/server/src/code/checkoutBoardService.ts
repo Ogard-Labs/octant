@@ -7,7 +7,7 @@ import {
   type CodeBoardStatus,
   type CodeBoardView,
   type CodeCheckoutIdentity,
-  type CodeNavigation,
+  type CheckoutThreadNavigation,
   type CodeRuntimeWork,
   type ThreadWithCheckout,
   type ThreadId,
@@ -141,7 +141,7 @@ function latestProviderTurn(
  * cut off. A turn the person rewound is no longer the thread's. It is looked up
  * only where a turn completed, so a board of other threads asks nothing.
  */
-export function latestCodeTurnEnded(
+export function latestCheckoutTurnEnded(
   works: ReadonlyArray<CodeBoardRuntimeWorkRecord>,
   rewoundTurnIds?: () => ReadonlySet<string>,
 ): boolean {
@@ -389,7 +389,7 @@ export type ThreadListBoardCard = Pick<
   | "pullRequestSummaries"
 >;
 
-type BoardList = Pick<CodeNavigation, "threads" | "plannerThreadIds">;
+type BoardList = Pick<CheckoutThreadNavigation, "threads" | "plannerThreadIds">;
 type ThreadListBoardEntry = Pick<CodeBoardThread, "thread" | "checkout">;
 
 export function readsAsCoordinator(

@@ -3,8 +3,8 @@ import {
   decodeThreadRepositoriesSelected,
   decodeThreadRepositoryResult,
   MAX_CHECKOUT_THREAD_LINKED_CHECKOUTS,
-  type CodeCommand,
-  type CodeFailure,
+  type CheckoutThreadCommand,
+  type CheckoutThreadFailure,
   type CodeSelectedRepository,
   type ThreadWithCheckout,
   type ThreadRepositoriesSelected,
@@ -13,7 +13,7 @@ import {
   type Project,
   type WindowId,
 } from "@octant/contracts";
-import { authorizeCodeOperation } from "@octant/domain/code-policy";
+import { authorizeCodeOperation } from "@octant/domain/checkout-thread-policy";
 import type { CodeFileOperationPort } from "./codeFileService";
 import type { GitScopedDiffResult } from "./gitObservationPort";
 import {
@@ -36,7 +36,7 @@ export const REPOSITORY_SELECTION_STREAM = "checkout-repositories";
 export const REPOSITORIES_SELECTED = "thread.repositories-selected@1";
 
 export function isThreadRepositoryCommand(
-  command: CodeCommand,
+  command: CheckoutThreadCommand,
 ): command is ThreadRepositoryCommand {
   return (
     command.kind === THREAD_COMMAND.checkout.readRepositories ||
@@ -138,7 +138,7 @@ export async function executeThreadRepositoryCommand(input: {
     readonly posture: ThreadWithCheckout["executionPolicy"];
   };
   readonly commit: (version: number, snapshot: ThreadRepositoriesSelected) => void;
-  readonly failure: (category: CodeFailure["category"], message: string) => Error;
+  readonly failure: (category: CheckoutThreadFailure["category"], message: string) => Error;
 }): Promise<ThreadRepositoryResult> {
   const { thread, command, ports, failure, signal } = input;
   const { project, strict, posture } = input.current();

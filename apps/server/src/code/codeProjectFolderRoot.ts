@@ -13,7 +13,7 @@ import {
   projectExtraFolderRoots,
   resolveWorktreeSetExtraFolders,
 } from "@octant/domain";
-import type { CodeFileRootResolution } from "./codeService";
+import type { CodeFileRootResolution } from "./checkoutThreadService";
 import {
   readyWorktreeSet,
   type ManagedWorktreeSetReceiptStore,

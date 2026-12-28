@@ -1,6 +1,6 @@
 import type { ProjectTerminalClient } from "@octant/client-runtime/project-terminal-client";
 import type { ThreadId } from "@octant/contracts";
-import { decodeCodeTerminalId, type CodeTerminalId } from "@octant/contracts/code";
+import { decodeCodeTerminalId, type CodeTerminalId } from "@octant/contracts/checkout-threads";
 import type { ProjectId } from "@octant/contracts/projects";
 import { Suspense, useContext, useEffect, useState } from "react";
 import { publishRunningProgram } from "../code/terminalShellPrograms";

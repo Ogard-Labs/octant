@@ -1,7 +1,7 @@
 import { Schema, SchemaAST } from "effect";
 import { describe, expect, it } from "vitest";
 import * as contracts from "./index";
-import { CodeRuntimeWork, decodeCodeRuntimeWork } from "./code";
+import { CodeRuntimeWork, decodeCodeRuntimeWork } from "./checkoutThreads";
 import { CodeOperationStreamFrame } from "./codeOperationEvents";
 import {
   RoutineAgentRequest,

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type {
   CodeCheckoutId,
   CodeFileMetadata,
@@ -24,7 +24,7 @@ interface Replacement {
 
 /** A bounded review followed by ordinary revision-checked saves; never blind replace-all. */
 export function CodeWorkspaceReplace(props: {
-  readonly client: Pick<CodeClient, "openFile" | "content" | "save">;
+  readonly client: Pick<CheckoutThreadClient, "openFile" | "content" | "save">;
   readonly drafts: EditorDraftStore;
   readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;

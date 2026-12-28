@@ -1829,7 +1829,7 @@ is granted in place of what was taken away.
   The default access for new threads is first run's question (Auto
   pre-selected and marked Recommended where the chosen provider has a
   reviewer, else Ask first; Full access is never pre-selected), stored as
-  `CodeSettings.defaultExecutionPolicy` with `defaultAutoApprove`. Settings ›
+  `CheckoutSettings.defaultExecutionPolicy` with `defaultAutoApprove`. Settings ›
   Threads › Access changes it (`code.settings-updated@1`); a Code Project may
   override it (`change-code-project-permission-mode`, journaled
   `project.code-permission-mode-changed@1`, which keeps the older

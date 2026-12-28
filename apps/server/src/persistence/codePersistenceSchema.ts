@@ -3,20 +3,20 @@ import type {
   CodeFileLifecycle,
   CodeRuntimeWorkKind,
   CodeRuntimeWorkState,
-  CodeSettings,
+  CheckoutSettings,
   CodeReviewFinding,
 } from "@octant/contracts";
 
 export const CODE_PROJECTION_SCHEMA_VERSION = 1;
 export const CODE_SETTINGS_KEY = "code-settings";
 
-export interface ProjectedCodeSettings {
-  readonly settings: CodeSettings;
+export interface ProjectedCheckoutSettings {
+  readonly settings: CheckoutSettings;
   readonly aggregateVersion: number;
   readonly lastSequence: number;
 }
 
-export interface CodeSettingsProjectionRow {
+export interface CheckoutSettingsProjectionRow {
   readonly projection_key: string;
   readonly schema_version: number;
   readonly settings_json: string;
@@ -118,7 +118,7 @@ export interface CodePlannerProposalProjectionRow {
   readonly last_sequence: number;
 }
 
-export function assertCodeProjectionSchema(schemaVersion: number): void {
+export function assertCheckoutThreadProjectionSchema(schemaVersion: number): void {
   if (schemaVersion !== CODE_PROJECTION_SCHEMA_VERSION) {
     throw new Error("unsupported Code projection schema version");
   }

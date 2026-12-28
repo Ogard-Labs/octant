@@ -63,13 +63,13 @@ function reader(
 
 function clients() {
   return {
-    chatClient: { execute: vi.fn(async () => ({})) },
-    codeClient: {
+    folderlessThreadClient: { execute: vi.fn(async () => ({})) },
+    checkoutThreadClient: {
       executeOperation: vi.fn(async () => ({ kind: "operation-accepted" })),
       putEvidence: vi.fn(async () => ({ evidenceId: "evidence-1" })),
     },
     workRequestClient: { execute: vi.fn(async () => ({})) },
-    workTurnClient: { startFirstTurn: vi.fn(async () => ({ kind: "accepted" })) },
+    folderTurnClient: { startFirstTurn: vi.fn(async () => ({ kind: "accepted" })) },
   };
 }
 
@@ -114,7 +114,7 @@ describe("the card above a coordinator's composer listing its workers' requests"
     });
 
     await user.click(within(region).getByRole("button", { name: "Approve" }));
-    expect(answerClients.codeClient.executeOperation).toHaveBeenCalledExactlyOnceWith({
+    expect(answerClients.checkoutThreadClient.executeOperation).toHaveBeenCalledExactlyOnceWith({
       kind: "answer-provider-approval",
       operationId: expect.any(String),
       threadId: "worker-1",
@@ -149,7 +149,7 @@ describe("the card above a coordinator's composer listing its workers' requests"
   it("shows the refusal when the worker's turn no longer takes the answer", async () => {
     const user = userEvent.setup();
     const answerClients = clients();
-    answerClients.codeClient.executeOperation.mockResolvedValueOnce({
+    answerClients.checkoutThreadClient.executeOperation.mockResolvedValueOnce({
       kind: "provider-turn-state",
       operationId: "operation-1",
       state: "failed",
@@ -227,7 +227,7 @@ describe("a coordinator's thread view showing its workers' requests as rows", ()
     expect(within(rows).queryByText(/approval-9/)).toBeNull();
 
     await user.click(within(approvalRow).getByRole("button", { name: "Approve" }));
-    expect(answerClients.codeClient.executeOperation).toHaveBeenCalledExactlyOnceWith({
+    expect(answerClients.checkoutThreadClient.executeOperation).toHaveBeenCalledExactlyOnceWith({
       kind: "answer-provider-approval",
       operationId: expect.any(String),
       threadId: "worker-1",

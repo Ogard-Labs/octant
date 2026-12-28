@@ -9,7 +9,7 @@ import type {
 } from "@octant/contracts";
 import type { CodeCheckoutId, ThreadId, ProviderExecutionPolicy } from "@octant/contracts";
 import { sameToolActionAuthority } from "@octant/contracts";
-import { decidesCodeEffectsByApproval } from "./codePolicy";
+import { decidesCodeEffectsByApproval } from "./checkoutThreadPolicy";
 
 export type AppleToolchainPolicyDecision =
   | { readonly kind: "allowed" }

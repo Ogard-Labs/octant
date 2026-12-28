@@ -1,14 +1,14 @@
 import type { ThreadMentionClient } from "@octant/client-runtime";
 import type { FolderThreadClient } from "@octant/client-runtime/folder-thread-client";
-import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
+import type { FolderTurnClient } from "@octant/client-runtime/folder-turn-client";
 import { decodeThreadId } from "@octant/contracts";
 import type { ProjectId } from "@octant/contracts/projects";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CodeComposerAdapter } from "../code/composer/CodeComposerAdapter";
-import { WorkComposerAdapter } from "../work/composer/WorkComposerAdapter";
+import { CheckoutComposerAdapter } from "../code/composer/CheckoutComposerAdapter";
+import { FolderComposerAdapter } from "../work/composer/FolderComposerAdapter";
 import { FolderWorkspace } from "../work/FolderWorkspace";
 
 const projectId = "00000000-0000-0000-0000-000000000001" as ProjectId;
@@ -52,7 +52,7 @@ const turnClient = {
     hasLater: false,
   })),
   subscribe: vi.fn(async function* () {}),
-} as unknown as WorkTurnClient;
+} as unknown as FolderTurnClient;
 
 const threadClient: FolderThreadClient = {
   searchTranscript: vi.fn(),
@@ -67,7 +67,7 @@ const composers: ReadonlyArray<readonly [string, string, () => ReactElement]> = 
     "a new Work thread",
     "First message",
     () => (
-      <WorkComposerAdapter
+      <FolderComposerAdapter
         {...server}
         onCancel={() => {}}
         onCreateThread={() => {}}
@@ -81,7 +81,7 @@ const composers: ReadonlyArray<readonly [string, string, () => ReactElement]> = 
     "a new Code thread",
     "First message",
     () => (
-      <CodeComposerAdapter
+      <CheckoutComposerAdapter
         {...server}
         defaultPermissionMode="ask-first"
         defaultPermissionPersistence="current-session"

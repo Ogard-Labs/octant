@@ -9,7 +9,10 @@ import {
   CodeOperationEventStore,
 } from "../code/codeOperationEventStore";
 import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjection";
-import { CodeProjection, readCheckoutThreadActivity } from "../persistence/codeProjection";
+import {
+  CheckoutThreadProjection,
+  readCheckoutThreadActivity,
+} from "../persistence/checkoutThreadProjection";
 import { EventRegistry } from "../persistence/eventRegistry";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
@@ -18,19 +21,19 @@ import { openSqlite } from "../persistence/sqlitePort";
 import {
   ActorId,
   decodeAgentRunAdmittedContext,
-  decodeChatAttempt,
-  decodeChatContentId,
+  decodeFolderlessAttempt,
+  decodeFolderlessContentId,
   decodeThreadId,
-  decodeChatTurn,
-  decodeCodeConversationTurn,
+  decodeFolderlessTurn,
+  decodeCheckoutConversationTurn,
   decodeCodeEvidenceReference,
   decodeCodeOperationId,
   decodeProjectId,
-  decodeWorkTurnState,
+  decodeFolderTurnState,
   MAX_AGENT_RUN_ADMITTED_CONTEXT_BLOCKS,
   type CodeConversationPage,
   type CodeEvidenceReference,
-  type WorkTurnState,
+  type FolderTurnState,
 } from "@octant/contracts";
 import {
   CodeOperationEventFrame,
@@ -78,8 +81,8 @@ const checkoutThread = {
   lifecycle: "active" as const,
 };
 
-function workTurn(n: number, status: WorkTurnState["status"] = "completed") {
-  return decodeWorkTurnState({
+function folderTurn(n: number, status: FolderTurnState["status"] = "completed") {
+  return decodeFolderTurnState({
     requestId: id(100 + n),
     turnId: id(200 + n),
     threadId: folderThreadId,
@@ -122,8 +125,8 @@ function evidence(n: number, overrides: Partial<CodeEvidenceReference> = {}) {
     ...overrides,
   });
 }
-function codeTurn(n: number, status = "completed") {
-  return decodeCodeConversationTurn({
+function checkoutTurn(n: number, status = "completed") {
+  return decodeCheckoutConversationTurn({
     operationId: id(300 + n),
     providerInstanceId: id(5),
     modelId: "model",
@@ -136,7 +139,7 @@ function codeTurn(n: number, status = "completed") {
     updatedAt: at,
   });
 }
-function codeInput(turns = [codeTurn(1), codeTurn(2, "incomplete")]) {
+function codeInput(turns = [checkoutTurn(1), checkoutTurn(2, "incomplete")]) {
   return {
     threadId: checkoutThreadId,
     externalContentIngested: false,
@@ -157,7 +160,7 @@ function codeInput(turns = [codeTurn(1), codeTurn(2, "incomplete")]) {
 
 describe("admitted parent context", () => {
   it("includes accepted Work prompts and completed replies with durable source attribution", () => {
-    const turns = [workTurn(1), workTurn(2, "failed"), workTurn(3, "running")];
+    const turns = [folderTurn(1), folderTurn(2, "failed"), folderTurn(3, "running")];
     const result = admittedParentWorkContext({
       threadId: folderThreadId,
       externalContentIngested: true,
@@ -191,7 +194,14 @@ describe("admitted parent context", () => {
   });
   it("bounds a provider-switch handoff by the target model's context window", () => {
     const input = {
-      ...codeInput([codeTurn(1), codeTurn(2), codeTurn(3), codeTurn(4), codeTurn(5), codeTurn(6)]),
+      ...codeInput([
+        checkoutTurn(1),
+        checkoutTurn(2),
+        checkoutTurn(3),
+        checkoutTurn(4),
+        checkoutTurn(5),
+        checkoutTurn(6),
+      ]),
       purpose: "provider-switch" as const,
       targetContextLimitTokens: 8_000,
     };
@@ -209,12 +219,12 @@ describe("admitted parent context", () => {
     for (const targetContextLimitTokens of [undefined, 200_000]) {
       const input = {
         ...codeInput([
-          codeTurn(1),
-          codeTurn(2),
-          codeTurn(3),
-          codeTurn(4),
-          codeTurn(5),
-          codeTurn(6),
+          checkoutTurn(1),
+          checkoutTurn(2),
+          checkoutTurn(3),
+          checkoutTurn(4),
+          checkoutTurn(5),
+          checkoutTurn(6),
         ]),
         purpose: "provider-switch" as const,
         ...(targetContextLimitTokens === undefined ? {} : { targetContextLimitTokens }),
@@ -256,7 +266,7 @@ describe("admitted parent context", () => {
       },
     ];
     const code = admittedParentCodeContext({
-      ...codeInput([decodeCodeConversationTurn({ ...codeTurn(1), steeredMessages })]),
+      ...codeInput([decodeCheckoutConversationTurn({ ...checkoutTurn(1), steeredMessages })]),
       purpose: "provider-switch",
     });
     const work = admittedParentWorkContext({
@@ -264,7 +274,7 @@ describe("admitted parent context", () => {
       externalContentIngested: false,
       purpose: "provider-switch",
       readThread: () => folderThread,
-      readTurns: () => [decodeWorkTurnState({ ...workTurn(1), steeredMessages })],
+      readTurns: () => [decodeFolderTurnState({ ...folderTurn(1), steeredMessages })],
     });
     for (const result of [code, work]) {
       expect(result.status).toBe("available");
@@ -297,7 +307,7 @@ describe("admitted parent context", () => {
       }),
     ).toMatchObject({ status: "unavailable", reason: "foreign-thread" });
     expect(input.readEvidence).not.toHaveBeenCalled();
-    const readTurns = vi.fn(() => [workTurn(1)]);
+    const readTurns = vi.fn(() => [folderTurn(1)]);
     expect(
       admittedParentWorkContext({
         threadId: folderThreadId,
@@ -312,13 +322,13 @@ describe("admitted parent context", () => {
         threadId: folderThreadId,
         externalContentIngested: false,
         readThread: () => folderThread,
-        readTurns: () => [{ ...workTurn(1), projectId: decodeProjectId(id(98)) }],
+        readTurns: () => [{ ...folderTurn(1), projectId: decodeProjectId(id(98)) }],
       }),
     ).toMatchObject({ status: "unavailable", reason: "foreign-project" });
   });
   it("keeps the recent window within both contract bounds and discloses lost text", () => {
     const turns = Array.from({ length: 20 }, (_, n) => ({
-      ...workTurn(n),
+      ...folderTurn(n),
       prompt: "😀".repeat(4_000),
     }));
     const result = admittedParentWorkContext({
@@ -341,7 +351,7 @@ describe("admitted parent context", () => {
     expect(decodeAgentRunAdmittedContext(result.blocks)).toEqual(result.blocks);
   });
   it("discloses missing, oversized and already-truncated Code bodies without reading oversized evidence", () => {
-    const turn = codeTurn(1);
+    const turn = checkoutTurn(1);
     const oversized = evidence(502, { byteLength: MAX_PARENT_CONTEXT_SOURCE_BYTES + 1 });
     const input = codeInput([
       {
@@ -388,7 +398,7 @@ describe("admitted parent context", () => {
         threadId: folderThreadId,
         externalContentIngested: false,
         readThread: () => folderThread,
-        readTurns: () => [{ ...workTurn(1), version: ++workReads as never }],
+        readTurns: () => [{ ...folderTurn(1), version: ++workReads as never }],
       }),
     ).toMatchObject({ status: "unavailable", reason: "source-changed" });
   });
@@ -402,7 +412,7 @@ describe("admitted parent context", () => {
         return {
           version: 3,
           threadId: checkoutThreadId,
-          turns: afterCursor === 0 ? [codeTurn(1)] : [codeTurn(2)],
+          turns: afterCursor === 0 ? [checkoutTurn(1)] : [checkoutTurn(2)],
           nextCursor: afterCursor === 0 ? 10 : 20,
           hasMore: afterCursor === 0,
         };
@@ -414,7 +424,7 @@ describe("admitted parent context", () => {
       expect(result.blocks.at(-1)?.text).toContain(id(502));
       expect(result.source.point).toMatchObject({ conversationCursor: 20 });
     }
-    const turn = workTurn(1);
+    const turn = folderTurn(1);
     const selected = admittedParentWorkContext({
       threadId: folderThreadId,
       externalContentIngested: false,
@@ -445,7 +455,7 @@ describe("admitted parent context", () => {
       conversation: () => ({
         version: 3,
         threadId: checkoutThreadId,
-        turns: [codeTurn(++pages)],
+        turns: [checkoutTurn(++pages)],
         nextCursor: pages,
         hasMore: true,
       }),
@@ -491,7 +501,7 @@ describe("a Code parent's context during its own turn", () => {
       ),
       projections: new ProjectionRegistry()
         .register(new AggregateHeadsProjection())
-        .register(new CodeProjection()),
+        .register(new CheckoutThreadProjection()),
       clock: () => occurredAt,
     });
     let counter = 0;
@@ -570,9 +580,13 @@ describe("a Code parent's context during its own turn", () => {
 
 describe("a provider switch reading its own thread's conversation", () => {
   it("frames the excerpts as this thread's history and leaves out the switching turn", () => {
-    const switching = codeTurn(3, "incomplete");
+    const switching = checkoutTurn(3, "incomplete");
     const oversized = evidence(502, { byteLength: MAX_PARENT_CONTEXT_SOURCE_BYTES + 1 });
-    const input = codeInput([codeTurn(1), { ...codeTurn(2), assistant: [oversized] }, switching]);
+    const input = codeInput([
+      checkoutTurn(1),
+      { ...checkoutTurn(2), assistant: [oversized] },
+      switching,
+    ]);
     const result = admittedParentCodeContext({
       ...input,
       purpose: "provider-switch",
@@ -599,12 +613,12 @@ describe("a provider switch reading its own thread's conversation", () => {
 
 describe("a fork reading the thread it was forked from", () => {
   it("selects only through the reply the fork was made at", () => {
-    const later = codeTurn(3);
-    const input = codeInput([codeTurn(1), codeTurn(2), later]);
+    const later = checkoutTurn(3);
+    const input = codeInput([checkoutTurn(1), checkoutTurn(2), later]);
     const result = admittedParentCodeContext({
       ...input,
       purpose: "fork",
-      throughOperationId: String(codeTurn(2).operationId),
+      throughOperationId: String(checkoutTurn(2).operationId),
     });
     expect(result.status).toBe("available");
     if (result.status !== "available") return;
@@ -622,13 +636,13 @@ describe("a fork reading the thread it was forked from", () => {
     ).toBe(false);
     expect(result.blocks).toHaveLength(5);
     expect(result.source.point).toMatchObject({
-      throughOperationId: String(codeTurn(2).operationId),
+      throughOperationId: String(checkoutTurn(2).operationId),
     });
   });
 
   it("refuses a fork point the source no longer holds rather than handing over a different window", () => {
     const result = admittedParentCodeContext({
-      ...codeInput([codeTurn(1), codeTurn(2)]),
+      ...codeInput([checkoutTurn(1), checkoutTurn(2)]),
       purpose: "fork",
       throughOperationId: id(399),
     });
@@ -638,12 +652,14 @@ describe("a fork reading the thread it was forked from", () => {
   it("keeps a read through the fork point while the source runs a later turn", () => {
     let sequence = 20;
     const input = {
-      ...codeInput([codeTurn(1), codeTurn(2, "incomplete")]),
+      ...codeInput([checkoutTurn(1), checkoutTurn(2, "incomplete")]),
       readActivity: () => ({ threadId: checkoutThreadId, lastSequence: sequence++ as never }),
     };
     expect(
-      admittedParentCodeContext({ ...input, throughOperationId: String(codeTurn(1).operationId) })
-        .status,
+      admittedParentCodeContext({
+        ...input,
+        throughOperationId: String(checkoutTurn(1).operationId),
+      }).status,
     ).toBe("available");
     // The same moving source refuses a whole-thread read.
     expect(admittedParentCodeContext(input)).toEqual({
@@ -655,12 +671,12 @@ describe("a fork reading the thread it was forked from", () => {
 
 describe("a fork's conversation merged back into the thread it was forked from", () => {
   it("selects only the fork's turns after its previous merge, through the named turn", () => {
-    const input = codeInput([codeTurn(1), codeTurn(2), codeTurn(3), codeTurn(4)]);
+    const input = codeInput([checkoutTurn(1), checkoutTurn(2), checkoutTurn(3), checkoutTurn(4)]);
     const result = admittedParentCodeContext({
       ...input,
       purpose: "fork-merge-back",
-      afterOperationId: String(codeTurn(1).operationId),
-      throughOperationId: String(codeTurn(3).operationId),
+      afterOperationId: String(checkoutTurn(1).operationId),
+      throughOperationId: String(checkoutTurn(3).operationId),
     });
     expect(result.status).toBe("available");
     if (result.status !== "available") return;
@@ -673,23 +689,23 @@ describe("a fork's conversation merged back into the thread it was forked from",
     ).toBe(true);
     const read = input.readEvidence.mock.calls.map(([reference]) => reference.contentId);
     expect(read).toEqual([
-      codeTurn(2).prompt.contentId,
-      codeTurn(2).assistant[0]?.contentId,
-      codeTurn(3).prompt.contentId,
-      codeTurn(3).assistant[0]?.contentId,
+      checkoutTurn(2).prompt.contentId,
+      checkoutTurn(2).assistant[0]?.contentId,
+      checkoutTurn(3).prompt.contentId,
+      checkoutTurn(3).assistant[0]?.contentId,
     ]);
     // Already-merged turns are neither carried nor counted as left out.
     expect(result.omissions.earlierMessages).toBe(0);
   });
 
   it("finds nothing new when the end point is not after the previous merge", () => {
-    const input = codeInput([codeTurn(1), codeTurn(2)]);
+    const input = codeInput([checkoutTurn(1), checkoutTurn(2)]);
     expect(
       admittedParentCodeContext({
         ...input,
         purpose: "fork-merge-back",
-        afterOperationId: String(codeTurn(2).operationId),
-        throughOperationId: String(codeTurn(1).operationId),
+        afterOperationId: String(checkoutTurn(2).operationId),
+        throughOperationId: String(checkoutTurn(1).operationId),
       }),
     ).toEqual({ status: "unavailable", reason: "source-empty" });
     expect(input.readEvidence).not.toHaveBeenCalled();
@@ -698,7 +714,7 @@ describe("a fork's conversation merged back into the thread it was forked from",
   it("refuses a previous merge point the fork no longer holds rather than repeating turns", () => {
     expect(
       admittedParentCodeContext({
-        ...codeInput([codeTurn(1), codeTurn(2)]),
+        ...codeInput([checkoutTurn(1), checkoutTurn(2)]),
         purpose: "fork-merge-back",
         afterOperationId: id(399),
       }),
@@ -710,7 +726,10 @@ describe("a forked thread reading its conversation for a provider switch", () =>
   const sourceThreadId = decodeThreadId(id(7));
   const sourceThread = { ...checkoutThread, id: sourceThreadId };
 
-  function forkedInput(sourceTurns: ReturnType<typeof codeTurn>[], ownTurns = [codeTurn(21)]) {
+  function forkedInput(
+    sourceTurns: ReturnType<typeof checkoutTurn>[],
+    ownTurns = [checkoutTurn(21)],
+  ) {
     const turnsOf = (threadId: unknown) =>
       String(threadId) === String(sourceThreadId) ? sourceTurns : ownTurns;
     return {
@@ -734,14 +753,14 @@ describe("a forked thread reading its conversation for a provider switch", () =>
   }
 
   it("hands over the source's conversation through the fork point ahead of the fork's own turns", () => {
-    const later = codeTurn(3);
-    const switching = codeTurn(22, "incomplete");
+    const later = checkoutTurn(3);
+    const switching = checkoutTurn(22, "incomplete");
     const result = admittedParentCodeContext({
-      ...forkedInput([codeTurn(1), codeTurn(2), later], [codeTurn(21), switching]),
+      ...forkedInput([checkoutTurn(1), checkoutTurn(2), later], [checkoutTurn(21), switching]),
       excludeOperationId: String(switching.operationId),
       inherited: {
         threadId: sourceThreadId,
-        throughOperationId: String(codeTurn(2).operationId),
+        throughOperationId: String(checkoutTurn(2).operationId),
         externalContentIngested: true,
       },
     });
@@ -755,11 +774,11 @@ describe("a forked thread reading its conversation for a provider switch", () =>
       messages.slice(0, 4).every((text) => text.startsWith("Forked conversation source:")),
     ).toBe(true);
     expect(messages[0]).toContain(`"threadId":"${String(sourceThreadId)}"`);
-    expect(messages[0]).toContain(String(codeTurn(1).prompt.contentId));
+    expect(messages[0]).toContain(String(checkoutTurn(1).prompt.contentId));
     expect(messages.slice(4).every((text) => text.startsWith("Earlier conversation source:"))).toBe(
       true,
     );
-    expect(messages[4]).toContain(String(codeTurn(21).prompt.contentId));
+    expect(messages[4]).toContain(String(checkoutTurn(21).prompt.contentId));
     expect(messages.some((text) => text.includes(String(later.prompt.contentId)))).toBe(false);
     expect(messages.some((text) => text.includes(String(switching.prompt.contentId)))).toBe(false);
     expect(result.blocks[0]?.text).toContain("This thread is a fork");
@@ -768,7 +787,7 @@ describe("a forked thread reading its conversation for a provider switch", () =>
       source: {
         threadId: String(sourceThreadId),
         externalContentIngested: true,
-        point: { throughOperationId: String(codeTurn(2).operationId) },
+        point: { throughOperationId: String(checkoutTurn(2).operationId) },
       },
     });
     expect(result.source).toMatchObject({
@@ -778,13 +797,13 @@ describe("a forked thread reading its conversation for a provider switch", () =>
   });
 
   it("keeps the newest messages within the budget and discloses the inherited ones it left out", () => {
-    const source = Array.from({ length: 15 }, (_, index) => codeTurn(index + 1));
-    const own = [codeTurn(21), codeTurn(22), codeTurn(23)];
+    const source = Array.from({ length: 15 }, (_, index) => checkoutTurn(index + 1));
+    const own = [checkoutTurn(21), checkoutTurn(22), checkoutTurn(23)];
     const result = admittedParentCodeContext({
       ...forkedInput(source, own),
       inherited: {
         threadId: sourceThreadId,
-        throughOperationId: String(codeTurn(15).operationId),
+        throughOperationId: String(checkoutTurn(15).operationId),
         externalContentIngested: false,
       },
     });
@@ -799,15 +818,15 @@ describe("a forked thread reading its conversation for a provider switch", () =>
     expect(
       messages.slice(-6).every((text) => text.startsWith("Earlier conversation source:")),
     ).toBe(true);
-    expect(messages[0]).toContain(String(codeTurn(7).assistant[0]?.contentId));
-    expect(messages.some((text) => text.includes(String(codeTurn(6).prompt.contentId)))).toBe(
+    expect(messages[0]).toContain(String(checkoutTurn(7).assistant[0]?.contentId));
+    expect(messages.some((text) => text.includes(String(checkoutTurn(6).prompt.contentId)))).toBe(
       false,
     );
     expect(result.blocks[0]?.text).toContain('"earlierMessages":13');
   });
 
   it("names the inherited source as the part it could not read", () => {
-    const input = forkedInput([codeTurn(1)]);
+    const input = forkedInput([checkoutTurn(1)]);
     expect(
       admittedParentCodeContext({
         ...input,
@@ -815,7 +834,7 @@ describe("a forked thread reading its conversation for a provider switch", () =>
           String(threadId) === String(sourceThreadId) ? undefined : checkoutThread,
         inherited: {
           threadId: sourceThreadId,
-          throughOperationId: String(codeTurn(1).operationId),
+          throughOperationId: String(checkoutTurn(1).operationId),
           externalContentIngested: false,
         },
       }),
@@ -833,18 +852,18 @@ describe("a forked thread reading its conversation for a provider switch", () =>
   });
 
   it("refuses rather than hand over only the fork's own turns when no inherited message is readable", () => {
-    const input = forkedInput([codeTurn(1)]);
+    const input = forkedInput([checkoutTurn(1)]);
     const result = admittedParentCodeContext({
       ...input,
       readEvidence: vi.fn((reference: CodeEvidenceReference) =>
-        String(reference.contentId) === String(codeTurn(1).prompt.contentId) ||
-        String(reference.contentId) === String(codeTurn(1).assistant[0]?.contentId)
+        String(reference.contentId) === String(checkoutTurn(1).prompt.contentId) ||
+        String(reference.contentId) === String(checkoutTurn(1).assistant[0]?.contentId)
           ? undefined
           : `body ${reference.contentId}`,
       ),
       inherited: {
         threadId: sourceThreadId,
-        throughOperationId: String(codeTurn(1).operationId),
+        throughOperationId: String(checkoutTurn(1).operationId),
         externalContentIngested: false,
       },
     });
@@ -860,7 +879,7 @@ describe("admitted Chat conversation context", () => {
     lifecycle: "active" as const,
   };
   const digest = "b".repeat(64);
-  const contentId = (n: number) => decodeChatContentId(id(1_000 + n));
+  const contentId = (n: number) => decodeFolderlessContentId(id(1_000 + n));
   const reference = (n: number, byteLength = 20) => ({
     contentId: contentId(n),
     digest,
@@ -872,7 +891,7 @@ describe("admitted Chat conversation context", () => {
     outcome: "completed" | "failed" | "streaming" = "completed",
     responses: ReadonlyArray<ReturnType<typeof reference>> = [reference(2_000 + n)],
   ) {
-    return decodeChatAttempt({
+    return decodeFolderlessAttempt({
       id: id(3_000 + n),
       turnId: id(4_000 + n),
       threadId: folderlessThreadId,
@@ -892,7 +911,7 @@ describe("admitted Chat conversation context", () => {
     attempts: ReadonlyArray<ReturnType<typeof attempt>> = [attempt(n)],
     extra: { readonly supersedes?: string; readonly attachments?: number } = {},
   ) {
-    return decodeChatTurn({
+    return decodeFolderlessTurn({
       id: id(4_000 + n),
       threadId: folderlessThreadId,
       sequence: n,
@@ -977,7 +996,7 @@ describe("admitted Chat conversation context", () => {
       digest,
     };
     const turns = Array.from({ length: 9 }, (_, index) =>
-      decodeChatTurn({
+      decodeFolderlessTurn({
         ...turn(index + 1),
         ...(source === "carried"
           ? { originalInputs: [original] }
@@ -1029,8 +1048,8 @@ describe("admitted Chat conversation context", () => {
               [field]: field === "byteLength" ? 9 : field === "digest" ? "c".repeat(64) : "changed",
             };
       const turns = [
-        decodeChatTurn({ ...turn(1), originalInputs: [original] }),
-        decodeChatTurn({ ...turn(2), originalInputs: [changed] }),
+        decodeFolderlessTurn({ ...turn(1), originalInputs: [original] }),
+        decodeFolderlessTurn({ ...turn(2), originalInputs: [changed] }),
       ];
       expect(admittedChatConversationContext(input(turns))).toEqual({
         status: "unavailable",
@@ -1048,7 +1067,7 @@ describe("admitted Chat conversation context", () => {
       },
     ];
     const result = admittedChatConversationContext(
-      input([decodeChatTurn({ ...turn(1), steeredMessages })]),
+      input([decodeFolderlessTurn({ ...turn(1), steeredMessages })]),
     );
 
     expect(result.status).toBe("available");
@@ -1250,7 +1269,7 @@ describe("admitted Chat conversation context", () => {
   });
 
   it("refuses a turn that belongs to another thread", () => {
-    const foreign = decodeChatTurn({
+    const foreign = decodeFolderlessTurn({
       ...turn(1),
       threadId: id(99),
       attempts: [],
@@ -1278,7 +1297,7 @@ describe("admitted Chat conversation context", () => {
       purpose: "provider-switch",
       externalContentIngested: false,
       readThread: () => folderThread,
-      readTurns: () => [workTurn(1)],
+      readTurns: () => [folderTurn(1)],
     });
 
     expect(result.status).toBe("available");
@@ -1303,7 +1322,7 @@ describe("imported session continuity across fork and provider-switch handoffs",
   it("carries imported terminal-session messages chronologically ahead of native turns in Code fork and provider-switch handoffs", () => {
     for (const purpose of ["fork", "provider-switch"] as const) {
       const result = admittedParentCodeContext({
-        ...codeInput([codeTurn(1)]),
+        ...codeInput([checkoutTurn(1)]),
         purpose,
         ...(purpose === "fork" ? { throughOperationId: id(301) } : {}),
         readImportedHistory: () => importedTerminalHistory,
@@ -1333,8 +1352,8 @@ describe("imported session continuity across fork and provider-switch handoffs",
   it("carries inherited imported messages once when a forked Code thread switches providers", () => {
     const sourceThreadId = decodeThreadId(id(30));
     const forkThreadId = decodeThreadId(id(31));
-    const sourceTurn = codeTurn(1);
-    const forkTurn = codeTurn(2);
+    const sourceTurn = checkoutTurn(1);
+    const forkTurn = checkoutTurn(2);
     const result = admittedParentCodeContext({
       ...codeInput([forkTurn]),
       threadId: forkThreadId,
@@ -1390,7 +1409,7 @@ describe("imported session continuity across fork and provider-switch handoffs",
       })),
     };
     const switched = admittedParentCodeContext({
-      ...codeInput([codeTurn(1)]),
+      ...codeInput([checkoutTurn(1)]),
       purpose: "provider-switch",
       readImportedHistory: () => manyImported,
     });
@@ -1403,7 +1422,7 @@ describe("imported session continuity across fork and provider-switch handoffs",
     expect(JSON.stringify(switched.blocks)).not.toContain("imported 1\n");
 
     const delegated = admittedParentCodeContext({
-      ...codeInput([codeTurn(1)]),
+      ...codeInput([checkoutTurn(1)]),
       purpose: "child-delegation",
       readImportedHistory: () => importedTerminalHistory,
     });
@@ -1412,7 +1431,7 @@ describe("imported session continuity across fork and provider-switch handoffs",
     expect(JSON.stringify(delegated.blocks)).not.toContain("Inspect the failing migration.");
 
     const mergeBack = admittedParentCodeContext({
-      ...codeInput([codeTurn(1), codeTurn(2)]),
+      ...codeInput([checkoutTurn(1), checkoutTurn(2)]),
       purpose: "fork-merge-back",
       afterOperationId: id(301),
       throughOperationId: id(302),
@@ -1523,7 +1542,7 @@ describe("imported session continuity across fork and provider-switch handoffs",
         purpose: "fork",
         externalContentIngested: true,
         readThread: () => ({ ...folderThread, id: forkThreadId }),
-        readTurns: () => [{ ...workTurn(1), threadId: forkThreadId }],
+        readTurns: () => [{ ...folderTurn(1), threadId: forkThreadId }],
         readImportedHistory: readImported,
       });
       expect(forkedWork.status).toBe("available");
@@ -1560,7 +1579,7 @@ describe("imported session continuity across fork and provider-switch handoffs",
         purpose: "provider-switch",
         externalContentIngested: true,
         readThread: () => ({ ...folderThread, id: nativeThreadId }),
-        readTurns: () => [{ ...workTurn(1), threadId: nativeThreadId }],
+        readTurns: () => [{ ...folderTurn(1), threadId: nativeThreadId }],
         readImportedHistory: readImported,
       });
       expect(switchedWork.status).toBe("available");

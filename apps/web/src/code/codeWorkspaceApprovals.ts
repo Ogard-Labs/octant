@@ -1,4 +1,4 @@
-import type { CheckoutThreadView } from "@octant/contracts/code";
+import type { CheckoutThreadView } from "@octant/contracts/checkout-threads";
 import type { CodeOperationApprovalAnchor, OctantHostBridge } from "../shell/hostBridge";
 import type { CodeWorkspaceApprovals } from "./CodeWorkspace";
 

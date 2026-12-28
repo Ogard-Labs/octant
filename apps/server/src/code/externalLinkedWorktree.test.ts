@@ -27,7 +27,7 @@ import { makePersistenceLive, Persistence } from "../persistence/persistenceServ
 import { readThreadProviderMentions } from "../providers/threadProviderMentions";
 import { eligibleTerminalSessionFolders } from "../terminalSessions/terminalSessionScopes";
 import { resolveThreadCheckoutRoot } from "../wiring/canvas";
-import { createExistingWorktreeCodeFileRootAuthority } from "../wiring/code";
+import { createExistingWorktreeCodeFileRootAuthority } from "../wiring/checkoutThreads";
 import { resolveRuntimeProject } from "../wiring/runtimeNetwork";
 import { createArchivedWorktrees } from "./archivedWorktrees";
 import { createCleanedUpWorktrees } from "./cleanedUpWorktrees";
@@ -35,7 +35,7 @@ import {
   resolveCodeCheckoutRoot,
   resolveCodeCheckoutRootPathSync,
 } from "./codeCheckoutRootResolver";
-import { CodeService, CodeServiceError } from "./codeService";
+import { CheckoutThreadService, CheckoutThreadServiceError } from "./checkoutThreadService";
 import { discoverExternalLinkedWorktrees } from "./externalLinkedWorktreeDiscovery";
 import {
   EXTERNAL_LINKED_WORKTREES_DIRECTORY,
@@ -616,7 +616,7 @@ describe("imported linked-worktree thread lifecycle and never-managed isolation"
                 driverKind: "claude",
                 enabled: true,
               }) as never,
-            readCodeSettings: () => undefined,
+            readCheckoutSettings: () => undefined,
             readCheckoutThreadView: (id: ThreadId) => persistence.readCheckoutThreadView(id),
             readCodeReviews: () => [],
             readCodeReviewFindings: () => [],
@@ -642,7 +642,7 @@ describe("imported linked-worktree thread lifecycle and never-managed isolation"
             );
 
           let uuidCounter = 1;
-          const codeService = new CodeService({
+          const checkoutThreadService = new CheckoutThreadService({
             persistence: persistencePort as never,
             access: {
               canAccessProject: async () => true,
@@ -684,7 +684,7 @@ describe("imported linked-worktree thread lifecycle and never-managed isolation"
           });
 
           const created = yield* Effect.promise(() =>
-            codeService.startImportedLinkedWorktreeThread(windowId, {
+            checkoutThreadService.startImportedLinkedWorktreeThread(windowId, {
               projectId,
               title: "Fix bug in linked worktree",
               model: { providerInstanceId, modelId },
@@ -714,14 +714,16 @@ describe("imported linked-worktree thread lifecycle and never-managed isolation"
 
           // 2. `continueImportedThread` ignores external linked-worktree threads completely.
           expect(
-            yield* Effect.promise(() => codeService.continueImportedThread(windowId, created.id)),
+            yield* Effect.promise(() =>
+              checkoutThreadService.continueImportedThread(windowId, created.id),
+            ),
           ).toEqual({
             status: "own",
           });
 
           // 3. Rebind, move-to-project, and move-to-worktree all refuse external linked-worktree threads.
           const rebindResult = yield* Effect.promise(() =>
-            codeService.execute(windowId, {
+            checkoutThreadService.execute(windowId, {
               kind: THREAD_COMMAND.checkout.rebindCheckout,
               threadId: created.id,
               expectedVersion: created.version,
@@ -734,17 +736,17 @@ describe("imported linked-worktree thread lifecycle and never-managed isolation"
 
           yield* Effect.promise(() =>
             expect(
-              codeService.execute(windowId, {
+              checkoutThreadService.execute(windowId, {
                 kind: THREAD_COMMAND.checkout.move,
                 threadId: created.id,
                 expectedVersion: created.version,
                 projectId: otherProjectId,
               }),
-            ).rejects.toBeInstanceOf(CodeServiceError),
+            ).rejects.toBeInstanceOf(CheckoutThreadServiceError),
           );
 
           const moveToWorktreeResult = yield* Effect.promise(() =>
-            codeService.execute(windowId, {
+            checkoutThreadService.execute(windowId, {
               kind: THREAD_COMMAND.checkout.moveToWorktree,
               threadId: created.id,
               expectedVersion: created.version,
@@ -757,7 +759,7 @@ describe("imported linked-worktree thread lifecycle and never-managed isolation"
 
           // 4. Archive the thread and prove archivedWorktrees, cleanedUpWorktrees, and WorktreeReclaimSweep completely ignore it!
           yield* Effect.promise(() =>
-            codeService.execute(windowId, {
+            checkoutThreadService.execute(windowId, {
               kind: THREAD_COMMAND.checkout.changeLifecycle,
               threadId: created.id,
               expectedVersion: created.version,

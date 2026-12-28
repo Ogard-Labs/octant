@@ -13,11 +13,11 @@ import { redactSecretsInValue } from "@octant/domain/secret-guard-policy";
 import { KEPT_PAGE_MAX_BYTES } from "../keptPages";
 import { UNTRACED_FRESH_MS } from "../keptPagesStore";
 import type { KeptPairing } from "../keptThreads";
-import type { WorkTurnRun } from "./workTurnRun";
+import type { FolderTurnRun } from "./folderTurnRun";
 
 export type RecentThreadView =
   | { readonly mode: "chat"; readonly view: FolderlessThreadView; readonly hasEarlier: boolean }
-  | { readonly mode: "work"; readonly thread: ThreadWithFolderGrant; readonly run: WorkTurnRun }
+  | { readonly mode: "work"; readonly thread: ThreadWithFolderGrant; readonly run: FolderTurnRun }
   | {
       readonly mode: "code";
       readonly thread: ThreadWithCheckout;

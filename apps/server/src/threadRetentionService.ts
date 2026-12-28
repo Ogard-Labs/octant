@@ -30,7 +30,7 @@ import {
 } from "@octant/domain";
 import { Schema } from "effect";
 import { readProject } from "./persistence/projectProjection";
-import { readAggregateVersion } from "./persistence/chatProjection";
+import { readAggregateVersion } from "./persistence/folderlessThreadProjection";
 import type { Journal } from "./persistence/journal";
 import type { SqliteConnection } from "./persistence/sqlitePort";
 import { threadIdHeldByAnotherRoute } from "./persistence/threadIdentity";

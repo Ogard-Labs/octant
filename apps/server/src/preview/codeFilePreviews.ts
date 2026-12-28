@@ -10,7 +10,7 @@ import { readConfinedCodeFile } from "../code/codeConfinedFileRead";
 import type { CodeTestSourcePort } from "../code/codeDirectoryPort";
 import type { CodeFileMetadata } from "../code/codeFileService";
 import type { CodeOperationService } from "../code/codeOperationService";
-import type { CodeFileRootResolution } from "../code/codeService";
+import type { CodeFileRootResolution } from "../code/checkoutThreadService";
 import { joinCodePath, resolveContainedPath } from "../code/codePathConfinement";
 import { FilePreviewRefs, type FilePreviewRefsOptions } from "./filePreviewRefs";
 

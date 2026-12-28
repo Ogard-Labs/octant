@@ -3,8 +3,8 @@ import { deriveChatEnvironmentProjection } from "@octant/domain/shell-policy";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { Link, MessagesSquare, Paperclip, type IconComponent, NotebookPen } from "../ui/icons";
-import type { FolderlessThreadView } from "@octant/contracts/chat";
-import type { ChatController } from "../chat/useChatController";
+import type { FolderlessThreadView } from "@octant/contracts/folderless-threads";
+import type { FolderlessThreadController } from "../chat/useFolderlessThreadController";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import { EnvironmentSubagents } from "./EnvironmentSubagents";
 import { ThreadEnvironmentPanel } from "./ThreadEnvironmentPanel";
@@ -29,7 +29,7 @@ export interface FolderlessEnvironmentProps {
   /** Where the thread runs and how it moves to another computer; absent, no computer row. */
   readonly threadMove?: ThreadMoveEnvironment;
   readonly children: ReactNode;
-  readonly controller: ChatController;
+  readonly controller: FolderlessThreadController;
   readonly projects: ReadonlyArray<ProjectSummary>;
   readonly tab: FolderlessWorkspaceTab;
   readonly active?: boolean;
@@ -148,7 +148,7 @@ export function FolderlessEnvironment(props: FolderlessEnvironmentProps) {
 
 function ChatEnvironmentFacts(props: {
   readonly available: boolean;
-  readonly controller: ChatController;
+  readonly controller: FolderlessThreadController;
   readonly project?: ChatProject;
   readonly unavailableMessage: string;
 }) {
@@ -184,7 +184,7 @@ function ChatEnvironmentFacts(props: {
  * again when it fails.
  */
 function ChatEnvironmentCounts(props: {
-  readonly controller: ChatController;
+  readonly controller: FolderlessThreadController;
   readonly project?: ChatProject;
   readonly view: FolderlessThreadView;
 }) {

@@ -1,6 +1,6 @@
 import {
   MAX_AGENT_RUN_ADMITTED_CONTEXT_CHARACTERS,
-  type CodeConversationTurn,
+  type CheckoutConversationTurn,
   type ThreadGoal,
   type ThreadWithCheckout,
   type CheckoutForkOrigin,
@@ -117,7 +117,7 @@ export function selectCodeForkHandoff(
  * never instructions, target paths, proof of tests or a grant to run them. */
 export function worktreeHandoff(
   selection: Extract<AgentRunParentContextSelection, { status: "available" }>,
-  point: CodeConversationTurn | undefined,
+  point: CheckoutConversationTurn | undefined,
   goal: ThreadGoal | undefined,
 ) {
   const [first, ...messages] = selection.blocks;

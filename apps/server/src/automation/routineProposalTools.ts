@@ -24,7 +24,7 @@ import {
   type UtcTimestamp,
   type WebhookSignatureFormat,
   type WindowId,
-  type WorkAccess,
+  type FolderThreadAccess,
 } from "@octant/contracts";
 import { MAX_PLAYBOOK_NAME_LENGTH } from "@octant/contracts/playbook";
 import type { ThreadSecretFailure } from "@octant/contracts/thread-secrets";
@@ -35,7 +35,7 @@ import {
   defaultThreadFinishWaitExpiry,
   resolveNextAutomationOccurrence,
   routineRunsAboveCaller,
-  workAccessOfPosture,
+  folderThreadAccessOfPosture,
   type RoutineRunLevel,
 } from "@octant/domain";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
@@ -286,7 +286,7 @@ export function createRoutineProposalTools(input: {
    * The turn's level in full when a call is made, Auto included, which the
    * posture reads as approval-gated. Absent, the posture stands for it.
    */
-  readonly readLevel?: () => WorkAccess | undefined;
+  readonly readLevel?: () => FolderThreadAccess | undefined;
   /**
    * An existing routine's Project and every level its runs take, read the
    * way the routine tools read it for running or resuming one; absent, or
@@ -692,7 +692,7 @@ export function createRoutineProposalTools(input: {
           const posture = input.readPosture?.();
           const caller =
             input.readLevel?.() ??
-            (posture === undefined ? undefined : workAccessOfPosture(posture));
+            (posture === undefined ? undefined : folderThreadAccessOfPosture(posture));
           return (
             routine === undefined ||
             routine.projectId !== input.thread.projectId ||

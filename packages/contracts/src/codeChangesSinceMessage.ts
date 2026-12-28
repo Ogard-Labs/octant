@@ -1,9 +1,9 @@
 import { Schema } from "effect";
 import { ThreadId } from "./threadId";
-import { CodeCheckoutId } from "./code";
+import { CodeCheckoutId } from "./checkoutThreads";
 import {
   CodeOperationId,
-  CodeTurnChangedFiles,
+  CheckoutTurnChangedFiles,
   GitObjectId,
   boundedNonEmptyText,
   boundedText,
@@ -31,7 +31,7 @@ export const CodeChangesSinceMessageResult = Schema.Union([
     baseline: GitObjectId,
     tree: GitObjectId,
     capturedAt: UtcTimestamp,
-    changedFiles: CodeTurnChangedFiles,
+    changedFiles: CheckoutTurnChangedFiles,
     diff: Schema.Struct({
       text: boundedText(MAX_CHANGES_SINCE_MESSAGE_BYTES),
       truncated: Schema.Boolean,

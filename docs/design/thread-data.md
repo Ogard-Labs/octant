@@ -583,7 +583,7 @@
   queue as `steered` and is journaled as `thread.message-steered@1` on its
   own aggregate (the mode, the thread, the running turn's key: a Chat turn id, a Work request
   id or a Code operation id, the queue message id and the text), which the
-  Chat thread read (`ChatTurn.steeredMessages`), the Work turn projection and
+  Chat thread read (`FolderlessTurn.steeredMessages`), the Work turn projection and
   the Code conversation read attach to that turn, once per message, so replay
   and a rebuild show it where it was. A message steered into a Chat turn is
   part of what the person said in that turn (maintainer decision, 2026-12-13).

@@ -3,9 +3,9 @@ import {
   decodeAutomationDefinition,
   decodeThreadId,
   type ThreadId,
-  decodeWorkTurnRequestId,
-  type WorkTurnRequestId,
-  type WorkTurnState,
+  decodeFolderTurnRequestId,
+  type FolderTurnRequestId,
+  type FolderTurnState,
   type AutomationDefinition,
   type AutomationId,
   type AutomationOccurrenceKeyText,
@@ -16,9 +16,9 @@ import {
   type AutomationScheduledOccurrence,
   type AutomationFileArrivalOccurrence,
   type AutomationIntegrationEventOccurrence,
-  type ChatAttemptOutcome,
-  type ChatSubmissionId,
-  type CodeConversationTurn,
+  type FolderlessAttemptOutcome,
+  type FolderlessSubmissionId,
+  type CheckoutConversationTurn,
   type CodeRuntimeWork,
   type ThreadWithCheckout,
   type ProjectId,
@@ -42,7 +42,7 @@ import {
 import { hydrateAutomationProjection, type AutomationProjection } from "./automationProjection";
 import {
   automationRunIdForOccurrence,
-  automationWorkTurnId,
+  automationFolderTurnId,
   buildAutomationRunForOccurrence,
 } from "./automationRunIdentity";
 import type { AutomationFileObservationDecision } from "./automationFileSourceState";
@@ -51,7 +51,10 @@ import {
   journaledEventCheckpoint,
   type AutomationEventObservation,
 } from "./automationEventSourceState";
-import { automationChatSubmissionId, automationCodeOperationId } from "./automationRunIdentity";
+import {
+  automationFolderlessSubmissionId,
+  automationCodeOperationId,
+} from "./automationRunIdentity";
 import { automationDispatchPromptText, automationRunFileSource } from "./automationFileContext";
 import {
   automationFollowUpTurnPrompt,
@@ -142,11 +145,11 @@ export interface AutomationSchedulerServiceOptions {
   readonly reconcileFileSources?: () => number | undefined;
   readonly stopFileSources?: () => void;
   /** Only persisted first-turn truth; never starts or recovers a provider call. */
-  readonly readWorkTurn?: (requestId: WorkTurnRequestId) => WorkTurnState | undefined;
-  readonly readCodeTurn?: (run: AutomationRun) =>
+  readonly readFolderTurn?: (requestId: FolderTurnRequestId) => FolderTurnState | undefined;
+  readonly readCheckoutTurn?: (run: AutomationRun) =>
     | {
         readonly thread: ThreadWithCheckout;
-        readonly turn: CodeConversationTurn;
+        readonly turn: CheckoutConversationTurn;
         /** The matching provider turn's runtime work outlives its final transcript frame. */
         readonly runtimeState?: CodeRuntimeWork["state"] | undefined;
         /** The same operation still owns the thread on this host. */
@@ -160,8 +163,8 @@ export interface AutomationSchedulerServiceOptions {
         readonly thread: { readonly id: ThreadId; readonly projectId?: ProjectId | undefined };
         readonly turns: ReadonlyArray<{
           readonly threadId: ThreadId;
-          readonly submissionId?: ChatSubmissionId | undefined;
-          readonly attempts: ReadonlyArray<{ readonly outcome: ChatAttemptOutcome }>;
+          readonly submissionId?: FolderlessSubmissionId | undefined;
+          readonly attempts: ReadonlyArray<{ readonly outcome: FolderlessAttemptOutcome }>;
         }>;
       }
     | undefined;
@@ -217,8 +220,8 @@ export class AutomationSchedulerService {
   readonly #config: AutomationSchedulerConfig;
   readonly #reconcileFileSources: AutomationSchedulerServiceOptions["reconcileFileSources"];
   readonly #stopFileSources: AutomationSchedulerServiceOptions["stopFileSources"];
-  readonly #readWorkTurn: AutomationSchedulerServiceOptions["readWorkTurn"];
-  readonly #readCodeTurn: AutomationSchedulerServiceOptions["readCodeTurn"];
+  readonly #readFolderTurn: AutomationSchedulerServiceOptions["readFolderTurn"];
+  readonly #readCheckoutTurn: AutomationSchedulerServiceOptions["readCheckoutTurn"];
   readonly #readThreadWithoutFolder: AutomationSchedulerServiceOptions["readThreadWithoutFolder"];
   readonly #onRunStatusChanged: AutomationSchedulerServiceOptions["onRunStatusChanged"];
   readonly #settleQuietRun: AutomationSchedulerServiceOptions["settleQuietRun"];
@@ -236,8 +239,8 @@ export class AutomationSchedulerService {
     this.#now = options.now;
     this.#onHistoryUnavailable = options.onHistoryUnavailable;
     this.#config = { ...AUTOMATION_SCHEDULER_DEFAULTS, ...options.config };
-    this.#readWorkTurn = options.readWorkTurn;
-    this.#readCodeTurn = options.readCodeTurn;
+    this.#readFolderTurn = options.readFolderTurn;
+    this.#readCheckoutTurn = options.readCheckoutTurn;
     this.#readThreadWithoutFolder = options.readThreadWithoutFolder;
     this.#reconcileFileSources = options.reconcileFileSources;
     this.#stopFileSources = options.stopFileSources;
@@ -514,9 +517,9 @@ export class AutomationSchedulerService {
 
     // 2. Interrupted-lease recovery and dispatch re-offers for the active run.
     const previousActive = this.#projection.activeRun(definition.id);
-    if (previousActive !== undefined) this.#observeWorkTurn(previousActive, out.now);
-    if (previousActive !== undefined) this.#observeCodeTurn(previousActive, out.now);
-    if (previousActive !== undefined) this.#observeChatTurn(previousActive, out.now);
+    if (previousActive !== undefined) this.#observeFolderTurn(previousActive, out.now);
+    if (previousActive !== undefined) this.#observeCheckoutTurn(previousActive, out.now);
+    if (previousActive !== undefined) this.#observeFolderlessTurn(previousActive, out.now);
     const active = this.#projection.activeRun(definition.id);
     if (active !== undefined) this.#recoverAndOffer(definition, active, out);
 
@@ -553,7 +556,7 @@ export class AutomationSchedulerService {
         return false;
       const expected =
         candidate.definitionSnapshot.mode === "work"
-          ? automationWorkTurnId(candidate)
+          ? automationFolderTurnId(candidate)
           : automationCodeOperationId(candidate);
       return turnId === String(expected);
     });
@@ -566,8 +569,8 @@ export class AutomationSchedulerService {
         const current = this.#projection.getThreadRun(run.id);
         if (current !== undefined && !hold.settled) {
           const now = this.#now();
-          this.#observeWorkTurn(current, now);
-          this.#observeCodeTurn(current, now);
+          this.#observeFolderTurn(current, now);
+          this.#observeCheckoutTurn(current, now);
         }
       } catch {
         // A failed observation still owes the ordinary alert. The next pass retries.
@@ -579,7 +582,7 @@ export class AutomationSchedulerService {
     return true;
   }
 
-  #observeWorkTurn(run: AutomationRun, now: UtcTimestamp): void {
+  #observeFolderTurn(run: AutomationRun, now: UtcTimestamp): void {
     if (!isAutomationThreadRun(run)) return;
     const snapshot = run.definitionSnapshot;
     if (
@@ -591,7 +594,7 @@ export class AutomationSchedulerService {
       run.firstTurnAcceptance.runtimeReceipt !== `work-turn:${run.firstTurnRequestId}`
     )
       return;
-    const turn = this.#readWorkTurn?.(decodeWorkTurnRequestId(String(run.firstTurnRequestId)));
+    const turn = this.#readFolderTurn?.(decodeFolderTurnRequestId(String(run.firstTurnRequestId)));
     if (
       turn === undefined ||
       String(turn.requestId) !== String(run.firstTurnRequestId) ||
@@ -623,11 +626,11 @@ export class AutomationSchedulerService {
       turn.failure === undefined &&
       turn.wroteFiles?.truncated === false &&
       turn.wroteFiles.paths.length === 0 &&
-      turn.turnId === automationWorkTurnId(run);
+      turn.turnId === automationFolderTurnId(run);
     this.#recordTurnLifecycle(run, lifecycle, now, unchanged);
   }
 
-  #observeCodeTurn(run: AutomationRun, now: UtcTimestamp): void {
+  #observeCheckoutTurn(run: AutomationRun, now: UtcTimestamp): void {
     if (!isAutomationThreadRun(run)) return;
     const snapshot = run.definitionSnapshot;
     if (
@@ -638,7 +641,7 @@ export class AutomationSchedulerService {
       run.firstTurnAcceptance?.runtimeReceipt !== `code-operation:${automationCodeOperationId(run)}`
     )
       return;
-    const observed = this.#readCodeTurn?.(run);
+    const observed = this.#readCheckoutTurn?.(run);
     if (observed === undefined) return;
     const { thread, turn } = observed;
     const prompt =
@@ -692,7 +695,7 @@ export class AutomationSchedulerService {
    * never finishes the run. The newest attempt is the turn's outcome: a
    * retried turn settles on its retry.
    */
-  #observeChatTurn(run: AutomationRun, now: UtcTimestamp): void {
+  #observeFolderlessTurn(run: AutomationRun, now: UtcTimestamp): void {
     if (!isAutomationThreadRun(run)) return;
     const snapshot = run.definitionSnapshot;
     if (
@@ -711,7 +714,7 @@ export class AutomationSchedulerService {
       String(view.thread.projectId) !== String(snapshot.projectId)
     )
       return;
-    const submissionId = String(automationChatSubmissionId(run));
+    const submissionId = String(automationFolderlessSubmissionId(run));
     const turn = view.turns.find(
       (entry) => String(entry.submissionId) === submissionId && String(entry.threadId) === threadId,
     );

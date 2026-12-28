@@ -1,6 +1,9 @@
 import type { PermissionMode } from "@octant/contracts/providers";
 import type { WorkDefaultAccess } from "@octant/contracts";
-import { threadAccessOf, workAccessOfPermissionMode } from "@octant/domain/guardrail-policy";
+import {
+  threadAccessOf,
+  folderThreadAccessOfPermissionMode,
+} from "@octant/domain/guardrail-policy";
 
 export interface FirstRunModeWriters {
   /** Saves Code's default for new threads; false when Code settings are not loaded or the save failed. */
@@ -20,6 +23,6 @@ export async function recordFirstRunMode(
 ): Promise<boolean> {
   const codeSaved = await writers.saveCode(threadAccessOf(mode));
   if (writers.saveWork === undefined) return codeSaved;
-  const workSaved = await writers.saveWork(workAccessOfPermissionMode(mode));
+  const workSaved = await writers.saveWork(folderThreadAccessOfPermissionMode(mode));
   return codeSaved && workSaved;
 }

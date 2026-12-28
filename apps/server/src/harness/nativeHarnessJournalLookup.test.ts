@@ -8,7 +8,10 @@ import {
   type ToolActionAuthority,
 } from "@octant/contracts";
 import { ToolCallAuthorityService } from "../toolCallAuthorityService";
-import { createThreadJournalLookup, newestChatAttemptSession } from "./nativeHarnessJournalLookup";
+import {
+  createThreadJournalLookup,
+  newestFolderlessAttemptSession,
+} from "./nativeHarnessJournalLookup";
 import { createNativeHarnessTools } from "./nativeHarnessTools";
 import { MemoryNativeHarnessTranscriptStore } from "./nativeHarnessTranscriptStore";
 
@@ -268,12 +271,12 @@ describe("journal lookup", () => {
     const regenerated = at("2026-10-26T10:05:00.000Z", "regenerated-session");
 
     expect(
-      newestChatAttemptSession([
+      newestFolderlessAttemptSession([
         { attempts: [at("2026-10-26T09:00:00.000Z", "first-session"), regenerated] },
         { attempts: [tail] },
       ])?.resumeCursor?.value,
     ).toBe("regenerated-session");
-    expect(newestChatAttemptSession([{ attempts: [] }])).toBeUndefined();
+    expect(newestFolderlessAttemptSession([{ attempts: [] }])).toBeUndefined();
   });
 
   it("never returns a credential the turn resolved, even escaped inside a tool payload", async () => {

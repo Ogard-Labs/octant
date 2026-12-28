@@ -1,4 +1,4 @@
-import type { CodeConversationTurnUsage, CodeConversationUsageTotals } from "@octant/contracts";
+import type { CheckoutConversationTurnUsage, CodeConversationUsageTotals } from "@octant/contracts";
 
 /**
  * Fold turns' usage onto what the turns before them reported.
@@ -11,18 +11,18 @@ import type { CodeConversationTurnUsage, CodeConversationUsageTotals } from "@oc
  * turns onto that seed with this same function, which is what keeps the two
  * totals equal however much of the thread is loaded.
  */
-export function foldCodeTurnUsage(
+export function foldCheckoutTurnUsage(
   seed: CodeConversationUsageTotals | undefined,
-  usages: Iterable<CodeConversationTurnUsage>,
+  usages: Iterable<CheckoutConversationTurnUsage>,
 ): CodeConversationUsageTotals | undefined {
   let totals = seed;
-  for (const usage of usages) totals = addCodeTurnUsage(totals, usage);
+  for (const usage of usages) totals = addCheckoutTurnUsage(totals, usage);
   return totals;
 }
 
-function addCodeTurnUsage(
+function addCheckoutTurnUsage(
   totals: CodeConversationUsageTotals | undefined,
-  usage: CodeConversationTurnUsage,
+  usage: CheckoutConversationTurnUsage,
 ): CodeConversationUsageTotals {
   const costUsd =
     usage.costUsd === undefined ? totals?.costUsd : (totals?.costUsd ?? 0) + usage.costUsd;

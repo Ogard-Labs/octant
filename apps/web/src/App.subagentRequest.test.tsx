@@ -1,5 +1,5 @@
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import { decodeAgentRunId } from "@octant/contracts/agent-run";
 import { decodeThreadId } from "@octant/contracts/thread-id";
 import {
@@ -109,7 +109,7 @@ function agentRuns(): AgentRunClient {
 }
 
 /** The fixture Code client, plus a second thread the list shows only once `lateListed()` says so. */
-function codesWithLateThread(lateListed: () => boolean): CodeClient {
+function codesWithLateThread(lateListed: () => boolean): CheckoutThreadClient {
   const base = codes();
   const late = async () => {
     const first = (await base.bootstrap()).threads[0];
@@ -140,7 +140,7 @@ async function reviewRequestFromPalette(user: ReturnType<typeof userEvent.setup>
 }
 
 function shell(input: {
-  readonly codeClient: CodeClient;
+  readonly checkoutThreadClient: CheckoutThreadClient;
   readonly agentRunClient: AgentRunClient;
   readonly shellClient?: ReturnType<typeof client>;
   readonly folderThreadClient?: unknown;
@@ -148,7 +148,7 @@ function shell(input: {
   return (
     <App
       agentRunClient={input.agentRunClient}
-      codeClient={input.codeClient}
+      checkoutThreadClient={input.checkoutThreadClient}
       isNarrow={false}
       launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
       projectClient={input.folderThreadClient === undefined ? projects() : workProjects()}
@@ -192,7 +192,7 @@ describe("Review request on a waiting subagent", () => {
     render(
       shell({
         agentRunClient,
-        codeClient: codes(),
+        checkoutThreadClient: codes(),
       }),
     );
 
@@ -210,7 +210,7 @@ describe("Review request on a waiting subagent", () => {
     const user = userEvent.setup();
     const agentRunClient = agentRuns();
     let listed = false;
-    const codeClient = codesWithLateThread(() => listed);
+    const checkoutThreadClient = codesWithLateThread(() => listed);
     const shellClient = client(codeShellBootstrap());
     hostListsPendingRequests(
       childRequest({
@@ -223,12 +223,12 @@ describe("Review request on a waiting subagent", () => {
     render(
       shell({
         agentRunClient,
-        codeClient,
+        checkoutThreadClient,
         shellClient,
       }),
     );
     await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
-    const readsBefore = vi.mocked(codeClient.navigation).mock.calls.length;
+    const readsBefore = vi.mocked(checkoutThreadClient.navigation).mock.calls.length;
     // The host lists the thread after the window's list was read and before Review request.
     listed = true;
 
@@ -247,7 +247,9 @@ describe("Review request on a waiting subagent", () => {
         }),
       ),
     );
-    expect(vi.mocked(codeClient.navigation).mock.calls.length).toBeGreaterThan(readsBefore);
+    expect(vi.mocked(checkoutThreadClient.navigation).mock.calls.length).toBeGreaterThan(
+      readsBefore,
+    );
     expect(screen.queryByText(/could not open Late parent/)).not.toBeInTheDocument();
   });
 
@@ -265,7 +267,7 @@ describe("Review request on a waiting subagent", () => {
     render(
       shell({
         agentRunClient: agentRuns(),
-        codeClient: codesWithLateThread(() => false),
+        checkoutThreadClient: codesWithLateThread(() => false),
         shellClient,
       }),
     );
@@ -298,7 +300,7 @@ describe("Review request on a waiting subagent", () => {
       createdAt: "2026-07-26T09:30:00.000Z",
       updatedAt: "2026-07-26T09:30:00.000Z",
     });
-    const workNavigation = async () => ({ threads: [thread], runtime: [] });
+    const folderThreadNavigation = async () => ({ threads: [thread], runtime: [] });
     hostListsPendingRequests(
       childRequest({
         mode: "work",
@@ -310,9 +312,12 @@ describe("Review request on a waiting subagent", () => {
     render(
       shell({
         agentRunClient: agentRuns(),
-        codeClient: codes(),
+        checkoutThreadClient: codes(),
         shellClient,
-        folderThreadClient: { bootstrap: vi.fn(workNavigation), navigation: vi.fn(workNavigation) },
+        folderThreadClient: {
+          bootstrap: vi.fn(folderThreadNavigation),
+          navigation: vi.fn(folderThreadNavigation),
+        },
       }),
     );
 

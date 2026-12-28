@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ThreadWithCheckout } from "@octant/contracts";
 import type { ServerProject } from "@octant/contracts/server-projects";
-import type { ManagedCheckoutThreadCreationInput } from "../code/codeService";
+import type { ManagedCheckoutThreadCreationInput } from "../code/checkoutThreadService";
 import { ServerConnection } from "./serverConnection";
 import {
   serverCodeCheckout,

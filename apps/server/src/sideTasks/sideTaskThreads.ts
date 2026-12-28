@@ -2,7 +2,7 @@ import {
   decodeThreadMessageQueueCommand,
   decodeThreadMessageQueueScope,
   decodeWindowId,
-  type ChatNavigationThread,
+  type FolderlessNavigationRow,
   type ThreadWithCheckout,
   type ThreadRoute,
   type SideTaskChildState,
@@ -14,18 +14,18 @@ import type { OfferingTurnStanding, SideTaskHereOutcome, SideTaskTurnInput } fro
 
 /** Each mode's turns, narrowed to what tells whether one has finished. */
 export interface SideTaskTurnReaders {
-  readonly chatTurns: (threadId: string) =>
+  readonly folderlessTurns: (threadId: string) =>
     | ReadonlyArray<{
         readonly id: string;
         readonly attempts: ReadonlyArray<{ readonly outcome: string }>;
       }>
     | undefined;
-  readonly workTurns: (threadId: string) => ReadonlyArray<{
+  readonly folderTurns: (threadId: string) => ReadonlyArray<{
     readonly turnId: string;
     readonly status: string;
   }>;
   /** Undefined when the history is longer than this read covers. */
-  readonly codeTurns: (
+  readonly checkoutTurns: (
     threadId: string,
   ) => ReadonlyArray<{ readonly operationId: string; readonly status: string }> | undefined;
 }
@@ -47,7 +47,7 @@ export function offeringTurnStanding(
   input: { readonly mode: ThreadRoute; readonly threadId: string; readonly turnId: string },
 ): OfferingTurnStanding {
   if (input.mode === "chat") {
-    const offering = (readers.chatTurns(input.threadId) ?? []).find(
+    const offering = (readers.folderlessTurns(input.threadId) ?? []).find(
       (turn) => String(turn.id) === input.turnId,
     );
     if (offering === undefined) return "not-found";
@@ -57,12 +57,12 @@ export function offeringTurnStanding(
   }
   if (input.mode === "work") {
     const offering = readers
-      .workTurns(input.threadId)
+      .folderTurns(input.threadId)
       .find((turn) => String(turn.turnId) === input.turnId);
     if (offering === undefined) return "not-found";
     return WORK_ACTIVE.has(offering.status) ? "running" : "settled";
   }
-  const turns = readers.codeTurns(input.threadId);
+  const turns = readers.checkoutTurns(input.threadId);
   if (turns === undefined) return "settled";
   const offering = turns.find((turn) => String(turn.operationId) === input.turnId);
   if (offering === undefined) return "not-found";
@@ -177,7 +177,7 @@ export interface SideTaskChildReaders {
   /** The child's sidebar row; absent once it is archived, deleted or gone. */
   readonly chatRow: (
     threadId: string,
-  ) => Pick<ChatNavigationThread, "executing" | "awaitingInput" | "followUpOpen"> | undefined;
+  ) => Pick<FolderlessNavigationRow, "executing" | "awaitingInput" | "followUpOpen"> | undefined;
   readonly folderThread: (threadId: string) => Pick<ThreadWithFolderGrant, "lifecycle"> | undefined;
   readonly workRuntime: (threadId: string) => {
     readonly executing: boolean;

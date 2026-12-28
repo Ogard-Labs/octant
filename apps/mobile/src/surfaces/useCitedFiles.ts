@@ -2,7 +2,7 @@ import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { useCallback, useRef, useState } from "react";
 import { Alert } from "react-native";
 import {
-  loadMobileChatCitedFilePreview,
+  loadMobileFolderlessCitedFilePreview,
   loadMobileCitedFilePreview,
   loadMobileWorkCitedFilePreview,
   type MobileRemoteTransport,
@@ -48,7 +48,7 @@ export function useCitedFiles(input: {
             ? await loadMobileCitedFilePreview({ transport, threadId, checkoutId, path })
             : mode === "work" && projectId !== undefined
               ? await loadMobileWorkCitedFilePreview({ transport, projectId, threadId, path })
-              : await loadMobileChatCitedFilePreview({ transport, threadId, path });
+              : await loadMobileFolderlessCitedFilePreview({ transport, threadId, path });
         const name =
           path
             .split("/")

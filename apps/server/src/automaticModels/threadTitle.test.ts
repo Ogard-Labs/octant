@@ -19,7 +19,10 @@ import { defaultShellSettings } from "@octant/domain";
 import { encodeSubscriptionOAuthCredential } from "@octant/provider-sdk/subscription-oauth";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runOnNativeHarness } from "../harness/nativeHarnessEndpointDriver";
-import { readAggregateVersion, readThreadWithoutFolder } from "../persistence/chatProjection";
+import {
+  readAggregateVersion,
+  readThreadWithoutFolder,
+} from "../persistence/folderlessThreadProjection";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";

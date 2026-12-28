@@ -1,9 +1,9 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
-  decodeCodeCommand,
+  decodeCheckoutThreadCommand,
   decodeCodeOperationCommand,
-  type CodeCommand,
-  type CodeCommandResult,
+  type CheckoutThreadCommand,
+  type CheckoutThreadCommandResult,
   type CodeEvidenceReference,
   type CodeOperationCommand,
   type CodeOperationResult,
@@ -28,7 +28,9 @@ export type CoordinatorProposalEntry = CodePlannerView["proposals"][number];
  * the coordinator's, which would then read as running and refuse its sends.
  */
 export interface CoordinatorProposalDecisionPort {
-  readonly execute: (command: CodeCommand) => Promise<CodeCommandResult | undefined>;
+  readonly execute: (
+    command: CheckoutThreadCommand,
+  ) => Promise<CheckoutThreadCommandResult | undefined>;
   readonly executePlannerProposal: (
     command: CodePlannerProposalCommand,
   ) => Promise<CodePlannerProposalOutcome>;
@@ -98,7 +100,10 @@ export async function approveCoordinatorProposal(input: {
     };
   }
   const prepared = await input.port.execute(
-    decodeCodeCommand({ kind: "prepare-code-project-checkout", projectId: proposal.projectId }),
+    decodeCheckoutThreadCommand({
+      kind: "prepare-code-project-checkout",
+      projectId: proposal.projectId,
+    }),
   );
   if (prepared?.kind !== "checkout-prepared") {
     return { status: "refused", message: "The host could not prepare the Project's checkout." };
@@ -114,9 +119,9 @@ export async function approveCoordinatorProposal(input: {
       : { providerInstanceId: coordinator.providerInstanceId, modelId: coordinator.modelId };
   const prefix = await input.port.readBranchPrefix?.().catch(() => undefined);
   const existingBranches = await takenBranchNames(input.port.execute, proposal.projectId, prefix);
-  let creation: CodeCommand;
+  let creation: CheckoutThreadCommand;
   try {
-    creation = decodeCodeCommand({
+    creation = decodeCheckoutThreadCommand({
       kind: THREAD_COMMAND.checkout.createManaged,
       threadId,
       projectId: proposal.projectId,

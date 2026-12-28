@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { decodePreviewTarget, decodePreviewSourceVersion } from "@octant/contracts/previews";
-import { decodeThreadWithFolderGrant, type WorkAccess } from "@octant/contracts";
+import { decodeThreadWithFolderGrant, type FolderThreadAccess } from "@octant/contracts";
 import { decodeWorkArtifactId } from "@octant/contracts/work-artifacts";
 import { type WorkArtifactEntry } from "../work/workArtifactProjection";
 import {
@@ -25,7 +25,7 @@ it("requires the same active local Work thread and refuses Done, Plan, a running
   });
   const thread = decodeThreadWithFolderGrant({ ...work, access: "ask-first" });
   const readThread = vi.fn(() => thread);
-  const runningAccess = vi.fn((): WorkAccess | undefined => undefined);
+  const runningAccess = vi.fn((): FolderThreadAccess | undefined => undefined);
   const workspace = workspaceFor(context);
   const alias = documentTask("work").owner;
   const artifacts = new Map<WorkArtifactEntry["artifactId"], WorkArtifactEntry>();

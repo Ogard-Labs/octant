@@ -55,9 +55,9 @@ function input(computerSnapshots: HomeStartInput["computerSnapshots"]): HomeStar
     sidebarListsThreads: false,
     agentRunClient: undefined as never,
     browserAutomationClient: undefined,
-    chatClient: stubClient,
+    folderlessThreadClient: stubClient,
     codeCheckouts: none,
-    codeClient: stubClient,
+    checkoutThreadClient: stubClient,
     checkoutThreads: none,
     computerSnapshots,
     feedRevision: 0,
@@ -90,7 +90,7 @@ function input(computerSnapshots: HomeStartInput["computerSnapshots"]): HomeStar
     workingNowThreads: none,
     finishedThreads: none,
     workRequestClient: undefined as never,
-    workTurnClient: stubClient,
+    folderTurnClient: stubClient,
     workspace,
   };
 }
@@ -360,7 +360,7 @@ describe("Home's sources", () => {
       useHomeReadSources({
         ...input(none),
         actions: { closeWorkspaceReaders, openCodeSurface, openProject } as never,
-        codeClient: { readBranchesToPush } as never,
+        checkoutThreadClient: { readBranchesToPush } as never,
       }),
     ).result.current;
 
@@ -406,7 +406,7 @@ describe("Home's sources", () => {
     const remoteBuilt = renderHook(() =>
       useHomeReadSources({
         ...input(none),
-        codeClient: { readBranchesToPush } as never,
+        checkoutThreadClient: { readBranchesToPush } as never,
         workingNowHost: "Studio Mac",
       }),
     ).result.current;
@@ -428,7 +428,7 @@ describe("Home's sources", () => {
         activeMode: "chat",
         allProjectNames: new Map([[String(projectId), "Octant"]]),
         actions: { closeWorkspaceReaders, selectThread } as never,
-        codeNavigation: [
+        checkoutThreadNavigation: [
           {
             threadId,
             title: "Pinned code thread",

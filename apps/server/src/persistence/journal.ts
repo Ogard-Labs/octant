@@ -3,7 +3,7 @@ import {
   AggregateVersion,
   CodeCheckoutId,
   ThreadId,
-  WorkAccess,
+  FolderThreadAccess,
   CANVAS_AGGREGATE_TYPE,
   CANVAS_CREATED,
   CANVAS_VERSION_APPENDED,
@@ -119,7 +119,7 @@ const hasThreadBinding = Schema.is(
     thread: Schema.Struct({
       id: ThreadId,
       version: AggregateVersion,
-      access: Schema.optional(WorkAccess),
+      access: Schema.optional(FolderThreadAccess),
       checkoutId: Schema.optional(CodeCheckoutId),
     }),
   }),

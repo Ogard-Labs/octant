@@ -87,7 +87,7 @@ import type {
   CodeWorktreeBranchNamesPort,
   CodeWorktreeRefsPort,
   CodeWorktreeSourcePreviewPort,
-} from "../code/codeService";
+} from "../code/checkoutThreadService";
 import { resolveCodeCheckoutRoot } from "../code/codeCheckoutRootResolver";
 import {
   createManagedWorktreeNodePorts,
@@ -183,7 +183,7 @@ import {
   readThreadProviderMentions,
   withVerifiedProjectModel,
 } from "../providers/threadProviderMentions";
-import { readCheckoutThreadsWithOwnWorkingDirectory } from "../persistence/codeProjection";
+import { readCheckoutThreadsWithOwnWorkingDirectory } from "../persistence/checkoutThreadProjection";
 import { readDeviceRegistrations } from "../persistence/remoteAccessProjection";
 import { createDiscoveryRouteHandler } from "../providers/discoveryRoutes";
 import { createProviderFromDiscoveryCandidate } from "../providers/discoveryProviderCreate";
@@ -346,7 +346,7 @@ import {
   resolveModelContextWindow,
 } from "@octant/domain";
 import { textStorageDirectory } from "../attachments/threadAttachmentPaths";
-import { ChatAttachmentStore } from "../chat/chatAttachmentStore";
+import { FolderlessAttachmentStore } from "../chat/folderlessAttachmentStore";
 import { MAX_JSON_REQUEST_BODY_SIZE, type ServerStart, ServerStartupFailed } from "./serverShape";
 import type { HarnessStateWiring } from "./harnessState";
 import type { AuthorityWiring } from "./authority";
@@ -969,7 +969,7 @@ export function wireProviders(deps: ProvidersDependencies) {
     // sandbox; read as each such read starts.
     const windowsCatalogUnconfined = () =>
       hostReadsProviderCatalogUnconfined({
-        code: persistence.readCodeSettings()?.settings,
+        code: persistence.readCheckoutSettings()?.settings,
         work: folderThreadProjection.settings(),
       });
     const windowsConfinementLeases = new WindowsConfinementLeaseStore({
@@ -1950,7 +1950,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       port: createCopyOnWriteClonePort(),
       clock: () => new Date().toISOString(),
       choices: (projectId) => {
-        const settings = persistence.readCodeSettings()?.settings;
+        const settings = persistence.readCheckoutSettings()?.settings;
         return {
           dependencies:
             resolveWorktreeSettingsForProject(settings?.worktrees, projectId).cloneDependencies !==
@@ -2053,7 +2053,7 @@ export function wireProviders(deps: ProvidersDependencies) {
     });
     const worktreeBaseDirectory = (projectId: Parameters<typeof persistence.readProject>[0]) =>
       resolveWorktreeSettingsForProject(
-        persistence.readCodeSettings()?.settings.worktrees,
+        persistence.readCheckoutSettings()?.settings.worktrees,
         projectId,
       ).location;
     const managedWorktreeService = new ManagedWorktreeService({
@@ -2722,7 +2722,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       },
     });
     const chatDataDirectory = textStorageDirectory(providerDataDirectory);
-    const chatAttachmentStore = new ChatAttachmentStore(chatDataDirectory);
+    const folderlessAttachmentStore = new FolderlessAttachmentStore(chatDataDirectory);
     const openUsageCache: typeof openSqlite = (path) => {
       if (options.usageCacheFile === undefined) {
         if (process.platform === "win32")
@@ -3215,7 +3215,7 @@ export function wireProviders(deps: ProvidersDependencies) {
           target.componentId,
         ),
       githubRoutineEventSources: githubRoutineEventSources(() => mcpServerSignInHolder.current),
-      chatAttachmentStore,
+      folderlessAttachmentStore,
       chatDataDirectory,
       claudeResumeIdentityStore,
       checkoutThreadDrivers,

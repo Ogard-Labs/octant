@@ -1,4 +1,4 @@
-import type { CodeWorktreeRef } from "@octant/contracts/code";
+import type { CodeWorktreeRef } from "@octant/contracts/checkout-threads";
 import { Check, ChevronDown, ChevronRight, GitBranch, Search } from "../../ui/icons";
 import { useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { CodeWhereStartFromRequest } from "./CodeWhereControl";

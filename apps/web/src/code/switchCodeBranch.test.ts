@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { CodeCheckoutId, ThreadId } from "@octant/contracts";
 import { observeCodeBranchState, switchCodeBranch } from "./switchCodeBranch";
 
@@ -23,7 +23,7 @@ const completed = {
 
 function host(result: unknown = completed) {
   const executeOperation = vi.fn(async (_command: unknown) => result);
-  return { client: { executeOperation } as unknown as CodeClient, executeOperation };
+  return { client: { executeOperation } as unknown as CheckoutThreadClient, executeOperation };
 }
 
 const uuids = () => () => "00000000-0000-4000-8000-000000000001";

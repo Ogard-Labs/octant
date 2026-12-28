@@ -41,7 +41,7 @@ import {
   readApprovalOutsideContent,
   readThreadExternalContentTaint,
 } from "../context/externalContentTaintProjection";
-import { readAggregateVersion } from "../persistence/chatProjection";
+import { readAggregateVersion } from "../persistence/folderlessThreadProjection";
 import {
   EXTENSION_AGGREGATE_TYPE,
   EXTENSION_LIFECYCLE_EVENT,
@@ -507,7 +507,7 @@ function codeHistoryEvents(host: ReturnType<typeof openHost>) {
   });
 }
 
-function settleCodeTurn(events: CodeOperationEventStore, threadId: string) {
+function settleCheckoutTurn(events: CodeOperationEventStore, threadId: string) {
   const operationId = decodeCodeOperationId(randomUUID());
   events.append({
     threadId: decodeThreadId(threadId),
@@ -518,7 +518,7 @@ function settleCodeTurn(events: CodeOperationEventStore, threadId: string) {
   return operationId;
 }
 
-function settleWorkTurn(
+function settleFolderTurn(
   host: ReturnType<typeof openHost>,
   threadId: string,
   carriedFrom?: { threadId: string; requestId: string },
@@ -1241,7 +1241,7 @@ describe("a connector with a saved access choice", () => {
     const ingest = () =>
       host.unprompted({ threadId: threadOne, projectId: projectA, fullAccessTurn: true });
     await ingest();
-    const throughOperationId = settleCodeTurn(codeHistoryEvents(host), threadOne);
+    const throughOperationId = settleCheckoutTurn(codeHistoryEvents(host), threadOne);
     const policy = createConnectorHistoryPolicy({
       connection: host.connection,
       access: host.connectorAccess,
@@ -1330,7 +1330,7 @@ describe("a connector with a saved access choice", () => {
       connectorBinding: () => "sha256:" + "a".repeat(64),
     });
     const events = codeHistoryEvents(host);
-    const parentPoint = settleCodeTurn(events, threadOne);
+    const parentPoint = settleCheckoutTurn(events, threadOne);
     const policy = createConnectorHistoryPolicy({
       connection: host.connection,
       access: host.connectorAccess,
@@ -1344,7 +1344,7 @@ describe("a connector with a saved access choice", () => {
     const allows = () => policy.allows(threadOne, historyProvider);
     await host.setAccess("allow");
     await host.unprompted({ threadId: threadTwo, projectId: projectA, fullAccessTurn: true });
-    const throughOperationId = settleCodeTurn(events, threadTwo);
+    const throughOperationId = settleCheckoutTurn(events, threadTwo);
     expect(allows()).toBe(true);
     events.append({
       threadId: decodeThreadId(threadOne),
@@ -1392,7 +1392,7 @@ describe("a connector with a saved access choice", () => {
     const host = openHost(temporaryDirectory(), {
       connectorBinding: () => "sha256:" + "a".repeat(64),
     });
-    const throughOperationId = settleCodeTurn(codeHistoryEvents(host), threadOne);
+    const throughOperationId = settleCheckoutTurn(codeHistoryEvents(host), threadOne);
     await host.setAccess("allow");
     await host.unprompted({ threadId: threadOne, projectId: projectA, fullAccessTurn: true });
     const policy = createConnectorHistoryPolicy({
@@ -1421,12 +1421,15 @@ describe("a connector with a saved access choice", () => {
     const host = openHost(temporaryDirectory(), {
       connectorBinding: () => "sha256:" + "a".repeat(64),
     });
-    const clean = settleWorkTurn(host, threadOne);
+    const clean = settleFolderTurn(host, threadOne);
     await host.setAccess("allow");
     await host.unprompted({ threadId: threadOne, projectId: projectA, fullAccessTurn: true });
-    const withConnector = settleWorkTurn(host, threadOne);
-    const copiedClean = settleWorkTurn(host, threadTwo, { threadId: threadOne, requestId: clean });
-    const copiedConnector = settleWorkTurn(host, threadTwo, {
+    const withConnector = settleFolderTurn(host, threadOne);
+    const copiedClean = settleFolderTurn(host, threadTwo, {
+      threadId: threadOne,
+      requestId: clean,
+    });
+    const copiedConnector = settleFolderTurn(host, threadTwo, {
       threadId: threadOne,
       requestId: withConnector,
     });

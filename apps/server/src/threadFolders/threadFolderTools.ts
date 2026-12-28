@@ -11,7 +11,7 @@ import {
   ORGANIZE_THREADS_TOOL_DEFINITION,
   ORGANIZE_THREADS_TOOL_NAME,
 } from "@octant/plugin-host/platform-tools";
-import type { AppManagedToolSet } from "../chat/chatTurnRunner";
+import type { AppManagedToolSet } from "../chat/folderlessTurnRunner";
 import { ThreadFolderServiceError, type ThreadFolderServiceApi } from "./threadFolderService";
 
 export {

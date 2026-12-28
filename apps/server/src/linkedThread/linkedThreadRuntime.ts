@@ -18,12 +18,12 @@ import {
   selectLinkedThreadRoute,
   type LinkedThreadRouteCandidate,
 } from "@octant/domain";
-import type { ChatService } from "../chat/chatService";
+import type { FolderlessThreadService } from "../chat/folderlessThreadService";
 import { LinkedThreadService } from "./linkedThreadService";
 
 export interface LinkedThreadRuntimeOptions {
   readonly actor: EventActor;
-  readonly chat: Pick<ChatService, "execute">;
+  readonly chat: Pick<FolderlessThreadService, "execute">;
   /**
    * Read the authoritative Chat view so linked-thread provenance compares
    * against the aggregate-head version exposed to the renderer, not the raw

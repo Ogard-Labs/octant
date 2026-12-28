@@ -12,7 +12,10 @@ import {
 } from "../composer/useNewTaskPrompt";
 import { useDraftModelOptions } from "../providers/useDraftModelOptions";
 import type { ComposerStashSubmission } from "../composer/useComposerStash";
-import { ChatClientFailure, type ChatClient } from "@octant/client-runtime/chat-client";
+import {
+  FolderlessThreadClientFailure,
+  type FolderlessThreadClient,
+} from "@octant/client-runtime/folderless-thread-client";
 import { ProjectClientFailure, type ProjectClient } from "@octant/client-runtime/project-client";
 import type { ProjectId } from "@octant/contracts/projects";
 import type {
@@ -38,7 +41,7 @@ import { ComposerVoiceButton } from "../voice/ComposerVoiceButton";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { Pin, PinOff } from "../ui/icons";
 import { useProjectThreadsAccess } from "../projects/ProjectThreadsSection";
-import type { ChatController } from "./useChatController";
+import type { FolderlessThreadController } from "./useFolderlessThreadController";
 import { ComposerInput, type ComposerInputElement } from "../composer/ComposerInput";
 import { ComposerAtTypeahead, useComposerAtMenu } from "../composer/useComposerAtMenu";
 
@@ -84,8 +87,8 @@ export interface ChatProjectOverviewModel {
 
 export interface ChatProjectOverviewProps {
   readonly hostId?: HostId;
-  readonly client?: ChatClient;
-  readonly controller?: ChatController;
+  readonly client?: FolderlessThreadClient;
+  readonly controller?: FolderlessThreadController;
   readonly model?: ChatProjectOverviewModel;
   readonly onCreateThread?: (
     draft: string,
@@ -442,7 +445,7 @@ function useChatProjectOverviewModel(props: ChatProjectOverviewProps): ChatProje
     void Promise.allSettled(overviewThreads.map((thread) => props.client!.thread(thread.id))).then(
       (views) => {
         if (!live) return;
-        if (views.some((result) => isUnauthorizedChatFailure(result))) {
+        if (views.some((result) => isUnauthorizedFolderlessThreadFailure(result))) {
           setModel((current) => ({
             ...current,
             attachmentsAndContext: unauthorizedSection(
@@ -802,7 +805,7 @@ const ARCHIVED_THREADS_PAGE = 50;
  * was read belongs to its Project, so another Project's page never shows it.
  */
 function useChatProjectArchive(
-  client: ChatClient | undefined,
+  client: FolderlessThreadClient | undefined,
   projectId: ProjectId | undefined,
   listed: ReadonlyArray<{ readonly id: unknown; readonly projectId?: unknown }> | undefined,
 ): ChatProjectArchive {
@@ -933,12 +936,12 @@ function unauthorizedSection(message: string): ChatOverviewSection {
   return { status: "unauthorized", message };
 }
 
-function isUnauthorizedChatFailure(
+function isUnauthorizedFolderlessThreadFailure(
   result: PromiseSettledResult<unknown>,
 ): result is PromiseRejectedResult {
   return (
     result.status === "rejected" &&
-    result.reason instanceof ChatClientFailure &&
+    result.reason instanceof FolderlessThreadClientFailure &&
     result.reason.category === "unauthorized"
   );
 }

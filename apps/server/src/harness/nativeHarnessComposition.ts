@@ -396,7 +396,7 @@ export type PreparedThreadCommand =
 
 export interface NativeHarnessComposition {
   /** Ordinary admission for a fixed Code command; does not execute it or return credentials. */
-  readonly prepareCodeCommand: (input: {
+  readonly prepareCheckoutCommand: (input: {
     readonly thread: ThreadWithCheckout;
     readonly checkoutRoot: string;
     readonly extraFolders?: ReadonlyArray<string>;
@@ -407,7 +407,7 @@ export interface NativeHarnessComposition {
     readonly signal?: AbortSignal;
   }) => Promise<PreparedThreadCommand>;
   /** The same for a Work thread's running turn. */
-  readonly prepareWorkCommand: (input: {
+  readonly prepareFolderCommand: (input: {
     readonly thread: ThreadWithFolderGrant;
     readonly projectRoot: string;
     readonly extraFolders?: ReadonlyArray<string>;
@@ -1454,7 +1454,7 @@ export function createNativeHarnessComposition(
   };
 
   return {
-    prepareCodeCommand: ({
+    prepareCheckoutCommand: ({
       thread,
       checkoutRoot,
       extraFolders,
@@ -1482,7 +1482,7 @@ export function createNativeHarnessComposition(
         signal,
       });
     },
-    prepareWorkCommand: ({ thread, projectRoot, extraFolders, command, hostNote, signal }) => {
+    prepareFolderCommand: ({ thread, projectRoot, extraFolders, command, hostNote, signal }) => {
       const threadId = String(thread.id);
       return prepareCommand({
         threadId,

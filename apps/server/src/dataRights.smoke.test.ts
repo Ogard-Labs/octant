@@ -17,7 +17,7 @@ import {
   decodeProjectId,
   decodeWindowId,
   type ThreadWithFolderGrant,
-  type WorkTurnState,
+  type FolderTurnState,
 } from "@octant/contracts";
 import type { HostExportPage } from "@octant/contracts/host-export";
 import { decodeUtcTimestamp } from "@octant/contracts/events";
@@ -34,13 +34,16 @@ import {
   THREAD_PURGE_RETAINED_SCOPES,
 } from "@octant/domain";
 import { afterEach, describe, expect, it } from "vitest";
-import { ChatAttachmentStore } from "./chat/chatAttachmentStore";
-import { WorkAttachmentStore } from "./work/workAttachmentStore";
-import { CodeAttachmentStore } from "./code/codeAttachmentStore";
+import { FolderlessAttachmentStore } from "./chat/folderlessAttachmentStore";
+import { FolderAttachmentStore } from "./work/folderAttachmentStore";
+import { CheckoutAttachmentStore } from "./code/checkoutAttachmentStore";
 import { BrowserCaptureStore } from "./browser/browserCaptureStore";
 import { GeneratedImageStore } from "./image/generatedImageStore";
 import { recognizedManagedWorktreeRoots } from "./code/managedWorktreeService";
-import { readFolderlessThreadView, writeChatContent } from "./persistence/chatProjection";
+import {
+  readFolderlessThreadView,
+  writeFolderlessContent,
+} from "./persistence/folderlessThreadProjection";
 import { Journal } from "./persistence/journal";
 import { readProjectMemory } from "./persistence/projectProjection";
 import { applyMigrations, MIGRATIONS } from "./persistence/migrations";
@@ -172,7 +175,7 @@ describe("data-rights smoke: export, purge, re-export on a throwaway host", () =
             ],
             acceptedAt: now,
             updatedAt: now,
-          } as unknown as WorkTurnState;
+          } as unknown as FolderTurnState;
           return { thread, turns: [turn] };
         },
       },
@@ -280,12 +283,14 @@ describe("data-rights smoke: export, purge, re-export on a throwaway host", () =
           mode,
           threadId: String(threadId),
           managedWorktreeRootPaths: recognizedManagedWorktreeRoots,
-          purgeChatAttachments: (id) =>
-            new ChatAttachmentStore(join(store.directory, "chat")).purgeThread(decodeThreadId(id)),
-          purgeWorkAttachments: (id) =>
-            new WorkAttachmentStore(store.directory).purgeThread(decodeThreadId(id)),
-          purgeCodeAttachments: (id) =>
-            new CodeAttachmentStore(store.directory).purgeThread(decodeThreadId(id)),
+          purgeFolderlessAttachments: (id) =>
+            new FolderlessAttachmentStore(join(store.directory, "chat")).purgeThread(
+              decodeThreadId(id),
+            ),
+          purgeFolderAttachments: (id) =>
+            new FolderAttachmentStore(store.directory).purgeThread(decodeThreadId(id)),
+          purgeCheckoutAttachments: (id) =>
+            new CheckoutAttachmentStore(store.directory).purgeThread(decodeThreadId(id)),
           purgeGeneratedImages: (id) => {
             let scopeId;
             try {
@@ -437,7 +442,7 @@ function seedFolderlessThread(connection: SqliteConnection, journal: Journal): v
       },
     ],
   });
-  writeChatContent(connection, {
+  writeFolderlessContent(connection, {
     contentId: randomUUID(),
     threadId: threads.chat.id,
     role: "user",

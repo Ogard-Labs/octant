@@ -14,7 +14,7 @@ import {
   NativeHarnessFollowUpActivationResult,
   NativeHarnessFollowUpPreview,
   NativeHarnessSessionView,
-  type ChatNavigationThread,
+  type FolderlessNavigationRow,
   type DecideNativeHarnessApproval,
   type NativeHarnessApproval,
   type NativeHarnessCommandHost,
@@ -24,13 +24,13 @@ import {
   type NativeHarnessSteeringNote,
   type SideChatSidecar,
   ThreadGoal,
-  ChatNavigation,
-  CodeNavigation,
+  FolderlessThreadNavigation,
+  CheckoutThreadNavigation,
   CodeBoardView,
   FolderThreadNavigation,
-  ChatAttachment,
-  CodeAttachmentReference,
-  WorkAttachmentReference,
+  FolderlessAttachment,
+  CheckoutAttachmentReference,
+  FolderAttachmentReference,
   ProviderRegistrySnapshot,
   ProviderProbeResult,
   NativeHarnessSteeringTaken,
@@ -537,10 +537,10 @@ export function isAgentTurnRunning(thread: FolderlessThreadView | undefined): bo
  */
 export async function listAgentThreads(
   session: OpenedLocalControlSession,
-): Promise<ReadonlyArray<ChatNavigationThread>> {
+): Promise<ReadonlyArray<FolderlessNavigationRow>> {
   const response = await session.send({ path: "/api/chat/navigation", method: "GET" });
   if (response.status !== 200) return [];
-  return [...decodeHostAnswer(ChatNavigation)(response.body).threads].sort((a, b) =>
+  return [...decodeHostAnswer(FolderlessThreadNavigation)(response.body).threads].sort((a, b) =>
     threadActivityTime(b).localeCompare(threadActivityTime(a)),
   );
 }
@@ -565,7 +565,7 @@ export async function listAgentNavigation(
   if (response.status !== 200)
     throw new Error(refusalMessage(response, "Thread navigation is unavailable."));
   if (mode === "chat")
-    return decodeHostAnswer(ChatNavigation)(response.body).threads.map((thread) => ({
+    return decodeHostAnswer(FolderlessThreadNavigation)(response.body).threads.map((thread) => ({
       ...thread,
       mode,
       updatedAt: threadActivityTime(thread),
@@ -573,7 +573,7 @@ export async function listAgentNavigation(
     }));
   const view =
     mode === "code"
-      ? decodeHostAnswer(CodeNavigation)(response.body)
+      ? decodeHostAnswer(CheckoutThreadNavigation)(response.body)
       : decodeHostAnswer(FolderThreadNavigation)(response.body);
   const reviewIds = new Set<string>();
   if (mode === "code") {
@@ -895,10 +895,10 @@ export async function uploadAgentAttachment(
     kind: "uploaded",
     attachmentId:
       mode === "chat"
-        ? String(decodeHostAnswer(ChatAttachment)(response.body).id)
+        ? String(decodeHostAnswer(FolderlessAttachment)(response.body).id)
         : mode === "code"
-          ? String(decodeHostAnswer(CodeAttachmentReference)(response.body).attachmentId)
-          : String(decodeHostAnswer(WorkAttachmentReference)(response.body).attachmentId),
+          ? String(decodeHostAnswer(CheckoutAttachmentReference)(response.body).attachmentId)
+          : String(decodeHostAnswer(FolderAttachmentReference)(response.body).attachmentId),
   };
 }
 

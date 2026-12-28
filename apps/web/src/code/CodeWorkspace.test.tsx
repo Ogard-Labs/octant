@@ -9,13 +9,18 @@ import { findComposerQuotes } from "../composer/composerQuote";
 import { appendTerminalSelection, CodeWorkspace } from "./CodeWorkspace";
 import { providerTerminalOffer } from "./providerTerminalOffer";
 import { writeTerminalSplits } from "./terminalSplits";
-import { codeClient, gitObservation, ids, terminalResult } from "./CodeDeliveryPane.test-fixtures";
+import {
+  checkoutThreadClient,
+  gitObservation,
+  ids,
+  terminalResult,
+} from "./CodeDeliveryPane.test-fixtures";
 import { ServerCodeProjectsContext } from "../projects/serverProjectEntries";
 import { createTabActivationRegistry, TabActivationProvider } from "../shell/TabActivation";
 
 describe("CodeWorkspace", () => {
   it("uses a structured loading surface while Git observation is pending", () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     (client.executeOperation as ReturnType<typeof vi.fn>).mockReturnValue(new Promise(() => {}));
 
     render(
@@ -32,7 +37,7 @@ describe("CodeWorkspace", () => {
   });
 
   it("says a server Project's file tab is not available yet, and opens its terminal, Git, and pull request tabs", () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     const serverProjectId = "77777777-7777-4777-8777-777777777777" as ProjectId;
     const base = controller("approval-gated") as {
       readonly activeView: { readonly checkout: object; readonly thread: object };
@@ -132,7 +137,7 @@ describe("CodeWorkspace", () => {
   });
 
   it("wakes a suspended cloud-machine server Project when opening its Git or Terminal tab and loads automatically once awake", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     const serverProjectId = "77777777-7777-4777-8777-777777777777" as ProjectId;
     const wakeCloudMachine = vi.fn();
     const base = controller("approval-gated") as {
@@ -207,7 +212,7 @@ describe("CodeWorkspace", () => {
   });
 
   it("says a retired remote thread's Git and terminal tabs are no longer supported, and asks the host nothing", () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     const base = controller("approval-gated") as {
       readonly activeView: { readonly checkout: object };
     };
@@ -242,7 +247,7 @@ describe("CodeWorkspace", () => {
   });
 
   it("loads an exact authoritative Git observation for Git tabs", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     (client.executeOperation as ReturnType<typeof vi.fn>).mockResolvedValue(gitObservation);
 
     render(
@@ -266,7 +271,7 @@ describe("CodeWorkspace", () => {
   });
 
   it("opens a terminal the first time an activated tab is viewed, without an approval prompt", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     (client.inspectTerminal as ReturnType<typeof vi.fn>).mockRejectedValue(terminalUnavailable());
     (client.executeOperation as ReturnType<typeof vi.fn>)
       .mockResolvedValueOnce(terminalUnavailableResult())
@@ -299,7 +304,7 @@ describe("CodeWorkspace", () => {
 
   it("split right starts a second shell beside the first", async () => {
     sessionStorage.clear();
-    const client = codeClient();
+    const client = checkoutThreadClient();
     (client.inspectTerminal as ReturnType<typeof vi.fn>).mockRejectedValue(terminalUnavailable());
     (client.executeOperation as ReturnType<typeof vi.fn>).mockImplementation(async (command) => {
       if (command.kind === "attach-terminal") {
@@ -351,7 +356,7 @@ describe("CodeWorkspace", () => {
       first: { kind: "shell", terminalId: String(ids.thread) },
       second: { kind: "shell", terminalId: splitShell },
     });
-    const client = codeClient();
+    const client = checkoutThreadClient();
     (client.inspectTerminal as ReturnType<typeof vi.fn>).mockRejectedValue(terminalUnavailable());
     (client.executeOperation as ReturnType<typeof vi.fn>).mockImplementation(async (command) =>
       command.kind === "start-terminal"
@@ -379,7 +384,7 @@ describe("CodeWorkspace", () => {
   });
 
   it("stays in the native connecting state while an accepted terminal start attaches", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     (client.inspectTerminal as ReturnType<typeof vi.fn>).mockRejectedValue(terminalUnavailable());
     (client.executeOperation as ReturnType<typeof vi.fn>)
       .mockResolvedValueOnce(terminalUnavailableResult())
@@ -413,7 +418,7 @@ describe("CodeWorkspace", () => {
   it("tells the person to install bubblewrap when the host cannot confine a terminal without it", async () => {
     const notice =
       "This Linux host is missing bubblewrap, which Octant needs to start a terminal safely. Install it with: sudo apt-get install -y bubblewrap. Then start the terminal again.";
-    const client = codeClient();
+    const client = checkoutThreadClient();
     (client.inspectTerminal as ReturnType<typeof vi.fn>).mockRejectedValue(terminalUnavailable());
     (client.executeOperation as ReturnType<typeof vi.fn>).mockImplementation(async (command) =>
       command.kind === "start-terminal"
@@ -441,7 +446,7 @@ describe("CodeWorkspace", () => {
   });
 
   it("shows the observation's own reason when the checkout can't be read, and the rebind refusal's when it refuses", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     const rebindThreadCheckout = vi.fn(async () => ({
       status: "refused",
       reason: "checkout-unavailable",
@@ -473,7 +478,7 @@ describe("CodeWorkspace", () => {
     render(
       activated(
         <CodeWorkspace
-          client={codeClient()}
+          client={checkoutThreadClient()}
           controller={controller("full-access", "unavailable", undefined, "cleaned-up")}
           createUuid={uuidFactory()}
           tab={tab("code-terminal", "Terminal")}
@@ -492,7 +497,7 @@ describe("CodeWorkspace", () => {
     render(
       activated(
         <CodeWorkspace
-          client={codeClient()}
+          client={checkoutThreadClient()}
           controller={controller("full-access", "unavailable")}
           createUuid={uuidFactory()}
           tab={tab("code-terminal", "Terminal")}
@@ -508,7 +513,7 @@ describe("CodeWorkspace", () => {
     render(
       activated(
         <CodeWorkspace
-          client={codeClient()}
+          client={checkoutThreadClient()}
           controller={controller("full-access", "unavailable")}
           createUuid={uuidFactory()}
           tab={tab("code-test", "Tests")}
@@ -525,7 +530,7 @@ describe("CodeWorkspace", () => {
   });
 
   it("replaces a terminal id owned by another thread before starting", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     (client.inspectTerminal as ReturnType<typeof vi.fn>).mockRejectedValue(terminalUnavailable());
     (client.executeOperation as ReturnType<typeof vi.fn>).mockImplementation(async (command) => {
       if (command.kind === "attach-terminal" && command.terminalId === ids.thread) {
@@ -567,7 +572,7 @@ describe("CodeWorkspace", () => {
   });
 
   it("shows a replacement terminal whose start outlives the reattach that asked for it", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     (client.inspectTerminal as ReturnType<typeof vi.fn>).mockRejectedValue(terminalUnavailable());
     let releaseStart = () => {};
     const started = new Promise<void>((resolve) => {
@@ -625,7 +630,7 @@ describe("CodeWorkspace", () => {
   });
 
   it("does not start a replacement for a restored terminal owned by another thread", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     (client.executeOperation as ReturnType<typeof vi.fn>).mockImplementation(async (command) =>
       command.terminalId === ids.thread
         ? {
@@ -655,7 +660,7 @@ describe("CodeWorkspace", () => {
   });
 
   it("waits for an explicit Start before launching a restored Terminal", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     (client.inspectTerminal as ReturnType<typeof vi.fn>).mockRejectedValue(terminalUnavailable());
 
     (client.executeOperation as ReturnType<typeof vi.fn>)
@@ -684,7 +689,7 @@ describe("CodeWorkspace", () => {
   });
 
   it("opens a terminal when a restored tab is activated while already mounted", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     (client.inspectTerminal as ReturnType<typeof vi.fn>).mockRejectedValue(terminalUnavailable());
     (client.executeOperation as ReturnType<typeof vi.fn>).mockImplementation(async (command) =>
       command.kind === "start-terminal" ? terminalResult : terminalUnavailableResult(),
@@ -713,7 +718,7 @@ describe("CodeWorkspace", () => {
   });
 
   it("starts only one terminal while the first request is in flight", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     (client.inspectTerminal as ReturnType<typeof vi.fn>).mockRejectedValue(terminalUnavailable());
     (client.executeOperation as ReturnType<typeof vi.fn>)
       .mockResolvedValueOnce(terminalUnavailableResult())
@@ -742,7 +747,7 @@ describe("CodeWorkspace", () => {
   });
 
   it("restores supplied terminal evidence without silently restarting", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     render(
       <CodeWorkspace
         client={client}
@@ -758,7 +763,7 @@ describe("CodeWorkspace", () => {
   });
 
   it("reattaches an existing terminal after the workspace remounts", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     (client.executeOperation as ReturnType<typeof vi.fn>).mockResolvedValue(terminalResult);
 
     const first = render(
@@ -799,7 +804,7 @@ describe("CodeWorkspace", () => {
   });
 
   it("discovers a terminal started by an agent while the Terminal tab is already open", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     (client.executeOperation as ReturnType<typeof vi.fn>)
       // The first attach and the automatic start cannot reach the runtime...
       .mockResolvedValueOnce(terminalUnavailableResult())
@@ -829,7 +834,7 @@ describe("CodeWorkspace", () => {
   });
 
   it("offers an explicit Start when the automatic open fails, and never auto-starts in Plan", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     (client.inspectTerminal as ReturnType<typeof vi.fn>).mockRejectedValue(terminalUnavailable());
     (client.executeOperation as ReturnType<typeof vi.fn>)
       .mockResolvedValueOnce(terminalUnavailableResult())
@@ -849,7 +854,7 @@ describe("CodeWorkspace", () => {
     expect(await screen.findByText("Terminal runtime is unavailable.")).toBeVisible();
     unmount();
 
-    const planClient = codeClient();
+    const planClient = checkoutThreadClient();
     (planClient.inspectTerminal as ReturnType<typeof vi.fn>).mockRejectedValue(
       terminalUnavailable(),
     );
@@ -872,7 +877,7 @@ describe("CodeWorkspace", () => {
     const rebind = vi.fn(async () => undefined as unknown);
     render(
       <CodeWorkspace
-        client={codeClient()}
+        client={checkoutThreadClient()}
         controller={controller("full-access", "unavailable", rebind)}
         createUuid={uuidFactory()}
         tab={tab("code-terminal", "Terminal")}
@@ -898,7 +903,7 @@ describe("CodeWorkspace", () => {
     const rebind = vi.fn(async () => ({ status: "refused", reason: "managed-worktree" }));
     render(
       <CodeWorkspace
-        client={codeClient()}
+        client={checkoutThreadClient()}
         controller={controller("full-access", "unavailable", rebind as never)}
         createUuid={uuidFactory()}
         tab={tab("code-terminal", "Terminal")}
@@ -912,7 +917,7 @@ describe("CodeWorkspace", () => {
   it("keeps a reconnecting checkout in a loading state instead of calling it stale", () => {
     render(
       <CodeWorkspace
-        client={codeClient()}
+        client={checkoutThreadClient()}
         controller={controller("full-access", "waiting")}
         createUuid={uuidFactory()}
         tab={tab("code-terminal", "Terminal")}
@@ -927,7 +932,7 @@ describe("CodeWorkspace", () => {
   it("renders a path-specific recovery state instead of inventing a file projection", () => {
     render(
       <CodeWorkspace
-        client={codeClient()}
+        client={checkoutThreadClient()}
         controller={controller("plan")}
         createUuid={uuidFactory()}
         tab={{ ...tab("code-file", "README.md"), relativePath: "README.md" } as never}
@@ -942,7 +947,7 @@ describe("CodeWorkspace", () => {
   it("opens the conversation workspace for thread tabs instead of the summary card", () => {
     render(
       <CodeWorkspace
-        client={codeClient()}
+        client={checkoutThreadClient()}
         controller={controller("approval-gated")}
         createUuid={uuidFactory()}
         tab={tab("thread", "Composition")}
@@ -1010,7 +1015,7 @@ describe("CodeWorkspace", () => {
       <CodeWorkspace
         appleToolchainClient={appleToolchainClient as never}
         approvals={{ apple: requestApproval }}
-        client={codeClient()}
+        client={checkoutThreadClient()}
         controller={controller("approval-gated")}
         createUuid={uuidFactory()}
         hostBridge={
@@ -1104,7 +1109,7 @@ describe("CodeWorkspace", () => {
       <CodeWorkspace
         appleToolchainClient={appleToolchainClient as never}
         approvals={{ apple: requestApproval }}
-        client={codeClient()}
+        client={checkoutThreadClient()}
         controller={controller("approval-gated")}
         createUuid={uuidFactory()}
         hostBridge={
@@ -1186,7 +1191,7 @@ describe("CodeWorkspace", () => {
     render(
       <CodeWorkspace
         appleToolchainClient={appleToolchainClient as never}
-        client={codeClient()}
+        client={checkoutThreadClient()}
         controller={controller("full-access")}
         createUuid={uuidFactory()}
         hostBridge={

@@ -22,7 +22,7 @@ import { AutomationCommandService } from "../automation/automationCommandService
 import { AutomationDispatchService } from "../automation/automationDispatchService";
 import { AutomationEventStore } from "../automation/automationEventStore";
 import { AutomationSchedulerService } from "../automation/automationSchedulerService";
-import { unavailableAutomationWorkDispatchPort } from "../automation/automationTestFixtures";
+import { unavailableAutomationFolderDispatchPort } from "../automation/automationTestFixtures";
 import { codeWorktreeReceiptId } from "../automation/threadRoutineDraft";
 import {
   CodeProjectPullRequestSwitchService,
@@ -138,7 +138,7 @@ function bindScheduler(host: RealWorkflowHost, now: () => ReturnType<typeof deco
       createApprovalGatedThread: async () => unexpectedThreadDispatch(),
       startOrRecoverFirstTurn: async () => unexpectedThreadDispatch(),
     },
-    work: unavailableAutomationWorkDispatchPort(),
+    work: unavailableAutomationFolderDispatchPort(),
     capacity: { admit: unexpectedThreadDispatch },
     resolveFacts: unexpectedThreadDispatch,
     schedule: (work) => {

@@ -14,7 +14,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { chosenAutoReviewer, defaultPermissionModeFor } from "@octant/domain/guardrail-policy";
 import { promoteScratchProject } from "@octant/domain";
 import { plainFolderCheckoutIdentity } from "../code/codeCheckoutRootResolver";
-import { readThreadWithCheckout } from "./codeProjection";
+import { readThreadWithCheckout } from "./checkoutThreadProjection";
 import { Journal } from "./journal";
 import { applyMigrations, MIGRATIONS } from "./migrations";
 import {

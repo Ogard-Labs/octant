@@ -3,7 +3,7 @@ import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { useEffect, useMemo, useState } from "react";
 import type { GitHistoryClient } from "@octant/client-runtime/git-history-client";
 import type { ThreadId } from "@octant/contracts/thread-id";
-import type { CodeCheckoutId } from "@octant/contracts/code";
+import type { CodeCheckoutId } from "@octant/contracts/checkout-threads";
 import type { GitHistoryCommit, GitHistoryDetail } from "@octant/contracts/git-history";
 import { useCodeDiffIgnoreWhitespace } from "../code/codeDiffWhitespacePreference";
 import { parseUnifiedDiff } from "../code/unifiedDiff";

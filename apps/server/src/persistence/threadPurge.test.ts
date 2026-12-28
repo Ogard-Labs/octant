@@ -50,10 +50,10 @@ import {
   hydrateAgentMessageProjectionFromJournal,
 } from "../agentMessage/agentMessageProjection";
 import { BrowserCaptureStore } from "../browser/browserCaptureStore";
-import { ChatAttachmentStore } from "../chat/chatAttachmentStore";
+import { FolderlessAttachmentStore } from "../chat/folderlessAttachmentStore";
 import { ExternalContentIngestionStore } from "../context/externalContentIngestionStore";
 import { readThreadExternalContentTaint } from "../context/externalContentTaintProjection";
-import { CodeAttachmentStore } from "../code/codeAttachmentStore";
+import { CheckoutAttachmentStore } from "../code/checkoutAttachmentStore";
 import { LanguageServerApprovalStore } from "../code/languageServerApprovals";
 import { DebugConfigurationApprovalStore } from "../code/debugConfigurationApprovals";
 import { DebugSessionRecords } from "../code/debugSessionRecords";
@@ -67,8 +67,8 @@ import {
   decodeCodeDebugSessionId,
 } from "@octant/contracts/code-debug";
 import { GeneratedImageStore } from "../image/generatedImageStore";
-import { WorkAttachmentStore } from "../work/workAttachmentStore";
-import { purgeThreadContent, writeChatContent } from "./chatProjection";
+import { FolderAttachmentStore } from "../work/folderAttachmentStore";
+import { purgeThreadContent, writeFolderlessContent } from "./folderlessThreadProjection";
 import { readThreadToolCallRecords, writeThreadToolCallPart } from "./threadToolCallRecordStore";
 import { flushDerivedViews, Journal } from "./journal";
 import { applyMigrations, MIGRATIONS } from "./migrations";
@@ -123,7 +123,7 @@ afterEach(() => {
 describe("thread purge sweep", () => {
   it("erases child Browser permission history with its parent thread and preserves another run's history", async () => {
     const harness = openHarness();
-    seedCodeProjection(harness, threads.code.id);
+    seedCheckoutThreadProjection(harness, threads.code.id);
     seedControlThread(harness);
     const purgedRun = uuidFor("code", "browser-child");
     const keptRun = uuidFor("chat", "browser-control");
@@ -176,7 +176,7 @@ describe("thread purge sweep", () => {
 
   it("purges check waits, repository selections and saved file metadata only for their owning thread", async () => {
     const harness = openHarness();
-    seedCodeProjection(harness, threads.code.id);
+    seedCheckoutThreadProjection(harness, threads.code.id);
     seedControlThread(harness);
     for (const threadId of [threads.code.id, controlThreadId]) {
       insertEvent(
@@ -217,7 +217,7 @@ describe("thread purge sweep", () => {
 
   it("erases a helper result steered into a purged thread's running turn and keeps another thread's", async () => {
     const harness = openHarness();
-    seedCodeProjection(harness, threads.code.id);
+    seedCheckoutThreadProjection(harness, threads.code.id);
     seedControlThread(harness);
     for (const threadId of [threads.code.id, controlThreadId]) {
       insertEvent(
@@ -338,7 +338,7 @@ describe("thread purge sweep", () => {
   it("names the mirrored files it leaves in a folder that now opens through a link, and deletes none of them", async () => {
     const harness = openHarness();
     const thread = threads.chat;
-    seedChatProjection(harness, thread.id, thread.marker);
+    seedFolderlessThreadProjection(harness, thread.id, thread.marker);
     const base = realpathSync(harness.directory);
     const realFolder = join(base, "mirrors-real");
     const linkedFolder = join(base, "mirrors-link");
@@ -378,7 +378,7 @@ describe("thread purge sweep", () => {
   it("names only what is still on disk once every removal of the purge has run", async () => {
     const harness = openHarness();
     const thread = threads.chat;
-    seedChatProjection(harness, thread.id, thread.marker);
+    seedFolderlessThreadProjection(harness, thread.id, thread.marker);
     const base = realpathSync(harness.directory);
     const realFolder = join(base, "mirrors-real");
     const linkedFolder = join(base, "mirrors-link");
@@ -400,7 +400,7 @@ describe("thread purge sweep", () => {
   it("names no file a receipt spells outside its folder", async () => {
     const harness = openHarness();
     const thread = threads.chat;
-    seedChatProjection(harness, thread.id, thread.marker);
+    seedFolderlessThreadProjection(harness, thread.id, thread.marker);
     const base = realpathSync(harness.directory);
     const realFolder = join(base, "mirrors-real");
     const linkedFolder = join(base, "mirrors-link");
@@ -421,7 +421,7 @@ describe("thread purge sweep", () => {
   it("counts a file once when receipts reach its folder through different links", async () => {
     const harness = openHarness();
     const thread = threads.chat;
-    seedChatProjection(harness, thread.id, thread.marker);
+    seedFolderlessThreadProjection(harness, thread.id, thread.marker);
     const base = realpathSync(harness.directory);
     const realFolder = join(base, "mirrors-real");
     mkdirSync(realFolder);
@@ -456,8 +456,8 @@ describe("thread purge sweep", () => {
     const paths = Array.from({ length: 60 }, (_, index) => `file-${index}.md`);
     for (const path of paths) writeFileSync(join(realFolder, path), "mirrored");
     for (const thread of [threads.chat, threads.code]) {
-      if (thread.mode === "chat") seedChatProjection(harness, thread.id, thread.marker);
-      else seedCodeProjection(harness, thread.id);
+      if (thread.mode === "chat") seedFolderlessThreadProjection(harness, thread.id, thread.marker);
+      else seedCheckoutThreadProjection(harness, thread.id);
       seedMirroredCanvas(harness, thread, linkedFolder, paths);
     }
     const purge = (thread: SeededThread, principal: "local-window" | "person-paired-device") =>
@@ -490,8 +490,8 @@ describe("thread purge sweep", () => {
     async ({ threadId }) => {
       const harness = openHarness();
       seedControlThread(harness);
-      seedCodeProjection(harness, threads.code.id);
-      seedChatProjection(harness, threads.chat.id, threads.chat.marker);
+      seedCheckoutThreadProjection(harness, threads.code.id);
+      seedFolderlessThreadProjection(harness, threads.chat.id, threads.chat.marker);
       const message = (n: number) => ({
         messageId: `c3630000-0000-4000-8000-0000000000b${n}`,
         correlationId: `c3630000-0000-4000-8000-0000000000c${n}`,
@@ -594,7 +594,7 @@ describe("thread purge sweep", () => {
   it("erases the Claude resume identity of a purged thread's session and keeps another thread's", async () => {
     const harness = openHarness();
     seedControlThread(harness);
-    seedCodeProjection(harness, threads.code.id);
+    seedCheckoutThreadProjection(harness, threads.code.id);
     const purgedSession = "c3630000-0000-4000-8000-0000000000d1";
     const keptSession = "c3630000-0000-4000-8000-0000000000d2";
     const neverReadySession = "c3630000-0000-4000-8000-0000000000d3";
@@ -619,7 +619,7 @@ describe("thread purge sweep", () => {
   it("erases the replies a purged side task reported back and keeps another thread's", async () => {
     const harness = openHarness();
     seedControlThread(harness);
-    seedCodeProjection(harness, threads.code.id);
+    seedCheckoutThreadProjection(harness, threads.code.id);
     const offeringThread = "c3630000-0000-4000-8000-0000000000e3";
     for (const [childThreadId, text] of [
       [threads.code.id, threads.code.marker],
@@ -646,7 +646,7 @@ describe("thread purge sweep", () => {
   it("erases a purged thread's wake-ups and keeps another thread's", async () => {
     const harness = openHarness();
     seedControlThread(harness);
-    seedCodeProjection(harness, threads.code.id);
+    seedCheckoutThreadProjection(harness, threads.code.id);
     const purgedWakeup = "c3630000-0000-4000-8000-0000000000e1";
     const keptWakeup = "c3630000-0000-4000-8000-0000000000e2";
     for (const [wakeupId, threadId] of [
@@ -673,7 +673,7 @@ describe("thread purge sweep", () => {
   it("erases what a purged worker asked and keeps another worker's request", async () => {
     const harness = openHarness();
     seedControlThread(harness);
-    seedCodeProjection(harness, threads.code.id);
+    seedCheckoutThreadProjection(harness, threads.code.id);
     for (const [workerThreadId, summary] of [
       [threads.code.id, threads.code.marker],
       [controlThreadId, "kept request"],
@@ -698,7 +698,7 @@ describe("thread purge sweep", () => {
   it("deleting or purging a thread removes its apps and their notes", async () => {
     const harness = openHarness();
     seedControlThread(harness);
-    seedCodeProjection(harness, threads.code.id);
+    seedCheckoutThreadProjection(harness, threads.code.id);
     const keep = connectorAppKeeper({
       connection: harness.connection,
       enabled: () => true,
@@ -770,7 +770,7 @@ describe("thread purge sweep", () => {
   it("erases a purged thread's secret records and keeps another thread's", async () => {
     const harness = openHarness();
     seedControlThread(harness);
-    seedCodeProjection(harness, threads.code.id);
+    seedCheckoutThreadProjection(harness, threads.code.id);
     for (const threadId of [threads.code.id, controlThreadId]) {
       insertEvent(
         harness.connection,
@@ -802,7 +802,7 @@ describe("thread purge sweep", () => {
   it("erases a purged thread's read position and keeps another thread's", async () => {
     const harness = openHarness();
     seedControlThread(harness);
-    seedCodeProjection(harness, threads.code.id);
+    seedCheckoutThreadProjection(harness, threads.code.id);
     for (const threadId of [threads.code.id, controlThreadId]) {
       insertEvent(
         harness.connection,
@@ -838,8 +838,8 @@ describe("thread purge sweep", () => {
     const harness = openHarness();
     const sourceId = threads.chat.id;
     const branchId = controlThreadId;
-    seedChatProjection(harness, sourceId, threads.chat.marker);
-    seedChatProjection(harness, branchId, controlMarker);
+    seedFolderlessThreadProjection(harness, sourceId, threads.chat.marker);
+    seedFolderlessThreadProjection(harness, branchId, controlMarker);
     const sourceSession = uuidFor("chat", "source-session");
     const branchSession = uuidFor("chat", "branch-session");
     recordProviderSession(harness.connection, "chat", sourceId, sourceSession);
@@ -862,8 +862,8 @@ describe("thread purge sweep", () => {
     "erases every conversation a purged $mode thread's provider sessions and child runs journaled and keeps another thread's",
     async (thread) => {
       const harness = openHarness();
-      if (thread.mode === "chat") seedChatProjection(harness, thread.id, thread.marker);
-      if (thread.mode === "code") seedCodeProjection(harness, thread.id);
+      if (thread.mode === "chat") seedFolderlessThreadProjection(harness, thread.id, thread.marker);
+      if (thread.mode === "code") seedCheckoutThreadProjection(harness, thread.id);
       seedHarnessSession(harness, thread);
       const ownSecond = uuidFor(thread.mode, "provider-session-second");
       recordProviderSession(harness.connection, thread.mode, thread.id, ownSecond);
@@ -875,7 +875,7 @@ describe("thread purge sweep", () => {
       seedTranscript(harness.connection, childSession, thread.marker);
       seedOllamaHistory(harness.connection, childSession, thread.marker);
       const other = { id: controlThreadId, mode: thread.mode, marker: controlMarker };
-      if (thread.mode === "chat") seedChatProjection(harness, other.id, other.marker);
+      if (thread.mode === "chat") seedFolderlessThreadProjection(harness, other.id, other.marker);
       const otherSession = uuidFor(thread.mode, "provider-session-other");
       recordProviderSession(harness.connection, other.mode, other.id, otherSession);
       seedTranscript(harness.connection, otherSession, other.marker);
@@ -924,7 +924,7 @@ describe("thread purge sweep", () => {
     const sharedId = threads.code.id;
     // History from before the journal refused a second mode's thread under a
     // held id: a Chat thread and a marked Code thread answer to one id.
-    seedChatProjection(harness, sharedId, "marker-shared-chat-ledger");
+    seedFolderlessThreadProjection(harness, sharedId, "marker-shared-chat-ledger");
     insertEvent(
       harness.connection,
       "thread.checkout",
@@ -1008,7 +1008,7 @@ describe("thread purge sweep", () => {
   it("keeps an agent-written memory entry but not its purged thread, even after the memory view is rebuilt from the journal", async () => {
     const harness = openHarness();
     const thread = threads.code;
-    seedCodeProjection(harness, thread.id);
+    seedCheckoutThreadProjection(harness, thread.id);
     const entryId = "c3630000-0000-4000-8000-0000000000e1";
     const successorId = "c3630000-0000-4000-8000-0000000000e2";
     const otherEntryId = "c3630000-0000-4000-8000-0000000000e3";
@@ -1141,7 +1141,7 @@ describe("thread purge sweep", () => {
     const harness = openHarness();
     const thread = threads.chat;
     const runId = uuidFor(thread.mode, "run");
-    seedChatProjection(harness, thread.id, thread.marker);
+    seedFolderlessThreadProjection(harness, thread.id, thread.marker);
     insertEvent(
       harness.connection,
       "agent-run",
@@ -1820,9 +1820,9 @@ function openHarness(
     projections: runtime.projections,
     clock: () => now,
   });
-  const chatAttachments = new ChatAttachmentStore(directory);
-  const workAttachments = new WorkAttachmentStore(directory);
-  const codeAttachments = new CodeAttachmentStore(directory);
+  const folderlessAttachments = new FolderlessAttachmentStore(directory);
+  const folderAttachments = new FolderAttachmentStore(directory);
+  const checkoutAttachments = new CheckoutAttachmentStore(directory);
   const images = new GeneratedImageStore(directory);
   const browserCaptures = new BrowserCaptureStore(directory);
   connection
@@ -1846,9 +1846,9 @@ function openHarness(
         threadId: String(threadId),
         managedWorktreeRootPaths: recognizedManagedWorktreeRoots,
         ...(whileReceiptIdle === undefined ? {} : { whileReceiptIdle }),
-        purgeChatAttachments: (id) => chatAttachments.purgeThread(decodeThreadId(id)),
-        purgeWorkAttachments: (id) => workAttachments.purgeThread(decodeThreadId(id)),
-        purgeCodeAttachments: (id) => codeAttachments.purgeThread(decodeThreadId(id)),
+        purgeFolderlessAttachments: (id) => folderlessAttachments.purgeThread(decodeThreadId(id)),
+        purgeFolderAttachments: (id) => folderAttachments.purgeThread(decodeThreadId(id)),
+        purgeCheckoutAttachments: (id) => checkoutAttachments.purgeThread(decodeThreadId(id)),
         purgeGeneratedImages: async (id) => {
           try {
             await images.purgeScope(decodeImageGenerationScopeId(id));
@@ -1870,8 +1870,8 @@ interface SeededThread {
 }
 
 function seedThreadTraces(harness: Harness, thread: SeededThread): void {
-  if (thread.mode === "chat") seedChatProjection(harness, thread.id, thread.marker);
-  if (thread.mode === "code") seedCodeProjection(harness, thread.id);
+  if (thread.mode === "chat") seedFolderlessThreadProjection(harness, thread.id, thread.marker);
+  if (thread.mode === "code") seedCheckoutThreadProjection(harness, thread.id);
   seedCanvasFamily(harness, thread);
   seedAttachments(harness.directory, thread);
   seedGeneratedImage(harness.directory, thread);
@@ -1910,7 +1910,7 @@ function seedTerminalBrowserGrant(harness: Harness, thread: SeededThread): void 
   }
 }
 
-function seedChatProjection(harness: Harness, threadId: string, marker: string): void {
+function seedFolderlessThreadProjection(harness: Harness, threadId: string, marker: string): void {
   harness.journal.append({
     aggregate: { aggregateType: "thread.text", aggregateId: threadId },
     expectedVersion: 0,
@@ -1941,7 +1941,7 @@ function seedChatProjection(harness: Harness, threadId: string, marker: string):
       },
     ],
   });
-  writeChatContent(harness.connection, {
+  writeFolderlessContent(harness.connection, {
     contentId: randomUUID(),
     threadId,
     role: "user",
@@ -1951,7 +1951,7 @@ function seedChatProjection(harness: Harness, threadId: string, marker: string):
   });
 }
 
-function seedCodeProjection(harness: Harness, threadId: string): void {
+function seedCheckoutThreadProjection(harness: Harness, threadId: string): void {
   harness.connection
     .prepare(
       `INSERT INTO thread_projection (
@@ -2441,7 +2441,7 @@ function seedBackgroundTasks(connection: SqliteConnection, thread: SeededThread)
 }
 
 function seedControlThread(harness: Harness): void {
-  seedChatProjection(harness, controlThreadId, controlMarker);
+  seedFolderlessThreadProjection(harness, controlThreadId, controlMarker);
   seedToolCallRecord(harness, "chat", controlThreadId, controlMarker);
 }
 

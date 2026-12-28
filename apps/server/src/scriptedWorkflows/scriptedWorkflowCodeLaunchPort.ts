@@ -4,7 +4,7 @@ import {
   decodeThreadId,
   decodeProviderSessionId,
   decodeUtcTimestamp,
-  type CodeFailure,
+  type CheckoutThreadFailure,
   type UtcTimestamp,
 } from "@octant/contracts";
 import { MAX_SCRIPTED_WORKFLOW_AGENT_OUTPUT_BYTES } from "@octant/contracts/scripted-workflows";
@@ -13,12 +13,15 @@ import type {
   ScriptedWorkflowReceiverAnswer,
   ScriptedWorkflowReceiverTurnEnd,
 } from "@octant/domain/scripted-workflow-policy";
-import { permissionModeOfWorkAccess, threadAccessOf } from "@octant/domain/guardrail-policy";
+import {
+  permissionModeOfFolderThreadAccess,
+  threadAccessOf,
+} from "@octant/domain/guardrail-policy";
 import type {
   CodeOperationObservation,
   CodeOperationObservedRecord,
 } from "../code/codeOperationObservation";
-import { CodeServiceError } from "../code/codeService";
+import { CheckoutThreadServiceError } from "../code/checkoutThreadService";
 import type {
   OwnedOutputAdmission,
   StructuredOutputOwner,
@@ -87,7 +90,9 @@ const ENDED_TURN_POLL_MS = 20;
 const HARNESS_PAUSED = "Resume the harness session to continue.";
 
 /** How a refusal Code recorded or threw reads as a receiver answer. */
-function codeFailureAnswer(failure: CodeFailure): ScriptedWorkflowReceiverAnswer {
+function checkoutThreadFailureAnswer(
+  failure: CheckoutThreadFailure,
+): ScriptedWorkflowReceiverAnswer {
   if (failure.cause === "spend-ceiling") return "spend-refused";
   switch (failure.category) {
     case "unauthorized":
@@ -434,7 +439,10 @@ export function createScriptedWorkflowCodeLaunchPort(
       if (refused?.failure !== undefined) {
         return {
           status: "absent",
-          refusal: { answer: codeFailureAnswer(refused.failure), message: refused.failure.message },
+          refusal: {
+            answer: checkoutThreadFailureAnswer(refused.failure),
+            message: refused.failure.message,
+          },
         };
       }
       return { status: "absent", refusal: { answer: "nothing-journaled" } };
@@ -553,7 +561,7 @@ export function createScriptedWorkflowCodeLaunchPort(
           message: "The workflow's approved model is unavailable.",
         };
       }
-      const access = threadAccessOf(permissionModeOfWorkAccess(input.run.started.runLevel));
+      const access = threadAccessOf(permissionModeOfFolderThreadAccess(input.run.started.runLevel));
       let kept: ScriptedWorkflowFenceAnswer | undefined;
       try {
         await code.createThread(
@@ -589,13 +597,14 @@ export function createScriptedWorkflowCodeLaunchPort(
           return { status: "fenced", recorded: after.status === "refused" };
         }
         const branch =
-          error instanceof CodeServiceError && error.creationRefusal?.reason === "branch-collision"
+          error instanceof CheckoutThreadServiceError &&
+          error.creationRefusal?.reason === "branch-collision"
             ? error.creationRefusal.branch
             : undefined;
         return {
           status: "refused",
           answer:
-            error instanceof CodeServiceError && error.failure.category === "unauthorized"
+            error instanceof CheckoutThreadServiceError && error.failure.category === "unauthorized"
               ? "unauthorized"
               : "other-refusal",
           message:
@@ -707,14 +716,14 @@ export function createScriptedWorkflowCodeLaunchPort(
         // send to, such as one whose Project was archived after its creation.
         // That refusal has no answer of its own to read later, so the fence
         // names the change that caused it, as it would at admission.
-        if (!(error instanceof CodeServiceError)) throw error;
+        if (!(error instanceof CheckoutThreadServiceError)) throw error;
         const answer = input.fence("admission");
         if (answer.status !== "current") {
           return { status: "fenced", recorded: answer.status === "refused" };
         }
         return {
           status: "refused",
-          answer: codeFailureAnswer(error.failure),
+          answer: checkoutThreadFailureAnswer(error.failure),
           message: error.failure.message,
         };
       }
@@ -762,10 +771,10 @@ export function createScriptedWorkflowCodeLaunchPort(
           return { status: "fenced", recorded: receiver.status === "refused" };
         if (fenced !== undefined)
           return { status: "fenced", recorded: fenced.status === "refused" };
-        if (error instanceof CodeServiceError) {
+        if (error instanceof CheckoutThreadServiceError) {
           return {
             status: "refused",
-            answer: codeFailureAnswer(error.failure),
+            answer: checkoutThreadFailureAnswer(error.failure),
             message: error.failure.message,
           };
         }
@@ -802,7 +811,11 @@ export function createScriptedWorkflowCodeLaunchPort(
           ? result.failure
           : undefined;
       if (failure === undefined) throw new Error("Code answered the start with no outcome.");
-      return { status: "refused", answer: codeFailureAnswer(failure), message: failure.message };
+      return {
+        status: "refused",
+        answer: checkoutThreadFailureAnswer(failure),
+        message: failure.message,
+      };
     },
 
     lookup: async (claim): Promise<ScriptedWorkflowLookupAnswer> => {

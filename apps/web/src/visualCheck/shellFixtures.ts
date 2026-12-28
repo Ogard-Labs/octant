@@ -1,5 +1,8 @@
-import type { ChatClient } from "@octant/client-runtime/chat-client";
-import { decodeChatArchivedThreads, decodeFolderlessThreadView } from "@octant/contracts/chat";
+import type { FolderlessThreadClient } from "@octant/client-runtime/folderless-thread-client";
+import {
+  decodeFolderlessArchivedThreads,
+  decodeFolderlessThreadView,
+} from "@octant/contracts/folderless-threads";
 import type { GithubCatalogueReadResponse, NavigatorAssistantSnapshot } from "@octant/contracts";
 import { decodeProjectActions, type ProjectSummary } from "@octant/contracts/projects";
 import {
@@ -11,7 +14,7 @@ import {
 import { decodeThreadFolderState } from "@octant/contracts/thread-folders";
 import { defaultWindowWorkspace } from "@octant/domain/shell-policy";
 import { joinThreadFolders } from "@octant/domain/thread-folder-catalog";
-import { createChatReadCursorStore } from "../chat/useChatController";
+import { createFolderlessThreadReadCursorStore } from "../chat/useFolderlessThreadController";
 import { buildInboxAttentionItems } from "../inbox/inboxModel";
 import type { AssignedLinearIssuesList } from "../inbox/loadAssignedLinearIssues";
 import type { NavigatorConversationClients } from "../navigator/NavigatorPanel";
@@ -315,7 +318,7 @@ export function archivedThread(n: number, title: string, updatedAt: string, proj
 }
 
 /** What the sidebar's Archived fold holds in the scene that shows it. */
-export const SHELL_ARCHIVED_THREADS = decodeChatArchivedThreads({
+export const SHELL_ARCHIVED_THREADS = decodeFolderlessArchivedThreads({
   threads: [
     archivedThread(
       51,
@@ -725,7 +728,7 @@ export const SHELL_NAVIGATOR_UNSET: NavigatorAssistantController = {
 
 /** What the window lends Navigator: a Chat host that holds its one conversation. */
 export const SHELL_NAVIGATOR_CONVERSATION: NavigatorConversationClients = {
-  chatClient: {
+  folderlessThreadClient: {
     bootstrap: async () => ({
       settings: {
         defaultProviderInstanceId: NAVIGATOR_MODEL.providerInstanceId,
@@ -744,7 +747,7 @@ export const SHELL_NAVIGATOR_CONVERSATION: NavigatorConversationClients = {
       await new Promise<void>((resolve) => signal?.addEventListener("abort", () => resolve()));
     },
     search: async () => [],
-  } as unknown as ChatClient,
-  readCursorStore: createChatReadCursorStore(),
+  } as unknown as FolderlessThreadClient,
+  readCursorStore: createFolderlessThreadReadCursorStore(),
   modelGroups: modelPickerGroups(),
 };

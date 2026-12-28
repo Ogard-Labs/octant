@@ -6,7 +6,7 @@ import { unavailable } from "./moduleState";
 
 type Props = Pick<
   ThreadUtilityDockContentProps,
-  | "codeClient"
+  | "checkoutThreadClient"
   | "onSelectProjectPullRequest"
   | "selectedProjectPullRequestKey"
   | "serverUrl"
@@ -26,8 +26,8 @@ export default function ProjectPullRequestsModule(props: Props) {
   if (props.subject.projectId === undefined) {
     return unavailable("pull-requests", "This thread has no Project to list pull requests for.");
   }
-  const codeClient = props.codeClient;
-  if (codeClient === undefined) {
+  const checkoutThreadClient = props.checkoutThreadClient;
+  if (checkoutThreadClient === undefined) {
     return unavailable("pull-requests", "This window can't reach the repository on this computer.");
   }
   const gitlab =
@@ -45,11 +45,11 @@ export default function ProjectPullRequestsModule(props: Props) {
       {...(gitlab === undefined
         ? {}
         : { forges: gitlab.forges, readGitlabConnection: gitlab.readConnection })}
-      babysitClient={codeClient}
-      load={(query) => codeClient.queryProjectPullRequests(query)}
+      babysitClient={checkoutThreadClient}
+      load={(query) => checkoutThreadClient.queryProjectPullRequests(query)}
       presentation="dock"
       projectId={props.subject.projectId}
-      refresh={(command) => codeClient.refreshProjectPullRequests(command)}
+      refresh={(command) => checkoutThreadClient.refreshProjectPullRequests(command)}
       {...(props.onSelectProjectPullRequest === undefined
         ? {}
         : { onSelectRow: props.onSelectProjectPullRequest })}

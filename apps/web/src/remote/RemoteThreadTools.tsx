@@ -25,7 +25,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
-import type { CodeController } from "../code/useCodeController";
+import type { CheckoutThreadController } from "../code/useCheckoutThreadController";
 import type { CodeReviewFileRequest } from "../code/codeReviewNavigation";
 import { CodeRepositoryPicker } from "../code/CodeRepositoryPicker";
 import {
@@ -126,7 +126,7 @@ export function RemoteThreadToolPanel(props: {
  * confirms on this page what a window would confirm natively.
  */
 export function RemoteCodeSimulator(props: {
-  readonly controller: CodeController;
+  readonly controller: CheckoutThreadController;
   readonly client: AppleToolchainClient;
   readonly project: AppleProjectEntry;
   readonly requestApproval?: DeviceApprovals["apple"];
@@ -170,7 +170,7 @@ export function RemoteCodeSimulator(props: {
  * on this page, where a window would confirm natively.
  */
 export function RemoteCodeReview(props: {
-  readonly controller: CodeController;
+  readonly controller: CheckoutThreadController;
   readonly listingClient?: CodeFileListingClient;
   readonly requestedFile?: CodeReviewFileRequest;
   readonly onFullReview: () => void;
@@ -209,7 +209,7 @@ type GitObservation = Extract<CodeOperationResult, { readonly kind: "git-observe
  * is refused proof reads by the host.
  */
 export function RemoteCodePullRequest(props: {
-  readonly controller: CodeController;
+  readonly controller: CheckoutThreadController;
   readonly browserAutomationClient?: BrowserAutomationClient;
   readonly requestApproval?: DeviceApprovals["operation"];
 }) {
@@ -451,7 +451,7 @@ export function RemoteThreadBrowser(props: {
 }
 
 const rememberedRemoteTerminalIds = new WeakMap<
-  CodeController["client"],
+  CheckoutThreadController["client"],
   Map<string, CodeTerminalId>
 >();
 
@@ -460,7 +460,7 @@ function rememberedTerminalKey(threadId: unknown, checkoutId: unknown): string {
 }
 
 function getRememberedTerminalId(
-  client: CodeController["client"],
+  client: CheckoutThreadController["client"],
   threadId: unknown,
   checkoutId: unknown,
 ): CodeTerminalId | undefined {
@@ -468,7 +468,7 @@ function getRememberedTerminalId(
 }
 
 function setRememberedTerminalId(
-  client: CodeController["client"],
+  client: CheckoutThreadController["client"],
   threadId: unknown,
   checkoutId: unknown,
   terminalId: CodeTerminalId,
@@ -486,7 +486,7 @@ function setRememberedTerminalId(
  * browser: reuses `CodeTerminalPane` with its Browser grant switch and host
  * state, attaching an existing shell or starting one for this session.
  */
-export function RemoteCodeTerminal(props: { readonly controller: CodeController }) {
+export function RemoteCodeTerminal(props: { readonly controller: CheckoutThreadController }) {
   const view = props.controller.activeView;
   const threadId = view?.thread.id;
   const checkoutId = view?.checkout.id;

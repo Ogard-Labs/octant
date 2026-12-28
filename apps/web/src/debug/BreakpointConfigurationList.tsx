@@ -1,4 +1,4 @@
-import type { CodeRelativePath } from "@octant/contracts/code";
+import type { CodeRelativePath } from "@octant/contracts/checkout-threads";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { ToolPart } from "../surface/ToolParts";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";

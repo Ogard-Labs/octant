@@ -7,13 +7,13 @@ import {
   type AgentRun,
   type UtcTimestamp,
 } from "@octant/contracts";
-import { CodeServiceError } from "../code/codeService";
+import { CheckoutThreadServiceError } from "../code/checkoutThreadService";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
-import { WorkTurnServiceError } from "../work/workTurnService";
+import { FolderTurnServiceError } from "../work/folderTurnService";
 import {
-  createCodeAgentResultDeliveryPort,
+  createCheckoutAgentResultDeliveryPort,
   createAgentResultSteering,
-  createWorkAgentResultDeliveryPort,
+  createFolderAgentResultDeliveryPort,
 } from "./agentResultDeliveryPorts";
 import {
   agentResultDeliveryBatchPrompt,
@@ -144,7 +144,7 @@ function workPort(isEnabled = true, readThread = () => folderThread) {
   const startFirstTurn = vi.fn(
     async () => ({ kind: "accepted", turn: { delivery: mark } }) as never,
   );
-  const port = createWorkAgentResultDeliveryPort({
+  const port = createFolderAgentResultDeliveryPort({
     uuid,
     resultText: () => "Found the regression.",
     isEnabled: () => isEnabled,
@@ -161,7 +161,7 @@ function codePort(compacting: () => boolean = () => false) {
   const executeOperation = vi.fn(
     async () => ({ kind: "provider-turn-state", state: "running", delivery: mark }) as never,
   );
-  const port = createCodeAgentResultDeliveryPort({
+  const port = createCheckoutAgentResultDeliveryPort({
     uuid,
     resultText: () => "Found the regression.",
     readThread: () => checkoutThread,
@@ -231,9 +231,12 @@ describe("agent result delivery to a Work or Code parent", () => {
   it("holds a Work parent's result when the Done mark lands while the turn is prepared", async () => {
     let reads = 0;
     const startFirstTurn = vi.fn(async () => {
-      throw new WorkTurnServiceError({ category: "invalid", message: "This task is marked Done." });
+      throw new FolderTurnServiceError({
+        category: "invalid",
+        message: "This task is marked Done.",
+      });
     });
-    const port = createWorkAgentResultDeliveryPort({
+    const port = createFolderAgentResultDeliveryPort({
       uuid,
       resultText: () => "Found the regression.",
       isEnabled: () => true,
@@ -270,7 +273,7 @@ describe("agent result delivery to a Work or Code parent", () => {
     // the refusal reached the port: only the refusal says why.
     const code = codePort(() => false);
     code.executeOperation.mockRejectedValueOnce(
-      new CodeServiceError({
+      new CheckoutThreadServiceError({
         category: "waiting",
         message: "This session is being compacted. Send again when it finishes.",
       }),
@@ -452,7 +455,7 @@ describe("wording a result by who started its run", () => {
     const startFirstTurn = vi.fn(
       async () => ({ kind: "accepted", turn: { delivery: mark } }) as never,
     );
-    await createWorkAgentResultDeliveryPort({
+    await createFolderAgentResultDeliveryPort({
       uuid,
       resultText: () => "Done.",
       startedFromSideTask: fromSideTask,
@@ -468,7 +471,7 @@ describe("wording a result by who started its run", () => {
     const stageEvidence = vi.fn(
       async () => ({ contentId: "84000000-0000-4000-8000-000000000020", byteLength: 21 }) as never,
     );
-    await createCodeAgentResultDeliveryPort({
+    await createCheckoutAgentResultDeliveryPort({
       uuid,
       resultText: () => "Done.",
       startedFromSideTask: fromSideTask,

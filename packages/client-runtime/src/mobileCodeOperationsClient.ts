@@ -1,7 +1,7 @@
 import { THREAD_HEADERS, THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import { sameMobilePullRequest } from "./mobilePullRequestTarget";
 import { postWithTypedClaim } from "./typedClaim";
-import { stagedCodeAttachmentIds } from "./stagedCodeAttachmentIds";
+import { stagedCheckoutAttachmentIds } from "./stagedCheckoutAttachmentIds";
 import { decidesCodeEffectsByApproval, newTestSkips, type NewTestSkip } from "@octant/domain";
 import {
   HELD_STREAM_MEDIA_TYPE,
@@ -9,7 +9,7 @@ import {
   MAX_CODE_EVIDENCE_BATCH_ITEMS,
   MAX_CODE_OPERATION_TEXT_BYTES,
   type CodeApprovalId,
-  type CodeConversationTurn,
+  type CheckoutConversationTurn,
   type ThreadRoutineReceipt,
   type CodeOperationCommand,
   type ComputerUseDestinationSelection,
@@ -20,12 +20,12 @@ import {
   CheckoutThreadView,
   CodeConversationPage,
   CodeConversationWindow,
-  CodeCommandResult,
+  CheckoutThreadCommandResult,
   CodePlannerProposalOutcome,
   CodePlannerView,
   CodeEvidenceBatchResponse,
   CodeEvidenceReference,
-  CodeFailure,
+  CheckoutThreadFailure,
   decodeCodeOperationCommand,
   decodeHostAnswer,
   OWNER_UNLOCK_HEADER,
@@ -39,7 +39,7 @@ import {
 } from "@octant/contracts";
 import type { CodeOperationStreamFrame } from "@octant/contracts/code-operation-events";
 import { MobileInboxFailure, type MobileRemoteTransport } from "./mobileInboxClient";
-import { fetchMobileCodeSettings } from "./mobileHostSettings";
+import { fetchMobileCheckoutSettings } from "./mobileHostSettings";
 import { iterateNdjsonLineBatches } from "./ndjsonStream";
 import { threadRoutineReceipts } from "./threadRoutineReceipts";
 import type {
@@ -153,7 +153,7 @@ export function mobileCoordinatorProposalPort(
           path: "/api/code/commands",
           body: JSON.stringify(command),
         }),
-        decodeHostAnswer(CodeCommandResult),
+        decodeHostAnswer(CheckoutThreadCommandResult),
         "The host could not prepare the worker.",
       ),
     executePlannerProposal: async (command) =>
@@ -183,7 +183,7 @@ export function mobileCoordinatorProposalPort(
       ),
     executeOperation: (command) => executeMobileCodeOperation(transport, command),
     readBranchPrefix: async () => {
-      const { response, decode } = await fetchMobileCodeSettings(transport);
+      const { response, decode } = await fetchMobileCheckoutSettings(transport);
       const settings = await decodeJson(
         response,
         decode,
@@ -530,12 +530,12 @@ export async function setMobileMergeWhenReady(
     : outcome;
 }
 
-export interface MobileCodeConversationTurn {
+export interface MobileCheckoutConversationTurn {
   readonly operationId: string;
-  readonly status: CodeConversationTurn["status"];
+  readonly status: CheckoutConversationTurn["status"];
   readonly providerInstanceId?: string;
   readonly modelId?: string;
-  readonly handoff?: CodeConversationTurn["handoff"];
+  readonly handoff?: CheckoutConversationTurn["handoff"];
   readonly prompt: string;
   /** The computer no longer gives the prompt's text, which is not a prompt with none. */
   readonly promptMissing?: true;
@@ -550,40 +550,40 @@ export interface MobileCodeConversationTurn {
   /** The computer no longer gives some of the reply's text; `reply` holds the pieces it does. */
   readonly replyMissing?: true;
   /** Why a turn that failed or was interrupted ended, in the host's sanitized words. */
-  readonly failure?: Pick<NonNullable<CodeConversationTurn["failure"]>, "message">;
+  readonly failure?: Pick<NonNullable<CheckoutConversationTurn["failure"]>, "message">;
   /** The person asked to stop this turn, whatever reason its end carries. */
   readonly stopRequested?: true;
   /** What Strict kept for the launch this turn ran on; absent when it was not Strict. */
-  readonly strictKept?: NonNullable<CodeConversationTurn["strictKept"]>;
+  readonly strictKept?: NonNullable<CheckoutConversationTurn["strictKept"]>;
   /** The host started this turn to deliver owed reports; its message is not the person's. */
-  readonly delivery?: NonNullable<CodeConversationTurn["delivery"]>;
+  readonly delivery?: NonNullable<CheckoutConversationTurn["delivery"]>;
   /** Who sent the turn's message when it was not the person here. */
-  readonly sender?: NonNullable<CodeConversationTurn["sender"]>;
+  readonly sender?: NonNullable<CheckoutConversationTurn["sender"]>;
   /** What the turn did besides writing its message, oldest first; reasoning text is not read. */
-  readonly steps: ReadonlyArray<MobileCodeTurnStep>;
+  readonly steps: ReadonlyArray<MobileCheckoutTurnStep>;
   readonly stepsTruncated: boolean;
   readonly reasoningMs?: number;
   /** What changed in the checkout while the turn ran; absent when the host did not observe it. */
-  readonly changedFiles?: NonNullable<CodeConversationTurn["changedFiles"]>;
-  readonly loopNotice?: NonNullable<CodeConversationTurn["loopNotice"]>;
-  readonly stallNotice?: NonNullable<CodeConversationTurn["stallNotice"]>;
+  readonly changedFiles?: NonNullable<CheckoutConversationTurn["changedFiles"]>;
+  readonly loopNotice?: NonNullable<CheckoutConversationTurn["loopNotice"]>;
+  readonly stallNotice?: NonNullable<CheckoutConversationTurn["stallNotice"]>;
   /** The routines the turn's tool calls created, for the receipt cards under it. */
   readonly routines: ReadonlyArray<ThreadRoutineReceipt>;
   /**
    * The provider usage limit a waiting turn stopped at, so the phone can offer
    * to resume it at reset. Absent on every other turn.
    */
-  readonly usageLimit?: NonNullable<CodeConversationTurn["failure"]>["usageLimit"];
+  readonly usageLimit?: NonNullable<CheckoutConversationTurn["failure"]>["usageLimit"];
   /** The person's messages the runtime took into this turn while it ran; absent when none. */
-  readonly steeredMessages?: NonNullable<CodeConversationTurn["steeredMessages"]>;
+  readonly steeredMessages?: NonNullable<CheckoutConversationTurn["steeredMessages"]>;
   /** What the person sent with the turn's message, for the pictures under it; absent when nothing. */
-  readonly attachments?: NonNullable<CodeConversationTurn["attachments"]>;
+  readonly attachments?: NonNullable<CheckoutConversationTurn["attachments"]>;
   readonly startedAt: string;
   readonly updatedAt: string;
 }
 
-export type MobileCodeTurnStep = Extract<
-  NonNullable<CodeConversationTurn["steps"]>[number],
+export type MobileCheckoutTurnStep = Extract<
+  NonNullable<CheckoutConversationTurn["steps"]>[number],
   { readonly kind: "tool" | "review" }
 >;
 
@@ -605,7 +605,7 @@ const MAX_MOBILE_FORWARD_PAGES = 100;
 
 export interface MobileCodeConversation {
   /** One contiguous run of the thread's turns, oldest first: its newest unless `hasLater`. */
-  readonly turns: ReadonlyArray<MobileCodeConversationTurn>;
+  readonly turns: ReadonlyArray<MobileCheckoutConversationTurn>;
   /** The thread has turns older than the first one here. */
   readonly hasEarlier: boolean;
   /** The thread has turns newer than the last one here: the run ends at an earlier turn. */
@@ -628,7 +628,7 @@ export async function readMobileCodeNewestTurn(
   transport: MobileRemoteTransport,
   threadId: string,
 ): Promise<
-  Pick<MobileCodeConversationTurn, "operationId" | "status" | "usageLimit"> | null | undefined
+  Pick<MobileCheckoutConversationTurn, "operationId" | "status" | "usageLimit"> | null | undefined
 > {
   const response = await transport.authenticatedFetch({
     method: "GET",
@@ -690,8 +690,8 @@ export async function loadMobileCodeConversation(
     readonly knownText?: ReadonlyMap<string, string>;
   } = {},
 ): Promise<MobileCodeConversation> {
-  const read = await readCodeTurns(transport, threadId, options);
-  const kept: CodeConversationTurn[] = [];
+  const read = await readCheckoutTurns(transport, threadId, options);
+  const kept: CheckoutConversationTurn[] = [];
   const wanted: EvidenceItem[] = [];
   for (const turn of [...read.turns].reverse()) {
     const items = [
@@ -763,7 +763,7 @@ export async function loadMobileCodeConversation(
       ...(turn.delivery === undefined ? {} : { delivery: turn.delivery }),
       ...(turn.sender === undefined ? {} : { sender: turn.sender }),
       steps: (turn.steps ?? []).filter(
-        (step): step is MobileCodeTurnStep => step.kind !== "reasoning",
+        (step): step is MobileCheckoutTurnStep => step.kind !== "reasoning",
       ),
       stepsTruncated: turn.stepsTruncated === true,
       ...(turn.reasoningMs === undefined ? {} : { reasoningMs: turn.reasoningMs }),
@@ -876,7 +876,7 @@ async function readEvidenceBatch(
 async function refusedByCode(response: Response): Promise<boolean> {
   try {
     const answer: unknown = await response.clone().json();
-    decodeHostAnswer(CodeFailure)(answer);
+    decodeHostAnswer(CheckoutThreadFailure)(answer);
     return !Object.hasOwn(answer as object, "product");
   } catch {
     return false;
@@ -891,12 +891,12 @@ async function refusedByCode(response: Response): Promise<boolean> {
  * forward read lists turns oldest first, so it is walked to the end and only
  * its tail is kept.
  */
-async function readCodeTurns(
+async function readCheckoutTurns(
   transport: MobileRemoteTransport,
   threadId: string,
   anchor: { readonly through?: string | undefined; readonly before?: string | undefined },
 ): Promise<{
-  readonly turns: ReadonlyArray<CodeConversationTurn>;
+  readonly turns: ReadonlyArray<CheckoutConversationTurn>;
   readonly hasEarlier: boolean;
   readonly hasLater: boolean;
 }> {
@@ -934,7 +934,7 @@ async function readCodeTurns(
     }
     return { turns: window.turns, hasEarlier: window.hasEarlier, hasLater: window.hasLater };
   }
-  const turns: CodeConversationTurn[] = [];
+  const turns: CheckoutConversationTurn[] = [];
   let listed = 0;
   let cursor = 0;
   for (let pages = 1; ; pages += 1) {
@@ -969,13 +969,13 @@ async function readCodeTurns(
  * thread's; the phone asks for nothing wider, and approvals the turn raises
  * stay on the host.
  */
-export async function sendMobileCodeTurn(input: {
+export async function sendMobileCheckoutTurn(input: {
   /** The person typed the prompt into the composer; a claim, believed only on their own routes. */
   readonly typedByPerson?: true;
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;
   readonly prompt: string;
-  /** Images already staged for this thread with `uploadMobileCodeAttachment`. */
+  /** Images already staged for this thread with `uploadMobileCheckoutAttachment`. */
   readonly attachmentIds?: ReadonlyArray<string>;
   /** Relative `@file` paths picked in the composer; the host classifies and reads them. */
   readonly fileMentionPaths?: ReadonlyArray<string>;
@@ -1022,7 +1022,7 @@ export async function sendMobileCodeTurn(input: {
     ...(input.attachmentIds === undefined || input.attachmentIds.length === 0
       ? {}
       : {
-          attachmentIds: stagedCodeAttachmentIds(input.attachmentIds),
+          attachmentIds: stagedCheckoutAttachmentIds(input.attachmentIds),
         }),
     ...(input.fileMentionPaths === undefined || input.fileMentionPaths.length === 0
       ? {}

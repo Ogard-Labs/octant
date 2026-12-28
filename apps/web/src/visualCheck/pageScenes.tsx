@@ -1,6 +1,6 @@
 import type { GithubClient } from "@octant/client-runtime/github-client";
 import { decodeThreadId } from "@octant/contracts/thread-id";
-import { decodeCodeCheckoutId } from "@octant/contracts/code";
+import { decodeCodeCheckoutId } from "@octant/contracts/checkout-threads";
 import { decodeCodeOperationResult } from "@octant/contracts/code-operations";
 import { decodeGithubCatalogueReadResponse } from "@octant/contracts/github-catalogue";
 import {

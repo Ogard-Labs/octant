@@ -2,7 +2,7 @@ import { THREAD_PROTOCOL } from "./threadProtocol";
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ThreadId } from "./threadId";
-import { CodeTerminalId } from "./code";
+import { CodeTerminalId } from "./checkoutThreads";
 import { UtcTimestamp } from "./events";
 import { WindowId } from "./shell";
 export {

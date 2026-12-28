@@ -3,7 +3,7 @@ import { hasTurnStop } from "@octant/domain/sidebar-thread-status-policy";
 import type { WorkerPresentationState } from "@octant/theme/work-presentation";
 import { coordinatorChoiceNote, workerStanding } from "../agents/coordinatorWorkers";
 import { checkoutThreadActivity } from "../shell/shellModeRouting";
-import type { CheckoutThreadNavigationItem } from "./useCodeController";
+import type { CheckoutThreadNavigationItem } from "./useCheckoutThreadController";
 
 /**
  * Where a worker stands (docs/design/workspace.md#coordinators). It is read

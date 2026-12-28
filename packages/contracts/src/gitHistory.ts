@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ThreadId } from "./threadId";
-import { CodeCheckoutId } from "./code";
+import { CodeCheckoutId } from "./checkoutThreads";
 
 export const MAX_GIT_HISTORY_PAGE = 100;
 export const MAX_GIT_HISTORY_DIFF_BYTES = 1024 * 1024;

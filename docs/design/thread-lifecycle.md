@@ -687,7 +687,7 @@ revision. Forgetting retires the marker and leaves it readable.
   - **The journal stays authoritative.** The rewind appends one
     `thread.transcript-rewound@1` event, which names the removed turns and carries the
     thread's next version. The projection marks each removed turn `rewound`;
-    the turn and its attempts stay journaled. `activeChatTurns` leaves a
+    the turn and its attempts stay journaled. `activeFolderlessTurns` leaves a
     rewound turn out as it does a superseded one, so the transcript, the window
     and its count of left-out turns, context planning, handoffs, mentions,
     subagent context, export, search and the message queue read the kept

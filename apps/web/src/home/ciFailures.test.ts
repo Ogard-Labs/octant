@@ -1,6 +1,6 @@
 import type { CodeProjectPullRequestRow } from "@octant/contracts";
 import { decodeProjectId } from "@octant/contracts";
-import { decodeCodeCheckoutHead, decodeCodeCheckoutId } from "@octant/contracts/code";
+import { decodeCodeCheckoutHead, decodeCodeCheckoutId } from "@octant/contracts/checkout-threads";
 import { describe, expect, it } from "vitest";
 import {
   buildCiFailureCard,

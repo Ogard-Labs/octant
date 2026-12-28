@@ -1182,8 +1182,8 @@ the model at another size.
      one parked on the lead's question reads exactly as one parked on a Work
      question; `leadApprovalAttention.test.ts` pins when the lead's question
      counts (asked until answered, cancelled, or expired; never a
-     subagent's, nor one a restart left behind); `chatService.test.ts` and
-     `codeService.test.ts` pin the Chat and Code
+     subagent's, nor one a restart left behind); `folderlessThreadService.test.ts` and
+     `checkoutThreadService.test.ts` pin the Chat and Code
      navigation rows, `leadApprovalAttention.test.ts` and
      `pendingRequestRoutes.test.ts` the approval's Inbox row,
      `leadApprovalAttention.test.ts` the Work lead question's row (listed

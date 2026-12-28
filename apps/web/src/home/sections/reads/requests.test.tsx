@@ -74,7 +74,7 @@ const workApproval = {
   answer: { requestId: "work-request-1", expectedVersion: 7 },
 } as unknown as ThreadPendingRequest;
 
-const chatQuestion = {
+const folderlessQuestion = {
   mode: "chat",
   kind: "question",
   threadId: "notes-1",
@@ -104,13 +104,13 @@ function reader(...reads: ReadonlyArray<ReadonlyArray<PendingRequest>>): Pending
 
 function clients() {
   return {
-    chatClient: { execute: vi.fn(async () => ({})) },
-    codeClient: {
+    folderlessThreadClient: { execute: vi.fn(async () => ({})) },
+    checkoutThreadClient: {
       executeOperation: vi.fn(async () => ({ kind: "operation-accepted" })),
       putEvidence: vi.fn(async () => ({ evidenceId: "evidence-1" })),
     },
     workRequestClient: { execute: vi.fn(async () => ({})) },
-    workTurnClient: { startFirstTurn: vi.fn(async () => ({ kind: "accepted" })) },
+    folderTurnClient: { startFirstTurn: vi.fn(async () => ({ kind: "accepted" })) },
   };
 }
 
@@ -398,7 +398,7 @@ describe("Needs you on Home", () => {
   it("lists each waiting approval and question with its thread, Project and what it asks, oldest first", async () => {
     renderNeedsYou(
       source({
-        pendingRequestClient: reader([codeQuestion, codeApproval, chatQuestion]),
+        pendingRequestClient: reader([codeQuestion, codeApproval, folderlessQuestion]),
         threadProviders: new Map([
           ["thread:code:delivery-1", { displayName: "Codex", driverKind: "codex" }],
         ]),
@@ -476,7 +476,7 @@ describe("Needs you on Home", () => {
     await user.click(within(row).getByRole("button", { name: "Answer…" }));
     expect(onOpenThread).toHaveBeenCalledExactlyOnceWith(request);
     expect(answerClients.workRequestClient.execute).not.toHaveBeenCalled();
-    expect(answerClients.codeClient.executeOperation).not.toHaveBeenCalled();
+    expect(answerClients.checkoutThreadClient.executeOperation).not.toHaveBeenCalled();
   });
 
   it("lists a Work agent's own question and opens its thread without answering it", async () => {
@@ -524,7 +524,7 @@ describe("Needs you on Home", () => {
       ).queryByText(/Worker of /),
     ).toBeNull();
     await user.click(within(worker).getByRole("button", { name: "Allow once" }));
-    expect(answerClients.codeClient.executeOperation).toHaveBeenCalledExactlyOnceWith({
+    expect(answerClients.checkoutThreadClient.executeOperation).toHaveBeenCalledExactlyOnceWith({
       kind: "answer-provider-approval",
       operationId: expect.any(String),
       threadId: "delivery-1",
@@ -584,7 +584,7 @@ describe("Needs you on Home", () => {
       await user.click(within(row).getByRole("button", { name: "Answer…" }));
       expect(onOpenThread).toHaveBeenLastCalledWith(request);
     }
-    expect(answerClients.codeClient.executeOperation).not.toHaveBeenCalled();
+    expect(answerClients.checkoutThreadClient.executeOperation).not.toHaveBeenCalled();
     expect(answerClients.workRequestClient.execute).not.toHaveBeenCalled();
   });
 
@@ -598,11 +598,11 @@ describe("Needs you on Home", () => {
       }),
     );
     await user.click(await screen.findByRole("button", { name: "Postgres" }));
-    expect(answerClients.codeClient.putEvidence).toHaveBeenCalledExactlyOnceWith(
+    expect(answerClients.checkoutThreadClient.putEvidence).toHaveBeenCalledExactlyOnceWith(
       "code-question-thread",
       "Postgres",
     );
-    expect(answerClients.codeClient.executeOperation).toHaveBeenCalledExactlyOnceWith({
+    expect(answerClients.checkoutThreadClient.executeOperation).toHaveBeenCalledExactlyOnceWith({
       kind: "answer-provider-input",
       operationId: expect.any(String),
       threadId: "code-question-thread",
@@ -636,23 +636,23 @@ describe("Needs you on Home", () => {
       await user.click(within(row).getByRole("button", { name: "Answer…" }));
       expect(onOpenThread).toHaveBeenLastCalledWith(decision);
     }
-    expect(answerClients.codeClient.putEvidence).not.toHaveBeenCalled();
-    expect(answerClients.codeClient.executeOperation).not.toHaveBeenCalled();
-    expect(answerClients.workTurnClient.startFirstTurn).not.toHaveBeenCalled();
+    expect(answerClients.checkoutThreadClient.putEvidence).not.toHaveBeenCalled();
+    expect(answerClients.checkoutThreadClient.executeOperation).not.toHaveBeenCalled();
+    expect(answerClients.folderTurnClient.startFirstTurn).not.toHaveBeenCalled();
   });
 
   it("opens the thread from its title and from Answer…", async () => {
     const user = userEvent.setup();
     const onOpenThread = vi.fn();
     renderNeedsYou(
-      source({ onOpenThread, pendingRequestClient: reader([chatQuestion, workApproval]) }),
+      source({ onOpenThread, pendingRequestClient: reader([folderlessQuestion, workApproval]) }),
     );
     const card = await findCard();
     await user.click(await within(card).findByRole("button", { name: "Trip ideas" }));
     await user.click(within(card).getByRole("button", { name: "Answer…" }));
     expect(onOpenThread).toHaveBeenCalledTimes(2);
-    expect(onOpenThread).toHaveBeenNthCalledWith(1, chatQuestion);
-    expect(onOpenThread).toHaveBeenNthCalledWith(2, chatQuestion);
+    expect(onOpenThread).toHaveBeenNthCalledWith(1, folderlessQuestion);
+    expect(onOpenThread).toHaveBeenNthCalledWith(2, folderlessQuestion);
   });
 
   it("drops an answered row on the next read", async () => {
@@ -698,7 +698,7 @@ describe("Needs you on Home", () => {
     // The runtime refuses an answer it cannot hand the provider (Plan posture,
     // changed permission persistence, a lost connection) as a failed turn
     // state, not as operation-failed.
-    answerClients.codeClient.executeOperation.mockResolvedValueOnce({
+    answerClients.checkoutThreadClient.executeOperation.mockResolvedValueOnce({
       kind: "provider-turn-state",
       operationId: "operation-1",
       state: "failed",
@@ -719,7 +719,7 @@ describe("Needs you on Home", () => {
   it("says a Code question's turn ended when the answer finds it interrupted", async () => {
     const user = userEvent.setup();
     const answerClients = clients();
-    answerClients.codeClient.executeOperation.mockResolvedValueOnce({
+    answerClients.checkoutThreadClient.executeOperation.mockResolvedValueOnce({
       kind: "provider-turn-state",
       operationId: "operation-1",
       state: "interrupted",
@@ -744,7 +744,7 @@ describe("Needs you on Home", () => {
   it("keeps a refused row's line for one more read when the host no longer lists the request", async () => {
     const user = userEvent.setup();
     const answerClients = clients();
-    answerClients.codeClient.executeOperation.mockResolvedValueOnce({
+    answerClients.checkoutThreadClient.executeOperation.mockResolvedValueOnce({
       kind: "operation-failed",
     } as never);
     const client = reader([codeApproval], []);
@@ -766,7 +766,7 @@ describe("Needs you on Home", () => {
   it("lets a refused row the host no longer lists go at the next minute on a quiet host", async () => {
     const user = userEvent.setup();
     const answerClients = clients();
-    answerClients.codeClient.executeOperation.mockResolvedValueOnce({
+    answerClients.checkoutThreadClient.executeOperation.mockResolvedValueOnce({
       kind: "operation-failed",
     } as never);
     const client = reader([codeApproval], []);
@@ -828,7 +828,7 @@ describe("Needs you on Home", () => {
     renderNeedsYou(
       source({
         modes: ["code"],
-        pendingRequestClient: reader([codeApproval, workApproval, chatQuestion]),
+        pendingRequestClient: reader([codeApproval, workApproval, folderlessQuestion]),
       }),
     );
     const card = await findCard();

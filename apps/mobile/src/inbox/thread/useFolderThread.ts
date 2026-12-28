@@ -3,15 +3,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import {
   loadMobileFolderThread,
-  loadMobileWorkTurns,
+  loadMobileFolderTurns,
   MobileInboxFailure,
-  sendMobileWorkTurn,
+  sendMobileFolderTurn,
 } from "@octant/client-runtime";
 import type {
   ComputerUseDestinationSelection,
   ThreadWithFolderGrant,
-  WorkTurnState,
-  WorkTurnStreamFrame,
+  FolderTurnState,
+  FolderTurnStreamFrame,
 } from "@octant/contracts";
 import { parkedStopReleased } from "@octant/domain";
 import type { LoadEarlierState } from "./LoadEarlier";
@@ -21,20 +21,20 @@ import type { LiveRefreshOutcome, RefreshOptions, ThreadHookInput } from "./thre
 import { useRecentThread } from "./useRecentThread";
 import { useThreadAttachments } from "./useThreadAttachments";
 import { workFollowUpTarget } from "./workFollowUpTarget";
-import { runWorkTurnFollow } from "./workTurnFollow";
+import { runFolderTurnFollow } from "./folderTurnFollow";
 import {
   adoptsWorkRead,
-  appendSentWorkTurn,
-  endedWorkTurn,
-  growWorkTurnRun,
-  joinNewestWorkTurns,
-  prependWorkTurns,
+  appendSentFolderTurn,
+  endedFolderTurn,
+  growFolderTurnRun,
+  joinNewestFolderTurns,
+  prependFolderTurns,
   reachesHeldTurns,
   takeUnstreamed,
-  workTurnUnderWay,
+  folderTurnUnderWay,
   type WorkFeedPlace,
-  type WorkTurnRun,
-} from "./workTurnRun";
+  type FolderTurnRun,
+} from "./folderTurnRun";
 import { t } from "../../language/translate";
 
 /** Maximum interval between Work thread metadata refreshes while a turn is live. */
@@ -50,7 +50,7 @@ export const QUEUED_WORK_TURN_READ_MS = 2_000;
 
 // Both signatures are of the newest turns alone, so a read of those compares
 // with one of the whole window.
-function workTurnsStateSignature(turns: ReadonlyArray<WorkTurnState>): string {
+function folderTurnsStateSignature(turns: ReadonlyArray<FolderTurnState>): string {
   return turns
     .slice(-NEWEST_WORK_TURNS)
     .map(
@@ -61,7 +61,7 @@ function workTurnsStateSignature(turns: ReadonlyArray<WorkTurnState>): string {
 }
 
 /** Anything a person would see move in the turns, for the live loop's pace. */
-function workTurnsActivitySignature(turns: ReadonlyArray<WorkTurnState>): string {
+function folderTurnsActivitySignature(turns: ReadonlyArray<FolderTurnState>): string {
   return turns
     .slice(-NEWEST_WORK_TURNS)
     .map(
@@ -85,7 +85,7 @@ export function useFolderThread(input: ThreadHookInput, focusTurnId?: string) {
     readonly identity: string;
     readonly thread: ThreadWithFolderGrant;
   }>();
-  const [loadedRun, setRun] = useState<WorkTurnRun | undefined>();
+  const [loadedRun, setRun] = useState<FolderTurnRun | undefined>();
   const liveThread = record?.identity === identity ? record?.thread : undefined;
   const liveRun = liveThread && loadedRun;
   const recent = useRecentThread(
@@ -164,7 +164,7 @@ export function useFolderThread(input: ThreadHookInput, focusTurnId?: string) {
   // however the phone learnt that it did.
   const queuedTurnRead = useRef<ReturnType<typeof setTimeout>>(undefined);
   const followWith = useRef<{
-    readonly growRun: (frames: ReadonlyArray<WorkTurnStreamFrame>) => boolean;
+    readonly growRun: (frames: ReadonlyArray<FolderTurnStreamFrame>) => boolean;
     readonly refresh: (options?: RefreshOptions) => Promise<LiveRefreshOutcome | undefined>;
   }>(undefined);
   const readQueuedTurnSoon = useCallback(() => {
@@ -193,15 +193,15 @@ export function useFolderThread(input: ThreadHookInput, focusTurnId?: string) {
         Date.now() - lastMetadataReadAtRef.current >= WORK_METADATA_REFRESH_INTERVAL_MS;
       const loadTurns = async () => {
         if (options?.newestOnly !== true || runRef.current === undefined) {
-          return loadMobileWorkTurns(transport, threadId);
+          return loadMobileFolderTurns(transport, threadId);
         }
-        const newest = await loadMobileWorkTurns(transport, threadId, {
+        const newest = await loadMobileFolderTurns(transport, threadId, {
           limit: NEWEST_WORK_TURNS,
         });
         // So many turns came meanwhile that the few no longer touch the ones held.
         return runRef.current === undefined || reachesHeldTurns(runRef.current, newest)
           ? newest
-          : loadMobileWorkTurns(transport, threadId);
+          : loadMobileFolderTurns(transport, threadId);
       };
       let outcome: LiveRefreshOutcome = "unchanged";
       const result = await runLoad({
@@ -213,7 +213,7 @@ export function useFolderThread(input: ThreadHookInput, focusTurnId?: string) {
         load: async () => {
           if (!metadataDue) {
             const transcript = await loadTurns();
-            const signature = workTurnsStateSignature(transcript.turns);
+            const signature = folderTurnsStateSignature(transcript.turns);
             if (lastTurnsSignatureRef.current === signature) {
               return [
                 undefined as ThreadWithFolderGrant | undefined,
@@ -231,7 +231,7 @@ export function useFolderThread(input: ThreadHookInput, focusTurnId?: string) {
           return [
             loaded as ThreadWithFolderGrant | undefined,
             transcript,
-            workTurnsStateSignature(transcript.turns),
+            folderTurnsStateSignature(transcript.turns),
           ] as const;
         },
         onLoaded: ([loaded, transcript, signature]) => {
@@ -253,11 +253,11 @@ export function useFolderThread(input: ThreadHookInput, focusTurnId?: string) {
           readShown.current = number;
           feedPlace.current = transcript.liveCursor ?? "none";
           lastTurnsSignatureRef.current = signature;
-          const joined = joinNewestWorkTurns(runRef.current, transcript);
-          if (endedWorkTurn(runRef.current, joined)) readQueuedTurnSoon();
+          const joined = joinNewestFolderTurns(runRef.current, transcript);
+          if (endedFolderTurn(runRef.current, joined)) readQueuedTurnSoon();
           runRef.current = joined;
           setRun(joined);
-          const activity = workTurnsActivitySignature(transcript.turns);
+          const activity = folderTurnsActivitySignature(transcript.turns);
           outcome = activity === lastActivitySignatureRef.current ? "unchanged" : "changed";
           lastActivitySignatureRef.current = activity;
           return undefined;
@@ -310,11 +310,11 @@ export function useFolderThread(input: ThreadHookInput, focusTurnId?: string) {
 
   /** Put live frames on the held turns; false when the turns must be read again instead. */
   const growRun = useCallback(
-    (frames: ReadonlyArray<WorkTurnStreamFrame>): boolean => {
+    (frames: ReadonlyArray<FolderTurnStreamFrame>): boolean => {
       const before = runRef.current;
       const place = feedPlace.current;
       if (before === undefined || typeof place !== "number") return false;
-      const grown = growWorkTurnRun(before, place, frames);
+      const grown = growFolderTurnRun(before, place, frames);
       if (grown.place !== place) {
         feedPlace.current = grown.place;
         readsBeforeFrames.current = readsStarted.current;
@@ -328,7 +328,7 @@ export function useFolderThread(input: ThreadHookInput, focusTurnId?: string) {
         void refresh({ quiet: true });
         readQueuedTurnSoon();
       } else if (
-        workTurnsStateSignature(grown.run.turns) !== workTurnsStateSignature(before.turns)
+        folderTurnsStateSignature(grown.run.turns) !== folderTurnsStateSignature(before.turns)
       ) {
         void refreshRecord();
       }
@@ -345,19 +345,19 @@ export function useFolderThread(input: ThreadHookInput, focusTurnId?: string) {
   // too, as a window's does: a turn can start from the queue or from another
   // device, and only its first frame says so. A covered screen has none.
   const streamed = enabled && input.shown !== false && liveRun !== undefined;
-  const underWay = streamed && liveRun.turns.some(workTurnUnderWay);
+  const underWay = streamed && liveRun.turns.some(folderTurnUnderWay);
   useEffect(() => {
     if (!streamed || transport === undefined || identity === undefined || threadId === undefined) {
       return;
     }
     const controller = new AbortController();
-    void runWorkTurnFollow({
+    void runFolderTurnFollow({
       transport,
       threadId,
       signal: controller.signal,
       place: () => feedPlace.current,
       grow: (frames) => followWith.current?.growRun(frames) ?? false,
-      underWay: () => runRef.current?.turns.some(workTurnUnderWay) === true,
+      underWay: () => runRef.current?.turns.some(folderTurnUnderWay) === true,
       onRest: (wake) => {
         endRest.current = wake;
         return () => {
@@ -437,7 +437,7 @@ export function useFolderThread(input: ThreadHookInput, focusTurnId?: string) {
       failure: t("Follow-up failed."),
       run: async () => {
         try {
-          return await sendMobileWorkTurn({
+          return await sendMobileFolderTurn({
             transport,
             thread: followUp.thread,
             prompt,
@@ -464,7 +464,7 @@ export function useFolderThread(input: ThreadHookInput, focusTurnId?: string) {
       },
       onDone: (turn) => {
         if (turn === undefined) return;
-        const sent = appendSentWorkTurn(runRef.current, turn);
+        const sent = appendSentFolderTurn(runRef.current, turn);
         // A read that started before the send lacks the turn.
         readShown.current = readsStarted.current += 1;
         runRef.current = sent;
@@ -492,7 +492,7 @@ export function useFolderThread(input: ThreadHookInput, focusTurnId?: string) {
     }
     setEarlier("loading");
     try {
-      const page = await loadMobileWorkTurns(transport, threadId, {
+      const page = await loadMobileFolderTurns(transport, threadId, {
         before: String(oldest.requestId),
       });
       if (!guard.isSelected(identity)) return;
@@ -502,7 +502,7 @@ export function useFolderThread(input: ThreadHookInput, focusTurnId?: string) {
         setEarlier("idle");
         return;
       }
-      const joined = prependWorkTurns(held, page);
+      const joined = prependFolderTurns(held, page);
       runRef.current = joined;
       setRun(joined);
       setEarlier("idle");
@@ -550,10 +550,10 @@ export function useFolderThread(input: ThreadHookInput, focusTurnId?: string) {
     earlier,
     loadEarlier,
     toolsChanged,
-    live: !held && ((turns ?? []).some(workTurnUnderWay) || waits),
+    live: !held && ((turns ?? []).some(folderTurnUnderWay) || waits),
     // While the frames arrive, a running turn needs no window reads; a turn
     // waiting for the person still does.
-    rereads: !held && (waits || (!following && (turns ?? []).some(workTurnUnderWay))),
+    rereads: !held && (waits || (!following && (turns ?? []).some(folderTurnUnderWay))),
     outOfReach,
     refresh,
     sendFollowUp,

@@ -1,4 +1,4 @@
-import type { CodeClient } from "@octant/client-runtime";
+import type { CheckoutThreadClient } from "@octant/client-runtime";
 import type {
   CodeProjectPullRequestDetailView,
   CodeProjectPullRequestForgeTarget,
@@ -71,7 +71,9 @@ export function useMergeConfirmationSkips(
     setEvidence(mergeConfirmationSkips(view, target, display, expectedHead));
   }
 
-  async function readCached(client: Partial<Pick<CodeClient, "queryProjectPullRequestDetail">>) {
+  async function readCached(
+    client: Partial<Pick<CheckoutThreadClient, "queryProjectPullRequestDetail">>,
+  ) {
     const current = ++request.current;
     try {
       const view = await client.queryProjectPullRequestDetail?.(target);

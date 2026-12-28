@@ -8,11 +8,11 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   decodeCodeCheckoutIdentity,
   decodeCodeRelativePath,
-  decodeCodeSettings,
+  decodeCheckoutSettings,
   decodeThreadWithCheckout,
   decodeEventActor,
   type CodeFileId,
-  type CodeSettings,
+  type CheckoutSettings,
   type ThreadWithCheckout,
   type CustomCodeLanguageServer,
   type WindowId,
@@ -220,7 +220,7 @@ async function hostListener(): Promise<{
   return { port: address.port, connections: () => connections };
 }
 
-/** A local Lua language server binary configured via CodeSettings.codeToolchains. */
+/** A local Lua language server binary configured via CheckoutSettings.codeToolchains. */
 function serverSpec(
   root: string,
   script: string,
@@ -259,7 +259,7 @@ async function host(
     clock: () => now,
   });
 
-  let settings: CodeSettings = decodeCodeSettings({
+  let settings: CheckoutSettings = decodeCheckoutSettings({
     defaultExecutionPolicy: options.executionPolicy ?? "plan",
     defaultPermissionPersistence: "current-session",
     requireGitRepository: false,
@@ -394,7 +394,7 @@ async function host(
       await running?.kill();
     },
     install: async (spec: CustomCodeLanguageServer) => {
-      settings = decodeCodeSettings({
+      settings = decodeCheckoutSettings({
         ...settings,
         version: settings.version + 1,
         codeToolchains: {
@@ -406,7 +406,7 @@ async function host(
     },
     enableComponent: async (desired: boolean) => {
       const servers = settings.codeToolchains?.customLanguageServers ?? [];
-      settings = decodeCodeSettings({
+      settings = decodeCheckoutSettings({
         ...settings,
         version: settings.version + 1,
         codeToolchains: {

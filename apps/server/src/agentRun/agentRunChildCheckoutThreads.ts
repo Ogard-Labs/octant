@@ -11,7 +11,7 @@ import {
   type CodeRelativePath,
   type ThreadWithCheckout,
 } from "@octant/contracts";
-import type { CodeFileRootResolution } from "../code/codeService";
+import type { CodeFileRootResolution } from "../code/checkoutThreadService";
 import type { AgentRunChildToolHost } from "./agentRunChildTools";
 import {
   agentRunChildWorktreeLookup,

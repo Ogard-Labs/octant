@@ -1,4 +1,8 @@
-import { THREAD_COMMAND, THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
+import {
+  THREAD_NAVIGATION_TOPIC,
+  THREAD_COMMAND,
+  THREAD_PROTOCOL,
+} from "@octant/contracts/thread-protocol";
 import {
   acquireGithubLaunch,
   githubLaunchFailure,
@@ -62,8 +66,12 @@ import { conversationInputReceiptBlock } from "../attachments/conversationInputs
 import type { ProviderAttachmentInput, ProviderInstance } from "@octant/contracts";
 import { type Questionnaire } from "@octant/contracts";
 import { isBrowserUseSelection } from "@octant/plugin-host/browser-use";
-import { checkoutWriters, CodeTurnOwnership, turnFoldersOverlap } from "./codeTurnOwnership";
-import { CodeTurnReviewCaptureScheduler } from "./codeTurnReviewCaptureScheduler";
+import {
+  checkoutWriters,
+  CheckoutTurnOwnership,
+  turnFoldersOverlap,
+} from "./checkoutTurnOwnership";
+import { CheckoutTurnReviewCaptureScheduler } from "./checkoutTurnReviewCaptureScheduler";
 import { boundReviewText } from "./codeReviewComparison";
 import type { ExternalLinkedWorktreeDiscoveryResult } from "./externalLinkedWorktreeDiscovery";
 import type { ExternalLinkedWorktreeStore } from "./externalLinkedWorktreeStore";
@@ -91,7 +99,7 @@ import {
   decodeCodeCheckoutId,
   decodeCodeCheckoutHead,
   decodeCodeOperationCommand,
-  decodeCodeTurnReviewCapture,
+  decodeCheckoutTurnReviewCapture,
   decodeCodeOperationId,
   decodeThreadId,
   type ThreadId,
@@ -121,12 +129,12 @@ import {
   type CodeOperationCommand,
   type CodeOperationFailure,
   type CodeConversationPage,
-  type CodeTurnReviewCapture,
-  type CodeTurnChangedFiles,
+  type CheckoutTurnReviewCapture,
+  type CheckoutTurnChangedFiles,
   type CodeRelativePath,
   MAX_CODE_TURN_CHANGED_PATHS,
-  type CodeTurnReviewPreview,
-  type CodeConversationTurnStepsRequest,
+  type CheckoutTurnReviewPreview,
+  type CheckoutConversationTurnStepsRequest,
   type CodeConversationWindowRequest,
   type CodeForkMergeBackOutcome,
   type ProviderSessionId,
@@ -164,7 +172,7 @@ import {
   type ProviderExecutionPolicy,
   type Project,
   type LinkedIssueRef,
-  decodeCodeFailure,
+  decodeCheckoutThreadFailure,
   MAX_THREAD_TASKS_PER_TURN,
   MAX_QUESTION_OPTIONS,
 } from "@octant/contracts";
@@ -211,7 +219,7 @@ import {
   CodeOperationEventStore,
   MAX_CODE_OPERATION_REPLAY_LIMIT,
   type CodeConversationWindowRead,
-  type CodeTurnStepsRead,
+  type CheckoutTurnStepsRead,
   type CodeOperationEventAuthor,
   type CodeStopRequester,
 } from "./codeOperationEventStore";
@@ -251,7 +259,7 @@ import {
   type TurnActivityTimingTracker,
 } from "@octant/domain";
 import { decodeSpendCeilingReservationId, type SpendCeilingService } from "../spendCeilingService";
-import { WORK_TURN_SAFE_INPUT_TOKENS } from "../work/workTurnContext";
+import { WORK_TURN_SAFE_INPUT_TOKENS } from "../work/folderTurnContext";
 import {
   approvalContextDigest,
   CodeOperationApprovalStore,
@@ -269,12 +277,12 @@ import {
   type CodeOperationServiceOptions,
   type CodeOperationTurnPort,
   type CodeToolAskAnswer,
-  type CodeTurnPendingRequest,
+  type CheckoutTurnPendingRequest,
 } from "./codeOperationService";
 import type { olderFollowUpSenders } from "../automation/automationMessageSender";
 import { readCodeProviderTurnRecordedState } from "./codeProviderTurnRecordedState";
-import { turnsWithReadableSenders } from "./codeTurnSenders";
-import type { CodeAttachmentStore } from "./codeAttachmentStore";
+import { turnsWithReadableSenders } from "./checkoutTurnSenders";
+import type { CheckoutAttachmentStore } from "./checkoutAttachmentStore";
 import type { PullRequestWatchPort } from "./pullRequestWatchPort";
 import type { PullRequestCiPort, PullRequestCiRerunPlanSummary } from "./pullRequestCiPort";
 import type { PullRequestGuidePort } from "./pullRequestGuidePort";
@@ -288,7 +296,7 @@ import type {
 import type { TurnAcceptance } from "../hostDrain";
 import type { TurnEndSummary } from "../metrics/turnEnd";
 import type { ThreadTitleRequest } from "../automaticModels/threadTitle";
-import { WorkTurnFileObserver, type WorkTurnObservation } from "../work/workTurnFileObserver";
+import { FolderTurnFileObserver, type FolderTurnObservation } from "../work/folderTurnFileObserver";
 import { codeCheckoutMetadata } from "../work/workFileWatchPort";
 import { threadWorkingDirectoryCurrent } from "../threadWorkingDirectoryAuthority";
 import { isRoutineHostScope } from "../routineHostScope";
@@ -315,11 +323,11 @@ import {
   type CodeForkHandoffRefusal,
 } from "./codeForkHandoff";
 import {
-  CodeServiceError,
+  CheckoutThreadServiceError,
   type CodeForkPoint,
   type CodeCheckoutCapture,
   type ManagedCheckoutThreadCreationPort,
-} from "./codeService";
+} from "./checkoutThreadService";
 import { RepositoryTestRunner } from "./repositoryTestRunner";
 import type { RepositoryTestPassedListener } from "./repositoryTestRuns";
 import { RepositoryTestDiscoveryService } from "./repositoryTestDiscoveryService";
@@ -347,21 +355,21 @@ import {
   turnChangedFiles,
   turnChangedFilesAcrossRepositories,
   type RepositoryTreeChanges,
-} from "./codeTurnChangedFiles";
+} from "./checkoutTurnChangedFiles";
 import {
-  CodeTurnRunner,
-  type CodeTurnEvent,
-  type CodeTurnOutcome,
-  type CodeTurnRunnerOptions,
-  type CodeTurnSession,
-} from "./codeTurnRunner";
+  CheckoutTurnRunner,
+  type CheckoutTurnEvent,
+  type CheckoutTurnOutcome,
+  type CheckoutTurnRunnerOptions,
+  type CheckoutTurnSession,
+} from "./checkoutTurnRunner";
 import {
   carriedSentContext,
   estimateSentContextParts,
   type CarriedSentContext,
-  type CodeTurnContextAccount,
-  type CodeTurnSentContext,
-} from "./codeTurnContext";
+  type CheckoutTurnContextAccount,
+  type CheckoutTurnSentContext,
+} from "./checkoutTurnContext";
 import {
   createCodeAppManagedTools,
   type CodeAppManagedToolsOptions,
@@ -612,7 +620,7 @@ export interface CodeOperationRuntimeOptions {
    */
   readonly keepConnectorApp?: ConnectorAppKeeper;
   /** The notes connector apps left for the model in a thread, sent with each turn. */
-  readonly connectorAppNotes?: CodeTurnRunnerOptions["connectorAppNotes"];
+  readonly connectorAppNotes?: CheckoutTurnRunnerOptions["connectorAppNotes"];
   /**
    * The longest one provider tool call pauses the stalled-turn clock, in
    * milliseconds, `null` when that bound is Off, read as each turn starts.
@@ -731,7 +739,7 @@ export interface CodeOperationRuntimeOptions {
   readonly reviewFiles: ReviewFindingFilePort;
   readonly evidence: CodeOperationEvidencePort;
   /** The images Code threads have staged for their next turn. */
-  readonly attachments?: CodeAttachmentStore;
+  readonly attachments?: CheckoutAttachmentStore;
   /** Gives each local turn the thread's durable folder for runtime scratch. */
   readonly runtimeScratch?: Pick<ThreadRuntimeScratch, "forLaunch">;
   readonly conversationInputTransfer?: Pick<ConversationInputTransfer, "prepare">;
@@ -756,7 +764,7 @@ export interface CodeOperationRuntimeOptions {
     readonly actor?: EventActor;
   }) => void;
   /** Reports a board-record failure without exposing journal or provider details. */
-  readonly reportRuntimeWorkFailure?: (failure: CodeRuntimeWorkRecordFailure) => void;
+  readonly reportRuntimeFolderThreadFailure?: (failure: CodeRuntimeWorkRecordFailure) => void;
   /**
    * A person asked the thread for a turn. Fires once per new turn, after the
    * scope check and before any runtime work is recorded, so a completed or
@@ -1197,7 +1205,7 @@ export interface CodeOperationRuntimeOptions {
   readonly serverGit?: (thread: ThreadWithCheckout) => GitService | undefined;
   /** The Tests panel on a server thread's server. */
   readonly serverRepositoryTests?: CodeOperationServiceOptions["serverRepositoryTests"];
-  readonly serverCodeTurn?: (input: {
+  readonly serverCheckoutTurn?: (input: {
     readonly thread: ThreadWithCheckout;
     readonly windowId: WindowId;
     readonly secrets: ReadonlyArray<string>;
@@ -1634,8 +1642,8 @@ export interface CodeOperationRuntime {
     windowId: WindowId,
     threadId: ThreadId,
     operationId: CodeOperationId,
-    request: CodeConversationTurnStepsRequest,
-  ): Promise<CodeTurnStepsRead>;
+    request: CheckoutConversationTurnStepsRequest,
+  ): Promise<CheckoutTurnStepsRead>;
   /**
    * Merge a fork's conversation back into the thread it was forked from, for
    * that thread's next turn to carry. Refusals are values.
@@ -1943,15 +1951,15 @@ export function createCodeOperationRuntime(
     clock: options.clock,
     uuid: options.uuid,
   });
-  const reportRuntimeWorkFailure =
-    options.reportRuntimeWorkFailure ??
+  const reportRuntimeFolderThreadFailure =
+    options.reportRuntimeFolderThreadFailure ??
     ((failure: CodeRuntimeWorkRecordFailure) => {
       console.warn(`Code runtime work record ${failure.kind}.`);
     });
   const observeRuntimeWorkOutcome = (outcome: CodeRuntimeWorkRecordOutcome): void => {
     if (outcome.status !== "failed") return;
     try {
-      reportRuntimeWorkFailure(outcome);
+      reportRuntimeFolderThreadFailure(outcome);
     } catch {
       // Diagnostics must never replace the operation result they describe.
     }
@@ -2114,7 +2122,7 @@ export function createCodeOperationRuntime(
     uuid: options.uuid,
     clock: options.clock,
   });
-  const ownership = new CodeTurnOwnership<ActiveTurn>(options.activeTurns);
+  const ownership = new CheckoutTurnOwnership<ActiveTurn>(options.activeTurns);
   const turns = new RuntimeTurnController({
     ownership,
     options,
@@ -2431,7 +2439,7 @@ export function createCodeOperationRuntime(
       if (
         !allowRemoteRoot ||
         options.holdsServerThread?.(thread) !== true ||
-        options.serverCodeTurn === undefined
+        options.serverCheckoutTurn === undefined
       ) {
         return undefined;
       }
@@ -3265,8 +3273,8 @@ export function createCodeOperationRuntime(
           thread !== undefined &&
           !(await options.windowAccess.canAccessProject(windowId, thread.projectId))
         ) {
-          throw new CodeServiceError(
-            decodeCodeFailure({
+          throw new CheckoutThreadServiceError(
+            decodeCheckoutThreadFailure({
               category: "unauthorized",
               message: "Operation is unauthorized.",
             }),
@@ -3278,8 +3286,8 @@ export function createCodeOperationRuntime(
         // in one synchronous step, so an adoption that starts later sees
         // this turn.
         if (thread !== undefined && adoptingThreads.has(String(thread.id))) {
-          throw new CodeServiceError(
-            decodeCodeFailure({
+          throw new CheckoutThreadServiceError(
+            decodeCheckoutThreadFailure({
               category: "waiting",
               message:
                 "This thread is taking up a session started elsewhere. Send again when it finishes.",
@@ -3291,8 +3299,8 @@ export function createCodeOperationRuntime(
           (options.compactionRunning?.(thread.id) === true ||
             fileReviewLeases.has(String(thread.id)))
         ) {
-          throw new CodeServiceError(
-            decodeCodeFailure({
+          throw new CheckoutThreadServiceError(
+            decodeCheckoutThreadFailure({
               category: "waiting",
               message:
                 options.compactionRunning?.(thread.id) === true
@@ -3303,8 +3311,8 @@ export function createCodeOperationRuntime(
         }
         if (thread !== undefined) releaseAdmission = ownership.holdAdmission(thread.id);
         if (thread !== undefined && options.isProviderModelAllowed?.(thread) === false) {
-          throw new CodeServiceError(
-            decodeCodeFailure({
+          throw new CheckoutThreadServiceError(
+            decodeCheckoutThreadFailure({
               category: "unauthorized",
               message: "This provider or model is not allowed by this Project's provider policy.",
             }),
@@ -3321,8 +3329,8 @@ export function createCodeOperationRuntime(
             probe === undefined ||
             (probe.readiness !== "ready" && probe.readiness !== "degraded")
           ) {
-            throw new CodeServiceError(
-              decodeCodeFailure({
+            throw new CheckoutThreadServiceError(
+              decodeCheckoutThreadFailure({
                 category: "unavailable",
                 message:
                   "Selected model options cannot be verified. Check the provider before sending.",
@@ -3333,8 +3341,8 @@ export function createCodeOperationRuntime(
             model === undefined ||
             unsupportedModelOptionValues(thread.modelOptionValues, model.options).length > 0
           ) {
-            throw new CodeServiceError(
-              decodeCodeFailure({
+            throw new CheckoutThreadServiceError(
+              decodeCheckoutThreadFailure({
                 category: "unsupported",
                 message:
                   "Selected model no longer offers these options. Choose an available option before sending.",
@@ -3353,13 +3361,13 @@ export function createCodeOperationRuntime(
                 projectId: thread.projectId,
               });
         if (admission?.kind === "draining") {
-          throw new CodeServiceError(
-            decodeCodeFailure({ category: "unavailable", message: admission.detail }),
+          throw new CheckoutThreadServiceError(
+            decodeCheckoutThreadFailure({ category: "unavailable", message: admission.detail }),
           );
         }
         if (admission?.kind === "paused") {
-          throw new CodeServiceError(
-            decodeCodeFailure({
+          throw new CheckoutThreadServiceError(
+            decodeCheckoutThreadFailure({
               category: "waiting",
               message: `${admission.status === "paused-by-advisor" ? "The advisor paused this thread" : "This thread is paused"}: ${admission.detail} Resume the harness session to continue.`,
             }),
@@ -3386,8 +3394,8 @@ export function createCodeOperationRuntime(
             // The caller journals the refusal before this call answers, so
             // a crash between the two still reads as a spend refusal.
             executeOptions?.recordSpendRefusal?.();
-            throw new CodeServiceError(
-              decodeCodeFailure({
+            throw new CheckoutThreadServiceError(
+              decodeCheckoutThreadFailure({
                 category: "unavailable",
                 message: spendAdmission.refusal.message,
                 cause: "spend-ceiling",
@@ -3528,7 +3536,7 @@ export function createCodeOperationRuntime(
         const isRemoteRoot = checkout.kind === "remote-root";
         if (
           isRemoteRoot &&
-          (options.holdsServerThread?.(stored) !== true || options.serverCodeTurn === undefined)
+          (options.holdsServerThread?.(stored) !== true || options.serverCheckoutTurn === undefined)
         ) {
           return undefined;
         }
@@ -3544,7 +3552,7 @@ export function createCodeOperationRuntime(
         const thread = options.sessionAuthority?.effectiveThread(windowId, stored) ?? stored;
         let serverPlacement: ProviderServerPlacement | undefined;
         if (isRemoteRoot) {
-          const bound = options.serverCodeTurn?.({
+          const bound = options.serverCheckoutTurn?.({
             thread,
             windowId,
             secrets: [],
@@ -4696,7 +4704,7 @@ interface ActiveTurn {
    */
   readonly firstTurn: boolean;
   /** Which of this turn's context blocks are Octant's instructions and skills. */
-  readonly sentContext?: CodeTurnSentContext;
+  readonly sentContext?: CheckoutTurnSentContext;
   readonly secrets: readonly string[];
   readonly abort: AbortController;
   readonly approvals: Map<string, string>;
@@ -4757,7 +4765,7 @@ interface ActiveTurn {
   readonly providerQuestionnaires: Map<string, Questionnaire>;
   /** Questions the native harness asked on this turn; answered by the host, not the provider. */
   readonly harnessQuestions: Set<string>;
-  providerSession?: CodeTurnSession;
+  providerSession?: CheckoutTurnSession;
   cursor: number;
   firstMessageJournaled?: boolean;
   /** Streamed text of one channel not yet journaled; see `#bufferDelta`. */
@@ -4804,7 +4812,7 @@ interface ActiveTurn {
   /** A claimed change conflicts with an empty final tree, even if later reverted. */
   providerClaimedChanges?: true;
   readonly quietBaseline?: string;
-  readonly hookFileObservation?: WorkTurnObservation;
+  readonly hookFileObservation?: FolderTurnObservation;
   readonly hookRootCurrent?: () => boolean;
   /**
    * Starting working-tree snapshots across all reachable Git repositories for
@@ -4817,8 +4825,8 @@ interface ActiveTurn {
     readonly checkoutRoot: string;
     readonly start: GitTreeSnapshot;
   }>;
-  reviewCapture?: CodeTurnReviewCaptureScheduler;
-  reviewLatest?: CodeTurnReviewCapture;
+  reviewCapture?: CheckoutTurnReviewCaptureScheduler;
+  reviewLatest?: CheckoutTurnReviewCapture;
   reviewFinalCaptured?: boolean;
   reviewTreesUnchanged?: boolean;
   exclusiveCheckpoint?: boolean;
@@ -4986,8 +4994,8 @@ class RuntimeTurnController implements CodeOperationTurnPort {
   readonly #runtimeWork: CodeRuntimeWorkRecorder;
   readonly #observeRuntimeWorkOutcome: (outcome: CodeRuntimeWorkRecordOutcome) => void;
   #service: CodeOperationService | undefined;
-  readonly #runner: CodeTurnRunner;
-  readonly #ownership: CodeTurnOwnership<ActiveTurn>;
+  readonly #runner: CheckoutTurnRunner;
+  readonly #ownership: CheckoutTurnOwnership<ActiveTurn>;
   // Full access may open without approval, but recovery still needs the
   // original controller identity. Keeping this separate never manufactures a grant.
   readonly #boundBrowserContexts = new Set<string>();
@@ -5004,7 +5012,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
 
   constructor(input: {
     options: CodeOperationRuntimeOptions;
-    ownership: CodeTurnOwnership<ActiveTurn>;
+    ownership: CheckoutTurnOwnership<ActiveTurn>;
     events: CodeOperationEventStore;
     roots: Map<string, Awaited<ReturnType<CodeOperationAuthorityPort["resolveCheckoutRoot"]>>>;
     gitService: GitService;
@@ -5014,7 +5022,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     approvalStore: CodeOperationApprovalStore | undefined;
   }) {
     this.#options = input.options;
-    this.#runner = new CodeTurnRunner({
+    this.#runner = new CheckoutTurnRunner({
       ...(input.options.stalledTurnLimitMs === undefined
         ? {}
         : { stalledTurnLimitMs: input.options.stalledTurnLimitMs }),
@@ -5387,7 +5395,8 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     // host, so a server thread is offered none of them.
     const remoteThread = this.#isRemoteThread(input.thread);
     if (remoteThread) {
-      if (this.#options.serverCodeTurn === undefined) return failStart(REMOTE_FOLDER_UNSUPPORTED);
+      if (this.#options.serverCheckoutTurn === undefined)
+        return failStart(REMOTE_FOLDER_UNSUPPORTED);
       if (
         command.computerUseSelection !== undefined ||
         command.extensionSelections?.some(isBrowserUseSelection) === true
@@ -5841,7 +5850,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     let serverTools: AppManagedToolSet | undefined;
     let serverPlacement: ProviderServerPlacement | undefined;
     if (remoteThread) {
-      const bound = this.#options.serverCodeTurn?.({
+      const bound = this.#options.serverCheckoutTurn?.({
         thread: input.thread,
         windowId: input.windowId,
         secrets,
@@ -6080,7 +6089,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     const hookFileObservation =
       runProjectHooks &&
       this.#options.persistence.readCodeCheckout(input.thread.checkoutId)?.kind === "plain-folder"
-        ? new WorkTurnFileObserver().observe(input.checkoutRoot)
+        ? new FolderTurnFileObserver().observe(input.checkoutRoot)
         : undefined;
     // Recheck immediately before the runner sends, even if the periodic
     // folder watcher has not fired since the provider was acquired.
@@ -6962,7 +6971,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
    * replaced with a placeholder, which is put back so its description reads
    * as the runtime wrote it.
    */
-  async #reviewProviderApproval(active: ActiveTurn, event: CodeTurnEvent): Promise<void> {
+  async #reviewProviderApproval(active: ActiveTurn, event: CheckoutTurnEvent): Promise<void> {
     // The ask is a reasoning boundary at its own stamp however it ends —
     // Shield's review after this answers nothing the person waited on, but
     // must not stretch thinking into the wait it took.
@@ -7012,7 +7021,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     const readable = (text: string) =>
       text.replaceAll(CHECKOUT_PLACEHOLDER, `…/${basename(active.checkoutRoot)}`);
     // What the person is asked names the whole call.
-    const asked: CodeTurnEvent =
+    const asked: CheckoutTurnEvent =
       event.levelChange === undefined
         ? {
             ...event,
@@ -7157,8 +7166,8 @@ class RuntimeTurnController implements CodeOperationTurnPort {
    * A turn whose stream cannot be replayed whole offers nothing rather than a
    * request without its journaled text.
    */
-  pendingRequests(): ReadonlyArray<CodeTurnPendingRequest> {
-    const pending: CodeTurnPendingRequest[] = [];
+  pendingRequests(): ReadonlyArray<CheckoutTurnPendingRequest> {
+    const pending: CheckoutTurnPendingRequest[] = [];
     for (const active of this.#ownership.active.values()) {
       if (active.state !== "running" && active.state !== "waiting") continue;
       const approvals = new Set([
@@ -7169,7 +7178,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       if (approvals.size === 0 && active.questions.size === 0) continue;
       // A provider may ask again under an identity it used before; the latest
       // ask is the one still waiting.
-      const asked = new Map<string, CodeTurnPendingRequest>();
+      const asked = new Map<string, CheckoutTurnPendingRequest>();
       for (const frame of this.#operationFrames(active)) {
         const event = frame.event;
         const scope = {
@@ -9903,7 +9912,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       fullAccessSandbox: active.thread.fullAccessSandbox,
       platform: this.#options.platform ?? process.platform,
     });
-    const contextAccount: CodeTurnContextAccount = {
+    const contextAccount: CheckoutTurnContextAccount = {
       carried: active.carriedSentContext,
       // A turn the runtime started sends nothing, so it counts no copy.
       turn: estimateSentContextParts({
@@ -10070,7 +10079,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
             : {
                 liveTurn: this.#options.liveTurns.tracker(
                   String(active.thread.id),
-                  "code-navigation",
+                  THREAD_NAVIGATION_TOPIC.checkout,
                 ),
               }),
           ...(this.#options.nativeHarness === undefined
@@ -10641,7 +10650,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
    * the earliest point the event is seen — ahead of any async review — so a
    * span ends at the event's own stamp, never at a later write.
    */
-  #observeTurnTiming(active: ActiveTurn, event: CodeTurnEvent): void {
+  #observeTurnTiming(active: ActiveTurn, event: CheckoutTurnEvent): void {
     const reasoningMs = active.turnTiming.observeEvent({
       isReasoning: event.category === "reasoning",
       occurredAt: event.occurredAt,
@@ -10657,7 +10666,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
 
   #persistNormalized(
     active: ActiveTurn,
-    event: CodeTurnEvent,
+    event: CheckoutTurnEvent,
     planRef?: RecordedThreadPlanRef,
     formattedPlan?: string,
     cutOffByShutdown = active.cutOffByShutdown === true,
@@ -10998,7 +11007,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
 
   async reviewPreview(
     input: Parameters<NonNullable<CodeOperationTurnPort["reviewPreview"]>>[0],
-  ): Promise<CodeTurnReviewPreview | undefined> {
+  ): Promise<CheckoutTurnReviewPreview | undefined> {
     if (input.admissionCurrent?.() === false) return undefined;
     const source = this.#reviewSource(input.thread.id, input.operationId);
     if (source === undefined || source.checkoutId !== input.thread.checkoutId) return undefined;
@@ -11023,7 +11032,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     const recorded = this.#reviewSource(input.thread.id, input.operationId);
     if (recorded === undefined || recorded.checkoutId !== input.thread.checkoutId) return undefined;
     const settled = recorded.status !== "incomplete" && recorded.status !== "waiting";
-    const retained: CodeTurnReviewPreview = recorded.reviewPreview ?? {
+    const retained: CheckoutTurnReviewPreview = recorded.reviewPreview ?? {
       status: "unavailable" as const,
       explanation:
         source.checkpoint === undefined
@@ -11032,7 +11041,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     };
     const failure =
       active?.operationId === input.operationId ? active.reviewCaptureFailure : undefined;
-    const preview: CodeTurnReviewPreview =
+    const preview: CheckoutTurnReviewPreview =
       failure?.current() === true
         ? { ...retained, status: "unavailable", explanation: failure.explanation }
         : retained;
@@ -11070,7 +11079,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     );
   }
 
-  #publishReview(active: ActiveTurn, preview: CodeTurnReviewPreview): void {
+  #publishReview(active: ActiveTurn, preview: CheckoutTurnReviewPreview): void {
     const frame = this.#appendTurnEvent(active, {
       event: { kind: "conversation-turn-review-preview", preview },
     });
@@ -11117,8 +11126,8 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     });
   }
 
-  #reviewScheduler(active: ActiveTurn): CodeTurnReviewCaptureScheduler {
-    active.reviewCapture ??= new CodeTurnReviewCaptureScheduler({
+  #reviewScheduler(active: ActiveTurn): CheckoutTurnReviewCaptureScheduler {
+    active.reviewCapture ??= new CheckoutTurnReviewCaptureScheduler({
       now: () => performance.now(),
       capture: (final, signal, deadline) => this.#captureReview(active, final, signal, deadline),
       unavailable: (reason, attemptCurrent) => {
@@ -11218,7 +11227,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     // The capture's cursor must equal its own event's cursor, so journal any
     // buffered reply text first; flushing later would advance the cursor past it.
     this.#flushDelta(active);
-    const capture = decodeCodeTurnReviewCapture({
+    const capture = decodeCheckoutTurnReviewCapture({
       checkoutId: active.thread.checkoutId,
       version: (active.reviewLatest?.version ?? 0) + 1,
       cursor: active.cursor + 1,
@@ -11340,9 +11349,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
 
   #rewindEvidence(
     active: ActiveTurn,
-    changedFiles: CodeTurnChangedFiles,
+    changedFiles: CheckoutTurnChangedFiles,
     settled: ActiveTurn["settledTrees"],
-  ): CodeTurnChangedFiles {
+  ): CheckoutTurnChangedFiles {
     if (!active.exclusiveCheckpoint || !settled || changedFiles.truncated) return changedFiles;
     return {
       ...changedFiles,
@@ -11529,7 +11538,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
 
   #persistOutcome(
     active: ActiveTurn,
-    outcome: CodeTurnOutcome,
+    outcome: CheckoutTurnOutcome,
     failure?: CodeOperationFailure,
   ): void {
     if (active.shutDown === true) {
@@ -11600,7 +11609,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
    * an operation frame frozen mid-turn would claim the thread was executing
    * forever.
    */
-  #persistRuntimeWork(active: ActiveTurn, state: CodeTurnOutcome): void {
+  #persistRuntimeWork(active: ActiveTurn, state: CheckoutTurnOutcome): void {
     this.settleSpendReservation(active.operationId);
     this.#observeRuntimeWorkOutcome(
       this.#runtimeWork.settle({
@@ -11812,7 +11821,7 @@ const RESTART_FAILURE = {
 } as const;
 
 function normalizedOperationEvent(
-  event: CodeTurnEvent,
+  event: CheckoutTurnEvent,
   active: ActiveTurn,
   evidence: CodeOperationEvidencePort,
   uuid: () => string,

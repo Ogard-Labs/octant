@@ -6,7 +6,7 @@ import type {
   Project,
   ThreadId,
 } from "@octant/contracts";
-import type { CodeService } from "../code/codeService";
+import type { CheckoutThreadService } from "../code/checkoutThreadService";
 
 export type OwnerThreadWakeRefusalKind = "not-found" | "not-a-worker" | "wake-stale" | "refused";
 export type OwnerThreadWakeRead =
@@ -37,7 +37,7 @@ export interface OwnerThreadWakeHost {
 export function createOwnerThreadWakeHost(options: {
   readonly readThreadWithCheckout: (threadId: ThreadId) => ThreadWithCheckout | undefined;
   readonly readProject: (projectId: Project["id"]) => Project | undefined;
-  readonly code: Pick<CodeService, "changeOwnerWake"> | undefined;
+  readonly code: Pick<CheckoutThreadService, "changeOwnerWake"> | undefined;
 }): OwnerThreadWakeHost {
   const snapshot = (threadId: ThreadId): OwnerThreadWakeRead => {
     const thread = options.readThreadWithCheckout(threadId);

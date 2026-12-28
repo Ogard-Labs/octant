@@ -16,10 +16,10 @@ import {
   type ProviderExecutionPolicy,
   type RoutineProposal,
   type WindowId,
-  type WorkAccess,
+  type FolderThreadAccess,
 } from "@octant/contracts";
 import { AgentProfile } from "@octant/contracts/agent-profile";
-import { workAccessOfPosture } from "@octant/domain";
+import { folderThreadAccessOfPosture } from "@octant/domain";
 import { EventActor } from "@octant/contracts/events";
 import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjection";
 import { EventRegistry } from "../persistence/eventRegistry";
@@ -205,7 +205,7 @@ function harness(options: { readonly mode?: ThreadRoute } = {}) {
       : { status: "not-created", message: "The routine was not created." };
   });
   /** The level each thread runs at, as the host reads it; Ask first unless set. */
-  const threadLevels = new Map<string, WorkAccess | "unreadable">();
+  const threadLevels = new Map<string, FolderThreadAccess | "unreadable">();
   const handler = createAutomationRouteHandler({
     readThreadLevel: ({ threadId }) => {
       const level = threadLevels.get(threadId) ?? "ask-first";
@@ -287,7 +287,7 @@ function harness(options: { readonly mode?: ThreadRoute } = {}) {
       readonly readOutsideContent?: boolean;
       readonly inThreadWaitsForCard?: boolean;
       /** The turn's level in full, where the posture cannot tell Auto from Ask first. */
-      readonly level?: WorkAccess;
+      readonly level?: FolderThreadAccess;
     } = {
       strict: false,
       readOutsideContent: false,
@@ -350,7 +350,7 @@ function harness(options: { readonly mode?: ThreadRoute } = {}) {
         management,
         // Every thread here runs at the calling turn's level.
         readThreadLevel: () =>
-          turn.posture === undefined ? undefined : workAccessOfPosture(turn.posture),
+          turn.posture === undefined ? undefined : folderThreadAccessOfPosture(turn.posture),
       },
       recordExternalContentIngestion: ingestion.record,
       uuid,

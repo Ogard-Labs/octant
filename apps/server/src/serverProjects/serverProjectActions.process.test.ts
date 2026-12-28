@@ -284,7 +284,7 @@ describe.skipIf(!canRunThrowawaySshd)("saved actions on a throwaway server", () 
             "SELECT json_extract(payload_json, '$.reason') AS reason FROM event_journal WHERE event_name = 'code.project-terminal-ended@1'",
           )
           .all(),
-      changeWorkAccess: () => {
+      changeFolderThreadAccess: () => {
         folderThread = { ...folderThread, access: "full-access" };
       },
       changeWorkModel: () => {
@@ -706,7 +706,7 @@ describe.skipIf(!canRunThrowawaySshd)("saved actions on a throwaway server", () 
       });
       await f.service.settleAuthorities();
       expect(f.terminals.attach(String(run.terminalId)).status).toBe("running");
-      f.changeWorkAccess();
+      f.changeFolderThreadAccess();
       await f.service.settleAuthorities();
       expect(
         await f.service.execute(f.windowId, "local-window", {

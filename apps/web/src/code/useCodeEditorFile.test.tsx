@@ -1,7 +1,10 @@
-import type { CodeClient, CodeFileOpenResult } from "@octant/client-runtime/code-client";
-import { CodeClientFailure } from "@octant/client-runtime/code-client";
+import type {
+  CheckoutThreadClient,
+  CodeFileOpenResult,
+} from "@octant/client-runtime/checkout-thread-client";
+import { CheckoutThreadClientFailure } from "@octant/client-runtime/checkout-thread-client";
 import type { ThreadId } from "@octant/contracts/thread-id";
-import type { CodeCheckoutId, CodeRelativePath } from "@octant/contracts/code";
+import type { CodeCheckoutId, CodeRelativePath } from "@octant/contracts/checkout-threads";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { useCodeEditorFile } from "./useCodeEditorFile";
@@ -34,7 +37,7 @@ function refused(code: string): CodeFileOpenResult {
 function opening(openFile: (() => Promise<CodeFileOpenResult>) | ReturnType<typeof vi.fn>) {
   // One stable client identity, as callers hand the hook: a fresh literal each
   // render would re-run the open on every state change.
-  const client = { openFile } as unknown as CodeClient;
+  const client = { openFile } as unknown as CheckoutThreadClient;
   return renderHook(
     (props: { readonly relativePath?: string }) =>
       useCodeEditorFile({
@@ -82,7 +85,7 @@ describe("useCodeEditorFile when the open is refused or fails", () => {
   it("names the folder problem on a typed host refusal, not the transport's words", async () => {
     const { result } = opening(
       vi.fn(async () => {
-        throw new CodeClientFailure({
+        throw new CheckoutThreadClientFailure({
           category: "unavailable",
           message: "Code file authority is unavailable.",
         });

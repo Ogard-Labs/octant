@@ -8,7 +8,7 @@ import {
   EventActorThreadId,
   EventId,
   UtcTimestamp,
-  decodeCodeFailure,
+  decodeCheckoutThreadFailure,
   decodeCodePlannerCommand,
   decodeCodePlannerProposalCommand,
   decodeCodePlannerProposalDraft,
@@ -17,8 +17,8 @@ import {
   decodeCodePlannerWorkProposal,
   decodeProjectId,
   MAX_PENDING_CODE_PLANNER_PROPOSALS,
-  type CodeCommandResult,
-  type CodeFailure,
+  type CheckoutThreadCommandResult,
+  type CheckoutThreadFailure,
   type CodePlannerCommandOutcome,
   type CodePlannerDesignation,
   type CodePlannerProposalOutcome,
@@ -42,7 +42,7 @@ import {
   type CodePlannerThreadFacts,
 } from "@octant/domain/code-planner-policy";
 import { readsAsCoordinator, validateCoordinatorAfter } from "@octant/domain";
-import { ACCESS_POSTURE_RANK } from "@octant/domain/code-policy";
+import { ACCESS_POSTURE_RANK } from "@octant/domain/checkout-thread-policy";
 import { Schema } from "effect";
 import { ConcurrencyConflict } from "../persistence/journalErrors";
 import type { PersistenceService } from "../persistence/persistenceService";
@@ -54,9 +54,9 @@ import {
   readCodePlannerDesignation,
   readCodePlannerProposal,
   readCodePlannerProposals,
-} from "../persistence/codeProjection";
+} from "../persistence/checkoutThreadProjection";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
-import type { CodeServiceExecutionContext } from "./codeService";
+import type { CheckoutThreadServiceExecutionContext } from "./checkoutThreadService";
 
 const decodeActorId = Schema.decodeUnknownSync(ActorId);
 const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
@@ -100,9 +100,10 @@ export interface CodePlannerServiceOptions {
     authenticatedWindowId: WindowId,
     creation: CodePlannerThreadCreation,
     signal: AbortSignal | undefined,
-    executionContext: CodeServiceExecutionContext,
+    executionContext: CheckoutThreadServiceExecutionContext,
   ) => Promise<
-    CodeCommandResult | { readonly kind: "creation-not-started"; readonly failure: CodeFailure }
+    | CheckoutThreadCommandResult
+    | { readonly kind: "creation-not-started"; readonly failure: CheckoutThreadFailure }
   >;
   /** Whether a thread is marked as having taken in outside content, as its mark reads now. */
   readonly isMarkedWithOutsideContent: (threadId: string) => boolean;
@@ -129,7 +130,7 @@ export interface CodePlannerServiceOptions {
 export class CodePlannerServiceError extends Error {
   override readonly name = "CodePlannerServiceError";
 
-  constructor(readonly failure: CodeFailure) {
+  constructor(readonly failure: CheckoutThreadFailure) {
     super(failure.message);
   }
 }
@@ -169,7 +170,7 @@ export class CodePlannerService {
     const projectId = this.#decodeProjectId(projectIdInput);
     if (this.#persistence.readProject(projectId) === undefined) {
       throw new CodePlannerServiceError(
-        decodeCodeFailure({ category: "invalid", message: "Project was not found." }),
+        decodeCheckoutThreadFailure({ category: "invalid", message: "Project was not found." }),
       );
     }
     this.#assertWindowAccess(authenticatedWindowId, projectId);
@@ -195,7 +196,10 @@ export class CodePlannerService {
       command = decodeCodePlannerCommand(input);
     } catch {
       throw new CodePlannerServiceError(
-        decodeCodeFailure({ category: "invalid", message: "The board survey command is invalid." }),
+        decodeCheckoutThreadFailure({
+          category: "invalid",
+          message: "The board survey command is invalid.",
+        }),
       );
     }
     const project = this.#projectFacts(command.projectId);
@@ -221,7 +225,7 @@ export class CodePlannerService {
       const conversation = projectConversationId(this.#persistence.journal, command.projectId);
       if (command.threadId === conversation)
         throw new CodePlannerServiceError(
-          decodeCodeFailure({
+          decodeCheckoutThreadFailure({
             category: "invalid",
             message: "The Project conversation cannot be designated for board surveys.",
           }),
@@ -472,7 +476,7 @@ export class CodePlannerService {
       command = decodeCodePlannerProposalCommand(input);
     } catch {
       throw new CodePlannerServiceError(
-        decodeCodeFailure({
+        decodeCheckoutThreadFailure({
           category: "invalid",
           message: "The coordinator proposal command is invalid.",
         }),
@@ -875,7 +879,7 @@ export class CodePlannerService {
   #choiceFor(
     proposal: CodePlannerWorkProposal,
     creation: CodePlannerThreadCreation,
-  ): Pick<CodeServiceExecutionContext, "coordinatorChoice"> {
+  ): Pick<CheckoutThreadServiceExecutionContext, "coordinatorChoice"> {
     const options = proposal.workerOptions;
     if (proposal.fromCoordinator !== true || options?.choice === undefined) return {};
     const created =
@@ -924,7 +928,7 @@ export class CodePlannerService {
    * it. Read when the thread is made, like a fork's: a planner a person
    * cleared passes on nothing.
    */
-  #inheritedMarkFor(proposal: CodePlannerWorkProposal): CodeServiceExecutionContext {
+  #inheritedMarkFor(proposal: CodePlannerWorkProposal): CheckoutThreadServiceExecutionContext {
     const plannerThreadId = String(proposal.plannerThreadId);
     // A coordinator's proposal creates its worker: the host records the
     // lineage and the review flow the start named, and the mark carries the
@@ -1054,7 +1058,7 @@ export class CodePlannerService {
   #assertWindowAccess(authenticatedWindowId: WindowId, projectId: ProjectId): void {
     if (!this.#canAccessProject(authenticatedWindowId, projectId)) {
       throw new CodePlannerServiceError(
-        decodeCodeFailure({
+        decodeCheckoutThreadFailure({
           category: "unauthorized",
           message: "This window cannot manage board surveys for that Project.",
         }),
@@ -1067,14 +1071,14 @@ export class CodePlannerService {
       return decodeProjectId(input);
     } catch {
       throw new CodePlannerServiceError(
-        decodeCodeFailure({ category: "invalid", message: "Project ID is invalid." }),
+        decodeCheckoutThreadFailure({ category: "invalid", message: "Project ID is invalid." }),
       );
     }
   }
 
   #unavailable(): CodePlannerServiceError {
     return new CodePlannerServiceError(
-      decodeCodeFailure({
+      decodeCheckoutThreadFailure({
         category: "unavailable",
         message: "Board survey and proposal storage is unavailable.",
       }),

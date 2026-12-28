@@ -78,7 +78,7 @@ vi.mock("@octant/client-runtime", async () => ({
       completionConfirmed: workReads.marked,
     };
   },
-  loadMobileWorkTurns: async (
+  loadMobileFolderTurns: async (
     transport: MobileRemoteTransport,
     _threadId: string,
     options?: { readonly limit?: number },
@@ -89,7 +89,7 @@ vi.mock("@octant/client-runtime", async () => ({
     return { turns, hasEarlier: false, ...(liveCursor === undefined ? {} : { liveCursor }) };
   },
   // The live feed is there and says nothing: a turn that thinks.
-  followMobileWorkTurns: async (input: {
+  followMobileFolderTurns: async (input: {
     readonly signal: AbortSignal;
     readonly onHeard: () => void;
   }) => {
@@ -302,7 +302,7 @@ vi.mock("@legendapp/list/react-native", async () => {
       readonly ListFooterComponent?: ReactNode;
     }) => {
       useImperativeHandle(props.ref, () => ({
-        scrollToEnd: async () => void scrolls.push(transcriptCalls.at(-1)?.workTurns),
+        scrollToEnd: async () => void scrolls.push(transcriptCalls.at(-1)?.folderTurns),
         getState: () => ({ isWithinMaintainScrollAtEndThreshold: true }),
       }));
       return element(
@@ -556,7 +556,7 @@ it("shows the last read transcript page read-only when the computer cannot be re
     expect(strips).toHaveLength(1);
     expect(strips[0]?.textContent).toContain("Studio");
     const last = transcriptCalls.at(-1);
-    expect(last?.workTurns).toEqual(savedTurns);
+    expect(last?.folderTurns).toEqual(savedTurns);
     expect(last?.allowProductMutations).toBe(false);
     const turnActionsFor = last?.turnActionsFor;
     expect(typeof turnActionsFor === "function" ? turnActionsFor() : undefined).toEqual([]);
@@ -717,7 +717,7 @@ it("reads the thread again once when its computer returns to a saved page", asyn
     expect(scrolls.at(-1)).toEqual(workReads.turns);
 
     expect(node.querySelector('[data-testid="mobile-thread-saved-page"]')).toBeNull();
-    expect(transcriptCalls.at(-1)?.workTurns).toEqual(workReads.turns);
+    expect(transcriptCalls.at(-1)?.folderTurns).toEqual(workReads.turns);
     expect(node.textContent).not.toContain("Could not load");
     await reach("ready");
     expect(workReads.count).toBe(1);
@@ -751,7 +751,7 @@ it("offers no Send, Stop or turn actions on a held transcript until the computer
   };
   const { node, root } = await openScreen(slow);
   try {
-    expect(transcriptCalls[0]?.workTurns).toBe(held);
+    expect(transcriptCalls[0]?.folderTurns).toBe(held);
     const shown = transcriptCalls.at(-1);
     expect(shown?.allowProductMutations).toBe(false);
     expect(shown?.awaitingLiveRead).toBe(true);
@@ -771,7 +771,7 @@ it("offers no Send, Stop or turn actions on a held transcript until the computer
     await act(async () => gate.resolve());
     expect(node.querySelector('[data-testid="transcript-list"]')).toBe(list);
     expect(transcriptCalls.at(-1)?.awaitingLiveRead).toBe(false);
-    expect(transcriptCalls.at(-1)?.workTurns).toEqual(workReads.turns);
+    expect(transcriptCalls.at(-1)?.folderTurns).toEqual(workReads.turns);
     expect(transcriptCalls.at(-1)?.allowProductMutations).toBe(true);
     expect(node.querySelector('[data-testid="composer"]')).toBe(field);
     expect(field?.getAttribute("data-send-held")).toBe("false");
@@ -786,7 +786,7 @@ it("keeps the transcript read-only on a transient failure and refreshes quietly"
   state.away = true;
   const { node, root } = await openScreen(transport);
   try {
-    expect(transcriptCalls.at(-1)?.workTurns).toEqual(workReads.turns);
+    expect(transcriptCalls.at(-1)?.folderTurns).toEqual(workReads.turns);
     expect(node.textContent).not.toContain("Could not load");
     expect(context.shortcuts.send).toBeUndefined();
     state.away = false;
@@ -838,8 +838,8 @@ it("shows only the saved page and its timestamp when a recently read computer is
   keepWorkPage();
   const { node, root } = await openScreen(transport, { health: "unavailable" });
   try {
-    expect(transcriptCalls.some((call) => call.workTurns === workReads.turns)).toBe(false);
-    expect(transcriptCalls.at(-1)?.workTurns).toBe(savedTurns);
+    expect(transcriptCalls.some((call) => call.folderTurns === workReads.turns)).toBe(false);
+    expect(transcriptCalls.at(-1)?.folderTurns).toBe(savedTurns);
     expect(transcriptCalls.at(-1)?.awaitingLiveRead).toBe(false);
     expect(node.querySelector('[data-testid="mobile-thread-saved-page"]')?.textContent).toContain(
       "Saved",
@@ -856,9 +856,9 @@ it("opens a reachable thread live after a vault remount without drawing a saved 
   context.recent = recentThreadTestSession(hostId);
   const { node, root } = await openScreen(transport);
   try {
-    expect(transcriptCalls[0]?.workTurns).toBeUndefined();
-    expect(transcriptCalls.some((call) => call.workTurns === savedTurns)).toBe(false);
-    expect(transcriptCalls.at(-1)?.workTurns).toEqual(workReads.turns);
+    expect(transcriptCalls[0]?.folderTurns).toBeUndefined();
+    expect(transcriptCalls.some((call) => call.folderTurns === savedTurns)).toBe(false);
+    expect(transcriptCalls.at(-1)?.folderTurns).toEqual(workReads.turns);
     expect(node.querySelector('[data-testid="mobile-thread-saved-page"]')).toBeNull();
   } finally {
     act(() => root.unmount());
@@ -875,8 +875,8 @@ it("discards a held transcript when its live read is refused", async () => {
   };
   const { root, node } = await openScreen(refused);
   try {
-    expect(transcriptCalls[0]?.workTurns).toEqual(workReads.turns);
-    expect(transcriptCalls.at(-1)?.workTurns).toBeUndefined();
+    expect(transcriptCalls[0]?.folderTurns).toEqual(workReads.turns);
+    expect(transcriptCalls.at(-1)?.folderTurns).toBeUndefined();
     expect(node.textContent).toContain("Access refused.");
     expect(transcriptCalls.at(-1)?.awaitingLiveRead).toBe(true);
     expect(context.shortcuts.stopTurn).toBeUndefined();
@@ -904,7 +904,7 @@ it("never carries a live view over to a replacement pairing with the same thread
   state.away = true;
   await reach("ready");
   act(() => root.unmount());
-  expect(transcriptCalls.every((call) => call.workTurns === undefined)).toBe(true);
+  expect(transcriptCalls.every((call) => call.folderTurns === undefined)).toBe(true);
   expect(recent.views.read(replacement, row)).toBeUndefined();
 });
 
@@ -922,7 +922,7 @@ it("does not redisplay a withdrawn memory page when the same computer returns", 
   state.away = true;
   const { root, reach } = await openScreen(transport);
   try {
-    expect(transcriptCalls.at(-1)?.workTurns).toBe(workReads.turns);
+    expect(transcriptCalls.at(-1)?.folderTurns).toBe(workReads.turns);
     await reach("unavailable");
     act(() =>
       context.recent?.views.noteUntraced(hostId, {
@@ -932,7 +932,7 @@ it("does not redisplay a withdrawn memory page when the same computer returns", 
     );
     transcriptCalls.length = 0;
     await reach("ready");
-    expect(transcriptCalls.every((call) => call.workTurns === undefined)).toBe(true);
+    expect(transcriptCalls.every((call) => call.folderTurns === undefined)).toBe(true);
   } finally {
     act(() => root.unmount());
   }
@@ -959,12 +959,12 @@ it.each(["transient", "refused"])(
       await reach("ready");
       if (failure === "refused") {
         expect(node.textContent).toContain("Access refused.");
-        expect(transcriptCalls.at(-1)?.workTurns).toBeUndefined();
+        expect(transcriptCalls.at(-1)?.folderTurns).toBeUndefined();
         expect(context.shortcuts.send).toBeUndefined();
         return;
       }
       expect(node.textContent).not.toContain("Could not load");
-      expect(transcriptCalls.at(-1)?.workTurns).toBe(workReads.turns);
+      expect(transcriptCalls.at(-1)?.folderTurns).toBe(workReads.turns);
       expect(context.shortcuts.send).toBeUndefined();
       status = "ok";
       await act(async () => vi.advanceTimersByTimeAsync(5_000));
@@ -1241,7 +1241,7 @@ it("takes a failed first read's words off the page once a quiet read lands", asy
     expect(node.textContent).toContain("Could not load the thread.");
     state.away = false;
     await returnToApp();
-    expect(transcriptCalls.at(-1)?.workTurns).toEqual(workReads.turns);
+    expect(transcriptCalls.at(-1)?.folderTurns).toEqual(workReads.turns);
     expect(node.textContent).not.toContain("Could not load the thread.");
   } finally {
     act(() => root.unmount());

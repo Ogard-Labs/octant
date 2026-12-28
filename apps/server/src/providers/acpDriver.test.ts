@@ -12,7 +12,7 @@ import {
   type ProviderToolDefinition,
   type UtcTimestamp,
 } from "@octant/contracts";
-import { cacheHitRate, deriveTurnMetrics, foldCodeTurnUsage } from "@octant/domain";
+import { cacheHitRate, deriveTurnMetrics, foldCheckoutTurnUsage } from "@octant/domain";
 import { WINDOWS_STRICT_CHAT_REFUSAL } from "@octant/domain/guardrail-policy";
 import { ACP_CLIENT_TOOL_NAMES } from "@octant/provider-sdk";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -1596,7 +1596,7 @@ describe("verified ACP usage", () => {
             startedAt: "2026-07-17T10:00:00.000Z",
             endedAt: "2026-07-17T10:00:01.000Z",
           });
-          const total = foldCodeTurnUsage(
+          const total = foldCheckoutTurnUsage(
             undefined,
             settlement.usage === undefined ? [] : [settlement.usage],
           );

@@ -18,7 +18,7 @@ import { decodeWindowId, type ThreadWithCheckout } from "@octant/contracts";
 import type { ServerProject } from "@octant/contracts/server-projects";
 import { ServerConnection } from "../serverProjects/serverConnection";
 import {
-  bindServerCodeTurn,
+  bindServerCheckoutTurn,
   SERVER_PLACEMENT_STRICT_REFUSAL,
   serverCodeCheckout,
 } from "../serverProjects/serverProjectThreads";
@@ -130,7 +130,7 @@ function bind(
     modelId: "claude-sonnet",
     executionPolicy: "approval-gated",
   } as unknown as ThreadWithCheckout;
-  return bindServerCodeTurn(
+  return bindServerCheckoutTurn(
     {
       store: {
         codeProject: (id) => (id === String(project.id) ? project : undefined),

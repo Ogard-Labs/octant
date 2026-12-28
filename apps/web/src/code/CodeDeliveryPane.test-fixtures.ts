@@ -1,4 +1,7 @@
-import { CodeClientFailure, type CodeClient } from "@octant/client-runtime/code-client";
+import {
+  CheckoutThreadClientFailure,
+  type CheckoutThreadClient,
+} from "@octant/client-runtime/checkout-thread-client";
 import type { CodeOperationResult } from "@octant/contracts/code-operations";
 import type { CodeRepositoryTestDefinition } from "@octant/contracts/code-test-definitions";
 import { decodeCodeProjectPullRequestView } from "@octant/contracts";
@@ -18,7 +21,9 @@ export const ids = {
   thread: "b0000000-0000-4000-8000-000000000001",
 } as const;
 
-export function codeClient(options: { readonly evidence?: string } = {}): CodeClient {
+export function checkoutThreadClient(
+  options: { readonly evidence?: string } = {},
+): CheckoutThreadClient {
   return {
     searchTranscript: vi.fn(),
     bootstrap: vi.fn(),
@@ -37,7 +42,7 @@ export function codeClient(options: { readonly evidence?: string } = {}): CodeCl
     })),
     content: vi.fn(async () => new TextEncoder().encode("const answer = 42;\n")),
     execute: vi.fn(),
-    executeOperation: vi.fn<CodeClient["executeOperation"]>(
+    executeOperation: vi.fn<CheckoutThreadClient["executeOperation"]>(
       async (command) =>
         ({ kind: "operation-accepted", operationId: command.operationId }) as never,
     ),
@@ -50,7 +55,10 @@ export function codeClient(options: { readonly evidence?: string } = {}): CodeCl
       [Symbol.asyncIterator]: () => ({
         next: () =>
           Promise.reject(
-            new CodeClientFailure({ category: "unavailable", message: "No live stream." }),
+            new CheckoutThreadClientFailure({
+              category: "unavailable",
+              message: "No live stream.",
+            }),
           ),
       }),
     })),

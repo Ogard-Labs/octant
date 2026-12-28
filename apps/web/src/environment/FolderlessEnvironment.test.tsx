@@ -1,5 +1,5 @@
 import {
-  decodeChatBootstrap,
+  decodeFolderlessThreadBootstrap,
   decodeFolderlessThreadView,
   decodeProjectId,
   decodeWorkspaceTab,
@@ -8,7 +8,7 @@ import {
 } from "@octant/contracts";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { ChatController } from "../chat/useChatController";
+import type { FolderlessThreadController } from "../chat/useFolderlessThreadController";
 import { FolderlessEnvironment } from "./FolderlessEnvironment";
 
 const now = "2026-07-28T16:00:00.000Z";
@@ -44,7 +44,7 @@ function chatProject(): ProjectSummary {
   } as ProjectSummary;
 }
 
-function controller(): ChatController {
+function controller(): FolderlessThreadController {
   const thread = {
     id: threadId,
     projectId,
@@ -83,7 +83,7 @@ function controller(): ChatController {
   });
   return {
     activeView,
-    bootstrap: decodeChatBootstrap({
+    bootstrap: decodeFolderlessThreadBootstrap({
       settings: {
         defaultProviderInstanceId: providerId,
         defaultModelId: "model-a",
@@ -105,7 +105,7 @@ function controller(): ChatController {
     status: "ready",
     upload: vi.fn(),
     discard: vi.fn(),
-  } as unknown as ChatController;
+  } as unknown as FolderlessThreadController;
 }
 
 /** The row that leads with this name. */
@@ -256,7 +256,7 @@ describe("the Chat thread environment summary", () => {
   it("says when the totals could not be read and reads them again on request", async () => {
     const base = controller();
     const readWholeThread = vi
-      .fn<() => Promise<NonNullable<ChatController["activeView"]>>>()
+      .fn<() => Promise<NonNullable<FolderlessThreadController["activeView"]>>>()
       .mockRejectedValueOnce(new Error("unavailable"))
       .mockResolvedValue(base.activeView!);
     render(

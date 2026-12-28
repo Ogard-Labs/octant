@@ -11,8 +11,8 @@ import type {
   ThreadQuietUpdate,
   WorkBoardCard,
 } from "@octant/contracts";
-import type { ChatNavigationThread } from "@octant/contracts/chat";
-import type { CodeNavigationRuntime } from "@octant/contracts/code";
+import type { FolderlessNavigationRow } from "@octant/contracts/folderless-threads";
+import type { CheckoutThreadNavigationRuntime } from "@octant/contracts/checkout-threads";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectSummary } from "@octant/contracts/projects";
 import type { ThreadBoardDerivation } from "@octant/contracts/thread-board";
@@ -60,8 +60,8 @@ export interface ActiveWorkFacts {
   };
   readonly branch?: string;
   readonly ownWorktree?: boolean;
-  readonly pullRequests?: CodeNavigationRuntime["threadPullRequests"];
-  readonly issues?: CodeNavigationRuntime["touchedIssues"];
+  readonly pullRequests?: CheckoutThreadNavigationRuntime["threadPullRequests"];
+  readonly issues?: CheckoutThreadNavigationRuntime["touchedIssues"];
 }
 
 /**
@@ -122,7 +122,7 @@ export function codeActiveWork(input: {
   readonly quietUpdate?: ThreadQuietUpdate | undefined;
   readonly coordinator: boolean;
   readonly project?: ActiveWorkProject;
-  readonly runtime?: CodeNavigationRuntime;
+  readonly runtime?: CheckoutThreadNavigationRuntime;
 }): ActiveWorkFacts {
   const { card, runtime } = input;
   return {
@@ -174,7 +174,7 @@ export function workActiveWork(input: {
  */
 export function chatActiveWork(
   thread: Pick<
-    ChatNavigationThread,
+    FolderlessNavigationRow,
     "id" | "title" | "executing" | "awaitingInput" | "updatedAt" | "quietUpdate" | "completedAt"
   >,
   project?: ActiveWorkProject,

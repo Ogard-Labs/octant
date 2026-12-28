@@ -14,7 +14,7 @@ import type { DesignRunRuntime } from "../canvas/blocks/designRunningFrame";
 import { CanvasDocument } from "../canvas/CanvasDocument";
 import type { TabCapturePort } from "../canvas/tabRecording";
 import { TabCaptureContext } from "../canvas/TabRecordControls";
-import { chatProvenance } from "../canvas/test-fixtures";
+import { folderlessProvenance } from "../canvas/test-fixtures";
 import { DesignArtboard, type StudioPrototypeConnect } from "../canvas/studio/DesignArtboard";
 import { computeFitView, DesignStudio } from "../canvas/studio/DesignStudio";
 import { DesignStudioHostContext, type DesignStudioHost } from "../canvas/studio/designStudioHost";
@@ -152,7 +152,7 @@ const EXPORT_FRAMES = studioExportFrames(
   decodeCanvasDefinition({
     schemaVersion: CANVAS_SCHEMA_VERSION,
     title: "Trip planner",
-    provenance: chatProvenance,
+    provenance: folderlessProvenance,
     sourceManifest: [],
     blocks: [block()],
   }),
@@ -604,7 +604,7 @@ const sceneRun: DesignRunRuntime = {
 const teaser = decodeCanvasDefinition({
   schemaVersion: CANVAS_SCHEMA_VERSION,
   title: "Launch teaser",
-  provenance: chatProvenance,
+  provenance: folderlessProvenance,
   sourceManifest: [],
   blocks: [
     {
@@ -643,7 +643,7 @@ const desktopRun: DesignRunRuntime = {
 const linkFlow = decodeCanvasDefinition({
   schemaVersion: CANVAS_SCHEMA_VERSION,
   title: "Trip app",
-  provenance: chatProvenance,
+  provenance: folderlessProvenance,
   sourceManifest: [],
   blocks: [
     {

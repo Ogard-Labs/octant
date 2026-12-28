@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { CodeReviewFinding } from "@octant/contracts/code-operations";
 import { describe, expect, it, vi } from "vitest";
 import { CodeReviewPane, PullRequestConversation } from "./CodeReviewPane";
-import { codeClient, ids, scope } from "./CodeDeliveryPane.test-fixtures";
+import { checkoutThreadClient, ids, scope } from "./CodeDeliveryPane.test-fixtures";
 
 describe("PullRequestConversation", () => {
   it("renders observed reviews and comments read-only with no mutation controls", () => {
@@ -38,7 +38,7 @@ describe("PullRequestConversation", () => {
 
 describe("CodeReviewPane", () => {
   it("creates durable local findings against exact file evidence", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     render(
       <CodeReviewPane
         client={client}
@@ -78,7 +78,7 @@ describe("CodeReviewPane", () => {
   it("keeps local note resolution available in Plan without granting execution", () => {
     render(
       <CodeReviewPane
-        client={codeClient()}
+        client={checkoutThreadClient()}
         createFindingId={() => ids.finding as never}
         createOperationId={() => ids.operation as never}
         executionPolicy="plan"
@@ -92,7 +92,7 @@ describe("CodeReviewPane", () => {
   });
 
   it("renders an actionable local-review command failure", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     (client.executeOperation as ReturnType<typeof vi.fn>).mockRejectedValue(new Error("offline"));
     render(
       <CodeReviewPane
@@ -118,7 +118,7 @@ describe("CodeReviewPane", () => {
   });
 
   it("adopts returned finding state without duplicating refreshed findings", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     const resolved = { ...finding(), state: "resolved", version: 2 } as never;
     (client.executeOperation as ReturnType<typeof vi.fn>).mockResolvedValue({
       kind: "review-finding-state",

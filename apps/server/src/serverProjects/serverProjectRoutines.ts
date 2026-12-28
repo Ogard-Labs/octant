@@ -1,6 +1,6 @@
-import type { AutomationSourceBranch } from "../automation/automationCodeDispatchPort";
+import type { AutomationSourceBranch } from "../automation/automationCheckoutDispatchPort";
 import type { AutomationServerProjectBinding } from "../automation/resolveAutomationAuthorityLiveFacts";
-import type { AutomationServerReach } from "../automation/automationWorkDispatchPort";
+import type { AutomationServerReach } from "../automation/automationFolderDispatchPort";
 import type { ServerConnection } from "./serverConnection";
 import { serverCodeCheckout } from "./serverProjectThreads";
 import type { ServerProjectStore } from "./serverProjectStore";

@@ -13,8 +13,8 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   decodeAggregateVersion,
-  decodeCodeSettings,
-  type CodeSettings,
+  decodeCheckoutSettings,
+  type CheckoutSettings,
   type CustomCodeDebugAdapter,
   type CustomCodeLanguageServer,
 } from "@octant/contracts";
@@ -45,8 +45,8 @@ function makeExecutable(dir: string, name: string, content = "#!/bin/sh\nexit 0\
   return filePath;
 }
 
-function baseSettings(overrides: Partial<CodeSettings> = {}): CodeSettings {
-  return decodeCodeSettings({
+function baseSettings(overrides: Partial<CheckoutSettings> = {}): CheckoutSettings {
+  return decodeCheckoutSettings({
     defaultExecutionPolicy: "approval-gated",
     defaultPermissionPersistence: "current-session",
     requireGitRepository: false,
@@ -98,7 +98,7 @@ describe("CodeToolchainRegistry", () => {
     const root = await makeTempDir();
     const python = makeExecutable(root, "python");
     const executablePath = makeExecutable(root, "debugpy-adapter", `#!${python}\n`);
-    const registry = (platform: NodeJS.Platform, settings?: CodeSettings) =>
+    const registry = (platform: NodeJS.Platform, settings?: CheckoutSettings) =>
       new CodeToolchainRegistry({
         platform,
         settings: () => settings,

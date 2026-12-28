@@ -1,10 +1,10 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { describe, expect, it, vi } from "vitest";
-import type { WindowId, WorkTurnLookupResult, WorkTurnStreamFrame } from "@octant/contracts";
-import { decodeWorkTurnRequestId, decodeWorkTurnId } from "@octant/contracts";
-import type { GoalLoopWorkTurnPort } from "./goalLoopWorkRoundRunner";
+import type { WindowId, FolderTurnLookupResult, FolderTurnStreamFrame } from "@octant/contracts";
+import { decodeFolderTurnRequestId, decodeFolderTurnId } from "@octant/contracts";
+import type { GoalLoopFolderTurnPort } from "./goalLoopWorkRoundRunner";
 import { createGoalLoopWorkRoundRunner } from "./goalLoopWorkRoundRunner";
-import { WorkTurnUsageStore } from "../work/workTurnUsageStore";
+import { FolderTurnUsageStore } from "../work/folderTurnUsageStore";
 import { isRoutineHostScope, ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 
 /** A local window that happens to be open while the loop runs. */
@@ -15,13 +15,13 @@ const turnId = "88888888-0000-4000-8000-000000000001";
 function acceptedTurn(
   requestId: string,
   status: "accepted" | "running" | "completed" | "cancelled" | "failed" | "waiting",
-): Extract<WorkTurnLookupResult, { kind: "accepted" }> {
+): Extract<FolderTurnLookupResult, { kind: "accepted" }> {
   return {
     kind: "accepted",
     turn: {
-      requestId: decodeWorkTurnRequestId(requestId),
+      requestId: decodeFolderTurnRequestId(requestId),
       threadId: threadId as never,
-      turnId: decodeWorkTurnId(turnId),
+      turnId: decodeFolderTurnId(turnId),
       projectId: "aaaaaaaa-0000-4000-8000-000000000001" as never,
       authority: {} as never,
       status,
@@ -36,22 +36,22 @@ function acceptedTurn(
 }
 
 function settledFrame(
-  turn: Extract<WorkTurnLookupResult, { kind: "accepted" }>["turn"],
-): WorkTurnStreamFrame {
+  turn: Extract<FolderTurnLookupResult, { kind: "accepted" }>["turn"],
+): FolderTurnStreamFrame {
   return { kind: "turn-settled", sequence: 1, threadId: threadId as never, turn };
 }
 
 function harness(
   options: {
-    readonly start?: GoalLoopWorkTurnPort["startFirstTurn"];
-    readonly frames?: AsyncGenerator<WorkTurnStreamFrame>;
-    readonly usage?: WorkTurnUsageStore;
+    readonly start?: GoalLoopFolderTurnPort["startFirstTurn"];
+    readonly frames?: AsyncGenerator<FolderTurnStreamFrame>;
+    readonly usage?: FolderTurnUsageStore;
     readonly folderThreadsEnabled?: () => boolean;
   } = {},
 ) {
-  const usage = options.usage ?? new WorkTurnUsageStore();
+  const usage = options.usage ?? new FolderTurnUsageStore();
   let n = 0;
-  const turns: GoalLoopWorkTurnPort = {
+  const turns: GoalLoopFolderTurnPort = {
     startFirstTurn:
       options.start ??
       vi.fn(async () => acceptedTurn("77777777-0000-4000-8000-000000000001", "running")),
@@ -118,7 +118,7 @@ describe("createGoalLoopWorkRoundRunner", () => {
   });
 
   it("reports the provider's tokens for the turn when the provider reported usage", async () => {
-    const usage = new WorkTurnUsageStore();
+    const usage = new FolderTurnUsageStore();
     const h = harness({
       usage,
       frames: (async function* () {
@@ -126,7 +126,7 @@ describe("createGoalLoopWorkRoundRunner", () => {
         yield settledFrame({ ...accepted.turn, status: "completed" });
       })(),
     });
-    usage.record(decodeWorkTurnRequestId("77777777-0000-4000-8000-000000000001"), {
+    usage.record(decodeFolderTurnRequestId("77777777-0000-4000-8000-000000000001"), {
       inputTokens: 120,
       outputTokens: 30,
     });
@@ -142,7 +142,7 @@ describe("createGoalLoopWorkRoundRunner", () => {
   });
 
   it("says the spend was observed when the provider reported usage", async () => {
-    const usage = new WorkTurnUsageStore();
+    const usage = new FolderTurnUsageStore();
     const h = harness({
       usage,
       frames: (async function* () {
@@ -150,7 +150,7 @@ describe("createGoalLoopWorkRoundRunner", () => {
         yield settledFrame({ ...accepted.turn, status: "completed" });
       })(),
     });
-    usage.record(decodeWorkTurnRequestId("77777777-0000-4000-8000-000000000001"), {
+    usage.record(decodeFolderTurnRequestId("77777777-0000-4000-8000-000000000001"), {
       inputTokens: 120,
       outputTokens: 30,
     });
@@ -175,7 +175,7 @@ describe("createGoalLoopWorkRoundRunner", () => {
   });
 
   it("charges the tokens a failed turn already reported, so partial paid work is spent", async () => {
-    const usage = new WorkTurnUsageStore();
+    const usage = new FolderTurnUsageStore();
     const h = harness({
       usage,
       frames: (async function* () {
@@ -187,7 +187,7 @@ describe("createGoalLoopWorkRoundRunner", () => {
         });
       })(),
     });
-    usage.record(decodeWorkTurnRequestId("77777777-0000-4000-8000-000000000001"), {
+    usage.record(decodeFolderTurnRequestId("77777777-0000-4000-8000-000000000001"), {
       inputTokens: 80,
       outputTokens: 20,
     });

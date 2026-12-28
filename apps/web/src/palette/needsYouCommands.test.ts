@@ -5,7 +5,7 @@ import { filterOctantCommands, groupOctantCommands, type OctantCommand } from ".
 import { buildNeedsYouCommands, type NeedsYouSources } from "./needsYouCommands";
 import { workflowQuestionCommands } from "./workflowQuestionCommands";
 import {
-  chatQuestion,
+  folderlessQuestion,
   codeApproval,
   codeChildQuestion,
   codeDecision,
@@ -40,7 +40,7 @@ function run(command: OctantCommand | undefined): void {
 describe("the Needs you commands", () => {
   it("lists one row per waiting thread with its Project, what it waits on, and how long", () => {
     const commands = buildNeedsYouCommands(
-      sources({ requests: [workApproval(), codeApproval(), codeQuestion(), chatQuestion()] }),
+      sources({ requests: [workApproval(), codeApproval(), codeQuestion(), folderlessQuestion()] }),
     );
 
     expect(
@@ -127,7 +127,9 @@ describe("the Needs you commands", () => {
 
   it("opens a Chat thread filed under no Project without inventing one", () => {
     const onOpenThread = vi.fn();
-    const commands = buildNeedsYouCommands(sources({ requests: [chatQuestion()], onOpenThread }));
+    const commands = buildNeedsYouCommands(
+      sources({ requests: [folderlessQuestion()], onOpenThread }),
+    );
 
     run(commands[0]);
 

@@ -20,7 +20,7 @@ import {
 import type { OctantHostBridge } from "../shell/hostBridge";
 import type { useShellController } from "../shell/useShellController";
 import type { useSidebarBackgroundFetcher } from "../shell/useShellPresentation";
-import type { ThreadWithCheckout } from "@octant/contracts/code";
+import type { ThreadWithCheckout } from "@octant/contracts/checkout-threads";
 import type { ThemeSettings } from "@octant/contracts/theme";
 import type { ZenSourceContext } from "@octant/contracts/zen";
 import type { resolveAppBackground } from "@octant/domain/theme-policy";
@@ -84,7 +84,7 @@ export const ZenContainer = memo(function ZenContainer(props: ZenContainerProps)
   const {
     browserAutomationClient,
     canvasClient,
-    codeClient,
+    checkoutThreadClient,
     projectBrowserClient,
     projectTerminalClient,
   } = props.clients;
@@ -199,7 +199,7 @@ export const ZenContainer = memo(function ZenContainer(props: ZenContainerProps)
                   return (
                     <Suspense fallback={null}>
                       <ZenTerminalCard
-                        client={codeClient}
+                        client={checkoutThreadClient}
                         createOperationId={createCodeOperationId}
                         executionPolicy={owner.executionPolicy}
                         live={activity.activity === "live"}

@@ -4,7 +4,7 @@ import {
   type ThreadToolCallRecord,
   type WindowId,
   type ThreadWithFolderGrant,
-  type WorkTurnState,
+  type FolderTurnState,
 } from "@octant/contracts";
 import { parseSiblingThreadReference } from "@octant/domain";
 import type { ThreadLifecycleToolOutcome, ThreadReadToolPort } from "./threadLifecyclePort";
@@ -19,7 +19,10 @@ export interface FolderThreadReadDeps {
    * Every turn of the thread, oldest first. It re-checks that the window may
    * open the thread and throws when it may not.
    */
-  readonly turns: (windowId: WindowId, threadId: ThreadId) => Promise<ReadonlyArray<WorkTurnState>>;
+  readonly turns: (
+    windowId: WindowId,
+    threadId: ThreadId,
+  ) => Promise<ReadonlyArray<FolderTurnState>>;
   /** What each tool call of one turn was given and returned, where the host kept it. */
   readonly toolCallRecords?: (
     threadId: ThreadId,
@@ -66,7 +69,7 @@ export function createFolderThreadReadPort(deps: FolderThreadReadDeps): ThreadRe
   const turnsOf = async (
     windowId: WindowId,
     thread: ThreadWithFolderGrant,
-  ): Promise<ReadonlyArray<WorkTurnState> | undefined> => {
+  ): Promise<ReadonlyArray<FolderTurnState> | undefined> => {
     try {
       return await deps.turns(windowId, thread.id);
     } catch {
@@ -109,7 +112,7 @@ export function createFolderThreadReadPort(deps: FolderThreadReadDeps): ThreadRe
           if (!mayReadText) continue;
           const turns = await turnsOf(input.windowId, thread);
           if (turns === undefined) continue;
-          const hit = workTranscriptEntries(turns, "messages").find((entry) =>
+          const hit = folderTranscriptEntries(turns, "messages").find((entry) =>
             entry.text.toLowerCase().includes(needle),
           );
           if (hit !== undefined) {
@@ -145,7 +148,7 @@ export function createFolderThreadReadPort(deps: FolderThreadReadDeps): ThreadRe
       return pageTranscript({
         reference: `${String(thread.id)}@${String(thread.projectId)}`,
         title: thread.title,
-        entries: workTranscriptEntries(
+        entries: folderTranscriptEntries(
           turns,
           view,
           records === undefined ? undefined : (requestId) => records(thread.id, requestId),
@@ -162,8 +165,8 @@ export function createFolderThreadReadPort(deps: FolderThreadReadDeps): ThreadRe
  * saw every completed answer's provider. A tool call carries the input and
  * output the host kept for it.
  */
-export function workTranscriptEntries(
-  turns: ReadonlyArray<WorkTurnState>,
+export function folderTranscriptEntries(
+  turns: ReadonlyArray<FolderTurnState>,
   view: "messages" | "activity",
   toolCallRecords?: (requestId: string) => ReadonlyArray<ThreadToolCallRecord>,
 ): ReadonlyArray<TranscriptPageEntry> {

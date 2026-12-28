@@ -57,7 +57,7 @@ function fixture(input: {
   readonly closed?: boolean;
   readonly savedNothing?: boolean;
   readonly codeProject?: ProjectId;
-  readonly codeLifecycle?: string;
+  readonly checkoutThreadLifecycle?: string;
 }) {
   const workspace = defaultWindowWorkspace(windowId);
   const inFront = vi.fn((id: typeof windowId) =>
@@ -80,7 +80,10 @@ function fixture(input: {
           : undefined,
       readThreadWithCheckout: (id: unknown) =>
         id === ids.code
-          ? { projectId: input.codeProject ?? onDesk, lifecycle: input.codeLifecycle ?? "active" }
+          ? {
+              projectId: input.codeProject ?? onDesk,
+              lifecycle: input.checkoutThreadLifecycle ?? "active",
+            }
           : undefined,
       readThreadWithoutFolder: (id: unknown) =>
         id === ids.chat ? { lifecycle: "active" } : undefined,
@@ -144,7 +147,7 @@ describe("what a window shows", () => {
     const missing = decodeThreadId("00000000-0000-4000-8000-00000000d029");
     expect(fixture({ space: desk(card("code", missing)) }).admits("code", onDesk)).toBe(false);
     expect(
-      fixture({ space: desk(card("code", ids.code)), codeLifecycle: "deleted" }).admits(
+      fixture({ space: desk(card("code", ids.code)), checkoutThreadLifecycle: "deleted" }).admits(
         "code",
         onDesk,
       ),

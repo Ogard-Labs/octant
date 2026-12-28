@@ -1,12 +1,12 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
-  decodeCodeCommand,
+  decodeCheckoutThreadCommand,
   decodeThreadWithCheckout,
   decodeThreadId,
   type ThreadId,
   decodeWindowId,
-  type CodeCommand,
-  type CodeCommandResult,
+  type CheckoutThreadCommand,
+  type CheckoutThreadCommandResult,
   type ThreadWithCheckout,
   type HostId,
   type NativeHarnessFollowUpCreation,
@@ -19,7 +19,7 @@ import {
   type FolderThreadCommandResult,
 } from "@octant/contracts";
 import { defaultDeliveryBranchIntent } from "@octant/domain/code-worktree-source-policy";
-import type { ChatService } from "../chat/chatService";
+import type { FolderlessThreadService } from "../chat/folderlessThreadService";
 import type { InheritedExternalContentMark } from "../context/inheritedExternalContentMark";
 
 export type FollowUpCreationOutcome =
@@ -42,7 +42,7 @@ export type FollowUpOrigin = Pick<
 >;
 
 export interface FollowUpCreationDependencies {
-  readonly chat: Pick<ChatService, "execute">;
+  readonly chat: Pick<FolderlessThreadService, "execute">;
   readonly work: {
     readonly execute: (
       windowId: WindowId,
@@ -54,10 +54,10 @@ export interface FollowUpCreationDependencies {
     | {
         readonly execute: (
           windowId: WindowId,
-          command: CodeCommand,
+          command: CheckoutThreadCommand,
           signal?: AbortSignal,
           executionContext?: { readonly inheritedMark?: InheritedExternalContentMark },
-        ) => Promise<CodeCommandResult> | CodeCommandResult;
+        ) => Promise<CheckoutThreadCommandResult> | CheckoutThreadCommandResult;
       }
     | undefined;
   /** Whether a thread is marked as having taken in outside content, as its mark reads now. */
@@ -202,7 +202,7 @@ async function createCheckoutThread(
   const projectId = input.creation.projectId ?? parent.projectId;
   const prepared = await dependencies.code.execute(
     input.windowId,
-    decodeCodeCommand({ kind: "prepare-code-project-checkout", projectId }),
+    decodeCheckoutThreadCommand({ kind: "prepare-code-project-checkout", projectId }),
   );
   if (prepared.kind !== "checkout-prepared") {
     return refused("The checkout could not be prepared.");
@@ -217,7 +217,7 @@ async function createCheckoutThread(
     const { proposedOutcome: _parentProposal, ...deliveryTarget } = parent.deliveryTarget;
     const result = await dependencies.code.execute(
       input.windowId,
-      decodeCodeCommand({
+      decodeCheckoutThreadCommand({
         kind: THREAD_COMMAND.checkout.createManaged,
         threadId,
         projectId,
@@ -277,7 +277,7 @@ async function createCheckoutThread(
   });
   const result = await dependencies.code.execute(
     input.windowId,
-    decodeCodeCommand({ kind: THREAD_COMMAND.checkout.create, thread }),
+    decodeCheckoutThreadCommand({ kind: THREAD_COMMAND.checkout.create, thread }),
     undefined,
     inheritedMarkFor(dependencies, input.view, threadId),
   );

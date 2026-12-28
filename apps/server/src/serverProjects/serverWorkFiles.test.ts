@@ -5,7 +5,7 @@ import { ServerProject } from "@octant/contracts/server-projects";
 import { createServerWorkFileListing } from "./serverWorkFiles";
 import { serverWorkBindingRevisionId } from "./serverFolderThreads";
 import { ServerCodeFiles } from "./serverCodeFiles";
-import { decodeCodeCheckoutId } from "@octant/contracts/code";
+import { decodeCodeCheckoutId } from "@octant/contracts/checkout-threads";
 import { listServerDirectory } from "./serverDirectoryListing";
 
 const project = Schema.decodeUnknownSync(ServerProject)({

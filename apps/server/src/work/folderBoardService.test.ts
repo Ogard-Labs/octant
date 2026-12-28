@@ -8,7 +8,7 @@ import {
   type WorkBoardCard,
   type WorkBoardQuery,
   type ThreadWithFolderGrant,
-  type WorkTurnState,
+  type FolderTurnState,
   type ThreadId,
 } from "@octant/contracts";
 import { threadBoardGroup } from "@octant/domain/thread-board-policy";
@@ -20,7 +20,10 @@ import {
   type WorkBoardRuntimeActivity,
   type WorkBoardThread,
 } from "./folderBoardService";
-import { WorkTurnProjection, hydrateWorkTurnProjectionFromJournal } from "./workTurnProjection";
+import {
+  FolderTurnProjection,
+  hydrateFolderTurnProjectionFromJournal,
+} from "./folderTurnProjection";
 
 const now = "2026-07-22T10:00:00.000Z";
 
@@ -501,9 +504,9 @@ describe("a Work thread at rest, read from its journal", () => {
     }));
   };
   const groupOf = async (events: ReturnType<typeof turnEvents>) => {
-    const projection = new WorkTurnProjection();
+    const projection = new FolderTurnProjection();
     expect(
-      hydrateWorkTurnProjectionFromJournal({
+      hydrateFolderTurnProjectionFromJournal({
         replay: (cursor) =>
           events.filter(
             (row) =>
@@ -563,12 +566,12 @@ describe("a Work thread at rest, read from its journal", () => {
 
 describe("boardRuntimeActivityFromTurnsAndSignals", () => {
   function turn(
-    status: WorkTurnState["status"],
-    failure?: WorkTurnState["failure"],
+    status: FolderTurnState["status"],
+    failure?: FolderTurnState["failure"],
   ): {
-    readonly status: WorkTurnState["status"];
-    readonly failure?: WorkTurnState["failure"];
-    readonly transcript: WorkTurnState["transcript"];
+    readonly status: FolderTurnState["status"];
+    readonly failure?: FolderTurnState["failure"];
+    readonly transcript: FolderTurnState["transcript"];
   } {
     return {
       status,

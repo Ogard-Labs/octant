@@ -25,7 +25,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { PullRequestStatePill } from "./PullRequestStatePill";
 import { pullRequestReference } from "./pullRequestListView";
-import type { CheckoutThreadRestOutcome } from "./useCodeController";
+import type { CheckoutThreadRestOutcome } from "./useCheckoutThreadController";
 import { PullRequestDescriptionRedraft } from "./PullRequestDescriptionRedraft";
 import { PullRequestMarkdown } from "./pullRequestMarkdown";
 import { CodeBlock } from "../transcript/CodeBlock";

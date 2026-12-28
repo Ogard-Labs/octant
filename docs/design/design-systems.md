@@ -195,7 +195,7 @@ existing folder, and refuses to replace a file that exists.
 - `apps/server/src/designSystemRoutes.test.ts`: listing (with a skipped
   dependency tree, and the primary system's component catalog), create, stale saves, linked directories, unlent folders,
   bad paths, Chat Projects, and missing capability, on a real folder.
-- `apps/server/src/work/workTurnService.test.ts` and
+- `apps/server/src/work/folderTurnService.test.ts` and
   `apps/server/src/code/codeOperationRuntime.test.ts`: the keyed context and
   instruction in Work and Code turns.
 - `apps/server/src/canvas/canvasAgentTools.test.ts`: `describe` returns the

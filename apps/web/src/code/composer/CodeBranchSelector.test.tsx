@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import type { CodeWorktreeRef } from "@octant/contracts/code";
+import type { CodeWorktreeRef } from "@octant/contracts/checkout-threads";
 import { CodeBranchSelector } from "./CodeBranchSelector";
 
 const refs: ReadonlyArray<CodeWorktreeRef> = [

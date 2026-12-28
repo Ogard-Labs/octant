@@ -13,7 +13,7 @@ import {
   decodeExtensionProjectPinChanged,
 } from "@octant/contracts/extension-events";
 import { Schema } from "effect";
-import { readAggregateVersion } from "../persistence/chatProjection";
+import { readAggregateVersion } from "../persistence/folderlessThreadProjection";
 import { readExtensionProjectPins } from "../persistence/extensionProjectPinProjection";
 import type { Journal } from "../persistence/journal";
 import {

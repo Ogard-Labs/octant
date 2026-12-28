@@ -1,5 +1,5 @@
 import type {
-  CodeConversationTurn,
+  CheckoutConversationTurn,
   ThreadWithCheckout,
   NativeHarnessTranscriptMessage,
   ProviderSessionId,
@@ -128,7 +128,7 @@ describe("forking a harness conversation", () => {
     const turns = [
       { operationId: "op-1", sessionId: "asked-1", status: "completed" },
       { operationId: "op-2", sessionId: "asked-2", status: "completed" },
-    ] as never as ReadonlyArray<CodeConversationTurn>;
+    ] as never as ReadonlyArray<CheckoutConversationTurn>;
     const fork = { providerInstanceId: instanceId, modelId: "m" } as never as ThreadWithCheckout;
 
     const cursor = await seedCodeForkHarnessSession(
@@ -191,7 +191,7 @@ describe("forking a harness conversation", () => {
         operationId,
         sessionId: "asked",
         status: "completed",
-      })) as never as ReadonlyArray<CodeConversationTurn>;
+      })) as never as ReadonlyArray<CheckoutConversationTurn>;
 
       await seedCodeForkHarnessSession(
         {
@@ -229,7 +229,7 @@ describe("forking a harness conversation", () => {
     twoTurnSource(store);
     const turns = [
       { operationId: "op-1", sessionId: "asked-1", status: "completed" },
-    ] as never as ReadonlyArray<CodeConversationTurn>;
+    ] as never as ReadonlyArray<CheckoutConversationTurn>;
 
     const cursor = await seedCodeForkHarnessSession(
       {

@@ -1,5 +1,8 @@
 import { decodeUtcTimestamp } from "@octant/contracts/events";
-import { decodeFolderlessThreadView, type FolderlessThreadView } from "@octant/contracts/chat";
+import {
+  decodeFolderlessThreadView,
+  type FolderlessThreadView,
+} from "@octant/contracts/folderless-threads";
 import { decodeHostId } from "@octant/contracts/host";
 import { decodeProjectId } from "@octant/contracts/projects";
 import { buildCanvasPublicShareDocument } from "@octant/domain/canvas-share-policy";
@@ -7,7 +10,7 @@ import {
   decodeWindowId,
   decodeThreadId,
   type ThreadWithFolderGrant,
-  type WorkTurnState,
+  type FolderTurnState,
 } from "@octant/contracts";
 import { THREAD_EXPORT_FORMAT } from "@octant/contracts/thread-export";
 import { describe, expect, it } from "vitest";
@@ -113,7 +116,7 @@ function service(
     readonly chat?: FolderlessThreadView | undefined;
     readonly work?: {
       readonly thread: ThreadWithFolderGrant;
-      readonly turns: ReadonlyArray<WorkTurnState>;
+      readonly turns: ReadonlyArray<FolderTurnState>;
     };
     readonly generatedImages?: {
       readonly listByScope: (scopeId: string) => ReadonlyArray<unknown>;
@@ -159,7 +162,7 @@ function service(
 
 function workFixture(): {
   readonly thread: ThreadWithFolderGrant;
-  readonly turns: ReadonlyArray<WorkTurnState>;
+  readonly turns: ReadonlyArray<FolderTurnState>;
 } {
   const folderThread = {
     id: decodeThreadId(folderThreadId),
@@ -189,7 +192,7 @@ function workFixture(): {
     ],
     acceptedAt: now,
     updatedAt: now,
-  } as unknown as WorkTurnState;
+  } as unknown as FolderTurnState;
   return { thread: folderThread, turns: [turn] };
 }
 
@@ -713,7 +716,7 @@ describe("ThreadExportService", () => {
         kind: "thread",
         textAt: { start: prompt.indexOf(words), end: prompt.length },
       },
-    })) as unknown as ReadonlyArray<WorkTurnState>;
+    })) as unknown as ReadonlyArray<FolderTurnState>;
     const exports = service({ work: { ...fixture, turns } });
     const request = { mode: "work", threadId: folderThreadId };
     const first = async (options?: { readonly storedPrompts: true }) => {
@@ -745,7 +748,7 @@ describe("ThreadExportService", () => {
       ...fixture.turns[0],
       ...fields,
       transcript: [],
-    })) as unknown as ReadonlyArray<WorkTurnState>;
+    })) as unknown as ReadonlyArray<FolderTurnState>;
     const exports = service({ work: { ...fixture, turns } });
     const request = { mode: "work", threadId: folderThreadId };
     const snapshot = await exports.shareSnapshot(windowId as never, request);
@@ -851,7 +854,7 @@ describe("ThreadExportService", () => {
           steeredAt,
         },
       ],
-    })) as unknown as ReadonlyArray<WorkTurnState>;
+    })) as unknown as ReadonlyArray<FolderTurnState>;
     const outcome = await service({
       work: { ...fixture, turns },
     }).exportThread(windowId as never, "local-window", { mode: "work", threadId: folderThreadId });
@@ -984,7 +987,7 @@ describe("ThreadExportService", () => {
       requestId: `aaaaaaaa-aaaa-4aaa-8aaa-${String(index + 1).padStart(12, "0")}`,
       prompt: `Prompt ${index + 1}`,
       transcript: [{ role: "user", text: `Prompt ${index + 1}` }],
-    })) as unknown as ReadonlyArray<WorkTurnState>;
+    })) as unknown as ReadonlyArray<FolderTurnState>;
 
     const outcome = await service({ work: { thread: fixture.thread, turns } }).exportThread(
       windowId as never,

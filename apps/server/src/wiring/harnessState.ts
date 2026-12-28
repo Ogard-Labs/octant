@@ -1,4 +1,4 @@
-import { readToolEnabledThreadWithoutFolder } from "../chat/chatToolAuthority";
+import { readToolEnabledThreadWithoutFolder } from "../chat/folderlessToolAuthority";
 import { randomUUID } from "node:crypto";
 import { decodeThreadId } from "@octant/contracts";
 import { approvalPostureOf, workApprovalPostureOf } from "@octant/domain";

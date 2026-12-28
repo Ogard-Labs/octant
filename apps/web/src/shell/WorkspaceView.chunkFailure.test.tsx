@@ -36,8 +36,8 @@ describe("WorkspaceView Code chunk failure", () => {
 });
 
 function props(): WorkspaceViewProps {
-  const codeControllers = createCheckoutThreadControllers();
-  codeControllers.publish(ids.thread as never, {} as never);
+  const checkoutThreadControllers = createCheckoutThreadControllers();
+  checkoutThreadControllers.publish(ids.thread as never, {} as never);
   const tab = {
     id: ids.tab,
     kind: "thread",
@@ -53,11 +53,11 @@ function props(): WorkspaceViewProps {
   } as const;
   return {
     availabilityByProject: new Map(),
-    chatClient: {} as never,
-    chatController: {} as never,
-    chatReadCursorStore: {} as never,
-    codeController: {} as never,
-    codeControllers,
+    folderlessThreadClient: {} as never,
+    folderlessThreadController: {} as never,
+    folderlessThreadReadCursorStore: {} as never,
+    checkoutThreadController: {} as never,
+    checkoutThreadControllers,
     workPromotionController: {
       pendingProposals: [],
       availableArtifactRefs: [],

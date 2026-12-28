@@ -1922,7 +1922,7 @@ separate results for direct and Connect selection of the same endpoint.
 Test [local-network permission](https://developer.chrome.com/blog/local-network-access)
 from the actual worker on a fresh profile. Check response headers visible to
 the app, including `Retry-After` on throttling and the length and digest used
-by [Code](../../packages/client-runtime/src/codeClient.ts). Verify the first
+by [Code](../../packages/client-runtime/src/checkoutThreadClient.ts). Verify the first
 stream frame arrives before completion and that revocation stops delivery.
 An [Access session](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/cors/)
 requires its own cookie on the actual request, while the preflight carries

@@ -3,7 +3,7 @@ import type { CodeRelativePath, PreviewTarget } from "@octant/contracts";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
 import { unavailable } from "./moduleState";
-import { ChatCitedFilesViewer } from "../chat/ChatCitedFilesViewer";
+import { FolderlessCitedFilesViewer } from "../chat/FolderlessCitedFilesViewer";
 import { WorkFilesPanel } from "../work/WorkFilesPanel";
 import { CodeFileExplorerPanel } from "../code/CodeFileExplorerPanel";
 import { CodeFilesViewer } from "../code/CodeFilesViewer";
@@ -14,8 +14,8 @@ import { serverCodeProjectFor, useServerCodeProjects } from "../projects/serverP
 
 type Props = Pick<
   ThreadUtilityDockContentProps,
-  | "chatClient"
-  | "codeController"
+  | "folderlessThreadClient"
+  | "checkoutThreadController"
   | "checkoutThreadView"
   | "hostBridge"
   | "onOpenFile"
@@ -37,8 +37,8 @@ export default function FilesModule(props: Props) {
   );
   if (props.subject.mode === "chat") {
     return (
-      <ChatCitedFilesViewer
-        chatClient={props.chatClient}
+      <FolderlessCitedFilesViewer
+        folderlessThreadClient={props.folderlessThreadClient}
         {...(props.requestedCitedFile === undefined
           ? {}
           : { requestedFile: props.requestedCitedFile })}
@@ -84,7 +84,7 @@ export default function FilesModule(props: Props) {
   };
   // A file opens in this tool, beside the thread. Without the thread's
   // controller (a surface that has none) the tree can only hand the path on.
-  if (props.codeController !== undefined) {
+  if (props.checkoutThreadController !== undefined) {
     const { checkoutId, projectId } = props.subject;
     const resolve = props.previewClient?.codeFile;
     const openDocument = props.onOpenDocument;
@@ -114,7 +114,7 @@ export default function FilesModule(props: Props) {
     return (
       <Suspense fallback={<OctantEmpty state="loading" title="Loading files" />}>
         <CodeFilesViewer
-          controller={props.codeController}
+          controller={props.checkoutThreadController}
           {...(onOpenDocument === undefined ? {} : { onOpenDocument })}
           explorer={explorer}
           filesCloseScope={filesCloseScope(props.subject.hostId, props.subject.threadId)}
@@ -123,7 +123,7 @@ export default function FilesModule(props: Props) {
           {...(props.requestedCitedFile === undefined
             ? {}
             : { requestedFile: props.requestedCitedFile })}
-          view={props.checkoutThreadView ?? props.codeController.activeView}
+          view={props.checkoutThreadView ?? props.checkoutThreadController.activeView}
         />
       </Suspense>
     );

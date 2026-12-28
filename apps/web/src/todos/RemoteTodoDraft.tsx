@@ -9,15 +9,15 @@ import { decodeStableHostId } from "@octant/contracts/remote-access";
 import {
   LOCAL_HOST_ID,
   decodeMentionableThreadId,
-  decodeCodeAttachmentId,
-  decodeCodeAttachmentMediaType,
-  decodeChatAttachmentId,
-  decodeChatSubmissionId,
-  decodeWorkAttachmentId,
-  decodeWorkAttachmentMediaType,
+  decodeCheckoutAttachmentId,
+  decodeCheckoutAttachmentMediaType,
+  decodeFolderlessAttachmentId,
+  decodeFolderlessSubmissionId,
+  decodeFolderAttachmentId,
+  decodeFolderAttachmentMediaType,
   decodeThreadId,
-  decodeWorkTurnId,
-  decodeWorkTurnRequestId,
+  decodeFolderTurnId,
+  decodeFolderTurnRequestId,
   decodeThreadWorkingDirectory,
 } from "@octant/contracts";
 import type { ProjectSummary } from "@octant/contracts/projects";
@@ -30,9 +30,9 @@ import { useProviderController } from "../providers/useProviderController";
 import { firstSelectableProviderSelection } from "../providers/firstSelectableProviderSelection";
 import { useProjectController } from "../projects/useProjectController";
 import { GuardrailDefaultsContext } from "../code/GuardrailLevelIndicator";
-import { useCodeController } from "../code/useCodeController";
+import { useCheckoutThreadController } from "../code/useCheckoutThreadController";
 import { planCheckoutThreadCreate } from "../code/checkoutThreadCreate";
-import type { CodeComposerSubmitInput } from "../code/composer/CodeComposerAdapter";
+import type { CheckoutComposerSubmitInput } from "../code/composer/CheckoutComposerAdapter";
 import type { ComposerStashTodo } from "../composer/composerStashDraft";
 import { ComposerStashScopeContext } from "../composer/ComposerStashControls";
 import { NewTaskDraftsContext, NewTaskDraftScopeContext } from "../composer/useNewTaskPrompt";
@@ -88,7 +88,7 @@ export function RemoteTodoDraft(props: {
   const mode = props.project?.type ?? props.thread?.mode ?? "chat";
   const providers = useProviderController({ client: clients.provider });
   const projects = useProjectController({ activeMode: mode, client: clients.project });
-  const code = useCodeController({ client: clients.code, navigationRefreshMs: 0 });
+  const code = useCheckoutThreadController({ client: clients.code, navigationRefreshMs: 0 });
   const groups = useMemo(
     () =>
       buildModelPickerGroups({
@@ -169,7 +169,7 @@ export function RemoteTodoDraft(props: {
       setThread(value);
     }
   };
-  const createCode = async (input: CodeComposerSubmitInput): Promise<boolean> => {
+  const createCode = async (input: CheckoutComposerSubmitInput): Promise<boolean> => {
     if (project?.type !== "code" || model === undefined || !props.connected) return false;
 
     setBusy(true);
@@ -204,12 +204,12 @@ export function RemoteTodoDraft(props: {
       await link(String(created.thread.id));
       const attachmentIds = [];
       for (const file of input.images ?? []) {
-        const attachmentId = decodeCodeAttachmentId(crypto.randomUUID());
+        const attachmentId = decodeCheckoutAttachmentId(crypto.randomUUID());
         await clients.code.putAttachment({
           threadId: created.thread.id,
           attachmentId,
           displayName: file.name,
-          mediaType: decodeCodeAttachmentMediaType(file.type),
+          mediaType: decodeCheckoutAttachmentMediaType(file.type),
           bytes: new Uint8Array(await file.arrayBuffer()),
         });
         attachmentIds.push(attachmentId);
@@ -303,7 +303,7 @@ export function RemoteTodoDraft(props: {
           for (const file of images ?? []) {
             const attachment = await clients.chat.upload({
               threadId: created.thread.id,
-              attachmentId: decodeChatAttachmentId(crypto.randomUUID()),
+              attachmentId: decodeFolderlessAttachmentId(crypto.randomUUID()),
               displayName: file.name,
               mediaType: file.type,
               bytes: new Uint8Array(await file.arrayBuffer()),
@@ -314,7 +314,7 @@ export function RemoteTodoDraft(props: {
             attachmentIds.length === 0
               ? selected.thread.version
               : (await clients.chat.thread(selected.thread.id)).thread.version;
-          const submissionId = decodeChatSubmissionId(crypto.randomUUID());
+          const submissionId = decodeFolderlessSubmissionId(crypto.randomUUID());
           try {
             const sent = await clients.chat.execute({
               kind: THREAD_COMMAND.text.sendTurn,
@@ -360,20 +360,20 @@ export function RemoteTodoDraft(props: {
         try {
           const attachmentIds = [];
           for (const file of images ?? []) {
-            const attachmentId = decodeWorkAttachmentId(crypto.randomUUID());
-            await clients.workTurn.putAttachment({
+            const attachmentId = decodeFolderAttachmentId(crypto.randomUUID());
+            await clients.folderTurn.putAttachment({
               threadId: created.thread.id,
               attachmentId,
               displayName: file.name,
-              mediaType: decodeWorkAttachmentMediaType(file.type),
+              mediaType: decodeFolderAttachmentMediaType(file.type),
               bytes: new Uint8Array(await file.arrayBuffer()),
             });
             attachmentIds.push(attachmentId);
           }
-          const started = await clients.workTurn.startFirstTurn({
+          const started = await clients.folderTurn.startFirstTurn({
             kind: THREAD_COMMAND.folder.startTurn,
-            requestId: decodeWorkTurnRequestId(crypto.randomUUID()),
-            turnId: decodeWorkTurnId(crypto.randomUUID()),
+            requestId: decodeFolderTurnRequestId(crypto.randomUUID()),
+            turnId: decodeFolderTurnId(crypto.randomUUID()),
             threadId: created.thread.id,
             prompt,
             ...(_computer === undefined ? {} : { computerUseSelection: _computer }),
@@ -467,7 +467,7 @@ export function RemoteTodoDraft(props: {
               onCreateThread={create}
               onCreateCheckoutThread={createCode}
               codeExecute={code.execute}
-              codeSettings={code.bootstrap?.settings ?? null}
+              checkoutSettings={code.bootstrap?.settings ?? null}
               onCancel={props.onClose}
               creating={busy || !props.connected}
               {...(error === undefined ? {} : { errorMessage: error })}

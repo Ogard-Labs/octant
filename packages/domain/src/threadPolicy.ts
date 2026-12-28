@@ -1,5 +1,5 @@
-import type { ThreadWithoutFolder } from "@octant/contracts/chat";
-import type { ThreadWithCheckout } from "@octant/contracts/code";
+import type { ThreadWithoutFolder } from "@octant/contracts/folderless-threads";
+import type { ThreadWithCheckout } from "@octant/contracts/checkout-threads";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { Thread } from "@octant/contracts/thread";
 import type { ThreadWithFolderGrant } from "@octant/contracts/folder-threads";

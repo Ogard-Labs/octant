@@ -5,7 +5,7 @@ import type {
   ProviderExecutionPolicy,
 } from "@octant/contracts";
 import { useEffect, useRef, useState } from "react";
-import { ACCESS_POSTURE_RANK } from "@octant/domain/code-policy";
+import { ACCESS_POSTURE_RANK } from "@octant/domain/checkout-thread-policy";
 import { resolveWorktreeSettingsForProject } from "@octant/domain/code-worktree-cleanup-policy";
 import {
   defaultPermissionModeFor,
@@ -18,7 +18,7 @@ import { OctantDialog } from "../ui/base/OctantDialog";
 import { PERMISSION_MODE_OPTIONS } from "./PermissionModePicker";
 import { NewTaskDraftScopeContext } from "../composer/useNewTaskPrompt";
 import type { CodeOverviewProps } from "./CodeOverview";
-import { CodeComposerAdapter } from "./composer/CodeComposerAdapter";
+import { CheckoutComposerAdapter } from "./composer/CheckoutComposerAdapter";
 import { useWorktreeRemoteFacts } from "./composer/useWorktreeRemoteFacts";
 import { plannerReply, type PlannerProposalReview } from "./plannerProposalCreation";
 import { readPlannerAttempt, settlePlannerAttempt } from "./plannerProposalAttempt";
@@ -288,7 +288,7 @@ export function PlannerProposalReviewDialog(
       className="code-project-planner__review"
     >
       <NewTaskDraftScopeContext.Provider value={`planner-proposal:${String(review.proposal.id)}`}>
-        <CodeComposerAdapter
+        <CheckoutComposerAdapter
           projectId={props.projectId}
           projectAvailable={current && reviewCurrent}
           heading={

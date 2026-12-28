@@ -1,6 +1,6 @@
 import type {
   AccountMoveTextHandoffCause,
-  CodeConversationTurnHandoff,
+  CheckoutConversationTurnHandoff,
   CodeForkMergeBack,
   CodeForkMergeBackOutcome,
 } from "@octant/contracts";
@@ -10,7 +10,7 @@ function count(value: number, one: string, many: string): string {
 }
 
 type TextHandoff = Exclude<
-  CodeConversationTurnHandoff,
+  CheckoutConversationTurnHandoff,
   {
     readonly reason:
       | "fork-native-session"
@@ -62,7 +62,7 @@ export function omissionsDisclosure(
  * not come with it.
  */
 export function conversationHandoffDisclosure(
-  handoff: CodeConversationTurnHandoff,
+  handoff: CheckoutConversationTurnHandoff,
   label: (selection: { readonly providerInstanceId: string; readonly modelId: string }) => string,
 ): string {
   switch (handoff.reason) {

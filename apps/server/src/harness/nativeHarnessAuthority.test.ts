@@ -109,7 +109,7 @@ describe("native harness authority for a Work thread on a server", () => {
       folderThreads: { read: () => folderThread },
       readThreadTaint: () => ({ externalContentIngested: false }) as never,
       holdsServerFolderThread: () => holds,
-      runningWorkTurnAccess: () => running,
+      runningFolderTurnAccess: () => running,
     });
   let running: "plan" | "full-access" | undefined;
 

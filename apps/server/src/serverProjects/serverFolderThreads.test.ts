@@ -14,7 +14,7 @@ import {
   serverProjectOf,
 } from "./serverProjectThreads";
 import {
-  bindServerWorkTurn,
+  bindServerFolderTurn,
   serverWorkBindingRevisionId,
   serverWorkProjectOf,
 } from "./serverFolderThreads";
@@ -153,7 +153,7 @@ describe.skipIf(!canRunThrowawaySshd)("a server Work Project's turn", () => {
       clock: () => "2026-11-01T12:00:00.000Z",
     });
     const recorded: Array<{ threadId: string; command: string; status: string }> = [];
-    const bound = bindServerWorkTurn(
+    const bound = bindServerFolderTurn(
       {
         store: {
           workProject: storeOf(project).workProject,

@@ -1,10 +1,10 @@
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import {
   decodeCodeOperationId,
   type CodeBoardCard,
   type CodeUnconfirmedStepOutcome,
 } from "@octant/contracts";
-import type { CodeRuntimeWorkId } from "@octant/contracts/code";
+import type { CodeRuntimeWorkId } from "@octant/contracts/checkout-threads";
 import type { UnconfirmedStepResolution } from "./CheckoutBoard";
 
 /**
@@ -12,7 +12,7 @@ import type { UnconfirmedStepResolution } from "./CheckoutBoard";
  * refusal or an unreachable host is a value the card shows, never a throw.
  */
 export async function resolveUnconfirmedStep(
-  client: Pick<CodeClient, "executeOperation">,
+  client: Pick<CheckoutThreadClient, "executeOperation">,
   card: Pick<CodeBoardCard, "threadId" | "checkoutId">,
   workId: CodeRuntimeWorkId,
   outcome: CodeUnconfirmedStepOutcome,

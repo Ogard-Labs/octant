@@ -59,7 +59,7 @@ export function serverWorkProjectOf(
     : undefined;
 }
 
-export type ServerWorkTurnBinding =
+export type ServerFolderTurnBinding =
   | {
       readonly status: "bound";
       readonly folder: string;
@@ -81,7 +81,7 @@ const SERVER_NOT_REGISTERED =
  * Binds a server Work thread's turn before anything launches: the harness's
  * tools with the file tools and shell on the server, or why it cannot run.
  */
-export function bindServerWorkTurn(
+export function bindServerFolderTurn(
   options: {
     readonly store: Pick<ServerProjectStore, "workProject" | "addressOf" | "serverOf">;
     /** `refusal` names why no call may go to the server now, such as a suspended machine. */
@@ -93,7 +93,7 @@ export function bindServerWorkTurn(
     readonly guardTransfer?: ServerAttachmentTransferGuard;
   },
   input: { readonly thread: ThreadWithFolderGrant },
-): ServerWorkTurnBinding {
+): ServerFolderTurnBinding {
   const project = serverWorkProjectOf(options.store, input.thread);
   if (project === undefined) return { status: "refused", message: SERVER_NOT_REGISTERED };
   const projectId = String(project.id);

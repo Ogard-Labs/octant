@@ -7,7 +7,7 @@ import {
   type ScriptedWorkflowAgentRequest,
 } from "@octant/contracts/scripted-workflows";
 import type { MessageSender, ThreadWithFolderGrant } from "@octant/contracts";
-import type { ProviderUsageLimit, UtcTimestamp, WorkTurnState } from "@octant/contracts";
+import type { ProviderUsageLimit, UtcTimestamp, FolderTurnState } from "@octant/contracts";
 import type {
   ScriptedWorkflowFoldedClaim,
   ScriptedWorkflowFoldedRun,
@@ -25,10 +25,10 @@ import type {
 import { FolderThreadServiceError } from "../work/folderThreadService";
 import {
   FOLDER_THREAD_MARKED_DONE_TURN_REFUSAL,
-  WorkTurnServiceError,
-  type WorkTurnAdmission,
-  type WorkTurnStartOptions,
-} from "../work/workTurnService";
+  FolderTurnServiceError,
+  type FolderTurnAdmission,
+  type FolderTurnStartOptions,
+} from "../work/folderTurnService";
 import {
   scriptedWorkflowAttemptThreadId,
   scriptedWorkflowThreadLinkId,
@@ -66,12 +66,12 @@ export interface ScriptedWorkflowWorkReceiver {
   /** Start the turn in the host's scope, returning a drain as a value. */
   readonly startTurn: (
     command: Readonly<Record<string, unknown>>,
-    options: WorkTurnStartOptions,
-  ) => Promise<WorkTurnAdmission>;
+    options: FolderTurnStartOptions,
+  ) => Promise<FolderTurnAdmission>;
   readonly observeTurn: (
     requestId: string,
   ) =>
-    | { readonly status: "found"; readonly turn: WorkTurnState }
+    | { readonly status: "found"; readonly turn: FolderTurnState }
     | { readonly status: "absent" }
     | { readonly status: "read-failed" };
   /** Stops one turn by its identity; other turns on the thread are left alone. */
@@ -94,7 +94,7 @@ export interface ScriptedWorkflowWorkReceiver {
   /** Why a cut-off turn must wait before it continues (an uncertain tool call), if it must. */
   readonly cutOffHold?: (threadId: string, requestId: string) => string | undefined;
   /** The thread's turns in the order Work accepted them. */
-  readonly turnsOnThread: (threadId: string) => ReadonlyArray<WorkTurnState>;
+  readonly turnsOnThread: (threadId: string) => ReadonlyArray<FolderTurnState>;
   /**
    * The steps Work's restart path takes before it continues a stopped turn,
    * each idempotent: the resumability check and the harness recovery lift.
@@ -356,7 +356,7 @@ export function truncateReply(text: string): {
 /** How Work recorded the turn's end, by the turn-end order; undefined while it runs or waits. */
 function turnEnd(
   work: ScriptedWorkflowWorkReceiver,
-  turn: WorkTurnState,
+  turn: FolderTurnState,
 ): ScriptedWorkflowReceiverTurnEnd | undefined {
   const endedAt = turn.updatedAt;
   const usageLimit = turn.failure?.usageLimit;
@@ -403,7 +403,7 @@ function turnEnd(
 }
 
 function refusalAnswer(
-  error: WorkTurnServiceError,
+  error: FolderTurnServiceError,
   threadBusy: () => boolean,
 ): ScriptedWorkflowReceiverAnswer {
   switch (error.failure.category) {
@@ -606,7 +606,7 @@ export function createScriptedWorkflowWorkLaunchPort(
       let fenced: ReturnType<typeof input.fence> | undefined;
       // The receiver's own refusal (spend ceiling, or an extension no longer in force), journaled before it answered.
       let spend: ReturnType<ScriptedWorkflowOwnership["recordRefusal"]> | undefined;
-      let admission: WorkTurnAdmission;
+      let admission: FolderTurnAdmission;
       try {
         admission = await work.startTurn(
           {
@@ -649,7 +649,7 @@ export function createScriptedWorkflowWorkLaunchPort(
         if (fenced !== undefined) {
           return { status: "fenced", recorded: fenced.status === "refused" };
         }
-        if (error instanceof WorkTurnServiceError) {
+        if (error instanceof FolderTurnServiceError) {
           return {
             status: "refused",
             answer: refusalAnswer(error, () => work.threadBusy(input.threadId)),

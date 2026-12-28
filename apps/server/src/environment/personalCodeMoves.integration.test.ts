@@ -21,7 +21,7 @@ import {
   decodeCodeFileId,
   decodeCodeOperationId,
   decodeCodeRepositoryTestStatus,
-  decodeCodeSettings,
+  decodeCheckoutSettings,
   decodeThreadId,
   decodeEventActor,
   decodeHostId,
@@ -42,7 +42,7 @@ import { holdSecretValue } from "../process/secretRedaction";
 import { BindingReceiptStore } from "../bindingReceiptStore";
 import * as boundedGit from "../code/boundedGit";
 import { CodeContentStore } from "../code/codeContentStore";
-import { CodeService } from "../code/codeService";
+import { CheckoutThreadService } from "../code/checkoutThreadService";
 import { GitMutationPort } from "../code/gitMutationPort";
 import {
   createManagedCheckoutThreadCreationPort,
@@ -64,7 +64,7 @@ import { ProjectService } from "../projectService";
 import { isRoutineHostScope } from "../routineHostScope";
 import { ThreadExportService } from "../threadExportService";
 import type { ThreadHandOffProviderPort } from "../threadHandOffService";
-import { inspectMovedCodeTurn, personalCodeMoves } from "./personalCodeMoves";
+import { inspectMovedCheckoutTurn, personalCodeMoves } from "./personalCodeMoves";
 import { WorktreePreparationService } from "../code/worktreePreparationService";
 import { personalMoveHistory } from "./personalMoveHistory";
 import { PersonalThreadMoves } from "./personalThreadMoves";
@@ -109,7 +109,7 @@ const evidence = (text: string) => ({
 
 // Only the two content blobs and their completed provider turn are synthetic.
 function transcript(
-  service: CodeService,
+  service: CheckoutThreadService,
   file: boolean,
   exchange: { readonly prompt: string; readonly answer: string },
 ) {
@@ -200,7 +200,7 @@ async function host(
     createdAt: clock(),
     updatedAt: clock(),
   });
-  const settings = decodeCodeSettings({
+  const settings = decodeCheckoutSettings({
     defaultModel: { providerInstanceId: provider.id, modelId },
     defaultExecutionPolicy: "approval-gated",
     defaultPermissionPersistence: "current-session",
@@ -210,7 +210,7 @@ async function host(
   const persistence: PersistenceService = {
     ...db,
     readProviderInstance: (instanceId) => (instanceId === provider.id ? provider : undefined),
-    readCodeSettings: () => ({ settings, aggregateVersion: 1, lastSequence: 1 }),
+    readCheckoutSettings: () => ({ settings, aggregateVersion: 1, lastSequence: 1 }),
   };
   const bindingReceiptStore = new BindingReceiptStore();
   const { receiptId } = bindingReceiptStore.issue({
@@ -294,7 +294,7 @@ async function host(
       return result.status === "applied" ? "applied" : "failed";
     },
   });
-  const service = new CodeService({
+  const service = new CheckoutThreadService({
     persistence,
     clock,
     uuid: randomUUID,
@@ -1560,7 +1560,7 @@ it.each([
               operationId: decodeCodeOperationId(moveId),
             };
             const persistence = target.options.persistence;
-            const inspect = () => inspectMovedCodeTurn(persistence, preparation, input);
+            const inspect = () => inspectMovedCheckoutTurn(persistence, preparation, input);
             expect((await inspect())?.()).toBe(true);
             if (withFiles) {
               const extra = join(input.root, "unrelated.md");
@@ -1571,13 +1571,13 @@ it.each([
             }
             // A session-only grant can change the effective level without a new thread version.
             expect(
-              await inspectMovedCodeTurn(persistence, preparation, {
+              await inspectMovedCheckoutTurn(persistence, preparation, {
                 ...input,
                 thread: { ...thread, executionPolicy: "full-access" },
               }),
             ).toBeUndefined();
             expect(
-              await inspectMovedCodeTurn(
+              await inspectMovedCheckoutTurn(
                 {
                   ...persistence,
                   readProviderInstance: () =>
@@ -1588,7 +1588,7 @@ it.each([
               ),
             ).toBeUndefined();
             expect(
-              await inspectMovedCodeTurn(persistence, preparation, {
+              await inspectMovedCheckoutTurn(persistence, preparation, {
                 ...input,
                 operationId: decodeCodeOperationId(randomUUID()),
               }),

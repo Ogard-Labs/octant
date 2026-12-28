@@ -1,15 +1,15 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
-  decodeCodeCommand,
+  decodeCheckoutThreadCommand,
   decodeThreadWithCheckout,
-  type CodeCommand,
-  type CodeCommandResult,
-} from "@octant/contracts/code";
+  type CheckoutThreadCommand,
+  type CheckoutThreadCommandResult,
+} from "@octant/contracts/checkout-threads";
 import type { AgentProfileId } from "@octant/contracts/agent-profile";
 import type { CodeNewThreadWorkspace, ProjectId } from "@octant/contracts/projects";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/providers";
 import { codeUnavailableMessage } from "../shell/draftThreadResolution";
-import type { CodeComposerSubmitInput } from "./composer/CodeComposerAdapter";
+import type { CheckoutComposerSubmitInput } from "./composer/CheckoutComposerAdapter";
 
 /** A provider/model pair the Code create path may start a thread with. */
 export interface CheckoutProviderChoice {
@@ -18,10 +18,13 @@ export interface CheckoutProviderChoice {
   readonly label: string;
 }
 
-type PreparedCheckout = Extract<CodeCommandResult, { readonly kind: "checkout-prepared" }>;
+type PreparedCheckout = Extract<
+  CheckoutThreadCommandResult,
+  { readonly kind: "checkout-prepared" }
+>;
 
 export interface CheckoutThreadCreateInput {
-  readonly composer: CodeComposerSubmitInput;
+  readonly composer: CheckoutComposerSubmitInput;
   readonly modelId: ProviderModelId;
   readonly prepared: PreparedCheckout;
   readonly projectId: ProjectId;
@@ -47,7 +50,7 @@ export interface CheckoutThreadCreateInput {
  * an ordinary state the composer must report rather than a defect.
  */
 export type CheckoutThreadCreatePlan =
-  | { readonly kind: "command"; readonly command: CodeCommand }
+  | { readonly kind: "command"; readonly command: CheckoutThreadCommand }
   | { readonly kind: "rejected"; readonly message: string };
 
 export function planCheckoutThreadCreate(
@@ -113,7 +116,7 @@ export function planCheckoutThreadCreate(
         : undefined;
     return {
       kind: "command",
-      command: decodeCodeCommand({
+      command: decodeCheckoutThreadCommand({
         kind: THREAD_COMMAND.checkout.createManaged,
         threadId: input.threadId,
         projectId: input.projectId,

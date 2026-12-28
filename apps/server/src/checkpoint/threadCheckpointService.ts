@@ -11,7 +11,7 @@ import {
   decodeThreadCheckpointCommand,
   decodeThreadCheckpointId,
   type ThreadId,
-  type ChatTurnId,
+  type FolderlessTurnId,
   type CodeOperationId,
   type EventActor as EventActorValue,
   type ThreadCheckpoint,
@@ -59,13 +59,13 @@ export type CheckpointRestoreOutcome<Id> =
 export interface ThreadCheckpointChatPort {
   readonly facts: (
     threadId: ThreadId,
-    turnId: ChatTurnId,
+    turnId: FolderlessTurnId,
   ) => CheckpointFolderlessThreadFacts | undefined;
   /** Branch the conversation through the marked turn into a second thread. */
   readonly branch: (input: {
     readonly authenticatedWindowId: WindowId;
     readonly threadId: ThreadId;
-    readonly turnId: ChatTurnId;
+    readonly turnId: FolderlessTurnId;
     readonly title: string;
   }) => Promise<CheckpointRestoreOutcome<ThreadId>>;
 }
@@ -344,5 +344,5 @@ type ThreadCheckpointRestoreValue =
   | Readonly<{ mode: "code"; threadId: ThreadId }>;
 
 type ThreadCheckpointAnchorLike =
-  | Readonly<{ mode: "chat"; threadId: ThreadId; turnId: ChatTurnId }>
+  | Readonly<{ mode: "chat"; threadId: ThreadId; turnId: FolderlessTurnId }>
   | Readonly<{ mode: "code"; threadId: ThreadId; operationId: CodeOperationId }>;

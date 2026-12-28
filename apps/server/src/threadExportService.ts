@@ -1,5 +1,5 @@
 import type { ThreadRoute } from "@octant/contracts/thread-route";
-import type { FolderlessThreadView } from "@octant/contracts/chat";
+import type { FolderlessThreadView } from "@octant/contracts/folderless-threads";
 import { decodeThreadId, type ThreadId } from "@octant/contracts/thread-id";
 import {
   MAX_CODE_CONVERSATION_PAGE_SIZE,
@@ -31,10 +31,10 @@ import {
   type ThreadToolCallRecordsResult,
   type WindowId,
   type ThreadWithFolderGrant,
-  type WorkTurnState,
+  type FolderTurnState,
   type MessageSender,
 } from "@octant/contracts";
-import { activeChatTurns } from "@octant/domain/chat-policy";
+import { activeFolderlessTurns } from "@octant/domain/folderless-thread-policy";
 import {
   authorizeThreadExportActor,
   buildThreadExportBundle,
@@ -112,7 +112,7 @@ const storedPrompt: WriteMessage = (_sender, prompt) => ({ text: prompt });
  * an export that read only the turn would leave them out.
  */
 function steeredEntries(
-  steered: WorkTurnState["steeredMessages"],
+  steered: FolderTurnState["steeredMessages"],
   write: WriteMessage,
 ): ReadonlyArray<ThreadExportTranscriptEntry> {
   return (steered ?? []).map((message) => ({
@@ -132,7 +132,7 @@ export interface ThreadExportWorkPort {
     windowId: WindowId,
     threadId: string,
   ) => Promise<
-    | { readonly thread: ThreadWithFolderGrant; readonly turns: ReadonlyArray<WorkTurnState> }
+    | { readonly thread: ThreadWithFolderGrant; readonly turns: ReadonlyArray<FolderTurnState> }
     | undefined
   >;
 }
@@ -145,7 +145,7 @@ export interface ThreadExportHostWorkPort {
   readonly read: (
     threadId: string,
   ) => Promise<
-    | { readonly thread: ThreadWithFolderGrant; readonly turns: ReadonlyArray<WorkTurnState> }
+    | { readonly thread: ThreadWithFolderGrant; readonly turns: ReadonlyArray<FolderTurnState> }
     | undefined
   >;
 }
@@ -466,7 +466,7 @@ export class ThreadExportService {
     const contentById = new Map(
       view.contents.map((content) => [String(content.contentId), content] as const),
     );
-    const active = activeChatTurns(view.turns);
+    const active = activeFolderlessTurns(view.turns);
     const entries: ThreadExportTranscriptEntry[] = [];
     let unreadable = 0;
     let inProgress = 0;

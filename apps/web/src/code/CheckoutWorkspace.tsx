@@ -71,13 +71,13 @@ import {
   type CodeApprovalId,
   type CodeCheckoutId,
   type ThreadWithCheckout,
-} from "@octant/contracts/code";
+} from "@octant/contracts/checkout-threads";
 import type {
   CodeCheckpoint,
   CodeOperationId,
   ThreadChangedFileState,
 } from "@octant/contracts/code-operations";
-import type { PermissionMode, CodeTurnReviewCapture } from "@octant/contracts";
+import type { PermissionMode, CheckoutTurnReviewCapture } from "@octant/contracts";
 import {
   parkedStopReleased,
   currentUsageLimitStop,
@@ -167,7 +167,10 @@ import { ThreadWatchHandoff } from "./PullRequestHandoff";
 import { PullRequestBabysitDialog } from "./PullRequestBabysitDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { ComposerModelPicker } from "../providers/ComposerModelPicker";
-import type { CodeConversationMessage, CodeController } from "./useCodeController";
+import type {
+  CodeConversationMessage,
+  CheckoutThreadController,
+} from "./useCheckoutThreadController";
 import type { TurnSubagentWindow } from "../agents/threadSubagents";
 import { AssistantMessageBody } from "../transcript/AssistantMessageBody";
 import type { CitedFile } from "../markdown/citedFile";
@@ -175,7 +178,7 @@ import { MarkdownFileActionsContext } from "../markdown/markdownLinkActions";
 import { CodeCheckoutBar } from "./CodeCheckoutBar";
 import { serverCodeProjectFor, useServerCodeProjects } from "../projects/serverProjectEntries";
 import { useCloudMachineProjectWake } from "../projects/useCloudMachineProjectWake";
-import { serverCheckoutThreadProviderGroups } from "./composer/serverCodeComposer";
+import { serverCheckoutThreadProviderGroups } from "./composer/serverCheckoutComposer";
 import { TrackerReferenceComposerHints } from "../tracker/TrackerReferenceComposerHints";
 import { TrackerReferenceText } from "../tracker/TrackerReferenceText";
 import { MessageArticle, SenderMessage } from "../transcript/SenderMessage";
@@ -209,23 +212,27 @@ import {
 } from "../canvas/threadCanvasPlacement";
 import { useThreadCanvasCards } from "../canvas/useThreadCanvasCards";
 import type { HostId } from "@octant/contracts/host";
-import type { AutomationClient, CodeClient, ThreadMentionClient } from "@octant/client-runtime";
+import type {
+  AutomationClient,
+  CheckoutThreadClient,
+  ThreadMentionClient,
+} from "@octant/client-runtime";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import type { PairedThreadSecretsPort } from "@octant/client-runtime/paired-thread-secrets-client";
 import type { PairedCredentialRequestsPort } from "@octant/client-runtime/paired-credential-requests-client";
 import type { CommandCredentialsClient } from "@octant/client-runtime/command-credentials-client";
-import { isImageAttachment, useCodeAttachments } from "./useCodeAttachments";
+import { isImageAttachment, useCheckoutAttachments } from "./useCheckoutAttachments";
 import { threadImageOfferKey, type ThreadImageVerdict } from "../composer/threadImageOffers";
 import { useThreadImageOffers } from "../composer/useThreadImageOffers";
 import type { CheckoutThreadControllers } from "./checkoutThreadControllers";
 import { ThreadMentionTypeahead, useThreadMentionTypeahead } from "../chat/ThreadMentionPicker";
 import { useThreadMentions } from "../chat/useThreadMentions";
 import { useComposerThreadDropRegistration } from "../chat/composerThreadDrop";
-import { CodeAttachmentGallery } from "./CodeAttachmentGallery";
+import { CheckoutAttachmentGallery } from "./CheckoutAttachmentGallery";
 import { useSeesImages } from "../harness/useSeesImages";
 import { DescribedImagesNote } from "../harness/DescribedImagesNote";
-import { CodeTurnChangedFilesCard, matchingTurnProof } from "./CodeTurnChangedFilesCard";
-import { CodeTurnReviewPreviewCard } from "./CodeTurnReviewPreviewCard";
+import { CheckoutTurnChangedFilesCard, matchingTurnProof } from "./CheckoutTurnChangedFilesCard";
+import { CheckoutTurnReviewPreviewCard } from "./CheckoutTurnReviewPreviewCard";
 import { HarnessRetryStatus } from "../transcript/HarnessRetryStatus";
 import { ProjectHookResultsPanel } from "../transcript/ProjectHookResultsPanel";
 import { TurnActivityRows } from "../transcript/TurnActivityRows";
@@ -276,7 +283,11 @@ import { LazyProviderQuestionCard as ProviderQuestionCard } from "../transcript/
 import { approvalAsk } from "../transcript/approvalAsk";
 import { ProviderApprovalPrompt } from "../transcript/ProviderApprovalPrompt";
 import { approvalReason } from "../transcript/approvalReason";
-import { approvalCallKind, approvalCallPreview, readAllCodeTurnSteps } from "./codeControllerState";
+import {
+  approvalCallKind,
+  approvalCallPreview,
+  readAllCheckoutTurnSteps,
+} from "./checkoutThreadControllerState";
 import type { ToolKind } from "@octant/domain/tool-kinds";
 import { ExtensionToolApprovalPrompt } from "../extensions/ExtensionToolApprovalPrompt";
 import { McpSignInNotice } from "../transcript/McpSignInNotice";
@@ -352,8 +363,8 @@ import { ComposerInput, type ComposerInputElement } from "../composer/ComposerIn
 import { useComposerSendKeys } from "../composer/composerSendKey";
 import { useQueueComposerKeys } from "../messageQueue/useQueueComposerKeys";
 
-export type CodeAttachmentClient = Pick<
-  CodeClient,
+export type CheckoutAttachmentClient = Pick<
+  CheckoutThreadClient,
   "putAttachment" | "discardAttachment" | "attachment"
 >;
 
@@ -361,7 +372,7 @@ export type CodeAttachmentClient = Pick<
  * Stands in when the host serves no attachment route. Its methods are never
  * called: the composer only offers attaching when a real client is present.
  */
-const UNAVAILABLE_ATTACHMENT_CLIENT: CodeAttachmentClient = {
+const UNAVAILABLE_ATTACHMENT_CLIENT: CheckoutAttachmentClient = {
   putAttachment: () => Promise.reject(new Error("Attachments are unavailable.")),
   discardAttachment: () => Promise.reject(new Error("Attachments are unavailable.")),
   attachment: () => Promise.reject(new Error("Attachments are unavailable.")),
@@ -378,7 +389,7 @@ export interface CheckoutWorkspaceProps {
    * cited path in a reply stays its text.
    */
   readonly onOpenCitedFile?: (file: CitedFile) => void;
-  readonly controller: CodeController;
+  readonly controller: CheckoutThreadController;
   /**
    * A search hit's provider turn to bring into view once. Earlier pages load
    * until the turn is among them, so the reader lands on it with every newer
@@ -451,7 +462,7 @@ export interface CheckoutWorkspaceProps {
    * serves no attachment route, which keeps the composer from offering an
    * attachment it could never send.
    */
-  readonly attachmentClient?: CodeAttachmentClient;
+  readonly attachmentClient?: CheckoutAttachmentClient;
   /** Positions the desktop-owned approval view beside this thread's composer. */
   readonly updateApprovalAnchor?: (bounds: {
     readonly x: number;
@@ -465,7 +476,7 @@ export interface CheckoutWorkspaceProps {
    * route, which keeps the control off the transcript rather than offering an
    * undo nothing could carry out.
    */
-  readonly operationClient?: Pick<CodeClient, "executeOperation">;
+  readonly operationClient?: Pick<CheckoutThreadClient, "executeOperation">;
   /** Mints the operation identities a restore needs. */
   readonly nextUuid?: () => string;
   /**
@@ -474,7 +485,7 @@ export interface CheckoutWorkspaceProps {
    * keeps the restore control hidden on those threads.
    */
   readonly requestApproval?: (
-    command: Parameters<CodeClient["executeOperation"]>[0],
+    command: Parameters<CheckoutThreadClient["executeOperation"]>[0],
   ) => Promise<CodeApprovalId | undefined>;
   /**
    * Opens a thread this workspace started. Absent on a host with no tab
@@ -731,9 +742,9 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   // Auto-fix holds its wake back while the person composes here. The host
   // keeps a note for a minute, so one every fifteen seconds is enough.
   const composerActivityAtRef = useRef(0);
-  const codeClient = props.controller.client;
+  const checkoutThreadClient = props.controller.client;
   useEffect(() => {
-    if (draft.trim() === "" || codeClient?.noteComposerActivity === undefined) return;
+    if (draft.trim() === "" || checkoutThreadClient?.noteComposerActivity === undefined) return;
     const now = Date.now();
     if (now - composerActivityAtRef.current < 15_000) return;
     composerActivityAtRef.current = now;
@@ -741,9 +752,9 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     // kept out of the render.
     const threadId = props.threadId;
     void Promise.resolve()
-      .then(() => codeClient.noteComposerActivity?.(threadId))
+      .then(() => checkoutThreadClient.noteComposerActivity?.(threadId))
       .catch(() => undefined);
-  }, [codeClient, draft, props.threadId]);
+  }, [checkoutThreadClient, draft, props.threadId]);
   // A compaction a person asked for holds Send; one a rule started takes the
   // message into the queue, which sends it when the compaction ends.
   const compactionSend = useComposerCompactionSend();
@@ -766,7 +777,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   );
   const outlinePreview = useCallback(
     (messages: ReadonlyArray<CodeConversationMessage>, index: number) =>
-      codeTurnPreview(messages, index, messageSender),
+      checkoutTurnPreview(messages, index, messageSender),
     [messageSender],
   );
   // User edits are counted separately from the internal clear performed when
@@ -792,8 +803,8 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   const canBabysit =
     view?.thread.lifecycle === "active" &&
     !serverCheckout &&
-    codeClient?.queryProjectPullRequestSwitches !== undefined &&
-    codeClient.setProjectPullRequestAutoFix !== undefined;
+    checkoutThreadClient?.queryProjectPullRequestSwitches !== undefined &&
+    checkoutThreadClient.setProjectPullRequestAutoFix !== undefined;
   const slash = useComposerSlashCommands({
     threadCommands: canBabysit
       ? [
@@ -973,7 +984,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   }, [props.controller.pendingDraft, props.threadId]);
   // Pasting or dropping a picture uploads it now and keeps only its id. The
   // turn names ids, so the host sends the provider bytes it accepted itself.
-  const attachments = useCodeAttachments({
+  const attachments = useCheckoutAttachments({
     client: props.attachmentClient ?? UNAVAILABLE_ATTACHMENT_CLIENT,
     threadId: props.attachmentClient === undefined ? undefined : props.threadId,
   });
@@ -1674,7 +1685,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
         mayStartAutoFix={props.pairedDevice !== true || props.actsAsHostPerson === true}
         onDismissLine={(line) => props.controller.dismissPullRequestOffer(props.threadId, line)}
         key={String(props.threadId)}
-        client={codeClient}
+        client={checkoutThreadClient}
         projectId={view.thread.projectId}
         receipts={pullRequestReceipts}
         threadId={props.threadId}
@@ -2895,7 +2906,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                         key={`hooks-${String(props.threadId)}`}
                         mode="code"
                         threadId={String(props.threadId)}
-                        client={codeClient}
+                        client={checkoutThreadClient}
                         readOnly={readOnly}
                       />
                     ) : null}
@@ -2931,7 +2942,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                 itemKey={codeMessageKey}
                 awaitingRefresh={props.controller.conversationHistory === "loading"}
                 items={messages}
-                outlineMarks={opensCodeTurn}
+                outlineMarks={opensCheckoutTurn}
                 outlinePreview={outlinePreview}
                 loadResultRow={() => {
                   if (earlierConversation === "idle") loadEarlierConversation();
@@ -3037,10 +3048,10 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                   const loadAllSteps =
                     activity?.truncated === true &&
                     stepsOperationId !== undefined &&
-                    codeClient?.turnSteps !== undefined
+                    checkoutThreadClient?.turnSteps !== undefined
                       ? () =>
-                          readAllCodeTurnSteps(
-                            codeClient,
+                          readAllCheckoutTurnSteps(
+                            checkoutThreadClient,
                             stepsThreadId,
                             stepsOperationId,
                             activity,
@@ -3094,7 +3105,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                     message.describedImages === undefined ? null : (
                       <>
                         {message.attachments === undefined ? null : (
-                          <CodeAttachmentGallery
+                          <CheckoutAttachmentGallery
                             attachments={message.attachments}
                             {...(props.attachmentClient === undefined
                               ? {}
@@ -3221,7 +3232,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                           actions={
                             readOnly
                               ? []
-                              : codeTurnActions({
+                              : checkoutTurnActions({
                                   // A person's message forks through the reply before it.
                                   canFork:
                                     !serverCheckout &&
@@ -3489,7 +3500,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                           {/* After the reply, like Work's: the files are what the turn
                         left behind, read once the answer has been. */}
                           {message.role === "assistant" && message.reviewPreview !== undefined ? (
-                            <CodeTurnReviewPreviewCard
+                            <CheckoutTurnReviewPreviewCard
                               proof={proof}
                               preview={message.reviewPreview}
                               editedFiles={activity !== undefined && fileEditsIn(activity) > 0}
@@ -3516,7 +3527,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                 ? {
                                     onReviewFile: (
                                       path: string,
-                                      capture: CodeTurnReviewCapture,
+                                      capture: CheckoutTurnReviewCapture,
                                     ) => {
                                       if (
                                         message.operationId === undefined ||
@@ -3537,7 +3548,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                   })}
                             />
                           ) : message.role === "assistant" && message.changedFiles !== undefined ? (
-                            <CodeTurnChangedFilesCard
+                            <CheckoutTurnChangedFilesCard
                               proof={proof}
                               changedFiles={message.changedFiles}
                               {...(canUndoTurnFiles && turnUserMessage !== undefined
@@ -3772,7 +3783,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
             view !== undefined ? (
               <PullRequestBabysitDialog
                 key={props.threadId}
-                client={codeClient}
+                client={checkoutThreadClient}
                 projectId={view.thread.projectId}
                 threadId={props.threadId}
                 {...(props.onCreatePullRequest === undefined
@@ -4154,9 +4165,9 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                 />
                 {!displayReady ||
                 (props.pairedDevice === true && props.actsAsHostPerson !== true) ||
-                codeClient?.providerCloudSessions === undefined ? null : (
+                checkoutThreadClient?.providerCloudSessions === undefined ? null : (
                   <ProviderCloudSessions
-                    client={codeClient.providerCloudSessions}
+                    client={checkoutThreadClient.providerCloudSessions}
                     threadId={thread.id}
                   />
                 )}
@@ -4774,7 +4785,7 @@ function RestoreFilesConfirm(props: {
   );
 }
 
-function codeTurnActions(input: {
+function checkoutTurnActions(input: {
   readonly canFork: boolean;
   readonly canRewind: boolean;
   readonly canMergeBack: boolean;
@@ -4849,7 +4860,7 @@ function codeTurnActions(input: {
 
 /** The thread's own next message from the person after `index`, if any. */
 function nextOwnUserMessage(
-  messages: ReadonlyArray<CodeController["conversation"][number]>,
+  messages: ReadonlyArray<CheckoutThreadController["conversation"][number]>,
   index: number,
 ) {
   for (let candidateIndex = index + 1; candidateIndex < messages.length; candidateIndex += 1) {
@@ -4881,7 +4892,7 @@ const REWIND_FILES_WORKTREE_SET =
   "This thread uses a multi-repository worktree set. Restoring only one repository would mix changes across repositories, so only the conversation can be rewound.";
 
 function previousAssistantMessage(
-  messages: ReadonlyArray<CodeController["conversation"][number]>,
+  messages: ReadonlyArray<CheckoutThreadController["conversation"][number]>,
   index: number,
 ) {
   for (let candidateIndex = index - 1; candidateIndex >= 0; candidateIndex -= 1) {
@@ -4997,7 +5008,7 @@ function turnHeaderOutcome(
 }
 
 function useObservedChangedFiles(options: {
-  readonly client: CodeClient | undefined;
+  readonly client: CheckoutThreadClient | undefined;
   readonly enabled: boolean;
   readonly projectId: ThreadWithCheckout["projectId"] | undefined;
   readonly threadId: ThreadId;
@@ -5049,12 +5060,12 @@ function observedTaskChangedFiles(
 }
 
 /** A person's message opens a turn, which the turn rail marks. */
-function opensCodeTurn(message: CodeConversationMessage): boolean {
+function opensCheckoutTurn(message: CodeConversationMessage): boolean {
   return message.role === "user";
 }
 
 /** The turn's prompt, and the first reply text after it before the next prompt. */
-function codeTurnPreview(
+function checkoutTurnPreview(
   messages: ReadonlyArray<CodeConversationMessage>,
   index: number,
   messageSender: (message: CodeConversationMessage) => MessageSender | undefined,

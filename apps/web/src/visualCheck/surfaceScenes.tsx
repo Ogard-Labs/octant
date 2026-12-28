@@ -1,4 +1,4 @@
-import { createCodeClient } from "@octant/client-runtime/code-client";
+import { createCheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import {
   AUTO_FIX_OFFER,
   MERGE_WHEN_READY_OFFER,
@@ -28,7 +28,7 @@ import {
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { decodeForgeHost } from "@octant/contracts/forge-identity";
 import type { GitlabConnectionSnapshot } from "@octant/contracts/gitlab-connection";
-import type { CodeRelativePath } from "@octant/contracts/code";
+import type { CodeRelativePath } from "@octant/contracts/checkout-threads";
 import { buildTurnDiagnosticsReport } from "@octant/domain";
 import { decodeCodeBoardCard } from "@octant/contracts/code-operations";
 import type { HomeSections } from "@octant/contracts/shell";
@@ -38,7 +38,7 @@ import {
   type ActivityQuery,
   type ActivityView,
 } from "@octant/contracts/code-home-activity";
-import type { CodeTurnChangedFiles } from "@octant/contracts/code-operations";
+import type { CheckoutTurnChangedFiles } from "@octant/contracts/code-operations";
 import { CANVAS_DESIGN_BRIDGE_CHANNEL } from "@octant/contracts/canvas";
 import type { ConnectorAppRunOutcome } from "@octant/contracts/connector-apps";
 import { useState, type ReactNode } from "react";
@@ -56,7 +56,7 @@ import {
   PullRequestCatalogContext,
   type PullRequestCatalog,
 } from "../code/PullRequestReferenceCatalog";
-import { CodeTurnChangedFilesCard } from "../code/CodeTurnChangedFilesCard";
+import { CheckoutTurnChangedFilesCard } from "../code/CheckoutTurnChangedFilesCard";
 import { ComposerInput } from "../composer/ComposerInput";
 import { ThreadComposer } from "../composer/ThreadComposer";
 import {
@@ -212,7 +212,7 @@ const REPLY = `The editor lost focus because it was keyed by the draft revision,
 
 Run \`bun run test apps/web/src/composer\` to check it again.`;
 
-const CHANGED_FILES: CodeTurnChangedFiles = {
+const CHANGED_FILES: CheckoutTurnChangedFiles = {
   files: [
     {
       path: "apps/web/src/composer/ThreadComposer.tsx" as CodeRelativePath,
@@ -294,7 +294,7 @@ function CodeTranscriptScene() {
           >
             <TurnActivityRows activity={SETTLED_ACTIVITY} running={false} settled />
             <AssistantMessageBody body={REPLY} />
-            <CodeTurnChangedFilesCard changedFiles={CHANGED_FILES} proof={FINISHED_RECEIPT} />
+            <CheckoutTurnChangedFilesCard changedFiles={CHANGED_FILES} proof={FINISHED_RECEIPT} />
             <TurnActions
               answeredBy={{ modelId: "Octant Code", providerInstanceId: undefined }}
               at={beforeNow(60)}
@@ -1634,7 +1634,7 @@ const SCENE_PULL_REQUEST_ACTIONS: PullRequestActions = {
 
 function ThreadAutoFixOfferScene() {
   const [client] = useState(() => ({
-    ...createCodeClient({
+    ...createCheckoutThreadClient({
       baseUrl: "http://127.0.0.1",
       windowCapability: "visual-check",
       fetch: async () => {

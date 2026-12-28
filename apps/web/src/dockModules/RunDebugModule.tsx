@@ -12,7 +12,7 @@ export type RunDebugModuleProps = Pick<
   | "serverUrl"
   | "subject"
   | "windowCapability"
-  | "codeClient"
+  | "checkoutThreadClient"
   | "checkoutThreadView"
 >;
 
@@ -63,9 +63,9 @@ export default function RunDebugModule(props: RunDebugModuleProps) {
     <RunDebugPanel
       checkoutId={checkoutId}
       client={client}
-      {...(props.codeClient === undefined || currentProject === undefined
+      {...(props.checkoutThreadClient === undefined || currentProject === undefined
         ? {}
-        : { fileClient: props.codeClient, projectId: currentProject })}
+        : { fileClient: props.checkoutThreadClient, projectId: currentProject })}
       key={`${serverUrl}:${String(currentProject)}:${String(threadId)}:${String(checkoutId)}`}
       onOpenFile={props.onOpenFile}
       {...(props.onOpenSettings === undefined

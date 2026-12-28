@@ -5,7 +5,7 @@ import {
   loadMobileCheckoutThreadView,
   MobileInboxFailure,
   readMobileCodeNewestTurn,
-  sendMobileCodeTurn,
+  sendMobileCheckoutTurn,
   type MobileCodeConversation,
 } from "@octant/client-runtime";
 import type {
@@ -15,7 +15,7 @@ import type {
 } from "@octant/contracts";
 import { parkedStopReleased, refreshNewestTurns } from "@octant/domain";
 import {
-  isCodeTurnUnderWay,
+  isCheckoutTurnUnderWay,
   loadCodeConversationPage,
   looksForTurnStartedElsewhere,
   refreshesForNewestTurn,
@@ -354,7 +354,7 @@ export function useCheckoutThread(
       failure: t("Follow-up failed."),
       run: async () => {
         try {
-          return await sendMobileCodeTurn({
+          return await sendMobileCheckoutTurn({
             transport,
             threadId,
             prompt,
@@ -541,7 +541,7 @@ export function useCheckoutThread(
       ? undefined
       : conversation.turns.findLast(
           (turn) =>
-            isCodeTurnUnderWay(conversation, turn) &&
+            isCheckoutTurnUnderWay(conversation, turn) &&
             !(
               turn.usageLimit !== undefined &&
               parkedStopReleased(checkoutThread ?? {}, turn.operationId)

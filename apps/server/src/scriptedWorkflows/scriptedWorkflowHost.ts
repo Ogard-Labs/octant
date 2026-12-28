@@ -4,8 +4,8 @@ import {
   decodeThreadId,
   type ThreadId,
   decodeProjectId,
-  decodeWorkTurnId,
-  decodeWorkTurnRequestId,
+  decodeFolderTurnId,
+  decodeFolderTurnRequestId,
   type CodeCheckoutId,
   type CodeCheckoutIdentity,
   type CodeEvidenceReference,
@@ -17,7 +17,7 @@ import {
   type ProviderExecutionPolicy,
   type ProviderUsageLimit,
   type ThreadWithFolderGrant,
-  type WorkTurnState,
+  type FolderTurnState,
 } from "@octant/contracts";
 import { defaultDeliveryBranchIntent } from "@octant/domain/code-worktree-source-policy";
 import type {
@@ -34,17 +34,20 @@ import {
   prepareCodeContinuation,
 } from "../code/codeRestartContinuation";
 import type { ScriptedWorkflowPullRequestPort } from "../code/workflowPullRequestObservation";
-import type { CodeService, CodeServiceExecutionContext } from "../code/codeService";
+import type {
+  CheckoutThreadService,
+  CheckoutThreadServiceExecutionContext,
+} from "../code/checkoutThreadService";
 import type { CodeUnboundCreationRecovery } from "../code/managedCheckoutThreadCreation";
 import { releaseQueueBehindRestartContinuation } from "../harness/restartContinuation";
 import type { ThreadMessageQueueService } from "../messageQueue/threadMessageQueueService";
-import type { ProjectedCodeRuntimeWork } from "../persistence/codeProjection";
+import type { ProjectedCodeRuntimeWork } from "../persistence/checkoutThreadProjection";
 import type { Journal } from "../persistence/journal";
 import { INCOMING_MOVE, moveHead } from "../persistence/threadMoveOwnership";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import type { StructuredOutputStore } from "../structuredOutput/structuredOutputService";
 import type { FolderThreadService } from "../work/folderThreadService";
-import type { WorkTurnService } from "../work/workTurnService";
+import type { FolderTurnService } from "../work/folderTurnService";
 import type { ScriptedWorkflowWorkReceiver } from "./scriptedWorkflowAgentLaunchPort";
 import {
   scriptedWorkflowTurnOwner,
@@ -92,7 +95,7 @@ export type ScriptedWorkflowAttach = (host: ScriptedWorkflowHost) => ScriptedWor
 export interface ScriptedWorkflowWorkReceiverDependencies {
   readonly threads: Pick<FolderThreadService, "execute">;
   readonly turns: Pick<
-    WorkTurnService,
+    FolderTurnService,
     | "startHostTurn"
     | "observeTurn"
     | "cancelFirstTurn"
@@ -102,7 +105,7 @@ export interface ScriptedWorkflowWorkReceiverDependencies {
   >;
   readonly turnsOnThread: (
     threadId: ReturnType<typeof decodeThreadId>,
-  ) => ReadonlyArray<WorkTurnState>;
+  ) => ReadonlyArray<FolderTurnState>;
   readonly liftRestartRecovery: (
     threadId: string,
   ) => Promise<
@@ -149,15 +152,15 @@ export function createScriptedWorkflowWorkReceiver(
     startTurn: (command, options) =>
       deps.turns.startHostTurn(ROUTINE_HOST_SCOPE_ID, command, options),
     observeTurn: (requestId) => {
-      const id = decoded(decodeWorkTurnRequestId, requestId);
+      const id = decoded(decodeFolderTurnRequestId, requestId);
       return id === undefined ? { status: "absent" } : deps.turns.observeTurn(id);
     },
     cancelTurn: async (turn) => {
       await deps.turns.cancelFirstTurn(ROUTINE_HOST_SCOPE_ID, {
         kind: THREAD_COMMAND.folder.cancelTurn,
-        requestId: decodeWorkTurnRequestId(turn.requestId),
+        requestId: decodeFolderTurnRequestId(turn.requestId),
         threadId: decodeThreadId(turn.threadId),
-        turnId: decodeWorkTurnId(turn.turnId),
+        turnId: decodeFolderTurnId(turn.turnId),
       });
     },
     threadPurged: (threadId) => deps.purgeRecorded(threadId) && readThread(threadId) === undefined,
@@ -191,7 +194,7 @@ export function createScriptedWorkflowWorkReceiver(
       return id === undefined ? [] : deps.turnsOnThread(id);
     },
     prepareContinuation: async (threadId, stoppedRequestId) => {
-      const requestId = decoded(decodeWorkTurnRequestId, stoppedRequestId);
+      const requestId = decoded(decodeFolderTurnRequestId, stoppedRequestId);
       if (requestId !== undefined) {
         // Read from the turn's own settlement, so every later start answers
         // as the start that cut it off did.
@@ -221,7 +224,7 @@ export function createScriptedWorkflowWorkReceiver(
  * as routines observe `work-turn:<requestId>`. The wake is only a wake-up:
  * the run reads its turn again by identity and settles on that alone.
  */
-export function wakeScriptedWorkflowRunsOnWorkTurns(input: {
+export function wakeScriptedWorkflowRunsOnFolderTurns(input: {
   readonly journal: Pick<Journal, "subscribeCommitted">;
   readonly projection: ScriptedWorkflowProjection;
   readonly wake: (runId: string) => void;
@@ -362,7 +365,10 @@ export interface ScriptedWorkflowCodeReceiver {
 }
 
 export interface ScriptedWorkflowCodeReceiverDependencies {
-  readonly code: Pick<CodeService, "execute" | "recoverUnboundCreation" | "stageEvidence">;
+  readonly code: Pick<
+    CheckoutThreadService,
+    "execute" | "recoverUnboundCreation" | "stageEvidence"
+  >;
   readonly runtime: Pick<
     CodeOperationRuntime,
     | "execute"
@@ -444,7 +450,7 @@ export function createScriptedWorkflowCodeReceiver(
       }
       // A detached checkout starts from its exact commit, as a coordinator's worker does.
       const base = head.kind === "branch" ? head.name : head.oid;
-      const context: CodeServiceExecutionContext = {
+      const context: CheckoutThreadServiceExecutionContext = {
         onCreationBoundary: options.onCreationBoundary,
       };
       await deps.code.execute(

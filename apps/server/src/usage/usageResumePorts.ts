@@ -7,23 +7,23 @@
  */
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { Schema } from "effect";
-import { activeChatTurns } from "@octant/domain/chat-policy";
+import { activeFolderlessTurns } from "@octant/domain/folderless-thread-policy";
 import {
   decodeAggregateVersion,
   decodeAgentRunId,
-  decodeChatAttemptId,
+  decodeFolderlessAttemptId,
   decodeThreadWithoutFolder,
   decodeThreadId,
   type ThreadId,
-  decodeChatTurnId,
+  decodeFolderlessTurnId,
   decodeCodeOperationId,
   decodeThreadWithCheckout,
   decodeProviderSessionId,
   decodeThreadWithFolderGrant,
-  decodeWorkTurnId,
-  decodeWorkTurnRequestId,
+  decodeFolderTurnId,
+  decodeFolderTurnRequestId,
   UtcTimestamp,
-  WorkAccess,
+  FolderThreadAccess,
   type AgentRun,
   type AgentRunAuthority,
   type AgentRunCommandResult,
@@ -43,20 +43,20 @@ import {
   type UsageResumeSettled,
   type WindowId,
   type ThreadWithFolderGrant,
-  type WorkTurnLookupResult,
-  type WorkTurnState,
+  type FolderTurnLookupResult,
+  type FolderTurnState,
 } from "@octant/contracts";
 import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import { effectiveAgentRunExecutionTarget } from "@octant/domain";
 import { copiedMessageSender } from "@octant/domain/message-sender-policy";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
-import type { ChatServiceExecutionContext } from "../chat/chatService";
+import type { FolderlessThreadServiceExecutionContext } from "../chat/folderlessThreadService";
 import type { CodeOperationExecuteOptions } from "../code/codeOperationService";
 import { readCodeProviderTurnRecordedState } from "../code/codeProviderTurnRecordedState";
-import { CodeServiceError } from "../code/codeService";
+import { CheckoutThreadServiceError } from "../code/checkoutThreadService";
 import type { Journal } from "../persistence/journal";
-import { readAggregateVersion } from "../persistence/chatProjection";
-import type { ProjectedCodeRuntimeWork } from "../persistence/codeProjection";
+import { readAggregateVersion } from "../persistence/folderlessThreadProjection";
+import type { ProjectedCodeRuntimeWork } from "../persistence/checkoutThreadProjection";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import type {
@@ -100,7 +100,7 @@ export interface UsageResumePortDependencies {
     readonly readThreadView: (threadId: ThreadId) => FolderlessThreadView | undefined;
     readonly execute: (
       input: unknown,
-      executionContext?: ChatServiceExecutionContext,
+      executionContext?: FolderlessThreadServiceExecutionContext,
     ) => Promise<unknown>;
     /** Whether the thread's session is being compacted, which holds every new turn. */
     readonly compacting?: (threadId: ThreadId) => boolean;
@@ -109,7 +109,7 @@ export interface UsageResumePortDependencies {
     /** Whether Work is enabled in the host's shell settings right now. */
     readonly isEnabled: () => boolean;
     readonly readThread: (threadId: ThreadId) => ThreadWithFolderGrant | undefined;
-    readonly listTurns: (threadId: ThreadId) => ReadonlyArray<WorkTurnState>;
+    readonly listTurns: (threadId: ThreadId) => ReadonlyArray<FolderTurnState>;
     /** Whether the thread's session is being compacted, which holds every new turn. */
     readonly compacting?: (threadId: ThreadId) => boolean;
     readonly startFirstTurn: (
@@ -117,10 +117,10 @@ export interface UsageResumePortDependencies {
       input: unknown,
       options?: {
         readonly limitRecovery?: boolean;
-        readonly accessCeiling?: WorkAccess;
+        readonly accessCeiling?: FolderThreadAccess;
         readonly sender?: MessageSender;
       },
-    ) => Promise<WorkTurnLookupResult>;
+    ) => Promise<FolderTurnLookupResult>;
     /**
      * The live Work projection is kept in memory rather than rebuilt from a
      * journaled row, so a settle committed by the scheduler has to be folded
@@ -227,7 +227,7 @@ export async function resendChatStoppedAttempt(
     readonly turnId: string;
     readonly attemptId: string | undefined;
   },
-  context: ChatServiceExecutionContext,
+  context: FolderlessThreadServiceExecutionContext,
 ): Promise<StoppedTurnResend> {
   const threadId = decodeThreadId(stop.threadId);
   if (stop.attemptId === undefined) {
@@ -241,8 +241,8 @@ export async function resendChatStoppedAttempt(
         expectedVersion: decodeAggregateVersion(
           readAggregateVersion(deps.connection, "thread.text", String(threadId)),
         ),
-        turnId: decodeChatTurnId(stop.turnId),
-        attemptId: decodeChatAttemptId(stop.attemptId),
+        turnId: decodeFolderlessTurnId(stop.turnId),
+        attemptId: decodeFolderlessAttemptId(stop.attemptId),
       },
       context,
     );
@@ -268,7 +268,7 @@ function chatPort(deps: UsageResumePortDependencies): UsageResumeModePort {
         return invalid("The scheduled resume is no longer current.");
       }
       const view = deps.chat.readThreadView(threadId);
-      const turn = activeChatTurns(view?.turns ?? []).at(-1);
+      const turn = activeFolderlessTurns(view?.turns ?? []).at(-1);
       const attempt = turn?.attempts.at(-1);
       if (
         turn === undefined ||
@@ -319,7 +319,7 @@ function chatPort(deps: UsageResumePortDependencies): UsageResumeModePort {
   };
 }
 
-const decodeWorkAccess = Schema.decodeUnknownOption(WorkAccess);
+const decodeFolderThreadAccess = Schema.decodeUnknownOption(FolderThreadAccess);
 
 /**
  * The level a Work continuation is held to, when the stopped turn was held
@@ -331,10 +331,10 @@ const decodeWorkAccess = Schema.decodeUnknownOption(WorkAccess);
  * stopped before the level was journaled. A level that cannot be read holds
  * the continuation at Ask first.
  */
-function heldWorkTurnLevel(
+function heldFolderTurnLevel(
   deps: UsageResumePortDependencies,
   requestId: string,
-): WorkAccess | undefined {
+): FolderThreadAccess | undefined {
   const accepted = deps.journal
     .replayAggregate({
       aggregateType: "work-turn",
@@ -345,7 +345,7 @@ function heldWorkTurnLevel(
     .find((event) => event.eventName === "work.turn-accepted@1");
   const payload = accepted?.payload;
   if (typeof payload !== "object" || payload === null || !("access" in payload)) return undefined;
-  const access = decodeWorkAccess(payload.access);
+  const access = decodeFolderThreadAccess(payload.access);
   return access._tag === "Some" ? access.value : "ask-first";
 }
 
@@ -374,15 +374,15 @@ export async function resendWorkStoppedTurn(
   if (thread === undefined || turn === undefined || thread.bindingRevisionId === undefined) {
     return refused("The thread's recorded stop is unavailable.");
   }
-  const held = heldWorkTurnLevel(deps, String(turn.requestId));
+  const held = heldFolderTurnLevel(deps, String(turn.requestId));
   try {
     const result = await deps.work.startFirstTurn(
       scopeId,
       {
         kind: THREAD_COMMAND.folder.startTurn,
-        requestId: decodeWorkTurnRequestId(deps.uuid()),
+        requestId: decodeFolderTurnRequestId(deps.uuid()),
         threadId: thread.id,
-        turnId: decodeWorkTurnId(deps.uuid()),
+        turnId: decodeFolderTurnId(deps.uuid()),
         prompt: turn.prompt,
         ...(turn.extensionSelections === undefined
           ? {}
@@ -515,7 +515,7 @@ function workPort(deps: UsageResumePortDependencies): UsageResumeModePort {
  * that cannot be decoded throws, so the resume settles failed and sends
  * nothing, as the stop's own reader already does for an unreadable stream.
  */
-function heldCodeTurn(
+function heldCheckoutTurn(
   deps: UsageResumePortDependencies,
   operationId: string,
 ):
@@ -618,7 +618,7 @@ export async function resendCodeStoppedTurn(
     const prompt = await deps.code.stageEvidence(scopeId, threadId, text);
     const staleBeforeAdmission = staleBecause();
     if (staleBeforeAdmission !== undefined) return refused(staleBeforeAdmission);
-    const held = heldCodeTurn(deps, stop.turnId);
+    const held = heldCheckoutTurn(deps, stop.turnId);
     const admissionCurrent = () => staleBecause() === undefined;
     const result = await deps.code.executeOperation(
       scopeId,
@@ -652,7 +652,7 @@ export async function resendCodeStoppedTurn(
     // A compaction that began while the prompt was being staged refuses the
     // turn as `waiting`; the continuation waits it out. The refusal says so
     // itself: by now the compaction may already have ended.
-    if (error instanceof CodeServiceError && error.failure.category === "waiting") {
+    if (error instanceof CheckoutThreadServiceError && error.failure.category === "waiting") {
       return { kind: "deferred", detail: error.failure.message };
     }
     return refused(refusalDetail(error));

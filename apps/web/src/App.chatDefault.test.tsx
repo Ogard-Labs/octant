@@ -1,6 +1,12 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
-import { ChatClientFailure, type ChatClient } from "@octant/client-runtime/chat-client";
-import { decodeChatCommandResult, type ChatSettings } from "@octant/contracts/chat";
+import {
+  FolderlessThreadClientFailure,
+  type FolderlessThreadClient,
+} from "@octant/client-runtime/folderless-thread-client";
+import {
+  decodeFolderlessThreadCommandResult,
+  type FolderlessSettings,
+} from "@octant/contracts/folderless-threads";
 import { render, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
@@ -16,9 +22,9 @@ import {
 } from "./App.test-fixtures";
 
 /** A host whose Chat has no default model yet, and how it answers the write that sets one. */
-function chatWithoutDefault(answer: (settings: ChatSettings) => unknown) {
+function chatWithoutDefault(answer: (settings: FolderlessSettings) => unknown) {
   const base = chats();
-  let settings: ChatSettings | undefined;
+  let settings: FolderlessSettings | undefined;
   const read = async () => {
     const loaded = await base.bootstrap();
     if (settings === undefined) {
@@ -32,10 +38,10 @@ function chatWithoutDefault(answer: (settings: ChatSettings) => unknown) {
     return { ...loaded, settings };
   };
   const posts: Array<string | undefined> = [];
-  const chatClient: ChatClient = {
+  const folderlessThreadClient: FolderlessThreadClient = {
     ...base,
     bootstrap: vi.fn(read),
-    execute: vi.fn<ChatClient["execute"]>(async (command) => {
+    execute: vi.fn<FolderlessThreadClient["execute"]>(async (command) => {
       if (command.kind !== THREAD_COMMAND.text.updateSettings) return base.execute(command);
       posts.push(command.defaultModelId);
       // An answer crosses the network, so the window draws before it arrives.
@@ -47,26 +53,26 @@ function chatWithoutDefault(answer: (settings: ChatSettings) => unknown) {
           ? {}
           : { defaultProviderInstanceId: command.defaultProviderInstanceId }),
         ...(command.defaultModelId === undefined ? {} : { defaultModelId: command.defaultModelId }),
-        version: (current.version + 1) as ChatSettings["version"],
+        version: (current.version + 1) as FolderlessSettings["version"],
       };
       try {
-        return decodeChatCommandResult(answer(settings));
+        return decodeFolderlessThreadCommandResult(answer(settings));
       } catch (error) {
         settings = current;
         throw error;
       }
     }),
   };
-  return { chatClient, posts };
+  return { folderlessThreadClient, posts };
 }
 
 const refuse = () => {
-  throw new ChatClientFailure(
+  throw new FolderlessThreadClientFailure(
     { category: "unavailable", message: "The default Chat provider is not ready." },
     503,
   );
 };
-const save = (settings: ChatSettings) => ({ kind: "settings-updated", settings });
+const save = (settings: FolderlessSettings) => ({ kind: "settings-updated", settings });
 
 /** Long enough for a write that is repeated at once to be sent many times over. */
 async function settle() {
@@ -81,7 +87,7 @@ describe("the automatic Chat default", () => {
     const refusing = chatWithoutDefault(refuse);
     const accepting = chatWithoutDefault(save);
     const shared = {
-      codeClient: codes(),
+      checkoutThreadClient: codes(),
       isNarrow: false,
       launch: { serverUrl: "http://127.0.0.1:13773", windowId },
       projectClient: projects(),
@@ -89,12 +95,14 @@ describe("the automatic Chat default", () => {
       providerClient: providersWithToolModel(),
       shellClient: client(chatShellBootstrap()),
     };
-    const { rerender } = render(<App {...shared} chatClient={refusing.chatClient} />);
+    const { rerender } = render(
+      <App {...shared} folderlessThreadClient={refusing.folderlessThreadClient} />,
+    );
     await waitFor(() => expect(refusing.posts).not.toHaveLength(0), { timeout: 10_000 });
     await settle();
     expect(refusing.posts).toEqual(["gpt-5"]);
 
-    rerender(<App {...shared} chatClient={accepting.chatClient} />);
+    rerender(<App {...shared} folderlessThreadClient={accepting.folderlessThreadClient} />);
     await waitFor(() => expect(accepting.posts).not.toHaveLength(0));
     await settle();
     expect(accepting.posts).toEqual(["gpt-5"]);

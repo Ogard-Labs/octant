@@ -171,14 +171,14 @@ const workProject = {
   name: "Reports",
   version: 2,
 } as const;
-const codeSettings = {
+const checkoutSettings = {
   version: 9,
   defaultExecutionPolicy: "approval-gated",
   defaultPermissionPersistence: "current-session",
   defaultAutoApprove: true,
   updatedAt: "2026-07-19T12:00:00.000Z",
 } as const;
-const workSettings = {
+const folderSettings = {
   version: 5,
   defaultAccess: "ask-first",
   defaultProviderInstanceId: "30000000-0000-4000-8000-000000000001",
@@ -190,8 +190,10 @@ describe("the Project and default levels on the phone", () => {
   it("reads a Project's own level, and the default it follows when it has none", () => {
     expect(mobileProjectLevel(codeProject as never)).toBe("ask-first");
     expect(mobileProjectLevel(workProject as never)).toBeUndefined();
-    expect(mobileDefaultLevel({ mode: "code", settings: codeSettings as never })).toBe("auto");
-    expect(mobileDefaultLevel({ mode: "work", settings: workSettings as never })).toBe("ask-first");
+    expect(mobileDefaultLevel({ mode: "code", settings: checkoutSettings as never })).toBe("auto");
+    expect(mobileDefaultLevel({ mode: "work", settings: folderSettings as never })).toBe(
+      "ask-first",
+    );
   });
 
   it("sets a Code Project to Full access with the command a window sends, keeping its sandbox choice", async () => {
@@ -248,7 +250,7 @@ describe("the Project and default levels on the phone", () => {
   it.each(["code", "work"] as const)(
     "reads the %s default level from the settings route, and from the bootstrap on a host without it",
     async (mode) => {
-      const settings = mode === "code" ? codeSettings : workSettings;
+      const settings = mode === "code" ? checkoutSettings : folderSettings;
       const listPath = mode === "code" ? "/api/code/bootstrap" : "/api/work/threads/bootstrap";
       for (const hasRoute of [true, false]) {
         const paths: string[] = [];
@@ -284,7 +286,7 @@ describe("the Project and default levels on the phone", () => {
     const { transport, sent } = host(200, { kind: "settings-updated" });
     const result = await changeMobileDefaultLevel({
       transport,
-      subject: { mode: "code", settings: codeSettings as never },
+      subject: { mode: "code", settings: checkoutSettings as never },
       level: "full-access",
     });
 
@@ -307,7 +309,7 @@ describe("the Project and default levels on the phone", () => {
     const { transport, sent } = host(200, { kind: "settings-updated" });
     await changeMobileDefaultLevel({
       transport,
-      subject: { mode: "work", settings: workSettings as never },
+      subject: { mode: "work", settings: folderSettings as never },
       level: "full-access",
     });
 
@@ -317,7 +319,7 @@ describe("the Project and default levels on the phone", () => {
         body: {
           kind: THREAD_COMMAND.folder.updateSettings,
           expectedVersion: 5,
-          defaultProviderInstanceId: workSettings.defaultProviderInstanceId,
+          defaultProviderInstanceId: folderSettings.defaultProviderInstanceId,
           defaultModelId: "model-a",
           defaultAccess: "full-access",
         },
@@ -330,7 +332,7 @@ describe("the Project and default levels on the phone", () => {
     expect(
       await changeMobileDefaultLevel({
         transport,
-        subject: { mode: "work", settings: workSettings as never },
+        subject: { mode: "work", settings: folderSettings as never },
         level: "plan",
       }),
     ).toEqual({ status: "changed" });
@@ -352,7 +354,7 @@ describe("the Project and default levels on the phone", () => {
     expect(
       await changeMobileDefaultLevel({
         transport: refusing.transport,
-        subject: { mode: "code", settings: codeSettings as never },
+        subject: { mode: "code", settings: checkoutSettings as never },
         level: "full-access",
       }),
     ).toMatchObject({ status: "refused" });

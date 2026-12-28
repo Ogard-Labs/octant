@@ -5,12 +5,12 @@ import { join } from "node:path";
 import { decodeThreadId } from "@octant/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  readChatContent,
+  readFolderlessContent,
   readThreadWithoutFolder,
   readThreadsWithoutFolder,
   readPendingChatPurges,
-  writeChatContent,
-} from "./chatProjection";
+  writeFolderlessContent,
+} from "./folderlessThreadProjection";
 import { Journal } from "./journal";
 import { applyMigrations, MIGRATIONS } from "./migrations";
 import { catchUpProjection, rebuildProjection } from "./projection";
@@ -113,7 +113,7 @@ describe("chat persistence restart", () => {
       },
       {
         beforeEvents(connection) {
-          writeChatContent(connection, {
+          writeFolderlessContent(connection, {
             contentId: ids.content,
             threadId: ids.thread,
             role: "user",
@@ -154,8 +154,9 @@ describe("chat persistence restart", () => {
       projections: restartedRuntime.projections,
       clock: () => now,
     });
-    const chatProjection = restartedRuntime.projections.get("chat");
-    if (chatProjection === undefined) throw new Error("chat projection must be registered");
+    const folderlessThreadProjection = restartedRuntime.projections.get("chat");
+    if (folderlessThreadProjection === undefined)
+      throw new Error("chat projection must be registered");
 
     for (const projection of restartedRuntime.projections.all()) {
       catchUpProjection({
@@ -169,20 +170,20 @@ describe("chat persistence restart", () => {
     expect(readThreadWithoutFolder(reopened, decodeThreadId(ids.thread))?.lifecycle).toBe(
       "deleting",
     );
-    expect(readChatContent(reopened, ids.content)?.body).toBe(body);
+    expect(readFolderlessContent(reopened, ids.content)?.body).toBe(body);
     expect(readPendingChatPurges(reopened)).toHaveLength(1);
 
     rebuildProjection({
       connection: reopened,
       journal: restartedJournal,
-      projection: chatProjection,
+      projection: folderlessThreadProjection,
       clock: () => now,
     });
 
     expect(readThreadWithoutFolder(reopened, decodeThreadId(ids.thread))?.lifecycle).toBe(
       "deleting",
     );
-    expect(readChatContent(reopened, ids.content)?.body).toBe(body);
+    expect(readFolderlessContent(reopened, ids.content)?.body).toBe(body);
     expect(readThreadsWithoutFolder(reopened)).toHaveLength(1);
     reopened.close();
   });

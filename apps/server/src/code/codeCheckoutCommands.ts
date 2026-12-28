@@ -1,6 +1,6 @@
 import {
   CodeGitOperationId,
-  decodeCodeFailure,
+  decodeCheckoutThreadFailure,
   decodeCodeOperationId,
   type CodeOperationCommand,
   type CodeOperationResult,
@@ -23,7 +23,7 @@ import {
   type CodeRuntimeWorkRecorder,
   type CodeRuntimeWorkRecordOutcome,
 } from "./codeRuntimeWorkRecorder";
-import { CodeServiceError } from "./codeService";
+import { CheckoutThreadServiceError } from "./checkoutThreadService";
 
 const decodeCodeGitOperationId = Schema.decodeUnknownSync(CodeGitOperationId);
 
@@ -92,8 +92,8 @@ export function createCodeCheckoutCommands(options: CheckoutCommandOptions) {
       strict: posture?.strict ?? true,
     });
     if (sandboxRefusal !== undefined)
-      throw new CodeServiceError(
-        decodeCodeFailure({ category: "unavailable", message: sandboxRefusal }),
+      throw new CheckoutThreadServiceError(
+        decodeCheckoutThreadFailure({ category: "unavailable", message: sandboxRefusal }),
       );
 
     const observed = codeRuntimeWorkObserved(command);

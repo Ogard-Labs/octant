@@ -1,4 +1,4 @@
-import type { CodeCheckoutId } from "@octant/contracts/code";
+import type { CodeCheckoutId } from "@octant/contracts/checkout-threads";
 import type { ProjectId } from "@octant/contracts/projects";
 import {
   createContext,

@@ -18,7 +18,7 @@ function setup(overrides?: Parameters<typeof decisionsFixture>[0]) {
   const { shared } = fixture.decisions;
   if (shared?.read.status !== "ready") throw new Error("Expected a shared Decisions read.");
   const { requests } = shared.read;
-  const code = fixture.decisions.answerClients.codeClient;
+  const code = fixture.decisions.answerClients.checkoutThreadClient;
   const putEvidence = vi.spyOn(code, "putEvidence");
   const execute = vi.spyOn(code, "executeOperation");
   const client = {

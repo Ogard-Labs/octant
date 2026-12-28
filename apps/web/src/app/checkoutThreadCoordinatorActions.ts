@@ -1,5 +1,5 @@
 import { decodeThreadId } from "@octant/contracts/thread-id";
-import type { CheckoutThreadRestOutcome } from "../code/useCodeController";
+import type { CheckoutThreadRestOutcome } from "../code/useCheckoutThreadController";
 import type { ThreadCoordinatorActions } from "../projects/ThreadRowMenu";
 import { couldNot } from "../shell/windowNotice";
 import type { ShellActions } from "./shellActions";

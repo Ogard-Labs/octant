@@ -1,4 +1,7 @@
-import type { CodeCommand, CodeCommandResult } from "@octant/contracts/code";
+import type {
+  CheckoutThreadCommand,
+  CheckoutThreadCommandResult,
+} from "@octant/contracts/checkout-threads";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { WorktreeRemoteFacts } from "@octant/domain/code-worktree-source-policy";
 import { useEffect, useRef, useState } from "react";
@@ -20,9 +23,9 @@ export interface ComposerWorktreeRemoteFacts extends WorktreeRemoteFacts {
  */
 export function useWorktreeRemoteFacts(options: {
   readonly execute?: (
-    command: CodeCommand,
+    command: CheckoutThreadCommand,
     signal?: AbortSignal,
-  ) => Promise<CodeCommandResult | undefined>;
+  ) => Promise<CheckoutThreadCommandResult | undefined>;
   readonly projectId?: ProjectId;
   readonly enabled?: boolean;
 }): Readonly<{

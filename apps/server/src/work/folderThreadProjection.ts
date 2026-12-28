@@ -14,11 +14,11 @@ import {
   decodeUsageResumeScheduled,
   decodeUsageResumeSettled,
   decodeWorkProjectConversationBound,
-  decodeWorkSettingsUpdated,
+  decodeFolderSettingsUpdated,
   type UsageResumeThreadState,
   type WorkProjectConversationBound,
-  type WorkSettings,
-  type WorkSettingsUpdated,
+  type FolderSettings,
+  type FolderSettingsUpdated,
   type ThreadWithFolderGrant,
   type FolderThreadCompletionConfirmed,
   type FolderThreadCreated,
@@ -57,7 +57,7 @@ export class FolderThreadProjection {
   }
   #listed: ReadonlyArray<ThreadWithFolderGrant> | undefined;
   readonly #lifecycleFacts: Array<WorkflowThreadLifecycleFact> = [];
-  #settings: WorkSettings | undefined;
+  #settings: FolderSettings | undefined;
   readonly #projectConversations = new Map<ProjectId, ThreadId>();
 
   /** Lasting Work Project conversation id bound to a Project, if any. */
@@ -79,12 +79,12 @@ export class FolderThreadProjection {
   }
 
   /** Work's defaults for new threads, as last journaled; undefined until first saved. */
-  settings(): WorkSettings | undefined {
+  settings(): FolderSettings | undefined {
     return this.#settings;
   }
 
-  applySettings(event: WorkSettingsUpdated): void {
-    const settings = decodeWorkSettingsUpdated(event).settings;
+  applySettings(event: FolderSettingsUpdated): void {
+    const settings = decodeFolderSettingsUpdated(event).settings;
     if (this.#settings !== undefined && settings.version <= this.#settings.version) return;
     this.#settings = settings;
   }
@@ -288,7 +288,7 @@ export function hydrateFolderThreadProjectionFromJournal(input: {
 }
 
 /** Rebuilds Work's defaults from their own journal aggregate. */
-export function hydrateWorkSettingsFromJournal(input: {
+export function hydrateFolderSettingsFromJournal(input: {
   readonly replay: Parameters<typeof hydrateFolderThreadProjectionFromJournal>[0]["replay"];
   readonly projection: FolderThreadProjection;
   readonly maxScan?: number;
@@ -307,7 +307,7 @@ export function hydrateWorkSettingsFromJournal(input: {
         ) {
           return;
         }
-        input.projection.applySettings(decodeWorkSettingsUpdated(envelope.payload));
+        input.projection.applySettings(decodeFolderSettingsUpdated(envelope.payload));
       },
     });
     if (status !== "ok") {

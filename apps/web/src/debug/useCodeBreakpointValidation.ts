@@ -1,6 +1,6 @@
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { ThreadId } from "@octant/contracts/thread-id";
-import type { CodeCheckoutId, CodeRelativePath } from "@octant/contracts/code";
+import type { CodeCheckoutId, CodeRelativePath } from "@octant/contracts/checkout-threads";
 import type { ProjectId } from "@octant/contracts/projects";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
@@ -9,7 +9,7 @@ import type {
   CodeDebugWindowState,
 } from "./codeDebugWindowState";
 
-type FileClient = Pick<CodeClient, "openFile" | "content">;
+type FileClient = Pick<CheckoutThreadClient, "openFile" | "content">;
 type Reading =
   | { readonly status: "read"; readonly observation: CodeBreakpointFileObservation }
   | { readonly status: "unresolved"; readonly reason: CodeBreakpointUnresolvedReason };
@@ -49,7 +49,7 @@ async function readLocation(
       file.content.truncated
     )
       return stopped;
-    // CodeClient.content verifies the immutable content response's length and
+    // CheckoutThreadClient.content verifies the immutable content response's length and
     // SHA-256; CodeFileService binds that reference to the verified read metadata.
     const bytes = await client.content(file.content.contentId);
     if (

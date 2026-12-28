@@ -8,7 +8,7 @@ import { CodeOverview } from "./CodeOverview";
 import { CoordinatorProposalCards } from "./CoordinatorProposalCards";
 import { reservePlannerAttempt, finishPlannerAttempt } from "./plannerProposalAttempt";
 import type { PlannerProposalReview } from "./plannerProposalCreation";
-import type { CodeController } from "./useCodeController";
+import type { CheckoutThreadController } from "./useCheckoutThreadController";
 
 describe("CodeOverview", () => {
   it("keeps an unresolved approval blocked after review close and component remount with a fresh pending read", async () => {
@@ -613,7 +613,7 @@ describe("CodeOverview", () => {
       ...controller(),
       navigation: [],
       client: { queryBoard: vi.fn(async () => boardView([])) },
-    } as unknown as CodeController;
+    } as unknown as CheckoutThreadController;
     render(
       <CodeOverview
         controller={value}
@@ -1080,7 +1080,7 @@ describe("CoordinatorProposalCards", () => {
 
   function coordinatorController(
     proposals: ReadonlyArray<ReturnType<typeof proposal>>,
-  ): CodeController & { readonly decline: ReturnType<typeof vi.fn> } {
+  ): CheckoutThreadController & { readonly decline: ReturnType<typeof vi.fn> } {
     const value = controller();
     const decline = vi.fn(async () => ({ status: "declined" }));
     value.client = {
@@ -1386,7 +1386,7 @@ describe("CoordinatorProposalCards", () => {
         return { status: "declined" };
       }),
     } as never;
-    const cards = (controller: CodeController) => (
+    const cards = (controller: CheckoutThreadController) => (
       <div>
         <div className="ask-stack">
           <CoordinatorProposalCards
@@ -1524,7 +1524,7 @@ const ids = {
   thread: "10000000-0000-4000-8000-000000000001",
 } as const;
 
-function controller(): CodeController {
+function controller(): CheckoutThreadController {
   const now = "2026-07-21T12:00:00.000Z" as never;
   const checkout = {
     id: ids.checkout,
@@ -1661,7 +1661,7 @@ function controller(): CodeController {
 function navigationThread(overrides: {
   readonly threadId: string;
   readonly title: string;
-}): CodeController["navigation"][number] {
+}): CheckoutThreadController["navigation"][number] {
   return {
     executionPolicy: "approval-gated",
     lifecycle: "active",

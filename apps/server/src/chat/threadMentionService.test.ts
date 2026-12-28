@@ -118,7 +118,7 @@ function sideChatThreads(
  * it committed so an unfinished sidecar — a thread that exists without the
  * inherited selection — is observable rather than inferred.
  */
-function chatCommandSurface(): {
+function folderlessThreadCommandSurface(): {
   providerReady: boolean;
   readonly threads: Map<
     string,
@@ -820,7 +820,7 @@ describe("ThreadMentionService side chat", () => {
     // inherited selection decides where that transcript is transmitted. A
     // sidecar left on the Chat default would send it to a provider the user
     // never chose for the source thread, so the open fails instead.
-    const chat = chatCommandSurface();
+    const chat = folderlessThreadCommandSurface();
     const service = new ThreadMentionService({
       directories: [
         directory("chat", [
@@ -852,7 +852,7 @@ describe("ThreadMentionService side chat", () => {
   });
 
   it("finishes the same claim once the source provider can be inherited again", async () => {
-    const chat = chatCommandSurface();
+    const chat = folderlessThreadCommandSurface();
     const failing = new ThreadMentionService({
       directories: [
         directory("chat", [

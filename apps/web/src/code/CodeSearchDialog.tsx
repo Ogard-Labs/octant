@@ -1,7 +1,7 @@
 import "./code-search-dialog.css";
 import { CodeWorkspaceReplace } from "./CodeWorkspaceReplace";
 import { CODE_SEARCH_OPEN_EVENT } from "./codeSearchRequest";
-import { createCodeClient } from "@octant/client-runtime/code-client";
+import { createCheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import { createEditorDraftStore } from "../editor/editorDraftStore";
 import { OctantButton } from "../ui/base/OctantButton";
 import { createCodeFileListingClient, type CodeFileListingClient } from "@octant/client-runtime";
@@ -110,7 +110,7 @@ export function CodeSearchDialog(props: CodeSearchDialogProps) {
     () =>
       props.serverUrl === undefined || props.windowCapability === undefined
         ? undefined
-        : createCodeClient({
+        : createCheckoutThreadClient({
             baseUrl: props.serverUrl,
             fetch: globalThis.fetch,
             windowCapability: props.windowCapability,

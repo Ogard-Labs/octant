@@ -11,8 +11,11 @@ import {
 import { Schema } from "effect";
 import { AgentRunId, AgentRunParentThreadId, AgentRunRole } from "./agentRun";
 import { ThreadId } from "./threadId";
-import { AnswerChatTurnQuestionCommand, ChatAttemptQuestion } from "./chat";
-import { CodeApprovalId, CodeCheckoutId } from "./code";
+import {
+  AnswerFolderlessTurnQuestionCommand,
+  FolderlessAttemptQuestion,
+} from "./folderlessThreads";
+import { CodeApprovalId, CodeCheckoutId } from "./checkoutThreads";
 import {
   CodeApprovalSummaryText,
   CodeOperationId,
@@ -39,7 +42,7 @@ import {
   ScriptedWorkflowRunId,
   ScriptedWorkflowStepName,
 } from "./scriptedWorkflowAsk";
-import { WorkTurnAuthority, WorkTurnId } from "./workTurns";
+import { FolderTurnAuthority, FolderTurnId } from "./folderTurns";
 
 /**
  * The fenced block a Work or Code reply closes with when it hands the person a
@@ -229,18 +232,18 @@ export type CodePendingDecisionAnswer = typeof CodePendingDecisionAnswer.Type;
  */
 export const WorkPendingDecisionAnswer = Schema.Struct({
   threadId: ThreadId,
-  turnId: WorkTurnId,
-  authority: WorkTurnAuthority,
+  turnId: FolderTurnId,
+  authority: FolderTurnAuthority,
 });
 export type WorkPendingDecisionAnswer = typeof WorkPendingDecisionAnswer.Type;
 
 /** `answer-chat-turn-question` takes these beside the answer text. */
 export const ChatPendingQuestionAnswer = Schema.Struct({
-  threadId: AnswerChatTurnQuestionCommand.fields.threadId,
-  expectedVersion: AnswerChatTurnQuestionCommand.fields.expectedVersion,
-  turnId: AnswerChatTurnQuestionCommand.fields.turnId,
-  attemptId: AnswerChatTurnQuestionCommand.fields.attemptId,
-  requestId: AnswerChatTurnQuestionCommand.fields.requestId,
+  threadId: AnswerFolderlessTurnQuestionCommand.fields.threadId,
+  expectedVersion: AnswerFolderlessTurnQuestionCommand.fields.expectedVersion,
+  turnId: AnswerFolderlessTurnQuestionCommand.fields.turnId,
+  attemptId: AnswerFolderlessTurnQuestionCommand.fields.attemptId,
+  requestId: AnswerFolderlessTurnQuestionCommand.fields.requestId,
 });
 export type ChatPendingQuestionAnswer = typeof ChatPendingQuestionAnswer.Type;
 
@@ -537,10 +540,10 @@ export const PendingRequest = Schema.Union([
     /** Absent for a Chat thread filed under no Project. */
     projectId: Schema.optional(ProjectId),
     threadId: ThreadId,
-    text: ChatAttemptQuestion.fields.prompt,
-    attachmentKinds: ChatAttemptQuestion.fields.attachmentKinds,
-    imageMediaTypes: ChatAttemptQuestion.fields.imageMediaTypes,
-    options: ChatAttemptQuestion.fields.options,
+    text: FolderlessAttemptQuestion.fields.prompt,
+    attachmentKinds: FolderlessAttemptQuestion.fields.attachmentKinds,
+    imageMediaTypes: FolderlessAttemptQuestion.fields.imageMediaTypes,
+    options: FolderlessAttemptQuestion.fields.options,
     /** The whole set, when the agent asked several things at once. */
     questionnaire: Schema.optional(Questionnaire),
     /** The question asks for a secret; only the thread's masked field answers it. */

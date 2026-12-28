@@ -1,6 +1,6 @@
 import {
-  type ChatAttemptOutcome,
-  decodeWorkTurnRequestId,
+  type FolderlessAttemptOutcome,
+  decodeFolderTurnRequestId,
   type MessageSender,
 } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
@@ -12,7 +12,7 @@ import {
   type WorkVisitorThreads,
 } from "./visitorThreadSources";
 
-const ran = (outcome: ChatAttemptOutcome) => ({ outcome, usageLimitStop: false });
+const ran = (outcome: FolderlessAttemptOutcome) => ({ outcome, usageLimitStop: false });
 const limitStop = { outcome: "waiting", usageLimitStop: true } as const;
 
 describe("a visitor's thread state follows the run, not the messages", () => {
@@ -85,7 +85,7 @@ describe("a Work thread as a visitor reads it", () => {
 
   function folderThreads(overrides: Partial<WorkVisitorThreads> = {}): WorkVisitorThreads {
     const turn = {
-      requestId: decodeWorkTurnRequestId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
+      requestId: decodeFolderTurnRequestId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
       turnId: "turn-1",
       status: "completed",
       transcript: [
@@ -133,7 +133,7 @@ describe("a Work thread as a visitor reads it", () => {
         folderThreads({
           turns: () => [
             {
-              requestId: decodeWorkTurnRequestId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
+              requestId: decodeFolderTurnRequestId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
               turnId: "turn-1",
               status: "completed",
               ...from,
@@ -175,7 +175,7 @@ describe("a Work thread as a visitor reads it", () => {
       folderThreads({
         turns: () => [
           {
-            requestId: decodeWorkTurnRequestId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
+            requestId: decodeFolderTurnRequestId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
             turnId: "turn-1",
             status: "running",
             transcript: [
@@ -205,7 +205,7 @@ describe("a Work thread as a visitor reads it", () => {
         folderThreads({
           turns: () => [
             {
-              requestId: decodeWorkTurnRequestId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
+              requestId: decodeFolderTurnRequestId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
               turnId: "turn-1",
               status: "running",
               transcript: [{ role: "user", text: "Show the secret" }],

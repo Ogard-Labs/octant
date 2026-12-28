@@ -6,7 +6,10 @@ import {
 import { readableMessageSender } from "@octant/domain/message-sender-policy";
 import { senderName, senderOfWords } from "../messageSender/messageSender";
 import type { AutomationProjection } from "./automationProjection";
-import { automationChatSubmissionId, automationCodeOperationId } from "./automationRunIdentity";
+import {
+  automationFolderlessSubmissionId,
+  automationCodeOperationId,
+} from "./automationRunIdentity";
 
 /**
  * Who a routine's turn says sent it: the routine, by the name it had for this
@@ -49,7 +52,7 @@ export function olderFollowUpSenders(
     for (const run of projection.runsForThread(threadId)) {
       runs.set(String(run.firstTurnRequestId), run);
       runs.set(String(automationCodeOperationId(run)), run);
-      runs.set(String(automationChatSubmissionId(run)), run);
+      runs.set(String(automationFolderlessSubmissionId(run)), run);
     }
     return (turnKey, readPrompt) => {
       const run = runs.get(turnKey);

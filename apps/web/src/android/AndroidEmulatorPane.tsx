@@ -18,7 +18,7 @@ import {
 } from "@octant/domain";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { OctantHostBridge } from "../shell/hostBridge";
-import type { CodeController } from "../code/useCodeController";
+import type { CheckoutThreadController } from "../code/useCheckoutThreadController";
 import type { DeviceInputIntent } from "../device/deviceInput";
 import {
   deviceActorWord,
@@ -75,8 +75,8 @@ export function AndroidEmulatorPane(props: {
   readonly createUuid: () => string;
   readonly hostBridge?: OctantHostBridge;
   readonly requestApproval?: (request: AndroidEmulatorRequest) => Promise<string | undefined>;
-  readonly thread: NonNullable<CodeController["activeView"]>["thread"];
-  readonly checkoutId: NonNullable<CodeController["activeView"]>["checkout"]["id"];
+  readonly thread: NonNullable<CheckoutThreadController["activeView"]>["thread"];
+  readonly checkoutId: NonNullable<CheckoutThreadController["activeView"]>["checkout"]["id"];
 }) {
   const [identity] = useState(() => ({
     actionId: props.createUuid(),

@@ -54,8 +54,8 @@ export const dockModuleInputs = {
     "subject",
   ],
   "side-chat": [
-    "chatClient",
-    "chatReadCursorStore",
+    "folderlessThreadClient",
+    "folderlessThreadReadCursorStore",
     "onSidecarOpened",
     "providerController",
     "serverUrl",
@@ -76,8 +76,8 @@ export const dockModuleInputs = {
     "windowCapability",
   ],
   files: [
-    "chatClient",
-    "codeController",
+    "folderlessThreadClient",
+    "checkoutThreadController",
     "checkoutThreadView",
     "hostBridge",
     "onOpenFile",
@@ -93,7 +93,7 @@ export const dockModuleInputs = {
   ],
   document: [
     "cloudDocuments",
-    "codeClient",
+    "checkoutThreadClient",
     "onOpenFile",
     "serverUrl",
     "subject",
@@ -112,8 +112,8 @@ export const dockModuleInputs = {
     "requestedCodeReviewFile",
     "onAgentReviewBack",
     "onFullReview",
-    "codeClient",
-    "codeController",
+    "checkoutThreadClient",
+    "checkoutThreadController",
     "codeDiffLayout",
     "checkoutThreadView",
     "hostBridge",
@@ -125,7 +125,7 @@ export const dockModuleInputs = {
     "windowCapability",
   ],
   "pull-requests": [
-    "codeClient",
+    "checkoutThreadClient",
     "onSelectProjectPullRequest",
     "selectedProjectPullRequestKey",
     "serverUrl",
@@ -136,7 +136,7 @@ export const dockModuleInputs = {
   terminal: [
     "appleProjectPath",
     "appleToolchainClient",
-    "codeController",
+    "checkoutThreadController",
     "codeProviderGroups",
     "hostBridge",
     "projectExtraFolders",
@@ -149,7 +149,7 @@ export const dockModuleInputs = {
   tests: [
     "appleProjectPath",
     "appleToolchainClient",
-    "codeController",
+    "checkoutThreadController",
     "codeProviderGroups",
     "hostBridge",
     "providerController",
@@ -161,7 +161,7 @@ export const dockModuleInputs = {
   "ios-simulator": [
     "appleProjectPath",
     "appleToolchainClient",
-    "codeController",
+    "checkoutThreadController",
     "codeProviderGroups",
     "hostBridge",
     "providerController",
@@ -184,7 +184,7 @@ export const dockModuleInputs = {
     "serverUrl",
     "subject",
     "windowCapability",
-    "codeClient",
+    "checkoutThreadClient",
     "checkoutThreadView",
   ],
   environment: [],
@@ -201,7 +201,7 @@ export const dockModuleInputs = {
     "workProviderGroups",
     "writtenCanvasId",
   ],
-  decisions: ["chatClient", "decisionAccess", "nativeHarnessClient", "subject"],
+  decisions: ["folderlessThreadClient", "decisionAccess", "nativeHarnessClient", "subject"],
   tasks: ["subject"],
 } as const satisfies Readonly<
   Record<RightUtilityDockSurfaceId, ReadonlyArray<keyof ThreadUtilityDockContentProps>>

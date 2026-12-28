@@ -43,9 +43,12 @@ import {
 } from "@octant/contracts";
 import type { NavigatorAssistantClient } from "@octant/client-runtime/navigator-assistant-client";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
-import { ChatClientFailure, type ChatClient } from "@octant/client-runtime/chat-client";
+import {
+  FolderlessThreadClientFailure,
+  type FolderlessThreadClient,
+} from "@octant/client-runtime/folderless-thread-client";
 import type { ShellClient } from "@octant/client-runtime/shell-client";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import { decodeAgentRunId, decodeAgentRunParentThreadId } from "@octant/contracts/agent-run";
 import { decodeProject, decodeProjectId, decodeProjectSummary } from "@octant/contracts/projects";
@@ -56,14 +59,14 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import {
-  decodeChatCommandResult,
-  decodeChatEventFrame,
-  decodeChatNavigation,
+  decodeFolderlessThreadCommandResult,
+  decodeFolderlessThreadEventFrame,
+  decodeFolderlessThreadNavigation,
   decodeFolderlessThreadView,
-} from "@octant/contracts/chat";
+} from "@octant/contracts/folderless-threads";
 import { App } from "./App";
 import { troubleshootingAccount } from "./support/troubleshooting.test-fixtures";
-import { createCodeReadCursorStore } from "./code/codeControllerState";
+import { createCheckoutThreadReadCursorStore } from "./code/checkoutThreadControllerState";
 import { composerThreadDrafts } from "./composer/composerThreadDraftStore";
 import { writeThreadArrangement } from "./shell/activityViewModel";
 import { CREATE_HOST_LAST_HEALTHY_STORAGE_KEY } from "./shell/createHostPreference";
@@ -250,8 +253,8 @@ describe("App", () => {
     try {
       const props = {
         shellClient: client(bootstrap()),
-        chatClient: chats(),
-        codeClient: codes(),
+        folderlessThreadClient: chats(),
+        checkoutThreadClient: codes(),
         contextClient: contextClient(),
         projectClient: projects(),
         providerClient: providers(),
@@ -270,13 +273,13 @@ describe("App", () => {
       };
       const view = render(<App {...props} />);
       await waitFor(() => {
-        expect(paneBoundary.latest?.chatController.status).toBe("ready");
-        expect(paneBoundary.latest?.codeController.status).toBe("ready");
+        expect(paneBoundary.latest?.folderlessThreadController.status).toBe("ready");
+        expect(paneBoundary.latest?.checkoutThreadController.status).toBe("ready");
         // Bootstrap readiness precedes its follow-up batch. Include that real
         // data arrival before measuring an otherwise quiet parent update.
-        expect(paneBoundary.latest?.codeController.followUps.has(String(checkoutThreadId))).toBe(
-          true,
-        );
+        expect(
+          paneBoundary.latest?.checkoutThreadController.followUps.has(String(checkoutThreadId)),
+        ).toBe(true);
         // So is Navigator's first answer, which the pane draws after it.
         expect(navigatorAnswer.rendersBefore).toBeGreaterThanOrEqual(0);
         expect(paneBoundary.renders).toBeGreaterThan(navigatorAnswer.rendersBefore);
@@ -303,7 +306,7 @@ describe("App", () => {
     // The fake clock measures reply commits, not the nested workspace imports.
     await Promise.all([
       import("./environment/FolderlessEnvironment"),
-      import("./chat/ChatWorkspace"),
+      import("./chat/FolderlessWorkspace"),
     ]);
     vi.useFakeTimers();
     let view: ReturnType<typeof render> | undefined;
@@ -382,7 +385,7 @@ describe("App", () => {
       const startBatch = deferred<void>();
       const batchDone = deferred<void>();
       const holdOpen = deferred<void>();
-      const chatClient: ChatClient = {
+      const folderlessThreadClient: FolderlessThreadClient = {
         ...baseChat,
         thread: vi.fn(async () => snapshot),
         subscribe: vi.fn(async function* (_threadId, _cursor, signal: AbortSignal) {
@@ -398,7 +401,7 @@ describe("App", () => {
           await startBatch.promise;
           for (let index = 1; index <= 20; index += 1) {
             const delta = chunk(index, `-${index}`);
-            yield decodeChatEventFrame({
+            yield decodeFolderlessThreadEventFrame({
               threadId: oldFolderlessThreadId,
               sequence: index + 1,
               event: {
@@ -440,8 +443,8 @@ describe("App", () => {
       view = render(
         <App
           shellClient={client(shellBootstrap)}
-          chatClient={chatClient}
-          codeClient={codes()}
+          folderlessThreadClient={folderlessThreadClient}
+          checkoutThreadClient={codes()}
           contextClient={contextClient()}
           projectClient={projects()}
           providerClient={providers()}
@@ -452,11 +455,11 @@ describe("App", () => {
         />,
       );
       await vi.waitFor(() => {
-        expect(paneBoundary.latest?.chatController.status).toBe("ready");
-        expect(paneBoundary.latest?.codeController.status).toBe("ready");
-        expect(paneBoundary.latest?.codeController.followUps.has(String(checkoutThreadId))).toBe(
-          true,
-        );
+        expect(paneBoundary.latest?.folderlessThreadController.status).toBe("ready");
+        expect(paneBoundary.latest?.checkoutThreadController.status).toBe("ready");
+        expect(
+          paneBoundary.latest?.checkoutThreadController.followUps.has(String(checkoutThreadId)),
+        ).toBe(true);
       });
       await act(() => vi.dynamicImportSettled());
       await vi.waitFor(() =>
@@ -502,10 +505,10 @@ describe("App", () => {
     const base = codes();
     const initial = await base.bootstrap();
     let createdThread = initial.threads[0];
-    const pendingStart = deferred<Awaited<ReturnType<CodeClient["putEvidence"]>>>();
-    const codeApi: CodeClient = {
+    const pendingStart = deferred<Awaited<ReturnType<CheckoutThreadClient["putEvidence"]>>>();
+    const codeApi: CheckoutThreadClient = {
       ...base,
-      execute: vi.fn<CodeClient["execute"]>(async (command) => {
+      execute: vi.fn<CheckoutThreadClient["execute"]>(async (command) => {
         if (command.kind === "prepare-code-project-checkout") {
           const checkout = initial.checkouts[0];
           if (checkout === undefined || createdThread === undefined)
@@ -531,7 +534,7 @@ describe("App", () => {
     };
     render(
       <App
-        codeClient={codeApi}
+        checkoutThreadClient={codeApi}
         contextClient={contextClient()}
         hostClient={hostClient() as never}
         isNarrow={false}
@@ -569,7 +572,7 @@ describe("App", () => {
       const base = codes();
       const original = await base.thread(checkoutThreadId);
       const releaseCheckout = deferred<void>();
-      const pendingStart = deferred<Awaited<ReturnType<CodeClient["putEvidence"]>>>();
+      const pendingStart = deferred<Awaited<ReturnType<CheckoutThreadClient["putEvidence"]>>>();
       let view = original;
       const promptText = "Check the new branch";
       const promptEvidence = decodeCodeEvidenceReference({
@@ -621,35 +624,35 @@ describe("App", () => {
           },
         ],
       });
-      const executePlannerProposal = vi.fn<NonNullable<CodeClient["executePlannerProposal"]>>(
-        async (command) => {
-          if (
-            command.kind !== "confirm-planner-work-proposal" ||
-            command.creation.kind !== THREAD_COMMAND.checkout.createManaged
-          ) {
-            throw new Error("Expected a managed worktree planner approval");
-          }
-          const review = planner.proposals[0];
-          if (review === undefined) throw new Error("Expected a proposal");
-          await releaseCheckout.promise;
-          const creation = createdWorktree(command.creation);
-          return {
+      const executePlannerProposal = vi.fn<
+        NonNullable<CheckoutThreadClient["executePlannerProposal"]>
+      >(async (command) => {
+        if (
+          command.kind !== "confirm-planner-work-proposal" ||
+          command.creation.kind !== THREAD_COMMAND.checkout.createManaged
+        ) {
+          throw new Error("Expected a managed worktree planner approval");
+        }
+        const review = planner.proposals[0];
+        if (review === undefined) throw new Error("Expected a proposal");
+        await releaseCheckout.promise;
+        const creation = createdWorktree(command.creation);
+        return {
+          status: "confirmed",
+          proposal: {
+            ...review.proposal,
             status: "confirmed",
-            proposal: {
-              ...review.proposal,
-              status: "confirmed",
-              resolvedAt: observedAt,
-              createdThreadId: creation.thread.id,
-            },
-            creation,
-          };
-        },
-      );
-      const codeApi: CodeClient = {
+            resolvedAt: observedAt,
+            createdThreadId: creation.thread.id,
+          },
+          creation,
+        };
+      });
+      const codeApi: CheckoutThreadClient = {
         ...base,
         thread: vi.fn(async () => view),
         putEvidence: vi.fn(() => pendingStart.promise),
-        executeOperation: vi.fn<CodeClient["executeOperation"]>(async (command, signal) =>
+        executeOperation: vi.fn<CheckoutThreadClient["executeOperation"]>(async (command, signal) =>
           command.kind === "start-provider-turn"
             ? { kind: "provider-turn-state", operationId: command.operationId, state: "running" }
             : base.executeOperation(command, signal),
@@ -676,7 +679,7 @@ describe("App", () => {
               },
             }
           : {}),
-        execute: vi.fn<CodeClient["execute"]>(async (command, signal, progress) => {
+        execute: vi.fn<CheckoutThreadClient["execute"]>(async (command, signal, progress) => {
           if (command.kind === "get-worktree-remote-facts")
             return { kind: "worktree-remote-facts-retrieved", projectId, facts: { remotes: [] } };
           if (command.kind === "list-code-worktree-refs")
@@ -733,7 +736,7 @@ describe("App", () => {
       }
       render(
         <App
-          codeClient={codeApi}
+          checkoutThreadClient={codeApi}
           contextClient={contextClient()}
           hostClient={hostClient() as never}
           isNarrow={false}
@@ -848,13 +851,13 @@ describe("App", () => {
       const base = codes();
       const initial = await base.bootstrap();
       let createdThread = initial.threads[0];
-      const codeApi: CodeClient = {
+      const codeApi: CheckoutThreadClient = {
         ...base,
         bootstrap: vi.fn(async () => ({
           ...initial,
           threads: createdThread === undefined ? initial.threads : [createdThread],
         })),
-        execute: vi.fn<CodeClient["execute"]>(async (command) => {
+        execute: vi.fn<CheckoutThreadClient["execute"]>(async (command) => {
           if (command.kind === "prepare-code-project-checkout") {
             const checkout = initial.checkouts[0];
             if (checkout === undefined || createdThread === undefined)
@@ -895,7 +898,7 @@ describe("App", () => {
       const show = () =>
         render(
           <App
-            codeClient={codeApi}
+            checkoutThreadClient={codeApi}
             contextClient={contextClient()}
             hostClient={hostClient() as never}
             isNarrow={false}
@@ -1006,13 +1009,13 @@ describe("App", () => {
     const base = codes();
     const initial = await base.bootstrap();
     let createdThread = initial.threads[0];
-    const codeApi: CodeClient = {
+    const codeApi: CheckoutThreadClient = {
       ...base,
       bootstrap: vi.fn(async () => ({
         ...initial,
         threads: createdThread === undefined ? initial.threads : [createdThread],
       })),
-      execute: vi.fn<CodeClient["execute"]>(async (command) => {
+      execute: vi.fn<CheckoutThreadClient["execute"]>(async (command) => {
         if (command.kind === "prepare-code-project-checkout") {
           const checkout = initial.checkouts[0];
           if (checkout === undefined || createdThread === undefined)
@@ -1035,7 +1038,7 @@ describe("App", () => {
     };
     render(
       <App
-        codeClient={codeApi}
+        checkoutThreadClient={codeApi}
         contextClient={contextClient()}
         hostClient={hostClient() as never}
         isNarrow={false}
@@ -1072,7 +1075,7 @@ describe("App", () => {
     const codeApi = codesRecordingCreates();
     render(
       <App
-        codeClient={codeApi}
+        checkoutThreadClient={codeApi}
         contextClient={contextClient()}
         hostClient={hostClient() as never}
         isNarrow={false}
@@ -1115,15 +1118,15 @@ describe("App", () => {
     if (observed === undefined || first === undefined) throw new Error("Missing provider fixture");
     const modelId = decodeProviderModelId("default-code-model");
     const codeApi = codesRecordingCreates();
-    const codeBootstrap = await codeApi.bootstrap();
+    const checkoutThreadBootstrap = await codeApi.bootstrap();
     render(
       <App
-        codeClient={{
+        checkoutThreadClient={{
           ...codeApi,
           bootstrap: async () => ({
-            ...codeBootstrap,
+            ...checkoutThreadBootstrap,
             settings: {
-              ...codeBootstrap.settings,
+              ...checkoutThreadBootstrap.settings,
               defaultModel: { providerInstanceId: observed.instanceId, modelId },
             },
           }),
@@ -1193,11 +1196,11 @@ describe("App", () => {
     const initialCode = await codeApi.bootstrap();
     const checkout = initialCode.checkouts[0];
     if (checkout === undefined) throw new Error("Missing checkout fixture");
-    let codeSettings = { ...initialCode.settings, requireGitRepository: false };
-    const execute = vi.fn<CodeClient["execute"]>(async (command) => {
+    let checkoutSettings = { ...initialCode.settings, requireGitRepository: false };
+    const execute = vi.fn<CheckoutThreadClient["execute"]>(async (command) => {
       if (command.kind === THREAD_COMMAND.checkout.updateSettings) {
-        codeSettings = {
-          ...codeSettings,
+        checkoutSettings = {
+          ...checkoutSettings,
           ...(command.defaultModel === undefined || command.defaultModel === null
             ? {}
             : { defaultModel: command.defaultModel }),
@@ -1206,9 +1209,9 @@ describe("App", () => {
           ...(command.defaultAutoApprove === undefined
             ? {}
             : { defaultAutoApprove: command.defaultAutoApprove }),
-          version: (command.expectedVersion + 1) as typeof codeSettings.version,
+          version: (command.expectedVersion + 1) as typeof checkoutSettings.version,
         };
-        return { kind: "settings-updated", settings: codeSettings };
+        return { kind: "settings-updated", settings: checkoutSettings };
       }
       if (command.kind === "prepare-code-project-checkout") {
         return {
@@ -1221,9 +1224,9 @@ describe("App", () => {
         return { kind: "thread-created", thread: command.thread };
       throw new Error(`Unhandled ${command.kind}`);
     });
-    const codeClient = {
+    const checkoutThreadClient = {
       ...codeApi,
-      bootstrap: vi.fn(async () => ({ ...initialCode, settings: codeSettings })),
+      bootstrap: vi.fn(async () => ({ ...initialCode, settings: checkoutSettings })),
       execute,
     };
     const initialShell = codeShellBootstrap();
@@ -1235,7 +1238,7 @@ describe("App", () => {
     const projectCatalog = projectBootstrap();
     render(
       <App
-        codeClient={codeClient}
+        checkoutThreadClient={checkoutThreadClient}
         contextClient={contextClient()}
         hostClient={firstRunComputer()}
         isNarrow={false}
@@ -1358,7 +1361,7 @@ describe("App", () => {
     const initialShell = bootstrap();
     render(
       <App
-        codeClient={codeApi}
+        checkoutThreadClient={codeApi}
         contextClient={contextClient()}
         hostClient={computer}
         isNarrow={false}
@@ -1430,25 +1433,25 @@ describe("App", () => {
       }),
     };
     const codeApi = codesRecordingCreates();
-    const codeBootstrap = await codeApi.bootstrap();
-    const codeClient = {
+    const checkoutThreadBootstrap = await codeApi.bootstrap();
+    const checkoutThreadClient = {
       ...codeApi,
       bootstrap: async () => ({
-        ...codeBootstrap,
+        ...checkoutThreadBootstrap,
         settings: {
-          ...codeBootstrap.settings,
+          ...checkoutThreadBootstrap.settings,
           defaultModel: { providerInstanceId: observed.instanceId, modelId: codeModelId },
         },
       }),
     };
     const chatApi = chats();
-    const chatBootstrap = await chatApi.bootstrap();
-    const chatClient = {
+    const folderlessThreadBootstrap = await chatApi.bootstrap();
+    const folderlessThreadClient = {
       ...chatApi,
       bootstrap: async () => ({
-        ...chatBootstrap,
+        ...folderlessThreadBootstrap,
         settings: {
-          ...chatBootstrap.settings,
+          ...folderlessThreadBootstrap.settings,
           defaultProviderInstanceId: observed.instanceId,
           defaultModelId: chatModelId,
         },
@@ -1456,8 +1459,8 @@ describe("App", () => {
     };
     render(
       <App
-        chatClient={chatClient}
-        codeClient={codeClient}
+        folderlessThreadClient={folderlessThreadClient}
+        checkoutThreadClient={checkoutThreadClient}
         contextClient={contextClient()}
         hostClient={hostClient() as never}
         isNarrow={false}
@@ -1516,25 +1519,25 @@ describe("App", () => {
       }),
     };
     const codeApi = codesRecordingCreates();
-    const codeBootstrap = await codeApi.bootstrap();
-    const codeClient = {
+    const checkoutThreadBootstrap = await codeApi.bootstrap();
+    const checkoutThreadClient = {
       ...codeApi,
       bootstrap: async () => ({
-        ...codeBootstrap,
+        ...checkoutThreadBootstrap,
         settings: {
-          ...codeBootstrap.settings,
+          ...checkoutThreadBootstrap.settings,
           defaultModel: { providerInstanceId: observed.instanceId, modelId: codeModelId },
         },
       }),
     };
     const chatApi = chats();
-    const chatBootstrap = await chatApi.bootstrap();
-    const chatClient = {
+    const folderlessThreadBootstrap = await chatApi.bootstrap();
+    const folderlessThreadClient = {
       ...chatApi,
       bootstrap: async () => ({
-        ...chatBootstrap,
+        ...folderlessThreadBootstrap,
         settings: {
-          ...chatBootstrap.settings,
+          ...folderlessThreadBootstrap.settings,
           defaultProviderInstanceId: observed.instanceId,
           defaultModelId: chatModelId,
         },
@@ -1543,8 +1546,8 @@ describe("App", () => {
     const initialShell = bootstrap();
     render(
       <App
-        chatClient={chatClient}
-        codeClient={codeClient}
+        folderlessThreadClient={folderlessThreadClient}
+        checkoutThreadClient={checkoutThreadClient}
         contextClient={contextClient()}
         hostClient={hostClient() as never}
         isNarrow={false}
@@ -1576,7 +1579,7 @@ describe("App", () => {
     const codeApi = codesRecordingCreates();
     render(
       <App
-        codeClient={codeApi}
+        checkoutThreadClient={codeApi}
         contextClient={contextClient()}
         hostClient={hostClient() as never}
         isNarrow={false}
@@ -1607,8 +1610,8 @@ describe("App", () => {
     const codeApi = codes();
     render(
       <App
-        chatClient={chats()}
-        codeClient={codeApi}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={codeApi}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -1637,8 +1640,8 @@ describe("App", () => {
     const user = userEvent.setup();
     render(
       <App
-        chatClient={chats()}
-        codeClient={codes()}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={codes()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -1694,8 +1697,8 @@ describe("App", () => {
       const shell = codeShellBootstrap();
       render(
         <App
-          chatClient={chats()}
-          codeClient={codes()}
+          folderlessThreadClient={chats()}
+          checkoutThreadClient={codes()}
           isNarrow={false}
           launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
           projectClient={projects()}
@@ -1741,8 +1744,8 @@ describe("App", () => {
     const user = userEvent.setup();
     render(
       <App
-        chatClient={chats({ threadProjectId: otherProjectId })}
-        codeClient={codes()}
+        folderlessThreadClient={chats({ threadProjectId: otherProjectId })}
+        checkoutThreadClient={codes()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects(await mixedProjects())}
@@ -1790,8 +1793,8 @@ describe("App", () => {
     const threads = [...base.threads, coordinator];
     render(
       <App
-        chatClient={chats()}
-        codeClient={{
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={{
           ...api,
           bootstrap: async () => ({ ...base, threads }),
           navigation: async () => ({ threads, activity: [] }) as never,
@@ -1868,7 +1871,7 @@ describe("App", () => {
     try {
       render(
         <App
-          codeClient={codes()}
+          checkoutThreadClient={codes()}
           isNarrow={false}
           launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
           projectClient={projects()}
@@ -1919,8 +1922,8 @@ describe("App", () => {
       ];
       render(
         <App
-          chatClient={chats()}
-          codeClient={{
+          folderlessThreadClient={chats()}
+          checkoutThreadClient={{
             ...api,
             bootstrap: async () => ({ ...base, threads }),
             navigation: async () => ({ threads, activity: [] }) as never,
@@ -1950,8 +1953,8 @@ describe("App", () => {
     const user = userEvent.setup();
     render(
       <App
-        chatClient={chats()}
-        codeClient={codes()}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={codes()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
@@ -1978,8 +1981,8 @@ describe("App", () => {
     const user = userEvent.setup();
     render(
       <App
-        chatClient={chats()}
-        codeClient={codes()}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={codes()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
@@ -2018,8 +2021,8 @@ describe("App", () => {
     const user = userEvent.setup();
     render(
       <App
-        chatClient={chats()}
-        codeClient={codes()}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={codes()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
@@ -2071,8 +2074,8 @@ describe("App", () => {
     const user = userEvent.setup();
     render(
       <App
-        chatClient={chats()}
-        codeClient={codes()}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={codes()}
         isNarrow
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
@@ -2106,8 +2109,8 @@ describe("App", () => {
     try {
       render(
         <App
-          chatClient={chats()}
-          codeClient={codes()}
+          folderlessThreadClient={chats()}
+          checkoutThreadClient={codes()}
           launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
           projectClient={projects()}
           projectWindowCapability={projectWindowCapability}
@@ -2141,8 +2144,8 @@ describe("App", () => {
     const user = userEvent.setup();
     render(
       <App
-        chatClient={chats()}
-        codeClient={codes()}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={codes()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -2189,7 +2192,7 @@ describe("App", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(
       <App
-        codeClient={codes()}
+        checkoutThreadClient={codes()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -2225,8 +2228,8 @@ describe("App", () => {
       window.history.replaceState(null, "", `${window.location.origin}/`);
       render(
         <App
-          chatClient={chats()}
-          codeClient={codes()}
+          folderlessThreadClient={chats()}
+          checkoutThreadClient={codes()}
           projectClient={projects()}
           providerClient={providers()}
           shellClient={client(codeShellBootstrap())}
@@ -2272,8 +2275,8 @@ describe("App", () => {
       );
       render(
         <App
-          chatClient={chats()}
-          codeClient={codes()}
+          folderlessThreadClient={chats()}
+          checkoutThreadClient={codes()}
           projectClient={projects()}
           providerClient={providers()}
           shellClient={client(codeShellBootstrap())}
@@ -2339,7 +2342,7 @@ describe("App", () => {
   it("keeps Chat free of generic right and bottom tool panels", async () => {
     render(
       <App
-        chatClient={chats()}
+        folderlessThreadClient={chats()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
@@ -2414,7 +2417,7 @@ describe("App", () => {
 
     render(
       <App
-        chatClient={chatApi}
+        folderlessThreadClient={chatApi}
         hostBridge={{
           ...credentialHostOperations(),
           close: vi.fn(),
@@ -2514,7 +2517,7 @@ describe("App", () => {
     if (chatLayout.kind !== "pane") throw new Error("Expected the default Chat pane.");
     render(
       <App
-        chatClient={{ ...baseChat, thread: vi.fn(async () => snapshot) }}
+        folderlessThreadClient={{ ...baseChat, thread: vi.fn(async () => snapshot) }}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
@@ -2557,7 +2560,7 @@ describe("App", () => {
 
     render(
       <App
-        chatClient={chatApi}
+        folderlessThreadClient={chatApi}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -2608,7 +2611,7 @@ describe("App", () => {
 
     render(
       <App
-        chatClient={chatApi}
+        folderlessThreadClient={chatApi}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -2662,8 +2665,8 @@ describe("App", () => {
 
     render(
       <App
-        chatClient={chats()}
-        codeClient={codes()}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={codes()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -2742,8 +2745,8 @@ describe("App", () => {
 
     render(
       <App
-        chatClient={chats()}
-        codeClient={codes()}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={codes()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -2799,14 +2802,14 @@ describe("App", () => {
       ).join("");
       if (action === "changed destination" || action === "changed model") {
         vi.mocked(chatApi.execute).mockRejectedValueOnce(
-          new ChatClientFailure({
+          new FolderlessThreadClientFailure({
             category: action === "changed model" ? "unsupported" : "stale",
             message: "Selection unavailable.",
           }),
         );
       } else
         vi.mocked(chatApi.execute).mockResolvedValueOnce(
-          decodeChatCommandResult({
+          decodeFolderlessThreadCommandResult({
             kind: "thread-created",
             thread: {
               id: createdFolderlessThreadId,
@@ -2839,8 +2842,8 @@ describe("App", () => {
       });
       render(
         <App
-          chatClient={chatApi}
-          codeClient={codes()}
+          folderlessThreadClient={chatApi}
+          checkoutThreadClient={codes()}
           hostBridge={{
             ...credentialHostOperations(),
             close: vi.fn(),
@@ -2935,8 +2938,8 @@ describe("App", () => {
 
     render(
       <App
-        chatClient={chats()}
-        codeClient={codes()}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={codes()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects({ ...projectBootstrap(), availability: [] })}
         projectWindowCapability={projectWindowCapability}
@@ -2982,7 +2985,7 @@ describe("App", () => {
     const user = userEvent.setup();
     render(
       <App
-        chatClient={chats()}
+        folderlessThreadClient={chats()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -3017,7 +3020,7 @@ describe("App", () => {
       const user = userEvent.setup();
       render(
         <App
-          chatClient={chats()}
+          folderlessThreadClient={chats()}
           launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
           projectClient={projects()}
           projectWindowCapability={projectWindowCapability}
@@ -3045,7 +3048,7 @@ describe("App", () => {
   it("keeps a fresh wide workspace focused until a utility is chosen", async () => {
     render(
       <App
-        chatClient={chats()}
+        folderlessThreadClient={chats()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
@@ -3092,7 +3095,7 @@ describe("App", () => {
     const user = userEvent.setup();
     render(
       <App
-        codeClient={codes()}
+        checkoutThreadClient={codes()}
         contextClient={contextClient()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -3134,7 +3137,7 @@ describe("App", () => {
     stubInboxRequests([otherThreadSuggestion]);
     render(
       <App
-        chatClient={chats()}
+        folderlessThreadClient={chats()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -3153,9 +3156,9 @@ describe("App", () => {
     const user = userEvent.setup();
     const otherThreadId = "00000000-0000-4000-8000-0000000008f2";
     const base = codes();
-    const codeBootstrap = await base.bootstrap();
+    const checkoutThreadBootstrap = await base.bootstrap();
     const navigation = await base.navigation();
-    const [thread] = codeBootstrap.threads;
+    const [thread] = checkoutThreadBootstrap.threads;
     const [row] = navigation.threads;
     if (thread === undefined || row === undefined) throw new Error("The fixture lists no thread.");
     const other = { id: otherThreadId, projectId: otherProjectId, title: "Retry failed webhooks" };
@@ -3208,11 +3211,11 @@ describe("App", () => {
     });
     render(
       <App
-        codeClient={
+        checkoutThreadClient={
           {
             ...base,
             bootstrap: async () => ({
-              ...codeBootstrap,
+              ...checkoutThreadBootstrap,
               threads: [thread, { ...thread, ...other }],
             }),
             navigation: async () => ({
@@ -3227,7 +3230,7 @@ describe("App", () => {
                 },
               ],
             }),
-          } as unknown as CodeClient
+          } as unknown as CheckoutThreadClient
         }
         contextClient={contextClient()}
         isNarrow={false}
@@ -3287,7 +3290,7 @@ describe("App", () => {
     const user = userEvent.setup();
     render(
       <App
-        codeClient={codes()}
+        checkoutThreadClient={codes()}
         contextClient={contextClient()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -3347,8 +3350,8 @@ describe("App", () => {
     const user = userEvent.setup();
     render(
       <App
-        chatClient={chats()}
-        codeClient={codes()}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={codes()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects({ ...projectBootstrap(), availability: [] })}
         projectWindowCapability={projectWindowCapability}
@@ -3372,7 +3375,7 @@ describe("App", () => {
     const user = userEvent.setup();
     render(
       <App
-        chatClient={chats()}
+        folderlessThreadClient={chats()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -3393,10 +3396,12 @@ describe("App", () => {
     chooseProjectTree();
     const chatApi = chats();
     vi.mocked(chatApi.bootstrap).mockResolvedValue({ ...(await chatApi.bootstrap()), threads: [] });
-    vi.mocked(chatApi.navigation).mockResolvedValue(decodeChatNavigation({ threads: [] }));
+    vi.mocked(chatApi.navigation).mockResolvedValue(
+      decodeFolderlessThreadNavigation({ threads: [] }),
+    );
     render(
       <App
-        chatClient={chatApi}
+        folderlessThreadClient={chatApi}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -3414,7 +3419,7 @@ describe("App", () => {
 
     render(
       <App
-        chatClient={chatApi}
+        folderlessThreadClient={chatApi}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -3477,7 +3482,7 @@ describe("App", () => {
 
     render(
       <App
-        chatClient={chats()}
+        folderlessThreadClient={chats()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects(await mixedProjects())}
         projectWindowCapability={projectWindowCapability}
@@ -3515,7 +3520,7 @@ describe("App", () => {
           command.kind === THREAD_COMMAND.text.changeProvider &&
           result.kind === "thread-created"
         ) {
-          return decodeChatCommandResult({
+          return decodeFolderlessThreadCommandResult({
             kind: "thread-updated",
             thread: {
               ...result.thread,
@@ -3594,7 +3599,7 @@ describe("App", () => {
 
       render(
         <App
-          chatClient={chatApi}
+          folderlessThreadClient={chatApi}
           launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
           projectClient={projectApi}
           projectWindowCapability={projectWindowCapability}
@@ -3710,7 +3715,7 @@ describe("App", () => {
 
     render(
       <App
-        chatClient={chatApi}
+        folderlessThreadClient={chatApi}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projectApi}
         projectWindowCapability={projectWindowCapability}
@@ -3798,7 +3803,7 @@ describe("App", () => {
 
     render(
       <App
-        chatClient={chatApi}
+        folderlessThreadClient={chatApi}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projectApi}
         projectWindowCapability={projectWindowCapability}
@@ -3866,7 +3871,7 @@ describe("App", () => {
 
     render(
       <App
-        chatClient={chatApi}
+        folderlessThreadClient={chatApi}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -3914,7 +3919,7 @@ describe("App", () => {
     const shellApi = client(chatShellBootstrap());
     render(
       <App
-        chatClient={chatApi}
+        folderlessThreadClient={chatApi}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -3976,7 +3981,7 @@ describe("App", () => {
     const baseExecute = execute.getMockImplementation()!;
     execute.mockImplementation(async (command) => {
       if (command.kind === THREAD_COMMAND.text.changeProvider) {
-        return decodeChatCommandResult({
+        return decodeFolderlessThreadCommandResult({
           kind: "thread-updated",
           thread: {
             id: createdFolderlessThreadId,
@@ -3998,7 +4003,7 @@ describe("App", () => {
 
     render(
       <App
-        chatClient={chatApi}
+        folderlessThreadClient={chatApi}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -4045,7 +4050,7 @@ describe("App", () => {
       if (command.kind === THREAD_COMMAND.text.changeProvider) {
         const created = await baseExecute({ kind: THREAD_COMMAND.text.create, title: "ignored" });
         if (created?.kind !== "thread-created") throw new Error("Expected created Chat thread");
-        return decodeChatCommandResult({
+        return decodeFolderlessThreadCommandResult({
           kind: "thread-updated",
           thread: {
             ...created.thread,
@@ -4089,7 +4094,7 @@ describe("App", () => {
 
     render(
       <App
-        chatClient={chatApi}
+        folderlessThreadClient={chatApi}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -4159,7 +4164,7 @@ describe("App", () => {
       if (command.kind === THREAD_COMMAND.text.changeProvider) {
         const created = await baseExecute({ kind: THREAD_COMMAND.text.create, title: "ignored" });
         if (created?.kind !== "thread-created") throw new Error("Expected created Chat thread");
-        return decodeChatCommandResult({
+        return decodeFolderlessThreadCommandResult({
           kind: "thread-updated",
           thread: {
             ...created.thread,
@@ -4181,7 +4186,7 @@ describe("App", () => {
 
     render(
       <App
-        chatClient={chatApi}
+        folderlessThreadClient={chatApi}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -4231,7 +4236,7 @@ describe("App", () => {
 
     render(
       <App
-        chatClient={chatApi}
+        folderlessThreadClient={chatApi}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -4262,7 +4267,7 @@ describe("App", () => {
       const result = await baseExecute(command);
       if (command.kind !== THREAD_COMMAND.text.changeProvider || result?.kind !== "thread-created")
         return result;
-      return decodeChatCommandResult({
+      return decodeFolderlessThreadCommandResult({
         kind: "thread-updated",
         thread: {
           ...result.thread,
@@ -4316,7 +4321,7 @@ describe("App", () => {
 
     render(
       <App
-        chatClient={chatApi}
+        folderlessThreadClient={chatApi}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -4371,7 +4376,9 @@ describe("App", () => {
     const shellApi = client(chatShellBootstrap());
     const execute = vi.mocked(chatApi.execute);
     const baseExecute = execute.getMockImplementation();
-    let resolveSend: ((value: Awaited<ReturnType<ChatClient["execute"]>>) => void) | undefined;
+    let resolveSend:
+      | ((value: Awaited<ReturnType<FolderlessThreadClient["execute"]>>) => void)
+      | undefined;
     execute.mockImplementation((command) => {
       if (command.kind !== THREAD_COMMAND.text.sendTurn) return baseExecute!(command);
       return new Promise((resolve) => {
@@ -4381,7 +4388,7 @@ describe("App", () => {
 
     render(
       <App
-        chatClient={chatApi}
+        folderlessThreadClient={chatApi}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -4403,7 +4410,7 @@ describe("App", () => {
     ).toBeVisible();
     expect(resolveSend).toBeDefined();
     resolveSend!(
-      decodeChatCommandResult({
+      decodeFolderlessThreadCommandResult({
         kind: "thread-created",
         thread: {
           id: createdFolderlessThreadId,
@@ -4444,7 +4451,7 @@ describe("App", () => {
         }),
       })),
     };
-    const workTurnClient = {
+    const folderTurnClient = {
       putAttachment: vi.fn(),
       startFirstTurn: vi.fn(
         async ({
@@ -4518,7 +4525,7 @@ describe("App", () => {
       <App
         contextClient={contextClient()}
         folderThreadClient={folderThreadClient as never}
-        workTurnClient={workTurnClient as never}
+        folderTurnClient={folderTurnClient as never}
         hostClient={hostClient() as never}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -4540,7 +4547,7 @@ describe("App", () => {
     expect(start).toBeEnabled();
     await user.click(start);
 
-    await waitFor(() => expect(workTurnClient.startFirstTurn).toHaveBeenCalledOnce());
+    await waitFor(() => expect(folderTurnClient.startFirstTurn).toHaveBeenCalledOnce());
     expect(folderThreadClient.execute).toHaveBeenCalledWith({
       kind: THREAD_COMMAND.folder.create,
       threadId: expect.any(String),
@@ -4552,11 +4559,11 @@ describe("App", () => {
       bindingRevisionId: "30000000-0000-4000-8000-000000000001",
       workingDirectory: ".",
     });
-    expect(workTurnClient.putAttachment).toHaveBeenCalledWith(
+    expect(folderTurnClient.putAttachment).toHaveBeenCalledWith(
       expect.objectContaining({ threadId: folderThreadId, displayName: "brief.txt" }),
     );
-    expect(workTurnClient.startFirstTurn).toHaveBeenCalledWith({
-      attachmentIds: [workTurnClient.putAttachment.mock.calls[0]?.[0].attachmentId],
+    expect(folderTurnClient.startFirstTurn).toHaveBeenCalledWith({
+      attachmentIds: [folderTurnClient.putAttachment.mock.calls[0]?.[0].attachmentId],
       kind: THREAD_COMMAND.folder.startTurn,
       requestId: expect.any(String),
       threadId: folderThreadId,
@@ -4612,7 +4619,7 @@ describe("App", () => {
         thread: createdFolderThread,
       })),
     };
-    const workTurnClient = {
+    const folderTurnClient = {
       startFirstTurn: vi.fn(async () => {
         throw new Error("The first turn could not start.");
       }),
@@ -4651,7 +4658,7 @@ describe("App", () => {
         <App
           contextClient={contextClient()}
           folderThreadClient={folderThreadClient as never}
-          workTurnClient={workTurnClient as never}
+          folderTurnClient={folderTurnClient as never}
           hostClient={hostClient() as never}
           isNarrow={false}
           launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -4677,14 +4684,14 @@ describe("App", () => {
     expect(await screen.findByRole("button", { name: "Check again" })).toBeVisible();
     const saved = [...firstSendDisk.values()][0]?.firstSend;
     if (saved?.mode !== "work") throw new Error("Missing Work receipt");
-    expect(workTurnClient.lookupFirstTurn).toHaveBeenCalledWith(saved.requestId);
-    expect(workTurnClient.startFirstTurn).toHaveBeenCalledWith(
+    expect(folderTurnClient.lookupFirstTurn).toHaveBeenCalledWith(saved.requestId);
+    expect(folderTurnClient.startFirstTurn).toHaveBeenCalledWith(
       expect.objectContaining({ requestId: saved.requestId, turnId: saved.turnId }),
     );
     app.unmount();
     show();
     await screen.findByRole("button", { name: "Check again" });
-    workTurnClient.lookupFirstTurn.mockResolvedValue({
+    folderTurnClient.lookupFirstTurn.mockResolvedValue({
       kind: "accepted",
       turn: {
         threadId: folderThreadId,
@@ -4700,7 +4707,7 @@ describe("App", () => {
     });
     await user.click(screen.getByRole("button", { name: "Check again" }));
     expect(await screen.findByRole("button", { name: "Open thread" })).toBeVisible();
-    expect(workTurnClient.startFirstTurn).toHaveBeenCalledOnce();
+    expect(folderTurnClient.startFirstTurn).toHaveBeenCalledOnce();
     expect(folderThreadClient.execute).toHaveBeenCalledOnce();
   });
 
@@ -4727,7 +4734,7 @@ describe("App", () => {
         throw new Error("Work Project is unavailable for this window.");
       }),
     };
-    const workTurnClient = {
+    const folderTurnClient = {
       startFirstTurn: vi.fn(),
       lookupFirstTurn: vi.fn(),
       cancelFirstTurn: vi.fn(),
@@ -4763,7 +4770,7 @@ describe("App", () => {
       <App
         contextClient={contextClient()}
         folderThreadClient={folderThreadClient as never}
-        workTurnClient={workTurnClient as never}
+        folderTurnClient={folderTurnClient as never}
         hostClient={hostClient() as never}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -4788,7 +4795,7 @@ describe("App", () => {
         modelOptionValues: { effort: "high" },
       }),
     );
-    expect(workTurnClient.startFirstTurn).not.toHaveBeenCalled();
+    expect(folderTurnClient.startFirstTurn).not.toHaveBeenCalled();
     expect(await screen.findByRole("button", { name: "Check again" })).toBeVisible();
     expect([...firstSendDisk.values()]).toMatchObject([
       { draft: { text: "Keep this overview draft" } },
@@ -4821,7 +4828,7 @@ describe("App", () => {
       })),
     };
 
-    const workTurnClient = {
+    const folderTurnClient = {
       startFirstTurn: vi.fn(async () => ({ kind: "accepted", turn: { status: "accepted" } })),
       lookupFirstTurn: vi.fn(),
       cancelFirstTurn: vi.fn(),
@@ -4832,7 +4839,7 @@ describe("App", () => {
       <App
         contextClient={contextClient()}
         folderThreadClient={folderThreadClient as never}
-        workTurnClient={workTurnClient as never}
+        folderTurnClient={folderTurnClient as never}
         hostClient={hostClient() as never}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -4860,7 +4867,7 @@ describe("App", () => {
       bindingRevisionId: "30000000-0000-4000-8000-000000000001",
       workingDirectory: ".",
     });
-    expect(workTurnClient.startFirstTurn).toHaveBeenCalledWith(
+    expect(folderTurnClient.startFirstTurn).toHaveBeenCalledWith(
       expect.objectContaining({
         kind: THREAD_COMMAND.folder.startTurn,
         threadId: folderThreadId,
@@ -4923,7 +4930,7 @@ describe("App", () => {
         };
       }),
     };
-    const workTurnClient = {
+    const folderTurnClient = {
       startFirstTurn: vi
         .fn()
         .mockImplementationOnce(async (command) => ({
@@ -4944,7 +4951,7 @@ describe("App", () => {
       <App
         contextClient={contextClient()}
         folderThreadClient={folderThreadClient as never}
-        workTurnClient={workTurnClient as never}
+        folderTurnClient={folderTurnClient as never}
         hostClient={hostClient() as never}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -4960,7 +4967,7 @@ describe("App", () => {
     await user.keyboard("{Meta>}{Enter}{/Meta}");
 
     await waitFor(() => expect(folderThreadClient.execute).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(workTurnClient.startFirstTurn).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(folderTurnClient.startFirstTurn).toHaveBeenCalledTimes(1));
     expect(await screen.findByText("Thread started")).toBeVisible();
     expect(prompt).toHaveValue("");
     expect(screen.queryByRole("region", { name: "Workspace pane: Stay on work" })).toBeNull();
@@ -5008,7 +5015,7 @@ describe("App", () => {
         throw new Error("Selected provider is unavailable.");
       }),
     };
-    const workTurnClient = {
+    const folderTurnClient = {
       startFirstTurn: vi.fn(),
       lookupFirstTurn: vi.fn(),
       cancelFirstTurn: vi.fn(),
@@ -5019,7 +5026,7 @@ describe("App", () => {
       <App
         contextClient={contextClient()}
         folderThreadClient={folderThreadClient as never}
-        workTurnClient={workTurnClient as never}
+        folderTurnClient={folderTurnClient as never}
         hostClient={hostClient() as never}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -5035,7 +5042,7 @@ describe("App", () => {
     await user.click(screen.getByRole("button", { name: "Create thread" }));
 
     expect(folderThreadClient.execute).toHaveBeenCalled();
-    expect(workTurnClient.startFirstTurn).not.toHaveBeenCalled();
+    expect(folderTurnClient.startFirstTurn).not.toHaveBeenCalled();
     expect(await screen.findByRole("button", { name: "Check again" })).toBeVisible();
     expect([...firstSendDisk.values()]).toMatchObject([
       { draft: { text: "Do not lose this Work draft" } },
@@ -5092,7 +5099,7 @@ describe("App", () => {
 
     render(
       <App
-        chatClient={chats()}
+        folderlessThreadClient={chats()}
         contextClient={contextApi}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -5166,7 +5173,7 @@ describe("App", () => {
     const contextApi = contextClient();
     render(
       <App
-        chatClient={chats()}
+        folderlessThreadClient={chats()}
         contextClient={contextApi}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -5239,7 +5246,7 @@ describe("App", () => {
 
     render(
       <App
-        chatClient={chats()}
+        folderlessThreadClient={chats()}
         contextClient={contextApi}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
@@ -5338,7 +5345,7 @@ describe("App", () => {
 
     render(
       <App
-        codeClient={codeApi}
+        checkoutThreadClient={codeApi}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -5418,7 +5425,7 @@ describe("App", () => {
 
     render(
       <App
-        codeClient={codes()}
+        checkoutThreadClient={codes()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -5532,7 +5539,7 @@ describe("App", () => {
     const opened = { count: 0 };
     render(
       <App
-        codeClient={codes()}
+        checkoutThreadClient={codes()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         navigatorAssistantClient={navigatorAssistantClient(opened)}
@@ -5585,7 +5592,7 @@ describe("App", () => {
     const opened = { count: 0 };
     render(
       <App
-        codeClient={codes()}
+        checkoutThreadClient={codes()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         navigatorAssistantClient={navigatorAssistantClient(opened)}
@@ -5699,7 +5706,7 @@ describe("App", () => {
 
     render(
       <App
-        chatClient={chats()}
+        folderlessThreadClient={chats()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projectApi}
         projectWindowCapability={projectWindowCapability}
@@ -5798,7 +5805,7 @@ describe("App", () => {
 
     render(
       <App
-        chatClient={chats()}
+        folderlessThreadClient={chats()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projectApi}
         projectWindowCapability={projectWindowCapability}
@@ -5902,7 +5909,7 @@ describe("App", () => {
 
     render(
       <App
-        chatClient={chats()}
+        folderlessThreadClient={chats()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projectApi}
         projectWindowCapability={projectWindowCapability}
@@ -5973,7 +5980,7 @@ describe("App", () => {
 
     render(
       <App
-        chatClient={chats({ threadProjectId: String(projectId) })}
+        folderlessThreadClient={chats({ threadProjectId: String(projectId) })}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projectApi}
         projectWindowCapability={projectWindowCapability}
@@ -6014,7 +6021,7 @@ describe("App", () => {
 
     render(
       <App
-        codeClient={codes()}
+        checkoutThreadClient={codes()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projectApi}
@@ -6107,8 +6114,8 @@ describe("App", () => {
       render(
         <App
           agentRunClient={agentRunClient}
-          chatClient={chats()}
-          codeClient={codes()}
+          folderlessThreadClient={chats()}
+          checkoutThreadClient={codes()}
           providerClient={providers()}
           isNarrow={false}
           launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -6310,7 +6317,7 @@ describe("App", () => {
       render(
         <App
           agentRunClient={agentRunClient}
-          codeClient={codeApi}
+          checkoutThreadClient={codeApi}
           isNarrow={false}
           launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
           projectClient={projects()}
@@ -6440,7 +6447,7 @@ describe("App", () => {
 
     render(
       <App
-        codeClient={codes()}
+        checkoutThreadClient={codes()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         planClient={planClient as never}
@@ -6490,7 +6497,7 @@ describe("App", () => {
 
     render(
       <App
-        codeClient={codes()}
+        checkoutThreadClient={codes()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projectApi}
@@ -6874,7 +6881,7 @@ describe("App", () => {
     } as unknown as NonNullable<React.ComponentProps<typeof App>["extensionClient"]>;
     render(
       <App
-        codeClient={codeApi}
+        checkoutThreadClient={codeApi}
         extensionClient={extensionApi}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -6898,8 +6905,8 @@ describe("App", () => {
     const user = userEvent.setup();
     render(
       <App
-        chatClient={chats()}
-        codeClient={codes()}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={codes()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects(await mixedProjects())}
@@ -6953,8 +6960,8 @@ describe("App", () => {
     const createScratchProject = vi.fn();
     render(
       <App
-        chatClient={chats({ threadProjectId: otherProjectId })}
-        codeClient={codes()}
+        folderlessThreadClient={chats({ threadProjectId: otherProjectId })}
+        checkoutThreadClient={codes()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={{
@@ -6987,7 +6994,7 @@ describe("App", () => {
     });
     render(
       <App
-        codeClient={codeApi}
+        checkoutThreadClient={codeApi}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects({ ...projectBootstrap(), availability: [] })}
         projectWindowCapability={projectWindowCapability}
@@ -7068,14 +7075,14 @@ describe("App", () => {
       kind: "plain-folder",
       head: { kind: "none" },
     });
-    const codeApi: CodeClient = {
+    const codeApi: CheckoutThreadClient = {
       ...base,
       bootstrap: async () => ({
         ...initial,
         settings: { ...initial.settings, requireGitRepository: false },
       }),
       thread: async () => view,
-      execute: vi.fn<CodeClient["execute"]>(async (command) => {
+      execute: vi.fn<CheckoutThreadClient["execute"]>(async (command) => {
         if (command.kind === "prepare-code-project-checkout") {
           return { kind: "checkout-prepared", bindingRevisionId: revision, checkout };
         }
@@ -7092,7 +7099,7 @@ describe("App", () => {
           byteLength: prompt.length,
         }),
       ),
-      executeOperation: vi.fn<CodeClient["executeOperation"]>(async (command, signal) =>
+      executeOperation: vi.fn<CheckoutThreadClient["executeOperation"]>(async (command, signal) =>
         command.kind === "start-provider-turn"
           ? { kind: "provider-turn-state", operationId: command.operationId, state: "running" }
           : base.executeOperation(command, signal),
@@ -7101,7 +7108,7 @@ describe("App", () => {
     };
     render(
       <App
-        codeClient={codeApi}
+        checkoutThreadClient={codeApi}
         contextClient={contextClient()}
         hostClient={hostClient() as never}
         isNarrow={false}
@@ -7176,7 +7183,7 @@ describe("App", () => {
     const user = userEvent.setup();
     render(
       <App
-        chatClient={chats()}
+        folderlessThreadClient={chats()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -7195,10 +7202,12 @@ describe("App", () => {
     const chatApi = chats();
     const bootstrap = await chatApi.bootstrap();
     vi.mocked(chatApi.bootstrap).mockResolvedValue({ ...bootstrap, threads: [] });
-    vi.mocked(chatApi.navigation).mockResolvedValue(decodeChatNavigation({ threads: [] }));
+    vi.mocked(chatApi.navigation).mockResolvedValue(
+      decodeFolderlessThreadNavigation({ threads: [] }),
+    );
     render(
       <App
-        chatClient={chatApi}
+        folderlessThreadClient={chatApi}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -7265,7 +7274,7 @@ describe("App", () => {
       vi.mocked(codeApi.navigation).mockResolvedValue({ threads: [], activity: [], runtime: [] });
       const view = render(
         <App
-          codeClient={codeApi}
+          checkoutThreadClient={codeApi}
           isNarrow={false}
           launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
           projectClient={projects({ ...projectBootstrap(), availability: [] })}
@@ -7357,7 +7366,7 @@ describe("App", () => {
     const shell = client(codeShellBootstrap());
     render(
       <App
-        codeClient={codes()}
+        checkoutThreadClient={codes()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects(await mixedProjects())}
@@ -7537,7 +7546,7 @@ describe("App", () => {
     } as never);
     render(
       <App
-        codeClient={codeApi}
+        checkoutThreadClient={codeApi}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects({ ...projectBootstrap(), availability: [] })}
@@ -7559,10 +7568,13 @@ describe("App", () => {
     const codeApi = codes();
     // Its turn ended after this window last read the host, so the sidebar and
     // Home both say Finished.
-    createCodeReadCursorStore().seedBaseline(0);
+    createCheckoutThreadReadCursorStore().seedBaseline(0);
     const activity = [{ threadId: checkoutThreadId, lastSequence: 40 }];
-    const codeBootstrap = await codeApi.bootstrap();
-    vi.mocked(codeApi.bootstrap).mockResolvedValue({ ...codeBootstrap, activity } as never);
+    const checkoutThreadBootstrap = await codeApi.bootstrap();
+    vi.mocked(codeApi.bootstrap).mockResolvedValue({
+      ...checkoutThreadBootstrap,
+      activity,
+    } as never);
     const listed = await codeApi.navigation();
     vi.mocked(codeApi.navigation).mockResolvedValue({ ...listed, activity } as never);
     vi.mocked(codeApi.queryBoard).mockImplementation(
@@ -7592,7 +7604,7 @@ describe("App", () => {
     );
     render(
       <App
-        codeClient={codeApi}
+        checkoutThreadClient={codeApi}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects({ ...projectBootstrap(), availability: [] })}

@@ -63,7 +63,7 @@ function fixture(
     readonly worktreePath?: string;
     readonly projectType?: ThreadRoute;
     readonly checkoutKind?: "existing-worktree" | "managed-worktree" | "remote-root";
-    readonly codeLifecycle?: ThreadWithCheckout["lifecycle"];
+    readonly checkoutThreadLifecycle?: ThreadWithCheckout["lifecycle"];
     readonly executionPolicy?: "approval-gated" | "full-access" | "plan";
     readonly workingDirectory?: string;
     readonly accountNativeSetup?: boolean;
@@ -90,7 +90,7 @@ function fixture(
         checkoutId,
         providerInstanceId: instanceId,
         bindingRevisionId: revisionId,
-        lifecycle: overrides.codeLifecycle ?? "active",
+        lifecycle: overrides.checkoutThreadLifecycle ?? "active",
         executionPolicy: overrides.executionPolicy ?? "approval-gated",
       }) as never,
     readCodeCheckout: () =>
@@ -402,7 +402,7 @@ describe("reading a thread's provider mentions for the composer @ menu", () => {
   it.each(["waiting", "interrupted"] as const)(
     "lists Project and account mentions for a %s Code thread and omits archived threads",
     async (lifecycle) => {
-      const openable = fixture({ codeLifecycle: lifecycle });
+      const openable = fixture({ checkoutThreadLifecycle: lifecycle });
       expect(
         await readThreadProviderMentions(openable.sources, windowId, {
           kind: "mentions",
@@ -412,7 +412,7 @@ describe("reading a thread's provider mentions for the composer @ menu", () => {
       ).toEqual({ status: "ok", mentions: projectAndAccountMentions });
       expect(openable.listMentions).toHaveBeenCalledTimes(1);
 
-      const archived = fixture({ codeLifecycle: "archived" });
+      const archived = fixture({ checkoutThreadLifecycle: "archived" });
       expect(
         await readThreadProviderMentions(archived.sources, windowId, {
           kind: "mentions",

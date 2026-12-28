@@ -6,7 +6,7 @@ import type {
   ProviderInstance,
   ProviderInstanceId,
   ProviderNativeSetup,
-  WorkAccess,
+  FolderThreadAccess,
 } from "@octant/contracts";
 import {
   accountRunsAsItself,
@@ -133,7 +133,7 @@ export function appToolLevelForThread(
         readonly id: unknown;
         readonly projectId: ProjectId;
         readonly providerInstanceId: ProviderInstanceId;
-        readonly access: WorkAccess;
+        readonly access: FolderThreadAccess;
         readonly fullAccessSandbox?: boolean | undefined;
       },
   strict: boolean,

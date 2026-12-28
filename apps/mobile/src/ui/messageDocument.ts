@@ -5,7 +5,7 @@
 export {
   parseChatMessageBody as parseMessageDocument,
   parseMarkdownBlocks,
-  resolveChatMessageParts,
+  resolveFolderlessMessageParts,
   type MarkdownBlock,
-} from "@octant/domain/chat-message-parts";
-export type { ChatMessagePart as MessageDocPart } from "@octant/contracts";
+} from "@octant/domain/folderless-message-parts";
+export type { FolderlessMessagePart as MessageDocPart } from "@octant/contracts";

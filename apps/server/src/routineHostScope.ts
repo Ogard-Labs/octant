@@ -22,7 +22,7 @@ import { decodeWindowId, type WindowId } from "@octant/contracts";
  * starts threads there. Those calls pass the same checks as every turn's (the
  * Project's switch, no level above the run's without the person's card,
  * Plan refuses, Strict asks), and Code lets the host's launch start a thread under this scope
- * (`CodeService.startProjectThread`), which it refuses to anything else here.
+ * (`CheckoutThreadService.startProjectThread`), which it refuses to anything else here.
  * Of a Code or Chat turn's platform tools it is offered only structured output
  * and inline HTML (`turnScope.ts`): the rest reach the host's Projects,
  * settings and theme, past what this scope may touch.

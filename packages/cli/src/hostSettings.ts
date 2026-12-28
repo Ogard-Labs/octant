@@ -1,7 +1,7 @@
 import {
-  CodeBootstrap,
-  CodeSettings,
-  WorkSettings,
+  CheckoutThreadBootstrap,
+  CheckoutSettings,
+  FolderSettings,
   FolderThreadBootstrap,
   decodeHostAnswer,
 } from "@octant/contracts";
@@ -12,26 +12,29 @@ import type { LocalControlResponse, OpenedLocalControlSession } from "./localCon
  * reads answers 404, and the settings come from its bootstrap as before.
  * `response` is the read that answered, for a refusal's words.
  */
-export async function readHostCodeSettings(
+export async function readHostCheckoutSettings(
   session: OpenedLocalControlSession,
-): Promise<{ readonly response: LocalControlResponse; readonly settings?: CodeSettings }> {
+): Promise<{ readonly response: LocalControlResponse; readonly settings?: CheckoutSettings }> {
   const response = await session.send({ path: "/api/code/settings", method: "GET" });
   if (response.status === 200) {
-    return { response, settings: decodeHostAnswer(CodeSettings)(response.body) };
+    return { response, settings: decodeHostAnswer(CheckoutSettings)(response.body) };
   }
   if (response.status !== 404) return { response };
   const bootstrap = await session.send({ path: "/api/code/bootstrap", method: "GET" });
   return bootstrap.status === 200
-    ? { response: bootstrap, settings: decodeHostAnswer(CodeBootstrap)(bootstrap.body).settings }
+    ? {
+        response: bootstrap,
+        settings: decodeHostAnswer(CheckoutThreadBootstrap)(bootstrap.body).settings,
+      }
     : { response: bootstrap };
 }
 
-export async function readHostWorkSettings(
+export async function readHostFolderSettings(
   session: OpenedLocalControlSession,
-): Promise<{ readonly response: LocalControlResponse; readonly settings?: WorkSettings }> {
+): Promise<{ readonly response: LocalControlResponse; readonly settings?: FolderSettings }> {
   const response = await session.send({ path: "/api/work/settings", method: "GET" });
   if (response.status === 200) {
-    return { response, settings: decodeHostAnswer(WorkSettings)(response.body) };
+    return { response, settings: decodeHostAnswer(FolderSettings)(response.body) };
   }
   if (response.status !== 404) return { response };
   const bootstrap = await session.send({ path: "/api/work/threads/bootstrap", method: "GET" });

@@ -1,7 +1,7 @@
 import { THREAD_COMMAND_BY_ROUTE } from "@octant/contracts/thread-protocol";
 import {
-  ChatCommandResult,
-  CodeCommandResult,
+  FolderlessThreadCommandResult,
+  CheckoutThreadCommandResult,
   FolderThreadCommandResult,
   decodeHostAnswer,
 } from "@octant/contracts";
@@ -221,8 +221,8 @@ async function postThreadCommand(
     row.mode === "work"
       ? decodeHostAnswer(FolderThreadCommandResult)(body)
       : row.mode === "chat"
-        ? decodeHostAnswer(ChatCommandResult)(body)
-        : decodeHostAnswer(CodeCommandResult)(body);
+        ? decodeHostAnswer(FolderlessThreadCommandResult)(body)
+        : decodeHostAnswer(CheckoutThreadCommandResult)(body);
   if (!("kind" in result)) return { status: "refused", message: result.message };
   const settledFrom = result.kind === "thread-updated" ? result.thread.settledFrom : undefined;
   return {

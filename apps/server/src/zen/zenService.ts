@@ -39,9 +39,12 @@ import {
   normalizeZenReferenceUrl,
 } from "@octant/contracts/zen";
 import type { ThreadId } from "@octant/contracts/thread-id";
-import type { ThreadWithoutFolder, FolderlessThreadView } from "@octant/contracts/chat";
+import type {
+  ThreadWithoutFolder,
+  FolderlessThreadView,
+} from "@octant/contracts/folderless-threads";
 import type { CanvasId } from "@octant/contracts/canvas";
-import type { CodeCheckoutId, CodeTerminalId } from "@octant/contracts/code";
+import type { CodeCheckoutId, CodeTerminalId } from "@octant/contracts/checkout-threads";
 import type { WindowId, HostId } from "@octant/contracts/shell";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { AggregateVersion, UtcTimestamp } from "@octant/contracts/events";

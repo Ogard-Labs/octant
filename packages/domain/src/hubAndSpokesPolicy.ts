@@ -15,9 +15,9 @@ import type {
   ProjectId,
   RosterMember,
   SignedHubRoster,
-  WorkAccess,
+  FolderThreadAccess,
 } from "@octant/contracts";
-import { clampWorkAccess, workAccessWithin } from "./guardrailPolicy";
+import { clampFolderThreadAccess, folderThreadAccessWithin } from "./guardrailPolicy";
 import { classifyRemoteListenerAddress } from "./remoteAccessPolicy";
 
 /**
@@ -578,7 +578,7 @@ export function peerGrantThreadActionProjects(peer: AuthorizedPeer): PeerProject
 export function peerGrantThreadActionLevel(
   peer: AuthorizedPeer,
   projectId: ProjectId,
-): WorkAccess | undefined {
+): FolderThreadAccess | undefined {
   const scope = peerGrantThreadActionProjects(peer);
   if (scope === undefined || !scopeCovers(scope, projectId)) return undefined;
   return peerGrantThreadLevel(peer.grant, projectId);
@@ -590,7 +590,7 @@ export function peerGrantThreadActionLevel(
  * for that Project or for all of them, else the grant's level. Ask first when
  * the grant names none, as the full-member grant starts.
  */
-export function peerGrantThreadLevel(grant: PeerGrant, projectId: ProjectId): WorkAccess {
+export function peerGrantThreadLevel(grant: PeerGrant, projectId: ProjectId): FolderThreadAccess {
   // A grant with no delegation item (the hub's, on a spoke) keeps its level
   // on the Start and steer threads item, so a level never brings helpers.
   const levels = grant.delegation ?? grant.threadActions;
@@ -607,7 +607,7 @@ export function peerGrantThreadLevel(grant: PeerGrant, projectId: ProjectId): Wo
  * access only where it covers all Projects, otherwise the level below it.
  * Undefined for a grant that lets them start or steer nothing.
  */
-export function peerGrantLevel(grant: PeerGrant): WorkAccess | undefined {
+export function peerGrantLevel(grant: PeerGrant): FolderThreadAccess | undefined {
   const levels = grant.delegation ?? grant.threadActions;
   if (levels === undefined) return undefined;
   if (levels.fullAccess?.projects === "all") return "full-access";
@@ -620,7 +620,7 @@ export interface PeerAgentsMayDo {
   readonly threadActions?: {
     readonly projects: PeerProjectScope;
     /** The level below Full access. */
-    readonly level: WorkAccess;
+    readonly level: FolderThreadAccess;
     /** The Projects where it is Full access instead. */
     readonly fullAccess?: PeerProjectScope;
   };
@@ -666,7 +666,7 @@ export function peerAgentsMayDo(peer: AuthorizedPeer): PeerAgentsMayDo {
 /** What the receiving computer knows of the thread an action names, when it names one. */
 export interface PeerThreadActionTarget {
   /** The thread's level now. */
-  readonly level: WorkAccess;
+  readonly level: FolderThreadAccess;
   /** Whether this member's agent started it here. */
   readonly startedByMember: boolean;
 }
@@ -675,7 +675,7 @@ export type PeerThreadActionDecision =
   | {
       readonly status: "allowed";
       /** The lower of the caller's level and the grant's: nothing runs above it. */
-      readonly ceiling: WorkAccess;
+      readonly ceiling: FolderThreadAccess;
       /** Below Full access: writes reach only threads this member started, and those threads stay limited. */
       readonly fenced: boolean;
     }
@@ -692,18 +692,18 @@ export type PeerThreadActionDecision =
 export function peerThreadActionAllowed(input: {
   readonly peer: AuthorizedPeer;
   readonly projectId: ProjectId;
-  readonly callerLevel: WorkAccess;
+  readonly callerLevel: FolderThreadAccess;
   readonly target?: PeerThreadActionTarget | undefined;
 }): PeerThreadActionDecision {
   const scope = peerGrantThreadActionProjects(input.peer);
   if (scope === undefined || !scopeCovers(scope, input.projectId)) return { status: "refused" };
   const grantLevel = peerGrantThreadLevel(input.peer.grant, input.projectId);
-  const ceiling = clampWorkAccess(grantLevel, input.callerLevel);
+  const ceiling = clampFolderThreadAccess(grantLevel, input.callerLevel);
   const fenced = grantLevel !== "full-access";
   const target = input.target;
   if (target !== undefined) {
     if (fenced && !target.startedByMember) return { status: "refused" };
-    if (!workAccessWithin(target.level, ceiling)) return { status: "refused" };
+    if (!folderThreadAccessWithin(target.level, ceiling)) return { status: "refused" };
   }
   return { status: "allowed", ceiling, fenced };
 }

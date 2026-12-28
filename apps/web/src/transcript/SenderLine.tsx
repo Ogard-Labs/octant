@@ -21,7 +21,7 @@ import type {
 } from "@octant/contracts/message-sender";
 import { useContext, useId, useState, type ReactNode } from "react";
 import { ResultDisclosure } from "../agents/AgentRunResults";
-import { ChatRichText } from "../chat/ChatRichText";
+import { FolderlessRichText } from "../chat/FolderlessRichText";
 import { StaticMarkdown } from "../markdown/Markdown";
 import { ProjectMark } from "../projects/ProjectMark";
 import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
@@ -209,7 +209,7 @@ export function SenderLine(props: SenderMessageProps) {
           {display ? (
             <StaticMarkdown tree={display.tree} className="chat-rich-text" />
           ) : (
-            <ChatRichText body={text} />
+            <FolderlessRichText body={text} />
           )}
         </div>
       ) : (

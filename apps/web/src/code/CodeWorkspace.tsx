@@ -11,7 +11,7 @@ import { filesCloseTabScope } from "./filesCloseGuard";
 import type { ProjectMemoryProposalClient } from "../projects/ProjectMemoryProposalPrompt";
 import { CodeLocalReview } from "./CodeLocalReview";
 import type { CodeReviewFileRequest } from "./codeReviewNavigation";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import {
   createProjectRepositoriesClient,
   type ProjectRepositoriesClient,
@@ -27,7 +27,7 @@ import type {
 } from "@octant/contracts/code-operations";
 import type { CodeRepositoryTestDefinition } from "@octant/contracts/code-test-definitions";
 import type { ProviderExecutionPolicy } from "@octant/contracts/providers";
-import type { ThreadCheckoutRebindRefusal } from "@octant/contracts/code";
+import type { ThreadCheckoutRebindRefusal } from "@octant/contracts/checkout-threads";
 import {
   APPLE_INPUT_GRANT_MS,
   appleInputGrantIsLive,
@@ -75,7 +75,7 @@ import { CheckoutWorkspace, type CheckoutWorkspaceProps } from "./CheckoutWorksp
 import { composerModeMenu, useHasComposerModeMenu } from "./composerModeMenu";
 import type { CoordinatorWorkersSource } from "./CoordinatorWorkersPanel";
 import type { CheckoutThreadControllers } from "./checkoutThreadControllers";
-import type { CodeController } from "./useCodeController";
+import type { CheckoutThreadController } from "./useCheckoutThreadController";
 import type { OctantHostBridge } from "../shell/hostBridge";
 import type { AppleToolchainClient } from "@octant/client-runtime/apple-toolchain-client";
 import type { AndroidEmulatorRequest } from "@octant/contracts/android-toolchain";
@@ -95,7 +95,7 @@ import type { ImageGenerationClient } from "@octant/client-runtime/image-generat
 import type { ImageGenerationProfileView } from "@octant/contracts";
 import type { CanvasThreadReferenceCard } from "@octant/contracts/canvas-cards";
 import type { HostId } from "@octant/contracts/host";
-import type { CodeTerminalId } from "@octant/contracts/code";
+import type { CodeTerminalId } from "@octant/contracts/checkout-threads";
 import { LOCAL_TOOL_HOST_ID } from "@octant/contracts/tool-actions";
 import { AppleWorkbenchPane, type AppleWorkbenchIntent } from "../apple/AppleWorkbenchPane";
 import { useAppleSimulatorScreen } from "../apple/useAppleSimulatorScreen";
@@ -175,13 +175,13 @@ export interface CodeWorkspaceProps {
     | undefined;
   readonly appleToolchainClient?: AppleToolchainClient;
   readonly approvals?: CodeWorkspaceApprovals;
-  readonly client: CodeClient;
+  readonly client: CheckoutThreadClient;
   /** Optional lazy client for checkout submodule status and retry init. */
   readonly projectRepositoriesClient?: Pick<
     ProjectRepositoriesClient,
     "listCheckoutSubmodules" | "retryCheckoutSubmodules"
   >;
-  readonly controller: CodeController;
+  readonly controller: CheckoutThreadController;
   /** A search hit's provider turn the thread view brings into view once. */
   readonly revealOperationId?: CheckoutWorkspaceProps["revealOperationId"];
   readonly onTurnRevealed?: () => void;
@@ -199,7 +199,7 @@ export interface CodeWorkspaceProps {
    */
   readonly onPinTerminal?: (request: {
     readonly threadId: import("@octant/contracts/thread-id").ThreadId;
-    readonly checkoutId: import("@octant/contracts/code").CodeCheckoutId;
+    readonly checkoutId: import("@octant/contracts/checkout-threads").CodeCheckoutId;
     readonly terminalId: CodeTerminalId;
   }) => void;
   /** Opens one changed repository file as a Code file tab, from the diff. */
@@ -755,8 +755,8 @@ export function AppleWorkbenchSurface(props: {
   readonly liveViewOverSession?: boolean;
   readonly requestApproval?: (request: AppleActionRequest) => Promise<string | undefined>;
   readonly tab: Extract<CodeTab, { readonly kind: "apple-workbench" }>;
-  readonly thread: NonNullable<CodeController["activeView"]>["thread"];
-  readonly checkoutId: NonNullable<CodeController["activeView"]>["checkout"]["id"];
+  readonly thread: NonNullable<CheckoutThreadController["activeView"]>["thread"];
+  readonly checkoutId: NonNullable<CheckoutThreadController["activeView"]>["checkout"]["id"];
 }) {
   const [identity] = useState(() => ({
     actionId: props.createUuid(),
@@ -1348,8 +1348,8 @@ function GitWorkspaceSurface(
     readonly nextUuid: () => string;
     readonly onOpenModeMenu?: () => void;
     readonly scope: {
-      readonly checkoutId: NonNullable<CodeController["activeView"]>["checkout"]["id"];
-      readonly threadId: NonNullable<CodeController["activeView"]>["thread"]["id"];
+      readonly checkoutId: NonNullable<CheckoutThreadController["activeView"]>["checkout"]["id"];
+      readonly threadId: NonNullable<CheckoutThreadController["activeView"]>["thread"]["id"];
     };
     readonly tab: Extract<CodeTab, { readonly kind: "code-git" }>;
     readonly offersPullRequest: boolean;
@@ -1457,7 +1457,7 @@ function GitWorkspaceSurface(
   }, [effectiveRepositoriesClient, effectiveScope, observe]);
 
   const refreshingClient = useMemo(
-    (): CodeClient => ({
+    (): CheckoutThreadClient => ({
       ...props.client,
       async executeOperation(command) {
         const result = await props.client.executeOperation(command);
@@ -1540,8 +1540,8 @@ function PullRequestWorkspaceSurface(
     readonly nextUuid: () => string;
     readonly onOpenModeMenu?: () => void;
     readonly scope: {
-      readonly checkoutId: NonNullable<CodeController["activeView"]>["checkout"]["id"];
-      readonly threadId: NonNullable<CodeController["activeView"]>["thread"]["id"];
+      readonly checkoutId: NonNullable<CheckoutThreadController["activeView"]>["checkout"]["id"];
+      readonly threadId: NonNullable<CheckoutThreadController["activeView"]>["thread"]["id"];
     };
     readonly tab: Extract<CodeTab, { readonly kind: "code-pr" }>;
   },
@@ -1773,8 +1773,8 @@ function checkoutRebindRefusal(reason: ThreadCheckoutRebindRefusal): string {
  * draw it; Files, Review and Run and debug draw the same state with Try again.
  */
 function ThreadCheckoutUnavailable(props: {
-  readonly controller: CodeController;
-  readonly threadId: NonNullable<CodeController["activeView"]>["thread"]["id"];
+  readonly controller: CheckoutThreadController;
+  readonly threadId: NonNullable<CheckoutThreadController["activeView"]>["thread"]["id"];
   readonly reason?: string;
   readonly tool: "terminal" | "tests";
 }) {
@@ -1804,8 +1804,8 @@ function TerminalWorkspaceSurface(
     readonly nextUuid: () => string;
     readonly onOpenModeMenu?: () => void;
     readonly scope: {
-      readonly checkoutId: NonNullable<CodeController["activeView"]>["checkout"]["id"];
-      readonly threadId: NonNullable<CodeController["activeView"]>["thread"]["id"];
+      readonly checkoutId: NonNullable<CheckoutThreadController["activeView"]>["checkout"]["id"];
+      readonly threadId: NonNullable<CheckoutThreadController["activeView"]>["thread"]["id"];
     };
     readonly checkoutAvailability: "available" | "unavailable" | "waiting";
     readonly terminal?: TerminalResult;

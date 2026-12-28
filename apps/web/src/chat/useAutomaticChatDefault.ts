@@ -1,9 +1,9 @@
-import type { ChatSettings } from "@octant/contracts/chat";
+import type { FolderlessSettings } from "@octant/contracts/folderless-threads";
 import type { PickerGroup } from "@octant/domain";
 import { useEffect, useEffectEvent, useRef } from "react";
 import { waitForReconnect } from "../lib/waitForReconnect";
 import { autoConfigureChatDefaults } from "./autoConfigureChatDefaults";
-import type { ChatController } from "./useChatController";
+import type { FolderlessThreadController } from "./useFolderlessThreadController";
 
 /** The first wait after a write that got no answer. It doubles up to the longest. */
 const FIRST_RETRY_MS = 2_000;
@@ -20,7 +20,7 @@ const LONGEST_RETRY_MS = 60_000;
 export function useAutomaticChatDefault(options: {
   /** Another object once the window talks to another host, or to a restarted one. */
   readonly host: object;
-  readonly controller: Pick<ChatController, "bootstrap" | "updateSettings">;
+  readonly controller: Pick<FolderlessThreadController, "bootstrap" | "updateSettings">;
   readonly groups: ReadonlyArray<PickerGroup>;
 }): void {
   const { controller, groups, host } = options;
@@ -30,8 +30,8 @@ export function useAutomaticChatDefault(options: {
   // which must not be written to this one.
   const held = useRef<{
     readonly host: object;
-    readonly former?: ChatSettings | undefined;
-    readonly settings?: ChatSettings;
+    readonly former?: FolderlessSettings | undefined;
+    readonly settings?: FolderlessSettings;
   }>({ host });
   if (held.current.host !== host) held.current = { host, former: read };
   if (read !== undefined && read !== held.current.former) {

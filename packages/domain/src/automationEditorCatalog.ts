@@ -9,10 +9,10 @@ import type {
   AutomationMode,
 } from "@octant/contracts";
 import type {
-  CodeBootstrap,
+  CheckoutThreadBootstrap,
   CodeCheckoutIdentity,
   WorktreeReceiptId,
-} from "@octant/contracts/code";
+} from "@octant/contracts/checkout-threads";
 import {
   decodeBindingReceiptId,
   type BindingReceiptId,
@@ -77,7 +77,7 @@ export interface BuildAutomationEditorCatalogInput {
    * ordinary thread, or when {@link preparedCodeCheckouts} supplies complete
    * durable checkout facts. Incomplete facts stay omitted rather than invented.
    */
-  readonly codeBootstrap?: CodeBootstrap | null | undefined;
+  readonly checkoutThreadBootstrap?: CheckoutThreadBootstrap | null | undefined;
   /**
    * Optional prepared checkout observations keyed by Project. Prefer these
    * over inventing repository/checkout IDs from ProjectSummary alone.
@@ -187,7 +187,7 @@ export function buildAutomationEditorCatalog(
         const option = projectOptionFromSummary(
           input.hostId,
           project,
-          input.codeBootstrap,
+          input.checkoutThreadBootstrap,
           input.preparedCodeCheckouts,
         );
         if (option !== undefined) projects.push(option);
@@ -278,7 +278,7 @@ export function buildAutomationEditorCatalog(
 function projectOptionFromSummary(
   hostId: string,
   project: Extract<ProjectSummary, { type: ThreadRoute }>,
-  codeBootstrap: CodeBootstrap | null | undefined,
+  checkoutThreadBootstrap: CheckoutThreadBootstrap | null | undefined,
   preparedCodeCheckouts: ReadonlyArray<PreparedCodeCheckoutFact> | undefined,
 ): AutomationProjectOption | undefined {
   // A Chat Project holds no folder, so there is no binding revision to name.
@@ -322,7 +322,7 @@ function projectOptionFromSummary(
   const codeBinding = codeBindingFromCompleteFacts(
     hostId,
     project,
-    codeBootstrap,
+    checkoutThreadBootstrap,
     preparedCodeCheckouts,
   );
   if (codeBinding === undefined) return undefined;
@@ -343,10 +343,10 @@ function projectOptionFromSummary(
 function codeBindingFromCompleteFacts(
   hostId: string,
   project: Extract<ProjectSummary, { type: "code" }>,
-  codeBootstrap: CodeBootstrap | null | undefined,
+  checkoutThreadBootstrap: CheckoutThreadBootstrap | null | undefined,
   preparedCodeCheckouts: ReadonlyArray<PreparedCodeCheckoutFact> | undefined,
 ): AutomationBindingReceipt | undefined {
-  const fromThread = codeBindingFromBootstrap(hostId, project, codeBootstrap);
+  const fromThread = codeBindingFromBootstrap(hostId, project, checkoutThreadBootstrap);
   if (fromThread !== undefined) return fromThread;
   return codeBindingFromPrepared(hostId, project, preparedCodeCheckouts);
 }
@@ -354,16 +354,16 @@ function codeBindingFromCompleteFacts(
 function codeBindingFromBootstrap(
   hostId: string,
   project: Extract<ProjectSummary, { type: "code" }>,
-  codeBootstrap: CodeBootstrap | null | undefined,
+  checkoutThreadBootstrap: CheckoutThreadBootstrap | null | undefined,
 ): AutomationBindingReceipt | undefined {
-  if (codeBootstrap === undefined || codeBootstrap === null) return undefined;
-  const thread = codeBootstrap.threads.find(
+  if (checkoutThreadBootstrap === undefined || checkoutThreadBootstrap === null) return undefined;
+  const thread = checkoutThreadBootstrap.threads.find(
     (candidate) =>
       String(candidate.projectId) === String(project.id) &&
       String(candidate.bindingRevisionId) === String(project.bindingRevisionId),
   );
   if (thread === undefined) return undefined;
-  const checkout = codeBootstrap.checkouts.find(
+  const checkout = checkoutThreadBootstrap.checkouts.find(
     (candidate) => String(candidate.id) === String(thread.checkoutId),
   );
   if (checkout === undefined || checkout.kind !== "managed-worktree") return undefined;

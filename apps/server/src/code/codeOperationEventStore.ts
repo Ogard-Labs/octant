@@ -13,31 +13,31 @@ import {
   UtcTimestamp,
   decodeCodeConversationPage,
   decodeCodeConversationWindow,
-  decodeCodeConversationTurnSteps,
-  decodeCodeConversationTurnStepsRequest,
+  decodeCheckoutConversationTurnSteps,
+  decodeCheckoutConversationTurnStepsRequest,
   decodeCodeConversationWindowRequest,
   decodeCodeOperationId,
   decodeThreadId,
   type ThreadId,
-  type CodeAttachmentReference,
+  type CheckoutAttachmentReference,
   type CodeCheckoutId,
   type CodeCheckpoint,
   type CodeOperationEvent,
   type EventEnvelope,
   type CodeConversationPage,
-  type CodeConversationTurnUsage,
+  type CheckoutConversationTurnUsage,
   type CodeConversationUsageTotals,
   type CodeConversationWindow,
-  type CodeConversationTurnSteps,
-  type CodeConversationTurnStepsRequest,
+  type CheckoutConversationTurnSteps,
+  type CheckoutConversationTurnStepsRequest,
   type CodeConversationWindowRequest,
   type CodeConversationStep,
-  type CodeConversationTurn,
-  type CodeConversationTurnHandoff,
+  type CheckoutConversationTurn,
+  type CheckoutConversationTurnHandoff,
   type CodeForkMergeBack,
   type CodeProviderLimit,
   type CodeOperationId,
-  type CodeTurnReviewCapture,
+  type CheckoutTurnReviewCapture,
   type CheckoutThreadActivity,
   type ProviderContextBreakdown,
   type ProviderInstanceId,
@@ -67,7 +67,7 @@ import {
   threadMessagesSteeredInto,
 } from "../messageQueue/threadMessageSteeredRecord";
 import { activityOnlyAddedTextSince } from "../persistence/keptRows";
-import { foldCodeTurnUsage } from "@octant/domain";
+import { foldCheckoutTurnUsage } from "@octant/domain";
 import { codeOperationEventIsTurnActivity } from "@octant/domain/checkout-thread-activity-policy";
 import { Schema } from "effect";
 import type { Journal } from "../persistence/journal";
@@ -238,7 +238,7 @@ export interface ReadCodeConversationWindowInput {
   readonly checkoutId?: CodeCheckoutId;
 }
 
-export interface ReadCodeTurnStepsInput {
+export interface ReadCheckoutTurnStepsInput {
   readonly threadId: ThreadId;
   readonly operationId: CodeOperationId;
   /** The count of steps the caller already holds. */
@@ -252,8 +252,8 @@ export interface ReadCodeTurnStepsInput {
 }
 
 /** A page of a turn's steps, or the refusal of an operation that is not a turn of this thread. */
-export type CodeTurnStepsRead =
-  | { readonly status: "ok"; readonly steps: CodeConversationTurnSteps }
+export type CheckoutTurnStepsRead =
+  | { readonly status: "ok"; readonly steps: CheckoutConversationTurnSteps }
   | { readonly status: "not-found" };
 
 /** A window, or the refusal of an anchor that is not a turn of this thread. */
@@ -536,7 +536,7 @@ export class CodeOperationEventStore {
       startSequence: number;
       cursor: number;
       source: Pick<
-        CodeConversationTurn,
+        CheckoutConversationTurn,
         "operationId" | "checkoutId" | "checkpoint" | "status" | "reviewPreview"
       >;
     }
@@ -1134,7 +1134,7 @@ export class CodeOperationEventStore {
   turnAttachmentOfThread(
     threadId: ThreadId,
     attachmentId: string,
-  ): CodeAttachmentReference | undefined {
+  ): CheckoutAttachmentReference | undefined {
     try {
       for (const envelope of this.#journal.latestThreadEvents({
         aggregateType: "code-operation",
@@ -1158,7 +1158,7 @@ export class CodeOperationEventStore {
     return undefined;
   }
 
-  latestPersonTurnAttachments(threadId: ThreadId): ReadonlyArray<CodeAttachmentReference> {
+  latestPersonTurnAttachments(threadId: ThreadId): ReadonlyArray<CheckoutAttachmentReference> {
     try {
       for (const envelope of this.#journal.latestThreadEvents({
         aggregateType: "code-operation",
@@ -2052,7 +2052,7 @@ export class CodeOperationEventStore {
         readonly at: UtcTimestamp;
         readonly reviewed: Set<string>;
         cursor: number;
-        capture?: CodeTurnReviewCapture;
+        capture?: CheckoutTurnReviewCapture;
       }
     >();
     for (const { operationId, event, occurredAt, cursor } of history.frames) {
@@ -2094,7 +2094,7 @@ export class CodeOperationEventStore {
     operationId: CodeOperationId,
   ):
     | Pick<
-        CodeConversationTurn,
+        CheckoutConversationTurn,
         "operationId" | "checkoutId" | "checkpoint" | "status" | "reviewPreview"
       >
     | undefined {
@@ -2213,14 +2213,14 @@ export class CodeOperationEventStore {
    * (at most 4,096), and returns the page the caller asked for. The earliest
    * steps are the ones kept, as at the live turn.
    */
-  turnSteps(input: ReadCodeTurnStepsInput): CodeTurnStepsRead {
+  turnSteps(input: ReadCheckoutTurnStepsInput): CheckoutTurnStepsRead {
     let threadId: ThreadId;
     let operationId: CodeOperationId;
-    let request: CodeConversationTurnStepsRequest;
+    let request: CheckoutConversationTurnStepsRequest;
     try {
       threadId = decodeThreadId(input.threadId);
       operationId = decodeCodeOperationId(input.operationId);
-      request = decodeCodeConversationTurnStepsRequest({
+      request = decodeCheckoutConversationTurnStepsRequest({
         after: input.after,
         limit: input.limit,
       });
@@ -2251,7 +2251,7 @@ export class CodeOperationEventStore {
     const end = request.after + request.limit;
     return {
       status: "ok",
-      steps: decodeCodeConversationTurnSteps({
+      steps: decodeCheckoutConversationTurnSteps({
         steps: builder.steps.slice(request.after, end),
         ...(builder.steps.length > end ? { nextCursor: end } : {}),
         truncated: builder.stepsTruncated,
@@ -2328,7 +2328,7 @@ export class CodeOperationEventStore {
 
     // A page stops short of its limit rather than pass the byte budget, but
     // always holds the newest turn it reached.
-    const turns: Array<CodeConversationTurn> = [];
+    const turns: Array<CheckoutConversationTurn> = [];
     let bytes = 0;
     let included = 0;
     const steered = starts.length === 0 ? [] : readAgentResultsSteered(this.#journal, threadId);
@@ -2435,7 +2435,7 @@ export class CodeOperationEventStore {
     firstStart: number,
     decode: (envelope: EventEnvelope) => typeof CodeOperationEventFrame.Type | undefined,
   ): CodeConversationUsageTotals | undefined {
-    const usages: Array<CodeConversationTurnUsage> = [];
+    const usages: Array<CheckoutConversationTurnUsage> = [];
     let afterAnchorSequence = 0;
     for (;;) {
       // In turn order, so the window figures are the newest older turn's
@@ -2457,7 +2457,7 @@ export class CodeOperationEventStore {
       }
       if (batch.length < JOURNAL_REPLAY_BATCH_SIZE) break;
     }
-    return foldCodeTurnUsage(undefined, usages);
+    return foldCheckoutTurnUsage(undefined, usages);
   }
 
   /**
@@ -2838,7 +2838,7 @@ function foldTurnFrame(
 /** A usage report as the turn's own figure. */
 function turnUsage(
   event: Extract<CodeOperationEvent, { readonly kind: "usage" }>,
-): CodeConversationTurnUsage {
+): CheckoutConversationTurnUsage {
   return {
     inputTokens: event.inputTokens,
     outputTokens: event.outputTokens,
@@ -2915,11 +2915,11 @@ function startTurn(
  * the turn.
  */
 function withSteeredResults(
-  turn: CodeConversationTurn,
+  turn: CheckoutConversationTurn,
   records: ReadonlyArray<AgentResultSteered>,
   messages: ReadonlyArray<ThreadMessageSteered>,
   questions: ReadonlyArray<HelperQuestionSteered>,
-): CodeConversationTurn {
+): CheckoutConversationTurn {
   const steeredResults = agentResultsSteeredInto(records, String(turn.operationId));
   const steeredQuestions = helperQuestionsSteeredInto(questions, String(turn.operationId));
   const steeredMessages = threadMessagesSteeredInto(
@@ -2944,7 +2944,7 @@ function finishTurn({
   stepLimit: _stepLimit,
   forkMergeBacks,
   ...turn
-}: CodeConversationBuilder): CodeConversationTurn {
+}: CodeConversationBuilder): CheckoutConversationTurn {
   return {
     ...turn,
     ...(forkMergeBacks.length === 0 ? {} : { forkMergeBacks }),
@@ -2985,7 +2985,7 @@ function ownFrame(
 /** The part of a journaled handoff the conversation page shows; the text stays in the content store. */
 function conversationHandoff(
   event: Extract<CodeOperationEvent, { readonly kind: "context-handoff-attached" }>,
-): CodeConversationTurnHandoff {
+): CheckoutConversationTurnHandoff {
   switch (event.reason) {
     case "provider-switch":
     case "rewind":
@@ -3032,40 +3032,40 @@ function conversationHandoff(
 
 type CodeConversationBuilder = {
   startCursor: number;
-  operationId: CodeConversationTurn["operationId"];
-  providerInstanceId: CodeConversationTurn["providerInstanceId"];
-  modelId: CodeConversationTurn["modelId"];
-  sessionId: CodeConversationTurn["sessionId"];
-  prompt: CodeConversationTurn["prompt"];
-  checkoutId?: CodeConversationTurn["checkoutId"];
-  reviewFindingReferences?: CodeConversationTurn["reviewFindingReferences"];
-  threadMentionIds?: CodeConversationTurn["threadMentionIds"];
-  trackerMentions?: CodeConversationTurn["trackerMentions"];
-  checkpoint?: CodeConversationTurn["checkpoint"];
-  executionPolicy?: CodeConversationTurn["executionPolicy"];
-  describedImages?: CodeConversationTurn["describedImages"];
-  usage?: CodeConversationTurn["usage"];
-  handoff?: CodeConversationTurn["handoff"];
-  strictKept?: CodeConversationTurn["strictKept"];
-  loopNotice?: CodeConversationTurn["loopNotice"];
-  stallNotice?: CodeConversationTurn["stallNotice"];
+  operationId: CheckoutConversationTurn["operationId"];
+  providerInstanceId: CheckoutConversationTurn["providerInstanceId"];
+  modelId: CheckoutConversationTurn["modelId"];
+  sessionId: CheckoutConversationTurn["sessionId"];
+  prompt: CheckoutConversationTurn["prompt"];
+  checkoutId?: CheckoutConversationTurn["checkoutId"];
+  reviewFindingReferences?: CheckoutConversationTurn["reviewFindingReferences"];
+  threadMentionIds?: CheckoutConversationTurn["threadMentionIds"];
+  trackerMentions?: CheckoutConversationTurn["trackerMentions"];
+  checkpoint?: CheckoutConversationTurn["checkpoint"];
+  executionPolicy?: CheckoutConversationTurn["executionPolicy"];
+  describedImages?: CheckoutConversationTurn["describedImages"];
+  usage?: CheckoutConversationTurn["usage"];
+  handoff?: CheckoutConversationTurn["handoff"];
+  strictKept?: CheckoutConversationTurn["strictKept"];
+  loopNotice?: CheckoutConversationTurn["loopNotice"];
+  stallNotice?: CheckoutConversationTurn["stallNotice"];
   forkMergeBacks: Array<CodeForkMergeBack>;
-  assistant: Array<CodeConversationTurn["assistant"][number]>;
+  assistant: Array<CheckoutConversationTurn["assistant"][number]>;
   steps: Array<CodeConversationStep>;
   stepsTruncated: boolean;
   assistantTruncated?: true;
   /** Steps this fold keeps; absent keeps the conversation page's summary of 64. */
   stepLimit?: number;
   reasoningMs?: number;
-  status: CodeConversationTurn["status"];
+  status: CheckoutConversationTurn["status"];
   stopRequested?: true;
-  failure?: CodeConversationTurn["failure"];
-  changedFiles?: CodeConversationTurn["changedFiles"];
-  reviewPreview?: CodeConversationTurn["reviewPreview"];
-  delivery?: CodeConversationTurn["delivery"];
-  sender?: CodeConversationTurn["sender"];
-  startedAt: CodeConversationTurn["startedAt"];
-  updatedAt: CodeConversationTurn["updatedAt"];
+  failure?: CheckoutConversationTurn["failure"];
+  changedFiles?: CheckoutConversationTurn["changedFiles"];
+  reviewPreview?: CheckoutConversationTurn["reviewPreview"];
+  delivery?: CheckoutConversationTurn["delivery"];
+  sender?: CheckoutConversationTurn["sender"];
+  startedAt: CheckoutConversationTurn["startedAt"];
+  updatedAt: CheckoutConversationTurn["updatedAt"];
 };
 
 function appendStep(builder: CodeConversationBuilder, step: CodeConversationStep): void {
@@ -3078,7 +3078,7 @@ function appendStep(builder: CodeConversationBuilder, step: CodeConversationStep
 
 function conversationStatus(
   state: "running" | "waiting" | "completed" | "interrupted" | "failed",
-): CodeConversationTurn["status"] {
+): CheckoutConversationTurn["status"] {
   return state === "running" ? "incomplete" : state;
 }
 

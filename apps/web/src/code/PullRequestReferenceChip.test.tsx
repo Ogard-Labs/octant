@@ -7,7 +7,7 @@ import {
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { ChatRichText } from "../chat/ChatRichText";
+import { FolderlessRichText } from "../chat/FolderlessRichText";
 import { PullRequestActionsContext, type PullRequestActions } from "./PullRequestActionsMenu";
 import { PullRequestChip } from "./PullRequestChip";
 import {
@@ -84,7 +84,7 @@ describe("pull request references in thread text", () => {
               linkedKeys: new Set(["ogard-labs/octant#3101"]),
             }}
           >
-            <ChatRichText body="Review #3101 and https://github.com/Ogard-Labs/octant/pull/3101, leave #9999 and https://github.com/other/repo/pull/5 alone." />
+            <FolderlessRichText body="Review #3101 and https://github.com/Ogard-Labs/octant/pull/3101, leave #9999 and https://github.com/other/repo/pull/5 alone." />
           </PullRequestThreadScopeContext>
         </PullRequestCatalogContext>
       </PullRequestActionsContext>,
@@ -187,7 +187,7 @@ describe("pull request references in thread text", () => {
               linkedKeys: new Set(),
             }}
           >
-            <ChatRichText body="See #3101 for context." />
+            <FolderlessRichText body="See #3101 for context." />
           </PullRequestThreadScopeContext>
         </PullRequestCatalogContext>
       </PullRequestActionsContext>,

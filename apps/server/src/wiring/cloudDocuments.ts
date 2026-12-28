@@ -5,18 +5,18 @@ import { createCloudDocumentScopeResolver } from "../documents/cloudDocumentScop
 import { createCloudDocumentService } from "../documents/cloudDocumentService";
 import { isRoutineHostScope } from "../routineHostScope";
 import type { AuthorityWiring } from "./authority";
-import type { CodeWiring } from "./code";
+import type { CheckoutThreadWiring } from "./checkoutThreads";
 import type { CodeRuntimeWiring } from "./codeRuntime";
 import type { FoundationsWiring } from "./foundations";
 import type { ServerStart } from "./serverShape";
-import type { WorkWiring } from "./work";
+import type { FolderThreadWiring } from "./folderThreads";
 
 export function wireCloudDocuments(
   input: Pick<ServerStart, "options" | "persistence"> &
     Pick<AuthorityWiring, "windowAuthorityStore" | "codeSessionAuthority" | "isPairedDeviceScope"> &
-    Pick<CodeWiring, "roots" | "codeWorkingDirectoryProbePath"> &
+    Pick<CheckoutThreadWiring, "roots" | "codeWorkingDirectoryProbePath"> &
     Pick<FoundationsWiring, "folderThreadProjection"> &
-    Pick<WorkWiring, "workTurnService" | "canOpenWorkspaceThread"> &
+    Pick<FolderThreadWiring, "folderTurnService" | "canOpenWorkspaceThread"> &
     Pick<CodeRuntimeWiring, "codeOperationRuntime">,
 ) {
   const { options, persistence, windowAuthorityStore } = input;
@@ -46,7 +46,7 @@ export function wireCloudDocuments(
           mode,
         ),
       readWork: (id) => input.folderThreadProjection.read(id),
-      runningWork: (id) => input.workTurnService.runningTurnAccess(id),
+      runningWork: (id) => input.folderTurnService.runningTurnAccess(id),
       verifyCheckout: async (id, thread, checkout, signal) =>
         input.roots.resolve(id, thread, checkout, input.codeWorkingDirectoryProbePath, signal),
       effectiveCode: (id, thread) => {

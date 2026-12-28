@@ -8,7 +8,7 @@ import type { ThreadPlanAggregate } from "@octant/domain";
 import { PlanService } from "../plan/planService";
 import { PROPOSE_PLAN_TOOL_NAME } from "../plan/planProposalTools";
 import { HOST_DRAINING_REFUSAL, HostDrain } from "../hostDrain";
-import { WorkTurnFileObserver } from "../work/workTurnFileObserver";
+import { FolderTurnFileObserver } from "../work/folderTurnFileObserver";
 import { createAuthenticatedProductDispatch } from "../authenticatedProductRoutes";
 import { createUsageResumePorts } from "../usage/usageResumePorts";
 import {
@@ -31,13 +31,13 @@ import type { CodexAppServerConnection } from "../providers/codexProcess";
 import type { CodexServerMessage } from "../providers/codexProtocol";
 import { ConversationInputTransfer } from "../attachments/conversationInputTransfer";
 import { applyProtectedFilesChoice, currentProtectedFilesChoice } from "../process/secretGuard";
-import { createExistingWorktreeCodeFileRootAuthority } from "../wiring/code";
+import { createExistingWorktreeCodeFileRootAuthority } from "../wiring/checkoutThreads";
 import { withCodeOperationRuntime } from "../wiring/codeRuntime";
 import { waitingAsksForTurns } from "../wiring/authority";
 import { BrowserToolApprovalService } from "../browser/browserToolApprovalService";
 import { ServiceOfferService } from "../offers/serviceOfferService";
 import type { TurnEndSummary } from "../metrics/turnEnd";
-import { createCodeRouteHandler } from "../codeRoutes";
+import { createCodeRouteHandler } from "../checkoutThreadRoutes";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { bindPrincipalRouteContext } from "../principalRouteContext";
 import { createRemoteDevicePrincipal } from "../clientPrincipal";
@@ -155,7 +155,7 @@ import {
 } from "../toolEffects/toolEffectLedger";
 import { openSqlite } from "../persistence/sqlitePort";
 import { CodeSessionAuthorityStore } from "./codeSessionAuthorityStore";
-import { codeTurnExecutionPolicyReader } from "./codeTurnExecutionPolicy";
+import { checkoutTurnExecutionPolicyReader } from "./checkoutTurnExecutionPolicy";
 import { ProductFeedbackService } from "../browser/productFeedbackService";
 import { createProductFeedbackTurnPort } from "../browser/productFeedbackTurnPort";
 import {
@@ -164,7 +164,7 @@ import {
   readProductFeedbackNotes,
 } from "../persistence/productFeedbackProjection";
 import {
-  CodeProjection,
+  CheckoutThreadProjection,
   readCodeRuntimeWorks,
   readCodeRuntimeWorkAggregateVersion,
   readCheckoutThreadActivity,
@@ -172,10 +172,10 @@ import {
   readCodeReviewFinding,
   readCodeReviewFindings,
   reconcileCodeRestart,
-} from "../persistence/codeProjection";
+} from "../persistence/checkoutThreadProjection";
 import {
   codeRestartResumability,
-  continueCodeTurnsCutOffByRestart,
+  continueCheckoutTurnsCutOffByRestart,
   createCodeRestartContinuationAttempts,
   type CodeRestartContinuationPorts,
 } from "./codeRestartContinuation";
@@ -243,12 +243,12 @@ import {
   activeTurnLevel,
   threadWithActiveTurnPosture,
 } from "./codeOperationRuntime";
-import { CodeTurnRunner } from "./codeTurnRunner";
+import { CheckoutTurnRunner } from "./checkoutTurnRunner";
 import { CODE_RUNTIME_WORK_UPDATED, pullRequestCommentDigest } from "./codeRuntimeWorkRecorder";
 import { heldTurnContext } from "../providers/heldTurnContext";
 import { boardRuntimeActivityFromWorks } from "./checkoutBoardService";
 import { CodeEvidenceCapacityExceeded } from "./codeEvidenceStore";
-import { CodeTurnDecisions } from "../turnDecisions/codeTurnDecisions";
+import { CheckoutTurnDecisions } from "../turnDecisions/checkoutTurnDecisions";
 import {
   GitObservationPort,
   type GitObservationResult,
@@ -3459,7 +3459,7 @@ describe("CodeOperationRuntime", () => {
         (placesOnServer
           ? { serverPlacement: "supported" }
           : { serverPlacement: "unsupported" }) as never,
-      serverCodeTurn: () =>
+      serverCheckoutTurn: () =>
         binding === "refused"
           ? { status: "refused", message: "Server is suspended." }
           : binding === "placed"
@@ -3543,7 +3543,7 @@ describe("CodeOperationRuntime", () => {
     const fixture = runtimeFixture({
       provider: providerDriver(connection),
       holdsServerThread: () => true,
-      serverCodeTurn: () =>
+      serverCheckoutTurn: () =>
         binding === "refused"
           ? { status: "refused", message: "Only the Octant Harness runs on a server." }
           : {
@@ -3606,7 +3606,7 @@ describe("CodeOperationRuntime", () => {
     const fixture = runtimeFixture({
       provider: providerDriver(connection),
       holdsServerThread: () => true,
-      serverCodeTurn: () => ({
+      serverCheckoutTurn: () => ({
         status: "bound",
         tools: {
           definitions: [
@@ -3672,7 +3672,7 @@ describe("CodeOperationRuntime", () => {
     const fixture = runtimeFixture({
       provider: providerDriver(connection),
       holdsServerThread: () => true,
-      serverCodeTurn: () => ({
+      serverCheckoutTurn: () => ({
         status: "bound",
         tools: { definitions: [], execute: vi.fn(async () => ({ result: {} })) },
       }),
@@ -4502,7 +4502,7 @@ describe("CodeOperationRuntime", () => {
   );
 
   it("reads a posture it cannot resolve as Plan", () => {
-    const readPosture = codeTurnExecutionPolicyReader({
+    const readPosture = checkoutTurnExecutionPolicyReader({
       readThreadWithCheckout: () => {
         throw new Error("store unavailable");
       },
@@ -8032,7 +8032,7 @@ describe("CodeOperationRuntime", () => {
         observedAt: now,
       }),
     });
-    const observe = vi.spyOn(WorkTurnFileObserver.prototype, "observe").mockReturnValue({
+    const observe = vi.spyOn(FolderTurnFileObserver.prototype, "observe").mockReturnValue({
       finish,
       finishQuietly: vi.fn(async () => undefined),
     });
@@ -9340,7 +9340,7 @@ describe("CodeOperationRuntime", () => {
     const fixture = runtimeFixture({
       provider: providerDriver(connection),
       holdsServerThread: () => true,
-      serverCodeTurn: () => ({
+      serverCheckoutTurn: () => ({
         status: "bound",
         tools: {
           definitions: [
@@ -13298,7 +13298,7 @@ describe("CodeOperationRuntime", () => {
     });
 
     expect(result).toMatchObject({ kind: "terminal-state", state: "running" });
-    expect(fixture.runtimeWorkFailures).toEqual(["journal-unavailable"]);
+    expect(fixture.runtimeFolderThreadFailures).toEqual(["journal-unavailable"]);
     expect(fixture.runtimeWorks()).toEqual([]);
     fixture.close();
   });
@@ -18818,7 +18818,7 @@ function runtimeFixture(options: {
     typeof createCodeOperationRuntime
   >[0]["readAgentRepositoryRevision"];
   contributedTools?: Parameters<typeof createCodeOperationRuntime>[0]["contributedTools"];
-  serverCodeTurn?: Parameters<typeof createCodeOperationRuntime>[0]["serverCodeTurn"];
+  serverCheckoutTurn?: Parameters<typeof createCodeOperationRuntime>[0]["serverCheckoutTurn"];
   holdsServerThread?: Parameters<typeof createCodeOperationRuntime>[0]["holdsServerThread"];
   canvas?: Parameters<typeof createCodeOperationRuntime>[0]["canvas"];
   carryAgentMessages?: Parameters<typeof createCodeOperationRuntime>[0]["carryAgentMessages"];
@@ -19053,7 +19053,7 @@ function runtimeFixture(options: {
       .register(THREAD_EXTERNAL_CONTENT_EVENT_NAMES.ingested, 1, ContentIngestedPayload),
     projections: new ProjectionRegistry()
       .register(new AggregateHeadsProjection())
-      .register(new CodeProjection())
+      .register(new CheckoutThreadProjection())
       .register(new ProductFeedbackProjection())
       .register(new ExternalContentTaintProjection()),
     clock: options.clock ?? (() => now),
@@ -19153,7 +19153,7 @@ function runtimeFixture(options: {
     clock: () => now,
     actor,
   });
-  const runtimeWorkFailures: string[] = [];
+  const runtimeFolderThreadFailures: string[] = [];
   let exitTerminal: (() => void) | undefined;
   const conversationReader = new CodeOperationEventStore({
     journal,
@@ -19378,7 +19378,9 @@ function runtimeFixture(options: {
     ...(options.pullRequestExtended === undefined
       ? {}
       : { pullRequestExtended: options.pullRequestExtended }),
-    ...(options.serverCodeTurn === undefined ? {} : { serverCodeTurn: options.serverCodeTurn }),
+    ...(options.serverCheckoutTurn === undefined
+      ? {}
+      : { serverCheckoutTurn: options.serverCheckoutTurn }),
     ...(options.holdsServerThread === undefined
       ? {}
       : { holdsServerThread: options.holdsServerThread }),
@@ -19573,8 +19575,8 @@ function runtimeFixture(options: {
     ...(options.onPendingRequestWithdrawn === undefined
       ? {}
       : { onPendingRequestWithdrawn: options.onPendingRequestWithdrawn }),
-    reportRuntimeWorkFailure: (failure) => {
-      runtimeWorkFailures.push(failure.kind);
+    reportRuntimeFolderThreadFailure: (failure) => {
+      runtimeFolderThreadFailures.push(failure.kind);
       if (options.throwRuntimeWorkReporter === true) throw new Error("diagnostic reporter failed");
     },
     terminalProcessPort: {
@@ -19780,7 +19782,7 @@ function runtimeFixture(options: {
         clock: () => now,
         actor,
       });
-      return new CodeTurnDecisions({
+      return new CheckoutTurnDecisions({
         threads: async () => [activeThread],
         admitsTurn: (id, candidate) =>
           runtime.admitsTurn?.(id, candidate) ?? Promise.resolve(false),
@@ -19792,7 +19794,7 @@ function runtimeFixture(options: {
         readEvidence: (reference) => evidenceValues.get(reference.contentId),
       });
     },
-    runtimeWorkFailures,
+    runtimeFolderThreadFailures,
     /** The journal under the runtime, so a test can make an append fail. */
     journal,
     /** The store under the journal, as a restarted host's reconciliation reads it. */
@@ -25644,7 +25646,7 @@ it("keeps real Git previews on the original start tree through other writers, th
       `refs/octant/checkpoints/${checkoutId}`,
     );
     expect(retainedRefs.trim()).not.toBe("");
-    let first: import("@octant/contracts").CodeTurnReviewCapture | undefined;
+    let first: import("@octant/contracts").CheckoutTurnReviewCapture | undefined;
     for (let i = 0; i < 8; i++) {
       writeFileSync(join(root, "src/app.ts"), `agent edit ${i}\n`);
       if (i === 3) writeFileSync(join(root, "person.txt"), "independent person edit\n");
@@ -28057,7 +28059,7 @@ describe("continuing a Code turn a restart cut off", () => {
       hosts.push(second.host);
       expect(second.cutOff).toEqual([{ threadId, operationId: String(operationId(61)) }]);
       const recovery = recoveryOn(second.host, second.cutOff);
-      await expect(continueCodeTurnsCutOffByRestart(recovery.ports)).resolves.toEqual({
+      await expect(continueCheckoutTurnsCutOffByRestart(recovery.ports)).resolves.toEqual({
         at: now,
         continued: [{ mode: "code", threadId: String(threadId) }],
         held: [],
@@ -28075,7 +28077,7 @@ describe("continuing a Code turn a restart cut off", () => {
       // Asked again, the thread's newest turn is the continuation, so nothing
       // more starts.
       await expect(
-        continueCodeTurnsCutOffByRestart(recoveryOn(second.host, second.cutOff).ports),
+        continueCheckoutTurnsCutOffByRestart(recoveryOn(second.host, second.cutOff).ports),
       ).resolves.toBeUndefined();
       expect(second.connection.resume).toHaveBeenCalledOnce();
       expect(second.connection.send).toHaveBeenCalledOnce();
@@ -28087,7 +28089,7 @@ describe("continuing a Code turn a restart cut off", () => {
       hosts.push(third.host);
       expect(third.cutOff).toEqual([]);
       await expect(
-        continueCodeTurnsCutOffByRestart(recoveryOn(third.host, third.cutOff).ports),
+        continueCheckoutTurnsCutOffByRestart(recoveryOn(third.host, third.cutOff).ports),
       ).resolves.toBeUndefined();
       expect(third.connection.resume).not.toHaveBeenCalled();
       expect(third.connection.send).not.toHaveBeenCalled();
@@ -28164,7 +28166,7 @@ describe("continuing a Code turn a restart cut off", () => {
       hosts.push(second.host);
       expect(second.cutOff).toEqual([{ threadId, operationId: String(operationId(63)) }]);
       const recovery = recoveryOn(second.host, second.cutOff);
-      const summary = await continueCodeTurnsCutOffByRestart(recovery.ports);
+      const summary = await continueCheckoutTurnsCutOffByRestart(recovery.ports);
       // Continuing the old session would drop the person's unsent request.
       expect(summary?.continued).toEqual([]);
       expect(summary?.held).toEqual([expect.objectContaining({ threadId: String(threadId) })]);
@@ -28186,7 +28188,7 @@ describe("continuing a Code turn a restart cut off", () => {
       hosts.push(next.host);
       expect(next.cutOff).toEqual([{ threadId, operationId: String(operationId(61)) }]);
       await expect(
-        continueCodeTurnsCutOffByRestart(recoveryOn(next.host, next.cutOff).ports),
+        continueCheckoutTurnsCutOffByRestart(recoveryOn(next.host, next.cutOff).ports),
       ).resolves.toMatchObject({ continued: [{ threadId: String(threadId) }], held: [] });
       await vi.waitFor(() => expect(next.connection.send).toHaveBeenCalledOnce());
       expect(next.connection.resume).toHaveBeenCalledOnce();
@@ -28493,7 +28495,7 @@ describe("continuing a Code turn a restart cut off", () => {
     const settled = Promise.withResolvers<void>();
     // A runner that journals the provider's failure, then dies once the
     // shutdown has begun without ever reporting how the turn ended.
-    const run = vi.spyOn(CodeTurnRunner.prototype, "run").mockImplementation((input) =>
+    const run = vi.spyOn(CheckoutTurnRunner.prototype, "run").mockImplementation((input) =>
       Effect.gen(function* () {
         yield* input.persistEvent({
           category: "failure",
@@ -28548,7 +28550,7 @@ describe("continuing a Code turn a restart cut off", () => {
       const next = restartAfter(first.host);
       hosts.push(next.host);
       const recovery = recoveryOn(next.host, next.cutOff, { quitByPerson: true });
-      await expect(continueCodeTurnsCutOffByRestart(recovery.ports)).resolves.toEqual({
+      await expect(continueCheckoutTurnsCutOffByRestart(recovery.ports)).resolves.toEqual({
         at: now,
         continued: [],
         held: [
@@ -28582,7 +28584,7 @@ describe("continuing a Code turn a restart cut off", () => {
         const next = restartAfter(previous);
         hosts.push(next.host);
         await expect(
-          continueCodeTurnsCutOffByRestart(recoveryOn(next.host, next.cutOff).ports),
+          continueCheckoutTurnsCutOffByRestart(recoveryOn(next.host, next.cutOff).ports),
         ).resolves.toMatchObject({ held: [], continued: [{ threadId: String(threadId) }] });
         await vi.waitFor(() => expect(next.connection.send).toHaveBeenCalledOnce());
         expect(
@@ -28593,7 +28595,7 @@ describe("continuing a Code turn a restart cut off", () => {
       const last = restartAfter(previous);
       hosts.push(last.host);
       await expect(
-        continueCodeTurnsCutOffByRestart(recoveryOn(last.host, last.cutOff).ports),
+        continueCheckoutTurnsCutOffByRestart(recoveryOn(last.host, last.cutOff).ports),
       ).resolves.toMatchObject({
         continued: [],
         held: [{ threadId: String(threadId), reason: "crash-loop" }],
@@ -28643,7 +28645,7 @@ describe("continuing a Code turn a restart cut off", () => {
       const recovery = recoveryOn(next.host, next.cutOff, {
         uncertainToolCall: toolCallCutOff(next.host.connection, String(operationId(61)), "edit"),
       });
-      await expect(continueCodeTurnsCutOffByRestart(recovery.ports)).resolves.toMatchObject({
+      await expect(continueCheckoutTurnsCutOffByRestart(recovery.ports)).resolves.toMatchObject({
         continued: [],
         held: [
           {
@@ -28679,7 +28681,7 @@ describe("continuing a Code turn a restart cut off", () => {
       const recovery = recoveryOn(next.host, next.cutOff, {
         uncertainToolCall: toolCallCutOff(next.host.connection, String(operationId(61)), "read"),
       });
-      await expect(continueCodeTurnsCutOffByRestart(recovery.ports)).resolves.toMatchObject({
+      await expect(continueCheckoutTurnsCutOffByRestart(recovery.ports)).resolves.toMatchObject({
         continued: [{ mode: "code", threadId: String(threadId) }],
         held: [],
       });
@@ -28706,7 +28708,7 @@ describe("continuing a Code turn a restart cut off", () => {
       const next = restartAfter(first.host);
       hosts.push(next.host);
       const recovery = recoveryOn(next.host, next.cutOff);
-      await expect(continueCodeTurnsCutOffByRestart(recovery.ports)).resolves.toMatchObject({
+      await expect(continueCheckoutTurnsCutOffByRestart(recovery.ports)).resolves.toMatchObject({
         continued: [],
         held: [{ threadId: String(threadId), reason: "uncertain-external-action" }],
       });
@@ -28737,7 +28739,7 @@ describe("continuing a Code turn a restart cut off", () => {
       const next = restartAfter(first.host);
       hosts.push(next.host);
       await expect(
-        continueCodeTurnsCutOffByRestart(recoveryOn(next.host, next.cutOff, overrides).ports),
+        continueCheckoutTurnsCutOffByRestart(recoveryOn(next.host, next.cutOff, overrides).ports),
       ).resolves.toMatchObject({ continued: [], held: [{ threadId: String(threadId), reason }] });
       expect(next.connection.send).not.toHaveBeenCalled();
     } finally {
@@ -28752,7 +28754,7 @@ describe("continuing a Code turn a restart cut off", () => {
       const next = restartAfter(first.host);
       hosts.push(next.host);
       await expect(
-        continueCodeTurnsCutOffByRestart(recoveryOn(next.host, next.cutOff).ports),
+        continueCheckoutTurnsCutOffByRestart(recoveryOn(next.host, next.cutOff).ports),
       ).resolves.toMatchObject({
         continued: [],
         held: [{ threadId: String(threadId), reason: "cannot-resume" }],
@@ -28794,7 +28796,7 @@ describe("continuing a Code turn a restart cut off", () => {
       hosts.push(next.host);
       expect(next.cutOff).toEqual([]);
       await expect(
-        continueCodeTurnsCutOffByRestart(recoveryOn(next.host, next.cutOff).ports),
+        continueCheckoutTurnsCutOffByRestart(recoveryOn(next.host, next.cutOff).ports),
       ).resolves.toBeUndefined();
       expect(next.connection.send).not.toHaveBeenCalled();
     } finally {

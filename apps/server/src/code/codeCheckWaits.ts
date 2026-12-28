@@ -2,7 +2,7 @@ import {
   decodeCodeCheckWaitRecorded,
   type CodeCheckTarget,
   type CodeCheckWaitRecorded,
-  type CodeNavigation,
+  type CheckoutThreadNavigation,
   type ThreadWithCheckout,
   type ThreadId,
   type WindowId,
@@ -51,7 +51,7 @@ interface Scope {
 }
 
 export interface CheckWaitSession {
-  readonly decorate: <T extends CodeNavigation>(value: T) => T;
+  readonly decorate: <T extends CheckoutThreadNavigation>(value: T) => T;
   readonly admit: (
     thread: ThreadWithCheckout,
     target: CodeCheckTarget,

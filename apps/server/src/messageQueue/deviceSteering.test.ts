@@ -1,5 +1,9 @@
 import type { ThreadRoute } from "@octant/contracts/thread-route";
-import { decodeThreadMessageQueueScope, decodeWindowId, type WorkAccess } from "@octant/contracts";
+import {
+  decodeThreadMessageQueueScope,
+  decodeWindowId,
+  type FolderThreadAccess,
+} from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { createRestrictedDeviceScope } from "../hostPersonScope";
 import { LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
@@ -67,7 +71,7 @@ describe("who may send a message into the running turn", () => {
 });
 
 describe("the limits of a turn the device sends itself", () => {
-  const levels = (running: WorkAccess, own: WorkAccess) => ({ running, own });
+  const levels = (running: FolderThreadAccess, own: FolderThreadAccess) => ({ running, own });
 
   it("keeps a phone's message out of a turn above the level its own turn would run at", () => {
     // A window's Full access for the session is that window's alone.

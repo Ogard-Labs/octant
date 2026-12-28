@@ -8,7 +8,7 @@ import {
   decodeThreadWithFolderGrant,
   decodeWindowId,
   type Project,
-  type WorkAccess,
+  type FolderThreadAccess,
 } from "@octant/contracts";
 import { CodeSessionAuthorityStore } from "../code/codeSessionAuthorityStore";
 import { FolderThreadProjection } from "../work/folderThreadProjection";
@@ -64,7 +64,7 @@ function fixture() {
   const session = new CodeSessionAuthorityStore();
   let codeRecord = code;
   let codeDefault: "approval-gated" | "full-access" = "approval-gated";
-  let running: WorkAccess | undefined;
+  let running: FolderThreadAccess | undefined;
   let active = true;
   let allowed = true;
   let plan = false;
@@ -80,8 +80,8 @@ function fixture() {
             lifecycle: active ? "active" : "archived",
           } as unknown as Project)
         : undefined,
-    codeSettings: () => ({ defaultExecutionPolicy: codeDefault }),
-    workSettings: () => ({
+    checkoutSettings: () => ({ defaultExecutionPolicy: codeDefault }),
+    folderSettings: () => ({
       defaultAccess: codeDefault === "full-access" ? "full-access" : "ask-first",
     }),
     canAccessCodeProject: () => allowed,
@@ -98,7 +98,7 @@ function fixture() {
     },
     projection,
     session,
-    setRunning: (value: WorkAccess | undefined) => {
+    setRunning: (value: FolderThreadAccess | undefined) => {
       running = value;
     },
     setProject: (value: object, personDefault: "approval-gated" | "full-access") => {

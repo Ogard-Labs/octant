@@ -12,7 +12,7 @@ import {
   ListenerUnreachable,
 } from "@octant/client-runtime/remote-listener-trust";
 import { createArchivedWorktreesClient } from "@octant/client-runtime/archived-worktrees-client";
-import { createCodeClient } from "@octant/client-runtime/code-client";
+import { createCheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import { createHostControlClient } from "@octant/client-runtime/host-control-client";
 import { createPairedProviderUsageLimits } from "@octant/client-runtime/paired-provider-usage-limits";
 import { createPairedThreadSecretsClient } from "@octant/client-runtime/paired-thread-secrets-client";
@@ -24,7 +24,7 @@ import {
   decodeRelayAddress,
 } from "@octant/contracts";
 import { decodeThreadId } from "@octant/contracts/thread-id";
-import { MAX_CODE_ATTACHMENT_BYTES } from "@octant/contracts/code";
+import { MAX_CODE_ATTACHMENT_BYTES } from "@octant/contracts/checkout-threads";
 import { decodeHostId } from "@octant/contracts/host";
 import { decodeProjectId } from "@octant/contracts/projects";
 import {
@@ -1757,7 +1757,7 @@ describe("reaching a paired computer when away", () => {
       tombstones: [],
     });
 
-    const code = createCodeClient({
+    const code = createCheckoutThreadClient({
       baseUrl: "http://127.0.0.1",
       fetch: pairedFetch,
       windowCapability: "",

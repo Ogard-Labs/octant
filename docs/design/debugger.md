@@ -33,7 +33,7 @@ person confirms it.
   `apps/server/src/code/codeToolchainRegistry.ts` detects built-in host PATH
   presets (`debugpy-adapter`, `js-debug-adapter`/`vscode-js-debug`, `dlv dap`,
   `lldb-dap`/`lldb-vscode`/`codelldb`) without auto-installing anything, and
-  loads host-owner custom debug adapters from `CodeSettings.codeToolchains`,
+  loads host-owner custom debug adapters from `CheckoutSettings.codeToolchains`,
   configured in **Settings › Editor & terminal** from a local window only
   (paired devices, hub-introduced devices, and agent sessions receive 403).
 - **Declaration.** Each preset or custom adapter carries an
@@ -59,12 +59,12 @@ person confirms it.
     program's child processes, and how it announces one
     ([Child processes](#child-processes)).
 - **Verified at every start.** Every resolved binary is canonicalized with
-  `realpath` and hashed with SHA-256. The digest and `CodeSettings.version`
+  `realpath` and hashed with SHA-256. The digest and `CheckoutSettings.version`
   form the `packageState` a debug-configuration confirmation covers, so any
   binary change or toolchain setting edit invalidates prior confirmations and
   forces re-confirmation. Right before launch, `executable()` re-hashes the
   file and aborts launch if the digest changed on disk. Disabling or changing
-  an adapter in `CodeSettings` immediately sweeps and stops active sessions.
+  an adapter in `CheckoutSettings` immediately sweeps and stops active sessions.
 
 **Supersedes Decision DB1 (no extension-package wrapper required):** Built-in
 presets are still never bundled or auto-installed by Octant; they detect
@@ -1081,7 +1081,7 @@ Automated suites verify the seam and start policy
 `extensions.test.ts`, `codeDebug.test.ts`, `extensionLifecycleService.test.ts`),
 the confined DAP session host and child-process relay under Bubblewrap and
 macOS Seatbelt CI (`codeDebugServiceProcess.test.ts`,
-`debugAdapterConnection.test.ts`, `codeRoutes.test.ts`,
+`debugAdapterConnection.test.ts`, `checkoutThreadRoutes.test.ts`,
 `diagnosticsExportService.test.ts`), and the Run and debug panel and editor
 gutter breakpoints (`RunDebugPanel.test.tsx`, `MonacoEditorPane.test.tsx`,
 `codeDebugClient.test.ts`). Real `debugpy` 1.8.22 verified breakpoints, stack,

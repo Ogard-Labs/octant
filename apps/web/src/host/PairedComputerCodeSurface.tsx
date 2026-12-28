@@ -12,7 +12,7 @@ import {
   type RemoteSessionStanding,
 } from "@octant/client-runtime";
 import type { ThreadId } from "@octant/contracts/thread-id";
-import type { CodeCheckoutIdentity, ThreadWithCheckout } from "@octant/contracts/code";
+import type { CodeCheckoutIdentity, ThreadWithCheckout } from "@octant/contracts/checkout-threads";
 import { LOCAL_HOST_ID, type HostId, type HostIdentity } from "@octant/contracts/host";
 import { buildModelPickerGroups, type CreateHostViewScope } from "@octant/domain";
 import { useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
@@ -29,7 +29,7 @@ import { HostSelector } from "../shell/HostSelector";
 import type { PairedComputersBridge } from "../shell/hostBridge";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { VideoClientContext } from "../video/ThreadVideoClips";
-import { createPairedComputerCodeClients } from "./pairedComputerCodeClients";
+import { createPairedComputerCheckoutThreadClients } from "./pairedComputerCheckoutThreadClients";
 import { PairedComputerConnectDialog } from "./PairedComputerConnectDialog";
 import type { ThreadServerPreview } from "./PairedThreadBrowser";
 import { PairedComputerThreadServers } from "./PairedComputerThreadServers";
@@ -96,7 +96,7 @@ export interface PairedComputerCodeSurfaceProps {
 export function PairedComputerCodeSurface(props: PairedComputerCodeSurfaceProps) {
   const inboxNavigation = useContext(InboxNavigationContext);
   const { bridge } = props;
-  const clients = useMemo(() => createPairedComputerCodeClients(bridge), [bridge]);
+  const clients = useMemo(() => createPairedComputerCheckoutThreadClients(bridge), [bridge]);
   const localServers = useMemo(
     () =>
       createLocalServerClient({

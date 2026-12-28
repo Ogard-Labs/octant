@@ -7,7 +7,7 @@ import type {
 import type { HostId } from "@octant/contracts/host";
 import { accessLevelName } from "@octant/domain/access-level-names";
 import type { FolderThreadClient } from "@octant/client-runtime/folder-thread-client";
-import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
+import type { FolderTurnClient } from "@octant/client-runtime/folder-turn-client";
 import { useState } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { AskAnswer, AskWell, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
@@ -31,7 +31,7 @@ export interface WorkCoordinatorProposalCardsProps {
     FolderThreadClient,
     "readCoordinator" | "executeCoordinator" | "executeCoordinatorProposal"
   >;
-  readonly turnClient?: Pick<WorkTurnClient, "startFirstTurn">;
+  readonly turnClient?: Pick<FolderTurnClient, "startFirstTurn">;
   readonly hostId?: HostId;
   readonly changeRevision?: number;
   readonly onOpenThread: (threadId: ThreadId, title?: string) => void;

@@ -15,13 +15,13 @@ import {
   CorrelationId,
   CONTEXT_COMPACTION_EVENT_NAMES,
   decodeAgentRunStatusChanged,
-  decodeChatAttemptUpdated,
-  decodeChatTurnCreated,
+  decodeFolderlessAttemptUpdated,
+  decodeFolderlessTurnCreated,
   decodeContextCompactionCompleted,
   decodeContextCompactionFailed,
   decodeUsageResumeScheduled,
-  decodeWorkTurnAccepted,
-  decodeWorkTurnUpdated,
+  decodeFolderTurnAccepted,
+  decodeFolderTurnUpdated,
   EventId,
   USAGE_RESUME_CANCELLED,
   USAGE_RESUME_SCHEDULED,
@@ -34,7 +34,7 @@ import {
 import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import type { SqliteConnection } from "../persistence/sqlitePort";
-import { readAggregateVersion } from "../persistence/chatProjection";
+import { readAggregateVersion } from "../persistence/folderlessThreadProjection";
 import type { Journal } from "../persistence/journal";
 import {
   listPendingUsageResumes,
@@ -256,7 +256,7 @@ export class UsageResumeService {
         case "chat.turn-created@1": {
           const pending = this.#pending.get(pendingKey("thread.text", event.aggregateId));
           if (pending === undefined) break;
-          const { turn } = decodeChatTurnCreated(event.payload);
+          const { turn } = decodeFolderlessTurnCreated(event.payload);
           if (String(turn.id) !== String(pending.record.turnId)) {
             void this.#invalidate(pending, "A newer turn started on the thread.");
           }
@@ -265,7 +265,7 @@ export class UsageResumeService {
         case "chat.attempt-updated@1": {
           const pending = this.#pending.get(pendingKey("thread.text", event.aggregateId));
           if (pending === undefined) break;
-          const { attempt } = decodeChatAttemptUpdated(event.payload);
+          const { attempt } = decodeFolderlessAttemptUpdated(event.payload);
           if (String(attempt.turnId) !== String(pending.record.turnId)) break;
           if (
             String(attempt.id) !== String(pending.record.attemptId) ||
@@ -282,7 +282,7 @@ export class UsageResumeService {
         case "work.turn-accepted@1": {
           const pending = this.#pending.get(pendingKey("thread.folder", event.aggregateId));
           if (pending === undefined) break;
-          const accepted = decodeWorkTurnAccepted(event.payload);
+          const accepted = decodeFolderTurnAccepted(event.payload);
           if (String(accepted.turnId) !== String(pending.record.turnId)) {
             void this.#invalidate(pending, "A newer turn started on the thread.");
           }
@@ -291,7 +291,7 @@ export class UsageResumeService {
         case "work.turn-updated@1": {
           const pending = this.#pending.get(pendingKey("thread.folder", event.aggregateId));
           if (pending === undefined) break;
-          const updated = decodeWorkTurnUpdated(event.payload);
+          const updated = decodeFolderTurnUpdated(event.payload);
           if (
             String(updated.turnId) === String(pending.record.turnId) &&
             updated.status !== "waiting"

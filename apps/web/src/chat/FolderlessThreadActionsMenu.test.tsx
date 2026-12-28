@@ -202,7 +202,7 @@ describe("handing off a Chat thread from its actions menu", () => {
     const user = userEvent.setup();
     render(<FolderlessThreadActionsMenu view={view} />);
     // A "…" that opened a menu of two rows hid both behind one more press.
-    // ChatWorkspace's copy tests press the button itself.
+    // FolderlessWorkspace's copy tests press the button itself.
     expect(screen.queryByRole("button", { name: "Thread actions" })).toBeNull();
     expect(screen.getByRole("button", { name: "Save as Markdown" })).toBeVisible();
     await user.hover(screen.getByRole("button", { name: "Copy conversation" }));

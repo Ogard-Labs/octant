@@ -10,11 +10,11 @@ import {
   type ProviderModelId,
   type WindowId,
 } from "@octant/contracts";
-import type { CodeRouteService } from "../codeRoutes";
+import type { CodeRouteService } from "../checkoutThreadRoutes";
 import type { WorkPromotionCheckoutThreadPort } from "./workPromotionService";
 
 export interface CreateWorkPromotionCheckoutThreadPortOptions {
-  readonly codeService: Pick<CodeRouteService, "execute" | "bootstrap">;
+  readonly checkoutThreadService: Pick<CodeRouteService, "execute" | "bootstrap">;
   readonly clock: () => string;
 }
 
@@ -33,7 +33,7 @@ export function createWorkPromotionCheckoutThreadPort(
     async createApprovalGatedThread(input) {
       const threadId = decodeThreadId(String(input.proposalId));
       const existing = await readThreadIfPresent(
-        options.codeService,
+        options.checkoutThreadService,
         input.authenticatedWindowId,
         threadId,
       );
@@ -42,7 +42,7 @@ export function createWorkPromotionCheckoutThreadPort(
         return { checkoutThreadId: threadId };
       }
 
-      const prepared = await options.codeService.execute(input.authenticatedWindowId, {
+      const prepared = await options.checkoutThreadService.execute(input.authenticatedWindowId, {
         kind: "prepare-code-project-checkout",
         projectId: input.targetCodeProjectId,
       });
@@ -73,7 +73,7 @@ export function createWorkPromotionCheckoutThreadPort(
       });
       assertNoAuthorityLeakage(thread, input.originArtifactRefs);
 
-      const created = await options.codeService.execute(input.authenticatedWindowId, {
+      const created = await options.checkoutThreadService.execute(input.authenticatedWindowId, {
         kind: THREAD_COMMAND.checkout.create,
         thread,
       });
@@ -87,12 +87,12 @@ export function createWorkPromotionCheckoutThreadPort(
     },
     async cancelCheckoutThread(input) {
       const thread = await readThreadIfPresent(
-        options.codeService,
+        options.checkoutThreadService,
         input.authenticatedWindowId,
         input.checkoutThreadId,
       );
       if (thread === undefined || thread.lifecycle === "archived") return;
-      await options.codeService.execute(input.authenticatedWindowId, {
+      await options.checkoutThreadService.execute(input.authenticatedWindowId, {
         kind: THREAD_COMMAND.checkout.changeLifecycle,
         threadId: input.checkoutThreadId,
         expectedVersion: thread.version,
@@ -103,12 +103,12 @@ export function createWorkPromotionCheckoutThreadPort(
 }
 
 async function readThreadIfPresent(
-  codeService: Pick<CodeRouteService, "bootstrap">,
+  checkoutThreadService: Pick<CodeRouteService, "bootstrap">,
   windowId: WindowId,
   threadId: ThreadId,
 ) {
   try {
-    const bootstrap = await codeService.bootstrap(windowId);
+    const bootstrap = await checkoutThreadService.bootstrap(windowId);
     return bootstrap.threads.find((thread) => String(thread.id) === String(threadId));
   } catch {
     return undefined;

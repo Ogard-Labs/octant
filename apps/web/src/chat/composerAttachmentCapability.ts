@@ -1,9 +1,9 @@
 import {
   CHAT_ATTACHMENT_MEDIA_TYPES,
   NATIVE_VIDEO_ATTACHMENT_MEDIA_TYPES,
-} from "@octant/contracts/chat";
+} from "@octant/contracts/folderless-threads";
 import type { ProviderInputModality, ProviderObservedState } from "@octant/contracts/providers";
-import type { ChatComposerAttachmentCapability } from "./ChatComposer";
+import type { FolderlessComposerAttachmentCapability } from "./FolderlessComposer";
 
 /**
  * Largest attachment the host will accept. Mirrors the provider contract's own
@@ -115,7 +115,7 @@ export function chatFileRefusal(
 export function buildImageAttachmentCapability(
   observation: ProviderObservedState | undefined,
   modelId: string,
-): ChatComposerAttachmentCapability {
+): FolderlessComposerAttachmentCapability {
   if (observation?.capabilities.nativeAttachments !== "supported") {
     return {
       kind: "unavailable",

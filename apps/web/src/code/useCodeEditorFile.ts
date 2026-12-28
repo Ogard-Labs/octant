@@ -1,10 +1,13 @@
-import type { CodeClient, CodeFileOpenResult } from "@octant/client-runtime/code-client";
-import { CodeClientFailure } from "@octant/client-runtime/code-client";
-import type { CodeRelativePath, ThreadWithCheckout } from "@octant/contracts/code";
+import type {
+  CheckoutThreadClient,
+  CodeFileOpenResult,
+} from "@octant/client-runtime/checkout-thread-client";
+import { CheckoutThreadClientFailure } from "@octant/client-runtime/checkout-thread-client";
+import type { CodeRelativePath, ThreadWithCheckout } from "@octant/contracts/checkout-threads";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { checkoutUnreadableReason } from "./checkoutUnreadableReason";
 import type { CodeEditorFileProjection } from "./MonacoEditorPane";
-import type { CodeController } from "./useCodeController";
+import type { CheckoutThreadController } from "./useCheckoutThreadController";
 
 /**
  * Open the tab's file through the host and project the strict open envelope
@@ -35,7 +38,7 @@ import type { CodeController } from "./useCodeController";
  * both be set; only a scope change clears both.
  */
 export function useCodeEditorFile(options: {
-  readonly client: CodeClient;
+  readonly client: CheckoutThreadClient;
   readonly enabled: boolean;
   /**
    * Defers opening an unopened file while its cloud machine is still waking,
@@ -43,8 +46,8 @@ export function useCodeEditorFile(options: {
    */
   readonly waitUntilReady?: boolean;
   readonly relativePath?: CodeRelativePath;
-  readonly threadId?: NonNullable<CodeController["activeView"]>["thread"]["id"];
-  readonly checkoutId?: NonNullable<CodeController["activeView"]>["checkout"]["id"];
+  readonly threadId?: NonNullable<CheckoutThreadController["activeView"]>["thread"]["id"];
+  readonly checkoutId?: NonNullable<CheckoutThreadController["activeView"]>["checkout"]["id"];
   readonly executionPolicy?: ThreadWithCheckout["executionPolicy"];
 }): {
   readonly file: CodeEditorFileProjection | undefined;
@@ -152,7 +155,7 @@ export function useCodeEditorFile(options: {
  * a malformed answer — gets a plain one rather than the transport's wording.
  */
 function editorFileOpenError(error: unknown): string {
-  if (error instanceof CodeClientFailure) return checkoutUnreadableReason(error.message);
+  if (error instanceof CheckoutThreadClientFailure) return checkoutUnreadableReason(error.message);
   return "The file is unavailable. Reconnect and retry.";
 }
 
@@ -196,10 +199,10 @@ function editorFileFailureText(code: string): string {
 
 export function editorFileProjection(
   scope: {
-    readonly checkoutId: NonNullable<CodeController["activeView"]>["checkout"]["id"];
+    readonly checkoutId: NonNullable<CheckoutThreadController["activeView"]>["checkout"]["id"];
     readonly executionPolicy: ThreadWithCheckout["executionPolicy"];
     readonly path: CodeRelativePath;
-    readonly threadId: NonNullable<CodeController["activeView"]>["thread"]["id"];
+    readonly threadId: NonNullable<CheckoutThreadController["activeView"]>["thread"]["id"];
   },
   result: CodeFileOpenResult,
 ): CodeEditorFileProjection {

@@ -7,7 +7,7 @@ import {
   type MobileInboxRow,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
-import { decodeCodeBootstrap, decodeCodeProjectPullRequestView } from "@octant/contracts";
+import { decodeCheckoutThreadBootstrap, decodeCodeProjectPullRequestView } from "@octant/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Alert, AppState } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -620,7 +620,7 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
         method: "GET",
         path: "/api/code/bootstrap",
       });
-      const checkoutThread = decodeCodeBootstrap(await response.json()).threads[0];
+      const checkoutThread = decodeCheckoutThreadBootstrap(await response.json()).threads[0];
       if (!checkoutThread) throw new Error("Missing sample checkout");
       await act(async () =>
         root.render(
@@ -661,7 +661,7 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
       method: "GET",
       path: "/api/code/bootstrap",
     });
-    const checkoutThread = decodeCodeBootstrap(await response.json()).threads[0];
+    const checkoutThread = decodeCheckoutThreadBootstrap(await response.json()).threads[0];
     if (!checkoutThread) throw new Error("Missing sample checkout");
     const offer = vi.fn();
     await act(async () =>

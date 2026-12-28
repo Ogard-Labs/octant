@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { Persistence, makePersistenceLive } from "../persistence/persistenceService";
 import { ProjectService } from "../projectService";
 import { BindingReceiptStore } from "../bindingReceiptStore";
-import { CodeService } from "../code/codeService";
+import { CheckoutThreadService } from "../code/checkoutThreadService";
 import { CodeContentStore } from "../code/codeContentStore";
 import { FolderThreadService } from "../work/folderThreadService";
 import {
@@ -1097,7 +1097,7 @@ describe("owner posture routes with the production Code and Project services", (
             const unavailable = async (): Promise<never> => {
               throw new Error("A posture change must not use a window or a file port.");
             };
-            const code = new CodeService({
+            const code = new CheckoutThreadService({
               persistence,
               access: { canBrowseProject: () => false, canAccessProject: () => false },
               checkouts: { observe: unavailable },
@@ -1462,7 +1462,7 @@ describe("owner routes for a Code thread's wake switches", () => {
             const unavailable = async (): Promise<never> => {
               throw new Error("A wake change must not use a window or a file port.");
             };
-            const code = new CodeService({
+            const code = new CheckoutThreadService({
               persistence,
               access: { canBrowseProject: () => false, canAccessProject: () => false },
               checkouts: { observe: unavailable },

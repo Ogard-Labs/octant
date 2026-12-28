@@ -1,7 +1,7 @@
 import { isComputerUseSelection } from "@octant/plugin-host/computer-use";
 import { isBrowserUseSelection } from "@octant/plugin-host/browser-use";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
-import type { ThreadWithoutFolder } from "@octant/contracts/chat";
+import type { ThreadWithoutFolder } from "@octant/contracts/folderless-threads";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import type {

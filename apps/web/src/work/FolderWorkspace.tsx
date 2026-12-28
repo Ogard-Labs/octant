@@ -43,7 +43,7 @@ import { ContinueElsewhere } from "../continuity/ContinueElsewhere";
 import { useContinuationInputPolicy } from "../continuity/useContinuationInputPolicy";
 import { ConversationInputs } from "../continuity/ConversationInputs";
 import { sideChatDraftNotice } from "../composer/sideChatDraftNotice";
-import { serverCheckoutThreadProviderGroups } from "../code/composer/serverCodeComposer";
+import { serverCheckoutThreadProviderGroups } from "../code/composer/serverCheckoutComposer";
 import { serverCodeProjectFor, useServerCodeProjects } from "../projects/serverProjectEntries";
 import { useCloudMachineProjectWake } from "../projects/useCloudMachineProjectWake";
 import { threadCompactionSubject } from "../context/CompactionDivider";
@@ -53,30 +53,30 @@ import { useComposerReturnCompaction } from "../context/returnCompaction";
 import { ComposerAttachButton, type ComposerThreadAction } from "../composer/ComposerAttachButton";
 import { ComposerPlace, ComposerServerPlace } from "../composer/ComposerPlace";
 import {
-  decodeWorkAttachmentId,
+  decodeFolderAttachmentId,
   decodeWorkQuestionnaireResponse,
   type WorkRequestResolution,
   type ApprovalDeclineReasonOutcome,
-  decodeWorkAttachmentMediaType,
+  decodeFolderAttachmentMediaType,
   decodeThreadWorkingDirectory,
   decodeWorkMutationRequestId,
-  decodeWorkTurnId,
-  decodeWorkTurnRequestId,
+  decodeFolderTurnId,
+  decodeFolderTurnRequestId,
   decodeThreadId,
   type ThreadId,
   type ProviderModelOptionValues,
   type ThreadDocumentDelivery,
   type MessageSender,
   type UsageResumeThreadState,
-  type WorkAccess,
-  type WorkAttachmentId,
-  type WorkAttachmentReference,
+  type FolderThreadAccess,
+  type FolderAttachmentId,
+  type FolderAttachmentReference,
   type WorkRequest,
   type ThreadWithFolderGrant,
-  type WorkTurnRequestId,
-  type WorkTurnId,
-  type WorkTurnState,
-  type WorkTurnStreamFrame,
+  type FolderTurnRequestId,
+  type FolderTurnId,
+  type FolderTurnState,
+  type FolderTurnStreamFrame,
   type HarnessRetryNotice,
   type StrictKeptProtections,
   type ProviderInstanceId,
@@ -84,7 +84,7 @@ import {
 } from "@octant/contracts";
 import type { ProjectSummary, ProjectId } from "@octant/contracts/projects";
 import type { BrowserToolApproval } from "@octant/contracts/browser-automation-rpc";
-import { workAccessOfMode, workModeOf } from "./workPermissionModes";
+import { folderThreadAccessOfMode, workModeOf } from "./workPermissionModes";
 import { ThreadGuardrailLevel } from "../code/GuardrailLevelIndicator";
 import {
   PermissionModePicker,
@@ -124,10 +124,10 @@ import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import type { PairedThreadSecretsPort } from "@octant/client-runtime/paired-thread-secrets-client";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
 import {
-  WorkTurnClientFailure,
-  type WorkTurnClient,
-} from "@octant/client-runtime/work-turn-client";
-import { applyWorkTurnStreamFrame } from "@octant/client-runtime/work-turn-stream-frames";
+  FolderTurnClientFailure,
+  type FolderTurnClient,
+} from "@octant/client-runtime/folder-turn-client";
+import { applyFolderTurnStreamFrame } from "@octant/client-runtime/folder-turn-stream-frames";
 import type {
   AutomationClient,
   FileMentionClient,
@@ -225,7 +225,10 @@ import { useThreadMentions } from "../chat/useThreadMentions";
 import { useComposerThreadDropRegistration } from "../chat/composerThreadDrop";
 import { clipboardHasImage } from "../chat/composerImagePaste";
 import { PathMentionTypeahead } from "../code/CodePathMentionPicker";
-import { selectedModelReadsImages, useWorkComposerImages } from "./composer/useWorkComposerImages";
+import {
+  selectedModelReadsImages,
+  useFolderComposerImages,
+} from "./composer/useFolderComposerImages";
 import { useSeesImages } from "../harness/useSeesImages";
 import { DescribedImagesNote } from "../harness/DescribedImagesNote";
 import { useThreadHarnessAsk } from "../harness/ThreadHarnessCards";
@@ -358,15 +361,15 @@ import { useComposerSendKeys } from "../composer/composerSendKey";
 import { useQueueComposerKeys } from "../messageQueue/useQueueComposerKeys";
 
 /** A person's message opens a turn, which the turn rail marks. */
-function opensWorkTurn(row: WorkTranscriptRow): boolean {
+function opensFolderTurn(row: FolderTranscriptRow): boolean {
   return row.kind === "message" && row.entry.role === "user";
 }
 
 /** The turn's prompt, and the first reply text after it before the next prompt. */
-function workTurnPreview(
-  rows: ReadonlyArray<WorkTranscriptRow>,
+function folderTurnPreview(
+  rows: ReadonlyArray<FolderTranscriptRow>,
   index: number,
-  turnSender: (turn: WorkTurnState) => MessageSender | undefined,
+  turnSender: (turn: FolderTurnState) => MessageSender | undefined,
 ): TranscriptOutlinePreview {
   const opening = rows[index];
   const sender = opening?.kind === "message" ? turnSender(opening.turn) : undefined;
@@ -383,59 +386,59 @@ function workTurnPreview(
   return sent;
 }
 
-function workRowKey(row: WorkTranscriptRow): string {
+function workRowKey(row: FolderTranscriptRow): string {
   return row.key;
 }
 
 /** Only the person's messages carry a time here; the rows after one share it. */
-function workRowHappenedAt(row: WorkTranscriptRow): string | undefined {
+function workRowHappenedAt(row: FolderTranscriptRow): string | undefined {
   return row.kind === "message" ? row.at : undefined;
 }
 
-type WorkTranscriptRow =
+type FolderTranscriptRow =
   | { readonly kind: "empty"; readonly key: "empty" }
   | {
       readonly kind: "message";
       readonly key: string;
-      readonly entry: WorkTurnState["transcript"][number];
+      readonly entry: FolderTurnState["transcript"][number];
       readonly streaming: boolean;
       /** When the person's message was accepted; assistant entries carry the time on their header. */
       readonly at?: string;
       /** The host wrote this user entry to carry a subagent's result into the thread. */
       readonly delivered?: true;
       /** The turn header, when this is the turn's first reply and so opens with it. */
-      readonly head?: WorkTurnState;
+      readonly head?: FolderTurnState;
       /** The context handoff or model switch opening this turn, kept on the turn's first row. */
       readonly handoff?: TranscriptHandoffEntry;
       /** The turn this entry belongs to, which a turn action names. */
-      readonly turn: WorkTurnState;
+      readonly turn: FolderTurnState;
     }
   | {
       readonly kind: "files";
       readonly key: string;
-      readonly wrote: NonNullable<WorkTurnState["wroteFiles"]>;
+      readonly wrote: NonNullable<FolderTurnState["wroteFiles"]>;
     }
   | {
       readonly kind: "tasks";
       readonly key: string;
-      readonly turn: WorkTurnState;
-      readonly tasks: NonNullable<WorkTurnState["tasks"]>;
+      readonly turn: FolderTurnState;
+      readonly tasks: NonNullable<FolderTurnState["tasks"]>;
     }
   | {
       readonly kind: "live";
       readonly key: string;
-      readonly turn: WorkTurnState;
+      readonly turn: FolderTurnState;
     }
   | {
       readonly kind: "steered";
       readonly key: string;
-      readonly steered: NonNullable<WorkTurnState["steeredResults"]>;
-      readonly questions: NonNullable<WorkTurnState["steeredQuestions"]>;
+      readonly steered: NonNullable<FolderTurnState["steeredResults"]>;
+      readonly questions: NonNullable<FolderTurnState["steeredQuestions"]>;
     }
   | {
       readonly kind: "steered-messages";
       readonly key: string;
-      readonly steered: NonNullable<WorkTurnState["steeredMessages"]>;
+      readonly steered: NonNullable<FolderTurnState["steeredMessages"]>;
     }
   | {
       readonly kind: "side-tasks";
@@ -457,16 +460,16 @@ type WorkTranscriptRow =
   | {
       readonly kind: "head";
       readonly key: string;
-      readonly turn: WorkTurnState;
+      readonly turn: FolderTurnState;
       readonly handoff?: TranscriptHandoffEntry;
     };
 
 const WORK_TRANSCRIPT_RECONNECTING_MESSAGE = "The thread is reconnecting.";
 const MAX_RECENT_FOLDER_THREADS = 8;
-const recentFolderThreadsByClient = new WeakMap<WorkTurnClient, Map<string, WorkLoadedTurns>>();
+const recentFolderThreadsByClient = new WeakMap<FolderTurnClient, Map<string, WorkLoadedTurns>>();
 
 function readRecentThreadWithFolderGrant(
-  client: WorkTurnClient | undefined,
+  client: FolderTurnClient | undefined,
   threadId: string,
 ): WorkLoadedTurns | undefined {
   if (client === undefined) return undefined;
@@ -480,7 +483,7 @@ function readRecentThreadWithFolderGrant(
 }
 
 function rememberRecentFolderThread(
-  client: WorkTurnClient | undefined,
+  client: FolderTurnClient | undefined,
   threadId: string,
   loaded: WorkLoadedTurns,
 ): void {
@@ -508,7 +511,7 @@ const WORK_TRANSCRIPT_PAGE_TURNS = 30;
  * answers with everything it will send, so nothing earlier is offered.
  */
 interface WorkNewestTurns {
-  readonly turns: ReadonlyArray<WorkTurnState>;
+  readonly turns: ReadonlyArray<FolderTurnState>;
   readonly liveCursor: number;
   readonly hasEarlier: boolean;
   /**
@@ -527,11 +530,11 @@ interface WorkNewestTurns {
 interface WorkLoadedTurns {
   readonly threadKey: string | undefined;
   readonly cached?: true;
-  readonly turns: ReadonlyArray<WorkTurnState>;
+  readonly turns: ReadonlyArray<FolderTurnState>;
   readonly hasEarlier: boolean;
   readonly offerEarlier: boolean;
   /**
-   * The newest turn (`newestWorkTurnKey`) when the host last said the thread
+   * The newest turn (`newestFolderTurnKey`) when the host last said the thread
    * was rewound with nothing accepted since. A turn accepted later starts a
    * session of its own, so the mark counts only while the thread still ends
    * in that turn, without waiting for the next read to clear it.
@@ -546,12 +549,12 @@ const NO_LOADED_TURNS: WorkLoadedTurns = {
   offerEarlier: false,
 };
 
-const workTurnKey = (turn: WorkTurnState) => String(turn.requestId);
+const folderTurnKey = (turn: FolderTurnState) => String(turn.requestId);
 
 /** The thread's newest turn, or the empty key of a thread that holds none. */
-function newestWorkTurnKey(turns: ReadonlyArray<WorkTurnState>): string {
+function newestFolderTurnKey(turns: ReadonlyArray<FolderTurnState>): string {
   const newest = turns.at(-1);
-  return newest === undefined ? "" : workTurnKey(newest);
+  return newest === undefined ? "" : folderTurnKey(newest);
 }
 
 /** The rewind mark after a newest read; a read that does not say keeps the one held. */
@@ -563,16 +566,16 @@ function rewoundAfterRead(
     newest.rewound === undefined
       ? held
       : newest.rewound
-        ? newestWorkTurnKey(newest.turns)
+        ? newestFolderTurnKey(newest.turns)
         : undefined;
   return mark === undefined ? {} : { rewoundAfter: mark };
 }
 
 /** Clients that already answered 404 for the window route; asked once per client. */
-const clientsWithoutWorkWindow = new WeakSet<WorkTurnClient>();
+const clientsWithoutWorkWindow = new WeakSet<FolderTurnClient>();
 
-async function readNewestWorkTurns(
-  client: WorkTurnClient,
+async function readNewestFolderTurns(
+  client: FolderTurnClient,
   threadId: ThreadId,
   signal: AbortSignal,
 ): Promise<WorkNewestTurns> {
@@ -591,7 +594,7 @@ async function readNewestWorkTurns(
         rewound: window.rewoundSinceLatestTurn === true,
       };
     } catch (error) {
-      if (!(error instanceof WorkTurnClientFailure && error.status === 404)) throw error;
+      if (!(error instanceof FolderTurnClientFailure && error.status === 404)) throw error;
       clientsWithoutWorkWindow.add(client);
     }
   }
@@ -600,7 +603,7 @@ async function readNewestWorkTurns(
 }
 
 /** Join a newest read onto what the view holds, keeping earlier pages when they still touch. */
-function withNewestWorkTurns(
+function withNewestFolderTurns(
   current: WorkLoadedTurns,
   threadKey: string,
   newest: WorkNewestTurns,
@@ -614,7 +617,7 @@ function withNewestWorkTurns(
       ...rewoundAfterRead(undefined, newest),
     };
   }
-  const refreshed = refreshNewestTurns(current.turns, newest.turns, workTurnKey);
+  const refreshed = refreshNewestTurns(current.turns, newest.turns, folderTurnKey);
   const turns = samePollingData(current.turns, refreshed.turns) ? current.turns : refreshed.turns;
   const hasEarlier = refreshed.kind === "spliced" ? current.hasEarlier : newest.hasEarlier;
   const rewound = rewoundAfterRead(current.rewoundAfter, newest);
@@ -641,8 +644,8 @@ function withNewestWorkTurns(
  * open in the text preview and the rest offer Download.
  */
 function WorkSentAttachments(props: {
-  readonly attachments: ReadonlyArray<WorkAttachmentReference> | undefined;
-  readonly client: Pick<WorkTurnClient, "attachmentPicture" | "attachmentFile"> | undefined;
+  readonly attachments: ReadonlyArray<FolderAttachmentReference> | undefined;
+  readonly client: Pick<FolderTurnClient, "attachmentPicture" | "attachmentFile"> | undefined;
   readonly threadId: ThreadId;
 }) {
   const { attachments, client, threadId } = props;
@@ -679,10 +682,10 @@ function WorkSentAttachments(props: {
  * signal also speaks in the notice beside it — the header's reason line is
  * the failure's words; the notice is the provider-reported fact about why.
  */
-function WorkTurnHeader(props: {
+function FolderTurnHeader(props: {
   readonly serverUrl?: string | undefined;
   readonly windowCapability?: string | undefined;
-  readonly turn: WorkTurnState;
+  readonly turn: FolderTurnState;
   /** What Strict kept for the turn before this one, so the notice shows once per change. */
   readonly previousStrictKept?: StrictKeptProtections | undefined;
   readonly onStopTurn?: () => void;
@@ -708,7 +711,7 @@ function WorkTurnHeader(props: {
         outcome={outcome}
         startedAt={props.turn.acceptedAt}
         step={runningStepTitle(activity)}
-        held={workTurnHeld(props.turn, props.heldOn)}
+        held={folderTurnHeld(props.turn, props.heldOn)}
         {...(props.turn.failure === undefined ? {} : { reason: props.turn.failure.message })}
       />
       {props.turn.inputReceipt === undefined ? null : (
@@ -773,7 +776,7 @@ function subagentsUntil(at: string | undefined): { readonly subagentsUntil?: str
 }
 
 function WorkToolGroup(props: {
-  readonly turn: WorkTurnState;
+  readonly turn: FolderTurnState;
   /** When the next turn started; the subagents this turn started fall before it. */
   readonly subagentsUntil?: string;
   readonly canvasClient?: CanvasClient;
@@ -831,7 +834,7 @@ function WorkToolGroup(props: {
 }
 
 /** A journaled Work task as the task list draws it. */
-function threadTaskRow(task: NonNullable<WorkTurnState["tasks"]>[number]): ThreadTaskRow {
+function threadTaskRow(task: NonNullable<FolderTurnState["tasks"]>[number]): ThreadTaskRow {
   return {
     id: task.taskId,
     state: task.state,
@@ -841,8 +844,8 @@ function threadTaskRow(task: NonNullable<WorkTurnState["tasks"]>[number]): Threa
 }
 
 /** What holds a turn: the open ask while it runs, or the usage limit it is parked on. */
-function workTurnHeld(
-  turn: WorkTurnState,
+function folderTurnHeld(
+  turn: FolderTurnState,
   heldOn: AskPresentationState | undefined,
 ): StatusPresentation | undefined {
   if (turn.status === "waiting" && turn.failure?.usageLimit !== undefined) {
@@ -854,11 +857,11 @@ function workTurnHeld(
 }
 
 /** The turn a failed start named, where the host answered; a lost connection speaks for no turn. */
-function answeredTurn(error: unknown, turnId: WorkTurnId): WorkTurnId | undefined {
-  return error instanceof WorkTurnClientFailure && error.status !== 0 ? turnId : undefined;
+function answeredTurn(error: unknown, turnId: FolderTurnId): FolderTurnId | undefined {
+  return error instanceof FolderTurnClientFailure && error.status !== 0 ? turnId : undefined;
 }
 
-function turnHeaderOutcome(turn: WorkTurnState): TurnHeaderOutcome {
+function turnHeaderOutcome(turn: FolderTurnState): TurnHeaderOutcome {
   switch (turn.status) {
     case "accepted":
     case "running":
@@ -890,7 +893,7 @@ export interface FolderWorkspaceProps {
    * A search hit's turn to bring into view once. Earlier pages load until the
    * turn is among them, so the reader lands on it with every newer turn below.
    */
-  readonly revealTurnId?: WorkTurnId;
+  readonly revealTurnId?: FolderTurnId;
   /** Called once `revealTurnId` is on screen or the thread proves not to hold it; the jump is spent. */
   readonly onTurnRevealed?: () => void;
   /** Machine-owned navigation snapshot; avoids rescanning every Project before transcript read. */
@@ -901,7 +904,7 @@ export interface FolderWorkspaceProps {
   readonly onDisplayReadyChange?: (ready: boolean) => void;
   readonly changeRevision?: number;
   readonly threadClient: FolderThreadClient;
-  readonly turnClient?: WorkTurnClient;
+  readonly turnClient?: FolderTurnClient;
   readonly requestClient?: WorkRequestClient;
   readonly browserAutomationClient?: BrowserAutomationClient;
   readonly desktopPaneClient?: Pick<DesktopPaneClient, "request">;
@@ -996,7 +999,7 @@ function workRetryEvents(
 
 function applyWorkRetryFrame(
   current: ReadonlyMap<string, HarnessRetryNotice>,
-  frame: WorkTurnStreamFrame,
+  frame: FolderTurnStreamFrame,
 ): ReadonlyMap<string, HarnessRetryNotice> {
   if (frame.kind === "snapshot-required" || frame.kind === "turn-settled") {
     if (frame.kind === "turn-settled") {
@@ -1029,15 +1032,15 @@ function applyWorkRetryFrame(
   return current;
 }
 
-async function consumeWorkTurnStream(input: {
-  readonly client: WorkTurnClient;
+async function consumeFolderTurnStream(input: {
+  readonly client: FolderTurnClient;
   readonly threadId: ThreadId;
   readonly afterSequence: number;
   readonly signal: AbortSignal;
   readonly active: () => boolean;
   readonly officeOpen: () => boolean;
   readonly recovering: (lost: boolean) => void;
-  readonly apply: (frame: WorkTurnStreamFrame) => void;
+  readonly apply: (frame: FolderTurnStreamFrame) => void;
   readonly replace: (snapshot: WorkNewestTurns) => void;
 }): Promise<void> {
   let cursor = input.afterSequence;
@@ -1052,7 +1055,7 @@ async function consumeWorkTurnStream(input: {
   let streamedRequest: string | undefined;
   let lastCommit: number | undefined;
   let pending:
-    | { readonly requestId: WorkTurnRequestId; readonly sequence: number; text: string }
+    | { readonly requestId: FolderTurnRequestId; readonly sequence: number; text: string }
     | undefined;
   let beat: ReturnType<typeof setTimeout> | undefined;
   const clearBeat = () => {
@@ -1087,7 +1090,7 @@ async function consumeWorkTurnStream(input: {
     input.recovering(false);
   };
   const recover = async () => {
-    const snapshot = await readNewestWorkTurns(input.client, input.threadId, input.signal);
+    const snapshot = await readNewestFolderTurns(input.client, input.threadId, input.signal);
     if (!input.active() || input.signal.aborted) return false;
     // The replaced snapshot is the authority. Pending deltas belong to the
     // stream it replaces.
@@ -1241,15 +1244,15 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
   // outside agent sent is named for that agent.
   const senderOf = useTurnSenders();
   const turnSender = useCallback(
-    (turn: WorkTurnState): MessageSender | undefined =>
+    (turn: FolderTurnState): MessageSender | undefined =>
       turn.delivery === undefined
         ? senderOf(turn.sender, String(props.threadId), String(turn.turnId), turn.prompt)
         : undefined,
     [props.threadId, senderOf],
   );
   const outlinePreview = useCallback(
-    (rows: ReadonlyArray<WorkTranscriptRow>, index: number) =>
-      workTurnPreview(rows, index, turnSender),
+    (rows: ReadonlyArray<FolderTranscriptRow>, index: number) =>
+      folderTurnPreview(rows, index, turnSender),
     [turnSender],
   );
   const composerDraft = useComposerThreadDraft({
@@ -1325,17 +1328,18 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
   // Each turn owns the subagents started between its start and the next
   // turn's: the host links a subagent to the thread, not to a turn.
   const nextTurnStart = useMemo(
-    () => new Map(turns.map((turn, index) => [workTurnKey(turn), turns[index + 1]?.acceptedAt])),
+    () => new Map(turns.map((turn, index) => [folderTurnKey(turn), turns[index + 1]?.acceptedAt])),
     [turns],
   );
   // Each turn's Strict notice is read against the turn before it.
   const previousStrictKept = useMemo(
-    () => new Map(turns.map((turn, index) => [workTurnKey(turn), turns[index - 1]?.strictKept])),
+    () => new Map(turns.map((turn, index) => [folderTurnKey(turn), turns[index - 1]?.strictKept])),
     [turns],
   );
-  const previousStrictKeptOf = (turn: WorkTurnState) => previousStrictKept.get(workTurnKey(turn));
+  const previousStrictKeptOf = (turn: FolderTurnState) =>
+    previousStrictKept.get(folderTurnKey(turn));
   const setTurns = useCallback(
-    (update: (current: ReadonlyArray<WorkTurnState>) => ReadonlyArray<WorkTurnState>) =>
+    (update: (current: ReadonlyArray<FolderTurnState>) => ReadonlyArray<FolderTurnState>) =>
       setLoaded((current) => {
         const next = update(current.turns);
         return next === current.turns ? current : { ...current, turns: next };
@@ -1355,9 +1359,9 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
   const [errorMessage, setErrorText] = useState<string | undefined>(undefined);
   // The turn a failed send named. A turn the host accepted and then could not
   // launch stands failed in the transcript, where its failure is told.
-  const [errorTurnId, setErrorTurnId] = useState<WorkTurnId>();
+  const [errorTurnId, setErrorTurnId] = useState<FolderTurnId>();
   const setErrorMessage = useCallback(
-    (next: SetStateAction<string | undefined>, turnId?: WorkTurnId) => {
+    (next: SetStateAction<string | undefined>, turnId?: FolderTurnId) => {
       setErrorText(next);
       if (typeof next !== "function") setErrorTurnId(turnId);
     },
@@ -1455,7 +1459,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
   const [accessChanging, setAccessChanging] = useState(false);
   // Work and Code share one set of levels; the composer moves this thread to
   // another one, and its next turn runs at it.
-  const changeAccess = async (access: WorkAccess, strict?: boolean | "inherit") => {
+  const changeAccess = async (access: FolderThreadAccess, strict?: boolean | "inherit") => {
     if (thread === undefined || accessChanging) return;
     if (access === thread.access && strict === undefined) return;
     setAccessChanging(true);
@@ -1519,7 +1523,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
   // source; the person sees that boundary above the composer before sending.
   const latestTurn = turns.at(-1);
   const rewoundSinceLatestTurn =
-    loaded.rewoundAfter !== undefined && loaded.rewoundAfter === newestWorkTurnKey(turns);
+    loaded.rewoundAfter !== undefined && loaded.rewoundAfter === newestFolderTurnKey(turns);
   const undelivered = undeliveredHandoff(
     latestTurn && { handoff: latestTurn.handoff, completed: latestTurn.status === "completed" },
   );
@@ -1614,7 +1618,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     (turn) => turn.status === "accepted" || turn.status === "running" || turn.status === "waiting",
   );
   const [rewind, setRewind] = useState<{
-    readonly fromRequestId: WorkTurnRequestId;
+    readonly fromRequestId: FolderTurnRequestId;
     /** Absent when the person did not write the message, so nothing returns. */
     readonly prompt: string | undefined;
     readonly removedTurns: number;
@@ -1638,7 +1642,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     try {
       const result = await turnClient.rewindThread({
         kind: THREAD_COMMAND.folder.rewind,
-        rewindId: decodeWorkTurnRequestId(globalThis.crypto.randomUUID()),
+        rewindId: decodeFolderTurnRequestId(globalThis.crypto.randomUUID()),
         threadId: props.threadId,
         fromRequestId: open.fromRequestId,
       });
@@ -1654,7 +1658,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
           ? "Rewound the conversation."
           : "Rewound the conversation. Your message is back in the composer.",
       );
-      const newest = await readNewestWorkTurns(
+      const newest = await readNewestFolderTurns(
         turnClient,
         props.threadId,
         new AbortController().signal,
@@ -1683,7 +1687,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
    * Nothing here changes; the host picks the turns, provider and model, and
    * the fork starts at Ask first.
    */
-  async function forkThrough(through: WorkTurnState) {
+  async function forkThrough(through: FolderTurnState) {
     const open = props.onOpenFolderThread;
     if (open === undefined || thread === undefined) return;
     setTurnActionMessage(undefined);
@@ -1709,7 +1713,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
   }
 
   /** Fork from here and Rewind to here, for one message of one turn. */
-  function turnActionsFor(role: "user" | "assistant", turn: WorkTurnState) {
+  function turnActionsFor(role: "user" | "assistant", turn: FolderTurnState) {
     const index = turns.findIndex((candidate) => candidate.requestId === turn.requestId);
     // From a person's message the fork runs through the reply before it and
     // the rewind removes this turn; from a reply, the fork runs through it and
@@ -1730,7 +1734,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
   }
 
   /** The foot line that ends a turn's reply, the same one Chat and Code draw. */
-  function workTurnActions(turn: WorkTurnState, copyValue: string | undefined) {
+  function folderTurnActions(turn: FolderTurnState, copyValue: string | undefined) {
     const canFork = turnActionsFor("assistant", turn).actions.some(
       (action) => action.value === "fork",
     );
@@ -1749,7 +1753,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     );
   }
 
-  function onTurnAction(value: string, role: "user" | "assistant", turn: WorkTurnState) {
+  function onTurnAction(value: string, role: "user" | "assistant", turn: FolderTurnState) {
     const { forkPoint, rewindFrom } = turnActionsFor(role, turn);
     if (value === "fork" && forkPoint !== undefined) void forkThrough(forkPoint);
     else if (value === "rewind" && rewindFrom !== undefined) {
@@ -1821,7 +1825,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     } catch (error) {
       if (currentThreadKeyRef.current !== threadKey) return;
       setErrorMessage(
-        error instanceof WorkTurnClientFailure
+        error instanceof FolderTurnClientFailure
           ? error.message
           : "The turn could not be stopped. Try again.",
       );
@@ -1971,22 +1975,22 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
         // while the page loaded; the page belongs to a run that is gone.
         current.threadKey !== threadKey ||
         current.turns[0] === undefined ||
-        workTurnKey(current.turns[0]) !== workTurnKey(oldest)
+        folderTurnKey(current.turns[0]) !== folderTurnKey(oldest)
           ? current
           : {
               ...current,
-              turns: prependEarlierTurns(current.turns, page.turns, workTurnKey),
+              turns: prependEarlierTurns(current.turns, page.turns, folderTurnKey),
               hasEarlier: page.hasEarlier,
             },
       );
       setEarlierState("idle");
     } catch (error) {
       if (abort.signal.aborted) return;
-      if (error instanceof WorkTurnClientFailure && error.status === 409) {
+      if (error instanceof FolderTurnClientFailure && error.status === 409) {
         // The turn this page was anchored on is no longer in the thread, so
         // the loaded run cannot be extended: start again from the newest page.
         try {
-          const newest = await readNewestWorkTurns(turnClient, props.threadId, abort.signal);
+          const newest = await readNewestFolderTurns(turnClient, props.threadId, abort.signal);
           if (abort.signal.aborted) return;
           setLoaded((current) =>
             current.threadKey !== threadKey
@@ -2016,7 +2020,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
         : loaded.hasEarlier
           ? "idle"
           : "none-left";
-  const images = useWorkComposerImages();
+  const images = useFolderComposerImages();
   // A model that cannot read images may still take one when Sees images can
   // describe it; the host decides again when the turn starts.
   const seesImages = useSeesImages({
@@ -2207,8 +2211,8 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     !loadedTurnIds.has(pendingUserTurn.turnId)
       ? pendingUserTurn.text
       : undefined;
-  const transcriptRows = useMemo<ReadonlyArray<WorkTranscriptRow>>(() => {
-    const rows: WorkTranscriptRow[] = [];
+  const transcriptRows = useMemo<ReadonlyArray<FolderTranscriptRow>>(() => {
+    const rows: FolderTranscriptRow[] = [];
     // Only a settled first read can say the thread has no turns. Before it
     // arrives an existing thread looks the same as a new one, and the prompt
     // for a new thread would flash over the messages that are on their way.
@@ -2231,7 +2235,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                 handoffEndpointLabel(groups, hostAccounts, selection),
               ),
       });
-      const head: WorkTranscriptRow = {
+      const head: FolderTranscriptRow = {
         kind: "head",
         key: `${String(turn.requestId)}-head`,
         turn,
@@ -2402,7 +2406,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
           let transcript: WorkNewestTurns;
           for (;;) {
             try {
-              transcript = await readNewestWorkTurns(
+              transcript = await readNewestFolderTurns(
                 turnClient,
                 props.threadId,
                 streamAbort.signal,
@@ -2411,7 +2415,9 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
             } catch (error) {
               if (cancelled || streamAbort.signal.aborted) return;
               const permanentlyRefused =
-                error instanceof WorkTurnClientFailure && error.status >= 400 && error.status < 500;
+                error instanceof FolderTurnClientFailure &&
+                error.status >= 400 &&
+                error.status < 500;
               if (!changeDriven || permanentlyRefused) throw error;
               setRecoveringTranscript(props.threadId);
               setErrorMessage(WORK_TRANSCRIPT_RECONNECTING_MESSAGE);
@@ -2426,10 +2432,12 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
           setErrorMessage((current) =>
             current === WORK_TRANSCRIPT_RECONNECTING_MESSAGE ? undefined : current,
           );
-          setLoaded((current) => withNewestWorkTurns(current, String(props.threadId), transcript));
+          setLoaded((current) =>
+            withNewestFolderTurns(current, String(props.threadId), transcript),
+          );
           props.onDisplayReadyChange?.(true);
           if (typeof turnClient.subscribe === "function") {
-            void consumeWorkTurnStream({
+            void consumeFolderTurnStream({
               client: turnClient,
               threadId: props.threadId,
               afterSequence: transcript.liveCursor,
@@ -2438,11 +2446,13 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
               officeOpen: () => officeOpen.current,
               recovering: (lost) => setRecoveringTranscript(lost ? props.threadId : undefined),
               apply: (frame) => {
-                setTurns((current) => applyWorkTurnStreamFrame(current, frame));
+                setTurns((current) => applyFolderTurnStreamFrame(current, frame));
                 setRetries((current) => applyWorkRetryFrame(current, frame));
               },
               replace: (next) => {
-                setLoaded((current) => withNewestWorkTurns(current, String(props.threadId), next));
+                setLoaded((current) =>
+                  withNewestFolderTurns(current, String(props.threadId), next),
+                );
                 setRetries(new Map());
               },
             });
@@ -2511,9 +2521,9 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
       const transcript =
         turnClient === undefined || streamAvailable
           ? Promise.resolve()
-          : readNewestWorkTurns(turnClient, props.threadId, pollAbort.signal).then((next) => {
+          : readNewestFolderTurns(turnClient, props.threadId, pollAbort.signal).then((next) => {
               if (cancelled || requestGeneration !== transcriptGeneration.current) return;
-              setLoaded((current) => withNewestWorkTurns(current, String(props.threadId), next));
+              setLoaded((current) => withNewestFolderTurns(current, String(props.threadId), next));
             });
       const requests =
         requestClient === undefined || projectId === undefined
@@ -2756,7 +2766,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
   // the updated thread, so the banner flips to its scheduled state only from
   // what the host journaled.
   const scheduleUsageResume = useCallback(
-    (turnId: WorkTurnId) => {
+    (turnId: FolderTurnId) => {
       if (thread === undefined) return;
       const threadKey = currentThreadKeyRef.current;
       void props.threadClient
@@ -2840,8 +2850,8 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
   // turn, the same continuation the host would send at the reset, through the
   // ordinary turn admission. The provider may still refuse it while the limit
   // holds; that answer is the provider's to give.
-  const resumeWorkTurnNow = useCallback(
-    async (stopped: WorkTurnState) => {
+  const resumeFolderTurnNow = useCallback(
+    async (stopped: FolderTurnState) => {
       if (
         thread === undefined ||
         props.turnClient === undefined ||
@@ -2852,7 +2862,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
         return;
       }
       const threadKey = currentThreadKeyRef.current;
-      const turnId = decodeWorkTurnId(globalThis.crypto.randomUUID());
+      const turnId = decodeFolderTurnId(globalThis.crypto.randomUUID());
       setCreating(true);
       setErrorMessage(undefined);
       try {
@@ -2861,7 +2871,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
           ...(stopped.extensionSelections === undefined || stopped.extensionSelections.length === 0
             ? {}
             : { extensionSelections: stopped.extensionSelections }),
-          requestId: decodeWorkTurnRequestId(globalThis.crypto.randomUUID()),
+          requestId: decodeFolderTurnRequestId(globalThis.crypto.randomUUID()),
           threadId: props.threadId,
           turnId,
           prompt: stopped.prompt,
@@ -2891,7 +2901,9 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
       } catch (error) {
         if (currentThreadKeyRef.current !== threadKey) return;
         setErrorMessage(
-          error instanceof WorkTurnClientFailure ? error.message : "The turn could not be started.",
+          error instanceof FolderTurnClientFailure
+            ? error.message
+            : "The turn could not be started.",
           answeredTurn(error, turnId),
         );
       } finally {
@@ -2901,7 +2913,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     [creating, projectId, props.hostId, props.threadId, props.turnClient, thread],
   );
 
-  const sendWorkTurn = useCallback(
+  const sendFolderTurn = useCallback(
     async (
       enqueue = false,
       toolCatalogHandoff = false,
@@ -2947,7 +2959,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
       const retireStashRecovery = stashSubmission.current?.();
       const sendingThreadId = String(thread.id);
       const draftRevision = atSend?.revision ?? composerDraft.revisionFor(String(props.threadId));
-      const attachmentIds: WorkAttachmentId[] = [];
+      const attachmentIds: FolderAttachmentId[] = [];
       const discardUploadedAttachments = async (): Promise<void> => {
         await Promise.allSettled(
           attachmentIds.map((attachmentId) =>
@@ -2956,7 +2968,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
         );
       };
       const turnClient = props.turnClient;
-      const pendingTurnId = decodeWorkTurnId(globalThis.crypto.randomUUID());
+      const pendingTurnId = decodeFolderTurnId(globalThis.crypto.randomUUID());
       setCreating(true);
       setErrorMessage(undefined);
       setToolCatalogHandoffRequired(false);
@@ -2976,19 +2988,19 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
         const threadMentionIds = await threadMentions.resolveForSend();
         const uploadResults = await Promise.allSettled(
           staged.map(async (file) => {
-            const attachmentId = decodeWorkAttachmentId(globalThis.crypto.randomUUID());
+            const attachmentId = decodeFolderAttachmentId(globalThis.crypto.randomUUID());
             await turnClient.putAttachment({
               threadId: props.threadId,
               attachmentId,
               displayName: file.name.trim() === "" ? "Pasted image" : file.name,
-              mediaType: decodeWorkAttachmentMediaType(attachmentMediaType(file)),
+              mediaType: decodeFolderAttachmentMediaType(attachmentMediaType(file)),
               bytes: new Uint8Array(await file.arrayBuffer()),
             });
             attachmentIds.push(attachmentId);
             return attachmentId;
           }),
         );
-        const orderedAttachmentIds: WorkAttachmentId[] = [];
+        const orderedAttachmentIds: FolderAttachmentId[] = [];
         let firstUploadError: unknown = undefined;
         let hasUploadError = false;
         for (const result of uploadResults) {
@@ -3053,7 +3065,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
           ...(desktopDestination.selectionForSend === undefined
             ? {}
             : { computerUseDestination: desktopDestination.selectionForSend }),
-          requestId: decodeWorkTurnRequestId(globalThis.crypto.randomUUID()),
+          requestId: decodeFolderTurnRequestId(globalThis.crypto.randomUUID()),
           threadId: props.threadId,
           turnId: pendingTurnId,
           prompt: promptText,
@@ -3104,10 +3116,12 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
       } catch (error) {
         await discardUploadedAttachments();
         setToolCatalogHandoffRequired(
-          error instanceof WorkTurnClientFailure && error.category === "tools-changed",
+          error instanceof FolderTurnClientFailure && error.category === "tools-changed",
         );
         setErrorMessage(
-          error instanceof WorkTurnClientFailure ? error.message : "The turn could not be started.",
+          error instanceof FolderTurnClientFailure
+            ? error.message
+            : "The turn could not be started.",
           answeredTurn(error, pendingTurnId),
         );
         return false;
@@ -3178,7 +3192,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
         try {
           // The choice is for messages sent while a turn runs; one queued on
           // an idle thread behind a paused or held queue keeps its default.
-          return await sendWorkTurn(
+          return await sendFolderTurn(
             true,
             false,
             turnRunning ? messageTiming(turnSendPreference, opposite) : undefined,
@@ -3192,7 +3206,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
         return false;
       }
       if (props.turnClient !== undefined)
-        return await sendWorkTurn(false, false, undefined, atSend);
+        return await sendFolderTurn(false, false, undefined, atSend);
       if (props.mutationClient === undefined) return false;
       const retireStashRecovery = stashSubmission.current?.();
       setCreating(true);
@@ -3236,7 +3250,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
       props.mutationClient,
       props.threadId,
       props.turnClient,
-      sendWorkTurn,
+      sendFolderTurn,
       queueFollowUp,
       returnCompaction,
       messageQueue.available,
@@ -3690,7 +3704,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                 : {
                     ...(props.turnClient === undefined
                       ? {}
-                      : { onResumeNow: () => void resumeWorkTurnNow(stoppedTurn) }),
+                      : { onResumeNow: () => void resumeFolderTurnNow(stoppedTurn) }),
                     onScheduleResume: () => scheduleUsageResume(stoppedTurn.turnId),
                     onCancelResume: cancelUsageResume,
                     ...(thread?.snooze === undefined
@@ -3792,7 +3806,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
               isMessage={(row) => row.kind === "message"}
               awaitingRefresh={loaded.cached === true}
               items={transcriptRows}
-              outlineMarks={opensWorkTurn}
+              outlineMarks={opensFolderTurn}
               outlinePreview={outlinePreview}
               loadResultRow={() => {
                 if (!firstPageSettled) return true;
@@ -3830,7 +3844,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
               (imageClient === undefined || imageProfiles === undefined)
                 ? {}
                 : {
-                    afterItem: (row: WorkTranscriptRow) => (
+                    afterItem: (row: FolderTranscriptRow) => (
                       <>
                         {canvasClient === undefined ? null : (
                           <ThreadCanvases
@@ -4021,7 +4035,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                       >
                         {row.head === undefined ? null : (
                           <>
-                            <WorkTurnHeader
+                            <FolderTurnHeader
                               serverUrl={props.serverUrl}
                               windowCapability={props.windowCapability}
                               {...(readOnly || turnSender(row.head) !== undefined
@@ -4049,7 +4063,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                               serverUrl={props.serverUrl}
                               turn={row.head}
                               heldOn={heldOn}
-                              {...subagentsUntil(nextTurnStart.get(workTurnKey(row.head)))}
+                              {...subagentsUntil(nextTurnStart.get(folderTurnKey(row.head)))}
                               windowCapability={props.windowCapability}
                               {...(props.canvasClient === undefined
                                 ? {}
@@ -4085,7 +4099,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                         )}
                         {row.turn.transcript.findLast((entry) => entry.role === "assistant") ===
                         row.entry
-                          ? workTurnActions(row.turn, row.entry.text)
+                          ? folderTurnActions(row.turn, row.entry.text)
                           : null}
                       </TurnActionMenu>
                     </article>,
@@ -4095,7 +4109,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                   return withRowHandoff(
                     row.handoff,
                     <div className="turn-agent">
-                      <WorkTurnHeader
+                      <FolderTurnHeader
                         serverUrl={props.serverUrl}
                         windowCapability={props.windowCapability}
                         {...(readOnly || turnSender(row.turn) !== undefined
@@ -4123,13 +4137,13 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                         serverUrl={props.serverUrl}
                         turn={row.turn}
                         heldOn={heldOn}
-                        {...subagentsUntil(nextTurnStart.get(workTurnKey(row.turn)))}
+                        {...subagentsUntil(nextTurnStart.get(folderTurnKey(row.turn)))}
                         windowCapability={props.windowCapability}
                         {...(props.canvasClient === undefined
                           ? {}
                           : { canvasClient: props.canvasClient })}
                       />
-                      {workTurnActions(row.turn, undefined)}
+                      {folderTurnActions(row.turn, undefined)}
                     </div>,
                   );
                 }
@@ -4218,7 +4232,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                   return (
                     <TurnLiveLine
                       outcome={turnHeaderOutcome(row.turn)}
-                      held={workTurnHeld(row.turn, heldOn)}
+                      held={folderTurnHeld(row.turn, heldOn)}
                       startedAt={row.turn.acceptedAt}
                       step={runningStepTitle(
                         toolStepsActivity(
@@ -4837,7 +4851,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                   <PermissionModePicker
                     autoSupported={autoSupported}
                     disabled={accessChanging || creating || completionLocked}
-                    onChange={(mode) => void changeAccess(workAccessOfMode(mode))}
+                    onChange={(mode) => void changeAccess(folderThreadAccessOfMode(mode))}
                     value={workModeOf(thread.access)}
                     warningScope={{ projectId: String(thread.projectId) }}
                     strict={
@@ -5009,7 +5023,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                 ? [
                     toolCatalogContinuationNotice({
                       disabled: !canSubmit || queueFollowUp || creating,
-                      onContinue: () => void sendWorkTurn(false, true),
+                      onContinue: () => void sendFolderTurn(false, true),
                     }),
                   ]
                 : []),

@@ -1,6 +1,9 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { decodeThreadId } from "@octant/contracts/thread-id";
-import { decodeCodeCheckoutId, decodeThreadRepositoryResult } from "@octant/contracts/code";
+import {
+  decodeCodeCheckoutId,
+  decodeThreadRepositoryResult,
+} from "@octant/contracts/checkout-threads";
 import { decodeAggregateVersion } from "@octant/contracts/events";
 import { decodeBindingRevisionId } from "@octant/contracts/projects";
 import { act, render, screen, waitFor, within } from "@testing-library/react";

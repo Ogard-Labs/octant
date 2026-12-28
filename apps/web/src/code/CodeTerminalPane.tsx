@@ -2,10 +2,10 @@ import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import "./code-terminal-pane.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { useDockBarControls } from "../shell/dockBarControls";
-import type { CodeClient } from "@octant/client-runtime/code-client";
-import { CodeClientFailure } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
+import { CheckoutThreadClientFailure } from "@octant/client-runtime/checkout-thread-client";
 import type { ThreadId } from "@octant/contracts/thread-id";
-import type { CodeCheckoutId, CodeTerminalId } from "@octant/contracts/code";
+import type { CodeCheckoutId, CodeTerminalId } from "@octant/contracts/checkout-threads";
 import type { CodeOperationId, CodeOperationResult } from "@octant/contracts/code-operations";
 import type { ProviderExecutionPolicy } from "@octant/contracts/providers";
 import type {
@@ -46,7 +46,7 @@ export interface CodeTerminalPaneProps {
    * which is also what a host that refuses or lacks the stream falls back to.
    */
   readonly client: Pick<
-    CodeClient,
+    CheckoutThreadClient,
     "executeOperation" | "operationContent" | "subscribeOperation" | "watchTerminal"
   >;
   readonly createOperationId: () => CodeOperationId;
@@ -388,7 +388,7 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
           // the output, so that is where the pane goes.
           if (
             received === 0 &&
-            error instanceof CodeClientFailure &&
+            error instanceof CheckoutThreadClientFailure &&
             error.category !== "disconnected"
           ) {
             return "unavailable";
@@ -526,7 +526,7 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
       // characters (observed `HEAD` -> `HED` on the Linux ADE host), and the
       // transport category tells whether it was disconnected vs unauthorized.
       setFailure(
-        error instanceof CodeClientFailure
+        error instanceof CheckoutThreadClientFailure
           ? `Terminal input was not delivered: ${error.message}${kind === "write" ? " Retype the last keystroke." : ""}`
           : "Terminal command failed. Reconnect and retry.",
       );

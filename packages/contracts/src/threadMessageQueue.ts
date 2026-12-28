@@ -6,8 +6,8 @@ import { SideChatDraftReturnReferences } from "./sideChatReturn";
 import { Schema } from "effect";
 import { OptionalQuestions } from "./questionnaire";
 import { CanvasContextSelection, MAX_CHAT_TURN_CANVAS_SELECTIONS } from "./canvasContext";
-import { SendChatTurnCommand } from "./chat";
-import { CodeAttachmentId, MAX_CODE_TURN_ATTACHMENTS } from "./code";
+import { SendFolderlessTurnCommand } from "./folderlessThreads";
+import { CheckoutAttachmentId, MAX_CODE_TURN_ATTACHMENTS } from "./checkoutThreads";
 import { ComputerUseDestinationSelection } from "./desktopLease";
 import { AggregateVersion, UtcTimestamp } from "./events";
 import { ExtensionSelection } from "./extensions";
@@ -16,7 +16,7 @@ import { MessageSender } from "./messageSender";
 import { ThreadRoute } from "./threadRoute";
 import { ProviderExecutionPolicy } from "./providers";
 import { MentionableThreadId, MAX_THREAD_MENTIONS_PER_TURN } from "./threadMentionIdentity";
-import { StartFolderThreadTurnCommand } from "./workTurns";
+import { StartFolderThreadTurnCommand } from "./folderTurns";
 
 export const MAX_THREAD_MESSAGE_QUEUE_ITEMS = 32;
 export const MAX_THREAD_MESSAGE_QUEUE_PROMPT_CHARACTERS = 200_000;
@@ -40,7 +40,7 @@ export type ThreadMessageQueueScope = typeof ThreadMessageQueueScope.Type;
 export const ThreadMessageQueuePrompt = Schema.String.check(
   Schema.isMaxLength(MAX_THREAD_MESSAGE_QUEUE_PROMPT_CHARACTERS),
 );
-const chat = SendChatTurnCommand.fields;
+const chat = SendFolderlessTurnCommand.fields;
 const work = StartFolderThreadTurnCommand.fields;
 export const ThreadMessageQueuePayload = Schema.Union([
   Schema.Struct({
@@ -77,7 +77,7 @@ export const ThreadMessageQueuePayload = Schema.Union([
     prompt: ThreadMessageQueuePrompt,
     typedByPerson: Schema.optional(Schema.Literal(true)),
     attachmentIds: Schema.optional(
-      Schema.Array(CodeAttachmentId).check(Schema.isMaxLength(MAX_CODE_TURN_ATTACHMENTS)),
+      Schema.Array(CheckoutAttachmentId).check(Schema.isMaxLength(MAX_CODE_TURN_ATTACHMENTS)),
     ),
     canvasSelections: Schema.optional(
       Schema.Array(CanvasContextSelection).check(

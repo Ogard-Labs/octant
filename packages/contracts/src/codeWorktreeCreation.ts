@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { NonNegativeInt } from "./schemaPrimitives";
-import { CodeFailure, CodeManagedThreadCreated } from "./code";
+import { CheckoutThreadFailure, CodeManagedThreadCreated } from "./checkoutThreads";
 
 /** Live progress for the window that requested managed thread creation. */
 export const CodeWorktreeCreationProgress = Schema.Union([
@@ -27,6 +27,6 @@ export const CodeWorktreeCreationFrame = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("failure"),
-    failure: CodeFailure,
+    failure: CheckoutThreadFailure,
   }),
 ]);

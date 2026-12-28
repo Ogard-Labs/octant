@@ -2,20 +2,20 @@ import { access, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  decodeChatAttachment,
-  decodeChatAttachmentId,
+  decodeFolderlessAttachment,
+  decodeFolderlessAttachmentId,
   decodeThreadId,
-  decodeCodeAttachmentId,
+  decodeCheckoutAttachmentId,
   decodeThreadMessageQueuePayload,
   decodeThreadMessageQueueScope,
   decodeThreadQueueMessageId,
-  decodeWorkAttachmentId,
-  type ChatAttachment,
+  decodeFolderAttachmentId,
+  type FolderlessAttachment,
 } from "@octant/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ChatAttachmentStore } from "../chat/chatAttachmentStore";
-import { CodeAttachmentStore } from "../code/codeAttachmentStore";
-import { WorkAttachmentStore } from "../work/workAttachmentStore";
+import { FolderlessAttachmentStore } from "../chat/folderlessAttachmentStore";
+import { CheckoutAttachmentStore } from "../code/checkoutAttachmentStore";
+import { FolderAttachmentStore } from "../work/folderAttachmentStore";
 import {
   createThreadMessageQueueAttachments,
   type ThreadMessageQueueAttachmentOptions,
@@ -31,7 +31,7 @@ const messageId = decodeThreadQueueMessageId("60000000-0000-4000-8000-0000000000
 const modes = ["chat", "work", "code"] as const;
 type Mode = (typeof modes)[number];
 let root: string;
-let chatMetadata: ChatAttachment[];
+let chatMetadata: FolderlessAttachment[];
 let turnOwned: boolean;
 let failTurnLookup: boolean;
 
@@ -45,16 +45,18 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-function stores(options?: Pick<ThreadMessageQueueAttachmentOptions, "discardChatAttachment">) {
-  const chatStore = new ChatAttachmentStore(root);
-  const workStore = new WorkAttachmentStore(root);
-  const codeStore = new CodeAttachmentStore(root);
+function stores(
+  options?: Pick<ThreadMessageQueueAttachmentOptions, "discardFolderlessAttachment">,
+) {
+  const chatStore = new FolderlessAttachmentStore(root);
+  const workStore = new FolderAttachmentStore(root);
+  const codeStore = new CheckoutAttachmentStore(root);
   const adapter = createThreadMessageQueueAttachments({
     ...options,
     chatStore,
     codeStore,
     workStore,
-    readChatAttachment: (threadId, attachmentId) =>
+    readFolderlessAttachment: (threadId, attachmentId) =>
       chatMetadata.find(
         (ref) =>
           String(ref.threadId) === String(threadId) && String(ref.id) === String(attachmentId),
@@ -81,7 +83,7 @@ function resource(mode: Mode): ThreadMessageQueueResource {
 
 async function staged(
   mode: Mode,
-  options?: Pick<ThreadMessageQueueAttachmentOptions, "discardChatAttachment">,
+  options?: Pick<ThreadMessageQueueAttachmentOptions, "discardFolderlessAttachment">,
 ) {
   const current = stores(options);
   const bytes = new Uint8Array([1, 2, 3]);
@@ -91,7 +93,7 @@ async function staged(
       ? await current.chatStore.finalize(
           await current.chatStore.stage({
             folderlessThreadId: decodeThreadId(thread),
-            chatAttachmentId: decodeChatAttachmentId(attachment),
+            folderlessAttachmentId: decodeFolderlessAttachmentId(attachment),
             displayName: "queued.txt",
             bytes,
           }),
@@ -99,22 +101,22 @@ async function staged(
       : mode === "code"
         ? await current.codeStore.stage({
             threadId: decodeThreadId(thread),
-            attachmentId: decodeCodeAttachmentId(attachment),
+            attachmentId: decodeCheckoutAttachmentId(attachment),
             displayName: "queued.png",
             mediaType: "image/png",
             bytes,
           })
         : await current.workStore.stage({
             threadId: decodeThreadId(thread),
-            attachmentId: decodeWorkAttachmentId(attachment),
+            attachmentId: decodeFolderAttachmentId(attachment),
             displayName: "queued.png",
             mediaType: "image/png",
             bytes,
           });
-  if ("chatAttachmentId" in reference) {
+  if ("folderlessAttachmentId" in reference) {
     chatMetadata.push(
-      decodeChatAttachment({
-        id: reference.chatAttachmentId,
+      decodeFolderlessAttachment({
+        id: reference.folderlessAttachmentId,
         threadId: reference.folderlessThreadId,
         displayName: reference.displayName,
         mediaType: "text/plain",
@@ -146,18 +148,22 @@ async function staged(
 
 function pinned(current: ReturnType<typeof stores>, mode: Mode): boolean {
   return mode === "chat"
-    ? current.chatStore.isQueued(decodeThreadId(thread), decodeChatAttachmentId(attachment))
+    ? current.chatStore.isQueued(decodeThreadId(thread), decodeFolderlessAttachmentId(attachment))
     : mode === "code"
-      ? current.codeStore.isQueued(decodeThreadId(thread), decodeCodeAttachmentId(attachment))
-      : current.workStore.isQueued(decodeThreadId(thread), decodeWorkAttachmentId(attachment));
+      ? current.codeStore.isQueued(decodeThreadId(thread), decodeCheckoutAttachmentId(attachment))
+      : current.workStore.isQueued(decodeThreadId(thread), decodeFolderAttachmentId(attachment));
 }
 
 async function discard(current: ReturnType<typeof stores>, mode: Mode) {
   if (mode === "chat")
-    await current.chatStore.remove(decodeThreadId(thread), decodeChatAttachmentId(attachment));
+    await current.chatStore.remove(
+      decodeThreadId(thread),
+      decodeFolderlessAttachmentId(attachment),
+    );
   else if (mode === "code")
-    await current.codeStore.discard(decodeThreadId(thread), decodeCodeAttachmentId(attachment));
-  else await current.workStore.discard(decodeThreadId(thread), decodeWorkAttachmentId(attachment));
+    await current.codeStore.discard(decodeThreadId(thread), decodeCheckoutAttachmentId(attachment));
+  else
+    await current.workStore.discard(decodeThreadId(thread), decodeFolderAttachmentId(attachment));
 }
 
 describe.each(modes)("queued %s attachments", (mode) => {
@@ -295,28 +301,30 @@ it("refuses Chat references belonging to another thread before acquiring ownersh
 
 it("keeps removed Chat metadata cleanup retryable across restart without deleting bytes ahead of the journal", async () => {
   let refuse = true;
-  let cleanupStore: ChatAttachmentStore | undefined;
-  const discardChatAttachment = vi.fn(async () => {
+  let cleanupStore: FolderlessAttachmentStore | undefined;
+  const discardFolderlessAttachment = vi.fn(async () => {
     if (cleanupStore === undefined) throw new Error("Expected active Chat store.");
-    expect(cleanupStore.isQueued(decodeThreadId(thread), decodeChatAttachmentId(attachment))).toBe(
-      false,
-    );
+    expect(
+      cleanupStore.isQueued(decodeThreadId(thread), decodeFolderlessAttachmentId(attachment)),
+    ).toBe(false);
     await expect(access(initial.bytesPath)).resolves.toBeUndefined();
     if (refuse) throw new Error("Chat journal unavailable");
-    chatMetadata = chatMetadata.map((ref) => decodeChatAttachment({ ...ref, status: "purged" }));
-    await cleanupStore.remove(decodeThreadId(thread), decodeChatAttachmentId(attachment));
+    chatMetadata = chatMetadata.map((ref) =>
+      decodeFolderlessAttachment({ ...ref, status: "purged" }),
+    );
+    await cleanupStore.remove(decodeThreadId(thread), decodeFolderlessAttachmentId(attachment));
   });
-  const initial = await staged("chat", { discardChatAttachment });
+  const initial = await staged("chat", { discardFolderlessAttachment });
   cleanupStore = initial.chatStore;
   expect(await initial.adapter.release({ ...initial.input, reason: "removed" })).toEqual({
     status: "refused",
   });
-  expect(discardChatAttachment).toHaveBeenCalledExactlyOnceWith(
+  expect(discardFolderlessAttachment).toHaveBeenCalledExactlyOnceWith(
     decodeThreadId(thread),
-    decodeChatAttachmentId(attachment),
+    decodeFolderlessAttachmentId(attachment),
   );
   expect(chatMetadata[0]?.status).toBe("finalized");
-  const restarted = stores({ discardChatAttachment });
+  const restarted = stores({ discardFolderlessAttachment });
   cleanupStore = restarted.chatStore;
   expect(restarted.adapter.retain({ ...initial.input, reason: "restore" })).toMatchObject({
     status: "retained",
@@ -330,38 +338,38 @@ it("keeps removed Chat metadata cleanup retryable across restart without deletin
   expect(await restarted.adapter.release({ ...initial.input, reason: "removed" })).toEqual({
     status: "released",
   });
-  expect(discardChatAttachment).toHaveBeenCalledTimes(2);
+  expect(discardFolderlessAttachment).toHaveBeenCalledTimes(2);
 });
 
 it.each(["accepted", "purged", "rollback"] as const)(
   "leaves Chat metadata to its lifecycle owner when released as %s",
   async (reason) => {
-    const discardChatAttachment = vi.fn(async () => {});
-    const initial = await staged("chat", { discardChatAttachment });
+    const discardFolderlessAttachment = vi.fn(async () => {});
+    const initial = await staged("chat", { discardFolderlessAttachment });
     expect(await initial.adapter.release({ ...initial.input, reason })).toEqual({
       status: "released",
     });
-    expect(discardChatAttachment).not.toHaveBeenCalled();
+    expect(discardFolderlessAttachment).not.toHaveBeenCalled();
   },
 );
 
 it("leaves turn-owned Chat metadata and bytes intact when a queued item is removed", async () => {
-  const discardChatAttachment = vi.fn(async () => {});
-  const initial = await staged("chat", { discardChatAttachment });
+  const discardFolderlessAttachment = vi.fn(async () => {});
+  const initial = await staged("chat", { discardFolderlessAttachment });
   turnOwned = true;
   expect(await initial.adapter.release({ ...initial.input, reason: "removed" })).toEqual({
     status: "released",
   });
-  expect(discardChatAttachment).not.toHaveBeenCalled();
+  expect(discardFolderlessAttachment).not.toHaveBeenCalled();
   expect(chatMetadata[0]?.status).toBe("finalized");
   await expect(access(initial.bytesPath)).resolves.toBeUndefined();
 });
 
 it("does not discard Chat metadata claimed by a later queue message during a cleanup retry", async () => {
-  const discardChatAttachment = vi
+  const discardFolderlessAttachment = vi
     .fn<() => Promise<void>>()
     .mockRejectedValueOnce(new Error("Journal unavailable"));
-  const initial = await staged("chat", { discardChatAttachment });
+  const initial = await staged("chat", { discardFolderlessAttachment });
   expect(await initial.adapter.release({ ...initial.input, reason: "removed" })).toEqual({
     status: "refused",
   });
@@ -375,7 +383,7 @@ it("does not discard Chat metadata claimed by a later queue message during a cle
   expect(await initial.adapter.release({ ...initial.input, reason: "removed" })).toEqual({
     status: "released",
   });
-  expect(discardChatAttachment).toHaveBeenCalledTimes(1);
+  expect(discardFolderlessAttachment).toHaveBeenCalledTimes(1);
   expect(pinned(initial, "chat")).toBe(true);
   await expect(access(initial.bytesPath)).resolves.toBeUndefined();
 });

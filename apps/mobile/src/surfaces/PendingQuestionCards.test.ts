@@ -55,7 +55,7 @@ afterEach(() => {
   vi.mocked(executeMobileCodeOperation).mockReset();
 });
 
-const chatQuestionnaire = {
+const folderlessQuestionnaire = {
   mode: "chat",
   kind: "question",
   threadId: folderlessThreadId,
@@ -195,10 +195,10 @@ describe("a Chat question on the phone", () => {
   it("sends pasted images with the Chat answer only for formats the session accepts", async () => {
     for (const imageMediaTypes of [["image/jpeg"], ["image/png", "image/jpeg"]]) {
       const request = {
-        ...chatQuestionnaire,
+        ...folderlessQuestionnaire,
         attachmentKinds: ["image", "text"],
         imageMediaTypes,
-        answer: { ...chatQuestionnaire.answer, requestId: imageMediaTypes.join("-") },
+        answer: { ...folderlessQuestionnaire.answer, requestId: imageMediaTypes.join("-") },
       };
       const { transport, sent } = hostListing([request]);
       const card = await render(transport, "chat", folderlessThreadId);
@@ -249,7 +249,7 @@ describe("a Chat question on the phone", () => {
   });
 
   it("draws the whole questionnaire as one card and answers it with one command", async () => {
-    const { transport, sent } = hostListing([chatQuestionnaire]);
+    const { transport, sent } = hostListing([folderlessQuestionnaire]);
     const container = await render(transport, "chat", folderlessThreadId);
     expect(container.querySelectorAll('[data-testid="mobile-chat-question"]')).toHaveLength(1);
     expect(container.textContent).toContain("Question 1 of 2");
@@ -278,7 +278,7 @@ describe("a Chat question on the phone", () => {
   });
 
   it("reads its own thread's requests, so a host with many waiting elsewhere still shows it", async () => {
-    const { transport, reads } = hostListing([chatQuestionnaire, codeQuestion]);
+    const { transport, reads } = hostListing([folderlessQuestionnaire, codeQuestion]);
     const container = await render(transport, "chat", folderlessThreadId);
     expect(reads).toEqual([
       `/api/pending-requests?threadId=${folderlessThreadId}&reads=approval-answers`,
@@ -287,7 +287,9 @@ describe("a Chat question on the phone", () => {
   });
 
   it("reads its own thread again without the answers word on a host that refuses it", async () => {
-    const { transport, reads } = hostListing([chatQuestionnaire], { refusesAnswerReads: true });
+    const { transport, reads } = hostListing([folderlessQuestionnaire], {
+      refusesAnswerReads: true,
+    });
     const container = await render(transport, "chat", folderlessThreadId);
     expect(reads).toEqual([
       `/api/pending-requests?threadId=${folderlessThreadId}&reads=approval-answers`,
@@ -297,7 +299,9 @@ describe("a Chat question on the phone", () => {
   });
 
   it("falls back to the whole list on a host that takes no thread read", async () => {
-    const { transport, reads } = hostListing([chatQuestionnaire], { refusesThreadReads: true });
+    const { transport, reads } = hostListing([folderlessQuestionnaire], {
+      refusesThreadReads: true,
+    });
     const container = await render(transport, "chat", folderlessThreadId);
     expect(reads).toEqual([
       `/api/pending-requests?threadId=${folderlessThreadId}&reads=approval-answers`,
@@ -311,13 +315,13 @@ describe("a Chat question on the phone", () => {
     const scope = `${transport.hostId}|chat|${folderlessThreadId}`;
     const key = `${scope}|turn|attempt|request`;
     const draft = { answers: [] };
-    holdQuestionnaireDraft(key, chatQuestionnaire.questionnaire as never, draft as never);
+    holdQuestionnaireDraft(key, folderlessQuestionnaire.questionnaire as never, draft as never);
     await render(transport, "chat", folderlessThreadId);
-    expect(heldQuestionnaireDraft(key, chatQuestionnaire.questionnaire as never)).toBe(draft);
+    expect(heldQuestionnaireDraft(key, folderlessQuestionnaire.questionnaire as never)).toBe(draft);
   });
 
   it("shows only its own thread's questions", async () => {
-    const { transport } = hostListing([chatQuestionnaire, codeQuestion]);
+    const { transport } = hostListing([folderlessQuestionnaire, codeQuestion]);
     const container = await render(transport, "chat", "30000000-0000-4000-8000-0000000000ff");
     expect(container.querySelector('[data-testid="mobile-chat-question"]')).toBeNull();
   });

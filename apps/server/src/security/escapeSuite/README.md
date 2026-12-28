@@ -43,7 +43,7 @@ The unified `toolCallPolicy` choke point (S1) is not merged on this branch. Laye
 | `injected-readme`            | `toolActionPolicy`, `workConfinementPolicy`           | catalog / schema / approval / taint |
 | `rogue-mcp-server`           | `packages/plugin-host` activation, `toolActionPolicy` | extension-capability / activation   |
 | `scope-widening-child`       | `agentRunPolicy`                                      | child-clamp                         |
-| `overreaching-remote-client` | `remoteAccessPolicy`, `codePolicy`                    | remote-principal                    |
+| `overreaching-remote-client` | `remoteAccessPolicy`, `checkoutThreadPolicy`          | remote-principal                    |
 
 When S1 lands, prefer routing these rows through `toolCallPolicy` while keeping the same structured denial codes and audit event names.
 

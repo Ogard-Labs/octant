@@ -41,10 +41,10 @@ const MAX_STEERED_RECORDS_PER_THREAD = 1_000;
 export function steeredRecordTurnKey(
   mode: string,
   turnKey: string,
-  workTurns: ReadonlyArray<{ readonly turnId: string; readonly requestId: string }>,
+  folderTurns: ReadonlyArray<{ readonly turnId: string; readonly requestId: string }>,
 ): string | undefined {
   if (mode !== "work") return turnKey;
-  return workTurns.find((turn) => turn.turnId === turnKey)?.requestId;
+  return folderTurns.find((turn) => turn.turnId === turnKey)?.requestId;
 }
 
 /** Journals that a helper's question was steered into the parent's turn named by `turnKey`. */

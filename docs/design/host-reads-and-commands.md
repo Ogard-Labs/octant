@@ -116,7 +116,7 @@ row carries the same for a Work thread.
 
 A running reply grows on the phone without a thread read. Chat asks its event
 stream with `appended=1`, `contents=1` and `toolSteps=1` and grows the held view
-from each frame with the applier the desktop uses (`chatStreamFrames`, shared in
+from each frame with the applier the desktop uses (`folderlessThreadStreamFrames`, shared in
 `packages/client-runtime`); it reads the newest window again only when a frame
 cannot be applied (a settled attempt, an attempt or turn the view does not hold,
 a missing body), when the stream fails, and on returning to the foreground. A

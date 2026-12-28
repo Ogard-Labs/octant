@@ -1,11 +1,11 @@
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
-  ChatTranscriptSearch,
+  FolderlessTranscriptSearch,
   CodeTranscriptSearch,
   MAX_CHAT_TRANSCRIPT_SEARCH_QUERY_LENGTH,
   ThreadSearch,
   type ThreadSearchField,
-  WorkTranscriptSearch,
+  FolderTranscriptSearch,
   decodeHostAnswer,
 } from "@octant/contracts";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
@@ -174,8 +174,8 @@ async function searchMode(
     }
     const result =
       mode === "work"
-        ? decodeHostAnswer(WorkTranscriptSearch)(body)
-        : decodeHostAnswer(ChatTranscriptSearch)(body);
+        ? decodeHostAnswer(FolderTranscriptSearch)(body)
+        : decodeHostAnswer(FolderlessTranscriptSearch)(body);
     return {
       status: "ready",
       truncated: result.truncated,

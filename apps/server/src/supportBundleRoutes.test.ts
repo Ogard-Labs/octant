@@ -61,7 +61,7 @@ function setup(options: { readonly whileGathering?: () => void } = {}) {
           options.whileGathering?.();
           return [];
         },
-        codeSettings: () => undefined,
+        checkoutSettings: () => undefined,
         checkoutThreadPolicies: () => [],
         platformCapabilities: [],
         hostDiagnostics: () => ({

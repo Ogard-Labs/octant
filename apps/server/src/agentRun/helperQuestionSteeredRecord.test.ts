@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   ReplayCursor,
   WORK_TURN_CAPABILITIES,
-  decodeWorkTurnRequestId,
+  decodeFolderTurnRequestId,
   type AgentRunId,
   type AgentRunParentThreadId,
 } from "@octant/contracts";
@@ -15,9 +15,9 @@ import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite } from "../persistence/sqlitePort";
 import {
-  hydrateWorkTurnProjectionFromJournal,
-  WorkTurnProjection,
-} from "../work/workTurnProjection";
+  hydrateFolderTurnProjectionFromJournal,
+  FolderTurnProjection,
+} from "../work/folderTurnProjection";
 import {
   helperQuestionsSteeredInto,
   journalHelperQuestionSteered,
@@ -118,9 +118,9 @@ describe("a helper's question steered into its parent's running turn", () => {
       helperQuestionsSteeredInto(readHelperQuestionsSteered(journal, ids.thread), ids.request),
     ).toEqual(expected);
     // Work rebuilds its turn projection from the journal, as the host does at start.
-    const projection = new WorkTurnProjection();
+    const projection = new FolderTurnProjection();
     expect(
-      hydrateWorkTurnProjectionFromJournal({
+      hydrateFolderTurnProjectionFromJournal({
         replay: (cursor) =>
           journal.replayAggregateType({
             ...Schema.decodeUnknownSync(ReplayCursor)({
@@ -132,7 +132,7 @@ describe("a helper's question steered into its parent's running turn", () => {
         projection,
       }),
     ).toBe("ok");
-    expect(projection.lookup(decodeWorkTurnRequestId(ids.request))?.steeredQuestions).toEqual(
+    expect(projection.lookup(decodeFolderTurnRequestId(ids.request))?.steeredQuestions).toEqual(
       expected,
     );
     connection.close();

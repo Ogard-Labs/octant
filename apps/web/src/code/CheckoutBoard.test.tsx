@@ -1,5 +1,5 @@
 import { decodeAggregateVersion } from "@octant/contracts";
-import { decodeCodeRepositoryId } from "@octant/contracts/code";
+import { decodeCodeRepositoryId } from "@octant/contracts/checkout-threads";
 import type {
   CodeBoardCard,
   CodeBoardQuery,
@@ -742,7 +742,7 @@ describe("CheckoutBoard", () => {
         resolution: { kind: "approval", approved: true },
       }),
     );
-    expect(clients.codeClient.executeOperation).not.toHaveBeenCalled();
+    expect(clients.checkoutThreadClient.executeOperation).not.toHaveBeenCalled();
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "brief" } });
     await waitFor(() => expect(loadWork).toHaveBeenCalledWith({ version: 1, text: "brief" }));
     expect(loadCode).toHaveBeenCalledWith({ version: 1, text: "brief" });
@@ -1998,7 +1998,7 @@ describe("CheckoutBoard waiting cards", () => {
     fireEvent.click(within(waiting).getByRole("button", { name: "Approve" }));
 
     await waitFor(() =>
-      expect(clients.codeClient.executeOperation).toHaveBeenCalledWith(
+      expect(clients.checkoutThreadClient.executeOperation).toHaveBeenCalledWith(
         expect.objectContaining({
           kind: "answer-provider-approval",
           threadId: threadOne,
@@ -2022,11 +2022,11 @@ describe("CheckoutBoard waiting cards", () => {
     expect(within(asking).queryByRole("button", { name: /Postgres/ })).toBeNull();
     fireEvent.keyDown(expand, { key: "1" });
     fireEvent.click(expand);
-    expect(clients.codeClient.putEvidence).not.toHaveBeenCalled();
+    expect(clients.checkoutThreadClient.putEvidence).not.toHaveBeenCalled();
     fireEvent.click(within(asking).getByRole("button", { name: /Postgres/ }));
 
     await waitFor(() =>
-      expect(clients.codeClient.executeOperation).toHaveBeenCalledWith(
+      expect(clients.checkoutThreadClient.executeOperation).toHaveBeenCalledWith(
         expect.objectContaining({
           kind: "answer-provider-input",
           threadId: threadTwo,
@@ -2035,7 +2035,7 @@ describe("CheckoutBoard waiting cards", () => {
         }),
       ),
     );
-    expect(clients.codeClient.putEvidence).toHaveBeenCalledWith(threadTwo, "Postgres");
+    expect(clients.checkoutThreadClient.putEvidence).toHaveBeenCalledWith(threadTwo, "Postgres");
   });
 
   it("opens the thread from Reply… when a question offers no choices", async () => {
@@ -2057,7 +2057,7 @@ describe("CheckoutBoard waiting cards", () => {
 
   it("sends a decision's option from its card as the thread's next turn", async () => {
     const clients = answerClients();
-    clients.codeClient.executeOperation.mockResolvedValue({
+    clients.checkoutThreadClient.executeOperation.mockResolvedValue({
       kind: "provider-turn-state",
       state: "running",
     } as never);
@@ -2094,7 +2094,7 @@ describe("CheckoutBoard waiting cards", () => {
     fireEvent.keyDown(recommended, { key: "1" });
 
     await waitFor(() =>
-      expect(clients.codeClient.executeOperation).toHaveBeenCalledWith(
+      expect(clients.checkoutThreadClient.executeOperation).toHaveBeenCalledWith(
         expect.objectContaining({
           kind: "start-provider-turn",
           threadId: threadThree,
@@ -2103,12 +2103,12 @@ describe("CheckoutBoard waiting cards", () => {
         }),
       ),
     );
-    expect(clients.codeClient.putEvidence).toHaveBeenCalledWith(threadThree, "Open it");
+    expect(clients.checkoutThreadClient.putEvidence).toHaveBeenCalledWith(threadThree, "Open it");
   });
 
   it("says on the card that a refused answer was not delivered", async () => {
     const clients = answerClients();
-    clients.codeClient.executeOperation.mockResolvedValue({ kind: "operation-failed" });
+    clients.checkoutThreadClient.executeOperation.mockResolvedValue({ kind: "operation-failed" });
     renderBoard(
       [card({ id: "01", status: "waiting", title: "Fix the flaky build" })],
       boardPendingSource(pendingReader([approval]), clients),
@@ -2127,7 +2127,7 @@ describe("CheckoutBoard waiting cards", () => {
     const clients = answerClients();
     // Plan posture or a lost provider connection: the runtime refuses with a
     // failed turn state rather than operation-failed.
-    clients.codeClient.executeOperation.mockResolvedValue({
+    clients.checkoutThreadClient.executeOperation.mockResolvedValue({
       kind: "provider-turn-state",
       operationId: "operation-1",
       state: "failed",
@@ -2150,7 +2150,7 @@ describe("CheckoutBoard waiting cards", () => {
 
   it("shows a thread's newly raised request on its card rather than the refused one the host dropped", async () => {
     const clients = answerClients();
-    clients.codeClient.executeOperation.mockResolvedValue({ kind: "operation-failed" });
+    clients.checkoutThreadClient.executeOperation.mockResolvedValue({ kind: "operation-failed" });
     const next = codeRequest({
       threadId: threadOne,
       threadTitle: "Fix the flaky build",

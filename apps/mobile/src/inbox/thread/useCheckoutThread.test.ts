@@ -52,7 +52,7 @@ vi.mock("@octant/client-runtime", async (importOriginal) => ({
     asked.earlierReads.push(options);
     return asked.earlierPage;
   },
-  sendMobileCodeTurn: async () => ({ operationId: "op-running", state: asked.acceptedState }),
+  sendMobileCheckoutTurn: async () => ({ operationId: "op-running", state: asked.acceptedState }),
   followMobileCodeOperation: async (input: {
     readonly operationId: string;
     readonly afterCursor: number;
@@ -79,9 +79,9 @@ vi.mock("@octant/client-runtime", async (importOriginal) => ({
   },
 }));
 vi.mock("./codeConversationPage", async () => ({
-  isCodeTurnUnderWay: (
+  isCheckoutTurnUnderWay: (
     await vi.importActual<typeof import("./codeConversationPage")>("./codeConversationPage")
-  ).isCodeTurnUnderWay,
+  ).isCheckoutTurnUnderWay,
   loadCodeConversationPage: async (
     _transport: unknown,
     _threadId: string,

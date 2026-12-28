@@ -52,7 +52,7 @@ import {
   createCodeRouteHandler,
   MAX_CODE_FILE_BODY_SIZE,
   type CodeRouteDependencies,
-} from "../codeRoutes";
+} from "../checkoutThreadRoutes";
 import {
   resolveCodeCheckoutRoot,
   resolveCodeCheckoutRootPathSync,
@@ -134,7 +134,7 @@ import { MAX_JSON_REQUEST_BODY_SIZE, type ServerStart } from "./serverShape";
 import type { AuthorityWiring } from "./authority";
 import type { AgentRunsWiring } from "./agentRuns";
 import type { WorkspaceWiring } from "./workspace";
-import { stableCodeFileId, type CodeWiring } from "./code";
+import { stableCodeFileId, type CheckoutThreadWiring } from "./checkoutThreads";
 import {
   createCheckoutThreadExtraFolderResolver,
   pathInResolvedRoot,
@@ -191,7 +191,7 @@ export type CodeToolingDependencies = Pick<ServerStart, "options" | "persistence
   > &
   Pick<WorkspaceWiring, "gitObservationPort" | "projectRootPort" | "projectService"> &
   Pick<
-    CodeWiring,
+    CheckoutThreadWiring,
     | "canAccessCodeProject"
     | "codeProjectAccess"
     | "codeFileWatch"
@@ -205,7 +205,7 @@ export type CodeToolingDependencies = Pick<ServerStart, "options" | "persistence
     | "codeOperationRuntime"
     | "contributeCodeTools"
     | "registerCodeEditDiagnostics"
-    | "routeCodeService"
+    | "routeCheckoutThreadService"
     | "terminalProcessPort"
   > &
   Pick<
@@ -271,7 +271,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
     projectRootPort,
     projectService,
     roots,
-    routeCodeService,
+    routeCheckoutThreadService,
     terminalProcessPort,
     toolEgressRules,
     windowAuthorityStore,
@@ -383,7 +383,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
           ).includes("work"),
       }),
       task: async (windowId, projectId, requested) => {
-        const view = await routeCodeService.read(windowId, requested.threadId);
+        const view = await routeCheckoutThreadService.read(windowId, requested.threadId);
         if (
           view === undefined ||
           view.thread.lifecycle !== "active" ||
@@ -490,7 +490,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
             shell: () =>
               terminalShellFor({
                 platform: process.platform,
-                windowsShell: persistence.readCodeSettings()?.settings.windowsTerminalShell,
+                windowsShell: persistence.readCheckoutSettings()?.settings.windowsTerminalShell,
               }),
             worktreePreparation,
             childWorktreeSources,
@@ -558,7 +558,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
               };
             },
             resolveActionCheckout: async (windowId, projectId, requested, childRequestId) => {
-              const view = await routeCodeService.read(windowId, requested.threadId);
+              const view = await routeCheckoutThreadService.read(windowId, requested.threadId);
               if (
                 view === undefined ||
                 String(view.thread.projectId) !== String(projectId) ||
@@ -815,10 +815,10 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
     const bundledTypeScriptBinary = resolveBundledTypeScriptServerBinary();
     const bundledLanguageServers = bundledLanguageServerComponents(
       bundledTypeScriptBinary,
-      () => persistence.readCodeSettings()?.settings.bundledLanguageServer !== false,
+      () => persistence.readCheckoutSettings()?.settings.bundledLanguageServer !== false,
     );
     const codeToolchains = new CodeToolchainRegistry({
-      settings: () => persistence.readCodeSettings()?.settings,
+      settings: () => persistence.readCheckoutSettings()?.settings,
       bundledTypeScriptAvailable: () => bundledTypeScriptBinary !== undefined,
     });
     // A `repo-tooling` server needs a person's journaled approval for its
@@ -1296,8 +1296,8 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
           : undefined;
       return { thread, checkout, rootPath: root.rootPath, memberReceipt };
     };
-    const codeRoutes = createCodeRouteHandler({
-      service: routeCodeService,
+    const checkoutThreadRoutes = createCodeRouteHandler({
+      service: routeCheckoutThreadService,
       retainReads: (windowId) => codeProjectAccess.retainReads(windowId),
       forgeAccounts: deps.forgeAccounts,
       readPositions: (mode) => deps.threadReadPositionService.positions(mode),
@@ -1452,7 +1452,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
           ...(signal === undefined ? {} : { signal }),
         }),
       canOpenThread: async (scopeId, threadId) =>
-        (await routeCodeService.read(scopeId, threadId)) !== undefined,
+        (await routeCheckoutThreadService.read(scopeId, threadId)) !== undefined,
       readThread: persistence.readThreadWithCheckout,
       readOpenGrants: persistence.readOpenRemoteServerGrants,
       confirmEndpoint: createLiveLocalListenerHoldingProbe({
@@ -1603,7 +1603,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
         const editor =
           input.defaultApplication === true
             ? undefined
-            : persistence.readCodeSettings()?.settings.externalEditor;
+            : persistence.readCheckoutSettings()?.settings.externalEditor;
         if (input.defaultApplication !== true && editor === undefined) return undefined;
         const windowId = decodeWindowId(input.windowId);
         const threadId = decodeThreadId(input.threadId);
@@ -1611,8 +1611,8 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
         const fileId = decodeCodeFileId(input.fileId);
         try {
           let target: { readonly rootPath: string; readonly relativePath: string } | undefined;
-          if (routeCodeService.resolveDesktopFileTarget !== undefined) {
-            target = await routeCodeService.resolveDesktopFileTarget(windowId, {
+          if (routeCheckoutThreadService.resolveDesktopFileTarget !== undefined) {
+            target = await routeCheckoutThreadService.resolveDesktopFileTarget(windowId, {
               threadId,
               checkoutId,
               fileId,
@@ -1748,7 +1748,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
       terminalPathTargetRoutes,
       codeExternalEditorRoutes,
       codeOperationApprovalRoutes,
-      codeRoutes,
+      checkoutThreadRoutes,
       debugConfigurationApprovals,
       debugService,
       languageServerApprovals,

@@ -1,23 +1,23 @@
 import type { ThreadRoute } from "@octant/contracts/thread-route";
-import { readToolEnabledThreadWithoutFolder } from "../chat/chatToolAuthority";
+import { readToolEnabledThreadWithoutFolder } from "../chat/folderlessToolAuthority";
 import { ConversationInputTransfer } from "../attachments/conversationInputTransfer";
 import type { ProviderRuntimeRegistry } from "../providers/providerRuntimeRegistry";
 import { decodeProviderInstanceId, isAcpAgentKind } from "@octant/contracts";
 import {
-  decodeChatAttachmentId,
+  decodeFolderlessAttachmentId,
   decodeThreadId,
-  decodeCodeAttachmentId,
-  decodeWorkAttachmentId,
+  decodeCheckoutAttachmentId,
+  decodeFolderAttachmentId,
   type ProviderObservedState,
 } from "@octant/contracts";
 import type { ConversationInputReference } from "@octant/contracts/conversation-inputs";
 import { attachmentMediaTypeToModality } from "@octant/provider-sdk/chat-conformance";
 import { textStorageDirectory } from "../attachments/threadAttachmentPaths";
-import { ChatAttachmentStore } from "../chat/chatAttachmentStore";
-import { readFolderlessThreadView } from "../chat/chatService";
-import { CodeAttachmentStore } from "../code/codeAttachmentStore";
+import { FolderlessAttachmentStore } from "../chat/folderlessAttachmentStore";
+import { readFolderlessThreadView } from "../chat/folderlessThreadService";
+import { CheckoutAttachmentStore } from "../code/checkoutAttachmentStore";
 import type { PersistenceService } from "../persistence/persistenceService";
-import { WorkAttachmentStore } from "../work/workAttachmentStore";
+import { FolderAttachmentStore } from "../work/folderAttachmentStore";
 import type { FolderThreadProjection } from "../work/folderThreadProjection";
 
 export function supportsConversationInput(
@@ -68,9 +68,9 @@ export function conversationInputSource(
   persistence: PersistenceService,
   folderThreads: FolderThreadProjection,
 ) {
-  const chat = new ChatAttachmentStore(textStorageDirectory(persistence.dataDirectory));
-  const work = new WorkAttachmentStore(persistence.dataDirectory);
-  const code = new CodeAttachmentStore(persistence.dataDirectory);
+  const chat = new FolderlessAttachmentStore(textStorageDirectory(persistence.dataDirectory));
+  const work = new FolderAttachmentStore(persistence.dataDirectory);
+  const code = new CheckoutAttachmentStore(persistence.dataDirectory);
   const ownerCurrent = (source: {
     readonly mode: ThreadRoute;
     readonly threadId: string;
@@ -94,7 +94,7 @@ export function conversationInputSource(
   };
   const current = (reference: ConversationInputReference) => ownerCurrent(reference.source);
   // A Chat source's attachment must still be the finalized one the reference recorded.
-  const chatAttachmentOf = (reference: ConversationInputReference) =>
+  const folderlessAttachmentOf = (reference: ConversationInputReference) =>
     readFolderlessThreadView(
       persistence,
       decodeThreadId(reference.source.threadId),
@@ -116,7 +116,7 @@ export function conversationInputSource(
      */
     size: (reference: ConversationInputReference): number | undefined => {
       if (!current(reference)) return undefined;
-      if (reference.source.mode === "chat" && chatAttachmentOf(reference) === undefined) {
+      if (reference.source.mode === "chat" && folderlessAttachmentOf(reference) === undefined) {
         return undefined;
       }
       return reference.byteLength;
@@ -126,11 +126,11 @@ export function conversationInputSource(
       const source = reference.source;
       if (source.mode === "chat") {
         const threadId = decodeThreadId(source.threadId);
-        const attachment = chatAttachmentOf(reference);
+        const attachment = folderlessAttachmentOf(reference);
         if (attachment === undefined) return undefined;
         return chat.read({
           folderlessThreadId: threadId,
-          chatAttachmentId: decodeChatAttachmentId(source.attachmentId),
+          folderlessAttachmentId: decodeFolderlessAttachmentId(source.attachmentId),
           displayName: attachment.displayName,
           size: reference.byteLength,
           hash: reference.digest,
@@ -139,12 +139,12 @@ export function conversationInputSource(
       }
       return source.mode === "work"
         ? work.read(decodeThreadId(source.threadId), {
-            attachmentId: decodeWorkAttachmentId(source.attachmentId),
+            attachmentId: decodeFolderAttachmentId(source.attachmentId),
             byteLength: reference.byteLength,
             digest: reference.digest,
           })
         : code.read(decodeThreadId(source.threadId), {
-            attachmentId: decodeCodeAttachmentId(source.attachmentId),
+            attachmentId: decodeCheckoutAttachmentId(source.attachmentId),
             byteLength: reference.byteLength,
             digest: reference.digest,
           });

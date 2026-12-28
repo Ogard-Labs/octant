@@ -21,7 +21,7 @@ import {
   decodeProject,
   decodeProjectId,
   decodeThreadMessageQueueScope,
-  type ChatSettings,
+  type FolderlessSettings,
   type ThreadWithoutFolder,
   type Project,
   type ThreadId,
@@ -54,17 +54,17 @@ import {
 import { reapsStaleProviderSession } from "@octant/domain";
 import { readProviderInstances } from "../providers/providerProjection";
 import {
-  WorkTurnProjection,
-  hydrateWorkTurnProjectionFromJournal,
-} from "../work/workTurnProjection";
+  FolderTurnProjection,
+  hydrateFolderTurnProjectionFromJournal,
+} from "../work/folderTurnProjection";
 import {
   CHAT_SETTINGS_AGGREGATE_ID,
-  readChatSettings,
+  readFolderlessSettings,
   readThreadWithoutFolder,
   readThreadsWithoutFolder,
   readFolderlessThreadView,
-  writeChatContent,
-} from "./chatProjection";
+  writeFolderlessContent,
+} from "./folderlessThreadProjection";
 import { removeMirrorFiles } from "./threadArtifactPurge";
 import { Journal } from "./journal";
 import { applyMigrations, MIGRATIONS } from "./migrations";
@@ -212,7 +212,7 @@ function project(name: string): Project {
 }
 
 function setChatModel(store: Store, model: string): void {
-  const version = (readChatSettings(store.connection)?.aggregateVersion ?? 0) + 1;
+  const version = (readFolderlessSettings(store.connection)?.aggregateVersion ?? 0) + 1;
   const settings = {
     defaultProviderInstanceId: provider,
     defaultModelId: model,
@@ -221,7 +221,7 @@ function setChatModel(store: Store, model: string): void {
     defaultPersonalityInstructions: "Be calm.",
     version,
     updatedAt: now,
-  } as ChatSettings;
+  } as FolderlessSettings;
   append(store, "chat-settings", CHAT_SETTINGS_AGGREGATE_ID, "chat.settings-updated@1", {
     kind: "settings-updated",
     settings,
@@ -481,7 +481,7 @@ describe("importing Octant's data into Nightly", () => {
       "Nightly's own",
     );
     expect(readProject(merged.connection, ids.project)?.name).toBe("Octant notes");
-    expect(readChatSettings(merged.connection)?.settings.defaultModelId).toBe("octant-model");
+    expect(readFolderlessSettings(merged.connection)?.settings.defaultModelId).toBe("octant-model");
     merged.close();
     expect(existsSync(join(paths.nightly, "octant.sqlite3.backup-before-octant-import"))).toBe(
       true,
@@ -1312,7 +1312,7 @@ describe("importing Octant's data into Nightly", () => {
       },
       {
         beforeEvents(inner) {
-          writeChatContent(inner, {
+          writeFolderlessContent(inner, {
             contentId,
             threadId: ids.shared,
             role: "user",
@@ -1372,17 +1372,17 @@ describe("importing Octant's data into Nightly", () => {
       ),
     );
     expect(reapable).toEqual([]);
-    const workTurns = new WorkTurnProjection();
-    hydrateWorkTurnProjectionFromJournal({
+    const folderTurns = new FolderTurnProjection();
+    hydrateFolderTurnProjectionFromJournal({
       replay: (cursor) =>
         merged.journal.replayAggregateType({
           aggregateType: cursor.aggregateType ?? "work-turn",
           afterSequence: cursor.afterSequence,
           limit: cursor.limit,
         }),
-      projection: workTurns,
+      projection: folderTurns,
     });
-    expect(workTurns.markInterruptedOnRestart(now)).toEqual([]);
+    expect(folderTurns.markInterruptedOnRestart(now)).toEqual([]);
     merged.close();
   });
 

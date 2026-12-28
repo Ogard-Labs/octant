@@ -7,11 +7,11 @@ import {
   decodeCodeRepositoryId,
   type CodeCheckoutIdentity,
   type ThreadWithCheckout,
-} from "@octant/contracts/code";
+} from "@octant/contracts/checkout-threads";
 import { decodeBindingRevisionId, type BindingRevisionId } from "@octant/contracts/projects";
 import type { ServerProject } from "@octant/contracts/server-projects";
 import type { WindowId } from "@octant/contracts/shell";
-import type { CodeCheckoutObservationPort } from "../code/codeService";
+import type { CodeCheckoutObservationPort } from "../code/checkoutThreadService";
 import { managedWorktreeHostScope } from "../code/managedWorktreeHostScope";
 import type {
   NativeHarnessComposition,
@@ -215,7 +215,7 @@ export function serverCodeCheckoutRoot(
       };
 }
 
-export type ServerCodeTurnBinding =
+export type ServerCheckoutTurnBinding =
   | { readonly status: "bound"; readonly tools: AppManagedToolSet }
   /** The thread's runtime runs on the server itself, started through this placement. */
   | { readonly status: "placed"; readonly placement: ProviderServerPlacement }
@@ -246,7 +246,7 @@ const SERVER_NOT_REGISTERED =
  * Binds a server thread's turn before anything launches: the harness's
  * tools with the file tools and shell on the server, or why it cannot run.
  */
-export function bindServerCodeTurn(
+export function bindServerCheckoutTurn(
   options: {
     readonly store: Pick<ServerProjectStore, "codeProject" | "addressOf" | "serverOf">;
     /** `refusal` names why no call may go to the server now, such as a suspended machine. */
@@ -270,7 +270,7 @@ export function bindServerCodeTurn(
     /** Strict is on for this thread; absent counts as on. */
     readonly strict?: boolean;
   },
-): ServerCodeTurnBinding {
+): ServerCheckoutTurnBinding {
   const place = serverThreadOf(options.store, input.thread);
   if (place === undefined) return { status: "refused", message: SERVER_NOT_REGISTERED };
   const project = place.project;

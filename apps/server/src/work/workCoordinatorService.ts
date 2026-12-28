@@ -42,7 +42,7 @@ import {
   type WorkCoordinatorStartInput,
   type WorkCoordinatorView,
   type WorkCoordinatorWorkerLevel,
-  type WorkSettings,
+  type FolderSettings,
   type ThreadWithFolderGrant,
   type FolderThreadCommandResult,
   type FolderThreadFailure,
@@ -137,7 +137,7 @@ export interface WorkCoordinatorServiceOptions {
   readonly readProject: (projectId: ProjectId) => Project | undefined;
   readonly readThread: (threadId: ThreadId) => ThreadWithFolderGrant | undefined;
   readonly readThreads: () => ReadonlyArray<ThreadWithFolderGrant>;
-  readonly readSettings: () => WorkSettings | undefined;
+  readonly readSettings: () => FolderSettings | undefined;
   readonly canAccessProject: (windowId: WindowId, projectId: ProjectId) => boolean;
   readonly providerKnown: (providerInstanceId: string) => boolean;
   readonly providerModels?: () => ReadonlyArray<OfferedProviderModels>;

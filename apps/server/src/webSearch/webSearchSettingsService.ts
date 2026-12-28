@@ -35,7 +35,7 @@ import {
 import { Option, Schema } from "effect";
 import type { SearxngFetch } from "../chat/research/searxngClient";
 import { SearxngEndpointRejected, validateSearxngEndpoint } from "../chat/research/searxngEndpoint";
-import { readAggregateVersion } from "../persistence/chatProjection";
+import { readAggregateVersion } from "../persistence/folderlessThreadProjection";
 import type { Journal } from "../persistence/journal";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 import {

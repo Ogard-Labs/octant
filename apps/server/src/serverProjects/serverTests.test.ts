@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { decodeThreadId } from "@octant/contracts/thread-id";
-import { decodeCodeCheckoutId } from "@octant/contracts/code";
+import { decodeCodeCheckoutId } from "@octant/contracts/checkout-threads";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CodeContentStore } from "../code/codeContentStore";
 import { ServerCodeFiles } from "./serverCodeFiles";

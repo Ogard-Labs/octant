@@ -14,12 +14,12 @@ import {
   decodeWorkCoordinatorProposalOutcome,
   decodeWorkCoordinatorView,
   decodeFolderThreadBootstrap,
-  decodeWorkArchivedThreads,
+  decodeFolderArchivedThreads,
   decodeFolderThreadView,
   decodeFolderThreadNavigation,
   decodeFolderThreadCommand,
   decodeFolderThreadCommandResult,
-  decodeWorkTranscriptSearch,
+  decodeFolderTranscriptSearch,
   type EventActor,
   type WorkBoardQuery,
   type WorkBoardView,
@@ -29,14 +29,14 @@ import {
   type WorkCoordinatorProposalOutcome,
   type WorkCoordinatorView,
   type FolderThreadBootstrap,
-  type WorkArchivedThreads,
-  type WorkSettings,
+  type FolderArchivedThreads,
+  type FolderSettings,
   type ThreadWithFolderGrant,
   type FolderThreadNavigation,
   type FolderThreadCommand,
   type FolderThreadCommandResult,
   type FolderThreadFailure,
-  type WorkTranscriptSearch,
+  type FolderTranscriptSearch,
   type WindowId,
 } from "@octant/contracts";
 import {
@@ -76,12 +76,12 @@ export interface FolderThreadRouteService {
   readonly navigation: (
     authenticatedWindowId: WindowId,
   ) => Promise<FolderThreadNavigation> | FolderThreadNavigation;
-  readonly settings: () => WorkSettings;
+  readonly settings: () => FolderSettings;
   /** One page of archived threads, newest first; see `FolderThreadService`. */
   readonly archivedThreads?: (
     authenticatedWindowId: WindowId,
     request: { readonly limit: number; readonly before?: string },
-  ) => Promise<WorkArchivedThreads> | WorkArchivedThreads;
+  ) => Promise<FolderArchivedThreads> | FolderArchivedThreads;
   /** One thread by id, archived or not; bootstrap leaves archived threads out. */
   readonly thread?: (
     authenticatedWindowId: WindowId,
@@ -111,7 +111,7 @@ export interface FolderThreadRouteService {
   readonly searchTranscript?: (
     authenticatedWindowId: WindowId,
     query: string,
-  ) => Promise<WorkTranscriptSearch> | WorkTranscriptSearch;
+  ) => Promise<FolderTranscriptSearch> | FolderTranscriptSearch;
   readonly readCoordinator?: (
     authenticatedWindowId: WindowId,
     projectId: string,
@@ -298,7 +298,7 @@ export function createFolderThreadRouteHandler(dependencies: FolderThreadRouteDe
         }
         const before = url.searchParams.get("before");
         return jsonResponse(
-          decodeWorkArchivedThreads(
+          decodeFolderArchivedThreads(
             await dependencies.service.archivedThreads(
               authenticatedWindowId,
               before === null || before === "" ? { limit } : { limit, before },
@@ -377,7 +377,7 @@ export function createFolderThreadRouteHandler(dependencies: FolderThreadRouteDe
           );
         }
         return jsonResponse(
-          decodeWorkTranscriptSearch(
+          decodeFolderTranscriptSearch(
             await dependencies.service.searchTranscript(
               authenticatedWindowId,
               url.searchParams.get("q") ?? "",

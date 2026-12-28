@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { decodeCodeSettingsUpdated } from "@octant/contracts";
-import { CODE_SETTINGS_AGGREGATE_ID } from "./codeProjection";
+import { decodeCheckoutSettingsUpdated } from "@octant/contracts";
+import { CODE_SETTINGS_AGGREGATE_ID } from "./checkoutThreadProjection";
 import type { Journal } from "./journal";
 import type { SqliteConnection } from "./sqlitePort";
 
@@ -33,7 +33,7 @@ export function releaseInheritedGitRequirement(input: {
   if (!inheritedGitRequirement(input.connection)) return false;
   const latest = input.journal.latestAggregateEvent(CODE_SETTINGS);
   if (latest === undefined) return false;
-  const { settings } = decodeCodeSettingsUpdated(latest.payload);
+  const { settings } = decodeCheckoutSettingsUpdated(latest.payload);
   input.journal.append({
     aggregate: CODE_SETTINGS,
     expectedVersion: latest.aggregateVersion,

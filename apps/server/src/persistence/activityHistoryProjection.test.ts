@@ -186,7 +186,7 @@ function folderlessThreadPayload() {
   };
 }
 
-function chatAttempt(overrides: Record<string, unknown>) {
+function folderlessAttempt(overrides: Record<string, unknown>) {
   return {
     kind: "attempt-updated",
     attempt: {
@@ -449,7 +449,7 @@ describe("ActivityHistoryProjection", () => {
         "thread.text",
         ids.folderlessThread,
         "chat.attempt-updated@1",
-        chatAttempt({ outcome: "streaming" }),
+        folderlessAttempt({ outcome: "streaming" }),
       );
       expect(runFacts(connection)).toHaveLength(0);
       append(
@@ -457,7 +457,7 @@ describe("ActivityHistoryProjection", () => {
         "thread.text",
         ids.folderlessThread,
         "chat.attempt-updated@1",
-        chatAttempt({ outcome: "completed", updatedAt: later }),
+        folderlessAttempt({ outcome: "completed", updatedAt: later }),
       );
       const facts = runFacts(connection);
       expect(facts).toHaveLength(1);
@@ -550,7 +550,7 @@ describe("ActivityHistoryProjection", () => {
     const { connection, journal, projection } = openStore();
     const folderThreadId = "83000000-0000-4000-8000-000000000051";
     const workRequestId = "83000000-0000-4000-8000-000000000052";
-    const workTurnId = "83000000-0000-4000-8000-000000000053";
+    const folderTurnId = "83000000-0000-4000-8000-000000000053";
     try {
       append(journal, "thread.folder", folderThreadId, "thread.created@1", {
         kind: "thread-created",
@@ -570,7 +570,7 @@ describe("ActivityHistoryProjection", () => {
         kind: "turn-updated",
         requestId: workRequestId,
         threadId: folderThreadId,
-        turnId: workTurnId,
+        turnId: folderTurnId,
         status: "completed",
         updatedAt: later,
       });
@@ -578,7 +578,7 @@ describe("ActivityHistoryProjection", () => {
       const liveFacts = runFacts(connection);
       expect(liveFacts).toHaveLength(1);
       expect(liveFacts[0]).toMatchObject({
-        identity: `work:${workTurnId}`,
+        identity: `work:${folderTurnId}`,
         occurredAt: later,
         threadId: folderThreadId,
         projectId: ids.project,

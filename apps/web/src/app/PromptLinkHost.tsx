@@ -20,7 +20,7 @@ import type { providerGroupsForProject } from "../projects/providerGroupsForProj
 import { matchLinkedModel } from "../providers/linkedModelSelection";
 import { NewThreadProjectList } from "../shell/NewThreadProjectList";
 import { OctantToast } from "../ui/base/OctantToast";
-import type { CodeController } from "../code/useCodeController";
+import type { CheckoutThreadController } from "../code/useCheckoutThreadController";
 import type { ShellActions } from "./shellActions";
 
 /** The model a link chose, for the draft it opened only. */
@@ -48,7 +48,7 @@ export interface PromptLinkHostProps {
     readonly title: string;
     readonly projectId?: string | undefined;
   }>;
-  readonly code: Pick<CodeController, "bootstrap" | "navigation">;
+  readonly code: Pick<CheckoutThreadController, "bootstrap" | "navigation">;
   readonly groups: Readonly<Record<ThreadRoute, ReadonlyArray<PickerGroup>>>;
   /** A Code Project's provider policy, applied to the Code groups. */
   readonly forProject: typeof providerGroupsForProject;
@@ -596,7 +596,7 @@ function openThread(actions: ShellActions, thread: PromptLinkHostProps["threads"
 
 /** The Code thread that links the pull request, as the side panel finds one. */
 function pullRequestThreadOf(
-  navigation: CodeController["navigation"],
+  navigation: CheckoutThreadController["navigation"],
   repo: LinkedRepository,
   number: number,
 ): string | undefined {

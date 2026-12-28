@@ -1,20 +1,20 @@
-import { createChatClient } from "@octant/client-runtime/chat-client";
-import { createCodeClient } from "@octant/client-runtime/code-client";
+import { createFolderlessThreadClient } from "@octant/client-runtime/folderless-thread-client";
+import { createCheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import { createNativeHarnessClient } from "@octant/client-runtime/native-harness-client";
 import { createFolderThreadClient } from "@octant/client-runtime/folder-thread-client";
-import { createWorkTurnClient } from "@octant/client-runtime/work-turn-client";
+import { createFolderTurnClient } from "@octant/client-runtime/folder-turn-client";
 import type { SeesImagesAvailability } from "@octant/contracts";
 import {
-  decodeChatAttachmentId,
+  decodeFolderlessAttachmentId,
   decodeThreadId,
-  decodeCodeAttachmentId,
-  decodeCodeAttachmentMediaType,
-  decodeWorkAttachmentId,
-  decodeWorkAttachmentMediaType,
+  decodeCheckoutAttachmentId,
+  decodeCheckoutAttachmentMediaType,
+  decodeFolderAttachmentId,
+  decodeFolderAttachmentMediaType,
 } from "@octant/contracts";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { PickerGroup } from "@octant/domain";
-import { selectedModelReadsImages } from "../work/composer/useWorkComposerImages";
+import { selectedModelReadsImages } from "../work/composer/useFolderComposerImages";
 
 /**
  * Stages a picture on a Canvas's owning thread, the way that thread's own
@@ -99,15 +99,15 @@ export function createCanvasTurnPictures(port: {
   };
   // Each client is made when first used, so a window that never sends a
   // picture never makes one.
-  let chat: ReturnType<typeof createChatClient> | undefined;
-  let work: ReturnType<typeof createWorkTurnClient> | undefined;
-  let code: ReturnType<typeof createCodeClient> | undefined;
+  let chat: ReturnType<typeof createFolderlessThreadClient> | undefined;
+  let work: ReturnType<typeof createFolderTurnClient> | undefined;
+  let code: ReturnType<typeof createCheckoutThreadClient> | undefined;
   let folderThreads: ReturnType<typeof createFolderThreadClient> | undefined;
   let harness: ReturnType<typeof createNativeHarnessClient> | undefined;
   const modelOf = async (mode: ThreadRoute, threadId: string): Promise<CanvasThreadModel> => {
     switch (mode) {
       case "chat":
-        chat ??= createChatClient(options);
+        chat ??= createFolderlessThreadClient(options);
         return threadModel((await chat.thread(decodeThreadId(threadId))).thread);
       case "work": {
         folderThreads ??= createFolderThreadClient(options);
@@ -116,7 +116,7 @@ export function createCanvasTurnPictures(port: {
         return threadModel(await folderThreads.thread(threadId));
       }
       case "code":
-        code ??= createCodeClient(options);
+        code ??= createCheckoutThreadClient(options);
         return threadModel((await code.thread(decodeThreadId(threadId))).thread);
     }
   };
@@ -137,32 +137,32 @@ export function createCanvasTurnPictures(port: {
       const displayName = input.name.trim() === "" ? "Picture.png" : input.name;
       switch (input.mode) {
         case "chat":
-          chat ??= createChatClient(options);
+          chat ??= createFolderlessThreadClient(options);
           await chat.upload({
             threadId: decodeThreadId(input.threadId),
-            attachmentId: decodeChatAttachmentId(attachmentId),
+            attachmentId: decodeFolderlessAttachmentId(attachmentId),
             displayName,
             mediaType: PNG,
             bytes: input.bytes,
           });
           return attachmentId;
         case "work":
-          work ??= createWorkTurnClient(options);
+          work ??= createFolderTurnClient(options);
           await work.putAttachment({
             threadId: decodeThreadId(input.threadId),
-            attachmentId: decodeWorkAttachmentId(attachmentId),
+            attachmentId: decodeFolderAttachmentId(attachmentId),
             displayName,
-            mediaType: decodeWorkAttachmentMediaType(PNG),
+            mediaType: decodeFolderAttachmentMediaType(PNG),
             bytes: input.bytes,
           });
           return attachmentId;
         case "code":
-          code ??= createCodeClient(options);
+          code ??= createCheckoutThreadClient(options);
           await code.putAttachment({
             threadId: decodeThreadId(input.threadId),
-            attachmentId: decodeCodeAttachmentId(attachmentId),
+            attachmentId: decodeCheckoutAttachmentId(attachmentId),
             displayName,
-            mediaType: decodeCodeAttachmentMediaType(PNG),
+            mediaType: decodeCheckoutAttachmentMediaType(PNG),
             bytes: input.bytes,
           });
           return attachmentId;
@@ -171,24 +171,24 @@ export function createCanvasTurnPictures(port: {
     discard: async (input) => {
       switch (input.mode) {
         case "chat":
-          chat ??= createChatClient(options);
+          chat ??= createFolderlessThreadClient(options);
           await chat.discard({
             threadId: decodeThreadId(input.threadId),
-            attachmentId: decodeChatAttachmentId(input.attachmentId),
+            attachmentId: decodeFolderlessAttachmentId(input.attachmentId),
           });
           return;
         case "work":
-          work ??= createWorkTurnClient(options);
+          work ??= createFolderTurnClient(options);
           await work.discardAttachment(
             decodeThreadId(input.threadId),
-            decodeWorkAttachmentId(input.attachmentId),
+            decodeFolderAttachmentId(input.attachmentId),
           );
           return;
         case "code":
-          code ??= createCodeClient(options);
+          code ??= createCheckoutThreadClient(options);
           await code.discardAttachment(
             decodeThreadId(input.threadId),
-            decodeCodeAttachmentId(input.attachmentId),
+            decodeCheckoutAttachmentId(input.attachmentId),
           );
           return;
       }

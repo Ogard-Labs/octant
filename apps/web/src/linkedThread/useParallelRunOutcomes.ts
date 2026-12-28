@@ -1,8 +1,8 @@
 import {
-  CodeClientFailure,
-  createCodeClient,
-  type CodeClient,
-} from "@octant/client-runtime/code-client";
+  CheckoutThreadClientFailure,
+  createCheckoutThreadClient,
+  type CheckoutThreadClient,
+} from "@octant/client-runtime/checkout-thread-client";
 import type { CodeRunOutcome, LinkedThreadAggregate } from "@octant/contracts";
 import { compareParallelRuns, type ParallelRunComparison } from "@octant/domain";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -12,7 +12,7 @@ export interface ParallelRunOutcomesOptions {
   readonly serverUrl?: string;
   readonly windowCapability?: string;
   /** Injected in tests and on hosts that build the client elsewhere. */
-  readonly client?: Pick<CodeClient, "executeOperation" | "bootstrap">;
+  readonly client?: Pick<CheckoutThreadClient, "executeOperation" | "bootstrap">;
   readonly uuid?: () => string;
 }
 
@@ -47,7 +47,7 @@ export function useParallelRunOutcomes(options: ParallelRunOutcomesOptions): Par
     if (injected !== undefined) return injected;
     if (serverUrl === undefined || windowCapability === undefined) return undefined;
     try {
-      return createCodeClient({ baseUrl: serverUrl, fetch, windowCapability });
+      return createCheckoutThreadClient({ baseUrl: serverUrl, fetch, windowCapability });
     } catch {
       return undefined;
     }
@@ -193,7 +193,7 @@ export function useParallelRunOutcomes(options: ParallelRunOutcomesOptions): Par
       } catch (error) {
         return refuse(
           error instanceof Error ? error.message : "The merge could not be run.",
-          error instanceof CodeClientFailure && error.category === "stale",
+          error instanceof CheckoutThreadClientFailure && error.category === "stale",
         );
       }
     },

@@ -1,5 +1,5 @@
 import { useFileDisplay } from "../privacy/displayMask";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { CodeCitedFileResult } from "@octant/contracts";
 import { useEffect, useId, useMemo, useState } from "react";
 import {
@@ -31,7 +31,7 @@ type LoadState =
  */
 export function HostFileView(props: {
   readonly file: HostFileAnswer;
-  readonly client?: Pick<CodeClient, "content">;
+  readonly client?: Pick<CheckoutThreadClient, "content">;
   readonly readContent?: (contentId: string) => Promise<Uint8Array>;
   /** Quiet note at the end of the breadcrumb row. */
   readonly locationNote?: string;

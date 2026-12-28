@@ -9,7 +9,7 @@ import {
 } from "@octant/contracts";
 import type { ThreadMentionDirectory } from "../chat/threadMentionService";
 import { boardRuntimeActivityFromWorks } from "../code/checkoutBoardService";
-import type { ProjectedCodeRuntimeWork } from "../persistence/codeProjection";
+import type { ProjectedCodeRuntimeWork } from "../persistence/checkoutThreadProjection";
 import type { SiblingThreadSnapshot, SiblingThreadSource } from "./siblingThreadTools";
 
 /**

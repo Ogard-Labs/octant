@@ -7,7 +7,7 @@ import {
   type ProviderModelOption,
   type ProviderModelOptionValues,
   type WindowId,
-  type WorkAccess,
+  type FolderThreadAccess,
 } from "@octant/contracts";
 import {
   accessLevelName,
@@ -16,7 +16,7 @@ import {
   effectiveProjectProviderPolicy,
   launchModelPair,
   resolveOrchestrationModelOptionValues,
-  workAccessOfPosture,
+  folderThreadAccessOfPosture,
   workProjectNewThreadAccess,
   folderAccessOfMode,
   type OfferedProviderModels,
@@ -83,13 +83,16 @@ export interface CrossProjectLaunchDeps {
   readonly uuid: () => string;
   readonly clock: () => string;
   /** The calling turn's level now, in the Work vocabulary the launch rules compare in. */
-  readonly callerLevel: () => WorkAccess;
+  readonly callerLevel: () => FolderThreadAccess;
   /**
    * The level New thread gives in that Project, or `undefined` when this
    * window cannot start a thread there, so nothing asks for a launch that
    * could never run.
    */
-  readonly newThreadLevel: (windowId: WindowId, projectId: string) => WorkAccess | undefined;
+  readonly newThreadLevel: (
+    windowId: WindowId,
+    projectId: string,
+  ) => FolderThreadAccess | undefined;
   /**
    * Whether one entry can start in that Project, decided before any card, and
    * the provider and model it starts on when it names either: both, or
@@ -116,7 +119,7 @@ export interface CrossProjectLaunchDeps {
     input: {
       readonly projectId: string;
       readonly title: string;
-      readonly level: WorkAccess;
+      readonly level: FolderThreadAccess;
       readonly providerInstanceId?: string;
       readonly modelId?: string;
       readonly modelOptionValues?: ProviderModelOptionValues;
@@ -208,7 +211,7 @@ export function createCrossProjectLaunch(deps: CrossProjectLaunchDeps): CrossPro
             : { modelOptionValues: admitted.modelOptionValues }),
         },
         ...crossProjectLaunchLevel({
-          named: spec.level === undefined ? undefined : workAccessOf(spec.level),
+          named: spec.level === undefined ? undefined : folderThreadAccessOf(spec.level),
           caller,
           newThread,
         }),
@@ -377,11 +380,11 @@ export interface CrossProjectLaunchHostDeps {
   /** A Project of this host; `undefined` for an unknown or malformed id. */
   readonly readProject: (projectId: string) => Project | undefined;
   /** Code Settings' defaults for a new thread, when they are saved. */
-  readonly codeSettings: () =>
+  readonly checkoutSettings: () =>
     | Parameters<typeof defaultPermissionModeFor>[0]["settings"]
     | undefined;
   /** Work Settings' level for a new thread, when it is saved. */
-  readonly workDefaultAccess: () => WorkAccess | undefined;
+  readonly workDefaultAccess: () => FolderThreadAccess | undefined;
   /**
    * Whether the window may start a thread in that Project, by the target
    * mode's own check, which the start runs again.
@@ -408,7 +411,7 @@ export interface CrossProjectLaunchHostDeps {
     readonly windowId: string;
     readonly projectId: string;
     readonly title: string;
-    readonly level: WorkAccess;
+    readonly level: FolderThreadAccess;
     readonly providerInstanceId?: string;
     readonly modelId?: string;
     readonly modelOptionValues?: ProviderModelOptionValues;
@@ -439,7 +442,7 @@ export interface CrossProjectLaunchHostDeps {
  * decided, and the framed first message once the thread is marked. The window
  * plays no part in the level, so a routine's run gets the level any turn gets;
  * the start tells Code the host decided it, which lets that run's window
- * through (`CodeService.startProjectThread`).
+ * through (`CheckoutThreadService.startProjectThread`).
  */
 export function createCrossProjectLaunchHost(
   deps: CrossProjectLaunchHostDeps,
@@ -450,7 +453,7 @@ export function createCrossProjectLaunchHost(
       if (project === undefined || project.lifecycle !== "active") return undefined;
       if (!deps.windowMayStartIn(String(windowId), project)) return undefined;
       if (project.type === "code") {
-        const settings = deps.codeSettings() ?? {
+        const settings = deps.checkoutSettings() ?? {
           defaultExecutionPolicy: "approval-gated" as const,
         };
         return folderAccessOfMode(defaultPermissionModeFor({ project, settings }));
@@ -606,8 +609,8 @@ export function launchDetails(spec: {
 }
 
 /** A launch level in the Work vocabulary: Code's levels read as their Work equivalents. */
-export function workAccessOf(level: ThreadLaunchLevel): WorkAccess {
-  return level === "approval-gated" ? workAccessOfPosture(level) : level;
+export function folderThreadAccessOf(level: ThreadLaunchLevel): FolderThreadAccess {
+  return level === "approval-gated" ? folderThreadAccessOfPosture(level) : level;
 }
 
 function fail(error: string, message: string): ThreadLifecycleToolOutcome {

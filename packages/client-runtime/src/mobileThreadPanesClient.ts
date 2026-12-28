@@ -18,7 +18,7 @@ import { GitHistoryResult, decodeGitHistoryQuery } from "@octant/contracts/git-h
 import type { GitHistoryPage } from "@octant/contracts/git-history";
 import { UsageQueryResponse } from "@octant/contracts/usage-rpc";
 import { newTestSkips, parseUnifiedDiff } from "@octant/domain";
-import { createCodeClient } from "./codeClient";
+import { createCheckoutThreadClient } from "./checkoutThreadClient";
 import { executeMobileCodeOperation, type MobileTestSkips } from "./mobileCodeOperationsClient";
 import {
   fetchMobileCodeBoard,
@@ -316,7 +316,7 @@ async function readWorkingTreePatch(
   // The batch accepts 64 KiB per item, including on hosts predating diffPaths.
   // Larger patches use the same operation's verified, unbatched evidence.
   if (diff.byteLength > MAX_CODE_OPERATION_TEXT_BYTES) {
-    const code = createCodeClient({
+    const code = createCheckoutThreadClient({
       baseUrl: MOBILE_PRODUCT_BASE_URL,
       fetch: createMobileProductFetch(transport),
       windowCapability: "",

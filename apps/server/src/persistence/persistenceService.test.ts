@@ -1101,10 +1101,10 @@ describe("PersistenceLive", () => {
                 );
               }
               if (change === "advanced") insertFixtureEvent(store.connection, { index: 4 });
-              expect(store.takeScannedWorkTurns?.()?.throughSequence).toBe(
+              expect(store.takeScannedFolderTurns?.()?.throughSequence).toBe(
                 change === "rewritten" ? undefined : 3,
               );
-              expect(store.takeScannedWorkTurns?.()).toBeUndefined();
+              expect(store.takeScannedFolderTurns?.()).toBeUndefined();
             }).pipe(
               Effect.provide(
                 makePersistenceLive({

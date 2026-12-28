@@ -1,4 +1,4 @@
-import type { CodeCheckoutIdentity, ThreadWithCheckout } from "@octant/contracts/code";
+import type { CodeCheckoutIdentity, ThreadWithCheckout } from "@octant/contracts/checkout-threads";
 import type {
   CodeProjectPullRequestRow,
   GithubRepositoryName,

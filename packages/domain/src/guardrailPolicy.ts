@@ -10,10 +10,10 @@ import type {
   ProviderExecutionPolicy,
   ToolActionAuthority,
   ToolNetworkEgressPolicy,
-  WorkAccess,
+  FolderThreadAccess,
   WorkDefaultAccess,
   WorkPlanReturnAccess,
-  WorkTurnCapabilityFacts,
+  FolderTurnCapabilityFacts,
 } from "@octant/contracts";
 import { accessLevelName } from "./accessLevelNames";
 import { isNativeHarnessDriverKind } from "./providerPolicy";
@@ -381,7 +381,7 @@ export function hostReadsProviderCatalogUnconfined(input: {
     | undefined;
   readonly work?:
     | {
-        readonly defaultAccess: WorkAccess;
+        readonly defaultAccess: FolderThreadAccess;
         readonly defaultFullAccessSandbox?: boolean | undefined;
         readonly defaultStrict?: boolean | undefined;
       }
@@ -409,7 +409,7 @@ export function hostStartsThreadsAtOpenFullAccess(input: {
     | undefined;
   readonly work?:
     | {
-        readonly defaultAccess: WorkAccess;
+        readonly defaultAccess: FolderThreadAccess;
         readonly defaultFullAccessSandbox?: boolean | undefined;
       }
     | undefined;
@@ -459,7 +459,7 @@ export function threadAccessOf(mode: PermissionMode): {
  * capability set, so a Work level runs a session exactly as the same Code
  * mode does, Plan included.
  */
-export function folderAccessOf(access: WorkAccess): {
+export function folderAccessOf(access: FolderThreadAccess): {
   readonly executionPolicy: ProviderExecutionPolicy;
   readonly autoApprove: boolean;
 } {
@@ -483,7 +483,10 @@ export function folderAccessOf(access: WorkAccess): {
  * Full access holds every level; Auto and Accept edits widen different things
  * (who answers, and which writes ask), so neither holds the other.
  */
-export function workAccessWithin(access: WorkAccess, ceiling: WorkAccess): boolean {
+export function folderThreadAccessWithin(
+  access: FolderThreadAccess,
+  ceiling: FolderThreadAccess,
+): boolean {
   if (access === ceiling || access === "plan") return true;
   if (ceiling === "plan") return false;
   return access === "ask-first" || ceiling === "full-access";
@@ -494,9 +497,12 @@ export function workAccessWithin(access: WorkAccess, ceiling: WorkAccess): boole
  * routine, a delegation) is `ceiling`: the thread's own when the ceiling
  * holds it, else the ceiling when the thread holds that, else Ask first.
  */
-export function clampWorkAccess(thread: WorkAccess, ceiling: WorkAccess): WorkAccess {
-  if (workAccessWithin(thread, ceiling)) return thread;
-  if (workAccessWithin(ceiling, thread)) return ceiling;
+export function clampFolderThreadAccess(
+  thread: FolderThreadAccess,
+  ceiling: FolderThreadAccess,
+): FolderThreadAccess {
+  if (folderThreadAccessWithin(thread, ceiling)) return thread;
+  if (folderThreadAccessWithin(ceiling, thread)) return ceiling;
   return "ask-first";
 }
 
@@ -545,11 +551,13 @@ export function accessWithinProjectLimit<T extends ThreadAccess>(
 }
 
 /** A Work level held to its Project's highest level, as `clampToProjectLimit` does for a mode. */
-export function workAccessWithinProjectLimit(
-  access: WorkAccess,
+export function folderThreadAccessWithinProjectLimit(
+  access: FolderThreadAccess,
   limit: ProjectAccessLimit | undefined,
-): WorkAccess {
-  return levelWithinProjectLimit(permissionModeOfWorkAccess(access), limit) ? access : "ask-first";
+): FolderThreadAccess {
+  return levelWithinProjectLimit(permissionModeOfFolderThreadAccess(access), limit)
+    ? access
+    : "ask-first";
 }
 
 /** What a Project's highest level is called, where it is set and where it refuses. */
@@ -578,7 +586,7 @@ export function projectLimitRefusal(
  * The Work default (Settings › Threads, a Work Project's start mode) a Code mode
  * picker choice stands for, Plan included.
  */
-export function workAccessOfPermissionMode(mode: PermissionMode): WorkDefaultAccess {
+export function folderThreadAccessOfPermissionMode(mode: PermissionMode): WorkDefaultAccess {
   switch (mode) {
     case "auto":
       return "auto";
@@ -594,8 +602,8 @@ export function workAccessOfPermissionMode(mode: PermissionMode): WorkDefaultAcc
 }
 
 /** The level a Work thread's mode picker choice sets, Plan included. */
-export function folderAccessOfMode(mode: PermissionMode): WorkAccess {
-  return workAccessOfPermissionMode(mode);
+export function folderAccessOfMode(mode: PermissionMode): FolderThreadAccess {
+  return folderThreadAccessOfPermissionMode(mode);
 }
 
 /**
@@ -608,16 +616,16 @@ export function workProjectNewThreadAccess(
     readonly defaultPermissionMode?: PermissionMode | undefined;
     readonly accessLimit?: ProjectAccessLimit | undefined;
   },
-  workDefaultAccess: WorkAccess | undefined,
-): WorkAccess {
+  workDefaultAccess: FolderThreadAccess | undefined,
+): FolderThreadAccess {
   const mode =
     project.defaultPermissionMode ??
-    permissionModeOfWorkAccess(workDefaultAccess ?? DEFAULT_WORK_ACCESS);
+    permissionModeOfFolderThreadAccess(workDefaultAccess ?? DEFAULT_WORK_ACCESS);
   return folderAccessOfMode(clampToProjectLimit(mode, project.accessLimit));
 }
 
 /** The Code mode picker choice a Work access stands for. */
-export function permissionModeOfWorkAccess(access: WorkAccess): PermissionMode {
+export function permissionModeOfFolderThreadAccess(access: FolderThreadAccess): PermissionMode {
   switch (access) {
     case "auto":
       return "auto";
@@ -639,16 +647,19 @@ export function permissionModeOfWorkAccess(access: WorkAccess): PermissionMode {
  * returns there, or to Ask first when nothing guarded was recorded.
  */
 export function workLevelChangeTarget(
-  thread: { readonly access: WorkAccess; readonly planReturnAccess?: WorkAccess | undefined },
+  thread: {
+    readonly access: FolderThreadAccess;
+    readonly planReturnAccess?: FolderThreadAccess | undefined;
+  },
   kind: "enter-plan" | "exit-plan",
-): { readonly to: WorkAccess; readonly planReturnAccess?: WorkPlanReturnAccess } {
+): { readonly to: FolderThreadAccess; readonly planReturnAccess?: WorkPlanReturnAccess } {
   if (kind === "enter-plan")
     return { to: "plan", planReturnAccess: workPlanReturnOf(thread.access) };
   return { to: workPlanReturnOf(thread.planReturnAccess ?? "ask-first") };
 }
 
 /** The guarded level a thread leaving `access` for Plan comes back to. */
-export function workPlanReturnOf(access: WorkAccess): WorkPlanReturnAccess {
+export function workPlanReturnOf(access: FolderThreadAccess): WorkPlanReturnAccess {
   return access === "full-access" || access === "plan" ? "ask-first" : access;
 }
 
@@ -658,10 +669,10 @@ export function workPlanReturnOf(access: WorkAccess): WorkPlanReturnAccess {
  * a shell to read-only programs), and a Full access turn runs with no OS
  * sandbox. Worktrees, pull requests and Code checkouts stay Code's.
  */
-export function workTurnCapabilityFacts(
-  access: WorkAccess,
+export function folderTurnCapabilityFacts(
+  access: FolderThreadAccess,
   fullAccessSandbox = false,
-): WorkTurnCapabilityFacts {
+): FolderTurnCapabilityFacts {
   const level = guardrailLevelOf(folderAccessOf(access));
   const shell = access === "plan" ? "denied" : level;
   return {
@@ -915,8 +926,14 @@ export function guardrailLowered(from: PermissionMode, to: PermissionMode): bool
 export function threadAccessRaised(from: PermissionMode, to: PermissionMode): boolean {
   return (
     from !== to &&
-    workAccessWithin(workAccessOfPermissionMode(from), workAccessOfPermissionMode(to)) &&
-    !workAccessWithin(workAccessOfPermissionMode(to), workAccessOfPermissionMode(from))
+    folderThreadAccessWithin(
+      folderThreadAccessOfPermissionMode(from),
+      folderThreadAccessOfPermissionMode(to),
+    ) &&
+    !folderThreadAccessWithin(
+      folderThreadAccessOfPermissionMode(to),
+      folderThreadAccessOfPermissionMode(from),
+    )
   );
 }
 
@@ -979,7 +996,7 @@ export function defaultWorkPermissionModeFor(input: {
         readonly accessLimit?: ProjectAccessLimit | undefined;
       }
     | undefined;
-  readonly settings?: { readonly defaultAccess: WorkAccess } | undefined;
+  readonly settings?: { readonly defaultAccess: FolderThreadAccess } | undefined;
 }): PermissionMode {
   return clampToProjectLimit(
     input.project?.defaultPermissionMode ??
@@ -1049,7 +1066,7 @@ export function approvalPostureOf(
 
 /** A Work thread's posture for {@link approvalPostureOf}: its access level and sandbox. */
 export function workApprovalPostureOf(thread: {
-  readonly access: WorkAccess;
+  readonly access: FolderThreadAccess;
   readonly fullAccessSandbox?: boolean | undefined;
 }): string {
   return approvalPostureOf({

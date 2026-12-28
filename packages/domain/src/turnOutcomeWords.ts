@@ -1,4 +1,4 @@
-import type { ChatAttemptFailure, ReviewDecision } from "@octant/contracts";
+import type { FolderlessAttemptFailure, ReviewDecision } from "@octant/contracts";
 
 /** "12s", "1m 5s", "2h 3m": how long a turn has run, from whole seconds. */
 export function turnDurationLabel(seconds: number): string {
@@ -82,7 +82,7 @@ const CHAT_FAILURE_SENTENCES: Readonly<Record<string, string>> = {
  * Why a Chat attempt failed: the host's own refusal text, then what the
  * provider's process said, then the sentence for its code.
  */
-export function chatAttemptFailureSentence(failure: ChatAttemptFailure): string {
+export function folderlessAttemptFailureSentence(failure: FolderlessAttemptFailure): string {
   return (
     failure.message ??
     failure.diagnostic?.stderrContext ??

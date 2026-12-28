@@ -484,7 +484,7 @@ import { PairedComputerRelaySigning } from "./pairedComputerRelaySigning";
 import {
   formatHostInteractionMark,
   hostInteractionTraceEnabled,
-  isChatBootstrapRequest,
+  isFolderlessThreadBootstrapRequest,
   markHostInteraction,
   readHostInteractionMark,
 } from "./interactionTrace";
@@ -2051,7 +2051,7 @@ function installTrustedRendererRequestHeaders(): void {
       if (
         context !== undefined &&
         hostInteractionTraceEnabled() &&
-        isChatBootstrapRequest(details.url, context.serverOrigin)
+        isFolderlessThreadBootstrapRequest(details.url, context.serverOrigin)
       ) {
         markHostInteraction("renderer", "chat-bootstrap-sent");
       }
@@ -2066,7 +2066,7 @@ function installTrustedRendererRequestHeaders(): void {
     },
   );
   if (!hostInteractionTraceEnabled()) return;
-  const chatBootstrapSettled = (
+  const folderlessThreadBootstrapSettled = (
     details: { readonly url: string; readonly webContentsId?: number },
     name: "chat-bootstrap-answered" | "chat-bootstrap-failed",
   ) => {
@@ -2074,17 +2074,20 @@ function installTrustedRendererRequestHeaders(): void {
       details.webContentsId === undefined
         ? undefined
         : trustedRendererRequests.get(details.webContentsId);
-    if (context !== undefined && isChatBootstrapRequest(details.url, context.serverOrigin)) {
+    if (
+      context !== undefined &&
+      isFolderlessThreadBootstrapRequest(details.url, context.serverOrigin)
+    ) {
       markHostInteraction("renderer", name);
     }
   };
   session.defaultSession.webRequest.onCompleted(
     { urls: ["http://*/*", "https://*/*"] },
-    (details) => chatBootstrapSettled(details, "chat-bootstrap-answered"),
+    (details) => folderlessThreadBootstrapSettled(details, "chat-bootstrap-answered"),
   );
   session.defaultSession.webRequest.onErrorOccurred(
     { urls: ["http://*/*", "https://*/*"] },
-    (details) => chatBootstrapSettled(details, "chat-bootstrap-failed"),
+    (details) => folderlessThreadBootstrapSettled(details, "chat-bootstrap-failed"),
   );
 }
 

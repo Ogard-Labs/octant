@@ -14,7 +14,7 @@ import {
   type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import {
-  createChatHelperQuestionDeliveryPort,
+  createFolderlessHelperQuestionDeliveryPort,
   createCodeHelperQuestionDeliveryPort,
   createWorkHelperQuestionDeliveryPort,
   HelperQuestionDeliveryService,
@@ -730,7 +730,7 @@ describe("a helper's question reaching its parent agent", () => {
     expect(executeOperation).not.toHaveBeenCalled();
 
     const execute = vi.fn();
-    const chat = createChatHelperQuestionDeliveryPort({
+    const chat = createFolderlessHelperQuestionDeliveryPort({
       readThread: () =>
         ({ id: PARENT, lifecycle: "active", completedAt: now }) as unknown as ThreadWithoutFolder,
       chat: { read: vi.fn(), execute } as never,
@@ -746,7 +746,7 @@ describe("a helper's question reaching its parent agent", () => {
     } as HelperQuestionDeliveryMark;
 
     const execute = vi.fn();
-    const chat = createChatHelperQuestionDeliveryPort({
+    const chat = createFolderlessHelperQuestionDeliveryPort({
       readThread: () => ({ id: PARENT, lifecycle: "active" }) as unknown as ThreadWithoutFolder,
       chat: {
         read: () => ({ thread: { id: PARENT, version: 3 }, turns: [{ delivery: told }] }),
@@ -816,7 +816,7 @@ describe("a helper's question reaching its parent agent", () => {
     } as HelperQuestionDeliveryMark;
     const read = vi.fn();
     const execute = vi.fn();
-    const chat = createChatHelperQuestionDeliveryPort({
+    const chat = createFolderlessHelperQuestionDeliveryPort({
       readThread: () => ({ id: PARENT, lifecycle: "archived" }) as unknown as ThreadWithoutFolder,
       chat: { read, execute } as never,
     });

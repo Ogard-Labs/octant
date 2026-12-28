@@ -1,10 +1,14 @@
-import { CodeNavigation, decodeHostAnswer, FolderThreadBootstrap } from "@octant/contracts";
+import {
+  CheckoutThreadNavigation,
+  decodeHostAnswer,
+  FolderThreadBootstrap,
+} from "@octant/contracts";
 import { Schema } from "effect";
 import type { MobileInboxMode, MobileRemoteTransport } from "./mobileInboxClient";
 import { THREAD_RESPONSE_MESSAGES } from "@octant/contracts/thread-responses";
 
 const decodeFolder = decodeHostAnswer(FolderThreadBootstrap);
-const decodeCheckout = decodeHostAnswer(CodeNavigation);
+const decodeCheckout = decodeHostAnswer(CheckoutThreadNavigation);
 const decodeArchived = decodeHostAnswer(
   Schema.Struct({ archived: Schema.Array(Schema.Struct({ type: Schema.String })) }),
 );

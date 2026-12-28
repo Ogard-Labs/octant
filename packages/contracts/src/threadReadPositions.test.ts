@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ChatNavigationThread } from "./chat";
+import { FolderlessNavigationRow } from "./folderlessThreads";
 import { decodeHostAnswer } from "./hostAnswer";
 import {
   MAX_THREAD_READ_POSITIONS_PER_REQUEST,
@@ -51,7 +51,7 @@ describe("thread read position contracts", () => {
   });
 
   it("decodes a Chat navigation row with and without read state", () => {
-    const decode = decodeHostAnswer(ChatNavigationThread);
+    const decode = decodeHostAnswer(FolderlessNavigationRow);
     const base = {
       id: THREAD,
       title: "Hello",

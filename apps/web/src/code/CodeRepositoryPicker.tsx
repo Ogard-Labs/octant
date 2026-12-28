@@ -1,4 +1,4 @@
-import type { CodeCheckoutId } from "@octant/contracts/code";
+import type { CodeCheckoutId } from "@octant/contracts/checkout-threads";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import type { CodeRepositoryOption } from "./threadRepositories";
 

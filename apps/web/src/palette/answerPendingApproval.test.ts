@@ -1,4 +1,4 @@
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import {
   WorkRequestClientFailure,
   type WorkRequestClient,
@@ -14,7 +14,7 @@ function clients() {
     execute,
     executeOperation,
     workRequestClient: { execute } as unknown as WorkRequestClient,
-    codeClient: { executeOperation } as unknown as CodeClient,
+    checkoutThreadClient: { executeOperation } as unknown as CheckoutThreadClient,
   };
 }
 
@@ -27,7 +27,7 @@ describe("answering a listed approval", () => {
           request: { ...request, approves: "level-change" },
           decision: "approved",
           workRequestClient: fake.workRequestClient,
-          codeClient: fake.codeClient,
+          checkoutThreadClient: fake.checkoutThreadClient,
         }),
       ).resolves.toEqual({
         status: "refused",
@@ -46,7 +46,7 @@ describe("answering a listed approval", () => {
       request: workApproval(),
       decision: "denied",
       workRequestClient: fake.workRequestClient,
-      codeClient: fake.codeClient,
+      checkoutThreadClient: fake.checkoutThreadClient,
     });
 
     expect(outcome).toEqual({ status: "answered" });
@@ -67,13 +67,13 @@ describe("answering a listed approval", () => {
       request: codeApproval(),
       decision: "approved",
       workRequestClient: fake.workRequestClient,
-      codeClient: fake.codeClient,
+      checkoutThreadClient: fake.checkoutThreadClient,
     });
     await answerPendingApproval({
       request: codeApproval(),
       decision: "approved",
       workRequestClient: fake.workRequestClient,
-      codeClient: fake.codeClient,
+      checkoutThreadClient: fake.checkoutThreadClient,
     });
 
     expect(first).toEqual({ status: "answered" });
@@ -100,7 +100,7 @@ describe("answering a listed approval", () => {
       request: workApproval(),
       decision: "approved",
       workRequestClient: fake.workRequestClient,
-      codeClient: fake.codeClient,
+      checkoutThreadClient: fake.checkoutThreadClient,
     });
 
     expect(outcome).toEqual({ status: "refused", message: "That request already changed." });
@@ -118,7 +118,7 @@ describe("answering a listed approval", () => {
       request: codeApproval(),
       decision: "denied",
       workRequestClient: fake.workRequestClient,
-      codeClient: fake.codeClient,
+      checkoutThreadClient: fake.checkoutThreadClient,
     });
 
     expect(outcome).toEqual({ status: "refused", message: "The approval is no longer pending." });
@@ -137,7 +137,7 @@ describe("answering a listed approval", () => {
       request: codeApproval(),
       decision: "approved",
       workRequestClient: fake.workRequestClient,
-      codeClient: fake.codeClient,
+      checkoutThreadClient: fake.checkoutThreadClient,
     });
 
     expect(outcome).toEqual({ status: "refused", message: "Plan access cannot approve tools." });
@@ -159,7 +159,7 @@ describe("answering a listed approval", () => {
       request: codeApproval(),
       decision: "approved",
       workRequestClient: fake.workRequestClient,
-      codeClient: fake.codeClient,
+      checkoutThreadClient: fake.checkoutThreadClient,
     });
 
     expect(outcome).toEqual({
@@ -180,7 +180,7 @@ describe("answering a listed approval", () => {
       request: codeApproval(),
       decision: "denied",
       workRequestClient: fake.workRequestClient,
-      codeClient: fake.codeClient,
+      checkoutThreadClient: fake.checkoutThreadClient,
     });
 
     expect(outcome).toEqual({ status: "answered" });

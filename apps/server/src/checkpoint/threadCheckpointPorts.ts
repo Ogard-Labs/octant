@@ -1,14 +1,14 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
-import { readToolEnabledThreadWithoutFolder } from "../chat/chatToolAuthority";
+import { readToolEnabledThreadWithoutFolder } from "../chat/folderlessToolAuthority";
 import {
   decodeThreadId,
   type ThreadId,
-  decodeCodeCommand,
-  type CodeCommand,
-  type CodeCommandResult,
+  decodeCheckoutThreadCommand,
+  type CheckoutThreadCommand,
+  type CheckoutThreadCommandResult,
   type ThreadWithoutFolder,
   type FolderlessThreadView,
-  type ChatTurnId,
+  type FolderlessTurnId,
   type CodeOperationId,
   type ThreadWithCheckout,
   type EventEnvelope,
@@ -18,7 +18,7 @@ import {
 import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import type { WindowId } from "@octant/contracts/shell";
 import {
-  chatTurnsThrough,
+  folderlessTurnsThrough,
   defaultDeliveryBranchIntent,
   type CheckpointFolderlessThreadFacts,
   type CheckpointCheckoutThreadFacts,
@@ -45,7 +45,7 @@ export function createCheckpointChatPort(deps: CheckpointChatPortDeps): ThreadCh
   return {
     facts: (
       threadId: ThreadId,
-      turnId: ChatTurnId,
+      turnId: FolderlessTurnId,
     ): CheckpointFolderlessThreadFacts | undefined => {
       const thread = readToolEnabledThreadWithoutFolder(deps, threadId);
       if (thread === undefined) return undefined;
@@ -59,7 +59,8 @@ export function createCheckpointChatPort(deps: CheckpointChatPortDeps): ThreadCh
         // A revised turn is still journaled but is no longer part of the
         // conversation, and branching from it would show an exchange the user
         // has already replaced.
-        carriesAnchor: view !== undefined && chatTurnsThrough(view.turns, turnId) !== undefined,
+        carriesAnchor:
+          view !== undefined && folderlessTurnsThrough(view.turns, turnId) !== undefined,
         ...(thread.projectId === undefined
           ? {}
           : {
@@ -94,8 +95,8 @@ export interface CheckpointCodePortDeps {
   readonly readOperationStart: (operationId: CodeOperationId) => EventEnvelope | undefined;
   readonly execute: (
     authenticatedWindowId: WindowId,
-    command: CodeCommand,
-  ) => Promise<CodeCommandResult> | CodeCommandResult;
+    command: CheckoutThreadCommand,
+  ) => Promise<CheckoutThreadCommandResult> | CheckoutThreadCommandResult;
   readonly uuid: () => string;
   readonly clock: () => string;
 }
@@ -152,9 +153,9 @@ export function createCheckpointCodePort(deps: CheckpointCodePortDeps): ThreadCh
       // A pending outcome proposal belongs to the thread it was raised on; the
       // new thread starts with the confirmed outcome and no open proposal.
       const { proposedOutcome: _pending, ...deliveryTarget } = source.deliveryTarget;
-      let command: CodeCommand;
+      let command: CheckoutThreadCommand;
       try {
-        command = decodeCodeCommand({
+        command = decodeCheckoutThreadCommand({
           kind: THREAD_COMMAND.checkout.createManaged,
           threadId,
           projectId: source.projectId,

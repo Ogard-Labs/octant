@@ -12,9 +12,9 @@ import { useRemoteTodoProjects } from "./useRemoteTodoProjects";
 
 const remoteReads = vi.hoisted(() => ({
   projectBootstrap: vi.fn(),
-  chatNavigation: vi.fn(),
-  codeNavigation: vi.fn(),
-  workNavigation: vi.fn(),
+  folderlessThreadNavigation: vi.fn(),
+  checkoutThreadNavigation: vi.fn(),
+  folderThreadNavigation: vi.fn(),
   isCurrent: vi.fn(() => true),
   readerFor: vi.fn(),
 }));
@@ -24,9 +24,9 @@ vi.mock("../host/pairedComputerNavigation", () => {
     isCurrent: remoteReads.isCurrent,
     invalidate: vi.fn(),
     listProjects: remoteReads.projectBootstrap,
-    chat: { navigation: remoteReads.chatNavigation },
-    forTodos: remoteReads.codeNavigation,
-    folderThread: { navigation: remoteReads.workNavigation },
+    chat: { navigation: remoteReads.folderlessThreadNavigation },
+    forTodos: remoteReads.checkoutThreadNavigation,
+    folderThread: { navigation: remoteReads.folderThreadNavigation },
   };
   return {
     pairedComputerNavigation: (target: RemoteSessionBridge) =>
@@ -117,9 +117,9 @@ describe("paired to-do thread navigation", () => {
     rerender({ enabled: false, revision: 3 });
     window.dispatchEvent(new Event("online"));
     expect(remoteReads.projectBootstrap).toHaveBeenCalledTimes(1);
-    expect(remoteReads.chatNavigation).not.toHaveBeenCalled();
-    expect(remoteReads.workNavigation).not.toHaveBeenCalled();
-    expect(remoteReads.codeNavigation).not.toHaveBeenCalled();
+    expect(remoteReads.folderlessThreadNavigation).not.toHaveBeenCalled();
+    expect(remoteReads.folderThreadNavigation).not.toHaveBeenCalled();
+    expect(remoteReads.checkoutThreadNavigation).not.toHaveBeenCalled();
     unmount();
   });
   it("limits placement to linked hosts and restores all Projects only while choosing links or to-dos", async () => {
@@ -171,8 +171,8 @@ describe("paired to-do thread navigation", () => {
   it("drops replies after the session is replaced on the same bridge", async () => {
     const delayed = Promise.withResolvers<unknown>();
     remoteReads.projectBootstrap.mockReturnValueOnce(delayed.promise);
-    remoteReads.chatNavigation.mockResolvedValueOnce({ threads: [] });
-    remoteReads.codeNavigation.mockResolvedValueOnce({ threads: [], runtime: [] });
+    remoteReads.folderlessThreadNavigation.mockResolvedValueOnce({ threads: [] });
+    remoteReads.checkoutThreadNavigation.mockResolvedValueOnce({ threads: [], runtime: [] });
     const { result, unmount } = renderHook(() => useRemoteTodoProjects(transports, 0, linkedTodos));
     await waitFor(() => expect(remoteReads.projectBootstrap).toHaveBeenCalledOnce());
     remoteReads.isCurrent.mockReturnValue(false);
@@ -278,14 +278,14 @@ describe("paired to-do thread navigation", () => {
   it("cancels a removed link without restarting Project discovery on the same session", async () => {
     const pending = Promise.withResolvers<unknown>();
     remoteReads.projectBootstrap.mockResolvedValue({ active: [{ lifecycle: "active" }] });
-    remoteReads.chatNavigation.mockReturnValueOnce(pending.promise);
-    remoteReads.codeNavigation.mockResolvedValue({ threads: [], runtime: [] });
+    remoteReads.folderlessThreadNavigation.mockReturnValueOnce(pending.promise);
+    remoteReads.checkoutThreadNavigation.mockResolvedValue({ threads: [], runtime: [] });
     const { result, rerender } = renderHook(
       (todos) => useRemoteTodoProjects(transports, 0, todos),
       { initialProps: linkedTodos },
     );
     await waitFor(() => expect(result.current.projects).toHaveLength(1));
-    const signal = remoteReads.chatNavigation.mock.calls[0]?.[0];
+    const signal = remoteReads.folderlessThreadNavigation.mock.calls[0]?.[0];
     expect(signal?.aborted).toBe(false);
     rerender(linkedTodos.slice(1));
     expect(signal.aborted).toBe(true);
@@ -296,13 +296,13 @@ describe("paired to-do thread navigation", () => {
     });
     expect(result.current.threadRows[0]?.chat).toEqual([]);
     expect(remoteReads.projectBootstrap).toHaveBeenCalledOnce();
-    expect(remoteReads.chatNavigation).toHaveBeenCalledOnce();
+    expect(remoteReads.folderlessThreadNavigation).toHaveBeenCalledOnce();
   });
 
   it("keeps a completed Chat thread when Code navigation fails", async () => {
     const completedAt = "2026-11-14T10:00:00.000Z";
     remoteReads.projectBootstrap.mockResolvedValue({ active: [] });
-    remoteReads.chatNavigation.mockResolvedValue({
+    remoteReads.folderlessThreadNavigation.mockResolvedValue({
       threads: [
         {
           id: "10000000-0000-4000-8000-000000000101",
@@ -320,15 +320,17 @@ describe("paired to-do thread navigation", () => {
         },
       ],
     });
-    remoteReads.codeNavigation.mockRejectedValue(new Error("Code navigation is unavailable"));
-    remoteReads.workNavigation.mockResolvedValue({ threads: [], runtime: [] });
+    remoteReads.checkoutThreadNavigation.mockRejectedValue(
+      new Error("Code navigation is unavailable"),
+    );
+    remoteReads.folderThreadNavigation.mockResolvedValue({ threads: [], runtime: [] });
 
     const { result, unmount } = renderHook(() => useRemoteTodoProjects(transports, 0, linkedTodos));
     await waitFor(() => expect(result.current.threadRows).toHaveLength(1));
     const hostRows = result.current.threadRows[0];
     if (hostRows === undefined) throw new Error("The authorized host rows were not retained.");
-    expect(remoteReads.codeNavigation).toHaveBeenCalledTimes(1);
-    expect(remoteReads.workNavigation).not.toHaveBeenCalled();
+    expect(remoteReads.checkoutThreadNavigation).toHaveBeenCalledTimes(1);
+    expect(remoteReads.folderThreadNavigation).not.toHaveBeenCalled();
     expect(hostRows.code).toEqual([]);
     expect(hostRows.chat).toMatchObject([
       { threadId: "10000000-0000-4000-8000-000000000101", completedAt },

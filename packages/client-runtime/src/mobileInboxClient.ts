@@ -5,7 +5,7 @@ import { NEW_THREAD_TITLE } from "@octant/domain/thread-scope-labels";
 import { postWithTypedClaim } from "./typedClaim";
 import { threadFailureWords } from "./threadFailureWords";
 import {
-  type ChatEventFrame,
+  type FolderlessThreadEventFrame,
   type ThreadWithoutFolder,
   type ThreadId,
   FolderlessThreadView,
@@ -21,10 +21,10 @@ import {
   type ThreadTurnProgress,
   type ThreadBoardPullRequestSummary,
   HARNESS_QUESTION_FILES_MEDIA_TYPE,
-  ChatBootstrap,
-  ChatCommandResult,
-  ChatNavigation,
-  CodeNavigation,
+  FolderlessThreadBootstrap,
+  FolderlessThreadCommandResult,
+  FolderlessThreadNavigation,
+  CheckoutThreadNavigation,
   FolderThreadBootstrap,
   decodeHostAnswer,
 } from "@octant/contracts";
@@ -44,8 +44,11 @@ import {
   type ThreadListShelf,
 } from "@octant/contracts/thread-list";
 import { lastTurnTimes, threadActivityTime } from "@octant/domain/thread-completion-policy";
-import { ChatNdjsonFailure, iterateChatEventNdjsonBatches } from "./chatNdjsonStream";
-import { refreshChatTail } from "./chatWindowJoin";
+import {
+  FolderlessThreadNdjsonFailure,
+  iterateChatEventNdjsonBatches,
+} from "./folderlessThreadNdjsonStream";
+import { refreshChatTail } from "./folderlessThreadWindowJoin";
 import { ListReader } from "./listReader";
 import { remoteRefusalCopy } from "./remoteConnection";
 
@@ -545,7 +548,7 @@ async function fetchMobileInboxBootstrapRows(
   };
   const chat = await decodeBootstrap(
     settled[0],
-    decodeHostAnswer(ChatBootstrap),
+    decodeHostAnswer(FolderlessThreadBootstrap),
     "Could not load text conversations from the host.",
   );
   const work = await decodeBootstrap(
@@ -563,13 +566,13 @@ async function fetchMobileInboxBootstrapRows(
       : settled[2];
   const code = await decodeBootstrap(
     codeSettled,
-    decodeHostAnswer(CodeNavigation),
+    decodeHostAnswer(CheckoutThreadNavigation),
     "Could not load general threads from the host.",
   );
 
   // The run state and position of each Chat, which its bootstrap leaves out. A
   // computer that answers without them still lists its Chats, quiet.
-  const chatNavigation = await chatNavigationThreads(settled[3]);
+  const folderlessThreadNavigation = await folderlessNavigationRows(settled[3]);
 
   return {
     hostId: transport.hostId,
@@ -578,13 +581,15 @@ async function fetchMobileInboxBootstrapRows(
     codePlannerThreadIds: new Set((code?.plannerThreadIds ?? []).map(String)),
     workRuntime: work?.runtime ?? [],
     codeRuntime: code?.runtime ?? [],
-    chatRuntime: chatNavigation.map((thread) => ({
+    chatRuntime: folderlessThreadNavigation.map((thread) => ({
       threadId: thread.id,
       executing: thread.executing,
       ...runtimeFacts(thread),
       ...(thread.awaitingInput === undefined ? {} : { awaitingInput: thread.awaitingInput }),
     })),
-    chatActivity: new Map(chatNavigation.map((thread) => [String(thread.id), thread.lastSequence])),
+    chatActivity: new Map(
+      folderlessThreadNavigation.map((thread) => [String(thread.id), thread.lastSequence]),
+    ),
     codeActivity: new Map(
       (code?.activity ?? []).map((entry) => [String(entry.threadId), entry.lastSequence]),
     ),
@@ -593,7 +598,9 @@ async function fetchMobileInboxBootstrapRows(
     workActivity: new Map(
       (work?.activity ?? []).map((entry) => [String(entry.threadId), entry.lastSequence]),
     ),
-    chatReadState: readStateByThread(chatNavigation.map((thread) => [String(thread.id), thread])),
+    chatReadState: readStateByThread(
+      folderlessThreadNavigation.map((thread) => [String(thread.id), thread]),
+    ),
     codeReadState: readStateByThread(
       (code?.activity ?? []).map((entry) => [String(entry.threadId), entry]),
     ),
@@ -624,12 +631,12 @@ function readStateByThread(
   );
 }
 
-async function chatNavigationThreads(
+async function folderlessNavigationRows(
   result: PromiseSettledResult<Response> | undefined,
-): Promise<ChatNavigation["threads"]> {
+): Promise<FolderlessThreadNavigation["threads"]> {
   if (result === undefined || result.status === "rejected" || !result.value.ok) return [];
   try {
-    return decodeHostAnswer(ChatNavigation)(await result.value.json()).threads;
+    return decodeHostAnswer(FolderlessThreadNavigation)(await result.value.json()).threads;
   } catch {
     return [];
   }
@@ -1328,7 +1335,7 @@ export async function loadMobileChatTail(
 }
 
 /** Read the page of turns before the oldest one held and join it above them. */
-export async function loadMobileEarlierChatTurns(
+export async function loadMobileEarlierFolderlessTurns(
   transport: MobileRemoteTransport,
   threadId: string,
   oldestTurnId: string,
@@ -1375,9 +1382,9 @@ export async function createMobileFolderlessThread(input: {
       "Could not create a thread on the host.",
     );
   }
-  let result: ChatCommandResult;
+  let result: FolderlessThreadCommandResult;
   try {
-    result = decodeHostAnswer(ChatCommandResult)(await response.json());
+    result = decodeHostAnswer(FolderlessThreadCommandResult)(await response.json());
   } catch {
     throw new MobileInboxFailure(
       "unavailable",
@@ -1427,9 +1434,9 @@ export async function changeMobileChatProvider(input: {
         : "Could not change the model on the host.",
     );
   }
-  let result: ChatCommandResult;
+  let result: FolderlessThreadCommandResult;
   try {
-    result = decodeHostAnswer(ChatCommandResult)(await response.json());
+    result = decodeHostAnswer(FolderlessThreadCommandResult)(await response.json());
   } catch {
     throw new MobileInboxFailure(
       "unavailable",
@@ -1503,7 +1510,7 @@ export async function createMobileChatWithFirstTurn(input: {
     attachmentIds.length === 0
       ? thread.version
       : (await loadMobileFolderlessThread(input.transport, thread.id)).thread.version;
-  await sendMobileChatTurn({
+  await sendMobileFolderlessTurn({
     transport: input.transport,
     threadId: thread.id,
     expectedVersion,
@@ -1515,7 +1522,7 @@ export async function createMobileChatWithFirstTurn(input: {
   return threadRow(input.transport.hostId, { mode: "chat", thread: view.thread });
 }
 
-export async function sendMobileChatTurn(input: {
+export async function sendMobileFolderlessTurn(input: {
   /** The person typed the prompt into the composer; a claim, believed only on their own routes. */
   readonly typedByPerson?: true;
   readonly transport: MobileRemoteTransport;
@@ -1624,7 +1631,7 @@ async function postFolderlessThreadCommand(input: {
 }
 
 /** Interrupt an in-flight Chat attempt on the host (Stop). */
-export async function interruptMobileChatTurn(input: {
+export async function interruptMobileFolderlessTurn(input: {
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;
   readonly expectedVersion: number;
@@ -1645,7 +1652,7 @@ export async function interruptMobileChatTurn(input: {
 }
 
 /** Retry a failed or interrupted Chat attempt on the host. */
-export async function retryMobileChatTurn(input: {
+export async function retryMobileFolderlessTurn(input: {
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;
   readonly expectedVersion: number;
@@ -1668,7 +1675,7 @@ export async function retryMobileChatTurn(input: {
 
 /**
  * Subscribe to host Chat event NDJSON, the frames that arrived together at
- * once. Callers grow their view from each frame with `applyChatAttemptFrame`
+ * once. Callers grow their view from each frame with `applyFolderlessAttemptFrame`
  * and read the window again when it cannot.
  */
 export async function* subscribeMobileChatEvents(input: {
@@ -1676,7 +1683,7 @@ export async function* subscribeMobileChatEvents(input: {
   readonly threadId: string;
   readonly afterSequence: number;
   readonly signal: AbortSignal;
-}): AsyncGenerator<ReadonlyArray<ChatEventFrame>> {
+}): AsyncGenerator<ReadonlyArray<FolderlessThreadEventFrame>> {
   const response = await input.transport.authenticatedFetch({
     method: "GET",
     headers: { accept: HARNESS_QUESTION_FILES_MEDIA_TYPE },
@@ -1701,14 +1708,14 @@ export async function* subscribeMobileChatEvents(input: {
       input.signal,
     );
   } catch (error) {
-    if (error instanceof ChatNdjsonFailure) {
+    if (error instanceof FolderlessThreadNdjsonFailure) {
       throw new MobileInboxFailure("unavailable", error.message);
     }
     throw error;
   }
 }
 
-export async function completeMobileChatWorkItem(input: {
+export async function completeMobileThreadWorkItem(input: {
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;
   readonly expectedVersion: number;
@@ -1726,7 +1733,7 @@ export async function completeMobileChatWorkItem(input: {
   });
 }
 
-export async function cancelMobileChatWorkItem(input: {
+export async function cancelMobileThreadWorkItem(input: {
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;
   readonly expectedVersion: number;
@@ -1744,7 +1751,7 @@ export async function cancelMobileChatWorkItem(input: {
   });
 }
 
-export async function completeMobileChatFollowUp(input: {
+export async function completeMobileFolderlessFollowUp(input: {
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;
   readonly expectedVersion: number;

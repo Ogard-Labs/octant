@@ -1,4 +1,4 @@
-import type { ChatAttempt } from "@octant/contracts";
+import type { FolderlessAttempt } from "@octant/contracts";
 import type { ProviderRegistrySnapshot } from "@octant/contracts/providers";
 
 /**
@@ -8,7 +8,7 @@ import type { ProviderRegistrySnapshot } from "@octant/contracts/providers";
  */
 export function attemptCanForceStop(
   snapshot: ProviderRegistrySnapshot | undefined,
-  attempt: Pick<ChatAttempt, "providerInstanceId"> | undefined,
+  attempt: Pick<FolderlessAttempt, "providerInstanceId"> | undefined,
 ): boolean {
   if (snapshot === undefined || attempt === undefined) return false;
   const observation = snapshot.observedStates.find(

@@ -2,7 +2,7 @@ import { THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
 import { hasThreadFolder } from "@octant/domain/thread-policy";
 import { projectGithubLaunch, ProjectGithubLoginUnavailable } from "../github/projectGithubLaunch";
 import type { ProjectGithubAccounts } from "../github/projectGithubAccounts";
-import { readToolEnabledChatView } from "../chat/chatToolAuthority";
+import { readToolEnabledChatView } from "../chat/folderlessToolAuthority";
 import { createRepoLessonModel } from "../lessons/repoLessonModel";
 import type { TurnsAnsweredElsewhere } from "../automation/turnsAnsweredElsewhere";
 import type { ThreadSecretService } from "../threadSecrets/threadSecretService";
@@ -74,12 +74,12 @@ import {
 } from "../providers/credentialBrokerClient";
 import { ThreadWorkService } from "../chat/threadWorkService";
 import {
-  codeTurnAutoApproveReader,
-  codeTurnExecutionPolicyReader,
-} from "../code/codeTurnExecutionPolicy";
+  checkoutTurnAutoApproveReader,
+  checkoutTurnExecutionPolicyReader,
+} from "../code/checkoutTurnExecutionPolicy";
 import { RepositoryTestProcessPort } from "../code/repositoryTestProcessPort";
 import { nativeHarnessRecoveryBlockers } from "../harness/nativeHarnessRecovery";
-import { newestChatAttemptSession } from "../harness/nativeHarnessJournalLookup";
+import { newestFolderlessAttemptSession } from "../harness/nativeHarnessJournalLookup";
 import {
   readShieldWatcherLabels,
   readThreadExternalContentTaint,
@@ -261,7 +261,7 @@ export type HarnessDependencies = Pick<ServerStart, "options" | "persistence"> &
     | "nativeHarnessQuestions"
     | "nativeHarnessSessions"
   > &
-  Pick<WorkRequestStateWiring, "runningWorkTurnAccess" | "runningWorkTurnSandbox"> &
+  Pick<WorkRequestStateWiring, "runningFolderTurnAccess" | "runningFolderTurnSandbox"> &
   Pick<
     FoundationsWiring,
     | "readWindowReach"
@@ -275,7 +275,7 @@ export type HarnessDependencies = Pick<ServerStart, "options" | "persistence"> &
     | "isProjectPolicyTargetAllowed"
     | "providerRuntimeRegistry"
     | "folderThreadProjection"
-    | "workTurnProjection"
+    | "folderTurnProjection"
   > &
   Pick<AgentRunsWiring, "spendCeiling"> &
   Pick<WorkspaceWiring, "projectService"> & {
@@ -326,8 +326,8 @@ export function wireHarness(deps: HarnessDependencies) {
     persistence,
     processAuthorityTime,
     providerDataDirectory,
-    runningWorkTurnAccess,
-    runningWorkTurnSandbox,
+    runningFolderTurnAccess,
+    runningFolderTurnSandbox,
     sideTasks,
     sideTaskAgents,
     sideTaskReports,
@@ -338,7 +338,7 @@ export function wireHarness(deps: HarnessDependencies) {
     windowAuthorityStore,
     isPersonPairedDeviceCurrent,
     folderThreadProjection,
-    workTurnProjection,
+    folderTurnProjection,
     personMemory,
     turnsAnsweredElsewhere,
   } = deps;
@@ -578,7 +578,7 @@ export function wireHarness(deps: HarnessDependencies) {
     journal: persistence.journal,
     clock: () => new Date().toISOString(),
     uuid: randomUUID,
-    readChatSearxngBaseUrl: () => persistence.readChatSettings()?.settings.searxngBaseUrl,
+    readChatSearxngBaseUrl: () => persistence.readFolderlessSettings()?.settings.searxngBaseUrl,
     // Search keys sit in the broker's own namespace; a host with no broker
     // has none, and keyed vendors read as Needs key.
     ...(options.credentialBrokerUrl === undefined || options.credentialBrokerToken === undefined
@@ -636,7 +636,7 @@ export function wireHarness(deps: HarnessDependencies) {
   const windowsHarnessShell = () =>
     terminalShellFor({
       platform: "win32",
-      windowsShell: persistence.readCodeSettings()?.settings.windowsTerminalShell,
+      windowsShell: persistence.readCheckoutSettings()?.settings.windowsTerminalShell,
     });
   // On Windows harness commands run in the terminal shell Settings › Editor & terminal
   // names; each keeps a receipt beside the other harness commands' so a
@@ -1064,7 +1064,7 @@ export function wireHarness(deps: HarnessDependencies) {
     },
   });
   const nativeHarnessObserver = new NativeHarnessTurnObserver({
-    windowsShell: () => persistence.readCodeSettings()?.settings.windowsTerminalShell,
+    windowsShell: () => persistence.readCheckoutSettings()?.settings.windowsTerminalShell,
     serverContext: (projectId, threadId) =>
       shieldServerStore.context(projectId, {
         strict: threadId === undefined ? false : resolveThreadStrict(threadId),
@@ -1354,7 +1354,7 @@ export function wireHarness(deps: HarnessDependencies) {
       await nativeHarnessObserver.turnCompleted(input);
     },
   };
-  const readTurnExecutionPolicy = codeTurnExecutionPolicyReader({
+  const readTurnExecutionPolicy = checkoutTurnExecutionPolicyReader({
     readThreadWithCheckout: (threadId) => persistence.readThreadWithCheckout(threadId),
     codeSessionAuthority,
     codeOperationRuntime: { threadWithActiveTurnPosture: codeParentActiveTurn },
@@ -1378,27 +1378,27 @@ export function wireHarness(deps: HarnessDependencies) {
       }
       return chosenAutoReviewer({
         project: project?.type === "code" ? project : undefined,
-        settings: persistence.readCodeSettings()?.settings,
+        settings: persistence.readCheckoutSettings()?.settings,
       });
     },
-    chosenModel: () => persistence.readCodeSettings()?.settings.shieldModel,
+    chosenModel: () => persistence.readCheckoutSettings()?.settings.shieldModel,
     chosenModelUnavailable: (choice) => automaticModelAccountUnavailable(choice.providerInstanceId),
     backgroundModelUnavailable: (providerInstanceId) =>
       personalSignInRefusals(persistence.readProviderInstance(providerInstanceId))
         ?.refusesBackgroundModelCalls,
     readTurnExecutionPolicy: (threadId) => readTurnExecutionPolicy(threadId),
-    readTurnAutoApprove: codeTurnAutoApproveReader({
+    readTurnAutoApprove: checkoutTurnAutoApproveReader({
       readThreadWithCheckout: (threadId) => persistence.readThreadWithCheckout(threadId),
       codeOperationRuntime: { threadWithActiveTurnPosture: codeParentActiveTurn },
     }),
     // Work threads are reviewed at Auto as Code threads are; a Work turn's
     // level is its running turn's, else the thread's own.
     readThreadWithFolderGrant: (threadId) => folderThreadProjection.read(threadId),
-    readWorkTurnAccess: (threadId) => runningWorkTurnAccess(threadId),
+    readFolderTurnAccess: (threadId) => runningFolderTurnAccess(threadId),
     // What the person wrote: each turn's prompt, leaving out the turns the host
     // itself accepted to deliver a subagent's result.
     workPersonMessages: (threadId, limit) =>
-      workTurnProjection
+      folderTurnProjection
         .listForThread(threadId)
         .filter((turn) => turn.delivery === undefined)
         .map((turn) => turn.prompt)
@@ -1481,16 +1481,16 @@ export function wireHarness(deps: HarnessDependencies) {
     // accepted to deliver a subagent's result.
     workPersonMessages: (threadId, limit) =>
       workPersonMessages(
-        workTurnProjection.listForThread(decodeThreadId(threadId)),
+        folderTurnProjection.listForThread(decodeThreadId(threadId)),
         limit,
         ({ turnId, began }) =>
           personMemory.countsAsPersonWords({ mode: "work", threadId, turnId, began }),
         (turnId) => personMemory.isTurnTyped({ mode: "work", threadId, turnId }),
       ),
     workLastMessageAt: (threadId) =>
-      workLastMessageAt(workTurnProjection.listForThread(decodeThreadId(threadId))),
+      workLastMessageAt(folderTurnProjection.listForThread(decodeThreadId(threadId))),
     workLastActivityAt: (threadId) =>
-      newestTurnUpdate(workTurnProjection.listForThread(decodeThreadId(threadId))),
+      newestTurnUpdate(folderTurnProjection.listForThread(decodeThreadId(threadId))),
     codePersonMessages: (threadId, limit) =>
       codePersonMessages({
         turns: codeBoardEventStore.personPromptTurnsForThread(decodeThreadId(threadId), limit * 4),
@@ -1543,7 +1543,7 @@ export function wireHarness(deps: HarnessDependencies) {
       return (codeParentActiveTurn?.(code) ?? code).fullAccessSandbox === true;
     }
     const stored = folderThreadProjection.read(threadId as never)?.fullAccessSandbox === true;
-    return stored || runningWorkTurnSandbox(threadId) === true;
+    return stored || runningFolderTurnSandbox(threadId) === true;
   };
   // Windows has no Octant sandbox, so every harness command there runs in the
   // terminal shell Settings › Editor & terminal names, unconfined, at every level outside
@@ -1646,7 +1646,7 @@ export function wireHarness(deps: HarnessDependencies) {
             project,
             settings:
               project.type === "code"
-                ? persistence.readCodeSettings()?.settings
+                ? persistence.readCheckoutSettings()?.settings
                 : folderThreadProjection.settings(),
           }),
         };
@@ -1736,7 +1736,7 @@ export function wireHarness(deps: HarnessDependencies) {
       hostId: deriveToolHostId(providerDataDirectory),
       persistence,
       folderThreads: folderThreadProjection,
-      runningWorkTurnAccess,
+      runningFolderTurnAccess,
       readThreadTaint: (threadId) =>
         readThreadExternalContentTaint(persistence.connection, threadId),
       readStrict: (threadId) => resolveThreadStrict(threadId),
@@ -1829,10 +1829,10 @@ export function wireHarness(deps: HarnessDependencies) {
     // the window's session grant, clamped to the running turn's posture, so
     // a thread widened mid-turn keeps that turn's commands on `proxied`.
     readWorkExecutionPolicy: (threadId) => {
-      const access = runningWorkTurnAccess(threadId);
+      const access = runningFolderTurnAccess(threadId);
       return access === undefined ? undefined : folderAccessOf(access).executionPolicy;
     },
-    readCodeExecutionPolicy: codeTurnExecutionPolicyReader({
+    readCodeExecutionPolicy: checkoutTurnExecutionPolicyReader({
       readThreadWithCheckout: (threadId) => persistence.readThreadWithCheckout(threadId),
       codeSessionAuthority,
       codeOperationRuntime: { threadWithActiveTurnPosture: codeParentActiveTurn },
@@ -1856,9 +1856,9 @@ export function wireHarness(deps: HarnessDependencies) {
     journal: {
       transcripts: nativeHarnessTranscripts,
       latestChatSession: (threadId) =>
-        newestChatAttemptSession(readToolEnabledChatView(persistence, threadId)?.turns ?? []),
+        newestFolderlessAttemptSession(readToolEnabledChatView(persistence, threadId)?.turns ?? []),
       latestWorkSession: (threadId) => {
-        const latest = workTurnProjection.latestForThread(threadId);
+        const latest = folderTurnProjection.latestForThread(threadId);
         return latest === undefined
           ? undefined
           : {

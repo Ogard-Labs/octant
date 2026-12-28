@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import type { CodeClient } from "@octant/client-runtime";
-import { CodeClientFailure } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime";
+import { CheckoutThreadClientFailure } from "@octant/client-runtime/checkout-thread-client";
 import {
   CODE_PROJECT_PULL_REQUEST_AUTO_FIX_MAX_ATTEMPTS,
   type CodeProjectPullRequestSwitchTarget,
@@ -11,7 +11,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { pullRequestControlsLoadMessage, switchRefusalCopy } from "./ProjectPullRequestSupport";
 
 export type AutoFixOfferClient = Pick<
-  CodeClient,
+  CheckoutThreadClient,
   "queryProjectPullRequestSwitches" | "setProjectPullRequestAutoFix"
 >;
 
@@ -78,7 +78,7 @@ export function AutoFixOffer({
         setMessage("Octant could not dismiss the offer.");
     } catch (error) {
       setMessage(
-        error instanceof CodeClientFailure && error.category === "unauthorized"
+        error instanceof CheckoutThreadClientFailure && error.category === "unauthorized"
           ? "Auto-fix can be started only from this computer's Octant window or a device you paired at Full."
           : (pullRequestControlsLoadMessage(error) ?? "Octant could not start Auto-fix."),
       );

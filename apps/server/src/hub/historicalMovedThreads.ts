@@ -19,7 +19,7 @@ import {
   EventName,
   HubMemberId,
   UtcTimestamp,
-  WorkAccess,
+  FolderThreadAccess,
   type EventActor,
 } from "@octant/contracts";
 import { Option, Schema } from "effect";
@@ -43,7 +43,7 @@ const HistoricalLimitedArrivalPayload = Schema.Struct({
   origin: Schema.Struct({
     memberId: HubMemberId,
   }),
-  level: Schema.optional(WorkAccess),
+  level: Schema.optional(FolderThreadAccess),
 });
 
 const HistoricalMovedHistoryEntry = Schema.Struct({

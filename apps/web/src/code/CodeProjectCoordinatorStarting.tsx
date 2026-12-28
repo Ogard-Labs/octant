@@ -1,8 +1,8 @@
 import type { CoordinatorStartingChoice, ProjectId } from "@octant/contracts";
 import { useState } from "react";
 import { OctantSelectField, type OctantSelectOption } from "../ui/base/OctantSelect";
-import { COORDINATOR_STARTING_OPTIONS } from "./CodeSettingsView";
-import type { CodeController } from "./useCodeController";
+import { COORDINATOR_STARTING_OPTIONS } from "./CheckoutSettingsView";
+import type { CheckoutThreadController } from "./useCheckoutThreadController";
 
 const STARTING_RULE =
   "How coordinators start workers in this Project. A coordinator designated to survey the board always needs your approval.";
@@ -34,7 +34,7 @@ function projectOverrides<Value>(
  * because the host replaces the stored one with what it receives.
  */
 export function CodeProjectCoordinatorStarting(props: {
-  readonly controller: Pick<CodeController, "bootstrap" | "status" | "updateSettings">;
+  readonly controller: Pick<CheckoutThreadController, "bootstrap" | "status" | "updateSettings">;
   readonly projectId: ProjectId;
   /** Under the Project page's Coordinator and workers row, a level 4. */
   readonly headingLevel?: 4;
@@ -56,7 +56,7 @@ export function CodeProjectCoordinatorStarting(props: {
   async function save(
     choice: ProjectChoice,
     change: Pick<
-      Parameters<CodeController["updateSettings"]>[0],
+      Parameters<CheckoutThreadController["updateSettings"]>[0],
       "coordinatorStartingByProject" | "coordinatorAutoReviewByProject"
     >,
   ) {

@@ -23,7 +23,7 @@ import {
 import { composerThreadDrafts } from "../composer/composerThreadDraftStore";
 import { CodeDebugWindowState, codeDebugThreadKey } from "../debug/codeDebugWindowState";
 import { CodeDebugWindowStoreContext } from "../debug/CodeDebugWindowProvider";
-import { decodeCodeProjectFilePath } from "@octant/contracts/code";
+import { decodeCodeProjectFilePath } from "@octant/contracts/checkout-threads";
 
 const serviceStatus: HostControlStatus = {
   identity: { hostId: "host-1", instanceId: "instance-1", serviceMode: "service" },

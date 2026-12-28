@@ -14,7 +14,7 @@ import {
   createMobileScratchProject,
   createMobileFolderThread,
   fetchMobileWorkProjects,
-} from "./mobileWorkClient";
+} from "./mobileFolderThreadClient";
 
 /** What a thread that waits to be made was asked to be, as the person left it. */
 export interface MobileWaitingThread {

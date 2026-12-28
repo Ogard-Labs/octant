@@ -77,17 +77,17 @@ export function HomePageContainer({
   onStartThread,
 }: HomePageContainerProps) {
   const {
-    codeNavigationRevision,
+    checkoutThreadNavigationRevision,
     counts,
     loadCodeBoard,
     loadWorkBoard,
-    workNavigationRevision,
+    folderThreadNavigationRevision,
     ...boardSources
   } = sources;
   const board = useHomeBoard({
     loadCode: loadCodeBoard,
     loadWork: loadWorkBoard,
-    revision: `${String(codeNavigationRevision)}:${String(workNavigationRevision)}`,
+    revision: `${String(checkoutThreadNavigationRevision)}:${String(folderThreadNavigationRevision)}`,
   });
   const workingNowModes = useMemo(
     () =>
@@ -97,12 +97,12 @@ export function HomePageContainer({
       }),
     [boardSources.settings?.textThreadsEnabled, boardSources.settings?.folderThreadsEnabled],
   );
-  const { actions, codeClient, workingNowProviders, workingNowThreads } = boardSources;
+  const { actions, checkoutThreadClient, workingNowProviders, workingNowThreads } = boardSources;
   // Pull requests and Failing checks read the same snapshot; sharing the read
   // in flight makes that one host query.
   const loadHomePullRequests = useMemo(
-    () => sharePullRequestRead((query) => codeClient.queryProjectPullRequests(query)),
-    [codeClient],
+    () => sharePullRequestRead((query) => checkoutThreadClient.queryProjectPullRequests(query)),
+    [checkoutThreadClient],
   );
   const gitlabPullRequests = useMemo(() => homeGitlabPullRequests(gitlab), [gitlab]);
   const workingNowBoardFacts = useMemo(

@@ -112,7 +112,7 @@ export function TrackerReferenceChip(props: {
   );
 }
 
-/** Split used by ChatRichText plain tokens. */
+/** Split used by FolderlessRichText plain tokens. */
 export function splitPlainTextWithTrackerReferences(
   text: string,
   byIdentity: ReadonlyMap<string, TrackerReferenceDisplay>,

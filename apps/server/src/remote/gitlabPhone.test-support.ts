@@ -16,7 +16,7 @@ import {
   journalPullRequestActionV2,
 } from "../code/gitlabMergeRequestActions";
 import { PullRequestLinkService } from "../code/pullRequestLinkService";
-import type { CodeRouteService } from "../codeRoutes";
+import type { CodeRouteService } from "../checkoutThreadRoutes";
 import { createForgeRouter, type ForgeRouterWrites } from "../forges/forgeRouter";
 import { createGithubForgeBridge } from "../forges/githubForgeBridge";
 import type { Journal } from "../persistence/journal";

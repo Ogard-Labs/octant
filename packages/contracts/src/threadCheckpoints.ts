@@ -2,7 +2,7 @@ import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ThreadId } from "./threadId";
-import { ChatTurnId } from "./chat";
+import { FolderlessTurnId } from "./folderlessThreads";
 import { CodeOperationId } from "./codeOperations";
 import { AggregateVersion, UtcTimestamp } from "./events";
 import { ProjectId } from "./projects";
@@ -38,7 +38,7 @@ export const ThreadCheckpointAnchorRequest = Schema.Union([
   Schema.Struct({
     mode: Schema.Literal(THREAD_ROUTE.text),
     threadId: ThreadId,
-    turnId: ChatTurnId,
+    turnId: FolderlessTurnId,
   }),
   Schema.Struct({
     mode: Schema.Literal(THREAD_ROUTE.checkout),
@@ -60,7 +60,7 @@ export const ThreadCheckpointAnchor = Schema.Union([
   Schema.Struct({
     mode: Schema.Literal(THREAD_ROUTE.text),
     threadId: ThreadId,
-    turnId: ChatTurnId,
+    turnId: FolderlessTurnId,
   }),
   Schema.Struct({
     mode: Schema.Literal(THREAD_ROUTE.checkout),

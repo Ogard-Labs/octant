@@ -6,7 +6,7 @@ import {
   type CodeLocalReviewStatus,
   type CodeReviewLineSelection,
 } from "../code/CodeLocalReview";
-import { CodeTurnReviewTool } from "../code/CodeTurnReviewTool";
+import { CheckoutTurnReviewTool } from "../code/CheckoutTurnReviewTool";
 import {
   CodeLineNotes,
   type CodeLineNoteAnchor,
@@ -19,15 +19,15 @@ import type {
   CodeMessageReviewRequest,
 } from "../code/codeReviewNavigation";
 import type { CodeFileListingClient } from "@octant/client-runtime";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { ThreadId } from "@octant/contracts/thread-id";
 import type {
   CodeApprovalId,
-  CodeBootstrap,
+  CheckoutThreadBootstrap,
   CodeCheckoutId,
   CodeRelativePath,
   CheckoutThreadView,
-} from "@octant/contracts/code";
+} from "@octant/contracts/checkout-threads";
 import { threadReachesCheckout } from "@octant/domain";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CodeDiffPane, type CodeDiffProjection } from "../code/CodeDiffPane";
@@ -44,18 +44,18 @@ import { useCodeFileChangeWatch } from "../code/useCodeFileChangeWatch";
 import type { OctantHostBridge } from "./hostBridge";
 
 type CodeGitApprovalRequest = (
-  command: Parameters<CodeClient["executeOperation"]>[0],
+  command: Parameters<CheckoutThreadClient["executeOperation"]>[0],
 ) => Promise<CodeApprovalId | undefined>;
 
 export interface DockReviewToolProps {
   readonly requestedCodeReviewFile?: CodeReviewFileRequest;
   readonly onFullReview?: () => void;
   /** The thread's Code client; without one the tool only says it is loading. */
-  readonly client?: CodeClient;
+  readonly client?: CheckoutThreadClient;
   /** The thread as its own controller last read it. */
   readonly view?: CheckoutThreadView;
   /** Settings › Editor & terminal's diff layout, the default while the thread has no stored choice. */
-  readonly defaultDiffLayout?: CodeBootstrap["settings"]["defaultDiffLayout"];
+  readonly defaultDiffLayout?: CheckoutThreadBootstrap["settings"]["defaultDiffLayout"];
   readonly threadId: ThreadId;
   readonly checkoutId?: CodeCheckoutId;
   readonly hostBridge?: OctantHostBridge;
@@ -183,7 +183,7 @@ function CheckoutReview(
     );
   if (props.requestedCodeReviewFile?.turnCapture !== undefined)
     return (
-      <CodeTurnReviewTool
+      <CheckoutTurnReviewTool
         client={props.client}
         view={view}
         threadId={props.threadId}
@@ -247,8 +247,8 @@ function lineNoteProps(
 function BoundReview(props: {
   readonly requestedCodeReviewFile?: CodeReviewPathRequest;
   readonly checkoutId: CodeCheckoutId;
-  readonly client: CodeClient;
-  readonly defaultDiffLayout?: CodeBootstrap["settings"]["defaultDiffLayout"];
+  readonly client: CheckoutThreadClient;
+  readonly defaultDiffLayout?: CheckoutThreadBootstrap["settings"]["defaultDiffLayout"];
   readonly threadId: ThreadId;
   readonly view: CheckoutThreadView;
   readonly hostBridge?: OctantHostBridge;
@@ -315,7 +315,7 @@ function BoundReview(props: {
   });
 
   const refreshingClient = useMemo(
-    (): CodeClient => ({
+    (): CheckoutThreadClient => ({
       ...props.client,
       async executeOperation(command) {
         const result = await props.client.executeOperation(command);

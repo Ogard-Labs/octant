@@ -36,7 +36,7 @@ import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjectio
 import { EventRegistry } from "../persistence/eventRegistry";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
-import { purgeThreadContent } from "../persistence/chatProjection";
+import { purgeThreadContent } from "../persistence/folderlessThreadProjection";
 import { ProjectionRegistry } from "../persistence/projection";
 import { openSqlite } from "../persistence/sqlitePort";
 import { WindowAuthorityStore } from "../windowAuthorityStore";

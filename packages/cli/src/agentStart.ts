@@ -1,6 +1,6 @@
 import {
   FolderlessThreadView,
-  CodeNavigation,
+  CheckoutThreadNavigation,
   CheckoutThreadView,
   NativeHarnessSessionView,
   ProjectBootstrap,
@@ -492,7 +492,7 @@ export async function listRecentAgentThreads(
   if (input.project === undefined || input.project.type === "code") {
     const response = await session.send({ path: "/api/code/navigation", method: "GET" });
     if (response.status === 200) {
-      const navigation = decodeHostAnswer(CodeNavigation)(response.body);
+      const navigation = decodeHostAnswer(CheckoutThreadNavigation)(response.body);
       const lastTurns = lastTurnTimes<string>(navigation.activity);
       for (const thread of navigation.threads) {
         if (thread.lifecycle === "active" && inScope(String(thread.projectId)))

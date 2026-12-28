@@ -15,8 +15,8 @@ import type {
   ScriptedWorkflowRunEvent,
 } from "@octant/contracts/scripted-workflows";
 import { Schema } from "effect";
-import { decodeWorkTurnFailure } from "@octant/contracts";
-import { WorkTurnServiceError } from "../work/workTurnService";
+import { decodeFolderTurnFailure } from "@octant/contracts";
+import { FolderTurnServiceError } from "../work/folderTurnService";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ClientPrincipal } from "../clientPrincipal";
 import {
@@ -378,12 +378,12 @@ describe("the live authority facts", () => {
     it("is journaled as an authority refusal at admission before Work answers, and pauses the run", async () => {
       const host = await realHost();
       const journaled: string[][] = [];
-      // Work decides this from its own catalog (workTurnService.test.ts); here it answers as it does then.
+      // Work decides this from its own catalog (folderTurnService.test.ts); here it answers as it does then.
       vi.spyOn(host.engine.host.work, "startTurn").mockImplementation(async (_command, options) => {
         options.recordAuthorityRefusal?.();
         journaled.push(host.names(runId));
-        throw new WorkTurnServiceError(
-          decodeWorkTurnFailure({
+        throw new FolderTurnServiceError(
+          decodeFolderTurnFailure({
             category: "unauthorized",
             message: "A selected extension is no longer installed, trusted and enabled.",
           }),

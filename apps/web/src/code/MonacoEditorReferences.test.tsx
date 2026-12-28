@@ -1,14 +1,14 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import { decodeThreadId } from "@octant/contracts/thread-id";
 import {
   decodeCodeCheckoutId,
   decodeCodeFileId,
   decodeCodeProjectFilePath,
   decodeCodeFileMetadata,
-} from "@octant/contracts/code";
+} from "@octant/contracts/checkout-threads";
 import {
   decodeCodeLanguageDocumentResult,
   decodeCodeLanguageReadResult,
@@ -24,7 +24,7 @@ const path = decodeCodeProjectFilePath("b.ts");
 const text = 'import { value } from "./a";\nconsole.log(value);\n';
 const scope = { threadId, checkoutId, fileId };
 const range = { start: { line: 0, character: 13 }, end: { line: 0, character: 18 } };
-function recordedSync(client: Pick<CodeClient, "syncLanguageDocument">) {
+function recordedSync(client: Pick<CheckoutThreadClient, "syncLanguageDocument">) {
   const sync = client.syncLanguageDocument;
   if (sync === undefined) throw Error("Fixture has no document sync");
   return vi.mocked(sync);
@@ -46,7 +46,10 @@ function fixture() {
     guardedStale?: boolean;
   } = { support: "supported", oldHost: false };
   const signals: Array<AbortSignal | undefined> = [];
-  const client: Pick<CodeClient, "content" | "save" | "syncLanguageDocument" | "readLanguage"> = {
+  const client: Pick<
+    CheckoutThreadClient,
+    "content" | "save" | "syncLanguageDocument" | "readLanguage"
+  > = {
     content: vi.fn(async () => new TextEncoder().encode(text)),
     save: vi.fn(async () => {
       throw new Error("References must not save a file");

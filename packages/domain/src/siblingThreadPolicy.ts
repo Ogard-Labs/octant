@@ -25,10 +25,10 @@ import type {
   ProjectCrossProjectThreadReads,
   ProjectProviderPolicy,
   ProviderExecutionPolicy,
-  WorkAccess,
+  FolderThreadAccess,
 } from "@octant/contracts";
 import { Schema } from "effect";
-import { clampWorkAccess, workAccessWithin } from "./guardrailPolicy";
+import { clampFolderThreadAccess, folderThreadAccessWithin } from "./guardrailPolicy";
 import { effectiveProjectProviderPolicy } from "./projectProviderPolicy";
 
 const decodeHubMemberId = Schema.decodeUnknownSync(HubMemberIdSchema);
@@ -361,7 +361,7 @@ export function launchModelPair(input: {
  * Approval-gated reads as Ask first, the lower of the two levels it can stand
  * for; a caller that knows its thread's Auto passes that instead.
  */
-export function workAccessOfPosture(posture: ProviderExecutionPolicy): WorkAccess {
+export function folderThreadAccessOfPosture(posture: ProviderExecutionPolicy): FolderThreadAccess {
   return posture === "approval-gated" ? "ask-first" : posture;
 }
 
@@ -374,14 +374,14 @@ export function workAccessOfPosture(posture: ProviderExecutionPolicy): WorkAcces
  * so a launch never starts a thread above either.
  */
 export function crossProjectLaunchLevel(input: {
-  readonly named?: WorkAccess | undefined;
-  readonly caller: WorkAccess;
-  readonly newThread: WorkAccess;
-}): { readonly level: WorkAccess; readonly asks: boolean } {
+  readonly named?: FolderThreadAccess | undefined;
+  readonly caller: FolderThreadAccess;
+  readonly newThread: FolderThreadAccess;
+}): { readonly level: FolderThreadAccess; readonly asks: boolean } {
   if (input.named !== undefined) {
-    return { level: input.named, asks: !workAccessWithin(input.named, input.caller) };
+    return { level: input.named, asks: !folderThreadAccessWithin(input.named, input.caller) };
   }
-  return { level: clampWorkAccess(input.newThread, input.caller), asks: false };
+  return { level: clampFolderThreadAccess(input.newThread, input.caller), asks: false };
 }
 
 /**

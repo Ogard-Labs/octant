@@ -1,4 +1,4 @@
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { CodeApprovalId, CodeCheckoutId, ThreadId } from "@octant/contracts";
 import type { ProviderExecutionPolicy } from "@octant/contracts/providers";
 import { decidesCodeEffectsByApproval } from "@octant/domain";
@@ -44,7 +44,7 @@ export type CodeBranchPreviewOutcome =
  * would let a switch carry changes nobody saw.
  */
 export async function observeCodeBranchState(
-  client: Pick<CodeClient, "executeOperation">,
+  client: Pick<CheckoutThreadClient, "executeOperation">,
   nextUuid: () => string,
   scope: { readonly threadId: ThreadId; readonly checkoutId: CodeCheckoutId },
 ): Promise<CodeBranchPreviewOutcome> {
@@ -95,7 +95,7 @@ export async function observeCodeBranchState(
  * unseen.
  */
 export async function switchCodeBranch(
-  client: Pick<CodeClient, "executeOperation">,
+  client: Pick<CheckoutThreadClient, "executeOperation">,
   nextUuid: () => string,
   scope: { readonly threadId: ThreadId; readonly checkoutId: CodeCheckoutId },
   request: SwitchCodeBranchRequest,
@@ -108,11 +108,11 @@ export async function switchCodeBranch(
      * for a switch that was not the one it named.
      */
     readonly requestApproval?: (
-      command: Parameters<CodeClient["executeOperation"]>[0],
+      command: Parameters<CheckoutThreadClient["executeOperation"]>[0],
     ) => Promise<CodeApprovalId | undefined>;
   },
 ): Promise<SwitchCodeBranchOutcome> {
-  const command: Parameters<CodeClient["executeOperation"]>[0] = {
+  const command: Parameters<CheckoutThreadClient["executeOperation"]>[0] = {
     kind: "switch-git-branch",
     operationId: nextUuid() as never,
     gitOperationId: nextUuid() as never,

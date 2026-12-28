@@ -1,13 +1,13 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
 import { ConversationInputTransfer } from "../attachments/conversationInputTransfer";
-import { ChatAttachmentStore } from "./chatAttachmentStore";
+import { FolderlessAttachmentStore } from "./folderlessAttachmentStore";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  decodeChatAttachmentId,
+  decodeFolderlessAttachmentId,
   decodeThreadId,
   type ThreadId,
   decodeContextSubjectRef,
@@ -15,7 +15,7 @@ import {
   decodeProviderInstanceId,
   decodeProviderObservedState,
   type AggregateVersion,
-  type ChatSettings,
+  type FolderlessSettings,
   type ProviderProbeResult,
 } from "@octant/contracts";
 import { Cause, Effect, Queue, Stream } from "effect";
@@ -25,22 +25,22 @@ import { ContextHarnessService } from "../context/contextHarnessService";
 import { makeProviderCapacityScheduler } from "../context/contextRuntime";
 import {
   CHAT_SETTINGS_AGGREGATE_ID,
-  readChatContent,
-  readChatNavigation,
-  readChatSettings,
+  readFolderlessContent,
+  readFolderlessThreadNavigation,
+  readFolderlessSettings,
   readThreadWithoutFolder,
   readThreadsWithoutFolder,
   readFolderlessThreadView,
   readPendingChatPurges,
   searchFolderlessThreads,
-} from "../persistence/chatProjection";
+} from "../persistence/folderlessThreadProjection";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite } from "../persistence/sqlitePort";
 import { ResearchRouter } from "./research/researchRouter";
-import { ChatService } from "./chatService";
+import { FolderlessThreadService } from "./folderlessThreadService";
 import { ThreadWorkService } from "./threadWorkService";
 import { ExternalContentIngestionStore } from "../context/externalContentIngestionStore";
 import { readThreadExternalContentTaint } from "../context/externalContentTaintProjection";
@@ -79,7 +79,7 @@ interface LifecycleFixture {
   readonly sentTurns: Array<SentTurn>;
   readonly interruptedSessions: Array<string>;
   persistence: PersistenceService;
-  service: ChatService;
+  service: FolderlessThreadService;
   contextHarness: ContextHarnessService;
   threadWork: ThreadWorkService;
   restart(): Promise<void>;
@@ -266,13 +266,13 @@ function makePersistence(databasePath: string): PersistenceService {
       updatedAt: now,
       permissionPersistence: { mode: "approval-gated" },
     }),
-    readChatSettings: () => readChatSettings(connection),
-    readChatNavigation: () => readChatNavigation(connection),
+    readFolderlessSettings: () => readFolderlessSettings(connection),
+    readFolderlessThreadNavigation: () => readFolderlessThreadNavigation(connection),
     readThreadWithoutFolder: (threadId: ThreadId) => readThreadWithoutFolder(connection, threadId),
     readThreadsWithoutFolder: () => readThreadsWithoutFolder(connection),
     readFolderlessThreadView: (threadId: ThreadId) =>
       readFolderlessThreadView(connection, threadId),
-    readChatContent: (contentId: string) => readChatContent(connection, contentId),
+    readFolderlessContent: (contentId: string) => readFolderlessContent(connection, contentId),
     searchFolderlessThreads: (query: string) => searchFolderlessThreads(connection, query),
     readPendingChatPurges: () => readPendingChatPurges(connection),
     status: () => ({ state: "current", integrity: "ok" }),
@@ -289,7 +289,7 @@ function seedSettings(persistence: PersistenceService): void {
     defaultPersonalityInstructions: "Be calm.",
     version: 1 as AggregateVersion,
     updatedAt: now,
-  } as ChatSettings;
+  } as FolderlessSettings;
   persistence.journal.append({
     aggregate: { aggregateType: "chat-settings", aggregateId: CHAT_SETTINGS_AGGREGATE_ID },
     expectedVersion: 0,
@@ -365,7 +365,7 @@ function createFixture(behaviors?: {
     return {
       threadWork,
       contextHarness,
-      service: new ChatService({
+      service: new FolderlessThreadService({
         persistence,
         dataDirectory,
         conversationInputTransfer: new ConversationInputTransfer({
@@ -380,9 +380,9 @@ function createFixture(behaviors?: {
           supports: (target) =>
             target.providerInstanceId === ids.providerA || behaviors?.providerBAttachments === true,
           read: (reference) =>
-            new ChatAttachmentStore(dataDirectory).read({
+            new FolderlessAttachmentStore(dataDirectory).read({
               folderlessThreadId: decodeThreadId(reference.source.threadId),
-              chatAttachmentId: decodeChatAttachmentId(reference.source.attachmentId),
+              folderlessAttachmentId: decodeFolderlessAttachmentId(reference.source.attachmentId),
               displayName: reference.displayName,
               size: reference.byteLength,
               hash: reference.digest,
@@ -449,7 +449,7 @@ async function until(predicate: () => boolean): Promise<void> {
   }
 }
 
-async function replayAll(service: ChatService, threadId: ThreadId) {
+async function replayAll(service: FolderlessThreadService, threadId: ThreadId) {
   const frames = [];
   for await (const frame of service.subscribe(threadId, 0)) frames.push(frame);
   return frames;
@@ -529,7 +529,7 @@ describe("Chat lifecycle integration", () => {
       if (created.kind !== "thread-created") throw new Error("Expected a created Chat thread.");
       const attachment = await fixture.service.uploadAttachment({
         threadId: created.thread.id,
-        attachmentId: decodeChatAttachmentId(ids.attachment),
+        attachmentId: decodeFolderlessAttachmentId(ids.attachment),
         displayName: "original.txt",
         mediaType: "text/plain",
         bytes: new TextEncoder().encode("original bytes"),
@@ -985,7 +985,7 @@ describe("Chat lifecycle integration", () => {
       interruptedSessions: fixture.interruptedSessions,
       conversationOwnership: "provider",
     });
-    const restartedService = new ChatService({
+    const restartedService = new FolderlessThreadService({
       persistence: reopened,
       dataDirectory: fixture.dataDirectory,
       uuid: nextUuid(),
@@ -1133,7 +1133,7 @@ describe("Chat lifecycle integration", () => {
 
     const attachment = await fixture.service.uploadAttachment({
       threadId: created.thread.id,
-      attachmentId: decodeChatAttachmentId(ids.attachment),
+      attachmentId: decodeFolderlessAttachmentId(ids.attachment),
       displayName: "historical-note.txt",
       mediaType: "text/plain",
       bytes: new TextEncoder().encode("kept locally"),
@@ -1394,7 +1394,7 @@ describe("Chat lifecycle integration", () => {
       fixture.service.bootstrap().then((bootstrap) => bootstrap.threads),
     ).resolves.toEqual([]);
     for (const contentId of contentIds) {
-      expect(fixture.persistence.readChatContent(String(contentId))).toBeUndefined();
+      expect(fixture.persistence.readFolderlessContent(String(contentId))).toBeUndefined();
     }
     try {
       fixture.service.read(created.thread.id);
@@ -1504,7 +1504,7 @@ describe("Chat lifecycle integration", () => {
     if (created.kind !== "thread-created") throw new Error("Expected a created Chat thread.");
     const beforeRestartAttachment = await fixture.service.uploadAttachment({
       threadId: created.thread.id,
-      attachmentId: decodeChatAttachmentId(ids.attachment),
+      attachmentId: decodeFolderlessAttachmentId(ids.attachment),
       displayName: "deploy.yaml",
       mediaType: "application/yaml",
       bytes: new TextEncoder().encode("replicas: 3\n"),
@@ -1542,7 +1542,7 @@ describe("Chat lifecycle integration", () => {
     });
     const afterSwitchAttachment = await fixture.service.uploadAttachment({
       threadId: created.thread.id,
-      attachmentId: decodeChatAttachmentId("86000000-0000-4000-8000-000000000099"),
+      attachmentId: decodeFolderlessAttachmentId("86000000-0000-4000-8000-000000000099"),
       displayName: "next.yaml",
       mediaType: "application/yaml",
       bytes: new TextEncoder().encode("replicas: 5\n"),

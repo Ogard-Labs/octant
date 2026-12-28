@@ -36,7 +36,7 @@ import type {
   GithubCloneCommandResponse,
   GithubCloneOperation,
 } from "@octant/contracts";
-import type { CodeSettings } from "@octant/contracts/code";
+import type { CheckoutSettings } from "@octant/contracts/checkout-threads";
 import type { ProjectId, ProjectSummary } from "@octant/contracts/projects";
 import { chooseFromPlus, plusMenuRows } from "../composer/plusMenuTestSupport";
 
@@ -84,10 +84,10 @@ const projects = [
   },
 ] as unknown as ReadonlyArray<ProjectSummary>;
 
-const codeSettings = {
+const checkoutSettings = {
   defaultExecutionPolicy: "approval-gated",
   defaultPermissionPersistence: "current-session",
-} as CodeSettings;
+} as CheckoutSettings;
 
 const baseProps = {
   mode: "chat" as const,
@@ -1292,13 +1292,13 @@ describe("DraftThreadWorkspace", () => {
     const user = userEvent.setup();
     const onOpenSettings = vi.fn();
     const onAttachFolder = vi.fn();
-    const onOpenCodeSettings = vi.fn();
+    const onOpenCheckoutSettings = vi.fn();
     const props = {
       ...baseProps,
       mode: "code" as const,
       defaultFolder: "/Users/ada/Octant",
       onAttachFolder,
-      onOpenCodeSettings,
+      onOpenCheckoutSettings,
       onOpenSettings,
       onEnsureDefaultProject: vi.fn(async () => undefined),
       onCreateThread: vi.fn(),
@@ -1334,7 +1334,7 @@ describe("DraftThreadWorkspace", () => {
     await user.click(selector);
     expect(screen.getByText(/A Git repository is required/)).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Open Threads settings" }));
-    expect(onOpenCodeSettings).toHaveBeenCalledOnce();
+    expect(onOpenCheckoutSettings).toHaveBeenCalledOnce();
     await user.click(selector);
     await user.click(screen.getByRole("option", { name: "Add Project from folder…" }));
     expect(onAttachFolder).toHaveBeenCalledOnce();
@@ -1358,7 +1358,7 @@ describe("DraftThreadWorkspace", () => {
         projects={[]}
         defaultFolder="/Users/ada/Octant"
         codeDefaultFolderThreads
-        onOpenCodeSettings={vi.fn()}
+        onOpenCheckoutSettings={vi.fn()}
         onEnsureDefaultProject={onEnsureDefaultProject}
       />,
     );
@@ -1383,13 +1383,13 @@ describe("DraftThreadWorkspace", () => {
     ];
     const draft = (
       projectId: string | undefined,
-      settings: CodeSettings | null,
+      settings: CheckoutSettings | null,
       listed = choices,
     ) => (
       <DraftThreadWorkspace
         {...baseProps}
         mode="code"
-        codeSettings={settings}
+        checkoutSettings={settings}
         projects={listed}
         {...(projectId === undefined ? {} : { projectId: projectId as ProjectId })}
         onCreateCheckoutThread={vi.fn()}
@@ -1400,7 +1400,7 @@ describe("DraftThreadWorkspace", () => {
       screen.queryByRole("button", { name: /^Access:/ })?.getAttribute("aria-label");
     const { rerender } = render(draft("careful", null));
     expect(shown()).toBeUndefined();
-    rerender(draft("careful", codeSettings, []));
+    rerender(draft("careful", checkoutSettings, []));
     expect(shown()).toBeUndefined();
     for (const [project, access] of [
       ["careful", "Access: Plan"],
@@ -1409,7 +1409,7 @@ describe("DraftThreadWorkspace", () => {
       ["careful", "Access: Plan"],
       [undefined, "Access: Ask first"],
     ] as const) {
-      rerender(draft(project, codeSettings));
+      rerender(draft(project, checkoutSettings));
       expect(shown()).toBe(access);
     }
   });
@@ -1430,7 +1430,7 @@ describe("DraftThreadWorkspace", () => {
         providerGroups={modelPickerGroups()}
         selectedProviderInstanceId={provider}
         selectedModelId={decodeProviderModelId("claude-sonnet-4")}
-        codeSettings={{ ...codeSettings, defaultPermissionPersistence: "project-default" }}
+        checkoutSettings={{ ...checkoutSettings, defaultPermissionPersistence: "project-default" }}
         defaultFolder="/Users/ada/Octant"
         codeDefaultFolderThreads
         codeScratchFolders

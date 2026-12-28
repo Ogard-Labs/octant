@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
-import type { CodeClient } from "@octant/client-runtime";
+import type { CheckoutThreadClient } from "@octant/client-runtime";
 import {
   AUTO_FIX_OFFER,
   MERGE_WHEN_READY_OFFER,
@@ -48,7 +48,8 @@ const MERGE_METHODS = [
   { id: "rebase", label: "Rebase and merge" },
 ] as const;
 
-type ReadyMergeClient = BabysitClient & Partial<Pick<CodeClient, "queryProjectPullRequestDetail">>;
+type ReadyMergeClient = BabysitClient &
+  Partial<Pick<CheckoutThreadClient, "queryProjectPullRequestDetail">>;
 
 function ReadyMerge({
   row,
@@ -286,7 +287,7 @@ export function RowWatchHandoff({
 }
 
 type HandoffClient = Pick<
-  CodeClient,
+  CheckoutThreadClient,
   | "queryProjectPullRequests"
   | "queryProjectPullRequestDetail"
   | "refreshProjectPullRequestDetail"

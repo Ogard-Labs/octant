@@ -1,4 +1,4 @@
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import {
   CodeDebugClientFailure,
   type CodeDebugClient,
@@ -9,7 +9,7 @@ import {
   decodeCodeFileId,
   decodeCodeFileMetadata,
   decodeCodeProjectFilePath,
-} from "@octant/contracts/code";
+} from "@octant/contracts/checkout-threads";
 import { decodeCodeDebugConfigurationsResult } from "@octant/contracts/code-debug";
 import { decodeProjectId } from "@octant/contracts/projects";
 import { decodeCodeFileOpenResultEnvelope } from "@octant/contracts/code-operations";
@@ -70,7 +70,7 @@ function fixture() {
   };
   let currentMetadata = metadata;
   let missing = false;
-  const files: Pick<CodeClient, "openFile" | "content"> = {
+  const files: Pick<CheckoutThreadClient, "openFile" | "content"> = {
     openFile: vi.fn(
       async () =>
         decodeCodeFileOpenResultEnvelope({

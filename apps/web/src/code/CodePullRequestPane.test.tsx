@@ -9,7 +9,7 @@ import { describe, expect, it, vi } from "vitest";
 import { CodePullRequestPane } from "./CodePullRequestPane";
 import { DiffDisplayMaskContext } from "./diffDisplayMask";
 import { PullRequestDiffWithNotes } from "./ProjectPullRequestDiff";
-import { codeClient, gitObservation, ids, scope } from "./CodeDeliveryPane.test-fixtures";
+import { checkoutThreadClient, gitObservation, ids, scope } from "./CodeDeliveryPane.test-fixtures";
 
 function observedReview(
   overrides: Partial<Extract<CodePullRequestReview, { state: "observed" }>> = {},
@@ -46,7 +46,7 @@ describe("CodePullRequestPane", () => {
   it("keeps the skip notice masked and removes it for stale evidence", async () => {
     const evidence =
       "diff --git a/check.test.ts b/check.test.ts\n--- a/check.test.ts\n+++ b/check.test.ts\n@@ -0,0 +1 @@\n+test.skip('loads user@example.com', run);\n";
-    const client = codeClient({ evidence });
+    const client = checkoutThreadClient({ evidence });
     const pane = (stale: boolean) => (
       <DiffDisplayMaskContext value={{ enabled: true }}>
         <CodePullRequestPane
@@ -88,7 +88,7 @@ describe("CodePullRequestPane", () => {
             noticeClassName="notice"
           />
           <CodePullRequestPane
-            client={codeClient({ evidence: patch })}
+            client={checkoutThreadClient({ evidence: patch })}
             createOperationId={() => ids.operation as never}
             executionPolicy="full-access"
             review={observedReview()}
@@ -140,7 +140,7 @@ describe("CodePullRequestPane", () => {
       createGitOperationId: () => ids.git as never,
     };
     const run = (pushState: "completed" | "rejected") => {
-      const client = codeClient();
+      const client = checkoutThreadClient();
       client.executeOperation = vi.fn(async (command: { readonly kind: string }) =>
         command.kind === "observe-git"
           ? gitObservation
@@ -235,7 +235,7 @@ describe("CodePullRequestPane", () => {
     } as never;
     const observations = [gitObservation, committed, committed];
     let pushes = 0;
-    const client = codeClient();
+    const client = checkoutThreadClient();
     client.executeOperation = vi.fn(async (command: { readonly kind: string }) =>
       command.kind === "observe-git"
         ? (observations.shift() ?? committed)
@@ -297,7 +297,7 @@ describe("CodePullRequestPane", () => {
       ...gitObservation,
       status: [...gitObservation.status, { path: "src/agent.ts", index: "A", worktree: " " }],
     } as never;
-    const client = codeClient();
+    const client = checkoutThreadClient();
     client.executeOperation = vi.fn(async () => moreStaged) as never;
     render(
       <CodePullRequestPane
@@ -328,7 +328,7 @@ describe("CodePullRequestPane", () => {
   });
 
   it("says approval is unavailable, and sends nothing, when a gated thread has no way to ask", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     client.executeOperation = vi.fn(async () => gitObservation) as never;
     render(
       <CodePullRequestPane
@@ -359,7 +359,7 @@ describe("CodePullRequestPane", () => {
   });
 
   it("creates with a stable idempotency key and renders retry-safe existing metadata", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     client.executeOperation = vi.fn(
       async () =>
         ({
@@ -400,7 +400,7 @@ describe("CodePullRequestPane", () => {
   });
 
   it("a created GitLab merge request reads Open merge request !N", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     client.executeOperation = vi.fn(
       async () =>
         ({
@@ -442,7 +442,7 @@ describe("CodePullRequestPane", () => {
 
     /** A client whose pull-request view names the thread's Project as `connection`. */
     function gitlabProjectClient(connection: "connected" | "signed-out") {
-      const client = codeClient();
+      const client = checkoutThreadClient();
       client.queryProjectPullRequests = vi.fn(async () =>
         decodeCodeProjectPullRequestView({
           version: 1,
@@ -475,7 +475,7 @@ describe("CodePullRequestPane", () => {
       return client;
     }
 
-    async function createOn(client: ReturnType<typeof codeClient>) {
+    async function createOn(client: ReturnType<typeof checkoutThreadClient>) {
       render(
         <CodePullRequestPane
           client={client}
@@ -527,7 +527,7 @@ describe("CodePullRequestPane", () => {
   it("keeps Plan metadata read-only", () => {
     render(
       <CodePullRequestPane
-        client={codeClient()}
+        client={checkoutThreadClient()}
         createOperationId={() => ids.operation as never}
         executionPolicy="plan"
         scope={scope}
@@ -538,7 +538,7 @@ describe("CodePullRequestPane", () => {
   });
 
   it("offers Change access beside the Plan-mode notice and opens the Access menu without switching mode", () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     const onOpenModeMenu = vi.fn();
     render(
       <CodePullRequestPane
@@ -562,7 +562,7 @@ describe("CodePullRequestPane", () => {
   });
 
   it("renders an actionable pull-request command failure", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     (client.executeOperation as ReturnType<typeof vi.fn>).mockRejectedValue(new Error("offline"));
     render(
       <CodePullRequestPane
@@ -580,7 +580,7 @@ describe("CodePullRequestPane", () => {
   });
 
   it("explains when the checkout has no GitHub remote", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     client.executeOperation = vi.fn(
       async () =>
         ({
@@ -611,7 +611,7 @@ describe("CodePullRequestPane", () => {
   it("explains a missing GitHub remote instead of blaming GitHub authentication", () => {
     render(
       <CodePullRequestPane
-        client={codeClient()}
+        client={checkoutThreadClient()}
         createOperationId={() => ids.operation as never}
         executionPolicy="full-access"
         review={{
@@ -632,7 +632,7 @@ describe("CodePullRequestPane", () => {
   });
 
   it("renders the linked PR review window read-only with every observed section", async () => {
-    const client = codeClient({ evidence: "Delivers the review window." });
+    const client = checkoutThreadClient({ evidence: "Delivers the review window." });
     const onNavigateWorktree = vi.fn();
     const onNavigateThread = vi.fn();
     render(
@@ -676,7 +676,7 @@ describe("CodePullRequestPane", () => {
   it("labels stale GitHub metadata and shows Waiting, never Done", () => {
     render(
       <CodePullRequestPane
-        client={codeClient()}
+        client={checkoutThreadClient()}
         createOperationId={() => ids.operation as never}
         executionPolicy="full-access"
         review={observedReview({
@@ -699,7 +699,7 @@ describe("CodePullRequestPane", () => {
   it("offers creation when no pull request is linked", () => {
     render(
       <CodePullRequestPane
-        client={codeClient()}
+        client={checkoutThreadClient()}
         createOperationId={() => ids.operation as never}
         executionPolicy="full-access"
         review={{
@@ -716,7 +716,7 @@ describe("CodePullRequestPane", () => {
   });
 
   it("fills the title and description from a provider draft without creating anything", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     (client.executeOperation as ReturnType<typeof vi.fn>).mockResolvedValue({
       kind: "git-draft-state",
       operationId: ids.operation,
@@ -789,7 +789,7 @@ describe("CodePullRequestPane", () => {
     function renderPane(
       browser: BrowserAutomationClient,
       hostBridge?: OctantHostBridge,
-      client = codeClient(),
+      client = checkoutThreadClient(),
     ) {
       client.executeOperation = vi.fn(async () => ({
         kind: "pull-request-state",
@@ -920,7 +920,7 @@ describe("CodePullRequestPane", () => {
     it("offers no choice on a host that keeps no Browser proof", () => {
       render(
         <CodePullRequestPane
-          client={codeClient()}
+          client={checkoutThreadClient()}
           createOperationId={() => ids.operation as never}
           executionPolicy="full-access"
           scope={scope}

@@ -1,6 +1,6 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type { RemoteSessionBridge } from "@octant/client-runtime";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import { decodeMentionableThreadId } from "@octant/contracts";
 import { decodeStableHostId } from "@octant/contracts/remote-access";
 import { decodeProjectSummary } from "@octant/contracts/projects";
@@ -19,7 +19,9 @@ import { GuardrailDefaultsContext } from "../code/GuardrailLevelIndicator";
 import { readyPairedBridge } from "../host/pairedComputerTestBridge.test-support";
 import { createRemoteProductClients } from "../remote/remoteProductClients";
 import { RemoteTodoDraft } from "./RemoteTodoDraft";
-const ports = vi.hoisted(() => ({ clients: {} as { code?: CodeClient; [key: string]: unknown } }));
+const ports = vi.hoisted(() => ({
+  clients: {} as { code?: CheckoutThreadClient; [key: string]: unknown },
+}));
 vi.mock("../remote/remoteProductClients", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../remote/remoteProductClients")>()),
   createRemoteProductClients: vi.fn(
@@ -86,7 +88,7 @@ describe("the ordinary composer on a paired computer", () => {
       const chat = chats();
       const base = codes();
       const settingsRead = Promise.withResolvers<void>();
-      const code: CodeClient = {
+      const code: CheckoutThreadClient = {
         ...base,
         bootstrap: async (...input) => {
           await settingsRead.promise;
@@ -209,7 +211,7 @@ describe("the ordinary composer on a paired computer", () => {
       startedAt: now as never,
       updatedAt: now as never,
     };
-    const readOperationContent: CodeClient["operationContent"] = async (
+    const readOperationContent: CheckoutThreadClient["operationContent"] = async (
       _threadId,
       _operationId,
       contentId,
@@ -219,7 +221,7 @@ describe("the ordinary composer on a paired computer", () => {
           ? "The linked Code thread prompt."
           : "A destination turn arrived.",
       );
-    const code: CodeClient = {
+    const code: CheckoutThreadClient = {
       ...baseCode,
       subscribe: vi.fn(async function* (_threadId, _afterSequence, signal) {
         subscriptionCount += 1;

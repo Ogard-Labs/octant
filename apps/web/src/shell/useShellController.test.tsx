@@ -64,7 +64,7 @@ function deferred<T>() {
   return { promise, reject, resolve };
 }
 
-function codeBootstrap(): ShellBootstrap {
+function checkoutThreadBootstrap(): ShellBootstrap {
   const bootstrap = initialBootstrap();
   return {
     ...bootstrap,
@@ -72,7 +72,7 @@ function codeBootstrap(): ShellBootstrap {
   };
 }
 
-function workBootstrap(): ShellBootstrap {
+function folderThreadBootstrap(): ShellBootstrap {
   const bootstrap = initialBootstrap();
   return {
     ...bootstrap,
@@ -80,7 +80,7 @@ function workBootstrap(): ShellBootstrap {
   };
 }
 
-function statefulClient(initial = codeBootstrap()) {
+function statefulClient(initial = checkoutThreadBootstrap()) {
   let state = initial;
   const bootstrap = vi.fn(async () => state);
   const execute = vi.fn(async (command: ShellCommand): Promise<ShellCommandResult> => {
@@ -182,7 +182,7 @@ async function readyBoundCodeShell(
     }) => boolean;
   },
 ) {
-  const initial = codeBootstrap();
+  const initial = checkoutThreadBootstrap();
   const server = statefulClient({
     ...initial,
     workspace: {
@@ -427,7 +427,7 @@ describe("useShellController", () => {
   it("starts a task in another Project by moving the window there, not by refusing", async () => {
     const currentProjectId = decodeProjectId("00000000-0000-4000-8000-000000000896");
     const nextProjectId = decodeProjectId("00000000-0000-4000-8000-000000000897");
-    const initial = codeBootstrap();
+    const initial = checkoutThreadBootstrap();
     const bootstrap: ShellBootstrap = {
       ...initial,
       workspace: {
@@ -495,7 +495,7 @@ describe("useShellController", () => {
   it("switches a bound window to another Project instead of offering a new window", async () => {
     const currentProjectId = decodeProjectId("00000000-0000-4000-8000-000000000898");
     const nextProjectId = decodeProjectId("00000000-0000-4000-8000-000000000899");
-    const initial = codeBootstrap();
+    const initial = checkoutThreadBootstrap();
     const bootstrap: ShellBootstrap = {
       ...initial,
       workspace: {
@@ -642,7 +642,7 @@ describe("useShellController", () => {
   });
 
   it("opens the Side Chat surface a host-resolved sidecar names", async () => {
-    const server = statefulClient(workBootstrap());
+    const server = statefulClient(folderThreadBootstrap());
     const { result } = renderHook(() =>
       useShellController({ client: server.client, serverUrl: "http://127.0.0.1:13773", windowId }),
     );
@@ -673,7 +673,7 @@ describe("useShellController", () => {
     // With one surface per pane, a second classified local server takes over
     // the Browser pane rather than opening beside the first; only the same
     // context reopened reuses the committed surface.
-    const initial = codeBootstrap();
+    const initial = checkoutThreadBootstrap();
     const server = statefulClient({
       ...initial,
       workspace: {
@@ -728,7 +728,7 @@ describe("useShellController", () => {
     // A rejected workspace mutation is recovered rather than thrown, so the
     // caller that minted the context has only this answer to go on: reporting
     // success here would strand the context with no pane to close it.
-    const initial = codeBootstrap();
+    const initial = checkoutThreadBootstrap();
     const server = statefulClient({
       ...initial,
       workspace: {
@@ -775,7 +775,7 @@ describe("useShellController", () => {
   });
 
   it("activates the existing Browser pane instead of creating duplicates", async () => {
-    const initial = codeBootstrap();
+    const initial = checkoutThreadBootstrap();
     const server = statefulClient({
       ...initial,
       workspace: {
@@ -1128,7 +1128,7 @@ describe("useShellController", () => {
   });
 
   it("opens the Work thread Browser surface for a first session", async () => {
-    const bootstrap = workBootstrap();
+    const bootstrap = folderThreadBootstrap();
     const server = statefulClient({
       ...bootstrap,
       workspace: {
@@ -1204,7 +1204,7 @@ describe("useShellController", () => {
   });
 
   it("gives split Terminals unique titles without changing their thread", async () => {
-    const initial = codeBootstrap();
+    const initial = checkoutThreadBootstrap();
     const server = statefulClient({
       ...initial,
       workspace: {
@@ -1309,7 +1309,7 @@ describe("useShellController", () => {
   it("offers a real Project window when a thread selection crosses workspace authority", async () => {
     const currentProjectId = decodeProjectId("00000000-0000-4000-8000-000000000898");
     const nextProjectId = decodeProjectId("00000000-0000-4000-8000-000000000899");
-    const base = codeBootstrap();
+    const base = checkoutThreadBootstrap();
     const bootstrap: ShellBootstrap = {
       ...base,
       workspace: {
@@ -1373,7 +1373,7 @@ describe("useShellController", () => {
 
   it("reports a refused draft binding and offers its Project in another window", async () => {
     const projectId = decodeProjectId("00000000-0000-4000-8000-000000000897");
-    const bootstrap = codeBootstrap();
+    const bootstrap = checkoutThreadBootstrap();
     const client: ShellClient = {
       bootstrap: vi.fn(async () => bootstrap),
       execute: vi.fn(async () => {
@@ -1467,7 +1467,7 @@ describe("useShellController", () => {
     "preserves the binding when reopening a preview through %s",
     async (mode) => {
       const projectId = decodeProjectId("00000000-0000-4000-8000-000000000899");
-      const base = mode === "code" ? codeBootstrap() : workBootstrap();
+      const base = mode === "code" ? checkoutThreadBootstrap() : folderThreadBootstrap();
       const checkoutThreadId =
         mode === "code" ? decodeThreadId("00000000-0000-4000-8000-000000000895") : undefined;
       const context = base.workspace.contextByMode[mode];
@@ -1697,7 +1697,7 @@ describe("useShellController", () => {
     const workProjectId = decodeProjectId("00000000-0000-4000-8000-000000000899");
     const codeProjectId = decodeProjectId("00000000-0000-4000-8000-000000000900");
     const canvasId = decodeCanvasId("11111111-1111-4111-8111-111111111111");
-    const base = workBootstrap();
+    const base = folderThreadBootstrap();
     const workLayout = base.workspace.layouts.work;
     const codeLayout = base.workspace.layouts.code;
     if (workLayout.kind !== "pane" || codeLayout.kind !== "pane") {
@@ -1755,7 +1755,7 @@ describe("useShellController", () => {
   it("denies a cross-Project preview drop without journaling an operation", async () => {
     const workProjectId = decodeProjectId("00000000-0000-4000-8000-000000000899");
     const codeProjectId = decodeProjectId("00000000-0000-4000-8000-000000000900");
-    const base = workBootstrap();
+    const base = folderThreadBootstrap();
     const workLayout = base.workspace.layouts.work;
     const codeLayout = base.workspace.layouts.code;
     if (workLayout.kind !== "pane" || codeLayout.kind !== "pane") {
@@ -1883,7 +1883,7 @@ describe("useShellController", () => {
 
   it("preserves a Project-bound context when opening Code returns a cross-context offer", async () => {
     const projectId = decodeProjectId("00000000-0000-4000-8000-000000000894");
-    const base = codeBootstrap();
+    const base = checkoutThreadBootstrap();
     const bootstrap: ShellBootstrap = {
       ...base,
       workspace: {
@@ -1967,7 +1967,7 @@ describe("useShellController", () => {
     // a different surface from the host-qualified one, so it opens fresh — in
     // the same pane, because open replaces — rather than activating the
     // host-qualified view.
-    const server = statefulClient(workBootstrap());
+    const server = statefulClient(folderThreadBootstrap());
     const threadId = decodeThreadId("00000000-0000-4000-8000-000000000894");
     const { result } = renderHook(() =>
       useShellController({ client: server.client, serverUrl: "http://127.0.0.1:13773", windowId }),
@@ -3442,7 +3442,7 @@ describe("useShellController", () => {
     const currentProjectId = decodeProjectId("00000000-0000-4000-8000-000000000898");
     const nextProjectId = decodeProjectId("00000000-0000-4000-8000-000000000899");
     const threadId = decodeThreadId("00000000-0000-4000-8000-000000000897");
-    const base = codeBootstrap();
+    const base = checkoutThreadBootstrap();
     const host = statefulClient({
       ...base,
       workspace: {
@@ -3478,7 +3478,7 @@ describe("useShellController", () => {
     const currentProjectId = decodeProjectId("00000000-0000-4000-8000-000000000898");
     const nextProjectId = decodeProjectId("00000000-0000-4000-8000-000000000899");
     const threadId = decodeThreadId("00000000-0000-4000-8000-000000000897");
-    const base = codeBootstrap();
+    const base = checkoutThreadBootstrap();
     const host = statefulClient({
       ...base,
       workspace: {

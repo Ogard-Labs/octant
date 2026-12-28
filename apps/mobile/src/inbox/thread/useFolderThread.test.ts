@@ -9,13 +9,13 @@ import { useFolderThread, WORK_METADATA_REFRESH_INTERVAL_MS } from "./useFolderT
 
 const runtimeMocks = vi.hoisted(() => ({
   loadMobileFolderThread: vi.fn(),
-  loadMobileWorkTurns: vi.fn(),
+  loadMobileFolderTurns: vi.fn(),
 }));
 
 vi.mock("@octant/client-runtime", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@octant/client-runtime")>()),
   loadMobileFolderThread: runtimeMocks.loadMobileFolderThread,
-  loadMobileWorkTurns: runtimeMocks.loadMobileWorkTurns,
+  loadMobileFolderTurns: runtimeMocks.loadMobileFolderTurns,
 }));
 
 vi.mock("./useThreadAttachments", () => ({
@@ -52,7 +52,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-12-02T08:00:00Z"));
   runtimeMocks.loadMobileFolderThread.mockReset();
-  runtimeMocks.loadMobileWorkTurns.mockReset();
+  runtimeMocks.loadMobileFolderTurns.mockReset();
 });
 
 afterEach(() => {
@@ -81,7 +81,7 @@ it("skips metadata reads during steady-state live polls but refreshes on turn tr
   let threadSnapshot = fakeThread(1, "provider-a");
   let transcriptSnapshot = { hasEarlier: false, turns: [fakeTurn("running")] };
   runtimeMocks.loadMobileFolderThread.mockImplementation(async () => threadSnapshot);
-  runtimeMocks.loadMobileWorkTurns.mockImplementation(async () => transcriptSnapshot);
+  runtimeMocks.loadMobileFolderTurns.mockImplementation(async () => transcriptSnapshot);
 
   const root = createRoot(document.createElement("div"));
   await act(async () => root.render(createElement(Harness)));
@@ -89,14 +89,14 @@ it("skips metadata reads during steady-state live polls but refreshes on turn tr
   // Initial full load fetches both metadata and transcript.
   await act(async () => latest?.refresh());
   expect(runtimeMocks.loadMobileFolderThread).toHaveBeenCalledTimes(1);
-  expect(runtimeMocks.loadMobileWorkTurns).toHaveBeenCalledTimes(1);
+  expect(runtimeMocks.loadMobileFolderTurns).toHaveBeenCalledTimes(1);
   expect(latest?.thread?.version).toBe(1);
 
   // Steady-state 750ms poll skips metadata read.
   vi.advanceTimersByTime(750);
   await act(async () => latest?.refresh({ quiet: true, transcriptOnly: true }));
   expect(runtimeMocks.loadMobileFolderThread).toHaveBeenCalledTimes(1);
-  expect(runtimeMocks.loadMobileWorkTurns).toHaveBeenCalledTimes(2);
+  expect(runtimeMocks.loadMobileFolderTurns).toHaveBeenCalledTimes(2);
 
   // When a turn hits a usage limit and the host hands off the thread, metadata refreshes immediately.
   threadSnapshot = fakeThread(2, "provider-b");
@@ -153,7 +153,7 @@ it("draws earlier Work turns on reopening before the computer answers and keeps 
 
   const turn = (id: string) => ({ ...fakeTurn("completed"), turnId: id, requestId: `req-${id}` });
   runtimeMocks.loadMobileFolderThread.mockResolvedValue(fakeThread(1, "provider-a"));
-  runtimeMocks.loadMobileWorkTurns.mockImplementation(
+  runtimeMocks.loadMobileFolderTurns.mockImplementation(
     async (_transport: unknown, _threadId: string, options?: { readonly before?: string }) =>
       options?.before === undefined
         ? { hasEarlier: true, turns: [turn("c"), turn("d")] }
@@ -167,7 +167,7 @@ it("draws earlier Work turns on reopening before the computer answers and keeps 
 
   await act(async () => latest?.loadEarlier());
 
-  expect(runtimeMocks.loadMobileWorkTurns).toHaveBeenLastCalledWith(transport, "work-1", {
+  expect(runtimeMocks.loadMobileFolderTurns).toHaveBeenLastCalledWith(transport, "work-1", {
     before: "req-c",
   });
   expect(latest?.turns?.map((entry) => String(entry.turnId))).toEqual(["a", "b", "c", "d"]);
@@ -213,7 +213,7 @@ it("pages earlier until a search hit's turn older than the newest window is on t
 
   const turn = (id: string) => ({ ...fakeTurn("completed"), turnId: id, requestId: `req-${id}` });
   runtimeMocks.loadMobileFolderThread.mockResolvedValue(fakeThread(1, "provider-a"));
-  runtimeMocks.loadMobileWorkTurns.mockImplementation(
+  runtimeMocks.loadMobileFolderTurns.mockImplementation(
     async (_transport: unknown, _threadId: string, options?: { readonly before?: string }) =>
       options?.before === undefined
         ? { hasEarlier: true, turns: [turn("e"), turn("f")] }
@@ -236,7 +236,7 @@ it("pages earlier until a search hit's turn older than the newest window is on t
     "f",
   ]);
   // The page holding the hit is the last one read, though earlier turns remain.
-  expect(runtimeMocks.loadMobileWorkTurns).toHaveBeenCalledTimes(3);
+  expect(runtimeMocks.loadMobileFolderTurns).toHaveBeenCalledTimes(3);
   expect(latest?.hasEarlier).toBe(true);
 
   act(() => root.unmount());
@@ -267,7 +267,7 @@ it("stops paging toward a search hit when an earlier page brings no turns", asyn
   const turn = (id: string) => ({ ...fakeTurn("completed"), turnId: id, requestId: `req-${id}` });
   runtimeMocks.loadMobileFolderThread.mockResolvedValue(fakeThread(1, "provider-a"));
   // A host that answers an empty earlier page while still saying earlier turns exist.
-  runtimeMocks.loadMobileWorkTurns.mockImplementation(
+  runtimeMocks.loadMobileFolderTurns.mockImplementation(
     async (_transport: unknown, _threadId: string, options?: { readonly before?: string }) =>
       options?.before === undefined
         ? { hasEarlier: true, turns: [turn("e"), turn("f")] }
@@ -279,7 +279,7 @@ it("stops paging toward a search hit when an earlier page brings no turns", asyn
   await act(async () => latest?.refresh());
   await act(async () => vi.runAllTimersAsync());
 
-  expect(runtimeMocks.loadMobileWorkTurns).toHaveBeenCalledTimes(2);
+  expect(runtimeMocks.loadMobileFolderTurns).toHaveBeenCalledTimes(2);
   expect(latest?.turns?.map((entry) => String(entry.turnId))).toEqual(["e", "f"]);
 
   act(() => root.unmount());
@@ -307,7 +307,7 @@ it("keeps what a newer read showed when one that went silent lands after it", as
   const silent = Promise.withResolvers<unknown>();
   const transcript = (status: string) => ({ hasEarlier: false, turns: [fakeTurn(status)] });
   runtimeMocks.loadMobileFolderThread.mockResolvedValue(fakeThread(1, "provider-a"));
-  runtimeMocks.loadMobileWorkTurns
+  runtimeMocks.loadMobileFolderTurns
     .mockResolvedValueOnce(transcript("running"))
     .mockReturnValueOnce(silent.promise)
     .mockResolvedValue(transcript("completed"));

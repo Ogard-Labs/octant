@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ThreadConnectionLostContext } from "../transcript/ThreadConnectionNotice";
 import type { CoordinatorWorkerRequestSource } from "./CoordinatorWorkerRequests";
-import type { CodeController } from "./useCodeController";
+import type { CheckoutThreadController } from "./useCheckoutThreadController";
 import { WorkerEscalationCards } from "./WorkerEscalationCards";
 
 const threadId = "worker-1" as never;
@@ -35,7 +35,7 @@ const asking = (...requestIds: ReadonlyArray<string>) =>
   requestIds.map((requestId) => ({
     kind: "input",
     requestId,
-  })) as unknown as CodeController["providerRequests"];
+  })) as unknown as CheckoutThreadController["providerRequests"];
 
 function source(
   requests: ReadonlyArray<ThreadPendingRequest>,
@@ -54,7 +54,7 @@ function source(
       pendingRequestClient: {
         list: vi.fn(async () => ({ requests: [...waiting], truncated: false })),
       },
-      answerClients: { codeClient: { executeOperation, putEvidence } } as never,
+      answerClients: { checkoutThreadClient: { executeOperation, putEvidence } } as never,
       feedRevision: 0,
       settings: {},
       workspace: {},

@@ -1,7 +1,7 @@
 import { Schema, Struct } from "effect";
 import { NonNegativeInt, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ThreadId } from "./threadId";
-import { CodeCheckoutId } from "./code";
+import { CodeCheckoutId } from "./checkoutThreads";
 import {
   CodePullRequestReactionContent,
   CodePullRequestReactionGroup,

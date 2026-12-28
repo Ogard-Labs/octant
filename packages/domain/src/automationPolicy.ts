@@ -26,10 +26,10 @@ import type { UtcTimestamp } from "@octant/contracts/events";
 import {
   AUTOMATION_WEBHOOK_ENDPOINT_FILTER,
   AUTOMATION_WEBHOOK_INTEGRATION_ID,
-  type WorkAccess,
+  type FolderThreadAccess,
 } from "@octant/contracts";
 import { accessLevelName } from "./accessLevelNames";
-import { workAccessWithin } from "./guardrailPolicy";
+import { folderThreadAccessWithin } from "./guardrailPolicy";
 
 export const AUTOMATION_MAX_RECONCILIATION_CAP = 10_000;
 export const AUTOMATION_DEFAULT_RECONCILIATION_CAP = 128;
@@ -1433,7 +1433,7 @@ export function automationFileSourceReviewedBy(
 }
 
 /** A level a routine's runs take, or `unknown` where it cannot be read now. */
-export type RoutineRunLevel = WorkAccess | "unknown";
+export type RoutineRunLevel = FolderThreadAccess | "unknown";
 
 /**
  * The level a routine's runs execute at, read now: its stored level when it
@@ -1455,9 +1455,9 @@ export function routineRunLevels(input: {
     readonly capturedExecutionPolicy: AgentRunAuthority["executionPolicy"];
   };
   /** The level of the thread an in-thread routine runs in. */
-  readonly threadLevel?: WorkAccess | undefined;
+  readonly threadLevel?: FolderThreadAccess | undefined;
   /** The level the routine's Project's new threads start at. */
-  readonly projectLevel?: WorkAccess | undefined;
+  readonly projectLevel?: FolderThreadAccess | undefined;
 }): ReadonlyArray<RoutineRunLevel> {
   const { routine } = input;
   if (routine.targetPolicy === "same-thread") {
@@ -1483,10 +1483,10 @@ export function routineRunLevels(input: {
  */
 export function routineRunsAboveCaller(input: {
   readonly levels: ReadonlyArray<RoutineRunLevel>;
-  readonly caller: WorkAccess;
+  readonly caller: FolderThreadAccess;
 }): boolean {
   return input.levels.some(
-    (level) => level === "unknown" || !workAccessWithin(level, input.caller),
+    (level) => level === "unknown" || !folderThreadAccessWithin(level, input.caller),
   );
 }
 

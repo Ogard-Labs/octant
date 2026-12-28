@@ -1,9 +1,12 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
-import type { ChatCommand, ChatSettings } from "@octant/contracts/chat";
+import type {
+  FolderlessThreadCommand,
+  FolderlessSettings,
+} from "@octant/contracts/folderless-threads";
 import type { ModelPickerSelection, PickerGroup } from "@octant/domain";
 
-type UpdateChatSettingsCommand = Extract<
-  ChatCommand,
+type UpdateFolderlessSettingsCommand = Extract<
+  FolderlessThreadCommand,
   { kind: typeof THREAD_COMMAND.text.updateSettings }
 >;
 
@@ -17,9 +20,9 @@ type UpdateChatSettingsCommand = Extract<
  * configured elsewhere.
  */
 export function chatDefaultModelCommand(
-  settings: ChatSettings,
+  settings: FolderlessSettings,
   selection: ModelPickerSelection,
-): UpdateChatSettingsCommand {
+): UpdateFolderlessSettingsCommand {
   return {
     kind: THREAD_COMMAND.text.updateSettings,
     expectedVersion: settings.version,
@@ -41,9 +44,9 @@ export function chatDefaultModelCommand(
  * boundary that decides which groups can appear here.
  */
 export function autoConfigureChatDefaults(
-  settings: ChatSettings,
+  settings: FolderlessSettings,
   groups: ReadonlyArray<PickerGroup>,
-): UpdateChatSettingsCommand | undefined {
+): UpdateFolderlessSettingsCommand | undefined {
   if (settings.defaultProviderInstanceId !== undefined && settings.defaultModelId !== undefined) {
     return undefined;
   }

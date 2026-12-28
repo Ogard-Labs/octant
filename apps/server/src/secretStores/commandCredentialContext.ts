@@ -10,7 +10,7 @@ import {
 import { OCTANT_CREDENTIAL_TOOL } from "@octant/contracts/credential-request";
 import { isToolAllowedByAllowlist } from "@octant/domain";
 import type { PersistenceService } from "../persistence/persistenceService";
-import type { CodeFileRootAuthorityPort } from "../code/codeService";
+import type { CodeFileRootAuthorityPort } from "../code/checkoutThreadService";
 import type { CodeSessionAuthorityStore } from "../code/codeSessionAuthorityStore";
 import type { CodeOperationRuntime } from "../code/codeOperationRuntime";
 import type { CommandCredentialContext } from "./commandCredentialBindings";

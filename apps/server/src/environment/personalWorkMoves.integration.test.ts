@@ -9,11 +9,11 @@ import {
   decodeProjectId,
   decodeProviderInstance,
   decodeWindowId,
-  decodeWorkSettingsUpdated,
+  decodeFolderSettingsUpdated,
   decodeThreadId,
   decodeUtcTimestamp,
-  decodeWorkTurnState,
-  type WorkTurnState,
+  decodeFolderTurnState,
+  type FolderTurnState,
 } from "@octant/contracts";
 import {
   decodePersonalMoveRequest,
@@ -145,7 +145,7 @@ async function host(db: PersistenceService, root: string, scratch = false) {
   };
   const projection = new FolderThreadProjection();
   projection.applySettings(
-    decodeWorkSettingsUpdated({
+    decodeFolderSettingsUpdated({
       kind: "settings-updated",
       settings: {
         defaultProviderInstanceId: provider.id,
@@ -156,7 +156,7 @@ async function host(db: PersistenceService, root: string, scratch = false) {
       },
     }),
   );
-  const turns: WorkTurnState[] = [];
+  const turns: FolderTurnState[] = [];
   const turnProjection = { listForThread: () => turns.slice() };
   const store = new ExternalContentIngestionStore({
     journal: db.journal,
@@ -428,7 +428,7 @@ it("moves a message another sender wrote as the host stored it, with the frame t
       });
       const prompt = "Message from another thread. Its agent wrote it.\n\nBook the venue.";
       source.turns.push(
-        decodeWorkTurnState({
+        decodeFolderTurnState({
           requestId: randomUUID(),
           turnId: randomUUID(),
           threadId,
@@ -554,7 +554,7 @@ async function moveWork(
             revisionId: plan.revisionId,
           });
         const providerSessionId = randomUUID();
-        const turn = decodeWorkTurnState({
+        const turn = decodeFolderTurnState({
           providerSessionId,
           requestId: randomUUID(),
           turnId: randomUUID(),
@@ -624,7 +624,7 @@ async function moveWork(
             actor,
             occurredAt: now,
           });
-          const journalTurn = (completed: WorkTurnState) => {
+          const journalTurn = (completed: FolderTurnState) => {
             const {
               status,
               response,
@@ -745,7 +745,7 @@ async function moveWork(
           });
           const resume = { kind: "continue-checkpoint", moveId: move.moveId } as const;
           const sendLaterTurn = async () => {
-            const next = decodeWorkTurnState({
+            const next = decodeFolderTurnState({
               ...turn,
               requestId: randomUUID(),
               turnId: randomUUID(),
@@ -1116,7 +1116,7 @@ async function moveWork(
           for (let i = 1; i <= 50; i++) {
             // The last answer puts a two-unit character across the excerpt boundary.
             source.turns.push(
-              decodeWorkTurnState({
+              decodeFolderTurnState({
                 ...turn,
                 turnId: randomUUID(),
                 requestId: randomUUID(),

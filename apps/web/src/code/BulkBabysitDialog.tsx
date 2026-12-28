@@ -1,4 +1,4 @@
-import type { CodeClient } from "@octant/client-runtime";
+import type { CheckoutThreadClient } from "@octant/client-runtime";
 import type {
   CodeProjectPullRequestRow,
   CodeProjectPullRequestForgeTarget,
@@ -21,10 +21,10 @@ import {
 import { OctantInput } from "../ui/base/OctantInput";
 import "./babysit-dialog.css";
 export type BabysitClient = Pick<
-  CodeClient,
+  CheckoutThreadClient,
   "queryProjectPullRequestSwitches" | "setProjectPullRequestAutoFix" | "mergeProjectPullRequest"
 > &
-  Partial<Pick<CodeClient, "refreshProjectPullRequestDetail">>;
+  Partial<Pick<CheckoutThreadClient, "refreshProjectPullRequestDetail">>;
 
 export function targetFor({
   projectId,

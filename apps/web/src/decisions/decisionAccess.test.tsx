@@ -7,7 +7,7 @@ import DecisionsModule from "../dockModules/DecisionsModule";
 import { inboxThreadKey, type ThreadAttentionSignal } from "../notifications/threadAttention";
 import { homeDetail } from "../home/homeCounts";
 import {
-  chatQuestion,
+  folderlessQuestion,
   codeApproval,
   codeQuestion,
   decisionIds,
@@ -78,7 +78,7 @@ describe("the window's decisions", () => {
   it("defers the same question for the jump, notices and badge until it is due", () => {
     const deferredUntil = "2026-10-06T12:00:00.000Z";
     const deferred = decodeThreadPendingRequest({
-      ...chatQuestion(),
+      ...folderlessQuestion(),
       deferredUntil,
       deferralKey: "8".repeat(64),
     });
@@ -114,7 +114,7 @@ describe("the window's decisions", () => {
     expect(inboxWaitingThreads(read, [signal], Date.parse(deferredUntil))).toEqual(due);
     expect(
       inboxWaitingThreads(
-        { ...read, requests: [deferred, chatQuestion()] },
+        { ...read, requests: [deferred, folderlessQuestion()] },
         [signal],
         decisions.now,
       ),
@@ -249,7 +249,7 @@ describe("the window's decisions", () => {
 
   it("opens a title in its own thread and Project without jumping to a reply or opening Find", () => {
     const { actions, access } = setup();
-    for (const row of [decision, suggestion, chatQuestion()]) {
+    for (const row of [decision, suggestion, folderlessQuestion()]) {
       access.decisions.onOpenThread(row);
       expect(actions.openSearchResult).toHaveBeenLastCalledWith(
         {
@@ -286,7 +286,7 @@ describe("the window's decisions", () => {
       expect.objectContaining({ turnId: decisionIds.operation }),
       undefined,
     );
-    access.onOpenSource(chatQuestion());
+    access.onOpenSource(folderlessQuestion());
     expect(actions.openSearchResult).toHaveBeenLastCalledWith(
       expect.objectContaining({ mode: "chat", turnId: pendingIds.turn }),
       undefined,

@@ -6,8 +6,8 @@ import type { ServerProject } from "@octant/contracts/server-projects";
 import { createArchivedWorktreesClient } from "@octant/client-runtime/archived-worktrees-client";
 import { memo, Suspense, useMemo } from "react";
 import { createGitlabClient } from "@octant/client-runtime/gitlab-client";
-import type { ChatController } from "../chat/useChatController";
-import type { CodeController } from "../code/useCodeController";
+import type { FolderlessThreadController } from "../chat/useFolderlessThreadController";
+import type { CheckoutThreadController } from "../code/useCheckoutThreadController";
 import type { useHostFederationLifecycle } from "../host/useHostFederationLifecycle";
 import type { useProjectController } from "../projects/useProjectController";
 import { isScratchProject, SCRATCH_PROJECT_GROUP_LABEL } from "../projects/scratchProject";
@@ -25,7 +25,7 @@ import type { useShellController } from "../shell/useShellController";
 import type { useBackgroundImageLibrary } from "../shell/useShellPresentation";
 import type { useThemeController } from "../theme/useThemeController";
 import { UsageNamesProvider } from "../usage/UsageName";
-import type { useWorkSettings } from "../work/useWorkSettings";
+import type { useFolderSettings } from "../work/useFolderSettings";
 import type { useFolderThreadNavigation } from "../work/useFolderThreadNavigation";
 import type { createLaunchedShellClients } from "./createLaunchedShellClients";
 import type { ShellNavigationModel } from "./shellNavigationModel";
@@ -59,13 +59,13 @@ export interface SettingsContainerProps {
   >;
   readonly allProjects: ReturnType<typeof useProjectController>["allProjects"];
   readonly backgroundImageLibrary: ReturnType<typeof useBackgroundImageLibrary>;
-  readonly chatController: ChatController;
+  readonly folderlessThreadController: FolderlessThreadController;
   readonly browserAutomationClient?: Pick<
     BrowserAutomationClient,
     "manageExtensions" | "manageFlows" | "manageProfiles"
   >;
   readonly clients: ReturnType<typeof createLaunchedShellClients>;
-  readonly codeController: CodeController;
+  readonly checkoutThreadController: CheckoutThreadController;
   readonly controller: ReturnType<typeof useShellController>;
   readonly discoveryController: ReturnType<typeof useDiscoveryController>;
   readonly githubClient: NonNullable<Parameters<typeof ShellSettingsSurface>[0]["githubClient"]>;
@@ -94,8 +94,8 @@ export interface SettingsContainerProps {
   readonly glassOffNote: string;
   readonly glassUnavailable: boolean;
   readonly themeController: ReturnType<typeof useThemeController>;
-  readonly workNavigation: ReturnType<typeof useFolderThreadNavigation>;
-  readonly workSettings: ReturnType<typeof useWorkSettings>;
+  readonly folderThreadNavigation: ReturnType<typeof useFolderThreadNavigation>;
+  readonly folderSettings: ReturnType<typeof useFolderSettings>;
   /** The sidebar's rows, so Settings › Sidebar › Thread rows can preview them. */
   readonly navigation?: ShellNavigationModel;
 }
@@ -111,8 +111,8 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
     actions,
     allProjects,
     backgroundImageLibrary,
-    chatController,
-    codeController,
+    folderlessThreadController,
+    checkoutThreadController,
     controller,
     discoveryController,
     githubClient,
@@ -130,8 +130,8 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
     glassOffNote,
     glassUnavailable,
     themeController,
-    workNavigation,
-    workSettings,
+    folderThreadNavigation,
+    folderSettings,
   } = props;
   const {
     agentGrantClient,
@@ -215,13 +215,13 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
           },
     [selectWorktreeFolder, extensionClient],
   );
-  const folderlessThreads = chatController.bootstrap?.threads;
-  const folderThreads = workNavigation.bootstrap?.threads;
-  const checkoutThreads = codeController.bootstrap?.threads;
+  const folderlessThreads = folderlessThreadController.bootstrap?.threads;
+  const folderThreads = folderThreadNavigation.bootstrap?.threads;
+  const checkoutThreads = checkoutThreadController.bootstrap?.threads;
   // A Project's own conversation is the Project's, not one of its threads, so
   // no list of threads offers it. Its own restrictions stay reachable, by name.
   const isProjectConversation = (threadId: string) =>
-    [codeController, workNavigation].some(
+    [checkoutThreadController, folderThreadNavigation].some(
       ({ bootstrap }) =>
         bootstrap?.projectConversationIds?.some((id) => String(id) === threadId) === true,
     );
@@ -274,7 +274,7 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
         return actions.openThread("chat", thread);
       },
       listedFolderlessThreadIds: new Set(
-        chatController.navigation.map((row) => String(row.threadId)),
+        folderlessThreadController.navigation.map((row) => String(row.threadId)),
       ),
       folderlessThreadRow: (id) => {
         const thread = folderlessThreads?.find((candidate) => String(candidate.id) === id);
@@ -316,15 +316,15 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
         ? navigation.codeSidebarThreads
         : activeMode === "work"
           ? navigation.workProjectThreads
-          : navigation.markedChatNavigation;
+          : navigation.markedFolderlessThreadNavigation;
     return { threads: listed.map(navigation.withProviderMark), projectNames: projectNamesById };
   }, [activeMode, navigation, projectNamesById]);
   const settingsSurface = (
     <ShellSettingsSurface
       offerEnvFileCloning={props.hostBridge !== undefined}
-      chatController={chatController}
-      workSettings={workSettings}
-      codeController={codeController}
+      folderlessThreadController={folderlessThreadController}
+      folderSettings={folderSettings}
+      checkoutThreadController={checkoutThreadController}
       discoveryController={discoveryController}
       extensionClient={extensionClient}
       {...((activeMode === "work" || activeMode === "code") &&

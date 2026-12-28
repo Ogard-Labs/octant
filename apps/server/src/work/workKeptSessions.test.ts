@@ -10,7 +10,7 @@ import {
 import type { ProviderConnection } from "@octant/provider-sdk/driver";
 import { OutlivingSessions } from "../providers/outlivingSessions";
 import { stopKeptSessionsOfChangedFolderThreads } from "./workKeptSessions";
-import { workSessionKey, workSessionTerms } from "./workTurnRuntime";
+import { workSessionKey, workSessionTerms } from "./folderTurnRuntime";
 
 const sessionId = decodeProviderSessionId("97000000-0000-4000-8000-000000000001");
 const now = "2026-11-15T12:00:00.000Z";

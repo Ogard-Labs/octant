@@ -1,4 +1,4 @@
-import type { CodeCheckTarget } from "@octant/contracts/code";
+import type { CodeCheckTarget } from "@octant/contracts/checkout-threads";
 import { useEffect, useEffectEvent, useState } from "react";
 import type { CodeCheckChoice } from "../code/checkoutThreadCommands";
 import { OctantButton } from "../ui/base/OctantButton";

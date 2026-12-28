@@ -45,7 +45,7 @@ import {
   CanvasSelectionAskContext,
   type CanvasSelectionAsk,
 } from "../canvas/selectionAsk/canvasSelectionAsk";
-import { canvasFixture, chatProvenance } from "../canvas/test-fixtures";
+import { canvasFixture, folderlessProvenance } from "../canvas/test-fixtures";
 import {
   CANVAS_SUGGESTION_REVIEW_DESCRIPTION_ID,
   CANVAS_SUGGESTION_REVIEW_TITLE_ID,
@@ -118,7 +118,7 @@ function lookDocument(
   return decodeCanvasDefinition({
     schemaVersion: CANVAS_SCHEMA_VERSION,
     title: `${designSystem?.name ?? look}, ${scheme}`,
-    provenance: chatProvenance,
+    provenance: folderlessProvenance,
     sourceManifest: [],
     ...(designSystem === undefined ? {} : { designSystem }),
     ...(document === undefined ? {} : { document }),
@@ -762,7 +762,7 @@ function suggestionDefinition(
   return decodeCanvasDefinition({
     schemaVersion: CANVAS_SCHEMA_VERSION,
     title,
-    provenance: chatProvenance,
+    provenance: folderlessProvenance,
     sourceManifest: [],
     blocks: [
       { ...base, blockId: "intro", kind: "rich-text", text: intro },
@@ -1252,7 +1252,7 @@ const TAB_HEAD = "33333333-3333-4333-8333-333333333333" as never;
 const TAB_DEFINITION = decodeCanvasDefinition({
   schemaVersion: CANVAS_SCHEMA_VERSION,
   title: "Autumn launch plan",
-  provenance: chatProvenance,
+  provenance: folderlessProvenance,
   sourceManifest: [],
   blocks: [
     {

@@ -1,5 +1,5 @@
 import type { ProjectId } from "@octant/contracts";
-import type { CodeController } from "./useCodeController";
+import type { CheckoutThreadController } from "./useCheckoutThreadController";
 
 /** A Code Project's own Review flows choice as its page shows and saves it. */
 export interface CodeProjectReviewFlows {
@@ -16,7 +16,7 @@ export interface CodeProjectReviewFlows {
  * that opens no Project page loads none of the reading.
  */
 export type CodeProjectReviewFlowsSettings = Pick<
-  CodeController,
+  CheckoutThreadController,
   "bootstrap" | "status" | "updateSettings"
 >;
 

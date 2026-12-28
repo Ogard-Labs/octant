@@ -1,5 +1,5 @@
 import {
-  CodeCommandResult,
+  CheckoutThreadCommandResult,
   decodeCodeOperationCommand,
   decodeHostAnswer,
   type CodeOperationCommand,
@@ -67,7 +67,7 @@ export async function loadMobileBranchChoices(
       return { status: checkout.status, message: checkout.message || failure };
     if (!response.ok)
       return { status: response.status === 403 ? "refused" : "unavailable", message: failure };
-    const listed = decodeHostAnswer(CodeCommandResult)(await response.json());
+    const listed = decodeHostAnswer(CheckoutThreadCommandResult)(await response.json());
     if (listed.kind !== "worktree-refs-listed" || listed.projectId !== thread.projectId)
       return { status: "unavailable", message: failure };
     const { head } = checkout.value;

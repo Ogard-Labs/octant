@@ -3,7 +3,7 @@ import { LOCAL_HOST_ID, ToolRootId, ToolWorktreeId } from "@octant/contracts";
 import type {
   ThreadWithCheckout,
   ThreadRoute,
-  WorkAccess,
+  FolderThreadAccess,
   ThreadWithFolderGrant,
   ThreadExternalContentTaint,
   ToolActionAuthority,
@@ -30,7 +30,7 @@ export interface NativeHarnessAuthorityOptions {
    * ask-first on an auto-accept thread; edits answer to the round, not the
    * thread. Without it, or with no turn running, Work edits ask first.
    */
-  readonly runningWorkTurnAccess?: (threadId: string) => WorkAccess | undefined;
+  readonly runningFolderTurnAccess?: (threadId: string) => FolderThreadAccess | undefined;
   readonly readThreadTaint: (threadId: string) => ThreadExternalContentTaint;
   /** Whether Strict is on for a thread now; absent reads as Strict. */
   readonly readStrict?: (threadId: string) => boolean;
@@ -121,9 +121,10 @@ export function createNativeHarnessAuthority(
       // A Work turn's access is the running turn's: the thread's own, clamped
       // to a goal-loop round's or routine's ceiling. It means what the same
       // Code posture means, Full access included; no turn at all asks.
-      const workAccess = mode === "work" ? options.runningWorkTurnAccess?.(threadId) : undefined;
+      const folderThreadAccess =
+        mode === "work" ? options.runningFolderTurnAccess?.(threadId) : undefined;
       const executionPolicy =
-        code?.executionPolicy ?? folderAccessOf(workAccess ?? "ask-first").executionPolicy;
+        code?.executionPolicy ?? folderAccessOf(folderThreadAccess ?? "ask-first").executionPolicy;
       return {
         // The harness is only composed for a provider that runs app-managed
         // tools; a provider that cannot never reaches this service.

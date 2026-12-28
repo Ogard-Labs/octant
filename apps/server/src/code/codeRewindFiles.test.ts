@@ -1,4 +1,4 @@
-import { decodeCodeCheckoutId, decodeCodeConversationTurn } from "@octant/contracts";
+import { decodeCodeCheckoutId, decodeCheckoutConversationTurn } from "@octant/contracts";
 import { expect, it } from "vitest";
 import { previewRewindFiles } from "./codeRewindFiles";
 
@@ -13,7 +13,7 @@ it("keeps unreported saves, overlapping writers and unsupported paths in the rew
     binary: false,
   }));
   for (const exclusive of [true, false]) {
-    const turn = decodeCodeConversationTurn({
+    const turn = decodeCheckoutConversationTurn({
       operationId: "91000000-0000-4000-8000-000000000004",
       sessionId: "91000000-0000-4000-8000-000000000005",
       providerInstanceId: "91000000-0000-4000-8000-000000000006",

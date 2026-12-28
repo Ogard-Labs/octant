@@ -11,14 +11,14 @@ import {
   loadMobileFolderlessThread,
   loadMobileCodeConversation,
   loadMobileNativeHarnessSession,
-  loadMobileWorkTranscript,
+  loadMobileFolderTranscript,
   subscribeMobileChatEvents,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
-import { createChatClient } from "@octant/client-runtime/chat-client";
-import { createCodeClient } from "@octant/client-runtime/code-client";
-import { createWorkTurnClient } from "@octant/client-runtime/work-turn-client";
-import { WorkTurnLiveStore } from "../work/workTurnLiveStore";
+import { createFolderlessThreadClient } from "@octant/client-runtime/folderless-thread-client";
+import { createCheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
+import { createFolderTurnClient } from "@octant/client-runtime/folder-turn-client";
+import { FolderTurnLiveStore } from "../work/folderTurnLiveStore";
 import { CodeEvidenceStore } from "../code/codeEvidenceStore";
 import { CodeOperationEventStore } from "../code/codeOperationEventStore";
 import {
@@ -30,9 +30,9 @@ import {
   decodeProviderInstanceId,
   decodeProviderModelId,
   decodeProviderSessionId,
-  type CodeConversationTurn,
+  type CheckoutConversationTurn,
 } from "@octant/contracts";
-import { writeChatContent } from "../persistence/chatProjection";
+import { writeFolderlessContent } from "../persistence/folderlessThreadProjection";
 import {
   makePersistenceLive,
   Persistence,
@@ -132,7 +132,7 @@ function seedChat(persistence: PersistenceService) {
         },
         {
           beforeEvents(connection) {
-            writeChatContent(connection, { ...content, body, threadId, role: "user" });
+            writeFolderlessContent(connection, { ...content, body, threadId, role: "user" });
           },
         },
       );
@@ -367,7 +367,7 @@ it.each([
               persistence.journal.transaction(() => addTurns(total));
               const device = await host.pair(transport === "pinned TLS" ? "phone" : "browser");
               const { bridge, connect } = host.session(device);
-              const workHeads = vi.spyOn(WorkTurnLiveStore.prototype, "head");
+              const workHeads = vi.spyOn(FolderTurnLiveStore.prototype, "head");
               try {
                 await connect();
                 const fetchProduct = createRemoteProductFetch({ bridge });
@@ -412,9 +412,9 @@ it.each([
                     return meter(connection.authenticatedFetch(request));
                   },
                 };
-                const chat = createChatClient(clientOptions);
-                const work = createWorkTurnClient(clientOptions);
-                const code = createCodeClient({ ...clientOptions, threadEvents: "poll" });
+                const chat = createFolderlessThreadClient(clientOptions);
+                const work = createFolderTurnClient(clientOptions);
+                const code = createCheckoutThreadClient({ ...clientOptions, threadEvents: "poll" });
                 const record = (
                   scenario: string,
                   rows: number,
@@ -436,7 +436,7 @@ it.each([
                 };
                 const newest = await chat.threadWindow(threadId, { limit: pageSize });
                 expect(newest).toMatchObject({ hasEarlier: true, hasLater: false });
-                const verifyChatContents = (view: typeof newest.view, first: number) => {
+                const verifyFolderlessContents = (view: typeof newest.view, first: number) => {
                   const bodies = new Map(
                     view.contents.map((content) => [String(content.contentId), content.body]),
                   );
@@ -447,7 +447,7 @@ it.each([
                 expect(newest.view.turns.map((turn) => turn.sequence)).toEqual(
                   sequences(total - pageSize + 1, pageSize),
                 );
-                verifyChatContents(newest.view, total - pageSize + 1);
+                verifyFolderlessContents(newest.view, total - pageSize + 1);
                 record("Chat cold open", newest.view.turns.length, chatWindowBytes);
                 const before = newest.view.turns[0]?.id;
                 if (before === undefined) throw new Error("Missing previous-page anchor");
@@ -456,7 +456,7 @@ it.each([
                 expect(older.view.turns.map((turn) => turn.sequence)).toEqual(
                   sequences(total - 2 * pageSize + 1, pageSize),
                 );
-                verifyChatContents(older.view, total - 2 * pageSize + 1);
+                verifyFolderlessContents(older.view, total - 2 * pageSize + 1);
                 record("Chat previous page", older.view.turns.length, chatWindowBytes);
                 const newestWork = await work.transcriptWindow(projectThreads.work, {
                   limit: pageSize,
@@ -477,7 +477,7 @@ it.each([
                 verifyWorkContents(newestWork.turns, total - pageSize + 1, pageSize);
                 record("Work cold open", newestWork.turns.length, workWindowBytes);
                 const liveWork = workHeads.mock.contexts.at(-1);
-                if (!(liveWork instanceof WorkTurnLiveStore))
+                if (!(liveWork instanceof FolderTurnLiveStore))
                   throw new Error("Missing Work live feed");
                 const liveRequest = newestWork.turns.at(-1)?.requestId;
                 if (liveRequest === undefined) throw new Error("Missing Work live request");
@@ -501,7 +501,7 @@ it.each([
                   projectThreads.codeOperations.slice(-codePageSize),
                 );
                 const verifyCodeContent = async (
-                  turns: ReadonlyArray<CodeConversationTurn>,
+                  turns: ReadonlyArray<CheckoutConversationTurn>,
                   first: number,
                 ) => {
                   const items = turns.flatMap((turn) =>
@@ -633,7 +633,7 @@ it.each([
                   requests = 0;
                   bytes = 0;
 
-                  const mobileWork = await loadMobileWorkTranscript(mobile, projectThreads.work);
+                  const mobileWork = await loadMobileFolderTranscript(mobile, projectThreads.work);
                   verifyWorkContents(
                     mobileWork.turns,
                     total - MAX_WORK_TRANSCRIPT_TURNS + 1,

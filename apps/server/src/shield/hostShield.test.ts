@@ -85,7 +85,7 @@ describe("Octant Shield as the host wires it", () => {
       hostShieldWith(thread(), {
         readThreadWithCheckout: () => undefined,
         readThreadWithFolderGrant: () => work(access),
-        ...(running === undefined ? {} : { readWorkTurnAccess: () => running }),
+        ...(running === undefined ? {} : { readFolderTurnAccess: () => running }),
       });
     const review = (shield: ReturnType<typeof hostShieldWith>) =>
       shield.review({ threadId, call: command("git status"), boundRoot: "/Users/dev/app" });

@@ -242,7 +242,7 @@ describe("Ollama harness tool round trip", () => {
   }
 
   /** Runs one Code turn, answering each tool request as the server's tool set would. */
-  function codeTurn(
+  function checkoutTurn(
     fixture: ReturnType<typeof toolService>,
     answer: (request: Extract<ProviderRuntimeEvent, { kind: "tool-request" }>) => {
       readonly resultJson: string;
@@ -310,7 +310,7 @@ describe("Ollama harness tool round trip", () => {
 
   it("refuses Octant tools for a model nobody verified, before any request", async () => {
     const fixture = toolService(() => completedChat());
-    const { sent } = await codeTurn(fixture, () => ({ resultJson: "{}", isError: false }));
+    const { sent } = await checkoutTurn(fixture, () => ({ resultJson: "{}", isError: false }));
     expect(sent).toMatchObject({ _tag: "Failure", failure: { category: "unsupported" } });
     expect(fixture.chatBodies).toEqual([]);
   });
@@ -330,7 +330,7 @@ describe("Ollama harness tool round trip", () => {
       await Effect.runPromise(Effect.scoped(fixture.driver.probe({ instanceId })));
       verify(fixture);
 
-      const { sent, events } = await codeTurn(fixture, (request) => {
+      const { sent, events } = await checkoutTurn(fixture, (request) => {
         expect(request).toMatchObject({ toolName: "read_file", inputJson: '{"path":"a.ts"}' });
         return { resultJson, isError };
       });

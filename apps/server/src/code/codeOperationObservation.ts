@@ -1,4 +1,4 @@
-import type { CodeFailure } from "@octant/contracts";
+import type { CheckoutThreadFailure } from "@octant/contracts";
 
 /**
  * One record of a Code operation, as a host caller that owns the operation
@@ -22,7 +22,7 @@ export type CodeOperationObservedRecord =
       readonly at: string;
       readonly threadId: string;
       readonly state: "running" | "waiting" | "completed" | "interrupted" | "failed";
-      readonly failure?: CodeFailure;
+      readonly failure?: CheckoutThreadFailure;
     }
   /** An `operation-failed` result: the start was refused before it ran. */
   | {
@@ -30,7 +30,7 @@ export type CodeOperationObservedRecord =
       readonly at: string;
       readonly threadId: string;
       readonly state: "refused";
-      readonly failure: CodeFailure;
+      readonly failure: CheckoutThreadFailure;
     }
   /** A later change of the provider turn's state. */
   | {
@@ -38,7 +38,7 @@ export type CodeOperationObservedRecord =
       readonly at: string;
       readonly threadId: string;
       readonly state: "waiting" | "completed" | "interrupted" | "failed";
-      readonly failure?: CodeFailure;
+      readonly failure?: CheckoutThreadFailure;
     };
 
 /**

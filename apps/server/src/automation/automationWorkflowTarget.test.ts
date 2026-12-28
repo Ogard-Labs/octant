@@ -40,7 +40,7 @@ import {
   AUTOMATION_TEST_IDS,
   automationLocalWindowPrincipal,
   automationWorkflowDraftFixture,
-  unavailableAutomationWorkDispatchPort,
+  unavailableAutomationFolderDispatchPort,
 } from "./automationTestFixtures";
 
 const hosts: ScriptedTestHarness[] = [];
@@ -215,7 +215,7 @@ function setup(
           throw new Error("No routine turn may be started.");
         },
       },
-      work: unavailableAutomationWorkDispatchPort(),
+      work: unavailableAutomationFolderDispatchPort(),
       capacity: {
         admit: () => {
           throw new Error("No routine capacity may be taken.");

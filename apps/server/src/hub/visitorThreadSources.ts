@@ -12,15 +12,15 @@ import {
   decodeThreadId,
   type ThreadId,
   decodeMessageSender,
-  type ChatAttemptOutcome,
+  type FolderlessAttemptOutcome,
   type CodeRuntimeWorkState,
   type ThreadWithCheckout,
   type MessageSender,
   type ThreadMessageSteered,
   type ThreadWithFolderGrant,
-  type WorkTurnState,
+  type FolderTurnState,
 } from "@octant/contracts";
-import { activeChatTurns, parkedStopReleased } from "@octant/domain";
+import { activeFolderlessTurns, parkedStopReleased } from "@octant/domain";
 import {
   copiedTurnSender,
   MESSAGE_SENDER_KIND_LABELS,
@@ -32,8 +32,11 @@ import {
   threadMessagesSteeredInto,
   threadMessageSteeredFrom,
 } from "../messageQueue/threadMessageSteeredRecord";
-import { readThreadWithoutFolder, readFolderlessThreadView } from "../persistence/chatProjection";
-import { readThreadWithCheckout } from "../persistence/codeProjection";
+import {
+  readThreadWithoutFolder,
+  readFolderlessThreadView,
+} from "../persistence/folderlessThreadProjection";
+import { readThreadWithCheckout } from "../persistence/checkoutThreadProjection";
 import { codeTranscriptText } from "../persistence/codeTranscriptSearchProjection";
 import { flushDerivedViews } from "../persistence/journal";
 import type { SqliteConnection } from "../persistence/sqlitePort";
@@ -67,7 +70,7 @@ type VisitorThreadState = Extract<VisitorThreadRead, { status: "found" }>["state
  * Whether a Code thread's turn runs or waits on the person, as its sidebar row
  * says. The projection this source reads does not hold it; the Code service does.
  */
-export type CodeTurnActivity = (threadId: ThreadId) => {
+export type CheckoutTurnActivity = (threadId: ThreadId) => {
   readonly executing?: boolean;
   readonly awaitingInput?: boolean;
 };
@@ -75,7 +78,7 @@ export type CodeTurnActivity = (threadId: ThreadId) => {
 /** A Code thread's state as a visitor reads it, from its lifecycle and its turn's activity. */
 export function codeVisitorState(
   lifecycle: ThreadWithCheckout["lifecycle"],
-  activity: ReturnType<CodeTurnActivity>,
+  activity: ReturnType<CheckoutTurnActivity>,
 ): VisitorThreadState {
   if (lifecycle === "waiting" || activity.awaitingInput === true) return "owner-deciding";
   return activity.executing === true ? "working" : "idle";
@@ -83,7 +86,7 @@ export function codeVisitorState(
 
 /** A Chat turn's latest attempt, as the visitor's state reads it. */
 export type ChatLatestAttempt = {
-  readonly outcome: ChatAttemptOutcome;
+  readonly outcome: FolderlessAttemptOutcome;
   /** The attempt is parked on its account's usage limit, not on a question. */
   readonly usageLimitStop: boolean;
 };
@@ -111,7 +114,7 @@ export function chatVisitorState(
 }
 
 /** What a Work thread's state is read from: the same activity its board row shows. */
-export type WorkTurnActivity = {
+export type FolderTurnActivity = {
   readonly executing: boolean;
   readonly awaitingInput: boolean;
   /** `awaitingInput` is only because the latest turn is parked, as on a usage-limit stop. */
@@ -125,7 +128,7 @@ export type WorkTurnActivity = {
  * account released it, as on Chat, and is idle after.
  */
 export function workVisitorState(
-  activity: WorkTurnActivity,
+  activity: FolderTurnActivity,
   latest: { readonly usageLimitStop: boolean } | undefined,
   latestStopReleased: boolean,
 ): VisitorThreadState {
@@ -145,10 +148,10 @@ export interface WorkVisitorThreads {
     threadId: ThreadId,
   ) => Pick<ThreadWithFolderGrant, "title" | "lifecycle" | "providerHandoff"> | undefined;
   readonly turns: (threadId: ThreadId) => ReadonlyArray<{
-    readonly requestId: WorkTurnState["requestId"];
+    readonly requestId: FolderTurnState["requestId"];
     readonly turnId: string;
     readonly sender?: MessageSender | undefined;
-    readonly status: WorkTurnState["status"];
+    readonly status: FolderTurnState["status"];
     readonly failure?: { readonly usageLimit?: unknown } | undefined;
     readonly transcript: ReadonlyArray<{
       readonly role: "user" | "assistant";
@@ -156,8 +159,8 @@ export interface WorkVisitorThreads {
     }>;
   }>;
   /** The reply an unsettled turn has streamed so far; the journaled transcript lacks it. */
-  readonly liveReplyText: (requestId: WorkTurnState["requestId"]) => string | undefined;
-  readonly activity: (threadId: ThreadId) => WorkTurnActivity;
+  readonly liveReplyText: (requestId: FolderTurnState["requestId"]) => string | undefined;
+  readonly activity: (threadId: ThreadId) => FolderTurnActivity;
 }
 
 /** A scheme word whose value is the part still being written. */
@@ -255,7 +258,7 @@ function codeMessagesSteered(
 
 function readCode(
   connection: SqliteConnection,
-  activity: CodeTurnActivity,
+  activity: CheckoutTurnActivity,
   threadId: string,
 ): VisitorThreadRead {
   let id;
@@ -365,7 +368,7 @@ function readChat(connection: SqliteConnection, threadId: string): VisitorThread
     return content?.role === role ? content.body : undefined;
   };
   const messages: Message[] = [];
-  const turns = activeChatTurns(view.turns);
+  const turns = activeFolderlessTurns(view.turns);
   const lastAttempt = turns.at(-1)?.attempts.at(-1);
   const lastAttemptId = lastAttempt === undefined ? undefined : String(lastAttempt.id);
   const lastStopReleased = parkedStopReleased(view.thread, lastAttemptId);
@@ -410,7 +413,7 @@ function readChat(connection: SqliteConnection, threadId: string): VisitorThread
  */
 export function visitorThreadSource(
   connection: () => SqliteConnection,
-  codeActivity: CodeTurnActivity,
+  codeActivity: CheckoutTurnActivity,
   work?: WorkVisitorThreads,
 ): VisitorThreadSource {
   return {

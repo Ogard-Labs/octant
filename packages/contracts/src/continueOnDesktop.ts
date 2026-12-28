@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import { CodeCheckoutId, CodeDigest, CodeRelativePath } from "./code";
+import { CodeCheckoutId, CodeDigest, CodeRelativePath } from "./checkoutThreads";
 import { ThreadRoute } from "./threadRoute";
 import { GuidString, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 

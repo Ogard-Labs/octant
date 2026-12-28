@@ -18,7 +18,7 @@ import {
   type Project,
   type ProviderExecutionPolicy,
   type WindowWorkspace,
-  type WorkAccess,
+  type FolderThreadAccess,
   type WorkspaceLayoutNode,
   type WorkspaceTab,
 } from "@octant/contracts";
@@ -189,9 +189,9 @@ function authorize(input: {
   /** Strict as the host resolves it for the parent; absent is Strict. */
   readonly strict?: boolean;
   /** The level the Work parent's running turn holds, when one is running. */
-  readonly runningWorkTurnAccess?: WorkAccess;
+  readonly runningFolderTurnAccess?: FolderThreadAccess;
   /** Whether the Work parent's running turn started with the kept sandbox. */
-  readonly runningWorkTurnSandbox?: boolean;
+  readonly runningFolderTurnSandbox?: boolean;
 }) {
   return authorizeScopedAgentRunCreation({
     persistence: {
@@ -219,8 +219,8 @@ function authorize(input: {
     liveTurnProvider: () =>
       input.liveProvider === undefined ? undefined : decodeProviderInstanceId(input.liveProvider),
     ...(input.strict === undefined ? {} : { strict: () => input.strict === true }),
-    runningWorkTurnAccess: () => input.runningWorkTurnAccess,
-    runningWorkTurnSandbox: () => input.runningWorkTurnSandbox,
+    runningFolderTurnAccess: () => input.runningFolderTurnAccess,
+    runningFolderTurnSandbox: () => input.runningFolderTurnSandbox,
   });
 }
 
@@ -483,7 +483,7 @@ describe("authorizeAgentRunCreation", () => {
       persistence: {
         readThread: (id: ThreadId) => [work, code].find((thread) => thread.id === id),
       },
-      runningWorkTurnAccess: () => "full-access" as const,
+      runningFolderTurnAccess: () => "full-access" as const,
       codeParentActiveTurn: turnHolding("plan"),
     };
     expect(parentRunsAtFullAccess(grants, work.id)).toBe(true);
@@ -505,7 +505,7 @@ describe("authorizeAgentRunCreation", () => {
         work: folderThread(),
         project: workProject(),
         device: "full",
-        runningWorkTurnAccess: "plan",
+        runningFolderTurnAccess: "plan",
       })?.liveAuthority.executionPolicy,
     ).toBe("plan");
     const code = {
@@ -735,8 +735,8 @@ describe("authorizeAgentRunCreation", () => {
       stored: Record<string, unknown>,
       options: {
         readonly strict?: boolean;
-        readonly runningWorkTurnAccess?: WorkAccess;
-        readonly runningWorkTurnSandbox?: boolean;
+        readonly runningFolderTurnAccess?: FolderThreadAccess;
+        readonly runningFolderTurnSandbox?: boolean;
       },
     ) => {
       const thread = decodeThreadWithFolderGrant({ ...folderThread(), ...stored });
@@ -765,8 +765,8 @@ describe("authorizeAgentRunCreation", () => {
         run: { parentThreadId: thread.id as never, routingReceipt: { mode: "work" } },
         readThreadWithFolderGrant: () => thread,
         ...(options.strict === undefined ? {} : { strict: () => options.strict === true }),
-        runningWorkTurnAccess: () => options.runningWorkTurnAccess,
-        runningWorkTurnSandbox: () => options.runningWorkTurnSandbox,
+        runningFolderTurnAccess: () => options.runningFolderTurnAccess,
+        runningFolderTurnSandbox: () => options.runningFolderTurnSandbox,
       });
       const admitted = authorize({
         workspace,
@@ -803,7 +803,7 @@ describe("authorizeAgentRunCreation", () => {
 
     it("gives a helper no more than the parent's running turn holds, and Accept edits inside a kept sandbox", () => {
       expect(
-        admit({ access: "full-access" }, { strict: false, runningWorkTurnAccess: "plan" }),
+        admit({ access: "full-access" }, { strict: false, runningFolderTurnAccess: "plan" }),
       ).toMatchObject({ ...closed, executionPolicy: "plan" });
       expect(
         admit({ access: "full-access", fullAccessSandbox: true }, { strict: false }),
@@ -811,7 +811,7 @@ describe("authorizeAgentRunCreation", () => {
     });
 
     it("gives a helper no more than the level the person lowered the thread to while its turn runs", () => {
-      const running = { strict: false, runningWorkTurnAccess: "full-access" } as const;
+      const running = { strict: false, runningFolderTurnAccess: "full-access" } as const;
       expect(admit({ access: "plan" }, running)).toMatchObject({
         ...closed,
         executionPolicy: "plan",
@@ -830,20 +830,28 @@ describe("authorizeAgentRunCreation", () => {
       expect(
         admit(
           { access: "full-access" },
-          { strict: false, runningWorkTurnAccess: "full-access", runningWorkTurnSandbox: true },
+          { strict: false, runningFolderTurnAccess: "full-access", runningFolderTurnSandbox: true },
         ),
       ).toMatchObject({ ...open, executionPolicy: "auto-accept-edits" });
       // Turned on mid-turn: the thread's own choice already holds the helper.
       expect(
         admit(
           { access: "full-access", fullAccessSandbox: true },
-          { strict: false, runningWorkTurnAccess: "full-access", runningWorkTurnSandbox: false },
+          {
+            strict: false,
+            runningFolderTurnAccess: "full-access",
+            runningFolderTurnSandbox: false,
+          },
         ),
       ).toMatchObject({ ...open, executionPolicy: "auto-accept-edits" });
       expect(
         admit(
           { access: "full-access" },
-          { strict: false, runningWorkTurnAccess: "full-access", runningWorkTurnSandbox: false },
+          {
+            strict: false,
+            runningFolderTurnAccess: "full-access",
+            runningFolderTurnSandbox: false,
+          },
         ),
       ).toMatchObject({ ...open, executionPolicy: "full-access" });
     });
@@ -1255,7 +1263,7 @@ describe("a Code parent whose running turn is narrower than its thread", () => {
 describe("a parent at Auto", () => {
   it("ranks a Work or Code parent at Auto as reviewed, and one whose turn holds Ask first or that runs under Strict as not", () => {
     const work = { ...folderThread(), access: "auto" as const };
-    const workWorkspace = withSurface(
+    const folderWorkspace = withSurface(
       {
         ...defaultWindowWorkspace(ids.window),
         contextByMode: {
@@ -1272,14 +1280,14 @@ describe("a parent at Auto", () => {
         title: work.title,
       }),
     );
-    const readWork = (runningWorkTurnAccess?: WorkAccess, strict = false) =>
+    const readWork = (runningFolderTurnAccess?: FolderThreadAccess, strict = false) =>
       authorize({
-        workspace: workWorkspace,
+        workspace: folderWorkspace,
         work,
         project: workProject(),
         parentThreadId: String(work.id),
         strict,
-        ...(runningWorkTurnAccess === undefined ? {} : { runningWorkTurnAccess }),
+        ...(runningFolderTurnAccess === undefined ? {} : { runningFolderTurnAccess }),
       });
     expect(readWork()?.parentReviewed).toBe(true);
     expect(readWork()?.liveAuthority.executionPolicy).toBe("approval-gated");

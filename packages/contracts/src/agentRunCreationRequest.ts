@@ -15,7 +15,7 @@ import {
   AgentRunWorkspaceReceiptId,
   AgentRunWorkspaceRefusalReason,
 } from "./agentRun";
-import { WorktreeReceiptId } from "./code";
+import { WorktreeReceiptId } from "./checkoutThreads";
 import { ThreadRoute } from "./threadRoute";
 import { MultiModelPool } from "./multiModelPool";
 import { BindingRevisionId, ProjectId } from "./projects";

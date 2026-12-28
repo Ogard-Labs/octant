@@ -31,7 +31,10 @@ import {
   type ReactNode,
 } from "react";
 import { clipboardHasImage } from "../chat/composerImagePaste";
-import { selectedModelReadsImages, useWorkComposerImages } from "./composer/useWorkComposerImages";
+import {
+  selectedModelReadsImages,
+  useFolderComposerImages,
+} from "./composer/useFolderComposerImages";
 import { WorkImageAttachmentChips } from "./composer/WorkImageAttachmentChips";
 import { HostSelector } from "../shell/HostSelector";
 import type { HostId, HostIdentity } from "@octant/contracts/host";
@@ -137,7 +140,7 @@ export function WorkOverview(props: WorkOverviewProps) {
     props.selectedModelId,
   );
   const [submitting, setSubmitting] = useState(false);
-  const images = useWorkComposerImages();
+  const images = useFolderComposerImages();
   const imageSupport = selectedModelReadsImages(providerGroups, {
     ...(props.selectedProviderInstanceId === undefined
       ? {}

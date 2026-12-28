@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { CodeGitPane } from "./CodeGitPane";
 import {
-  codeClient,
+  checkoutThreadClient,
   evidence,
   gitObservation,
   ids,
@@ -13,7 +13,7 @@ import {
 
 describe("CodeGitPane", () => {
   it("marks each change with its letter, says the word in its name, and stages a file when it is ticked into the commit", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     render(
       <CodeGitPane
         client={client}
@@ -60,7 +60,7 @@ describe("CodeGitPane", () => {
     const user = userEvent.setup();
     render(
       <CodeGitPane
-        client={codeClient({ evidence: diff })}
+        client={checkoutThreadClient({ evidence: diff })}
         createGitOperationId={() => ids.git as never}
         createOperationId={() => ids.operation as never}
         executionPolicy="full-access"
@@ -102,7 +102,7 @@ describe("CodeGitPane", () => {
     const user = userEvent.setup();
     render(
       <CodeGitPane
-        client={codeClient({ evidence: diff })}
+        client={checkoutThreadClient({ evidence: diff })}
         createGitOperationId={() => ids.git as never}
         createOperationId={() => ids.operation as never}
         executionPolicy="full-access"
@@ -126,7 +126,7 @@ describe("CodeGitPane", () => {
   it("says the folder is clean instead of offering commits of nothing", () => {
     render(
       <CodeGitPane
-        client={codeClient()}
+        client={checkoutThreadClient()}
         createGitOperationId={() => ids.git as never}
         createOperationId={() => ids.operation as never}
         executionPolicy="full-access"
@@ -142,7 +142,7 @@ describe("CodeGitPane", () => {
   });
 
   it("names a branch with no commits yet and offers staging but not push", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     render(
       <CodeGitPane
         client={client}
@@ -166,7 +166,7 @@ describe("CodeGitPane", () => {
   });
 
   it("has no active mutation controls in Plan and prompts before approval-gated staging", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     const requestApproval = vi.fn(async () => ids.approval as never);
     const { rerender } = render(
       <CodeGitPane
@@ -210,7 +210,7 @@ describe("CodeGitPane", () => {
   });
 
   it("uses the exact approval identity for approval-gated push", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     render(
       <CodeGitPane
         client={client}
@@ -234,7 +234,7 @@ describe("CodeGitPane", () => {
   });
 
   it("commits only the exact observed staged summary", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     render(
       <CodeGitPane
         client={client}
@@ -261,7 +261,7 @@ describe("CodeGitPane", () => {
   });
 
   it("unstages a staged file when it is left out of the commit", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     render(
       <CodeGitPane
         client={client}
@@ -282,7 +282,7 @@ describe("CodeGitPane", () => {
   });
 
   it("marks a partly staged file and the list's head as mixed, and includes the rest when either is pressed", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     const status = [
       { path: "src/part.ts", index: "M", worktree: "M" },
       { path: "src/staged.ts", index: "M", worktree: " " },
@@ -336,7 +336,7 @@ describe("CodeGitPane", () => {
   });
 
   it("leaves a conflicted file out of the count and unticked until it is ticked as settled", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     const conflict = { path: "src/both.ts", index: "U", worktree: "U" };
     const { rerender } = render(
       <CodeGitPane
@@ -387,7 +387,7 @@ describe("CodeGitPane", () => {
   });
 
   it("sends both halves of a staged rename so the rename cannot half-apply", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     const renamed: typeof gitObservation = {
       ...gitObservation,
       status: [
@@ -419,7 +419,7 @@ describe("CodeGitPane", () => {
 
   it("asks before discarding and sends nothing if the answer is to keep the changes", async () => {
     const user = userEvent.setup();
-    const client = codeClient();
+    const client = checkoutThreadClient();
     render(
       <CodeGitPane
         client={client}
@@ -457,7 +457,7 @@ describe("CodeGitPane", () => {
   });
 
   it("fills the commit message from a provider draft the user can still edit", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     (client.executeOperation as ReturnType<typeof vi.fn>).mockResolvedValue({
       kind: "git-draft-state",
       operationId: ids.operation,
@@ -489,7 +489,7 @@ describe("CodeGitPane", () => {
   });
 
   it("says so rather than inventing a message when the provider drafts nothing", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     (client.executeOperation as ReturnType<typeof vi.fn>).mockResolvedValue({
       kind: "git-draft-state",
       operationId: ids.operation,
@@ -513,7 +513,7 @@ describe("CodeGitPane", () => {
   });
 
   it("renders an actionable Git command failure", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     (client.executeOperation as ReturnType<typeof vi.fn>).mockRejectedValue(new Error("offline"));
     render(
       <CodeGitPane
@@ -530,7 +530,7 @@ describe("CodeGitPane", () => {
   });
 
   it("shows Git's own words when a mutation fails and says why", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     (client.executeOperation as ReturnType<typeof vi.fn>).mockResolvedValue({
       kind: "git-mutation-state",
       operationId: ids.operation,
@@ -556,7 +556,7 @@ describe("CodeGitPane", () => {
   });
 
   it("says a push whose connection broke may have reached the remote", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     (client.executeOperation as ReturnType<typeof vi.fn>).mockResolvedValue({
       kind: "git-mutation-state",
       operationId: ids.operation,
@@ -583,7 +583,7 @@ describe("CodeGitPane", () => {
   });
 
   it("names the profile setting when a commit has no identity to use", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     (client.executeOperation as ReturnType<typeof vi.fn>).mockResolvedValue({
       kind: "git-mutation-state",
       operationId: ids.operation,
@@ -612,7 +612,7 @@ describe("CodeGitPane", () => {
     const onReviewPullRequest = vi.fn();
     const { rerender } = render(
       <CodeGitPane
-        client={codeClient()}
+        client={checkoutThreadClient()}
         createGitOperationId={() => ids.git as never}
         createOperationId={() => ids.operation as never}
         executionPolicy="full-access"
@@ -624,7 +624,7 @@ describe("CodeGitPane", () => {
 
     rerender(
       <CodeGitPane
-        client={codeClient()}
+        client={checkoutThreadClient()}
         createGitOperationId={() => ids.git as never}
         createOperationId={() => ids.operation as never}
         executionPolicy="plan"
@@ -638,7 +638,7 @@ describe("CodeGitPane", () => {
   });
 
   it("distinguishes accepted Git work from authoritative completion", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     render(
       <CodeGitPane
         client={client}
@@ -656,7 +656,7 @@ describe("CodeGitPane", () => {
   });
 
   it("offers Change access beside the Plan-mode notice and opens the Access menu without changing mode", () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     const onOpenModeMenu = vi.fn();
     render(
       <CodeGitPane
@@ -689,7 +689,7 @@ describe("CodeGitPane", () => {
     const repoB = "10000000-0000-4000-8000-000000000099" as never;
     const { rerender } = render(
       <CodeGitPane
-        client={codeClient()}
+        client={checkoutThreadClient()}
         createGitOperationId={() => ids.git as never}
         createOperationId={() => ids.operation as never}
         executionPolicy="full-access"
@@ -703,7 +703,7 @@ describe("CodeGitPane", () => {
 
     rerender(
       <CodeGitPane
-        client={codeClient()}
+        client={checkoutThreadClient()}
         createGitOperationId={() => ids.git as never}
         createOperationId={() => ids.operation as never}
         executionPolicy="full-access"
@@ -727,7 +727,7 @@ describe("CodeGitPane", () => {
     const onRetrySubmodules = vi.fn();
     render(
       <CodeGitPane
-        client={codeClient()}
+        client={checkoutThreadClient()}
         createGitOperationId={() => ids.git as never}
         createOperationId={() => ids.operation as never}
         executionPolicy="full-access"

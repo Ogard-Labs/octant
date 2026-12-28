@@ -14,7 +14,7 @@ import {
 import { attachedImagesSupport, sendsEveryAttachment } from "./promptImages";
 import {
   unsupportedChatCapabilities,
-  validateChatTurnInput,
+  validateFolderlessTurnInput,
 } from "@octant/provider-sdk/chat-conformance";
 import type {
   HarnessEndpointDriver,
@@ -231,7 +231,7 @@ function admitTurn(
   if (!sendsEveryAttachment(turn.attachments)) {
     return failure("unsupported", "This endpoint sends attached images only.");
   }
-  return validateChatTurnInput(
+  return validateFolderlessTurnInput(
     turn,
     {
       ...(observed?.capabilities ?? initialCapabilities),

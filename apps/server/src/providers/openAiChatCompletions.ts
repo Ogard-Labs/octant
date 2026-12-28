@@ -97,10 +97,12 @@ interface StreamState {
 export function sendChatCompletionsTurn(
   input: ChatCompletionsTurnInput,
 ): Effect.Effect<ChatCompletionsTurnResult, ProviderFailure> {
-  return Effect.tryPromise({ try: () => runChatTurn(input), catch: sanitizeFailure });
+  return Effect.tryPromise({ try: () => runFolderlessTurn(input), catch: sanitizeFailure });
 }
 
-async function runChatTurn(input: ChatCompletionsTurnInput): Promise<ChatCompletionsTurnResult> {
+async function runFolderlessTurn(
+  input: ChatCompletionsTurnInput,
+): Promise<ChatCompletionsTurnResult> {
   if (input.fixedStreaming === false) return runNonStreamingChat(input);
   let streamUnsupported = false;
   try {

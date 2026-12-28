@@ -1,21 +1,27 @@
-import type { ChatClient } from "@octant/client-runtime/chat-client";
+import type { FolderlessThreadClient } from "@octant/client-runtime/folderless-thread-client";
 import { autoReviewFor } from "../code/autoReview";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { WorkMutationClient } from "@octant/client-runtime/work-mutation-client";
 import type { WorkRequestClient } from "@octant/client-runtime/work-request-client";
 import type { FolderThreadClient } from "@octant/client-runtime/folder-thread-client";
-import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
+import type { FolderTurnClient } from "@octant/client-runtime/folder-turn-client";
 import { decodeThreadId, type ThreadId } from "@octant/contracts/thread-id";
 import type { HostId } from "@octant/contracts/host";
 import type { ZenSourceContext, ZenThreadCatalogEntry } from "@octant/contracts/zen";
 import { buildModelPickerGroups } from "@octant/domain";
 import type { ZenLiveCardActivity } from "@octant/domain";
 import { lazy, Suspense, useCallback, useMemo, type ReactNode } from "react";
-const ChatWorkspace = lazy(() =>
-  import("../chat/ChatWorkspace").then((module) => ({ default: module.ChatWorkspace })),
+const FolderlessWorkspace = lazy(() =>
+  import("../chat/FolderlessWorkspace").then((module) => ({ default: module.FolderlessWorkspace })),
 );
-import { useChatController, type ChatReadCursorStore } from "../chat/useChatController";
-import { useCodeController, type CodeReadCursorStore } from "../code/useCodeController";
+import {
+  useFolderlessThreadController,
+  type FolderlessThreadReadCursorStore,
+} from "../chat/useFolderlessThreadController";
+import {
+  useCheckoutThreadController,
+  type CheckoutThreadReadCursorStore,
+} from "../code/useCheckoutThreadController";
 import { useThreadActivityRevision } from "../polling/ThreadActivityRevisions";
 import type { ProviderController } from "../providers/useProviderController";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -51,15 +57,15 @@ export type ZenCardProviderView = Pick<
  * conversation as the thread.
  */
 export interface ZenLiveThreadClients {
-  readonly chatClient?: ChatClient;
-  readonly chatReadCursorStore?: ChatReadCursorStore;
-  readonly codeClient?: CodeClient;
-  readonly codeReadCursorStore?: CodeReadCursorStore;
+  readonly folderlessThreadClient?: FolderlessThreadClient;
+  readonly folderlessThreadReadCursorStore?: FolderlessThreadReadCursorStore;
+  readonly checkoutThreadClient?: CheckoutThreadClient;
+  readonly checkoutThreadReadCursorStore?: CheckoutThreadReadCursorStore;
   readonly providerController?: ZenCardProviderView;
   readonly serverUrl?: string;
   readonly windowCapability?: string;
   readonly folderThreadClient?: FolderThreadClient;
-  readonly workTurnClient?: WorkTurnClient;
+  readonly folderTurnClient?: FolderTurnClient;
   readonly workRequestClient?: WorkRequestClient;
   readonly workMutationClient?: WorkMutationClient;
 }
@@ -97,12 +103,13 @@ function buildCardSurface(
   clients: ZenLiveThreadClients,
 ): ReactNode | undefined {
   if (sourceContext.threadKind === "chat") {
-    const { chatClient, chatReadCursorStore } = clients;
-    if (chatClient === undefined || chatReadCursorStore === undefined) return undefined;
+    const { folderlessThreadClient, folderlessThreadReadCursorStore } = clients;
+    if (folderlessThreadClient === undefined || folderlessThreadReadCursorStore === undefined)
+      return undefined;
     return (
       <ZenChatCardSurface
-        chatClient={chatClient}
-        chatReadCursorStore={chatReadCursorStore}
+        folderlessThreadClient={folderlessThreadClient}
+        folderlessThreadReadCursorStore={folderlessThreadReadCursorStore}
         {...(clients.providerController === undefined
           ? {}
           : { providerController: clients.providerController })}
@@ -122,7 +129,9 @@ function buildCardSurface(
         threadClient={folderThreadClient}
         threadId={decodeThreadId(String(sourceContext.threadId))}
         title={entry.title}
-        {...(clients.workTurnClient === undefined ? {} : { turnClient: clients.workTurnClient })}
+        {...(clients.folderTurnClient === undefined
+          ? {}
+          : { turnClient: clients.folderTurnClient })}
         {...(clients.workRequestClient === undefined
           ? {}
           : { requestClient: clients.workRequestClient })}
@@ -136,14 +145,14 @@ function buildCardSurface(
       />
     );
   }
-  const { codeClient } = clients;
-  if (codeClient === undefined) return undefined;
+  const { checkoutThreadClient } = clients;
+  if (checkoutThreadClient === undefined) return undefined;
   return (
     <ZenCodeCardSurface
-      codeClient={codeClient}
-      {...(clients.codeReadCursorStore === undefined
+      checkoutThreadClient={checkoutThreadClient}
+      {...(clients.checkoutThreadReadCursorStore === undefined
         ? {}
-        : { readCursorStore: clients.codeReadCursorStore })}
+        : { readCursorStore: clients.checkoutThreadReadCursorStore })}
       threadId={decodeThreadId(String(sourceContext.threadId))}
       {...(clients.providerController === undefined
         ? {}
@@ -163,18 +172,18 @@ function buildCardSurface(
  * own conversation regardless of what the workspace behind Zen has open.
  */
 function ZenChatCardSurface(props: {
-  readonly chatClient: ChatClient;
-  readonly chatReadCursorStore: ChatReadCursorStore;
+  readonly folderlessThreadClient: FolderlessThreadClient;
+  readonly folderlessThreadReadCursorStore: FolderlessThreadReadCursorStore;
   readonly providerController?: ZenCardProviderView;
   readonly threadId: ThreadId;
 }) {
-  const controller = useChatController({
+  const controller = useFolderlessThreadController({
     // The App-level controller already refreshes navigation from the Machine
     // change feed; a second timer here only repeated its reads once a second.
     navigationRefreshMs: 0,
     activeThreadId: props.threadId,
-    client: props.chatClient,
-    readCursorStore: props.chatReadCursorStore,
+    client: props.folderlessThreadClient,
+    readCursorStore: props.folderlessThreadReadCursorStore,
   });
   const providerController = props.providerController;
   const providerGroups = useMemo(
@@ -210,7 +219,7 @@ function ZenChatCardSurface(props: {
         </div>
       }
     >
-      <ChatWorkspace
+      <FolderlessWorkspace
         controller={controller}
         narrow
         providerGroups={providerGroups}
@@ -232,7 +241,7 @@ function ZenWorkCardSurface(props: {
   readonly threadClient: FolderThreadClient;
   readonly threadId: ThreadId;
   readonly title: string;
-  readonly turnClient?: WorkTurnClient;
+  readonly turnClient?: FolderTurnClient;
   readonly windowCapability?: string;
 }) {
   const providerController = props.providerController;
@@ -277,16 +286,16 @@ function ZenWorkCardSurface(props: {
 
 /** One Code thread, live inside its card, bound to the card's controller. */
 function ZenCodeCardSurface(props: {
-  readonly codeClient: CodeClient;
+  readonly checkoutThreadClient: CheckoutThreadClient;
   readonly providerController?: ZenCardProviderView;
-  readonly readCursorStore?: CodeReadCursorStore;
+  readonly readCursorStore?: CheckoutThreadReadCursorStore;
   readonly serverUrl?: string;
   readonly threadId: ThreadId;
   readonly windowCapability?: string;
 }) {
-  const controller = useCodeController({
+  const controller = useCheckoutThreadController({
     activeThreadId: props.threadId,
-    client: props.codeClient,
+    client: props.checkoutThreadClient,
     navigationRefreshMs: 0,
     messageQueueRevision: useThreadActivityRevision("threadMessageQueue"),
     ...(props.readCursorStore === undefined ? {} : { readCursorStore: props.readCursorStore }),
@@ -333,10 +342,10 @@ function ZenCodeCardSurface(props: {
       }
     >
       <ZenCheckoutWorkspace
-        attachmentClient={props.codeClient}
+        attachmentClient={props.checkoutThreadClient}
         controller={controller}
         nextUuid={nextUuid}
-        operationClient={props.codeClient}
+        operationClient={props.checkoutThreadClient}
         providerGroups={providerGroups}
         {...(harnessAutoReviewSupported === undefined ? {} : { harnessAutoReviewSupported })}
         {...(autoReview === undefined ? {} : { autoReview })}

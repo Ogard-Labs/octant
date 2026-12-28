@@ -6,7 +6,7 @@ import {
   BrowserAutomationClientFailure,
   type BrowserAutomationClient,
 } from "@octant/client-runtime/browser-automation-client";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type {
   BrowserCapture,
   BrowserStep,
@@ -19,7 +19,7 @@ import type {
   CodeCheckoutId,
   CodeEvidenceContentId,
   CodeGitOperationId,
-} from "@octant/contracts/code";
+} from "@octant/contracts/checkout-threads";
 import type {
   CodeOperationId,
   CodeOperationResult,
@@ -27,7 +27,7 @@ import type {
   CodePullRequestReviewObserved,
   CodePullRequestReviewSection,
 } from "@octant/contracts/code-operations";
-import type { CodeApprovalId } from "@octant/contracts/code";
+import type { CodeApprovalId } from "@octant/contracts/checkout-threads";
 import type { ProviderExecutionPolicy } from "@octant/contracts/providers";
 import {
   bodyWithBrowserProof,
@@ -88,8 +88,8 @@ const CHECK_STATE_TONES: Record<
 };
 
 export interface CodePullRequestPaneProps {
-  readonly client: Pick<CodeClient, "executeOperation" | "operationContent"> &
-    Partial<Pick<CodeClient, "queryProjectPullRequests">>;
+  readonly client: Pick<CheckoutThreadClient, "executeOperation" | "operationContent"> &
+    Partial<Pick<CheckoutThreadClient, "queryProjectPullRequests">>;
   /**
    * The thread's Project. Its pull-request connection says whether the form
    * opens a GitLab merge request, so a failure names GitLab and glab before
@@ -100,7 +100,7 @@ export interface CodePullRequestPaneProps {
   readonly createOperationId: () => CodeOperationId;
   readonly executionPolicy: ProviderExecutionPolicy;
   readonly requestApproval?: (
-    command: Parameters<CodeClient["executeOperation"]>[0],
+    command: Parameters<CheckoutThreadClient["executeOperation"]>[0],
   ) => Promise<CodeApprovalId | undefined>;
   readonly scope: { readonly checkoutId: CodeCheckoutId; readonly threadId: ThreadId };
   readonly review?: CodePullRequestReview;
@@ -123,7 +123,7 @@ export interface CodePullRequestPaneProps {
     /** Reads the checkout again, so the form's label follows what already ran. */
     readonly refresh?: () => Promise<void>;
     readonly requestApproval?: (
-      command: Parameters<CodeClient["executeOperation"]>[0],
+      command: Parameters<CheckoutThreadClient["executeOperation"]>[0],
     ) => Promise<CodeApprovalId | undefined>;
   };
   /**
@@ -405,7 +405,7 @@ function EvidenceBlock(props: {
 }
 
 function useEvidenceText(
-  client: Pick<CodeClient, "operationContent">,
+  client: Pick<CheckoutThreadClient, "operationContent">,
   threadId: ThreadId,
   operationId: CodeOperationId,
   contentId: CodeEvidenceContentId,
@@ -622,7 +622,7 @@ function CreatePullRequest(
     const done: Array<string> = [];
     const stopped = (reason: string) => [...done, reason].join(" ");
     const approved = async (
-      command: Parameters<CodeClient["executeOperation"]>[0],
+      command: Parameters<CheckoutThreadClient["executeOperation"]>[0],
     ): Promise<
       | { readonly kind: "full-access" }
       | { readonly kind: "approved"; readonly approvalId: CodeApprovalId }

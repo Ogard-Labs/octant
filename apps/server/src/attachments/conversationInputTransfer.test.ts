@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { decodeThreadId } from "@octant/contracts";
-import { WorkAttachmentStore } from "../work/workAttachmentStore";
+import { FolderAttachmentStore } from "../work/folderAttachmentStore";
 import { ConversationInputTransfer } from "./conversationInputTransfer";
 
 const directories: string[] = [];
@@ -136,7 +136,7 @@ describe("durable conversation input transfer", () => {
       }),
     ).toMatchObject({ status: "refused" });
     currentBytes = bytes;
-    await new WorkAttachmentStore(directory).purgeThread(decodeThreadId(owner.threadId));
+    await new FolderAttachmentStore(directory).purgeThread(decodeThreadId(owner.threadId));
     expect(
       await make().prepare({
         owner,

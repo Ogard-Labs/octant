@@ -16,10 +16,13 @@ import {
   decodeProjectId,
   decodeProviderInstanceId,
   LOCAL_HOST_ID,
-  type WorkTurnState,
+  type FolderTurnState,
 } from "@octant/contracts";
 import { personalSignInRefusals } from "@octant/contracts/acp-agent-profiles";
-import { permissionModeOf, workAccessOfPermissionMode } from "@octant/domain/guardrail-policy";
+import {
+  permissionModeOf,
+  folderThreadAccessOfPermissionMode,
+} from "@octant/domain/guardrail-policy";
 import {
   SCRIPTED_WORKFLOW_DEFINITION_AGGREGATE_TYPE,
   SCRIPTED_WORKFLOW_EVENT_NAMES,
@@ -65,7 +68,7 @@ import {
 import { ScriptedWorkflowEventStore } from "./scriptedWorkflowEventStore";
 import {
   wakeScriptedWorkflowRunsOnCodeOperations,
-  wakeScriptedWorkflowRunsOnWorkTurns,
+  wakeScriptedWorkflowRunsOnFolderTurns,
   type ScriptedWorkflowCodeReceiver,
   type ScriptedWorkflowHost,
 } from "./scriptedWorkflowHost";
@@ -657,7 +660,7 @@ export class RealWorkflowHost {
         policy,
       };
       const woken = driver;
-      const unsubscribeWork = wakeScriptedWorkflowRunsOnWorkTurns({
+      const unsubscribeWork = wakeScriptedWorkflowRunsOnFolderTurns({
         journal: host.journal,
         projection: host.projection,
         wake: (runId) => void woken.recover(runId).catch(() => undefined),
@@ -1142,7 +1145,7 @@ export class RealWorkflowHost {
               return thread === undefined
                 ? undefined
                 : {
-                    access: workAccessOfPermissionMode(permissionModeOf(thread)),
+                    access: folderThreadAccessOfPermissionMode(permissionModeOf(thread)),
                     providerInstanceId: String(thread.providerInstanceId),
                     modelId: String(thread.modelId),
                   };
@@ -1249,7 +1252,7 @@ export class RealWorkflowHost {
    * person's composer and a paired phone do; the host's scope goes through the
    * Work service, which runs under the routine host scope.
    */
-  async startWorkTurnAs(
+  async startFolderTurnAs(
     scope: "window" | "host" | { readonly device: string },
     threadId: string,
     prompt: string,
@@ -1345,7 +1348,7 @@ export class RealWorkflowHost {
   }
 
   /** The Work turn a claim's request id names, read from the host's Work projection. */
-  turn(requestId: string): WorkTurnState | undefined {
+  turn(requestId: string): FolderTurnState | undefined {
     const read = this.engine.host.work.observeTurn(requestId);
     return read.status === "found" ? read.turn : undefined;
   }

@@ -1,6 +1,6 @@
-import type { FolderlessThreadView } from "@octant/contracts/chat";
+import type { FolderlessThreadView } from "@octant/contracts/folderless-threads";
 import type { UtcTimestamp } from "@octant/contracts/events";
-import { activeChatTurns, chatTurnAnsweredAttempt } from "@octant/domain";
+import { activeFolderlessTurns, folderlessTurnAnsweredAttempt } from "@octant/domain";
 
 /** One message an assistant surface reads, folded from the Chat journal. */
 export interface AssistantTranscriptMessage {
@@ -29,7 +29,7 @@ export function assistantTranscript(
   view: FolderlessThreadView,
 ): ReadonlyArray<AssistantTranscriptMessage> {
   const contentById = new Map(view.contents.map((content) => [String(content.contentId), content]));
-  return activeChatTurns(view.turns).flatMap((turn) => {
+  return activeFolderlessTurns(view.turns).flatMap((turn) => {
     const messages: AssistantTranscriptMessage[] = [];
     const user = contentById.get(String(turn.userMessageRef.contentId));
     if (user !== undefined)
@@ -44,7 +44,7 @@ export function assistantTranscript(
     // tell them apart. A transcript message cannot be marked partial, so such
     // an attempt contributes nothing; the prompt above still rides along,
     // exactly as an unfinished turn's prompt does elsewhere.
-    const attempt = chatTurnAnsweredAttempt(turn);
+    const attempt = folderlessTurnAnsweredAttempt(turn);
     if (attempt === undefined) return messages;
     const text = attempt.responseRefs
       .map((reference) => contentById.get(String(reference.contentId))?.body ?? "")

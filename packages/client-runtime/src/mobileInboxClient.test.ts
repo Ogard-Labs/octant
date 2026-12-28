@@ -1,10 +1,10 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { describe, expect, it, vi } from "vitest";
 import {
-  decodeChatBootstrap,
+  decodeFolderlessThreadBootstrap,
   decodeThreadWithoutFolder,
   decodeFolderlessThreadView,
-  decodeCodeBootstrap,
+  decodeCheckoutThreadBootstrap,
   decodeThreadWithCheckout,
   decodeCodeBoardView,
   decodeThreadWithFolderGrant,
@@ -15,22 +15,22 @@ import {
   readMobileHostInbox,
   loadMobileFolderlessThread,
   loadMobileChatTail,
-  loadMobileEarlierChatTurns,
+  loadMobileEarlierFolderlessTurns,
   mobileRowsFromThreadList,
   normalizeMobileInbox,
   changeMobileChatProvider,
   createMobileFolderlessThread,
   createMobileChatWithFirstTurn,
-  interruptMobileChatTurn,
-  retryMobileChatTurn,
-  sendMobileChatTurn,
+  interruptMobileFolderlessTurn,
+  retryMobileFolderlessTurn,
+  sendMobileFolderlessTurn,
   subscribeMobileChatEvents,
-  completeMobileChatWorkItem,
-  cancelMobileChatWorkItem,
-  completeMobileChatFollowUp,
+  completeMobileThreadWorkItem,
+  cancelMobileThreadWorkItem,
+  completeMobileFolderlessFollowUp,
   type MobileRemoteTransport,
 } from "./mobileInboxClient";
-import { uploadMobileChatAttachment } from "./mobileAttachmentClient";
+import { uploadMobileFolderlessAttachment } from "./mobileAttachmentClient";
 import { decodeThreadListPage } from "@octant/contracts/thread-list";
 
 const hostId = "11111111-1111-4111-8111-111111111111";
@@ -89,7 +89,7 @@ const checkoutThread = {
   updatedAt: mid,
 } as const;
 
-const codeSettings = {
+const checkoutSettings = {
   defaultExecutionPolicy: "approval-gated",
   defaultPermissionPersistence: "current-session",
   version: 1,
@@ -153,7 +153,7 @@ const codeBoard = decodeCodeBoardView({
   generatedAt: now,
 });
 
-const chatSettings = {
+const folderlessSettings = {
   defaultProviderInstanceId: "10000000-0000-4000-8000-000000000001",
   defaultModelId: "model-a",
   defaultResearchEnabled: false,
@@ -328,8 +328,8 @@ describe("mobileInboxClient", () => {
       threads: [
         folderlessThread,
         folderThread,
-        decodeCodeBootstrap({
-          settings: codeSettings,
+        decodeCheckoutThreadBootstrap({
+          settings: checkoutSettings,
           threads: [checkoutThread],
           checkouts: [codeCheckout],
           activity: [],
@@ -356,8 +356,8 @@ describe("mobileInboxClient", () => {
   });
 
   it("ages a Code row by its last turn, which the thread's record does not follow", () => {
-    const code = decodeCodeBootstrap({
-      settings: codeSettings,
+    const code = decodeCheckoutThreadBootstrap({
+      settings: checkoutSettings,
       threads: [checkoutThread],
       checkouts: [codeCheckout],
       activity: [],
@@ -481,7 +481,9 @@ describe("mobileInboxClient", () => {
       authenticatedFetch: async ({ path }) => {
         paths.push(path);
         if (path === "/api/chat/bootstrap")
-          return Response.json(decodeChatBootstrap({ settings: chatSettings, threads: [] }));
+          return Response.json(
+            decodeFolderlessThreadBootstrap({ settings: folderlessSettings, threads: [] }),
+          );
         if (path === "/api/work/threads/bootstrap")
           return Response.json(decodeFolderThreadBootstrap({ threads: [] }));
         if (path === "/api/code/navigation")
@@ -504,8 +506,8 @@ describe("mobileInboxClient", () => {
   });
 
   it("attaches authoritative Code Board review state to inbox rows", () => {
-    const decodedCheckoutThread = decodeCodeBootstrap({
-      settings: codeSettings,
+    const decodedCheckoutThread = decodeCheckoutThreadBootstrap({
+      settings: checkoutSettings,
       threads: [checkoutThread],
       checkouts: [codeCheckout],
       activity: [],
@@ -528,7 +530,10 @@ describe("mobileInboxClient", () => {
     const fetch = vi.fn(async ({ path }: { path: string }) => {
       if (path === "/api/chat/bootstrap") {
         return Response.json(
-          decodeChatBootstrap({ settings: chatSettings, threads: [folderlessThread] }),
+          decodeFolderlessThreadBootstrap({
+            settings: folderlessSettings,
+            threads: [folderlessThread],
+          }),
         );
       }
       if (path === "/api/work/threads/bootstrap") {
@@ -536,8 +541,8 @@ describe("mobileInboxClient", () => {
       }
       if (path === "/api/code/bootstrap") {
         return Response.json(
-          decodeCodeBootstrap({
-            settings: codeSettings,
+          decodeCheckoutThreadBootstrap({
+            settings: checkoutSettings,
             threads: [checkoutThread],
             checkouts: [codeCheckout],
             activity: [],
@@ -595,7 +600,7 @@ describe("mobileInboxClient", () => {
 
   it("gives a Chat and a Code row the position and run state its computer reports", async () => {
     const answers: Readonly<Record<string, unknown>> = {
-      "/api/chat/bootstrap": { settings: chatSettings, threads: [folderlessThread] },
+      "/api/chat/bootstrap": { settings: folderlessSettings, threads: [folderlessThread] },
       "/api/chat/navigation": {
         threads: [
           {
@@ -630,10 +635,10 @@ describe("mobileInboxClient", () => {
 
   it("gives a Work row the position its computer reports, and none from a computer that reports none", async () => {
     const answers = (work: unknown): Readonly<Record<string, unknown>> => ({
-      "/api/chat/bootstrap": { settings: chatSettings, threads: [] },
+      "/api/chat/bootstrap": { settings: folderlessSettings, threads: [] },
       "/api/work/threads/bootstrap": work,
       "/api/code/bootstrap": {
-        settings: codeSettings,
+        settings: checkoutSettings,
         threads: [],
         checkouts: [],
         activity: [],
@@ -657,15 +662,17 @@ describe("mobileInboxClient", () => {
   it("surfaces an unavailable authoritative Code Board instead of discarding it", async () => {
     const fetch = vi.fn(async ({ path }: { path: string }) => {
       if (path === "/api/chat/bootstrap") {
-        return Response.json(decodeChatBootstrap({ settings: chatSettings, threads: [] }));
+        return Response.json(
+          decodeFolderlessThreadBootstrap({ settings: folderlessSettings, threads: [] }),
+        );
       }
       if (path === "/api/work/threads/bootstrap") {
         return Response.json(decodeFolderThreadBootstrap({ threads: [] }));
       }
       if (path === "/api/code/bootstrap") {
         return Response.json(
-          decodeCodeBootstrap({
-            settings: codeSettings,
+          decodeCheckoutThreadBootstrap({
+            settings: checkoutSettings,
             threads: [checkoutThread],
             checkouts: [codeCheckout],
             activity: [],
@@ -737,7 +744,7 @@ describe("mobileInboxClient", () => {
         thread: { id: folderlessThread.id },
       },
     );
-    await sendMobileChatTurn({
+    await sendMobileFolderlessTurn({
       transport,
       threadId: folderlessThread.id,
       expectedVersion: folderlessThread.version,
@@ -827,7 +834,7 @@ describe("mobileInboxClient", () => {
         }),
       );
 
-      const page = await loadMobileEarlierChatTurns(
+      const page = await loadMobileEarlierFolderlessTurns(
         transport,
         folderlessThread.id,
         "22222222-2222-4222-8222-222222222222",
@@ -923,14 +930,14 @@ describe("mobileInboxClient", () => {
     };
     const turnId = "00000000-0000-4000-8000-000000000011";
     const attemptId = "00000000-0000-4000-8000-000000000012";
-    await interruptMobileChatTurn({
+    await interruptMobileFolderlessTurn({
       transport,
       threadId: folderlessThread.id,
       expectedVersion: folderlessThread.version,
       turnId,
       attemptId,
     });
-    await retryMobileChatTurn({
+    await retryMobileFolderlessTurn({
       transport,
       threadId: folderlessThread.id,
       expectedVersion: folderlessThread.version,
@@ -968,7 +975,7 @@ describe("mobileInboxClient", () => {
     };
     const bytes = new Uint8Array([1, 2, 3, 4]);
     await expect(
-      uploadMobileChatAttachment({
+      uploadMobileFolderlessAttachment({
         transport,
         threadId: folderlessThread.id,
         attachmentId: attachment.id,
@@ -1052,19 +1059,19 @@ describe("mobileInboxClient", () => {
       hostId,
       authenticatedFetch: fetch as MobileRemoteTransport["authenticatedFetch"],
     };
-    await completeMobileChatWorkItem({
+    await completeMobileThreadWorkItem({
       transport,
       threadId: folderlessThread.id,
       expectedVersion: 2,
       itemId: "00000000-0000-4000-8000-000000000041",
     });
-    await cancelMobileChatWorkItem({
+    await cancelMobileThreadWorkItem({
       transport,
       threadId: folderlessThread.id,
       expectedVersion: 3,
       itemId: "00000000-0000-4000-8000-000000000041",
     });
-    await completeMobileChatFollowUp({
+    await completeMobileFolderlessFollowUp({
       transport,
       threadId: folderlessThread.id,
       expectedVersion: 1,
@@ -1097,7 +1104,7 @@ describe("mobileInboxClient", () => {
       authenticatedFetch: vi.fn(),
     };
     await expect(
-      sendMobileChatTurn({
+      sendMobileFolderlessTurn({
         transport,
         threadId: folderlessThread.id,
         expectedVersion: 1,
@@ -1124,7 +1131,7 @@ describe("mobileInboxClient", () => {
       hostId,
       authenticatedFetch: fetch as MobileRemoteTransport["authenticatedFetch"],
     };
-    await sendMobileChatTurn({
+    await sendMobileFolderlessTurn({
       transport,
       threadId: folderlessThread.id,
       expectedVersion: 1,

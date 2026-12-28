@@ -4,7 +4,7 @@ import {
   type CanvasContextSelection,
   type CodeOperationCommand,
   type SideChatDraftReturnReference,
-  decodeCancelWorkTurnCommand,
+  decodeCancelFolderTurnCommand,
   decodeHostAnswer,
   decodeThreadMessageQueueCommand,
   decodeThreadMessageQueuePayload,
@@ -14,7 +14,7 @@ import {
   type ThreadMessageQueueRefusalReason,
   ThreadMessageQueueResult,
   type ThreadMessageQueueSnapshot,
-  WorkTurnCancelResult,
+  FolderTurnCancelResult,
 } from "@octant/contracts";
 import { executeMobileCodeOperation } from "./mobileCodeOperationsClient";
 import { MobileInboxFailure, type MobileRemoteTransport } from "./mobileInboxClient";
@@ -51,7 +51,7 @@ async function refusalMessage(response: Response, fallback: string): Promise<str
 }
 
 /** Stops the Work turn the person saw running; a turn that already ended is stopped. */
-export async function stopMobileWorkTurn(input: {
+export async function stopMobileFolderTurn(input: {
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;
   readonly turnId: string;
@@ -61,7 +61,7 @@ export async function stopMobileWorkTurn(input: {
     method: "POST",
     path: "/api/work/turns/cancel",
     body: JSON.stringify(
-      decodeCancelWorkTurnCommand({
+      decodeCancelFolderTurnCommand({
         kind: THREAD_COMMAND.folder.cancelTurn,
         requestId: input.requestId,
         threadId: input.threadId,
@@ -72,7 +72,7 @@ export async function stopMobileWorkTurn(input: {
   if (!response.ok)
     return { status: "refused", message: await refusalMessage(response, STOP_FAILED) };
   try {
-    const result = decodeHostAnswer(WorkTurnCancelResult)(await response.json());
+    const result = decodeHostAnswer(FolderTurnCancelResult)(await response.json());
     return String(result.turnId) === input.turnId
       ? { status: "stopped" }
       : { status: "refused", message: STOP_FAILED };
@@ -82,7 +82,7 @@ export async function stopMobileWorkTurn(input: {
 }
 
 /** Stops the Code turn the person saw running, and no turn that replaced it. */
-export async function stopMobileCodeTurn(input: {
+export async function stopMobileCheckoutTurn(input: {
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;
   readonly checkoutId: string;

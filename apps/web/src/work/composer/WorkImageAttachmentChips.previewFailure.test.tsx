@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
-import { useWorkComposerImages } from "./useWorkComposerImages";
+import { useFolderComposerImages } from "./useFolderComposerImages";
 import { WorkImageAttachmentChips } from "./WorkImageAttachmentChips";
 
 // This suite gets its own import result because React.lazy caches the first one.
@@ -12,7 +12,7 @@ vi.mock("../../composer/ImagePreviewLightbox", () => {
 afterEach(() => vi.restoreAllMocks());
 
 function ComposerAttachments() {
-  const images = useWorkComposerImages();
+  const images = useFolderComposerImages();
   return (
     <>
       <input

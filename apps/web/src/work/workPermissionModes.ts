@@ -1,4 +1,8 @@
-import { DEFAULT_WORK_ACCESS, type PermissionMode, type WorkAccess } from "@octant/contracts";
+import {
+  DEFAULT_WORK_ACCESS,
+  type PermissionMode,
+  type FolderThreadAccess,
+} from "@octant/contracts";
 import {
   permissionModeOf,
   folderAccessOf,
@@ -10,11 +14,11 @@ import {
  * no level (one a host sent before levels existed, or a summary that leaves
  * it out) is at Ask first, as the contract decodes it.
  */
-export function workModeOf(access: WorkAccess | undefined): PermissionMode {
+export function workModeOf(access: FolderThreadAccess | undefined): PermissionMode {
   return permissionModeOf(folderAccessOf(access ?? DEFAULT_WORK_ACCESS));
 }
 
 /** The Work level a thread's picker choice stores. */
-export function workAccessOfMode(mode: PermissionMode): WorkAccess {
+export function folderThreadAccessOfMode(mode: PermissionMode): FolderThreadAccess {
   return folderAccessOfMode(mode);
 }

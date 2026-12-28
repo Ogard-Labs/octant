@@ -1,7 +1,7 @@
 import {
-  decodeCodeCommand,
-  type CodeCommand,
-  type CodeCommandResult,
+  decodeCheckoutThreadCommand,
+  type CheckoutThreadCommand,
+  type CheckoutThreadCommandResult,
   type ProjectId,
 } from "@octant/contracts";
 
@@ -11,14 +11,14 @@ import {
  * A host that cannot say leaves the name to the host's own check.
  */
 export async function takenBranchNames(
-  execute: (command: CodeCommand) => Promise<CodeCommandResult | undefined>,
+  execute: (command: CheckoutThreadCommand) => Promise<CheckoutThreadCommandResult | undefined>,
   projectId: ProjectId,
   prefix: string | undefined,
 ): Promise<ReadonlyArray<string>> {
   if (prefix === undefined) return [];
   try {
     const result = await execute(
-      decodeCodeCommand({ kind: "list-code-worktree-branch-names", projectId }),
+      decodeCheckoutThreadCommand({ kind: "list-code-worktree-branch-names", projectId }),
     );
     return result?.kind === "worktree-branch-names-listed" ? result.names : [];
   } catch {

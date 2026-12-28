@@ -12,9 +12,9 @@ import {
   decodeThreadId,
   decodeCodeRelativePath,
   decodeThreadWithFolderGrant,
-  decodeWorkTurnState,
+  decodeFolderTurnState,
 } from "@octant/contracts";
-import { workTurnCapabilityFacts } from "@octant/domain";
+import { folderTurnCapabilityFacts } from "@octant/domain";
 import { FolderWorkspace } from "../work/FolderWorkspace";
 import {
   DocumentComposerProvider,
@@ -727,7 +727,7 @@ it("withdraws editing when the active Work thread enters Plan but keeps quoting 
 
 it("waits for a running Plan turn to end after the default changes to Ask first", async () => {
   const thread = reportThread("plan");
-  const turn = decodeWorkTurnState({
+  const turn = decodeFolderTurnState({
     requestId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
     threadId: thread.id,
     turnId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
@@ -744,7 +744,7 @@ it("waits for a running Plan turn to end after the default changes to Ask first"
     status: "running",
     prompt: "Review the report",
     transcript: [{ role: "user", text: "Review the report" }],
-    capabilities: workTurnCapabilityFacts("plan"),
+    capabilities: folderTurnCapabilityFacts("plan"),
     version: 1,
     acceptedAt: thread.createdAt,
     updatedAt: thread.updatedAt,

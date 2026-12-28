@@ -1,12 +1,16 @@
-import type { ChatAttempt, ChatContentBody, FolderlessThreadView } from "@octant/contracts/chat";
-import { activeChatTurns } from "@octant/domain/chat-policy";
+import type {
+  FolderlessAttempt,
+  FolderlessContentBody,
+  FolderlessThreadView,
+} from "@octant/contracts/folderless-threads";
+import { activeFolderlessTurns } from "@octant/domain/folderless-thread-policy";
 import { MESSAGE_SENDER_KIND_LABELS } from "@octant/domain/message-sender-policy";
-import type { ChatTurnSender } from "./chatTurnSender";
+import type { FolderlessTurnSender } from "./folderlessTurnSender";
 
 export interface ChatMarkdownExportInput {
   readonly view: FolderlessThreadView;
   /** Who sent a turn when it was not the person, so no other sender is headed "You". */
-  readonly senderOf: ChatTurnSender;
+  readonly senderOf: FolderlessTurnSender;
   /**
    * Whether the renderer is currently receiving the authoritative event stream.
    * A disconnected export can only reflect what this client last saw, which the
@@ -49,7 +53,7 @@ export function buildChatMarkdownExport(input: ChatMarkdownExportInput): ChatMar
   const attachmentById = new Map(
     view.attachments.map((attachment) => [String(attachment.id), attachment] as const),
   );
-  const turns = activeChatTurns(view.turns);
+  const turns = activeFolderlessTurns(view.turns);
   const revisedTurnCount = view.turns.length - turns.length;
 
   const notes: string[] = [];
@@ -171,8 +175,8 @@ export function buildChatMarkdownExport(input: ChatMarkdownExportInput): ChatMar
 
 /** The attempt's response text, `""` when it produced none, or `"unreadable"`. */
 function attemptBody(
-  attempt: ChatAttempt,
-  contentById: ReadonlyMap<string, ChatContentBody>,
+  attempt: FolderlessAttempt,
+  contentById: ReadonlyMap<string, FolderlessContentBody>,
 ): string | "unreadable" {
   if (attempt.responseRefs.length === 0) return "";
   const contents = attempt.responseRefs.map((reference) =>

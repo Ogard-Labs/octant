@@ -56,8 +56,8 @@ import {
   type CodeReviewFindingAssessment,
   type CodeReviewFindingReference,
   type CodeReviewCorrectionPrepared,
-  type CodeTurnReviewPreview,
-  type CodeTurnReviewCapture,
+  type CheckoutTurnReviewPreview,
+  type CheckoutTurnReviewCapture,
   type ThreadDeliveryMark,
   personalSignInRefusals,
   type ProviderSignInFacts,
@@ -86,7 +86,7 @@ import { chooseThreadTerminalFolder } from "./codeTerminalFolder";
 import { previewRewindFiles, rewindStateToken } from "./codeRewindFiles";
 import { sameCheckpoint } from "./codeRestorePoint";
 import { chooseCodeRewindFilePoint } from "./codeForkPoint";
-import { turnChangedFiles } from "./codeTurnChangedFiles";
+import { turnChangedFiles } from "./checkoutTurnChangedFiles";
 import { createHash, randomUUID } from "node:crypto";
 import { isBrowserUseSelection } from "@octant/plugin-host/browser-use";
 import { isComputerUseSelection } from "@octant/plugin-host/computer-use";
@@ -97,18 +97,18 @@ import {
   decodeCodeOperationResult,
   decodeCodeRepositoryTestStatus,
   type CodeApprovalEffect,
-  type CodeAttachmentId,
-  type CodeAttachmentReference,
+  type CheckoutAttachmentId,
+  type CheckoutAttachmentReference,
   type CodeApprovalId,
   type CodeCheckoutId,
   type CodeCheckpoint,
   type CodeCheckoutIdentity,
-  type CodeConversationTurn,
+  type CheckoutConversationTurn,
   type CodeRewindFilesUnavailableDetail,
   type CodeRewindFilesUnavailableReason,
   type CodeEvidenceReference,
   type CodeEvidenceContentId,
-  type CodeFailure,
+  type CheckoutThreadFailure,
   type CodeGitDraftReview,
   type CodeOperationFailure,
   type CodeOperationEvent,
@@ -149,15 +149,15 @@ import {
 import type { FramedExternalContent } from "../context/externalContentFraming";
 import {
   composeCodeProfileContext,
-  type CodeTurnSentContext,
+  type CheckoutTurnSentContext,
   type ComposedCodeProfileContext,
-} from "./codeTurnContext";
+} from "./checkoutTurnContext";
 import {
   checkoutWriters,
   rootsOverlap,
   turnFolders,
   turnFoldersOverlap,
-} from "./codeTurnOwnership";
+} from "./checkoutTurnOwnership";
 import type { CodeProfileSkillResolver } from "./codeProfileSkillResolver";
 import {
   authorizeCodeOperation,
@@ -168,7 +168,7 @@ import {
   threadReachesCheckout,
   type CodeCheckoutReachScope,
   type CodeOperation,
-} from "@octant/domain/code-policy";
+} from "@octant/domain/checkout-thread-policy";
 import {
   hostProviderTurnRefusal,
   providerHoldsLevelWithoutSandbox,
@@ -208,7 +208,7 @@ import { ProcessConfinementError } from "../process/seatbeltProfile";
 import type { TerminalBrowserGrantService } from "./terminalBrowserGrantService";
 import type { TerminalLauncher, TerminalObserveOptions } from "./terminalService";
 import { liveFramesOf } from "./terminalLiveFrames";
-import type { CodeAttachmentStore } from "./codeAttachmentStore";
+import type { CheckoutAttachmentStore } from "./checkoutAttachmentStore";
 import type { CodeApprovalValidationPort } from "./codeOperationApprovalStore";
 import { RepositoryTestRuns, type RepositoryTestPassedListener } from "./repositoryTestRuns";
 import { ReviewFindingServiceError } from "./reviewFindingService";
@@ -480,7 +480,7 @@ export interface CodeOperationEventPort {
     operationId: CodeOperationId,
   ) =>
     | Pick<
-        CodeConversationTurn,
+        CheckoutConversationTurn,
         "operationId" | "checkoutId" | "checkpoint" | "status" | "reviewPreview"
       >
     | undefined;
@@ -550,7 +550,7 @@ export interface CodeOperationEventPort {
 
 export class CodeOperationSnapshotRequiredError extends Error {
   override readonly name = "CodeOperationSnapshotRequiredError";
-  readonly failure: CodeFailure = {
+  readonly failure: CheckoutThreadFailure = {
     category: "stale",
     message: "Operation replay requires a snapshot.",
   };
@@ -1378,7 +1378,7 @@ export interface CodeOperationTurnPort {
      * Which of the context blocks are Octant's instructions and skills, so the
      * window of a runtime that reports no categories can count them.
      */
-    readonly sentContext?: CodeTurnSentContext;
+    readonly sentContext?: CheckoutTurnSentContext;
     /** Images this turn carries, already read from the host's own store. */
     readonly attachments?: ReadonlyArray<ProviderAttachmentInput>;
     /**
@@ -1502,7 +1502,7 @@ export interface CodeOperationTurnPort {
     }
   >;
   /** What running turns are waiting on, before any window's authority is applied. */
-  readonly pendingRequests?: () => ReadonlyArray<CodeTurnPendingRequest>;
+  readonly pendingRequests?: () => ReadonlyArray<CheckoutTurnPendingRequest>;
   /** Whether a turn of this thread was noted, runs, or waits on the person. */
   readonly holdsTurn?: (threadId: string) => boolean;
   /**
@@ -1516,7 +1516,7 @@ export interface CodeOperationTurnPort {
     readonly operationId: CodeOperationId;
     readonly refresh: boolean;
     readonly admissionCurrent?: () => boolean;
-  }) => Promise<CodeTurnReviewPreview | undefined>;
+  }) => Promise<CheckoutTurnReviewPreview | undefined>;
   /**
    * The other threads with a live turn that may write to this checkout root.
    * A port that cannot say refuses nothing, so a restore is never held up by
@@ -1535,7 +1535,7 @@ export interface CodeOperationTurnPort {
 }
 
 /** One approval or question a running turn is parked on, as its stream journaled it. */
-export type CodeTurnPendingRequest = {
+export type CheckoutTurnPendingRequest = {
   readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
   readonly requestedAt: UtcTimestamp;
@@ -1979,7 +1979,7 @@ export interface CodeOperationServiceOptions {
    * The images threads have staged. Optional: a host without one refuses a
    * turn that names an attachment rather than silently sending it without.
    */
-  readonly attachments?: CodeAttachmentStore;
+  readonly attachments?: CheckoutAttachmentStore;
   /** Gives each local turn the thread's durable folder for runtime scratch. */
   readonly runtimeScratch?: Pick<ThreadRuntimeScratch, "forLaunch">;
   /** Whether the thread's own provider and model can read an image. */
@@ -2021,7 +2021,7 @@ export interface CodeOperationServiceOptions {
   readonly conversationTurns?: (
     threadId: ThreadId,
     options?: { readonly includeRewound?: boolean },
-  ) => ReadonlyArray<CodeConversationTurn> | undefined;
+  ) => ReadonlyArray<CheckoutConversationTurn> | undefined;
   /**
    * Whether a rewind keeping turns through `lastKeptTurn` continues a copy of
    * the provider's own session rather than a text handoff, as the rewind's
@@ -4591,11 +4591,11 @@ export class CodeOperationService {
   #latestTurnCapture(
     threadId: ThreadId,
     operationId: CodeOperationId,
-  ): CodeTurnReviewCapture | undefined {
+  ): CheckoutTurnReviewCapture | undefined {
     if (this.#options.events.reviewSource !== undefined)
       return this.#options.events.reviewSource(threadId, operationId)?.reviewPreview?.capture;
     let cursor = 0;
-    let latest: CodeTurnReviewCapture | undefined;
+    let latest: CheckoutTurnReviewCapture | undefined;
     for (;;) {
       const frames = this.#replay(threadId, operationId, cursor, 256).frames;
       for (const frame of frames)
@@ -4619,7 +4619,7 @@ export class CodeOperationService {
   ) {
     let observation: ReturnType<CodeOperationGitPort["observe"]> | undefined;
     const assessments = new Map<string, Promise<ReviewAnchorAssessment>>();
-    const captures = new Map<string, CodeTurnReviewCapture | undefined>();
+    const captures = new Map<string, CheckoutTurnReviewCapture | undefined>();
     const readObservation =
       git === undefined
         ? undefined
@@ -4655,7 +4655,7 @@ export class CodeOperationService {
     git: CodeOperationGitPort | undefined,
     readObservation?: () => ReturnType<CodeOperationGitPort["observe"]>,
     threadId?: ThreadId,
-    readCapture?: () => CodeTurnReviewCapture | undefined,
+    readCapture?: () => CheckoutTurnReviewCapture | undefined,
   ): Promise<ReviewAnchorAssessment> {
     try {
       if (revision.kind === "turn-capture") {
@@ -5638,7 +5638,7 @@ export class CodeOperationService {
     checkout: CodeCheckoutIdentity,
     root: NonNullable<Awaited<ReturnType<CodeOperationAuthorityPort["resolveCheckoutRoot"]>>>,
     /** The images the caller resolved for a starting provider turn. */
-    attachments: ReadonlyArray<CodeAttachmentReference>,
+    attachments: ReadonlyArray<CheckoutAttachmentReference>,
     admissionCurrent?: () => boolean,
     initiator: CodeOperationInitiator = "agent",
     routineRun?: AutomationRunReference,
@@ -7754,9 +7754,9 @@ export class CodeOperationService {
   ):
     | {
         readonly status: "ok";
-        readonly all: ReadonlyArray<CodeConversationTurn>;
-        readonly removed: ReadonlyArray<CodeConversationTurn>;
-        readonly kept: ReadonlyArray<CodeConversationTurn>;
+        readonly all: ReadonlyArray<CheckoutConversationTurn>;
+        readonly removed: ReadonlyArray<CheckoutConversationTurn>;
+        readonly kept: ReadonlyArray<CheckoutConversationTurn>;
       }
     | { readonly status: "refused"; readonly result: CodeOperationResult } {
     const refused = (category: "unavailable" | "conflict" | "invalid", message: string) =>
@@ -7784,7 +7784,7 @@ export class CodeOperationService {
   #rewindFilePoint(
     thread: ThreadWithCheckout,
     checkout: CodeCheckoutIdentity,
-    all: ReadonlyArray<CodeConversationTurn>,
+    all: ReadonlyArray<CheckoutConversationTurn>,
     fromOperationId: CodeOperationId,
   ):
     | { readonly kind: "checkpoint"; readonly checkpoint: CodeCheckpoint }
@@ -9024,7 +9024,7 @@ export class CodeOperationService {
     windowId: WindowId,
     thread: ThreadWithCheckout,
     checkoutRoot: string,
-    references: ReadonlyArray<CodeAttachmentReference>,
+    references: ReadonlyArray<CheckoutAttachmentReference>,
     admissionCurrent?: () => boolean,
     rootIdentity?: { readonly device: string; readonly inode: string },
     routineRun?: AutomationRunReference,
@@ -9139,7 +9139,7 @@ export class CodeOperationService {
     const issueContext =
       this.#options.peekIssueContextFramed?.(String(thread.id)) ??
       this.#options.takeIssueContextFramed?.(String(thread.id));
-    const sentContext: CodeTurnSentContext = {
+    const sentContext: CheckoutTurnSentContext = {
       instructions: profileContext.sent.instructions,
       skills: [...skillContext, ...profileContext.sent.skills],
     };
@@ -9537,7 +9537,7 @@ export class CodeOperationService {
    */
   async #describeStartImages(
     thread: ThreadWithCheckout,
-    references: ReadonlyArray<CodeAttachmentReference>,
+    references: ReadonlyArray<CheckoutAttachmentReference>,
     signal: AbortSignal,
   ): Promise<
     | { readonly status: "described"; readonly images: DescribedStartImages }
@@ -9601,7 +9601,7 @@ export class CodeOperationService {
    */
   async #recordedDescriptions(
     command: Extract<CodeOperationCommand, { readonly kind: "start-provider-turn" }>,
-    references: ReadonlyArray<CodeAttachmentReference>,
+    references: ReadonlyArray<CheckoutAttachmentReference>,
   ): Promise<ReadonlyArray<string> | undefined> {
     const frames = this.#replay(command.threadId, command.operationId, 0, 256).frames;
     const start = frames.find((frame) => frame.event.kind === "conversation-turn-started");
@@ -9632,9 +9632,9 @@ export class CodeOperationService {
    */
   #startingAttachments(
     threadId: ThreadId,
-    attachmentIds: ReadonlyArray<CodeAttachmentId> | undefined,
+    attachmentIds: ReadonlyArray<CheckoutAttachmentId> | undefined,
   ):
-    | { readonly status: "ok"; readonly attachments: ReadonlyArray<CodeAttachmentReference> }
+    | { readonly status: "ok"; readonly attachments: ReadonlyArray<CheckoutAttachmentReference> }
     | { readonly status: "unknown" } {
     if (attachmentIds === undefined || attachmentIds.length === 0) {
       return { status: "ok", attachments: [] };
@@ -9653,7 +9653,7 @@ export class CodeOperationService {
    */
   async #attachedFilePaths(
     threadId: ThreadId,
-    references: ReadonlyArray<CodeAttachmentReference>,
+    references: ReadonlyArray<CheckoutAttachmentReference>,
   ): Promise<ReadonlyArray<AttachedFileByPath> | undefined> {
     const attachments = this.#options.attachments;
     if (attachments === undefined) return undefined;
@@ -9682,7 +9682,7 @@ export class CodeOperationService {
    */
   async #attachmentInputs(
     threadId: ThreadId,
-    references: ReadonlyArray<CodeAttachmentReference>,
+    references: ReadonlyArray<CheckoutAttachmentReference>,
   ): Promise<ReadonlyArray<ProviderAttachmentInput> | undefined> {
     if (references.length === 0) return [];
     const attachments = this.#options.attachments;
@@ -10405,7 +10405,7 @@ export class CodeOperationService {
  */
 function recordedTurnAttachments(
   frames: ReadonlyArray<CodeOperationEventFrame>,
-): ReadonlyArray<CodeAttachmentReference> {
+): ReadonlyArray<CheckoutAttachmentReference> {
   for (const frame of frames) {
     if (frame.event.kind === "conversation-turn-started") return frame.event.attachments ?? [];
   }

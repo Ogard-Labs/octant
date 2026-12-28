@@ -16,7 +16,7 @@ import { samePollingData } from "../polling/samePollingData";
 import type { ThreadNavigationItem } from "../shell/navigationModel";
 import { readThrough } from "../threads/readCursorStore";
 import { hostReadStates, readStateOf, type ThreadReadSync } from "../threads/threadReadSync";
-import type { WorkReadCursorStore } from "./workReadCursors";
+import type { FolderThreadReadCursorStore } from "./folderThreadReadCursors";
 
 export type FolderThreadNavigationStatus = "loading" | "ready" | "unavailable";
 
@@ -143,7 +143,7 @@ export interface UseFolderThreadNavigationOptions {
   readonly navigationRefreshMs?: number;
   readonly changeRevision?: number;
   /** Where this device records what it has read; absent leaves Work without read state. */
-  readonly readCursorStore?: WorkReadCursorStore;
+  readonly readCursorStore?: FolderThreadReadCursorStore;
   /** Where the host's read state is observed; absent, this device's own cursors decide. */
   readonly readSync?: ThreadReadSync;
   /** The Work thread in view, which counts as read as its position moves. */

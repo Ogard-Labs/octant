@@ -32,7 +32,10 @@ export function sidebarThreads(input: {
   readonly readyModes: ReadonlyArray<ThreadRoute>;
   readonly navigation: Pick<
     ShellNavigationModel,
-    "markedChatNavigation" | "workProjectThreads" | "codeSidebarThreads" | "withProviderMark"
+    | "markedFolderlessThreadNavigation"
+    | "workProjectThreads"
+    | "codeSidebarThreads"
+    | "withProviderMark"
   >;
   readonly server: Pick<
     ServerCodeProjects,
@@ -53,7 +56,7 @@ export function sidebarThreads(input: {
   );
   const localIds = new Set<string>(input.allProjects.map((project) => project.id));
   const sources = {
-    chat: navigation.markedChatNavigation,
+    chat: navigation.markedFolderlessThreadNavigation,
     work: navigation.workProjectThreads,
     code: navigation.codeSidebarThreads,
   };

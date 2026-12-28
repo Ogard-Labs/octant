@@ -10,7 +10,7 @@ import type {
   ProjectId,
   RemoveArchivedWorktreeResult,
 } from "@octant/contracts";
-import type { CodeWorktreeIgnoredFilesPolicy } from "@octant/contracts/code";
+import type { CodeWorktreeIgnoredFilesPolicy } from "@octant/contracts/checkout-threads";
 import type { ManagedWorktreeReceipt } from "./managedWorktreeReceiptStore";
 import type { ManagedWorktreeService } from "./managedWorktreeService";
 import type { LoadedManagedWorktreeSet } from "./managedWorktreeSetReceiptStore";

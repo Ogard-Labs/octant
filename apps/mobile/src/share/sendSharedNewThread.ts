@@ -2,7 +2,7 @@ import {
   createMobileFolderlessThread,
   loadMobileFolderlessThread,
   MobileInboxFailure,
-  sendMobileChatTurn,
+  sendMobileFolderlessTurn,
   type MobileInboxRow,
   type MobileRemoteTransport,
   type RemoteSessionStanding,
@@ -39,7 +39,7 @@ function titleForSharedChat(
 /**
  * Executes New thread from the "Send to…" sheet when the person taps Send.
  * The thread is created only on Send (so discarding never leaves an empty
- * thread), attachments upload through `uploadMobileChatAttachment`, and
+ * thread), attachments upload through `uploadMobileFolderlessAttachment`, and
  * unmodified shared text is never marked `typedByPerson`.
  *
  * Refuses stale, unreachable, or restricted computers without sending anything
@@ -91,7 +91,7 @@ export async function sendSharedNewThread(input: {
         message: uploaded.rejected ? uploaded.message : MOBILE_COPY.attachFailed,
       };
     }
-    await sendMobileChatTurn({
+    await sendMobileFolderlessTurn({
       transport: input.transport,
       threadId,
       expectedVersion: thread.version,

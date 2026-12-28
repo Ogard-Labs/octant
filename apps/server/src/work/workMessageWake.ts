@@ -4,7 +4,7 @@ import {
   type CoordinatorWorkerState,
   type EventEnvelope,
   type MessageSender,
-  type WorkAccess,
+  type FolderThreadAccess,
 } from "@octant/contracts";
 import { decideMessageWake, type MessageWakeDefaults } from "@octant/domain";
 import { agentThreadMessageWakePrompt } from "@octant/domain/agent-thread-message";
@@ -20,7 +20,7 @@ export interface WorkMessageWakeThread {
   readonly messageWake: boolean;
   readonly completed: boolean;
   /** The thread's Work access level; Plan threads are never woken. */
-  readonly access?: WorkAccess;
+  readonly access?: FolderThreadAccess;
   /** Present on a Work worker: the coordinator thread that started it. */
   readonly coordinatorThreadId?: string;
   /** Present when a person turned off Wake for coordinator on a Work worker. */

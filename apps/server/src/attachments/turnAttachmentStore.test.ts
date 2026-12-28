@@ -5,31 +5,31 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   MAX_CODE_ATTACHMENT_BYTES,
   MAX_CODE_TURN_ATTACHMENTS,
-  decodeCodeAttachmentId,
+  decodeCheckoutAttachmentId,
   decodeThreadId,
   type ThreadId,
-  type CodeAttachmentId,
-  type CodeAttachmentMediaType,
-  type CodeAttachmentReference,
+  type CheckoutAttachmentId,
+  type CheckoutAttachmentMediaType,
+  type CheckoutAttachmentReference,
 } from "@octant/contracts";
 import {
   MAX_WORK_ATTACHMENT_BYTES,
   MAX_WORK_TURN_ATTACHMENTS,
-  decodeWorkAttachmentId,
-  type WorkAttachmentId,
-  type WorkAttachmentMediaType,
-  type WorkAttachmentReference,
+  decodeFolderAttachmentId,
+  type FolderAttachmentId,
+  type FolderAttachmentMediaType,
+  type FolderAttachmentReference,
 } from "@octant/contracts";
 import {
-  CodeAttachmentInvalid,
-  CodeAttachmentStore,
-  CodeAttachmentTooLarge,
-} from "../code/codeAttachmentStore";
+  CheckoutAttachmentInvalid,
+  CheckoutAttachmentStore,
+  CheckoutAttachmentTooLarge,
+} from "../code/checkoutAttachmentStore";
 import {
-  WorkAttachmentInvalid,
-  WorkAttachmentStore,
-  WorkAttachmentTooLarge,
-} from "../work/workAttachmentStore";
+  FolderAttachmentInvalid,
+  FolderAttachmentStore,
+  FolderAttachmentTooLarge,
+} from "../work/folderAttachmentStore";
 import type { TurnAttachmentReferenceShape, TurnAttachmentStore } from "./turnAttachmentStore";
 
 /**
@@ -413,28 +413,38 @@ function turnAttachmentSuite<
   });
 }
 
-turnAttachmentSuite<ThreadId, CodeAttachmentId, CodeAttachmentMediaType, CodeAttachmentReference>({
+turnAttachmentSuite<
+  ThreadId,
+  CheckoutAttachmentId,
+  CheckoutAttachmentMediaType,
+  CheckoutAttachmentReference
+>({
   name: "Code",
   scopesDirectory: "code-threads",
   maxBytes: MAX_CODE_ATTACHMENT_BYTES,
   maxTurnAttachments: MAX_CODE_TURN_ATTACHMENTS,
-  tooLarge: CodeAttachmentTooLarge,
-  invalid: CodeAttachmentInvalid,
-  makeStore: (root) => new CodeAttachmentStore(root),
+  tooLarge: CheckoutAttachmentTooLarge,
+  invalid: CheckoutAttachmentInvalid,
+  makeStore: (root) => new CheckoutAttachmentStore(root),
   threadId: (n) => decodeThreadId(`20000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`),
   attachmentId: (n) =>
-    decodeCodeAttachmentId(`30000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`),
+    decodeCheckoutAttachmentId(`30000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`),
 });
 
-turnAttachmentSuite<ThreadId, WorkAttachmentId, WorkAttachmentMediaType, WorkAttachmentReference>({
+turnAttachmentSuite<
+  ThreadId,
+  FolderAttachmentId,
+  FolderAttachmentMediaType,
+  FolderAttachmentReference
+>({
   name: "Work",
   scopesDirectory: "work-threads",
   maxBytes: MAX_WORK_ATTACHMENT_BYTES,
   maxTurnAttachments: MAX_WORK_TURN_ATTACHMENTS,
-  tooLarge: WorkAttachmentTooLarge,
-  invalid: WorkAttachmentInvalid,
-  makeStore: (root) => new WorkAttachmentStore(root),
+  tooLarge: FolderAttachmentTooLarge,
+  invalid: FolderAttachmentInvalid,
+  makeStore: (root) => new FolderAttachmentStore(root),
   threadId: (n) => decodeThreadId(`20000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`),
   attachmentId: (n) =>
-    decodeWorkAttachmentId(`30000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`),
+    decodeFolderAttachmentId(`30000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`),
 });

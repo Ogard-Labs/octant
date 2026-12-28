@@ -1,5 +1,5 @@
 import type {
-  CodeSettings,
+  CheckoutSettings,
   CodeWorktreeCleanupSettings,
   CodeWorktreeCleanupSweepRan,
   CodeWorktreeIgnoredFilesPolicy,
@@ -7,7 +7,7 @@ import type {
   CodeWorktreeProjectCleanupOverride,
   CodeWorktreeProjectOverride,
   CodeWorktreeSettings,
-} from "@octant/contracts/code";
+} from "@octant/contracts/checkout-threads";
 import type { ProjectId, SettingsSettingId } from "@octant/contracts";
 import {
   hasAutomaticWorktreeCleanup,
@@ -24,7 +24,7 @@ import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { shortDefaultFolderPath } from "../settings/defaultFolderDisplay";
-import type { CodeSettingsUpdate } from "./CodeSettingsView";
+import type { CheckoutSettingsUpdate } from "./CheckoutSettingsView";
 
 const EVERY_PROJECT = "__every__";
 const DEFAULT_INACTIVITY_DAYS = 30;
@@ -202,8 +202,8 @@ export interface CodeWorktreeSettingsSectionProps {
   readonly offerEnvFileCloning?: boolean;
   readonly codeProjects?: ReadonlyArray<{ readonly id: string; readonly name: string }> | undefined;
   readonly focusedSetting?: SettingsSettingId | undefined;
-  readonly settings: CodeSettings;
-  readonly onUpdate: (input: CodeSettingsUpdate) => Promise<boolean>;
+  readonly settings: CheckoutSettings;
+  readonly onUpdate: (input: CheckoutSettingsUpdate) => Promise<boolean>;
   /** Local desktop only: opens a native directory picker and returns the chosen path. */
   readonly pickLocation?: (() => Promise<string | undefined>) | undefined;
   /** Local host only: checks whether a custom location exists, will be created, or is unmounted. */

@@ -4,12 +4,12 @@ import { openHeldRead } from "./heldRead";
 import { paceReply } from "./replyPace";
 import { orSilent, SILENT_WINDOW_READ_MS } from "./silence";
 import {
-  applyChatAttemptFrame,
-  latestActiveChatAttempt,
+  applyFolderlessAttemptFrame,
+  latestActiveFolderlessAttempt,
   subscribeMobileChatEvents,
 } from "@octant/client-runtime";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
-import type { ChatEventFrame, FolderlessThreadView } from "@octant/contracts";
+import type { FolderlessThreadEventFrame, FolderlessThreadView } from "@octant/contracts";
 import {
   MOBILE_CHAT_IDLE_REFRESH_INITIAL_DELAY_MS,
   RECONNECTING_AFTER_FAILURES,
@@ -21,7 +21,7 @@ import {
  * does not: it waits for a reset that may be hours away.
  */
 function awaitsReply(view: FolderlessThreadView): boolean {
-  const attempt = latestActiveChatAttempt(view);
+  const attempt = latestActiveFolderlessAttempt(view);
   return attempt !== undefined && attempt.usageLimit === undefined;
 }
 
@@ -73,7 +73,7 @@ export async function runChatEventLoop(input: {
   let needsReload = false;
   let idleDelayMs = MOBILE_CHAT_IDLE_REFRESH_INITIAL_DELAY_MS;
   let consecutiveFailures = 0;
-  let arrived: ChatEventFrame[] = [];
+  let arrived: FolderlessThreadEventFrame[] = [];
   // Whose words are streaming, since the first of each reply is drawn at once.
   let streamedAttempt: string | undefined;
   let endStream: () => void = () => undefined;
@@ -85,7 +85,7 @@ export async function runChatEventLoop(input: {
     const held = input.view();
     let view = held;
     for (const frame of frames) {
-      const grown = applyChatAttemptFrame(view, frame);
+      const grown = applyFolderlessAttemptFrame(view, frame);
       if (grown === undefined) {
         // Later frames build on this one, so stop and read the window.
         needsReload = true;

@@ -1,9 +1,9 @@
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { CodeFileListingClient } from "@octant/client-runtime/code-file-listing-client";
 import type { BrowserCapture, BrowserThreadId } from "@octant/contracts";
 import type { ThreadId } from "@octant/contracts/thread-id";
-import type { CodeCheckoutId } from "@octant/contracts/code";
+import type { CodeCheckoutId } from "@octant/contracts/checkout-threads";
 import type { CodeOperationId, CodeOperationResult } from "@octant/contracts/code-operations";
 import type { WorkspaceTab } from "@octant/contracts/shell";
 import type { CodeDiffProjection } from "../code/CodeDiffPane";
@@ -111,7 +111,7 @@ async function* quietStream(_query: unknown, signal?: AbortSignal): AsyncGenerat
 export function terminalClient(
   output: string = TERMINAL_OUTPUT,
 ): Pick<
-  CodeClient,
+  CheckoutThreadClient,
   "executeOperation" | "operationContent" | "subscribeOperation" | "watchTerminal"
 > {
   return {
@@ -120,7 +120,7 @@ export function terminalClient(
     subscribeOperation: quietStream,
     watchTerminal: quietStream,
   } as unknown as Pick<
-    CodeClient,
+    CheckoutThreadClient,
     "executeOperation" | "operationContent" | "subscribeOperation" | "watchTerminal"
   >;
 }
@@ -287,14 +287,14 @@ export const REVIEW_PROJECTION: CodeDiffProjection = {
 } as CodeDiffProjection;
 
 export function reviewClient(): Pick<
-  CodeClient,
+  CheckoutThreadClient,
   "operationContent" | "executeOperation" | "readProviderFileReview"
 > {
   return {
     operationContent: async () => new TextEncoder().encode(REVIEW_DIFF),
     executeOperation: never,
   } as unknown as Pick<
-    CodeClient,
+    CheckoutThreadClient,
     "operationContent" | "executeOperation" | "readProviderFileReview"
   >;
 }

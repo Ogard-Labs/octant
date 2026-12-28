@@ -7,11 +7,11 @@ import {
   decodeUtcTimestamp,
   LOCAL_HOST_ID,
   type ProviderUsageLimit,
-  type WorkTurnState,
+  type FolderTurnState,
 } from "@octant/contracts";
 import { ManagedWorktreeService } from "../code/managedWorktreeService";
 import { deterministicUuid } from "../deterministicUuid";
-import { readAggregateVersion } from "../persistence/chatProjection";
+import { readAggregateVersion } from "../persistence/folderlessThreadProjection";
 import { makePersistenceLive, Persistence } from "../persistence/persistenceService";
 import type { PersistenceService } from "../persistence/persistenceService";
 import {
@@ -205,7 +205,7 @@ function holdCancels(host: RealWorkflowHost) {
   };
 }
 
-const ENDED: ReadonlyArray<WorkTurnState["status"]> = ["completed", "cancelled", "failed"];
+const ENDED: ReadonlyArray<FolderTurnState["status"]> = ["completed", "cancelled", "failed"];
 
 function turnEnded(host: RealWorkflowHost, requestId: string): boolean {
   const status = host.turn(requestId)?.status;

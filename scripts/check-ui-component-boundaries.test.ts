@@ -96,7 +96,7 @@ describe("UI component boundary check", () => {
     const longHandler = "const value = event.currentTarget.files?.item(0);".repeat(20);
     expect(
       findRawControlBoundaryViolations({
-        "apps/web/src/work/WorkComposer.tsx": `<input onChange={(event) => { ${longHandler} }} type="file" />`,
+        "apps/web/src/work/FolderComposer.tsx": `<input onChange={(event) => { ${longHandler} }} type="file" />`,
       }),
     ).toEqual([]);
   });

@@ -13,7 +13,7 @@ import { createNativeHarnessComposition } from "../harness/nativeHarnessComposit
 import { ToolCallAuthorityService } from "../toolCallAuthorityService";
 import { ServerConnection } from "./serverConnection";
 import {
-  bindServerCodeTurn,
+  bindServerCheckoutTurn,
   SERVER_RUNTIME_NOT_HARNESS,
   serverCodeCheckout,
   serverCodeCheckoutRoot,
@@ -153,7 +153,7 @@ describe.skipIf(!canRunThrowawaySshd)("a server Project's turn", () => {
       clock: () => "2026-11-01T12:00:00.000Z",
     });
     const recorded: Array<{ command: string; status: string; exitCode?: number }> = [];
-    const bound = bindServerCodeTurn(
+    const bound = bindServerCheckoutTurn(
       {
         store: {
           codeProject: (id) => (id === String(project.id) ? project : undefined),

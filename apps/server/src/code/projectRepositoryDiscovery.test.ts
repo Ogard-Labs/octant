@@ -26,14 +26,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createExistingWorktreeCodeCheckoutObservation,
   createExistingWorktreeCodeFileRootAuthority,
-} from "../wiring/code";
+} from "../wiring/checkoutThreads";
 import { createManagedWorktreeNodePorts } from "./managedWorktreeNodePorts";
 import {
   discoverProjectRepositories,
   parseCodeWorkspaceJson,
   parseCommittedGitModules,
 } from "./projectRepositoryDiscovery";
-import { turnChangedFiles, turnChangedFilesAcrossRepositories } from "./codeTurnChangedFiles";
+import { turnChangedFiles, turnChangedFilesAcrossRepositories } from "./checkoutTurnChangedFiles";
 import { GitService } from "./gitService";
 import { GitObservationPort } from "./gitObservationPort";
 import { GitMutationPort } from "./gitMutationPort";

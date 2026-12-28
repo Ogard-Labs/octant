@@ -1,4 +1,4 @@
-import type { CodeConversationTurn } from "@octant/contracts";
+import type { CheckoutConversationTurn } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import { chooseCodeForkPoint } from "./codeForkPoint";
 
@@ -11,8 +11,8 @@ const checkpoint = (n: string) => ({
 /** Only the fields a fork point reads; the rest of a turn does not decide it. */
 function turn(
   operationId: string,
-  facts: Partial<Pick<CodeConversationTurn, "status" | "checkpoint" | "executionPolicy">> = {},
-): CodeConversationTurn {
+  facts: Partial<Pick<CheckoutConversationTurn, "status" | "checkpoint" | "executionPolicy">> = {},
+): CheckoutConversationTurn {
   return { operationId, status: "completed", ...facts } as never;
 }
 

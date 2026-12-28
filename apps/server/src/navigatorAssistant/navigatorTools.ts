@@ -22,7 +22,7 @@ import {
   isNavigatorManagedSetting,
   navigatorManagedSettings,
 } from "@octant/domain";
-import type { AppManagedToolSet } from "../chat/chatTurnRunner";
+import type { AppManagedToolSet } from "../chat/folderlessTurnRunner";
 import { withToolFamilyHelp } from "../providers/appManagedToolSet";
 import type { NavigatorOpenTarget } from "./navigatorOpenRequests";
 import type {

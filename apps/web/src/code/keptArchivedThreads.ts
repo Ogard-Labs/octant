@@ -1,4 +1,4 @@
-import type { ThreadWithCheckout } from "@octant/contracts/code";
+import type { ThreadWithCheckout } from "@octant/contracts/checkout-threads";
 
 /**
  * The window's thread list with the archived threads it already knows.

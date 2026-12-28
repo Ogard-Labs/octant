@@ -34,7 +34,7 @@ import {
   SCRIPTED_WORKFLOW_THREAD_LINK_AGGREGATE_TYPE,
 } from "@octant/contracts/scripted-workflows";
 import { purgeAgentRunSubjectContent } from "./agentRunContentStore";
-import { purgeThreadContent } from "./chatProjection";
+import { purgeThreadContent } from "./folderlessThreadProjection";
 import { purgeContextCompactions, purgeContextSubjectContent } from "./contextProjection";
 import { THREAD_RETENTION_AGGREGATE } from "./threadRetentionProjection";
 import { REPLICA_ARTIFACT_EVENT_NAMES } from "../replica/replicaArtifactEvents";

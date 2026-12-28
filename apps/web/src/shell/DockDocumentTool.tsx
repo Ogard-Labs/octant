@@ -4,10 +4,10 @@ import { Pencil } from "../ui/icons";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { ToolUnavailable, toolCannotOpen } from "./ToolUnavailable";
 import { PaneBar } from "./PaneBar";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { ThreadId } from "@octant/contracts/thread-id";
-import type { CodeCheckoutId, CodeRelativePath } from "@octant/contracts/code";
-import { decodeCodeRelativePath } from "@octant/contracts/code";
+import type { CodeCheckoutId, CodeRelativePath } from "@octant/contracts/checkout-threads";
+import { decodeCodeRelativePath } from "@octant/contracts/checkout-threads";
 import { useEffect, useState } from "react";
 import { useCodeFileChangeWatch, noticeTouches } from "../code/useCodeFileChangeWatch";
 import { MiddleTruncatedText } from "../lib/MiddleTruncatedText";
@@ -15,7 +15,7 @@ import { Markdown } from "../markdown/Markdown";
 import { useFileDisplay } from "../privacy/displayMask";
 
 export interface DockDocumentToolProps {
-  readonly client: Pick<CodeClient, "openFile" | "content">;
+  readonly client: Pick<CheckoutThreadClient, "openFile" | "content">;
   readonly threadId: ThreadId;
   readonly checkoutId?: CodeCheckoutId;
   /** Checkout-relative path of the document the thread wrote. */

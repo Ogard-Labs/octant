@@ -4,16 +4,16 @@ import { Schema } from "effect";
 import { NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ThreadId } from "./threadId";
 import {
-  ChatTranscriptSearchMatchRange,
-  ChatTurnId,
+  FolderlessTranscriptSearchMatchRange,
+  FolderlessTurnId,
   MAX_CHAT_TRANSCRIPT_SEARCH_HITS,
   MAX_CHAT_TRANSCRIPT_SEARCH_QUERY_LENGTH,
   MAX_CHAT_TRANSCRIPT_SEARCH_SNIPPET_LENGTH,
-} from "./chat";
+} from "./folderlessThreads";
 import { CanvasId } from "./canvasIdentity";
 import { CodeOperationId } from "./codeOperations";
 import { ProjectId } from "./projects";
-import { WorkTurnId } from "./workTurns";
+import { FolderTurnId } from "./folderTurns";
 
 /**
  * Work and Code message search answer with the same bounds as Chat's, so one
@@ -31,26 +31,26 @@ const TranscriptSearchHitFields = {
   projectId: ProjectId,
   snippet: Schema.String.check(Schema.isMaxLength(MAX_CHAT_TRANSCRIPT_SEARCH_SNIPPET_LENGTH)),
   matchRanges: Schema.optional(
-    Schema.Array(ChatTranscriptSearchMatchRange).check(Schema.isMaxLength(8)),
+    Schema.Array(FolderlessTranscriptSearchMatchRange).check(Schema.isMaxLength(8)),
   ),
 };
 
 /** One Work message match: the turn whose prompt or reply holds the text. */
-export const WorkTranscriptSearchHit = Schema.Struct({
+export const FolderTranscriptSearchHit = Schema.Struct({
   threadId: ThreadId,
-  turnId: WorkTurnId,
+  turnId: FolderTurnId,
   ...TranscriptSearchHitFields,
 });
-export type WorkTranscriptSearchHit = typeof WorkTranscriptSearchHit.Type;
+export type FolderTranscriptSearchHit = typeof FolderTranscriptSearchHit.Type;
 
-export const WorkTranscriptSearch = Schema.Struct({
+export const FolderTranscriptSearch = Schema.Struct({
   query: Schema.String.check(Schema.isMaxLength(MAX_CHAT_TRANSCRIPT_SEARCH_QUERY_LENGTH)),
-  hits: Schema.Array(WorkTranscriptSearchHit).check(
+  hits: Schema.Array(FolderTranscriptSearchHit).check(
     Schema.isMaxLength(MAX_CHAT_TRANSCRIPT_SEARCH_HITS),
   ),
   truncated: Schema.Boolean,
 });
-export type WorkTranscriptSearch = typeof WorkTranscriptSearch.Type;
+export type FolderTranscriptSearch = typeof FolderTranscriptSearch.Type;
 
 /**
  * One Code message match: the provider turn, named by its operation, whose
@@ -72,8 +72,8 @@ export const CodeTranscriptSearch = Schema.Struct({
 });
 export type CodeTranscriptSearch = typeof CodeTranscriptSearch.Type;
 
-export const decodeWorkTranscriptSearch = Schema.decodeUnknownSync(
-  WorkTranscriptSearch,
+export const decodeFolderTranscriptSearch = Schema.decodeUnknownSync(
+  FolderTranscriptSearch,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeCodeTranscriptSearch = Schema.decodeUnknownSync(
@@ -124,7 +124,7 @@ const ThreadSearchHitFields = {
 export const FolderlessThreadSearchHit = Schema.Struct({
   mode: Schema.Literal(THREAD_ROUTE.text),
   threadId: ThreadId,
-  turnId: Schema.optional(ChatTurnId),
+  turnId: Schema.optional(FolderlessTurnId),
   ...ThreadSearchHitFields,
   // A Chat thread may sit in no Project.
   projectId: Schema.optional(ProjectId),
@@ -133,7 +133,7 @@ export const FolderlessThreadSearchHit = Schema.Struct({
 export const FolderThreadSearchHit = Schema.Struct({
   mode: Schema.Literal(THREAD_ROUTE.folder),
   threadId: ThreadId,
-  turnId: Schema.optional(WorkTurnId),
+  turnId: Schema.optional(FolderTurnId),
   ...ThreadSearchHitFields,
 });
 

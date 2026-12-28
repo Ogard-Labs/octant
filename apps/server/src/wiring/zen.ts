@@ -1,9 +1,9 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
-import { readToolEnabledChatView } from "../chat/chatToolAuthority";
+import { readToolEnabledChatView } from "../chat/folderlessToolAuthority";
 import { hostAttachmentPicturesUnder } from "../image/attachmentPicture";
 import { randomUUID } from "node:crypto";
 import { assistantTranscript } from "../chat/assistantTranscript";
-import { createWorkTurnRouteHandler } from "../workTurnRoutes";
+import { createFolderTurnRouteHandler } from "../folderTurnRoutes";
 import type { HubActScopeSlot } from "../hub/hubActScope";
 import { createNavigatorAssistantRouteHandler } from "../navigatorAssistant/navigatorAssistantRoutes";
 import {
@@ -54,8 +54,8 @@ import type { ProvidersWiring } from "./providers";
 import type { BrowserWiring } from "./browser";
 import type { CodeRuntimeWiring } from "./codeRuntime";
 import type { CodeToolingWiring } from "./codeTooling";
-import type { ChatWiring } from "./chat";
-import type { WorkWiring } from "./work";
+import type { FolderlessThreadWiring } from "./folderlessThreads";
+import type { FolderThreadWiring } from "./folderThreads";
 import type { IntegrationsWiring } from "./integrations";
 
 export type ZenDependencies = Pick<ServerStart, "persistence"> &
@@ -74,8 +74,11 @@ export type ZenDependencies = Pick<ServerStart, "persistence"> &
   Pick<BrowserWiring, "windowHoldsProject"> &
   Pick<CodeRuntimeWiring, "codeOperationRuntime"> &
   Pick<CodeToolingWiring, "projectTerminals"> &
-  Pick<ChatWiring, "chatService" | "contributeChatTools" | "navigatorAssistantBindings"> &
-  Pick<WorkWiring, "workTurnService" | "sendThreadTurn" | "startProjectThread"> &
+  Pick<
+    FolderlessThreadWiring,
+    "folderlessThreadService" | "contributeChatTools" | "navigatorAssistantBindings"
+  > &
+  Pick<FolderThreadWiring, "folderTurnService" | "sendThreadTurn" | "startProjectThread"> &
   Pick<
     FoundationsWiring,
     "providerRuntimeRegistry" | "folderThreadProjection" | "resolveThreadStrict" | "zenDeskSlot"
@@ -108,7 +111,7 @@ export function wireZen(deps: ZenDependencies) {
     resolveThreadStrict,
     siblingThreadsService,
     hubActScopeSlot,
-    chatService,
+    folderlessThreadService,
     codeOperationRuntime,
     contributeChatTools,
     navigatorAssistantBindings,
@@ -121,7 +124,7 @@ export function wireZen(deps: ZenDependencies) {
     windowAuthorityStore,
     windowHoldsProject,
     folderThreadProjection,
-    workTurnService,
+    folderTurnService,
     zenDeskSlot,
     zenEventStore,
     githubExtensionSnapshot,
@@ -233,7 +236,11 @@ export function wireZen(deps: ZenDependencies) {
               message: "Navigator conversation is unavailable.",
             });
           }
-          const view = readToolEnabledChatView(persistence, opened.snapshot.threadId, chatService);
+          const view = readToolEnabledChatView(
+            persistence,
+            opened.snapshot.threadId,
+            folderlessThreadService,
+          );
           if (view === undefined) throw new Error("Navigator conversation is unavailable.");
           return view.thread;
         } catch (error) {
@@ -249,7 +256,7 @@ export function wireZen(deps: ZenDependencies) {
       },
       read: (threadId) => {
         try {
-          return readToolEnabledChatView(persistence, threadId, chatService);
+          return readToolEnabledChatView(persistence, threadId, folderlessThreadService);
         } catch {
           return undefined;
         }
@@ -315,7 +322,7 @@ export function wireZen(deps: ZenDependencies) {
     bindings: navigatorAssistantBindings,
     chat: {
       create: async ({ threadId, title }) => {
-        const result = await chatService.execute({
+        const result = await folderlessThreadService.execute({
           kind: THREAD_COMMAND.text.create,
           hostId: LOCAL_HOST_ID,
           threadId,
@@ -327,7 +334,7 @@ export function wireZen(deps: ZenDependencies) {
       },
       read: (threadId) => {
         try {
-          const view = readToolEnabledChatView(persistence, threadId, chatService);
+          const view = readToolEnabledChatView(persistence, threadId, folderlessThreadService);
           if (view === undefined) return undefined;
           return {
             threadId: view.thread.id,
@@ -345,7 +352,7 @@ export function wireZen(deps: ZenDependencies) {
         }
       },
       restore: async ({ threadId, expectedVersion }) => {
-        await chatService.execute({
+        await folderlessThreadService.execute({
           kind: THREAD_COMMAND.text.changeLifecycle,
           threadId,
           expectedVersion,
@@ -353,7 +360,7 @@ export function wireZen(deps: ZenDependencies) {
         });
       },
       selectModel: async ({ threadId, expectedVersion, providerInstanceId, modelId }) => {
-        await chatService.execute({
+        await folderlessThreadService.execute({
           kind: THREAD_COMMAND.text.changeProvider,
           threadId,
           expectedVersion,
@@ -398,7 +405,7 @@ export function wireZen(deps: ZenDependencies) {
     });
   const navigatorConversation = (threadId: ThreadId) => {
     try {
-      return readToolEnabledChatView(persistence, threadId, chatService)?.thread;
+      return readToolEnabledChatView(persistence, threadId, folderlessThreadService)?.thread;
     } catch {
       return undefined;
     }
@@ -540,8 +547,8 @@ export function wireZen(deps: ZenDependencies) {
         }),
       ),
   });
-  const workTurnRoutes = createWorkTurnRouteHandler({
-    service: workTurnService,
+  const folderTurnRoutes = createFolderTurnRouteHandler({
+    service: folderTurnService,
     attachmentPictures: hostAttachmentPicturesUnder(persistence.dataDirectory),
     windowAuthorityStore,
     maxJsonBodySize: MAX_JSON_REQUEST_BODY_SIZE,
@@ -551,7 +558,7 @@ export function wireZen(deps: ZenDependencies) {
       return projectId === undefined ? undefined : String(projectId);
     },
   });
-  return { navigatorAssistantRoutes, workTurnRoutes, zenBackgroundRoutes, zenRoutes, zenService };
+  return { navigatorAssistantRoutes, folderTurnRoutes, zenBackgroundRoutes, zenRoutes, zenService };
 }
 
 export type ZenWiring = ReturnType<typeof wireZen>;

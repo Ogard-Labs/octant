@@ -5,9 +5,9 @@ import {
   type SideTaskReportOwed,
   type ThreadWithFolderGrant,
 } from "@octant/contracts";
-import { ChatServiceError } from "../chat/chatService";
+import { FolderlessThreadServiceError } from "../chat/folderlessThreadService";
 import {
-  createChatSideTaskReportDeliveryPort,
+  createFolderlessSideTaskReportDeliveryPort,
   createWorkSideTaskReportDeliveryPort,
   noteRunningParent,
 } from "./sideTaskReportDeliveryPorts";
@@ -27,15 +27,21 @@ const report = (parentMode: SideTaskReportOwed["parentMode"]) =>
     owedAt: now,
   });
 
-function chatPort(lifecycle: ThreadWithoutFolder["lifecycle"], refusal?: ChatServiceError) {
+function chatPort(
+  lifecycle: ThreadWithoutFolder["lifecycle"],
+  refusal?: FolderlessThreadServiceError,
+) {
   const thread = { id: parent, version: 1, lifecycle } as unknown as ThreadWithoutFolder;
   const execute = vi.fn(async () => {
     throw (
       refusal ??
-      new ChatServiceError({ category: "invalid", message: `Chat thread is ${lifecycle}.` })
+      new FolderlessThreadServiceError({
+        category: "invalid",
+        message: `Chat thread is ${lifecycle}.`,
+      })
     );
   });
-  const port = createChatSideTaskReportDeliveryPort({
+  const port = createFolderlessSideTaskReportDeliveryPort({
     readThread: () => thread,
     readThreadView: () => undefined,
     chat: { read: () => ({ thread }) as never, execute },
@@ -61,7 +67,7 @@ describe("a parent that cannot take a side task's report", () => {
       "on a provider that takes no unattended turn",
       chatPort(
         "active",
-        new ChatServiceError({
+        new FolderlessThreadServiceError({
           category: "unauthorized",
           message: "This sign-in only runs turns a person sends.",
         }),
@@ -76,7 +82,7 @@ describe("a parent that cannot take a side task's report", () => {
   it("counts a Chat parent changed a moment ago as busy, but not one whose model pool has no model", async () => {
     const stale = chatPort(
       "active",
-      new ChatServiceError({ category: "stale", message: "Chat thread changed." }),
+      new FolderlessThreadServiceError({ category: "stale", message: "Chat thread changed." }),
     );
     await expect(stale.port.dispatch(parent, [report("chat")])).resolves.toMatchObject({
       kind: "deferred",
@@ -84,7 +90,7 @@ describe("a parent that cannot take a side task's report", () => {
     });
     const noModel = chatPort(
       "active",
-      new ChatServiceError({
+      new FolderlessThreadServiceError({
         category: "waiting",
         message: "No model in this thread's pool can take a turn now.",
       }),

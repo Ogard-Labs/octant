@@ -1,11 +1,14 @@
-import type { ChatClient } from "@octant/client-runtime/chat-client";
+import type { FolderlessThreadClient } from "@octant/client-runtime/folderless-thread-client";
 import type { NavigatorAssistantSnapshot } from "@octant/contracts";
 import { decodeThreadId } from "@octant/contracts/thread-id";
-import { decodeChatBootstrap, decodeFolderlessThreadView } from "@octant/contracts/chat";
+import {
+  decodeFolderlessThreadBootstrap,
+  decodeFolderlessThreadView,
+} from "@octant/contracts/folderless-threads";
 import type { ProviderRegistrySnapshot } from "@octant/contracts/providers";
 import { buildModelPickerGroups } from "@octant/domain";
 import { vi } from "vitest";
-import { createChatReadCursorStore } from "../chat/useChatController";
+import { createFolderlessThreadReadCursorStore } from "../chat/useFolderlessThreadController";
 import type { NavigatorConversationClients } from "./NavigatorPanel";
 
 const now = "2026-08-15T08:00:00.000Z";
@@ -108,9 +111,9 @@ function providerSnapshot(): ProviderRegistrySnapshot {
  */
 export function navigatorConversation(requested: string[] = []): NavigatorConversationClients {
   const snapshot = providerSnapshot();
-  const chatClient = {
+  const folderlessThreadClient = {
     bootstrap: vi.fn(async () =>
-      decodeChatBootstrap({
+      decodeFolderlessThreadBootstrap({
         settings: {
           defaultProviderInstanceId: NAVIGATOR_PROVIDER_ID,
           defaultModelId: "model-a",
@@ -142,10 +145,10 @@ export function navigatorConversation(requested: string[] = []): NavigatorConver
     execute: vi.fn(),
     upload: vi.fn(),
     discard: vi.fn(),
-  } as unknown as ChatClient;
+  } as unknown as FolderlessThreadClient;
   return {
-    chatClient,
-    readCursorStore: createChatReadCursorStore(),
+    folderlessThreadClient,
+    readCursorStore: createFolderlessThreadReadCursorStore(),
     modelGroups: buildModelPickerGroups({
       instances: snapshot.instances,
       observedByInstance: new Map(

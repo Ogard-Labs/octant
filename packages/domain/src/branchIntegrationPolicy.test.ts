@@ -3,7 +3,7 @@ import {
   decodeCodeCheckoutId,
   decodeCodeRelativePath,
   decodeCodeRepositoryId,
-} from "@octant/contracts/code";
+} from "@octant/contracts/checkout-threads";
 import { decodeBindingRevisionId, decodeProjectId } from "@octant/contracts/projects";
 import { describe, expect, it } from "vitest";
 import {

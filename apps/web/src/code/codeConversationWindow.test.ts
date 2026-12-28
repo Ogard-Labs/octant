@@ -1,7 +1,7 @@
 import type { ThreadId } from "@octant/contracts/thread-id";
 import type { CodeOperationId } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
-import type { CodeConversationMessage } from "./codeControllerState";
+import type { CodeConversationMessage } from "./checkoutThreadControllerState";
 import {
   NO_EARLIER_CONVERSATION,
   earlierRowState,

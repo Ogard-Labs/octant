@@ -9,7 +9,7 @@ import {
 } from "@octant/contracts/scripted-workflows";
 import { canonicalizeScriptedWorkflowJson } from "@octant/domain/scripted-workflow-canonical-json";
 import {
-  permissionModeOfWorkAccess,
+  permissionModeOfFolderThreadAccess,
   projectLimitRefusal,
   folderAccessOf,
 } from "@octant/domain/guardrail-policy";
@@ -210,7 +210,7 @@ export function scriptedWorkflowProjectLimitRefusal(
   const project = sources.readProject(projectId);
   return project === undefined || project.type === "chat"
     ? undefined
-    : projectLimitRefusal(permissionModeOfWorkAccess(level), project.accessLimit);
+    : projectLimitRefusal(permissionModeOfFolderThreadAccess(level), project.accessLimit);
 }
 
 /** A child runs at the lower of its own level and each ancestor's, never its revision's reviewed level. */

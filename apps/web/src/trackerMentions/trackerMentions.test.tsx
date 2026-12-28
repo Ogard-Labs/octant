@@ -5,7 +5,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { ChatComposer } from "../chat/ChatComposer";
+import { FolderlessComposer } from "../chat/FolderlessComposer";
 import { TrackerReferenceComposerHints } from "../tracker/TrackerReferenceComposerHints";
 import { useThreadMentions } from "../chat/useThreadMentions";
 import { listsOf } from "../threadReferences/threadReferenceLists.test-support";
@@ -67,7 +67,7 @@ function Composer(props: {
     trackerSearch: props.search,
   });
   return (
-    <ChatComposer
+    <FolderlessComposer
       draft={draft}
       isSending={false}
       model={{ options: [{ id: "model-a", label: "Model A" }], value: "model-a" }}

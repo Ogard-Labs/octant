@@ -61,7 +61,7 @@ import {
   renderProviderContextSections,
   renderProviderTurnPrompt,
   unsupportedChatCapabilities,
-  validateChatTurnInput,
+  validateFolderlessTurnInput,
 } from "@octant/provider-sdk/chat-conformance";
 import type { createOpencodeClient } from "@opencode-ai/sdk/v2/client";
 import type { PermissionV2Rule, PermissionV2Ruleset, Provider } from "@opencode-ai/sdk/v2/types";
@@ -4244,7 +4244,7 @@ function makeConnection(
                 ? ("supported" as const)
                 : ("unsupported" as const),
             };
-            const rejected = validateChatTurnInput(
+            const rejected = validateFolderlessTurnInput(
               turn,
               openCodeCapabilities(reportedCapabilities, runtimeVersion, platform),
               model,

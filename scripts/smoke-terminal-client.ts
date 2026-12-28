@@ -278,7 +278,7 @@ let checkoutReadRefused = false;
 let codeQuestionMode = false;
 let codeAnswers = 0;
 let codeAnswerCalls = 0;
-let otherCodeCommands = 0;
+let otherCheckoutThreadCommands = 0;
 const answeredCheckoutThreads: string[] = [];
 const stagedCodeTexts: string[] = [];
 const startedCheckoutThreads: Array<string | undefined> = [];
@@ -422,7 +422,7 @@ const codeSession = {
         pendingCodeRequests = false;
         return { status: 200, body: { kind: "provider-turn-state", state: "running" } };
       }
-      if (body.kind !== "observe-git") otherCodeCommands++;
+      if (body.kind !== "observe-git") otherCheckoutThreadCommands++;
       if (body.kind === "start-provider-turn") {
         startedCheckoutThreads.push(body.threadId);
         return { status: 200, body: { kind: "provider-turn-state", state: "running" } };
@@ -517,7 +517,7 @@ try {
   await screen.refresh();
   codeRender.mockInput.pressEnter();
   await codeRender.waitForFrame((frame) => frame.includes("Provider requests are unavailable"));
-  if (codeAnswers !== 0 || otherCodeCommands !== 0)
+  if (codeAnswers !== 0 || otherCheckoutThreadCommands !== 0)
     throw new Error("A stale approval was submitted after request refresh failed.");
   requestListUnavailable = false;
   pendingCodeRequests = false;
@@ -526,7 +526,7 @@ try {
   await codeRender.waitForFrame((frame) =>
     frame.includes("request changed or was answered elsewhere"),
   );
-  if (codeAnswers !== 0 || otherCodeCommands !== 0)
+  if (codeAnswers !== 0 || otherCheckoutThreadCommands !== 0)
     throw new Error("A failed request read converted its draft into a prompt.");
 
   await clearComposer();
@@ -542,7 +542,7 @@ try {
   await codeRender.waitForFrame(
     (frame) => frame.includes("Provider requests are unavailable") && frame.includes("/tmp/file"),
   );
-  if (codeAnswerCalls !== 0 || otherCodeCommands !== 0)
+  if (codeAnswerCalls !== 0 || otherCheckoutThreadCommands !== 0)
     throw new Error("A slash-prefixed draft reached a provider answer or prompt.");
 
   await clearComposer();
@@ -551,7 +551,7 @@ try {
   await codeRender.waitForFrame(
     (frame) => frame.split("\n", 1)[0]?.includes("Code task A") === true,
   );
-  if (codeAnswerCalls !== 0 || otherCodeCommands !== 0)
+  if (codeAnswerCalls !== 0 || otherCheckoutThreadCommands !== 0)
     throw new Error("A local command submitted a provider answer or prompt.");
 
   codeQuestionMode = false;
@@ -576,7 +576,7 @@ try {
       frame.includes("Review or clear this draft before answering") &&
       frame.includes("│ ordinary draft before request"),
   );
-  if (codeAnswerCalls !== 0 || codeAnswers !== 0 || otherCodeCommands !== 0)
+  if (codeAnswerCalls !== 0 || codeAnswers !== 0 || otherCheckoutThreadCommands !== 0)
     throw new Error(
       "A draft typed before the request approved or prompted the destination thread.",
     );
@@ -739,7 +739,7 @@ for (const hasPendingRequest of [false, true]) {
   codeQuestionMode = false;
   codeAnswers = 0;
   codeAnswerCalls = 0;
-  otherCodeCommands = 0;
+  otherCheckoutThreadCommands = 0;
   answeredCheckoutThreads.length = 0;
   stagedCodeTexts.length = 0;
   startedCheckoutThreads.length = 0;
@@ -771,7 +771,7 @@ for (const hasPendingRequest of [false, true]) {
         frame.includes("Review or clear the draft before answering") &&
         frame.includes("/tmp/file"),
     );
-    if (codeAnswerCalls !== 0 || codeAnswers !== 0 || otherCodeCommands !== 0)
+    if (codeAnswerCalls !== 0 || codeAnswers !== 0 || otherCheckoutThreadCommands !== 0)
       throw new Error("A first request-read refusal submitted a provider command.");
 
     requestListUnavailable = false;
@@ -783,7 +783,7 @@ for (const hasPendingRequest of [false, true]) {
         (frame) =>
           frame.includes("A request appeared after this draft") && frame.includes("/tmp/file"),
       );
-      if (codeAnswerCalls !== 0 || codeAnswers !== 0 || otherCodeCommands !== 0)
+      if (codeAnswerCalls !== 0 || codeAnswers !== 0 || otherCheckoutThreadCommands !== 0)
         throw new Error("A draft from a failed first read answered a newly visible request.");
       recoveryRender.mockInput.pressKey("u", { ctrl: true });
       recoveryRender.mockInput.pressKey("k", { ctrl: true });
@@ -816,7 +816,7 @@ for (const hasPendingRequest of [false, true]) {
     codeQuestionMode = false;
     codeAnswers = 0;
     codeAnswerCalls = 0;
-    otherCodeCommands = 0;
+    otherCheckoutThreadCommands = 0;
     answeredCheckoutThreads.length = 0;
     stagedCodeTexts.length = 0;
     startedCheckoutThreads.length = 0;

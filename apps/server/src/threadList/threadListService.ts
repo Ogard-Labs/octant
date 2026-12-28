@@ -86,7 +86,7 @@ interface BoardCard {
   readonly linkedPullRequest: NonNullable<ThreadListRow["linkedPullRequest"]>;
 }
 
-interface CodeNavigationRead {
+interface CheckoutThreadNavigationRead {
   readonly threads: ReadonlyArray<ListedThread>;
   readonly runtime: ReadonlyArray<ThreadRuntime>;
   readonly activity: ReadonlyArray<{
@@ -109,7 +109,9 @@ interface FolderThreadListSource {
 }
 
 /** The three modes' own listing reads, which this read composes on the host. */
-export interface ThreadListSources<Navigation extends CodeNavigationRead = CodeNavigationRead> {
+export interface ThreadListSources<
+  Navigation extends CheckoutThreadNavigationRead = CheckoutThreadNavigationRead,
+> {
   readonly now: () => number;
   readonly chat: {
     /** Active and archived Chats in navigation order, without hidden sidecars. */
@@ -231,7 +233,9 @@ export function pageThreadList(
  * One computer's threads across Chat, Work and Code for a person-paired
  * device. Board facts follow the same authorized navigation read.
  */
-export class ThreadListService<Navigation extends CodeNavigationRead = CodeNavigationRead> {
+export class ThreadListService<
+  Navigation extends CheckoutThreadNavigationRead = CheckoutThreadNavigationRead,
+> {
   readonly #sources: ThreadListSources<Navigation>;
 
   constructor(sources: ThreadListSources<Navigation>) {

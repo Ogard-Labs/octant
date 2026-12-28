@@ -16,29 +16,29 @@ type Held = { readonly view: FakeView; readonly hasEarlier: boolean } | undefine
 
 const runtimeMocks = vi.hoisted(() => ({
   loadMobileChatTail: vi.fn(),
-  loadMobileEarlierChatTurns: vi.fn(),
+  loadMobileEarlierFolderlessTurns: vi.fn(),
   runChatEventLoop: vi.fn(),
-  sendMobileChatTurn: vi.fn(),
-  retryMobileChatTurn: vi.fn(),
-  interruptMobileChatTurn: vi.fn(),
-  latestActiveChatAttempt: vi.fn(),
-  latestRetryableChatAttempt: vi.fn(),
+  sendMobileFolderlessTurn: vi.fn(),
+  retryMobileFolderlessTurn: vi.fn(),
+  interruptMobileFolderlessTurn: vi.fn(),
+  latestActiveFolderlessAttempt: vi.fn(),
+  latestRetryableFolderlessAttempt: vi.fn(),
 }));
 
 vi.mock("@octant/client-runtime", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@octant/client-runtime")>()),
   loadMobileChatTail: runtimeMocks.loadMobileChatTail,
-  loadMobileEarlierChatTurns: runtimeMocks.loadMobileEarlierChatTurns,
+  loadMobileEarlierFolderlessTurns: runtimeMocks.loadMobileEarlierFolderlessTurns,
   prependChatPage: (current: FakeView, page: FakeView): FakeView => ({
     ...current,
     turns: [...page.turns, ...current.turns],
   }),
-  sendMobileChatTurn: runtimeMocks.sendMobileChatTurn,
-  retryMobileChatTurn: runtimeMocks.retryMobileChatTurn,
-  interruptMobileChatTurn: runtimeMocks.interruptMobileChatTurn,
-  latestActiveChatAttempt: runtimeMocks.latestActiveChatAttempt,
-  latestRetryableChatAttempt: runtimeMocks.latestRetryableChatAttempt,
-  latestUsageLimitedChatAttempt: () => undefined,
+  sendMobileFolderlessTurn: runtimeMocks.sendMobileFolderlessTurn,
+  retryMobileFolderlessTurn: runtimeMocks.retryMobileFolderlessTurn,
+  interruptMobileFolderlessTurn: runtimeMocks.interruptMobileFolderlessTurn,
+  latestActiveFolderlessAttempt: runtimeMocks.latestActiveFolderlessAttempt,
+  latestRetryableFolderlessAttempt: runtimeMocks.latestRetryableFolderlessAttempt,
+  latestUsageLimitedFolderlessAttempt: () => undefined,
 }));
 
 vi.mock("./chatEventLoop", () => ({ runChatEventLoop: runtimeMocks.runChatEventLoop }));
@@ -127,10 +127,10 @@ function render(
 }
 
 beforeEach(() => {
-  runtimeMocks.latestActiveChatAttempt.mockReset();
-  runtimeMocks.latestRetryableChatAttempt.mockReset();
+  runtimeMocks.latestActiveFolderlessAttempt.mockReset();
+  runtimeMocks.latestRetryableFolderlessAttempt.mockReset();
   runtimeMocks.loadMobileChatTail.mockReset();
-  runtimeMocks.loadMobileEarlierChatTurns.mockReset();
+  runtimeMocks.loadMobileEarlierFolderlessTurns.mockReset();
   runtimeMocks.runChatEventLoop.mockReset();
   runtimeMocks.runChatEventLoop.mockReturnValue(new Promise(() => undefined));
 });
@@ -159,8 +159,8 @@ it("reads Tools off turns but refuses ordinary Chat commands and model changes",
     },
     hasEarlier: false,
   });
-  runtimeMocks.latestActiveChatAttempt.mockReturnValue({ id: "active", turnId: "second" });
-  runtimeMocks.latestRetryableChatAttempt.mockReturnValue({ id: "failed", turnId: "first" });
+  runtimeMocks.latestActiveFolderlessAttempt.mockReturnValue({ id: "active", turnId: "second" });
+  runtimeMocks.latestRetryableFolderlessAttempt.mockReturnValue({ id: "failed", turnId: "first" });
   const { root, latest, mount } = render();
   await mount();
   try {
@@ -175,9 +175,9 @@ it("reads Tools off turns but refuses ordinary Chat commands and model changes",
       await chat.stop();
     });
     expect(latest.current?.modelOptionId).toBeUndefined();
-    expect(runtimeMocks.sendMobileChatTurn).not.toHaveBeenCalled();
-    expect(runtimeMocks.retryMobileChatTurn).not.toHaveBeenCalled();
-    expect(runtimeMocks.interruptMobileChatTurn).not.toHaveBeenCalled();
+    expect(runtimeMocks.sendMobileFolderlessTurn).not.toHaveBeenCalled();
+    expect(runtimeMocks.retryMobileFolderlessTurn).not.toHaveBeenCalled();
+    expect(runtimeMocks.interruptMobileFolderlessTurn).not.toHaveBeenCalled();
   } finally {
     act(() => root.unmount());
   }
@@ -239,19 +239,19 @@ it("ends the event loop's wait when a reply starts, and only then", async () => 
   await read();
   expect(wake).not.toHaveBeenCalled();
   // One parked at a usage limit writes nothing until its reset.
-  runtimeMocks.latestActiveChatAttempt.mockReturnValue({
+  runtimeMocks.latestActiveFolderlessAttempt.mockReturnValue({
     id: "a",
     outcome: "waiting",
     usageLimit: {},
   });
   await read();
   expect(wake).not.toHaveBeenCalled();
-  runtimeMocks.latestActiveChatAttempt.mockReturnValue({ id: "a", outcome: "queued" });
+  runtimeMocks.latestActiveFolderlessAttempt.mockReturnValue({ id: "a", outcome: "queued" });
   await read();
   await read();
   expect(wake).toHaveBeenCalledTimes(1);
   over();
-  runtimeMocks.latestActiveChatAttempt.mockReturnValue({ id: "b", outcome: "queued" });
+  runtimeMocks.latestActiveFolderlessAttempt.mockReturnValue({ id: "b", outcome: "queued" });
   await read();
   expect(wake).toHaveBeenCalledTimes(1);
   act(() => root.unmount());
@@ -262,7 +262,7 @@ it("pages earlier until a search hit's turn older than the newest window is on t
   runtimeMocks.loadMobileChatTail.mockImplementation(
     async (_transport: unknown, _threadId: string, held: Held | (() => Held)) => join(held),
   );
-  runtimeMocks.loadMobileEarlierChatTurns.mockImplementation(
+  runtimeMocks.loadMobileEarlierFolderlessTurns.mockImplementation(
     async (_transport: unknown, _threadId: string, before: string) =>
       before === "e"
         ? { page: view("c", "d"), hasEarlier: true }
@@ -282,7 +282,7 @@ it("pages earlier until a search hit's turn older than the newest window is on t
     "e",
     "f",
   ]);
-  expect(runtimeMocks.loadMobileEarlierChatTurns).toHaveBeenCalledTimes(2);
+  expect(runtimeMocks.loadMobileEarlierFolderlessTurns).toHaveBeenCalledTimes(2);
   act(() => root.unmount());
 });
 
@@ -292,7 +292,7 @@ it("stops paging toward a search hit when an earlier page brings no turns", asyn
     async (_transport: unknown, _threadId: string, held: Held | (() => Held)) => join(held),
   );
   // A host that answers an empty earlier page while still saying earlier turns exist.
-  runtimeMocks.loadMobileEarlierChatTurns.mockImplementation(async () => ({
+  runtimeMocks.loadMobileEarlierFolderlessTurns.mockImplementation(async () => ({
     page: view(),
     hasEarlier: true,
   }));
@@ -302,7 +302,7 @@ it("stops paging toward a search hit when an earlier page brings no turns", asyn
   await act(async () => latest.current?.refresh());
   await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
 
-  expect(runtimeMocks.loadMobileEarlierChatTurns).toHaveBeenCalledTimes(1);
+  expect(runtimeMocks.loadMobileEarlierFolderlessTurns).toHaveBeenCalledTimes(1);
   expect(latest.current?.view?.turns.map((turn) => turn.id)).toEqual(["e", "f"]);
   act(() => root.unmount());
 });
@@ -313,7 +313,7 @@ it("keeps a page loaded with Load earlier while a newest-window read from the st
     hasEarlier: true,
     windowed: true,
   }));
-  runtimeMocks.loadMobileEarlierChatTurns.mockResolvedValue({
+  runtimeMocks.loadMobileEarlierFolderlessTurns.mockResolvedValue({
     page: view("a", "b"),
     hasEarlier: false,
   });
@@ -422,7 +422,10 @@ it("keeps earlier Chat pages on return and joins the newest page onto them", asy
   const recent = recentThreadTestSession();
   const first = render(undefined, [], recent);
   runtimeMocks.loadMobileChatTail.mockResolvedValue({ view: view("b"), hasEarlier: true });
-  runtimeMocks.loadMobileEarlierChatTurns.mockResolvedValue({ page: view("a"), hasEarlier: false });
+  runtimeMocks.loadMobileEarlierFolderlessTurns.mockResolvedValue({
+    page: view("a"),
+    hasEarlier: false,
+  });
   await first.mount();
   await act(async () => first.latest.current?.refresh());
   await act(async () => first.latest.current?.loadEarlier());

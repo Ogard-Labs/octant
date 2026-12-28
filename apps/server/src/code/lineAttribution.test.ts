@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { decodeThreadId } from "@octant/contracts/thread-id";
-import { decodeCodeCheckoutId, decodeCodeRelativePath } from "@octant/contracts/code";
+import { decodeCodeCheckoutId, decodeCodeRelativePath } from "@octant/contracts/checkout-threads";
 import {
   decodeCodeOperationId,
   type CodeLineAttributionQuery,

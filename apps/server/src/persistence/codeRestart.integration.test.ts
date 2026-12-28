@@ -9,7 +9,11 @@ import {
 } from "@octant/contracts";
 import { Effect, Result } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
-import { readCodeCheckout, readCodeFileReference, readCodeRuntimeWork } from "./codeProjection";
+import {
+  readCodeCheckout,
+  readCodeFileReference,
+  readCodeRuntimeWork,
+} from "./checkoutThreadProjection";
 import { Journal } from "./journal";
 import { applyMigrations, MIGRATIONS } from "./migrations";
 import { Persistence, makePersistenceLive } from "./persistenceService";
@@ -191,8 +195,9 @@ describe("Code persistence restart", () => {
 
     const rebuilt = openSqlite(path);
     const rebuiltRuntime = createPhase1RuntimeRegistries();
-    const codeProjection = rebuiltRuntime.projections.get("code");
-    if (codeProjection === undefined) throw new Error("Code projection must be registered");
+    const checkoutThreadProjection = rebuiltRuntime.projections.get("code");
+    if (checkoutThreadProjection === undefined)
+      throw new Error("Code projection must be registered");
     const rebuiltJournal = new Journal({
       connection: rebuilt,
       registry: rebuiltRuntime.events,
@@ -224,7 +229,7 @@ describe("Code persistence restart", () => {
     rebuildProjection({
       connection: rebuilt,
       journal: rebuiltJournal,
-      projection: codeProjection,
+      projection: checkoutThreadProjection,
       clock: () => restartedAt,
     });
     expect(readCodeRuntimeWork(rebuilt, decodeCodeRuntimeWorkId(ids.running))).toMatchObject({

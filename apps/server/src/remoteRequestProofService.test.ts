@@ -26,7 +26,7 @@ import {
   decodeWindowId,
 } from "@octant/contracts";
 import { MonotonicRemoteClock } from "./remote/monotonicRemoteClock";
-import { createCodeRouteHandler } from "./codeRoutes";
+import { createCodeRouteHandler } from "./checkoutThreadRoutes";
 import { createRemoteDevicePrincipal } from "./clientPrincipal";
 import { bindPrincipalRouteContext } from "./principalRouteContext";
 import { WindowAuthorityStore } from "./windowAuthorityStore";

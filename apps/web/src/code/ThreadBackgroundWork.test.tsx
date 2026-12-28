@@ -1,4 +1,4 @@
-import { THREAD_COMMAND, THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
+import { THREAD_COMMAND, THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -231,7 +231,9 @@ describe("a thread's background work", () => {
             client={undefined}
             pullRequests={pullRequests}
           />
-          <output aria-label="Code navigation notices">{changes.codeNavigation}</output>
+          <output aria-label="Checkout navigation notices">
+            {changes.navigation[THREAD_ROUTE.checkout]}
+          </output>
         </ThreadActivityRevisionsContext.Provider>
       );
     }
@@ -241,7 +243,7 @@ describe("a thread's background work", () => {
     // A live step in any Code thread raises only the Code navigation notice.
     host.publish(["code-navigation"]);
     await waitFor(() =>
-      expect(screen.getByLabelText("Code navigation notices").textContent).toBe("1"),
+      expect(screen.getByLabelText("Checkout navigation notices").textContent).toBe("1"),
     );
     expect(read).toHaveBeenCalledTimes(1);
 

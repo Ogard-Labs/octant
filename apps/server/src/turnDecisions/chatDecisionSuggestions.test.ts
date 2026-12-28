@@ -1,8 +1,8 @@
 import {
-  decodeChatNavigationThread,
+  decodeFolderlessNavigationRow,
   decodeFolderlessThreadView,
   type FolderlessThreadView,
-} from "@octant/contracts/chat";
+} from "@octant/contracts/folderless-threads";
 import { describe, expect, it, vi } from "vitest";
 import { ChatDecisionSuggestions } from "./chatDecisionSuggestions";
 
@@ -88,7 +88,7 @@ function view(
 }
 
 function navigation(v: FolderlessThreadView) {
-  return decodeChatNavigationThread({
+  return decodeFolderlessNavigationRow({
     id: threadId,
     title: v.thread.title,
     providerInstanceId,

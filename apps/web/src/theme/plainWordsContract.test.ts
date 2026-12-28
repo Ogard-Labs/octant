@@ -235,10 +235,10 @@ const SERVER_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readon
     // Remote servers and Server Projects (SSH targets and headless fleet upgrades).
     {
       where:
-        /^(projects\/(ComposerProjectSelector|ServerProjectsSidebarGroup|ProjectActionRunDialog)|code\/(CodeCheckoutBar|CheckoutWorkspace|CodeWorkspace|composer\/CodeComposerAdapter)|automation\/AutomationDefinitionEditor|dockModules\/VitalsModule|remote\/(RemoteProjectTools|RemoteThreadTools)|zen\/ZenProjectTerminalCard)\.tsx:/,
+        /^(projects\/(ComposerProjectSelector|ServerProjectsSidebarGroup|ProjectActionRunDialog)|code\/(CodeCheckoutBar|CheckoutWorkspace|CodeWorkspace|composer\/CheckoutComposerAdapter)|automation\/AutomationDefinitionEditor|dockModules\/VitalsModule|remote\/(RemoteProjectTools|RemoteThreadTools)|zen\/ZenProjectTerminalCard)\.tsx:/,
       text: /\bservers?\b/i,
     },
-    { where: /^code\/composer\/serverCodeComposer\.ts:/, text: /\bservers?\b/i },
+    { where: /^code\/composer\/serverCheckoutComposer\.ts:/, text: /\bservers?\b/i },
     { where: /^composer\/ComposerPlace\.tsx:/, text: /^On a server: / },
     { where: /^App\.tsx:/, text: /^Active server checkout$/ },
     { where: /^app\/SidebarContainer\.tsx:/, text: /^Projects on your servers$/ },
@@ -286,7 +286,7 @@ const SERVER_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readon
     // Language servers and the bundled TypeScript server.
     {
       where:
-        /^(code\/(CodeEditPreviews|CodeReferences|CodeSettingsView|CodeToolchainsSettings|MonacoEditorAdapter)\.tsx|code\/(codeLanguageEditor|useCodeLanguageServices)\.ts):/,
+        /^(code\/(CodeEditPreviews|CodeReferences|CheckoutSettingsView|CodeToolchainsSettings|MonacoEditorAdapter)\.tsx|code\/(codeLanguageEditor|useCodeLanguageServices)\.ts):/,
       text: /\bservers?\b/i,
     },
     // External OpenCode runs its own server, distinct from the computer running Octant.

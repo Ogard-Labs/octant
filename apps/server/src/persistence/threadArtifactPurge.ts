@@ -54,9 +54,9 @@ export interface ThreadArtifactPurgeInput {
   readonly whileReceiptIdle?: (receiptId: string, run: () => Promise<void>) => Promise<void>;
   /** Runs once the receipts are held, before the first deletion. */
   readonly beforeRemoval?: () => Promise<void>;
-  readonly purgeChatAttachments: (threadId: string) => Promise<void>;
-  readonly purgeWorkAttachments: (threadId: string) => Promise<void>;
-  readonly purgeCodeAttachments: (threadId: string) => Promise<void>;
+  readonly purgeFolderlessAttachments: (threadId: string) => Promise<void>;
+  readonly purgeFolderAttachments: (threadId: string) => Promise<void>;
+  readonly purgeCheckoutAttachments: (threadId: string) => Promise<void>;
   /** Removes attached files copied to an SSH server for a server-Project thread, or journals a retry if unreachable. */
   readonly purgeServerAttachments?: (input: {
     readonly mode: ThreadRoute;
@@ -118,9 +118,9 @@ async function purgeHeld(
   await input.beforeRemoval?.();
   const anchors = listThreadFileAnchors(input.connection, input.mode, input.threadId);
   await removeMirrorFiles(input.connection, anchors.canvasIds, keep);
-  await input.purgeChatAttachments(input.threadId);
-  await input.purgeWorkAttachments(input.threadId);
-  await input.purgeCodeAttachments(input.threadId);
+  await input.purgeFolderlessAttachments(input.threadId);
+  await input.purgeFolderAttachments(input.threadId);
+  await input.purgeCheckoutAttachments(input.threadId);
   await input.purgeServerAttachments?.({ mode: input.mode, threadId: input.threadId });
   await input.purgeGeneratedImages(input.threadId);
   await input.purgeGeneratedVideos?.(input.threadId);

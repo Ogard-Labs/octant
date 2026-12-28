@@ -1,13 +1,13 @@
 import type {
-  ChatAttempt,
+  FolderlessAttempt,
   ReviewDecision,
   ThreadCallTiming,
   ThreadSentMessageReceipt,
   ThreadTaskProgress,
   ThreadToolStep,
-  WorkTurnState,
+  FolderTurnState,
 } from "@octant/contracts";
-import type { MobileCodeConversationTurn } from "@octant/client-runtime";
+import type { MobileCheckoutConversationTurn } from "@octant/client-runtime";
 import { callTimingLabel } from "@octant/domain/tool-kinds";
 import { completedCallDurationMs } from "@octant/domain/turn-activity-timing";
 import { toolCallStopped } from "@octant/domain/turn-outcome-words";
@@ -69,20 +69,20 @@ export interface TurnActivity {
 }
 
 /** Whether a Chat attempt is still running or parked mid-turn. */
-export function isLiveChatAttempt(attempt: ChatAttempt): boolean {
+export function isLiveFolderlessAttempt(attempt: FolderlessAttempt): boolean {
   return (
     attempt.outcome === "queued" || attempt.outcome === "streaming" || attempt.outcome === "waiting"
   );
 }
 
 /** Whether its calls and tasks still run: a provider that stopped at a usage limit left them. */
-export function chatAttemptRuns(attempt: ChatAttempt): boolean {
-  return isLiveChatAttempt(attempt) && attempt.usageLimit === undefined;
+export function folderlessAttemptRuns(attempt: FolderlessAttempt): boolean {
+  return isLiveFolderlessAttempt(attempt) && attempt.usageLimit === undefined;
 }
 
 /** Tool activity, reasoning duration, task progress, and connector apps reported on one Chat attempt. */
-export function chatAttemptActivity(attempt: ChatAttempt): TurnActivity {
-  const live = chatAttemptRuns(attempt);
+export function folderlessAttemptActivity(attempt: FolderlessAttempt): TurnActivity {
+  const live = folderlessAttemptRuns(attempt);
   const steps = attempt.toolSteps ?? [];
   return {
     ...callsAndReviews(steps.map(toolStepEntry), live),
@@ -198,17 +198,17 @@ function callStatus(
   return live ? "running" : "unfinished";
 }
 
-export function isLiveWorkTurn(turn: WorkTurnState): boolean {
+export function isLiveFolderTurn(turn: FolderTurnState): boolean {
   return turn.status === "accepted" || turn.status === "running" || turn.status === "waiting";
 }
 
 /** Whether its calls and tasks still run: a turn cut off mid-way waits for the person without them. */
-export function workTurnRuns(turn: WorkTurnState): boolean {
-  return isLiveWorkTurn(turn) && turn.failure === undefined;
+export function folderTurnRuns(turn: FolderTurnState): boolean {
+  return isLiveFolderTurn(turn) && turn.failure === undefined;
 }
 
-export function workTurnActivity(turn: WorkTurnState): TurnActivity {
-  const live = workTurnRuns(turn);
+export function folderTurnActivity(turn: FolderTurnState): TurnActivity {
+  const live = folderTurnRuns(turn);
   return {
     ...callsAndReviews((turn.toolSteps ?? []).map(toolStepEntry), live),
     apps: keptApps(turn.toolSteps ?? []),
@@ -228,8 +228,11 @@ export function workTurnActivity(turn: WorkTurnState): TurnActivity {
   };
 }
 
-/** `live` says its calls still run, which needs the turn's place in its page (`isCodeTurnUnderWay`). */
-export function codeTurnActivity(turn: MobileCodeConversationTurn, live: boolean): TurnActivity {
+/** `live` says its calls still run, which needs the turn's place in its page (`isCheckoutTurnUnderWay`). */
+export function checkoutTurnActivity(
+  turn: MobileCheckoutConversationTurn,
+  live: boolean,
+): TurnActivity {
   const changed = turn.changedFiles;
   const calls = turn.steps.flatMap((step) => (step.kind === "tool" ? [step] : []));
   return {
@@ -280,7 +283,7 @@ export interface TurnSubagent {
 }
 
 /** The provider's own subagents, as the running turn observed them. */
-export function turnSubagents(turn: WorkTurnState): ReadonlyArray<TurnSubagent> {
+export function turnSubagents(turn: FolderTurnState): ReadonlyArray<TurnSubagent> {
   return (turn.childObservations?.children ?? []).map((child) => ({
     id: String(child.childAgentId),
     task: child.task ?? "",

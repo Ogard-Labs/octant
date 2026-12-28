@@ -70,7 +70,7 @@ import {
   renderOctantInstructions,
   renderProviderTurnPrompt,
   unsupportedChatCapabilities,
-  validateChatTurnInput,
+  validateFolderlessTurnInput,
 } from "@octant/provider-sdk/chat-conformance";
 import { Cause, Effect, Exit, Fiber, Option, PubSub, Scope, Stream } from "effect";
 import { claudeOffersTool, isSanitizedFailure, permissionMode } from "./claudeAgentSdkDecoder";
@@ -6344,7 +6344,7 @@ function makeConnection(
         }
         const observed = options.runtimeRegistry.observedState(options.instanceId);
         const model = observed?.models.find((candidate) => candidate.id === state.modelId);
-        const rejected = validateChatTurnInput(
+        const rejected = validateFolderlessTurnInput(
           input,
           observed?.capabilities ?? unavailableCapabilities,
           model,

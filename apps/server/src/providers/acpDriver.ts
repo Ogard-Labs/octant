@@ -92,7 +92,7 @@ import {
 } from "@octant/provider-sdk";
 import {
   attachmentMediaTypeToModality,
-  rejectUnsupportedChatTurn,
+  rejectUnsupportedFolderlessTurn,
   renderProviderContextSections,
   renderProviderTurnPrompt,
   textOnlyInputModalities,
@@ -3327,7 +3327,7 @@ function makeConnection(
               attachments.push(block);
             }
             const validationInput = { ...input, attachments: [], tools: bridgeTools };
-            return rejectUnsupportedChatTurn(validationInput, {
+            return rejectUnsupportedFolderlessTurn(validationInput, {
               ...capabilities,
               appManagedTools: state.appManagedTools,
             }).pipe(

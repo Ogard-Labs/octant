@@ -51,7 +51,7 @@ export type AutomationFirstTurnLaunchOutcome =
  * Implementations must be idempotent for the deterministic thread id and
  * first-turn request id derived from the occurrence.
  */
-export interface AutomationCodeDispatchPort {
+export interface AutomationCheckoutDispatchPort {
   readonly createApprovalGatedThread: (input: {
     readonly run: AutomationThreadRun;
     readonly threadId: ThreadId;
@@ -71,9 +71,9 @@ export interface AutomationCodeDispatchPort {
 
 /**
  * Work adapter behind the ordinary create-thread / first-turn path.
- * Production wiring uses {@link createAutomationWorkDispatchPort}.
+ * Production wiring uses {@link createAutomationFolderDispatchPort}.
  */
-export interface AutomationWorkDispatchPort {
+export interface AutomationFolderDispatchPort {
   readonly available: boolean;
   readonly unavailableReason: string | undefined;
   readonly createThread: (input: {
@@ -103,7 +103,7 @@ export interface AutomationWorkDispatchPort {
  * routine keeps Chat's authority, so the adapter hands the host's own Chat
  * service nothing a Chat thread could not already do.
  */
-export interface AutomationChatDispatchPort {
+export interface AutomationFolderlessDispatchPort {
   readonly createThread: (input: {
     readonly run: AutomationThreadRun;
     readonly threadId: ThreadId;

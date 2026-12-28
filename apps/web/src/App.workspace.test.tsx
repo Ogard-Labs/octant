@@ -22,7 +22,7 @@ import {
   decodeThreadId,
   decodeCheckoutThreadFollowUpView,
   decodeCodeCheckoutIdentity,
-  decodeCodeConversationTurn,
+  decodeCheckoutConversationTurn,
   decodeWorkspaceOperation,
   decodeThreadBoardPullRequestSummary,
   decodeCodeProjectPullRequestDetailView,
@@ -37,12 +37,12 @@ import type { NavigatorAssistantClient } from "@octant/client-runtime/navigator-
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import type { CanvasCreateRequest, CanvasCreateResult } from "@octant/contracts/canvas-cards";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import { applyWorkspaceOperation } from "@octant/domain/shell-policy";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { type ThreadWithoutFolder } from "@octant/contracts/chat";
+import { type ThreadWithoutFolder } from "@octant/contracts/folderless-threads";
 import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
 import type { ZenClient } from "@octant/client-runtime/zen-client";
 import { DEFAULT_ZEN_APPEARANCE, DEFAULT_ZEN_VIEWPORT } from "@octant/contracts/zen";
@@ -57,7 +57,7 @@ import {
   filesCloseScope,
   registerFilesCloseEntry,
 } from "./code/filesCloseGuard";
-import { createCodeReadCursorStore } from "./code/codeControllerState";
+import { createCheckoutThreadReadCursorStore } from "./code/checkoutThreadControllerState";
 import { composerThreadDrafts } from "./composer/composerThreadDraftStore";
 import { newTaskTypedScope, newThreadDraftScope } from "./composer/useNewTaskPrompt";
 import { readLastModelChoice } from "./providers/modelChoiceMemory";
@@ -236,7 +236,7 @@ describe("App", () => {
     const user = userEvent.setup();
     render(
       <App
-        codeClient={codes()}
+        checkoutThreadClient={codes()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
@@ -305,8 +305,8 @@ describe("App", () => {
     const user = userEvent.setup();
     render(
       <App
-        chatClient={chats()}
-        codeClient={await projectConversationCodes()}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={await projectConversationCodes()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects({ ...projectBootstrap(), availability: [] })}
@@ -387,8 +387,8 @@ describe("App", () => {
     };
     render(
       <App
-        chatClient={chats()}
-        codeClient={await projectConversationCodes()}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={await projectConversationCodes()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects({ ...projectBootstrap(), availability: [] })}
@@ -418,8 +418,8 @@ describe("App", () => {
     const projectApi = projects({ ...projectBootstrap(), availability: [] });
     render(
       <App
-        chatClient={chats()}
-        codeClient={await projectConversationCodes()}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={await projectConversationCodes()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projectApi}
@@ -483,7 +483,7 @@ describe("App", () => {
       };
       render(
         <App
-          codeClient={codesRecordingCreates()}
+          checkoutThreadClient={codesRecordingCreates()}
           hostBridge={hostBridge}
           isNarrow={false}
           launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -590,13 +590,13 @@ describe("App", () => {
     const key = `octant.code.project-destination.${projectId}`;
     localStorage.removeItem(key);
     // A host seen for the first time reads as read; the thread moved after.
-    createCodeReadCursorStore().seedBaseline(0);
+    createCheckoutThreadReadCursorStore().seedBaseline(0);
     try {
       render(
         <App
           isNarrow={false}
           launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
-          codeClient={codeApi}
+          checkoutThreadClient={codeApi}
           projectClient={projectApi}
           projectWindowCapability={projectWindowCapability}
           shellClient={client({
@@ -679,8 +679,8 @@ describe("App", () => {
   it("counts a Project's threads on the Projects page without its conversation", async () => {
     render(
       <App
-        chatClient={chats()}
-        codeClient={await projectConversationCodes()}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={await projectConversationCodes()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -711,8 +711,8 @@ describe("App", () => {
     });
     render(
       <App
-        chatClient={chats()}
-        codeClient={codeApi}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={codeApi}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
@@ -753,8 +753,8 @@ describe("App", () => {
       const codeApi = await projectConversationCodes();
       render(
         <App
-          chatClient={chats()}
-          codeClient={{
+          folderlessThreadClient={chats()}
+          checkoutThreadClient={{
             ...codeApi,
             bootstrap: async () => {
               const bootstrap = await codeApi.bootstrap();
@@ -788,7 +788,7 @@ describe("App", () => {
     const codeApi = await projectConversationCodes();
     let available = false;
     const openConversation = vi.fn();
-    const execute: CodeClient["execute"] = async (command, signal) => {
+    const execute: CheckoutThreadClient["execute"] = async (command, signal) => {
       if (command.kind === THREAD_COMMAND.checkout.openProjectConversation) {
         openConversation();
         if (!available) throw new Error("Project checkout is unavailable.");
@@ -802,7 +802,7 @@ describe("App", () => {
         <App
           isNarrow={false}
           launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
-          codeClient={{ ...codeApi, execute }}
+          checkoutThreadClient={{ ...codeApi, execute }}
           projectClient={projects()}
           projectWindowCapability={projectWindowCapability}
           shellClient={client()}
@@ -858,7 +858,7 @@ describe("App", () => {
 
     render(
       <App
-        codeClient={codes()}
+        checkoutThreadClient={codes()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projectApi}
@@ -923,7 +923,7 @@ describe("App", () => {
     const user = userEvent.setup();
     render(
       <App
-        codeClient={codes()}
+        checkoutThreadClient={codes()}
         contextClient={contextClient()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -970,7 +970,7 @@ describe("App", () => {
     const user = userEvent.setup();
     render(
       <App
-        codeClient={codes()}
+        checkoutThreadClient={codes()}
         contextClient={contextClient()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -1041,7 +1041,7 @@ describe("App", () => {
       const user = userEvent.setup();
       render(
         <App
-          codeClient={codes()}
+          checkoutThreadClient={codes()}
           contextClient={contextClient()}
           isNarrow={false}
           launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -1101,7 +1101,7 @@ describe("App", () => {
             : {}),
         },
       ];
-      const codeApi: CodeClient = {
+      const codeApi: CheckoutThreadClient = {
         ...worker,
         bootstrap: async () => ({
           ...(await worker.bootstrap()),
@@ -1131,7 +1131,7 @@ describe("App", () => {
       render(
         <App
           providerClient={providersWithToolModel()}
-          codeClient={codeApi}
+          checkoutThreadClient={codeApi}
           isNarrow={false}
           launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
           projectClient={projectApi}
@@ -1266,7 +1266,7 @@ describe("App", () => {
 
     render(
       <App
-        codeClient={codeApi}
+        checkoutThreadClient={codeApi}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projectApi}
@@ -1917,7 +1917,7 @@ describe("App", () => {
 
     render(
       <App
-        codeClient={codes()}
+        checkoutThreadClient={codes()}
         hostBridge={hostBridge}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
@@ -1969,7 +1969,7 @@ describe("App", () => {
 
     render(
       <App
-        codeClient={codes()}
+        checkoutThreadClient={codes()}
         hostBridge={hostBridge}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projectApi}
@@ -2006,7 +2006,7 @@ describe("App", () => {
     Object.defineProperty(document, "elementFromPoint", { configurable: true, value: hit });
     const view = render(
       <App
-        chatClient={chatApi}
+        folderlessThreadClient={chatApi}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={workProjects()}
         projectWindowCapability={projectWindowCapability}
@@ -2041,11 +2041,12 @@ describe("App", () => {
   it("bootstraps the durable shell and exposes Projects as a first-class workspace", async () => {
     const user = userEvent.setup();
     const codeApi = codes();
-    const readyCodeBootstrap = await codeApi.bootstrap();
+    const readyCheckoutThreadBootstrap = await codeApi.bootstrap();
     const readyCheckoutThread = await codeApi.thread(checkoutThreadId);
-    const codeBootstrap = deferred<Awaited<ReturnType<CodeClient["bootstrap"]>>>();
-    const checkoutThread = deferred<Awaited<ReturnType<CodeClient["thread"]>>>();
-    codeApi.bootstrap = vi.fn(() => codeBootstrap.promise);
+    const checkoutThreadBootstrap =
+      deferred<Awaited<ReturnType<CheckoutThreadClient["bootstrap"]>>>();
+    const checkoutThread = deferred<Awaited<ReturnType<CheckoutThreadClient["thread"]>>>();
+    codeApi.bootstrap = vi.fn(() => checkoutThreadBootstrap.promise);
     codeApi.thread = vi.fn(() => checkoutThread.promise);
     const projectApi = projects();
     const hostBridge: OctantHostBridge = {
@@ -2065,7 +2066,7 @@ describe("App", () => {
     };
     render(
       <App
-        codeClient={codeApi}
+        checkoutThreadClient={codeApi}
         hostBridge={hostBridge}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -2167,7 +2168,7 @@ describe("App", () => {
     expect(screen.queryByRole("searchbox", { name: "Search Projects" })).toBeNull();
     expect(document.querySelector(".projects-page-layer")).toBeNull();
     await act(async () => {
-      codeBootstrap.resolve(readyCodeBootstrap);
+      checkoutThreadBootstrap.resolve(readyCheckoutThreadBootstrap);
       checkoutThread.resolve(readyCheckoutThread);
     });
     expect(
@@ -2218,8 +2219,8 @@ describe("App", () => {
     vi.mocked(chatApi.search).mockResolvedValue([archivedFolderlessThread()]);
     render(
       <App
-        chatClient={chatApi}
-        codeClient={codes()}
+        folderlessThreadClient={chatApi}
+        checkoutThreadClient={codes()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -2245,8 +2246,8 @@ describe("App", () => {
     vi.mocked(chatApi.search).mockReturnValue(pending.promise);
     render(
       <App
-        chatClient={chatApi}
-        codeClient={codes()}
+        folderlessThreadClient={chatApi}
+        checkoutThreadClient={codes()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -2294,8 +2295,8 @@ describe("App", () => {
     });
     render(
       <App
-        chatClient={chats()}
-        codeClient={codes()}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={codes()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -2356,8 +2357,8 @@ describe("App", () => {
     };
     render(
       <App
-        chatClient={chats()}
-        codeClient={codes()}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={codes()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -2406,8 +2407,8 @@ describe("App", () => {
     };
     render(
       <App
-        chatClient={chats()}
-        codeClient={codes()}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={codes()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -2445,8 +2446,8 @@ describe("App", () => {
     });
     render(
       <App
-        chatClient={chats()}
-        codeClient={codes()}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={codes()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -2721,7 +2722,7 @@ describe("App", () => {
     } as typeof workspace;
     render(
       <App
-        codeClient={codes()}
+        checkoutThreadClient={codes()}
         contextClient={contextClient()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -2822,7 +2823,7 @@ describe("App", () => {
     );
     render(
       <App
-        codeClient={codeApi}
+        checkoutThreadClient={codeApi}
         contextClient={contextClient()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -2873,7 +2874,7 @@ describe("App", () => {
     const shell = codeShellBootstrap();
     render(
       <App
-        codeClient={codes()}
+        checkoutThreadClient={codes()}
         contextClient={contextClient()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -2930,8 +2931,8 @@ describe("App", () => {
     render(
       <App
         canvasClient={canvasApi}
-        chatClient={chatApi}
-        codeClient={codes()}
+        folderlessThreadClient={chatApi}
+        checkoutThreadClient={codes()}
         contextClient={contextClient()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -3047,7 +3048,7 @@ describe("App", () => {
     );
     render(
       <App
-        codeClient={codeApi}
+        checkoutThreadClient={codeApi}
         contextClient={contextClient()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -3121,7 +3122,7 @@ describe("App", () => {
     vi.mocked(codeApi.navigation).mockResolvedValue({ ...navigation, runtime: [runtime] });
     render(
       <App
-        codeClient={codeApi}
+        checkoutThreadClient={codeApi}
         contextClient={contextClient()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -3194,7 +3195,7 @@ describe("App", () => {
     vi.mocked(codeApi.navigation).mockResolvedValue({ ...navigation, runtime: [runtime] });
     render(
       <App
-        codeClient={codeApi}
+        checkoutThreadClient={codeApi}
         contextClient={contextClient()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -3244,7 +3245,7 @@ describe("App", () => {
     } as typeof initial.workspace;
     render(
       <App
-        codeClient={codes()}
+        checkoutThreadClient={codes()}
         contextClient={contextClient()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -3293,7 +3294,7 @@ describe("App", () => {
     } as typeof initial.workspace;
     render(
       <App
-        codeClient={codes()}
+        checkoutThreadClient={codes()}
         contextClient={contextClient()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -3348,7 +3349,7 @@ describe("App", () => {
     });
     render(
       <App
-        codeClient={codeApi}
+        checkoutThreadClient={codeApi}
         contextClient={contextClient()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -3422,7 +3423,7 @@ describe("App", () => {
     });
     render(
       <App
-        codeClient={codeApi}
+        checkoutThreadClient={codeApi}
         contextClient={contextClient()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -3519,7 +3520,7 @@ describe("App", () => {
     });
     render(
       <App
-        codeClient={codeApi}
+        checkoutThreadClient={codeApi}
         contextClient={contextClient()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -3598,7 +3599,7 @@ describe("App", () => {
     });
     render(
       <App
-        codeClient={codeApi}
+        checkoutThreadClient={codeApi}
         contextClient={contextClient()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -3674,7 +3675,7 @@ describe("App", () => {
     });
     render(
       <App
-        codeClient={codes()}
+        checkoutThreadClient={codes()}
         contextClient={contextClient()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -3701,7 +3702,7 @@ describe("App", () => {
     const user = userEvent.setup();
     render(
       <App
-        codeClient={codes()}
+        checkoutThreadClient={codes()}
         contextClient={contextClient()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -3728,7 +3729,7 @@ describe("App", () => {
     const user = userEvent.setup();
     render(
       <App
-        codeClient={codes()}
+        checkoutThreadClient={codes()}
         contextClient={contextClient()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -3769,7 +3770,7 @@ describe("App", () => {
     const user = userEvent.setup();
     render(
       <App
-        codeClient={codes()}
+        checkoutThreadClient={codes()}
         contextClient={contextClient()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -3833,7 +3834,7 @@ describe("App", () => {
       render(
         <App
           browserAutomationClient={browserClient as never}
-          codeClient={codes()}
+          checkoutThreadClient={codes()}
           contextClient={contextClient()}
           isNarrow={false}
           launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -3907,7 +3908,7 @@ describe("App", () => {
       render(
         <App
           browserAutomationClient={browserClient as never}
-          codeClient={codes()}
+          checkoutThreadClient={codes()}
           contextClient={contextClient()}
           isNarrow={false}
           launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -3959,7 +3960,7 @@ describe("App", () => {
       render(
         <App
           browserAutomationClient={browserClient as never}
-          codeClient={codes()}
+          checkoutThreadClient={codes()}
           contextClient={contextClient()}
           isNarrow={false}
           launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -4036,7 +4037,7 @@ describe("App", () => {
     } as typeof workspace;
     render(
       <App
-        codeClient={codes()}
+        checkoutThreadClient={codes()}
         contextClient={contextClient()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -4072,7 +4073,7 @@ describe("App", () => {
     const user = userEvent.setup();
     render(
       <App
-        codeClient={codes()}
+        checkoutThreadClient={codes()}
         contextClient={contextClient()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -4103,7 +4104,7 @@ describe("App", () => {
     const user = userEvent.setup();
     render(
       <App
-        codeClient={codes()}
+        checkoutThreadClient={codes()}
         contextClient={contextClient()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -4136,7 +4137,7 @@ describe("App", () => {
     const user = userEvent.setup();
     render(
       <App
-        codeClient={codes()}
+        checkoutThreadClient={codes()}
         contextClient={contextClient()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -4171,7 +4172,7 @@ describe("App", () => {
     const user = userEvent.setup();
     render(
       <App
-        codeClient={codes()}
+        checkoutThreadClient={codes()}
         contextClient={contextClient()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -4204,7 +4205,7 @@ describe("App", () => {
     const user = userEvent.setup();
     render(
       <App
-        codeClient={codes()}
+        checkoutThreadClient={codes()}
         contextClient={contextClient()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -4254,7 +4255,7 @@ describe("App", () => {
     const user = userEvent.setup();
     render(
       <App
-        codeClient={codes()}
+        checkoutThreadClient={codes()}
         contextClient={contextClient()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -4318,7 +4319,7 @@ describe("App", () => {
       }
       render(
         <App
-          codeClient={api}
+          checkoutThreadClient={api}
           contextClient={contextClient()}
           isNarrow={false}
           launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -4343,7 +4344,7 @@ describe("App", () => {
     const user = userEvent.setup();
     render(
       <App
-        codeClient={codes()}
+        checkoutThreadClient={codes()}
         contextClient={contextClient()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -4398,7 +4399,7 @@ describe("App", () => {
     const api = codes();
     const { thread } = await api.thread(checkoutThreadId);
     const prompt = "Update the parser";
-    const turn = decodeCodeConversationTurn({
+    const turn = decodeCheckoutConversationTurn({
       operationId: "70000000-0000-4000-8000-000000000001",
       sessionId: "80000000-0000-4000-8000-000000000001",
       checkoutId: thread.checkoutId,
@@ -4424,7 +4425,7 @@ describe("App", () => {
     vi.mocked(api.operationContent).mockResolvedValue(new TextEncoder().encode(prompt));
     render(
       <App
-        codeClient={api}
+        checkoutThreadClient={api}
         contextClient={contextClient()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -4466,7 +4467,7 @@ describe("App", () => {
     const user = userEvent.setup();
     render(
       <App
-        codeClient={codes()}
+        checkoutThreadClient={codes()}
         contextClient={contextClient()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -4494,7 +4495,7 @@ describe("App", () => {
     const user = userEvent.setup();
     render(
       <App
-        codeClient={codes()}
+        checkoutThreadClient={codes()}
         contextClient={contextClient()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -4544,7 +4545,7 @@ describe("App", () => {
     const user = userEvent.setup();
     render(
       <App
-        codeClient={codes()}
+        checkoutThreadClient={codes()}
         contextClient={contextClient()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -4593,7 +4594,7 @@ describe("App", () => {
     const user = userEvent.setup();
     render(
       <App
-        codeClient={codes()}
+        checkoutThreadClient={codes()}
         contextClient={contextClient()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -4636,7 +4637,7 @@ describe("App", () => {
     const user = userEvent.setup();
     render(
       <App
-        codeClient={codes()}
+        checkoutThreadClient={codes()}
         contextClient={contextClient()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -4686,7 +4687,7 @@ describe("App", () => {
     const user = userEvent.setup();
     render(
       <App
-        codeClient={codes()}
+        checkoutThreadClient={codes()}
         contextClient={contextClient()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -4718,9 +4719,9 @@ describe("App", () => {
     const base = codes();
     const initialCode = await base.bootstrap();
     let createdThread = initialCode.threads[0];
-    const codeApi: CodeClient = {
+    const codeApi: CheckoutThreadClient = {
       ...base,
-      execute: vi.fn<CodeClient["execute"]>(async (command) => {
+      execute: vi.fn<CheckoutThreadClient["execute"]>(async (command) => {
         if (command.kind === "prepare-code-project-checkout") {
           const checkout = initialCode.checkouts[0];
           if (checkout === undefined || createdThread === undefined)
@@ -4787,7 +4788,7 @@ describe("App", () => {
 
     render(
       <App
-        codeClient={codeApi}
+        checkoutThreadClient={codeApi}
         contextClient={contextClient()}
         hostClient={hostClient() as never}
         isNarrow={false}
@@ -4901,7 +4902,7 @@ describe("App", () => {
 
     render(
       <App
-        codeClient={codes()}
+        checkoutThreadClient={codes()}
         contextClient={contextClient()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -5010,7 +5011,7 @@ describe("App", () => {
 
     render(
       <App
-        codeClient={codeApi}
+        checkoutThreadClient={codeApi}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
@@ -5128,7 +5129,7 @@ describe("App", () => {
 
     render(
       <App
-        codeClient={codeApi}
+        checkoutThreadClient={codeApi}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
@@ -5209,7 +5210,7 @@ describe("App", () => {
 
     render(
       <App
-        codeClient={codeApi}
+        checkoutThreadClient={codeApi}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projectApi}
@@ -5249,7 +5250,7 @@ describe("App", () => {
 
     render(
       <App
-        codeClient={codes()}
+        checkoutThreadClient={codes()}
         isNarrow
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projectApi}
@@ -5469,8 +5470,8 @@ describe("prompt links", () => {
   function renderCode(hostBridge: OctantHostBridge, codeApi = codesRecordingCreates()) {
     render(
       <App
-        chatClient={chats()}
-        codeClient={codeApi}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={codeApi}
         hostBridge={hostBridge}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -5544,8 +5545,8 @@ describe("prompt links", () => {
     const codeApi = options.codeApi ?? codesRecordingCreates();
     render(
       <App
-        chatClient={chats()}
-        codeClient={codeApi}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={codeApi}
         hostBridge={hostBridge}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -5598,9 +5599,12 @@ describe("prompt links", () => {
     const user = userEvent.setup();
     const { hostBridge, send } = linkBridge();
     const codeApi = codesRecordingCreates();
-    const codeBootstrap = await codeApi.bootstrap();
+    const checkoutThreadBootstrap = await codeApi.bootstrap();
     const activity = [{ threadId: checkoutThreadId, lastSequence: 40 }];
-    vi.mocked(codeApi.bootstrap).mockResolvedValue({ ...codeBootstrap, activity } as never);
+    vi.mocked(codeApi.bootstrap).mockResolvedValue({
+      ...checkoutThreadBootstrap,
+      activity,
+    } as never);
     const navigation = await codeApi.navigation();
     vi.mocked(codeApi.navigation).mockResolvedValue({ ...navigation, activity } as never);
     renderWith(hostBridge, { projectClient: repositoryProjects({ second: true }), codeApi });
@@ -6209,7 +6213,7 @@ describe("prompt links", () => {
       bootstrap: vi.fn(async () => ({ threads: [folderThread] })),
       execute: vi.fn(),
     };
-    const workTurnClient = {
+    const folderTurnClient = {
       startFirstTurn: vi.fn(),
       lookupFirstTurn: vi.fn(),
       cancelFirstTurn: vi.fn(),
@@ -6219,7 +6223,7 @@ describe("prompt links", () => {
       <App
         contextClient={contextClient()}
         folderThreadClient={folderThreadClient as never}
-        workTurnClient={workTurnClient as never}
+        folderTurnClient={folderTurnClient as never}
         hostBridge={hostBridge}
         hostClient={hostClient() as never}
         isNarrow={false}
@@ -6246,13 +6250,13 @@ describe("prompt links", () => {
     );
     expect(await screen.findByText("Read it before you send.")).toBeInTheDocument();
     expect(folderThreadClient.execute).not.toHaveBeenCalled();
-    expect(workTurnClient.startFirstTurn).not.toHaveBeenCalled();
+    expect(folderTurnClient.startFirstTurn).not.toHaveBeenCalled();
   });
 
   it("opens the thread that links a pull request with the linked prompt in its composer", async () => {
     const { hostBridge, send } = linkBridge();
     const codeApi = codesRecordingCreates();
-    const codeBootstrap = await codeApi.bootstrap();
+    const checkoutThreadBootstrap = await codeApi.bootstrap();
     const runtime = [
       {
         threadId: checkoutThreadId,
@@ -6279,7 +6283,10 @@ describe("prompt links", () => {
         },
       },
     ];
-    vi.mocked(codeApi.bootstrap).mockResolvedValue({ ...codeBootstrap, runtime } as never);
+    vi.mocked(codeApi.bootstrap).mockResolvedValue({
+      ...checkoutThreadBootstrap,
+      runtime,
+    } as never);
     const navigation = await codeApi.navigation();
     vi.mocked(codeApi.navigation).mockResolvedValue({ ...navigation, runtime } as never);
     renderWith(hostBridge, { codeApi });

@@ -8,7 +8,7 @@ import {
 
 const CANDIDATES: ReadonlyArray<PathMentionCandidate> = [
   { kind: "directory", path: "src" },
-  { kind: "file", path: "src/code/useCodeController.tsx" },
+  { kind: "file", path: "src/code/useCheckoutThreadController.tsx" },
   { kind: "file", path: "src/code/CodeDiffPane.tsx" },
   { kind: "file", path: "README.md" },
 ];
@@ -30,7 +30,7 @@ describe("rankPathMentionCandidates", () => {
   it("puts a file-name match ahead of a match deeper in the path", () => {
     expect(rankPathMentionCandidates(CANDIDATES, "code").map((entry) => entry.path)).toEqual([
       "src/code/CodeDiffPane.tsx",
-      "src/code/useCodeController.tsx",
+      "src/code/useCheckoutThreadController.tsx",
     ]);
   });
 

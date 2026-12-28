@@ -409,7 +409,7 @@ export function checkoutThreadSecrets(
         : {
             commands: {
               prepare: ({ command, hostNote, signal }) =>
-                composition.prepareCodeCommand({
+                composition.prepareCheckoutCommand({
                   thread: current() ?? thread,
                   checkoutRoot: cwd,
                   extraFolders: extraRoots,
@@ -512,7 +512,7 @@ export function folderThreadSecrets(
         : {
             commands: {
               prepare: ({ command, hostNote, signal }) =>
-                composition.prepareWorkCommand({
+                composition.prepareFolderCommand({
                   thread: current() ?? thread,
                   projectRoot: cwd,
                   extraFolders: extraRoots,

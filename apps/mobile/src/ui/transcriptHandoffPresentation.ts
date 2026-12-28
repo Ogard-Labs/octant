@@ -1,13 +1,13 @@
 import type { MobileModelOption, MobileProviderDirectoryEntry } from "@octant/client-runtime";
 import type {
   AccountMoveTextHandoffCause,
-  ChatAttemptHandoff,
+  FolderlessAttemptHandoff,
   FolderlessThreadView,
-  CodeConversationTurnHandoff,
+  CheckoutConversationTurnHandoff,
   ThreadMessageSteeredIntoTurn,
-  WorkTurnHandoff,
+  FolderTurnHandoff,
 } from "@octant/contracts";
-import { activeChatTurns } from "@octant/domain/chat-policy";
+import { activeFolderlessTurns } from "@octant/domain/folderless-thread-policy";
 import { MOBILE_COPY } from "../copy";
 import { t } from "../language/translate";
 
@@ -50,19 +50,22 @@ export interface MobileTranscriptHandoffEntry {
 }
 
 export type MobileRecordedHandoff =
-  | ChatAttemptHandoff
-  | WorkTurnHandoff
-  | CodeConversationTurnHandoff;
+  | FolderlessAttemptHandoff
+  | FolderTurnHandoff
+  | CheckoutConversationTurnHandoff;
 
-export type MobileChatTranscriptAnnotation =
+export type MobileFolderlessTranscriptAnnotation =
   | { readonly kind: "handoff"; readonly entry: MobileTranscriptHandoffEntry }
   | { readonly kind: "described-images" | "question-file"; readonly text: string }
   | { readonly kind: "steered-message"; readonly entry: ThreadMessageSteeredIntoTurn };
 
-export interface MobileChatTranscriptAnnotations {
-  readonly beforeContentId: ReadonlyMap<string, ReadonlyArray<MobileChatTranscriptAnnotation>>;
-  readonly afterContentId: ReadonlyMap<string, ReadonlyArray<MobileChatTranscriptAnnotation>>;
-  readonly trailing: ReadonlyArray<MobileChatTranscriptAnnotation>;
+export interface MobileFolderlessTranscriptAnnotations {
+  readonly beforeContentId: ReadonlyMap<
+    string,
+    ReadonlyArray<MobileFolderlessTranscriptAnnotation>
+  >;
+  readonly afterContentId: ReadonlyMap<string, ReadonlyArray<MobileFolderlessTranscriptAnnotation>>;
+  readonly trailing: ReadonlyArray<MobileFolderlessTranscriptAnnotation>;
 }
 
 const HEADING_FOR_KIND: Readonly<Record<MobileTranscriptHandoffKind, string>> = {
@@ -429,9 +432,9 @@ export function resolveMobileTranscriptHandoff(input: {
 }
 
 function appendAnnotation(
-  map: Map<string, MobileChatTranscriptAnnotation[]>,
+  map: Map<string, MobileFolderlessTranscriptAnnotation[]>,
   key: string,
-  annotation: MobileChatTranscriptAnnotation,
+  annotation: MobileFolderlessTranscriptAnnotation,
 ): void {
   const existing = map.get(key);
   if (existing === undefined) {
@@ -448,21 +451,21 @@ function appendAnnotation(
  * and replyless attempts immediately after the preceding visible message in the
  * same turn so earlier image attributions never cross a later retry's handoff.
  */
-export function mobileChatTranscriptAnnotations(
+export function mobileFolderlessTranscriptAnnotations(
   view: FolderlessThreadView,
   modelOptions: ReadonlyArray<MobileModelOption>,
   providerDirectory: ReadonlyArray<MobileProviderDirectoryEntry> = [],
   shownContentIds?: ReadonlySet<string>,
-): MobileChatTranscriptAnnotations {
-  const beforeContentId = new Map<string, MobileChatTranscriptAnnotation[]>();
-  const afterContentId = new Map<string, MobileChatTranscriptAnnotation[]>();
-  const trailing: MobileChatTranscriptAnnotation[] = [];
+): MobileFolderlessTranscriptAnnotations {
+  const beforeContentId = new Map<string, MobileFolderlessTranscriptAnnotation[]>();
+  const afterContentId = new Map<string, MobileFolderlessTranscriptAnnotation[]>();
+  const trailing: MobileFolderlessTranscriptAnnotation[] = [];
   const visibleIds =
     shownContentIds ?? new Set(view.contents.map((content) => String(content.contentId)));
   const placeForAttempt = (
     firstVisibleReply: string | undefined,
     lastVisibleAnchor: string | undefined,
-    item: MobileChatTranscriptAnnotation,
+    item: MobileFolderlessTranscriptAnnotation,
   ) => {
     if (firstVisibleReply !== undefined) {
       appendAnnotation(beforeContentId, firstVisibleReply, item);
@@ -472,7 +475,7 @@ export function mobileChatTranscriptAnnotations(
       trailing.push(item);
     }
   };
-  const turns = activeChatTurns(view.turns);
+  const turns = activeFolderlessTurns(view.turns);
   let previousTurnAttempt: FolderlessThreadView["turns"][number]["attempts"][number] | undefined;
 
   for (const turn of turns) {
@@ -550,7 +553,7 @@ export function mobileChatTranscriptAnnotations(
 
     // What the person said while the turn ran follows its reply, as on the desktop.
     for (const entry of turn.steeredMessages ?? []) {
-      const item: MobileChatTranscriptAnnotation = { kind: "steered-message", entry };
+      const item: MobileFolderlessTranscriptAnnotation = { kind: "steered-message", entry };
       if (lastVisibleAnchor !== undefined)
         appendAnnotation(afterContentId, lastVisibleAnchor, item);
       else trailing.push(item);

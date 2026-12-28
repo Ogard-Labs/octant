@@ -4,7 +4,7 @@ import {
   decodeThreadWorkItemId,
   type ThreadFollowUp,
   type ThreadWorkItem,
-} from "@octant/contracts/chat";
+} from "@octant/contracts/folderless-threads";
 import type { AggregateVersion } from "@octant/contracts/events";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";

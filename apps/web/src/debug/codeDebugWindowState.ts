@@ -4,7 +4,11 @@ import {
   type CodeDebugFileBreakpoints,
   type CodeDebugSessionId,
 } from "@octant/contracts/code-debug";
-import type { CodeFileId, CodeFileMetadata, CodeRelativePath } from "@octant/contracts/code";
+import type {
+  CodeFileId,
+  CodeFileMetadata,
+  CodeRelativePath,
+} from "@octant/contracts/checkout-threads";
 import type { ProjectId } from "@octant/contracts/projects";
 import { useSyncExternalStore } from "react";
 import {

@@ -29,7 +29,7 @@ import {
   type ProviderExecutionPolicy,
   type ProviderToolDefinition,
   type WindowId,
-  type WorkAccess,
+  type FolderThreadAccess,
 } from "@octant/contracts";
 import {
   decideEventTriggerFromAgent,
@@ -40,7 +40,7 @@ import {
   routineRunLevelName,
   routineRunsAboveCaller,
   triggerWithoutWebhookEndpoint,
-  workAccessOfPosture,
+  folderThreadAccessOfPosture,
   type RoutineAgentTurn,
   type RoutineRunLevel,
 } from "@octant/domain";
@@ -620,12 +620,12 @@ export interface RoutineToolPorts {
   readonly readThreadLevel?: (input: {
     readonly mode: ThreadRoute;
     readonly threadId: string;
-  }) => WorkAccess | undefined;
+  }) => FolderThreadAccess | undefined;
   /** The level a Project's new threads start at now; absent where it cannot be read. */
   readonly readProjectLevel?: (input: {
     readonly mode: ThreadRoute;
     readonly projectId: string;
-  }) => WorkAccess | undefined;
+  }) => FolderThreadAccess | undefined;
 }
 
 type ToolOutcome = Awaited<ReturnType<AppManagedToolSet["execute"]>>;
@@ -699,7 +699,7 @@ export function createRoutineTools(input: {
    * The turn's level in full, Auto included, when a call runs. Absent, the
    * posture stands for it, Ask first for an approval-gated one.
    */
-  readonly readCallerLevel?: () => WorkAccess | undefined;
+  readonly readCallerLevel?: () => FolderThreadAccess | undefined;
   /**
    * Whether this thread runs under Strict, read when a call runs. The tool
    * shows a card only there. Absent reads as Strict, so a host that cannot
@@ -784,11 +784,11 @@ export function createRoutineTools(input: {
       input.routines,
       placement === undefined ? undefined : { ...placement, threadId: input.thread.id },
     );
-  const callerLevel = (): WorkAccess | undefined => {
+  const callerLevel = (): FolderThreadAccess | undefined => {
     const level = input.readCallerLevel?.();
     if (level !== undefined) return level;
     const posture = input.readPosture?.();
-    return posture === undefined ? undefined : workAccessOfPosture(posture);
+    return posture === undefined ? undefined : folderThreadAccessOfPosture(posture);
   };
   /**
    * A routine's trigger as this turn may see it: a webhook routine's endpoint,

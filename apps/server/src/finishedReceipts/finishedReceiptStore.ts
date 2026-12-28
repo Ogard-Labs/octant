@@ -416,14 +416,14 @@ export class ThreadFinishedReceiptStore {
 
     if (envelope.aggregateType === "work-turn" && envelope.eventVersion === 1) {
       if (envelope.eventName === "work.turn-accepted@1") {
-        const extracted = extractWorkTurnAcceptedFolder(envelope.payload);
+        const extracted = extractFolderTurnAcceptedFolder(envelope.payload);
         if (extracted !== undefined) {
           this.#folderThreadFolders.set(extracted.threadId, extracted.scope);
         }
         return;
       }
       if (envelope.eventName === "work.turn-updated@1") {
-        const classified = classifyWorkTurnUpdated(envelope.payload);
+        const classified = classifyFolderTurnUpdated(envelope.payload);
         if (classified !== undefined) {
           this.#recordWorkFolderFileChange(classified.threadId, {
             sequence: envelope.globalSequence,
@@ -574,7 +574,7 @@ function classifyCodeOperationEvent(
 }
 
 /**
- * Classify `code.file-reference-updated@1` journal events from `CodeService.saveFile`.
+ * Classify `code.file-reference-updated@1` journal events from `CheckoutThreadService.saveFile`.
  * Only terminal `state === "completed"` means bytes landed in the checkout;
  * `"saving"`, `"available"`, `"read-only"`, `"conflict"`, `"failed"`,
  * `"interrupted"`, `"deleted"`, and `"rescan-required"` do not mark a receipt stale.
@@ -623,7 +623,7 @@ function extractFolderThreadFolder(
   };
 }
 
-function extractWorkTurnAcceptedFolder(
+function extractFolderTurnAcceptedFolder(
   payload: unknown,
 ): { readonly threadId: string; readonly scope: WorkFolderScope } | undefined {
   const frame = asRecord(payload);
@@ -718,7 +718,7 @@ function classifyWorkArtifactMutation(
   return projectId === undefined ? undefined : { kind: "project-wide", projectId };
 }
 
-function classifyWorkTurnUpdated(
+function classifyFolderTurnUpdated(
   payload: unknown,
 ): { readonly threadId: string; readonly turnId?: string } | undefined {
   const updated = asRecord(payload);

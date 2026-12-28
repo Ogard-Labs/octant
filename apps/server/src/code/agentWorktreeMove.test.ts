@@ -1,13 +1,13 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { describe, expect, it, vi } from "vitest";
-import type { CodeCommandResult, ThreadWithCheckout, ThreadId } from "@octant/contracts";
+import type { CheckoutThreadCommandResult, ThreadWithCheckout, ThreadId } from "@octant/contracts";
 import { runAllowedWorktreeMove, type ContinuationStart } from "./agentWorktreeMove";
 
 const threadId = "20000000-0000-4000-8000-000000000001" as ThreadId;
 const windowId = "10000000-0000-4000-8000-000000000001" as never;
 const thread = { id: threadId, version: 7 } as ThreadWithCheckout;
 
-function deps(results: ReadonlyArray<CodeCommandResult | Error>) {
+function deps(results: ReadonlyArray<CheckoutThreadCommandResult | Error>) {
   const queue = [...results];
   const execute = vi.fn(async () => {
     const next = queue.shift();
@@ -35,13 +35,13 @@ const refused = (
     kind: "thread-moved-to-worktree",
     threadId,
     outcome: { status: "refused", reason, ...extra },
-  }) as unknown as CodeCommandResult;
+  }) as unknown as CheckoutThreadCommandResult;
 
 const moved = {
   kind: "thread-moved-to-worktree",
   threadId,
   outcome: { status: "moved", branch: "octant/split" },
-} as unknown as CodeCommandResult;
+} as unknown as CheckoutThreadCommandResult;
 
 describe("an agent's scheduled move into a worktree", () => {
   it("a refused agent move leaves a visible notice that names the reason", async () => {
@@ -105,7 +105,7 @@ describe("an agent's scheduled move into a worktree", () => {
         kind: "thread-moved-to-worktree",
         threadId,
         outcome: { status: "moved", branch: "octant/split" },
-      } as unknown as CodeCommandResult,
+      } as unknown as CheckoutThreadCommandResult,
     ]);
     await runAllowedWorktreeMove(
       { windowId, threadId, branchName: "octant/split", turnCompleted: true },
@@ -130,7 +130,7 @@ describe("an agent's scheduled move into a worktree", () => {
         kind: "thread-moved-to-worktree",
         threadId,
         outcome: { status: "moved", branch: "octant/a" },
-      } as unknown as CodeCommandResult,
+      } as unknown as CheckoutThreadCommandResult,
     ]);
     await runAllowedWorktreeMove({ windowId, threadId, turnCompleted: true }, settling.deps);
     expect(settling.execute).toHaveBeenCalledTimes(2);

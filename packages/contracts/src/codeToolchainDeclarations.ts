@@ -2,7 +2,7 @@ import { Schema } from "effect";
 
 /**
  * Pure leaf schemas for language server and debug adapter declarations.
- * Kept separate from `extensions.ts` so `code.ts` (`CodeSettings.codeToolchains`)
+ * Kept separate from `extensions.ts` so `code.ts` (`CheckoutSettings.codeToolchains`)
  * and `extensions.ts` can both reference them without a module cycle.
  */
 

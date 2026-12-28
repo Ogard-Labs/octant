@@ -1,6 +1,6 @@
 import type { ProviderExecutionPolicy } from "@octant/contracts";
-import type { CodeController } from "./useCodeController";
-import type { CodeConversationMessage } from "./codeControllerState";
+import type { CheckoutThreadController } from "./useCheckoutThreadController";
+import type { CodeConversationMessage } from "./checkoutThreadControllerState";
 
 /**
  * The prompt a usage-limit stop can send again, or undefined when there is
@@ -25,7 +25,7 @@ export function stoppedPromptOf(
  * neither cleared when the host accepts it nor overwritten when it refuses.
  */
 export function resumeStoppedPromptNow(
-  controller: Pick<CodeController, "sendFollowUp">,
+  controller: Pick<CheckoutThreadController, "sendFollowUp">,
   prompt: string,
   executionPolicy?: ProviderExecutionPolicy,
 ): Promise<boolean> {

@@ -1,20 +1,26 @@
-import type { ChatClient } from "@octant/client-runtime/chat-client";
+import type { FolderlessThreadClient } from "@octant/client-runtime/folderless-thread-client";
 import type { FinishedReceiptClient } from "@octant/client-runtime/finished-receipt-client";
-import { CodeClientFailure, type CodeClient } from "@octant/client-runtime/code-client";
+import {
+  CheckoutThreadClientFailure,
+  type CheckoutThreadClient,
+} from "@octant/client-runtime/checkout-thread-client";
 import type { FolderThreadClient } from "@octant/client-runtime/folder-thread-client";
-import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
+import type { FolderTurnClient } from "@octant/client-runtime/folder-turn-client";
 import {
   MAX_CODE_CONVERSATION_PAGE_SIZE,
   decodeThreadId,
   type CodeBoardCard,
   type CodeCheckoutId,
-  type CodeConversationTurn,
+  type CheckoutConversationTurn,
   type ThreadFinishedReceipt,
   type WorkBoardCard,
 } from "@octant/contracts";
-import { activeChatTurns } from "@octant/domain/chat-policy";
+import { activeFolderlessTurns } from "@octant/domain/folderless-thread-policy";
 import { observeCheckoutThreadDiff } from "../code/observeCheckoutThreadDiff";
-import { readConversationEvidence, readConversationText } from "../code/codeControllerState";
+import {
+  readConversationEvidence,
+  readConversationText,
+} from "../code/checkoutThreadControllerState";
 import { parseUnifiedDiff, type ParsedDiffFile } from "../code/unifiedDiff";
 import type { ReviewCheckKind, ReviewEntry } from "./reviewModel";
 import { reviewEntryKey } from "./reviewModel";
@@ -84,10 +90,10 @@ export interface ReviewSource {
 }
 
 export interface ReviewSourceClients {
-  readonly code: CodeClient;
+  readonly code: CheckoutThreadClient;
   readonly work: Pick<FolderThreadClient, "queryBoard">;
-  readonly workTurns?: Pick<WorkTurnClient, "transcript">;
-  readonly chat: Pick<ChatClient, "thread">;
+  readonly folderTurns?: Pick<FolderTurnClient, "transcript">;
+  readonly chat: Pick<FolderlessThreadClient, "thread">;
   readonly finishedReceipts?: Pick<FinishedReceiptClient, "receipts">;
   readonly nextUuid?: () => string;
 }
@@ -142,14 +148,14 @@ function workReviewFacts(card: WorkBoardCard): ReviewFacts {
  * shared as a promise: the first read is the probe, and the others wait for
  * it rather than each asking an older host for a route it does not have.
  */
-const conversationWindowSupport = new WeakMap<CodeClient, Promise<boolean>>();
+const conversationWindowSupport = new WeakMap<CheckoutThreadClient, Promise<boolean>>();
 
 /** The newest turn from a one-turn window, or `unsupported` on a host with no window route. */
 async function readNewestWindowTurn(
-  client: CodeClient & Required<Pick<CodeClient, "conversationWindow">>,
+  client: CheckoutThreadClient & Required<Pick<CheckoutThreadClient, "conversationWindow">>,
   threadId: ReturnType<typeof decodeThreadId>,
   signal: AbortSignal,
-): Promise<{ readonly turn: CodeConversationTurn | undefined } | "unsupported"> {
+): Promise<{ readonly turn: CheckoutConversationTurn | undefined } | "unsupported"> {
   const known = conversationWindowSupport.get(client);
   if (known !== undefined && !(await known)) return "unsupported";
   let settle: ((supported: boolean) => void) | undefined;
@@ -166,7 +172,7 @@ async function readNewestWindowTurn(
     settle?.(true);
     return { turn: window.turns.at(-1) };
   } catch (error) {
-    if (error instanceof CodeClientFailure && error.status === 404) {
+    if (error instanceof CheckoutThreadClientFailure && error.status === 404) {
       conversationWindowSupport.set(client, Promise.resolve(false));
       settle?.(false);
       return "unsupported";
@@ -186,21 +192,21 @@ async function readNewestWindowTurn(
  * One newest-first window of one turn, so the cost does not walk the thread's
  * pages. A host without the window read is walked page by page instead.
  */
-async function readLastCodeTurn(
-  client: CodeClient,
+async function readLastCheckoutTurn(
+  client: CheckoutThreadClient,
   threadId: ReturnType<typeof decodeThreadId>,
   signal: AbortSignal,
-): Promise<CodeConversationTurn | undefined> {
+): Promise<CheckoutConversationTurn | undefined> {
   if (typeof client.conversationWindow === "function") {
     const read = await readNewestWindowTurn(
-      client as CodeClient & Required<Pick<CodeClient, "conversationWindow">>,
+      client as CheckoutThreadClient & Required<Pick<CheckoutThreadClient, "conversationWindow">>,
       threadId,
       signal,
     );
     if (read !== "unsupported") return read.turn;
   }
   let cursor = 0;
-  let last: CodeConversationTurn | undefined;
+  let last: CheckoutConversationTurn | undefined;
   for (let pageIndex = 0; pageIndex < 100; pageIndex += 1) {
     const page = await client.conversation(
       threadId,
@@ -217,12 +223,12 @@ async function readLastCodeTurn(
 }
 
 async function readCodeReply(
-  client: CodeClient,
+  client: CheckoutThreadClient,
   entry: ReviewEntry,
   signal: AbortSignal,
 ): Promise<ReviewReply | undefined> {
   const threadId = decodeThreadId(entry.threadId);
-  const turn = await readLastCodeTurn(client, threadId, signal);
+  const turn = await readLastCheckoutTurn(client, threadId, signal);
   if (turn === undefined) return undefined;
   const evidence = await readConversationEvidence(client, threadId, [turn], signal);
   const parts: string[] = [];
@@ -246,12 +252,12 @@ async function readCodeReply(
 }
 
 async function readChatReply(
-  client: Pick<ChatClient, "thread">,
+  client: Pick<FolderlessThreadClient, "thread">,
   entry: ReviewEntry,
 ): Promise<ReviewReply | undefined> {
   const view = await client.thread(decodeThreadId(entry.threadId));
   const contentById = new Map(view.contents.map((content) => [String(content.contentId), content]));
-  const attempt = activeChatTurns(view.turns).at(-1)?.attempts.at(-1);
+  const attempt = activeFolderlessTurns(view.turns).at(-1)?.attempts.at(-1);
   if (attempt === undefined) return undefined;
   const text = attempt.responseRefs
     .map((reference) => contentById.get(String(reference.contentId))?.body ?? "")
@@ -269,7 +275,7 @@ async function readChatReply(
 }
 
 async function readWorkReply(
-  client: Pick<WorkTurnClient, "transcript">,
+  client: Pick<FolderTurnClient, "transcript">,
   entry: ReviewEntry,
   signal: AbortSignal,
 ): Promise<ReviewReply | undefined> {
@@ -312,7 +318,7 @@ export function createReviewSource(clients: ReviewSourceClients): ReviewSource {
         ...[...codeIds]
           .filter((threadId) => !turnEndedAt.has(threadId))
           .map(async (threadId) => {
-            const turn = await readLastCodeTurn(clients.code, decodeThreadId(threadId), signal);
+            const turn = await readLastCheckoutTurn(clients.code, decodeThreadId(threadId), signal);
             if (turn !== undefined) turnEndedAt.set(threadId, String(turn.updatedAt));
           }),
       ]);
@@ -343,8 +349,8 @@ export function createReviewSource(clients: ReviewSourceClients): ReviewSource {
     async loadReply(entry, signal) {
       if (entry.mode === "code") return await readCodeReply(clients.code, entry, signal);
       if (entry.mode === "chat") return await readChatReply(clients.chat, entry);
-      if (clients.workTurns === undefined) return undefined;
-      return await readWorkReply(clients.workTurns, entry, signal);
+      if (clients.folderTurns === undefined) return undefined;
+      return await readWorkReply(clients.folderTurns, entry, signal);
     },
     async loadOctantCheck(entry, facts) {
       if (entry.mode !== "code" || facts?.checkoutId === undefined) return undefined;

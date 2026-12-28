@@ -1,4 +1,7 @@
-import type { CodeCommand, CodeCommandResult } from "@octant/contracts/code";
+import type {
+  CheckoutThreadCommand,
+  CheckoutThreadCommandResult,
+} from "@octant/contracts/checkout-threads";
 import type { ProjectId } from "@octant/contracts/projects";
 import {
   worktreePreviewToResolution,
@@ -8,9 +11,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 export interface UseCodeWorktreeSourcePreviewOptions {
   readonly execute: (
-    command: CodeCommand,
+    command: CheckoutThreadCommand,
     signal?: AbortSignal,
-  ) => Promise<CodeCommandResult | undefined>;
+  ) => Promise<CheckoutThreadCommandResult | undefined>;
   readonly projectId?: ProjectId;
   readonly branch: string;
   readonly startFromOrigin: boolean;

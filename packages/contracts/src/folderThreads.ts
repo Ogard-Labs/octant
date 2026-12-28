@@ -49,7 +49,7 @@ export const FolderForkOrigin = Schema.Struct({
   threadId: ThreadId,
   throughRequestId: Schema.String.pipe(
     Schema.check(Schema.isGUID()),
-    Schema.brand("WorkTurnRequestId"),
+    Schema.brand("FolderTurnRequestId"),
   ),
   /** Source turns the fork carried, oldest first, through the fork point. */
   carriedTurnCount: PositiveInt,
@@ -94,14 +94,14 @@ export type WorkDefaultAccess = typeof WorkDefaultAccess.Type;
  * threads recorded before the levels were shared, so older journals replay
  * unchanged.
  */
-export const WorkAccess = Schema.Literals([
+export const FolderThreadAccess = Schema.Literals([
   "ask-first",
   "auto-accept-edits",
   "auto",
   "full-access",
   "plan",
 ]);
-export type WorkAccess = typeof WorkAccess.Type;
+export type FolderThreadAccess = typeof FolderThreadAccess.Type;
 
 /**
  * The level a Work thread in Plan returns to when the person approves its
@@ -139,7 +139,9 @@ export const ThreadDocumentFields = {
    * created, and changed from its composer since. A thread journaled before
    * access existed decodes as ask-first, which is what it had.
    */
-  access: WorkAccess.pipe(Schema.withDecodingDefaultType(Effect.succeed(DEFAULT_WORK_ACCESS))),
+  access: FolderThreadAccess.pipe(
+    Schema.withDecodingDefaultType(Effect.succeed(DEFAULT_WORK_ACCESS)),
+  ),
   /**
    * The level the thread returns to when the person approves its plan,
    * recorded while the thread is in Plan and dropped when it leaves; never
@@ -175,7 +177,7 @@ const FolderThreadCommandFields = {
 export const CreateFolderThreadCommand = Schema.Struct({
   kind: Schema.Literal(THREAD_COMMAND.folder.create),
   /** An explicit initial level, admitted and journaled with creation. */
-  access: Schema.optional(WorkAccess),
+  access: Schema.optional(FolderThreadAccess),
   threadId: ThreadId,
   projectId: ProjectId,
   title: NonEmptyTrimmedString,
@@ -222,7 +224,7 @@ export const ForkFolderThreadCommand = Schema.Struct({
   sourceThreadId: ThreadId,
   throughRequestId: Schema.String.pipe(
     Schema.check(Schema.isGUID()),
-    Schema.brand("WorkTurnRequestId"),
+    Schema.brand("FolderTurnRequestId"),
   ),
   title: NonEmptyTrimmedString,
 });
@@ -408,7 +410,7 @@ export type ChangeFolderThreadDocumentDeliveryCommand =
 export const ChangeFolderThreadAccessCommand = Schema.Struct({
   kind: Schema.Literal(THREAD_COMMAND.folder.changeAccess),
   ...FolderThreadCommandFields,
-  access: WorkAccess,
+  access: FolderThreadAccess,
   /**
    * Set only with `access: "plan"`: the level the thread returns to when the
    * person approves its plan. Absent, the host records the level the thread
@@ -439,29 +441,29 @@ export type ChangeFolderThreadAccessCommand = typeof ChangeFolderThreadAccessCom
  * journaled turn rather than trusting the command, and journals the opt-in on
  * the thread's stream so every client and the host scheduler see it.
  */
-export const ScheduleWorkUsageResumeCommand = Schema.Struct({
+export const ScheduleFolderUsageResumeCommand = Schema.Struct({
   kind: Schema.Literal(THREAD_COMMAND.folder.scheduleUsageResume),
   ...FolderThreadCommandFields,
   // Work turns depend on the access schema here, so keep the turn brand inline.
-  turnId: brandedUuid("WorkTurnId"),
+  turnId: brandedUuid("FolderTurnId"),
 });
-export type ScheduleWorkUsageResumeCommand = typeof ScheduleWorkUsageResumeCommand.Type;
+export type ScheduleFolderUsageResumeCommand = typeof ScheduleFolderUsageResumeCommand.Type;
 
 /**
  * Withdraws the thread's pending usage-resume opt-in before it fires.
  */
-export const CancelWorkUsageResumeCommand = Schema.Struct({
+export const CancelFolderUsageResumeCommand = Schema.Struct({
   kind: Schema.Literal(THREAD_COMMAND.folder.cancelUsageResume),
   ...FolderThreadCommandFields,
 });
-export type CancelWorkUsageResumeCommand = typeof CancelWorkUsageResumeCommand.Type;
+export type CancelFolderUsageResumeCommand = typeof CancelFolderUsageResumeCommand.Type;
 
 /**
  * Defaults for new Work threads: the model a new thread starts on and the
  * access it starts with. A thread keeps what it started with; changing these
  * never changes a thread that already exists.
  */
-export const WorkSettings = Schema.Struct({
+export const FolderSettings = Schema.Struct({
   defaultProviderInstanceId: Schema.optional(ProviderInstanceId),
   defaultModelId: Schema.optional(ProviderModelId),
   defaultAccess: WorkDefaultAccess,
@@ -499,9 +501,9 @@ export const WorkSettings = Schema.Struct({
       (settings.defaultModelId === undefined),
   ),
 );
-export type WorkSettings = typeof WorkSettings.Type;
+export type FolderSettings = typeof FolderSettings.Type;
 
-export const UpdateWorkSettingsCommand = Schema.Struct({
+export const UpdateFolderSettingsCommand = Schema.Struct({
   kind: Schema.Literal(THREAD_COMMAND.folder.updateSettings),
   expectedVersion: AggregateVersion,
   defaultProviderInstanceId: Schema.optional(ProviderInstanceId),
@@ -527,7 +529,7 @@ export const UpdateWorkSettingsCommand = Schema.Struct({
       (command.defaultProviderInstanceId === undefined) === (command.defaultModelId === undefined),
   ),
 );
-export type UpdateWorkSettingsCommand = typeof UpdateWorkSettingsCommand.Type;
+export type UpdateFolderSettingsCommand = typeof UpdateFolderSettingsCommand.Type;
 
 /** The thread's Continue after restart switch; only a person at a local window. */
 export const SetFolderThreadRestartContinuationCommand = Schema.Struct({
@@ -622,13 +624,13 @@ export const FolderThreadCommand = Schema.Union([
   ChangeFolderThreadDocumentDeliveryCommand,
   ChangeFolderThreadBrowserProfileCommand,
   ChangeFolderThreadAccessCommand,
-  ScheduleWorkUsageResumeCommand,
-  CancelWorkUsageResumeCommand,
+  ScheduleFolderUsageResumeCommand,
+  CancelFolderUsageResumeCommand,
   SetFolderThreadRestartContinuationCommand,
   SetFolderThreadMessageWakeCommand,
   SetFolderThreadHelperModelCommand,
   SetFolderThreadCoordinatorWakeCommand,
-  UpdateWorkSettingsCommand,
+  UpdateFolderSettingsCommand,
 ]);
 export type FolderThreadCommand = typeof FolderThreadCommand.Type;
 
@@ -669,11 +671,11 @@ export const FolderThreadCompletionConfirmed = Schema.Struct({
 });
 export type FolderThreadCompletionConfirmed = typeof FolderThreadCompletionConfirmed.Type;
 
-export const WorkSettingsUpdated = Schema.Struct({
+export const FolderSettingsUpdated = Schema.Struct({
   kind: Schema.Literal("settings-updated"),
-  settings: WorkSettings,
+  settings: FolderSettings,
 });
-export type WorkSettingsUpdated = typeof WorkSettingsUpdated.Type;
+export type FolderSettingsUpdated = typeof FolderSettingsUpdated.Type;
 
 export const WorkProjectConversationOpened = Schema.Struct({
   kind: Schema.Literal("work-project-conversation-opened"),
@@ -686,7 +688,7 @@ export const FolderThreadCommandResult = Schema.Union([
   WorkProjectConversationOpened,
   FolderThreadUpdated,
   FolderThreadCompletionConfirmed,
-  WorkSettingsUpdated,
+  FolderSettingsUpdated,
   FolderThreadFailure,
 ]);
 export type FolderThreadCommandResult = typeof FolderThreadCommandResult.Type;
@@ -726,10 +728,10 @@ export const FolderThreadNavigationRuntime = Schema.Struct({
    * The turn the row's failure or usage-limit stop belongs to, so a client
    * tells a later turn that stopped again from the stop it already announced,
    * and announces each stop once rather than on every load. Absent with
-   * neither. Branded inline: importing WorkTurnId
-   * would cycle with workTurns.ts.
+   * neither. Branded inline: importing FolderTurnId
+   * would cycle with folderTurns.ts.
    */
-  stoppedTurnId: Schema.optional(brandedUuid("WorkTurnId")),
+  stoppedTurnId: Schema.optional(brandedUuid("FolderTurnId")),
   /**
    * Earliest time the thread began waiting between turns (a live task, a
    * wake-up, or a working child). Absent while a turn runs or waits on the
@@ -791,7 +793,7 @@ export const FolderThreadBootstrap = Schema.Struct({
     Schema.withDecodingDefaultType(Effect.sync(() => [])),
   ),
   /** Optional so a remote client talking to an older host still bootstraps. */
-  settings: Schema.optional(WorkSettings),
+  settings: Schema.optional(FolderSettings),
   /**
    * Active designated Work coordinator thread ids visible in this bootstrap.
    * Optional so older hosts and clients decode unchanged.
@@ -822,19 +824,19 @@ export const FolderThreadNavigation = Schema.Struct({
 });
 export type FolderThreadNavigation = typeof FolderThreadNavigation.Type;
 
-/** One page of archived Work threads, newest first; see `CodeArchivedThreads`. */
-export const WorkArchivedThreads = Schema.Struct({
+/** One page of archived Work threads, newest first; see `CheckoutArchivedThreads`. */
+export const FolderArchivedThreads = Schema.Struct({
   threads: Schema.Array(ThreadWithFolderGrant).check(Schema.isMaxLength(100)),
   nextCursor: Schema.optional(Schema.String.check(Schema.isMaxLength(300))),
 });
-export type WorkArchivedThreads = typeof WorkArchivedThreads.Type;
+export type FolderArchivedThreads = typeof FolderArchivedThreads.Type;
 
 /** One Work thread by id, archived or not; a list read leaves archived threads out. */
 export const FolderThreadView = Schema.Struct({ thread: ThreadWithFolderGrant });
 export type FolderThreadView = typeof FolderThreadView.Type;
 
-export const decodeWorkSettingsUpdated = Schema.decodeUnknownSync(
-  WorkSettingsUpdated,
+export const decodeFolderSettingsUpdated = Schema.decodeUnknownSync(
+  FolderSettingsUpdated,
   STRICT_DECODE_OPTIONS,
 );
 
@@ -842,8 +844,8 @@ export const decodeFolderThreadView = Schema.decodeUnknownSync(
   FolderThreadView,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeWorkArchivedThreads = Schema.decodeUnknownSync(
-  WorkArchivedThreads,
+export const decodeFolderArchivedThreads = Schema.decodeUnknownSync(
+  FolderArchivedThreads,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeThreadWithFolderGrant = Schema.decodeUnknownSync(

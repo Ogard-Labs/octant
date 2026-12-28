@@ -3,8 +3,8 @@ import { threadRoute } from "@octant/domain/thread-policy";
 import {
   decodeAgentRunRequested,
   decodeAgentRunStatusChanged,
-  decodeChatAttemptUpdated,
-  decodeWorkTurnUpdated,
+  decodeFolderlessAttemptUpdated,
+  decodeFolderTurnUpdated,
   type ActivityFinish,
   type ActivityKind,
   type ActivityRunSource,
@@ -168,10 +168,10 @@ export class ActivityHistoryProjection implements Projection {
         return;
       }
       case "chat.attempt-updated@1":
-        this.#chatAttempt(connection, decodeChatAttemptUpdated(event.payload).attempt);
+        this.#folderlessAttempt(connection, decodeFolderlessAttemptUpdated(event.payload).attempt);
         return;
       case "work.turn-updated@1":
-        this.#workTurn(connection, decodeWorkTurnUpdated(event.payload));
+        this.#folderTurn(connection, decodeFolderTurnUpdated(event.payload));
         return;
       case "agent.run-requested@1":
         this.#agentRunRequested(connection, decodeAgentRunRequested(event.payload).run);
@@ -308,9 +308,9 @@ export class ActivityHistoryProjection implements Projection {
     this.#recordTerminal(connection, state, finish, canonical(frame.occurredAt));
   }
 
-  #chatAttempt(
+  #folderlessAttempt(
     connection: SqliteConnection,
-    attempt: ReturnType<typeof decodeChatAttemptUpdated>["attempt"],
+    attempt: ReturnType<typeof decodeFolderlessAttemptUpdated>["attempt"],
   ): void {
     const finish = RUN_FINISHES[attempt.outcome];
     this.#settleRun(connection, {
@@ -325,7 +325,10 @@ export class ActivityHistoryProjection implements Projection {
     });
   }
 
-  #workTurn(connection: SqliteConnection, update: ReturnType<typeof decodeWorkTurnUpdated>): void {
+  #folderTurn(
+    connection: SqliteConnection,
+    update: ReturnType<typeof decodeFolderTurnUpdated>,
+  ): void {
     if (update.carried === true) return;
     const finish = RUN_FINISHES[update.status];
     this.#settleRun(connection, {

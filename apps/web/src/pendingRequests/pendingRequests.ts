@@ -1,21 +1,21 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type { PendingRequestClient } from "@octant/client-runtime/pending-request-client";
-import type { ChatClient } from "@octant/client-runtime/chat-client";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { FolderlessThreadClient } from "@octant/client-runtime/folderless-thread-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { WorkRequestClient } from "@octant/client-runtime/work-request-client";
-import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
+import type { FolderTurnClient } from "@octant/client-runtime/folder-turn-client";
 import {
   decodeCodeOperationId,
   decodeProviderSessionId,
-  decodeWorkTurnId,
-  decodeWorkTurnRequestId,
+  decodeFolderTurnId,
+  decodeFolderTurnRequestId,
   type ThreadRoute,
 } from "@octant/contracts";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import type { ThreadPendingRequest, WaitingAsk } from "@octant/contracts/pending-requests";
 import { decodeProjectMemoryProposalId } from "@octant/contracts/projects";
-import { providerAnswerOutcome } from "../code/codeControllerState";
+import { providerAnswerOutcome } from "../code/checkoutThreadControllerState";
 
 /** Rows the Needs you card lists before it says "+N more". */
 export const NEEDS_YOU_ROW_LIMIT = 5;
@@ -89,10 +89,10 @@ export const NOT_SENT: PendingRequestAnswerResult = {
  */
 export interface PendingRequestAnswerClients {
   readonly pendingRequestClient?: PendingRequestClient | undefined;
-  readonly chatClient: ChatClient;
-  readonly codeClient: CodeClient;
+  readonly folderlessThreadClient: FolderlessThreadClient;
+  readonly checkoutThreadClient: CheckoutThreadClient;
   readonly workRequestClient: WorkRequestClient;
-  readonly workTurnClient: Pick<WorkTurnClient, "startFirstTurn">;
+  readonly folderTurnClient: Pick<FolderTurnClient, "startFirstTurn">;
 }
 
 /**
@@ -414,13 +414,13 @@ export async function answerPendingRequest(
           : { status: "answered" };
       };
       if (request.mode === "code") {
-        const started = await clients.codeClient.executeOperation({
+        const started = await clients.checkoutThreadClient.executeOperation({
           kind: "start-provider-turn",
           operationId: decodeCodeOperationId(globalThis.crypto.randomUUID()),
           threadId: request.answer.threadId,
           checkoutId: request.answer.checkoutId,
           sessionId: decodeProviderSessionId(globalThis.crypto.randomUUID()),
-          prompt: await clients.codeClient.putEvidence(request.answer.threadId, prompt),
+          prompt: await clients.checkoutThreadClient.putEvidence(request.answer.threadId, prompt),
         });
         if (started.kind === "provider-turn-state" && started.state === "running") {
           return sent();
@@ -433,11 +433,11 @@ export async function answerPendingRequest(
               : undefined;
         return refusal === undefined ? NOT_SENT : { status: "refused", message: refusal };
       }
-      const started = await clients.workTurnClient.startFirstTurn({
+      const started = await clients.folderTurnClient.startFirstTurn({
         kind: THREAD_COMMAND.folder.startTurn,
-        requestId: decodeWorkTurnRequestId(globalThis.crypto.randomUUID()),
+        requestId: decodeFolderTurnRequestId(globalThis.crypto.randomUUID()),
         threadId: request.answer.threadId,
-        turnId: decodeWorkTurnId(globalThis.crypto.randomUUID()),
+        turnId: decodeFolderTurnId(globalThis.crypto.randomUUID()),
         prompt,
         authority: request.answer.authority,
       });
@@ -456,7 +456,7 @@ export async function answerPendingRequest(
         return { status: "answered" };
       }
       if (request.mode === "code") {
-        const result = await clients.codeClient.executeOperation({
+        const result = await clients.checkoutThreadClient.executeOperation({
           kind: "answer-provider-approval",
           operationId: decodeCodeOperationId(globalThis.crypto.randomUUID()),
           threadId: request.answer.threadId,
@@ -479,17 +479,20 @@ export async function answerPendingRequest(
       return { status: "answered" };
     }
     if (request.mode === "code") {
-      const result = await clients.codeClient.executeOperation({
+      const result = await clients.checkoutThreadClient.executeOperation({
         kind: "answer-provider-input",
         operationId: decodeCodeOperationId(globalThis.crypto.randomUUID()),
         threadId: request.answer.threadId,
         checkoutId: request.answer.checkoutId,
         requestId: request.answer.requestId,
-        response: await clients.codeClient.putEvidence(request.answer.threadId, response.label),
+        response: await clients.checkoutThreadClient.putEvidence(
+          request.answer.threadId,
+          response.label,
+        ),
       });
       return providerAnswerOutcome(result);
     }
-    await clients.chatClient.execute({
+    await clients.folderlessThreadClient.execute({
       kind: THREAD_COMMAND.text.answerTurnQuestion,
       threadId: request.answer.threadId,
       expectedVersion: request.answer.expectedVersion,

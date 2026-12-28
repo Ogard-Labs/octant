@@ -1,4 +1,4 @@
-import { readToolEnabledThreadWithoutFolder } from "../chat/chatToolAuthority";
+import { readToolEnabledThreadWithoutFolder } from "../chat/folderlessToolAuthority";
 import { projectConversationId } from "../code/projectConversationBinding";
 import { randomUUID } from "node:crypto";
 import {
@@ -40,7 +40,7 @@ import type { WindowAuthorityStore } from "../windowAuthorityStore";
 import { OCTANT_LOCAL_ACTOR_ID, type ShellServiceApi } from "../shellService";
 import type { ServerStart } from "./serverShape";
 import type { AutomationWiring } from "./automation";
-import type { ChatWiring } from "./chat";
+import type { FolderlessThreadWiring } from "./folderlessThreads";
 import type { FoundationsWiring } from "./foundations";
 
 export type ThreadNotificationDependencies = Pick<ServerStart, "persistence"> &
@@ -54,9 +54,12 @@ export type ThreadNotificationDependencies = Pick<ServerStart, "persistence"> &
     | "pushRateWindows"
     | "pushReceivingDevicesSlot"
   > &
-  Pick<ChatWiring, "chatHiddenThreadIds"> &
+  Pick<FolderlessThreadWiring, "chatHiddenThreadIds"> &
   Pick<FoundationsWiring, "folderThreadProjection" | "workCoordinatorProjection"> & {
-    readonly chatService: Pick<ChatWiring["chatService"], "hasOpenQuestion">;
+    readonly folderlessThreadService: Pick<
+      FolderlessThreadWiring["folderlessThreadService"],
+      "hasOpenQuestion"
+    >;
     readonly codeOperationRuntime: Pick<CodeOperationRuntime, "hasOpenTurnRequest"> | undefined;
     readonly windowAuthorityStore: Pick<WindowAuthorityStore, "listDesktopWindowIds">;
     readonly shellService: Pick<ShellServiceApi, "readBootstrap">;
@@ -504,7 +507,8 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
             const current = addPendingAsk(threadId, askKey, "needs-input", nowIso);
             // The runner opens the answer channel just after committing the ask.
             return () =>
-              current() && deps.chatService.hasOpenQuestion({ threadId, attemptId, requestId });
+              current() &&
+              deps.folderlessThreadService.hasOpenQuestion({ threadId, attemptId, requestId });
           }
           return;
         }
@@ -558,7 +562,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
       const byThreadId = new Map<string, LiveStatusRowInput>();
 
       if (modes.includes("chat")) {
-        for (const thread of persistence.readChatNavigation()) {
+        for (const thread of persistence.readFolderlessThreadNavigation()) {
           const id = String(thread.id);
           if (hidden.has(id)) continue;
           const projectName =

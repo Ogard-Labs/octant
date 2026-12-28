@@ -1,32 +1,32 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type {
   WindowId,
-  WorkAccess,
+  FolderThreadAccess,
   ThreadId,
-  WorkTurnLookupResult,
-  WorkTurnStreamFrame,
+  FolderTurnLookupResult,
+  FolderTurnStreamFrame,
 } from "@octant/contracts";
-import { decodeThreadId, decodeWorkTurnRequestId } from "@octant/contracts";
+import { decodeThreadId, decodeFolderTurnRequestId } from "@octant/contracts";
 import type { GoalLoopRoundOutcome } from "./goalLoopService";
-import type { WorkTurnUsageStore } from "../work/workTurnUsageStore";
+import type { FolderTurnUsageStore } from "../work/folderTurnUsageStore";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 
 /** The Work turn surface the runner drives, narrowed to what a round needs. */
-export interface GoalLoopWorkTurnPort {
+export interface GoalLoopFolderTurnPort {
   readonly startFirstTurn: (
     windowId: WindowId,
     command: unknown,
     options?: {
-      readonly accessCeiling?: WorkAccess;
+      readonly accessCeiling?: FolderThreadAccess;
       readonly admissionCurrent?: () => boolean;
     },
-  ) => Promise<WorkTurnLookupResult>;
+  ) => Promise<FolderTurnLookupResult>;
   readonly subscribe: (
     windowId: WindowId,
     threadId: ThreadId,
     afterSequence: number,
     signal: AbortSignal,
-  ) => AsyncGenerator<WorkTurnStreamFrame>;
+  ) => AsyncGenerator<FolderTurnStreamFrame>;
   /** The live feed cursor for a thread, so the runner subscribes from now. */
   readonly liveCursor: (threadId: ThreadId) => number;
 }
@@ -42,8 +42,8 @@ export interface GoalLoopWorkRoundInput {
 }
 
 export interface CreateGoalLoopWorkRoundRunnerOptions {
-  readonly turns: GoalLoopWorkTurnPort;
-  readonly usage: WorkTurnUsageStore;
+  readonly turns: GoalLoopFolderTurnPort;
+  readonly usage: FolderTurnUsageStore;
   /** Builds the ordinary Work turn command for this thread and objective. */
   readonly command: (input: GoalLoopWorkRoundInput) => {
     readonly kind: typeof THREAD_COMMAND.folder.startTurn;
@@ -89,12 +89,12 @@ export function createGoalLoopWorkRoundRunner(
     const scopeId = ROUTINE_HOST_SCOPE_ID;
     const controller = new AbortController();
     const startedAt = now();
-    let settled: Extract<WorkTurnLookupResult, { kind: "accepted" }> | undefined;
-    let requestId: ReturnType<typeof decodeWorkTurnRequestId> | undefined;
+    let settled: Extract<FolderTurnLookupResult, { kind: "accepted" }> | undefined;
+    let requestId: ReturnType<typeof decodeFolderTurnRequestId> | undefined;
     let charged: { readonly tokens: number } | undefined;
     try {
       const command = options.command(input);
-      requestId = decodeWorkTurnRequestId(command.requestId);
+      requestId = decodeFolderTurnRequestId(command.requestId);
       // Subscribe before the turn starts: a subscription created after the
       // provider's first event would see a frame gap and be sent home with a
       // snapshot-required instead of the settlement this runner waits for.
@@ -207,8 +207,8 @@ export function createGoalLoopWorkRoundRunner(
 
 /** Consume the round's reported usage once, so no second reader double-charges. */
 function takeUsage(
-  requestId: ReturnType<typeof decodeWorkTurnRequestId> | undefined,
-  usage: WorkTurnUsageStore,
+  requestId: ReturnType<typeof decodeFolderTurnRequestId> | undefined,
+  usage: FolderTurnUsageStore,
 ): { readonly tokens: number } | undefined {
   if (requestId === undefined) return undefined;
   const observed = usage.take(requestId);

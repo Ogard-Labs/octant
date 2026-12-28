@@ -4,7 +4,7 @@ import {
   decodeSpendCeilingReservationId,
   type AutoReviewer,
   type ThreadWithCheckout,
-  type WorkAccess,
+  type FolderThreadAccess,
   type ThreadWithFolderGrant,
   type ProviderCapabilities,
   type ProviderExecutionPolicy,
@@ -51,7 +51,7 @@ export interface HostShieldDependencies {
    */
   readonly readThreadWithFolderGrant?: (threadId: ThreadId) => ThreadWithFolderGrant | undefined;
   /** The level a Work thread's running turn runs at, when one runs. */
-  readonly readWorkTurnAccess?: (threadId: string) => WorkAccess | undefined;
+  readonly readFolderTurnAccess?: (threadId: string) => FolderThreadAccess | undefined;
   /** A Work thread's own turn prompts, oldest first: what the person wrote. */
   readonly workPersonMessages?: (threadId: ThreadId, limit: number) => ReadonlyArray<string>;
   /** The posture the thread's running turn may use, when one runs. */
@@ -191,7 +191,7 @@ export function createHostShield(deps: HostShieldDependencies): HostShield {
     return {
       kind: "thread.folder" as const,
       thread: work,
-      access: folderAccessOf(deps.readWorkTurnAccess?.(threadId) ?? work.access),
+      access: folderAccessOf(deps.readFolderTurnAccess?.(threadId) ?? work.access),
     };
   };
   const modelFor = (thread: {

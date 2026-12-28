@@ -20,7 +20,9 @@ const input: Parameters<typeof sidebarThreads>[0] = {
   coordinators: false,
   server: { projects: [serverProject], workProjects: [] },
   navigation: {
-    markedChatNavigation: [{ threadId: "conversation", title: "Discussion", toolsOff: true }],
+    markedFolderlessThreadNavigation: [
+      { threadId: "conversation", title: "Discussion", toolsOff: true },
+    ],
     workProjectThreads: [
       { threadId: "brief", title: "Write", projectId: work.id },
       { threadId: "lead", title: "Coordinate", projectId: work.id, coordinator: true },

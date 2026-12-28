@@ -240,7 +240,7 @@ describe("native harness composition", () => {
 
   it("decides the provider's own search when the turn is sent, keeping it at Full access on a thread marked after composing", () => {
     const tainted = new Set<string>();
-    let codePolicy: ProviderExecutionPolicy = "full-access";
+    let checkoutThreadPolicy: ProviderExecutionPolicy = "full-access";
     let tracked: ((providerInstanceId: typeof thread.providerInstanceId) => unknown) | undefined;
     const composition = createNativeHarnessComposition({
       isChildAuthorityCurrent: () => true,
@@ -251,8 +251,8 @@ describe("native harness composition", () => {
           resolveLiveFacts: () => ({
             providerAppManagedTools: "supported",
             host: { computerUseEnabled: false },
-            executionPolicy: codePolicy,
-            approvalSatisfied: codePolicy === "full-access",
+            executionPolicy: checkoutThreadPolicy,
+            approvalSatisfied: checkoutThreadPolicy === "full-access",
             externalContentIngested: false,
           }),
         }),
@@ -260,7 +260,7 @@ describe("native harness composition", () => {
       isHarnessProvider: () => true,
       hostId: authority.hostId,
       readThreadTaint: (threadId) => tainted.has(threadId),
-      readCodeExecutionPolicy: () => codePolicy,
+      readCodeExecutionPolicy: () => checkoutThreadPolicy,
       // The lead's instance runs its own search; any other instance does not.
       providerWebSearchFacts: (providerInstanceId) => ({
         origin:
@@ -284,7 +284,7 @@ describe("native harness composition", () => {
     const atFullAccess = code?.providerWebSearch?.(
       decodeProviderSessionId("00000000-0000-4000-8000-000000000077"),
     );
-    codePolicy = "approval-gated";
+    checkoutThreadPolicy = "approval-gated";
     const belowFullAccess = code?.providerWebSearch?.(
       decodeProviderSessionId("00000000-0000-4000-8000-000000000077"),
     );
@@ -293,7 +293,7 @@ describe("native harness composition", () => {
       belowFullAccess: undefined,
     });
     // Sending tracked the session, so its loop asks again per endpoint.
-    codePolicy = "full-access";
+    checkoutThreadPolicy = "full-access";
     expect(tracked?.(thread.providerInstanceId)).toEqual({ withdrawAfterFirstStep: false });
     expect(tracked?.(decodeProviderInstanceId("00000000-0000-4000-8000-0000000000ff"))).toBe(
       undefined,
@@ -1945,7 +1945,7 @@ describe("native harness composition", () => {
       const harness = setup({ fullAccessTag: "not-tagged" });
       // "bash: " plus 2,041 characters puts the 2,048-character cut on the space.
       for (const command of [`echo ${"x".repeat(2_036)} ${"y".repeat(100)}`, "é".repeat(3_000)]) {
-        const prepared = await harness.composition.prepareCodeCommand({
+        const prepared = await harness.composition.prepareCheckoutCommand({
           thread: autoThread,
           checkoutRoot: "/Users/dev/app",
           windowId: "window-1",
@@ -1957,7 +1957,7 @@ describe("native harness composition", () => {
 
     it("lets an admitted Code command start while the thread's authority is unchanged", async () => {
       const harness = setup({ fullAccessTag: "not-tagged" });
-      const prepared = await harness.composition.prepareCodeCommand({
+      const prepared = await harness.composition.prepareCheckoutCommand({
         thread: autoThread,
         checkoutRoot: "/Users/dev/app",
         windowId: "window-1",
@@ -1999,7 +1999,7 @@ describe("native harness composition", () => {
             readProviderInstance: () => ({ enabled: true }) as never,
           },
           folderThreads: { read: () => workAutoThread as never },
-          runningWorkTurnAccess: () => "auto",
+          runningFolderTurnAccess: () => "auto",
           readThreadTaint: () => ({ externalContentIngested: false }) as never,
         }),
         isHarnessProvider: () => true,
@@ -2068,7 +2068,7 @@ describe("native harness composition", () => {
               readProviderInstance: () => ({ enabled: true }) as never,
             },
             folderThreads: { read: () => folderThread as never },
-            runningWorkTurnAccess: () => "auto",
+            runningFolderTurnAccess: () => "auto",
             readThreadTaint: () => ({ externalContentIngested: false }) as never,
           }),
           // The provider runs its own tools; the host still rules this command.
@@ -2082,7 +2082,7 @@ describe("native harness composition", () => {
           uuid: () => "00000000-0000-4000-8000-000000000099",
           clock: () => "2026-10-31T00:00:00.000Z",
         });
-        const prepared = await composition.prepareWorkCommand({
+        const prepared = await composition.prepareFolderCommand({
           thread: folderThread,
           projectRoot: "/Users/dev/offer",
           command: over.command ?? "deploy",
@@ -2186,7 +2186,7 @@ describe("native harness composition", () => {
       },
     });
 
-    let codePolicy: ProviderExecutionPolicy = "approval-gated";
+    let checkoutThreadPolicy: ProviderExecutionPolicy = "approval-gated";
     let workPolicy: ProviderExecutionPolicy = "approval-gated";
     let keepSandbox = false;
     let strict = false;
@@ -2200,7 +2200,7 @@ describe("native harness composition", () => {
           resolveLiveFacts: () => ({
             providerAppManagedTools: "supported",
             host: { computerUseEnabled: false },
-            executionPolicy: codePolicy,
+            executionPolicy: checkoutThreadPolicy,
             approvalSatisfied: true,
             externalContentIngested: false,
           }),
@@ -2215,7 +2215,7 @@ describe("native harness composition", () => {
       fullAccessCodeShell: (id) => makeSpyShell("code-" + id),
       offlineShell: makeSpyShell("offline"),
       proxiedShell: () => makeSpyShell("proxied"),
-      readCodeExecutionPolicy: () => codePolicy,
+      readCodeExecutionPolicy: () => checkoutThreadPolicy,
       readWorkExecutionPolicy: () => workPolicy,
       readFullAccessSandbox: () => keepSandbox,
       readStrict: () => strict,
@@ -2239,13 +2239,13 @@ describe("native harness composition", () => {
       shell?.run({ command, cwd: "/tmp/repo", timeoutMs: 5_000, outputRetention: "newest" });
 
     // Below Full access: proxied sandboxed shell for both Code and Work.
-    codePolicy = "approval-gated";
+    checkoutThreadPolicy = "approval-gated";
     workPolicy = "auto-accept-edits";
     await run(codeShell, "code-guarded");
     await run(workShell, "work-guarded");
 
     // Full access with Keep the sandbox (`fullAccessSandbox`): stays on proxied sandboxed shell.
-    codePolicy = "full-access";
+    checkoutThreadPolicy = "full-access";
     workPolicy = "full-access";
     keepSandbox = true;
     strict = false;
@@ -2259,14 +2259,14 @@ describe("native harness composition", () => {
     await run(workShell, "work-strict");
 
     // Plan: offline sandboxed shell.
-    codePolicy = "plan";
+    checkoutThreadPolicy = "plan";
     workPolicy = "plan";
     strict = false;
     await run(codeShell, "code-plan");
     await run(workShell, "work-plan");
 
     // Full access without Keep the sandbox or Strict: unconfined full-access shell.
-    codePolicy = "full-access";
+    checkoutThreadPolicy = "full-access";
     workPolicy = "full-access";
     keepSandbox = false;
     strict = false;

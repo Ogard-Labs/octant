@@ -27,7 +27,7 @@ import { CanvasGeneratorDialog } from "../canvas/CanvasGeneratorDialog";
 import { CanvasPowerPointDownloadDialog } from "../canvas/CanvasPowerPointDownloadDialog";
 import { CanvasWordDownloadDialog } from "../canvas/CanvasWordDownloadDialog";
 import { CanvasSpreadsheetDownloadDialog } from "../canvas/CanvasSpreadsheetDownloadDialog";
-import { chatProvenance } from "../canvas/test-fixtures";
+import { folderlessProvenance } from "../canvas/test-fixtures";
 import { Surface } from "../surface/SurfaceHeader";
 import { ARTIFACT_PREVIEWS } from "./artifactPreviewFixtures";
 import { CANVAS_RECIPES } from "./canvasRecipeFixtures";
@@ -168,7 +168,7 @@ const LOOK_QUESTION = {
 const CHOICE_DOCUMENT = decodeCanvasDefinition({
   schemaVersion: CANVAS_SCHEMA_VERSION,
   title: "Looks for the client reports",
-  provenance: chatProvenance,
+  provenance: folderlessProvenance,
   sourceManifest: [],
   blocks: [
     {
@@ -325,7 +325,7 @@ const DOWNLOADS = decodeCanvasDefinition({
   schemaVersion: CANVAS_SCHEMA_VERSION,
   title: "Quarterly sales",
   sourceManifest: [],
-  provenance: chatProvenance,
+  provenance: folderlessProvenance,
   blocks: [
     {
       ...base,

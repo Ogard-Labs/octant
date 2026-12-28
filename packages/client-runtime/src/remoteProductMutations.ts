@@ -4,8 +4,8 @@ import { RemoteConnectionError } from "./remoteConnection";
 import type { RemoteSessionBridge } from "./remoteSessionBridge";
 import { canExecuteRemoteProductMutation } from "./remoteShellHealth";
 import {
-  ChatBootstrap,
-  CodeBootstrap,
+  FolderlessThreadBootstrap,
+  CheckoutThreadBootstrap,
   FolderThreadBootstrap,
   decodeHostAnswer,
 } from "@octant/contracts";
@@ -108,7 +108,7 @@ export async function exerciseRemoteChatMutation(input: {
       path: "/api/chat/bootstrap",
     }),
     failureMessage: "Could not load text conversations from the host.",
-    decode: decodeHostAnswer(ChatBootstrap),
+    decode: decodeHostAnswer(FolderlessThreadBootstrap),
   });
   const settings = bootstrap.settings;
   const response = await connection.authenticatedFetch({
@@ -204,7 +204,7 @@ export async function exerciseRemoteCodeMutation(input: {
       path: "/api/code/bootstrap",
     }),
     failureMessage: "Could not load general threads from the host.",
-    decode: decodeHostAnswer(CodeBootstrap),
+    decode: decodeHostAnswer(CheckoutThreadBootstrap),
   });
   const settings = bootstrap.settings;
   const response = await connection.authenticatedFetch({

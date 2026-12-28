@@ -58,7 +58,7 @@ function codeRun() {
   } as never;
 }
 
-function chatWorkspaceHoldingTheChat(): WindowWorkspace {
+function folderlessWorkspaceHoldingTheChat(): WindowWorkspace {
   const workspace = defaultWindowWorkspace(ids.window);
   return {
     ...workspace,
@@ -82,7 +82,7 @@ function chatWorkspaceHoldingTheChat(): WindowWorkspace {
 
 describe("AgentRun route authority", () => {
   it("keeps a Tools off parent out of agent routes for both its window and a Full device", async () => {
-    const routes = authority({ workspace: chatWorkspaceHoldingTheChat(), toolsOff: true });
+    const routes = authority({ workspace: folderlessWorkspaceHoldingTheChat(), toolsOff: true });
     for (const windowId of [ids.window, ids.fullDevice]) {
       expect(
         await routes.authorizeParentThread({
@@ -184,7 +184,7 @@ describe("AgentRun route authority", () => {
   it("still admits a window only to a thread its own workspace holds", async () => {
     const parentThreadId = decodeAgentRunParentThreadId(String(ids.chat));
     expect(
-      await authority({ workspace: chatWorkspaceHoldingTheChat() }).authorizeParentThread({
+      await authority({ workspace: folderlessWorkspaceHoldingTheChat() }).authorizeParentThread({
         parentThreadId,
         windowId: String(ids.window),
       }),

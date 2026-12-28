@@ -20,7 +20,7 @@ import {
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Schema } from "effect";
 import { describe, expect, it, vi } from "vitest";
-import { codeClient, ids, scope } from "./CodeDeliveryPane.test-fixtures";
+import { checkoutThreadClient, ids, scope } from "./CodeDeliveryPane.test-fixtures";
 import { CodeReviewPane } from "./CodeReviewPane";
 import {
   ProjectPullRequestReviewerSection,
@@ -230,7 +230,7 @@ describe("second-model pull request reviewer UI", () => {
       <div data-theme="light">
         <CodeReviewPane
           assessments={assessments}
-          client={codeClient()}
+          client={checkoutThreadClient()}
           createFindingId={() => ids.finding as never}
           createOperationId={() => ids.operation as never}
           executionPolicy="full-access"
@@ -277,7 +277,7 @@ describe("second-model pull request reviewer UI", () => {
       <div data-theme="dark">
         <CodeReviewPane
           assessments={assessments}
-          client={codeClient()}
+          client={checkoutThreadClient()}
           createFindingId={() => ids.finding as never}
           createOperationId={() => ids.operation as never}
           executionPolicy="full-access"

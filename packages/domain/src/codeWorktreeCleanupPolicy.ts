@@ -14,7 +14,7 @@ import type {
   CodeWorktreeNaming,
   CodeWorktreeProjectCleanupOverride,
   CodeWorktreeSettings,
-} from "@octant/contracts/code";
+} from "@octant/contracts/checkout-threads";
 import type { ProjectId } from "@octant/contracts/projects";
 
 export interface ResolvedWorktreeSettings {

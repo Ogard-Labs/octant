@@ -107,7 +107,7 @@ export function assertNoOwnedPackagedChatProcesses(
   }
 }
 
-interface PackagedChatLifecycleOptions<Setup, Baseline, App, Result> {
+interface PackagedFolderlessThreadLifecycleOptions<Setup, Baseline, App, Result> {
   readonly createRoot: () => Promise<string>;
   readonly setup: (root: string) => Promise<Setup>;
   readonly inspectBaseline: (root: string, setup: Setup) => Promise<Baseline>;
@@ -118,8 +118,8 @@ interface PackagedChatLifecycleOptions<Setup, Baseline, App, Result> {
   readonly removeRoot: (root: string) => Promise<void>;
 }
 
-export async function withPackagedChatLifecycle<Setup, Baseline, App, Result>(
-  options: PackagedChatLifecycleOptions<Setup, Baseline, App, Result>,
+export async function withPackagedFolderlessThreadLifecycle<Setup, Baseline, App, Result>(
+  options: PackagedFolderlessThreadLifecycleOptions<Setup, Baseline, App, Result>,
 ): Promise<Result> {
   let root: string | undefined;
   let setup: Setup | undefined;
@@ -361,7 +361,7 @@ async function main(): Promise<void> {
   }
   await Promise.all([access(executable, 1), access(serverEntry)]);
   await assertSmokePortAvailable();
-  await withPackagedChatLifecycle({
+  await withPackagedFolderlessThreadLifecycle({
     createRoot: () => mkdtemp(resolve(tmpdir(), "octant-packaged-chat.")),
     setup: async (root) => {
       const directories = createPackagedChatSmokeDirectories(root);
@@ -394,10 +394,10 @@ async function main(): Promise<void> {
       const capability = await waitForWindowCapability(setup.directories.dataDirectory, 20_000);
       const providerInstanceId = randomUUID();
       await createFixtureProvider(capability, providerInstanceId, setup.fixture.baseUrl);
-      await initializeChatSettings(capability, providerInstanceId);
+      await initializeFolderlessSettings(capability, providerInstanceId);
       const threadId = await createFolderlessThread(capability);
-      const attachmentId = await uploadChatAttachment(capability, threadId);
-      await smokeChatTurn(capability, threadId, attachmentId);
+      const attachmentId = await uploadFolderlessAttachment(capability, threadId);
+      await smokeFolderlessTurn(capability, threadId, attachmentId);
       setup.fixture.assertReceivedNativeImage();
       await Promise.all([
         access(setup.directories.scratchDirectory),
@@ -468,7 +468,7 @@ async function createFixtureProvider(
   }
 }
 
-async function initializeChatSettings(
+async function initializeFolderlessSettings(
   capability: string,
   providerInstanceId: string,
 ): Promise<void> {
@@ -486,7 +486,7 @@ async function initializeChatSettings(
   }
 }
 
-async function smokeChatTurn(
+async function smokeFolderlessTurn(
   capability: string,
   threadId: string,
   attachmentId: string,
@@ -599,7 +599,7 @@ async function providerRequest(path: string, capability: string, body: unknown):
   return await response.json();
 }
 
-async function uploadChatAttachment(capability: string, threadId: string): Promise<string> {
+async function uploadFolderlessAttachment(capability: string, threadId: string): Promise<string> {
   const attachmentId = randomUUID();
   const response = await fetch(new URL("/api/chat/attachments", serverUrl), {
     method: "POST",

@@ -7,7 +7,7 @@ import {
   STRICT_DECODE_OPTIONS,
 } from "./schemaPrimitives";
 import { ThreadId } from "./threadId";
-import { CodeCheckoutId } from "./code";
+import { CodeCheckoutId } from "./checkoutThreads";
 import {
   DEVICE_HOLD_MAX_MS,
   DeviceFoldDegrees,

@@ -4,7 +4,7 @@ import {
   CodeProjectPullRequestDetailView,
   CodeProjectPullRequestRow,
   decodeHostAnswer,
-  WorkTurnState,
+  FolderTurnState,
 } from "@octant/contracts";
 import { redactSecretsInValue } from "@octant/domain/secret-guard-policy";
 import type { KeptPairing } from "./keptThreads";
@@ -21,7 +21,7 @@ export type KeptPageKind = "thread" | "pull-request";
 /** The transcript page last loaded for a thread, as its mode draws it. */
 export type KeptThreadPage =
   | { readonly mode: "chat"; readonly view: FolderlessThreadView }
-  | { readonly mode: "work"; readonly turns: ReadonlyArray<WorkTurnState> }
+  | { readonly mode: "work"; readonly turns: ReadonlyArray<FolderTurnState> }
   | { readonly mode: "code"; readonly conversation: MobileCodeConversation };
 
 /** The detail and diff last loaded for a pull request, with its row in the list. */
@@ -238,7 +238,7 @@ export function readKeptPage(
   }
   if (body.mode === "work") {
     const turns = Array.isArray(body.turns)
-      ? body.turns.map((turn: unknown) => decoded(WorkTurnState, turn))
+      ? body.turns.map((turn: unknown) => decoded(FolderTurnState, turn))
       : [];
     return Array.isArray(body.turns) && turns.every((turn) => turn !== undefined)
       ? { mode: "work", turns: turns.filter((turn) => turn !== undefined) }

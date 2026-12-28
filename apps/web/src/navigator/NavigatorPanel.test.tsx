@@ -294,7 +294,7 @@ describe("NavigatorPanel", () => {
     await user.click(report);
 
     await waitFor(() =>
-      expect(conversation.chatClient.execute).toHaveBeenCalledWith(
+      expect(conversation.folderlessThreadClient.execute).toHaveBeenCalledWith(
         expect.objectContaining({
           kind: THREAD_COMMAND.text.sendTurn,
           threadId: NAVIGATOR_THREAD_ID,
@@ -302,9 +302,9 @@ describe("NavigatorPanel", () => {
         }),
       ),
     );
-    expect(vi.mocked(conversation.chatClient.execute).mock.calls[0]?.[0]).not.toHaveProperty(
-      "typedByPerson",
-    );
+    expect(
+      vi.mocked(conversation.folderlessThreadClient.execute).mock.calls[0]?.[0],
+    ).not.toHaveProperty("typedByPerson");
   });
 
   it("says so plainly when the host serves no Navigator at all", async () => {

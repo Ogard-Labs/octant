@@ -3,7 +3,10 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type MobileModelOption, type MobileProviderDirectoryEntry } from "@octant/client-runtime";
-import { decodeFolderlessThreadView, type FolderlessThreadView } from "@octant/contracts/chat";
+import {
+  decodeFolderlessThreadView,
+  type FolderlessThreadView,
+} from "@octant/contracts/folderless-threads";
 import { decodeUtcTimestamp } from "@octant/contracts/events";
 import { ThemeProvider } from "../../design-system/theme";
 import { ThreadTranscript, type ThreadTranscriptProps } from "../inbox/thread/ThreadTranscript";
@@ -96,7 +99,7 @@ function renderDivider(entry: MobileTranscriptHandoffEntry): HTMLElement {
   return host;
 }
 
-function renderChatTranscript(
+function renderFolderlessTranscript(
   view: FolderlessThreadView,
   focus?: ThreadTranscriptProps["focus"],
 ): HTMLElement {
@@ -143,7 +146,7 @@ function renderChatTranscript(
         ThemeProvider,
         null,
         createElement(ThreadTranscript, {
-          workTurns: undefined,
+          folderTurns: undefined,
           codeConversation: undefined,
           chat,
           allowProductMutations: false,
@@ -419,7 +422,7 @@ describe("TranscriptHandoffDivider on the phone", () => {
   it("places turn-to-turn handoffs on the next user message and retry handoffs on the retry reply", () => {
     const view = twoTurnView();
 
-    const host = renderChatTranscript(view);
+    const host = renderFolderlessTranscript(view);
     const renderedIds = Array.from(host.querySelectorAll("[data-testid]"))
       .map((element) => element.getAttribute("data-testid") ?? "")
       .filter(
@@ -466,7 +469,7 @@ describe("TranscriptHandoffDivider on the phone", () => {
       ),
     };
 
-    const host = renderChatTranscript(steeredView);
+    const host = renderFolderlessTranscript(steeredView);
 
     const steered = host.querySelector(
       `[data-testid="mobile-chat-steered-${reply1bId}-0-00000000-0000-4000-8000-000000000901"]`,
@@ -673,7 +676,7 @@ describe("TranscriptHandoffDivider on the phone", () => {
       followUpVersion: 0,
     });
 
-    const host = renderChatTranscript(view);
+    const host = renderFolderlessTranscript(view);
     const renderedIds = Array.from(host.querySelectorAll("[data-testid]"))
       .map((element) => element.getAttribute("data-testid") ?? "")
       .filter(
@@ -811,7 +814,7 @@ describe("TranscriptHandoffDivider on the phone", () => {
       followUpVersion: 0,
     });
 
-    const host = renderChatTranscript(view);
+    const host = renderFolderlessTranscript(view);
     const renderedIds = Array.from(host.querySelectorAll("[data-testid]"))
       .map((element) => element.getAttribute("data-testid") ?? "")
       .filter(
@@ -939,7 +942,7 @@ describe("TranscriptHandoffDivider on the phone", () => {
       followUpVersion: 0,
     });
 
-    const host = renderChatTranscript(view);
+    const host = renderFolderlessTranscript(view);
     const renderedIds = Array.from(host.querySelectorAll("[data-testid]"))
       .map((element) => element.getAttribute("data-testid") ?? "")
       .filter(
@@ -1007,7 +1010,7 @@ describe("TranscriptHandoffDivider on the phone", () => {
         ),
       })),
     });
-    const host = renderChatTranscript(view);
+    const host = renderFolderlessTranscript(view);
     expect(
       host.querySelector(`[data-testid="mobile-chat-question-file-${reply1aId}-0"]`)?.textContent,
     ).toContain("Which layout? · received.png");
@@ -1117,7 +1120,7 @@ describe("TranscriptHandoffDivider on the phone", () => {
       followUpVersion: 0,
     });
 
-    const host = renderChatTranscript(view);
+    const host = renderFolderlessTranscript(view);
     const renderedIds = Array.from(host.querySelectorAll("[data-testid]"))
       .map((element) => element.getAttribute("data-testid") ?? "")
       .filter(
@@ -1138,7 +1141,7 @@ describe("TranscriptHandoffDivider on the phone", () => {
     const view = twoTurnView();
     const second = view.turns[1];
     if (second === undefined) throw new Error("The view has no second turn.");
-    const host = renderChatTranscript(view, { turnId: String(second.id) });
+    const host = renderFolderlessTranscript(view, { turnId: String(second.id) });
     const marked = host.querySelectorAll('[data-testid="mobile-thread-focused-message"]');
     expect(marked).toHaveLength(1);
     expect(marked[0]?.textContent).toContain("Second prompt");

@@ -4,14 +4,14 @@ import * as firstSendStore from "./composer/firstSendStore";
 import { useFirstSendDisk } from "./composer/firstSend.test-fixtures";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { ChatClientFailure } from "@octant/client-runtime/chat-client";
-import { CodeClientFailure } from "@octant/client-runtime/code-client";
+import { FolderlessThreadClientFailure } from "@octant/client-runtime/folderless-thread-client";
+import { CheckoutThreadClientFailure } from "@octant/client-runtime/checkout-thread-client";
 import { ProjectClientFailure, type ProjectClient } from "@octant/client-runtime/project-client";
 import { FolderThreadClientFailure } from "@octant/client-runtime/folder-thread-client";
 import { applyWorkspaceOperation } from "@octant/domain";
 import {
   decodeMentionableThreadId,
-  decodeWorkSettingsUpdated,
+  decodeFolderSettingsUpdated,
   decodeThreadWithFolderGrant,
   decodeThreadId,
   type AggregateVersion,
@@ -369,7 +369,7 @@ describe("New thread's drafts", () => {
     const chatApi = chats();
     render(
       <App
-        chatClient={chatApi}
+        folderlessThreadClient={chatApi}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -429,7 +429,7 @@ describe("New thread's drafts", () => {
     }
     render(
       <App
-        chatClient={chats()}
+        folderlessThreadClient={chats()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects(twoChatProjects())}
         projectWindowCapability={projectWindowCapability}
@@ -509,7 +509,7 @@ describe("New thread's drafts", () => {
     const chatApi = chats();
     const first = render(
       <App
-        chatClient={chatApi}
+        folderlessThreadClient={chatApi}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -538,7 +538,7 @@ describe("New thread's drafts", () => {
     first.unmount();
     render(
       <App
-        chatClient={chatApi}
+        folderlessThreadClient={chatApi}
         launch={{
           serverUrl: "http://127.0.0.1:13773",
           windowId: decodeWindowId("00000000-0000-4000-8000-000000000602"),
@@ -581,14 +581,17 @@ describe("New thread's drafts", () => {
       }),
       execute: vi.fn<typeof base.execute>(async (command) => {
         if (command.kind === THREAD_COMMAND.text.create) {
-          throw new ChatClientFailure({ category: "unavailable", message: "Chat is busy." }, 503);
+          throw new FolderlessThreadClientFailure(
+            { category: "unavailable", message: "Chat is busy." },
+            503,
+          );
         }
         return base.execute(command);
       }),
     };
     render(
       <App
-        chatClient={chatApi}
+        folderlessThreadClient={chatApi}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -627,14 +630,17 @@ describe("New thread's drafts", () => {
       }),
       execute: vi.fn<typeof base.execute>(async (command) => {
         if (command.kind === THREAD_COMMAND.text.create) {
-          throw new ChatClientFailure({ category: "unavailable", message: "Chat is busy." }, 503);
+          throw new FolderlessThreadClientFailure(
+            { category: "unavailable", message: "Chat is busy." },
+            503,
+          );
         }
         return base.execute(command);
       }),
     };
     render(
       <App
-        chatClient={chatApi}
+        folderlessThreadClient={chatApi}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -705,7 +711,7 @@ describe("New thread's drafts", () => {
     ] as ProjectBootstrap["active"];
     render(
       <App
-        codeClient={codeApi}
+        checkoutThreadClient={codeApi}
         contextClient={contextClient()}
         hostClient={hostClient() as never}
         isNarrow={false}
@@ -767,14 +773,17 @@ describe("New thread's drafts", () => {
             checkout,
           };
         case THREAD_COMMAND.checkout.createManaged:
-          throw new CodeClientFailure({ category: "conflict", message: "Branch name taken." }, 409);
+          throw new CheckoutThreadClientFailure(
+            { category: "conflict", message: "Branch name taken." },
+            409,
+          );
         default:
           throw new Error(`Unexpected command ${command.kind}`);
       }
     });
     render(
       <App
-        codeClient={codeApi}
+        checkoutThreadClient={codeApi}
         contextClient={contextClient()}
         hostClient={hostClient() as never}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -809,7 +818,7 @@ describe("New thread's drafts", () => {
       ...base,
       execute: vi.fn<typeof base.execute>(async (command) => {
         if (command.kind === THREAD_COMMAND.text.changeProvider)
-          throw new ChatClientFailure(
+          throw new FolderlessThreadClientFailure(
             { category: "invalid", message: "Account unavailable." },
             400,
           );
@@ -818,7 +827,7 @@ describe("New thread's drafts", () => {
     };
     render(
       <App
-        chatClient={chatApi}
+        folderlessThreadClient={chatApi}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -867,7 +876,10 @@ describe("New thread's drafts", () => {
           await new Promise<void>((resolve) => {
             finish = resolve;
           });
-          throw new ChatClientFailure({ category: "unavailable", message: "Disconnected" }, 503);
+          throw new FolderlessThreadClientFailure(
+            { category: "unavailable", message: "Disconnected" },
+            503,
+          );
         }
         return base.execute(command);
       }),
@@ -875,7 +887,7 @@ describe("New thread's drafts", () => {
     const mount = () =>
       render(
         <App
-          chatClient={chatApi}
+          folderlessThreadClient={chatApi}
           launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
           projectClient={projects()}
           projectWindowCapability={projectWindowCapability}
@@ -942,7 +954,7 @@ describe("New thread's drafts", () => {
       const chatApi = chats();
       render(
         <App
-          chatClient={chatApi}
+          folderlessThreadClient={chatApi}
           launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
           projectClient={projects()}
           projectWindowCapability={projectWindowCapability}
@@ -987,7 +999,7 @@ describe("New thread's drafts", () => {
     const show = () =>
       render(
         <App
-          chatClient={chatApi}
+          folderlessThreadClient={chatApi}
           launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
           projectClient={projects()}
           projectWindowCapability={projectWindowCapability}
@@ -1031,13 +1043,16 @@ describe("New thread's drafts", () => {
       ...base,
       execute: vi.fn<typeof base.execute>(async (command) => {
         if (command.kind === THREAD_COMMAND.text.sendTurn)
-          throw new ChatClientFailure({ category: "invalid", message: "Refused by host." }, 400);
+          throw new FolderlessThreadClientFailure(
+            { category: "invalid", message: "Refused by host." },
+            400,
+          );
         return base.execute(command);
       }),
     };
     render(
       <App
-        chatClient={chatApi}
+        folderlessThreadClient={chatApi}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -1090,7 +1105,7 @@ describe("New thread's drafts", () => {
     };
     render(
       <App
-        chatClient={chatApi}
+        folderlessThreadClient={chatApi}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects(twoChatProjects())}
@@ -1212,11 +1227,11 @@ describe("New thread's drafts", () => {
 
   it("keeps the level picked for a Code draft with it in Saved drafts, and starts the next at its Project's", async () => {
     const user = userEvent.setup();
-    const codeClient = codesRecordingCreates();
+    const checkoutThreadClient = codesRecordingCreates();
     const directory = projectBootstrap();
     render(
       <App
-        codeClient={codeClient}
+        checkoutThreadClient={checkoutThreadClient}
         contextClient={contextClient()}
         hostClient={hostClient() as never}
         isNarrow={false}
@@ -1675,9 +1690,9 @@ describe("New thread's drafts", () => {
   it("turns a draft into a coordinator's in place, takes that along to another Project and drops it with No Project", async () => {
     const user = userEvent.setup();
     const codeApi = codes();
-    const codeBootstrap = codeApi.bootstrap;
+    const checkoutThreadBootstrap = codeApi.bootstrap;
     codeApi.bootstrap = vi.fn(async () => {
-      const value = await codeBootstrap();
+      const value = await checkoutThreadBootstrap();
       return { ...value, settings: { ...value.settings, requireGitRepository: false } };
     });
     const directory = projectBootstrap();
@@ -1689,7 +1704,7 @@ describe("New thread's drafts", () => {
     ] as ProjectBootstrap["active"];
     render(
       <App
-        codeClient={codeApi}
+        checkoutThreadClient={codeApi}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects({ ...directory, active, availability: [] })}
@@ -1740,7 +1755,7 @@ describe("New thread's drafts", () => {
     writeThreadArrangement("projects", undefined, globalThis, "all");
     render(
       <App
-        chatClient={chats()}
+        folderlessThreadClient={chats()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects(twoChatProjects())}
         projectWindowCapability={projectWindowCapability}
@@ -1787,7 +1802,7 @@ describe("New thread's drafts", () => {
     const user = userEvent.setup();
     render(
       <App
-        chatClient={chats()}
+        folderlessThreadClient={chats()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -1831,7 +1846,7 @@ describe("New thread's drafts", () => {
     const chatApi = chats();
     render(
       <App
-        chatClient={chatApi}
+        folderlessThreadClient={chatApi}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -1883,14 +1898,14 @@ describe("New thread's drafts", () => {
   ] as const)("takes No Project from the composer in place in %s", async (mode, projectName) => {
     const user = userEvent.setup();
     const codeApi = codes();
-    const codeBootstrap = codeApi.bootstrap;
+    const checkoutThreadBootstrap = codeApi.bootstrap;
     codeApi.bootstrap = vi.fn(async () => {
-      const value = await codeBootstrap();
+      const value = await checkoutThreadBootstrap();
       return { ...value, settings: { ...value.settings, requireGitRepository: false } };
     });
     render(
       <App
-        codeClient={codeApi}
+        checkoutThreadClient={codeApi}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={
@@ -1949,8 +1964,8 @@ describe("New thread's drafts", () => {
     const providerApi = providers();
     render(
       <App
-        chatClient={chatApi}
-        codeClient={codeApi}
+        folderlessThreadClient={chatApi}
+        checkoutThreadClient={codeApi}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projectApi}
@@ -2171,7 +2186,7 @@ describe("Work scratch folders and Turn into Project", () => {
     });
   }
 
-  function makeWorkClients(initialThreads: ReadonlyArray<ThreadWithFolderGrant> = []) {
+  function makeFolderThreadClients(initialThreads: ReadonlyArray<ThreadWithFolderGrant> = []) {
     const threads = [...initialThreads];
     const folderThreadClient = {
       bootstrap: vi.fn(async () => ({ threads: [...threads] })),
@@ -2207,7 +2222,7 @@ describe("Work scratch folders and Turn into Project", () => {
       queryBoard: vi.fn(async () => ({ cards: [] })),
       searchTranscript: vi.fn(async () => ({ hits: [], truncated: false })),
     };
-    const workTurnClient = {
+    const folderTurnClient = {
       startFirstTurn: vi.fn(
         async (command: import("@octant/contracts").StartFolderThreadTurnCommand) => ({
           kind: "accepted",
@@ -2218,12 +2233,12 @@ describe("Work scratch folders and Turn into Project", () => {
       cancelFirstTurn: vi.fn(),
       transcript: vi.fn(async () => ({ threadId: folderThreadId, turns: [] })),
     };
-    return { folderThreadClient, workTurnClient };
+    return { folderThreadClient, folderTurnClient };
   }
 
   it("restores a Work draft to Saved drafts after a stale binding refusal without retrying", async () => {
     const user = userEvent.setup();
-    const { folderThreadClient, workTurnClient } = makeWorkClients();
+    const { folderThreadClient, folderTurnClient } = makeFolderThreadClients();
     folderThreadClient.execute.mockRejectedValueOnce(
       new FolderThreadClientFailure("Work Project binding changed.", 409),
     );
@@ -2237,7 +2252,7 @@ describe("Work scratch folders and Turn into Project", () => {
         providerClient={providersWithToolModel()}
         shellClient={client(workDraftShellBootstrap())}
         folderThreadClient={folderThreadClient as never}
-        workTurnClient={workTurnClient as never}
+        folderTurnClient={folderTurnClient as never}
       />,
     );
     await act(() => vi.dynamicImportSettled());
@@ -2248,10 +2263,10 @@ describe("Work scratch folders and Turn into Project", () => {
     expect(folderThreadClient.execute).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ kind: THREAD_COMMAND.folder.create, projectId: workProjectId }),
     );
-    expect(workTurnClient.startFirstTurn).not.toHaveBeenCalled();
+    expect(folderTurnClient.startFirstTurn).not.toHaveBeenCalled();
   });
 
-  const workSettings = decodeWorkSettingsUpdated({
+  const folderSettings = decodeFolderSettingsUpdated({
     kind: "settings-updated",
     settings: {
       defaultAccess: "auto-accept-edits",
@@ -2262,7 +2277,7 @@ describe("Work scratch folders and Turn into Project", () => {
 
   it("starts a Work thread at the level chosen for it, and leaves the next one at its Project's", async () => {
     const user = userEvent.setup();
-    const { folderThreadClient, workTurnClient } = makeWorkClients();
+    const { folderThreadClient, folderTurnClient } = makeFolderThreadClients();
     render(
       <App
         contextClient={contextClient()}
@@ -2280,7 +2295,7 @@ describe("Work scratch folders and Turn into Project", () => {
         providerClient={providersWithToolModel()}
         shellClient={client(workDraftShellBootstrap())}
         folderThreadClient={folderThreadClient as never}
-        workTurnClient={workTurnClient as never}
+        folderTurnClient={folderTurnClient as never}
       />,
     );
     await act(() => vi.dynamicImportSettled());
@@ -2298,7 +2313,7 @@ describe("Work scratch folders and Turn into Project", () => {
         }),
       ),
     );
-    await waitFor(() => expect(workTurnClient.startFirstTurn).toHaveBeenCalledOnce());
+    await waitFor(() => expect(folderTurnClient.startFirstTurn).toHaveBeenCalledOnce());
     await pressCompose(user, "New thread");
     await user.click(
       within(await screen.findByRole("dialog", { name: "Start a thread in" })).getByRole("option", {
@@ -2312,7 +2327,7 @@ describe("Work scratch folders and Turn into Project", () => {
 
   it("keeps the level picked for a Work draft with it: in Saved drafts, after a refused start and back", async () => {
     const user = userEvent.setup();
-    const { folderThreadClient, workTurnClient } = makeWorkClients();
+    const { folderThreadClient, folderTurnClient } = makeFolderThreadClients();
     folderThreadClient.execute.mockRejectedValueOnce(
       new FolderThreadClientFailure("Work Project binding changed.", 409),
     );
@@ -2333,7 +2348,7 @@ describe("Work scratch folders and Turn into Project", () => {
         providerClient={providersWithToolModel()}
         shellClient={client(workDraftShellBootstrap())}
         folderThreadClient={folderThreadClient as never}
-        workTurnClient={workTurnClient as never}
+        folderTurnClient={folderTurnClient as never}
       />,
     );
     await act(() => vi.dynamicImportSettled());
@@ -2366,8 +2381,8 @@ describe("Work scratch folders and Turn into Project", () => {
 
   it("sends the default the Work composer shows, and starts nothing before it is known", async () => {
     const user = userEvent.setup();
-    const { folderThreadClient, workTurnClient } = makeWorkClients();
-    const settings = Promise.withResolvers<typeof workSettings>();
+    const { folderThreadClient, folderTurnClient } = makeFolderThreadClients();
+    const settings = Promise.withResolvers<typeof folderSettings>();
     render(
       <App
         contextClient={contextClient()}
@@ -2380,7 +2395,7 @@ describe("Work scratch folders and Turn into Project", () => {
         providerClient={providersWithToolModel()}
         shellClient={client(workDraftShellBootstrap())}
         folderThreadClient={{ ...folderThreadClient, settings: () => settings.promise } as never}
-        workTurnClient={workTurnClient as never}
+        folderTurnClient={folderTurnClient as never}
       />,
     );
     await act(() => vi.dynamicImportSettled());
@@ -2396,7 +2411,7 @@ describe("Work scratch folders and Turn into Project", () => {
     expect(folderThreadClient.execute).not.toHaveBeenCalled();
     expect(prompt).toHaveValue("Read the plan");
 
-    await act(async () => settings.resolve(workSettings));
+    await act(async () => settings.resolve(folderSettings));
     expect(await screen.findByRole("button", { name: /^Access:/ })).toHaveAccessibleName(
       "Access: Accept edits",
     );
@@ -2477,7 +2492,7 @@ describe("Work scratch folders and Turn into Project", () => {
       })),
       createScratchProject,
     };
-    const { folderThreadClient, workTurnClient } = makeWorkClients();
+    const { folderThreadClient, folderTurnClient } = makeFolderThreadClients();
 
     render(
       <App
@@ -2490,7 +2505,7 @@ describe("Work scratch folders and Turn into Project", () => {
         providerClient={providersWithToolModel()}
         shellClient={client(workUnboundShellBootstrap())}
         folderThreadClient={folderThreadClient as never}
-        workTurnClient={workTurnClient as never}
+        folderTurnClient={folderTurnClient as never}
       />,
     );
     await act(() => vi.dynamicImportSettled());
@@ -2523,7 +2538,7 @@ describe("Work scratch folders and Turn into Project", () => {
         }),
       ),
     );
-    await waitFor(() => expect(workTurnClient.startFirstTurn).toHaveBeenCalledOnce());
+    await waitFor(() => expect(folderTurnClient.startFirstTurn).toHaveBeenCalledOnce());
     await waitFor(() =>
       expect([...disk.recovered.values()].some((record) => record.firstSend)).toBe(false),
     );
@@ -2683,7 +2698,7 @@ describe("Work scratch folders and Turn into Project", () => {
       }),
       promoteScratchProject,
     };
-    const { folderThreadClient, workTurnClient } = makeWorkClients([
+    const { folderThreadClient, folderTurnClient } = makeFolderThreadClients([
       makeFolderThread(existingDefaultThreadId, defaultWorkProjectId, "Existing default thread"),
       makeFolderThread(scratchThreadId, scratchProjectId, "Draft Q3 launch brief"),
     ]);
@@ -2699,7 +2714,7 @@ describe("Work scratch folders and Turn into Project", () => {
         providerClient={providersWithToolModel()}
         shellClient={client(workUnboundShellBootstrap())}
         folderThreadClient={folderThreadClient as never}
-        workTurnClient={workTurnClient as never}
+        folderTurnClient={folderTurnClient as never}
       />,
     );
     await act(() => vi.dynamicImportSettled());

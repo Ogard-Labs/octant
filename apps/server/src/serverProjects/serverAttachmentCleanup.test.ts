@@ -261,9 +261,9 @@ function makeRetention(input: {
         mode,
         threadId: String(threadId),
         managedWorktreeRootPaths: (root) => [root],
-        purgeChatAttachments: async () => undefined,
-        purgeWorkAttachments: async () => undefined,
-        purgeCodeAttachments: async () => undefined,
+        purgeFolderlessAttachments: async () => undefined,
+        purgeFolderAttachments: async () => undefined,
+        purgeCheckoutAttachments: async () => undefined,
         purgeServerAttachments: async (scope) => {
           await input.cleanup.removeForThreadScope(scope);
         },

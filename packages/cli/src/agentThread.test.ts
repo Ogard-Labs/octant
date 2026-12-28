@@ -1,6 +1,6 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { sendSteeringFollowUp } from "./agentSteeringFollowUp";
-import { WORK_TURN_CAPABILITIES, decodeCancelWorkTurnCommand } from "@octant/contracts";
+import { WORK_TURN_CAPABILITIES, decodeCancelFolderTurnCommand } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import {
   CHECKOUT_THREAD_TURNS,
@@ -1609,7 +1609,7 @@ describe("stopping a Work turn from the terminal", () => {
           // The host decodes the command strictly; a command it cannot decode
           // is refused as an unavailable service.
           try {
-            cancelled.push(decodeCancelWorkTurnCommand(call.body));
+            cancelled.push(decodeCancelFolderTurnCommand(call.body));
           } catch {
             return { status: 503, body: { message: "Octant Work turn service is unavailable." } };
           }

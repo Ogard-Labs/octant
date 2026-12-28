@@ -5,7 +5,7 @@ import {
   type SideChatDraftReturnReference,
   type SideChatSourceReceipt,
 } from "@octant/contracts";
-import { activeChatTurns, chatTurnAnsweredAttempt } from "@octant/domain";
+import { activeFolderlessTurns, folderlessTurnAnsweredAttempt } from "@octant/domain";
 
 export const SIDE_CHAT_RETURN_UNAVAILABLE =
   "The selected Side Chat reply or its source is unavailable. Open the source and Side Chat again before returning it.";
@@ -47,9 +47,9 @@ export function readSideChatReturnAnswer(
   anchor: { readonly turnId: string; readonly attemptId: string },
 ) {
   if (view.thread.lifecycle !== "active") return undefined;
-  const turn = activeChatTurns(view.turns).find((item) => String(item.id) === anchor.turnId);
+  const turn = activeFolderlessTurns(view.turns).find((item) => String(item.id) === anchor.turnId);
   if (turn === undefined) return undefined;
-  const attempt = chatTurnAnsweredAttempt(turn);
+  const attempt = folderlessTurnAnsweredAttempt(turn);
   if (
     attempt === undefined ||
     String(attempt.id) !== anchor.attemptId ||

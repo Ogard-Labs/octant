@@ -16,9 +16,9 @@ import { useBrowserSurfaceTabIcons } from "../browser/tabIcons";
 import { useAgentDrivenContexts } from "../browser/useAgentDrivenContexts";
 import {
   type CodeCheckoutId,
-  type CodeBootstrap,
+  type CheckoutThreadBootstrap,
   type CheckoutThreadView,
-} from "@octant/contracts/code";
+} from "@octant/contracts/checkout-threads";
 import type {
   PreviewTarget,
   ProjectSummary,
@@ -42,10 +42,10 @@ import {
   type ReactNode,
 } from "react";
 import type { AgentRunViewRequest } from "../agents/AgentRunHierarchy";
-import type { createChatReadCursorStore } from "../chat/useChatController";
-import type { CodeController } from "../code/useCodeController";
+import type { createFolderlessThreadReadCursorStore } from "../chat/useFolderlessThreadController";
+import type { CheckoutThreadController } from "../code/useCheckoutThreadController";
 import {
-  useCheckoutThreadController,
+  useShownCheckoutThreadController,
   type CheckoutThreadControllers,
 } from "../code/checkoutThreadControllers";
 import { HostPullRequestReviewModule } from "../dockModules/HostPullRequestReviewModule";
@@ -155,9 +155,11 @@ export interface DockContainerProps {
   readonly bottomPanelTabs: ReadonlyArray<RightUtilityDockSurfaceDescriptor>;
   readonly canvasRevisionsByThread: ReadonlyMap<ThreadUtilityDockKey, string>;
   readonly chatProviderGroups: ReturnType<typeof buildModelPickerGroups>;
-  readonly chatReadCursorStore: ReturnType<typeof createChatReadCursorStore>;
+  readonly folderlessThreadReadCursorStore: ReturnType<
+    typeof createFolderlessThreadReadCursorStore
+  >;
   readonly clients: ReturnType<typeof createLaunchedShellClients>;
-  readonly codeNavigationRevision: number;
+  readonly checkoutThreadNavigationRevision: number;
   readonly codeProviderGroups: ReturnType<typeof buildModelPickerGroups>;
   readonly workProviderGroups: ReturnType<typeof buildModelPickerGroups>;
   /**
@@ -166,12 +168,12 @@ export interface DockContainerProps {
    * streaming turn; with the launcher or nothing showing, no tool is mounted
    * to read it, and withholding it is what lets the dock sit still.
    */
-  readonly checkoutThreadController?: CodeController;
+  readonly checkoutThreadController?: CheckoutThreadController;
   /** Registry + thread id subscribed here only while a Code dock tool needs the live controller. */
   readonly checkoutThreadControllers?: CheckoutThreadControllers;
   readonly checkoutThreadId?: ThreadId;
   /** Settings › Editor & terminal's diff layout, for the Review tool's default. */
-  readonly codeDiffLayout?: CodeBootstrap["settings"]["defaultDiffLayout"];
+  readonly codeDiffLayout?: CheckoutThreadBootstrap["settings"]["defaultDiffLayout"];
   /** The active Code thread as its controller read it, only while a tool that shows it is open. */
   readonly checkoutThreadView?: CheckoutThreadView;
   readonly displayedDockState: ThreadUtilityDockState;
@@ -328,8 +330,8 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
     bottomPanelTabs,
     canvasRevisionsByThread,
     chatProviderGroups,
-    chatReadCursorStore,
-    codeNavigationRevision,
+    folderlessThreadReadCursorStore,
+    checkoutThreadNavigationRevision,
     codeProviderGroups,
     workProviderGroups,
     checkoutThreadController,
@@ -368,7 +370,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
     windowCapability,
     writtenDocumentsByThread,
   } = props;
-  const subscribedCheckoutThreadController = useCheckoutThreadController(
+  const subscribedCheckoutThreadController = useShownCheckoutThreadController(
     checkoutThreadControllers,
     checkoutThreadId,
   );
@@ -381,8 +383,8 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
     appleToolchainClient,
     browserAutomationClient,
     canvasClient,
-    chatClient,
-    codeClient,
+    folderlessThreadClient,
+    checkoutThreadClient,
     pullRequestReviewClient,
     nativeHarnessClient,
     planClient,
@@ -399,7 +401,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
       ? codeProjectThreads
       : activeMode === "work"
         ? navigation.workPaneThreads
-        : navigation.markedChatNavigation;
+        : navigation.markedFolderlessThreadNavigation;
   const coordinatorThreadId = dockThread?.mode === "code" ? dockThread.threadId : undefined;
   const openCitedFileForThread = actions.openCitedFileForThread;
   // A Code thread's terminal in the dock opens a printed path in the
@@ -519,9 +521,9 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
             ? {}
             : { browserContextId: utilityTab.browserContextId })}
           canvasClient={canvasClient}
-          chatClient={chatClient}
-          chatReadCursorStore={chatReadCursorStore}
-          codeClient={codeClient}
+          folderlessThreadClient={folderlessThreadClient}
+          folderlessThreadReadCursorStore={folderlessThreadReadCursorStore}
+          checkoutThreadClient={checkoutThreadClient}
           onSelectProjectPullRequest={actions.selectProjectPullRequest}
           {...(dockThreadOnThisComputer
             ? {
@@ -559,7 +561,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
             });
           }}
           {...(dockThread.mode === "code" && resolvedCheckoutThreadController !== undefined
-            ? { codeController: resolvedCheckoutThreadController }
+            ? { checkoutThreadController: resolvedCheckoutThreadController }
             : {})}
           {...(dockThread.mode === "code" && checkoutThreadView !== undefined
             ? { checkoutThreadView }
@@ -864,7 +866,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
             return (
               <HostPullRequestReviewModule
                 key={utilityTab.id}
-                codeClient={codeClient}
+                checkoutThreadClient={checkoutThreadClient}
                 layout="side-panel"
                 repositoryHost={projectRepositoryHost(props.projects ?? [], pullRequest.projectId)}
                 onSendLineNotes={actions.sendPullRequestLineNotes}
@@ -955,7 +957,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
                   threadId: dockThread.threadId,
                   row: threadRows.find((row) => row.threadId === dockThread.threadId),
                   loadBoard: activeMode === "code" ? actions.loadCodeBoard : undefined,
-                  changeRevision: codeNavigationRevision,
+                  changeRevision: checkoutThreadNavigationRevision,
                   onOpenPullRequest: actions.selectProjectPullRequestIdentity,
                 },
               }),

@@ -12,15 +12,15 @@ import {
   type WorkCoordinatorProposalCommand,
   WorkCoordinatorProposalOutcome,
   WorkCoordinatorView,
-  WorkArchivedThreads,
-  WorkSettings,
+  FolderArchivedThreads,
+  FolderSettings,
   FolderThreadBootstrap,
   FolderThreadView,
   type ThreadWithFolderGrant,
   FolderThreadNavigation,
   type FolderThreadCommand,
   FolderThreadCommandResult,
-  WorkTranscriptSearch,
+  FolderTranscriptSearch,
   decodeHostAnswer,
 } from "@octant/contracts";
 import { bindFetchPort } from "./bindFetchPort";
@@ -35,13 +35,13 @@ export interface FolderThreadClientOptions {
 export interface FolderThreadClient {
   bootstrap(signal?: AbortSignal): Promise<FolderThreadBootstrap>;
   /** Older clients only expose settings through bootstrap. */
-  settings?(signal?: AbortSignal): Promise<WorkSettings | undefined>;
+  settings?(signal?: AbortSignal): Promise<FolderSettings | undefined>;
   navigation(): Promise<FolderThreadNavigation>;
   /** One page of archived threads, newest first, which bootstrap leaves out. */
   archivedThreads?(page?: {
     readonly before?: string;
     readonly limit?: number;
-  }): Promise<WorkArchivedThreads>;
+  }): Promise<FolderArchivedThreads>;
   /**
    * One thread by id, archived or not; bootstrap leaves archived threads out.
    * Absent on a client older than the host route: use `findThreadWithFolderGrant`.
@@ -50,7 +50,7 @@ export interface FolderThreadClient {
   execute(command: FolderThreadCommand): Promise<FolderThreadCommandResult>;
   queryBoard(query: WorkBoardQuery): Promise<WorkBoardView>;
   /** Message search over the Work threads the host lists for this window. */
-  searchTranscript(query: string): Promise<WorkTranscriptSearch>;
+  searchTranscript(query: string): Promise<FolderTranscriptSearch>;
   /** Reads a Work Project's coordinator designation and pending/recent proposals. */
   readCoordinator?(projectId: ProjectId): Promise<WorkCoordinatorView>;
   /** Designates or clears a Work Project's coordinator thread. */
@@ -119,7 +119,7 @@ export function createFolderThreadClient(options: FolderThreadClientOptions): Fo
         );
       }
       try {
-        return decodeHostAnswer(WorkSettings)(body);
+        return decodeHostAnswer(FolderSettings)(body);
       } catch {
         throw new FolderThreadClientFailure("Thread service returned invalid settings.", 0);
       }
@@ -180,7 +180,7 @@ export function createFolderThreadClient(options: FolderThreadClientOptions): Fo
         );
       }
       try {
-        return decodeHostAnswer(WorkArchivedThreads)(body);
+        return decodeHostAnswer(FolderArchivedThreads)(body);
       } catch {
         throw new FolderThreadClientFailure(
           "Thread service returned an invalid archive response.",
@@ -282,7 +282,7 @@ export function createFolderThreadClient(options: FolderThreadClientOptions): Fo
       }
 
       try {
-        return decodeHostAnswer(WorkTranscriptSearch)(body);
+        return decodeHostAnswer(FolderTranscriptSearch)(body);
       } catch {
         throw new FolderThreadClientFailure(
           "Thread service returned an invalid message search response.",

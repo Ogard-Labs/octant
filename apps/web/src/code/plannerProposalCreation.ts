@@ -1,6 +1,6 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type {
-  CodeCommandResult,
+  CheckoutThreadCommandResult,
   CodePlannerProposalCommand,
   CodePlannerProposalOutcome,
   CodePlannerThreadCreation,
@@ -34,7 +34,10 @@ export async function plannerReply<A>(reply: Promise<A>): Promise<A> {
     clearTimeout(timer);
   }
 }
-type Created = Extract<CodeCommandResult, { kind: "thread-created" | "managed-thread-created" }>;
+type Created = Extract<
+  CheckoutThreadCommandResult,
+  { kind: "thread-created" | "managed-thread-created" }
+>;
 
 /** Only a confirmed creation may proceed to the ordinary first-turn path. */
 export async function createPlannerProposalTask(

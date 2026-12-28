@@ -457,7 +457,7 @@ each job the person keeps the default (the provider of the thread the work is
 about, with that provider's smallest model, unchanged) or picks one configured
 account and one of its models, an API-key account included. The second opinion has no default and is **off** until the person picks an
 account and model. The Judge's choice
-is stored as `CodeSettings.shieldModel`, memory's as
+is stored as `CheckoutSettings.shieldModel`, memory's as
 `PersonMemorySettings.distillModel` and the second opinion's as
 `PersonMemorySettings.decisionReviewModel` (the one host-wide record, which a
 local window or, not built yet, a paired device reads or changes); the surface
@@ -586,8 +586,8 @@ OpenCode, every other ACP agent, and Pi.
 
 The choices are built for Code and Work: Settings › Threads › Access, and that
 page's fold for folder threads, have **Auto reviewer** (Provider's own / Octant Shield, stored as
-`CodeSettings.autoReviewer` and `WorkSettings.autoReviewer`); the Judge's model
-is chosen under Automatic model calls (stored as `CodeSettings.shieldModel`),
+`CheckoutSettings.autoReviewer` and `FolderSettings.autoReviewer`); the Judge's model
+is chosen under Automatic model calls (stored as `CheckoutSettings.shieldModel`),
 and a Code or Work Project's overview overrides the reviewer
 (`change-code-project-auto-reviewer` / `change-work-project-auto-reviewer`,
 journaled `project.code-auto-reviewer-changed@1` /

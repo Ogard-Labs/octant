@@ -35,7 +35,7 @@ import {
   type WindowId,
 } from "@octant/contracts";
 import { isProviderAllowedByProjectPolicy, resolveModelContextWindow } from "@octant/domain";
-import { unsupportedModelOptionValues } from "@octant/domain/chat-policy";
+import { unsupportedModelOptionValues } from "@octant/domain/folderless-thread-policy";
 import {
   decideReturnCompactionOffer,
   decideSessionCompaction,
@@ -50,7 +50,7 @@ import type {
 } from "@octant/provider-sdk/driver";
 import { heldTurnContext } from "../providers/heldTurnContext";
 import { decodeSpendCeilingReservationId, type SpendCeilingService } from "../spendCeilingService";
-import { WORK_TURN_SAFE_INPUT_TOKENS } from "../work/workTurnContext";
+import { WORK_TURN_SAFE_INPUT_TOKENS } from "../work/folderTurnContext";
 import {
   ContextHarnessError,
   contextSourceKey,

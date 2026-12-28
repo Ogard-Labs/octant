@@ -1111,7 +1111,7 @@ describe("WorkRequestRuntime", () => {
         },
         replayAll: () => ({ status: "ok", frames }),
       };
-      let currentAccess: import("@octant/contracts").WorkAccess = "plan";
+      let currentAccess: import("@octant/contracts").FolderThreadAccess = "plan";
       const endTurn = vi.fn();
       const change = vi.fn(
         (input: {

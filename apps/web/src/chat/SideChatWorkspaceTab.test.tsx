@@ -4,10 +4,16 @@ import {
   composerThreadDrafts,
   COMPOSER_THREAD_DRAFTS_STORAGE_KEY,
 } from "../composer/composerThreadDraftStore";
-import { ChatClientFailure, type ChatClient } from "@octant/client-runtime/chat-client";
+import {
+  FolderlessThreadClientFailure,
+  type FolderlessThreadClient,
+} from "@octant/client-runtime/folderless-thread-client";
 import type { ThreadMentionClient } from "@octant/client-runtime";
-import { decodeChatBootstrap, decodeFolderlessThreadView } from "@octant/contracts/chat";
-import type { FolderlessThreadView } from "@octant/contracts/chat";
+import {
+  decodeFolderlessThreadBootstrap,
+  decodeFolderlessThreadView,
+} from "@octant/contracts/folderless-threads";
+import type { FolderlessThreadView } from "@octant/contracts/folderless-threads";
 import type { SideChatSidecar } from "@octant/contracts";
 import { decodeWorkspaceTab } from "@octant/contracts/shell";
 import { act, render, screen, waitFor } from "@testing-library/react";
@@ -15,7 +21,7 @@ import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { ThreadNoticeProvider, useThreadNoticeStore } from "../shell/threadNotices";
 import { SideChatWorkspaceTab } from "./SideChatWorkspaceTab";
-import { createChatReadCursorStore } from "./useChatController";
+import { createFolderlessThreadReadCursorStore } from "./useFolderlessThreadController";
 
 const now = "2026-08-14T10:00:00.000Z";
 const providerId = "10000000-0000-4000-8000-000000000001";
@@ -70,10 +76,12 @@ function sidecarView(): FolderlessThreadView {
  * The host hides sidecars from every Chat listing, so `bootstrap` never names
  * the sidecar thread; only a direct read returns it.
  */
-function chatClientStub(overrides: Partial<ChatClient> = {}): ChatClient {
+function folderlessThreadClientStub(
+  overrides: Partial<FolderlessThreadClient> = {},
+): FolderlessThreadClient {
   return {
     bootstrap: vi.fn(async () =>
-      decodeChatBootstrap({
+      decodeFolderlessThreadBootstrap({
         settings: {
           defaultProviderInstanceId: providerId,
           defaultModelId: "model-a",
@@ -93,7 +101,7 @@ function chatClientStub(overrides: Partial<ChatClient> = {}): ChatClient {
     upload: vi.fn(),
     discard: vi.fn(),
     ...overrides,
-  } as unknown as ChatClient;
+  } as unknown as FolderlessThreadClient;
 }
 
 function mentionClientStub(resolvedSidecarThreadId = sidecarThreadId): ThreadMentionClient {
@@ -112,7 +120,7 @@ function mentionClientStub(resolvedSidecarThreadId = sidecarThreadId): ThreadMen
   } as unknown as ThreadMentionClient;
 }
 
-const readCursorStore = createChatReadCursorStore();
+const readCursorStore = createFolderlessThreadReadCursorStore();
 
 /** The window around the tab, which hands each thread's composer what is said about it. */
 function Window({ children }: { readonly children: ReactNode }) {
@@ -123,11 +131,11 @@ function Window({ children }: { readonly children: ReactNode }) {
 describe("SideChatWorkspaceTab", () => {
   it("reopens the sidecar the restored tab names and renders it as ordinary Chat", async () => {
     const threadMentionClient = mentionClientStub();
-    const chatClient = chatClientStub();
+    const folderlessThreadClient = folderlessThreadClientStub();
     render(
       <SideChatWorkspaceTab
-        chatClient={chatClient}
-        chatReadCursorStore={readCursorStore}
+        folderlessThreadClient={folderlessThreadClient}
+        folderlessThreadReadCursorStore={readCursorStore}
         tab={sideChatTab()}
         threadMentionClient={threadMentionClient}
       />,
@@ -139,7 +147,7 @@ describe("SideChatWorkspaceTab", () => {
         expect.any(String),
         sourceThreadId,
       );
-      expect(chatClient.thread).toHaveBeenCalledWith(sidecarThreadId);
+      expect(folderlessThreadClient.thread).toHaveBeenCalledWith(sidecarThreadId);
     });
     await act(async () => {
       await vi.dynamicImportSettled();
@@ -150,8 +158,8 @@ describe("SideChatWorkspaceTab", () => {
   it("says what the Side Chat can read until the first message, and never again after it", async () => {
     const empty = render(
       <SideChatWorkspaceTab
-        chatClient={chatClientStub()}
-        chatReadCursorStore={readCursorStore}
+        folderlessThreadClient={folderlessThreadClientStub()}
+        folderlessThreadReadCursorStore={readCursorStore}
         tab={sideChatTab()}
         threadMentionClient={mentionClientStub()}
       />,
@@ -160,7 +168,7 @@ describe("SideChatWorkspaceTab", () => {
     expect(screen.getByText(/It can read the conversation, folder, files/)).toBeVisible();
     empty.unmount();
 
-    const started = chatClientStub({
+    const started = folderlessThreadClientStub({
       thread: vi.fn(async () => {
         const prompt = {
           contentId: "00000000-0000-4000-8000-000000000402",
@@ -192,8 +200,8 @@ describe("SideChatWorkspaceTab", () => {
     });
     render(
       <SideChatWorkspaceTab
-        chatClient={started}
-        chatReadCursorStore={readCursorStore}
+        folderlessThreadClient={started}
+        folderlessThreadReadCursorStore={readCursorStore}
         tab={sideChatTab()}
         threadMentionClient={mentionClientStub()}
       />,
@@ -207,11 +215,11 @@ describe("SideChatWorkspaceTab", () => {
   });
 
   it("renders the sidecar without it appearing in any ordinary Chat listing", async () => {
-    const chatClient = chatClientStub();
+    const folderlessThreadClient = folderlessThreadClientStub();
     render(
       <SideChatWorkspaceTab
-        chatClient={chatClient}
-        chatReadCursorStore={readCursorStore}
+        folderlessThreadClient={folderlessThreadClient}
+        folderlessThreadReadCursorStore={readCursorStore}
         tab={sideChatTab()}
         threadMentionClient={mentionClientStub()}
       />,
@@ -222,17 +230,19 @@ describe("SideChatWorkspaceTab", () => {
     );
     // The surface came from a direct thread read; the host's listing stayed
     // empty, so opening the tab never unhid the sidecar.
-    const bootstrapped = await (chatClient.bootstrap as ReturnType<typeof vi.fn>).mock.results[0]
-      ?.value;
+    const bootstrapped = await (folderlessThreadClient.bootstrap as ReturnType<typeof vi.fn>).mock
+      .results[0]?.value;
     expect(bootstrapped.threads).toEqual([]);
-    await waitFor(() => expect(chatClient.thread).toHaveBeenCalledWith(sidecarThreadId));
+    await waitFor(() =>
+      expect(folderlessThreadClient.thread).toHaveBeenCalledWith(sidecarThreadId),
+    );
   });
 
   it("fails closed when the host no longer knows the sidecar the tab was showing", async () => {
     render(
       <SideChatWorkspaceTab
-        chatClient={chatClientStub()}
-        chatReadCursorStore={readCursorStore}
+        folderlessThreadClient={folderlessThreadClientStub()}
+        folderlessThreadReadCursorStore={readCursorStore}
         tab={sideChatTab()}
         threadMentionClient={mentionClientStub(otherSidecarThreadId)}
       />,
@@ -245,9 +255,9 @@ describe("SideChatWorkspaceTab", () => {
   });
 
   it("reports a missing Side Chat thread without the legacy thread type", async () => {
-    const chatClient = chatClientStub({
+    const folderlessThreadClient = folderlessThreadClientStub({
       thread: vi.fn(async () => {
-        throw new ChatClientFailure({
+        throw new FolderlessThreadClientFailure({
           category: "invalid",
           message: "Chat thread was not found.",
         });
@@ -255,8 +265,8 @@ describe("SideChatWorkspaceTab", () => {
     });
     render(
       <SideChatWorkspaceTab
-        chatClient={chatClient}
-        chatReadCursorStore={readCursorStore}
+        folderlessThreadClient={folderlessThreadClient}
+        folderlessThreadReadCursorStore={readCursorStore}
         tab={sideChatTab()}
         threadMentionClient={mentionClientStub()}
       />,
@@ -272,8 +282,8 @@ describe("SideChatWorkspaceTab", () => {
     const onSidecarOpened = vi.fn();
     render(
       <SideChatWorkspaceTab
-        chatClient={chatClientStub()}
-        chatReadCursorStore={readCursorStore}
+        folderlessThreadClient={folderlessThreadClientStub()}
+        folderlessThreadReadCursorStore={readCursorStore}
         onSidecarOpened={onSidecarOpened}
         tab={sideChatTab({ sidecarThreadId: undefined })}
         threadMentionClient={mentionClientStub()}
@@ -289,8 +299,8 @@ describe("SideChatWorkspaceTab", () => {
     const onSidecarOpened = vi.fn();
     render(
       <SideChatWorkspaceTab
-        chatClient={chatClientStub()}
-        chatReadCursorStore={readCursorStore}
+        folderlessThreadClient={folderlessThreadClientStub()}
+        folderlessThreadReadCursorStore={readCursorStore}
         onSidecarOpened={onSidecarOpened}
         tab={sideChatTab()}
         threadMentionClient={mentionClientStub()}
@@ -306,8 +316,8 @@ describe("SideChatWorkspaceTab", () => {
   it("says Side Chat is unavailable when the host has no mention surface", () => {
     render(
       <SideChatWorkspaceTab
-        chatClient={chatClientStub()}
-        chatReadCursorStore={readCursorStore}
+        folderlessThreadClient={folderlessThreadClientStub()}
+        folderlessThreadReadCursorStore={readCursorStore}
         tab={sideChatTab()}
       />,
     );
@@ -319,7 +329,9 @@ describe("SideChatWorkspaceTab", () => {
 it("returns one selected finished answer to the source's editable saved draft without sending or queuing", async () => {
   const user = userEvent.setup();
   const { answered, reference, turnId, attemptId } = answeredSidecar();
-  const chatClient = chatClientStub({ thread: vi.fn(async () => answered) });
+  const folderlessThreadClient = folderlessThreadClientStub({
+    thread: vi.fn(async () => answered),
+  });
   const mentionClient = mentionClientStub();
   const prepare = vi.fn(async () =>
     decodeThreadMentionCommandResult({
@@ -346,8 +358,8 @@ it("returns one selected finished answer to the source's editable saved draft wi
   });
   const rendered = render(
     <SideChatWorkspaceTab
-      chatClient={chatClient}
-      chatReadCursorStore={readCursorStore}
+      folderlessThreadClient={folderlessThreadClient}
+      folderlessThreadReadCursorStore={readCursorStore}
       tab={sideChatTab()}
       threadMentionClient={returnClient}
     />,
@@ -374,7 +386,7 @@ it("returns one selected finished answer to the source's editable saved draft wi
   });
   const stored = globalThis.localStorage.getItem(COMPOSER_THREAD_DRAFTS_STORAGE_KEY)!;
   expect(JSON.parse(stored)[`work:${sourceThreadId}`].sideChatReturns).toEqual([reference]);
-  expect(chatClient.execute).not.toHaveBeenCalled();
+  expect(folderlessThreadClient.execute).not.toHaveBeenCalled();
   rendered.unmount();
   composerThreadDrafts.reloadFromStorage();
   expect(composerThreadDrafts.read("work", sourceThreadId)?.sideChatReturns).toEqual([reference]);
@@ -450,8 +462,8 @@ it("ignores a prepared return arriving after the Side Chat tab unmounts", async 
   const prepare = vi.fn((_command: unknown, _signal?: AbortSignal) => response.promise);
   const rendered = render(
     <SideChatWorkspaceTab
-      chatClient={chatClientStub({ thread: vi.fn(async () => answered) })}
-      chatReadCursorStore={readCursorStore}
+      folderlessThreadClient={folderlessThreadClientStub({ thread: vi.fn(async () => answered) })}
+      folderlessThreadReadCursorStore={readCursorStore}
       tab={sideChatTab()}
       threadMentionClient={{ ...mentionClientStub(), execute: prepare }}
     />,
@@ -498,8 +510,8 @@ it("bounds a held prepare read, permits explicit retry and suppresses its late a
   composerThreadDrafts.clear("work", sourceThreadId);
   const rendered = render(
     <SideChatWorkspaceTab
-      chatClient={chatClientStub({ thread: vi.fn(async () => answered) })}
-      chatReadCursorStore={readCursorStore}
+      folderlessThreadClient={folderlessThreadClientStub({ thread: vi.fn(async () => answered) })}
+      folderlessThreadReadCursorStore={readCursorStore}
       tab={sideChatTab()}
       threadMentionClient={{ ...mentionClientStub(), execute: prepare }}
     />,

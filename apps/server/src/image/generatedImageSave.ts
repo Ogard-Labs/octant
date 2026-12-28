@@ -5,7 +5,7 @@ import {
   type WindowId,
 } from "@octant/contracts";
 import { canonicalizeWorkRelativePath } from "@octant/domain";
-import type { CodeFileRootAuthorityPort } from "../code/codeService";
+import type { CodeFileRootAuthorityPort } from "../code/checkoutThreadService";
 import { isProtectedSecretPath } from "../process/secretGuard";
 import { writeConfinedWorkFile } from "../work/workConfinedWrite";
 import {

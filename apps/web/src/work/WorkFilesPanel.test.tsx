@@ -446,7 +446,7 @@ describe("WorkFilesPanel", () => {
       };
     });
     const citedContent = vi.fn(async () => new TextEncoder().encode("<h2>Demo</h2>"));
-    const workClient = {
+    const folderArchiveClient = {
       list: vi.fn(
         async () =>
           listing([
@@ -459,7 +459,7 @@ describe("WorkFilesPanel", () => {
 
     const view = render(
       <WorkFilesPanel
-        client={workClient}
+        client={folderArchiveClient}
         projectId={projectId}
         requestedFile={{ file: { path: "/private/tmp/demo.html" } }}
         threadId={threadId}
@@ -478,7 +478,7 @@ describe("WorkFilesPanel", () => {
     // A refused citation shows the host's refusal cleanly without crashing.
     view.rerender(
       <WorkFilesPanel
-        client={workClient}
+        client={folderArchiveClient}
         projectId={projectId}
         requestedFile={{ file: { path: "/private/tmp/blocked.md" } }}
         threadId={threadId}

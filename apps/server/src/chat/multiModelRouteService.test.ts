@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   decodeThreadId,
-  decodeChatTurnId,
+  decodeFolderlessTurnId,
   type AggregateVersion,
   type ThreadWithoutFolder,
 } from "@octant/contracts";
@@ -132,7 +132,7 @@ function baseInput(
   const candidateB = candidate(ids.providerB, "model-b");
   return {
     threadId: decodeThreadId(ids.thread),
-    turnId: decodeChatTurnId(turnId),
+    turnId: decodeFolderlessTurnId(turnId),
     request: {
       pool: {
         candidates: [candidateA, candidateB],

@@ -23,7 +23,7 @@ import {
   decideAgentMessageDeliveryAtRecheck,
 } from "@octant/domain";
 import { frameExternalContentForModel } from "../context/externalContentFraming";
-import { readAggregateVersion } from "../persistence/chatProjection";
+import { readAggregateVersion } from "../persistence/folderlessThreadProjection";
 import type { Journal } from "../persistence/journal";
 import {
   ConcurrencyConflict,

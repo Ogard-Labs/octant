@@ -4,8 +4,8 @@ import {
   decodeThreadId,
   type ThreadId,
   decodeProviderSessionId,
-  decodeWorkTurnId,
-  decodeWorkTurnRequestId,
+  decodeFolderTurnId,
+  decodeFolderTurnRequestId,
   type AgentRun,
   type AgentRunId,
   type CodeEvidenceReference,
@@ -14,14 +14,14 @@ import {
   type ThreadWithCheckout,
   type WindowId,
   type ThreadWithFolderGrant,
-  type WorkTurnLookupResult,
+  type FolderTurnLookupResult,
 } from "@octant/contracts";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { Effect } from "effect";
 import type { LiveTurnConnection } from "../liveTurn/liveTurnRegistry";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
-import { CodeServiceError } from "../code/codeService";
-import { WorkTurnServiceError } from "../work/workTurnService";
+import { CheckoutThreadServiceError } from "../code/checkoutThreadService";
+import { FolderTurnServiceError } from "../work/folderTurnService";
 import { agentResultDeliveryReceipt } from "./agentResultDeliveryBatch";
 import {
   agentResultDeliveryBatchPrompt,
@@ -66,11 +66,14 @@ const refusalDetail = (error: unknown): string =>
  * Work being off is waited out rather than failed: turning a mode off never
  * discards its data, and the result lands once Work is back on.
  */
-export function createWorkAgentResultDeliveryPort(
+export function createFolderAgentResultDeliveryPort(
   input: AgentResultDeliveryPortDependencies & {
     readonly isEnabled: () => boolean;
     readonly readThread: (threadId: ThreadId) => ThreadWithFolderGrant | undefined;
-    readonly startFirstTurn: (windowId: WindowId, input: unknown) => Promise<WorkTurnLookupResult>;
+    readonly startFirstTurn: (
+      windowId: WindowId,
+      input: unknown,
+    ) => Promise<FolderTurnLookupResult>;
   },
 ): AgentResultDeliveryModePort {
   return {
@@ -98,9 +101,9 @@ export function createWorkAgentResultDeliveryPort(
       try {
         const result = await input.startFirstTurn(ROUTINE_HOST_SCOPE_ID, {
           kind: THREAD_COMMAND.folder.startTurn,
-          requestId: decodeWorkTurnRequestId(input.uuid()),
+          requestId: decodeFolderTurnRequestId(input.uuid()),
           threadId: thread.id,
-          turnId: decodeWorkTurnId(input.uuid()),
+          turnId: decodeFolderTurnId(input.uuid()),
           prompt: agentResultDeliveryBatchPrompt(runs, input.resultText, input.startedFromSideTask),
           authority: {
             hostId: LOCAL_HOST_ID,
@@ -126,7 +129,7 @@ export function createWorkAgentResultDeliveryPort(
                   : "The delivery was not admitted.",
             };
       } catch (error) {
-        if (error instanceof WorkTurnServiceError && error.failure.category === "stale") {
+        if (error instanceof FolderTurnServiceError && error.failure.category === "stale") {
           return { kind: "deferred", detail: "The parent thread is mid-turn." };
         }
         // Marked Done while the turn was prepared: a refusal here would settle
@@ -145,7 +148,7 @@ export function createWorkAgentResultDeliveryPort(
  * both authorize the host scope through Code Project access, which reaches
  * only an active Code Project, so an inactive one refuses the delivery.
  */
-export function createCodeAgentResultDeliveryPort(
+export function createCheckoutAgentResultDeliveryPort(
   input: AgentResultDeliveryPortDependencies & {
     readonly readThread: (threadId: ThreadId) => ThreadWithCheckout | undefined;
     /** Whether the thread's session is being compacted, which holds every new turn. */
@@ -215,7 +218,7 @@ export function createCodeAgentResultDeliveryPort(
         // A compaction that began while the result was being staged refuses
         // the turn as `waiting`, and the result waits it out. The refusal
         // says so itself: by now the compaction may already have ended.
-        if (error instanceof CodeServiceError && error.failure.category === "waiting") {
+        if (error instanceof CheckoutThreadServiceError && error.failure.category === "waiting") {
           return { kind: "deferred", detail: error.failure.message };
         }
         return { kind: "refused", detail: refusalDetail(error) };

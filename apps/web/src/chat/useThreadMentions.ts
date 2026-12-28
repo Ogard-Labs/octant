@@ -11,7 +11,10 @@ import {
 import { reconcileThreadMentionChips } from "@octant/domain";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { attachComposerThreadMention } from "./attachComposerThreadMention";
-import type { ChatComposerThreadMentionChip, ChatComposerThreadMentions } from "./ChatComposer";
+import type {
+  FolderlessComposerThreadMentionChip,
+  FolderlessComposerThreadMentions,
+} from "./FolderlessComposer";
 
 export interface ThreadMentionsOptions {
   /** Injected client; otherwise built from the loopback server URL. */
@@ -40,13 +43,13 @@ export interface ThreadMentionsOptions {
   readonly trackerSearch?: SearchTrackerMentions;
   readonly trackerProjectId?: string;
   /** Chips restored with a persisted new-task draft after Settings unmounts. */
-  readonly initialChips?: ReadonlyArray<ChatComposerThreadMentionChip>;
+  readonly initialChips?: ReadonlyArray<FolderlessComposerThreadMentionChip>;
 }
 
 export interface ThreadMentionsController {
   /** Composer wiring, or `undefined` when no mention surface is reachable. */
-  readonly composer: ChatComposerThreadMentions | undefined;
-  readonly chips: ReadonlyArray<ChatComposerThreadMentionChip>;
+  readonly composer: FolderlessComposerThreadMentions | undefined;
+  readonly chips: ReadonlyArray<FolderlessComposerThreadMentionChip>;
   /**
    * Check every chip against the host and report the refused ones on the
    * chips themselves, so a mention the host will not read is shown as
@@ -61,7 +64,7 @@ export interface ThreadMentionsController {
   readonly resolveForSend: () => Promise<ReadonlyArray<MentionableThreadId>>;
   readonly clear: () => void;
   /** Restore chips that belonged to a send the host refused. */
-  readonly restore: (chips: ReadonlyArray<ChatComposerThreadMentionChip>) => void;
+  readonly restore: (chips: ReadonlyArray<FolderlessComposerThreadMentionChip>) => void;
   /**
    * Attach one sidebar thread through the same host search and chip selection
    * an explicit `#` choice uses. Does not send the draft.
@@ -109,7 +112,7 @@ export function useThreadMentions(options: ThreadMentionsOptions): ThreadMention
   const readerThreadId = options.readerThreadId;
   const [query, setQuery] = useState<string | undefined>(undefined);
   const [candidates, setCandidates] = useState<ReadonlyArray<ThreadMentionCandidate>>([]);
-  const [chips, setChips] = useState<ReadonlyArray<ChatComposerThreadMentionChip>>(
+  const [chips, setChips] = useState<ReadonlyArray<FolderlessComposerThreadMentionChip>>(
     () => options.initialChips ?? [],
   );
   const [busy, setBusy] = useState(false);
@@ -203,7 +206,7 @@ export function useThreadMentions(options: ThreadMentionsOptions): ThreadMention
   chipsRef.current = chips;
   // What an edit took out of this draft, so an undo or a cut and paste that
   // brings a chip's text back brings its thread back with it.
-  const droppedRef = useRef<ReadonlyArray<ChatComposerThreadMentionChip>>([]);
+  const droppedRef = useRef<ReadonlyArray<FolderlessComposerThreadMentionChip>>([]);
   const reconciledDraftRef = useRef(draft);
   // Also told when only the caret moved, so an edit is a draft not yet followed.
   const editRef = useRef<{ readonly draft: string; readonly caret: number } | undefined>(undefined);
@@ -239,7 +242,7 @@ export function useThreadMentions(options: ThreadMentionsOptions): ThreadMention
     setStatusMessage(undefined);
   }, []);
 
-  const restore = useCallback((next: ReadonlyArray<ChatComposerThreadMentionChip>) => {
+  const restore = useCallback((next: ReadonlyArray<FolderlessComposerThreadMentionChip>) => {
     droppedRef.current = [];
     setChips([...next]);
     setCandidates([]);
@@ -375,7 +378,7 @@ export function useThreadMentions(options: ThreadMentionsOptions): ThreadMention
   }, [chips, client, newRequestId, readerThreadId]);
 
   const canOpenSideChat = options.onSideChatOpened !== undefined;
-  const composer = useMemo((): ChatComposerThreadMentions | undefined => {
+  const composer = useMemo((): FolderlessComposerThreadMentions | undefined => {
     if (client === undefined) return undefined;
     return {
       candidates,

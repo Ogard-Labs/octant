@@ -4,8 +4,8 @@ import {
   type Thread,
   decodeCodeOperationId,
   decodeProviderSessionId,
-  decodeWorkTurnId,
-  decodeWorkTurnRequestId,
+  decodeFolderTurnId,
+  decodeFolderTurnRequestId,
   type ThreadWithoutFolder,
   type FolderlessThreadView,
   type CodeEvidenceReference,
@@ -18,14 +18,17 @@ import {
   type ThreadDeliveryMark,
   type WindowId,
   type ThreadWithFolderGrant,
-  type WorkTurnLookupResult,
-  type WorkTurnState,
+  type FolderTurnLookupResult,
+  type FolderTurnState,
 } from "@octant/contracts";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
-import { CodeServiceError } from "../code/codeService";
-import { WorkTurnServiceError } from "../work/workTurnService";
-import { ChatServiceError, type ChatService } from "../chat/chatService";
+import { CheckoutThreadServiceError } from "../code/checkoutThreadService";
+import { FolderTurnServiceError } from "../work/folderTurnService";
+import {
+  FolderlessThreadServiceError,
+  type FolderlessThreadService,
+} from "../chat/folderlessThreadService";
 import { sideTaskReportDeliveryPrompt } from "./sideTaskReportDeliveryPrompt";
 
 /**
@@ -135,8 +138,8 @@ export function createWorkSideTaskReportDeliveryPort(input: {
   readonly uuid: () => string;
   readonly isEnabled: () => boolean;
   readonly readThread: (threadId: ThreadId) => ThreadWithFolderGrant | undefined;
-  readonly listTurns: (threadId: ThreadId) => ReadonlyArray<WorkTurnState>;
-  readonly startFirstTurn: (windowId: WindowId, input: unknown) => Promise<WorkTurnLookupResult>;
+  readonly listTurns: (threadId: ThreadId) => ReadonlyArray<FolderTurnState>;
+  readonly startFirstTurn: (windowId: WindowId, input: unknown) => Promise<FolderTurnLookupResult>;
 }): SideTaskReportDeliveryModePort {
   return {
     alreadyDelivered: (parentThreadId, reportId) =>
@@ -165,9 +168,9 @@ export function createWorkSideTaskReportDeliveryPort(input: {
       try {
         const result = await input.startFirstTurn(ROUTINE_HOST_SCOPE_ID, {
           kind: THREAD_COMMAND.folder.startTurn,
-          requestId: decodeWorkTurnRequestId(input.uuid()),
+          requestId: decodeFolderTurnRequestId(input.uuid()),
           threadId: thread.id,
-          turnId: decodeWorkTurnId(input.uuid()),
+          turnId: decodeFolderTurnId(input.uuid()),
           prompt: sideTaskReportDeliveryPrompt(reports),
           authority: {
             hostId: LOCAL_HOST_ID,
@@ -190,7 +193,7 @@ export function createWorkSideTaskReportDeliveryPort(input: {
                   : "The delivery was not admitted.",
             };
       } catch (error) {
-        if (error instanceof WorkTurnServiceError && error.failure.category === "stale") {
+        if (error instanceof FolderTurnServiceError && error.failure.category === "stale") {
           return {
             kind: "deferred",
             detail: "The parent thread is mid-turn.",
@@ -278,7 +281,7 @@ export function createCodeSideTaskReportDeliveryPort(input: {
                   : "The delivery was not admitted.",
             };
       } catch (error) {
-        if (error instanceof CodeServiceError && error.failure.category === "waiting") {
+        if (error instanceof CheckoutThreadServiceError && error.failure.category === "waiting") {
           return { kind: "deferred", detail: error.failure.message };
         }
         return { kind: "deferred", detail: refusalDetail(error) };
@@ -293,10 +296,10 @@ export function createCodeSideTaskReportDeliveryPort(input: {
  * names the report ids; the service composes the prompt from the journaled
  * reports and journals the turn with the report mark.
  */
-export function createChatSideTaskReportDeliveryPort(input: {
+export function createFolderlessSideTaskReportDeliveryPort(input: {
   readonly readThread: (threadId: ThreadId) => ThreadWithoutFolder | undefined;
   readonly readThreadView: (threadId: ThreadId) => FolderlessThreadView | undefined;
-  readonly chat: Pick<ChatService, "read" | "execute">;
+  readonly chat: Pick<FolderlessThreadService, "read" | "execute">;
 }): SideTaskReportDeliveryModePort {
   return {
     alreadyDelivered: (parentThreadId, reportId) => {
@@ -331,14 +334,14 @@ export function createChatSideTaskReportDeliveryPort(input: {
         // so the report still holds a settle meanwhile. `waiting` also covers a
         // model pool with no model to take the turn, which only the person can
         // change: whether a turn is running is asked of the thread itself.
-        if (error instanceof ChatServiceError && error.failure.category === "stale") {
+        if (error instanceof FolderlessThreadServiceError && error.failure.category === "stale") {
           return {
             kind: "deferred",
             detail: "The parent thread changed. Trying again.",
             parentRunning: true,
           };
         }
-        if (error instanceof ChatServiceError && error.failure.category === "waiting") {
+        if (error instanceof FolderlessThreadServiceError && error.failure.category === "waiting") {
           return { kind: "deferred", detail: error.failure.message };
         }
         return {

@@ -11,7 +11,7 @@ import {
   buildFolderThreadNavigation,
   useFolderThreadNavigation,
 } from "./useFolderThreadNavigation";
-import { createWorkReadCursorStore } from "./workReadCursors";
+import { createFolderThreadReadCursorStore } from "./folderThreadReadCursors";
 
 function memoryStorage(): Pick<Storage, "getItem" | "setItem"> {
   const entries = new Map<string, string>();
@@ -476,7 +476,7 @@ describe("Work threads' read state", () => {
   });
 
   it("reads a Work thread whose turn finished while the person was in another thread as ready for review, and lists it on the Review page", async () => {
-    const store = createWorkReadCursorStore(memoryStorage());
+    const store = createFolderThreadReadCursorStore(memoryStorage());
     store.seedBaseline(4);
     const bootstrap = vi.fn(async () => decodeFolderThreadBootstrap(reading(9)));
     const { result, unmount } = renderHook(() =>
@@ -498,7 +498,7 @@ describe("Work threads' read state", () => {
   });
 
   it("clears ready for review on this device once the thread is opened, and again for the next turn only", async () => {
-    const store = createWorkReadCursorStore(memoryStorage());
+    const store = createFolderThreadReadCursorStore(memoryStorage());
     store.seedBaseline(4);
     let position = 9;
     const bootstrap = vi.fn(async () => decodeFolderThreadBootstrap(reading(position)));
@@ -538,7 +538,7 @@ describe("Work threads' read state", () => {
   });
 
   it("never reads a Work row unread when an older host reports no position", async () => {
-    const store = createWorkReadCursorStore(memoryStorage());
+    const store = createFolderThreadReadCursorStore(memoryStorage());
     store.seedBaseline(0);
     const bootstrap = vi.fn(async () => decodeFolderThreadBootstrap(reading(undefined)));
     const { result, unmount } = renderHook(() =>
@@ -554,7 +554,7 @@ describe("Work threads' read state", () => {
   });
 
   it("starts a first look at a host with nothing to review", async () => {
-    const store = createWorkReadCursorStore(memoryStorage());
+    const store = createFolderThreadReadCursorStore(memoryStorage());
     const bootstrap = vi.fn(async () => decodeFolderThreadBootstrap(reading(30)));
     const { result, unmount } = renderHook(() =>
       useFolderThreadNavigation(
@@ -567,7 +567,7 @@ describe("Work threads' read state", () => {
     unmount();
   });
   it("reads a host's first turn as unread when its first look listed no activity", async () => {
-    const store = createWorkReadCursorStore(memoryStorage());
+    const store = createFolderThreadReadCursorStore(memoryStorage());
     const bootstrap = vi.fn(async () =>
       decodeFolderThreadBootstrap({ ...reading(undefined), activity: [] }),
     );
@@ -594,7 +594,7 @@ describe("Work threads' read state", () => {
         return { kind: "recorded" };
       },
     });
-    const store = createWorkReadCursorStore(memoryStorage(), readSync);
+    const store = createFolderThreadReadCursorStore(memoryStorage(), readSync);
     store.seedBaseline(4);
     let markedElsewhere = false;
     const bootstrap = vi.fn(async () =>
@@ -645,7 +645,7 @@ describe("Work threads' read state", () => {
   });
 
   it("reads a finished Work thread as read once Mark as read runs, and as unread again after Mark as unread", async () => {
-    const store = createWorkReadCursorStore(memoryStorage());
+    const store = createFolderThreadReadCursorStore(memoryStorage());
     store.seedBaseline(4);
     const bootstrap = vi.fn(async () => decodeFolderThreadBootstrap(reading(9)));
     const { result, unmount } = renderHook(() =>

@@ -1,6 +1,6 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
-import type { ThreadWithCheckout } from "@octant/contracts/code";
-import { decodeThreadWithCheckout } from "@octant/contracts/code";
+import type { ThreadWithCheckout } from "@octant/contracts/checkout-threads";
+import { decodeThreadWithCheckout } from "@octant/contracts/checkout-threads";
 import { decodeAggregateVersion, decodeUtcTimestamp, type ThreadId } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import {

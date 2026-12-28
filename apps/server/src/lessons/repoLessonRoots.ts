@@ -12,9 +12,9 @@ import {
 } from "@octant/contracts";
 import { assignedCodexHome, threadReachesCheckout } from "@octant/domain";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
-import type { CodeFileRootAuthorityPort } from "../code/codeService";
+import type { CodeFileRootAuthorityPort } from "../code/checkoutThreadService";
 import type { CodeSessionAuthorityStore } from "../code/codeSessionAuthorityStore";
-import type { CodeRouteService } from "../codeRoutes";
+import type { CodeRouteService } from "../checkoutThreadRoutes";
 import type { PersistenceService } from "../persistence/persistenceService";
 import type { FolderThreadProjection } from "../work/folderThreadProjection";
 import { liveWorkFilesystem } from "../work/workFilesystemPort";

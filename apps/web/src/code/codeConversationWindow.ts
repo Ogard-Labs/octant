@@ -1,13 +1,13 @@
 import type { ThreadId } from "@octant/contracts/thread-id";
-import type { ThreadWithCheckout } from "@octant/contracts/code";
+import type { ThreadWithCheckout } from "@octant/contracts/checkout-threads";
 import {
   decodeCodeOperationId,
-  type CodeConversationTurn,
+  type CheckoutConversationTurn,
   type CodeOperationId,
 } from "@octant/contracts";
 import { refreshNewestTurns } from "@octant/domain";
 import type { LoadEarlierMessagesState } from "../transcript/LoadEarlierMessages";
-import type { CodeConversationMessage, CodeTurnUsage } from "./codeControllerState";
+import type { CodeConversationMessage, CheckoutTurnUsage } from "./checkoutThreadControllerState";
 
 /** How many turns a Code thread opens on, and how many each Load earlier adds. */
 export const CODE_CONVERSATION_PAGE_TURNS = 20;
@@ -129,11 +129,11 @@ export function joinNewestWindow(
  */
 export function loadedTurnUsage(
   messages: ReadonlyArray<CodeConversationMessage>,
-  read: ReadonlyArray<CodeConversationTurn>,
-  held: ReadonlyMap<string, CodeTurnUsage>,
-): Map<string, CodeTurnUsage> {
+  read: ReadonlyArray<CheckoutConversationTurn>,
+  held: ReadonlyMap<string, CheckoutTurnUsage>,
+): Map<string, CheckoutTurnUsage> {
   const fromRead = new Map(read.map((turn) => [String(turn.operationId), turn.usage]));
-  const usage = new Map<string, CodeTurnUsage>();
+  const usage = new Map<string, CheckoutTurnUsage>();
   for (const message of messages) {
     if (message.sourceThreadId !== undefined || message.operationId === undefined) continue;
     const key = String(message.operationId);

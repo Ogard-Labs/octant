@@ -7,7 +7,7 @@ import {
   MAX_CODE_FORK_MERGE_BACKS_PER_TURN,
   decodeAgentRunAdmittedContext,
   decodeCodeOperationId,
-  type CodeConversationTurn,
+  type CheckoutConversationTurn,
   type CodeEvidenceReference,
   type CodeForkMergeBack,
   type CodeForkMergeBackOutcome,
@@ -65,7 +65,7 @@ export interface CodeForkMergeBackPorts {
   /** The fork's own turns, to check the named one finished. */
   readonly forkTurns: (
     threadId: ThreadId,
-  ) => ReadonlyArray<Pick<CodeConversationTurn, "operationId" | "status">> | undefined;
+  ) => ReadonlyArray<Pick<CheckoutConversationTurn, "operationId" | "status">> | undefined;
   readonly events: Pick<CodeOperationEventStore, "append" | "forkContextMerges">;
   readonly putEvidence: (content: string) => CodeEvidenceReference;
   readonly recordExternalContentIngestion?: (

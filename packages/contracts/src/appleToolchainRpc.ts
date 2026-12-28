@@ -13,7 +13,7 @@ import {
   AppleWorkspaceDiscovery,
 } from "./appleToolchain";
 import { ThreadId } from "./threadId";
-import { CodeCheckoutId } from "./code";
+import { CodeCheckoutId } from "./checkoutThreads";
 import { ToolActionAuthority, ToolActionCancellation } from "./toolActions";
 
 export const AppleAuthorityScopeRequest = Schema.Struct({

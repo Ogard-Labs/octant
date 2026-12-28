@@ -1,4 +1,4 @@
-import type { CodeCheckoutId, CheckoutThreadView } from "@octant/contracts/code";
+import type { CodeCheckoutId, CheckoutThreadView } from "@octant/contracts/checkout-threads";
 
 export interface CodeRepositoryOption {
   readonly checkoutId: CodeCheckoutId;

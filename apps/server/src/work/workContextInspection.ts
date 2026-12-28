@@ -21,12 +21,12 @@ import type { ContextHarnessService } from "../context/contextHarnessService";
 import {
   sendsWorkBlock,
   WORK_TURN_SAFE_INPUT_TOKENS,
-  type WorkTurnContextPlan,
-} from "./workTurnContext";
+  type FolderTurnContextPlan,
+} from "./folderTurnContext";
 
 export function publishWorkContext(input: {
   readonly service: ContextHarnessService;
-  readonly plan: Extract<WorkTurnContextPlan, { readonly kind: "ok" }>;
+  readonly plan: Extract<FolderTurnContextPlan, { readonly kind: "ok" }>;
   readonly displayLabel: string;
   readonly modelLimitObservations: ReadonlyArray<ModelContextLimits>;
   readonly serviceLimits: ProviderServiceLimits;
@@ -102,7 +102,7 @@ export function publishWorkContext(input: {
 
 export async function observeWorkContext(input: {
   readonly service: ContextHarnessService;
-  readonly plan: Extract<WorkTurnContextPlan, { readonly kind: "ok" }>;
+  readonly plan: Extract<FolderTurnContextPlan, { readonly kind: "ok" }>;
   readonly driver: ProviderDriver;
   /** The model's catalogue entry, whose window resolves when the driver reports none. */
   readonly model?: ProviderModel | undefined;

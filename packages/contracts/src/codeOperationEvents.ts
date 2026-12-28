@@ -5,13 +5,13 @@ import { ApprovalAnswerOffers } from "./approvalAnswers";
 import { ThreadId } from "./threadId";
 import {
   CodeApprovalId,
-  CodeAttachmentId,
-  CodeAttachmentReference,
+  CheckoutAttachmentId,
+  CheckoutAttachmentReference,
   CodeCheckoutId,
   CodeRelativePath,
   CodeTerminalId,
   MAX_CODE_TURN_ATTACHMENTS,
-} from "./code";
+} from "./checkoutThreads";
 import {
   AccountMoveNativeSessionHandoff,
   CodeApprovalSummaryText,
@@ -25,8 +25,8 @@ import {
   CodeQuestionOptionText,
   CodeQuestionPromptText,
   CodeReviewFindingReferences,
-  CodeTurnChangedFiles,
-  CodeTurnReviewPreview,
+  CheckoutTurnChangedFiles,
+  CheckoutTurnReviewPreview,
   ForkNativeSessionHandoff,
   ForkTextHandoff,
   MAX_CODE_OPERATION_SUMMARY_BYTES,
@@ -110,7 +110,7 @@ const ConversationTurnStartedEvent = Schema.Struct({
   ),
   /** Images sent with this turn. Absent when the turn attached none. */
   attachments: Schema.optional(
-    Schema.Array(CodeAttachmentReference).check(Schema.isMaxLength(MAX_CODE_TURN_ATTACHMENTS)),
+    Schema.Array(CheckoutAttachmentReference).check(Schema.isMaxLength(MAX_CODE_TURN_ATTACHMENTS)),
   ),
   /**
    * The attached images Sees images described because the thread's model
@@ -121,7 +121,7 @@ const ConversationTurnStartedEvent = Schema.Struct({
   describedImages: Schema.optional(
     Schema.Array(
       Schema.Struct({
-        attachmentId: CodeAttachmentId,
+        attachmentId: CheckoutAttachmentId,
         name: DescribedImageName,
         describedBy: ImageDescribedBy,
         description: CodeEvidenceReference,
@@ -357,12 +357,12 @@ const InputSettledEvent = Schema.Struct({
  */
 const ConversationTurnChangedFilesEvent = Schema.Struct({
   kind: Schema.Literal("conversation-turn-changed-files"),
-  changedFiles: CodeTurnChangedFiles,
+  changedFiles: CheckoutTurnChangedFiles,
 });
 
 const ConversationTurnReviewPreviewEvent = Schema.Struct({
   kind: Schema.Literal("conversation-turn-review-preview"),
-  preview: CodeTurnReviewPreview,
+  preview: CheckoutTurnReviewPreview,
 });
 
 const FileChangeEvent = Schema.Struct({

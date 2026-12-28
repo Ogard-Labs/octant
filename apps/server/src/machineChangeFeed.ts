@@ -1,3 +1,4 @@
+import { THREAD_NAVIGATION_TOPIC } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { randomUUID } from "node:crypto";
 import { TODO_AGGREGATE_TYPE, TODO_LIST_HOST_AGGREGATE_TYPE } from "@octant/contracts/todos";
@@ -49,9 +50,9 @@ interface InternalWaiter {
 }
 
 const ALL_NAVIGATION = [
-  "chat-navigation",
-  "work-navigation",
-  "code-navigation",
+  THREAD_NAVIGATION_TOPIC.text,
+  THREAD_NAVIGATION_TOPIC.folder,
+  THREAD_NAVIGATION_TOPIC.checkout,
 ] as const satisfies ReadonlyArray<MachineChangeTopic>;
 const DEFAULT_MAX_FRAMES = 256;
 const MAX_SUBSCRIBERS = 32;
@@ -180,13 +181,13 @@ export class MachineChangeFeed {
       if (this.#approvalChanged(event)) {
         for (const topic of ALL_NAVIGATION) if (changes(topic)) topics.add(topic);
       } else if (this.#questionChanged(event)) {
-        topics.add("work-navigation");
-        topics.add("code-navigation");
+        topics.add(THREAD_NAVIGATION_TOPIC.folder);
+        topics.add(THREAD_NAVIGATION_TOPIC.checkout);
       }
     }
     this.publish([...topics], workSettingsChanged);
-    if (wakeChatWaiters && !topics.has("chat-navigation")) {
-      this.#wakeWaiters(["chat-navigation"]);
+    if (wakeChatWaiters && !topics.has(THREAD_NAVIGATION_TOPIC.text)) {
+      this.#wakeWaiters([THREAD_NAVIGATION_TOPIC.text]);
     }
   }
 
@@ -319,7 +320,7 @@ export class MachineChangeFeed {
       kind: "changed",
       sequence: this.#nextSequence,
       topics: [...new Set(topics)],
-      ...(topics.includes("work-navigation") ? { workSettingsChanged } : {}),
+      ...(topics.includes(THREAD_NAVIGATION_TOPIC.folder) ? { workSettingsChanged } : {}),
       epoch: this.#epoch,
     });
     this.#nextSequence += 1;
@@ -466,10 +467,10 @@ function topicsForEvent(event: {
   )
     return ["browser-captures"];
   if (aggregateType === THREAD_FINISHED_RECEIPT_AGGREGATE_TYPE) {
-    return ["thread-follow-ups", "work-navigation", "code-navigation"];
+    return ["thread-follow-ups", THREAD_NAVIGATION_TOPIC.folder, THREAD_NAVIGATION_TOPIC.checkout];
   }
   if (aggregateType === THREAD_SIDE_TASKS_AGGREGATE_TYPE)
-    return ["thread-follow-ups", "work-navigation", "code-navigation"];
+    return ["thread-follow-ups", THREAD_NAVIGATION_TOPIC.folder, THREAD_NAVIGATION_TOPIC.checkout];
   if (aggregateType === THREAD_FOLLOW_UP_SUGGESTIONS_AGGREGATE_TYPE) return ["thread-follow-ups"];
   if (
     aggregateType === NATIVE_HARNESS_SESSION_AGGREGATE_TYPE &&
@@ -486,24 +487,25 @@ function topicsForEvent(event: {
     aggregateType === CODE_PROJECT_PULL_REQUEST_SWITCHES_AGGREGATE ||
     aggregateType === CODE_PROJECT_GITLAB_MERGE_WHEN_READY_AGGREGATE
   )
-    return ["thread-follow-ups", "code-navigation"];
+    return ["thread-follow-ups", THREAD_NAVIGATION_TOPIC.checkout];
   // A worker's request to a person or its coordinator changes how the worker
   // reads and what waits in Needs you, while the worker's thread records nothing.
-  if (aggregateType === COORDINATOR_ESCALATION_AGGREGATE_TYPE) return ["code-navigation"];
+  if (aggregateType === COORDINATOR_ESCALATION_AGGREGATE_TYPE)
+    return [THREAD_NAVIGATION_TOPIC.checkout];
   // A thread's issue links ride on its Code navigation row but sit on an
   // aggregate of their own: without this the desktop's linking dialog kept
   // the list it opened with.
-  if (aggregateType === THREAD_LINKED_ISSUES_AGGREGATE) return ["code-navigation"];
+  if (aggregateType === THREAD_LINKED_ISSUES_AGGREGATE) return [THREAD_NAVIGATION_TOPIC.checkout];
   // A steered message is journaled on its own aggregate, never on the running
   // turn, so without this the turn showed it only at its next unrelated
   // refresh, well after the message had left the queue.
   if (aggregateType === THREAD_MESSAGE_STEERING_AGGREGATE_TYPE) {
     const mode = steeredMessageMode(event.payload);
     return mode === "code"
-      ? ["code-navigation"]
+      ? [THREAD_NAVIGATION_TOPIC.checkout]
       : mode === "chat"
-        ? ["chat-navigation"]
-        : ["work-navigation"];
+        ? [THREAD_NAVIGATION_TOPIC.text]
+        : [THREAD_NAVIGATION_TOPIC.folder];
   }
   if (aggregateType === TODO_AGGREGATE_TYPE || aggregateType === TODO_LIST_HOST_AGGREGATE_TYPE) {
     return ["todos"];
@@ -513,9 +515,14 @@ function topicsForEvent(event: {
   }
   // A thread's wake-ups drive both the waiting row and the sidebar Waiting status.
   if (aggregateType === "thread-wakeup")
-    return ["thread-follow-ups", "work-navigation", "code-navigation"];
+    return ["thread-follow-ups", THREAD_NAVIGATION_TOPIC.folder, THREAD_NAVIGATION_TOPIC.checkout];
   if (aggregateType === "project") {
-    return ["projects", "chat-navigation", "work-navigation", "code-navigation"];
+    return [
+      "projects",
+      THREAD_NAVIGATION_TOPIC.text,
+      THREAD_NAVIGATION_TOPIC.folder,
+      THREAD_NAVIGATION_TOPIC.checkout,
+    ];
   }
   // A subagent or a routine run that starts, waits or ends moves the work
   // lists and the thread's waiting row even while its thread records nothing
@@ -529,13 +536,22 @@ function topicsForEvent(event: {
       event.eventName === USAGE_RESUME_CANCELLED ||
       event.eventName === USAGE_RESUME_SETTLED)
   )
-    return ["thread-follow-ups", "chat-navigation", "work-navigation", "code-navigation"];
+    return [
+      "thread-follow-ups",
+      THREAD_NAVIGATION_TOPIC.text,
+      THREAD_NAVIGATION_TOPIC.folder,
+      THREAD_NAVIGATION_TOPIC.checkout,
+    ];
   if (
     aggregateType === "automation-run" &&
     (event.eventName === "automation-run-created@1" ||
       event.eventName === "automation-run-status-changed@1")
   )
-    return ["chat-navigation", "work-navigation", "code-navigation"];
+    return [
+      THREAD_NAVIGATION_TOPIC.text,
+      THREAD_NAVIGATION_TOPIC.folder,
+      THREAD_NAVIGATION_TOPIC.checkout,
+    ];
   // Pausing or resuming a thread's session holds or releases its subagents,
   // which the work lists show, though the thread itself records nothing.
   if (
@@ -543,31 +559,40 @@ function topicsForEvent(event: {
     (event.eventName === NATIVE_HARNESS_SESSION_EVENT_NAMES.paused ||
       event.eventName === NATIVE_HARNESS_SESSION_EVENT_NAMES.resumed)
   )
-    return ["chat-navigation", "work-navigation", "code-navigation"];
+    return [
+      THREAD_NAVIGATION_TOPIC.text,
+      THREAD_NAVIGATION_TOPIC.folder,
+      THREAD_NAVIGATION_TOPIC.checkout,
+    ];
   // A deferral names its question by an opaque key, so any list may hold it.
   if (aggregateType === "pending-question-deferral") return ALL_NAVIGATION;
   // Only Work and Code threads close a turn with a decision.
-  if (aggregateType === "decision-review") return ["work-navigation", "code-navigation"];
+  if (aggregateType === "decision-review")
+    return [THREAD_NAVIGATION_TOPIC.folder, THREAD_NAVIGATION_TOPIC.checkout];
   if (aggregateType === "thread.text" || aggregateType.startsWith("chat-")) {
-    return isChatStreamDeltaEvent(event) ? [] : ["chat-navigation"];
+    return isChatStreamDeltaEvent(event) ? [] : [THREAD_NAVIGATION_TOPIC.text];
   }
   // A compaction of a Chat session ends on the thread's context ledger, and
   // its outcome rides the thread's held stream, which wakes on Chat changes.
   if (aggregateType === "context-ledger") {
-    return compactionOutcomeSubjectType(event) === "thread.text" ? ["chat-navigation"] : [];
+    return compactionOutcomeSubjectType(event) === "thread.text"
+      ? [THREAD_NAVIGATION_TOPIC.text]
+      : [];
   }
   if (aggregateType === "thread.folder" || aggregateType.startsWith("work-"))
-    return ["work-navigation"];
+    return [THREAD_NAVIGATION_TOPIC.folder];
   if (aggregateType === "code-operation") {
     const kind = codeOperationEventKind(event.payload);
-    return kind === undefined || CODE_NAVIGATION_EVENT_KINDS.has(kind) ? ["code-navigation"] : [];
+    return kind === undefined || CODE_NAVIGATION_EVENT_KINDS.has(kind)
+      ? [THREAD_NAVIGATION_TOPIC.checkout]
+      : [];
   }
   if (
     aggregateType === "thread.checkout" ||
     aggregateType === "checkout-repositories" ||
     aggregateType.startsWith("code-")
   )
-    return ["code-navigation"];
+    return [THREAD_NAVIGATION_TOPIC.checkout];
   if (aggregateType.startsWith("extension-")) return ["extensions"];
   // The agent's image tool queues and finishes jobs outside any request the
   // renderer made, so the thread learns of them here rather than on a timer.

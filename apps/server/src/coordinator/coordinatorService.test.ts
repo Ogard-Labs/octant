@@ -3,8 +3,8 @@ import {
   AGENT_MESSAGE_EVENT_NAMES,
   decodeThreadWithCheckout,
   decodeWindowId,
-  type CodeCommand,
-  type CodeSettings,
+  type CheckoutThreadCommand,
+  type CheckoutSettings,
   type ThreadWithCheckout,
   type EventEnvelope,
   type MessageSender,
@@ -105,7 +105,7 @@ interface Harness {
   readonly outsideStrict: Set<string>;
   readonly executed: Array<{
     readonly windowId?: WindowId;
-    readonly command: CodeCommand;
+    readonly command: CheckoutThreadCommand;
     readonly context: unknown;
   }>;
   readonly hostTurns: Array<{
@@ -127,7 +127,7 @@ interface Harness {
     readonly number: number;
     readonly requiredChecks: boolean;
   }>;
-  settings: CodeSettings | undefined;
+  settings: CheckoutSettings | undefined;
   clock: number;
 }
 
@@ -153,7 +153,7 @@ function harness(
   const satisfiedDoneWhen = new Map<string, string>();
   const settledWakes: Array<{ readonly wakeId: string; readonly outcome: string }> = [];
   let turnCount = 0;
-  const self: { settings: CodeSettings | undefined; clock: number } = {
+  const self: { settings: CheckoutSettings | undefined; clock: number } = {
     settings: undefined,
     clock: Date.parse(now),
   };
@@ -315,7 +315,7 @@ describe("starting workers", () => {
       }),
     });
     h.outsideStrict.add(COORDINATOR);
-    h.settings = { coordinatorOpenWorkerLimit: 1 } as CodeSettings;
+    h.settings = { coordinatorOpenWorkerLimit: 1 } as CheckoutSettings;
     const request = { ...startCall({}), linked: { targets: [], current: () => true } };
     expect(await h.service.start(request)).toMatchObject({ isError: false, result: { reference } });
     expect(h.executed).toEqual([]);
@@ -476,7 +476,7 @@ describe("starting workers", () => {
 
   it("starts a worker on a branch under the prefix a person chose for worktrees", async () => {
     const h = harness();
-    h.settings = { worktrees: { branchPrefix: "henrik/" } } as unknown as CodeSettings;
+    h.settings = { worktrees: { branchPrefix: "henrik/" } } as unknown as CheckoutSettings;
     await h.service.start(startCall({}));
     const creation = h.executed.find(
       (entry) => entry.command.kind === THREAD_COMMAND.checkout.createManaged,
@@ -488,7 +488,7 @@ describe("starting workers", () => {
 
   it("starts a worker beside a branch named like the person's prefix", async () => {
     const h = harness();
-    h.settings = { worktrees: { branchPrefix: "henrik/" } } as unknown as CodeSettings;
+    h.settings = { worktrees: { branchPrefix: "henrik/" } } as unknown as CheckoutSettings;
     h.branchNames.push("main", "henrik");
     await h.service.start(startCall({}));
     const creation = h.executed.find(
@@ -503,7 +503,7 @@ describe("starting workers", () => {
     const h = harness();
     h.settings = {
       coordinatorStartingByProject: { [PROJECT]: "propose-for-approval" },
-    } as unknown as CodeSettings;
+    } as unknown as CheckoutSettings;
     const answer = await h.service.start(startCall({}));
     expect(answer.isError).toBe(false);
     expect(answer.result).toMatchObject({ status: "proposed" });
@@ -544,7 +544,7 @@ describe("starting workers", () => {
 
   it("lets a coordinator journaled without bounds make sixty starts an hour, then refuses", async () => {
     const h = harness();
-    h.settings = { coordinatorStarting: "propose-for-approval" } as unknown as CodeSettings;
+    h.settings = { coordinatorStarting: "propose-for-approval" } as unknown as CheckoutSettings;
     for (let index = 0; index < 60; index += 1) {
       expect(await h.service.start(startCall({}))).toMatchObject({
         result: { status: "proposed" },
@@ -557,7 +557,7 @@ describe("starting workers", () => {
 
   it("still counts an hour's earlier starts after the host restarts", async () => {
     const h = harness();
-    h.settings = { coordinatorStarting: "propose-for-approval" } as unknown as CodeSettings;
+    h.settings = { coordinatorStarting: "propose-for-approval" } as unknown as CheckoutSettings;
     h.threads.set(
       COORDINATOR,
       checkoutThread(COORDINATOR, { coordinator: true, coordinatorBounds: { startsPerHour: 12 } }),
@@ -582,7 +582,7 @@ describe("starting workers", () => {
     h.settings = {
       coordinatorStarting: "propose-for-approval",
       coordinatorOpenWorkerLimit: 16,
-    } as unknown as CodeSettings;
+    } as unknown as CheckoutSettings;
     h.threads.set(
       COORDINATOR,
       checkoutThread(COORDINATOR, { coordinator: true, coordinatorBounds: { startsPerHour: 12 } }),
@@ -620,7 +620,7 @@ describe("the designated planner", () => {
 
   it("proposes every start, even under Start without asking, and creates nothing", async () => {
     const h = plannerHarness();
-    h.settings = { coordinatorStarting: "start-without-asking" } as unknown as CodeSettings;
+    h.settings = { coordinatorStarting: "start-without-asking" } as unknown as CheckoutSettings;
     const answer = await h.service.start({ ...startCall({}), callerThreadId: PLANNER });
     expect(answer).toMatchObject({ result: { status: "proposed" }, isError: false });
     expect(h.proposals).toEqual([
@@ -1684,7 +1684,7 @@ describe("coordinator playbook runs", () => {
         return { status: "proposed", proposalId: "proposal-opts" };
       },
     });
-    h.settings = { coordinatorStarting: "propose-for-approval" } as unknown as CodeSettings;
+    h.settings = { coordinatorStarting: "propose-for-approval" } as unknown as CheckoutSettings;
     const coordinator = h.threads.get(COORDINATOR);
     const result = await h.service.start(
       startCall({
@@ -1991,7 +1991,7 @@ describe("coordinator playbook runs", () => {
     unconfigured.settings = {
       coordinatorStarting: "start-without-asking",
       coordinatorAutoReview: true,
-    } as unknown as CodeSettings;
+    } as unknown as CheckoutSettings;
     unconfigured.threads.set(WORKER, checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR }));
     unconfigured.states.set(WORKER, "working");
     await unconfigured.service.sweep();
@@ -2048,7 +2048,7 @@ describe("coordinator playbook runs", () => {
       coordinatorStarting: "start-without-asking",
       coordinatorAutoReview: true,
       coordinatorOpenWorkerLimit: 1,
-    } as unknown as CodeSettings;
+    } as unknown as CheckoutSettings;
     h.threads.set(WORKER, checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR }));
     h.states.set(WORKER, "working");
     await h.service.sweep();
@@ -2066,7 +2066,7 @@ describe("coordinator playbook runs", () => {
       coordinatorStarting: "start-without-asking",
       coordinatorAutoReview: true,
       coordinatorOpenWorkerLimit: 4,
-    } as unknown as CodeSettings;
+    } as unknown as CheckoutSettings;
     await h.service.sweep();
     expect(h.executed).toHaveLength(0);
 
@@ -2144,7 +2144,7 @@ describe("coordinator playbook runs", () => {
     committedHarness.settings = {
       coordinatorStarting: "start-without-asking",
       coordinatorAutoReview: true,
-    } as unknown as CodeSettings;
+    } as unknown as CheckoutSettings;
     committedHarness.threads.set(
       committedWorker,
       checkoutThread(committedWorker, { coordinatorThreadId: COORDINATOR }),
@@ -2164,7 +2164,7 @@ describe("coordinator playbook runs", () => {
 
   it("charges a staged start only once against the hourly start bound and blocks extra starts while queued", async () => {
     const h = harness();
-    h.settings = { coordinatorStarting: "start-without-asking" } as unknown as CodeSettings;
+    h.settings = { coordinatorStarting: "start-without-asking" } as unknown as CheckoutSettings;
     h.threads.set(
       COORDINATOR,
       checkoutThread(COORDINATOR, {
@@ -2256,7 +2256,7 @@ describe("coordinator playbook runs", () => {
     h.settings = {
       coordinatorStarting: "start-without-asking",
       coordinatorOpenWorkerLimit: 2,
-    } as unknown as CodeSettings;
+    } as unknown as CheckoutSettings;
     h.threads.set(
       COORDINATOR,
       checkoutThread(COORDINATOR, {
@@ -2329,7 +2329,7 @@ describe("coordinator playbook runs", () => {
           ),
       },
     });
-    h.settings = { coordinatorStarting: "start-without-asking" } as unknown as CodeSettings;
+    h.settings = { coordinatorStarting: "start-without-asking" } as unknown as CheckoutSettings;
     h.threads.set(WORKER, checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR }));
     h.states.set(WORKER, "working");
 
@@ -2410,7 +2410,7 @@ describe("coordinator playbook runs", () => {
         return { status: "started", operationId: "op-wake-not-started" };
       },
     });
-    h.settings = { coordinatorStarting: "start-without-asking" } as unknown as CodeSettings;
+    h.settings = { coordinatorStarting: "start-without-asking" } as unknown as CheckoutSettings;
     h.threads.set(WORKER, checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR }));
     h.states.set(WORKER, "working");
 
@@ -2478,7 +2478,7 @@ describe("coordinator playbook runs", () => {
           ),
       },
     });
-    h.settings = { coordinatorStarting: "start-without-asking" } as unknown as CodeSettings;
+    h.settings = { coordinatorStarting: "start-without-asking" } as unknown as CheckoutSettings;
     h.threads.set(WORKER, checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR }));
     h.states.set(WORKER, "working");
 
@@ -2493,7 +2493,7 @@ describe("coordinator playbook runs", () => {
     expect(queued.isError).toBe(false);
     expect(queued.result).toMatchObject({ status: "queued" });
 
-    // Move prerequisite worker to another Project (preserving coordinatorThreadId, as CodeService.#moveThread does)
+    // Move prerequisite worker to another Project (preserving coordinatorThreadId, as CheckoutThreadService.#moveThread does)
     // and settle it there: it must NOT satisfy or supply a base branch for the former Project's staged start.
     h.threads.set(
       WORKER,
@@ -2575,7 +2575,7 @@ describe("coordinator playbook runs", () => {
         throw new Error("unexpected command");
       },
     });
-    h.settings = { coordinatorStarting: "start-without-asking" } as unknown as CodeSettings;
+    h.settings = { coordinatorStarting: "start-without-asking" } as unknown as CheckoutSettings;
     h.threads.set(WORKER, checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR }));
     h.states.set(WORKER, "working");
 
@@ -2624,7 +2624,7 @@ describe("coordinator playbook runs", () => {
   it("dispatches staged starts under hostDispatchWindowId instead of the stale originating window", async () => {
     const hostWindow = decodeWindowId("00000000-0000-4000-8000-000000000999");
     const h = harness(false, { hostDispatchWindowId: hostWindow });
-    h.settings = { coordinatorStarting: "start-without-asking" } as unknown as CodeSettings;
+    h.settings = { coordinatorStarting: "start-without-asking" } as unknown as CheckoutSettings;
     h.threads.set(WORKER, checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR }));
     h.states.set(WORKER, "working");
 

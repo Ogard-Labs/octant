@@ -14,7 +14,7 @@ import {
   type ThreadNativeSetupChoice,
 } from "@octant/contracts/thread-native-setup";
 import { Schema } from "effect";
-import { readAggregateVersion } from "../persistence/chatProjection";
+import { readAggregateVersion } from "../persistence/folderlessThreadProjection";
 import { readThreadNativeSetup } from "../persistence/threadNativeSetupProjection";
 import type { Journal } from "../persistence/journal";
 import {

@@ -3,7 +3,7 @@ import {
   decodeCodeTerminalId,
   type ThreadWithCheckout,
   type CodeTerminalId,
-} from "@octant/contracts/code";
+} from "@octant/contracts/checkout-threads";
 import type { ProjectId, ProjectSummary } from "@octant/contracts/projects";
 import type { WindowWorkspace } from "@octant/contracts";
 import type { ZenSourceContext } from "@octant/contracts/zen";

@@ -8,7 +8,7 @@ import {
 import { useMinuteTick } from "../polling/useMinuteTick";
 import { ProviderQuestionCard } from "../transcript/ProviderQuestionCard";
 import { ThreadConnectionLostContext } from "../transcript/ThreadConnectionNotice";
-import type { CodeController } from "./useCodeController";
+import type { CheckoutThreadController } from "./useCheckoutThreadController";
 import type { CoordinatorWorkerRequestSource } from "./CoordinatorWorkerRequests";
 
 const CODE_MODE = ["code"] as const;
@@ -24,7 +24,7 @@ const NONE: ReadonlySet<string> = new Set();
  */
 export function WorkerEscalationCards(props: {
   /** What the thread's own turn asks, handed in so this loads without the thread's controllers. */
-  readonly asked: CodeController["providerRequests"] | undefined;
+  readonly asked: CheckoutThreadController["providerRequests"] | undefined;
   readonly source: CoordinatorWorkerRequestSource;
   readonly threadId: ThreadId;
 }) {

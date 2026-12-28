@@ -3,8 +3,8 @@ import {
   decodeThreadWithCheckout,
   decodeProjectId,
   decodeWindowId,
-  type CodeCommand,
-  type CodeSettings,
+  type CheckoutThreadCommand,
+  type CheckoutSettings,
   type ThreadWithCheckout,
   type CoordinatorChoices,
   type NativeHarnessRoutingConfiguration,
@@ -150,8 +150,9 @@ function harness(choices: CoordinatorChoices | undefined = ownRoles) {
     [CONVERSATION, checkoutThread(CONVERSATION, { coordinator: true })],
     [ORDINARY, checkoutThread(ORDINARY)],
   ]);
-  const executed: Array<{ readonly command: CodeCommand; readonly context: unknown }> = [];
-  const self = { settings: undefined as CodeSettings | undefined };
+  const executed: Array<{ readonly command: CheckoutThreadCommand; readonly context: unknown }> =
+    [];
+  const self = { settings: undefined as CheckoutSettings | undefined };
   const ports: CoordinatorServicePorts = {
     readThread: (id) => threads.get(id),
     readThreads: () => [...threads.values()],

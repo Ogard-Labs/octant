@@ -27,7 +27,7 @@ import {
   type SiblingThreadId,
   type ThreadMentionTranscriptEntry,
   type WindowId,
-  type WorkAccess,
+  type FolderThreadAccess,
 } from "@octant/contracts";
 import {
   SIBLING_THREAD_UNACTIONABLE,
@@ -1825,7 +1825,7 @@ describe("acting on another computer's threads", () => {
 
   it("refuses a pending approval when the link or the caller's access changes", async () => {
     let version = 1;
-    let access: WorkAccess = "ask-first";
+    let access: FolderThreadAccess = "ask-first";
     const h = remoteHarness(
       { status: "acted", response: { result: { status: "sent" }, isError: false } },
       undefined,
@@ -1884,7 +1884,7 @@ describe("acting on another computer's threads", () => {
 
   it("holds a thread another computer's agent started here to the threads that agent's computer started at or below its grant now, and starts none", async () => {
     const steered: string[] = [];
-    let grant: WorkAccess | undefined = "auto";
+    let grant: FolderThreadAccess | undefined = "auto";
     const h = harness({
       lifecycle: {
         sendDirect: async (call: { readonly reference: string }) => {

@@ -6,7 +6,7 @@ import {
   filterSkillCatalogForScope,
   sourceQualifiedSkillId,
 } from "@octant/plugin-host";
-import type { CodeProfileSkillContribution } from "./codeTurnContext";
+import type { CodeProfileSkillContribution } from "./checkoutTurnContext";
 
 export interface CodeProfileSkillResolverInput {
   readonly approvedSkillIds: ReadonlyArray<string>;

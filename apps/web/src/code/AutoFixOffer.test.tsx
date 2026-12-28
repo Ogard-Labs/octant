@@ -1,4 +1,4 @@
-import { CodeClientFailure } from "@octant/client-runtime/code-client";
+import { CheckoutThreadClientFailure } from "@octant/client-runtime/checkout-thread-client";
 import {
   CODE_PROJECT_PULL_REQUEST_AUTO_FIX_MAX_ATTEMPTS,
   decodeThreadId,
@@ -86,7 +86,7 @@ describe("AutoFixOffer", () => {
     props.client.setProjectPullRequestAutoFix
       .mockResolvedValueOnce({ status: "refused", reason: "thread-not-linked" })
       .mockRejectedValueOnce(
-        new CodeClientFailure({ category: "unauthorized", message: "Forbidden." }, 403),
+        new CheckoutThreadClientFailure({ category: "unauthorized", message: "Forbidden." }, 403),
       );
     render(<AutoFixOffer {...props} />);
     await userEvent.click(await start());

@@ -20,7 +20,7 @@ import type { ServerProject } from "@octant/contracts/server-projects";
 import type { ProviderServerPlacement } from "@octant/provider-sdk/driver";
 import { ServerConnection } from "../serverProjects/serverConnection";
 import {
-  bindServerCodeTurn,
+  bindServerCheckoutTurn,
   SERVER_PLACEMENT_STRICT_REFUSAL,
   serverCodeCheckout,
 } from "../serverProjects/serverProjectThreads";
@@ -182,7 +182,7 @@ function bind(
   runtimes = new ServerRuntimeRecords({ connection, hostId: () => "stand-in-host" }),
 ) {
   const { project, thread } = placedThread(folder);
-  return bindServerCodeTurn(
+  return bindServerCheckoutTurn(
     {
       store: {
         codeProject: (id) => (id === String(project.id) ? project : undefined),

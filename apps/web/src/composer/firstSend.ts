@@ -1,13 +1,13 @@
-import type { ChatClient } from "@octant/client-runtime/chat-client";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { FolderlessThreadClient } from "@octant/client-runtime/folderless-thread-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import {
   findThreadWithFolderGrant,
   type FolderThreadClient,
 } from "@octant/client-runtime/folder-thread-client";
-import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
+import type { FolderTurnClient } from "@octant/client-runtime/folder-turn-client";
 import { decodeThreadId } from "@octant/contracts/thread-id";
 import { decodeCodeOperationId } from "@octant/contracts/code-operations";
-import { decodeWorkTurnRequestId } from "@octant/contracts";
+import { decodeFolderTurnRequestId } from "@octant/contracts";
 import type { ComposerStashLocation } from "./composerStashDraft";
 
 export type FirstSendIdentity =
@@ -34,10 +34,10 @@ export type FirstSendReceipt = FirstSendIdentity & {
 
 export interface FirstSendClients {
   readonly host: () => Promise<string>;
-  readonly chat: Pick<ChatClient, "thread"> | undefined;
+  readonly chat: Pick<FolderlessThreadClient, "thread"> | undefined;
   readonly work: Pick<FolderThreadClient, "thread" | "bootstrap">;
-  readonly turns: Pick<WorkTurnClient, "lookupFirstTurn">;
-  readonly code: Pick<CodeClient, "thread" | "conversationWindow">;
+  readonly turns: Pick<FolderTurnClient, "lookupFirstTurn">;
+  readonly code: Pick<CheckoutThreadClient, "thread" | "conversationWindow">;
 }
 
 export type FirstSendOutcome =
@@ -124,7 +124,7 @@ export async function checkFirstSend(
         if (thread === undefined || thread.id !== threadId) return unknown;
         if (phase === "sending") {
           const result = await clients.turns.lookupFirstTurn(
-            decodeWorkTurnRequestId(receipt.requestId),
+            decodeFolderTurnRequestId(receipt.requestId),
           );
           if (
             result.kind !== "accepted" ||

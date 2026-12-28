@@ -10,7 +10,7 @@ import {
   type AgentGrantMode,
   type PermissionMode,
 } from "@octant/contracts";
-import { threadAccessOf, workAccessOfPermissionMode } from "@octant/domain";
+import { threadAccessOf, folderThreadAccessOfPermissionMode } from "@octant/domain";
 import { agentThreadPort, isAgentSnapshotRunning } from "@octant/cli/agent-tools";
 import type {
   AgentToolPolicy,
@@ -72,7 +72,7 @@ export interface AgentSessionDependencies {
  * having read outside content, so it fails closed over all of them rather
  * than waiting for the route the turn would take.
  */
-export function chatTurnProviders(input: {
+export function folderlessTurnProviders(input: {
   readonly selected: string;
   readonly live?: string;
   readonly pool?: ReadonlyArray<{ readonly hostId: string; readonly providerInstanceId: string }>;
@@ -455,7 +455,10 @@ export function guardAgentRequest(input: {
       if (body["fullAccessRunFlag"] !== undefined)
         return refused("The per-run Full access flag stays with the person.");
       if (body["helperModel"] !== undefined) return refused(HELPER_MODEL_STAYS_WITH_PERSON);
-      if (body["access"] !== undefined && !workAccessAllowed(scope.highestLevel, body["access"]))
+      if (
+        body["access"] !== undefined &&
+        !folderThreadAccessAllowed(scope.highestLevel, body["access"])
+      )
         return refused(`This agent's grant allows at most ${scope.highestLevel}.`);
       if (!scope.modes.includes("work")) return refused("This agent cannot access folder threads.");
       if (!projectAllowed(grant, body["projectId"])) {
@@ -484,7 +487,7 @@ export function guardAgentRequest(input: {
     if (kind === THREAD_COMMAND.folder.changeAccess) {
       if (body["fullAccessRunFlag"] !== undefined)
         return refused("The per-run Full access flag stays with the person.");
-      if (!workAccessAllowed(grant.scope.highestLevel, body["access"])) {
+      if (!folderThreadAccessAllowed(grant.scope.highestLevel, body["access"])) {
         return refused(`This agent's grant allows at most ${grant.scope.highestLevel}.`);
       }
       if (loosensStrict(body["strict"])) return refused(STRICT_STAYS_WITH_PERSON);
@@ -629,7 +632,7 @@ function withinCeiling(grant: AgentGrant, access: AgentThreadAccess | undefined)
   if (access.fullAccessSandbox && grant.scope.highestLevel !== "full-access") return false;
   return access.kind === "code"
     ? codeAccessAllowed(grant.scope.highestLevel, access.executionPolicy, access.autoApprove)
-    : workAccessAllowed(grant.scope.highestLevel, access.access);
+    : folderThreadAccessAllowed(grant.scope.highestLevel, access.access);
 }
 
 function projectAllowed(grant: AgentGrant, projectId: unknown): boolean {
@@ -676,8 +679,8 @@ function codeAccessAllowed(
   });
 }
 
-function workAccessAllowed(highest: AgentGrantLevel, access: unknown): boolean {
-  return levelsUpTo(highest).some((level) => workAccessOfPermissionMode(level) === access);
+function folderThreadAccessAllowed(highest: AgentGrantLevel, access: unknown): boolean {
+  return levelsUpTo(highest).some((level) => folderThreadAccessOfPermissionMode(level) === access);
 }
 
 function createdThreadId(body: unknown): string | undefined {

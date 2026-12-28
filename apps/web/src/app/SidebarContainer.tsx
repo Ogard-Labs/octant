@@ -26,13 +26,16 @@ import {
   type ReactNode,
 } from "react";
 import type {
-  ChatController,
+  FolderlessThreadController,
   FolderlessThreadRestOutcome,
-  createChatReadCursorStore,
-} from "../chat/useChatController";
+  createFolderlessThreadReadCursorStore,
+} from "../chat/useFolderlessThreadController";
 import { deliverComposerThreadDrop } from "../chat/composerThreadDrop";
 import { projectViewEnvironmentOptionsFromHosts } from "../code/codeProjectViewModel";
-import type { CodeControllerStatus, CodeReadCursorStore } from "../code/useCodeController";
+import type {
+  CheckoutThreadControllerStatus,
+  CheckoutThreadReadCursorStore,
+} from "../code/useCheckoutThreadController";
 import {
   checkoutThreadCoordinatorActions,
   RESTART_ACT,
@@ -232,10 +235,12 @@ export interface SidebarContainerProps {
     readonly projectId: ProjectId;
     readonly sequence: number;
   };
-  readonly chatReadCursorStore: ReturnType<typeof createChatReadCursorStore>;
-  readonly chatStatus: ChatController["status"];
-  readonly codeReadCursorStore: CodeReadCursorStore;
-  readonly codeStatus: CodeControllerStatus;
+  readonly folderlessThreadReadCursorStore: ReturnType<
+    typeof createFolderlessThreadReadCursorStore
+  >;
+  readonly chatStatus: FolderlessThreadController["status"];
+  readonly checkoutThreadReadCursorStore: CheckoutThreadReadCursorStore;
+  readonly codeStatus: CheckoutThreadControllerStatus;
   readonly codeErrorMessage?: string | undefined;
   readonly workErrorMessage?: string | undefined;
   readonly contextHealthByProject: ReadonlyMap<ProjectId, ContextHealth>;
@@ -320,9 +325,9 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     availabilityByProject,
     chatErrorMessage,
     chatProjectThreadListRequest,
-    chatReadCursorStore,
+    folderlessThreadReadCursorStore,
     chatStatus,
-    codeReadCursorStore,
+    checkoutThreadReadCursorStore,
     codeStatus,
     contextHealthByProject,
     environmentSelection,
@@ -579,7 +584,8 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
       onCompleteFollowUp: (threadId) => void actions.completeCodeFollowUp(decodeThreadId(threadId)),
       onMarkFollowUp: (threadId) => void actions.markCodeFollowUp(decodeThreadId(threadId)),
       onMarkThreadRead: (threadId) => actions.markCheckoutThreadRead(decodeThreadId(threadId)),
-      onMarkThreadUnread: (threadId) => codeReadCursorStore.unmark(decodeThreadId(threadId)),
+      onMarkThreadUnread: (threadId) =>
+        checkoutThreadReadCursorStore.unmark(decodeThreadId(threadId)),
       onPinInPane: (id) => actions.pinThreadInPane("code", id),
       onAttachAsContext: (threadId) => {
         void deliverComposerThreadDrop({ threadId });
@@ -617,7 +623,8 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
           .setFolderlessThreadRestartContinuation(decodeThreadId(threadId), continueAfterRestart)
           .then(noteFolderlessThreadRest(RESTART_ACT)),
       onMarkThreadRead: (threadId) => actions.markFolderlessThreadRead(decodeThreadId(threadId)),
-      onMarkThreadUnread: (threadId) => chatReadCursorStore.unmark(decodeThreadId(threadId)),
+      onMarkThreadUnread: (threadId) =>
+        folderlessThreadReadCursorStore.unmark(decodeThreadId(threadId)),
       onPinInPane: (id) => actions.pinThreadInPane("chat", id),
       onAttachAsContext: (threadId) => {
         void deliverComposerThreadDrop({ threadId });
@@ -673,8 +680,8 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     return { byMode: { chat, code, work } };
   }, [
     actions,
-    chatReadCursorStore,
-    codeReadCursorStore,
+    folderlessThreadReadCursorStore,
+    checkoutThreadReadCursorStore,
     hostBridge,
     threadExportClient,
     threadHandOffClient,

@@ -4,8 +4,8 @@ import { WorkRequestEventStore } from "../work/workRequestEventStore";
 import { WorkRequestProjection } from "../work/workRequestProjection";
 import { WorkRequestRuntime } from "../work/workRequestRuntime";
 import { WorkRequestService, type WorkRequestLevelChangePort } from "../work/workRequestService";
-import type { RunningWorkTurnAccess } from "../work/workTurnService";
-import type { EventActor, WorkAccess } from "@octant/contracts";
+import type { RunningFolderTurnAccess } from "../work/folderTurnService";
+import type { EventActor, FolderThreadAccess } from "@octant/contracts";
 import { workApprovalPostureOf } from "@octant/domain";
 import type { ShieldReviewPort } from "../shield/octantShield";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
@@ -43,10 +43,10 @@ export type WorkRequestStateDependencies = Pick<ServerStart, "persistence"> &
  */
 export function wireWorkRequestState(deps: WorkRequestStateDependencies) {
   const { persistence, folderThreadProjection, codeActiveTurns, planService } = deps;
-  const runningWorkTurns: RunningWorkTurnAccess = new Map();
+  const runningFolderTurns: RunningFolderTurnAccess = new Map();
   // A running turn is named by its own id, so a mark lasts only for it.
   const turnsAnsweredElsewhere = createTurnsAnsweredElsewhere((threadId) => {
-    const work = runningWorkTurns.get(threadId);
+    const work = runningFolderTurns.get(threadId);
     if (work !== undefined) return work.requestId;
     const code = codeActiveTurns.get(threadId);
     return code === undefined ? undefined : String(code.operationId);
@@ -134,19 +134,19 @@ export function wireWorkRequestState(deps: WorkRequestStateDependencies) {
   workRequestService.hydrate();
   workRequestService.interruptOnRestart();
   workRequestService.reconcileUnavailableRequests();
-  const runningWorkTurnAccess = (threadId: string): WorkAccess | undefined =>
-    runningWorkTurns.get(threadId)?.access;
+  const runningFolderTurnAccess = (threadId: string): FolderThreadAccess | undefined =>
+    runningFolderTurns.get(threadId)?.access;
   /** The sandbox choice a running Work turn started with; undefined when none runs. */
-  const runningWorkTurnSandbox = (threadId: string): boolean | undefined => {
-    const running = runningWorkTurns.get(threadId);
+  const runningFolderTurnSandbox = (threadId: string): boolean | undefined => {
+    const running = runningFolderTurns.get(threadId);
     return running === undefined ? undefined : running.fullAccessSandbox === true;
   };
   return {
     // Decisions and quiet routine settlement must see the same live resolutions.
     decisionAttention: pendingQuestionDeferrals(persistence.journal, persistence.connection),
-    runningWorkTurnAccess,
-    runningWorkTurnSandbox,
-    runningWorkTurns,
+    runningFolderTurnAccess,
+    runningFolderTurnSandbox,
+    runningFolderTurns,
     turnsAnsweredElsewhere,
     workRequestRuntime,
     workLevelChangeHolder,

@@ -63,7 +63,7 @@ import { scopeActsAsPerson, type AuthorityWiring } from "./authority";
 import type { AgentRunsWiring } from "./agentRuns";
 import type { FoundationsWiring } from "./foundations";
 import type { WorkspaceWiring } from "./workspace";
-import type { CodeWiring } from "./code";
+import type { CheckoutThreadWiring } from "./checkoutThreads";
 import type { ProvidersWiring } from "./providers";
 
 export function stableAppleRootId(rootPath: string): string {
@@ -175,7 +175,7 @@ export type DevicesDependencies = Pick<ServerStart, "persistence"> &
   Pick<AgentRunsWiring, "managedWorktreeReceipts" | "managedWorktreeSetReceipts"> &
   Pick<FoundationsWiring, "codeRepository" | "externalLinkedWorktrees"> &
   Pick<WorkspaceWiring, "projectService"> &
-  Pick<CodeWiring, "roots"> &
+  Pick<CheckoutThreadWiring, "roots"> &
   Pick<ProvidersWiring, "providerDataDirectory"> & {
     /** The thread's Strict; outside it a device's lifecycle needs no one-use approval. */
     readonly resolveThreadStrict: (threadId: string) => boolean;
@@ -286,7 +286,7 @@ export function wireDevices(deps: DevicesDependencies) {
       execute: (input, signal) => androidProcess.execute(input, signal),
       spawnDetached: spawnDetachedProcess,
       snapshotBoot: () =>
-        persistence.readCodeSettings()?.settings.androidEmulatorSnapshotBoot === true,
+        persistence.readCheckoutSettings()?.settings.androidEmulatorSnapshotBoot === true,
       ...(serveAvd === undefined ? {} : { serveAvd }),
       observeEmulators: (emulators) =>
         androidInputGrants.closeUnlessBooted(

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import {
   decodeCodeEvidenceReference,
-  decodeCodeFailure,
+  decodeCheckoutThreadFailure,
   decodeCodeOperationResult,
   decodeThreadWithCheckout,
   type CodeEvidenceReference,
@@ -16,7 +16,7 @@ import type {
   CodeOperationObservedRecord,
 } from "../code/codeOperationObservation";
 import type { CodeOperationExecuteOptions } from "../code/codeOperationService";
-import { CodeServiceError } from "../code/codeService";
+import { CheckoutThreadServiceError } from "../code/checkoutThreadService";
 import { StructuredOutputStore } from "../structuredOutput/structuredOutputService";
 import {
   PROJECT_ID,
@@ -280,7 +280,7 @@ const started = (
   sessionId: "90000000-0000-4000-8000-000000000001",
   promptDigest: sha256(prompt),
 });
-const restart = decodeCodeFailure({
+const restart = decodeCheckoutThreadFailure({
   category: "interrupted",
   message: "Octant restarted.",
   cause: "restart",
@@ -301,8 +301,11 @@ describe("the Code launch port's thread creation", () => {
     const s = setup(h, runId);
     s.code.create = async (_creation, options) => {
       options.onCreationBoundary();
-      throw new CodeServiceError(
-        decodeCodeFailure({ category: "failed", message: "The worktree could not be made." }),
+      throw new CheckoutThreadServiceError(
+        decodeCheckoutThreadFailure({
+          category: "failed",
+          message: "The worktree could not be made.",
+        }),
       );
     };
     const answer = await s.port.prepareThread(prepareInput(s, []));

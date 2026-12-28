@@ -21,8 +21,8 @@ describe("Strict resolution", () => {
       checkoutThread: () => ({ projectId: "project", strict: requested }),
       folderThread: () => undefined,
       project: () => undefined,
-      codeSettings: () => undefined,
-      workSettings: () => undefined,
+      checkoutSettings: () => undefined,
+      folderSettings: () => undefined,
     });
     expect(resolve("thread")).toBe(true);
     active = false;
@@ -46,8 +46,8 @@ describe("Strict resolution", () => {
       folderThread: (threadId) =>
         threadId === "thread.folder" ? { projectId: "project" } : undefined,
       project: () => ({ type: "code", defaultStrict: state.projectStrict }),
-      codeSettings: () => ({ defaultStrict: state.codeDefault }),
-      workSettings: () => ({ defaultStrict: state.workDefault }),
+      checkoutSettings: () => ({ defaultStrict: state.codeDefault }),
+      folderSettings: () => ({ defaultStrict: state.workDefault }),
     });
 
     expect(resolve("thread.checkout")).toBe(false);

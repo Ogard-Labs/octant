@@ -21,14 +21,14 @@ import type { UsageWiring } from "./usage";
 import type { ComputerUseWiring } from "./computerUse";
 import type { WorkspaceWiring } from "./workspace";
 import type { ShipWiring } from "./ship";
-import type { CodeWiring } from "./code";
+import type { CheckoutThreadWiring } from "./checkoutThreads";
 import type { ProvidersWiring } from "./providers";
 import type { BrowserWiring } from "./browser";
 import type { CodeRuntimeWiring } from "./codeRuntime";
 import type { CodeToolingWiring } from "./codeTooling";
 import type { HarnessWiring } from "./harness";
-import type { ChatWiring } from "./chat";
-import type { WorkWiring } from "./work";
+import type { FolderlessThreadWiring } from "./folderlessThreads";
+import type { FolderThreadWiring } from "./folderThreads";
 import type { ZenWiring } from "./zen";
 import type { ContextWiring } from "./context";
 import type { WorkFilesWiring } from "./workFiles";
@@ -87,7 +87,7 @@ export type RoutesDependencies = {
   > &
   Pick<ShipWiring, "shipRoutes"> &
   Pick<
-    CodeWiring,
+    CheckoutThreadWiring,
     | "agentProfileRoutes"
     | "archivedWorktreeRoutes"
     | "diskCleanupRoutes"
@@ -121,7 +121,7 @@ export type RoutesDependencies = {
     | "terminalPathTargetRoutes"
     | "codeExternalEditorRoutes"
     | "codeOperationApprovalRoutes"
-    | "codeRoutes"
+    | "checkoutThreadRoutes"
     | "localServerRoutes"
     | "remoteServerGrantLocalRoutes"
   > &
@@ -137,8 +137,8 @@ export type RoutesDependencies = {
     | "finishedReceiptRoutes"
   > &
   Pick<
-    ChatWiring,
-    | "chatRoutes"
+    FolderlessThreadWiring,
+    | "folderlessThreadRoutes"
     | "linkedThreadRoutes"
     | "scaffoldRoutes"
     | "threadCheckpointRoutes"
@@ -147,7 +147,7 @@ export type RoutesDependencies = {
     | "workspacePresetRoutes"
   > &
   Pick<
-    WorkWiring,
+    FolderThreadWiring,
     | "fileMentionRoutes"
     | "goalLoopRoutes"
     | "threadExportRoutes"
@@ -158,7 +158,7 @@ export type RoutesDependencies = {
   > &
   Pick<
     ZenWiring,
-    "navigatorAssistantRoutes" | "workTurnRoutes" | "zenBackgroundRoutes" | "zenRoutes"
+    "navigatorAssistantRoutes" | "folderTurnRoutes" | "zenBackgroundRoutes" | "zenRoutes"
   > &
   Pick<ContextWiring, "agentMessageRoutes" | "browserAutomationRoutes" | "contextRoutes"> &
   Pick<
@@ -240,13 +240,13 @@ export function wireRoutes(deps: RoutesDependencies) {
     automationRoutes,
     browserAutomationRoutes,
     canvasRoutes,
-    chatRoutes,
+    folderlessThreadRoutes,
     codeCheckoutOpenRoutes,
     terminalPathTargetRoutes,
     codeExternalEditorRoutes,
     codeOperationApprovalRoutes,
     codeProjectAccess,
-    codeRoutes,
+    checkoutThreadRoutes,
     computerUseRoutes,
     desktopPaneRoutes,
     designSystemRoutes,
@@ -342,7 +342,7 @@ export function wireRoutes(deps: RoutesDependencies) {
     threadListRoutes,
     threadSearchRoutes,
     folderThreadRoutes,
-    workTurnRoutes,
+    folderTurnRoutes,
     zenBackgroundRoutes,
     zenRoutes,
     persistence,
@@ -439,14 +439,14 @@ export function wireRoutes(deps: RoutesDependencies) {
     { segments: ["desktop"], handle: terminalPathTargetRoutes },
     { segments: ["desktop"], handle: codeExternalEditorRoutes },
     { segments: ["desktop"], handle: previewHandoffBridgeRoutes },
-    { segments: ["code"], handle: codeRoutes },
+    { segments: ["code"], handle: checkoutThreadRoutes },
     { segments: ["apple"], handle: appleToolchainRoutes },
     { segments: ["android"], handle: androidToolchainRoutes },
     { segments: ["providers"], handle: providerRoutes },
     { segments: ["providers", "desktop"], handle: providerOAuthRoutes },
     { segments: ["provider-usage-limits"], handle: providerUsageLimitsRoutes },
     { segments: ["providers"], handle: discoveryRoutes },
-    { segments: ["chat"], handle: chatRoutes },
+    { segments: ["chat"], handle: folderlessThreadRoutes },
     { segments: ["thread-message-queue"], handle: threadMessageQueueRoutes },
     { segments: ["thread-wakeups"], handle: threadWakeupRoutes },
     { segments: ["thread-waits"], handle: threadWaitsRoutes },
@@ -466,7 +466,7 @@ export function wireRoutes(deps: RoutesDependencies) {
     { segments: ["feedback"], handle: productFeedbackRoutes },
     { segments: ["search"], handle: threadSearchRoutes },
     { segments: ["work"], handle: folderThreadRoutes },
-    { segments: ["work"], handle: workTurnRoutes },
+    { segments: ["work"], handle: folderTurnRoutes },
     { segments: ["work"], handle: workOverviewRoutes },
     { segments: ["design-systems"], handle: designSystemRoutes },
     { segments: ["work"], handle: workMutationRoutes },

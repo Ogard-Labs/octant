@@ -47,7 +47,7 @@ const MAX_TOOL_INPUT_BYTES = 4 * 1024;
 /**
  * The most bytes one result's list of places or diagnostics may serialize to.
  * A Code turn replaces any tool result over 64 KiB with a bare
- * `tool-result-too-large` (codeTurnRunner), which tells the model nothing and
+ * `tool-result-too-large` (checkoutTurnRunner), which tells the model nothing and
  * repeats on a retry, so a count bound alone is not enough: 200 references to
  * one 310-character path already serialize to about 72 KiB. 48 KiB leaves a
  * 16 KiB margin for the rest of the result, whose largest part is the echoed

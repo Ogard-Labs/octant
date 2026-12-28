@@ -3,7 +3,7 @@ import type {
   ProviderCapabilitySupport,
   ProviderExecutionPolicy,
   ProviderObservedState,
-  WorkAccess,
+  FolderThreadAccess,
 } from "@octant/contracts";
 import { isToolAllowedByAllowlist } from "./agentProfilePolicy";
 import { folderAccessOf } from "./guardrailPolicy";
@@ -49,7 +49,7 @@ export interface AppToolThreadLevel {
 export function appToolThreadLevel(
   thread: (
     | { readonly executionPolicy: ProviderExecutionPolicy }
-    | { readonly access: WorkAccess }
+    | { readonly access: FolderThreadAccess }
   ) & { readonly fullAccessSandbox?: boolean | undefined },
   strict?: boolean,
   projectCodeTrusted?: boolean,

@@ -2,9 +2,13 @@ import type {
   CodeIntelligenceFeature,
   CodeIntelligenceAnswer,
 } from "@octant/contracts/code-language";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { ThreadId } from "@octant/contracts/thread-id";
-import type { CodeCheckoutId, CodeFileId, CodeRelativePath } from "@octant/contracts/code";
+import type {
+  CodeCheckoutId,
+  CodeFileId,
+  CodeRelativePath,
+} from "@octant/contracts/checkout-threads";
 import type {
   CodeLanguageApprovalScope,
   CodeLanguageDefinitionTarget,
@@ -32,7 +36,7 @@ import {
  */
 
 export type CodeLanguageClient = Pick<
-  CodeClient,
+  CheckoutThreadClient,
   "syncLanguageDocument" | "readLanguage" | "approveLanguageServer"
 >;
 

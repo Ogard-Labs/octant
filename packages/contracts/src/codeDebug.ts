@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { GuidString, NonNegativeInt, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ThreadId } from "./threadId";
-import { CodeCheckoutId, CodeProjectFilePath } from "./code";
+import { CodeCheckoutId, CodeProjectFilePath } from "./checkoutThreads";
 import {
   ExtensionComponentId,
   ExtensionContentDigest,

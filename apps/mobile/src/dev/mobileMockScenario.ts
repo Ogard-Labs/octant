@@ -21,11 +21,11 @@ import {
 } from "@octant/domain/todo-policy";
 import {
   FOLLOW_UP_BLOCK_LANGUAGE,
-  decodeChatBootstrap,
+  decodeFolderlessThreadBootstrap,
   decodeThreadWithoutFolder,
   decodeThreadWithCheckout,
   decodeFolderlessThreadView,
-  decodeCodeBootstrap,
+  decodeCheckoutThreadBootstrap,
   decodeCodeBoardView,
   decodeCodeCheckoutIdentity,
   decodeThreadWithFolderGrant,
@@ -164,7 +164,7 @@ function sampleReply(prompt: string): string {
   return `This is a sample reply to "${prompt}". Connect your own computer and its agent answers here.`;
 }
 
-const chatSettings = (updatedAt: string) =>
+const folderlessSettings = (updatedAt: string) =>
   ({
     defaultProviderInstanceId: PROVIDER_ID,
     defaultModelId: MODEL_ID,
@@ -175,7 +175,7 @@ const chatSettings = (updatedAt: string) =>
     updatedAt,
   }) as const;
 
-const codeSettings = (updatedAt: string) =>
+const checkoutSettings = (updatedAt: string) =>
   ({
     defaultExecutionPolicy: "approval-gated",
     defaultPermissionPersistence: "current-session",
@@ -558,7 +558,7 @@ function mockDigest(sequence: number): string {
   return (sequence % 256).toString(16).padStart(2, "0").repeat(32);
 }
 
-function appendMockChatTurn(
+function appendMockFolderlessTurn(
   view: FolderlessThreadView,
   prompt: string,
   mutationSequence: number,
@@ -1090,8 +1090,8 @@ function createMockTransport(input: {
   // Work turns the phone started in this session, keyed by thread. The mock
   // answers the first read as running and every later read as completed, so a
   // reopened thread shows a finished reply the way the host would.
-  const workTurns = new Map<string, Array<Record<string, unknown>>>();
-  const codeTurns = new Map<string, Array<Record<string, unknown>>>();
+  const folderTurns = new Map<string, Array<Record<string, unknown>>>();
+  const checkoutTurns = new Map<string, Array<Record<string, unknown>>>();
   // The checklist thread's agent has finished planning and asks to leave
   // Plan, so the thread screen shows the Plan block.
   const workRequests = folderThreads.some((thread) => String(thread.id) === FOLDER_THREAD_ID)
@@ -1234,7 +1234,7 @@ function createMockTransport(input: {
       "",
       "> The press kit can wait for the venue.",
     ].join("\n");
-    workTurns.set(FOLDER_THREAD_ID, [
+    folderTurns.set(FOLDER_THREAD_ID, [
       {
         requestId: "84000000-0000-4000-8000-000000000001",
         threadId: FOLDER_THREAD_ID,
@@ -1436,7 +1436,7 @@ function createMockTransport(input: {
         updatedAt: clock.ago(24 * 60 + (CODE_EARLIER_TURNS - step) * 30 - 5),
       };
     });
-    codeTurns.set(CHECKOUT_THREAD_ID, [
+    checkoutTurns.set(CHECKOUT_THREAD_ID, [
       ...earlierTurns,
       {
         operationId: "82000000-0000-4000-8000-000000000001",
@@ -1481,7 +1481,7 @@ function createMockTransport(input: {
         text,
       });
     }
-    codeTurns.set(CODE_RESUME_THREAD_ID, [
+    checkoutTurns.set(CODE_RESUME_THREAD_ID, [
       {
         operationId: "87000000-0000-4000-8000-000000000003",
         providerInstanceId: PROVIDER_ID,
@@ -1528,7 +1528,7 @@ function createMockTransport(input: {
     threadId: FOLDER_THREAD_ID,
     clock,
     onSteered: (message) => {
-      const turns = workTurns.get(FOLDER_THREAD_ID) ?? [];
+      const turns = folderTurns.get(FOLDER_THREAD_ID) ?? [];
       const running = turns.findLast((turn) => turn.status === "running");
       if (running === undefined) return;
       const steered = Array.isArray(running.steeredMessages) ? running.steeredMessages : [];
@@ -1696,7 +1696,10 @@ function createMockTransport(input: {
       }
       if (request.method === "GET" && request.path === "/api/chat/bootstrap") {
         return mockJsonResponse(
-          decodeChatBootstrap({ settings: chatSettings(clock.now), threads: folderlessThreads }),
+          decodeFolderlessThreadBootstrap({
+            settings: folderlessSettings(clock.now),
+            threads: folderlessThreads,
+          }),
         );
       }
       if (request.method === "GET" && request.path === "/api/work/threads/bootstrap") {
@@ -1714,7 +1717,7 @@ function createMockTransport(input: {
         const threadId = decodeURIComponent(
           request.path.slice("/api/work/turns/transcript/".length),
         );
-        const turns = (workTurns.get(threadId) ?? []).map((turn) =>
+        const turns = (folderTurns.get(threadId) ?? []).map((turn) =>
           turn.status === "accepted"
             ? {
                 ...turn,
@@ -1729,7 +1732,7 @@ function createMockTransport(input: {
               }
             : turn,
         );
-        workTurns.set(threadId, turns);
+        folderTurns.set(threadId, turns);
         return mockJsonResponse({ threadId, turns, liveCursor: turns.length });
       }
       // What waits on the person, as the computer lists it for the Inbox and
@@ -2010,7 +2013,7 @@ function createMockTransport(input: {
           acceptedAt: clock.stamp(),
           updatedAt: clock.stamp(),
         };
-        workTurns.set(command.threadId, [...(workTurns.get(command.threadId) ?? []), turn]);
+        folderTurns.set(command.threadId, [...(folderTurns.get(command.threadId) ?? []), turn]);
         return mockJsonResponse({ kind: "accepted", turn });
       }
       if (
@@ -2025,7 +2028,7 @@ function createMockTransport(input: {
         // turn, or the page ending with one; a turn the thread lacks is stale.
         const params = new URLSearchParams(request.query ?? "");
         const limit = Number(params.get("limit") ?? "20");
-        const turns = codeTurns.get(threadId) ?? [];
+        const turns = checkoutTurns.get(threadId) ?? [];
         const anchor = params.get("through") ?? params.get("before");
         const at =
           anchor === null ? -1 : turns.findIndex((turn) => String(turn.operationId) === anchor);
@@ -2053,7 +2056,7 @@ function createMockTransport(input: {
         const threadId = decodeURIComponent(
           request.path.slice("/api/code/threads/".length, -"/conversation".length),
         );
-        const turns = codeTurns.get(threadId) ?? [];
+        const turns = checkoutTurns.get(threadId) ?? [];
         return mockJsonResponse({
           version: 3,
           threadId,
@@ -2086,8 +2089,8 @@ function createMockTransport(input: {
       }
       if (request.method === "GET" && request.path === "/api/code/bootstrap") {
         return mockJsonResponse(
-          decodeCodeBootstrap({
-            settings: codeSettings(clock.now),
+          decodeCheckoutThreadBootstrap({
+            settings: checkoutSettings(clock.now),
             threads: checkoutThreads,
             checkouts: [codeCheckout],
             activity: [],
@@ -2176,7 +2179,7 @@ function createMockTransport(input: {
             (thread) => String(thread.id) === command.threadId,
           );
           const current = checkoutThreads[index];
-          const stopped = (codeTurns.get(String(command.threadId)) ?? []).at(-1);
+          const stopped = (checkoutTurns.get(String(command.threadId)) ?? []).at(-1);
           const failure = stopped?.failure as
             | { readonly usageLimit?: { readonly resetsAt?: string } }
             | undefined;
@@ -2281,7 +2284,7 @@ function createMockTransport(input: {
             command.prompt.digest !== undefined &&
             command.prompt.byteLength !== undefined
           ) {
-            const existing = codeTurns.get(command.threadId) ?? [];
+            const existing = checkoutTurns.get(command.threadId) ?? [];
             const assistant: Array<{
               readonly contentId: string;
               readonly digest: string;
@@ -2298,7 +2301,7 @@ function createMockTransport(input: {
               codeEvidence.set(reply.contentId, { ...reply, text });
               assistant.push(reply);
             }
-            codeTurns.set(command.threadId, [
+            checkoutTurns.set(command.threadId, [
               ...existing,
               {
                 operationId: command.operationId,
@@ -2411,7 +2414,7 @@ function createMockTransport(input: {
         // One hit per turn whose prompt or reply holds the text, as the host answers.
         const needle = new URLSearchParams(request.query ?? "").get("q")?.toLowerCase() ?? "";
         const hits = folderThreads.flatMap((thread) =>
-          (workTurns.get(String(thread.id)) ?? []).flatMap((turn) => {
+          (folderTurns.get(String(thread.id)) ?? []).flatMap((turn) => {
             const body = [turn.prompt, turn.response]
               .filter((text): text is string => typeof text === "string")
               .find((text) => needle.length > 0 && text.toLowerCase().includes(needle));
@@ -2439,7 +2442,7 @@ function createMockTransport(input: {
             ? codeEvidence.get(String(reference.contentId))?.text
             : undefined;
         const hits = checkoutThreads.flatMap((thread) =>
-          (codeTurns.get(String(thread.id)) ?? []).flatMap((turn) => {
+          (checkoutTurns.get(String(thread.id)) ?? []).flatMap((turn) => {
             const reply = Array.isArray(turn.assistant) ? turn.assistant.map(textOf).join("") : "";
             const body = [textOf(turn.prompt), reply]
               .filter((text): text is string => typeof text === "string")
@@ -2525,7 +2528,7 @@ function createMockTransport(input: {
         ) {
           const view = chatViews.get(command.threadId);
           if (view === undefined) return new Response("missing", { status: 404 });
-          const nextView = appendMockChatTurn(
+          const nextView = appendMockFolderlessTurn(
             view,
             command.prompt,
             ++mockChatMutationSequence,

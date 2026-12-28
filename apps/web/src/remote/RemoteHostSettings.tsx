@@ -1,4 +1,4 @@
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { DesktopPaneClient } from "@octant/client-runtime/desktop-pane-client";
 import type { DiagnosticsExportClient } from "@octant/client-runtime/diagnostics-export-client";
 import type { DiscoveryClient } from "@octant/client-runtime/discovery-client";
@@ -127,7 +127,7 @@ export interface RemoteHostSettingsProps {
   readonly projectClient: Pick<ProjectClient, "bootstrap"> &
     Partial<Pick<ProjectClient, "executeProject">>;
   /** Code settings for Automatic models on a host-person paired browser. */
-  readonly codeClient?: Pick<CodeClient, "bootstrap" | "execute">;
+  readonly checkoutThreadClient?: Pick<CheckoutThreadClient, "bootstrap" | "execute">;
   /** Disposable desktop provider catalog for Code Project desktop recipes. */
   readonly desktopClient?: Pick<DesktopPaneClient, "request">;
   /** This device was paired Read only, so it may revoke a grant but not stop running turns. */
@@ -199,7 +199,7 @@ function ComputerSettingsSections(props: RemoteHostSettingsProps) {
     if (section.id === "updates" && !canAdminister) return false;
     if (section.id === "orchestration") return canAdminister;
     if (section.id === "automatic-models") {
-      return canAdminister && props.codeClient !== undefined;
+      return canAdminister && props.checkoutThreadClient !== undefined;
     }
     if (section.id === "desktop-recipes") {
       return (
@@ -309,10 +309,10 @@ function ComputerSettingsSections(props: RemoteHostSettingsProps) {
       {activeOpen === "automatic-models" &&
       canAdminister &&
       props.personPort !== undefined &&
-      props.codeClient !== undefined ? (
+      props.checkoutThreadClient !== undefined ? (
         <Suspense fallback={null}>
           <LazyRemoteHostAutomaticModels
-            codeClient={props.codeClient}
+            checkoutThreadClient={props.checkoutThreadClient}
             onOpenProviders={() => setOpen("providers")}
             port={props.personPort}
             providerClient={props.providerClient}

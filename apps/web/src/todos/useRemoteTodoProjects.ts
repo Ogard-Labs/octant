@@ -1,6 +1,6 @@
 import type { HostFederationTransports } from "@octant/client-runtime/host-federation-transports";
 import type { RemoteSessionBridge } from "@octant/client-runtime";
-import type { CodeNavigation } from "@octant/contracts/code";
+import type { CheckoutThreadNavigation } from "@octant/contracts/checkout-threads";
 import type { ProjectSummary } from "@octant/contracts/projects";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { pairedComputerNavigation } from "../host/pairedComputerNavigation";
@@ -33,7 +33,7 @@ interface RemoteTodoProjects {
 }
 
 function codeTodoThreadRows(
-  navigation: CodeNavigation,
+  navigation: CheckoutThreadNavigation,
   ids: ReadonlySet<string>,
 ): ReadonlyArray<ThreadNavigationItem> {
   const runtimeByThread = new Map(

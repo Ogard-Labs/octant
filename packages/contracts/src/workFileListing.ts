@@ -5,7 +5,7 @@ import {
   PositiveInt,
   STRICT_DECODE_OPTIONS,
 } from "./schemaPrimitives";
-import { CodeEvidenceReference, PreviewableImageMediaType } from "./code";
+import { CodeEvidenceReference, PreviewableImageMediaType } from "./checkoutThreads";
 import { UtcTimestamp } from "./events";
 import { PreviewHostId, PreviewOpaqueRef, PreviewTargetId } from "./previews";
 import { ProjectId } from "./projects";

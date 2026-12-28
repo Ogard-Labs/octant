@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { CodeClientFailure } from "@octant/client-runtime/code-client";
+import { CheckoutThreadClientFailure } from "@octant/client-runtime/checkout-thread-client";
 import { MAX_CODE_CONVERSATION_PAGE_SIZE, type CodeBoardCard } from "@octant/contracts";
 import { codeReviewFacts, createReviewSource, type ReviewSourceClients } from "./reviewSource";
 import type { ReviewEntry } from "./reviewModel";
@@ -178,7 +178,7 @@ describe("review source", () => {
   it("asks an older host for the window once however many threads it reads, then walks the forward pages", async () => {
     const thread = longThread(MAX_CODE_CONVERSATION_PAGE_SIZE + 1);
     thread.conversationWindow.mockRejectedValue(
-      new CodeClientFailure({ category: "unsupported", message: "No window." }, 404),
+      new CheckoutThreadClientFailure({ category: "unsupported", message: "No window." }, 404),
     );
     const source = createReviewSource(clients({ code: thread as never }));
     const signal = new AbortController().signal;
@@ -226,7 +226,7 @@ describe("review source", () => {
     };
     const reply = await createReviewSource(
       clients({
-        workTurns: {
+        folderTurns: {
           transcript: vi.fn(async () => ({
             turns: [
               { status: "completed", response: "older" },

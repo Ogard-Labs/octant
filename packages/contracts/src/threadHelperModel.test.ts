@@ -1,7 +1,7 @@
 import { THREAD_COMMAND } from "./threadProtocol";
 import { describe, expect, it } from "vitest";
-import { decodeChatCommand, decodeThreadWithoutFolder } from "./chat";
-import { decodeCodeCommand, decodeThreadWithCheckout } from "./code";
+import { decodeFolderlessThreadCommand, decodeThreadWithoutFolder } from "./folderlessThreads";
+import { decodeCheckoutThreadCommand, decodeThreadWithCheckout } from "./checkoutThreads";
 import {
   decodeNativeHarnessRoutingSettings,
   decodeUpdateNativeHarnessRoutingSettings,
@@ -117,9 +117,9 @@ describe("a thread's choice of the model its agents run on", () => {
   it("is set and cleared by a versioned command in each mode", () => {
     const command = { threadId: ids.thread, expectedVersion: 3 };
     for (const [decode, kind] of [
-      [decodeChatCommand, THREAD_COMMAND.text.setHelperModel],
+      [decodeFolderlessThreadCommand, THREAD_COMMAND.text.setHelperModel],
       [decodeFolderThreadCommand, THREAD_COMMAND.folder.setHelperModel],
-      [decodeCodeCommand, THREAD_COMMAND.checkout.setHelperModel],
+      [decodeCheckoutThreadCommand, THREAD_COMMAND.checkout.setHelperModel],
     ] as const) {
       expect(decode({ kind, ...command, helperModel: picked })).toEqual({
         kind,
@@ -134,8 +134,8 @@ describe("a thread's choice of the model its agents run on", () => {
 
   it("rides a creation command beside the model, absent by default", () => {
     const chat = { kind: THREAD_COMMAND.text.create, title: "A chat" } as const;
-    expect(decodeChatCommand(chat)).not.toHaveProperty("helperModel");
-    expect(decodeChatCommand({ ...chat, helperModel: picked })).toMatchObject({
+    expect(decodeFolderlessThreadCommand(chat)).not.toHaveProperty("helperModel");
+    expect(decodeFolderlessThreadCommand({ ...chat, helperModel: picked })).toMatchObject({
       helperModel: picked,
     });
     const work = {
@@ -154,7 +154,7 @@ describe("a thread's choice of the model its agents run on", () => {
       decodeFolderThreadCommand({ ...work, helperModel: { kind: "model-roles" } }),
     ).toMatchObject({ helperModel: { kind: "model-roles" } });
     expect(
-      decodeCodeCommand({
+      decodeCheckoutThreadCommand({
         kind: THREAD_COMMAND.checkout.create,
         thread: { ...checkoutThread, helperModel: { kind: "thread-model" } },
       }),

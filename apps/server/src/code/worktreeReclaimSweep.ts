@@ -5,7 +5,7 @@ import type {
   ThreadId,
   ProjectId,
 } from "@octant/contracts";
-import type { CodeWorktreeIgnoredFilesPolicy } from "@octant/contracts/code";
+import type { CodeWorktreeIgnoredFilesPolicy } from "@octant/contracts/checkout-threads";
 import {
   hasAutomaticWorktreeCleanup,
   worktreeReclaimTriggers,

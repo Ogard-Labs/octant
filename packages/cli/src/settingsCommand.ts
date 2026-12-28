@@ -1,7 +1,7 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { type PermissionMode } from "@octant/contracts";
-import { readHostCodeSettings, readHostWorkSettings } from "./hostSettings";
-import { threadAccessOf, workAccessOfPermissionMode } from "@octant/domain";
+import { readHostCheckoutSettings, readHostFolderSettings } from "./hostSettings";
+import { threadAccessOf, folderThreadAccessOfPermissionMode } from "@octant/domain";
 import { failureMessage, type OpenedLocalControlSession } from "./localControl";
 
 export type SettingsCliCommand =
@@ -55,7 +55,7 @@ export async function runSettingsCliCommand(input: {
   const { command, session, stdout, stderr } = input;
   if (command.action === "sandbox") return await runSandboxDefault(input, command);
   if (!command.work) {
-    const { response, settings } = await readHostCodeSettings(session);
+    const { response, settings } = await readHostCheckoutSettings(session);
     if (settings === undefined) {
       stderr.write(
         `${failureMessage(response, "Settings for general threads are unavailable on this host.")}\n`,
@@ -85,14 +85,14 @@ export async function runSettingsCliCommand(input: {
     );
     return 0;
   }
-  const { response, settings } = await readHostWorkSettings(session);
+  const { response, settings } = await readHostFolderSettings(session);
   if (settings === undefined) {
     stderr.write(
       `${failureMessage(response, "Settings for folder threads are unavailable on this host.")}\n`,
     );
     return 1;
   }
-  const access = workAccessOfPermissionMode(command.mode);
+  const access = folderThreadAccessOfPermissionMode(command.mode);
   const executed = await session.send({
     path: "/api/work/threads/commands",
     method: "POST",
@@ -131,7 +131,7 @@ async function runSandboxDefault(
     ? `New ${command.work ? "folder" : "general"} threads at Full access now keep the sandbox: no prompts, writes stay in the Project folder, secret files stay closed. Codex and Octant Harness models only; other providers refuse such a thread.\n`
     : `New ${command.work ? "folder" : "general"} threads at Full access now run with no sandbox.\n`;
   if (!command.work) {
-    const { response, settings } = await readHostCodeSettings(session);
+    const { response, settings } = await readHostCheckoutSettings(session);
     if (settings === undefined) {
       stderr.write(
         `${failureMessage(response, "Settings for general threads are unavailable on this host.")}\n`,
@@ -156,7 +156,7 @@ async function runSandboxDefault(
     stdout.write(said);
     return 0;
   }
-  const { settings } = await readHostWorkSettings(session);
+  const { settings } = await readHostFolderSettings(session);
   if (settings === undefined) {
     stderr.write("Settings for folder threads are unavailable on this host.\n");
     return 1;

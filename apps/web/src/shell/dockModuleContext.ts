@@ -10,7 +10,7 @@ import type { AgentRunViewRequest } from "../agents/AgentRunHierarchy";
 import type { AgentResultReviewRequest } from "../gitHistory/SavedAgentReview";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import type { AgentRunSettingsClient } from "@octant/client-runtime/agent-run-settings-client";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { CodeProjectPullRequestRow } from "@octant/contracts";
 import type { NavigatorAssistantModelRef, SettingsDeepLink } from "@octant/contracts";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
@@ -18,25 +18,25 @@ import type { BrowserAutomationClient } from "@octant/client-runtime/browser-aut
 import type { AppleToolchainClient } from "@octant/client-runtime/apple-toolchain-client";
 import type { AndroidToolchainClient } from "@octant/client-runtime/android-toolchain-client";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
-import type { ChatClient } from "@octant/client-runtime/chat-client";
+import type { FolderlessThreadClient } from "@octant/client-runtime/folderless-thread-client";
 import type { PlanClient } from "@octant/client-runtime/plan-client";
 import type { PullRequestReviewClient } from "@octant/client-runtime/pull-request-review-client";
 import type { ShipClient } from "@octant/client-runtime/ship-client";
 import type { WorkFileListingClient } from "@octant/client-runtime/work-file-listing-client";
 import type {
-  CodeBootstrap,
+  CheckoutThreadBootstrap,
   CodeCheckoutId,
   CodeRelativePath,
   CheckoutThreadView,
-} from "@octant/contracts/code";
+} from "@octant/contracts/checkout-threads";
 import type { ProjectSummary } from "@octant/contracts";
 import type { ProjectTerminalClient } from "@octant/client-runtime/project-terminal-client";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import type { ThreadId } from "@octant/contracts/thread-id";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectId } from "@octant/contracts/projects";
-import type { ChatReadCursorStore } from "../chat/useChatController";
-import type { CodeController } from "../code/useCodeController";
+import type { FolderlessThreadReadCursorStore } from "../chat/useFolderlessThreadController";
+import type { CheckoutThreadController } from "../code/useCheckoutThreadController";
 import type { PickerGroup } from "@octant/domain";
 import type { ProviderController } from "../providers/useProviderController";
 import type { OctantHostBridge } from "./hostBridge";
@@ -100,19 +100,19 @@ export interface ThreadUtilityDockContentProps {
     reason: "no-tool-transport" | "excluded-by-thread-constraints" | "host-lends-no-browser",
   ) => void;
   readonly canvasClient?: CanvasClient;
-  readonly chatClient: ChatClient;
-  readonly chatReadCursorStore: ChatReadCursorStore;
-  readonly codeClient?: CodeClient;
+  readonly folderlessThreadClient: FolderlessThreadClient;
+  readonly folderlessThreadReadCursorStore: FolderlessThreadReadCursorStore;
+  readonly checkoutThreadClient?: CheckoutThreadClient;
   /**
    * The Code thread's own controller, for the tools built on the Code workspace
    * tab (Terminal, Tests, iOS Simulator). Every other tool reads the view and
    * the client, so a streaming turn redraws only the tools that show it.
    */
-  readonly codeController?: CodeController;
+  readonly checkoutThreadController?: CheckoutThreadController;
   /** The Code thread as its own controller last read it. */
   readonly checkoutThreadView?: CheckoutThreadView;
   /** Settings › Editor & terminal's diff layout, the default while the thread has no stored choice. */
-  readonly codeDiffLayout?: CodeBootstrap["settings"]["defaultDiffLayout"];
+  readonly codeDiffLayout?: CheckoutThreadBootstrap["settings"]["defaultDiffLayout"];
   readonly codeProviderGroups?: ReadonlyArray<PickerGroup>;
   /**
    * Chat's and Work's picker groups, beside Code's, so a Canvas the Artifacts

@@ -73,7 +73,7 @@ import {
   type UnpackVerifiedBuildInput,
   type UnpackVerifiedBuildResult,
 } from "./hostUpdateRunner";
-import { readAggregateVersion } from "./persistence/chatProjection";
+import { readAggregateVersion } from "./persistence/folderlessThreadProjection";
 import type { Journal } from "./persistence/journal";
 import type { SqliteConnection } from "./persistence/sqlitePort";
 import {

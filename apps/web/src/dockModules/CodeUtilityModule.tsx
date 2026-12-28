@@ -10,7 +10,7 @@ export type CodeUtilityProps = Pick<
   ThreadUtilityDockContentProps,
   | "appleProjectPath"
   | "appleToolchainClient"
-  | "codeController"
+  | "checkoutThreadController"
   | "codeProviderGroups"
   | "hostBridge"
   | "projectClient"
@@ -28,7 +28,7 @@ export function CodeUtilityModule(
   const label = surfaceLabel(props.surface);
   if (props.subject.mode !== "code")
     return unavailable(props.surface, "Open a thread with a checkout.");
-  const controller = props.codeController;
+  const controller = props.checkoutThreadController;
   const threadId = decodeThreadId(props.subject.threadId);
   if (
     controller?.activeView === undefined ||

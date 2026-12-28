@@ -24,16 +24,16 @@ import {
   decodeThreadWorkingDirectory,
   decodeFolderThreadCommand,
   DEFAULT_WORK_ACCESS,
-  WorkSettings as WorkSettingsSchema,
+  FolderSettings as FolderSettingsSchema,
   type ThreadLiveStep,
   type ThreadTurnProgress,
   type ThreadFinishedReceipt,
   type AggregateVersion,
-  type WorkSettings,
+  type FolderSettings,
   type ThreadWithFolderGrant,
   type ThreadHelperModel,
   type FolderThreadAdoptedSession,
-  type WorkArchivedThreads,
+  type FolderArchivedThreads,
   type FolderThreadBootstrap,
   type FolderThreadNavigation,
   type FolderThreadCommand,
@@ -43,7 +43,7 @@ import {
   type BindingRevisionId,
   type ProjectAccessLimit,
   type ProjectId,
-  type WorkAccess,
+  type FolderThreadAccess,
   type WorkPlanReturnAccess,
   type ProviderInstance,
   type ProviderModelId,
@@ -51,12 +51,12 @@ import {
   type ProviderModel,
   type ProviderProbeResult,
   type WorkStatusDatedItem,
-  type WorkTurnState,
-  type WorkTurnAccepted,
+  type FolderTurnState,
+  type FolderTurnAccepted,
   type ThreadMessageSteered,
-  type WorkTurnUpdated,
-  decodeWorkTurnId,
-  decodeWorkTurnRequestId,
+  type FolderTurnUpdated,
+  decodeFolderTurnId,
+  decodeFolderTurnRequestId,
   ProviderSessionId,
   type ThreadWorkingDirectory,
   USAGE_RESUME_CANCELLED,
@@ -66,7 +66,7 @@ import {
   type EventActor,
   MAX_CHAT_TRANSCRIPT_SEARCH_HITS,
   MAX_CHAT_TRANSCRIPT_SEARCH_QUERY_LENGTH,
-  type WorkTranscriptSearch,
+  type FolderTranscriptSearch,
   type ImportedSessionHistory,
   type FolderThreadNavigationRuntime,
   type ToolExtensionId,
@@ -79,7 +79,7 @@ import {
   normalizeSearchText,
 } from "../persistence/transcriptSearchText";
 import { Schema } from "effect";
-import { unsupportedModelOptionValues } from "@octant/domain/chat-policy";
+import { unsupportedModelOptionValues } from "@octant/domain/folderless-thread-policy";
 import { copiedMessageSender } from "@octant/domain/message-sender-policy";
 import { selectCompletionReceiptId } from "@octant/domain/finished-receipt-policy";
 import {
@@ -89,7 +89,7 @@ import {
   permissionModeOf,
   projectLimitRefusal,
   threadAccessRaised,
-  workAccessWithinProjectLimit,
+  folderThreadAccessWithinProjectLimit,
   workLevelChangeTarget,
   workProjectNewThreadAccess,
   workPlanReturnOf,
@@ -218,7 +218,7 @@ const decodeEventId = Schema.decodeUnknownSync(EventId);
 const decodeTurnSequence = Schema.decodeUnknownSync(GlobalSequence);
 const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
 const decodeFolderThreadFailure = Schema.decodeUnknownSync(FolderThreadFailureSchema);
-const decodeWorkSettings = Schema.decodeUnknownSync(WorkSettingsSchema);
+const decodeFolderSettings = Schema.decodeUnknownSync(FolderSettingsSchema);
 /** Work's defaults are one aggregate, like Code's. */
 const WORK_SETTINGS_AGGREGATE_ID = "00000000-0000-4000-8000-000000000030";
 
@@ -272,8 +272,8 @@ export interface FolderThreadServiceDependencies {
   };
   readonly projection: FolderThreadProjection;
   readonly turnProjection: {
-    readonly listForThread: (threadId: ThreadId) => ReadonlyArray<WorkTurnState>;
-    readonly latestForThread?: (threadId: ThreadId) => WorkTurnState | undefined;
+    readonly listForThread: (threadId: ThreadId) => ReadonlyArray<FolderTurnState>;
+    readonly latestForThread?: (threadId: ThreadId) => FolderTurnState | undefined;
     readonly hasChildObservations?: (threadId: ThreadId) => boolean;
     /**
      * The journal position of the thread's latest turn event, which a client
@@ -281,7 +281,7 @@ export interface FolderThreadServiceDependencies {
      */
     readonly lastSequenceOf?: (threadId: ThreadId) => number | undefined;
     /** Takes a fork's carried turns once they are journaled; absent, a fork is refused. */
-    readonly apply?: (event: WorkTurnAccepted | WorkTurnUpdated) => void;
+    readonly apply?: (event: FolderTurnAccepted | FolderTurnUpdated) => void;
     /** Takes what the person sent into a carried turn while it ran. */
     readonly applySteeredMessage?: (record: ThreadMessageSteered) => void;
   };
@@ -325,7 +325,7 @@ export interface FolderThreadServiceDependencies {
    */
   readonly observeRuntime?: (
     threadId: ThreadId,
-    latestTurn?: WorkTurnState,
+    latestTurn?: FolderTurnState,
     /** Batch reads already have the Project in the listed snapshot. */
     projectId?: ProjectId,
   ) => FolderThreadRuntimeActivity | Promise<FolderThreadRuntimeActivity>;
@@ -441,7 +441,7 @@ export interface FolderThreadExecutionContext {
 }
 
 /** A restart interruption and a turn copied from a fork source are not failures in this thread. */
-export function workTurnFailed(turn: WorkTurnState): boolean {
+export function folderTurnFailed(turn: FolderTurnState): boolean {
   return (
     turn.status === "failed" &&
     turn.failure?.category !== "interrupted" &&
@@ -552,7 +552,7 @@ export class FolderThreadService {
   changeOwnerAccess(input: {
     readonly threadId: ThreadId;
     readonly expectedVersion: number;
-    readonly access: WorkAccess;
+    readonly access: FolderThreadAccess;
     readonly ownerMemberId: string;
     readonly freshFull: boolean;
   }): ThreadWithFolderGrant {
@@ -771,7 +771,7 @@ export class FolderThreadService {
   async archivedThreads(
     authenticatedWindowId: WindowId,
     request: { readonly limit: number; readonly before?: string },
-  ): Promise<WorkArchivedThreads> {
+  ): Promise<FolderArchivedThreads> {
     this.#assertReady();
     if (!isArchivedThreadsLimit(request.limit)) {
       throw this.#failure("invalid", "Archive page size is invalid.");
@@ -815,7 +815,7 @@ export class FolderThreadService {
   }
 
   /** Work settings alone, for a reader that needs no thread list. */
-  settings(): WorkSettings {
+  settings(): FolderSettings {
     this.#assertReady();
     return this.#currentSettings();
   }
@@ -1006,7 +1006,7 @@ export class FolderThreadService {
     );
   }
 
-  #latestTurn(threadId: ThreadId): WorkTurnState | undefined {
+  #latestTurn(threadId: ThreadId): FolderTurnState | undefined {
     return this.#turnProjection.latestForThread !== undefined
       ? this.#turnProjection.latestForThread(threadId)
       : this.#turnProjection.listForThread(threadId).at(-1);
@@ -1021,7 +1021,7 @@ export class FolderThreadService {
   #waitingFacts(
     thread: ThreadWithFolderGrant,
     activity: FolderThreadRuntimeActivity,
-    turn: WorkTurnState | undefined,
+    turn: FolderTurnState | undefined,
   ):
     | Pick<
         FolderThreadNavigationRuntime,
@@ -1056,7 +1056,7 @@ export class FolderThreadService {
       ...(activity.awaitingInput === true ? { awaitingInput: true } : {}),
       ...(activity.awaitingKind === undefined ? {} : { awaitingKind: activity.awaitingKind }),
       ...limited,
-      ...(turn !== undefined && workTurnFailed(turn)
+      ...(turn !== undefined && folderTurnFailed(turn)
         ? { latestTurnFailed: true, stoppedTurnId: turn.turnId }
         : {}),
     };
@@ -1270,7 +1270,7 @@ export class FolderThreadService {
   async searchTranscript(
     _authenticatedWindowId: WindowId,
     query: string,
-  ): Promise<WorkTranscriptSearch> {
+  ): Promise<FolderTranscriptSearch> {
     this.#assertReady();
     const trimmed = query.trim();
     if (trimmed.length === 0) return { query: "", hits: [], truncated: false };
@@ -1280,7 +1280,7 @@ export class FolderThreadService {
     const needle = normalizeSearchText(trimmed);
     try {
       const threads = this.#searchableThreads();
-      const hits: WorkTranscriptSearch["hits"][number][] = [];
+      const hits: FolderTranscriptSearch["hits"][number][] = [];
       for (const thread of threads) {
         const lifecycle = thread.lifecycle === "archived" ? "archived" : "active";
         for (const turn of this.#turnProjection.listForThread(thread.id)) {
@@ -1449,7 +1449,7 @@ export class FolderThreadService {
         if (current.version !== command.expectedVersion) {
           throw this.#failure("stale", "Settings changed. Reload and try again.");
         }
-        const settings = decodeWorkSettings({
+        const settings = decodeFolderSettings({
           ...(command.defaultProviderInstanceId === undefined
             ? {}
             : {
@@ -1558,7 +1558,7 @@ export class FolderThreadService {
         const access =
           command.access === undefined
             ? workProjectNewThreadAccess(project, settings.defaultAccess)
-            : workAccessWithinProjectLimit(command.access, project.accessLimit);
+            : folderThreadAccessWithinProjectLimit(command.access, project.accessLimit);
         this.#requireFullAccessRunFlag({
           authenticatedWindowId,
           actor,
@@ -2628,7 +2628,7 @@ export class FolderThreadService {
   /** Refuses a level asked for above the Project's highest, before anything changes. */
   #requireWithinProjectLimit(
     project: { readonly accessLimit?: ProjectAccessLimit | undefined },
-    access: WorkAccess,
+    access: FolderThreadAccess,
   ): void {
     const refusal = projectLimitRefusal(workModeOfAccess(access), project.accessLimit);
     if (refusal !== undefined) throw this.#failure("unauthorized", refusal);
@@ -2868,10 +2868,10 @@ export class FolderThreadService {
     readonly authenticatedWindowId: WindowId;
     readonly actor: EventActor;
     readonly enabled: boolean;
-    readonly access: WorkAccess;
+    readonly access: FolderThreadAccess;
     readonly strict: boolean | null | undefined;
     readonly project?: Project | undefined;
-    readonly settings: WorkSettings;
+    readonly settings: FolderSettings;
   }): void {
     if (!input.enabled) return;
     if (isRoutineHostScope(input.authenticatedWindowId) || input.actor.kind !== "local-user") {
@@ -3357,7 +3357,7 @@ export class FolderThreadService {
   }
 
   /** Work's defaults, or ask-first and no default model before any were saved. */
-  #currentSettings(): WorkSettings {
+  #currentSettings(): FolderSettings {
     return (
       this.#projection.settings() ?? {
         defaultAccess: DEFAULT_WORK_ACCESS,
@@ -3610,9 +3610,9 @@ export class FolderThreadService {
       }),
     );
     const copies = carried.map((turn) => {
-      const requestId = decodeWorkTurnRequestId(this.#uuid());
-      const turnId = decodeWorkTurnId(this.#uuid());
-      const accepted: WorkTurnAccepted = {
+      const requestId = decodeFolderTurnRequestId(this.#uuid());
+      const turnId = decodeFolderTurnId(this.#uuid());
+      const accepted: FolderTurnAccepted = {
         kind: "turn-accepted",
         requestId,
         threadId: fork.id,
@@ -3646,7 +3646,7 @@ export class FolderThreadService {
         capabilities: turn.capabilities,
         acceptedAt: turn.acceptedAt,
       };
-      const updated: WorkTurnUpdated = {
+      const updated: FolderTurnUpdated = {
         kind: "turn-updated",
         carried: true,
         requestId,
@@ -3717,10 +3717,10 @@ export class FolderThreadService {
 
   /** One event of a fork's carried turn, on that turn's own stream. */
   #appendTurn(
-    requestId: WorkTurnAccepted["requestId"],
+    requestId: FolderTurnAccepted["requestId"],
     expectedVersion: number,
     eventName: "work.turn-accepted@1" | "work.turn-updated@1",
-    payload: WorkTurnAccepted | WorkTurnUpdated,
+    payload: FolderTurnAccepted | FolderTurnUpdated,
   ): void {
     this.#persistence.journal.append({
       aggregate: { aggregateType: "work-turn", aggregateId: String(requestId) },
@@ -3905,7 +3905,7 @@ const WORK_SNOOZE_REFUSALS = {
  */
 function threadAtAccess(
   current: Omit<ThreadWithFolderGrant, "fullAccessSandbox">,
-  access: WorkAccess,
+  access: FolderThreadAccess,
   asked?: WorkPlanReturnAccess,
 ): Omit<ThreadWithFolderGrant, "fullAccessSandbox"> {
   const { planReturnAccess: remembered, ...rest } = current;
@@ -3927,11 +3927,11 @@ function threadWithinProjectLimit(
   thread: ThreadWithFolderGrant,
   limit: ProjectAccessLimit | undefined,
 ): Omit<ThreadWithFolderGrant, "fullAccessSandbox"> {
-  const access = workAccessWithinProjectLimit(thread.access, limit);
+  const access = folderThreadAccessWithinProjectLimit(thread.access, limit);
   const returnsTo =
     thread.planReturnAccess === undefined
       ? undefined
-      : workAccessWithinProjectLimit(thread.planReturnAccess, limit);
+      : folderThreadAccessWithinProjectLimit(thread.planReturnAccess, limit);
   if (access === thread.access && returnsTo === thread.planReturnAccess) return thread;
   const { fullAccessSandbox: _sandbox, fullAccessRunFlag: _runFlag, ...rest } = thread;
   return threadAtAccess(
@@ -3942,7 +3942,7 @@ function threadWithinProjectLimit(
 }
 
 /** The picker's word for a Work thread's stored level. */
-function workModeOfAccess(access: WorkAccess): PermissionMode {
+function workModeOfAccess(access: FolderThreadAccess): PermissionMode {
   return permissionModeOf(folderAccessOf(access));
 }
 

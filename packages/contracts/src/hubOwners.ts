@@ -5,7 +5,7 @@ import { UtcTimestamp } from "./events";
 import { HubMemberId, HubMemberRole } from "./hubAndSpokes";
 import { ProjectId } from "./projects";
 import { PermissionPersistence, ProviderExecutionPolicy } from "./providers";
-import { WorkAccess } from "./folderThreads";
+import { FolderThreadAccess } from "./folderThreads";
 
 const digest = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/));
 const base64Url = (maxLength: number) =>
@@ -323,7 +323,7 @@ export const OwnerPosture = Schema.Union([
   }),
   Schema.Struct({
     subject: WorkOwnerPostureSubject,
-    posture: WorkAccess,
+    posture: FolderThreadAccess,
     version: digest,
   }),
 ]);
@@ -350,7 +350,7 @@ export const OwnerPostureChangeRequest = Schema.Union([
   Schema.Struct({
     expectedVersion: digest,
     subject: WorkOwnerPostureSubject,
-    posture: WorkAccess,
+    posture: FolderThreadAccess,
   }),
 ]);
 export type OwnerPostureChangeRequest = typeof OwnerPostureChangeRequest.Type;

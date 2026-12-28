@@ -21,7 +21,7 @@ import { changeProjectLifecycle } from "@octant/domain/project-policy";
 import { CodeOperationEventStore } from "../code/codeOperationEventStore";
 import { ProviderService } from "../providers/providerService";
 import { FolderThreadProjection } from "../work/folderThreadProjection";
-import { WorkTurnService, WorkTurnServiceError } from "../work/workTurnService";
+import { FolderTurnService, FolderTurnServiceError } from "../work/folderTurnService";
 import { Gate, type ScriptedTestScript } from "./scriptedTestScript.test-support";
 import { scriptedWorkflowChildRunId } from "./scriptedWorkflowChildRun";
 import { ExternalContentClearStore } from "../context/externalContentClearStore";
@@ -193,9 +193,9 @@ function failAppends(host: RealWorkflowHost, names: ReadonlyArray<EventName>) {
 /** Makes every read of the turn by `requestId` fail while `failing.on` is set, whichever boot reads it. */
 function failTurnReads(requestId: string) {
   const failing = { on: true };
-  const original = WorkTurnService.prototype.observeTurn;
-  vi.spyOn(WorkTurnService.prototype, "observeTurn").mockImplementation(function (
-    this: WorkTurnService,
+  const original = FolderTurnService.prototype.observeTurn;
+  vi.spyOn(FolderTurnService.prototype, "observeTurn").mockImplementation(function (
+    this: FolderTurnService,
     id,
   ) {
     if (failing.on && String(id) === requestId) return { status: "read-failed" };
@@ -384,8 +384,8 @@ describe("a launch refused or deferred by the receiving service", () => {
   it("a stale answer waits for the thread only while it is busy, and otherwise pauses the run with one claim", async () => {
     // A changed binding, folder or model also answers stale, and no wait clears it.
     const changed = await realHost();
-    vi.spyOn(WorkTurnService.prototype, "startHostTurn").mockRejectedValueOnce(
-      new WorkTurnServiceError({
+    vi.spyOn(FolderTurnService.prototype, "startHostTurn").mockRejectedValueOnce(
+      new FolderTurnServiceError({
         category: "stale",
         message: "The Project folder changed. Reload and try again.",
       }),
@@ -407,10 +407,10 @@ describe("a launch refused or deferred by the receiving service", () => {
     // A compaction that starts while the send is under way holds the thread for now.
     const compacted = await realHost();
     let compacting = false;
-    vi.spyOn(WorkTurnService.prototype, "holdsThreadForNow").mockImplementation(() => compacting);
-    vi.spyOn(WorkTurnService.prototype, "startHostTurn").mockImplementationOnce(async () => {
+    vi.spyOn(FolderTurnService.prototype, "holdsThreadForNow").mockImplementation(() => compacting);
+    vi.spyOn(FolderTurnService.prototype, "startHostTurn").mockImplementationOnce(async () => {
       compacting = true;
-      throw new WorkTurnServiceError({
+      throw new FolderTurnServiceError({
         category: "stale",
         message: "This session is being compacted. Send again when it finishes.",
       });
@@ -840,9 +840,9 @@ describe("a lookup of a claim's evidence", () => {
     const { requestId } = firstClaim(host, runId);
     const reads = failTurnReads(requestId);
     const stopRequests: unknown[] = [];
-    const stopTurn = WorkTurnService.prototype.cancelFirstTurn;
-    vi.spyOn(WorkTurnService.prototype, "cancelFirstTurn").mockImplementation(function (
-      this: WorkTurnService,
+    const stopTurn = FolderTurnService.prototype.cancelFirstTurn;
+    vi.spyOn(FolderTurnService.prototype, "cancelFirstTurn").mockImplementation(function (
+      this: FolderTurnService,
       windowId,
       command,
     ) {
@@ -904,9 +904,9 @@ describe("a lookup of a claim's evidence", () => {
     // The stop waits at Work, so the turn still runs until the test opens the gate.
     const stop = new Gate();
     const stopRequested: string[] = [];
-    const cancelTurn = WorkTurnService.prototype.cancelFirstTurn;
-    vi.spyOn(WorkTurnService.prototype, "cancelFirstTurn").mockImplementation(async function (
-      this: WorkTurnService,
+    const cancelTurn = FolderTurnService.prototype.cancelFirstTurn;
+    vi.spyOn(FolderTurnService.prototype, "cancelFirstTurn").mockImplementation(async function (
+      this: FolderTurnService,
       windowId,
       command,
     ) {

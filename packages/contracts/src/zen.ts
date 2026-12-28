@@ -5,7 +5,7 @@ import { AggregateVersion, UtcTimestamp } from "./events";
 import { HostId, WindowId } from "./shell";
 import { ThreadId } from "./threadId";
 import { CanvasId } from "./canvasIdentity";
-import { CodeCheckoutId, CodeTerminalId } from "./code";
+import { CodeCheckoutId, CodeTerminalId } from "./checkoutThreads";
 
 import { ThreadRoute } from "./threadRoute";
 import { ProjectId } from "./projects";

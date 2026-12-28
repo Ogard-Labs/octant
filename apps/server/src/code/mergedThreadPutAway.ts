@@ -3,7 +3,7 @@ import {
   recordCoversPullRequest,
   type MergedPullRequest,
   type MergedThreadPutAwayOutcome,
-} from "./codeService";
+} from "./checkoutThreadService";
 import type {
   CheckoutThreadOwnPullRequest,
   CheckoutThreadMetadataService,

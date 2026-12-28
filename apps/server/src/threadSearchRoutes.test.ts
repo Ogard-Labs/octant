@@ -17,7 +17,7 @@ const folderlessThread = "86000000-0000-4000-8000-000000000003";
 const folderThread = "86000000-0000-4000-8000-000000000004";
 const checkoutThread = "86000000-0000-4000-8000-000000000005";
 const hiddenThread = "86000000-0000-4000-8000-000000000006";
-const chatTurn = "86000000-0000-4000-8000-000000000007";
+const folderlessTurn = "86000000-0000-4000-8000-000000000007";
 const operation = "86000000-0000-4000-8000-000000000008";
 const otherProjectId = "86000000-0000-4000-8000-000000000009";
 const absentProjectId = "86000000-0000-4000-8000-00000000000a";
@@ -100,7 +100,7 @@ describe("search across modes", () => {
                 {
                   mode: "work" as const,
                   threadId: folderThread,
-                  anchorId: chatTurn,
+                  anchorId: folderlessTurn,
                   field: "reply" as const,
                   snippet: "release",
                   matchRanges: [],
@@ -166,7 +166,7 @@ describe("search across modes", () => {
         {
           mode: "work",
           threadId: folderThread,
-          turnId: chatTurn,
+          turnId: folderlessTurn,
           field: "reply",
           title: "Brief",
           lifecycle: "archived",

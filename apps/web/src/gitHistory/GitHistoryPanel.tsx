@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { useVirtualizer } from "@tanstack/react-virtual";
 import type { GitHistoryReader } from "@octant/plugin-host/ports/git-history";
 import type { ThreadId } from "@octant/contracts/thread-id";
-import type { CodeCheckoutId } from "@octant/contracts/code";
+import type { CodeCheckoutId } from "@octant/contracts/checkout-threads";
 import type { GitHistoryPage, GitHistoryQuery } from "@octant/contracts/git-history";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { RefreshCw, Search, X } from "../ui/icons";

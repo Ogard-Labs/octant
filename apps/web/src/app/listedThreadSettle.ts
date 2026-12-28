@@ -1,4 +1,4 @@
-import type { CheckoutThreadNavigationItem } from "../code/useCodeController";
+import type { CheckoutThreadNavigationItem } from "../code/useCheckoutThreadController";
 import { threadRowRestState } from "../projects/threadRowRest";
 import type { ThreadNavigationItem } from "../shell/navigationModel";
 import type { SettleListed } from "../threadBoard/SettleThread";

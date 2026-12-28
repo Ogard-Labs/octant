@@ -1,6 +1,6 @@
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { ThreadId } from "@octant/contracts/thread-id";
-import type { CodeCheckoutId, CodeTerminalId } from "@octant/contracts/code";
+import type { CodeCheckoutId, CodeTerminalId } from "@octant/contracts/checkout-threads";
 
 /** What runs in a terminal as the host read it now, or that it could not say in time. */
 export type TerminalProgramNow =
@@ -16,7 +16,7 @@ export type TerminalProgramNow =
  * keeps the name it last heard.
  */
 export async function readTerminalProgramNow(
-  client: Pick<CodeClient, "watchTerminal">,
+  client: Pick<CheckoutThreadClient, "watchTerminal">,
   terminal: {
     readonly threadId: ThreadId;
     readonly checkoutId: CodeCheckoutId;

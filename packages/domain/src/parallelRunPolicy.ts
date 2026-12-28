@@ -10,7 +10,7 @@ import type {
   CodeDigest,
   ThreadWithCheckout,
   WorktreeReceiptId,
-} from "@octant/contracts/code";
+} from "@octant/contracts/checkout-threads";
 import type { CodeBranchPreview } from "@octant/contracts/code-branch-preview";
 import type { CodeOperationResult, CodeRunOutcome } from "@octant/contracts/code-operations";
 

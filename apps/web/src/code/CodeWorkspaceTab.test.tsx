@@ -1,14 +1,14 @@
 import { decodeUtcTimestamp, type CodeFileChangeNotice } from "@octant/contracts";
-import { decodeCodeCheckoutId, type CodeRelativePath } from "@octant/contracts/code";
+import { decodeCodeCheckoutId, type CodeRelativePath } from "@octant/contracts/checkout-threads";
 import type { WorkspaceTab } from "@octant/contracts/shell";
-import { CodeClientFailure } from "@octant/client-runtime/code-client";
+import { CheckoutThreadClientFailure } from "@octant/client-runtime/checkout-thread-client";
 import { useState } from "react";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { decodeProjectId } from "@octant/contracts/projects";
 import DocumentModule from "../dockModules/DocumentModule";
-import { codeClient, ids } from "./CodeDeliveryPane.test-fixtures";
+import { checkoutThreadClient, ids } from "./CodeDeliveryPane.test-fixtures";
 import CodeWorkspaceTab from "./CodeWorkspaceTab";
 import { nativeCodeWorkspaceApprovals } from "./codeWorkspaceApprovals";
 import {
@@ -136,7 +136,7 @@ describe("native Code workspace approvals", () => {
  */
 describe("CodeWorkspaceTab repository tests", () => {
   it("hands the Tests pane the definitions the host discovered", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     render(<CodeWorkspaceTab controller={controller(client)} tab={testTab()} />);
 
     expect(
@@ -146,7 +146,7 @@ describe("CodeWorkspaceTab repository tests", () => {
   });
 
   it("says it is loading the tests until the host answers, not that there are none", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     (client.listTests as ReturnType<typeof vi.fn>).mockReturnValue(new Promise(() => undefined));
     render(<CodeWorkspaceTab controller={controller(client)} tab={testTab()} />);
 
@@ -155,7 +155,7 @@ describe("CodeWorkspaceTab repository tests", () => {
   });
 
   it("keeps the tests unavailable when the host answers nothing", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     (client.listTests as ReturnType<typeof vi.fn>).mockRejectedValue(new Error("unavailable"));
     render(<CodeWorkspaceTab controller={controller(client)} tab={testTab()} />);
 
@@ -163,12 +163,15 @@ describe("CodeWorkspaceTab repository tests", () => {
   });
 
   it("says a checkout it cannot reach as every checkout tool does, and lists again on Try again", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     const listing = await client.listTests?.(ids.thread as never, ids.checkout as never);
     const listTests = client.listTests as ReturnType<typeof vi.fn>;
     listTests.mockReset();
     listTests.mockRejectedValueOnce(
-      new CodeClientFailure({ category: "waiting", message: "Code checkout is unavailable." }),
+      new CheckoutThreadClientFailure({
+        category: "waiting",
+        message: "Code checkout is unavailable.",
+      }),
     );
     listTests.mockResolvedValue(listing);
     render(<CodeWorkspaceTab controller={controller(client)} tab={testTab()} />);
@@ -187,7 +190,7 @@ describe("CodeWorkspaceTab repository tests", () => {
   });
 
   it("restores the host's newest result when the Tests tab opens", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     (client.readTestStatus as ReturnType<typeof vi.fn>).mockResolvedValue({
       kind: "code-repository-test-status",
       threadId: ids.thread,
@@ -207,7 +210,7 @@ describe("CodeWorkspaceTab repository tests", () => {
   });
 
   it("stays at No test run yet when the host holds no result for the checkout", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     render(<CodeWorkspaceTab controller={controller(client)} tab={testTab()} />);
 
     expect(
@@ -217,7 +220,7 @@ describe("CodeWorkspaceTab repository tests", () => {
   });
 
   it("does not read the checkout for a tab that is not the Tests surface", () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     render(
       <CodeWorkspaceTab
         controller={controller(client)}
@@ -246,7 +249,7 @@ describe("CodeWorkspaceTab checkout reason", () => {
   } as never;
 
   it("asks the Project service why once a checkout is unreadable", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     const projectClient = {
       environment: vi.fn(),
       environmentForThread: vi.fn(async () => ({
@@ -282,7 +285,7 @@ describe("CodeWorkspaceTab checkout reason", () => {
   });
 
   it("never asks again while the checkout reads fine", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     const projectClient = {
       environment: vi.fn(),
       environmentForThread: vi.fn(),
@@ -303,7 +306,7 @@ describe("CodeWorkspaceTab checkout reason", () => {
 
 describe("CodeWorkspaceTab code files", () => {
   it("opens the selected file through the host and renders the editor surface", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     render(<CodeWorkspaceTab controller={controller(client)} tab={fileTab()} />);
 
     expect(await screen.findByLabelText("Code editor for src/index.ts")).toBeVisible();
@@ -312,7 +315,7 @@ describe("CodeWorkspaceTab code files", () => {
 
   it("edits and reopens a Markdown itinerary from a thread without Git", async () => {
     const user = userEvent.setup();
-    const client = codeClient();
+    const client = checkoutThreadClient();
     const path = "travel/itinerary.md";
     const original = "# Oslo\n\nDinner at six.";
     const revision = "# Oslo\n\nDinner at ten.";
@@ -336,7 +339,7 @@ describe("CodeWorkspaceTab code files", () => {
       const [relativePath, openFile] = useState<CodeRelativePath>();
       return relativePath === undefined ? (
         <DocumentModule
-          codeClient={client}
+          checkoutThreadClient={client}
           onOpenFile={openFile}
           subject={{
             mode: "code",
@@ -380,7 +383,7 @@ describe("CodeWorkspaceTab code files", () => {
   });
 
   it("keeps the file honestly unavailable when the host refuses to open it", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     (client.openFile as ReturnType<typeof vi.fn>).mockRejectedValue(new Error("unauthorized"));
     render(<CodeWorkspaceTab controller={controller(client)} tab={fileTab()} />);
 
@@ -388,7 +391,7 @@ describe("CodeWorkspaceTab code files", () => {
   });
 
   it("renders the host's read-only answer instead of an editable surface", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     (client.openFile as ReturnType<typeof vi.fn>).mockResolvedValue({
       status: "read-only",
       fileId: ids.file as never,
@@ -411,7 +414,7 @@ describe("CodeWorkspaceTab code files", () => {
   // draft has to survive that: it is the user's work, and the revision it was
   // based on is what makes a later external change a conflict.
   it("stops offering Save the moment the thread enters Plan mode, and keeps the draft", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     const view = render(<CodeWorkspaceTab controller={controller(client)} tab={fileTab()} />);
     expect(await screen.findByText("const answer = 42;")).toBeVisible();
     act(() => editor.change?.("my unsaved draft"));
@@ -437,7 +440,7 @@ describe("CodeWorkspaceTab code files", () => {
   });
 
   it("re-opens the file through the host when the conflict action reloads it", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     vi.mocked(client.openFile)
       .mockResolvedValueOnce(openedFile(ids.content, "d".repeat(64)))
       .mockResolvedValue(openedFile(reloadedContentId, "e".repeat(64)));
@@ -471,7 +474,7 @@ describe("CodeWorkspaceTab code files", () => {
   });
 
   it("reloads a clean editor when the host reports that file changed", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     vi.mocked(client.openFile)
       .mockResolvedValueOnce(openedFile(ids.content, "d".repeat(64)))
       .mockResolvedValue(openedFile(reloadedContentId, "e".repeat(64)));
@@ -490,7 +493,7 @@ describe("CodeWorkspaceTab code files", () => {
   });
 
   it("reloads a clean editor when a truncated notice cannot name every change", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     vi.mocked(client.openFile)
       .mockResolvedValueOnce(openedFile(ids.content, "d".repeat(64)))
       .mockResolvedValue(openedFile(reloadedContentId, "e".repeat(64)));
@@ -509,7 +512,7 @@ describe("CodeWorkspaceTab code files", () => {
   });
 
   it("reloads a clean editor when the host names the directory that holds the file", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     vi.mocked(client.openFile)
       .mockResolvedValueOnce(openedFile(ids.content, "d".repeat(64)))
       .mockResolvedValue(openedFile(reloadedContentId, "e".repeat(64)));
@@ -528,7 +531,7 @@ describe("CodeWorkspaceTab code files", () => {
   });
 
   it("does not reopen a file the notice does not concern", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     render(<CodeWorkspaceTab controller={controller(client)} tab={fileTab()} />);
 
     expect(await screen.findByText("const answer = 42;")).toBeVisible();
@@ -538,7 +541,7 @@ describe("CodeWorkspaceTab code files", () => {
   });
 
   it("reports a watched external change as a conflict instead of saving over it", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     vi.mocked(client.openFile)
       .mockResolvedValueOnce(openedFile(ids.content, "d".repeat(64)))
       .mockResolvedValue(openedFile(reloadedContentId, "e".repeat(64)));
@@ -582,7 +585,7 @@ describe("CodeWorkspaceTab code files", () => {
   });
 
   it("keeps the mounted file and reports the failure when the reload cannot re-open it", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     vi.mocked(client.openFile)
       .mockResolvedValueOnce(openedFile(ids.content, "d".repeat(64)))
       .mockRejectedValue(new Error("unauthorized"));
@@ -601,7 +604,7 @@ describe("CodeWorkspaceTab code files", () => {
   });
 
   it("defers opening a server Project file while its cloud machine wakes and loads it once running", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     vi.mocked(client.openFile).mockResolvedValue(openedFile(reloadedContentId, "d".repeat(64)));
     vi.mocked(client.content).mockResolvedValue(
       new TextEncoder().encode("export const woke = 1;\n"),
@@ -719,7 +722,7 @@ function testTab() {
 }
 
 function controller(
-  client: ReturnType<typeof codeClient>,
+  client: ReturnType<typeof checkoutThreadClient>,
   editorDrafts?: ReturnType<typeof draftStore>,
   executionPolicy: "full-access" | "plan" = "full-access",
   availability: "available" | "unavailable" = "available",

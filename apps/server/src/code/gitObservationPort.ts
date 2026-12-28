@@ -4,7 +4,7 @@ import { execFile as nodeExecFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { lstat, mkdir, mkdtemp, realpath, readlink, rm, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, sep } from "node:path";
-import { decodeCodeRelativePath } from "@octant/contracts/code";
+import { decodeCodeRelativePath } from "@octant/contracts/checkout-threads";
 import { MAX_CODE_TURN_CHANGED_PATHS } from "@octant/contracts/code-operations";
 import { folderContainsPath, type BranchIntegrationStep } from "@octant/domain";
 import { createGitCommandEnvironment } from "../gitEnvironmentPort";

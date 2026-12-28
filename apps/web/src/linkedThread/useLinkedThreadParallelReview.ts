@@ -4,7 +4,7 @@ import {
   type LinkedThreadClient,
 } from "@octant/client-runtime/linked-thread-client";
 import type { LinkedThreadAggregate, LinkedThreadPreview } from "@octant/contracts";
-import type { ThreadWithoutFolder } from "@octant/contracts/chat";
+import type { ThreadWithoutFolder } from "@octant/contracts/folderless-threads";
 import { REVIEW_IN_PARALLEL_SKILL_NAME } from "@octant/plugin-host/bundled-skills";
 import { useCallback, useMemo, useState } from "react";
 import {

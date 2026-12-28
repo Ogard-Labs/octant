@@ -1,6 +1,6 @@
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { ThreadId } from "@octant/contracts/thread-id";
-import type { CodeCheckoutId } from "@octant/contracts/code";
+import type { CodeCheckoutId } from "@octant/contracts/checkout-threads";
 import type { CodeOperationResult } from "@octant/contracts/code-operations";
 import type { CodeDiffProjection } from "./CodeDiffPane";
 
@@ -29,7 +29,7 @@ export interface CodeDiffReadOptions {
  * unreachable host is a value the caller shows, never a thrown error.
  */
 export async function observeCheckoutThreadDiff(
-  client: Pick<CodeClient, "executeOperation">,
+  client: Pick<CheckoutThreadClient, "executeOperation">,
   nextUuid: () => string,
   scope: CodeDiffScope,
   options: CodeDiffReadOptions = {},
@@ -69,7 +69,7 @@ export async function observeCheckoutThreadDiff(
 }
 
 async function readRunReview(
-  client: Pick<CodeClient, "executeOperation">,
+  client: Pick<CheckoutThreadClient, "executeOperation">,
   nextUuid: () => string,
   scope: CodeDiffScope,
   options: CodeDiffReadOptions,

@@ -13,15 +13,15 @@ import {
   decodeCodeRuntimeWork,
   decodeThreadWithCheckout,
   decodeThreadWithFolderGrant,
-  decodeWorkTurnState,
-  type ChatCommandResult,
+  decodeFolderTurnState,
+  type FolderlessThreadCommandResult,
   type CodeOperationCommand,
   type CodeOperationResult,
   type EventEnvelope,
   type ThreadUsageLimitContinuation,
   type UtcTimestamp,
 } from "@octant/contracts";
-import type { ChatServiceExecutionContext } from "../chat/chatService";
+import type { FolderlessThreadServiceExecutionContext } from "../chat/folderlessThreadService";
 import type { CodeOperationExecuteOptions } from "../code/codeOperationService";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
@@ -141,8 +141,8 @@ function folderThread(overrides: Record<string, unknown> = {}) {
   });
 }
 
-function stoppedWorkTurn(turnId = ids.turn) {
-  return decodeWorkTurnState({
+function stoppedFolderTurn(turnId = ids.turn) {
+  return decodeFolderTurnState({
     requestId: ids.request,
     threadId: ids.thread,
     turnId,
@@ -222,7 +222,7 @@ function codeWork(id: string) {
   };
 }
 
-function stoppedCodeTurnJournal(): UsageResumePortDependencies["journal"] {
+function stoppedCheckoutTurnJournal(): UsageResumePortDependencies["journal"] {
   const frame = {
     eventId: ids.frame,
     globalSequence: 1,
@@ -259,7 +259,7 @@ function stoppedCodeTurnJournal(): UsageResumePortDependencies["journal"] {
 }
 
 /** The journal frame that records the level a Work turn was accepted at. */
-function heldWorkTurnJournal(access: string): UsageResumePortDependencies["journal"] {
+function heldFolderTurnJournal(access: string): UsageResumePortDependencies["journal"] {
   const frame = {
     eventId: ids.frame,
     globalSequence: 1,
@@ -292,7 +292,7 @@ function setup(
   const recorded: Array<{ stop: HandedOffStop; continuation: ThreadUsageLimitContinuation }> = [];
   const dependencies: UsageResumePortDependencies = {
     connection: openConnection(),
-    journal: options.journal ?? stoppedCodeTurnJournal(),
+    journal: options.journal ?? stoppedCheckoutTurnJournal(),
     clock: () => new Date(NOW),
     uuid: () => crypto.randomUUID(),
     chat: ports.chat ?? {
@@ -303,8 +303,8 @@ function setup(
     work: {
       isEnabled: () => ports.folderThreadsEnabled ?? true,
       readThread: () => folderThread(),
-      listTurns: () => [stoppedWorkTurn()],
-      startFirstTurn: async () => ({ kind: "accepted", turn: stoppedWorkTurn() }),
+      listTurns: () => [stoppedFolderTurn()],
+      startFirstTurn: async () => ({ kind: "accepted", turn: stoppedFolderTurn() }),
       ...ports.work,
     },
     code: {
@@ -385,9 +385,9 @@ describe("continuing a thread on the account it was handed to", () => {
   it("resends a Work thread's stopped prompt at the stopped turn's held level on the new account", async () => {
     const startFirstTurn = vi.fn(async (..._args: ReadonlyArray<unknown>) => ({
       kind: "accepted" as const,
-      turn: stoppedWorkTurn(),
+      turn: stoppedFolderTurn(),
     }));
-    const { run } = setup({ work: { startFirstTurn } }, { journal: heldWorkTurnJournal("plan") });
+    const { run } = setup({ work: { startFirstTurn } }, { journal: heldFolderTurnJournal("plan") });
     expect(await run(workStop)).toEqual({ kind: "continued", at: NOW });
     expect(startFirstTurn).toHaveBeenCalledWith(
       ROUTINE_HOST_SCOPE_ID,
@@ -401,12 +401,14 @@ describe("continuing a thread on the account it was handed to", () => {
   });
 
   it("retries a Chat thread's stopped attempt on the account it was handed to, not the limited one", async () => {
-    const execute = vi.fn(async (_input: unknown, context?: ChatServiceExecutionContext) => {
-      context?.onTurnAccepted?.({} as ChatCommandResult);
-      // The reply keeps running after the thread already says it continued.
-      await new Promise((resolve) => setTimeout(resolve, 20));
-      return {};
-    });
+    const execute = vi.fn(
+      async (_input: unknown, context?: FolderlessThreadServiceExecutionContext) => {
+        context?.onTurnAccepted?.({} as FolderlessThreadCommandResult);
+        // The reply keeps running after the thread already says it continued.
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        return {};
+      },
+    );
     const { run } = setup({
       chat: {
         readThread: () => folderlessThread(),
@@ -462,7 +464,7 @@ describe("continuing a thread on the account it was handed to", () => {
     ).toBe("A newer message took the thread's next turn.");
     expect(
       await detail(workStop, {
-        work: { listTurns: () => [stoppedWorkTurn(), stoppedWorkTurn(ids.session)] },
+        work: { listTurns: () => [stoppedFolderTurn(), stoppedFolderTurn(ids.session)] },
       }),
     ).toBe("A newer message took the thread's next turn.");
     expect(await detail(workStop, { folderThreadsEnabled: false })).toBe(

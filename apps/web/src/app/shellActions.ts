@@ -40,8 +40,8 @@ import type { UsageQueryFilter } from "@octant/contracts/usage-rpc";
 import type { ZenSourceContext } from "@octant/contracts/zen";
 import type { Dispatch, SetStateAction } from "react";
 import type { AgentRunViewRequest } from "../agents/AgentRunHierarchy";
-import type { ChatController } from "../chat/useChatController";
-import type { CodeController } from "../code/useCodeController";
+import type { FolderlessThreadController } from "../chat/useFolderlessThreadController";
+import type { CheckoutThreadController } from "../code/useCheckoutThreadController";
 import type { ThreadRestRow, ThreadRestOutcome } from "./threadRestRowActions";
 import type { NewTaskCreateFromSelection } from "../composer/useNewTaskPrompt";
 import type { RepositoryIssueRow } from "@octant/client-runtime/github-issues-across-repositories";
@@ -117,10 +117,10 @@ export type ShellActions = {
    * computer's work (an issue, a fix, a review).
    */
   readonly aimDraftAtThisComputer: () => void;
-  readonly archiveFolderlessThread: ChatController["archiveThread"];
-  readonly archiveCheckoutThread: CodeController["archiveThread"];
-  readonly restoreFolderlessThread: ChatController["restoreThread"];
-  readonly restoreCheckoutThread: CodeController["restoreThread"];
+  readonly archiveFolderlessThread: FolderlessThreadController["archiveThread"];
+  readonly archiveCheckoutThread: CheckoutThreadController["archiveThread"];
+  readonly restoreFolderlessThread: FolderlessThreadController["restoreThread"];
+  readonly restoreCheckoutThread: CheckoutThreadController["restoreThread"];
   /**
    * Restore for an archived thread, from the Archive page or the notice above
    * its composer, with Undo; true once the host accepted it, and `onUndone`
@@ -152,9 +152,9 @@ export type ShellActions = {
   readonly closePane: ShellController["closePane"];
   readonly closeWorkspaceReaders: () => void;
   readonly commitSplitResize: ShellController["commitSplitResize"];
-  readonly completeFolderlessThread: ChatController["completeThread"];
-  readonly completeCodeFollowUp: CodeController["completeFollowUp"];
-  readonly completeCheckoutThread: CodeController["completeThread"];
+  readonly completeFolderlessThread: FolderlessThreadController["completeThread"];
+  readonly completeCodeFollowUp: CheckoutThreadController["completeFollowUp"];
+  readonly completeCheckoutThread: CheckoutThreadController["completeThread"];
   readonly createChat: WorkspaceViewProps["onCreateChat"];
   readonly createProject: ProjectController["create"];
   readonly dismissCrossContextOffer: ShellController["dismissCrossContextOffer"];
@@ -178,16 +178,16 @@ export type ShellActions = {
   readonly handleSelectCreateHost: NonNullable<WorkspaceViewProps["onSelectCreateHost"]>;
   readonly setCoordinatorFilter: (active: boolean) => void;
   readonly loadCodeBoard: (query: CodeBoardQuery) => Promise<CodeBoardView>;
-  readonly markFolderlessThreadRead: ChatController["markThreadRead"];
-  readonly markCodeFollowUp: CodeController["markFollowUp"];
-  readonly markCheckoutThreadRead: CodeController["markThreadRead"];
+  readonly markFolderlessThreadRead: FolderlessThreadController["markThreadRead"];
+  readonly markCodeFollowUp: CheckoutThreadController["markFollowUp"];
+  readonly markCheckoutThreadRead: CheckoutThreadController["markThreadRead"];
   readonly markFolderThreadRead: (threadId: string) => void;
   readonly markFolderThreadUnread: (threadId: string) => void;
   readonly mergeProjectPullRequest: (
     method: CodeProjectPullRequestMergeMethod,
     headSha: string,
   ) => Promise<CodeProjectPullRequestMergeOutcome | OwnerUnlockNotGiven>;
-  readonly moveCheckoutThread: CodeController["moveThread"];
+  readonly moveCheckoutThread: CheckoutThreadController["moveThread"];
   readonly moveProject: ProjectController["move"];
   /**
    * The Move to Project dialog's target: sidebar rows and the Code Environment
@@ -312,8 +312,8 @@ export type ShellActions = {
   readonly persistBottomPanelPresentation: ThreadUtilityPresentation["persistBottomPanelPresentation"];
   readonly pinThreadInPane: (mode: ThreadRoute, threadId: string) => void;
   readonly pinCheckoutThread: (threadId: string, pinned: boolean) => void;
-  readonly setCheckoutThreadPin: CodeController["setThreadPin"];
-  readonly setFolderlessThreadPin: ChatController["setThreadPin"];
+  readonly setCheckoutThreadPin: CheckoutThreadController["setThreadPin"];
+  readonly setFolderlessThreadPin: FolderlessThreadController["setThreadPin"];
   readonly previewSplitResize: ShellController["previewSplitResize"];
   readonly recoverZen: ZenController["recoverZen"];
   readonly refuseUnlessCreatableDestination: (input: {
@@ -328,9 +328,9 @@ export type ShellActions = {
   readonly relinkProject: ProjectController["relink"];
   readonly renameCheckoutThread: (threadId: string, title: string) => void;
   readonly renameProject: ProjectController["rename"];
-  readonly reopenFolderlessThread: ChatController["reopenThread"];
-  readonly restoreCheckoutThreadDoneMark: CodeController["restoreThreadDoneMark"];
-  readonly reopenCheckoutThread: CodeController["reopenThread"];
+  readonly reopenFolderlessThread: FolderlessThreadController["reopenThread"];
+  readonly restoreCheckoutThreadDoneMark: CheckoutThreadController["restoreThreadDoneMark"];
+  readonly reopenCheckoutThread: CheckoutThreadController["reopenThread"];
   readonly resetNewTaskDraft: (
     mode: ThreadRoute,
     paneId?: PaneId,
@@ -370,10 +370,10 @@ export type ShellActions = {
     identity: ThreadBoardPullRequestIdentity,
     title?: string,
   ) => void;
-  readonly unlinkThreadPullRequest: CodeController["unlinkPullRequest"];
-  readonly sendBackChatTurn: ChatController["sendBackTurn"];
-  readonly sendBackCodeTurn: CodeController["sendBackTurn"];
-  readonly sendPullRequestLineNotes: CodeController["sendPullRequestLineNotes"];
+  readonly unlinkThreadPullRequest: CheckoutThreadController["unlinkPullRequest"];
+  readonly sendBackFolderlessTurn: FolderlessThreadController["sendBackTurn"];
+  readonly sendBackCheckoutTurn: CheckoutThreadController["sendBackTurn"];
+  readonly sendPullRequestLineNotes: CheckoutThreadController["sendPullRequestLineNotes"];
   readonly setAgentsCenterOpen: Dispatch<SetStateAction<boolean>>;
   readonly setArtifactLibraryOpen: Dispatch<SetStateAction<boolean>>;
   readonly setAutomationCenterOpen: Dispatch<SetStateAction<boolean>>;
@@ -454,26 +454,26 @@ export type ShellActions = {
   >;
   readonly setWindowNotice: (notice: WindowNotice | undefined) => void;
   readonly setUsageOpen: Dispatch<SetStateAction<boolean>>;
-  readonly setWorkComposerSelection: Dispatch<
+  readonly setFolderComposerSelection: Dispatch<
     SetStateAction<
       | { readonly providerInstanceId: ProviderInstanceId; readonly modelId: ProviderModelId }
       | undefined
     >
   >;
-  readonly setCheckoutThreadCoordinator: CodeController["setThreadCoordinator"];
+  readonly setCheckoutThreadCoordinator: CheckoutThreadController["setThreadCoordinator"];
   /** Opens the limits of a running coordinator for a person to change. */
   readonly editCheckoutThreadCoordinatorBounds: (
-    threadId: Parameters<CodeController["setThreadCoordinator"]>[0],
+    threadId: Parameters<CheckoutThreadController["setThreadCoordinator"]>[0],
   ) => void;
-  readonly setCheckoutThreadCoordinatorWake: CodeController["setThreadCoordinatorWake"];
-  readonly setCheckoutThreadMessageWake: CodeController["setThreadMessageWake"];
-  readonly setCheckoutThreadAutoSettle: CodeController["setThreadAutoSettle"];
-  readonly setFolderlessThreadAutoSettle: ChatController["setThreadAutoSettle"];
-  readonly setCheckoutThreadRestartContinuation: CodeController["setThreadRestartContinuation"];
-  readonly setFolderlessThreadRestartContinuation: ChatController["setThreadRestartContinuation"];
-  readonly snoozeFolderlessThread: ChatController["snoozeThread"];
-  readonly loadPendingChecks?: CodeController["loadPendingChecks"];
-  readonly snoozeCheckoutThread: CodeController["snoozeThread"];
+  readonly setCheckoutThreadCoordinatorWake: CheckoutThreadController["setThreadCoordinatorWake"];
+  readonly setCheckoutThreadMessageWake: CheckoutThreadController["setThreadMessageWake"];
+  readonly setCheckoutThreadAutoSettle: CheckoutThreadController["setThreadAutoSettle"];
+  readonly setFolderlessThreadAutoSettle: FolderlessThreadController["setThreadAutoSettle"];
+  readonly setCheckoutThreadRestartContinuation: CheckoutThreadController["setThreadRestartContinuation"];
+  readonly setFolderlessThreadRestartContinuation: FolderlessThreadController["setThreadRestartContinuation"];
+  readonly snoozeFolderlessThread: FolderlessThreadController["snoozeThread"];
+  readonly loadPendingChecks?: CheckoutThreadController["loadPendingChecks"];
+  readonly snoozeCheckoutThread: CheckoutThreadController["snoozeThread"];
   readonly spendRevealTurn: () => void;
   readonly splitPane: ShellController["splitPane"];
   readonly startNewThread: () => void;
@@ -521,6 +521,6 @@ export type ShellActions = {
   readonly viewAllChatProjectThreads: NonNullable<
     WorkspaceViewProps["onViewAllChatProjectThreads"]
   >;
-  readonly wakeFolderlessThread: ChatController["wakeThread"];
-  readonly wakeCheckoutThread: CodeController["wakeThread"];
+  readonly wakeFolderlessThread: FolderlessThreadController["wakeThread"];
+  readonly wakeCheckoutThread: CheckoutThreadController["wakeThread"];
 };

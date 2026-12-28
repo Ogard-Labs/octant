@@ -9,9 +9,9 @@ import {
 import type { ScriptedWorkflowLevel } from "@octant/contracts/scripted-workflows";
 import {
   permissionModeOf,
-  permissionModeOfWorkAccess,
+  permissionModeOfFolderThreadAccess,
   threadAccessOf,
-  workAccessOfPermissionMode,
+  folderThreadAccessOfPermissionMode,
 } from "@octant/domain/guardrail-policy";
 import type { ScriptedWorkflowFoldedClaim } from "@octant/domain/scripted-workflow-policy";
 import { Schema } from "effect";
@@ -316,9 +316,9 @@ describe("a Code agent step through the real Code runtime", () => {
       // An ordinary Code thread of the Code Project, whose stored policy is the run's level.
       const thread = code(host).readThread(threadId);
       if (thread === undefined) throw new Error("the step's Code thread is gone");
-      const access = threadAccessOf(permissionModeOfWorkAccess(level));
+      const access = threadAccessOf(permissionModeOfFolderThreadAccess(level));
       expect(String(thread.projectId)).toBe(host.codeProjectId);
-      expect(workAccessOfPermissionMode(permissionModeOf(thread)), level).toBe(level);
+      expect(folderThreadAccessOfPermissionMode(permissionModeOf(thread)), level).toBe(level);
       expect(thread.executionPolicy, level).toBe(access.executionPolicy);
       expect(thread.autoApprove === true, level).toBe(access.autoApprove === true);
       // The turn's own start records the posture its provider session ran under.

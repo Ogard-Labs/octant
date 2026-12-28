@@ -1,6 +1,6 @@
 import { lazy, Suspense, useId, useMemo, useRef, useState } from "react";
-import type { CodeClient } from "@octant/client-runtime/code-client";
-import type { CodeCheckoutIdentity, ThreadWithCheckout } from "@octant/contracts/code";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
+import type { CodeCheckoutIdentity, ThreadWithCheckout } from "@octant/contracts/checkout-threads";
 import { decodeCodeOperationId } from "@octant/contracts/code-operations";
 import type { ProjectId } from "@octant/contracts/projects";
 import { decodeProviderSessionId } from "@octant/contracts/providers";
@@ -26,7 +26,7 @@ export interface CoordinatorBranchPreviewContext {
   readonly projectId: ProjectId;
   readonly projectName: string;
   readonly coordinatorThread: Pick<ThreadWithCheckout, "id" | "checkoutId" | "deliveryTarget">;
-  readonly codeClient: CodeClient;
+  readonly checkoutThreadClient: CheckoutThreadClient;
   readonly threads: ReadonlyArray<ThreadWithCheckout>;
   readonly checkouts: ReadonlyArray<CodeCheckoutIdentity>;
   readonly onOpenThread?: (target: CheckoutThreadOpenTarget) => void;
@@ -223,7 +223,7 @@ export default function CoordinatorWorkersPanel(props: {
     () => workerBranchChoices(props.coordinatorThreadId, props.branchPreview, props.source.rows),
     [props.coordinatorThreadId, props.branchPreview, props.source.rows],
   );
-  const previewFn = props.branchPreview?.codeClient.previewBranches;
+  const previewFn = props.branchPreview?.checkoutThreadClient.previewBranches;
   const canOpenInlinePreview =
     props.branchPreview !== undefined && previewFn !== undefined && branchChoices.length >= 2;
   const showPreviewButton =
@@ -274,11 +274,11 @@ export default function CoordinatorWorkersPanel(props: {
               const context = props.branchPreview;
               if (context === undefined) return;
               const prompt = formatIntegrationPlanPrompt(plan);
-              const reference = await context.codeClient.putEvidence(
+              const reference = await context.checkoutThreadClient.putEvidence(
                 context.coordinatorThread.id,
                 prompt,
               );
-              const outcome = await context.codeClient.executeOperation({
+              const outcome = await context.checkoutThreadClient.executeOperation({
                 kind: "start-provider-turn",
                 operationId: decodeCodeOperationId(globalThis.crypto.randomUUID()),
                 threadId: context.coordinatorThread.id,

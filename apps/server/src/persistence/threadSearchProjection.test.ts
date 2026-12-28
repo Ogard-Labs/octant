@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { CANVAS_SCHEMA_VERSION } from "@octant/contracts";
 import { CodeEvidenceStore } from "../code/codeEvidenceStore";
-import { writeChatContent } from "./chatProjection";
+import { writeFolderlessContent } from "./folderlessThreadProjection";
 import { Journal } from "./journal";
 import { applyMigrations, MIGRATIONS } from "./migrations";
 import { rebuildProjection } from "./projection";
@@ -36,7 +36,7 @@ const ids = {
   terminal: "85000000-0000-4000-8000-00000000000a",
   folderThread: "85000000-0000-4000-8000-00000000000b",
   workRequest: "85000000-0000-4000-8000-00000000000c",
-  workTurn: "85000000-0000-4000-8000-00000000000d",
+  folderTurn: "85000000-0000-4000-8000-00000000000d",
   canvas: "85000000-0000-4000-8000-00000000000e",
 } as const;
 const operation = (index: number) =>
@@ -204,7 +204,7 @@ describe("search across modes", () => {
       store.thread(ids.thread, "Code side", now);
       store.turn(ids.thread, operation(1), "Ship the quarterly report", []);
       store.folderThread(ids.folderThread, "Work side", later);
-      store.workTurn(ids.folderThread, ids.workRequest, ids.workTurn, "Draft it", {
+      store.folderTurn(ids.folderThread, ids.workRequest, ids.folderTurn, "Draft it", {
         response: "The quarterly report is attached",
         wroteFiles: ["reports/q3.md"],
       });
@@ -220,7 +220,7 @@ describe("search across modes", () => {
           match.anchorId,
         ]),
       ).toEqual([
-        ["work", "reply", ids.workTurn],
+        ["work", "reply", ids.folderTurn],
         ["code", "prompt", operation(1)],
       ]);
       expect(
@@ -433,9 +433,9 @@ describe("search across modes", () => {
     const store = openStore();
     try {
       const folderlessThread = "85000000-0000-4000-8000-0000000003b0";
-      const chatTurn = "85000000-0000-4000-8000-0000000003c0";
-      store.chatTurn(folderlessThread, chatTurn, "Plan the index");
-      store.steered("chat", folderlessThread, chatTurn, 5, "Prefer a partial index");
+      const folderlessTurn = "85000000-0000-4000-8000-0000000003c0";
+      store.folderlessTurn(folderlessThread, folderlessTurn, "Plan the index");
+      store.steered("chat", folderlessThread, folderlessTurn, 5, "Prefer a partial index");
       const visible: ReadonlyArray<ThreadSearchVisibleThread> = [
         { mode: "chat", threadId: folderlessThread, updatedAt: now },
       ];
@@ -461,7 +461,7 @@ describe("search across modes", () => {
       // Two identical corrections are two messages, not one read again.
       store.steered("code", ids.thread, operation(1), 2, "Skip the backfill please");
       store.folderThread(ids.folderThread, "Report", later);
-      store.workTurn(ids.folderThread, ids.workRequest, ids.workTurn, "Draft it", {
+      store.folderTurn(ids.folderThread, ids.workRequest, ids.folderTurn, "Draft it", {
         response: "Drafted.",
         wroteFiles: [],
       });
@@ -480,7 +480,7 @@ describe("search across modes", () => {
         ]);
 
       expect(found("backfill")).toEqual([["code", "prompt", operation(1)]]);
-      expect(found("appendix")).toEqual([["work", "prompt", ids.workTurn]]);
+      expect(found("appendix")).toEqual([["work", "prompt", ids.folderTurn]]);
       const rows = () =>
         store.connection
           .prepare("SELECT doc_key, body FROM thread_search_document ORDER BY doc_key")
@@ -552,8 +552,8 @@ describe("search across modes", () => {
       store.terminal(ids.thread, operation(2), 3, "compiling...");
       store.terminal(ids.thread, operation(2), 4, "edited output", true);
       store.rewind(ids.thread, operation(3), operation(2), "conversation");
-      store.chatTurn(ids.otherThread, operation(4), "chat about deploy");
-      store.chatDeleted(ids.otherThread, 2);
+      store.folderlessTurn(ids.otherThread, operation(4), "chat about deploy");
+      store.folderlessThreadDeleted(ids.otherThread, 2);
       // Two turns stream at once into one flush; each burst is led in by the
       // end of its own turn's burst before it.
       store.turn(ids.thread, operation(5), "first interleaved", []);
@@ -889,7 +889,7 @@ function openStore() {
         replace,
       });
     },
-    chatTurn(threadId: string, turnId: string, prompt: string) {
+    folderlessTurn(threadId: string, turnId: string, prompt: string) {
       const contentId = "85000000-0000-4000-8000-0000000003a0";
       const digest = createHash("sha256").update(prompt).digest("hex");
       append({ aggregateType: "thread.text", aggregateId: threadId }, 0, "thread.created@1", {
@@ -938,7 +938,7 @@ function openStore() {
         },
         {
           beforeEvents(inner) {
-            writeChatContent(inner, {
+            writeFolderlessContent(inner, {
               contentId,
               threadId,
               role: "user",
@@ -950,7 +950,7 @@ function openStore() {
         },
       );
     },
-    chatDeleted(threadId: string, expectedVersion: number) {
+    folderlessThreadDeleted(threadId: string, expectedVersion: number) {
       append(
         { aggregateType: "thread.text", aggregateId: threadId },
         expectedVersion,
@@ -997,7 +997,7 @@ function openStore() {
         },
       });
     },
-    workTurn(
+    folderTurn(
       threadId: string,
       requestId: string,
       turnId: string,

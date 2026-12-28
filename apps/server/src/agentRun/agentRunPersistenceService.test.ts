@@ -32,7 +32,7 @@ import {
   readAgentRunAdmittedInputs,
 } from "../persistence/agentRunContentStore";
 import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjection";
-import { purgeThreadContent } from "../persistence/chatProjection";
+import { purgeThreadContent } from "../persistence/folderlessThreadProjection";
 import { EventRegistry } from "../persistence/eventRegistry";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
@@ -134,7 +134,7 @@ const routingReceipt: AgentRunRoutingReceipt = {
 };
 
 const workspaceReceipt: AgentRunWorkspaceReceipt = { kind: "chat-virtual", mode: "chat" };
-const workWorkspaceReceipt: AgentRunWorkspaceReceipt = {
+const folderWorkspaceReceipt: AgentRunWorkspaceReceipt = {
   kind: "work-root",
   mode: "work",
   projectId: "55555555-5555-4555-8555-555555555555" as never,
@@ -339,7 +339,7 @@ describe("AgentRunPersistenceService", () => {
           executionPolicy: "approval-gated",
         },
         routingReceipt: workRouting,
-        workspaceReceipt: workWorkspaceReceipt,
+        workspaceReceipt: folderWorkspaceReceipt,
       },
       parentAuthority: {
         ...parentAuthority,
@@ -351,12 +351,12 @@ describe("AgentRunPersistenceService", () => {
     });
     expect(accepted.kind).toBe("run-accepted");
     if (accepted.kind !== "run-accepted") return;
-    expect(accepted.run.workspaceReceipt).toEqual(workWorkspaceReceipt);
+    expect(accepted.run.workspaceReceipt).toEqual(folderWorkspaceReceipt);
 
     const replayed = createHarness(first.connection);
     replayed.service.rebuildFromJournal();
     const restored = replayed.service.getById(accepted.run.id);
-    expect(restored?.workspaceReceipt).toEqual(workWorkspaceReceipt);
+    expect(restored?.workspaceReceipt).toEqual(folderWorkspaceReceipt);
   });
 
   it("keeps a run's compare group in its parent summary across replay", () => {

@@ -8,18 +8,18 @@ import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { ThreadMentionCandidate } from "@octant/contracts";
 import {
-  ChatComposer,
-  type ChatComposerProps,
-  type ChatComposerThreadMentions,
-} from "./ChatComposer";
+  FolderlessComposer,
+  type FolderlessComposerProps,
+  type FolderlessComposerThreadMentions,
+} from "./FolderlessComposer";
 
 /**
  * Composer coverage for the `#thread` typeahead and image paste.
- * Kept beside the original ChatComposer suite rather than inside it so the two
+ * Kept beside the original FolderlessComposer suite rather than inside it so the two
  * new surfaces have their own readable harness.
  */
-function renderComposer(overrides: Partial<ChatComposerProps> = {}) {
-  const props: ChatComposerProps = {
+function renderComposer(overrides: Partial<FolderlessComposerProps> = {}) {
+  const props: FolderlessComposerProps = {
     draft: "",
     isSending: false,
     model: { options: [{ id: "model-a", label: "Model A" }], value: "model-a" },
@@ -33,16 +33,16 @@ function renderComposer(overrides: Partial<ChatComposerProps> = {}) {
     research: { backend: { kind: "disabled" }, enabled: false, routing: "automatic" },
     ...overrides,
   };
-  return { props, ...render(<ChatComposer {...props} />) };
+  return { props, ...render(<FolderlessComposer {...props} />) };
 }
 
 /** The draft is caller-owned, so typing needs a caller that actually keeps it. */
-function ControlledComposer(props: Omit<ChatComposerProps, "draft" | "onDraftChange">) {
+function ControlledComposer(props: Omit<FolderlessComposerProps, "draft" | "onDraftChange">) {
   const [draft, setDraft] = useState("");
-  return <ChatComposer {...props} draft={draft} onDraftChange={setDraft} />;
+  return <FolderlessComposer {...props} draft={draft} onDraftChange={setDraft} />;
 }
 
-function renderControlled(overrides: Partial<ChatComposerProps> = {}) {
+function renderControlled(overrides: Partial<FolderlessComposerProps> = {}) {
   const {
     draft: _draft,
     onDraftChange: _onDraftChange,
@@ -62,7 +62,7 @@ function renderControlled(overrides: Partial<ChatComposerProps> = {}) {
       routing: "automatic" as const,
     },
     ...overrides,
-  } as ChatComposerProps;
+  } as FolderlessComposerProps;
   return render(<ControlledComposer {...rest} />);
 }
 
@@ -77,7 +77,9 @@ function candidate(title: string, overrides: Partial<ThreadMentionCandidate> = {
   } as ThreadMentionCandidate;
 }
 
-function mentions(overrides: Partial<ChatComposerThreadMentions> = {}): ChatComposerThreadMentions {
+function mentions(
+  overrides: Partial<FolderlessComposerThreadMentions> = {},
+): FolderlessComposerThreadMentions {
   return {
     candidates: [],
     chips: [],
@@ -105,7 +107,7 @@ function pasteImage(target: HTMLElement, files: ReadonlyArray<File>) {
   return event;
 }
 
-describe("ChatComposer thread mentions", () => {
+describe("FolderlessComposer thread mentions", () => {
   it("opens a typeahead of openable threads when # is typed", async () => {
     const user = userEvent.setup();
     const onQueryChange = vi.fn();
@@ -326,7 +328,7 @@ describe("ChatComposer thread mentions", () => {
       });
       send = threadMentions.resolveForSend;
       return (
-        <ChatComposer
+        <FolderlessComposer
           draft={draft}
           isSending={false}
           model={{ options: [{ id: "model-a", label: "Model A" }], value: "model-a" }}
@@ -439,7 +441,7 @@ describe("ChatComposer thread mentions", () => {
   });
 });
 
-describe("ChatComposer @file absence", () => {
+describe("FolderlessComposer @file absence", () => {
   it("does not offer a file mention picker, because Chat has no filesystem authority", async () => {
     const user = userEvent.setup();
     renderControlled();
@@ -454,7 +456,7 @@ describe("ChatComposer @file absence", () => {
   });
 });
 
-describe("ChatComposer image paste", () => {
+describe("FolderlessComposer image paste", () => {
   it("turns a pasted PNG into a pending attachment through the ordinary file path", () => {
     const onFileSelected = vi.fn(() => ({ status: "accepted" as const }));
     renderComposer({ onFileSelected, imageAttachment: { kind: "supported" } });

@@ -101,7 +101,7 @@ import {
 
 const decodeRepositoryOwner = Schema.decodeUnknownSync(GithubRepositoryOwner);
 const decodeRepositoryName = Schema.decodeUnknownSync(GithubRepositoryName);
-import type { CodeRouteService, PullRequestPairedSession } from "../codeRoutes";
+import type { CodeRouteService, PullRequestPairedSession } from "../checkoutThreadRoutes";
 import { GitlabTrainWatch } from "./gitlabSwitchObservation";
 import type { GitlabMergeWhenReadyEntry } from "./gitlabMergeRequestActions";
 import type { ForgeWriteTarget, ForgeRouterWrites } from "../forges/forgeRouter";

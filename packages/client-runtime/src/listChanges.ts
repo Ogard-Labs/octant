@@ -1,4 +1,4 @@
-import { MAX_CHAT_NAVIGATION_THREADS } from "@octant/contracts/chat";
+import { MAX_CHAT_NAVIGATION_THREADS } from "@octant/contracts/folderless-threads";
 import type { ListChanges, ListChangesKeys } from "@octant/contracts/list-changes";
 import { MAX_THREAD_LIST_ROWS } from "@octant/contracts/thread-list";
 

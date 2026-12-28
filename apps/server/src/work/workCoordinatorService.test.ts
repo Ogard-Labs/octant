@@ -23,8 +23,8 @@ import {
   type Project,
   type ProjectId,
   type WindowId,
-  type WorkAccess,
-  type WorkSettings,
+  type FolderThreadAccess,
+  type FolderSettings,
   type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import { Schema } from "effect";
@@ -111,7 +111,7 @@ function makeThread(
     readonly projectId: ProjectId;
     readonly title: string;
     readonly lifecycle: ThreadWithFolderGrant["lifecycle"];
-    readonly access: WorkAccess;
+    readonly access: FolderThreadAccess;
     readonly coordinatorThreadId: ThreadId;
     readonly completedAt: string;
     readonly strict: boolean;
@@ -140,9 +140,9 @@ function makeThread(
 
 function harness(
   overrides: {
-    readonly coordinatorAccess?: WorkAccess;
+    readonly coordinatorAccess?: FolderThreadAccess;
     readonly linkedWorkers?: WorkCoordinatorServiceOptions["linkedWorkers"];
-    readonly settings?: Partial<WorkSettings>;
+    readonly settings?: Partial<FolderSettings>;
     readonly strict?: boolean;
     readonly markedThreadIds?: ReadonlySet<string>;
     readonly failNextCreate?: boolean;
@@ -203,7 +203,7 @@ function harness(
   const wakeEnabledFor: Array<ThreadId> = [];
   const threadStates = new Map<string, "working" | "waiting-for-person" | "idle">();
 
-  const settings: WorkSettings = {
+  const settings: FolderSettings = {
     defaultAccess: "ask-first",
     version: decodeAggregateVersion(1),
     updatedAt: decodeUtcTimestamp(baseNow),

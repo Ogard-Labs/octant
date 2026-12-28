@@ -1,18 +1,18 @@
 import type {
-  ChatAttempt,
-  ChatContentBody,
-  ChatContentReference,
+  FolderlessAttempt,
+  FolderlessContentBody,
+  FolderlessContentReference,
   FolderlessThreadView,
 } from "@octant/contracts";
-import { chatTurnAnsweredAttempt } from "@octant/domain/chat-policy";
-import { withoutProviderCitationMarkers } from "@octant/domain/chat-message-parts";
+import { folderlessTurnAnsweredAttempt } from "@octant/domain/folderless-thread-policy";
+import { withoutProviderCitationMarkers } from "@octant/domain/folderless-message-parts";
 
 /** The content a reference names, when its role and digest still match. */
 export function resolvedContent(
-  contentById: ReadonlyMap<string, ChatContentBody>,
-  reference: ChatContentReference,
-  expectedRole: ChatContentBody["role"],
-): ChatContentBody | undefined {
+  contentById: ReadonlyMap<string, FolderlessContentBody>,
+  reference: FolderlessContentReference,
+  expectedRole: FolderlessContentBody["role"],
+): FolderlessContentBody | undefined {
   const content = contentById.get(String(reference.contentId));
   return content?.role === expectedRole && content.digest === reference.digest
     ? content
@@ -26,8 +26,8 @@ export function resolvedContent(
  * tail ("9view0") into the text.
  */
 export function attemptReplyText(
-  attempt: Pick<ChatAttempt, "responseRefs">,
-  contentById: ReadonlyMap<string, ChatContentBody>,
+  attempt: Pick<FolderlessAttempt, "responseRefs">,
+  contentById: ReadonlyMap<string, FolderlessContentBody>,
 ): string | undefined {
   const joined = attempt.responseRefs
     .flatMap((reference) => {
@@ -42,7 +42,7 @@ export function attemptReplyText(
 export function turnReplyText(view: FolderlessThreadView, turnId: string): string | undefined {
   const turn = view.turns.find((candidate) => String(candidate.id) === turnId);
   if (turn === undefined) return undefined;
-  const answering = chatTurnAnsweredAttempt(turn);
+  const answering = folderlessTurnAnsweredAttempt(turn);
   if (answering === undefined) return undefined;
   const text = attemptReplyText(
     answering,

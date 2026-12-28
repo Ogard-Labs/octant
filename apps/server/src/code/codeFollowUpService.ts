@@ -4,10 +4,10 @@ import {
   CorrelationId,
   EventId,
   UtcTimestamp,
-  decodeCodeFailure,
+  decodeCheckoutThreadFailure,
   decodeCodeFollowUpCommand,
   type AggregateVersion,
-  type CodeFailure,
+  type CheckoutThreadFailure,
   type CodeFollowUpCommand,
   type CheckoutThreadFollowUp,
   type CheckoutThreadFollowUpUpdated,
@@ -33,7 +33,7 @@ import {
   readCodeFollowUpAggregateVersion,
   readCheckoutThreadFollowUp,
   readOpenCodeFollowUpThreadIds,
-} from "../persistence/codeProjection";
+} from "../persistence/checkoutThreadProjection";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 
 const decodeActorId = Schema.decodeUnknownSync(ActorId);
@@ -68,7 +68,7 @@ export interface CodeFollowUpServiceOptions {
 export class CodeFollowUpServiceError extends Error {
   override readonly name = "CodeFollowUpServiceError";
 
-  constructor(readonly failure: CodeFailure) {
+  constructor(readonly failure: CheckoutThreadFailure) {
     super(failure.message);
   }
 }
@@ -165,7 +165,7 @@ export class CodeFollowUpService {
     const currentVersion = this.#version(command.threadId);
     if (currentVersion !== command.expectedVersion) {
       throw new CodeFollowUpServiceError(
-        decodeCodeFailure({
+        decodeCheckoutThreadFailure({
           category: "stale",
           message: "Thread follow-up changed; reload and retry.",
         }),
@@ -249,7 +249,7 @@ export class CodeFollowUpService {
     const followUp = this.#readFollowUp(threadId);
     if (followUp === undefined) {
       throw new CodeFollowUpServiceError(
-        decodeCodeFailure({
+        decodeCheckoutThreadFailure({
           category: "invalid",
           message: "Thread follow-up projection is inconsistent.",
         }),
@@ -264,7 +264,10 @@ export class CodeFollowUpService {
   ): CheckoutThreadFollowUp {
     if (followUp === undefined || followUp.threadId !== threadId || followUp.state !== "open") {
       throw new CodeFollowUpServiceError(
-        decodeCodeFailure({ category: "invalid", message: "Thread follow-up is not open." }),
+        decodeCheckoutThreadFailure({
+          category: "invalid",
+          message: "Thread follow-up is not open.",
+        }),
       );
     }
     return followUp;
@@ -278,7 +281,7 @@ export class CodeFollowUpService {
     const thread = this.#persistence.readThreadWithCheckout(threadId);
     if (thread === undefined) {
       throw new CodeFollowUpServiceError(
-        decodeCodeFailure({ category: "invalid", message: "Thread was not found." }),
+        decodeCheckoutThreadFailure({ category: "invalid", message: "Thread was not found." }),
       );
     }
   }
@@ -287,12 +290,12 @@ export class CodeFollowUpService {
     const thread = this.#persistence.readThreadWithCheckout(threadId);
     if (thread === undefined) {
       throw new CodeFollowUpServiceError(
-        decodeCodeFailure({ category: "invalid", message: "Thread was not found." }),
+        decodeCheckoutThreadFailure({ category: "invalid", message: "Thread was not found." }),
       );
     }
     if (thread.lifecycle === "archived") {
       throw new CodeFollowUpServiceError(
-        decodeCodeFailure({
+        decodeCheckoutThreadFailure({
           category: "invalid",
           message: "Thread is archived.",
         }),
@@ -305,19 +308,19 @@ export class CodeFollowUpService {
     if (error instanceof CodeFollowUpPolicyRejected) {
       if (error.code === "stale-version") {
         return new CodeFollowUpServiceError(
-          decodeCodeFailure({
+          decodeCheckoutThreadFailure({
             category: "stale",
             message: "Thread follow-up changed; reload and retry.",
           }),
         );
       }
       return new CodeFollowUpServiceError(
-        decodeCodeFailure({ category: "invalid", message: error.message }),
+        decodeCheckoutThreadFailure({ category: "invalid", message: error.message }),
       );
     }
     if (error instanceof ConcurrencyConflict) {
       return new CodeFollowUpServiceError(
-        decodeCodeFailure({
+        decodeCheckoutThreadFailure({
           category: "stale",
           message: "Thread follow-up changed; reload and retry.",
         }),
@@ -328,17 +331,23 @@ export class CodeFollowUpService {
     }
     if (error instanceof Error && error.name === "EventPayloadInvalid") {
       return new CodeFollowUpServiceError(
-        decodeCodeFailure({ category: "invalid", message: "Thread follow-up command is invalid." }),
+        decodeCheckoutThreadFailure({
+          category: "invalid",
+          message: "Thread follow-up command is invalid.",
+        }),
       );
     }
     return new CodeFollowUpServiceError(
-      decodeCodeFailure({ category: "invalid", message: "Thread follow-up command is invalid." }),
+      decodeCheckoutThreadFailure({
+        category: "invalid",
+        message: "Thread follow-up command is invalid.",
+      }),
     );
   }
 
   #unavailable(error?: unknown): CodeFollowUpServiceError {
     return new CodeFollowUpServiceError(
-      decodeCodeFailure({
+      decodeCheckoutThreadFailure({
         category: "unavailable",
         message: persistenceFailureMessage(error, "Thread follow-up storage is unavailable."),
       }),

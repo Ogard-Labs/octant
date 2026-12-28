@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { decodeCodeReviewFindingId, decodeThreadId } from "@octant/contracts";
 import { afterEach, describe, expect, it } from "vitest";
-import { readCodeReviewFinding, readCodeReviewFindings } from "./codeProjection";
+import { readCodeReviewFinding, readCodeReviewFindings } from "./checkoutThreadProjection";
 import { Journal } from "./journal";
 import { applyMigrations, MIGRATIONS } from "./migrations";
 import { rebuildProjection } from "./projection";

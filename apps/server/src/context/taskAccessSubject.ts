@@ -1,12 +1,12 @@
 import type {
   ThreadWithCheckout,
-  CodeSettings,
+  CheckoutSettings,
   ContextSubjectRef,
   Project,
   ProjectId,
   WindowId,
-  WorkAccess,
-  WorkSettings,
+  FolderThreadAccess,
+  FolderSettings,
   ThreadWithFolderGrant,
 } from "@octant/contracts";
 import { type ThreadId, decodeThreadId } from "@octant/contracts";
@@ -23,14 +23,14 @@ export interface TaskAccessSubjectDependencies {
   readonly code: (id: ThreadId) => ThreadWithCheckout | undefined;
   readonly work: (id: ThreadId) => ThreadWithFolderGrant | undefined;
   readonly project: (id: ProjectId) => Project | undefined;
-  readonly codeSettings: () =>
-    | Pick<CodeSettings, "defaultExecutionPolicy" | "defaultAutoApprove">
+  readonly checkoutSettings: () =>
+    | Pick<CheckoutSettings, "defaultExecutionPolicy" | "defaultAutoApprove">
     | undefined;
-  readonly workSettings: () => Pick<WorkSettings, "defaultAccess"> | undefined;
+  readonly folderSettings: () => Pick<FolderSettings, "defaultAccess"> | undefined;
   readonly canAccessCodeProject: (scope: WindowId, project: ProjectId) => boolean;
   readonly session: Pick<CodeSessionAuthorityStore, "effectiveThread">;
   readonly activeCode: (thread: ThreadWithCheckout) => ThreadWithCheckout;
-  readonly runningWork: (id: string) => WorkAccess | undefined;
+  readonly runningWork: (id: string) => FolderThreadAccess | undefined;
   /** The existing server Work catalog's exact binding predicate, not a local Project grant. */
   readonly holdsServerFolderThread?: (thread: ThreadWithFolderGrant) => boolean;
   readonly workStanding?: (
@@ -49,7 +49,7 @@ export function createTaskAccessSubjectReader(deps: TaskAccessSubjectDependencie
         return undefined;
       const effective = deps.activeCode(deps.session.effectiveThread(windowId, thread));
       const project = deps.project(thread.projectId);
-      const settings = deps.codeSettings();
+      const settings = deps.checkoutSettings();
       return {
         selected: thread,
         standing:
@@ -91,7 +91,7 @@ export function createTaskAccessSubjectReader(deps: TaskAccessSubjectDependencie
     const local = onServer ? undefined : deps.project(thread.projectId);
     const project = local?.type === "work" ? local : undefined;
     if (!onServer && project?.lifecycle !== "active") return undefined;
-    const settings = deps.workSettings();
+    const settings = deps.folderSettings();
     const access = deps.runningWork(id) ?? thread.access;
     const turnRefusal = deps.workStanding?.(thread);
     return {

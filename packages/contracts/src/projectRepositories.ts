@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CodeCheckoutHead, CodeCheckoutId, CodeRepositoryId } from "./code";
+import { CodeCheckoutHead, CodeCheckoutId, CodeRepositoryId } from "./checkoutThreads";
 import { BindingRevisionId, ProjectId } from "./projects";
 
 const strict = { parseOptions: { onExcessProperty: "error" as const } } as const;

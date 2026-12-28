@@ -1,8 +1,8 @@
 import type { SettingsSettingId } from "@octant/contracts";
 import type { ShellSettings } from "@octant/contracts/shell";
 import { effectiveThreadSettleRules } from "@octant/domain/thread-completion-policy";
-import { ChatSettingsView } from "../chat/ChatSettingsView";
-import { CodeSettingsView } from "../code/CodeSettingsView";
+import { FolderlessSettingsView } from "../chat/FolderlessSettingsView";
+import { CheckoutSettingsView } from "../code/CheckoutSettingsView";
 import type { SettingsViewProps } from "../shell/SettingsView";
 import {
   REPLY_DETAIL_DESCRIPTIONS,
@@ -12,7 +12,7 @@ import {
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
-import { WorkSettingsView } from "../work/WorkSettingsView";
+import { FolderSettingsView } from "../work/FolderSettingsView";
 import {
   NextMessageSuggestionsModeSetting,
   NextMessageSuggestionsSettings,
@@ -31,10 +31,10 @@ export interface ThreadsSettingsProps extends Pick<
   SettingsViewProps,
   "onSettingsChange" | "settings"
 > {
-  readonly chatController: SettingsViewProps["chatController"];
-  readonly codeController: SettingsViewProps["codeController"];
+  readonly folderlessThreadController: SettingsViewProps["folderlessThreadController"];
+  readonly checkoutThreadController: SettingsViewProps["checkoutThreadController"];
   readonly providerController: SettingsViewProps["providerController"];
-  readonly workSettings: SettingsViewProps["workSettings"];
+  readonly folderSettings: SettingsViewProps["folderSettings"];
   readonly focusedSetting: SettingsSettingId | undefined;
   readonly onOpenProviders: () => void;
 }
@@ -47,14 +47,14 @@ export function ThreadsSettings(props: ThreadsSettingsProps) {
   const { focusedSetting } = props;
   return (
     <div className="settings-section-stack" id="settings-code">
-      {props.codeController?.bootstrap === undefined ? null : (
-        <CodeSettingsView
+      {props.checkoutThreadController?.bootstrap === undefined ? null : (
+        <CheckoutSettingsView
           part="threads"
           providerSnapshot={props.providerController?.snapshot}
           focusedSetting={focusedSetting}
           onOpenProviders={props.onOpenProviders}
-          onUpdate={props.codeController.updateSettings}
-          settings={props.codeController.bootstrap.settings}
+          onUpdate={props.checkoutThreadController.updateSettings}
+          settings={props.checkoutThreadController.bootstrap.settings}
         />
       )}
       <SettingsSection title="Composer">
@@ -173,24 +173,24 @@ function ThreadVisibilitySettings(props: ThreadsSettingsProps) {
           state={threadVisibilitySummary(settings)}
           title="Text conversations and folder threads"
         >
-          {props.chatController?.bootstrap === undefined ? (
+          {props.folderlessThreadController?.bootstrap === undefined ? (
             <SettingGroup label="Text conversations">{chatRows}</SettingGroup>
           ) : (
-            <ChatSettingsView
-              {...(props.chatController.settingsMessage === undefined
+            <FolderlessSettingsView
+              {...(props.folderlessThreadController.settingsMessage === undefined
                 ? {}
-                : { message: props.chatController.settingsMessage })}
+                : { message: props.folderlessThreadController.settingsMessage })}
               focusedSetting={focusedSetting}
               leading={chatRows}
               onOpenProviders={props.onOpenProviders}
-              onUpdate={props.chatController.updateSettings}
+              onUpdate={props.folderlessThreadController.updateSettings}
               {...(props.providerController?.snapshot === undefined
                 ? {}
                 : { providerSnapshot: props.providerController.snapshot })}
-              settings={props.chatController.bootstrap.settings}
+              settings={props.folderlessThreadController.bootstrap.settings}
             />
           )}
-          {props.workSettings === undefined ? (
+          {props.folderSettings === undefined ? (
             <SettingGroup label="Folder threads">
               {workRows}
               <SettingsState kind="empty">
@@ -198,8 +198,8 @@ function ThreadVisibilitySettings(props: ThreadsSettingsProps) {
               </SettingsState>
             </SettingGroup>
           ) : (
-            <WorkSettingsView
-              controller={props.workSettings}
+            <FolderSettingsView
+              controller={props.folderSettings}
               focusedSetting={focusedSetting}
               leading={workRows}
               onOpenProviders={props.onOpenProviders}

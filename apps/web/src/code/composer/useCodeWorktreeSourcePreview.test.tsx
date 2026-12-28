@@ -3,9 +3,9 @@ import { describe, expect, it, vi } from "vitest";
 import {
   decodeCodeCheckoutIdentity,
   decodeCodeWorktreeSourcePreview,
-  type CodeCommand,
-  type CodeCommandResult,
-} from "@octant/contracts/code";
+  type CheckoutThreadCommand,
+  type CheckoutThreadCommandResult,
+} from "@octant/contracts/checkout-threads";
 import type { ProjectId } from "@octant/contracts/projects";
 import { useCodeWorktreeSourcePreview } from "./useCodeWorktreeSourcePreview";
 
@@ -15,7 +15,7 @@ const repositoryId = `repo_${"a".repeat(64)}`;
 const sha = "a1b2c3d4e5f60718293a4b5c6d7e8f9011223344";
 const fetchedAt = "2026-07-30T08:00:00.000Z";
 
-function preparedResult(): CodeCommandResult {
+function preparedResult(): CheckoutThreadCommandResult {
   return {
     kind: "checkout-prepared",
     bindingRevisionId: bindingRevisionId as never,
@@ -30,7 +30,7 @@ function preparedResult(): CodeCommandResult {
   };
 }
 
-function previewOrigin(): CodeCommandResult {
+function previewOrigin(): CheckoutThreadCommandResult {
   return {
     kind: "worktree-source-previewed",
     preview: decodeCodeWorktreeSourcePreview({
@@ -43,8 +43,8 @@ function previewOrigin(): CodeCommandResult {
   };
 }
 
-function makeExecute(preview: CodeCommandResult) {
-  return vi.fn(async (command: CodeCommand) => {
+function makeExecute(preview: CheckoutThreadCommandResult) {
+  return vi.fn(async (command: CheckoutThreadCommand) => {
     if (command.kind === "prepare-code-project-checkout") return preparedResult();
     if (command.kind === "preview-code-worktree-source") return preview;
     throw new Error(`unexpected command ${command.kind}`);
@@ -107,7 +107,7 @@ describe("useCodeWorktreeSourcePreview", () => {
     const failing = {
       kind: "worktree-source-previewed",
       preview: { kind: "failed", reason: "fetch-rejected" },
-    } as CodeCommandResult;
+    } as CheckoutThreadCommandResult;
     const execute = makeExecute(failing);
 
     const { result } = renderHook(() =>
@@ -126,7 +126,7 @@ describe("useCodeWorktreeSourcePreview", () => {
   });
 
   it("leaves fetching and exposes an unavailable failure when the server command rejects", async () => {
-    const execute = vi.fn(async (): Promise<CodeCommandResult | undefined> => {
+    const execute = vi.fn(async (): Promise<CheckoutThreadCommandResult | undefined> => {
       throw new Error("transport unavailable");
     });
 
@@ -147,7 +147,7 @@ describe("useCodeWorktreeSourcePreview", () => {
 
   it("cancels the in-flight preview when the source selection changes", async () => {
     const signals: AbortSignal[] = [];
-    const execute = vi.fn(async (command: CodeCommand, signal?: AbortSignal) => {
+    const execute = vi.fn(async (command: CheckoutThreadCommand, signal?: AbortSignal) => {
       if (signal) signals.push(signal);
       await new Promise((resolve) => setTimeout(resolve, 10));
       if (command.kind === "prepare-code-project-checkout") return preparedResult();

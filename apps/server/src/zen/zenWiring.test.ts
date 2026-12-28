@@ -44,11 +44,11 @@ function createHarness(
   let boundThreadId: ThreadId | undefined;
   let currentSpace: ZenSpace = createZenSpace(windowId, LOCAL_HOST_ID);
   const threads = new Map<string, ThreadWithoutFolder>();
-  const chatCommands: Array<Record<string, unknown>> = [];
+  const folderlessThreadCommands: Array<Record<string, unknown>> = [];
 
-  const chatService = {
+  const folderlessThreadService = {
     execute: vi.fn(async (command: Record<string, unknown>) => {
-      chatCommands.push(command);
+      folderlessThreadCommands.push(command);
       if (command["kind"] === THREAD_COMMAND.text.create) {
         const id = decodeThreadId(String(command["threadId"]));
         const now = "2026-12-01T10:00:00.000Z" as UtcTimestamp;
@@ -198,7 +198,7 @@ function createHarness(
     windowHoldsProject: () => false,
     codeOperationRuntime: undefined,
     projectTerminals: undefined,
-    chatService,
+    folderlessThreadService,
     contributeChatTools: () => {},
     navigatorAssistantBindings: {
       read: () => boundThreadId,
@@ -207,7 +207,7 @@ function createHarness(
         return threadId;
       },
     },
-    workTurnService: {},
+    folderTurnService: {},
     sendThreadTurn: async () => ({}),
     startProjectThread: async () => ({}),
     providerRuntimeRegistry,
@@ -224,7 +224,7 @@ function createHarness(
     windowId,
     providerA,
     providerB,
-    chatCommands,
+    folderlessThreadCommands,
     zenEventStore,
     zenDeskSlot,
     switchZenOff: () => {
@@ -270,7 +270,7 @@ describe("Zen Navigator wiring", () => {
     await expect(harness.wiring.zenService.ensureAssistant(harness.windowId)).rejects.toThrow(
       /Navigator has no default model/i,
     );
-    expect(harness.chatCommands).toEqual([]);
+    expect(harness.folderlessThreadCommands).toEqual([]);
     expect(harness.getBoundThreadId()).toBeUndefined();
     expect(harness.zenEventStore.append).not.toHaveBeenCalled();
   });
@@ -350,7 +350,7 @@ describe("Zen Navigator wiring", () => {
     });
     expect(panelResponse?.status).toBe(200);
     expect(
-      harness.chatCommands.filter(
+      harness.folderlessThreadCommands.filter(
         (command) => command["kind"] === THREAD_COMMAND.text.changeProvider,
       ),
     ).toHaveLength(1);

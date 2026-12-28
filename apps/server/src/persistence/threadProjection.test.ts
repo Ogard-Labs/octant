@@ -20,8 +20,8 @@ import { randomUUID } from "node:crypto";
 import { decodeThreadId, type Thread } from "@octant/contracts/thread";
 import { threadRoute } from "@octant/domain/thread-policy";
 import { describe, expect, it } from "vitest";
-import { readThreadWithoutFolder, ChatProjection } from "./chatProjection";
-import { readThreadWithCheckout, CodeProjection } from "./codeProjection";
+import { readThreadWithoutFolder, FolderlessThreadProjection } from "./folderlessThreadProjection";
+import { readThreadWithCheckout, CheckoutThreadProjection } from "./checkoutThreadProjection";
 import { applyMigrations, MIGRATIONS } from "./migrations";
 import { Journal } from "./journal";
 import { catchUpProjection, rebuildProjections } from "./projection";
@@ -364,8 +364,8 @@ describe("one thread projection", () => {
             journal,
             projections: [
               new AggregateHeadsProjection(),
-              new ChatProjection(),
-              new CodeProjection(),
+              new FolderlessThreadProjection(),
+              new CheckoutThreadProjection(),
               new FolderThreadEvents(),
               new ShellProjection(),
             ],
@@ -459,7 +459,11 @@ describe("one thread projection", () => {
           rebuildProjections({
             connection: db,
             journal,
-            projections: [new ChatProjection(), new CodeProjection(), new FolderThreadEvents()],
+            projections: [
+              new FolderlessThreadProjection(),
+              new CheckoutThreadProjection(),
+              new FolderThreadEvents(),
+            ],
             clock: () => now,
           });
         expect(snapshot()).toEqual(rows);

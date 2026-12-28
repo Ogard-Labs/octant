@@ -264,14 +264,14 @@ export const attachmentMediaTypeToModality = (
   return undefined;
 };
 
-export function chatFailure(
+export function folderlessThreadFailure(
   category: ProviderFailure["category"],
   message: string,
 ): ProviderFailure {
   return { category, message };
 }
 
-export function validateChatTurnInput(
+export function validateFolderlessTurnInput(
   input: ProviderTurnInput,
   capabilities: Pick<ProviderCapabilities, "nativeAttachments" | "appManagedTools">,
   model?: ProviderModel,
@@ -279,15 +279,15 @@ export function validateChatTurnInput(
   if (input.attachments.length > 0) {
     const support = capabilities.nativeAttachments;
     if (support !== "supported") {
-      return chatFailure(support, "Native attachments are unsupported.");
+      return folderlessThreadFailure(support, "Native attachments are unsupported.");
     }
     if (model === undefined) {
-      return chatFailure("protocol", "Provider model is not available.");
+      return folderlessThreadFailure("protocol", "Provider model is not available.");
     }
     for (const attachment of input.attachments) {
       const modality = attachmentMediaTypeToModality(attachment.mediaType);
       if (modality === undefined || !model.inputModalities.includes(modality)) {
-        return chatFailure(
+        return folderlessThreadFailure(
           "unsupported",
           `The selected model cannot consume ${attachment.mediaType}.`,
         );
@@ -297,18 +297,18 @@ export function validateChatTurnInput(
   if (input.tools.length > 0) {
     const support = capabilities.appManagedTools;
     if (support !== "supported") {
-      return chatFailure(support, "App-managed tools are unsupported.");
+      return folderlessThreadFailure(support, "App-managed tools are unsupported.");
     }
   }
   return undefined;
 }
 
-export function rejectUnsupportedChatTurn(
+export function rejectUnsupportedFolderlessTurn(
   input: ProviderTurnInput,
   capabilities: Pick<ProviderCapabilities, "nativeAttachments" | "appManagedTools">,
   model?: ProviderModel,
 ): Effect.Effect<void, ProviderFailure> {
-  const rejected = validateChatTurnInput(input, capabilities, model);
+  const rejected = validateFolderlessTurnInput(input, capabilities, model);
   return rejected === undefined ? Effect.void : Effect.fail(rejected);
 }
 
@@ -317,8 +317,8 @@ export function unsupportedAnswerTool(
   message = "App-managed tools are unsupported.",
 ): Effect.Effect<void, ProviderFailure> {
   return support === "supported"
-    ? Effect.fail(chatFailure("protocol", "The tool request is unknown."))
-    : Effect.fail(chatFailure(support, message));
+    ? Effect.fail(folderlessThreadFailure("protocol", "The tool request is unknown."))
+    : Effect.fail(folderlessThreadFailure(support, message));
 }
 
 function assertConformance(condition: boolean, message: string): asserts condition {

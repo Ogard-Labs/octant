@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  decodeChatBootstrap,
+  decodeFolderlessThreadBootstrap,
   decodeThreadWithoutFolder,
-  decodeCodeBootstrap,
+  decodeCheckoutThreadBootstrap,
   decodeCodeBoardView,
   decodeThreadWithFolderGrant,
   decodeFolderThreadBootstrap,
@@ -38,7 +38,7 @@ const folderThread = decodeThreadWithFolderGrant({
   updatedAt: now,
 });
 
-const chatBootstrap = decodeChatBootstrap({
+const folderlessThreadBootstrap = decodeFolderlessThreadBootstrap({
   settings: {
     defaultProviderInstanceId: "10000000-0000-4000-8000-000000000001",
     defaultModelId: "model-a",
@@ -51,9 +51,9 @@ const chatBootstrap = decodeChatBootstrap({
   threads: [folderlessThread],
 });
 
-const workBootstrap = decodeFolderThreadBootstrap({ threads: [folderThread] });
+const folderThreadBootstrap = decodeFolderThreadBootstrap({ threads: [folderThread] });
 
-const codeBootstrap = decodeCodeBootstrap({
+const checkoutThreadBootstrap = decodeCheckoutThreadBootstrap({
   settings: {
     defaultExecutionPolicy: "approval-gated",
     defaultPermissionPersistence: "current-session",
@@ -86,9 +86,9 @@ describe("mobile concurrent session fan-out", () => {
         if (phoneRevoked && device === "phone") {
           return new Response(JSON.stringify({ category: "unauthorized" }), { status: 403 });
         }
-        if (path === "/api/chat/bootstrap") return Response.json(chatBootstrap);
-        if (path === "/api/work/threads/bootstrap") return Response.json(workBootstrap);
-        if (path === "/api/code/bootstrap") return Response.json(codeBootstrap);
+        if (path === "/api/chat/bootstrap") return Response.json(folderlessThreadBootstrap);
+        if (path === "/api/work/threads/bootstrap") return Response.json(folderThreadBootstrap);
+        if (path === "/api/code/bootstrap") return Response.json(checkoutThreadBootstrap);
         if (path === "/api/code/board") return Response.json(codeBoard);
         return new Response("missing", { status: 404 });
       },

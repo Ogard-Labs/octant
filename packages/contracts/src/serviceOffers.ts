@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { UtcTimestamp } from "./events";
-import { CodeRelativePath } from "./code";
+import { CodeRelativePath } from "./checkoutThreads";
 import { ProviderModelId } from "./providers";
 import {
   SPEECH_SYNTHESIS_MAX_TEXT_CHARACTERS,

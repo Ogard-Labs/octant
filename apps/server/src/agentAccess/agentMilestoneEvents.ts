@@ -410,7 +410,7 @@ function factsOf(row: EventEnvelope, earlier: EarlierRows): ReadonlyArray<Fact> 
 }
 
 const Id = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(255));
-const ChatAttempt = Schema.Struct({
+const FolderlessAttempt = Schema.Struct({
   attempt: Schema.Struct({
     id: Id,
     turnId: Schema.optional(Id),
@@ -420,7 +420,7 @@ const ChatAttempt = Schema.Struct({
     answeredQuestions: Schema.optional(Schema.Array(Schema.Struct({ requestId: Id }))),
   }),
 });
-const WorkTurn = Schema.Struct({
+const FolderTurn = Schema.Struct({
   threadId: Id,
   turnId: Id,
   status: Schema.String,
@@ -508,7 +508,7 @@ function resolved(threadId: string, requestId: string, kind: "question" | "appro
 function stoppedAndResolvedOf(row: EventEnvelope, earlier: EarlierRows): ReadonlyArray<Fact> {
   switch (row.eventName) {
     case "chat.attempt-updated@1": {
-      const attempt = read(ChatAttempt, row.payload)?.attempt;
+      const attempt = read(FolderlessAttempt, row.payload)?.attempt;
       if (attempt === undefined) return [];
       const facts: Array<Fact> = (attempt.answeredQuestions ?? []).map((question) =>
         resolved(attempt.threadId, question.requestId, "question"),
@@ -532,7 +532,7 @@ function stoppedAndResolvedOf(row: EventEnvelope, earlier: EarlierRows): Readonl
       return facts;
     }
     case "work.turn-updated@1": {
-      const turn = read(WorkTurn, row.payload);
+      const turn = read(FolderTurn, row.payload);
       // A fork's copy of a source turn stopped nowhere.
       return turn === undefined || turn.carried === true || turn.status !== "cancelled"
         ? []
@@ -603,7 +603,7 @@ function questionLeftOpen(
   for (let index = rows.length - 1; index >= 0; index -= 1) {
     const row = rows[index];
     if (row?.eventName !== "chat.attempt-updated@1") continue;
-    const attempt = read(ChatAttempt, row.payload)?.attempt;
+    const attempt = read(FolderlessAttempt, row.payload)?.attempt;
     if (attempt?.id === attemptId) return attempt.pendingQuestion?.requestId;
   }
   return undefined;

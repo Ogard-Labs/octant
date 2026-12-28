@@ -1,12 +1,12 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { decodeProjectWorkingFolderId, decodeThreadWorkingDirectory } from "@octant/contracts";
 import {
-  decodeCodeCommandResult,
+  decodeCheckoutThreadCommandResult,
   decodeCodeRepositoryId,
-  type CodeCommandResult,
-} from "@octant/contracts/code";
+  type CheckoutThreadCommandResult,
+} from "@octant/contracts/checkout-threads";
 import { describe, expect, it } from "vitest";
-import type { CodeComposerSubmitInput } from "./composer/CodeComposerAdapter";
+import type { CheckoutComposerSubmitInput } from "./composer/CheckoutComposerAdapter";
 import { planCheckoutThreadCreate } from "./checkoutThreadCreate";
 
 /**
@@ -24,7 +24,10 @@ const ids = {
   thread: "10000000-0000-4000-8000-000000000001",
 } as const;
 
-function prepared(head?: { readonly kind: "detached"; readonly oid: string }): CodeCommandResult {
+function prepared(head?: {
+  readonly kind: "detached";
+  readonly oid: string;
+}): CheckoutThreadCommandResult {
   return {
     kind: "checkout-prepared",
     bindingRevisionId: ids.binding as never,
@@ -36,13 +39,13 @@ function prepared(head?: { readonly kind: "detached"; readonly oid: string }): C
       head: head ?? ({ kind: "branch", name: "development", oid: "b".repeat(40) } as never),
       observedAt: now as never,
     },
-  } as CodeCommandResult;
+  } as CheckoutThreadCommandResult;
 }
 
 function composer(
-  workspace: CodeComposerSubmitInput["workspace"],
-  overrides: Partial<CodeComposerSubmitInput> = {},
-): CodeComposerSubmitInput {
+  workspace: CheckoutComposerSubmitInput["workspace"],
+  overrides: Partial<CheckoutComposerSubmitInput> = {},
+): CheckoutComposerSubmitInput {
   return {
     prompt: "Fix search",
     executionPolicy: "approval-gated",
@@ -60,7 +63,7 @@ function composer(
   };
 }
 
-function plan(workspace: CodeComposerSubmitInput["workspace"], head?: never) {
+function plan(workspace: CheckoutComposerSubmitInput["workspace"], head?: never) {
   return planCheckoutThreadCreate({
     composer: composer(workspace),
     modelId: "qwen-3.6" as never,
@@ -153,7 +156,10 @@ describe("planCheckoutThreadCreate", () => {
       composer: composer("managed-worktree"),
       modelId: "qwen-3.6" as never,
       prepared: {
-        ...(prepared() as Extract<CodeCommandResult, { readonly kind: "checkout-prepared" }>),
+        ...(prepared() as Extract<
+          CheckoutThreadCommandResult,
+          { readonly kind: "checkout-prepared" }
+        >),
         linkedCheckouts: [
           {
             label: "lib",
@@ -356,11 +362,11 @@ describe("planCheckoutThreadCreate", () => {
     }
   });
 
-  function planPlainFolder(input: CodeComposerSubmitInput) {
+  function planPlainFolder(input: CheckoutComposerSubmitInput) {
     return planCheckoutThreadCreate({
       composer: input,
       modelId: "qwen-3.6" as never,
-      prepared: decodeCodeCommandResult({
+      prepared: decodeCheckoutThreadCommandResult({
         kind: "checkout-prepared",
         bindingRevisionId: ids.binding,
         checkout: {

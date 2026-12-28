@@ -4,8 +4,8 @@ import {
   EventId,
   UtcTimestamp,
   type ThreadId,
-  type ChatTurnId,
-  type ChatTurnRouteDecision,
+  type FolderlessTurnId,
+  type FolderlessTurnRouteDecision,
 } from "@octant/contracts";
 import type { HostId } from "@octant/contracts/host";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
@@ -22,8 +22,8 @@ import { Schema } from "effect";
 import { ConcurrencyConflict } from "../persistence/journalErrors";
 import {
   CHAT_TURN_ROUTE_AGGREGATE_TYPE,
-  readChatTurnRouteDecision,
-} from "../persistence/chatProjection";
+  readFolderlessTurnRouteDecision,
+} from "../persistence/folderlessThreadProjection";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 
@@ -40,7 +40,7 @@ export interface MultiModelRouteServiceOptions {
 
 export interface ResolveTurnRouteInput {
   readonly threadId: ThreadId;
-  readonly turnId: ChatTurnId;
+  readonly turnId: FolderlessTurnId;
   readonly request: MultiModelRouteSelectionRequest;
   readonly activeHostId: HostId;
   readonly mode: ThreadRoute;
@@ -75,8 +75,8 @@ export class MultiModelRouteService {
   }
 
   /** Reads an already-persisted decision for a turn without computing one. */
-  readDecision(turnId: ChatTurnId): ChatTurnRouteDecision | undefined {
-    return readChatTurnRouteDecision(this.#persistence.connection, String(turnId));
+  readDecision(turnId: FolderlessTurnId): FolderlessTurnRouteDecision | undefined {
+    return readFolderlessTurnRouteDecision(this.#persistence.connection, String(turnId));
   }
 
   /**
@@ -84,7 +84,7 @@ export class MultiModelRouteService {
    * already-persisted decision for the turn when one exists, so retries never
    * re-derive or overwrite an accepted receipt.
    */
-  async computeTurnRoute(input: ResolveTurnRouteInput): Promise<ChatTurnRouteDecision> {
+  async computeTurnRoute(input: ResolveTurnRouteInput): Promise<FolderlessTurnRouteDecision> {
     const existing = this.readDecision(input.turnId);
     if (existing !== undefined) return existing;
 
@@ -110,7 +110,9 @@ export class MultiModelRouteService {
    * when its parent turn is accepted, so no immutable receipt ever references
    * a turn that was not created.
    */
-  async persistTurnRoute(decision: ChatTurnRouteDecision): Promise<ChatTurnRouteDecision> {
+  async persistTurnRoute(
+    decision: FolderlessTurnRouteDecision,
+  ): Promise<FolderlessTurnRouteDecision> {
     const existing = this.readDecision(decision.turnId);
     if (existing !== undefined) return existing;
 
@@ -143,7 +145,7 @@ export class MultiModelRouteService {
   }
 
   /** Computes and durably persists a route decision for a turn. */
-  async resolveTurnRoute(input: ResolveTurnRouteInput): Promise<ChatTurnRouteDecision> {
+  async resolveTurnRoute(input: ResolveTurnRouteInput): Promise<FolderlessTurnRouteDecision> {
     return await this.persistTurnRoute(await this.computeTurnRoute(input));
   }
 }

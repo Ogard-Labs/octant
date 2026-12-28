@@ -1,4 +1,4 @@
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type {
   CodeCheckoutId,
   CodeOperationId,
@@ -15,7 +15,7 @@ type TerminalResult = Extract<CodeOperationResult, { readonly kind: "terminal-st
 
 export interface ZenTerminalCardProps {
   readonly client: Pick<
-    CodeClient,
+    CheckoutThreadClient,
     | "executeOperation"
     | "inspectTerminal"
     | "operationContent"

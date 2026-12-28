@@ -4,14 +4,14 @@ import {
   decodeCanvasDefinition,
   type CanvasDefinition,
 } from "@octant/contracts/canvas";
-import { chatProvenance } from "../test-fixtures";
+import { folderlessProvenance } from "../test-fixtures";
 import { studioExportFrames } from "./studioExportFrames";
 
 function canvas(frameCount: number, extra: Record<string, unknown> = {}): CanvasDefinition {
   return decodeCanvasDefinition({
     schemaVersion: CANVAS_SCHEMA_VERSION,
     title: "Launch",
-    provenance: { ...chatProvenance, mode: "work" },
+    provenance: { ...folderlessProvenance, mode: "work" },
     sourceManifest: [],
     blocks: [
       {

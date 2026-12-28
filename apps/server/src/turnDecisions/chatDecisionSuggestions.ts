@@ -1,18 +1,25 @@
 import type { ThreadId } from "@octant/contracts/thread-id";
-import type { ChatNavigationThread, FolderlessThreadView } from "@octant/contracts/chat";
+import type {
+  FolderlessNavigationRow,
+  FolderlessThreadView,
+} from "@octant/contracts/folderless-threads";
 import type { DecisionSuggestion } from "@octant/contracts/pending-requests";
-import { activeChatTurns, chatTurnAnsweredAttempt, inferDecisionSuggestions } from "@octant/domain";
+import {
+  activeFolderlessTurns,
+  folderlessTurnAnsweredAttempt,
+  inferDecisionSuggestions,
+} from "@octant/domain";
 import { suggestionKey } from "./decisionHistory";
 
 interface Sources {
-  readonly threads: () => ReadonlyArray<ChatNavigationThread>;
+  readonly threads: () => ReadonlyArray<FolderlessNavigationRow>;
   /** The same active project, visible Chat and mode boundary as a pending question. */
   readonly listed: (id: string) => boolean;
   readonly read: (id: ThreadId) => FolderlessThreadView | undefined;
 }
 
 interface Cached {
-  readonly sequence: ChatNavigationThread["lastSequence"];
+  readonly sequence: FolderlessNavigationRow["lastSequence"];
   readonly rows: ReadonlyArray<DecisionSuggestion>;
 }
 
@@ -75,8 +82,8 @@ export class ChatDecisionSuggestions {
 function fromConversation(view: FolderlessThreadView): ReadonlyArray<DecisionSuggestion> {
   const { thread } = view;
   const content = new Map(view.contents.map((part) => [part.contentId, part]));
-  return activeChatTurns(view.turns).flatMap((turn) => {
-    const attempt = chatTurnAnsweredAttempt(turn);
+  return activeFolderlessTurns(view.turns).flatMap((turn) => {
+    const attempt = folderlessTurnAnsweredAttempt(turn);
     if (
       turn.threadId !== thread.id ||
       attempt === undefined ||

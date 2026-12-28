@@ -828,7 +828,7 @@ const SHELL_GROUPS: ThreadGroupsSidebarBinding = {
 };
 
 const ARCHIVED_THREADS: ArchivedThreadsSource = {
-  chatClient: { archivedThreads: async () => SHELL_ARCHIVED_THREADS },
+  folderlessThreadClient: { archivedThreads: async () => SHELL_ARCHIVED_THREADS },
   onOpenThread: noop,
   onRestoreThread: noop,
 };

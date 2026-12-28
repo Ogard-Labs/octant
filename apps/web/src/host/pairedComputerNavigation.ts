@@ -1,6 +1,12 @@
 import { createRemoteProductFetch, type RemoteSessionBridge } from "@octant/client-runtime";
-import { createChatClient, type ChatClient } from "@octant/client-runtime/chat-client";
-import { createCodeClient, type CodeClient } from "@octant/client-runtime/code-client";
+import {
+  createFolderlessThreadClient,
+  type FolderlessThreadClient,
+} from "@octant/client-runtime/folderless-thread-client";
+import {
+  createCheckoutThreadClient,
+  type CheckoutThreadClient,
+} from "@octant/client-runtime/checkout-thread-client";
 import type { FederatedHostTransportSlot } from "@octant/client-runtime/host-federation-transports";
 import {
   createPendingRequestClient,
@@ -12,7 +18,7 @@ import {
   type FolderThreadClient,
 } from "@octant/client-runtime/folder-thread-client";
 import type { PendingRequestList } from "@octant/contracts/pending-requests";
-import type { CodeNavigation } from "@octant/contracts/code";
+import type { CheckoutThreadNavigation } from "@octant/contracts/checkout-threads";
 
 // The paired Code surface already reads navigation every five seconds. The
 // sidebar and To-dos can each join a read once within one surface interval.
@@ -41,15 +47,15 @@ interface PairedNavigation {
   readonly port: Source["port"];
   readonly invalidate: () => void;
   readonly isCurrent: (slot: FederatedHostTransportSlot | undefined) => boolean;
-  readonly code: CodeClient;
-  readonly chat: Pick<ChatClient, "navigation">;
+  readonly code: CheckoutThreadClient;
+  readonly chat: Pick<FolderlessThreadClient, "navigation">;
   readonly folderThread: Pick<FolderThreadClient, "navigation">;
   readonly project: ProjectClient;
   readonly listProjects: ProjectClient["bootstrap"];
-  readonly forTodos: () => Promise<CodeNavigation>;
-  readonly refresh: () => Promise<CodeNavigation>;
+  readonly forTodos: () => Promise<CheckoutThreadNavigation>;
+  readonly refresh: () => Promise<CheckoutThreadNavigation>;
   readonly forSidebar: () => Promise<{
-    readonly navigation: CodeNavigation;
+    readonly navigation: CheckoutThreadNavigation;
     readonly pendingRequests: PendingRequestList | undefined;
     readonly requestStatus: "ready" | "denied" | "unavailable";
   }>;
@@ -65,8 +71,8 @@ export function pairedComputerNavigation(bridge: RemoteSessionBridge): PairedNav
   const session = bridge.connection()?.session();
   const existing = session && readers.get(session);
   if (existing) return existing;
-  let code: CodeClient | undefined;
-  let chat: ChatClient | undefined;
+  let code: CheckoutThreadClient | undefined;
+  let chat: FolderlessThreadClient | undefined;
   let work: FolderThreadClient | undefined;
   let project: ProjectClient | undefined;
   let projectRead: ReturnType<ProjectClient["bootstrap"]> | undefined;
@@ -90,7 +96,7 @@ export function pairedComputerNavigation(bridge: RemoteSessionBridge): PairedNav
   let latest:
     | {
         readonly started: number;
-        readonly read: Promise<CodeNavigation>;
+        readonly read: Promise<CheckoutThreadNavigation>;
         readonly usedBy: Set<Consumer>;
       }
     | undefined;
@@ -125,10 +131,10 @@ export function pairedComputerNavigation(bridge: RemoteSessionBridge): PairedNav
       readers.get(session) === reader &&
       bridge.connection()?.session() === session,
     get code() {
-      return (code ??= createCodeClient({ ...port, threadEvents: "poll" }));
+      return (code ??= createCheckoutThreadClient({ ...port, threadEvents: "poll" }));
     },
     get chat() {
-      return (chat ??= createChatClient(port));
+      return (chat ??= createFolderlessThreadClient(port));
     },
     get folderThread() {
       return (work ??= createFolderThreadClient(port));

@@ -1,5 +1,5 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { FolderBrowseClient } from "@octant/client-runtime/folder-browse-client";
 import { createPersonMemoryClient } from "@octant/client-runtime/person-memory-client";
 import type { ProviderClient } from "@octant/client-runtime/provider-client";
@@ -9,7 +9,7 @@ import {
 } from "@octant/client-runtime/replica-membership-client";
 import { createReplicaStoreSettingsClient } from "@octant/client-runtime/replica-store-settings-client";
 import type { ReplicaSyncStatusClient } from "@octant/client-runtime/replica-sync-status-client";
-import { LOCAL_HOST_ID, type CodeSettings, type SettingsSettingId } from "@octant/contracts";
+import { LOCAL_HOST_ID, type CheckoutSettings, type SettingsSettingId } from "@octant/contracts";
 import { createNativeHarnessClient } from "@octant/client-runtime/native-harness-client";
 import { createAgentRunSettingsClient } from "@octant/client-runtime/agent-run-settings-client";
 import { createReviewFlowsClient } from "@octant/client-runtime/review-flows-client";
@@ -27,7 +27,7 @@ import type { ProviderController } from "../providers/useProviderController";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArtifactMirrorSettings } from "../artifacts/ArtifactMirrorSettings";
 import { useArtifactMirror } from "../artifacts/useArtifactMirror";
-import type { CodeSettingsUpdate } from "../code/CodeSettingsView";
+import type { CheckoutSettingsUpdate } from "../code/CheckoutSettingsView";
 import { useProviderController } from "../providers/useProviderController";
 import { AutomaticModelSettings } from "../settings/AutomaticModelSettings";
 import { SyncSettingsSection } from "../settings/SyncSettingsSection";
@@ -91,7 +91,7 @@ interface RemoteRolesProps extends RemoteSettingsProps {
 }
 
 interface RemoteModelsProps extends RemoteRolesProps {
-  readonly codeClient: Pick<CodeClient, "bootstrap" | "execute">;
+  readonly checkoutThreadClient: Pick<CheckoutThreadClient, "bootstrap" | "execute">;
 }
 
 /** The paired browser's Orchestration: this computer's roles, flows, agents and stalled turns. */
@@ -162,37 +162,37 @@ export function RemoteOrchestrationSettings(
 export function RemoteNavigatorSettings(
   props: RemoteModelsProps & { readonly providerController: ProviderController },
 ) {
-  const { port, codeClient, providerController, onOpenProviders, focusedSetting } = props;
+  const { port, checkoutThreadClient, providerController, onOpenProviders, focusedSetting } = props;
   const shell = useRemoteShellSettings(port);
   const personMemoryClient = useMemo(() => createPersonMemoryClient(port), [port]);
-  const [codeSettings, setCodeSettings] = useState<CodeSettings>();
+  const [checkoutSettings, setCheckoutSettings] = useState<CheckoutSettings>();
 
   useEffect(() => {
     let active = true;
-    void codeClient
+    void checkoutThreadClient
       .bootstrap()
       .then((bootstrap) => {
-        if (active) setCodeSettings(bootstrap.settings);
+        if (active) setCheckoutSettings(bootstrap.settings);
       })
       .catch(() => undefined);
     return () => {
       active = false;
     };
-  }, [codeClient]);
+  }, [checkoutThreadClient]);
 
   const onCodeUpdate = useCallback(
-    async (input: CodeSettingsUpdate): Promise<boolean> => {
-      if (codeSettings === undefined) return false;
-      const result = await codeClient.execute({
+    async (input: CheckoutSettingsUpdate): Promise<boolean> => {
+      if (checkoutSettings === undefined) return false;
+      const result = await checkoutThreadClient.execute({
         kind: THREAD_COMMAND.checkout.updateSettings,
-        expectedVersion: codeSettings.version,
+        expectedVersion: checkoutSettings.version,
         ...input,
       });
       if (result.kind !== "settings-updated") return false;
-      setCodeSettings(result.settings);
+      setCheckoutSettings(result.settings);
       return true;
     },
-    [codeClient, codeSettings],
+    [checkoutThreadClient, checkoutSettings],
   );
 
   return (
@@ -210,7 +210,7 @@ export function RemoteNavigatorSettings(
         </div>
       )}
       <AutomaticModelSettings
-        codeSettings={codeSettings}
+        checkoutSettings={checkoutSettings}
         focusedSetting={focusedSetting}
         onCodeUpdate={onCodeUpdate}
         onOpenModelEndpoints={onOpenProviders}

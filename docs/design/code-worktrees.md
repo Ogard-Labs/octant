@@ -417,7 +417,7 @@ Retry (a new thread, so a different folder) is the way out.
 
 _Recovering one thread's creation._ A creation that crashed or failed partway
 can also be recovered by its thread id alone, through the host's own
-`CodeService.recoverUnboundCreation`. It is host-only, never a command, and a
+`CheckoutThreadService.recoverUnboundCreation`. It is host-only, never a command, and a
 workflow uses it before it creates a step's thread again under the same id.
 It reads only that thread's records:
 
@@ -928,7 +928,7 @@ warning from a restore that handed the folder back with files missing stays on
 screen after its row or card is gone, until it is dismissed or the next restore. No new journal event is involved: the choices ride on the Code
 settings event and the record lives in the receipt.
 
-_Version skew._ `worktrees` is an optional field of `CodeSettings` and
+_Version skew._ `worktrees` is an optional field of `CheckoutSettings` and
 `worktreeCleanup` an optional field of the thread view. A client reads a host's
 answer through `decodeHostAnswer`, which drops a field its build does not know,
 so an earlier client reads the settings without the worktree choices and keeps

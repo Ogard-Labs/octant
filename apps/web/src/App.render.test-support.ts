@@ -49,19 +49,19 @@ vi.mock("./app/ThreadPaneContainer", async (original) => {
 const chatBoundary = vi.hoisted(() => ({
   observing: false,
   renders: 0,
-  latest: undefined as import("./chat/ChatWorkspace").ChatWorkspaceProps | undefined,
+  latest: undefined as import("./chat/FolderlessWorkspace").FolderlessWorkspaceProps | undefined,
 }));
-vi.mock("./chat/ChatWorkspace", async (original) => {
-  const actual = await original<typeof import("./chat/ChatWorkspace")>();
+vi.mock("./chat/FolderlessWorkspace", async (original) => {
+  const actual = await original<typeof import("./chat/FolderlessWorkspace")>();
   const { createElement } = await import("react");
   return {
     ...actual,
-    ChatWorkspace: (props: import("./chat/ChatWorkspace").ChatWorkspaceProps) => {
+    FolderlessWorkspace: (props: import("./chat/FolderlessWorkspace").FolderlessWorkspaceProps) => {
       if (chatBoundary.observing) {
         chatBoundary.renders += 1;
         chatBoundary.latest = props;
       }
-      return createElement(actual.ChatWorkspace, props);
+      return createElement(actual.FolderlessWorkspace, props);
     },
   };
 });

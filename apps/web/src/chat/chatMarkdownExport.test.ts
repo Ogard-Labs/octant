@@ -1,4 +1,4 @@
-import { decodeFolderlessThreadView } from "@octant/contracts/chat";
+import { decodeFolderlessThreadView } from "@octant/contracts/folderless-threads";
 import { MESSAGE_SENDER_KIND_LABELS } from "@octant/domain/message-sender-policy";
 import { describe, expect, it } from "vitest";
 import { buildChatMarkdownExport as buildExport } from "./chatMarkdownExport";

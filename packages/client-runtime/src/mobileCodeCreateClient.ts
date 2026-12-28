@@ -1,6 +1,6 @@
 import { THREAD_COMMAND, THREAD_HEADERS } from "@octant/contracts/thread-protocol";
 import { postWithTypedClaim } from "./typedClaim";
-import { stagedCodeAttachmentIds } from "./stagedCodeAttachmentIds";
+import { stagedCheckoutAttachmentIds } from "./stagedCheckoutAttachmentIds";
 import type { decodeOperationEvidenceLine } from "./operationEvidenceLine";
 import {
   decodeCodeDeliveryTarget,
@@ -17,7 +17,7 @@ import {
   type ProjectSummary,
   type ProviderModelOptionValues,
   type TerminalSessionImportRequest,
-  CodeCommandResult,
+  CheckoutThreadCommandResult,
   CodeEvidenceReference,
   CheckoutThreadView,
   ProjectBootstrap,
@@ -33,7 +33,7 @@ import {
   type MobileInboxRow,
   type MobileRemoteTransport,
 } from "./mobileInboxClient";
-import { fetchMobileCodeSettings } from "./mobileHostSettings";
+import { fetchMobileCheckoutSettings } from "./mobileHostSettings";
 
 export interface MobileCodeProjectOption {
   readonly projectId: string;
@@ -215,7 +215,7 @@ export async function fetchMobileCodeProjects(
   return remote.length === 0 ? local : [...local, ...remote];
 }
 
-async function executeCodeCommand(
+async function executeCheckoutThreadCommand(
   transport: MobileRemoteTransport,
   command: Record<string, unknown>,
 ) {
@@ -225,7 +225,7 @@ async function executeCodeCommand(
       path: "/api/code/commands",
       body: JSON.stringify(command),
     }),
-    decodeHostAnswer(CodeCommandResult),
+    decodeHostAnswer(CheckoutThreadCommandResult),
     "Could not create the thread on the host.",
   );
 }
@@ -257,7 +257,7 @@ async function resolveRemoteName(input: {
 }): Promise<string | undefined> {
   let remoteFacts;
   try {
-    remoteFacts = await executeCodeCommand(input.transport, {
+    remoteFacts = await executeCheckoutThreadCommand(input.transport, {
       kind: "get-worktree-remote-facts",
       projectId: input.projectId,
     });
@@ -415,7 +415,7 @@ async function openCheckoutThread(
 ): Promise<{ readonly thread: ThreadWithCheckout; readonly checkout: CodeCheckoutIdentity }> {
   const prompt = input.prompt.trim();
   const { operationId, sessionId, threadId } = input.ids;
-  const settingsRead = await fetchMobileCodeSettings(input.transport);
+  const settingsRead = await fetchMobileCheckoutSettings(input.transport);
   const settings = await requireJson(
     settingsRead.response,
     settingsRead.decode,
@@ -438,7 +438,7 @@ async function openCheckoutThread(
     thread = existing.thread;
     checkout = existing.checkout;
   } else {
-    const prepared = await executeCodeCommand(input.transport, {
+    const prepared = await executeCheckoutThreadCommand(input.transport, {
       kind: "prepare-code-project-checkout",
       projectId: input.project.projectId,
     });
@@ -477,7 +477,7 @@ async function openCheckoutThread(
       const existingBranches =
         workspace === "managed-worktree"
           ? await takenBranchNames(
-              (command) => executeCodeCommand(input.transport, { ...command }),
+              (command) => executeCheckoutThreadCommand(input.transport, { ...command }),
               decodeProjectId(input.project.projectId),
               prefix,
             )
@@ -534,7 +534,7 @@ async function openCheckoutThread(
     try {
       created =
         workspace === "managed-worktree"
-          ? await executeCodeCommand(input.transport, {
+          ? await executeCheckoutThreadCommand(input.transport, {
               kind: THREAD_COMMAND.checkout.createManaged,
               threadId,
               projectId: input.project.projectId,
@@ -556,7 +556,7 @@ async function openCheckoutThread(
                 : { terminalSession: input.terminalSession }),
               ...issueContextFields(input),
             })
-          : await executeCodeCommand(input.transport, {
+          : await executeCheckoutThreadCommand(input.transport, {
               kind: THREAD_COMMAND.checkout.create,
               thread: decodeThreadWithCheckout({
                 id: threadId,
@@ -683,7 +683,7 @@ export async function createMobileCodeFromPrompt(input: {
   };
   if (input.coordinator === true && thread.coordinator !== true) {
     try {
-      const promoted = await executeCodeCommand(input.transport, {
+      const promoted = await executeCheckoutThreadCommand(input.transport, {
         kind: THREAD_COMMAND.checkout.setCoordinator,
         threadId: thread.id,
         expectedVersion: thread.version,
@@ -744,7 +744,7 @@ export async function createMobileCodeFromPrompt(input: {
     const attachmentIds =
       input.attach === undefined
         ? undefined
-        : stagedCodeAttachmentIds(await input.attach(String(thread.id)));
+        : stagedCheckoutAttachmentIds(await input.attach(String(thread.id)));
     if (attachmentIds?.length === 0) {
       throw new MobileInboxFailure("rejected", "The host did not confirm the attachments.");
     }

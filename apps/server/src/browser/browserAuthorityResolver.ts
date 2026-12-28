@@ -1,4 +1,4 @@
-import { readToolEnabledThreadWithoutFolder } from "../chat/chatToolAuthority";
+import { readToolEnabledThreadWithoutFolder } from "../chat/folderlessToolAuthority";
 import { windowAdmitsProject } from "@octant/domain/shell-policy";
 import { createHash } from "node:crypto";
 import {

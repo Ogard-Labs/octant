@@ -45,8 +45,8 @@ import { AppleActionRequest } from "./appleToolchain";
 import { AndroidEmulatorRequest } from "./androidToolchain";
 import { ThreadId } from "./threadId";
 import {
-  CodeAttachmentId,
-  CodeAttachmentReference,
+  CheckoutAttachmentId,
+  CheckoutAttachmentReference,
   CodeCheckoutId,
   CodeApprovalId,
   CodeCheckoutHead,
@@ -54,7 +54,7 @@ import {
   CodeDigest,
   CodeEvidenceContentId,
   CodeEvidenceReference,
-  CodeFailure,
+  CheckoutThreadFailure,
   CodeFileId,
   CodeFileMetadata,
   CodeFileSaveFailure,
@@ -73,7 +73,7 @@ import {
   MAX_CODE_TURN_ATTACHMENTS,
   PreviewableImageMediaType,
   WorktreeReceiptId,
-} from "./code";
+} from "./checkoutThreads";
 export {
   CodeEvidenceReference,
   MAX_CODE_CITED_FILE_PATH_LENGTH,
@@ -554,7 +554,7 @@ export const ProviderRequestId = boundedNonEmptyText(255);
 /** A provider's question identity as the journal and `answer-provider-input` carry it. */
 export const CodeProviderRequestId = ProviderRequestId;
 export const MAX_CODE_OPERATION_FAILURE_MESSAGE_BYTES = 8 * 1024;
-export const CodeOperationFailure = CodeFailure.check(
+export const CodeOperationFailure = CheckoutThreadFailure.check(
   Schema.makeFilter(
     (failure) =>
       encoder.encode(failure.message).byteLength <= MAX_CODE_OPERATION_FAILURE_MESSAGE_BYTES,
@@ -910,7 +910,7 @@ export type CodeCheckpoint = typeof CodeCheckpoint.Type;
  * A transcript is not a file manager: a turn that rewrites a large tree reports
  * `truncated` and points at the checkout's own review surfaces.
  */
-export const CodeTurnChangedFile = Schema.Struct({
+export const CheckoutTurnChangedFile = Schema.Struct({
   path: CodeRelativePath,
   /** Host comparison at this turn's matching file-change event. The claim alone is not proof. */
   confirmedAt: Schema.optional(CodeCheckpointTrees),
@@ -930,7 +930,7 @@ export const CodeTurnChangedFile = Schema.Struct({
    */
   checkoutId: Schema.optional(CodeCheckoutId),
 });
-export type CodeTurnChangedFile = typeof CodeTurnChangedFile.Type;
+export type CheckoutTurnChangedFile = typeof CheckoutTurnChangedFile.Type;
 /**
  * What differed in the checkout between the moment a turn started and the
  * moment it settled.
@@ -946,16 +946,18 @@ export type CodeTurnChangedFile = typeof CodeTurnChangedFile.Type;
  * resolve elsewhere. A turn with no record was not observed at all, which is
  * not the same as a turn that changed nothing.
  */
-export const CodeTurnChangedFiles = Schema.Struct({
+export const CheckoutTurnChangedFiles = Schema.Struct({
   /** Final comparison trees, only for a turn with no overlapping checkout writer.
    * Evidence for path matching, never an authorized restore point. */
   settled: Schema.optional(CodeCheckpointTrees),
-  files: Schema.Array(CodeTurnChangedFile).check(Schema.isMaxLength(MAX_CODE_TURN_CHANGED_PATHS)),
+  files: Schema.Array(CheckoutTurnChangedFile).check(
+    Schema.isMaxLength(MAX_CODE_TURN_CHANGED_PATHS),
+  ),
   /** How many paths changed in all, including those `files` leaves out. */
   total: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   truncated: Schema.Boolean,
 });
-export type CodeTurnChangedFiles = typeof CodeTurnChangedFiles.Type;
+export type CheckoutTurnChangedFiles = typeof CheckoutTurnChangedFiles.Type;
 
 export const MAX_CODE_LINE_ATTRIBUTION_LINES = 5_000;
 export const CodeLineAttributionQuery = Schema.Struct({
@@ -1024,14 +1026,14 @@ export const decodeCodeLineAttributionResult = Schema.decodeUnknownSync(
 );
 
 /** A bounded immutable comparison from the turn's original checkpoint, not exclusive authorship. */
-export const CodeTurnReviewCapture = Schema.Struct({
+export const CheckoutTurnReviewCapture = Schema.Struct({
   checkoutId: CodeCheckoutId,
   version: PositiveInt,
   cursor: PositiveInt,
   baseline: GitObjectId,
   tree: GitObjectId,
   diff: CodeEvidenceReference,
-  changedFiles: CodeTurnChangedFiles,
+  changedFiles: CheckoutTurnChangedFiles,
   capturedAt: UtcTimestamp,
   final: Schema.Boolean,
   /**
@@ -1048,11 +1050,11 @@ export const CodeTurnReviewCapture = Schema.Struct({
     }),
   ),
 });
-export type CodeTurnReviewCapture = typeof CodeTurnReviewCapture.Type;
-export const CodeTurnReviewPreview = Schema.Struct({
+export type CheckoutTurnReviewCapture = typeof CheckoutTurnReviewCapture.Type;
+export const CheckoutTurnReviewPreview = Schema.Struct({
   status: Schema.Literals(["capturing", "ready", "unavailable"]),
   /** Last valid capture remains readable while a later capture waits or fails. */
-  capture: Schema.optional(CodeTurnReviewCapture),
+  capture: Schema.optional(CheckoutTurnReviewCapture),
   explanation: boundedNonEmptyText(1_024),
   /** Added by a scoped metadata read from the owning turn's recorded outcome. */
   settled: Schema.optional(Schema.Boolean),
@@ -1061,13 +1063,13 @@ export const CodeTurnReviewPreview = Schema.Struct({
   .check(
     Schema.makeFilter((preview) => preview.status !== "ready" || preview.capture !== undefined),
   );
-export type CodeTurnReviewPreview = typeof CodeTurnReviewPreview.Type;
-export const decodeCodeTurnReviewCapture = Schema.decodeUnknownSync(
-  CodeTurnReviewCapture,
+export type CheckoutTurnReviewPreview = typeof CheckoutTurnReviewPreview.Type;
+export const decodeCheckoutTurnReviewCapture = Schema.decodeUnknownSync(
+  CheckoutTurnReviewCapture,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeCodeTurnReviewPreview = Schema.decodeUnknownSync(
-  CodeTurnReviewPreview,
+export const decodeCheckoutTurnReviewPreview = Schema.decodeUnknownSync(
+  CheckoutTurnReviewPreview,
   STRICT_DECODE_OPTIONS,
 );
 /**
@@ -1416,7 +1418,7 @@ const StartProviderTurn = Schema.Struct({
    * rather than by content.
    */
   attachmentIds: Schema.optional(
-    Schema.Array(CodeAttachmentId).check(Schema.isMaxLength(MAX_CODE_TURN_ATTACHMENTS)),
+    Schema.Array(CheckoutAttachmentId).check(Schema.isMaxLength(MAX_CODE_TURN_ATTACHMENTS)),
   ),
   sideChatReturns: Schema.optional(SideChatDraftReturnReferences),
   reviewFindingReferences: Schema.optional(CodeReviewFindingReferences),
@@ -2070,7 +2072,7 @@ const TurnReviewPreviewResult = Schema.Struct({
   turnOperationId: CodeOperationId,
   threadId: ThreadId,
   checkoutId: CodeCheckoutId,
-  preview: CodeTurnReviewPreview,
+  preview: CheckoutTurnReviewPreview,
 });
 const ReviewFindingsResult = Schema.Struct({
   kind: Schema.Literal("review-findings-state"),
@@ -2193,7 +2195,7 @@ const RewindPreviewResult = Schema.Struct({
   files: Schema.Union([
     Schema.Struct({
       kind: Schema.Literal("changes"),
-      changes: CodeTurnChangedFiles,
+      changes: CheckoutTurnChangedFiles,
       /** Absent on older previews. File commands name the preview, never their own paths. */
       selection: Schema.optional(
         Schema.Struct({ threadPaths: RewindPaths, stateToken: GitStateToken }),
@@ -2411,14 +2413,14 @@ export const CodeForkMergeBack = Schema.Struct({
 export type CodeForkMergeBack = typeof CodeForkMergeBack.Type;
 
 /** What a turn started its session with that it did not write itself, by cause. */
-export const CodeConversationTurnHandoff = Schema.Union([
+export const CheckoutConversationTurnHandoff = Schema.Union([
   ProviderSwitchHandoff,
   ForkTextHandoff,
   ForkNativeSessionHandoff,
   RewindNativeSessionHandoff,
   AccountMoveNativeSessionHandoff,
 ]);
-export type CodeConversationTurnHandoff = typeof CodeConversationTurnHandoff.Type;
+export type CheckoutConversationTurnHandoff = typeof CheckoutConversationTurnHandoff.Type;
 
 export const MAX_CODE_CONVERSATION_PAGE_SIZE = 100;
 export const MAX_CODE_CONVERSATION_ASSISTANT_PARTS = 256;
@@ -2469,7 +2471,7 @@ export const CodeConversationStep = Schema.Union([
 ]);
 export type CodeConversationStep = typeof CodeConversationStep.Type;
 
-export const CodeConversationTurnUsage = Schema.Struct({
+export const CheckoutConversationTurnUsage = Schema.Struct({
   inputTokens: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   outputTokens: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   /** Absent means the provider did not report cache usage. */
@@ -2497,7 +2499,7 @@ export const CodeConversationTurnUsage = Schema.Struct({
    */
   contextBreakdown: Schema.optional(ProviderContextBreakdown),
 });
-export type CodeConversationTurnUsage = typeof CodeConversationTurnUsage.Type;
+export type CheckoutConversationTurnUsage = typeof CheckoutConversationTurnUsage.Type;
 
 /**
  * How much of a provider usage window this account has spent, as last
@@ -2511,7 +2513,7 @@ export const CodeProviderLimit = Schema.Struct({
 });
 export type CodeProviderLimit = typeof CodeProviderLimit.Type;
 
-export const CodeConversationTurn = Schema.Struct({
+export const CheckoutConversationTurn = Schema.Struct({
   operationId: CodeOperationId,
   providerInstanceId: ProviderInstanceId,
   modelId: ProviderModelId,
@@ -2523,10 +2525,10 @@ export const CodeConversationTurn = Schema.Struct({
   threadMentionIds: Schema.optional(ThreadMentionIds),
   /** The pull requests and issues this turn's message mentioned; absent when it mentioned none. */
   trackerMentions: Schema.optional(TrackerMentions),
-  reviewPreview: Schema.optional(CodeTurnReviewPreview),
+  reviewPreview: Schema.optional(CheckoutTurnReviewPreview),
   /** Images the user attached to this turn. Absent when it attached none. */
   attachments: Schema.optional(
-    Schema.Array(CodeAttachmentReference).check(Schema.isMaxLength(MAX_CODE_TURN_ATTACHMENTS)),
+    Schema.Array(CheckoutAttachmentReference).check(Schema.isMaxLength(MAX_CODE_TURN_ATTACHMENTS)),
   ),
   /** The attached images a Sees images model described, and which model. */
   describedImages: Schema.optional(DescribedTurnImages),
@@ -2541,7 +2543,7 @@ export const CodeConversationTurn = Schema.Struct({
    * What this turn consumed, as the provider reported it. Absent on a turn
    * whose provider reported nothing, which is not the same as zero.
    */
-  usage: Schema.optional(CodeConversationTurnUsage),
+  usage: Schema.optional(CheckoutConversationTurnUsage),
   assistant: Schema.Array(CodeEvidenceReference).check(
     Schema.makeFilter((parts) => parts.length <= MAX_CODE_CONVERSATION_ASSISTANT_PARTS),
   ),
@@ -2574,7 +2576,7 @@ export const CodeConversationTurn = Schema.Struct({
    * native session. Absent on every turn that continued its session or
    * started an unforked thread.
    */
-  handoff: Schema.optional(CodeConversationTurnHandoff),
+  handoff: Schema.optional(CheckoutConversationTurnHandoff),
   /**
    * What Strict kept for the provider launch this turn ran on. Absent when
    * the launch was not Strict or the host did not record it.
@@ -2596,7 +2598,7 @@ export const CodeConversationTurn = Schema.Struct({
    * could not observe it: a Plan turn, a checkout it could not read, a turn
    * still running, and every turn journaled before the host kept the record.
    */
-  changedFiles: Schema.optional(CodeTurnChangedFiles),
+  changedFiles: Schema.optional(CheckoutTurnChangedFiles),
   /**
    * Finished children's results the host steered into this turn while it
    * ran, in arrival order. Absent on a turn that took none.
@@ -2632,7 +2634,7 @@ export const CodeConversationTurn = Schema.Struct({
   startedAt: UtcTimestamp,
   updatedAt: UtcTimestamp,
 });
-export type CodeConversationTurn = typeof CodeConversationTurn.Type;
+export type CheckoutConversationTurn = typeof CheckoutConversationTurn.Type;
 
 export const CodeConversationPage = Schema.Struct({
   /**
@@ -2643,7 +2645,7 @@ export const CodeConversationPage = Schema.Struct({
    */
   version: Schema.Literal(3),
   threadId: ThreadId,
-  turns: Schema.Array(CodeConversationTurn).check(
+  turns: Schema.Array(CheckoutConversationTurn).check(
     Schema.makeFilter((turns) => turns.length <= MAX_CODE_CONVERSATION_PAGE_SIZE),
   ),
   nextCursor: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
@@ -2718,7 +2720,7 @@ export type CodeConversationUsageTotals = typeof CodeConversationUsageTotals.Typ
 export const CodeConversationWindow = Schema.Struct({
   version: Schema.Literal(1),
   threadId: ThreadId,
-  turns: Schema.Array(CodeConversationTurn).check(
+  turns: Schema.Array(CheckoutConversationTurn).check(
     Schema.isMaxLength(MAX_CODE_CONVERSATION_PAGE_SIZE),
   ),
   ...ThreadWindowBoundsFields,
@@ -2741,21 +2743,21 @@ export const MAX_CODE_TURN_STEPS_READ = 4096;
  * the count of steps already returned and is absent on the last page.
  * `truncated` says the turn made more steps than the setting keeps.
  */
-export const CodeConversationTurnSteps = Schema.Struct({
+export const CheckoutConversationTurnSteps = Schema.Struct({
   steps: Schema.Array(CodeConversationStep).check(
     Schema.isMaxLength(MAX_CODE_TURN_STEPS_PAGE_SIZE),
   ),
   nextCursor: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
   truncated: Schema.Boolean,
 });
-export type CodeConversationTurnSteps = typeof CodeConversationTurnSteps.Type;
+export type CheckoutConversationTurnSteps = typeof CheckoutConversationTurnSteps.Type;
 
 /** Where a turn's steps read starts: the count of steps already read, and a page size. */
-export const CodeConversationTurnStepsRequest = Schema.Struct({
+export const CheckoutConversationTurnStepsRequest = Schema.Struct({
   after: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   limit: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: MAX_CODE_TURN_STEPS_PAGE_SIZE })),
 });
-export type CodeConversationTurnStepsRequest = typeof CodeConversationTurnStepsRequest.Type;
+export type CheckoutConversationTurnStepsRequest = typeof CheckoutConversationTurnStepsRequest.Type;
 
 /** What a window read asks for: a page size and at most one anchor turn of the thread. */
 export const CodeConversationWindowRequest = Schema.Struct({
@@ -3419,8 +3421,8 @@ export const decodeCodeRepositoryTestStatus = Schema.decodeUnknownSync(
   CodeRepositoryTestStatus,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeCodeConversationTurn = Schema.decodeUnknownSync(
-  CodeConversationTurn,
+export const decodeCheckoutConversationTurn = Schema.decodeUnknownSync(
+  CheckoutConversationTurn,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeCodeConversationPage = Schema.decodeUnknownSync(
@@ -3435,12 +3437,12 @@ export const decodeCodeConversationWindowRequest = Schema.decodeUnknownSync(
   CodeConversationWindowRequest,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeCodeConversationTurnSteps = Schema.decodeUnknownSync(
-  CodeConversationTurnSteps,
+export const decodeCheckoutConversationTurnSteps = Schema.decodeUnknownSync(
+  CheckoutConversationTurnSteps,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeCodeConversationTurnStepsRequest = Schema.decodeUnknownSync(
-  CodeConversationTurnStepsRequest,
+export const decodeCheckoutConversationTurnStepsRequest = Schema.decodeUnknownSync(
+  CheckoutConversationTurnStepsRequest,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeCodeConversationUsageTotals = Schema.decodeUnknownSync(

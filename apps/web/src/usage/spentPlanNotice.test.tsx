@@ -4,11 +4,11 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ChatWelcome } from "../chat/ChatWelcome";
-import { CodeComposerAdapter } from "../code/composer/CodeComposerAdapter";
+import { FolderlessWelcome } from "../chat/FolderlessWelcome";
+import { CheckoutComposerAdapter } from "../code/composer/CheckoutComposerAdapter";
 import { noticePill } from "../composer/composerNotices.test-support";
 import { NOW, planUsage } from "../home/sections/HomeSectionsView.test-fixtures";
-import { WorkComposerAdapter } from "../work/composer/WorkComposerAdapter";
+import { FolderComposerAdapter } from "../work/composer/FolderComposerAdapter";
 import { PlanUsageProvider } from "./PlanUsageContext";
 
 const projectId = "00000000-0000-0000-0000-000000000001" as ProjectId;
@@ -26,12 +26,12 @@ const onStart = vi.fn();
 const starts: ReadonlyArray<readonly [string, (account: ProviderInstanceId) => ReactElement]> = [
   [
     "Chat's",
-    (account) => <ChatWelcome onCreateChat={onStart} selectedProviderInstanceId={account} />,
+    (account) => <FolderlessWelcome onCreateChat={onStart} selectedProviderInstanceId={account} />,
   ],
   [
     "Work's",
     (account) => (
-      <WorkComposerAdapter
+      <FolderComposerAdapter
         onCancel={() => {}}
         onCreateThread={onStart}
         onSelectProvider={() => {}}
@@ -44,7 +44,7 @@ const starts: ReadonlyArray<readonly [string, (account: ProviderInstanceId) => R
   [
     "Code's",
     (account) => (
-      <CodeComposerAdapter
+      <CheckoutComposerAdapter
         defaultPermissionMode="ask-first"
         defaultPermissionPersistence="current-session"
         onCancel={() => {}}

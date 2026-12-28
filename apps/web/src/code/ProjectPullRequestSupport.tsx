@@ -19,7 +19,7 @@ import {
   type PullRequestReviewTarget,
 } from "@octant/contracts";
 import { useState } from "react";
-import { PullRequestControlsUnavailableError } from "@octant/client-runtime/code-client";
+import { PullRequestControlsUnavailableError } from "@octant/client-runtime/checkout-thread-client";
 import type { StatusTone } from "@octant/theme/status-presentation";
 import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
 import { OctantButton } from "../ui/base/OctantButton";

@@ -1,6 +1,6 @@
 import type { CodeDebugClient } from "@octant/client-runtime/code-debug-client";
 import type { ThreadId } from "@octant/contracts/thread-id";
-import type { CodeCheckoutId, CodeRelativePath } from "@octant/contracts/code";
+import type { CodeCheckoutId, CodeRelativePath } from "@octant/contracts/checkout-threads";
 import type {
   CodeDebugChildId,
   CodeDebugChildSummary,

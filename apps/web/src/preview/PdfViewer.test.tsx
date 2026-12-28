@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { decodePreviewSourceVersion } from "@octant/contracts/previews";
 import { decodeThreadId } from "@octant/contracts/thread-id";
-import { decodeCodeCheckoutId } from "@octant/contracts/code";
+import { decodeCodeCheckoutId } from "@octant/contracts/checkout-threads";
 import { decodeWorkspaceTabId } from "@octant/contracts/shell";
 import { openPdf, type PdfPages, type PdfDrawOutcome } from "../composer/pdfDocument";
 import DocumentModule from "../dockModules/DocumentModule";

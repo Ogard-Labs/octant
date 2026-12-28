@@ -150,7 +150,7 @@ describe("starting a thread from a to-do", () => {
     try {
       render(
         <App
-          chatClient={chats()}
+          folderlessThreadClient={chats()}
           launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
           projectClient={projects()}
           projectWindowCapability={projectWindowCapability}
@@ -203,7 +203,7 @@ describe("starting a thread from a to-do", () => {
       const chatApi = chats();
       render(
         <App
-          chatClient={chatApi}
+          folderlessThreadClient={chatApi}
           launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
           projectClient={projects()}
           projectWindowCapability={projectWindowCapability}
@@ -257,7 +257,7 @@ describe("starting a thread from a to-do", () => {
     const chatApi = chats();
     render(
       <App
-        chatClient={chatApi}
+        folderlessThreadClient={chatApi}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={chatProjects()}
         projectWindowCapability={projectWindowCapability}
@@ -318,7 +318,7 @@ describe("starting a thread from a to-do", () => {
     const { todos, change } = todoClient();
     render(
       <App
-        chatClient={chats()}
+        folderlessThreadClient={chats()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={chatProjects()}
         projectWindowCapability={projectWindowCapability}
@@ -348,7 +348,7 @@ describe("starting a thread from a to-do", () => {
     const { todos } = todoClient();
     render(
       <App
-        chatClient={chats()}
+        folderlessThreadClient={chats()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={chatProjects()}
         projectWindowCapability={projectWindowCapability}
@@ -408,7 +408,7 @@ describe("starting a thread from a to-do", () => {
     try {
       render(
         <App
-          chatClient={chats()}
+          folderlessThreadClient={chats()}
           launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
           projectClient={chatProjects()}
           projectWindowCapability={projectWindowCapability}
@@ -466,7 +466,7 @@ describe("a list kept on another computer", () => {
     };
     render(
       <App
-        chatClient={chats()}
+        folderlessThreadClient={chats()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
@@ -496,7 +496,7 @@ describe("a list kept on another computer", () => {
     };
     render(
       <App
-        chatClient={chats()}
+        folderlessThreadClient={chats()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}

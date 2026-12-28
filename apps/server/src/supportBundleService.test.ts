@@ -135,7 +135,7 @@ function sources(
         lastLines: [`opening ${HOME}/Dev/private-plan/store.db with token=${SEEDED_KEY}`],
       },
     ],
-    codeSettings: () => undefined,
+    checkoutSettings: () => undefined,
     checkoutThreadPolicies: () => ["approval-gated", "approval-gated", "full-access"],
     platformCapabilities: ["platform:sandbox-exec"],
     hostDiagnostics: () => ({

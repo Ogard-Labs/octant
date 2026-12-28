@@ -13,7 +13,7 @@ import {
   type ProjectId,
   type ProviderRegistrySnapshot,
 } from "@octant/contracts";
-import { CodeBootstrap } from "@octant/contracts/code";
+import { CheckoutThreadBootstrap } from "@octant/contracts/checkout-threads";
 import type { ServerProjectEntry } from "@octant/contracts/server-projects";
 import { buildModelPickerGroups } from "@octant/domain";
 import type { AutomationEditorCatalog } from "@octant/domain/automation-center-model";
@@ -300,17 +300,23 @@ export async function readMobileAutomationCatalog(
   });
   const client = createMobileAutomationClient(transport);
   try {
-    const [projects, agentProfiles, providers, codeBootstrap, serverEntries, eventSources] =
-      await Promise.all([
-        readJson(transport, "/api/projects/bootstrap", decodeHostAnswer(ProjectBootstrap)),
-        profiles.list(),
-        fetchMobileProviderCatalog(transport),
-        readJson(transport, "/api/code/bootstrap", decodeHostAnswer(CodeBootstrap)).catch(
-          () => undefined,
-        ),
-        fetchMobileServerProjects(transport),
-        client.eventSources?.().catch((): ReadonlyArray<AutomationEventSourceChoice> => []) ?? [],
-      ]);
+    const [
+      projects,
+      agentProfiles,
+      providers,
+      checkoutThreadBootstrap,
+      serverEntries,
+      eventSources,
+    ] = await Promise.all([
+      readJson(transport, "/api/projects/bootstrap", decodeHostAnswer(ProjectBootstrap)),
+      profiles.list(),
+      fetchMobileProviderCatalog(transport),
+      readJson(transport, "/api/code/bootstrap", decodeHostAnswer(CheckoutThreadBootstrap)).catch(
+        () => undefined,
+      ),
+      fetchMobileServerProjects(transport),
+      client.eventSources?.().catch((): ReadonlyArray<AutomationEventSourceChoice> => []) ?? [],
+    ]);
     const unavailable = new Set(
       projects.availability
         .filter((entry) => entry.status === "unavailable")
@@ -344,7 +350,7 @@ export async function readMobileAutomationCatalog(
         work: choices("work"),
         code: choices("code"),
       },
-      codeBootstrap,
+      checkoutThreadBootstrap,
       serverProjects: serverProjectsOf(serverEntries),
       serverProviderChoicesByMode: automationServerProviderChoices(
         [...harness].map((id) => ({ runtime: "octant-harness", instance: { id } })),

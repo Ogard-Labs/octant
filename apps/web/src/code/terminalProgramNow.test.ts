@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import { readTerminalProgramNow } from "./terminalProgramNow";
 
 const terminal = {
@@ -14,7 +14,7 @@ afterEach(() => {
 
 function watching(
   frames: ReadonlyArray<{ readonly state: string; readonly runningProgram?: string }>,
-): Pick<CodeClient, "watchTerminal"> {
+): Pick<CheckoutThreadClient, "watchTerminal"> {
   return {
     watchTerminal: async function* (_request, signal) {
       for (const frame of frames) {

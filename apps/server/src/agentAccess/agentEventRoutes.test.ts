@@ -5,13 +5,16 @@ import { join } from "node:path";
 import {
   EventActor,
   EventEnvelope,
-  decodeChatAttempt,
+  decodeFolderlessAttempt,
   decodeNativeHarnessApproval,
   decodeNativeHarnessQuestion,
   decodeNativeHarnessSlotCandidate,
-  type ChatAttempt,
+  type FolderlessAttempt,
 } from "@octant/contracts";
-import { answerChatTurnQuestion, transitionChatAttempt } from "@octant/domain/chat-policy";
+import {
+  answerFolderlessTurnQuestion,
+  transitionFolderlessAttempt,
+} from "@octant/domain/folderless-thread-policy";
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import { registerNativeHarnessEvents } from "../harness/nativeHarnessEvents";
@@ -39,9 +42,9 @@ const secret = "whsec_" + key.toString("base64");
 const decode = Schema.decodeUnknownSync(EventEnvelope);
 
 /** A Chat attempt as the turn runner starts one, on the test's thread. */
-function chatAttempt(): ChatAttempt {
+function folderlessAttempt(): FolderlessAttempt {
   const at = new Date(time).toISOString();
-  return decodeChatAttempt({
+  return decodeFolderlessAttempt({
     id: randomUUID(),
     turnId: randomUUID(),
     threadId,
@@ -530,7 +533,7 @@ describe("Octant MCP Events: stopped turns, settled asks and pull request wakes"
       readonly data: Record<string, unknown>;
     }>;
   };
-  const workTurn = (host: ReturnType<typeof setup>, status: string, carried?: true) =>
+  const folderTurn = (host: ReturnType<typeof setup>, status: string, carried?: true) =>
     host.append(
       threadId,
       "work.turn-updated@1",
@@ -599,20 +602,20 @@ describe("Octant MCP Events: stopped turns, settled asks and pull request wakes"
 
   it("publishes a stopped turn for an interrupted Chat attempt, a cancelled Work turn and an interrupted Code turn", async () => {
     const host = setup();
-    const chatTurn = randomUUID();
+    const folderlessTurn = randomUUID();
     const events = await pollAll(host, { name: "thread.turn_stopped" }, () => {
-      host.recordChat({ id: randomUUID(), turnId: chatTurn, outcome: "interrupted" });
+      host.recordChat({ id: randomUUID(), turnId: folderlessTurn, outcome: "interrupted" });
       // A retry runs the same turn again, and it can stop again.
-      host.recordChat({ id: randomUUID(), turnId: chatTurn, outcome: "interrupted" });
-      workTurn(host, "cancelled");
-      workTurn(host, "cancelled", true);
-      workTurn(host, "completed");
+      host.recordChat({ id: randomUUID(), turnId: folderlessTurn, outcome: "interrupted" });
+      folderTurn(host, "cancelled");
+      folderTurn(host, "cancelled", true);
+      folderTurn(host, "completed");
       host.record(threadId, "interrupted");
       host.record(threadId, "ambiguous");
     });
     expect(events.map((event) => event.data)).toEqual([
-      { threadId, turnId: chatTurn, reason: "interrupted" },
-      { threadId, turnId: chatTurn, reason: "interrupted" },
+      { threadId, turnId: folderlessTurn, reason: "interrupted" },
+      { threadId, turnId: folderlessTurn, reason: "interrupted" },
       { threadId, turnId: "work-turn-cancelled", reason: "cancelled" },
       { threadId, turnId: "turn-6", reason: "interrupted" },
     ]);
@@ -770,14 +773,14 @@ describe("Octant MCP Events: stopped turns, settled asks and pull request wakes"
     expect(await frame(reader)).toMatchObject({ method: "notifications/events/active" });
     // The rows a Chat turn really writes: it parks on a question, the person
     // answers, it parks on a second one, and it is cancelled while it waits.
-    const updatedAt = new Date(time).toISOString() as ChatAttempt["updatedAt"];
-    const park = (attempt: ChatAttempt, requestId: string): ChatAttempt =>
-      decodeChatAttempt({
-        ...transitionChatAttempt(attempt, { outcome: "waiting", updatedAt }),
+    const updatedAt = new Date(time).toISOString() as FolderlessAttempt["updatedAt"];
+    const park = (attempt: FolderlessAttempt, requestId: string): FolderlessAttempt =>
+      decodeFolderlessAttempt({
+        ...transitionFolderlessAttempt(attempt, { outcome: "waiting", updatedAt }),
         pendingQuestion: { requestId, prompt: "Which?", options: [] },
       });
-    const asked = park(chatAttempt(), "answered-question");
-    const answered = answerChatTurnQuestion(asked, {
+    const asked = park(folderlessAttempt(), "answered-question");
+    const answered = answerFolderlessTurnQuestion(asked, {
       turnId: asked.turnId,
       attemptId: asked.id,
       requestId: "answered-question",
@@ -785,7 +788,7 @@ describe("Octant MCP Events: stopped turns, settled asks and pull request wakes"
       answeredAt: updatedAt,
     });
     const waiting = park(answered, "left-question");
-    const cancelled = transitionChatAttempt(waiting, { outcome: "cancelled", updatedAt });
+    const cancelled = transitionFolderlessAttempt(waiting, { outcome: "cancelled", updatedAt });
     expect(cancelled.pendingQuestion).toBeUndefined();
     for (const attempt of [asked, answered, waiting, cancelled]) host.recordChat(attempt);
     operation(host, threadId, {
@@ -806,12 +809,12 @@ describe("Octant MCP Events: stopped turns, settled asks and pull request wakes"
 
   it("publishes one resolved input for a question an ended attempt lists as answered after its answered row was never written", async () => {
     const host = setup();
-    const updatedAt = new Date(time).toISOString() as ChatAttempt["updatedAt"];
-    const asked = decodeChatAttempt({
-      ...transitionChatAttempt(chatAttempt(), { outcome: "waiting", updatedAt }),
+    const updatedAt = new Date(time).toISOString() as FolderlessAttempt["updatedAt"];
+    const asked = decodeFolderlessAttempt({
+      ...transitionFolderlessAttempt(folderlessAttempt(), { outcome: "waiting", updatedAt }),
       pendingQuestion: { requestId: "lost-answer", prompt: "Which?", options: [] },
     });
-    const answered = answerChatTurnQuestion(asked, {
+    const answered = answerFolderlessTurnQuestion(asked, {
       turnId: asked.turnId,
       attemptId: asked.id,
       requestId: "lost-answer",
@@ -821,7 +824,7 @@ describe("Octant MCP Events: stopped turns, settled asks and pull request wakes"
     const events = await pollAll(host, { name: "thread.input_resolved" }, () => {
       host.recordChat(asked);
       // The answered row failed to write; the turn still ends from memory.
-      host.recordChat(transitionChatAttempt(answered, { outcome: "completed", updatedAt }));
+      host.recordChat(transitionFolderlessAttempt(answered, { outcome: "completed", updatedAt }));
     });
     expect(events.map((event) => event.data)).toEqual([
       { threadId, requestId: "lost-answer", kind: "question" },
@@ -935,7 +938,7 @@ describe("Octant MCP Events: stopped turns, settled asks and pull request wakes"
       host.record(threadId, "completed");
       host.record(threadId, "interrupted");
       host.record(threadId, "failed");
-      workTurn(host, "cancelled");
+      folderTurn(host, "cancelled");
     });
     expect(events.map((event) => event.data["status"])).toEqual(["completed", "failed"]);
   });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { decodeUtcTimestamp } from "@octant/contracts/events";
 import { decodeThread } from "@octant/contracts/thread";
-import { decodeThreadWithCheckout } from "@octant/contracts/code";
+import { decodeThreadWithCheckout } from "@octant/contracts/checkout-threads";
 import { threadActivityTime } from "./threadCompletionPolicy";
 import { createThread, editThread } from "./threadLifecycle";
 

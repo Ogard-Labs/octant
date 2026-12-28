@@ -3,11 +3,11 @@ import { NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives
 import { Schema } from "effect";
 import { ThreadId } from "./threadId";
 import {
-  CodeCommandResult,
+  CheckoutThreadCommandResult,
   CreateCheckoutThreadCommand,
   CreateManagedCheckoutThreadCommand,
   MAX_CHECKOUT_THREAD_TITLE_LENGTH,
-} from "./code";
+} from "./checkoutThreads";
 import { CoordinatorWorkerChoice, MAX_COORDINATOR_START_AFTER } from "./coordinator";
 import { AggregateVersion, UtcTimestamp } from "./events";
 import { ProjectId } from "./projects";
@@ -279,7 +279,7 @@ export const CodePlannerProposalOutcome = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("confirmed"),
     proposal: CodePlannerWorkProposal,
-    creation: CodeCommandResult,
+    creation: CheckoutThreadCommandResult,
   }),
   Schema.Struct({
     status: Schema.Literal("declined"),

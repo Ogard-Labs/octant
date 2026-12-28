@@ -17,8 +17,8 @@ import {
   type ThreadId,
   decodeCodeOperationId,
   decodeProviderSessionId,
-  decodeWorkTurnId,
-  decodeWorkTurnRequestId,
+  decodeFolderTurnId,
+  decodeFolderTurnRequestId,
   MAX_HELPER_QUESTION_DELIVERY_BATCH_SIZE,
   type AgentRun,
   type AgentRunId,
@@ -34,10 +34,10 @@ import {
   type ThreadDeliveryMark,
   type WindowId,
   type ThreadWithFolderGrant,
-  type WorkTurnLookupResult,
+  type FolderTurnLookupResult,
 } from "@octant/contracts";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
-import type { ChatService } from "../chat/chatService";
+import type { FolderlessThreadService } from "../chat/folderlessThreadService";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import { parentThreadsACommitMayFree } from "../sideTasks/sideTaskReportDeliveryService";
 import { sanitizeRequestText } from "../work/workRequestRuntime";
@@ -650,11 +650,11 @@ const toldIn = (
 };
 
 /** A Chat parent wakes with the host's delivery command. */
-export function createChatHelperQuestionDeliveryPort(input: {
+export function createFolderlessHelperQuestionDeliveryPort(input: {
   readonly readThread: (
     threadId: ReturnType<typeof decodeThreadId>,
   ) => ThreadWithoutFolder | undefined;
-  readonly chat: Pick<ChatService, "read" | "execute">;
+  readonly chat: Pick<FolderlessThreadService, "read" | "execute">;
 }): HelperQuestionDeliveryModePort {
   const told = (parentThreadId: string, requestIds: ReadonlyArray<string>) =>
     toldIn(() => {
@@ -708,7 +708,7 @@ export function createWorkHelperQuestionDeliveryPort(input: {
   readonly uuid: () => string;
   readonly isEnabled: () => boolean;
   readonly readThread: (threadId: ThreadId) => ThreadWithFolderGrant | undefined;
-  readonly startFirstTurn: (windowId: WindowId, input: unknown) => Promise<WorkTurnLookupResult>;
+  readonly startFirstTurn: (windowId: WindowId, input: unknown) => Promise<FolderTurnLookupResult>;
   /** The delivery marks the thread's Work turns journaled. */
   readonly turnDeliveryMarks: (threadId: string) => ReadonlyArray<ThreadDeliveryMark>;
 }): HelperQuestionDeliveryModePort {
@@ -731,9 +731,9 @@ export function createWorkHelperQuestionDeliveryPort(input: {
       try {
         const result = await input.startFirstTurn(ROUTINE_HOST_SCOPE_ID, {
           kind: THREAD_COMMAND.folder.startTurn,
-          requestId: decodeWorkTurnRequestId(input.uuid()),
+          requestId: decodeFolderTurnRequestId(input.uuid()),
           threadId: thread.id,
-          turnId: decodeWorkTurnId(input.uuid()),
+          turnId: decodeFolderTurnId(input.uuid()),
           prompt,
           authority: {
             hostId: LOCAL_HOST_ID,

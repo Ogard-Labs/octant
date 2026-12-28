@@ -1,5 +1,5 @@
 import { FileDisplayMaskContext } from "../privacy/displayMask";
-import type { CodeFileMetadata } from "@octant/contracts/code";
+import type { CodeFileMetadata } from "@octant/contracts/checkout-threads";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";

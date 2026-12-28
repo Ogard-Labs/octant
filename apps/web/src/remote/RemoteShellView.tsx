@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import "../styles/remote-shell.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { ConnectionDiagnosisNote } from "../host/ConnectionDiagnosisNote";
@@ -462,9 +463,9 @@ export function RemoteShellView(props: RemoteShellViewProps) {
               hostName={hosts[0]?.displayName ?? "Paired computer"}
               revision={
                 standing.actsAsHostPerson
-                  ? machineChanges.chatNavigation +
-                    machineChanges.workNavigation +
-                    machineChanges.codeNavigation
+                  ? machineChanges.navigation[THREAD_ROUTE.text] +
+                    machineChanges.navigation[THREAD_ROUTE.folder] +
+                    machineChanges.navigation[THREAD_ROUTE.checkout]
                   : activeWorkTick
               }
               onOpen={(thread) => {
@@ -550,7 +551,7 @@ export function RemoteShellView(props: RemoteShellViewProps) {
         computerName={remoteHostName}
         agentGrants={agentGrants}
         currentDeviceId={session?.deviceId}
-        codeClient={clients.code}
+        checkoutThreadClient={clients.code}
         {...(clients.desktop === undefined ? {} : { desktopClient: clients.desktop })}
         diagnosticsClient={diagnosticsClient}
         {...(discoveryClient === undefined ? {} : { discoveryClient })}

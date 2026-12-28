@@ -1,5 +1,5 @@
 import { decodeProjectId } from "@octant/contracts";
-import { decodeChatArchivedThreads } from "@octant/contracts/chat";
+import { decodeFolderlessArchivedThreads } from "@octant/contracts/folderless-threads";
 import { decodeStableHostId } from "@octant/contracts/remote-access";
 import { decodeTodoListView } from "@octant/contracts/todos";
 import {
@@ -121,7 +121,7 @@ function TodosScene() {
   );
 }
 
-const ARCHIVED = decodeChatArchivedThreads({
+const ARCHIVED = decodeFolderlessArchivedThreads({
   threads: [
     archivedThread(
       41,
@@ -151,14 +151,14 @@ const ARCHIVED = decodeChatArchivedThreads({
   ],
 });
 
-const ARCHIVE_CLIENT: NonNullable<ArchiveViewProps["chatClient"]> = {
+const ARCHIVE_CLIENT: NonNullable<ArchiveViewProps["folderlessThreadClient"]> = {
   archivedThreads: async () => ARCHIVED,
 };
 
 function ArchiveScene() {
   return (
     <ArchiveView
-      chatClient={ARCHIVE_CLIENT}
+      folderlessThreadClient={ARCHIVE_CLIENT}
       onOpenThread={noop}
       onRestoreThread={async () => true}
       projects={Object.values(PROJECTS)}

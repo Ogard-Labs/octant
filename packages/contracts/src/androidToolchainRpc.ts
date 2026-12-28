@@ -11,7 +11,7 @@ import {
   AndroidToolchainFailure,
 } from "./androidToolchain";
 import { ThreadId } from "./threadId";
-import { CodeCheckoutId } from "./code";
+import { CodeCheckoutId } from "./checkoutThreads";
 import { ToolActionAuthority, ToolActionCancellation } from "./toolActions";
 import { AppleEvidenceReference } from "./appleToolchain";
 

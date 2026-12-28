@@ -6,7 +6,7 @@ import {
   STRICT_DECODE_OPTIONS,
 } from "./schemaPrimitives";
 import { ThreadId } from "./threadId";
-import { CodeCheckoutId, CodeFileId, CodeProjectFilePath, CodeDigest } from "./code";
+import { CodeCheckoutId, CodeFileId, CodeProjectFilePath, CodeDigest } from "./checkoutThreads";
 import { ProjectId } from "./projects";
 import type { ProviderToolDefinition } from "./providers";
 

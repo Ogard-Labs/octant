@@ -543,9 +543,9 @@ describe("ManagedWorktreeSetService and multi-repository worktree lifecycle", ()
         lockOrder.push(receiptId);
         await run();
       },
-      purgeChatAttachments: async () => undefined,
-      purgeWorkAttachments: async () => undefined,
-      purgeCodeAttachments: async () => undefined,
+      purgeFolderlessAttachments: async () => undefined,
+      purgeFolderAttachments: async () => undefined,
+      purgeCheckoutAttachments: async () => undefined,
       purgeGeneratedImages: async () => undefined,
       purgeBrowserCaptures: async () => undefined,
       purgeAgentMessages: async () => undefined,

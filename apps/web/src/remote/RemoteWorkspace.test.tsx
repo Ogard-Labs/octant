@@ -1,7 +1,8 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ContextClient } from "@octant/client-runtime/context-client";
 import type { ReplicaSyncStatusClient } from "@octant/client-runtime/replica-sync-status-client";
-import type { ChatClient } from "@octant/client-runtime/chat-client";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { FolderlessThreadClient } from "@octant/client-runtime/folderless-thread-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import type { ProjectBrowserClient } from "@octant/client-runtime/project-browser-client";
 import type { ProjectTerminalClient } from "@octant/client-runtime/project-terminal-client";
@@ -9,12 +10,12 @@ import type { ProviderClient } from "@octant/client-runtime/provider-client";
 import type { WorkMutationClient } from "@octant/client-runtime/work-mutation-client";
 import type { WorkRequestClient } from "@octant/client-runtime/work-request-client";
 import type { FolderThreadClient } from "@octant/client-runtime/folder-thread-client";
-import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
+import type { FolderTurnClient } from "@octant/client-runtime/folder-turn-client";
 import {
-  decodeChatBootstrap,
+  decodeFolderlessThreadBootstrap,
   decodeFolderlessThreadView,
   type ThreadWithoutFolder,
-} from "@octant/contracts/chat";
+} from "@octant/contracts/folderless-threads";
 import {
   decodeThreadExternalContentClearOutcome,
   decodeThreadExternalContentState,
@@ -31,7 +32,7 @@ import {
   decodeFolderThreadBootstrap,
   decodeFolderThreadTranscript,
   decodeFolderThreadTranscriptWindow,
-  type CodeBootstrap,
+  type CheckoutThreadBootstrap,
 } from "@octant/contracts";
 import { decodeCommandCredentialResult } from "@octant/contracts/command-credentials";
 import { defaultShellSettings } from "@octant/domain";
@@ -69,15 +70,15 @@ function unused<T extends object>(label: string): T {
   });
 }
 
-function workClients(
+function folderThreadClients(
   folderThread: Pick<FolderThreadClient, "bootstrap" | "navigation">,
   replyDetailRead: RemoteProductClients["replyDetail"]["read"] = async () => undefined,
 ): RemoteProductClients {
   return {
     chat: {
-      ...unused<ChatClient>("chat"),
+      ...unused<FolderlessThreadClient>("chat"),
       bootstrap: async () =>
-        decodeChatBootstrap({
+        decodeFolderlessThreadBootstrap({
           settings: {
             defaultProviderInstanceId: "10000000-0000-4000-8000-000000000001",
             defaultModelId: "model-a",
@@ -91,10 +92,10 @@ function workClients(
         }),
       navigation: async () => ({ threads: [] }),
       toolsOffReadOnly: true,
-    } as unknown as ChatClient,
+    } as unknown as FolderlessThreadClient,
     canvas: unused<RemoteProductClients["canvas"]>("canvas"),
     code: {
-      ...unused<CodeClient>("code"),
+      ...unused<CheckoutThreadClient>("code"),
       bootstrap: async () => ({
         threads: [],
         checkouts: [],
@@ -107,7 +108,7 @@ function workClients(
         },
       }),
       navigation: async () => ({ threads: [], runtime: [], activity: [] }),
-    } as unknown as CodeClient,
+    } as unknown as CheckoutThreadClient,
     syncStatus: unused<ReplicaSyncStatusClient>("syncStatus"),
     project: unused<ProjectClient>("project"),
     folderBrowse: unused<RemoteProductClients["folderBrowse"]>("folderBrowse"),
@@ -129,7 +130,7 @@ function workClients(
       bootstrap: folderThread.bootstrap,
       navigation: folderThread.navigation,
     },
-    workTurn: unused<WorkTurnClient>("workTurn"),
+    folderTurn: unused<FolderTurnClient>("folderTurn"),
     workMutation: unused<WorkMutationClient>("workMutation"),
     workRequest: unused<WorkRequestClient>("workRequest"),
     replyDetail: { read: replyDetailRead, setThreadLevel: async () => undefined },
@@ -202,7 +203,7 @@ function coordinatorFixture() {
     threads: [coordinator],
     activity: [],
     runtime: [],
-  } as unknown as CodeBootstrap;
+  } as unknown as CheckoutThreadBootstrap;
   let workerId = "";
   const executeOperation = vi.fn(async (command: { operationId: string }) => ({
     kind: "provider-turn-state",
@@ -210,7 +211,7 @@ function coordinatorFixture() {
     state: "running",
   }));
   const code = {
-    ...unused<CodeClient>("code"),
+    ...unused<CheckoutThreadClient>("code"),
     bootstrap: vi.fn(async () => bootstrap),
     navigation: vi.fn(async () => ({ threads: [coordinator], activity: [], runtime: [] })),
     thread: vi.fn(async () => ({ thread: coordinator, checkout, lastSequence: 0 })),
@@ -255,9 +256,9 @@ function coordinatorFixture() {
       byteLength: 16,
     })),
     executeOperation,
-  } as unknown as CodeClient;
+  } as unknown as CheckoutThreadClient;
   const clients = {
-    ...workClients({
+    ...folderThreadClients({
       bootstrap: async () => decodeFolderThreadBootstrap({ threads: [] }),
       navigation: async () => ({ threads: [], runtime: [] }),
     }),
@@ -350,7 +351,11 @@ describe("RemoteWorkspace", () => {
     const bootstrap = vi.fn(async () => decodeFolderThreadBootstrap({ threads }));
     const navigation = vi.fn(async () => ({ threads, runtime: [] }));
     render(
-      <RemoteWorkspace clients={workClients({ bootstrap, navigation })} connected mode="work" />,
+      <RemoteWorkspace
+        clients={folderThreadClients({ bootstrap, navigation })}
+        connected
+        mode="work"
+      />,
     );
 
     await act(async () => {
@@ -377,10 +382,8 @@ describe("RemoteWorkspace", () => {
     const navigation = vi.fn(async () => ({ threads, runtime: [] }));
     const quiet: MachineChangeRevisions = {
       computerUse: 0,
-      chatNavigation: 0,
-      workNavigation: 0,
-      workSettings: 0,
-      codeNavigation: 0,
+      navigation: { [THREAD_ROUTE.text]: 0, [THREAD_ROUTE.folder]: 0, [THREAD_ROUTE.checkout]: 0 },
+      folderSettings: 0,
       projects: 0,
       extensions: 0,
       imageJobs: 0,
@@ -393,7 +396,7 @@ describe("RemoteWorkspace", () => {
       accessActivity: 0,
       changeNotices: 0,
     };
-    const clients = workClients({ bootstrap, navigation });
+    const clients = folderThreadClients({ bootstrap, navigation });
     const view = render(
       <RemoteWorkspace
         actsAsHostPerson
@@ -417,7 +420,7 @@ describe("RemoteWorkspace", () => {
         actsAsHostPerson
         clients={clients}
         connected
-        machineChanges={{ ...quiet, workNavigation: 1 }}
+        machineChanges={{ ...quiet, navigation: { ...quiet.navigation, [THREAD_ROUTE.folder]: 1 } }}
         mode="work"
       />,
     );
@@ -435,7 +438,7 @@ describe("RemoteWorkspace", () => {
     const navigation = vi.fn(async () => ({ threads: [], runtime: [] }));
     render(
       <RemoteWorkspace
-        clients={workClients({ bootstrap, navigation }, read)}
+        clients={folderThreadClients({ bootstrap, navigation }, read)}
         connected
         mode="work"
       />,
@@ -784,7 +787,7 @@ describe("RemoteWorkspace", () => {
         thread: fullAccessThread,
       })),
       executeOperation,
-    } as unknown as CodeClient;
+    } as unknown as CheckoutThreadClient;
     const captureId = "c2000000-0000-4000-8000-000000000001";
     const listSteps = vi.fn(async () => ({
       steps: [
@@ -1061,7 +1064,7 @@ describe("RemoteWorkspace", () => {
       threads: [thread],
       activity: [],
       runtime: [],
-    } as unknown as CodeBootstrap;
+    } as unknown as CheckoutThreadBootstrap;
     const codexInstance = decodeProviderInstance({
       id: instanceId,
       displayName: "Codex",
@@ -1123,7 +1126,7 @@ describe("RemoteWorkspace", () => {
       ],
     }));
     const code = {
-      ...unused<CodeClient>("code"),
+      ...unused<CheckoutThreadClient>("code"),
       bootstrap: vi.fn(async () => bootstrap),
       navigation: vi.fn(async () => ({ threads: [thread], activity: [], runtime: [] })),
       thread: vi.fn(async () => ({ thread, checkout, lastSequence: 0 })),
@@ -1146,8 +1149,8 @@ describe("RemoteWorkspace", () => {
         designationVersion: 0,
         proposals: [],
       })),
-    } as unknown as CodeClient;
-    const baseClients = workClients({
+    } as unknown as CheckoutThreadClient;
+    const baseClients = folderThreadClients({
       bootstrap: async () => decodeFolderThreadBootstrap({ threads: [] }),
       navigation: async () => ({ threads: [], runtime: [] }),
     });
@@ -1258,7 +1261,7 @@ describe("RemoteWorkspace", () => {
           { operationId, contentId: replyId, text: "I need the token." },
         ],
       })),
-    } as unknown as CodeClient;
+    } as unknown as CheckoutThreadClient;
     const user = userEvent.setup();
     const { unmount } = render(
       <RemoteWorkspace
@@ -1637,7 +1640,7 @@ describe("RemoteWorkspace", () => {
         },
       ],
     }));
-    const baseWork = workClients({
+    const baseWork = folderThreadClients({
       bootstrap: async () => decodeFolderThreadBootstrap({ threads: [folderThread] }),
       navigation: async () => ({ threads: [folderThread], runtime: [] }),
     });
@@ -1667,7 +1670,7 @@ describe("RemoteWorkspace", () => {
         ...baseWork.folderThread,
         readFollowUp: vi.fn(async () => ({ threadId: folderThread.id, followUpVersion: 0 })),
       } as unknown as FolderThreadClient,
-      workTurn: {
+      folderTurn: {
         list: vi.fn(async () => ({ turns: [] })),
         window: vi.fn(async () => ({ turns: [], hasEarlier: false })),
         subscribe: vi.fn(async function* (_id: unknown, signal: AbortSignal) {
@@ -1676,7 +1679,7 @@ describe("RemoteWorkspace", () => {
           );
           yield* [];
         }),
-      } as unknown as WorkTurnClient,
+      } as unknown as FolderTurnClient,
       workMutation: {
         list: vi.fn(async () => ({ mutations: [] })),
       } as unknown as WorkMutationClient,
@@ -1786,7 +1789,7 @@ describe("RemoteWorkspace", () => {
           },
         ],
       })),
-    } as unknown as CodeClient;
+    } as unknown as CheckoutThreadClient;
     const handoffClients: RemoteProductClients = {
       ...clients,
       code: handoffCode,
@@ -1880,7 +1883,7 @@ describe("RemoteWorkspace", () => {
         checkout: remoteCheckout,
         lastSequence: 0,
       })),
-    } as unknown as CodeClient;
+    } as unknown as CheckoutThreadClient;
     let state: "suspended" | "running" = "suspended";
     let resolveWake: (() => void) | undefined;
     const cloudMachinesCommand = vi.fn(
@@ -2030,7 +2033,7 @@ describe("RemoteWorkspace", () => {
         },
       ],
     }));
-    const base = workClients(
+    const base = folderThreadClients(
       {
         bootstrap: async () => decodeFolderThreadBootstrap({ threads: [thread] }),
         navigation: async () => ({ threads: [thread], runtime: [] }),
@@ -2095,14 +2098,14 @@ describe("RemoteWorkspace", () => {
           memory: [],
         }),
       } as unknown as ProjectClient,
-      workTurn: {
-        ...unused<WorkTurnClient>("workTurn"),
+      folderTurn: {
+        ...unused<FolderTurnClient>("folderTurn"),
         transcript: async () => transcript as never,
         window: async () => transcript as never,
         subscribe: async function* () {
           // settled transcript only
         },
-      } as unknown as WorkTurnClient,
+      } as unknown as FolderTurnClient,
       workRequest: {
         ...unused<WorkRequestClient>("workRequest"),
         list: async () => ({ requests: [] }) as never,
@@ -2503,7 +2506,7 @@ describe("RemoteWorkspace", () => {
           ...(await clients.code.thread(coordinator.id)),
           thread: fullAccessThread,
         })),
-      } as unknown as CodeClient;
+      } as unknown as CheckoutThreadClient;
       const taint = fakeOutsideContentClient(String(fullAccessThread.id), 6);
       const user = userEvent.setup();
 
@@ -2567,11 +2570,11 @@ describe("RemoteWorkspace", () => {
       });
     }
 
-    function pairedChatClients(
+    function pairedFolderlessThreadClients(
       threads: ReadonlyArray<ThreadWithoutFolder>,
-      thread: ChatClient["thread"],
+      thread: FolderlessThreadClient["thread"],
     ): RemoteProductClients {
-      const baseClients = workClients({
+      const baseClients = folderThreadClients({
         bootstrap: async () => decodeFolderThreadBootstrap({ threads: [] }),
         navigation: async () => ({ threads: [], runtime: [] }),
       });
@@ -2609,8 +2612,9 @@ describe("RemoteWorkspace", () => {
     it("waits for the matching Chat view before offering sharing on an older list", async () => {
       const user = userEvent.setup();
       const pending = Promise.withResolvers<typeof restrictedView>();
-      const clients = pairedChatClients([chatView.thread, olderView.thread], async (id) =>
-        id === chatView.thread.id ? chatView : pending.promise,
+      const clients = pairedFolderlessThreadClients(
+        [chatView.thread, olderView.thread],
+        async (id) => (id === chatView.thread.id ? chatView : pending.promise),
       );
       render(<RemoteWorkspace actsAsHostPerson clients={clients} connected mode="chat" />);
 
@@ -2628,8 +2632,9 @@ describe("RemoteWorkspace", () => {
 
     it("keeps Tools off titles hidden across thread switches after access narrows", async () => {
       const user = userEvent.setup();
-      const clients = pairedChatClients([chatView.thread, olderView.thread], async (id) =>
-        id === chatView.thread.id ? chatView : restrictedView,
+      const clients = pairedFolderlessThreadClients(
+        [chatView.thread, olderView.thread],
+        async (id) => (id === chatView.thread.id ? chatView : restrictedView),
       );
       const { rerender } = render(
         <RemoteWorkspace actsAsHostPerson clients={clients} connected mode="chat" />,
@@ -2652,7 +2657,7 @@ describe("RemoteWorkspace", () => {
     });
 
     it("keeps a listed Tools off chat unshareable when its view omits the flag", async () => {
-      const clients = pairedChatClients([restrictedView.thread], async () => olderView);
+      const clients = pairedFolderlessThreadClients([restrictedView.thread], async () => olderView);
       render(<RemoteWorkspace actsAsHostPerson clients={clients} connected mode="chat" />);
       await userEvent.click(await screen.findByRole("button", { name: "Private chat" }));
       expect(await screen.findByRole("heading", { name: "Private chat" })).toBeInTheDocument();
@@ -2663,14 +2668,19 @@ describe("RemoteWorkspace", () => {
       const user = userEvent.setup();
       const folderlessThreadId = chatView.thread.id;
       const chatTaint = fakeOutsideContentClient(folderlessThreadId, 2);
-      const chatClients: RemoteProductClients = {
-        ...pairedChatClients([chatView.thread], async () => chatView),
+      const folderlessThreadClients: RemoteProductClients = {
+        ...pairedFolderlessThreadClients([chatView.thread], async () => chatView),
         externalContent: chatTaint.externalContent,
         externalContentHostPerson: chatTaint.externalContentHostPerson,
       };
 
       const { unmount } = render(
-        <RemoteWorkspace actsAsHostPerson clients={chatClients} connected mode="chat" />,
+        <RemoteWorkspace
+          actsAsHostPerson
+          clients={folderlessThreadClients}
+          connected
+          mode="chat"
+        />,
       );
       await user.click(await screen.findByRole("button", { name: "Paired chat" }));
       const chatMark = await screen.findByRole("button", { name: "Outside content, review" });
@@ -2689,10 +2699,10 @@ describe("RemoteWorkspace", () => {
 
       const folderThread = hostCreatedThread();
       const workTaint = fakeOutsideContentClient(String(folderThread.id), 3);
-      const workBootstrap = decodeFolderThreadBootstrap({ threads: [folderThread] });
+      const folderThreadBootstrap = decodeFolderThreadBootstrap({ threads: [folderThread] });
       const workTestClients: RemoteProductClients = {
-        ...workClients({
-          bootstrap: async () => workBootstrap,
+        ...folderThreadClients({
+          bootstrap: async () => folderThreadBootstrap,
           navigation: async () => ({ threads: [folderThread], runtime: [] }),
         }),
         project: {
@@ -2705,11 +2715,11 @@ describe("RemoteWorkspace", () => {
         },
         folderThread: {
           ...unused<FolderThreadClient>("folderThread"),
-          bootstrap: vi.fn(async () => workBootstrap),
+          bootstrap: vi.fn(async () => folderThreadBootstrap),
           navigation: vi.fn(async () => ({ threads: [folderThread], runtime: [] })),
         } as unknown as FolderThreadClient,
-        workTurn: {
-          ...unused<WorkTurnClient>("workTurn"),
+        folderTurn: {
+          ...unused<FolderTurnClient>("folderTurn"),
           transcript: vi.fn(async () =>
             decodeFolderThreadTranscript({ threadId: folderThread.id, turns: [] }),
           ),
@@ -2729,7 +2739,7 @@ describe("RemoteWorkspace", () => {
             );
             yield* [];
           }),
-        } as unknown as WorkTurnClient,
+        } as unknown as FolderTurnClient,
         workMutation: {
           ...unused<WorkMutationClient>("workMutation"),
           list: vi.fn(async () => ({ items: [] })),
@@ -2872,7 +2882,7 @@ describe("RemoteWorkspace", () => {
           yield* [];
         }),
         watchTerminal: undefined,
-      } as unknown as CodeClient,
+      } as unknown as CheckoutThreadClient,
     };
 
     const user = userEvent.setup();
@@ -3020,7 +3030,7 @@ describe("RemoteWorkspace", () => {
           yield* [];
         }),
         watchTerminal: undefined,
-      } as unknown as CodeClient,
+      } as unknown as CheckoutThreadClient,
     };
 
     const user = userEvent.setup();
@@ -3234,8 +3244,8 @@ describe("RemoteWorkspace", () => {
         modelId: "gpt-image-2",
       },
     });
-    const chatClients = {
-      ...workClients({
+    const folderlessThreadClients = {
+      ...folderThreadClients({
         bootstrap: async () => decodeFolderThreadBootstrap({ threads: [] }),
         navigation: async () => ({ threads: [], runtime: [] }),
       }),
@@ -3252,13 +3262,18 @@ describe("RemoteWorkspace", () => {
     };
 
     const full = render(
-      <RemoteWorkspace actsAsHostPerson clients={chatClients} connected mode="chat" />,
+      <RemoteWorkspace actsAsHostPerson clients={folderlessThreadClients} connected mode="chat" />,
     );
     expect(await screen.findByRole("button", { name: "Ask again" })).toBeVisible();
     full.unmount();
 
     render(
-      <RemoteWorkspace actsAsHostPerson={false} clients={chatClients} connected mode="chat" />,
+      <RemoteWorkspace
+        actsAsHostPerson={false}
+        clients={folderlessThreadClients}
+        connected
+        mode="chat"
+      />,
     );
     await waitFor(() => expect(screen.getByText("No threads yet")).toBeVisible());
     expect(screen.queryByRole("button", { name: "Ask again" })).toBeNull();
@@ -3331,7 +3346,7 @@ describe("RemoteWorkspace", () => {
       updatedAt: now,
     });
     const workFixtureClients = {
-      ...workClients({
+      ...folderThreadClients({
         bootstrap: async () => decodeFolderThreadBootstrap({ threads: [thread] }),
         navigation: async () => ({ threads: [thread], runtime: [] }),
       }),
@@ -3362,8 +3377,8 @@ describe("RemoteWorkspace", () => {
         readFollowUp: async () => ({ threadId: thread.id, followUpVersion: 0 }),
         execute: vi.fn(),
       } as unknown as FolderThreadClient,
-      workTurn: {
-        ...unused<WorkTurnClient>("workTurn"),
+      folderTurn: {
+        ...unused<FolderTurnClient>("folderTurn"),
         transcript: async () => ({
           threadId: thread.id,
           turns: [],
@@ -3377,7 +3392,7 @@ describe("RemoteWorkspace", () => {
           yield* [];
         },
         readActive: async () => ({ turn: undefined }),
-      } as unknown as WorkTurnClient,
+      } as unknown as FolderTurnClient,
       workMutation: {
         ...unused<WorkMutationClient>("workMutation"),
         list: async () => ({ mutations: [] }),

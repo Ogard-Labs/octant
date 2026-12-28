@@ -5,7 +5,10 @@ import {
   type MovedConversation,
 } from "@octant/contracts/thread-move-requests";
 import { redactSecretsAndPrivateKeys } from "@octant/domain/secret-shaped-text-policy";
-import { readChatContent, writeChatContent } from "../persistence/chatProjection";
+import {
+  readFolderlessContent,
+  writeFolderlessContent,
+} from "../persistence/folderlessThreadProjection";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 import { redactHostSecrets } from "../process/secretRedaction";
 import { portableText } from "./movePreflight";
@@ -131,7 +134,7 @@ export function checkedMoveNote(text: string | undefined, expected: string | und
 export function storeMoveNote(connection: SqliteConnection, threadId: string, text: string) {
   const contentId = randomUUID();
   const sum = digest(text);
-  writeChatContent(connection, {
+  writeFolderlessContent(connection, {
     contentId,
     threadId,
     role: "move-note",
@@ -149,7 +152,7 @@ export function readMoveNote(
   expected?: string,
 ) {
   if (!contentId || !expected) return;
-  const stored = readChatContent(connection, contentId);
+  const stored = readFolderlessContent(connection, contentId);
   if (stored?.threadId === threadId && stored.role === "move-note" && stored.digest === expected)
     return checkedMoveNote(stored.body, expected);
 }

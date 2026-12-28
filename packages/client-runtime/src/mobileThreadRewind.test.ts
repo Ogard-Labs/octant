@@ -2,7 +2,7 @@ import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   CodeOperationId,
   CodeRewindFilesUnavailableReason,
-  CodeTurnChangedFiles,
+  CheckoutTurnChangedFiles,
   decodeHostAnswer,
 } from "@octant/contracts";
 import { Schema } from "effect";
@@ -16,10 +16,10 @@ import {
   forkMobileCheckoutThread,
   mobileChatMessages,
   mobileCodeRewindFilesOffer,
-  mobileCodeTurnTargets,
+  mobileCheckoutTurnTargets,
   mobileForkTitle,
   mobileRewindScopes,
-  mobileWorkTurnTargets,
+  mobileFolderTurnTargets,
   previewMobileCodeRewind,
   rewindMobileFolderlessThread,
   rewindMobileCheckoutThread,
@@ -135,7 +135,7 @@ describe("mobile fork and rewind", () => {
         },
         turn(2, 50, 20),
       ],
-      // Mirrors SQLite readChatContentBodies ordering by content_id ASC.
+      // Mirrors SQLite readFolderlessContentBodies ordering by content_id ASC.
       contents: [
         content(10, "assistant", "later retry reply"),
         content(20, "assistant", "second reply"),
@@ -443,7 +443,7 @@ describe("mobile fork and rewind", () => {
       files: Schema.Union([
         Schema.Struct({
           kind: Schema.Literal("changes"),
-          changes: CodeTurnChangedFiles,
+          changes: CheckoutTurnChangedFiles,
         }),
         Schema.Struct({ kind: Schema.Literal("unchanged") }),
         Schema.Struct({
@@ -510,18 +510,18 @@ describe("mobile fork and rewind", () => {
       { requestId: uuid(1), prompt: "first" },
       { requestId: uuid(2), prompt: "second" },
     ] as never;
-    expect(mobileWorkTurnTargets(turns, 0, "user")).toEqual({
+    expect(mobileFolderTurnTargets(turns, 0, "user")).toEqual({
       rewindFromId: uuid(1),
       rewindPrompt: "first",
       removedTurns: 2,
     });
-    expect(mobileWorkTurnTargets(turns, 0, "assistant")).toEqual({
+    expect(mobileFolderTurnTargets(turns, 0, "assistant")).toEqual({
       forkThroughId: uuid(1),
       rewindFromId: uuid(2),
       rewindPrompt: "second",
       removedTurns: 1,
     });
-    expect(mobileWorkTurnTargets(turns, 1, "assistant").rewindFromId).toBeUndefined();
+    expect(mobileFolderTurnTargets(turns, 1, "assistant").rewindFromId).toBeUndefined();
   });
 
   it("offers a Code fork only after a finished turn and returns no empty prompt", () => {
@@ -530,10 +530,10 @@ describe("mobile fork and rewind", () => {
       { operationId: uuid(2), status: "completed", prompt: "" },
       { operationId: uuid(3), status: "completed", prompt: "third" },
     ];
-    expect(mobileCodeTurnTargets(turns, 1, "user").forkThroughId).toBeUndefined();
-    expect(mobileCodeTurnTargets(turns, 1, "user").rewindPrompt).toBeUndefined();
-    expect(mobileCodeTurnTargets(turns, 2, "user").forkThroughId).toBe(uuid(2));
-    expect(mobileCodeTurnTargets(turns, 0, "assistant").rewindPrompt).toBeUndefined();
+    expect(mobileCheckoutTurnTargets(turns, 1, "user").forkThroughId).toBeUndefined();
+    expect(mobileCheckoutTurnTargets(turns, 1, "user").rewindPrompt).toBeUndefined();
+    expect(mobileCheckoutTurnTargets(turns, 2, "user").forkThroughId).toBe(uuid(2));
+    expect(mobileCheckoutTurnTargets(turns, 0, "assistant").rewindPrompt).toBeUndefined();
   });
 
   it("returns no message to the composer where somebody else wrote it", () => {
@@ -551,10 +551,10 @@ describe("mobile fork and rewind", () => {
       turns: chatView.turns.map((turn) => ({ ...turn, sender })),
     } as never;
     for (const targets of [
-      mobileWorkTurnTargets(work, 1, "user"),
-      mobileWorkTurnTargets(work, 0, "assistant"),
-      mobileCodeTurnTargets(code, 1, "user"),
-      mobileCodeTurnTargets(code, 0, "assistant"),
+      mobileFolderTurnTargets(work, 1, "user"),
+      mobileFolderTurnTargets(work, 0, "assistant"),
+      mobileCheckoutTurnTargets(code, 1, "user"),
+      mobileCheckoutTurnTargets(code, 0, "assistant"),
       mobileChatMessages(chat)[0]?.targets,
     ]) {
       expect(targets?.rewindFromId).toBeDefined();

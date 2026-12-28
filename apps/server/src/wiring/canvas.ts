@@ -1,5 +1,5 @@
 import { type ThreadStream } from "@octant/contracts/thread-route";
-import { readToolEnabledThreadWithoutFolder } from "../chat/chatToolAuthority";
+import { readToolEnabledThreadWithoutFolder } from "../chat/folderlessToolAuthority";
 import { resolveCodeCheckoutRoot } from "../code/codeCheckoutRootResolver";
 import type { ExternalLinkedWorktreeBinding } from "../code/externalLinkedWorktreeStore";
 import type { LoadedManagedWorktreeSet } from "../code/managedWorktreeSetReceiptStore";
@@ -30,8 +30,8 @@ import {
 import type { StandaloneSkillRecord } from "@octant/contracts/extensions";
 import { Schema } from "effect";
 import { liveWorkFilesystem } from "../work/workFilesystemPort";
-import { MAX_CHAT_ATTACHMENT_BYTES } from "../chat/chatAttachmentStore";
-import { MAX_CODE_FILE_BODY_SIZE } from "../codeRoutes";
+import { MAX_CHAT_ATTACHMENT_BYTES } from "../chat/folderlessAttachmentStore";
+import { MAX_CODE_FILE_BODY_SIZE } from "../checkoutThreadRoutes";
 import { GitObservationPort } from "../code/gitObservationPort";
 import { GitMutationPort } from "../code/gitMutationPort";
 import { GitService } from "../code/gitService";
@@ -140,7 +140,7 @@ import type { FoundationsWiring } from "./foundations";
 import type { AgentRunsWiring } from "./agentRuns";
 import type { IntegrationsWiring } from "./integrations";
 import type { WorkspaceWiring } from "./workspace";
-import type { CodeWiring } from "./code";
+import type { CheckoutThreadWiring } from "./checkoutThreads";
 
 /**
  * Whether a Canvas's owning Work or Code thread is in Plan mode. Chat has no
@@ -206,7 +206,7 @@ export type CanvasDependencies = Pick<ServerStart, "options" | "persistence"> &
     "gistConnection" | "githubIntegrationIsEffective" | "threadOutsideContentMarks"
   > &
   Pick<WorkspaceWiring, "projectService" | "shellService"> &
-  Pick<CodeWiring, "folderBrowseService"> &
+  Pick<CheckoutThreadWiring, "folderBrowseService"> &
   Pick<
     ProvidersWiring,
     "chatDataDirectory" | "extensionApiService" | "imageJobService" | "videoJobService"

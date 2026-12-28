@@ -1,4 +1,4 @@
-import type { ProviderExecutionPolicy, WorkAccess } from "@octant/contracts";
+import type { ProviderExecutionPolicy, FolderThreadAccess } from "@octant/contracts";
 import type { ScriptedWorkflowLevel } from "@octant/contracts/scripted-workflows";
 import { permissionModeOf } from "@octant/domain/guardrail-policy";
 import { isScriptedWorkflowName } from "@octant/domain/scripted-workflow-policy";
@@ -545,8 +545,8 @@ export function refuseScriptedWorkflowToolInHostScope(
 // Levels
 
 /** A Work thread's access as a workflow level; Plan and no access have none. */
-export function scriptedWorkflowLevelOfWorkAccess(
-  access: WorkAccess | undefined,
+export function scriptedWorkflowLevelOfFolderThreadAccess(
+  access: FolderThreadAccess | undefined,
 ): ScriptedWorkflowLevel | undefined {
   return access === undefined || access === "plan" ? undefined : access;
 }

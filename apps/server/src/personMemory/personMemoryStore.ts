@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import {
   THREAD_RETENTION_EVENT_NAMES,
-  decodeChatDeleted,
+  decodeFolderlessThreadDeleted,
   decodeThreadRetentionThreadPurged,
   type CommittedAppend,
   type EventActor,
@@ -1004,7 +1004,10 @@ export class PersonMemoryStore {
         const purged = decodeThreadRetentionThreadPurged(event.payload);
         thread = { mode: purged.mode, threadId: String(purged.threadId) };
       } else if (event.eventName === "chat.deleted@1") {
-        thread = { mode: "chat", threadId: String(decodeChatDeleted(event.payload).threadId) };
+        thread = {
+          mode: "chat",
+          threadId: String(decodeFolderlessThreadDeleted(event.payload).threadId),
+        };
       }
       if (thread === undefined) continue;
       this.#gone.add(threadKey(thread));

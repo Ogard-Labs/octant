@@ -336,7 +336,7 @@ export async function readThreadProviderMentions(
       projectId: thread.projectId,
       threadId: String(thread.id),
       mode: "work",
-      // Matches WorkTurnService's launch policy so `@` never offers skills a turn switches off.
+      // Matches FolderTurnService's launch policy so `@` never offers skills a turn switches off.
       executionPolicy:
         thread.access === "auto-accept-edits" ? "auto-accept-edits" : "approval-gated",
     });

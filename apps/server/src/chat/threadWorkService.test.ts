@@ -111,14 +111,14 @@ function fixture(options?: {
       version: 1 as AggregateVersion,
       updatedAt: now,
     }),
-    readChatSettings: () => undefined,
+    readFolderlessSettings: () => undefined,
     readThreadWithoutFolder: (threadId: ThreadId) =>
       String(threadId) === ids.thread
         ? thread({ lifecycle: options?.lifecycle ?? "active" })
         : undefined,
     readThreadsWithoutFolder: () => [thread({ lifecycle: options?.lifecycle ?? "active" })],
     readFolderlessThreadView: () => undefined,
-    readChatContent: () => undefined,
+    readFolderlessContent: () => undefined,
     searchFolderlessThreads: () => [],
     readPendingChatPurges: () => [],
     status: () => ({ state: "current", integrity: "ok" }),

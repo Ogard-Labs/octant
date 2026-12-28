@@ -32,23 +32,23 @@ import {
   decodeThreadQueueMessageId,
   decodeWindowId,
   decodeThreadWithFolderGrant,
-  decodeWorkTurnState,
+  decodeFolderTurnState,
   type DeviceAccessLevel,
-  type WorkTurnState,
+  type FolderTurnState,
   type ProviderRuntimeEvent,
 } from "@octant/contracts";
 import type { ProviderConnection, ProviderDriver } from "@octant/provider-sdk/driver";
-import { ChatService } from "../chat/chatService";
+import { FolderlessThreadService } from "../chat/folderlessThreadService";
 import { ResearchRouter } from "../chat/research/researchRouter";
 import { ThreadWorkService } from "../chat/threadWorkService";
 import { ContextHarnessService } from "../context/contextHarnessService";
 import { makeProviderCapacityScheduler } from "../context/contextRuntime";
-import { CHAT_SETTINGS_AGGREGATE_ID } from "../persistence/chatProjection";
+import { CHAT_SETTINGS_AGGREGATE_ID } from "../persistence/folderlessThreadProjection";
 import { makePersistenceLive, Persistence } from "../persistence/persistenceService";
 import { ThreadMessageQueueService } from "./threadMessageQueueService";
 import { createThreadMessageQueueAuthority } from "./threadMessageQueueAuthority";
 import {
-  codeTurnParked,
+  checkoutTurnParked,
   createThreadMessageQueuePort,
   type ThreadMessageQueuePortDependencies,
 } from "./threadMessageQueuePorts";
@@ -361,7 +361,7 @@ describe("queued turn admission", () => {
         if (!returnAllowed) throw new Error("purged reference");
         return "Exact returned answer provenance; no execution authority.";
       });
-      const chat = new ChatService({
+      const chat = new FolderlessThreadService({
         resolveSideChatReturns: validateReturn,
         ...options,
         dataDirectory,
@@ -522,7 +522,7 @@ describe("queued turn admission", () => {
         updatedAt: now,
       };
       const folderThread = decodeThreadWithFolderGrant({ ...fields, workingDirectory: "docs" });
-      let workTurns: ReadonlyArray<WorkTurnState> = [];
+      let folderTurns: ReadonlyArray<FolderTurnState> = [];
       const replay = vi.fn<ThreadMessageQueuePortDependencies["journal"]["replayAggregate"]>(
         () => [],
       );
@@ -546,7 +546,7 @@ describe("queued turn admission", () => {
           const command = decodeStartFolderThreadTurnCommand(raw);
           return {
             kind: "accepted",
-            turn: decodeWorkTurnState({
+            turn: decodeFolderTurnState({
               requestId: command.requestId,
               threadId: command.threadId,
               turnId: command.turnId,
@@ -602,7 +602,7 @@ describe("queued turn admission", () => {
         work: {
           ...deps.work,
           readThread: () => folderThread,
-          listTurns: () => workTurns,
+          listTurns: () => folderTurns,
           startFirstTurn,
         },
         code: {
@@ -679,15 +679,20 @@ describe("queued turn admission", () => {
         const accepted = await startFirstTurn.mock.results[0]?.value;
         if (accepted?.kind !== "accepted") throw new Error("Expected Work admission.");
         const guard = startFirstTurn.mock.calls[0]?.[2]?.admissionCurrent;
-        workTurns = [accepted.turn];
+        folderTurns = [accepted.turn];
         expect(guard?.()).toBe(true);
-        workTurns = [decodeWorkTurnState({ ...accepted.turn, status: "cancelled" })];
+        folderTurns = [decodeFolderTurnState({ ...accepted.turn, status: "cancelled" })];
         expect(guard?.()).toBe(false);
-        workTurns = [
-          decodeWorkTurnState({ ...accepted.turn, turnId: "92000000-0000-4000-8000-000000000099" }),
+        folderTurns = [
+          decodeFolderTurnState({
+            ...accepted.turn,
+            turnId: "92000000-0000-4000-8000-000000000099",
+          }),
         ];
         expect(guard?.()).toBe(false);
-        workTurns = workTurns.map((turn) => decodeWorkTurnState({ ...turn, status: "cancelled" }));
+        folderTurns = folderTurns.map((turn) =>
+          decodeFolderTurnState({ ...turn, status: "cancelled" }),
+        );
         expect(guard?.()).toBe(false);
       } else {
         expect(executeOperation).toHaveBeenCalledWith(
@@ -1031,8 +1036,8 @@ describe("ordinary failure", () => {
       createdAt: now,
       updatedAt: now,
     });
-    const turn = (status: WorkTurnState["status"]) =>
-      decodeWorkTurnState({
+    const turn = (status: FolderTurnState["status"]) =>
+      decodeFolderTurnState({
         requestId: messageId,
         threadId,
         turnId: messageId,
@@ -1062,7 +1067,7 @@ describe("ordinary failure", () => {
         acceptedAt: now,
         updatedAt: now,
       });
-    let turns: ReadonlyArray<WorkTurnState> = [];
+    let turns: ReadonlyArray<FolderTurnState> = [];
     const port = createThreadMessageQueuePort({
       ...deps,
       work: { readThread: () => folderThread, listTurns: () => turns, startFirstTurn: vi.fn() },
@@ -1083,7 +1088,7 @@ describe("ordinary failure", () => {
     // A turn a restart or a person cut short, and one a person cancelled,
     // are not failures the queue may pass by itself.
     turns = [
-      decodeWorkTurnState({
+      decodeFolderTurnState({
         ...turn("failed"),
         failure: { category: "interrupted", message: "Octant restarted." },
       }),
@@ -1150,7 +1155,7 @@ describe("a turn parked on a usage limit", () => {
     updatedAt: now,
   };
 
-  const parked = decodeWorkTurnState({
+  const parked = decodeFolderTurnState({
     requestId: stopId,
     threadId,
     turnId: stopId,
@@ -1191,14 +1196,14 @@ describe("a turn parked on a usage limit", () => {
     const runtime = ManagedRuntime.make(makePersistenceLive({ dataDirectory }));
     const { deps } = setup();
     const scope = { mode: "work", threadId } as const;
-    const turns: WorkTurnState[] = [];
+    const turns: FolderTurnState[] = [];
     const startFirstTurn = vi.fn<ThreadMessageQueuePortDependencies["work"]["startFirstTurn"]>(
       async (_window, raw) => {
         const command = decodeStartFolderThreadTurnCommand(raw);
         const turn =
           command.requestId === parked.requestId
             ? parked
-            : decodeWorkTurnState({
+            : decodeFolderTurnState({
                 ...parked,
                 requestId: command.requestId,
                 turnId: command.turnId,
@@ -1246,7 +1251,7 @@ describe("a turn parked on a usage limit", () => {
         await port.reconcile({ scope, messageId: decodeThreadQueueMessageId(stopId) }),
       ).toEqual({ status: "accepted" });
 
-      const continuation = decodeWorkTurnState({
+      const continuation = decodeFolderTurnState({
         ...parked,
         requestId: randomUUID(),
         turnId: randomUUID(),
@@ -1562,7 +1567,7 @@ describe("a Code turn parked because its saved session could not be resumed", ()
 
   it("tells other readers which stopped turns keep a message waiting", () => {
     const keepsWaiting = (category?: string, releasedStopId?: string, state = "waiting") =>
-      codeTurnParked(
+      checkoutTurnParked(
         { journal: { replayAggregate: () => [started, parked(category)] } },
         releasedStopId === undefined ? {} : { releasedStopId },
         { id: operationId, state },

@@ -9,7 +9,7 @@ import {
   MAX_THREAD_MESSAGE_QUEUE_ITEMS,
   MAX_THREAD_MESSAGE_QUEUE_BYTES,
   MAX_THREAD_MESSAGE_QUEUE_ITEM_BYTES,
-  decodeChatDeleted,
+  decodeFolderlessThreadDeleted,
   decodeThreadMessageQueueScope,
   decodeThreadRetentionThreadPurged,
   THREAD_RETENTION_EVENT_NAMES,
@@ -1166,7 +1166,7 @@ export class ThreadMessageQueueService {
         continue;
       const deleted =
         event.eventName === "chat.deleted@1"
-          ? { mode: "chat", threadId: decodeChatDeleted(event.payload).threadId }
+          ? { mode: "chat", threadId: decodeFolderlessThreadDeleted(event.payload).threadId }
           : decodeThreadRetentionThreadPurged(event.payload);
       const scope = decodeThreadMessageQueueScope({
         mode: deleted.mode,

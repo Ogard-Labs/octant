@@ -29,7 +29,10 @@ import {
 import { Fragment, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { threadRowShortAge } from "../projects/threadRowShortAge";
-import type { CodeController, CheckoutThreadNavigationItem } from "./useCodeController";
+import type {
+  CheckoutThreadController,
+  CheckoutThreadNavigationItem,
+} from "./useCheckoutThreadController";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -38,7 +41,10 @@ import { threadBoardCardGroup } from "../threadBoard/threadBoardGrouping";
 import { threadRowState, threadStatusCount } from "../projects/threadRowState";
 import { checkoutThreadActivity, threadRest } from "../shell/shellModeRouting";
 import { ThreadRenameField } from "../projects/ThreadRenameField";
-import { CodeComposerAdapter, type CodeComposerSubmitInput } from "./composer/CodeComposerAdapter";
+import {
+  CheckoutComposerAdapter,
+  type CheckoutComposerSubmitInput,
+} from "./composer/CheckoutComposerAdapter";
 import { useWorktreeRemoteFacts } from "./composer/useWorktreeRemoteFacts";
 import { CodeProjectCoordination } from "./CodeProjectCoordination";
 import { CodeProjectCoordinatorStarting } from "./CodeProjectCoordinatorStarting";
@@ -51,13 +57,13 @@ type ProjectAccess = Parameters<typeof defaultPermissionModeFor>[0]["project"];
 
 export type CodeOverviewProps =
   | {
-      readonly controller: CodeController;
+      readonly controller: CheckoutThreadController;
       readonly onOpenReview?: () => void;
       readonly onOpenSurface?: (kind: CodeOverviewSurfaceKind) => void;
       readonly threadId: ThreadId;
     }
   | {
-      readonly controller: CodeController;
+      readonly controller: CheckoutThreadController;
       readonly onOpenThread: (threadId: ThreadId) => void;
       readonly onPinThread?: ((threadId: string, pinned: boolean) => void) | undefined;
       readonly projectId: ProjectId;
@@ -76,7 +82,7 @@ export type CodeOverviewProps =
         readonly modelId: ProviderModelId;
       }) => void;
       readonly onCreateThread?: (
-        input: CodeComposerSubmitInput,
+        input: CheckoutComposerSubmitInput,
         projectId: ProjectId,
         plannerReview?: PlannerProposalReview,
       ) => boolean | void | Promise<boolean | void>;
@@ -504,7 +510,7 @@ interface ThreadRowModel {
 function CodeProjectSessions(props: {
   readonly boardState: ProjectBoardState;
   readonly cards: ReadonlyArray<CodeBoardCard>;
-  readonly navigationThreads: CodeController["navigation"];
+  readonly navigationThreads: CheckoutThreadController["navigation"];
   readonly onRenameThread?: (threadId: string, title: string) => void;
   readonly onPinThread?: (threadId: string, pinned: boolean) => void;
   readonly onOpenThread: (threadId: ThreadId) => void;
@@ -924,7 +930,7 @@ function childAgentsLabel(agents: CodeBoardCard["childAgents"]): string | undefi
 }
 
 function CodeProjectQuickStart(props: {
-  readonly controller: CodeController;
+  readonly controller: CheckoutThreadController;
   readonly projectId: ProjectId;
   readonly projectName?: string;
   readonly projectAccess: ProjectAccess;
@@ -939,7 +945,7 @@ function CodeProjectQuickStart(props: {
     readonly modelId: ProviderModelId;
   }) => void;
   readonly onCreateThread?: (
-    input: CodeComposerSubmitInput,
+    input: CheckoutComposerSubmitInput,
     projectId: ProjectId,
   ) => boolean | void | Promise<boolean | void>;
   readonly newThreadWorkspace?: CodeNewThreadWorkspace;
@@ -992,7 +998,7 @@ function CodeProjectQuickStart(props: {
               />
             </label>
           )}
-          <CodeComposerAdapter
+          <CheckoutComposerAdapter
             {...(props.hosts === undefined ? {} : { hosts: props.hosts })}
             newThreadWorkspace={habit}
             projectId={props.projectId}

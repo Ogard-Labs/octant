@@ -86,7 +86,7 @@ behind its own approval and confinement rules.
 - **Debugger session host (8b).** `apps/server/src/code/codeToolchainRegistry.ts`
   detects built-in host PATH presets (Python `debugpy`, Node.js `js-debug`, Go
   `dlv`, LLDB `lldb-dap`) and resolves host-owner custom debug adapters from
-  `CodeSettings.codeToolchains` (configured in **Settings › Editor & terminal**
+  `CheckoutSettings.codeToolchains` (configured in **Settings › Editor & terminal**
   from a local window only), hashing each binary with SHA-256 on every start so
   any binary change invalidates prior confirmations; `debugConfigurationApprovals.ts`
   journals confirmations; `debugAdapterProcess.ts` launches the capsule with
@@ -110,7 +110,7 @@ behind its own approval and confinement rules.
   language-server presets (`pyright-langserver`, `rust-analyzer`, `gopls`,
   `sourcekit-lsp`) without auto-installing anything and resolve host-owner
   custom language servers configured in **Settings › Editor & terminal**
-  (mutating `CodeSettings.codeToolchains` requires a local window on the host).
+  (mutating `CheckoutSettings.codeToolchains` requires a local window on the host).
   Legacy stored `language-server` extension packages (`octant-language-server.json`)
   are retired: historical journal records decode losslessly and resolve as
   `host-prohibited`. `packages/domain/src/languageServerLaunchPolicy.ts`
@@ -131,7 +131,7 @@ behind its own approval and confinement rules.
   keeps the editor's file open and reads its diagnostics,
   `codeLanguageEditor.ts` turns Octant contracts into Monaco's shapes and the
   editor's states, `monacoRuntime.ts` shows the markers and answers
-  definitions, and `CodeSettingsView.tsx` holds the Settings › Editor & terminal switch
+  definitions, and `CheckoutSettingsView.tsx` holds the Settings › Editor & terminal switch
   (`bundledLanguageServer` in the Code settings).
 - **User-added servers (slice 5).** `@octant/plugin-api/language-server-package`
   is the public package document; `apps/server/src/extensions/languageServerPackage.ts`
@@ -1155,8 +1155,8 @@ extension lifecycle and review (`extensionLifecycleService.test.ts`,
 Seatbelt (`codeLanguageServiceProcess.test.ts`,
 `installedLanguageServersProcess.test.ts`), repository-tooling approvals and
 egress (`languageServerApprovals.test.ts`, `nativeHarnessEgress.hostile.test.ts`,
-`codeRoutes.test.ts`), editor wiring (`MonacoEditorPane.test.tsx`,
-`CodeSettingsView.test.tsx`), and `octant_code` provider conformance
+`checkoutThreadRoutes.test.ts`), editor wiring (`MonacoEditorPane.test.tsx`,
+`CheckoutSettingsView.test.tsx`), and `octant_code` provider conformance
 (`chatConformance.test.ts`, `codeOperationRuntime.test.ts`,
 `codeLanguageCoverage.test.ts`, `codeLanguageAgentTools.test.ts`,
 `codeLanguageReferences.test.ts`).

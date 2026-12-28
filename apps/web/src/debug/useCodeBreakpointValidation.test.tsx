@@ -7,9 +7,9 @@ import {
   decodeCodeFileId,
   decodeCodeFileMetadata,
   decodeCodeProjectFilePath,
-} from "@octant/contracts/code";
+} from "@octant/contracts/checkout-threads";
 import { decodeProjectId } from "@octant/contracts/projects";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import { CodeDebugWindowState, codeDebugThreadKey } from "./codeDebugWindowState";
 import { useCodeBreakpointValidation } from "./useCodeBreakpointValidation";
 const threadId = decodeThreadId("20000000-0000-4000-8000-000000000001");
@@ -70,7 +70,7 @@ function setup() {
   const held = new Promise<Uint8Array>((resolve) => {
     release = resolve;
   });
-  const client: Pick<CodeClient, "openFile" | "content"> = {
+  const client: Pick<CheckoutThreadClient, "openFile" | "content"> = {
     openFile: vi.fn(async () => opened()),
     content: vi.fn(() => held),
   };

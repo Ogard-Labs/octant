@@ -12,7 +12,7 @@ import type {
   ProjectId,
   WindowId,
 } from "@octant/contracts";
-import type { CodeWorktreeIgnoredFilesPolicy } from "@octant/contracts/code";
+import type { CodeWorktreeIgnoredFilesPolicy } from "@octant/contracts/checkout-threads";
 import { forReceipt } from "./boundedGit";
 import {
   ManagedRootGrantError,

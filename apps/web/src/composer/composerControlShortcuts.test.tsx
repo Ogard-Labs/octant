@@ -1,4 +1,4 @@
-import type { CodeWorktreeRef } from "@octant/contracts/code";
+import type { CodeWorktreeRef } from "@octant/contracts/checkout-threads";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";

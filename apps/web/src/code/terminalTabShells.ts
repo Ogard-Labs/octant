@@ -1,12 +1,12 @@
 import { THREAD_RESPONSE_MESSAGES } from "@octant/contracts/thread-responses";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { ProjectTerminalClient } from "@octant/client-runtime/project-terminal-client";
 import type { ThreadId } from "@octant/contracts/thread-id";
 import {
   decodeCodeTerminalId,
   type CodeCheckoutId,
   type CodeTerminalId,
-} from "@octant/contracts/code";
+} from "@octant/contracts/checkout-threads";
 import { decodeCodeOperationId } from "@octant/contracts/code-operations";
 import { stopWorkDockShell, type WorkDockShellPlace } from "../dockModules/workDockShells";
 import {
@@ -104,7 +104,7 @@ type ShellStop =
  * held there and is out of reach.
  */
 async function stopShell(
-  client: Pick<CodeClient, "executeOperation">,
+  client: Pick<CheckoutThreadClient, "executeOperation">,
   threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   shell: StartedShell,
@@ -144,7 +144,7 @@ async function stopShell(
  * shell may run on and the close says so.
  */
 export async function stopTabShells(input: {
-  readonly client: Pick<CodeClient, "executeOperation">;
+  readonly client: Pick<CheckoutThreadClient, "executeOperation">;
   readonly tabTerminalId: CodeTerminalId;
   readonly threadId: ThreadId;
   /** The thread's checkout now. */
@@ -221,7 +221,7 @@ export async function stopTabShells(input: {
  * stopped, so the tab stays and nothing is asked.
  */
 export async function closeTerminalTab(input: {
-  readonly client: Pick<CodeClient, "executeOperation" | "watchTerminal">;
+  readonly client: Pick<CheckoutThreadClient, "executeOperation" | "watchTerminal">;
   readonly tab: {
     readonly id: string;
     readonly threadId: ThreadId;

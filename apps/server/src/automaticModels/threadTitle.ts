@@ -27,7 +27,7 @@ import type { ProviderDriver } from "@octant/provider-sdk/driver";
 import { readSubscriptionOAuthCredential } from "@octant/provider-sdk/subscription-oauth";
 import { Schema } from "effect";
 import { completeOnceOutcome } from "../harness/nativeHarnessSingleShot";
-import { readAggregateVersion } from "../persistence/chatProjection";
+import { readAggregateVersion } from "../persistence/folderlessThreadProjection";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { readSpendCeiling } from "../persistence/spendCeilingProjection";
 import { redactHostSecrets } from "../process/secretRedaction";

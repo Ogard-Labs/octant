@@ -11,7 +11,7 @@
 import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { NonEmptyTrimmedString, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CodeCheckoutId, CodeRepositoryId } from "./code";
+import { CodeCheckoutId, CodeRepositoryId } from "./checkoutThreads";
 import { AggregateId, AggregateVersion, UtcTimestamp } from "./events";
 import {
   BindingRevisionId,

@@ -1,7 +1,7 @@
-import type { ChatAttempt, ProviderUsageLimit, WorkTurnState } from "@octant/contracts";
-import type { MobileCodeConversationTurn } from "@octant/client-runtime";
+import type { FolderlessAttempt, ProviderUsageLimit, FolderTurnState } from "@octant/contracts";
+import type { MobileCheckoutConversationTurn } from "@octant/client-runtime";
 import {
-  chatAttemptFailureSentence,
+  folderlessAttemptFailureSentence,
   stoppedByPerson,
   withoutPersonStop,
 } from "@octant/domain/turn-outcome-words";
@@ -29,7 +29,7 @@ function ended(kind: TurnOutcome["kind"], reason: string | undefined, reply: str
  * A waiting turn says why only when something cut it off: one that waits for an
  * answer has its card, and one held at a usage limit has `usageLimitLine`.
  */
-export function workTurnOutcome(turn: WorkTurnState): TurnOutcome | undefined {
+export function folderTurnOutcome(turn: FolderTurnState): TurnOutcome | undefined {
   const { failure } = turn;
   const reply = turn.response ?? "";
   if (turn.status === "cancelled") return { kind: "stopped" };
@@ -45,7 +45,7 @@ export function workTurnOutcome(turn: WorkTurnState): TurnOutcome | undefined {
   );
 }
 
-export function codeTurnOutcome(turn: MobileCodeConversationTurn): TurnOutcome | undefined {
+export function checkoutTurnOutcome(turn: MobileCheckoutConversationTurn): TurnOutcome | undefined {
   if (turn.status !== "failed" && turn.status !== "interrupted") return undefined;
   const text = turn.failure?.message ?? "";
   return stoppedByPerson({ status: turn.status, stopRequested: turn.stopRequested, text })
@@ -53,13 +53,13 @@ export function codeTurnOutcome(turn: MobileCodeConversationTurn): TurnOutcome |
     : ended(turn.status, text, turn.reply);
 }
 
-export function chatAttemptOutcome(attempt: ChatAttempt): TurnOutcome | undefined {
+export function folderlessAttemptOutcome(attempt: FolderlessAttempt): TurnOutcome | undefined {
   if (attempt.outcome === "cancelled") return { kind: "stopped" };
   if (attempt.outcome !== "failed" && attempt.outcome !== "interrupted") return undefined;
   // A usage limit has a line of its own (`usageLimitLine`), with its reset.
   return attempt.failure === undefined || attempt.usageLimit !== undefined
     ? { kind: attempt.outcome }
-    : { kind: attempt.outcome, reason: tShared(chatAttemptFailureSentence(attempt.failure)) };
+    : { kind: attempt.outcome, reason: tShared(folderlessAttemptFailureSentence(attempt.failure)) };
 }
 
 /**

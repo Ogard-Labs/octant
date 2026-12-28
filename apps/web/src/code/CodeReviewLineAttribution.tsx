@@ -1,8 +1,8 @@
 import "../styles/code-line-attribution.css";
 import { useContext, useEffect, useMemo, useState } from "react";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { ThreadId } from "@octant/contracts/thread-id";
-import { decodeCodeRelativePath, type CodeCheckoutId } from "@octant/contracts/code";
+import { decodeCodeRelativePath, type CodeCheckoutId } from "@octant/contracts/checkout-threads";
 import {
   MAX_CODE_LINE_ATTRIBUTION_LINES,
   type CodeLineAttributionQuery,
@@ -12,7 +12,7 @@ import {
 import { OctantButton } from "../ui/base/OctantButton";
 import { providerModelLabel } from "../providers/providerModelLabel";
 import { attributionTime, lineOriginLabel } from "./lineAttributionAction";
-import { CodeTurnAttributionRevealContext } from "./codeTurnAttributionReveal";
+import { CheckoutTurnAttributionRevealContext } from "./checkoutTurnAttributionReveal";
 import { diffModelRowSources, type ParsedDiffFile } from "./unifiedDiff";
 
 export interface CodeReviewLineMark {
@@ -42,11 +42,11 @@ export function useCodeReviewLineAttribution(input: {
   readonly text: string | undefined;
   readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
-  readonly read: CodeClient["readLineAttribution"];
+  readonly read: CheckoutThreadClient["readLineAttribution"];
   readonly capture: CodeLineAttributionQuery["capture"];
   readonly workingTree: boolean;
 }) {
-  const presentation = useContext(CodeTurnAttributionRevealContext);
+  const presentation = useContext(CheckoutTurnAttributionRevealContext);
   const [requested, setRequested] = useState<Request>();
   const [answer, setAnswer] = useState<Answer>();
   const read = input.read;

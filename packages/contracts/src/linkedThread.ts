@@ -2,7 +2,7 @@ import { Schema } from "effect";
 import { PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ExecutionResolutionReceipt } from "./agentProfile";
 import { AgentRunAuthority } from "./agentRun";
-import { CodeCheckoutId, CodeRepositoryId } from "./code";
+import { CodeCheckoutId, CodeRepositoryId } from "./checkoutThreads";
 import { AggregateVersion, UtcTimestamp } from "./events";
 import { HostId } from "./host";
 import { ThreadRoute } from "./threadRoute";

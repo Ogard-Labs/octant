@@ -2,10 +2,10 @@ import {
   decodeCodeLineAttributionResult,
   decodeCodeOperationId,
 } from "@octant/contracts/code-operations";
-import { CodeTurnAttributionRevealContext } from "./codeTurnAttributionReveal";
+import { CheckoutTurnAttributionRevealContext } from "./checkoutTurnAttributionReveal";
 import { DockBarContext } from "../shell/dockBarControls";
 import { createWorkspaceViewStore, WorkspaceViewStateContext } from "../shell/workspaceViewState";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import {
   MAX_CODE_DEBUG_BREAKPOINT_FILES,
   MAX_CODE_DEBUG_BREAKPOINTS_PER_FILE,
@@ -27,7 +27,7 @@ import { codeDebugThreadKey, codeDebugWindowState } from "../debug/codeDebugWind
 import { CodeDebugWindowState, fileBreakpoints } from "../debug/codeDebugWindowState";
 import { CodeDebugWindowStoreContext } from "../debug/CodeDebugWindowProvider";
 import { decodeProjectId } from "@octant/contracts/projects";
-import { decodeCodeFileMetadata } from "@octant/contracts/code";
+import { decodeCodeFileMetadata } from "@octant/contracts/checkout-threads";
 
 const codeStyles = readFileSync(resolve(import.meta.dirname, "../styles/code.css"), "utf8");
 
@@ -56,13 +56,13 @@ describe("MonacoEditorPane", () => {
     );
     const editor = runtime();
     render(
-      <CodeTurnAttributionRevealContext.Provider value={{ providers: [], reveal }}>
+      <CheckoutTurnAttributionRevealContext.Provider value={{ providers: [], reveal }}>
         <MonacoEditorPane
           client={{ ...client(), readLineAttribution }}
           file={file}
           loadRuntime={editor.loadRuntime}
         />
-      </CodeTurnAttributionRevealContext.Provider>,
+      </CheckoutTurnAttributionRevealContext.Provider>,
     );
     await waitFor(() => expect(editor.options?.onLineAttribution).toBeDefined());
     act(() => editor.options?.onLineAttribution?.(2, 4, 50));
@@ -1223,7 +1223,7 @@ describe("MonacoEditorPane language services", () => {
           ? diagnostics.shift()
           : diagnostics[0],
     );
-    return Object.assign(code, { syncLanguageDocument, readLanguage }) as CodeClient & {
+    return Object.assign(code, { syncLanguageDocument, readLanguage }) as CheckoutThreadClient & {
       readonly syncLanguageDocument: typeof syncLanguageDocument;
       readonly readLanguage: typeof readLanguage;
     };
@@ -1725,7 +1725,7 @@ function textFile(): Extract<CodeEditorFileProjection, { readonly state: "availa
 
 function client(
   options: { readonly saveResult?: unknown; readonly text?: string } = {},
-): CodeClient {
+): CheckoutThreadClient {
   return {
     searchTranscript: vi.fn(),
     bootstrap: vi.fn(),

@@ -1,21 +1,21 @@
 import { typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  cancelMobileChatWorkItem,
-  completeMobileChatFollowUp,
-  completeMobileChatWorkItem,
+  cancelMobileThreadWorkItem,
+  completeMobileFolderlessFollowUp,
+  completeMobileThreadWorkItem,
   decodeMobileModelOptionId,
   keepDeclaredModelOptionValues,
-  interruptMobileChatTurn,
-  latestActiveChatAttempt,
-  latestRetryableChatAttempt,
-  latestUsageLimitedChatAttempt,
+  interruptMobileFolderlessTurn,
+  latestActiveFolderlessAttempt,
+  latestRetryableFolderlessAttempt,
+  latestUsageLimitedFolderlessAttempt,
   loadMobileChatTail,
-  loadMobileEarlierChatTurns,
+  loadMobileEarlierFolderlessTurns,
   MobileInboxFailure,
   prependChatPage,
-  retryMobileChatTurn,
-  sendMobileChatTurn,
+  retryMobileFolderlessTurn,
+  sendMobileFolderlessTurn,
   type MobileChatTail,
   type MobileModelOption,
 } from "@octant/client-runtime";
@@ -25,7 +25,7 @@ import type {
   ThreadFollowUp,
   ThreadWorkItem,
 } from "@octant/contracts";
-import { chatSettingsToSend } from "../modelSettings";
+import { folderlessSettingsToSend } from "../modelSettings";
 import { runChatEventLoop } from "./chatEventLoop";
 import { modelOptionForThread } from "./pendingAttachments";
 import { runLoad, runMutation, sendThenReload } from "./runMutation";
@@ -143,9 +143,10 @@ export function useFolderlessThread(
   const [reconnecting, setReconnecting] = useState(false);
   const hasView = liveView !== undefined;
 
-  const activeAttempt = view === undefined ? undefined : latestActiveChatAttempt(view);
-  const retryableAttempt = view === undefined ? undefined : latestRetryableChatAttempt(view);
-  const usageLimitedAttempt = view === undefined ? undefined : latestUsageLimitedChatAttempt(view);
+  const activeAttempt = view === undefined ? undefined : latestActiveFolderlessAttempt(view);
+  const retryableAttempt = view === undefined ? undefined : latestRetryableFolderlessAttempt(view);
+  const usageLimitedAttempt =
+    view === undefined ? undefined : latestUsageLimitedFolderlessAttempt(view);
 
   useEffect(() => {
     liveSequence.current = undefined;
@@ -309,7 +310,7 @@ export function useFolderlessThread(
       decoded !== undefined &&
       (decoded.providerInstanceId !== String(view.thread.providerInstanceId) ||
         decoded.modelId !== String(view.thread.modelId));
-    const settingsToSend = chatSettingsToSend({
+    const settingsToSend = folderlessSettingsToSend({
       settings: selectedSettings,
       chosen: chosenValues,
       thread: view.thread.modelOptionValues,
@@ -362,7 +363,7 @@ export function useFolderlessThread(
         try {
           return await sendThenReload({
             send: () =>
-              sendMobileChatTurn({
+              sendMobileFolderlessTurn({
                 transport,
                 threadId: view.thread.id,
                 expectedVersion: view.thread.version,
@@ -408,7 +409,7 @@ export function useFolderlessThread(
   const stop = async () => {
     if (transport === undefined || view === undefined || activeAttempt === undefined) return;
     await mutateView(t("Stop failed."), () =>
-      interruptMobileChatTurn({
+      interruptMobileFolderlessTurn({
         transport,
         threadId: view.thread.id,
         expectedVersion: view.thread.version,
@@ -421,7 +422,7 @@ export function useFolderlessThread(
   const retry = async () => {
     if (transport === undefined || view === undefined || retryableAttempt === undefined) return;
     await mutateView(t("Retry failed."), () =>
-      retryMobileChatTurn({
+      retryMobileFolderlessTurn({
         transport,
         threadId: view.thread.id,
         expectedVersion: view.thread.version,
@@ -434,7 +435,7 @@ export function useFolderlessThread(
   const completeWorkItem = (item: ThreadWorkItem) => {
     if (transport === undefined || view === undefined) return;
     void mutateView(t("Could not complete the work item."), () =>
-      completeMobileChatWorkItem({
+      completeMobileThreadWorkItem({
         transport,
         threadId: String(view.thread.id),
         expectedVersion: view.workListVersion,
@@ -446,7 +447,7 @@ export function useFolderlessThread(
   const cancelWorkItem = (item: ThreadWorkItem) => {
     if (transport === undefined || view === undefined) return;
     void mutateView(t("Could not cancel the work item."), () =>
-      cancelMobileChatWorkItem({
+      cancelMobileThreadWorkItem({
         transport,
         threadId: String(view.thread.id),
         expectedVersion: view.workListVersion,
@@ -463,7 +464,11 @@ export function useFolderlessThread(
     if (threadId === undefined || earlier === "loading") return;
     setEarlier("loading");
     try {
-      const loadedPage = await loadMobileEarlierChatTurns(transport, threadId, String(oldest.id));
+      const loadedPage = await loadMobileEarlierFolderlessTurns(
+        transport,
+        threadId,
+        String(oldest.id),
+      );
       if (!guard.isSelected(identity)) return;
       const current = viewRef.current;
       // A newest read that replaced this run while the page loaded makes the page foreign.
@@ -505,7 +510,7 @@ export function useFolderlessThread(
   const completeFollowUp = (followUp: ThreadFollowUp) => {
     if (transport === undefined || view === undefined) return;
     void mutateView(t("Could not complete the follow-up."), () =>
-      completeMobileChatFollowUp({
+      completeMobileFolderlessFollowUp({
         transport,
         threadId: String(view.thread.id),
         expectedVersion: view.followUpVersion,

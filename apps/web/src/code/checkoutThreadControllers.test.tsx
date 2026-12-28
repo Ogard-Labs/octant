@@ -3,21 +3,27 @@ import {
   forgetTypedComposerText,
   threadDraftScope,
 } from "@octant/client-runtime/typed-composer-text";
-import { CodeClientFailure, type CodeClient } from "@octant/client-runtime/code-client";
+import {
+  CheckoutThreadClientFailure,
+  type CheckoutThreadClient,
+} from "@octant/client-runtime/checkout-thread-client";
 import type { ThreadId } from "@octant/contracts/thread-id";
-import type { CodeBootstrap, CheckoutThreadView } from "@octant/contracts/code";
+import type {
+  CheckoutThreadBootstrap,
+  CheckoutThreadView,
+} from "@octant/contracts/checkout-threads";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import {
   CheckoutThreadControllerSlots,
   createCheckoutThreadControllers,
-  useCheckoutThreadController,
+  useShownCheckoutThreadController,
   useCheckoutThreadShellFacts,
   useOpenCheckoutThreadProviderRequests,
 } from "./checkoutThreadControllers";
 import CodeWorkspaceTab from "./CodeWorkspaceTab";
-import { createCodeReadCursorStore } from "./useCodeController";
+import { createCheckoutThreadReadCursorStore } from "./useCheckoutThreadController";
 import { ThreadActivityRevisionsContext } from "../polling/ThreadActivityRevisions";
 
 function ProviderRequestReader(props: {
@@ -68,7 +74,7 @@ function thread(id: ThreadId, checkoutId: string, title: string): CheckoutThread
   } as never;
 }
 
-function bootstrap(): CodeBootstrap {
+function bootstrap(): CheckoutThreadBootstrap {
   return {
     checkouts: [checkout(checkoutA), checkout(checkoutB)],
     settings: {
@@ -89,7 +95,7 @@ async function* idleStream(signal: AbortSignal) {
   yield* [];
 }
 
-function client(): CodeClient {
+function client(): CheckoutThreadClient {
   return {
     bootstrap: vi.fn(async () => bootstrap()),
     queryBoard: vi.fn(),
@@ -135,7 +141,7 @@ function client(): CodeClient {
     ),
     readFollowUp: vi.fn(async (threadId: unknown) => ({ threadId, followUpVersion: 0 }) as never),
     executeFollowUp: vi.fn(),
-  } as unknown as CodeClient;
+  } as unknown as CheckoutThreadClient;
 }
 
 describe("CheckoutThreadControllerSlots", () => {
@@ -267,7 +273,7 @@ describe("CheckoutThreadControllerSlots", () => {
       <CheckoutThreadControllerSlots
         client={api}
         navigationBootstrap={bootstrap()}
-        readCursorStore={createCodeReadCursorStore()}
+        readCursorStore={createCheckoutThreadReadCursorStore()}
         registry={registry}
         threadIds={[threadA, threadB]}
       />,
@@ -287,7 +293,7 @@ describe("CheckoutThreadControllerSlots", () => {
     const api = client();
     const props = {
       client: api,
-      readCursorStore: createCodeReadCursorStore(),
+      readCursorStore: createCheckoutThreadReadCursorStore(),
       registry,
       threadIds: [threadA],
     };
@@ -308,11 +314,14 @@ describe("CheckoutThreadControllerSlots", () => {
       const registry = createCheckoutThreadControllers();
       const api = client();
       vi.mocked(api.thread).mockRejectedValueOnce(
-        new CodeClientFailure({ category: "unavailable", message: "Thread load unavailable" }),
+        new CheckoutThreadClientFailure({
+          category: "unavailable",
+          message: "Thread load unavailable",
+        }),
       );
       const props = {
         client: api,
-        readCursorStore: createCodeReadCursorStore(),
+        readCursorStore: createCheckoutThreadReadCursorStore(),
         registry,
         threadIds: [threadA],
       };
@@ -366,8 +375,8 @@ describe("CheckoutThreadControllerSlots", () => {
       subscribeOperation: vi.fn((_t: unknown, _o: unknown, _c: unknown, signal: AbortSignal) =>
         idleStream(signal),
       ),
-    } as unknown as CodeClient;
-    const readCursorStore = createCodeReadCursorStore();
+    } as unknown as CheckoutThreadClient;
+    const readCursorStore = createCheckoutThreadReadCursorStore();
     const tree = (threadMessageQueue: number) => (
       <ThreadActivityRevisionsContext.Provider
         value={{ browserCaptures: 0, toolApprovals: 0, threadFollowUps: 0, threadMessageQueue }}
@@ -430,10 +439,10 @@ describe("CheckoutThreadControllerSlots", () => {
       conversationWindow,
       operationContent: vi.fn(async () => new TextEncoder().encode("Add the index")),
       subscribeOperation,
-    } as unknown as CodeClient;
-    const readCursorStore = createCodeReadCursorStore();
+    } as unknown as CheckoutThreadClient;
+    const readCursorStore = createCheckoutThreadReadCursorStore();
     const idle = bootstrap();
-    const tree = (navigationBootstrap: CodeBootstrap) => (
+    const tree = (navigationBootstrap: CheckoutThreadBootstrap) => (
       <CheckoutThreadControllerSlots
         client={api}
         navigationBootstrap={navigationBootstrap}
@@ -456,7 +465,7 @@ describe("CheckoutThreadControllerSlots", () => {
     // Another window started a turn and the runtime took a message into it.
     // The window's thread list is all this one hears of it.
     turnsOfA = [turn];
-    const working = (sequence: number): CodeBootstrap => ({
+    const working = (sequence: number): CheckoutThreadBootstrap => ({
       ...idle,
       activity: [{ threadId: threadA, lastSequence: sequence }] as never,
       runtime: [{ threadId: threadA, executing: true }] as never,
@@ -532,20 +541,20 @@ describe("CheckoutThreadControllerSlots", () => {
         conversationWindow,
         operationContent: vi.fn(async () => new TextEncoder().encode("Add the index")),
         subscribeOperation,
-      } as unknown as CodeClient;
+      } as unknown as CheckoutThreadClient;
       return { api, conversationWindow, held, subscribeOperation };
     }
 
-    const working = (sequence: number): CodeBootstrap => ({
+    const working = (sequence: number): CheckoutThreadBootstrap => ({
       ...bootstrap(),
       activity: [{ threadId: threadA, lastSequence: sequence }] as never,
       runtime: [{ threadId: threadA, executing: true }] as never,
     });
 
-    function open(api: CodeClient, navigationBootstrap: CodeBootstrap) {
+    function open(api: CheckoutThreadClient, navigationBootstrap: CheckoutThreadBootstrap) {
       const registry = createCheckoutThreadControllers();
-      const readCursorStore = createCodeReadCursorStore();
-      const tree = (current: CodeBootstrap) => (
+      const readCursorStore = createCheckoutThreadReadCursorStore();
+      const tree = (current: CheckoutThreadBootstrap) => (
         <CheckoutThreadControllerSlots
           client={api}
           navigationBootstrap={current}
@@ -555,7 +564,10 @@ describe("CheckoutThreadControllerSlots", () => {
         />
       );
       const view = render(tree(navigationBootstrap));
-      return { registry, rerender: (current: CodeBootstrap) => view.rerender(tree(current)) };
+      return {
+        registry,
+        rerender: (current: CheckoutThreadBootstrap) => view.rerender(tree(current)),
+      };
     }
 
     it("follows the next turn in a thread whose last turn waits on the person", async () => {
@@ -586,7 +598,7 @@ describe("CheckoutThreadControllerSlots", () => {
 
     it("shows a turn that started and finished elsewhere between two reads of the list", async () => {
       const { api, conversationWindow, held } = host([providerTurn(asked, "completed")]);
-      const settled = (sequence: number): CodeBootstrap => ({
+      const settled = (sequence: number): CheckoutThreadBootstrap => ({
         ...bootstrap(),
         activity: [{ threadId: threadA, lastSequence: sequence }] as never,
       });
@@ -654,7 +666,7 @@ describe("CheckoutThreadControllerSlots", () => {
               })()
             : undefined,
         );
-        const settled = (sequence: number, parked = false): CodeBootstrap => ({
+        const settled = (sequence: number, parked = false): CheckoutThreadBootstrap => ({
           ...bootstrap(),
           activity: [{ threadId: threadA, lastSequence: sequence }] as never,
           ...(parked
@@ -773,7 +785,7 @@ describe("CheckoutThreadControllerSlots", () => {
 
     it("looks again on its own when its look at a settled thread failed", async () => {
       const { api, conversationWindow, held } = host([providerTurn(asked, "completed")]);
-      const settled = (sequence: number): CodeBootstrap => ({
+      const settled = (sequence: number): CheckoutThreadBootstrap => ({
         ...bootstrap(),
         activity: [{ threadId: threadA, lastSequence: sequence }] as never,
       });
@@ -793,7 +805,7 @@ describe("CheckoutThreadControllerSlots", () => {
     it("looks again when the read that opened the thread failed, though the list never moves", async () => {
       const { api, conversationWindow } = host([providerTurn(asked, "completed")]);
       conversationWindow.mockRejectedValueOnce(new Error("offline"));
-      const settled: CodeBootstrap = {
+      const settled: CheckoutThreadBootstrap = {
         ...bootstrap(),
         activity: [{ threadId: threadA, lastSequence: 4 }] as never,
       };
@@ -884,7 +896,7 @@ describe("CheckoutThreadControllerSlots", () => {
       <CheckoutThreadControllerSlots
         navigationBootstrap={bootstrap()}
         client={client()}
-        readCursorStore={createCodeReadCursorStore()}
+        readCursorStore={createCheckoutThreadReadCursorStore()}
         registry={registry}
         threadIds={[threadA, threadB]}
       />,
@@ -900,13 +912,13 @@ describe("CheckoutThreadControllerSlots", () => {
 
   it("lets go of a thread that was closed while the others keep running", async () => {
     const registry = createCheckoutThreadControllers();
-    const codeClient = client();
+    const checkoutThreadClient = client();
     const navigationBootstrap = bootstrap();
-    const readCursorStore = createCodeReadCursorStore();
+    const readCursorStore = createCheckoutThreadReadCursorStore();
     const { rerender } = render(
       <CheckoutThreadControllerSlots
         navigationBootstrap={navigationBootstrap}
-        client={codeClient}
+        client={checkoutThreadClient}
         readCursorStore={readCursorStore}
         registry={registry}
         threadIds={[threadA, threadB]}
@@ -918,7 +930,7 @@ describe("CheckoutThreadControllerSlots", () => {
     rerender(
       <CheckoutThreadControllerSlots
         navigationBootstrap={navigationBootstrap}
-        client={codeClient}
+        client={checkoutThreadClient}
         readCursorStore={readCursorStore}
         registry={registry}
         threadIds={[threadA]}
@@ -938,7 +950,7 @@ describe("CheckoutThreadControllerSlots", () => {
       <CheckoutThreadControllerSlots
         navigationBootstrap={bootstrap()}
         client={client()}
-        readCursorStore={createCodeReadCursorStore()}
+        readCursorStore={createCheckoutThreadReadCursorStore()}
         registry={registry}
         threadIds={[threadA]}
       />,
@@ -959,7 +971,7 @@ describe("CheckoutThreadControllerSlots", () => {
       <CheckoutThreadControllerSlots
         navigationBootstrap={bootstrap()}
         client={client()}
-        readCursorStore={createCodeReadCursorStore()}
+        readCursorStore={createCheckoutThreadReadCursorStore()}
         registry={registry}
         threadIds={[threadA]}
       />,
@@ -989,7 +1001,7 @@ describe("CheckoutThreadControllerSlots", () => {
 
 /** A host that holds each thread's answers back until the test lets them through. */
 function conversingHost(replies: Map<string, string>, host: "windowed" | "whole" = "windowed") {
-  const codeClient = client();
+  const checkoutThreadClient = client();
   const gate = { held: false, release: () => undefined as void };
   let open = Promise.resolve();
   const hold = () => {
@@ -1001,7 +1013,7 @@ function conversingHost(replies: Map<string, string>, host: "windowed" | "whole"
       };
     });
   };
-  const read = codeClient.thread;
+  const read = checkoutThreadClient.thread;
   const turnOf = (threadId: ThreadId) => {
     const evidence = (part: string) => ({
       contentId: String(threadId).replace(/^1/, part),
@@ -1020,7 +1032,7 @@ function conversingHost(replies: Map<string, string>, host: "windowed" | "whole"
       updatedAt: now,
     };
   };
-  Object.assign(codeClient, {
+  Object.assign(checkoutThreadClient, {
     thread: vi.fn(async (threadId: ThreadId) => {
       await open;
       return read(threadId);
@@ -1051,7 +1063,7 @@ function conversingHost(replies: Map<string, string>, host: "windowed" | "whole"
     listTests: vi.fn(async () => ({ definitions: [] })),
     inspectTerminal: vi.fn(async () => ({ sessions: [] })),
   });
-  return { client: codeClient, hold, release: () => gate.release() };
+  return { client: checkoutThreadClient, hold, release: () => gate.release() };
 }
 
 interface DrawnFrame {
@@ -1067,7 +1079,7 @@ function ThreadPane(props: {
   readonly threadId: ThreadId;
   readonly onFrame?: (frame: DrawnFrame) => void;
 }) {
-  const controller = useCheckoutThreadController(props.controllers, props.threadId);
+  const controller = useShownCheckoutThreadController(props.controllers, props.threadId);
   // What each commit draws, before any effect or answer.
   const pane = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -1101,10 +1113,10 @@ function ThreadPane(props: {
 }
 
 function ThreadWindow(props: {
-  readonly client: CodeClient;
+  readonly client: CheckoutThreadClient;
   readonly registry: ReturnType<typeof createCheckoutThreadControllers>;
-  readonly readCursorStore: ReturnType<typeof createCodeReadCursorStore>;
-  readonly navigationBootstrap: CodeBootstrap;
+  readonly readCursorStore: ReturnType<typeof createCheckoutThreadReadCursorStore>;
+  readonly navigationBootstrap: CheckoutThreadBootstrap;
   readonly threadId: ThreadId;
   readonly onFrame?: (frame: DrawnFrame) => void;
 }) {
@@ -1140,7 +1152,7 @@ describe("switching between Code threads the window has loaded", () => {
     ]);
     const host = conversingHost(replies, kind);
     const registry = createCheckoutThreadControllers();
-    const readCursorStore = createCodeReadCursorStore();
+    const readCursorStore = createCheckoutThreadReadCursorStore();
     const frames: DrawnFrame[] = [];
     const props = {
       client: host.client,
@@ -1166,7 +1178,7 @@ describe("switching between Code threads the window has loaded", () => {
     const registry = createCheckoutThreadControllers();
     const props = {
       client: host.client,
-      readCursorStore: createCodeReadCursorStore(),
+      readCursorStore: createCheckoutThreadReadCursorStore(),
       registry,
       threadId: threadA,
     };
@@ -1371,7 +1383,7 @@ describe("switching between Code threads the window has loaded", () => {
   it.each([
     [
       "the host no longer lists it",
-      (): { navigationBootstrap: CodeBootstrap } => ({
+      (): { navigationBootstrap: CheckoutThreadBootstrap } => ({
         navigationBootstrap: { ...bootstrap(), threads: bootstrap().threads.slice(1) },
       }),
     ],

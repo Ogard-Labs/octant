@@ -3,15 +3,15 @@ import { vi } from "vitest";
 import {
   decodeEventActor,
   decodeProviderRuntimeEvent,
-  decodeWorkTurnAccepted,
+  decodeFolderTurnAccepted,
 } from "@octant/contracts";
 import { CodeEvidenceStore } from "../code/codeEvidenceStore";
 import { CodeOperationEventStore } from "../code/codeOperationEventStore";
 import { CodeRuntimeWorkRecorder } from "../code/codeRuntimeWorkRecorder";
 import { LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
 import { MachineChangeFeed } from "../machineChangeFeed";
-import { WorkTurnLiveStore } from "../work/workTurnLiveStore";
-import { WorkTurnProjection } from "../work/workTurnProjection";
+import { FolderTurnLiveStore } from "../work/folderTurnLiveStore";
+import { FolderTurnProjection } from "../work/folderTurnProjection";
 import type { PersistenceService } from "../persistence/persistenceService";
 import type { ScaleFixtureSummary } from "./scaleFixture";
 
@@ -28,7 +28,7 @@ export async function startStreamingTurns({
   readonly persistence: PersistenceService;
 }) {
   const live = vi.spyOn(LiveTurnRegistry.prototype, "read");
-  const latest = vi.spyOn(WorkTurnProjection.prototype, "latestForThread");
+  const latest = vi.spyOn(FolderTurnProjection.prototype, "latestForThread");
   const publish = vi.spyOn(MachineChangeFeed.prototype, "publish");
   try {
     const response = await windowGet("/api/work/navigation");
@@ -36,7 +36,7 @@ export async function startStreamingTurns({
     await response.arrayBuffer();
     const registry = live.mock.contexts[0];
     const projection = latest.mock.contexts[0];
-    if (!(registry instanceof LiveTurnRegistry) || !(projection instanceof WorkTurnProjection))
+    if (!(registry instanceof LiveTurnRegistry) || !(projection instanceof FolderTurnProjection))
       throw new Error("Missing the host's live turns or Work projection");
 
     const actor = decodeEventActor({ kind: "system", actorId: randomUUID() });
@@ -53,7 +53,7 @@ export async function startStreamingTurns({
       uuid: randomUUID,
       readVersion: persistence.readCodeRuntimeWorkAggregateVersion,
     });
-    for (const { threadId, operationId } of summary.liveCodeTurns) {
+    for (const { threadId, operationId } of summary.liveCheckoutTurns) {
       const result = recorder.open({
         id: operationId,
         threadId,
@@ -62,8 +62,8 @@ export async function startStreamingTurns({
       });
       if (result.status !== "recorded") throw new Error("Could not start a Code turn");
     }
-    const workResponses = new WorkTurnLiveStore();
-    const code = summary.liveCodeTurns.map(({ threadId, operationId, cursor }) => ({
+    const workResponses = new FolderTurnLiveStore();
+    const code = summary.liveCheckoutTurns.map(({ threadId, operationId, cursor }) => ({
       tracker: registry.tracker(threadId, "code-navigation"),
       append(text: string) {
         cursor = events.append({
@@ -79,7 +79,7 @@ export async function startStreamingTurns({
     const work = summary.liveFolderThreadIds.map((threadId) => {
       const previous = projection.latestForThread(threadId);
       if (!previous) throw new Error("Missing seeded Work turn");
-      const turn = decodeWorkTurnAccepted({
+      const turn = decodeFolderTurnAccepted({
         kind: "turn-accepted",
         requestId: randomUUID(),
         threadId,

@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ThreadId } from "./threadId";
-import { CodeCheckoutId, CodeRelativePath } from "./code";
+import { CodeCheckoutId, CodeRelativePath } from "./checkoutThreads";
 import {
   ProviderFileReviewDecision,
   ProviderFileReviewRefusalReason,

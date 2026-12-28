@@ -1,6 +1,6 @@
 import "../code/code-terminal-pane.css";
 import type { ProjectTerminalClient } from "@octant/client-runtime/project-terminal-client";
-import type { CodeTerminalId } from "@octant/contracts/code";
+import type { CodeTerminalId } from "@octant/contracts/checkout-threads";
 import type { ProjectId } from "@octant/contracts/projects";
 import type {
   ProjectTerminalCommand,

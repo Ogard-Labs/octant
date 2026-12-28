@@ -1,8 +1,8 @@
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { useEffect, useRef, useState } from "react";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { ThreadId } from "@octant/contracts/thread-id";
-import { decodeCodeRelativePath, type CodeCheckoutId } from "@octant/contracts/code";
+import { decodeCodeRelativePath, type CodeCheckoutId } from "@octant/contracts/checkout-threads";
 import type { CodeProviderFileReviewRead } from "@octant/contracts/code-provider-file-review";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -13,7 +13,7 @@ import { MonacoDiffAdapter } from "./MonacoDiffAdapter";
 import type { MonacoDiffRuntime } from "./MonacoEditorAdapter";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 
-type Reader = NonNullable<CodeClient["readProviderFileReview"]>;
+type Reader = NonNullable<CheckoutThreadClient["readProviderFileReview"]>;
 const refusal: Readonly<
   Record<Extract<CodeProviderFileReviewRead, { status: "refused" }>["reason"], string>
 > = {
@@ -34,7 +34,7 @@ const refusal: Readonly<
 
 export function CodeProviderFileReview(props: {
   readonly read: Reader;
-  readonly decide?: NonNullable<CodeClient["decideProviderFileReview"]>;
+  readonly decide?: NonNullable<CheckoutThreadClient["decideProviderFileReview"]>;
   readonly onRevert?: () => void;
   readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;

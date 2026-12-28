@@ -414,13 +414,13 @@ the existing renderers receive the original text.
   earlier cut without a marker can still escape detection. Keep the original
   session, copy action and the selection passed to the handoff intact.
 
-The [transcript test](../../apps/web/src/chat/ChatTranscript.test.tsx)
+The [transcript test](../../apps/web/src/chat/FolderlessTranscript.test.tsx)
 uses a key split across stored fragments in a fenced diff. The
 [rendering tests](../../apps/web/src/transcript/displayMask.test.tsx)
 exercise local detection, split markup, unfinished text and tool records.
 The [Chromium check](../../apps/web/src/visualCheck/threadReturn.test-support.ts)
 compares the original, masked and restored reply at wide and narrow widths. The
-[host retry test](../../apps/server/src/chat/chatService.test.ts) checks
+[host retry test](../../apps/server/src/chat/folderlessThreadService.test.ts) checks
 stored content and the prompt the provider receives. These checks cover
 specific text paths. A diff in a reply does not establish coverage of a
 file editor or a review pane.

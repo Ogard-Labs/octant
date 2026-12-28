@@ -5,7 +5,7 @@ import type {
   ThreadWorkCommand,
   ThreadWorkItem,
   ThreadWorkItemStatus,
-} from "@octant/contracts/chat";
+} from "@octant/contracts/folderless-threads";
 import type { AggregateVersion } from "@octant/contracts/events";
 import { useId, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";

@@ -7,7 +7,7 @@ import type { WorktreePreparationService } from "../code/worktreePreparationServ
 import { INCOMING_MOVE, moveHead, threadMoveHeld } from "../persistence/threadMoveOwnership";
 import { basename, dirname } from "node:path";
 import {
-  decodeCodeCommand,
+  decodeCheckoutThreadCommand,
   decodeThreadId,
   decodeProjectId,
   type Thread,
@@ -25,7 +25,7 @@ import {
 } from "@octant/contracts/thread-move-requests";
 import { projectExtraFolderRoots } from "@octant/domain";
 import { hasThreadCheckout } from "@octant/domain/thread-policy";
-import type { CodeService } from "../code/codeService";
+import type { CheckoutThreadService } from "../code/checkoutThreadService";
 import { GitMutationPort } from "../code/gitMutationPort";
 import { resolveWorktreeSettingsForProject } from "@octant/domain/code-worktree-cleanup-policy";
 import { expandWorktreeLocation, isInsidePath } from "../code/managedWorktreeService";
@@ -60,7 +60,7 @@ export function managedMoveCommand(
 ) {
   if (!move.code) throw new Error("Missing checkout.");
   const { project, checkout } = move.code;
-  return decodeCodeCommand({
+  return decodeCheckoutThreadCommand({
     kind: THREAD_COMMAND.checkout.createManaged,
     threadId: destinationThreadId,
     projectId: project.projectId,
@@ -85,7 +85,7 @@ export function managedMoveCommand(
 }
 
 export function moveProvider(persistence: PersistenceService) {
-  const model = persistence.readCodeSettings()?.settings.defaultModel;
+  const model = persistence.readCheckoutSettings()?.settings.defaultModel;
   const instance = model && persistence.readProviderInstance(model.providerInstanceId);
   if (!model || !instance?.enabled) return;
   return {
@@ -120,7 +120,7 @@ function currentCodeTarget(persistence: PersistenceService, move: PersonalMove) 
   );
 }
 
-export async function inspectMovedCodeTurn(
+export async function inspectMovedCheckoutTurn(
   persistence: PersistenceService,
   preparation: Pick<WorktreePreparationService, "context" | "inspect">,
   {
@@ -221,7 +221,7 @@ export async function inspectMovedCodeTurn(
 
 export function personalCodeMoves(options: {
   readonly persistence: PersistenceService;
-  readonly service: CodeService;
+  readonly service: CheckoutThreadService;
   readonly fileWriter?: GitMutationPort;
   readonly exporter: Pick<ThreadExportService, "codeForMove">;
   readonly readRepositoryTestStatus?: CodeOperationRuntime["readRepositoryTestStatus"];
@@ -278,7 +278,7 @@ export function personalCodeMoves(options: {
         continue;
       }
       const location = resolveWorktreeSettingsForProject(
-        persistence.readCodeSettings()?.settings.worktrees,
+        persistence.readCheckoutSettings()?.settings.worktrees,
         project.id,
       ).location;
       const directory = location === undefined ? dirname(root) : expandWorktreeLocation(location);

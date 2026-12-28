@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  decodeChatBootstrap,
+  decodeFolderlessThreadBootstrap,
   decodeThreadWithoutFolder,
-  decodeCodeBootstrap,
+  decodeCheckoutThreadBootstrap,
   decodeCodeBoardView,
   decodeFolderThreadBootstrap,
 } from "@octant/contracts";
@@ -19,7 +19,7 @@ import { postMobileThreadReadPositions } from "./threadReadPositionClient";
 const now = "2026-08-05T10:00:00.000Z";
 const later = "2026-08-05T12:00:00.000Z";
 
-const chatSettings = {
+const folderlessSettings = {
   defaultProviderInstanceId: "10000000-0000-4000-8000-000000000001",
   defaultModelId: "model-a",
   defaultResearchEnabled: false,
@@ -29,7 +29,7 @@ const chatSettings = {
   updatedAt: now,
 } as const;
 
-const emptyCode = decodeCodeBootstrap({
+const emptyCode = decodeCheckoutThreadBootstrap({
   settings: {
     defaultExecutionPolicy: "approval-gated",
     defaultPermissionPersistence: "current-session",
@@ -77,7 +77,9 @@ function transportFor(input: {
         return new Response(JSON.stringify({ category: "unauthorized" }), { status: 403 });
       }
       if (path === "/api/chat/bootstrap") {
-        return Response.json(decodeChatBootstrap({ settings: chatSettings, threads: [thread] }));
+        return Response.json(
+          decodeFolderlessThreadBootstrap({ settings: folderlessSettings, threads: [thread] }),
+        );
       }
       if (path === "/api/work/threads/bootstrap") {
         return Response.json(decodeFolderThreadBootstrap({ threads: [] }));
@@ -142,7 +144,7 @@ const folderThreadIds = {
 function hostWithArchivedThreads(input: {
   readonly codeRuntime?: ReadonlyArray<unknown>;
   readonly workRuntime?: ReadonlyArray<unknown>;
-  readonly chatNavigation?: ReadonlyArray<unknown>;
+  readonly folderlessThreadNavigation?: ReadonlyArray<unknown>;
   readonly pendingRequests?: unknown;
 }): MobileRemoteTransport {
   const checkoutThreads = [
@@ -172,10 +174,12 @@ function hostWithArchivedThreads(input: {
     hostId: "studio",
     authenticatedFetch: vi.fn(async ({ path }: { path: string }) => {
       if (path === "/api/chat/bootstrap") {
-        return Response.json(decodeChatBootstrap({ settings: chatSettings, threads: [] }));
+        return Response.json(
+          decodeFolderlessThreadBootstrap({ settings: folderlessSettings, threads: [] }),
+        );
       }
       if (path === "/api/chat/navigation")
-        return Response.json({ threads: input.chatNavigation ?? [] });
+        return Response.json({ threads: input.folderlessThreadNavigation ?? [] });
       if (path === "/api/work/threads/bootstrap") {
         return Response.json({ threads: folderThreads, runtime: input.workRuntime ?? [] });
       }
@@ -270,7 +274,7 @@ describe("listAllHostsMobileInbox", () => {
           latestTurnFailed: true,
         },
       ],
-      chatNavigation: [
+      folderlessThreadNavigation: [
         {
           id: chatId,
           title: "Chat",
@@ -301,7 +305,9 @@ describe("listAllHostsMobileInbox", () => {
       hostId: host.hostId,
       authenticatedFetch: async (request) =>
         request.path === "/api/chat/bootstrap"
-          ? Response.json(decodeChatBootstrap({ settings: chatSettings, threads: [chat] }))
+          ? Response.json(
+              decodeFolderlessThreadBootstrap({ settings: folderlessSettings, threads: [chat] }),
+            )
           : host.authenticatedFetch(request),
     };
     const { rows } = await listAllHostsMobileInbox([withChat]);

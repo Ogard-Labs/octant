@@ -7,7 +7,7 @@ import {
 } from "@octant/contracts/canvas";
 import { decodeCanvasContextSelection } from "@octant/contracts/canvasContext";
 import { enqueueCanvasCommentTurn } from "../canvasCommentAgentTurn";
-import { chatProvenance } from "../test-fixtures";
+import { folderlessProvenance } from "../test-fixtures";
 import {
   buildDesignStudioHost,
   designStudioDirectionId,
@@ -47,7 +47,7 @@ function canvas(blocks: ReadonlyArray<Record<string, unknown>>): CanvasDefinitio
   return decodeCanvasDefinition({
     schemaVersion: CANVAS_SCHEMA_VERSION,
     title: "Launch / site",
-    provenance: { ...chatProvenance, mode: "work" },
+    provenance: { ...folderlessProvenance, mode: "work" },
     sourceManifest: [],
     blocks,
   });

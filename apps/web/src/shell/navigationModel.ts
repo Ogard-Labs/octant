@@ -8,7 +8,7 @@ import type {
   ThreadTouchedIssues,
   ThreadUsageLimited,
 } from "@octant/contracts";
-import type { CodeCheckWait } from "@octant/contracts/code";
+import type { CodeCheckWait } from "@octant/contracts/checkout-threads";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   hasTurnStop,

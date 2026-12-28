@@ -13,7 +13,7 @@ import {
   guardAgentRequest,
   type AgentSessionDependencies,
   type AgentThreadAccess,
-  chatTurnProviders,
+  folderlessTurnProviders,
 } from "./agentAccessSession";
 
 const grantId = "10000000-0000-4000-8000-000000000001";
@@ -1003,7 +1003,7 @@ describe("the sender of each turn", () => {
 describe("the providers an outside agent's Chat turn could run on", () => {
   it("takes the thread's own, the running turn's, every local pool candidate and the Chat fallback", () => {
     expect(
-      chatTurnProviders({
+      folderlessTurnProviders({
         selected: "p-thread",
         live: "p-live",
         pool: [
@@ -1013,12 +1013,12 @@ describe("the providers an outside agent's Chat turn could run on", () => {
         fallback: "p-fallback",
       }),
     ).toEqual(["p-thread", "p-live", "p-pool", "p-fallback"]);
-    expect(chatTurnProviders({ selected: "p-thread" })).toEqual(["p-thread"]);
+    expect(folderlessTurnProviders({ selected: "p-thread" })).toEqual(["p-thread"]);
   });
 
   it("leaves out a pool candidate or fallback that is turned off, which routing never sends to", () => {
     expect(
-      chatTurnProviders({
+      folderlessTurnProviders({
         selected: "p-thread",
         pool: [
           { hostId: "local", providerInstanceId: "p-pool-off" },

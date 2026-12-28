@@ -1,9 +1,9 @@
 import { createWorkspaceViewStore, WorkspaceViewStateContext } from "../shell/workspaceViewState";
 import { checkoutUnreadableReason } from "./checkoutUnreadableReason";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { CodeOperationResult } from "@octant/contracts/code-operations";
 import {
-  decodeCodeTurnReviewCapture,
+  decodeCheckoutTurnReviewCapture,
   decodeThreadId,
   decodeCodeOperationId,
 } from "@octant/contracts";
@@ -106,7 +106,7 @@ describe("CodeDiffPane", () => {
       ),
     );
     const code = client({ bytes });
-    const read = vi.fn<NonNullable<CodeClient["readLineAttribution"]>>(async () => ({
+    const read = vi.fn<NonNullable<CheckoutThreadClient["readLineAttribution"]>>(async () => ({
       status: "attributed",
       ranges: [{ startLine: 12, endLine: 13, origin: { kind: "not-recorded" } }],
       turns: [],
@@ -144,7 +144,7 @@ describe("CodeDiffPane", () => {
 
   it("offers supplementary reads only for the current checkout and keeps its Git comparison", async () => {
     const code = client();
-    const read = vi.fn<NonNullable<CodeClient["readProviderFileReview"]>>(async (input) =>
+    const read = vi.fn<NonNullable<CheckoutThreadClient["readProviderFileReview"]>>(async (input) =>
       input.kind === "availability"
         ? { status: "available" }
         : {
@@ -201,9 +201,11 @@ describe("CodeDiffPane", () => {
       const onRefresh = vi.fn();
       const revision = "f".repeat(64);
       const scopeId = decision === "saved" ? "checkout:1" : "native-turn:1";
-      const decide = vi.fn<NonNullable<CodeClient["decideProviderFileReview"]>>(async () => ({
-        status: "applied",
-      }));
+      const decide = vi.fn<NonNullable<CheckoutThreadClient["decideProviderFileReview"]>>(
+        async () => ({
+          status: "applied",
+        }),
+      );
       code.decideProviderFileReview = decide;
       code.readProviderFileReview = async (input) =>
         input.kind === "availability"
@@ -291,18 +293,20 @@ describe("CodeDiffPane", () => {
   it("cancels a supplementary read when its selected comparison changes and withholds the late answer", async () => {
     const code = client();
     let answer:
-      | ((value: Awaited<ReturnType<NonNullable<CodeClient["readProviderFileReview"]>>>) => void)
+      | ((
+          value: Awaited<ReturnType<NonNullable<CheckoutThreadClient["readProviderFileReview"]>>>,
+        ) => void)
       | undefined;
     let signal: AbortSignal | undefined;
-    code.readProviderFileReview = vi.fn<NonNullable<CodeClient["readProviderFileReview"]>>(
-      async (input, readSignal) => {
-        if (input.kind === "availability") return { status: "available" };
-        signal = readSignal;
-        return new Promise((resolve) => {
-          answer = resolve;
-        });
-      },
-    );
+    code.readProviderFileReview = vi.fn<
+      NonNullable<CheckoutThreadClient["readProviderFileReview"]>
+    >(async (input, readSignal) => {
+      if (input.kind === "availability") return { status: "available" };
+      signal = readSignal;
+      return new Promise((resolve) => {
+        answer = resolve;
+      });
+    });
     const fixture = runtime();
     const mounted = render(
       <CodeDiffPane client={code} diff={available()} loadRuntime={fixture.loadRuntime} />,
@@ -435,7 +439,7 @@ describe("CodeDiffPane", () => {
     const fixture = runtime();
     const selected = vi.fn();
     const turn = (text: string, version: number, paths: string[]): CodeDiffProjection => {
-      const capture = decodeCodeTurnReviewCapture({
+      const capture = decodeCheckoutTurnReviewCapture({
         checkoutId: ids.checkout,
         cursor: version * 10,
         version,
@@ -1297,7 +1301,7 @@ function available(
   };
 }
 
-function client(options: { readonly bytes?: Uint8Array } = {}): CodeClient {
+function client(options: { readonly bytes?: Uint8Array } = {}): CheckoutThreadClient {
   return {
     searchTranscript: vi.fn(),
     bootstrap: vi.fn(),

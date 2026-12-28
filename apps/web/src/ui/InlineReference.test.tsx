@@ -1,7 +1,7 @@
 import { decodeProjectId } from "@octant/contracts";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { ChatRichText } from "../chat/ChatRichText";
+import { FolderlessRichText } from "../chat/FolderlessRichText";
 import {
   PullRequestCatalogContext,
   type PullRequestCatalog,
@@ -38,7 +38,7 @@ describe("references in a reply", () => {
     render(
       <TrackerReferenceProvider ports={ports}>
         <PullRequestCatalogContext value={catalog}>
-          <ChatRichText body="Merged in https://github.com/octant/octant/pull/42 for #ABC-99." />
+          <FolderlessRichText body="Merged in https://github.com/octant/octant/pull/42 for #ABC-99." />
         </PullRequestCatalogContext>
       </TrackerReferenceProvider>,
     );
@@ -60,7 +60,7 @@ describe("references in a reply", () => {
   it("keeps signed diff pairs intact in table cells, emphasis and prose beside references", () => {
     const { container } = render(
       <PullRequestCatalogContext value={catalog}>
-        <ChatRichText
+        <FolderlessRichText
           body={[
             "| PR | Size |",
             "| -- | ---- |",
@@ -93,7 +93,7 @@ describe("references in a reply", () => {
 
   it("leaves code, links, paths, measurements and single signed numbers alone", () => {
     const { container } = render(
-      <ChatRichText
+      <FolderlessRichText
         body={[
           "Use `+12/-3` or [**+8/−1**](https://example.com/+8/-1).",
           "src/+1/-2/file.ts +1/-2.txt x+1/-2 +2/-3% +2/-3.5 +2.4/-3 +45, -68 and +3 or −2.",
@@ -114,7 +114,7 @@ describe("references in a reply", () => {
   it("draws a link the same way in a reply and in a pull request's description", () => {
     render(
       <>
-        <ChatRichText body="See [the guide](https://example.com/guide)." />
+        <FolderlessRichText body="See [the guide](https://example.com/guide)." />
         <Markdown body="See [the notes](https://example.com/notes)." className="pr-detail__prose" />
       </>,
     );

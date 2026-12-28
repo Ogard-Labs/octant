@@ -12,7 +12,7 @@ describe("a thread's published page snapshot", () => {
   it("is found only in the asked thread's own steps, read through its authority", async () => {
     const reads: string[] = [];
     const find = makePublishedSnapshotSource({
-      workTurns: async (_window, thread) => {
+      folderTurns: async (_window, thread) => {
         reads.push(`work:${String(thread)}`);
         return [{ toolSteps: [{ toolCallId: "tool-1", published }] }] as never;
       },

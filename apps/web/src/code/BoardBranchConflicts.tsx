@@ -1,6 +1,6 @@
-import type { CodeCheckoutIdentity, ThreadWithCheckout } from "@octant/contracts/code";
-import type { CheckoutThreadNavigationItem } from "./useCodeController";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CodeCheckoutIdentity, ThreadWithCheckout } from "@octant/contracts/checkout-threads";
+import type { CheckoutThreadNavigationItem } from "./useCheckoutThreadController";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { CodeBranchConflicts } from "@octant/contracts/code-branch-preview";
 import { useEffect, useState } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -41,7 +41,7 @@ export interface ConflictScope {
       Pick<CodeCheckoutIdentity, "id" | "kind" | "availability" | "head">
     >;
   };
-  readonly read: NonNullable<CodeClient["branchConflicts"]>;
+  readonly read: NonNullable<CheckoutThreadClient["branchConflicts"]>;
 }
 
 /** Navigation observes starts and stops without another Board bootstrap. A

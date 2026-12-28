@@ -16,7 +16,7 @@ import {
 import { Effect, Schema } from "effect";
 import {
   hydrateWorkProjectConversationsFromJournal,
-  hydrateWorkSettingsFromJournal,
+  hydrateFolderSettingsFromJournal,
 } from "../work/folderThreadProjection";
 import { createThemeRouteHandler } from "../theme/themeRoutes";
 import { createGoalRouteHandler } from "../goal/goalRoutes";
@@ -245,7 +245,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
     });
     spendCeilingHolder.service = spendCeilingService;
     requireJournalHydration(
-      hydrateWorkSettingsFromJournal({
+      hydrateFolderSettingsFromJournal({
         replay: (cursor) =>
           persistence.journal.replayAggregateType({
             ...Schema.decodeUnknownSync(ReplayCursor)({

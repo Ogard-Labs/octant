@@ -23,9 +23,9 @@ import {
   type CodeOperationEventFrame,
 } from "@octant/contracts";
 import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
-import { createExistingWorktreeCodeFileRootAuthority } from "../wiring/code";
+import { createExistingWorktreeCodeFileRootAuthority } from "../wiring/checkoutThreads";
 import { CodeProjectAccess } from "../codeProjectAccess";
-import { createCodeRouteHandler } from "../codeRoutes";
+import { createCodeRouteHandler } from "../checkoutThreadRoutes";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { CodeOperationService, type CodeOperationServiceOptions } from "./codeOperationService";
 import type { GitObservation } from "./gitObservationPort";

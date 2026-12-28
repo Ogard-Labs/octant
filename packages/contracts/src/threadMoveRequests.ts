@@ -11,7 +11,7 @@ import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { UtcTimestamp } from "./events";
 import { HubMemberId } from "./hubAndSpokes";
 import { ThreadRoute } from "./threadRoute";
-import { WorkAccess } from "./folderThreads";
+import { FolderThreadAccess } from "./folderThreads";
 import { AnyAttachmentMediaType } from "./attachmentMediaType";
 
 const bounded = (maxLength: number) =>
@@ -61,7 +61,7 @@ export const EnvironmentLinkAnswered = Schema.Struct({
   /** Only when linked: the computer the person linked. */
   memberId: Schema.optional(HubMemberId),
   /** Only when linked: the level this computer gives it, where it keeps one. */
-  level: Schema.optional(WorkAccess),
+  level: Schema.optional(FolderThreadAccess),
   occurredAt: UtcTimestamp,
 });
 export type EnvironmentLinkAnswered = typeof EnvironmentLinkAnswered.Type;
@@ -88,7 +88,7 @@ export const PendingComputerLinkRequest = Schema.Struct({
   address: Schema.optional(bounded(256)),
   /** A listed computer the agent named. */
   memberName: Schema.optional(bounded(256)),
-  level: Schema.optional(WorkAccess),
+  level: Schema.optional(FolderThreadAccess),
   /** New direct links, or a fresh approval of the named computer. */
   joined: Schema.Array(Schema.Struct({ memberId: HubMemberId, name: bounded(256) })).check(
     Schema.isMaxLength(16),

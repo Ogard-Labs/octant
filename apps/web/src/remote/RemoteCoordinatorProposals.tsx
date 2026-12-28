@@ -1,5 +1,5 @@
 import type { CodePlannerView, ThreadWithCheckout } from "@octant/contracts";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import {
   approveCoordinatorProposal,
   approveCoordinatorProposalBatch,
@@ -22,7 +22,7 @@ import { OctantButton } from "../ui/base/OctantButton";
  */
 export function RemoteCoordinatorProposals(props: {
   readonly client: Pick<
-    CodeClient,
+    CheckoutThreadClient,
     | "readPlanner"
     | "execute"
     | "executePlannerProposal"

@@ -7,7 +7,7 @@ import {
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { createPairedComputerCodeClients } from "../host/pairedComputerCodeClients";
+import { createPairedComputerCheckoutThreadClients } from "../host/pairedComputerCheckoutThreadClients";
 import { createPairedComputerFetch } from "../host/pairedComputerFetch";
 import { readyPairedBridge } from "../host/pairedComputerTestBridge.test-support";
 import { ThreadVideoClips, VideoClientContext } from "./ThreadVideoClips";
@@ -103,7 +103,7 @@ describe("ThreadVideoClips", () => {
       },
     });
     const client = {
-      ...createPairedComputerCodeClients(bridge).videoResults,
+      ...createPairedComputerCheckoutThreadClients(bridge).videoResults,
       list: async (input: { readonly scopeId: ImageGenerationScopeId }) => ({
         jobs: [input.scopeId === scopeId ? finished : running],
       }),

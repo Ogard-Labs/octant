@@ -21,8 +21,8 @@ export interface StrictReads {
   readonly project: (
     projectId: string,
   ) => { readonly type: "code" | "work"; readonly defaultStrict?: boolean | undefined } | undefined;
-  readonly codeSettings: () => { readonly defaultStrict?: boolean | undefined } | undefined;
-  readonly workSettings: () => { readonly defaultStrict?: boolean | undefined } | undefined;
+  readonly checkoutSettings: () => { readonly defaultStrict?: boolean | undefined } | undefined;
+  readonly folderSettings: () => { readonly defaultStrict?: boolean | undefined } | undefined;
 }
 
 /**
@@ -48,7 +48,7 @@ export function createStrictResolver(reads: StrictReads): StrictResolver {
       return resolveStrict({
         thread: code,
         project: reads.project(code.projectId),
-        settings: reads.codeSettings(),
+        settings: reads.checkoutSettings(),
       });
     }
     const work = reads.folderThread(threadId);
@@ -56,7 +56,7 @@ export function createStrictResolver(reads: StrictReads): StrictResolver {
       return resolveStrict({
         thread: work,
         project: reads.project(work.projectId),
-        settings: reads.workSettings(),
+        settings: reads.folderSettings(),
       });
     }
     return createHostStrictResolver(reads)();
@@ -69,11 +69,11 @@ export function createStrictResolver(reads: StrictReads): StrictResolver {
 export type HostStrictResolver = () => boolean;
 
 export function createHostStrictResolver(
-  reads: Pick<StrictReads, "codeSettings" | "workSettings">,
+  reads: Pick<StrictReads, "checkoutSettings" | "folderSettings">,
 ): HostStrictResolver {
   return () =>
-    resolveStrict({ settings: reads.codeSettings() }) ||
-    resolveStrict({ settings: reads.workSettings() });
+    resolveStrict({ settings: reads.checkoutSettings() }) ||
+    resolveStrict({ settings: reads.folderSettings() });
 }
 
 /**
@@ -89,7 +89,7 @@ export function createProjectStrictResolver(reads: StrictReads): ProjectStrictRe
     if (project === undefined) return true;
     return resolveStrict({
       project,
-      settings: project.type === "code" ? reads.codeSettings() : reads.workSettings(),
+      settings: project.type === "code" ? reads.checkoutSettings() : reads.folderSettings(),
     });
   };
 }

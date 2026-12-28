@@ -27,7 +27,7 @@ import {
 } from "@octant/contracts";
 import { redactedBrowserUrl, type BrowserPageSnapshotRef } from "@octant/domain";
 import { Schema } from "effect";
-import { readAggregateVersion } from "../persistence/chatProjection";
+import { readAggregateVersion } from "../persistence/folderlessThreadProjection";
 import type { Journal } from "../persistence/journal";
 import { ConcurrencyConflict } from "../persistence/journalErrors";
 import type { SqliteConnection } from "../persistence/sqlitePort";

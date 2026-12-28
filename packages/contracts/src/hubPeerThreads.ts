@@ -18,7 +18,7 @@ import {
   MAX_THREAD_MENTION_TRANSCRIPT_ENTRIES,
   ThreadMentionTranscriptEntry,
 } from "./threadMention";
-import { WorkAccess } from "./folderThreads";
+import { FolderThreadAccess } from "./folderThreads";
 import { PeerCapabilityTarget } from "./peerCapabilityTarget";
 export * from "./peerCapabilityTarget";
 
@@ -159,7 +159,7 @@ export type PeerCapabilityUnavailableTarget = typeof PeerCapabilityUnavailableTa
 export const PeerThreadsCapabilitiesRequest = Schema.Struct({
   projectId: Schema.optional(ProjectId),
   search: Schema.optional(Schema.String.check(Schema.isMaxLength(128))),
-  callerLevel: Schema.optional(WorkAccess),
+  callerLevel: Schema.optional(FolderThreadAccess),
   /** The picker needs labels beyond the tool's short list, without detailed option schemas. */
   forComposer: Schema.optional(Schema.Literal(true)),
 }).check(
@@ -176,7 +176,7 @@ export type PeerThreadsCapabilitiesRequest = typeof PeerThreadsCapabilitiesReque
 export const PeerThreadsCapabilitiesResponse = Schema.Struct({
   platform: Schema.Literals(["darwin", "linux", "win32", "other"]),
   load: Schema.Literals(["light", "busy", "heavy"]),
-  ceiling: Schema.optional(WorkAccess),
+  ceiling: Schema.optional(FolderThreadAccess),
   projects: Schema.Array(
     Schema.Struct({
       projectId: ProjectId,
@@ -237,7 +237,7 @@ export const PeerThreadActRequest = Schema.Struct({
   projectId: ProjectId,
   threadId: Schema.optional(SiblingThreadId),
   callerThreadId: SiblingThreadId,
-  callerLevel: WorkAccess,
+  callerLevel: FolderThreadAccess,
   fields: Schema.Record(Schema.String, Schema.Unknown),
 });
 export type PeerThreadActRequest = typeof PeerThreadActRequest.Type;

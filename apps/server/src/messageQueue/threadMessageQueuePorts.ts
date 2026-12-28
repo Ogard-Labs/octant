@@ -2,7 +2,7 @@ import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   readToolEnabledThreadWithoutFolder,
   readToolEnabledChatView,
-} from "../chat/chatToolAuthority";
+} from "../chat/folderlessToolAuthority";
 import { createHash } from "node:crypto";
 import {
   decodeThreadId,
@@ -19,19 +19,22 @@ import {
   type ThreadQueueMessageId,
   type WindowId,
   type ThreadWithFolderGrant,
-  type WorkTurnLookupResult,
-  type WorkTurnState,
+  type FolderTurnLookupResult,
+  type FolderTurnState,
 } from "@octant/contracts";
 import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import {
-  activeChatTurns,
+  activeFolderlessTurns,
   cleanedUpWorktreeSentence,
   parkedStopReleased,
   type CleanedUpWorktreeStanding,
 } from "@octant/domain";
 import { Effect } from "effect";
-import type { ChatService, ChatServiceExecutionContext } from "../chat/chatService";
-import type { CodeRouteService } from "../codeRoutes";
+import type {
+  FolderlessThreadService,
+  FolderlessThreadServiceExecutionContext,
+} from "../chat/folderlessThreadService";
+import type { CodeRouteService } from "../checkoutThreadRoutes";
 import type { LiveTurnConnection } from "../liveTurn/liveTurnRegistry";
 import type { Journal } from "../persistence/journal";
 import type { PersistenceService } from "../persistence/persistenceService";
@@ -58,17 +61,20 @@ export interface ThreadMessageQueuePortDependencies {
   >;
   readonly journal: Pick<Journal, "replayAggregate">;
   readonly chat: {
-    readonly read: ChatService["read"];
-    readonly execute: (command: unknown, context?: ChatServiceExecutionContext) => Promise<unknown>;
+    readonly read: FolderlessThreadService["read"];
+    readonly execute: (
+      command: unknown,
+      context?: FolderlessThreadServiceExecutionContext,
+    ) => Promise<unknown>;
   };
   readonly work: {
     readonly readThread: (id: ThreadId) => ThreadWithFolderGrant | undefined;
-    readonly listTurns: (id: ThreadId) => ReadonlyArray<WorkTurnState>;
+    readonly listTurns: (id: ThreadId) => ReadonlyArray<FolderTurnState>;
     readonly startFirstTurn: (
       windowId: WindowId,
       command: unknown,
       options?: { readonly admissionCurrent?: () => boolean; readonly sender?: MessageSender },
-    ) => Promise<WorkTurnLookupResult>;
+    ) => Promise<FolderTurnLookupResult>;
   };
   readonly code: Pick<CodeRouteService, "stageEvidence" | "executeOperation">;
   /** A send can be preparing before its journal entry, or cleaning up after
@@ -200,7 +206,7 @@ function ordinaryFailure(status: string): { readonly ordinaryFailure?: true } {
  * Work has no `interrupted` status: a turn a restart cut off, or one the
  * runtime interrupted, is `failed` with that failure category.
  */
-function workOutcome(turn: WorkTurnState): string {
+function workOutcome(turn: FolderTurnState): string {
   return turn.status === "failed" && turn.failure?.category === "interrupted"
     ? "interrupted"
     : turn.status;
@@ -250,7 +256,7 @@ function resumeRefused(frames: ReadonlyArray<CodeOperationEventFrame>): boolean 
  * Whether a Code turn stopped halfway and still keeps its thread's queue
  * waiting behind it, as `readFacts` reads the same turn.
  */
-export function codeTurnParked(
+export function checkoutTurnParked(
   deps: Pick<ThreadMessageQueuePortDependencies, "journal">,
   thread: Parameters<typeof parkedStopReleased>[0],
   turn: { readonly id: string; readonly state: string },
@@ -271,7 +277,9 @@ function readFacts(
     const id = decodeThreadId(scope.threadId);
     const thread = readToolEnabledThreadWithoutFolder(deps.persistence, id);
     if (thread === undefined) return undefined;
-    const turn = activeChatTurns(deps.persistence.readFolderlessThreadView(id)?.turns ?? []).at(-1);
+    const turn = activeFolderlessTurns(
+      deps.persistence.readFolderlessThreadView(id)?.turns ?? [],
+    ).at(-1);
     const attempt = turn?.attempts.at(-1);
     return {
       thread,

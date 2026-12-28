@@ -10,11 +10,11 @@ import type {
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import type { GoalClient } from "@octant/client-runtime/goal-client";
 import type { ShipClient } from "@octant/client-runtime/ship-client";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type {
   CodeCheckoutIdentity,
-  CodeCommand,
-  CodeCommandResult,
+  CheckoutThreadCommand,
+  CheckoutThreadCommandResult,
   CodeEnvironmentObservation,
   CodeOperationId,
   CodeProjectPullRequestRow,
@@ -51,8 +51,11 @@ import {
   Upload,
   Worktree,
 } from "../ui/icons";
-import { CodeAttachmentGallery, type CodeAttachmentReader } from "../code/CodeAttachmentGallery";
-import type { CodeAttachmentReference, CodeProjectPullRequestView } from "@octant/contracts";
+import {
+  CheckoutAttachmentGallery,
+  type CheckoutAttachmentReader,
+} from "../code/CheckoutAttachmentGallery";
+import type { CheckoutAttachmentReference, CodeProjectPullRequestView } from "@octant/contracts";
 import { projectFreshnessFor } from "../code/CodeProjectPullRequests";
 import { CodeCheckoutProvider, type CodeCheckoutFacts } from "./CodeCheckoutContext";
 import { EnvironmentGitGroup } from "./EnvironmentGitGroup";
@@ -200,9 +203,9 @@ export interface CheckoutEnvironmentProps {
    */
   readonly threadPolicy?: ProviderExecutionPolicy;
   readonly onExecute?: (
-    command: CodeCommand,
+    command: CheckoutThreadCommand,
     signal?: AbortSignal,
-  ) => Promise<CodeCommandResult | undefined>;
+  ) => Promise<CheckoutThreadCommandResult | undefined>;
   /**
    * Creates a new host-owned Browser tab for exactly one local origin.
    * Absent means the shell has nowhere to put the tab, so the Open control is
@@ -218,7 +221,7 @@ export interface CheckoutEnvironmentProps {
    * Project, so the Environment group never sends a GitHub read of its own.
    */
   readonly pullRequestClient?: Pick<
-    CodeClient,
+    CheckoutThreadClient,
     "queryProjectPullRequests" | "refreshProjectPullRequests"
   >;
   /** Routes to the complete Pull requests overview across Projects. */
@@ -259,8 +262,8 @@ export interface CheckoutEnvironmentProps {
   /** Opens worktree setup for this thread's checkout. */
   readonly onOpenWorktrees?: () => void;
   readonly onCreatePullRequest?: () => void;
-  readonly sources?: ReadonlyArray<CodeAttachmentReference>;
-  readonly sourceClient?: CodeAttachmentReader;
+  readonly sources?: ReadonlyArray<CheckoutAttachmentReference>;
+  readonly sourceClient?: CheckoutAttachmentReader;
   readonly usageDashboardClient?: UsageDashboardClient;
   readonly spendCeilingClient?: import("@octant/client-runtime").SpendCeilingClient;
   /** Whether the Usage group shows its spend ceiling row when no ceiling is set. */
@@ -921,7 +924,7 @@ export function CheckoutEnvironment(props: CheckoutEnvironmentProps) {
             />
             {sourceCount === 0 ? null : (
               <EnvironmentGroup icon={Paperclip} summary={String(sourceCount)} title="Sources">
-                <CodeAttachmentGallery
+                <CheckoutAttachmentGallery
                   attachments={props.sources ?? []}
                   threadId={props.tab.threadId}
                   {...(props.sourceClient === undefined ? {} : { client: props.sourceClient })}

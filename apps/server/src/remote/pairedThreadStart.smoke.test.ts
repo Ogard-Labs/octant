@@ -13,7 +13,7 @@ import {
   MobileCodeCreationFailure,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
-import { createCodeClient } from "@octant/client-runtime/code-client";
+import { createCheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import { decodeThreadId } from "@octant/contracts";
 import { DEFAULT_FOLDER_ENVIRONMENT } from "@octant/host-runtime";
 import { makePersistenceLive } from "../persistence/persistenceService";
@@ -34,7 +34,7 @@ function withHost<T>(
     host: Host,
     devices: Devices,
     phone: MobileRemoteTransport,
-    browser: ReturnType<typeof createCodeClient>,
+    browser: ReturnType<typeof createCheckoutThreadClient>,
   ) => Promise<T>,
 ) {
   return Effect.runPromise(
@@ -62,7 +62,7 @@ function withHost<T>(
                   return connection.authenticatedFetch(request);
                 },
               },
-              createCodeClient({
+              createCheckoutThreadClient({
                 baseUrl: "http://127.0.0.1",
                 windowCapability: "",
                 threadEvents: "poll",

@@ -12,7 +12,7 @@ import type {
   ProviderSessionId,
   UtcTimestamp,
 } from "@octant/contracts";
-import { validateChatTurnInput } from "./chatConformance";
+import { validateFolderlessTurnInput } from "./chatConformance";
 import { Effect, Stream } from "effect";
 import { describe, expect, it } from "vitest";
 import {
@@ -40,7 +40,7 @@ const researchInputSchema = {
   required: ["query"],
 } as const;
 
-const chatTurn = {
+const folderlessTurn = {
   sessionId,
   prompt: "Compare the attached image with current sources.",
   attachments: [
@@ -226,7 +226,7 @@ function makeChatFixture(options?: {
   readonly waitForToolAnswerBeforeTerminal?: boolean;
   readonly duplicateTerminalSequence?: boolean;
   /** A Code turn in a given posture, offering these tools, instead of the Chat turn. */
-  readonly codeTurn?: {
+  readonly checkoutTurn?: {
     readonly executionPolicy: ProviderSessionStart["executionPolicy"];
     readonly tools: ProviderTurnInput["tools"];
     readonly answerJson: string;
@@ -394,23 +394,28 @@ function makeChatFixture(options?: {
     acquireInput: {
       instanceId,
       projectRoot: "/tmp/octant-project",
-      mode: options?.codeTurn === undefined ? "chat" : "code",
+      mode: options?.checkoutTurn === undefined ? "chat" : "code",
     },
     sessionStart: {
       sessionId,
       modelId,
-      executionPolicy: options?.codeTurn?.executionPolicy ?? "full-access",
-      ...(options?.codeTurn === undefined ? {} : { tools: options.codeTurn.tools }),
+      executionPolicy: options?.checkoutTurn?.executionPolicy ?? "full-access",
+      ...(options?.checkoutTurn === undefined ? {} : { tools: options.checkoutTurn.tools }),
     },
     turn:
-      options?.codeTurn === undefined
-        ? chatTurn
-        : { sessionId, prompt: "Check the file.", attachments: [], tools: options.codeTurn.tools },
+      options?.checkoutTurn === undefined
+        ? folderlessTurn
+        : {
+            sessionId,
+            prompt: "Check the file.",
+            attachments: [],
+            tools: options.checkoutTurn.tools,
+          },
     toolAnswer: {
       sessionId,
       requestId: toolRequestId,
       resultJson:
-        options?.codeTurn?.answerJson ??
+        options?.checkoutTurn?.answerJson ??
         JSON.stringify({
           sources: [{ title: "Example source", url: "https://example.com/source" }],
         }),
@@ -423,19 +428,19 @@ function makeChatFixture(options?: {
 describe("runProviderChatConformance", () => {
   it("accepts a known video container only for models that take video", () => {
     const movie = {
-      ...chatTurn,
-      attachments: [{ ...chatTurn.attachments[0], mediaType: "video/mp4" }],
+      ...folderlessTurn,
+      attachments: [{ ...folderlessTurn.attachments[0], mediaType: "video/mp4" }],
     };
     const video = { ...supportedModel, inputModalities: ["text", "video"] as const };
-    expect(validateChatTurnInput(movie, supportedChatCapabilities, video)).toBeUndefined();
-    expect(validateChatTurnInput(movie, supportedChatCapabilities, supportedModel)?.category).toBe(
-      "unsupported",
-    );
+    expect(validateFolderlessTurnInput(movie, supportedChatCapabilities, video)).toBeUndefined();
+    expect(
+      validateFolderlessTurnInput(movie, supportedChatCapabilities, supportedModel)?.category,
+    ).toBe("unsupported");
     const other = {
-      ...chatTurn,
-      attachments: [{ ...chatTurn.attachments[0], mediaType: "video/example" }],
+      ...folderlessTurn,
+      attachments: [{ ...folderlessTurn.attachments[0], mediaType: "video/example" }],
     };
-    expect(validateChatTurnInput(other, supportedChatCapabilities, video)?.category).toBe(
+    expect(validateFolderlessTurnInput(other, supportedChatCapabilities, video)?.category).toBe(
       "unsupported",
     );
   });
@@ -547,7 +552,7 @@ describe("runProviderChatConformance", () => {
     await expect(
       runProviderChatConformance(
         makeChatFixture({
-          codeTurn: languageReads,
+          checkoutTurn: languageReads,
           toolRequest: {
             toolName: CODE_LANGUAGE_TOOL_NAME,
             inputJson: JSON.stringify({ operation: "diagnostics", path: "src/b.ts" }),
@@ -563,7 +568,7 @@ describe("runProviderChatConformance", () => {
         makeChatFixture({
           capabilities: { appManagedTools: "unsupported" },
           sendFailure: failure("unsupported", "App-managed tools are unsupported."),
-          codeTurn: languageReads,
+          checkoutTurn: languageReads,
         }),
       ),
     ).resolves.toMatchObject({ appManagedToolRoundTrip: true, released: true });

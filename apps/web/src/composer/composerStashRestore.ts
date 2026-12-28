@@ -4,7 +4,7 @@ import {
   MAX_TURN_ATTACHMENT_TOTAL_BYTES,
 } from "@octant/contracts";
 import { MAX_CHAT_TURN_CANVAS_SELECTIONS } from "@octant/contracts/canvasContext";
-import { MAX_CHAT_TURN_PREVIEW_SELECTIONS } from "@octant/contracts/chat";
+import { MAX_CHAT_TURN_PREVIEW_SELECTIONS } from "@octant/contracts/folderless-threads";
 import { MAX_CODE_REVIEW_CORRECTION_FINDINGS } from "@octant/contracts/code-operations";
 import { MAX_SIDE_CHAT_DRAFT_RETURNS } from "@octant/contracts/side-chat-return";
 import { isImageAttachment } from "./attachmentMediaType";

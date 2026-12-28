@@ -5,13 +5,13 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Brand } from "effect";
 import type {
-  ChatAttemptUpdated,
+  FolderlessAttemptUpdated,
   CodeOperationEventFrame,
   CodeRuntimeWorkUpdated,
   NativeHarnessApproval,
   RemotePushPreferencesV1,
   WorkRequestFrame,
-  WorkTurnUpdated,
+  FolderTurnUpdated,
 } from "@octant/contracts";
 import { REMOTE_PUSH_RATE_LIMITS } from "@octant/domain/push-notification-policy";
 import { RemotePushRateWindows } from "../push/remotePushRateWindows";
@@ -185,7 +185,7 @@ type Shape<T> =
         : { readonly [Key in keyof T]?: Shape<T[Key]> };
 
 const facts = {
-  chatQuestion: (requestId: string, questionIndex?: number) =>
+  folderlessQuestion: (requestId: string, questionIndex?: number) =>
     committed("chat.attempt-updated@1", {
       kind: "attempt-updated",
       attempt: {
@@ -197,7 +197,7 @@ const facts = {
           ...(questionIndex === undefined ? {} : { questionIndex, questionCount: 2 }),
         },
       },
-    } satisfies Shape<ChatAttemptUpdated>),
+    } satisfies Shape<FolderlessAttemptUpdated>),
   chatCompleted: (
     attemptId = "a0000000-0000-4000-8000-000000000001",
     threadId = folderlessThread,
@@ -205,7 +205,7 @@ const facts = {
     committed("chat.attempt-updated@1", {
       kind: "attempt-updated",
       attempt: { id: attemptId, threadId, outcome: "completed" },
-    } satisfies Shape<ChatAttemptUpdated>),
+    } satisfies Shape<FolderlessAttemptUpdated>),
   chatHarnessApproval: () =>
     committed(
       "native-harness-approval-asked@1",
@@ -221,7 +221,7 @@ const facts = {
       threadId: folderThread,
       turnId: "f0000000-0000-4000-8000-000000000001",
       status: "failed",
-    } satisfies Shape<WorkTurnUpdated>),
+    } satisfies Shape<FolderTurnUpdated>),
   workCarried: () =>
     committed("work.turn-updated@1", {
       kind: "turn-updated",
@@ -229,7 +229,7 @@ const facts = {
       threadId: folderThread,
       turnId: "f0000000-0000-4000-8000-000000000002",
       status: "completed",
-    } satisfies Shape<WorkTurnUpdated>),
+    } satisfies Shape<FolderTurnUpdated>),
   workApproval: () =>
     committed("work.request-recorded@1", {
       kind: "requested",
@@ -449,18 +449,18 @@ describe("ordinary-thread notifications", () => {
     const { register, registrations, service, receipts, options } = host();
     const device = { hostId, deviceId: phone };
     register(phone);
-    service.onCommittedAppend(facts.chatQuestion("first"));
+    service.onCommittedAppend(facts.folderlessQuestion("first"));
     await flushRequests(service);
     const restarted = new ThreadNotificationDeliveryService(options);
     registrations.setTaskFollow(device, folderlessThread, { kind: "input" }, now);
-    restarted.onCommittedAppend(facts.chatQuestion("first"));
+    restarted.onCommittedAppend(facts.folderlessQuestion("first"));
     await restarted.flush();
     expect(registrations.get(device)?.taskFollows).toHaveLength(1);
-    restarted.onCommittedAppend(facts.chatQuestion("set", 1));
+    restarted.onCommittedAppend(facts.folderlessQuestion("set", 1));
     await flushRequests(restarted);
     expect(registrations.get(device)?.taskFollows ?? []).toEqual([]);
-    restarted.onCommittedAppend(facts.chatQuestion("set", 1));
-    restarted.onCommittedAppend(facts.chatQuestion("set", 2));
+    restarted.onCommittedAppend(facts.folderlessQuestion("set", 1));
+    restarted.onCommittedAppend(facts.folderlessQuestion("set", 2));
     await flushRequests(restarted);
     restarted.onCommittedAppend(facts.chatCompleted());
     restarted.onCommittedAppend(facts.chatCompleted());
@@ -837,7 +837,7 @@ describe("ordinary-thread notifications", () => {
         threadId: folderThread,
         turnId,
         status: "completed",
-      } satisfies Shape<WorkTurnUpdated>),
+      } satisfies Shape<FolderTurnUpdated>),
     );
     service.onCommittedAppend(facts.workApproval());
     service.onCommittedAppend(facts.workFailed());

@@ -6,7 +6,7 @@ import {
   type ProjectId,
   type ProjectLifecycle,
   type ProjectType,
-  type WorkAccess,
+  type FolderThreadAccess,
   type WorkCoordinatorDesignation,
   type WorkCoordinatorDesignationRefusalReason,
   type WorkCoordinatorProposal,
@@ -15,7 +15,7 @@ import {
   type ThreadId,
 } from "@octant/contracts";
 import { coordinatorBoundsFor } from "./coordinatorPolicy";
-import { workAccessWithin } from "./guardrailPolicy";
+import { folderThreadAccessWithin } from "./guardrailPolicy";
 
 /**
  * Pure coordinator policy for Work Projects (docs/design/coordinator-threads.md).
@@ -87,7 +87,10 @@ export function normalizeWorkCoordinatorLevel(
  * it follows its thread's level; under Strict it keeps Plan's read-only gate
  * while its stored level remains the ceiling for workers it starts.
  */
-export function workCoordinatorTurnAccess(access: WorkAccess, strict: boolean): WorkAccess {
+export function workCoordinatorTurnAccess(
+  access: FolderThreadAccess,
+  strict: boolean,
+): FolderThreadAccess {
   return strict ? "plan" : access;
 }
 
@@ -193,7 +196,7 @@ export function decideWorkCoordinatorStart(input: {
     | {
         readonly designatedCoordinator: boolean;
         readonly lifecycle: "active" | "archived" | "deleting" | "deleted";
-        readonly access: WorkAccess;
+        readonly access: FolderThreadAccess;
         readonly marked: boolean;
         readonly strict?: boolean;
         readonly startedByCoordinator?: boolean;
@@ -246,7 +249,7 @@ export function decideWorkCoordinatorStart(input: {
   }
   const ceiling: WorkCoordinatorWorkerLevel = caller.access;
   const requested = input.requestedLevel;
-  if (requested !== undefined && !workAccessWithin(requested, ceiling)) {
+  if (requested !== undefined && !folderThreadAccessWithin(requested, ceiling)) {
     return refusal("policy", "A worker cannot start at a higher level than its coordinator.");
   }
   const markCaps = caller.marked && caller.strict !== false;
@@ -266,7 +269,7 @@ export type WorkCoordinatorProposalResolutionDecision =
   | {
       readonly status: "allowed";
       readonly proposal: WorkCoordinatorProposal;
-      readonly effectiveAccess?: WorkAccess;
+      readonly effectiveAccess?: FolderThreadAccess;
     }
   | WorkCoordinatorRefusal<
       | "proposal-not-found"
@@ -286,7 +289,7 @@ export function decideWorkCoordinatorProposalResolution(input: {
   readonly proposal: WorkCoordinatorProposal | undefined;
   readonly action: "confirm" | "decline";
   readonly creationProjectId?: ProjectId;
-  readonly creationAccess?: WorkAccess;
+  readonly creationAccess?: FolderThreadAccess;
 }): WorkCoordinatorProposalResolutionDecision {
   if (input.proposal === undefined) {
     return refusal("proposal-not-found", "The proposal was not found.");
@@ -309,7 +312,7 @@ export function decideWorkCoordinatorProposalResolution(input: {
     if (
       proposedLevel !== undefined &&
       effectiveAccess !== undefined &&
-      !workAccessWithin(effectiveAccess, proposedLevel)
+      !folderThreadAccessWithin(effectiveAccess, proposedLevel)
     ) {
       return refusal(
         "creation-above-proposed-level",

@@ -12,7 +12,7 @@ import {
 } from "@octant/contracts";
 import { deriveCatalogEpoch, type CapabilityCatalogEntry } from "./capabilityCatalog";
 import { observeWorkContext, publishWorkContext } from "../work/workContextInspection";
-import { planWorkTurnContext } from "../work/workTurnContext";
+import { planFolderTurnContext } from "../work/folderTurnContext";
 import { decodeThreadId } from "@octant/contracts";
 import { ContextHarnessService } from "./contextHarnessService";
 import { purgeContextSubjectContent } from "../persistence/contextProjection";
@@ -50,7 +50,7 @@ describe("ContextHarnessService integration", () => {
     const started = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const plan = planWorkTurnContext({
+    const plan = planFolderTurnContext({
       threadId: decodeThreadId("81000000-0000-4000-8000-000000000010"),
       providerInstanceId,
       modelId: "model-a",
@@ -88,7 +88,7 @@ describe("ContextHarnessService integration", () => {
 
   it("plans Work against the model's resolved window, and a person's window over the driver's", async () => {
     const plan = (n: { value: number }) => {
-      const planned = planWorkTurnContext({
+      const planned = planFolderTurnContext({
         threadId: decodeThreadId("81000000-0000-4000-8000-000000000010"),
         providerInstanceId,
         modelId: "model-a",
@@ -156,7 +156,7 @@ describe("ContextHarnessService integration", () => {
   it("plans Work for the profile's maximum output when the driver reports a window without one", async () => {
     const fixture = createFixture();
     let n = 0;
-    const plan = planWorkTurnContext({
+    const plan = planFolderTurnContext({
       threadId: decodeThreadId("81000000-0000-4000-8000-000000000010"),
       providerInstanceId,
       modelId: "model-a",
@@ -214,7 +214,7 @@ describe("ContextHarnessService integration", () => {
   it("publishes an explicit Work estimate when the provider has no pre-turn context facts", async () => {
     const fixture = createFixture();
     let n = 0;
-    const plan = planWorkTurnContext({
+    const plan = planFolderTurnContext({
       threadId: decodeThreadId("81000000-0000-4000-8000-000000000010"),
       providerInstanceId,
       modelId: "model-a",
@@ -277,7 +277,7 @@ describe("ContextHarnessService integration", () => {
   it("publishes the dispatched Work composition using reported model limits", () => {
     const fixture = createFixture();
     let n = 0;
-    const plan = planWorkTurnContext({
+    const plan = planFolderTurnContext({
       threadId: decodeThreadId("81000000-0000-4000-8000-000000000010"),
       providerInstanceId,
       modelId: "model-a",

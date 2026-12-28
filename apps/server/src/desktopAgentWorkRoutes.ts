@@ -1,3 +1,4 @@
+import { THREAD_NAVIGATION_TOPIC } from "@octant/contracts/thread-protocol";
 import {
   decodeDesktopAgentWorkSnapshot,
   type DesktopAgentWorkSnapshot,
@@ -56,11 +57,11 @@ export function buildDesktopAgentWorkSnapshot(
   let code = 0;
   let coordinatorWorkers = 0;
   for (const turn of options.activeTurns()) {
-    if (turn.topic === "chat-navigation") {
+    if (turn.topic === THREAD_NAVIGATION_TOPIC.text) {
       chat += 1;
-    } else if (turn.topic === "work-navigation") {
+    } else if (turn.topic === THREAD_NAVIGATION_TOPIC.folder) {
       work += 1;
-    } else if (turn.topic === "code-navigation") {
+    } else if (turn.topic === THREAD_NAVIGATION_TOPIC.checkout) {
       if (options.isCoordinatorWorker(turn.threadId)) {
         coordinatorWorkers += 1;
       } else {

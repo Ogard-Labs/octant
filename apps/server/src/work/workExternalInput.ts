@@ -1,16 +1,16 @@
 import { createHash } from "node:crypto";
 import {
-  decodeWorkExternalInputReceipt,
-  type WorkExternalInputReceipt,
-} from "@octant/contracts/work-turns";
+  decodeFolderExternalInputReceipt,
+  type FolderExternalInputReceipt,
+} from "@octant/contracts/folder-turns";
 import type { FramedExternalContent } from "../context/externalContentFraming";
 
 /** The host's accepted input, not proof of provider completion or external effects. */
-export function workExternalInputReceipt(input: {
+export function folderExternalInputReceipt(input: {
   readonly referenceId: string;
   readonly content: FramedExternalContent;
-}): WorkExternalInputReceipt {
-  return decodeWorkExternalInputReceipt({
+}): FolderExternalInputReceipt {
+  return decodeFolderExternalInputReceipt({
     referenceId: input.referenceId,
     digest: createHash("sha256")
       .update(JSON.stringify([input.content.section, input.content.text]))
@@ -19,8 +19,8 @@ export function workExternalInputReceipt(input: {
 }
 
 export function sameWorkExternalInput(
-  left: WorkExternalInputReceipt | undefined,
-  right: WorkExternalInputReceipt | undefined,
+  left: FolderExternalInputReceipt | undefined,
+  right: FolderExternalInputReceipt | undefined,
 ): boolean {
   return left === undefined
     ? right === undefined

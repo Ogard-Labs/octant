@@ -22,7 +22,7 @@ import { acquireSandboxCommand, registerSandboxCleanup } from "../process/sandbo
 export function createCommandCredentialPreparation(options: {
   readonly readThread: (id: ThreadId) => ThreadWithCheckout | undefined;
   readonly providerKind: (thread: ThreadWithCheckout) => ProviderDriverKind | undefined;
-  readonly ordinary: Pick<NativeHarnessComposition, "prepareCodeCommand">;
+  readonly ordinary: Pick<NativeHarnessComposition, "prepareCheckoutCommand">;
   readonly egress: Pick<ToolEgressRules, "startLaunch">;
   readonly endpoint: ToolEgressProxyEndpointRequest | undefined;
   readonly fullAccessProcess: PreparedCredentialCommand["process"];
@@ -52,7 +52,7 @@ export function createCommandCredentialPreparation(options: {
     const commandText = [binding.definition.executable, ...binding.definition.args]
       .map((argument) => `'${argument.replaceAll("'", "'\\''")}'`)
       .join(" ");
-    const policy = await options.ordinary.prepareCodeCommand({
+    const policy = await options.ordinary.prepareCheckoutCommand({
       thread,
       checkoutRoot: context.root,
       windowId: context.windowId,

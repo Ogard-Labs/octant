@@ -1,4 +1,4 @@
-import type { ThreadWithCheckout } from "@octant/contracts/code";
+import type { ThreadWithCheckout } from "@octant/contracts/checkout-threads";
 import { describe, expect, it } from "vitest";
 import { keepArchivedThreads, rememberThreads } from "./keptArchivedThreads";
 

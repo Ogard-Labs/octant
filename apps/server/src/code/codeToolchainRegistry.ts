@@ -8,7 +8,7 @@ import {
   decodeToolExtensionId,
   type CodeDebugAdapterPresetId,
   type CodeLanguageServerPresetId,
-  type CodeSettings,
+  type CheckoutSettings,
   type CodeToolchainDebugAdapterEntry,
   type CodeToolchainInventory,
   type CodeToolchainLanguageServerEntry,
@@ -35,7 +35,7 @@ import { debugpyInterpreter, macOSDebugpyCommand } from "./macOSDebugpy";
 
 /**
  * Resolves Code language servers and debug adapters directly from host PATH
- * presets and host-owner custom binary entries in `CodeSettings.codeToolchains`.
+ * presets and host-owner custom binary entries in `CheckoutSettings.codeToolchains`.
  * Canonical: docs/design/language-services.md.
  *
  * Nothing is auto-installed and nothing is executed during discovery. Every
@@ -55,7 +55,7 @@ export interface CodeDebugAdapterComponent {
   readonly declaration: ExtensionDebugAdapterDeclaration;
   /**
    * The digest covers the adapter and any host-selected interpreter.
-   * The lifecycle version covers CodeSettings. Changes to either
+   * The lifecycle version covers CheckoutSettings. Changes to either
    * invalidate prior approvals.
    */
   readonly packageState: DebugAdapterPackageState;
@@ -292,14 +292,14 @@ const DIRECT_HASH_THRESHOLD_BYTES = 2 * 1024 * 1024;
 const MAX_DIGEST_CACHE_ENTRIES = 64;
 
 export interface CodeToolchainRegistryOptions {
-  readonly settings: () => CodeSettings | undefined;
+  readonly settings: () => CheckoutSettings | undefined;
   readonly bundledTypeScriptAvailable?: () => boolean;
   readonly env?: () => Readonly<Record<string, string | undefined>>;
   readonly platform?: NodeJS.Platform;
 }
 
 export class CodeToolchainRegistry {
-  readonly #settings: () => CodeSettings | undefined;
+  readonly #settings: () => CheckoutSettings | undefined;
   readonly #bundledTypeScriptAvailable: () => boolean;
   readonly #env: () => Readonly<Record<string, string | undefined>>;
   readonly #platform: NodeJS.Platform;

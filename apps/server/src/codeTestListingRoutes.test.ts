@@ -1,6 +1,6 @@
 import { decodeWindowId } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
-import { createCodeRouteHandler, type CodeRouteService } from "./codeRoutes";
+import { createCodeRouteHandler, type CodeRouteService } from "./checkoutThreadRoutes";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
 
 /**

@@ -60,7 +60,7 @@ import type { ProvidersWiring } from "./providers";
 import type { ServerStart } from "./serverShape";
 import { childThreadSecrets, type ThreadSecretTurnFacts } from "./threadSecrets";
 import type { WorkspaceWiring } from "./workspace";
-import type { WorkWiring } from "./work";
+import type { FolderThreadWiring } from "./folderThreads";
 
 export type ChildToolsDependencies = Pick<ServerStart, "persistence"> &
   Pick<
@@ -73,7 +73,7 @@ export type ChildToolsDependencies = Pick<ServerStart, "persistence"> &
   > &
   Pick<AuthorityWiring, "browserCaptures" | "imageGenerationOffers" | "windowAuthorityStore"> &
   Pick<CodeRuntimeWiring, "codeOperationRuntime" | "checkoutThreadsToolsFor"> &
-  Pick<WorkWiring, "folderThreadsToolsFor"> &
+  Pick<FolderThreadWiring, "folderThreadsToolsFor"> &
   Pick<CodeToolingWiring, "debugService" | "languageService"> &
   Pick<DevicesWiring, "androidToolchainService" | "appleToolchainService" | "recordAppleEvidence"> &
   Pick<
@@ -294,7 +294,7 @@ export function wireChildTools(deps: ChildToolsDependencies): {
             return {
               shell: terminalShellFor({
                 platform: process.platform,
-                windowsShell: persistence.readCodeSettings()?.settings.windowsTerminalShell,
+                windowsShell: persistence.readCheckoutSettings()?.settings.windowsTerminalShell,
               }),
               cwd: folder,
               projectId: thread.projectId,

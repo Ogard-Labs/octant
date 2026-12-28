@@ -145,8 +145,8 @@ The thread is conversation-first, following docs/design/thread-view.md:
 
 Shared, client-agnostic pieces already land in:
 
-- `@octant/contracts` — optional `ChatContentBody.parts`
-- `@octant/domain/chat-message-parts` — resolve / parse helpers
+- `@octant/contracts` — optional `FolderlessContentBody.parts`
+- `@octant/domain/folderless-message-parts` — resolve / parse helpers
 
 Mobile renders them first. **Web and desktop should reuse those contracts and
 domain helpers** when their Distilled UI track starts; do not fork a second

@@ -975,7 +975,7 @@ describe("ProjectSidebarSection archived threads", () => {
     const user = userEvent.setup();
     const read = vi.fn(async () => ({ threads: [newer, older] }));
     const source = {
-      codeClient: { archivedThreads: read },
+      checkoutThreadClient: { archivedThreads: read },
       onOpenThread: vi.fn(),
       onRestoreThread: vi.fn(),
     };
@@ -1026,7 +1026,7 @@ describe("ProjectSidebarSection archived threads", () => {
     let threads = [newer];
     const read = vi.fn(async () => ({ threads }));
     const source = {
-      codeClient: { archivedThreads: read },
+      checkoutThreadClient: { archivedThreads: read },
       onOpenThread: vi.fn(),
       onRestoreThread: vi.fn(),
     };
@@ -1047,7 +1047,7 @@ describe("ProjectSidebarSection archived threads", () => {
     const source = (
       archivedThreads: () => Promise<{ readonly threads: ReadonlyArray<never> }>,
     ) => ({
-      codeClient: { archivedThreads },
+      checkoutThreadClient: { archivedThreads },
       onOpenThread: vi.fn(),
       onRestoreThread: vi.fn(),
     });

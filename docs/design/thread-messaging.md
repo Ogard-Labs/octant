@@ -861,7 +861,7 @@ sender's own words end inside the frame.
   source, and the call then runs through the same host read the Files panel
   uses (Code's checkout listing and search; Work's folder listing and
   confined read), which re-authorizes the window against the source's root. A
-  Code read goes through `CodeService.readFile`, the same checkout authority
+  Code read goes through `CheckoutThreadService.readFile`, the same checkout authority
   and confinement sequence without the desktop file helper that the editor's
   open needs, and Code calls wait briefly while the host is still resolving a
   `waiting` checkout. Paths are relative and confined; results are bounded and recorded as

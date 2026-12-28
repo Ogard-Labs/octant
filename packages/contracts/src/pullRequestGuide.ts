@@ -14,7 +14,7 @@
 import { Schema } from "effect";
 import { GuidString, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ThreadId } from "./threadId";
-import { CodeRelativePath } from "./code";
+import { CodeRelativePath } from "./checkoutThreads";
 import { UtcTimestamp } from "./events";
 import { ProviderInstanceId, ProviderModelId } from "./providers";
 import { GithubRepositoryName, GithubRepositoryOwner } from "./githubCatalogue";

@@ -6,7 +6,7 @@ import {
   type PeerCapabilityTarget,
   type ProjectId,
   type WindowId,
-  type WorkAccess,
+  type FolderThreadAccess,
 } from "@octant/contracts";
 import {
   AGENT_MENTION_MAX_RESPONSE_BYTES,
@@ -16,8 +16,8 @@ import {
 import {
   readThreadsScopeAllowsProject,
   windowAdmitsProject,
-  workAccessOfPosture,
-  workAccessWithin,
+  folderThreadAccessOfPosture,
+  folderThreadAccessWithin,
 } from "@octant/domain";
 import {
   agentMentionModelId,
@@ -32,7 +32,7 @@ import type { RemoteAgentRunDelegationPort } from "./agentRunRemoteDelegation";
 
 interface Source {
   readonly projectId?: ProjectId;
-  readonly ceiling: WorkAccess;
+  readonly ceiling: FolderThreadAccess;
 }
 
 type MentionLinks = Pick<RemoteAgentRunDelegationPort, "mayReachMembers"> & {
@@ -153,7 +153,7 @@ function sourceFor(
   )
     return undefined;
   let projectId = request.projectId === undefined ? undefined : decodeProjectId(request.projectId);
-  let ceiling: WorkAccess = "plan";
+  let ceiling: FolderThreadAccess = "plan";
   if (request.threadId !== undefined) {
     const parent = deps.admission.authorizeCreation({
       parentThreadId: decodeAgentRunParentThreadId(request.threadId),
@@ -177,7 +177,7 @@ function sourceFor(
     const tools = deps.parentTools(request.threadId, request.mode);
     if (!tools?.carriesTools) return undefined;
     if (request.mode !== "chat" && !tools.inPlan) {
-      ceiling = workAccessOfPosture(parent.liveAuthority.executionPolicy);
+      ceiling = folderThreadAccessOfPosture(parent.liveAuthority.executionPolicy);
     }
   } else if (projectId !== undefined && !device) {
     const reach = deps.readWindowReach(windowId);
@@ -263,7 +263,7 @@ export function createAgentMentionSearch(deps: AgentMentionDependencies): AgentM
     const { projects, targets, ceiling } = result.response;
     if (
       ceiling === undefined ||
-      !workAccessWithin(ceiling, source.ceiling) ||
+      !folderThreadAccessWithin(ceiling, source.ceiling) ||
       !projects.some((project) => project.projectId === projectId)
     )
       return undefined;

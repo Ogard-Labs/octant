@@ -13,7 +13,7 @@ import {
   decodeShellBootstrap,
   decodeFolderThreadCommandResult,
   decodeFolderThreadTranscript,
-  decodeWorkTurnLookupResult,
+  decodeFolderTurnLookupResult,
   LOCAL_HOST_ID,
   PROJECT_HOOK_RESULTS_PATH,
 } from "@octant/contracts";
@@ -275,7 +275,7 @@ it("starts two host follow-up turns for observed Work file changes and reports t
             );
             expect(thread).toMatchObject({ kind: "thread-created", thread: { id: threadId } });
 
-            const turn = decodeWorkTurnLookupResult(
+            const turn = decodeFolderTurnLookupResult(
               await json("/api/work/turns", "POST", {
                 kind: THREAD_COMMAND.folder.startTurn,
                 requestId,

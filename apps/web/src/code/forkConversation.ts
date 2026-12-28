@@ -1,11 +1,11 @@
-import type { CodeClient } from "@octant/client-runtime/code-client";
-import type { ThreadWithCheckout } from "@octant/contracts/code";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
+import type { ThreadWithCheckout } from "@octant/contracts/checkout-threads";
 import type { TurnActivity } from "../transcript/turnActivity";
 import {
   projectConversationTurns,
   readConversationEvidence,
   type CodeConversationMessage,
-} from "./codeControllerState";
+} from "./checkoutThreadControllerState";
 
 /**
  * A fork's inherited history on a host without the window read, read whole
@@ -14,7 +14,7 @@ import {
  * with the first window.
  */
 export async function readForkConversation(
-  client: CodeClient,
+  client: CheckoutThreadClient,
   origin: NonNullable<ThreadWithCheckout["forkedFrom"]>,
   signal: AbortSignal,
   visited: ReadonlySet<string> = new Set(),

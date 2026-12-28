@@ -185,7 +185,7 @@ export interface CommittedFact {
 // payload against its registered schema; these narrow it without depending on
 // the rest of it.
 const Id = Schema.Trimmed.check(Schema.isNonEmpty()).pipe(Schema.check(Schema.isMaxLength(64)));
-const ChatAttemptUpdated = Schema.Struct({
+const FolderlessAttemptUpdated = Schema.Struct({
   attempt: Schema.Struct({
     id: Id,
     turnId: Schema.optional(Id),
@@ -201,7 +201,7 @@ const ChatAttemptUpdated = Schema.Struct({
     ),
   }),
 });
-const WorkTurnUpdated = Schema.Struct({
+const FolderTurnUpdated = Schema.Struct({
   threadId: Id,
   turnId: Id,
   status: Schema.String,
@@ -360,7 +360,7 @@ function fact(
 export function threadNotificationFactOf(event: CommittedFact): ThreadNotificationFact | undefined {
   switch (event.eventName) {
     case "chat.attempt-updated@1": {
-      const attempt = read(ChatAttemptUpdated, event.payload)?.attempt;
+      const attempt = read(FolderlessAttemptUpdated, event.payload)?.attempt;
       if (attempt === undefined) return undefined;
       const kind = lifecycleKind(attempt.outcome);
       if (kind === undefined) return undefined;
@@ -379,7 +379,7 @@ export function threadNotificationFactOf(event: CommittedFact): ThreadNotificati
       };
     }
     case "work.turn-updated@1": {
-      const turn = read(WorkTurnUpdated, event.payload);
+      const turn = read(FolderTurnUpdated, event.payload);
       // A fork's copy of a source turn finished nowhere; nobody is owed a push.
       if (turn === undefined || turn.carried === true) return undefined;
       return fact(turn.threadId, lifecycleKind(turn.status), turn.turnId);

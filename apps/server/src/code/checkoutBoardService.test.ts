@@ -20,7 +20,7 @@ import {
 import { threadBoardGroup } from "@octant/domain/thread-board-policy";
 import { Schema } from "effect";
 import { describe, expect, it, vi } from "vitest";
-import type { ProjectedCodeRuntimeWork } from "../persistence/codeProjection";
+import type { ProjectedCodeRuntimeWork } from "../persistence/checkoutThreadProjection";
 import {
   CheckoutThreadMetadataService,
   type CheckoutThreadOperationHistory,
@@ -28,7 +28,7 @@ import {
 import {
   boardRuntimeActivityFromWorks,
   CheckoutBoardService,
-  latestCodeTurnEnded,
+  latestCheckoutTurnEnded,
   threadListBoardCards,
   threadListBoardEntries,
   type CodeBoardOutsideContentSource,
@@ -1036,12 +1036,12 @@ describe("boardRuntimeActivityFromWorks", () => {
   });
 
   it("calls the latest turn ended only when it ran to its end", () => {
-    expect(latestCodeTurnEnded([])).toBe(false);
-    expect(latestCodeTurnEnded([work("test", "completed", 1)])).toBe(false);
-    expect(latestCodeTurnEnded([work("provider-turn", "completed", 1)])).toBe(true);
+    expect(latestCheckoutTurnEnded([])).toBe(false);
+    expect(latestCheckoutTurnEnded([work("test", "completed", 1)])).toBe(false);
+    expect(latestCheckoutTurnEnded([work("provider-turn", "completed", 1)])).toBe(true);
     for (const state of ["running", "waiting", "failed", "interrupted"] as const) {
       expect(
-        latestCodeTurnEnded([
+        latestCheckoutTurnEnded([
           work("provider-turn", state, 2),
           work("provider-turn", "completed", 1),
         ]),
@@ -1053,12 +1053,12 @@ describe("boardRuntimeActivityFromWorks", () => {
     const removed = () => new Set(["provider-turn-2"]);
     const kept = work("provider-turn", "completed", 1);
     // The only completed turn left the conversation, so nothing ended here.
-    expect(latestCodeTurnEnded([work("provider-turn", "completed", 2)], removed)).toBe(false);
+    expect(latestCheckoutTurnEnded([work("provider-turn", "completed", 2)], removed)).toBe(false);
     // The failed turn left it, and the one before ran to its end.
-    expect(latestCodeTurnEnded([kept, work("provider-turn", "failed", 2)], removed)).toBe(true);
+    expect(latestCheckoutTurnEnded([kept, work("provider-turn", "failed", 2)], removed)).toBe(true);
     // A thread with no completed turn costs no journal lookup.
     const asked = vi.fn(removed);
-    expect(latestCodeTurnEnded([work("provider-turn", "running", 2)], asked)).toBe(false);
+    expect(latestCheckoutTurnEnded([work("provider-turn", "running", 2)], asked)).toBe(false);
     expect(asked).not.toHaveBeenCalled();
   });
 

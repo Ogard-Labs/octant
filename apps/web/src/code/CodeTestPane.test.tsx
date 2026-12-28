@@ -2,7 +2,13 @@ import type { CodeOperationResult } from "@octant/contracts/code-operations";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { CodeTestPane } from "./CodeTestPane";
-import { codeClient, evidence, ids, scope, testDefinition } from "./CodeDeliveryPane.test-fixtures";
+import {
+  checkoutThreadClient,
+  evidence,
+  ids,
+  scope,
+  testDefinition,
+} from "./CodeDeliveryPane.test-fixtures";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -16,7 +22,7 @@ function deferred<T>() {
 
 describe("CodeTestPane", () => {
   it("renders exact definition, verdict, concerns, artifacts, and evidence", async () => {
-    const client = codeClient({ evidence: "15 tests passed" });
+    const client = checkoutThreadClient({ evidence: "15 tests passed" });
     render(
       <CodeTestPane
         client={client}
@@ -49,7 +55,7 @@ describe("CodeTestPane", () => {
   it("names the folder a test runs in instead of a dot for the checkout's top", () => {
     render(
       <CodeTestPane
-        client={codeClient()}
+        client={checkoutThreadClient()}
         createOperationId={() => ids.operation as never}
         createTestRunId={() => ids.testRun as never}
         definitions={[{ ...testDefinition, cwd: "." }]}
@@ -67,7 +73,7 @@ describe("CodeTestPane", () => {
   it("offers Run in the tools' one empty state until a run exists", () => {
     render(
       <CodeTestPane
-        client={codeClient()}
+        client={checkoutThreadClient()}
         createOperationId={() => ids.operation as never}
         createTestRunId={() => ids.testRun as never}
         definitions={[testDefinition]}
@@ -81,7 +87,7 @@ describe("CodeTestPane", () => {
   });
 
   it("shows a running state immediately after approval, before the host answers", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     const pending = deferred<CodeOperationResult>();
     const createTestRunId = vi.fn(() => ids.testRun as never);
     vi.mocked(client.executeOperation).mockReturnValue(pending.promise);
@@ -120,7 +126,7 @@ describe("CodeTestPane", () => {
   });
 
   it("refuses a second submission while the first run is pending", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     const pending = deferred<CodeOperationResult>();
     vi.mocked(client.executeOperation).mockReturnValue(pending.promise);
     render(
@@ -152,7 +158,7 @@ describe("CodeTestPane", () => {
   });
 
   it("runs only the selected structured definition and hides mutation in Plan", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     const { rerender } = render(
       <CodeTestPane
         client={client}
@@ -203,7 +209,7 @@ describe("CodeTestPane", () => {
   });
 
   it("says so and offers nothing to run when the checkout has no definitions", () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     render(
       <CodeTestPane
         client={client}
@@ -220,7 +226,7 @@ describe("CodeTestPane", () => {
   });
 
   it("prompts before an approval-gated run and stays idle when approval is refused", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     const requestApproval = vi.fn(async () => false);
     render(
       <CodeTestPane
@@ -250,7 +256,7 @@ describe("CodeTestPane", () => {
   });
 
   it("renders an actionable test command failure", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     (client.executeOperation as ReturnType<typeof vi.fn>).mockRejectedValue(new Error("offline"));
     render(
       <CodeTestPane
@@ -267,7 +273,7 @@ describe("CodeTestPane", () => {
   });
 
   it("cancels the exact active test run, naming its test-run, thread, and checkout ids", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     const pending = deferred<CodeOperationResult>();
     const createOperationId = vi
       .fn()
@@ -325,7 +331,7 @@ describe("CodeTestPane", () => {
   });
 
   it("keeps the run cancellable when the cancel approval is refused", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     const pending = deferred<CodeOperationResult>();
     vi.mocked(client.executeOperation).mockReturnValue(pending.promise);
     const requestApproval = vi.fn(async () => true);
@@ -354,7 +360,7 @@ describe("CodeTestPane", () => {
   });
 
   it("returns Cancel and reports the host's reason when a cancellation fails", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     const pending = deferred<CodeOperationResult>();
     vi.mocked(client.executeOperation).mockImplementation((command) =>
       command.kind === "cancel-repository-test"
@@ -387,7 +393,7 @@ describe("CodeTestPane", () => {
   it("shows an interrupted restored result and makes the next step clear", () => {
     render(
       <CodeTestPane
-        client={codeClient()}
+        client={checkoutThreadClient()}
         createOperationId={() => ids.operation as never}
         createTestRunId={() => ids.testRun as never}
         definitions={[testDefinition]}
@@ -411,7 +417,7 @@ describe("CodeTestPane", () => {
   });
 
   it("reports unavailable evidence actionably instead of leaving the pane blank", async () => {
-    const client = codeClient();
+    const client = checkoutThreadClient();
     (client.operationContent as ReturnType<typeof vi.fn>).mockRejectedValue(new Error("gone"));
     render(
       <CodeTestPane
@@ -441,7 +447,7 @@ describe("CodeTestPane", () => {
   it("leads with what failed, and leaves a request about it for the person to send", async () => {
     const onAskToFix = vi.fn();
     const onOpenFile = vi.fn();
-    const client = codeClient({
+    const client = checkoutThreadClient({
       evidence: [
         " ✓ src/round.test.ts (6 tests) 14ms",
         " FAIL  src/total.test.ts > total > rounds once",
@@ -507,7 +513,7 @@ describe("CodeTestPane", () => {
     const printed = ["Test Suites: 1 failed, 1 passed, 2 total", "Tests:       2 passed, 2 total"];
     const { container } = render(
       <CodeTestPane
-        client={codeClient({ evidence: printed.join("\n") })}
+        client={checkoutThreadClient({ evidence: printed.join("\n") })}
         createOperationId={() => ids.operation as never}
         createTestRunId={() => ids.testRun as never}
         definitions={[testDefinition]}

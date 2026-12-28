@@ -10,14 +10,14 @@ import {
   executeMobileThreadGoalCommand,
   loadMobileFolderlessThread,
   loadMobileFolderThread,
-  loadMobileWorkTurns,
+  loadMobileFolderTurns,
   mobileChatMessages,
   openMobileSideChat,
   prepareMobileSideChatReply,
   readMobileGoalLoop,
   readMobileThreadGoal,
-  sendMobileChatTurn,
-  sendMobileWorkTurn,
+  sendMobileFolderlessTurn,
+  sendMobileFolderTurn,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
 import { decodeThreadGoalCommand } from "@octant/contracts";
@@ -116,7 +116,7 @@ it(
               const workFinished = (turns: number) =>
                 vi.waitFor(
                   async () => {
-                    const read = await loadMobileWorkTurns(phone, threadId);
+                    const read = await loadMobileFolderTurns(phone, threadId);
                     expect(read.turns).toHaveLength(turns);
                     expect(read.turns.at(-1)?.status).toBe("completed");
                   },
@@ -173,7 +173,7 @@ it(
               expect(await openMobileSideChat(phone, threadId)).toEqual(opened);
               const sidecarThreadId = String(opened.sidecar.sidecarThreadId);
               const empty = await loadMobileFolderlessThread(phone, sidecarThreadId);
-              await sendMobileChatTurn({
+              await sendMobileFolderlessTurn({
                 transport: phone,
                 threadId: sidecarThreadId,
                 expectedVersion: empty.thread.version,
@@ -199,8 +199,8 @@ it(
               if (prepared.status !== "prepared") throw new Error("The reply was not prepared.");
               expect(prepared.prepared.text).toContain("Use the north entrance.");
               // Preparing sent nothing to the source; the person's own send carries it.
-              expect((await loadMobileWorkTurns(phone, threadId)).turns).toHaveLength(1);
-              await sendMobileWorkTurn({
+              expect((await loadMobileFolderTurns(phone, threadId)).turns).toHaveLength(1);
+              await sendMobileFolderTurn({
                 transport: phone,
                 thread: await loadMobileFolderThread(phone, threadId),
                 prompt: prepared.prepared.text,

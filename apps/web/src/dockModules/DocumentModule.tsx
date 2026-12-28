@@ -18,7 +18,7 @@ import type { LocalDocument } from "../shell/writtenDocuments";
 type Props = Pick<
   ThreadUtilityDockContentProps,
   | "cloudDocuments"
-  | "codeClient"
+  | "checkoutThreadClient"
   | "onOpenFile"
   | "serverUrl"
   | "subject"
@@ -162,7 +162,7 @@ function LocalDocumentView(props: ViewProps) {
       />
     );
   }
-  if (props.subject.mode !== "code" || props.codeClient === undefined) {
+  if (props.subject.mode !== "code" || props.checkoutThreadClient === undefined) {
     return unavailable("document", "This thread can't show the document.");
   }
   if (props.writtenDocumentPath === undefined) {
@@ -180,7 +180,7 @@ function LocalDocumentView(props: ViewProps) {
         props.writtenDocumentPath,
       ])}
       {...(props.subject.checkoutId === undefined ? {} : { checkoutId: props.subject.checkoutId })}
-      client={props.codeClient}
+      client={props.checkoutThreadClient}
       onOpenFile={props.onOpenFile}
       path={props.writtenDocumentPath}
       {...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl })}

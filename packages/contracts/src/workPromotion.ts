@@ -6,7 +6,7 @@ import { AggregateVersion, EventActor, UtcTimestamp } from "./events";
 import { PermissionPersistence, ProviderInstanceId, ProviderModelId } from "./providers";
 import { WorkArtifactRef } from "./workArtifacts";
 import { ThreadId } from "./threadId";
-import { CodeDeliveryTarget } from "./code";
+import { CodeDeliveryTarget } from "./checkoutThreads";
 
 const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>
   Schema.String.pipe(Schema.check(Schema.isGUID()), Schema.brand<B>(brand));

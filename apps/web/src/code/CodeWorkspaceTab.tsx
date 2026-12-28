@@ -2,7 +2,10 @@ import type { DesktopPaneClient } from "@octant/client-runtime/desktop-pane-clie
 import type { ServiceOfferClient } from "@octant/client-runtime/service-offer-client";
 import type { ProjectMemoryProposalClient } from "../projects/ProjectMemoryProposalPrompt";
 import type { CodeReviewFileRequest } from "./codeReviewNavigation";
-import { CodeClientFailure, type CodeClient } from "@octant/client-runtime/code-client";
+import {
+  CheckoutThreadClientFailure,
+  type CheckoutThreadClient,
+} from "@octant/client-runtime/checkout-thread-client";
 import type { AutoReview } from "./autoReview";
 import type { WorkspaceTab } from "@octant/contracts/shell";
 import type { CodeOperationResult } from "@octant/contracts/code-operations";
@@ -11,7 +14,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react
 import { deferredCodeAdapterFor } from "./codeLeafAdapters";
 import { useCodeEditorFile } from "./useCodeEditorFile";
 import type { CodeWorkspaceProps } from "./CodeWorkspace";
-import type { CodeController } from "./useCodeController";
+import type { CheckoutThreadController } from "./useCheckoutThreadController";
 import type { CheckoutThreadControllers } from "./checkoutThreadControllers";
 import type { OctantHostBridge } from "../shell/hostBridge";
 import { nativeCodeWorkspaceApprovals } from "./codeWorkspaceApprovals";
@@ -43,7 +46,7 @@ export default function CodeWorkspaceTab(props: {
   readonly transfer?:
     | import("../environment/threadMove/usePersonalMove").PersonalMoveControl
     | undefined;
-  readonly controller: CodeController;
+  readonly controller: CheckoutThreadController;
   readonly revealOperationId?: CodeWorkspaceProps["revealOperationId"];
   readonly onTurnRevealed?: () => void;
   readonly holdAccessNotice?: CheckoutThreadControllers["holdAccessNotice"];
@@ -343,10 +346,10 @@ interface CodeTestListingRead {
 }
 
 function useCodeTestDefinitions(options: {
-  readonly client: CodeClient;
+  readonly client: CheckoutThreadClient;
   readonly enabled: boolean;
-  readonly threadId?: NonNullable<CodeController["activeView"]>["thread"]["id"];
-  readonly checkoutId?: NonNullable<CodeController["activeView"]>["checkout"]["id"];
+  readonly threadId?: NonNullable<CheckoutThreadController["activeView"]>["thread"]["id"];
+  readonly checkoutId?: NonNullable<CheckoutThreadController["activeView"]>["checkout"]["id"];
 }): CodeTestListingRead {
   const [definitions, setDefinitions] = useState<ReadonlyArray<CodeRepositoryTestDefinition>>();
   const [unreadable, setUnreadable] = useState<string>();
@@ -378,7 +381,7 @@ function useCodeTestDefinitions(options: {
         setAnswered(true);
         setDefinitions(undefined);
         setUnreadable(
-          error instanceof CodeClientFailure &&
+          error instanceof CheckoutThreadClientFailure &&
             (error.category === "waiting" || error.category === "unavailable")
             ? error.message
             : undefined,
@@ -409,14 +412,14 @@ type RepositoryTestResult = Extract<
  * tab because the status belongs to that surface alone.
  */
 function useCodeTestResult(options: {
-  readonly client: CodeClient;
+  readonly client: CheckoutThreadClient;
   readonly enabled: boolean;
-  readonly threadId?: NonNullable<CodeController["activeView"]>["thread"]["id"];
-  readonly checkoutId?: NonNullable<CodeController["activeView"]>["checkout"]["id"];
+  readonly threadId?: NonNullable<CheckoutThreadController["activeView"]>["thread"]["id"];
+  readonly checkoutId?: NonNullable<CheckoutThreadController["activeView"]>["checkout"]["id"];
 }): RepositoryTestResult | undefined {
   const [cached, setCached] = useState<{
-    readonly threadId: NonNullable<CodeController["activeView"]>["thread"]["id"];
-    readonly checkoutId: NonNullable<CodeController["activeView"]>["checkout"]["id"];
+    readonly threadId: NonNullable<CheckoutThreadController["activeView"]>["thread"]["id"];
+    readonly checkoutId: NonNullable<CheckoutThreadController["activeView"]>["checkout"]["id"];
     readonly result?: RepositoryTestResult;
   }>();
   const { client, enabled, threadId, checkoutId } = options;

@@ -387,7 +387,7 @@ leading rounded to whole pixels (24px at Medium). Tables retain their tighter
 line ([DESIGN.md: Type](../../DESIGN.md#type)), with no card of its own: only the work a turn
 produced is boxed, and expanded tool-call disclosures stay borderless along a
 left hairline guide rather than stacking grey boxes inside the transcript. In
-Code, the edited-files summary card (`CodeTurnChangedFilesCard`) shows a
+Code, the edited-files summary card (`CheckoutTurnChangedFilesCard`) shows a
 file-type glyph beside each path (matching the Files explorer hues under Colour
 and muted ink under Mono), right-aligned tabular `+N −M` totals, and inline
 header actions (**Undo** when the turn's checkout checkpoint can be restored,
@@ -3341,8 +3341,8 @@ know.
 
 Each thread surface shows the agent's restated plan as a live "N of M tasks
 completed" panel while any task is open or the turn is still writing: Code from its journaled
-operation events, Chat from `ChatAttempt.tasks` carried on
-`chat.attempt-updated@1`, and Work from `WorkTurnState.tasks` journaled on
+operation events, Chat from `FolderlessAttempt.tasks` carried on
+`chat.attempt-updated@1`, and Work from `FolderTurnState.tasks` journaled on
 `work.turn-updated@1` with a live `turn-tasks` stream frame. The panel is a
 projection of journaled state, never a renderer-owned plan; per-step detail
 stays in the transcript's activity rows.
@@ -3432,8 +3432,8 @@ and the transcript says the reply was cut short instead of showing it whole.
   restate the whole list, in Chat's journal and in Work's live frame, so the
   bytes grew with the square of the limit.
 
-Chat carries the steps as `ChatAttempt.toolSteps`; Work carries them as
-`WorkTurnState.toolSteps`. They live on the
+Chat carries the steps as `FolderlessAttempt.toolSteps`; Work carries them as
+`FolderTurnState.toolSteps`. They live on the
 attempt or turn record, so they are thread content and purging the thread
 removes them with it. Both fields are optional, so a turn saved before they existed
 still decodes, and the group draws nothing for a turn that called no tool. This

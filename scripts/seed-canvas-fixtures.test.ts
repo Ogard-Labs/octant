@@ -11,7 +11,7 @@ import {
   makePersistenceLive,
   type PersistenceService,
 } from "../apps/server/src/persistence/persistenceService";
-import { CHAT_SETTINGS_AGGREGATE_ID } from "../apps/server/src/persistence/chatProjection";
+import { CHAT_SETTINGS_AGGREGATE_ID } from "../apps/server/src/persistence/folderlessThreadProjection";
 import { OCTANT_LOCAL_ACTOR_ID } from "../apps/server/src/shellService";
 import { CANVAS_FIXTURE_NAMES, SEED_MARKER_FILE, seedCanvasFixtures } from "./seed-canvas-fixtures";
 
@@ -160,7 +160,9 @@ describe("seeding Canvas fixtures", () => {
     await expect(
       seedCanvasFixtures({ dataDirectory, fixtures: ["document"] }),
     ).resolves.toMatchObject({ status: "seeded" });
-    const settings = await inspect(dataDirectory, (persistence) => persistence.readChatSettings());
+    const settings = await inspect(dataDirectory, (persistence) =>
+      persistence.readFolderlessSettings(),
+    );
     expect(settings).toMatchObject({
       aggregateVersion: 2,
       settings: { defaultResearchEnabled: false, defaultPersonalityInstructions: "Keep it short." },

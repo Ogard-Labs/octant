@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
 import {
-  loadMobileChatCitedFilePreview,
+  loadMobileFolderlessCitedFilePreview,
   loadMobileCitedFilePreview,
   loadMobileCodeFilePreview,
   loadMobileSentAttachmentPreview,
@@ -334,7 +334,7 @@ describe("opening a file a Code reply cites", () => {
     });
     expect(workResult).toMatchObject({ status: "ready-bytes", fileName: "notes.md" });
 
-    const chatResult = await loadMobileChatCitedFilePreview({
+    const chatResult = await loadMobileFolderlessCitedFilePreview({
       transport: { hostId: "h1", authenticatedFetch },
       threadId: CHECKOUT_THREAD_ID,
       path: "/Users/me/summary.txt",

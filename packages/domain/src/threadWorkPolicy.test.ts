@@ -1,6 +1,6 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { decodeThreadId } from "@octant/contracts/thread-id";
-import { type ThreadWorkItem } from "@octant/contracts/chat";
+import { type ThreadWorkItem } from "@octant/contracts/folderless-threads";
 import type { AggregateVersion, UtcTimestamp } from "@octant/contracts/events";
 import { describe, expect, it } from "vitest";
 import {

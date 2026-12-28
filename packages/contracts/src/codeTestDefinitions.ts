@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ThreadId } from "./threadId";
-import { CodeCheckoutId, CodeTestRunId } from "./code";
+import { CodeCheckoutId, CodeTestRunId } from "./checkoutThreads";
 import { UtcTimestamp } from "./events";
 import { ProviderExecutionPolicy } from "./providers";
 

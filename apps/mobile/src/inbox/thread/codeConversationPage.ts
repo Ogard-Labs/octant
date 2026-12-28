@@ -46,7 +46,7 @@ export async function loadCodeConversationPage(
  * calls "waiting". An older "incomplete" turn is one whose end the host never
  * saw, so nothing on it is still running.
  */
-export function isCodeTurnUnderWay(
+export function isCheckoutTurnUnderWay(
   conversation: Pick<MobileCodeConversation, "hasLater"> & {
     readonly turns: ReadonlyArray<
       Pick<MobileCodeConversation["turns"][number], "operationId" | "status">
@@ -78,7 +78,7 @@ function parkedAtUsageLimit(
  * A turn parked at a usage limit does not count: it waits for a reset that may
  * be hours away, and the phone read it every 750 ms until then. The screen
  * reads again when the reset comes. It decides reading alone; whether a turn is
- * drawn and stopped as running is `isCodeTurnUnderWay`.
+ * drawn and stopped as running is `isCheckoutTurnUnderWay`.
  */
 export function rereadsCheckoutThread(
   turns: ReadonlyArray<Pick<MobileCodeConversation["turns"][number], "status" | "usageLimit">>,

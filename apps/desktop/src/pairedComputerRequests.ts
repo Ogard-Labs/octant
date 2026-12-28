@@ -40,7 +40,7 @@ import {
 } from "@octant/client-runtime/paired-host-relay";
 import type { ConnectOpening } from "@octant/client-runtime/connect-tunnel";
 import type { RelayAdmissionSignature, RelayRoute } from "@octant/client-runtime/relay-tunnel";
-import { MAX_CODE_ATTACHMENT_BYTES } from "@octant/contracts/code";
+import { MAX_CODE_ATTACHMENT_BYTES } from "@octant/contracts/checkout-threads";
 import {
   HUB_WINDOW_NOTE_HEADER,
   MAX_WORK_ATTACHMENT_BYTES,

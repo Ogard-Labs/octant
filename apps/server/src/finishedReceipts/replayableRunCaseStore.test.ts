@@ -234,8 +234,8 @@ describe("replayable run case journal projection", () => {
 
       // Work thread with initial prompt + follow-up turn on a different model.
       const folderThreadId = randomUUID();
-      const workTurn1 = randomUUID();
-      const workTurn2 = randomUUID();
+      const folderTurn1 = randomUUID();
+      const folderTurn2 = randomUUID();
       appendEvent(journal, {
         aggregateType: "thread.folder",
         aggregateId: folderThreadId,
@@ -262,7 +262,7 @@ describe("replayable run case journal projection", () => {
           kind: "turn-accepted",
           requestId: randomUUID(),
           threadId: folderThreadId,
-          turnId: workTurn1,
+          turnId: folderTurn1,
           projectId: String(WORK_PROJECT_ID),
           prompt: "Draft the Q4 status summary from the metrics folder.",
           authority: {
@@ -280,7 +280,7 @@ describe("replayable run case journal projection", () => {
           kind: "turn-accepted",
           requestId: randomUUID(),
           threadId: folderThreadId,
-          turnId: workTurn2,
+          turnId: folderTurn2,
           projectId: String(WORK_PROJECT_ID),
           prompt: "Tighten the executive summary.",
           authority: {
@@ -293,7 +293,7 @@ describe("replayable run case journal projection", () => {
         threadId: folderThreadId,
         mode: "work",
         projectId: WORK_PROJECT_ID,
-        turnId: workTurn2,
+        turnId: folderTurn2,
         summary: "Drafted and tightened the Q4 status summary.",
         diff: { status: "unavailable", reason: "No Git diff is available for this folder." },
         recordedAt: "2026-11-19T12:05:00.000Z",
@@ -715,8 +715,8 @@ describe("replayable run case journal projection", () => {
       // Work: Turn 1 -> Receipt 1 -> Rewind Turn 1 -> Replacement Turn 2 -> Receipt 2.
       const folderThreadId = randomUUID();
       const workReq1 = randomUUID();
-      const workTurn1 = randomUUID();
-      const workTurn2 = randomUUID();
+      const folderTurn1 = randomUUID();
+      const folderTurn2 = randomUUID();
       appendEvent(journal, {
         aggregateType: "work-turn",
         aggregateId: workReq1,
@@ -726,7 +726,7 @@ describe("replayable run case journal projection", () => {
           kind: "turn-accepted",
           requestId: workReq1,
           threadId: folderThreadId,
-          turnId: workTurn1,
+          turnId: folderTurn1,
           projectId: String(WORK_PROJECT_ID),
           prompt: "Original Work request before rewind",
           authority: {
@@ -739,7 +739,7 @@ describe("replayable run case journal projection", () => {
         threadId: folderThreadId,
         mode: "work",
         projectId: WORK_PROJECT_ID,
-        turnId: workTurn1,
+        turnId: folderTurn1,
         summary: "Finished original Work request",
         recordedAt: "2026-11-19T12:01:00.000Z",
       });
@@ -765,7 +765,7 @@ describe("replayable run case journal projection", () => {
           kind: "turn-accepted",
           requestId: randomUUID(),
           threadId: folderThreadId,
-          turnId: workTurn2,
+          turnId: folderTurn2,
           projectId: String(WORK_PROJECT_ID),
           prompt: "Replacement Work request after rewind",
           authority: {
@@ -778,7 +778,7 @@ describe("replayable run case journal projection", () => {
         threadId: folderThreadId,
         mode: "work",
         projectId: WORK_PROJECT_ID,
-        turnId: workTurn2,
+        turnId: folderTurn2,
         summary: "Finished replacement Work request",
         recordedAt: "2026-11-19T12:02:00.000Z",
       });

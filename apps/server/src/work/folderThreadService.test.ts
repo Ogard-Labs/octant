@@ -37,15 +37,15 @@ import {
   decodeProviderInstance,
   decodeEventActor,
   decodeWindowId,
-  decodeWorkTurnAuthority,
-  decodeWorkTurnState,
-  decodeWorkTurnRequestId,
-  decodeWorkTurnId,
+  decodeFolderTurnAuthority,
+  decodeFolderTurnState,
+  decodeFolderTurnRequestId,
+  decodeFolderTurnId,
   WORK_TURN_CAPABILITIES,
   ReplayCursor,
   type EventEnvelope,
   type Project,
-  type WorkTurnState,
+  type FolderTurnState,
 } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { ConcurrencyConflict } from "../persistence/journalErrors";
@@ -53,7 +53,7 @@ import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import type { TerminalSessionImportPort } from "../terminalSessions/terminalSessionImports";
 import { FolderThreadProjection } from "./folderThreadProjection";
 import { approvedWorkingFolderChoices } from "../approvedWorkingFolders";
-import { WorkTurnProjection } from "./workTurnProjection";
+import { FolderTurnProjection } from "./folderTurnProjection";
 import {
   FolderThreadService,
   FolderThreadServiceError,
@@ -3239,7 +3239,7 @@ function serviceFixture(
     readonly linearIssueContext?: FolderThreadServiceDependencies["linearIssueContext"];
     readonly observeRuntime?: FolderThreadServiceDependencies["observeRuntime"];
     readonly projectDueReminder?: FolderThreadServiceDependencies["projectDueReminder"];
-    readonly turns?: ReadonlyArray<WorkTurnState>;
+    readonly turns?: ReadonlyArray<FolderTurnState>;
     readonly recordExternalContentIngestion?: FolderThreadServiceDependencies["recordExternalContentIngestion"];
     readonly terminalSessions?: TerminalSessionImportPort;
     readonly turnProjection?: FolderThreadServiceDependencies["turnProjection"];
@@ -3263,7 +3263,7 @@ function serviceFixture(
     projection.apply({ kind: "thread-created", thread: entry });
   }
   const turnProjection = options.turnProjection ?? {
-    listForThread: vi.fn((threadId: ThreadId): ReadonlyArray<WorkTurnState> =>
+    listForThread: vi.fn((threadId: ThreadId): ReadonlyArray<FolderTurnState> =>
       (options.turns ?? []).filter((turn) => String(turn.threadId) === String(threadId)),
     ),
   };
@@ -4423,12 +4423,12 @@ describe("scheduling a Work thread's usage-limit resume", () => {
   const usageLimitTurn = (
     usageLimit: object = { kind: "exhausted", resetsAt: "2026-07-19T13:00:00.000Z" },
   ) =>
-    decodeWorkTurnState({
+    decodeFolderTurnState({
       requestId: "72000000-0000-4000-8000-0000000000a1",
       threadId: ids.thread,
       turnId: "72000000-0000-4000-8000-0000000000b2",
       projectId: ids.project,
-      authority: decodeWorkTurnAuthority({
+      authority: decodeFolderTurnAuthority({
         hostId: "local",
         projectId: ids.project,
         bindingRevisionId: ids.binding,
@@ -4769,7 +4769,7 @@ describe("scheduling a Work thread's usage-limit resume", () => {
 
   it("drops the limit from the navigation row once a later turn resumes the thread", async () => {
     const { failure: _limit, ...stopped } = usageLimitTurn();
-    const resumed = decodeWorkTurnState({
+    const resumed = decodeFolderTurnState({
       ...stopped,
       requestId: "72000000-0000-4000-8000-0000000000a2",
       turnId: "72000000-0000-4000-8000-0000000000b3",
@@ -4793,7 +4793,7 @@ describe("scheduling a Work thread's usage-limit resume", () => {
     extra: object = {},
   ) => {
     const { failure: _limit, ...base } = usageLimitTurn();
-    return decodeWorkTurnState({
+    return decodeFolderTurnState({
       ...base,
       requestId: `72000000-0000-4000-8000-0000000000${turnId}`,
       turnId: `72000000-0000-4000-8000-0000000000${turnId}`,
@@ -4917,12 +4917,12 @@ describe("scheduling a Work thread's usage-limit resume", () => {
 
 describe("forking a Work thread from one of its turns", () => {
   const forkId = decodeThreadId("72000000-0000-4000-8000-000000000040");
-  const first = decodeWorkTurnRequestId("72000000-0000-4000-8000-000000000041");
-  const second = decodeWorkTurnRequestId("72000000-0000-4000-8000-000000000042");
+  const first = decodeFolderTurnRequestId("72000000-0000-4000-8000-000000000041");
+  const second = decodeFolderTurnRequestId("72000000-0000-4000-8000-000000000042");
 
   /** A source thread with two turns, in a real turn projection; the second may still run. */
   function sourceTurns(options: { readonly secondRunning?: boolean } = {}) {
-    const turns = new WorkTurnProjection();
+    const turns = new FolderTurnProjection();
     for (const [requestId, turn, prompt, response] of [
       [first, "72000000-0000-4000-8000-000000000051", "Draft the brief", "Here is a draft"],
       [second, "72000000-0000-4000-8000-000000000052", "Make it longer", "A longer draft"],
@@ -4931,9 +4931,9 @@ describe("forking a Work thread from one of its turns", () => {
         kind: "turn-accepted",
         requestId,
         threadId: ids.thread,
-        turnId: decodeWorkTurnId(turn),
+        turnId: decodeFolderTurnId(turn),
         projectId: ids.project,
-        authority: decodeWorkTurnAuthority({
+        authority: decodeFolderTurnAuthority({
           hostId: "local",
           projectId: ids.project,
           bindingRevisionId: ids.binding,
@@ -4967,7 +4967,7 @@ describe("forking a Work thread from one of its turns", () => {
         kind: "turn-updated",
         requestId,
         threadId: ids.thread,
-        turnId: decodeWorkTurnId(turn),
+        turnId: decodeFolderTurnId(turn),
         status: requestId === second && options.secondRunning === true ? "running" : "completed",
         response,
         updatedAt: now,
@@ -5138,7 +5138,7 @@ describe("forking a Work thread from one of its turns", () => {
     await expect(
       fixture.service.execute(ids.window, {
         ...forkThrough(first),
-        throughRequestId: decodeWorkTurnRequestId("72000000-0000-4000-8000-000000000049"),
+        throughRequestId: decodeFolderTurnRequestId("72000000-0000-4000-8000-000000000049"),
       }),
     ).rejects.toMatchObject({ failure: { category: "invalid" } });
     expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
@@ -5153,12 +5153,12 @@ describe("searching Work message text", () => {
     readonly prompt: string;
     readonly response?: string;
   }) =>
-    decodeWorkTurnState({
+    decodeFolderTurnState({
       requestId: `72000000-0000-4000-8000-0000000002${String(input.index).padStart(2, "0")}`,
       threadId: input.threadId,
       turnId: `72000000-0000-4000-8000-0000000003${String(input.index).padStart(2, "0")}`,
       projectId: ids.project,
-      authority: decodeWorkTurnAuthority({
+      authority: decodeFolderTurnAuthority({
         hostId: "local",
         projectId: ids.project,
         bindingRevisionId: ids.binding,
@@ -5315,12 +5315,12 @@ describe("moving a Work thread to another account", () => {
     return fixture;
   };
   const limitedTurn = (turnId = "72000000-0000-4000-8000-0000000000e2") =>
-    decodeWorkTurnState({
+    decodeFolderTurnState({
       requestId: "72000000-0000-4000-8000-0000000000e3",
       threadId: ids.thread,
       turnId,
       projectId: ids.project,
-      authority: decodeWorkTurnAuthority({
+      authority: decodeFolderTurnAuthority({
         hostId: "local",
         projectId: ids.project,
         bindingRevisionId: ids.binding,
@@ -5546,7 +5546,7 @@ describe("moving a Work thread to another account", () => {
   it("leaves a stop to the account handoff instead of arming the person's defaults on it", async () => {
     const parked = limitedTurn();
     const resetsAt = "2099-07-19T13:00:00.000Z";
-    const stopped = decodeWorkTurnState({
+    const stopped = decodeFolderTurnState({
       ...parked,
       failure: { ...parked.failure, usageLimit: { kind: "exhausted", resetsAt } },
     });

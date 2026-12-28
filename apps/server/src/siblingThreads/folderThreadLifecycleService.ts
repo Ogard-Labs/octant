@@ -20,7 +20,7 @@ import {
   type ThreadMessageQueueScope,
   type ThreadMessageQueueSnapshot,
   type WindowId,
-  type WorkAccess,
+  type FolderThreadAccess,
   type ThreadWithFolderGrant,
   type FolderThreadCommand,
   type ProviderInstanceId,
@@ -31,7 +31,7 @@ import {
   parseSiblingThreadReference,
   resolveOrchestrationModelOptionValues,
   resolveProviderInstanceIdentifier,
-  workAccessWithin,
+  folderThreadAccessWithin,
   type OfferedProviderModels,
 } from "@octant/domain";
 import { Schema } from "effect";
@@ -86,7 +86,7 @@ export interface FolderThreadLifecycleDeps {
   readonly reads: ThreadReadToolPort;
   readonly readThread: (threadId: ThreadId) => ThreadWithFolderGrant | undefined;
   /** The level the thread's running turn holds now, or its own when none runs. */
-  readonly accessOf: (thread: ThreadWithFolderGrant) => WorkAccess;
+  readonly accessOf: (thread: ThreadWithFolderGrant) => FolderThreadAccess;
   /** One Work thread command, as the window; throws when the host refuses it. */
   readonly executeThreadCommand: (
     windowId: WindowId,
@@ -101,7 +101,7 @@ export interface FolderThreadLifecycleDeps {
       readonly threadId: ThreadId;
       readonly projectId: ThreadWithFolderGrant["projectId"];
       readonly title: string;
-      readonly access: WorkAccess;
+      readonly access: FolderThreadAccess;
       readonly providerInstanceId: ProviderInstanceId;
       readonly modelId: ProviderModelId;
       readonly modelOptionValues?: ProviderModelOptionValues;
@@ -536,7 +536,7 @@ export function createFolderThreadLifecyclePort(
       if (!paired.ok) return fail("invalid-input", paired.message);
       const threads = paired.threads;
       const callerAccess = deps.accessOf(caller);
-      const levels: WorkAccess[] = [];
+      const levels: FolderThreadAccess[] = [];
       const resolvedSpecs: Array<{
         readonly targetProviderId: ProviderInstanceId;
         readonly targetModelId: ProviderModelId;
@@ -589,7 +589,7 @@ export function createFolderThreadLifecyclePort(
       // A thread started above the caller's level lowers a guardrail, which
       // the journal records with who allowed it: that launch asks at every
       // level, and nothing starts on a decline.
-      const raisesLevel = levels.some((level) => !workAccessWithin(level, callerAccess));
+      const raisesLevel = levels.some((level) => !folderThreadAccessWithin(level, callerAccess));
       const summary = [
         `Launch ${String(threads.length)} new thread(s)?`,
         ...threads.flatMap((spec, index) => [

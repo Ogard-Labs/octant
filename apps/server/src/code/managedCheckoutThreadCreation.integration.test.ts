@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { managedMoveCommand } from "../environment/personalCodeMoves";
 import { personalMoveHistory } from "../environment/personalMoveHistory";
-import { writeChatContent } from "../persistence/chatProjection";
+import { writeFolderlessContent } from "../persistence/folderlessThreadProjection";
 import {
   existsSync,
   mkdirSync,
@@ -55,11 +55,11 @@ import { readRoutesForThreadId } from "../persistence/threadIdentity";
 import { erasePurgedThread } from "../persistence/threadPurge";
 import { CodePlannerService } from "./codePlannerService";
 import {
-  CodeService,
+  CheckoutThreadService,
   type CodeForkPoint,
   type CodePersistencePort,
-  type CodeServiceOptions,
-} from "./codeService";
+  type CheckoutThreadServiceOptions,
+} from "./checkoutThreadService";
 import {
   createManagedCheckoutThreadCreationPort,
   deriveManagedWorktreeCheckoutId,
@@ -192,16 +192,16 @@ function harness(
     /** The host store the real journal writes to, for which mode holds an id. */
     readonly connection?: SqliteConnection;
     readonly uuid?: () => string;
-    readonly recordExternalContentIngestion?: CodeServiceOptions["recordExternalContentIngestion"];
-    readonly onThreadCheckoutLeft?: CodeServiceOptions["onThreadCheckoutLeft"];
+    readonly recordExternalContentIngestion?: CheckoutThreadServiceOptions["recordExternalContentIngestion"];
+    readonly onThreadCheckoutLeft?: CheckoutThreadServiceOptions["onThreadCheckoutLeft"];
     /** The checkout each thread is bound to, by checkout id. */
     readonly checkouts?: ReadonlyArray<CodeCheckoutIdentity>;
     /** Threads whose latest turn is still running. */
     readonly runningThreads?: ReadonlyArray<string>;
     readonly sessionAuthority?: CodeSessionAuthorityStore;
-    readonly captureOverride?: NonNullable<CodeServiceOptions["forkPoints"]>["capture"];
-    readonly importedWorktrees?: CodeServiceOptions["importedWorktrees"];
-    readonly importedThreads?: CodeServiceOptions["importedThreads"];
+    readonly captureOverride?: NonNullable<CheckoutThreadServiceOptions["forkPoints"]>["capture"];
+    readonly importedWorktrees?: CheckoutThreadServiceOptions["importedWorktrees"];
+    readonly importedThreads?: CheckoutThreadServiceOptions["importedThreads"];
   } = {},
 ) {
   // Observations: prepare repo-id lookup, prepare resolve fresh-state, commit plan fresh-state,
@@ -263,7 +263,7 @@ function harness(
   };
   const persistence: CodePersistencePort = {
     journal: options.journal ?? journal,
-    readCodeSettings: () => undefined,
+    readCheckoutSettings: () => undefined,
     readThreadWithCheckout: (id) =>
       options.threads?.find((entry) => String(entry.id) === String(id)),
     readRoutesForThreadId: (id) => {
@@ -309,7 +309,7 @@ function harness(
     readCheckoutThreadView: () => undefined,
     readProject: () => project,
   };
-  const codeService = new CodeService({
+  const checkoutThreadService = new CheckoutThreadService({
     persistence,
     access: { canBrowseProject: () => true, canAccessProject: async () => true },
     checkouts: {
@@ -365,7 +365,7 @@ function harness(
       : { importedWorktrees: options.importedWorktrees }),
     ...(options.importedThreads === undefined ? {} : { importedThreads: options.importedThreads }),
   });
-  return { codeService, git, receipts, journal, repository };
+  return { checkoutThreadService, git, receipts, journal, repository };
 }
 
 const sourceThreadId = decodeThreadId("60000000-0000-4000-8000-000000000070");
@@ -461,7 +461,7 @@ describe("managed Code thread creation (composer submit -> worktree -> thread bi
     const recordedRevision = "e".repeat(40);
     const files = { worktree: "f".repeat(40), index: "d".repeat(40) };
     const applySourceFiles = vi.fn(async () => "applied" as const);
-    const { codeService, git, repository } = harness({
+    const { checkoutThreadService, git, repository } = harness({
       threads: [sourceThread()],
       forkPoint: { status: "resolved", head: recordedRevision, files },
       applySourceFiles,
@@ -488,7 +488,7 @@ describe("managed Code thread creation (composer submit -> worktree -> thread bi
         : next;
     });
 
-    const result = await codeService.execute(windowId, {
+    const result = await checkoutThreadService.execute(windowId, {
       kind: THREAD_COMMAND.checkout.fork,
       threadId,
       sourceThreadId,
@@ -523,7 +523,7 @@ describe("managed Code thread creation (composer submit -> worktree -> thread bi
       status: "unavailable",
       reason: "source-empty",
     }));
-    const { codeService, git, journal } = harness({
+    const { checkoutThreadService, git, journal } = harness({
       threads: [sourceThread()],
       forkPoint: {
         status: "resolved",
@@ -535,7 +535,7 @@ describe("managed Code thread creation (composer submit -> worktree -> thread bi
     const before = journal.append.mock.calls.length;
 
     await expect(
-      codeService.execute(windowId, {
+      checkoutThreadService.execute(windowId, {
         kind: THREAD_COMMAND.checkout.fork,
         threadId,
         sourceThreadId,
@@ -574,7 +574,7 @@ describe("managed Code thread creation (composer submit -> worktree -> thread bi
       head: { kind: "branch", name: "feature/source", oid: "e".repeat(40) },
       observedAt: now,
     });
-    const { codeService, git, journal } = harness({
+    const { checkoutThreadService, git, journal } = harness({
       threads: [setSource],
       checkouts: [setCheckout],
       forkPoint: {
@@ -586,7 +586,7 @@ describe("managed Code thread creation (composer submit -> worktree -> thread bi
     const before = journal.append.mock.calls.length;
 
     await expect(
-      codeService.execute(windowId, {
+      checkoutThreadService.execute(windowId, {
         kind: THREAD_COMMAND.checkout.fork,
         threadId,
         sourceThreadId,
@@ -604,7 +604,7 @@ describe("managed Code thread creation (composer submit -> worktree -> thread bi
 
   it("removes the new worktree and creates nothing when the forked files cannot be laid down", async () => {
     const recordedRevision = "e".repeat(40);
-    const { codeService, git, receipts, journal, repository } = harness({
+    const { checkoutThreadService, git, receipts, journal, repository } = harness({
       threads: [sourceThread()],
       forkPoint: {
         status: "resolved",
@@ -634,7 +634,7 @@ describe("managed Code thread creation (composer submit -> worktree -> thread bi
     });
 
     await expect(
-      codeService.execute(windowId, {
+      checkoutThreadService.execute(windowId, {
         kind: THREAD_COMMAND.checkout.fork,
         threadId,
         sourceThreadId,
@@ -648,10 +648,10 @@ describe("managed Code thread creation (composer submit -> worktree -> thread bi
   });
 
   it("refuses a fork whose origin is not a thread of the same Project", async () => {
-    const { codeService, git } = harness();
+    const { checkoutThreadService, git } = harness();
 
     await expect(
-      codeService.execute(windowId, {
+      checkoutThreadService.execute(windowId, {
         ...managedCommand,
         forkedFrom: {
           threadId: sourceThreadId,
@@ -663,9 +663,9 @@ describe("managed Code thread creation (composer submit -> worktree -> thread bi
   });
 
   it("creates the managed worktree from the fetched remote tip and binds the thread to it", async () => {
-    const { codeService, git, receipts, journal } = harness();
+    const { checkoutThreadService, git, receipts, journal } = harness();
 
-    const result = await codeService.execute(windowId, managedCommand);
+    const result = await checkoutThreadService.execute(windowId, managedCommand);
 
     // The selected remote source was fetched and resolved server-side.
     expect(git.fetchRemote).toHaveBeenCalledWith(
@@ -727,7 +727,7 @@ describe("managed Code thread creation (composer submit -> worktree -> thread bi
   it("clones only after journaling the thread and waits for the clone before reporting ready", async () => {
     const host = markingHost();
     const steps: string[] = [];
-    const { codeService } = harness({
+    const { checkoutThreadService } = harness({
       journal: host.journal,
       connection: host.connection,
       uuid: host.uuid,
@@ -742,7 +742,7 @@ describe("managed Code thread creation (composer submit -> worktree -> thread bi
         steps.push("cloned");
       },
     });
-    await codeService.execute(windowId, managedCommand, undefined, {
+    await checkoutThreadService.execute(windowId, managedCommand, undefined, {
       onWorktreeProgress: ({ phase }) => steps.push(phase),
     });
     expect(steps).toEqual([
@@ -756,9 +756,9 @@ describe("managed Code thread creation (composer submit -> worktree -> thread bi
   });
 
   it("fails closed without binding a thread when the remote fetch is rejected", async () => {
-    const { codeService, git, journal } = harness({ fetch: "failed" });
+    const { checkoutThreadService, git, journal } = harness({ fetch: "failed" });
 
-    await expect(codeService.execute(windowId, managedCommand)).rejects.toMatchObject({
+    await expect(checkoutThreadService.execute(windowId, managedCommand)).rejects.toMatchObject({
       failure: { category: "unavailable" },
     });
     expect(git.addWorktree).not.toHaveBeenCalled();
@@ -768,7 +768,7 @@ describe("managed Code thread creation (composer submit -> worktree -> thread bi
   it("creates from the exact fetched OID when local development is stale/different", async () => {
     // The local branch ref resolves to a stale head that differs from the fetched remote tip.
     const staleLocalHead = "0".repeat(40);
-    const { codeService, git, receipts } = harness();
+    const { checkoutThreadService, git, receipts } = harness();
 
     // Override resolveRef to return the stale local head; the fetched remote tip wins.
     (git.resolveRef as ReturnType<typeof vi.fn>).mockResolvedValue({
@@ -776,7 +776,7 @@ describe("managed Code thread creation (composer submit -> worktree -> thread bi
       oid: staleLocalHead,
     });
 
-    const result = await codeService.execute(windowId, managedCommand);
+    const result = await checkoutThreadService.execute(windowId, managedCommand);
 
     // The remote is fetched exactly once during prepare; commit must not refetch.
     expect(git.fetchRemote).toHaveBeenCalledTimes(1);
@@ -804,9 +804,9 @@ describe("managed Code thread creation (composer submit -> worktree -> thread bi
   });
 
   it("D1: origin receipt/result/replay provenance matches selected source branch, not delivery branch", async () => {
-    const { codeService, receipts } = harness();
+    const { checkoutThreadService, receipts } = harness();
 
-    const result = await codeService.execute(windowId, managedCommand);
+    const result = await checkoutThreadService.execute(windowId, managedCommand);
     if (result?.kind !== "managed-thread-created")
       throw new Error("expected managed-thread-created");
 
@@ -842,7 +842,7 @@ describe("managed Code thread creation (composer submit -> worktree -> thread bi
 
   it("D1: local receipt/result provenance matches selected source branch when startFromOrigin is false", async () => {
     const localHead = "d".repeat(40);
-    const { codeService, receipts, git, repository } = harness();
+    const { checkoutThreadService, receipts, git, repository } = harness();
     // Override resolveRef to return the local head for the local source path.
     (git.resolveRef as ReturnType<typeof vi.fn>).mockResolvedValue({
       status: "resolved",
@@ -869,7 +869,7 @@ describe("managed Code thread creation (composer submit -> worktree -> thread bi
       startFromOrigin: false,
       remoteName: undefined,
     };
-    const result = await codeService.execute(windowId, localCommand);
+    const result = await checkoutThreadService.execute(windowId, localCommand);
     if (result?.kind !== "managed-thread-created")
       throw new Error("expected managed-thread-created");
 
@@ -891,7 +891,9 @@ describe("managed Code thread creation (composer submit -> worktree -> thread bi
   });
   it("starts a thread at a recorded revision without fetching, and says where it came from", async () => {
     const recordedRevision = "e".repeat(40);
-    const { codeService, receipts, git, repository } = harness({ threads: [sourceThread()] });
+    const { checkoutThreadService, receipts, git, repository } = harness({
+      threads: [sourceThread()],
+    });
     (git.resolveRef as ReturnType<typeof vi.fn>).mockResolvedValue({
       status: "resolved",
       oid: recordedRevision,
@@ -907,7 +909,7 @@ describe("managed Code thread creation (composer submit -> worktree -> thread bi
       async () => calls.shift() ?? observation(true, recordedRevision),
     );
 
-    const result = await codeService.execute(windowId, {
+    const result = await checkoutThreadService.execute(windowId, {
       ...managedCommand,
       startFromOrigin: false,
       remoteName: undefined,
@@ -951,9 +953,9 @@ describe("managed Code thread creation (composer submit -> worktree -> thread bi
   });
 
   it("refuses to fetch a remote while starting from a recorded revision", async () => {
-    const { codeService } = harness();
+    const { checkoutThreadService } = harness();
     await expect(
-      codeService.execute(windowId, {
+      checkoutThreadService.execute(windowId, {
         ...managedCommand,
         sourceRevision: "e".repeat(40),
       }),
@@ -1090,9 +1092,9 @@ describe("a thread made from a thread marked with outside content", () => {
   it("marks a fork before the fork exists, naming the thread it came from", async () => {
     const host = markingHost();
     expect(host.markSource()).toMatchObject({ kind: "recorded" });
-    const { codeService } = forkingHarness(host);
+    const { checkoutThreadService } = forkingHarness(host);
 
-    const result = await codeService.execute(windowId, forkCommand);
+    const result = await checkoutThreadService.execute(windowId, forkCommand);
     expect(result.kind).toBe("managed-thread-created");
 
     expect(host.marked(String(threadId))).toBe(true);
@@ -1114,13 +1116,13 @@ describe("a thread made from a thread marked with outside content", () => {
   it("marks a thread restored from a marked thread's turn", async () => {
     const host = markingHost();
     host.markSource();
-    const { codeService } = forkingHarness(host);
+    const { checkoutThreadService } = forkingHarness(host);
     const restore = createCheckpointCodePort({
       readThreadWithCheckout: (id) =>
         String(id) === String(sourceThreadId) ? sourceThread() : undefined,
       readProject: () => project,
       readOperationStart: () => undefined,
-      execute: (window, command) => codeService.execute(window, command),
+      execute: (window, command) => checkoutThreadService.execute(window, command),
       uuid: () => String(threadId),
       clock: () => now,
     }).restore;
@@ -1144,9 +1146,9 @@ describe("a thread made from a thread marked with outside content", () => {
 
   it("leaves a fork of an unmarked thread unmarked", async () => {
     const host = markingHost();
-    const { codeService } = forkingHarness(host);
+    const { checkoutThreadService } = forkingHarness(host);
 
-    await codeService.execute(windowId, forkCommand);
+    await checkoutThreadService.execute(windowId, forkCommand);
 
     expect(host.marked(String(threadId))).toBe(false);
     expect(host.marks(String(threadId))).toEqual([]);
@@ -1156,9 +1158,9 @@ describe("a thread made from a thread marked with outside content", () => {
     const host = markingHost();
     host.markSource();
     expect(host.clearSource()).toMatchObject({ kind: "cleared" });
-    const { codeService } = forkingHarness(host);
+    const { checkoutThreadService } = forkingHarness(host);
 
-    await codeService.execute(windowId, forkCommand);
+    await checkoutThreadService.execute(windowId, forkCommand);
 
     expect(host.marked(String(threadId))).toBe(false);
   });
@@ -1166,8 +1168,8 @@ describe("a thread made from a thread marked with outside content", () => {
   it("keeps the fork's mark through a replay and erases it with the fork's purge", async () => {
     const host = markingHost();
     host.markSource();
-    const { codeService } = forkingHarness(host);
-    await codeService.execute(windowId, forkCommand);
+    const { checkoutThreadService } = forkingHarness(host);
+    await checkoutThreadService.execute(windowId, forkCommand);
 
     rebuildProjection({
       connection: host.connection,
@@ -1197,9 +1199,11 @@ describe("a thread made from a thread marked with outside content", () => {
     ]) {
       const host = markingHost();
       host.markSource();
-      const { codeService, git } = forkingHarness(host, { recordExternalContentIngestion: record });
+      const { checkoutThreadService, git } = forkingHarness(host, {
+        recordExternalContentIngestion: record,
+      });
 
-      await expect(codeService.execute(windowId, forkCommand)).rejects.toMatchObject({
+      await expect(checkoutThreadService.execute(windowId, forkCommand)).rejects.toMatchObject({
         failure: { message: expect.stringContaining("outside content") },
       });
       expect(git.removeWorktree).toHaveBeenCalled();
@@ -1236,9 +1240,9 @@ describe("a thread made from a thread marked with outside content", () => {
     const chatMark = host.marks(String(threadId)).map((event) => event.payload);
     expect(chatMark).toHaveLength(1);
     const beforeFork = host.eventOrder();
-    const { codeService, git } = forkingHarness(host);
+    const { checkoutThreadService, git } = forkingHarness(host);
 
-    await expect(codeService.execute(windowId, forkCommand)).rejects.toMatchObject({
+    await expect(checkoutThreadService.execute(windowId, forkCommand)).rejects.toMatchObject({
       failure: { category: "conflict", message: "That thread ID is already in use." },
     });
     expect(git.addWorktree).not.toHaveBeenCalled();
@@ -1260,9 +1264,9 @@ describe("a thread made from a thread marked with outside content", () => {
       replayAggregate: (query) => host.journal.replayAggregate(query),
       transaction: (body) => host.journal.transaction(body),
     };
-    const { codeService, git } = forkingHarness(host, { journal: failingJournal });
+    const { checkoutThreadService, git } = forkingHarness(host, { journal: failingJournal });
 
-    await expect(codeService.execute(windowId, forkCommand)).rejects.toMatchObject({
+    await expect(checkoutThreadService.execute(windowId, forkCommand)).rejects.toMatchObject({
       failure: { category: "interrupted" },
     });
     expect(git.removeWorktree).toHaveBeenCalled();
@@ -1278,7 +1282,7 @@ describe("a thread confirmed from a marked planner thread's proposal", () => {
     host: ReturnType<typeof markingHost>,
     options: Pick<Parameters<typeof harness>[0] & object, "recordExternalContentIngestion"> = {},
   ) {
-    const { codeService, git } = harness({
+    const { checkoutThreadService, git } = harness({
       threads: [sourceThread()],
       journal: host.journal,
       connection: host.connection,
@@ -1300,7 +1304,7 @@ describe("a thread confirmed from a marked planner thread's proposal", () => {
       clock: () => now,
       canAccessProject: () => true,
       createThread: async (window, creation, signal, executionContext) =>
-        codeService.execute(window, creation, signal, executionContext),
+        checkoutThreadService.execute(window, creation, signal, executionContext),
       isMarkedWithOutsideContent: host.marked,
     });
     await expect(
@@ -1507,8 +1511,8 @@ describe("moving a thread into its own worktree", () => {
   } as const;
 
   it("moves a thread with uncommitted changes into a new worktree and keeps its history", async () => {
-    const { codeService, journal, applySourceFiles, git } = moving();
-    const result = await codeService.execute(windowId, move);
+    const { checkoutThreadService, journal, applySourceFiles, git } = moving();
+    const result = await checkoutThreadService.execute(windowId, move);
     if (result?.kind !== "thread-moved-to-worktree" || result.outcome.status !== "moved") {
       throw new Error(`expected a move, got ${JSON.stringify(result)}`);
     }
@@ -1555,8 +1559,8 @@ describe("moving a thread into its own worktree", () => {
 
   it("ends the thread's shells in the checkout it moves away from", async () => {
     const onThreadCheckoutLeft = vi.fn();
-    const { codeService } = moving({ onThreadCheckoutLeft });
-    const result = await codeService.execute(windowId, move);
+    const { checkoutThreadService } = moving({ onThreadCheckoutLeft });
+    const result = await checkoutThreadService.execute(windowId, move);
     expect(result).toMatchObject({ outcome: { status: "moved" } });
     expect(onThreadCheckoutLeft).toHaveBeenCalledExactlyOnceWith({
       threadId: sourceThreadId,
@@ -1574,8 +1578,8 @@ describe("moving a thread into its own worktree", () => {
       ownershipReceiptId: "60000000-0000-4000-8000-000000000099",
       observedAt: now,
     });
-    const { codeService, git } = moving({ checkouts: [owned] });
-    expect(await codeService.execute(windowId, move)).toMatchObject({
+    const { checkoutThreadService, git } = moving({ checkouts: [owned] });
+    expect(await checkoutThreadService.execute(windowId, move)).toMatchObject({
       kind: "thread-moved-to-worktree",
       outcome: { status: "refused", reason: "already-own-worktree" },
     });
@@ -1591,27 +1595,27 @@ describe("moving a thread into its own worktree", () => {
       threads: [sourceThread(), other],
       runningThreads: [String(other.id)],
     });
-    expect(await busy.codeService.execute(windowId, move)).toMatchObject({
+    expect(await busy.checkoutThreadService.execute(windowId, move)).toMatchObject({
       outcome: { status: "refused", reason: "checkout-in-use" },
     });
     const own = moving({ runningThreads: [String(sourceThreadId)] });
-    expect(await own.codeService.execute(windowId, move)).toMatchObject({
+    expect(await own.checkoutThreadService.execute(windowId, move)).toMatchObject({
       outcome: { status: "refused", reason: "turn-running" },
     });
     const plan = moving({
       threads: [decodeThreadWithCheckout({ ...sourceThread(), executionPolicy: "plan" })],
     });
-    expect(await plan.codeService.execute(windowId, move)).toMatchObject({
+    expect(await plan.checkoutThreadService.execute(windowId, move)).toMatchObject({
       outcome: { status: "refused", reason: "plan" },
     });
     expect(busy.git.addWorktree).not.toHaveBeenCalled();
   });
 
   it("removes the new worktree and leaves the thread as it was when laying the changes down fails", async () => {
-    const { codeService, journal, git } = moving({
+    const { checkoutThreadService, journal, git } = moving({
       applySourceFiles: vi.fn(async () => "failed" as const),
     });
-    expect(await codeService.execute(windowId, move)).toMatchObject({
+    expect(await checkoutThreadService.execute(windowId, move)).toMatchObject({
       outcome: { status: "refused", reason: "apply-failed" },
     });
     expect(git.removeWorktree).toHaveBeenCalled();
@@ -1625,8 +1629,8 @@ describe("moving a thread into its own worktree", () => {
       executionPolicy: "approval-gated",
     });
     sessionAuthority.grantFullAccess(windowId, gated.id);
-    const { codeService } = moving({ threads: [gated], sessionAuthority });
-    const result = await codeService.execute(windowId, move);
+    const { checkoutThreadService } = moving({ threads: [gated], sessionAuthority });
+    const result = await checkoutThreadService.execute(windowId, move);
     if (result?.kind !== "thread-moved-to-worktree" || result.outcome.status !== "moved") {
       throw new Error("expected a move");
     }
@@ -1646,7 +1650,7 @@ describe("moving a thread into its own worktree", () => {
         return "applied" as const;
       }),
     });
-    expect(await fixture.codeService.execute(windowId, move)).toMatchObject({
+    expect(await fixture.checkoutThreadService.execute(windowId, move)).toMatchObject({
       outcome: { status: "refused", reason: "turn-running" },
     });
     expect(fixture.git.removeWorktree).toHaveBeenCalled();
@@ -1663,13 +1667,13 @@ describe("moving a thread into its own worktree", () => {
     const fixture = moving({
       applySourceFiles: vi.fn(async () => (fail ? ("failed" as const) : ("applied" as const))),
     });
-    expect(await fixture.codeService.execute(windowId, move)).toMatchObject({
+    expect(await fixture.checkoutThreadService.execute(windowId, move)).toMatchObject({
       outcome: { status: "refused", reason: "apply-failed" },
     });
     expect(fixture.branchExists()).toBe(false);
     expect(fixture.git.deleteBranch).toHaveBeenCalledTimes(1);
     fail = false;
-    expect(await fixture.codeService.execute(windowId, move)).toMatchObject({
+    expect(await fixture.checkoutThreadService.execute(windowId, move)).toMatchObject({
       outcome: { status: "moved" },
     });
   });
@@ -1688,7 +1692,7 @@ describe("moving a thread into its own worktree", () => {
       forkPoint: { status: "resolved", head: recordedRevision, files },
       captureOverride: capture,
     });
-    expect(await withNested.codeService.execute(windowId, move)).toEqual({
+    expect(await withNested.checkoutThreadService.execute(windowId, move)).toEqual({
       kind: "thread-moved-to-worktree",
       threadId: sourceThreadId,
       outcome: {
@@ -1709,7 +1713,10 @@ describe("moving a thread into its own worktree", () => {
     });
     const fixture = moving({ threads: [elsewhere] });
     expect(
-      await fixture.codeService.execute(windowId, { ...move, expectedVersion: elsewhere.version }),
+      await fixture.checkoutThreadService.execute(windowId, {
+        ...move,
+        expectedVersion: elsewhere.version,
+      }),
     ).toMatchObject({ outcome: { status: "refused", reason: "working-folder" } });
     expect(fixture.git.addWorktree).not.toHaveBeenCalled();
 
@@ -1721,7 +1728,10 @@ describe("moving a thread into its own worktree", () => {
     const inMain = decodeThreadWithCheckout({ ...sourceThread(), workingFolderId: mainFolder.id });
     const main = moving({ threads: [inMain] });
     expect(
-      await main.codeService.execute(windowId, { ...move, expectedVersion: inMain.version }),
+      await main.checkoutThreadService.execute(windowId, {
+        ...move,
+        expectedVersion: inMain.version,
+      }),
     ).toMatchObject({ outcome: { status: "moved" } });
   });
 
@@ -1735,9 +1745,9 @@ describe("moving a thread into its own worktree", () => {
           }),
       ),
     });
-    const first = fixture.codeService.execute(windowId, move);
+    const first = fixture.checkoutThreadService.execute(windowId, move);
     await vi.waitFor(() => expect(fixture.git.addWorktree).toHaveBeenCalled());
-    expect(await fixture.codeService.execute(windowId, move)).toMatchObject({
+    expect(await fixture.checkoutThreadService.execute(windowId, move)).toMatchObject({
       outcome: { status: "refused", reason: "turn-running" },
     });
     release();
@@ -1758,13 +1768,13 @@ describe("moving a thread into its own worktree", () => {
       },
       true,
     );
-    expect(await fixture.codeService.execute(windowId, move)).toMatchObject({
+    expect(await fixture.checkoutThreadService.execute(windowId, move)).toMatchObject({
       outcome: { status: "refused", reason: "turn-running" },
     });
     expect(fixture.branchExists()).toBe(false);
     running.splice(0);
     turnStartsDuringCopy = false;
-    expect(await fixture.codeService.execute(windowId, move)).toMatchObject({
+    expect(await fixture.checkoutThreadService.execute(windowId, move)).toMatchObject({
       outcome: { status: "moved" },
     });
   });
@@ -1772,7 +1782,7 @@ describe("moving a thread into its own worktree", () => {
   it("refuses to move an archived thread", async () => {
     const archived = decodeThreadWithCheckout({ ...sourceThread(), lifecycle: "archived" });
     const fixture = moving({ threads: [archived] });
-    expect(await fixture.codeService.execute(windowId, move)).toMatchObject({
+    expect(await fixture.checkoutThreadService.execute(windowId, move)).toMatchObject({
       outcome: { status: "refused", reason: "unavailable" },
     });
     expect(fixture.git.addWorktree).not.toHaveBeenCalled();
@@ -1826,7 +1836,7 @@ describe("continuing a Code thread imported from Octant", () => {
       readonly branchHead?: string;
       readonly importedFrom?: "octant" | undefined;
       readonly receiptUnreadable?: true;
-      readonly onThreadCheckoutLeft?: CodeServiceOptions["onThreadCheckoutLeft"];
+      readonly onThreadCheckoutLeft?: CheckoutThreadServiceOptions["onThreadCheckoutLeft"];
     } = {},
   ) {
     const octantFolder = options.octantFolder ?? "clean";
@@ -1909,7 +1919,10 @@ describe("continuing a Code thread imported from Octant", () => {
 
   it("makes a new branch and a worktree in Nightly's own folder, and writes nothing in Octant's", async () => {
     const fixture = continuing({ octantFolder: "dirty" });
-    const result = await fixture.codeService.continueImportedThread(windowId, sourceThreadId);
+    const result = await fixture.checkoutThreadService.continueImportedThread(
+      windowId,
+      sourceThreadId,
+    );
     if (result.status !== "continued") throw new Error(JSON.stringify(result));
     expect(String(result.checkoutId)).not.toBe(importedCheckoutId);
     expect(fixture.git.addWorktree).toHaveBeenCalledTimes(1);
@@ -1952,7 +1965,10 @@ describe("continuing a Code thread imported from Octant", () => {
   it("ends the thread's shells in the folder it leaves for a worktree of its own", async () => {
     const onThreadCheckoutLeft = vi.fn();
     const fixture = continuing({ onThreadCheckoutLeft });
-    const result = await fixture.codeService.continueImportedThread(windowId, sourceThreadId);
+    const result = await fixture.checkoutThreadService.continueImportedThread(
+      windowId,
+      sourceThreadId,
+    );
     expect(result.status).toBe("continued");
     expect(onThreadCheckoutLeft).toHaveBeenCalledExactlyOnceWith({
       threadId: sourceThreadId,
@@ -1963,7 +1979,7 @@ describe("continuing a Code thread imported from Octant", () => {
   it("says nothing stayed behind when Octant's worktree was clean", async () => {
     const fixture = continuing();
     expect(
-      await fixture.codeService.continueImportedThread(windowId, sourceThreadId),
+      await fixture.checkoutThreadService.continueImportedThread(windowId, sourceThreadId),
     ).toMatchObject({ status: "continued" });
     expect(threadAppend(fixture.journal)?.events[0]?.payload).toMatchObject({
       fromOctant: { octantFolder: "clean" },
@@ -1974,7 +1990,7 @@ describe("continuing a Code thread imported from Octant", () => {
     const branchHead = "d".repeat(40);
     const fixture = continuing({ octantFolder: "missing", branchHead });
     expect(
-      await fixture.codeService.continueImportedThread(windowId, sourceThreadId),
+      await fixture.checkoutThreadService.continueImportedThread(windowId, sourceThreadId),
     ).toMatchObject({ status: "continued" });
     expect(fixture.resolveBranchHead).toHaveBeenCalledWith(
       { repositoryRoot, branch: "feature/source" },
@@ -1992,7 +2008,9 @@ describe("continuing a Code thread imported from Octant", () => {
 
   it("refuses as branch-missing, and makes nothing, when the folder and the branch are both gone", async () => {
     const fixture = continuing({ octantFolder: "missing" });
-    expect(await fixture.codeService.continueImportedThread(windowId, sourceThreadId)).toEqual({
+    expect(
+      await fixture.checkoutThreadService.continueImportedThread(windowId, sourceThreadId),
+    ).toEqual({
       status: "refused",
       reason: "branch-missing",
     });
@@ -2006,7 +2024,7 @@ describe("continuing a Code thread imported from Octant", () => {
       async (_root: string, branch: string) => branch === "feature/source-nightly",
     );
     expect(
-      await fixture.codeService.continueImportedThread(windowId, sourceThreadId),
+      await fixture.checkoutThreadService.continueImportedThread(windowId, sourceThreadId),
     ).toMatchObject({ status: "continued" });
     expect(fixture.git.addWorktree).toHaveBeenCalledTimes(1);
     expect(fixture.git.addWorktree).toHaveBeenCalledWith(
@@ -2022,8 +2040,8 @@ describe("continuing a Code thread imported from Octant", () => {
     vi.stubEnv("OCTANT_KEYCHAIN_SERVICE_FAMILY", undefined);
     const fixture = continuing({ importedFrom: undefined });
     const [first, second] = await Promise.all([
-      fixture.codeService.continueImportedThread(windowId, sourceThreadId),
-      fixture.codeService.continueImportedThread(windowId, sourceThreadId),
+      fixture.checkoutThreadService.continueImportedThread(windowId, sourceThreadId),
+      fixture.checkoutThreadService.continueImportedThread(windowId, sourceThreadId),
     ]);
     expect(first).toEqual({ status: "own" });
     expect(second).toEqual({ status: "own" });
@@ -2032,8 +2050,8 @@ describe("continuing a Code thread imported from Octant", () => {
   it("answers overlapping turn starts on a thread of Nightly's own as its own, not with the import refusal", async () => {
     const fixture = continuing({ importedFrom: undefined });
     const [first, second] = await Promise.all([
-      fixture.codeService.continueImportedThread(windowId, sourceThreadId),
-      fixture.codeService.continueImportedThread(windowId, sourceThreadId),
+      fixture.checkoutThreadService.continueImportedThread(windowId, sourceThreadId),
+      fixture.checkoutThreadService.continueImportedThread(windowId, sourceThreadId),
     ]);
     expect(first).toEqual({ status: "own" });
     expect(second).toEqual({ status: "own" });
@@ -2041,14 +2059,18 @@ describe("continuing a Code thread imported from Octant", () => {
 
   it("takes a thread whose receipt cannot be read as its own", async () => {
     const fixture = continuing({ receiptUnreadable: true });
-    expect(await fixture.codeService.continueImportedThread(windowId, sourceThreadId)).toEqual({
+    expect(
+      await fixture.checkoutThreadService.continueImportedThread(windowId, sourceThreadId),
+    ).toEqual({
       status: "own",
     });
   });
 
   it("leaves a thread on a worktree of this host's own as it is", async () => {
     const fixture = continuing({ importedFrom: undefined });
-    expect(await fixture.codeService.continueImportedThread(windowId, sourceThreadId)).toEqual({
+    expect(
+      await fixture.checkoutThreadService.continueImportedThread(windowId, sourceThreadId),
+    ).toEqual({
       status: "own",
     });
     expect(fixture.isDirty).not.toHaveBeenCalled();
@@ -2142,7 +2164,10 @@ describe("continuing a Code thread imported from Octant on the Project's own che
 
   it("gives it a worktree of its own on its first turn and writes nothing in the Project's folder", async () => {
     const fixture = onShared({ dirty: true });
-    const result = await fixture.codeService.continueImportedThread(windowId, sourceThreadId);
+    const result = await fixture.checkoutThreadService.continueImportedThread(
+      windowId,
+      sourceThreadId,
+    );
     if (result.status !== "continued") throw new Error(JSON.stringify(result));
     expect(fixture.git.addWorktree).toHaveBeenCalledTimes(1);
     expect(fixture.git.addWorktree).toHaveBeenCalledWith(
@@ -2171,7 +2196,9 @@ describe("continuing a Code thread imported from Octant on the Project's own che
 
   it("leaves a thread of Nightly's own on that checkout as it is", async () => {
     const fixture = onShared({ imported: false });
-    expect(await fixture.codeService.continueImportedThread(windowId, sourceThreadId)).toEqual({
+    expect(
+      await fixture.checkoutThreadService.continueImportedThread(windowId, sourceThreadId),
+    ).toEqual({
       status: "own",
     });
     expect(fixture.git.addWorktree).not.toHaveBeenCalled();
@@ -2184,7 +2211,9 @@ describe("continuing a Code thread imported from Octant on the Project's own che
       status: "unavailable",
       reason: "not-repository",
     } as never);
-    expect(await fixture.codeService.continueImportedThread(windowId, sourceThreadId)).toEqual({
+    expect(
+      await fixture.checkoutThreadService.continueImportedThread(windowId, sourceThreadId),
+    ).toEqual({
       status: "refused",
       reason: "not-a-repository",
     });
@@ -2236,7 +2265,7 @@ describe("which Code threads came from Octant", () => {
 
 it("binds a moved conversation to one managed worktree and frames its history once on the next turn", async () => {
   const host = markingHost();
-  const { codeService, git } = forkingHarness(host);
+  const { checkoutThreadService, git } = forkingHarness(host);
   const body = JSON.stringify({
     title: "A moved thread",
     turns: [
@@ -2251,7 +2280,7 @@ it("binds a moved conversation to one managed worktree and frames its history on
   });
   const digest = createHash("sha256").update(body).digest("hex");
   const contentId = host.uuid();
-  writeChatContent(host.connection, {
+  writeFolderlessContent(host.connection, {
     contentId,
     threadId,
     role: "user",
@@ -2285,7 +2314,7 @@ it("binds a moved conversation to one managed worktree and frames its history on
     threadId,
     "A moved thread",
   );
-  const created = await codeService.execute(windowId, command, undefined, {
+  const created = await checkoutThreadService.execute(windowId, command, undefined, {
     inheritedMark: { sourceLabel: "moved-thread", contentReference: "moved-thread-" + threadId },
     commitPersonalMove: (write) =>
       host.journal.transaction(() => {

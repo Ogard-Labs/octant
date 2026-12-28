@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
 import type { OctantInstructionsClient } from "@octant/client-runtime/octant-instructions-client";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import type { ThreadId } from "@octant/contracts/thread-id";
-import type { CodeProjectReportPage, ThreadWithCheckout } from "@octant/contracts/code";
+import type { CodeProjectReportPage, ThreadWithCheckout } from "@octant/contracts/checkout-threads";
 import { decodeCodeOperationId } from "@octant/contracts/code-operations";
 import type { ProjectId } from "@octant/contracts/projects";
 import { decodeProviderSessionId } from "@octant/contracts/providers";
@@ -23,7 +23,7 @@ import type { StatusPresentation } from "@octant/theme/status-presentation";
 import { PROJECT_COORDINATOR_INTRO } from "../agents/coordinatorWorkers";
 import { coordinatorWorkerState } from "../code/coordinatorWorkerPanel";
 import { PullRequestChip } from "../code/PullRequestChip";
-import type { CheckoutThreadNavigationItem } from "../code/useCodeController";
+import type { CheckoutThreadNavigationItem } from "../code/useCheckoutThreadController";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
@@ -88,8 +88,8 @@ async function readProjectBriefDetails(input: {
   };
 }
 
-async function dispatchCodeTurnPrompt(
-  client: CodeClient,
+async function dispatchCheckoutTurnPrompt(
+  client: CheckoutThreadClient,
   target: Pick<ThreadWithCheckout, "id" | "checkoutId">,
   prompt: string,
   options?: {
@@ -161,7 +161,7 @@ export interface ProjectCoordinatorBrief {
 export function CodeProjectWork(props: {
   readonly projectId: ProjectId;
   readonly conversationId: ThreadId;
-  readonly client: CodeClient;
+  readonly client: CheckoutThreadClient;
   readonly onRead: (id: ThreadId, sequence: number) => void;
   readonly reportCount: number;
   readonly reportSequence: number;
@@ -401,7 +401,7 @@ export function CodeProjectWork(props: {
             (candidate) => String(candidate.id) === String(workerId),
           );
           if (target === undefined) return;
-          await dispatchCodeTurnPrompt(props.client, target, message, { typedByPerson: true });
+          await dispatchCheckoutTurnPrompt(props.client, target, message, { typedByPerson: true });
         }
       : undefined);
   const hasActiveOwnerCoordinator = (workerId: ThreadId): boolean => {
@@ -433,7 +433,7 @@ export function CodeProjectWork(props: {
           if (owner === undefined) {
             throw new Error("This worker's coordinator is unavailable to start a review.");
           }
-          await dispatchCodeTurnPrompt(
+          await dispatchCheckoutTurnPrompt(
             props.client,
             owner,
             `Start a Reviewer worker from another provider to review ${formatThreadMentionChip(title)}, and report its findings here.`,

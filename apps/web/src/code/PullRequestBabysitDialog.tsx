@@ -1,4 +1,4 @@
-import type { CodeClient } from "@octant/client-runtime";
+import type { CheckoutThreadClient } from "@octant/client-runtime";
 import type {
   CodeProjectPullRequestAutoFixState,
   CodeProjectPullRequestRow,
@@ -40,7 +40,7 @@ interface WatchChoice {
 }
 
 export function PullRequestBabysitDialog(props: {
-  readonly client: CodeClient;
+  readonly client: CheckoutThreadClient;
   readonly projectId: ProjectId;
   readonly threadId: ThreadId;
   /**

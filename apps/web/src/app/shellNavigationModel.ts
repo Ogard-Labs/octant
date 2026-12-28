@@ -18,7 +18,7 @@ export interface ShellNavigationModel {
   /** The Code rows the sidebar lists: workers hidden by Show workers are left out. */
   readonly codeSidebarThreads: ReadonlyArray<ThreadNavigationItem>;
   readonly liveThreadTitles: ReadonlyMap<string, string>;
-  readonly markedChatNavigation: ReadonlyArray<ThreadNavigationItem>;
+  readonly markedFolderlessThreadNavigation: ReadonlyArray<ThreadNavigationItem>;
   readonly markedThreadGroups: ReturnType<typeof sidebarThreadGroupsForMode>;
   readonly providerByThreadId: ReadonlyMap<string, ThreadProviderIdentity>;
   readonly runningThreadIds: ReadonlySet<string>;

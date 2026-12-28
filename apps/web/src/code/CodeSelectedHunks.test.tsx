@@ -8,7 +8,7 @@ import {
   decodeCodeOperationResult,
   decodeThreadId,
 } from "@octant/contracts";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import { CodeSelectedHunks, type CodeSelectedHunksProps } from "./CodeSelectedHunks";
 import { CodeDiffPane } from "./CodeDiffPane";
 import { DiffDisplayMaskContext } from "./diffDisplayMask";
@@ -53,7 +53,7 @@ function comparison(
 function fixture() {
   let next = 20;
   let changed = false;
-  const executeOperation = vi.fn<CodeClient["executeOperation"]>(async (command) => {
+  const executeOperation = vi.fn<CheckoutThreadClient["executeOperation"]>(async (command) => {
     if (command.kind === "prepare-git-hunks")
       return comparison(command.scope, command.operationId, changed);
     changed = true;
@@ -70,7 +70,7 @@ function fixture() {
       state: "completed",
     });
   });
-  const operationContent = vi.fn<CodeClient["operationContent"]>(async () =>
+  const operationContent = vi.fn<CheckoutThreadClient["operationContent"]>(async () =>
     new TextEncoder().encode(patch),
   );
   const props: CodeSelectedHunksProps = {
@@ -197,7 +197,8 @@ describe("selected hunks in current Review", () => {
   });
   it("does not install an old client's late comparison after the source scope changes", async () => {
     const h = fixture();
-    const held = Promise.withResolvers<Awaited<ReturnType<CodeClient["executeOperation"]>>>();
+    const held =
+      Promise.withResolvers<Awaited<ReturnType<CheckoutThreadClient["executeOperation"]>>>();
     h.executeOperation.mockReturnValueOnce(held.promise);
     const rendered = render(<CodeSelectedHunks {...h.props} />);
     fireEvent.click(screen.getByText("Select Git hunks"));
@@ -214,7 +215,8 @@ describe("selected hunks in current Review", () => {
   it("recovers from a held prepare deadline and ignores its late answer without fetching or enabling mutations", async () => {
     vi.useFakeTimers();
     const h = fixture();
-    const held = Promise.withResolvers<Awaited<ReturnType<CodeClient["executeOperation"]>>>();
+    const held =
+      Promise.withResolvers<Awaited<ReturnType<CheckoutThreadClient["executeOperation"]>>>();
     h.executeOperation.mockReturnValueOnce(held.promise);
     render(<CodeSelectedHunks {...h.props} />);
     fireEvent.click(screen.getByText("Select Git hunks"));
@@ -289,7 +291,8 @@ it("bounds a held write and never installs its late success as a fresh compariso
   const h = fixture();
   render(<CodeSelectedHunks {...h.props} />);
   fireEvent.click(await compare());
-  const held = Promise.withResolvers<Awaited<ReturnType<CodeClient["executeOperation"]>>>();
+  const held =
+    Promise.withResolvers<Awaited<ReturnType<CheckoutThreadClient["executeOperation"]>>>();
   h.executeOperation.mockReturnValueOnce(held.promise);
   vi.useFakeTimers();
   fireEvent.click(screen.getByRole("button", { name: "Stage selected hunks" }));

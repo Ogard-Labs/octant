@@ -2,13 +2,13 @@ import { createHash } from "node:crypto";
 import type {
   CodeCheckoutId,
   CodeCheckpoint,
-  CodeConversationTurn,
+  CheckoutConversationTurn,
   CodeOperationResult,
   CodeRelativePath,
 } from "@octant/contracts";
 import type { GitTreeSnapshot } from "./gitMutationPort";
 import type { GitService } from "./gitService";
-import { turnChangedFiles } from "./codeTurnChangedFiles";
+import { turnChangedFiles } from "./checkoutTurnChangedFiles";
 
 type Trees = Pick<GitTreeSnapshot, "worktree" | "index">;
 type Preview = Extract<CodeOperationResult, { kind: "rewind-preview" }>["files"];
@@ -16,7 +16,7 @@ type Preview = Extract<CodeOperationResult, { kind: "rewind-preview" }>["files"]
 export function rewindStateToken(
   checkoutId: CodeCheckoutId,
   checkpoint: CodeCheckpoint,
-  removed: ReadonlyArray<CodeConversationTurn>,
+  removed: ReadonlyArray<CheckoutConversationTurn>,
   now: GitTreeSnapshot,
 ): string {
   return createHash("sha256")
@@ -44,7 +44,7 @@ export async function previewRewindFiles(input: {
   readonly checkoutRoot: string;
   readonly checkoutId: CodeCheckoutId;
   readonly checkpoint: CodeCheckpoint;
-  readonly removed: ReadonlyArray<CodeConversationTurn>;
+  readonly removed: ReadonlyArray<CheckoutConversationTurn>;
   readonly current: Awaited<ReturnType<GitService["changesSince"]>>;
   readonly compare: GitService["readTreeChanges"];
 }): Promise<Preview> {

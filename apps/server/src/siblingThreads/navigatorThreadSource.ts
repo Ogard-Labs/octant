@@ -5,7 +5,7 @@ import {
   type WindowId,
 } from "@octant/contracts";
 import { decideSiblingThreadTarget, parseSiblingThreadReference } from "@octant/domain";
-import type { AppManagedToolSet } from "../chat/chatTurnRunner";
+import type { AppManagedToolSet } from "../chat/folderlessTurnRunner";
 import type { ConnectorHistoryPolicy } from "../extensions/connectorHistoryHandoff";
 import {
   createThreadsTools,

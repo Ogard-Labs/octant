@@ -1,7 +1,7 @@
 import { OctantCommandProvider } from "../palette/CommandRegistry";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
 import { buildTurnDiagnosticsReport } from "@octant/domain";
-import { decodeChatBootstrap } from "@octant/contracts/chat";
+import { decodeFolderlessThreadBootstrap } from "@octant/contracts/folderless-threads";
 import { decodeTodoListHostView } from "@octant/contracts/todos";
 import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
 import type { ProviderInstance, SettingsDeepLink } from "@octant/contracts";
@@ -22,8 +22,8 @@ import { SettingsView, type SettingsViewProps } from "./SettingsView";
 import { TodoListHostSettingsContext } from "../todos/todoListHostSettingsContext";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
 import type { ReviewFlowsView } from "@octant/contracts/review-flows";
-import type { ChatController } from "../chat/useChatController";
-import type { CodeController } from "../code/useCodeController";
+import type { FolderlessThreadController } from "../chat/useFolderlessThreadController";
+import type { CheckoutThreadController } from "../code/useCheckoutThreadController";
 import type { DiscoveryController } from "../providers/useDiscoveryController";
 import type { ProviderController } from "../providers/useProviderController";
 import type { OctantHostBridge } from "./hostBridge";
@@ -39,9 +39,9 @@ const retiredAccount = {
   version: 1,
 };
 
-function chatControllerFixture(): ChatController {
+function folderlessThreadControllerFixture(): FolderlessThreadController {
   return {
-    bootstrap: decodeChatBootstrap({
+    bootstrap: decodeFolderlessThreadBootstrap({
       settings: {
         defaultProviderInstanceId: "10000000-0000-4000-8000-000000000001",
         defaultModelId: "model-a",
@@ -54,10 +54,10 @@ function chatControllerFixture(): ChatController {
       threads: [],
     }),
     updateSettings: vi.fn(async () => true),
-  } as unknown as ChatController;
+  } as unknown as FolderlessThreadController;
 }
 
-function codeControllerFixture(): CodeController {
+function checkoutThreadControllerFixture(): CheckoutThreadController {
   return {
     bootstrap: {
       settings: {
@@ -72,7 +72,7 @@ function codeControllerFixture(): CodeController {
     },
     client: {},
     updateSettings: vi.fn(async () => true),
-  } as unknown as CodeController;
+  } as unknown as CheckoutThreadController;
 }
 
 function providerControllerFixture(): ProviderController {
@@ -360,7 +360,7 @@ describe("SettingsView", () => {
 
   it("keeps Coordinators on Orchestration and off Threads", async () => {
     renderSettings({
-      codeController: codeControllerFixture(),
+      checkoutThreadController: checkoutThreadControllerFixture(),
       // The link an earlier layout wrote for Threads & files.
       initialDeepLink: { section: "code", setting: "code-coordinator-starting" },
     });
@@ -1157,9 +1157,9 @@ describe("SettingsView", () => {
   it("holds text conversations and folder threads in one closed fold at the end of Threads", async () => {
     const user = userEvent.setup();
     const { props } = renderSettings({
-      chatController: chatControllerFixture(),
-      codeController: codeControllerFixture(),
-      workSettings: {
+      folderlessThreadController: folderlessThreadControllerFixture(),
+      checkoutThreadController: checkoutThreadControllerFixture(),
+      folderSettings: {
         busy: false,
         message: undefined,
         settings: { defaultAccess: "ask-first", strict: false, restartContinuation: true },
@@ -1232,9 +1232,9 @@ describe("SettingsView", () => {
     async (page, rows) => {
       const user = userEvent.setup();
       renderSettings({
-        chatController: chatControllerFixture(),
-        codeController: codeControllerFixture(),
-        workSettings: {
+        folderlessThreadController: folderlessThreadControllerFixture(),
+        checkoutThreadController: checkoutThreadControllerFixture(),
+        folderSettings: {
           busy: false,
           message: undefined,
           settings: { defaultAccess: "ask-first", strict: false, restartContinuation: true },
@@ -1274,7 +1274,7 @@ describe("SettingsView", () => {
 
   it("focuses a Chat row from a link written for the old Chat page", () => {
     renderSettings({
-      chatController: chatControllerFixture(),
+      folderlessThreadController: folderlessThreadControllerFixture(),
       initialDeepLink: { section: "chat", setting: "chat-research-backend" },
     });
     expectOpen("Threads");
@@ -2039,14 +2039,14 @@ describe("SettingsView", () => {
   });
 
   it("keeps the active Chat field and draft when another default is saved", () => {
-    const controller = chatControllerFixture();
-    const { props, rerender } = renderSettings({ chatController: controller });
+    const controller = folderlessThreadControllerFixture();
+    const { props, rerender } = renderSettings({ folderlessThreadController: controller });
     navigateTo("Threads");
     fireEvent.click(screen.getByText("Text conversations and folder threads"));
     const field = screen.getByLabelText("Instructions for text conversations");
     field.focus();
     fireEvent.change(field, { target: { value: "An unfinished draft" } });
-    const bootstrap = decodeChatBootstrap({
+    const bootstrap = decodeFolderlessThreadBootstrap({
       ...controller.bootstrap,
       settings: {
         ...controller.bootstrap?.settings,
@@ -2054,7 +2054,7 @@ describe("SettingsView", () => {
         defaultResearchEnabled: true,
       },
     });
-    rerender(<SettingsView {...props} chatController={{ ...controller, bootstrap }} />);
+    rerender(<SettingsView {...props} folderlessThreadController={{ ...controller, bootstrap }} />);
     expect(screen.getByLabelText("Instructions for text conversations")).toBe(field);
     expect(field).toHaveFocus();
     expect(field).toHaveValue("An unfinished draft");
@@ -2062,12 +2062,12 @@ describe("SettingsView", () => {
   });
 
   it("integrates authoritative Chat defaults as a searchable section", () => {
-    const chatController = {
-      ...chatControllerFixture(),
+    const folderlessThreadController = {
+      ...folderlessThreadControllerFixture(),
       settingsMessage:
         "Text conversation settings changed elsewhere. Review the updated values and save again.",
-    } as ChatController;
-    renderSettings({ chatController });
+    } as FolderlessThreadController;
+    renderSettings({ folderlessThreadController });
 
     navigateTo("Threads");
     fireEvent.click(screen.getByText("Text conversations and folder threads"));
@@ -2080,7 +2080,7 @@ describe("SettingsView", () => {
 
   it("integrates authoritative Code defaults as a searchable section", () => {
     renderSettings({
-      codeController: codeControllerFixture(),
+      checkoutThreadController: checkoutThreadControllerFixture(),
       initialDeepLink: { section: "code", setting: "code-require-git" },
     });
     expectOpen("Threads");
@@ -4011,7 +4011,7 @@ describe("SettingsView", () => {
     const user = userEvent.setup();
     renderSettings({
       ...THREADS_PAGE,
-      codeController: codeControllerFixture(),
+      checkoutThreadController: checkoutThreadControllerFixture(),
       themeController: {
         draft: DEFAULT_THEME_SETTINGS,
         applyPatch: vi.fn(async () => true),

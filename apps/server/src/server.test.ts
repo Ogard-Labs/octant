@@ -17,7 +17,7 @@ import { Cause, Effect, Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_HOST_RESOURCE_POLICY,
-  decodeCodeBootstrap,
+  decodeCheckoutThreadBootstrap,
   decodeCodeOperationResult,
   decodeThreadWithCheckout,
   decodeFolderThreadBootstrap,
@@ -67,7 +67,7 @@ import type { ClaudeAgentSdkPort } from "./providers/claudeAgentSdkPort";
 import type { ClaudeProcessPort } from "./providers/claudeProcess";
 import type { AcpProcessPort } from "./providers/acpProcess";
 import { ClaudeResumeIdentityStore } from "./providers/claudeResumeIdentityStore";
-import { ChatService } from "./chat/chatService";
+import { FolderlessThreadService } from "./chat/folderlessThreadService";
 import { FolderThreadService } from "./work/folderThreadService";
 import { AgentRunPersistenceService } from "./agentRun/agentRunPersistenceService";
 import { createAuthenticatedProductDispatch } from "./authenticatedProductRoutes";
@@ -491,8 +491,8 @@ describe("startOctantServer", () => {
       .spyOn(automationWiringModule, "wireAutomation")
       .mockImplementation((input) => {
         expect(foundations).toBeDefined();
-        expect(input.workTurnProjection).toBeDefined();
-        expect(input.workTurnProjection).toBe(foundations?.workTurnProjection);
+        expect(input.folderTurnProjection).toBeDefined();
+        expect(input.folderTurnProjection).toBe(foundations?.folderTurnProjection);
         expect(agents).toBeDefined();
         expect(harness).toBeDefined();
         expect(input.agentRunOrchestration).toBeDefined();
@@ -572,12 +572,14 @@ describe("startOctantServer", () => {
     let queueResponse: Response | Promise<Response> | undefined;
     const reconcile = vi.spyOn(AgentRunPersistenceService.prototype, "reconcileAfterRestart");
     const recoverQueue = vi.spyOn(ThreadMessageQueueService.prototype, "recover");
-    const recover = vi.spyOn(ChatService.prototype, "recoverPendingDeletions").mockResolvedValue();
+    const recover = vi
+      .spyOn(FolderlessThreadService.prototype, "recoverPendingDeletions")
+      .mockResolvedValue();
     const recoverAttachments = vi
-      .spyOn(ChatService.prototype, "recoverManagedAttachments")
+      .spyOn(FolderlessThreadService.prototype, "recoverManagedAttachments")
       .mockResolvedValue();
     const reapSessions = vi
-      .spyOn(ChatService.prototype, "reapStaleProviderSessions")
+      .spyOn(FolderlessThreadService.prototype, "reapStaleProviderSessions")
       .mockResolvedValue({ reaped: 0, resumable: 0, cutOff: [] });
 
     await Effect.runPromise(
@@ -1293,7 +1295,7 @@ describe("startOctantServer", () => {
             workspaceVersion: 1,
           });
 
-          const codeCommand = yield* Effect.promise(() =>
+          const checkoutThreadCommand = yield* Effect.promise(() =>
             Promise.resolve(
               routeHandler?.(
                 new Request(new URL("/api/shell/commands", server.url), {
@@ -1309,8 +1311,8 @@ describe("startOctantServer", () => {
               ),
             ).then(assertResponse),
           );
-          expect(codeCommand.status).toBe(200);
-          expect(yield* Effect.promise(() => codeCommand.json())).toMatchObject({
+          expect(checkoutThreadCommand.status).toBe(200);
+          expect(yield* Effect.promise(() => checkoutThreadCommand.json())).toMatchObject({
             kind: "workspace-replaced",
             version: 2,
             workspace: { activeMode: "code", version: 2 },
@@ -1594,7 +1596,7 @@ describe("startOctantServer", () => {
     directories.push(directory);
     let routeHandler: ((request: Request) => Response | Promise<Response>) | undefined;
     const bootstrap = vi.fn(async () =>
-      decodeCodeBootstrap({
+      decodeCheckoutThreadBootstrap({
         settings: {
           defaultExecutionPolicy: "approval-gated",
           defaultPermissionPersistence: "current-session",
@@ -1614,7 +1616,7 @@ describe("startOctantServer", () => {
             hostname: "127.0.0.1",
             port: 0,
             desktopBridgeSecret: "desktop-secret",
-            codeService: {
+            checkoutThreadService: {
               bootstrap,
               navigation: vi.fn(async () => ({ threads: [], activity: [], runtime: [] })),
               settings: vi.fn(),
@@ -4013,25 +4015,27 @@ describe("startOctantServer", () => {
       createdAt: now,
       updatedAt: now,
     });
-    const workBootstrap = vi.spyOn(FolderThreadService.prototype, "bootstrap").mockResolvedValue(
-      decodeFolderThreadBootstrap({
-        threads: [
-          {
-            id: "00000000-0000-4000-8000-000000001511",
-            projectId: "00000000-0000-4000-8000-000000001512",
-            title: "Work mention target",
-            lifecycle: "active",
-            providerInstanceId: "00000000-0000-4000-8000-000000001513",
-            modelId: "model-a",
-            version: 1,
-            createdAt: now,
-            updatedAt: now,
-          },
-        ],
-      }),
-    );
-    const codeBootstrap = vi.fn(async () =>
-      decodeCodeBootstrap({
+    const folderThreadBootstrap = vi
+      .spyOn(FolderThreadService.prototype, "bootstrap")
+      .mockResolvedValue(
+        decodeFolderThreadBootstrap({
+          threads: [
+            {
+              id: "00000000-0000-4000-8000-000000001511",
+              projectId: "00000000-0000-4000-8000-000000001512",
+              title: "Work mention target",
+              lifecycle: "active",
+              providerInstanceId: "00000000-0000-4000-8000-000000001513",
+              modelId: "model-a",
+              version: 1,
+              createdAt: now,
+              updatedAt: now,
+            },
+          ],
+        }),
+      );
+    const checkoutThreadBootstrap = vi.fn(async () =>
+      decodeCheckoutThreadBootstrap({
         settings: {
           defaultExecutionPolicy: "approval-gated",
           defaultPermissionPersistence: "current-session",
@@ -4052,8 +4056,8 @@ describe("startOctantServer", () => {
               hostname: "127.0.0.1",
               port: 0,
               desktopBridgeSecret: "desktop-secret",
-              codeService: {
-                bootstrap: codeBootstrap,
+              checkoutThreadService: {
+                bootstrap: checkoutThreadBootstrap,
                 navigation: vi.fn(async () => ({ threads: [], activity: [], runtime: [] })),
                 settings: vi.fn(),
                 read: vi.fn(),
@@ -4114,8 +4118,8 @@ describe("startOctantServer", () => {
             ]);
             // Both listings are the mode's own authorized bootstrap for this
             // exact window, never a raw projection read.
-            expect(workBootstrap).toHaveBeenCalledWith(windowId);
-            expect(codeBootstrap).toHaveBeenCalledWith(windowId);
+            expect(folderThreadBootstrap).toHaveBeenCalledWith(windowId);
+            expect(checkoutThreadBootstrap).toHaveBeenCalledWith(windowId);
             const agents = yield* Effect.promise(() =>
               Promise.resolve(
                 routeHandler?.(
@@ -4140,7 +4144,7 @@ describe("startOctantServer", () => {
         ).pipe(Effect.provide(makePersistenceLive({ dataDirectory: directory }))),
       );
     } finally {
-      workBootstrap.mockRestore();
+      folderThreadBootstrap.mockRestore();
     }
   });
 

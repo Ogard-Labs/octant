@@ -1,4 +1,4 @@
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { PullRequestReviewClient } from "@octant/client-runtime/pull-request-review-client";
 import {
   decodeCodeOperationCommand,
@@ -56,7 +56,7 @@ export async function readLocalReview<T>(
 }
 
 interface CodeLocalReviewProps {
-  readonly client: CodeClient;
+  readonly client: CheckoutThreadClient;
   readonly scope: { readonly threadId: ThreadId; readonly checkoutId: CodeCheckoutId };
   readonly executionPolicy: ProviderExecutionPolicy;
   readonly line?: CodeReviewLineSelection;
@@ -272,7 +272,7 @@ function BoundCodeLocalReview(props: CodeLocalReviewProps) {
 
   const boundedClient = {
     executeOperation: (
-      command: Parameters<CodeClient["executeOperation"]>[0],
+      command: Parameters<CheckoutThreadClient["executeOperation"]>[0],
     ): Promise<CodeOperationResult> =>
       readLocalReview(
         (signal) => props.client.executeOperation(command, signal),

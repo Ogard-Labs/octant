@@ -2,10 +2,10 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { MobileCodeConversationTurn } from "@octant/client-runtime";
+import type { MobileCheckoutConversationTurn } from "@octant/client-runtime";
 import { automationFollowUpTurnPrompt } from "@octant/contracts/automation";
 import { agentThreadMessageHeader } from "@octant/domain/agent-thread-message";
-import { resolveChatMessageParts } from "@octant/domain/chat-message-parts";
+import { resolveFolderlessMessageParts } from "@octant/domain/folderless-message-parts";
 import { STOPPED_BY_ANOTHER } from "@octant/domain/turn-outcome-words";
 import { ThemeProvider } from "../../../design-system/theme";
 import { typography } from "../../../design-system/tokens";
@@ -56,7 +56,7 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-const turn = (index: number): MobileCodeConversationTurn => ({
+const turn = (index: number): MobileCheckoutConversationTurn => ({
   operationId: `op${index}`,
   status: "completed",
   prompt: `Question ${index}`,
@@ -69,7 +69,7 @@ const turn = (index: number): MobileCodeConversationTurn => ({
 });
 
 function render(
-  turns: ReadonlyArray<MobileCodeConversationTurn>,
+  turns: ReadonlyArray<MobileCheckoutConversationTurn>,
   onContinueOnDesktop?: (turnId: string) => void,
   agentLabels?: ReadonlyMap<string, string>,
 ) {
@@ -97,7 +97,7 @@ function render(
               onPress: () => {},
             },
           ],
-          workTurns: undefined,
+          folderTurns: undefined,
         }),
       ),
     ),
@@ -166,7 +166,7 @@ describe("message actions in a long thread", () => {
                   mode === "code"
                     ? ({ turns: [{ ...turn(1), prompt, reply: response }] } as never)
                     : undefined,
-                workTurns:
+                folderTurns:
                   mode === "work"
                     ? ([{ turnId: "work", prompt, response, status: "completed" }] as never)
                     : undefined,
@@ -202,7 +202,7 @@ describe("message actions in a long thread", () => {
     const draw = (outcome: "streaming" | "completed", tail: string) => {
       const reply = ["SIL", "VER-OT", "TER-417\n\n```octant-", tail].map((body, index) => ({
         body,
-        parts: resolveChatMessageParts({ role: "assistant", body }),
+        parts: resolveFolderlessMessageParts({ role: "assistant", body }),
         role: "assistant",
         contentId: `answer-${index}`,
         digest: String(index),
@@ -231,7 +231,7 @@ describe("message actions in a long thread", () => {
             null,
             createElement(ThreadTranscript, {
               chat: { view } as never,
-              workTurns: undefined,
+              folderTurns: undefined,
               codeConversation: undefined,
               focus: { turnId: "t1", message: { role: "assistant", contentId: "answer-2" } },
               allowProductMutations: true,
@@ -293,7 +293,7 @@ describe("message actions in a long thread", () => {
           createElement(ThreadTranscript, {
             chat,
             codeConversation: undefined,
-            workTurns: undefined,
+            folderTurns: undefined,
             allowProductMutations: true,
             onContinueOnDesktop: vi.fn(),
             turnActionsFor,
@@ -404,7 +404,7 @@ describe("the transcript while the person types", () => {
         codeConversation,
         replyDetail: "low",
         turnActionsFor,
-        workTurns: undefined,
+        folderTurns: undefined,
         onOpenReview: () => undefined,
         onOpenCitedFile: () => undefined,
         attachments: { transport, mode: "code", threadId: "t1" },
@@ -436,7 +436,7 @@ describe("loading earlier turns", () => {
         codeConversation: undefined,
         replyDetail: "low",
         turnActionsFor: () => [],
-        workTurns: undefined,
+        folderTurns: undefined,
         earlier: { state: "idle", onLoad: () => undefined },
         ...props,
       });
@@ -554,7 +554,7 @@ function transcript(first: Partial<Props>, senders = senderThreads) {
     codeConversation: undefined,
     replyDetail: "low",
     turnActionsFor: () => [],
-    workTurns: undefined,
+    folderTurns: undefined,
   };
   const draw = (props: Partial<Props>) =>
     act(() =>
@@ -579,7 +579,7 @@ function transcript(first: Partial<Props>, senders = senderThreads) {
   };
 }
 
-const code = (turns: ReadonlyArray<Partial<MobileCodeConversationTurn>>): Partial<Props> => ({
+const code = (turns: ReadonlyArray<Partial<MobileCheckoutConversationTurn>>): Partial<Props> => ({
   codeConversation: {
     turns: turns.map((fields, index) => ({ ...turn(index + 1), ...fields })),
     hasEarlier: false,
@@ -587,7 +587,7 @@ const code = (turns: ReadonlyArray<Partial<MobileCodeConversationTurn>>): Partia
   } as never,
 });
 const work = (turns: ReadonlyArray<object>): Partial<Props> => ({
-  workTurns: turns.map((fields, index) => ({
+  folderTurns: turns.map((fields, index) => ({
     turnId: `w${index + 1}`,
     threadId: "work",
     requestId: `r${index + 1}`,
@@ -882,7 +882,7 @@ describe("what a Chat attempt did", () => {
           codeConversation: undefined,
           replyDetail: "low",
           turnActionsFor: () => [],
-          workTurns: undefined,
+          folderTurns: undefined,
           chat: { view: undefined } as never,
           ...props,
         });
@@ -1266,7 +1266,7 @@ describe("a transcript that updates while a turn runs", () => {
   it("draws only the turn that changed", () => {
     const first = { ...turn(1), reply: "Settled answer" };
     const running = { ...turn(2), status: "incomplete" as const, reply: "One" };
-    const page = (turns: ReadonlyArray<MobileCodeConversationTurn>) =>
+    const page = (turns: ReadonlyArray<MobileCheckoutConversationTurn>) =>
       ({ codeConversation: { turns, hasEarlier: false, hasLater: false } as never }) as const;
     const turnActionsFor = () => [];
     // The screen hands new closures down with every update.

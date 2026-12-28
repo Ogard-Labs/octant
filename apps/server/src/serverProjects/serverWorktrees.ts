@@ -2,12 +2,12 @@ import {
   decodeCodeWorktreeRef,
   type ThreadWithCheckout,
   type CodeWorktreeRef,
-} from "@octant/contracts/code";
+} from "@octant/contracts/checkout-threads";
 import type {
   ManagedCheckoutThreadCreationInput,
   ManagedCheckoutThreadCreationPort,
   ManagedCheckoutThreadPreparation,
-} from "../code/codeService";
+} from "../code/checkoutThreadService";
 import { parseGithubRemote } from "@octant/domain/github-remote-identity";
 import { repositoryFromRemote } from "../work/workPromotionProjectPort";
 import type { ServerAddress, ServerCall, ServerConnection } from "./serverConnection";

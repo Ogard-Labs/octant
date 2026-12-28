@@ -322,7 +322,7 @@ launcher cannot nominate another app. The earlier primary-app Node-mode launcher
 establish this separate-runtime path. A terminal with a Browser grant must list
 its granted tools; one without a grant gets no launcher.
 `apps/server/src/code/codeOperationService.test.ts` covers the start and switch-off
-commands, the launcher given only to a granted terminal, and the live grant an attach reports, `apps/server/src/codeRoutes.test.ts`
+commands, the launcher given only to a granted terminal, and the live grant an attach reports, `apps/server/src/checkoutThreadRoutes.test.ts`
 that a paired device's start with a grant reaches the host as an agent (which the
 host refuses), and `apps/server/src/persistence/threadPurge.test.ts` the purge.
 `apps/web/src/code/CodeTerminalPane.test.tsx` covers the switch (confirmation,

@@ -1,7 +1,7 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type {
-  CodeCommand,
-  CodeCommandResult,
+  CheckoutThreadCommand,
+  CheckoutThreadCommandResult,
   ThreadWithCheckout,
   ThreadWorktreeMoveRefusal,
   ProviderExecutionPolicy,
@@ -78,7 +78,10 @@ export async function runAllowedWorktreeMove(
   },
   deps: {
     readonly readThread: (threadId: ThreadId) => ThreadWithCheckout | undefined;
-    readonly execute: (windowId: WindowId, command: CodeCommand) => Promise<CodeCommandResult>;
+    readonly execute: (
+      windowId: WindowId,
+      command: CheckoutThreadCommand,
+    ) => Promise<CheckoutThreadCommandResult>;
     readonly notify: (threadId: ThreadId, text: string) => Promise<void>;
     readonly startContinuationTurn?: (
       windowId: WindowId,
@@ -106,7 +109,7 @@ export async function runAllowedWorktreeMove(
     );
     return;
   }
-  const attempt = async (): Promise<CodeCommandResult | Error> => {
+  const attempt = async (): Promise<CheckoutThreadCommandResult | Error> => {
     const thread = deps.readThread(input.threadId);
     if (thread === undefined) return new Error("The thread is gone.");
     try {

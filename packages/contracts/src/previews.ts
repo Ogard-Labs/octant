@@ -2,7 +2,7 @@ import { Schema } from "effect";
 import { NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ProjectId } from "./projects";
 import { ThreadId } from "./threadId";
-import { CodeCheckoutId, CodeProjectFilePath } from "./code";
+import { CodeCheckoutId, CodeProjectFilePath } from "./checkoutThreads";
 import { UtcTimestamp } from "./events";
 
 const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>

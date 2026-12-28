@@ -18,7 +18,7 @@ import {
   type BranchIntegrationRecheck,
   type BranchIntegrationSourceObservation,
 } from "@octant/domain";
-import type { CodeFileRootResolution } from "./codeService";
+import type { CodeFileRootResolution } from "./checkoutThreadService";
 import type { GitConflictResolution, GitObservationPort } from "./gitObservationPort";
 
 type Root = Pick<CodeFileRootResolution, "rootPath" | "rootIdentity" | "current">;

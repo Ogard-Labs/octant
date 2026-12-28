@@ -1,30 +1,30 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type { PairedProjectRequest } from "../projects/addRepositoryToComputerContext";
 import { takenBranchNames } from "@octant/client-runtime/taken-branch-names";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { FolderBrowseClient } from "@octant/client-runtime/folder-browse-client";
 import type { GithubClient } from "@octant/client-runtime/github-client";
 import type { GithubCloneClient } from "@octant/client-runtime/github-clone-client";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import type { TerminalSessionClient } from "@octant/client-runtime/terminal-session-client";
 import type { FolderThreadClient } from "@octant/client-runtime/folder-thread-client";
-import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
+import type { FolderTurnClient } from "@octant/client-runtime/folder-turn-client";
 import type { PermissionMode } from "@octant/contracts/providers";
 import {
   clampToProjectLimit,
   levelWithinProjectLimit,
-  workAccessOfPermissionMode,
+  folderThreadAccessOfPermissionMode,
 } from "@octant/domain/guardrail-policy";
 import { useFullAccessWarning } from "../code/FullAccessWarning";
 import { PERMISSION_MODE_OPTIONS } from "../code/PermissionModePicker";
-import type { ThreadWithCheckout } from "@octant/contracts/code";
+import type { ThreadWithCheckout } from "@octant/contracts/checkout-threads";
 import { DEFAULT_CODE_NEW_THREAD_WORKSPACE } from "@octant/contracts/projects";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import type { ProjectId, ProjectSummary } from "@octant/contracts/projects";
 import {
   decodeThreadWorkingDirectory,
-  decodeWorkTurnId,
-  decodeWorkTurnRequestId,
+  decodeFolderTurnId,
+  decodeFolderTurnRequestId,
   type TerminalSessionImportRequest,
   type TerminalSessionSummary,
 } from "@octant/contracts";
@@ -52,7 +52,7 @@ import {
   useState,
 } from "react";
 import { planCheckoutThreadCreate } from "../code/checkoutThreadCreate";
-import type { useCodeController } from "../code/useCodeController";
+import type { useCheckoutThreadController } from "../code/useCheckoutThreadController";
 import { ComposerStashControls } from "../composer/ComposerStashControls";
 import type { ComposerStashSubmission } from "../composer/useComposerStash";
 import { useNewTaskComposerStash } from "../composer/useNewTaskComposerStash";
@@ -207,7 +207,7 @@ interface PairedWorkspaceStart {
   /** Only a writable session the host says acts as its person receives this. */
   readonly work?: {
     readonly threadClient: Pick<FolderThreadClient, "bootstrap" | "execute">;
-    readonly turnClient: Pick<WorkTurnClient, "startFirstTurn">;
+    readonly turnClient: Pick<FolderTurnClient, "startFirstTurn">;
     readonly providerGroups: ReadonlyArray<PickerGroup>;
     readonly onCreated: (thread: ThreadWithFolderGrant) => void;
   };
@@ -327,7 +327,11 @@ async function startInWorkProject(
     workingDirectory: decodeThreadWorkingDirectory("."),
     ...(access === undefined
       ? {}
-      : { access: workAccessOfPermissionMode(clampToProjectLimit(access, project.accessLimit)) }),
+      : {
+          access: folderThreadAccessOfPermissionMode(
+            clampToProjectLimit(access, project.accessLimit),
+          ),
+        }),
     ...(selectedSession === undefined ? {} : { terminalSession: selectedSession.request }),
   });
   if (!("kind" in created) || created.kind !== "thread-created")
@@ -337,8 +341,8 @@ async function startInWorkProject(
   const started = await work.turnClient
     .startFirstTurn({
       kind: THREAD_COMMAND.folder.startTurn,
-      requestId: decodeWorkTurnRequestId(crypto.randomUUID()),
-      turnId: decodeWorkTurnId(crypto.randomUUID()),
+      requestId: decodeFolderTurnRequestId(crypto.randomUUID()),
+      turnId: decodeFolderTurnId(crypto.randomUUID()),
       threadId: created.thread.id,
       prompt,
       authority: {
@@ -365,11 +369,11 @@ export interface RemoteCheckoutThreadStartProps {
   readonly workspace?: PairedWorkspaceStart;
   readonly projectClient: ProjectClient;
   readonly controller: Pick<
-    ReturnType<typeof useCodeController>,
+    ReturnType<typeof useCheckoutThreadController>,
     "bootstrap" | "execute" | "lastExecuteError" | "startThreadTurn"
   >;
   /** Reread at start: the default may have changed since this view loaded. */
-  readonly codeClient: Pick<CodeClient, "bootstrap">;
+  readonly checkoutThreadClient: Pick<CheckoutThreadClient, "bootstrap">;
   readonly providerGroups: ReadonlyArray<PickerGroup>;
   /** False while the session is stale: the host would not hear the command. */
   readonly connected: boolean;
@@ -833,7 +837,7 @@ export function RemoteCheckoutThreadStart(props: RemoteCheckoutThreadStartProps)
     // by it; starting from them could open a thread at Full access the person
     // just lowered, with its first turn sent at once. So both are reread here.
     const [current, currentProjects] = await Promise.all([
-      props.codeClient.bootstrap(),
+      props.checkoutThreadClient.bootstrap(),
       props.projectClient.bootstrap(),
     ]);
     const currentProject = currentProjects.active.find(

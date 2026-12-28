@@ -6,7 +6,7 @@ import {
   decodeCodeCheckoutId,
   decodeProjectId,
   ImageGenerationJobsResponse,
-  type ChatCitedFileResult,
+  type FolderlessCitedFileResult,
   type CodeCitedFileResult,
   type WorkCitedFileResult,
   MAX_GENERATED_IMAGE_BYTES,
@@ -22,8 +22,11 @@ import {
   type PreviewSourceVersion,
   type PreviewTarget,
 } from "@octant/contracts/previews";
-import { ChatClientFailure, createChatClient } from "./chatClient";
-import { CodeClientFailure, createCodeClient } from "./codeClient";
+import {
+  FolderlessThreadClientFailure,
+  createFolderlessThreadClient,
+} from "./folderlessThreadClient";
+import { CheckoutThreadClientFailure, createCheckoutThreadClient } from "./checkoutThreadClient";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
 import { createMobileProductFetch, MOBILE_PRODUCT_BASE_URL } from "./mobileProductFetch";
 import { createWorkFileListingClient, WorkFileListingClientFailure } from "./workFileListingClient";
@@ -186,7 +189,7 @@ export async function loadMobileCitedFilePreview(input: {
   readonly path: string;
   readonly signal?: AbortSignal | undefined;
 }): Promise<MobileFilePreviewRead> {
-  const code = createCodeClient({
+  const code = createCheckoutThreadClient({
     baseUrl: MOBILE_PRODUCT_BASE_URL,
     fetch: createMobileProductFetch(input.transport),
     windowCapability: "",
@@ -238,8 +241,8 @@ export async function loadMobileCitedFilePreview(input: {
 
 function citedFileFailure(cause: unknown): MobileFilePreviewRead {
   if (
-    (cause instanceof CodeClientFailure && cause.category === "unauthorized") ||
-    (cause instanceof ChatClientFailure && cause.category === "unauthorized") ||
+    (cause instanceof CheckoutThreadClientFailure && cause.category === "unauthorized") ||
+    (cause instanceof FolderlessThreadClientFailure && cause.category === "unauthorized") ||
     (cause instanceof WorkFileListingClientFailure &&
       (cause.status === 401 || cause.status === 403))
   ) {
@@ -321,12 +324,12 @@ export async function loadMobileWorkCitedFilePreview(input: {
  * Opens a file a Chat reply cited (`/api/chat/cited-file` and
  * `/api/chat/cited-file/content/:contentId`).
  */
-export async function loadMobileChatCitedFilePreview(input: {
+export async function loadMobileFolderlessCitedFilePreview(input: {
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;
   readonly path: string;
 }): Promise<MobileFilePreviewRead> {
-  const chat = createChatClient({
+  const chat = createFolderlessThreadClient({
     baseUrl: MOBILE_PRODUCT_BASE_URL,
     fetch: createMobileProductFetch(input.transport),
     windowCapability: "",
@@ -334,7 +337,7 @@ export async function loadMobileChatCitedFilePreview(input: {
   if (chat.openCitedFile === undefined || chat.citedFileContent === undefined) {
     return { status: "unavailable", message: "The file could not be read from this computer." };
   }
-  let result: ChatCitedFileResult;
+  let result: FolderlessCitedFileResult;
   try {
     result = await chat.openCitedFile(decodeThreadId(input.threadId), input.path);
   } catch (cause) {

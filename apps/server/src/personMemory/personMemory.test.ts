@@ -3,10 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   AgentRunResultDeliveryMark,
-  ChatContentReference,
+  FolderlessContentReference,
   ThreadMessagesSteeredIntoTurn,
-  ChatDeleted,
-  ChatTurnId,
+  FolderlessThreadDeleted,
+  FolderlessTurnId,
   EventActor,
   THREAD_RETENTION_EVENT_NAMES,
   ThreadRetentionThreadPurged,
@@ -112,7 +112,7 @@ function harness(threads: FakeThread[]) {
     connection,
     registry: registerPersonMemoryEvents(new EventRegistry())
       .register(THREAD_RETENTION_EVENT_NAMES.threadPurged, 1, ThreadRetentionThreadPurged)
-      .register("chat.deleted@1", 1, ChatDeleted)
+      .register("chat.deleted@1", 1, FolderlessThreadDeleted)
       .register("hub-and-spokes.delegation-recorded@1", 1, RetiredEventPayload),
     projections,
     clock: () => START,
@@ -293,17 +293,17 @@ describe("person memory", () => {
   });
 
   it("leaves out of a Chat thread's messages a turn that delivered a subagent's result", () => {
-    const asked = Schema.decodeUnknownSync(ChatContentReference)({
+    const asked = Schema.decodeUnknownSync(FolderlessContentReference)({
       contentId: "cccccccc-0000-4000-8000-000000000001",
       digest: "a".repeat(64),
       byteLength: 1,
     });
-    const delivered = Schema.decodeUnknownSync(ChatContentReference)({
+    const delivered = Schema.decodeUnknownSync(FolderlessContentReference)({
       contentId: "cccccccc-0000-4000-8000-000000000002",
       digest: "b".repeat(64),
       byteLength: 1,
     });
-    const turnId = Schema.decodeUnknownSync(ChatTurnId);
+    const turnId = Schema.decodeUnknownSync(FolderlessTurnId);
     const messages = chatPersonMessages(
       {
         turns: [
@@ -1977,12 +1977,12 @@ describe("which turns the person typed", () => {
     h.store.typedSince();
     mark(h, "dddddddd-0000-4000-8000-000000000001");
     const ref = (id: string) =>
-      Schema.decodeUnknownSync(ChatContentReference)({
+      Schema.decodeUnknownSync(FolderlessContentReference)({
         contentId: id,
         digest: "a".repeat(64),
         byteLength: 1,
       });
-    const turnId = Schema.decodeUnknownSync(ChatTurnId);
+    const turnId = Schema.decodeUnknownSync(FolderlessTurnId);
     const view = {
       turns: [
         {
@@ -2033,7 +2033,7 @@ describe("which turns the person typed", () => {
       turnId: "dddddddd-0000-4000-8000-000000000001",
     });
     h.store.markTurnTyped({ mode: "chat", threadId: THREAD_1, turnId: steeredId });
-    const userMessageRef = Schema.decodeUnknownSync(ChatContentReference)({
+    const userMessageRef = Schema.decodeUnknownSync(FolderlessContentReference)({
       contentId: "cccccccc-0000-4000-8000-000000000001",
       digest: "a".repeat(64),
       byteLength: 1,
@@ -2046,7 +2046,7 @@ describe("which turns the person typed", () => {
       {
         turns: [
           {
-            id: Schema.decodeUnknownSync(ChatTurnId)("dddddddd-0000-4000-8000-000000000001"),
+            id: Schema.decodeUnknownSync(FolderlessTurnId)("dddddddd-0000-4000-8000-000000000001"),
             userMessageRef,
             createdAt: "2026-11-01T12:10:00.000Z",
             steeredMessages,
@@ -2073,7 +2073,7 @@ describe("which turns the person typed", () => {
     h.store.typedSince();
     const steeredId = "eeeeeeee-0000-4000-8000-000000000003";
     h.store.markTurnTyped({ mode: "chat", threadId: THREAD_1, turnId: steeredId });
-    const userMessageRef = Schema.decodeUnknownSync(ChatContentReference)({
+    const userMessageRef = Schema.decodeUnknownSync(FolderlessContentReference)({
       contentId: "cccccccc-0000-4000-8000-000000000002",
       digest: "a".repeat(64),
       byteLength: 1,
@@ -2082,7 +2082,7 @@ describe("which turns the person typed", () => {
       {
         turns: [
           {
-            id: Schema.decodeUnknownSync(ChatTurnId)("dddddddd-0000-4000-8000-000000000002"),
+            id: Schema.decodeUnknownSync(FolderlessTurnId)("dddddddd-0000-4000-8000-000000000002"),
             userMessageRef,
             createdAt: "2026-11-01T12:10:00.000Z",
             steeredMessages: Schema.decodeUnknownSync(ThreadMessagesSteeredIntoTurn)([

@@ -121,7 +121,7 @@ describe("wireThreadNotifications live-status precedence", () => {
         readShellSettings: () => undefined,
         readProjects: () => [{ id: projectId, name: "Octant" }],
         // The navigation summary need not carry the durable Tools off choice.
-        readChatNavigation: () => [
+        readFolderlessThreadNavigation: () => [
           { id: privateId, title: "Private", executing: true, updatedAt: nowIso },
         ],
         readThreadWithoutFolder: (id: string) =>
@@ -184,7 +184,7 @@ describe("wireThreadNotifications live-status precedence", () => {
               pushRateWindows: new RemotePushRateWindows(),
               pushReceivingDevicesSlot: createPushReceivingDevicesSlot(),
               chatHiddenThreadIds: () => new Set<string>(),
-              chatService: { hasOpenQuestion: () => false },
+              folderlessThreadService: { hasOpenQuestion: () => false },
               codeOperationRuntime: { hasOpenTurnRequest: () => true },
               coordinatorEscalations: {
                 openFor: (threadId) => (threadId === checkoutThreadId ? workerRequests : []),
@@ -492,7 +492,7 @@ function wireRequestPhone(
       pushRateWindows: new RemotePushRateWindows(),
       pushReceivingDevicesSlot: createPushReceivingDevicesSlot(),
       chatHiddenThreadIds: () => new Set(),
-      chatService: { hasOpenQuestion: () => false },
+      folderlessThreadService: { hasOpenQuestion: () => false },
       codeOperationRuntime,
       coordinatorEscalations,
       coordinatorService: { answerWaits },
@@ -816,7 +816,7 @@ it("releases only unanswered requests outside the open native conversation", asy
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          let openChatQuestion: string | undefined;
+          let openFolderlessQuestion: string | undefined;
           const acceptedCodeRequests = new Set<string>();
           const { threadNotifications: service, notifyWaitingAsk } = yield* wireThreadNotifications(
             {
@@ -853,9 +853,11 @@ it("releases only unanswered requests outside the open native conversation", asy
               pushRateWindows: new RemotePushRateWindows(),
               pushReceivingDevicesSlot: createPushReceivingDevicesSlot(),
               chatHiddenThreadIds: () => new Set(),
-              chatService: {
+              folderlessThreadService: {
                 hasOpenQuestion: ({ threadId, attemptId, requestId }) =>
-                  threadId === chat && attemptId === "attempt" && requestId === openChatQuestion,
+                  threadId === chat &&
+                  attemptId === "attempt" &&
+                  requestId === openFolderlessQuestion,
               },
               codeOperationRuntime: {
                 hasOpenTurnRequest: ({ threadId, operationId, ask, requestId }) =>
@@ -886,7 +888,7 @@ it("releases only unanswered requests outside the open native conversation", asy
               },
             });
             // Chat opens the channel after it journals the question.
-            openChatQuestion = requestId;
+            openFolderlessQuestion = requestId;
           };
           const request = { threadId: work, requestId: "work-1", detail: { kind: "approval" } };
           const advance = (ms: number) =>
@@ -902,7 +904,7 @@ it("releases only unanswered requests outside the open native conversation", asy
           operation({ kind: "input-requested", requestId: "code-question" });
           operation({ kind: "approval-requested", approvalId: "code-approval" });
           yield* advance(2_000);
-          openChatQuestion = undefined;
+          openFolderlessQuestion = undefined;
           acceptedCodeRequests.add("input:code-question");
           acceptedCodeRequests.add("approval:code-approval");
           yield* advance(1_000);

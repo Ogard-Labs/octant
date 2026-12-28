@@ -2,8 +2,8 @@ import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   decodeThreadWithCheckout,
   decodeWindowId,
-  type CodeCommand,
-  type CodeSettings,
+  type CheckoutThreadCommand,
+  type CheckoutSettings,
   type ThreadWithCheckout,
   type NativeHarnessSlot,
   type NativeHarnessSlotCandidate,
@@ -113,7 +113,8 @@ function harness(
   const threads = new Map<string, ThreadWithCheckout>([
     [COORDINATOR, checkoutThread(COORDINATOR, { coordinator: true, messageWake: true })],
   ]);
-  const executed: Array<{ readonly command: CodeCommand; readonly context: unknown }> = [];
+  const executed: Array<{ readonly command: CheckoutThreadCommand; readonly context: unknown }> =
+    [];
   const hostTurns: Array<{ readonly threadId: string; readonly prompt: string }> = [];
   const proposals: Array<{ readonly workerOptions: Record<string, unknown> }> = [];
   const downMarks: string[] = [];
@@ -128,7 +129,7 @@ function harness(
   let turnCount = 0;
   const self = {
     slots,
-    settings: undefined as CodeSettings | undefined,
+    settings: undefined as CheckoutSettings | undefined,
     latest: new Map<string, string>(),
     /** The admission's answer to the next host turns, when it refuses them. */
     refuseHostTurns: undefined as string | undefined,
@@ -781,7 +782,9 @@ describe("naming a review flow on a start", () => {
     });
 
     const proposing = withFlows();
-    proposing.settings = { coordinatorStarting: "propose-for-approval" } as unknown as CodeSettings;
+    proposing.settings = {
+      coordinatorStarting: "propose-for-approval",
+    } as unknown as CheckoutSettings;
     await proposing.service.start(start({ task: "feature", size: "normal", flow: "normal" }));
     expect(created(proposing)).toBeUndefined();
     expect(proposing.proposals[0]?.workerOptions).toMatchObject({ flow: "Normal" });
@@ -818,7 +821,7 @@ describe("naming a review flow on a start", () => {
 
   it("answers flow-unavailable for a Project with flows off, for a review and for a linked worker, each saying which", async () => {
     const off = withFlows();
-    off.settings = { reviewFlowsByProject: { [PROJECT]: "off" } } as unknown as CodeSettings;
+    off.settings = { reviewFlowsByProject: { [PROJECT]: "off" } } as unknown as CheckoutSettings;
     const projectOff = await off.service.start(
       start({ task: "feature", size: "normal", flow: "Normal" }),
     );

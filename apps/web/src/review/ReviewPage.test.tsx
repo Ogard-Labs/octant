@@ -112,13 +112,13 @@ const firstDecision = {
 
 function decisionClients() {
   return {
-    chatClient: { execute: vi.fn(async () => ({})) },
-    codeClient: {
+    folderlessThreadClient: { execute: vi.fn(async () => ({})) },
+    checkoutThreadClient: {
       executeOperation: vi.fn(async () => ({ kind: "provider-turn-state", state: "running" })),
       putEvidence: vi.fn(async () => ({ evidenceId: "evidence-1" })),
     },
     workRequestClient: { execute: vi.fn(async () => ({})) },
-    workTurnClient: { startFirstTurn: vi.fn(async () => ({ kind: "accepted" })) },
+    folderTurnClient: { startFirstTurn: vi.fn(async () => ({ kind: "accepted" })) },
   };
 }
 
@@ -164,9 +164,9 @@ describe("ReviewPage decisions", () => {
       .focus();
     await user.keyboard("2");
     await waitFor(() =>
-      expect(clients.codeClient.putEvidence).toHaveBeenCalledWith("t1", "Not yet"),
+      expect(clients.checkoutThreadClient.putEvidence).toHaveBeenCalledWith("t1", "Not yet"),
     );
-    expect(clients.codeClient.executeOperation).toHaveBeenCalledWith(
+    expect(clients.checkoutThreadClient.executeOperation).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "start-provider-turn", threadId: "t1" }),
     );
   });

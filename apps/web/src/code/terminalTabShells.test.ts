@@ -1,6 +1,6 @@
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import { ThreadId } from "@octant/contracts/thread-id";
-import { CodeCheckoutId, CodeTerminalId } from "@octant/contracts/code";
+import { CodeCheckoutId, CodeTerminalId } from "@octant/contracts/checkout-threads";
 import { Schema } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import { readTerminalSplits, writeTerminalSplits } from "./terminalSplits";
@@ -18,7 +18,7 @@ const checkoutId = Schema.decodeUnknownSync(CodeCheckoutId);
 const threadId = Schema.decodeUnknownSync(ThreadId)("30000000-0000-4000-8000-000000000001");
 const threadCheckout = checkoutId("40000000-0000-4000-8000-000000000002");
 
-type Command = Parameters<CodeClient["executeOperation"]>[0];
+type Command = Parameters<CheckoutThreadClient["executeOperation"]>[0];
 
 function host(answer: (command: Command) => unknown = () => undefined) {
   const sent: Array<Command> = [];
@@ -31,7 +31,7 @@ function host(answer: (command: Command) => unknown = () => undefined) {
       state: "exited",
     }) as never;
   });
-  return { client: { executeOperation } as Pick<CodeClient, "executeOperation">, sent };
+  return { client: { executeOperation } as Pick<CheckoutThreadClient, "executeOperation">, sent };
 }
 
 const refusing = (failure: { readonly category: string; readonly message: string }) =>
@@ -166,7 +166,7 @@ describe("stopping the shells a Terminal tab ran", () => {
       executeOperation: vi.fn(async () => {
         throw new Error("socket closed");
       }),
-    } as Pick<CodeClient, "executeOperation">;
+    } as Pick<CheckoutThreadClient, "executeOperation">;
     await expect(
       stopTabShells({
         client,

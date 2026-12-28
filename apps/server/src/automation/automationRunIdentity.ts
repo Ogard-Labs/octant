@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import {
   decodeAutomationRun,
-  decodeChatSubmissionId,
-  decodeWorkTurnId,
+  decodeFolderlessSubmissionId,
+  decodeFolderTurnId,
   decodeCodeOperationId,
   deriveAutomationOccurrenceKey,
   type AutomationDefinition,
@@ -32,8 +32,8 @@ export function deterministicAutomationUuid(seed: string): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
 }
 
-export function automationWorkTurnId(run: AutomationRun) {
-  return decodeWorkTurnId(
+export function automationFolderTurnId(run: AutomationRun) {
+  return decodeFolderTurnId(
     deterministicAutomationUuid(`automation-work-turn:${String(run.occurrenceKey)}`),
   );
 }
@@ -49,8 +49,8 @@ export function automationCodeOperationId(run: AutomationRun) {
  * port sends with it, so a retry finds the turn it already sent, and the
  * scheduler finds the same turn by it to read the run's outcome.
  */
-export function automationChatSubmissionId(run: AutomationRun) {
-  return decodeChatSubmissionId(
+export function automationFolderlessSubmissionId(run: AutomationRun) {
+  return decodeFolderlessSubmissionId(
     deterministicAutomationUuid(`automation-chat-turn:${String(run.occurrenceKey)}`),
   );
 }

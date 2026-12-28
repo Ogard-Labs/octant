@@ -40,10 +40,10 @@ import {
   type SideChatDraftReturnReference,
 } from "@octant/contracts";
 import {
-  activeChatTurns,
+  activeFolderlessTurns,
   boundSideChatSourceTranscript,
   boundThreadMentionTranscript,
-  chatTurnAnsweredAttempt,
+  folderlessTurnAnsweredAttempt,
   formatThreadMentionContext,
   rankThreadMentionCandidates,
   sideChatTitle,
@@ -969,7 +969,7 @@ export function createFolderlessThreadMentionDirectory(input: {
       // A mention hands a second model the conversation as it now stands. An
       // edited turn stays journaled but is no longer part of that conversation,
       // so the abandoned branch must not ride along beside its replacement.
-      for (const turn of activeChatTurns(view.turns)) {
+      for (const turn of activeFolderlessTurns(view.turns)) {
         const prompt = bodies.get(String(turn.userMessageRef.contentId));
         if (prompt !== undefined && prompt.trim().length > 0) {
           entries.push({ role: "user", text: truncateEntry(prompt), occurredAt: turn.createdAt });
@@ -983,7 +983,7 @@ export function createFolderlessThreadMentionDirectory(input: {
         // than an unlabelled fragment, and a regeneration's replaced answer
         // contributes nothing the same way — the prompt still rides along,
         // as it does for an unfinished Work or Code turn.
-        const attempt = chatTurnAnsweredAttempt(turn);
+        const attempt = folderlessTurnAnsweredAttempt(turn);
         if (attempt === undefined) continue;
         for (const reference of attempt.responseRefs) {
           const response = bodies.get(String(reference.contentId));

@@ -1,6 +1,9 @@
 import { hasTurnStop, threadLimitHolds } from "@octant/domain/sidebar-thread-status-policy";
 import type { ThreadNavigationItem } from "../shell/navigationModel";
-import type { CodeProviderRequest, CheckoutThreadNavigationItem } from "../code/useCodeController";
+import type {
+  CodeProviderRequest,
+  CheckoutThreadNavigationItem,
+} from "../code/useCheckoutThreadController";
 import { limitResetsInWords } from "../projects/threadRowState";
 import { threadRest } from "../shell/shellModeRouting";
 import { approvalAsk } from "../transcript/approvalAsk";

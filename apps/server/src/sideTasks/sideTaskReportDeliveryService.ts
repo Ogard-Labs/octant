@@ -17,7 +17,7 @@ import {
   decodeContextCompactionFailed,
   decodeSideTaskReportOwed,
   decodeThreadRetentionThreadPurged,
-  decodeWorkTurnUpdated,
+  decodeFolderTurnUpdated,
   MAX_SIDE_TASK_REPORT_DELIVERY_BATCH_SIZE,
   THREAD_RETENTION_EVENT_NAMES,
   THREAD_SIDE_TASK_REPORT_EVENT_NAMES,
@@ -382,7 +382,7 @@ export function parentThreadsACommitMayFree(
   }
   if (event.aggregateType === "work-turn" && event.eventName === "work.turn-updated@1") {
     try {
-      const turn = decodeWorkTurnUpdated(event.payload);
+      const turn = decodeFolderTurnUpdated(event.payload);
       return turn.status === "running" ? [] : [String(turn.threadId)];
     } catch (error) {
       onError?.("Delivery could not decode a Work turn.", error);

@@ -8,7 +8,7 @@ import {
   type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import type { OutlivingSessions } from "../providers/outlivingSessions";
-import { workSessionKey, workSessionTerms } from "./workTurnRuntime";
+import { workSessionKey, workSessionTerms } from "./folderTurnRuntime";
 
 interface CommittedEvent {
   readonly aggregateType: string;

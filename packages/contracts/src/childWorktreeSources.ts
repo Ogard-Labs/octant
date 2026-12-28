@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ThreadId } from "./threadId";
-import { CodeCheckoutId, CodeRelativePath, WorktreeReceiptId } from "./code";
+import { CodeCheckoutId, CodeRelativePath, WorktreeReceiptId } from "./checkoutThreads";
 
 import { BindingRevisionId } from "./projects";
 import { UtcTimestamp } from "./events";

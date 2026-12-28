@@ -23,7 +23,7 @@ import {
   type ThreadWorktreeMetadata,
   type WorktreeReceiptId,
 } from "@octant/contracts";
-import { latestCodeTurnActivity } from "@octant/domain/checkout-thread-activity-policy";
+import { latestCheckoutTurnActivity } from "@octant/domain/checkout-thread-activity-policy";
 import { splitRepositoryName, type PullRequestLinkReader } from "./pullRequestLinkService";
 
 /**
@@ -319,7 +319,7 @@ export class CheckoutThreadMetadataService {
     // The thread's turns only. Every frame used to count, so a window that
     // reopened a thread and read its checkout made the card read "now".
     const lastMeaningfulActivityAt = historyFresh
-      ? (latestCodeTurnActivity(history.frames) ?? null)
+      ? (latestCheckoutTurnActivity(history.frames) ?? null)
       : (previous?.lastMeaningfulActivityAt ?? null);
     // Older clients can still read a person's historical mark. A turn ending,
     // a Git snapshot and a PR state are evidence, never a completion signal.

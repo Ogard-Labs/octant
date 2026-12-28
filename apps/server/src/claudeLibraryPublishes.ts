@@ -3,7 +3,7 @@ import type {
   ProjectId,
   ThreadPublishedPage,
   UtcTimestamp,
-  WorkTurnState,
+  FolderTurnState,
 } from "@octant/contracts";
 import type { ClaudePublishRecord } from "@octant/domain";
 
@@ -18,7 +18,7 @@ interface LibraryThread {
 
 export interface ClaudeLibraryPublishSources {
   readonly folderThreads: () => ReadonlyArray<LibraryThread>;
-  readonly workTurns: (threadId: string) => ReadonlyArray<WorkTurnState>;
+  readonly folderTurns: (threadId: string) => ReadonlyArray<FolderTurnState>;
   readonly checkoutThreads: () => ReadonlyArray<LibraryThread>;
   /**
    * A Code thread's summarized history, which keeps every frame carrying a
@@ -73,7 +73,7 @@ export function makeClaudeLibraryPublishes(
       // turn's acceptance and its step's place in the turn: a publish and the
       // update after it in one turn share the turn's time.
       const turns = sources
-        .workTurns(thread.id)
+        .folderTurns(thread.id)
         .toSorted((left, right) =>
           left.acceptedAt === right.acceptedAt ? 0 : left.acceptedAt < right.acceptedAt ? -1 : 1,
         );

@@ -4,7 +4,7 @@ import { AgentRunAuthority } from "./agentRun";
 import { CanvasPresentation, CanvasSourceManifest } from "./canvasCardFields";
 import { CanvasId, CanvasLibraryTemplateId, CanvasVersionId } from "./canvasIdentity";
 import { ThreadId } from "./threadId";
-import { CodeCheckoutId, CodeRepositoryId } from "./code";
+import { CodeCheckoutId, CodeRepositoryId } from "./checkoutThreads";
 import { ActorId, UtcTimestamp } from "./events";
 import { HostId } from "./host";
 import { ThreadRoute } from "./threadRoute";

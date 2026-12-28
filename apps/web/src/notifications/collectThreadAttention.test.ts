@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ThreadId } from "@octant/contracts/thread-id";
-import type { ThreadWithCheckout } from "@octant/contracts/code";
+import type { ThreadWithCheckout } from "@octant/contracts/checkout-threads";
 import type { CodeApprovalId } from "@octant/contracts";
 import {
   collectThreadAttention as resolveAttention,

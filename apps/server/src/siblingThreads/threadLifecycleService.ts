@@ -15,8 +15,8 @@ import {
   type ThreadId,
   decodeMentionableThreadId,
   decodeProviderSessionId,
-  type CodeCommand,
-  type CodeCommandResult,
+  type CheckoutThreadCommand,
+  type CheckoutThreadCommandResult,
   type CodeOperationCommand,
   type CodeOperationResult,
   type ThreadWithCheckout,
@@ -112,13 +112,13 @@ export interface CheckoutThreadLifecycleDeps {
   ) => ReadonlyArray<ProviderModelOption> | undefined;
   /** Each provider instance and the models it lists now, to pair a half-named launch model. */
   readonly providerModels?: () => ReadonlyArray<OfferedProviderModels>;
-  readonly executeCodeCommand: (
+  readonly executeCheckoutThreadCommand: (
     windowId: WindowId,
-    command: CodeCommand,
+    command: CheckoutThreadCommand,
     signal?: AbortSignal,
     /** Host-only: who a Settle is recorded as, never read from the command. */
     context?: { readonly settledBy?: "agent" },
-  ) => Promise<CodeCommandResult>;
+  ) => Promise<CheckoutThreadCommandResult>;
   readonly executeCodeOperation: (
     windowId: WindowId,
     command: CodeOperationCommand,
@@ -897,7 +897,7 @@ export function createCheckoutThreadLifecyclePort(
         });
       }
 
-      const command: CodeCommand | undefined = pin
+      const command: CheckoutThreadCommand | undefined = pin
         ? {
             kind: THREAD_COMMAND.checkout.pin,
             threadId: target.id,
@@ -910,7 +910,7 @@ export function createCheckoutThreadLifecyclePort(
               threadId: target.id,
               expectedVersion: target.version,
               until: input.snoozedUntil,
-            } as CodeCommand)
+            } as CheckoutThreadCommand)
           : input.action === "unsnooze"
             ? {
                 kind: THREAD_COMMAND.checkout.wake,
@@ -939,7 +939,7 @@ export function createCheckoutThreadLifecyclePort(
                   : undefined;
       if (command === undefined) return fail("invalid-organize-action");
       try {
-        await deps.executeCodeCommand(
+        await deps.executeCheckoutThreadCommand(
           input.windowId,
           command,
           signal,
@@ -1002,7 +1002,7 @@ export function createCheckoutThreadLifecyclePort(
         // takes it through the same command a person's rename uses.
         const current = deps.readThread(target.id) ?? target;
         try {
-          await deps.executeCodeCommand(
+          await deps.executeCheckoutThreadCommand(
             input.windowId,
             {
               kind: THREAD_COMMAND.checkout.rename,
@@ -1026,7 +1026,7 @@ export function createCheckoutThreadLifecyclePort(
         });
       }
       if (input.title === undefined) return fail("invalid-input", "title is required for rename.");
-      await deps.executeCodeCommand(
+      await deps.executeCheckoutThreadCommand(
         input.windowId,
         {
           kind: THREAD_COMMAND.checkout.rename,
@@ -1121,7 +1121,7 @@ export function createCheckoutThreadLifecyclePort(
       );
       if (gate !== undefined) return gate;
       try {
-        await deps.executeCodeCommand(
+        await deps.executeCheckoutThreadCommand(
           input.windowId,
           {
             kind: THREAD_COMMAND.checkout.changeProvider,
@@ -1197,7 +1197,7 @@ export function createCheckoutThreadLifecyclePort(
         if (gate !== undefined) return gate;
         const forkThreadId = decodeThreadId(deps.uuid());
         const forkCommand: Extract<
-          CodeCommand,
+          CheckoutThreadCommand,
           { readonly kind: typeof THREAD_COMMAND.checkout.fork }
         > = {
           kind: THREAD_COMMAND.checkout.fork,
@@ -1205,11 +1205,11 @@ export function createCheckoutThreadLifecyclePort(
           sourceThreadId: target.id,
           throughOperationId,
           title: (input.title?.trim() || `${target.title} (fork)`) as Extract<
-            CodeCommand,
+            CheckoutThreadCommand,
             { readonly kind: typeof THREAD_COMMAND.checkout.fork }
           >["title"],
         };
-        const result = await deps.executeCodeCommand(input.windowId, forkCommand, signal);
+        const result = await deps.executeCheckoutThreadCommand(input.windowId, forkCommand, signal);
         return ok({
           status: "forked",
           reference: `${String(forkThreadId)}@${String(target.projectId)}`,
@@ -1266,7 +1266,7 @@ export function createCheckoutThreadLifecyclePort(
         signal,
       );
       if (gate !== undefined) return gate;
-      const merged = await deps.executeCodeCommand(
+      const merged = await deps.executeCheckoutThreadCommand(
         input.windowId,
         {
           kind: THREAD_COMMAND.checkout.mergeForkContext,
@@ -2105,7 +2105,7 @@ async function launchOneCheckoutThread(input: {
     String(caller.providerInstanceId)) as ProviderInstanceId;
   const modelId = (spec.modelId ?? String(caller.modelId)) as ProviderModelId;
   try {
-    const prepared = await deps.executeCodeCommand(
+    const prepared = await deps.executeCheckoutThreadCommand(
       windowId,
       { kind: "prepare-code-project-checkout", projectId: caller.projectId },
       signal,
@@ -2156,7 +2156,7 @@ async function launchOneCheckoutThread(input: {
               ],
             })
         : undefined;
-    const createCmd: CodeCommand =
+    const createCmd: CheckoutThreadCommand =
       ws?.type === "worktree"
         ? ({
             kind: THREAD_COMMAND.checkout.createManaged,
@@ -2178,7 +2178,7 @@ async function launchOneCheckoutThread(input: {
             sourceBranch: baseBranch,
             startFromOrigin:
               ws.startFromOrigin ?? deps.readStartFromOriginDefault?.(caller.projectId) ?? true,
-          } as CodeCommand)
+          } as CheckoutThreadCommand)
         : ({
             kind: THREAD_COMMAND.checkout.create,
             thread: {
@@ -2202,8 +2202,8 @@ async function launchOneCheckoutThread(input: {
               updatedAt: now as UtcTimestamp,
               version: decodeAggregateVersion(1),
             },
-          } as CodeCommand);
-    const result = await deps.executeCodeCommand(windowId, createCmd, signal);
+          } as CheckoutThreadCommand);
+    const result = await deps.executeCheckoutThreadCommand(windowId, createCmd, signal);
     if (result.kind !== "thread-created" && result.kind !== "managed-thread-created") {
       return { title: spec.title, status: "failed", error: "thread-create-failed" };
     }

@@ -883,13 +883,13 @@ function OneTimeCredentials(props: {
   const id = useId();
   const [copiedField, setCopiedField] = useState<"code" | "direct">();
   const { connectionCode, directKey } = props.oneTime;
-  const codeCommand =
+  const checkoutThreadCommand =
     connectionCode === undefined ? undefined : `octant agent-access join ${connectionCode}`;
   const directText =
     directKey === undefined
       ? undefined
       : `${directKey.endpoint}\nAuthorization: Bearer ${directKey.key}`;
-  if (codeCommand === undefined && directText === undefined) return null;
+  if (checkoutThreadCommand === undefined && directText === undefined) return null;
   const copyText = (field: "code" | "direct", value: string) => {
     void navigator.clipboard
       ?.writeText(value)
@@ -898,7 +898,7 @@ function OneTimeCredentials(props: {
   };
   return (
     <div className="settings-panel__stack">
-      {codeCommand === undefined ? null : (
+      {checkoutThreadCommand === undefined ? null : (
         <OctantField>
           <OctantFieldLabel htmlFor={`${id}-code`}>
             On the agent's computer, run this within five minutes
@@ -908,11 +908,11 @@ function OneTimeCredentials(props: {
             readOnly
             rows={3}
             spellCheck={false}
-            value={codeCommand}
+            value={checkoutThreadCommand}
           />
           <div className="host-settings__controls">
             <OctantButton
-              onClick={() => copyText("code", codeCommand)}
+              onClick={() => copyText("code", checkoutThreadCommand)}
               size="sm"
               type="button"
               variant="secondary"

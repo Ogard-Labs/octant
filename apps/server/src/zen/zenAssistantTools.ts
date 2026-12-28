@@ -18,7 +18,7 @@ import {
   type ZenAssistantToolResult,
 } from "@octant/contracts";
 import { Schema } from "effect";
-import type { AppManagedToolSet } from "../chat/chatTurnRunner";
+import type { AppManagedToolSet } from "../chat/folderlessTurnRunner";
 import { withToolFamilyHelp } from "../providers/appManagedToolSet";
 import type { ZenLayoutReadPort } from "./zenLayoutReadPort";
 import type { ZenService } from "./zenService";

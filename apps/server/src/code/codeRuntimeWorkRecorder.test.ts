@@ -9,7 +9,7 @@ import {
   readCodeRuntimeWork,
   readCodeRuntimeWorkAggregateVersion,
   reconcileCodeRestart,
-} from "../persistence/codeProjection";
+} from "../persistence/checkoutThreadProjection";
 import {
   CodeGitOperationId,
   CodeTerminalId,

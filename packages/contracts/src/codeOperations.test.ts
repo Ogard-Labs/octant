@@ -9,10 +9,10 @@ import { describe, expect, it } from "vitest";
 import {
   CODE_OPERATION_COMMAND_KINDS,
   decodeCodeConversationPage,
-  decodeCodeTurnReviewPreview,
+  decodeCheckoutTurnReviewPreview,
   decodeCodeConversationWindow,
-  decodeCodeConversationTurnSteps,
-  decodeCodeConversationTurnStepsRequest,
+  decodeCheckoutConversationTurnSteps,
+  decodeCheckoutConversationTurnStepsRequest,
   decodeCodeConversationWindowRequest,
   MAX_CODE_TURN_STEPS_PAGE_SIZE,
   MAX_CODE_CONVERSATION_PAGE_SIZE,
@@ -1407,15 +1407,15 @@ describe("Code operation contracts", () => {
       state: "completed",
     } as const;
     expect(
-      decodeCodeConversationTurnSteps({ steps: [step], nextCursor: 1, truncated: true }),
+      decodeCheckoutConversationTurnSteps({ steps: [step], nextCursor: 1, truncated: true }),
     ).toEqual({ steps: [step], nextCursor: 1, truncated: true });
     expect(() =>
-      decodeCodeConversationTurnSteps({
+      decodeCheckoutConversationTurnSteps({
         steps: Array.from({ length: MAX_CODE_TURN_STEPS_PAGE_SIZE + 1 }, () => step),
         truncated: false,
       }),
     ).toThrow();
-    expect(decodeCodeConversationTurnStepsRequest({ after: 0, limit: 256 })).toEqual({
+    expect(decodeCheckoutConversationTurnStepsRequest({ after: 0, limit: 256 })).toEqual({
       after: 0,
       limit: 256,
     });
@@ -1424,7 +1424,7 @@ describe("Code operation contracts", () => {
       { after: 0, limit: 0 },
       { after: 0, limit: MAX_CODE_TURN_STEPS_PAGE_SIZE + 1 },
     ]) {
-      expect(() => decodeCodeConversationTurnStepsRequest(invalid)).toThrow();
+      expect(() => decodeCheckoutConversationTurnStepsRequest(invalid)).toThrow();
     }
   });
 
@@ -2044,19 +2044,21 @@ it("decodes bounded live capture identity and refuses an apparently ready previe
     capture,
     explanation: "Compared captured checkout trees; later writes may be uncaptured.",
   };
-  expect(decodeCodeTurnReviewPreview(ready)).toEqual(ready);
-  expect(decodeCodeTurnReviewPreview({ ...ready, status: "unavailable" }).capture).toEqual(capture);
+  expect(decodeCheckoutTurnReviewPreview(ready)).toEqual(ready);
+  expect(decodeCheckoutTurnReviewPreview({ ...ready, status: "unavailable" }).capture).toEqual(
+    capture,
+  );
   expect(() =>
-    decodeCodeTurnReviewPreview({ status: "ready", explanation: "No evidence" }),
+    decodeCheckoutTurnReviewPreview({ status: "ready", explanation: "No evidence" }),
   ).toThrow();
   expect(() =>
-    decodeCodeTurnReviewPreview({ ...ready, capture: { ...capture, cursor: 0 } }),
+    decodeCheckoutTurnReviewPreview({ ...ready, capture: { ...capture, cursor: 0 } }),
   ).toThrow();
   expect(() =>
-    decodeCodeTurnReviewPreview({ ...ready, capture: { ...capture, version: 0 } }),
+    decodeCheckoutTurnReviewPreview({ ...ready, capture: { ...capture, version: 0 } }),
   ).toThrow();
   expect(() =>
-    decodeCodeTurnReviewPreview({
+    decodeCheckoutTurnReviewPreview({
       ...ready,
       capture: { ...capture, label: "untrusted extra identity" },
     }),

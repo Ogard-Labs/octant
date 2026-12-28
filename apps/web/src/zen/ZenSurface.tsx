@@ -58,7 +58,7 @@ import {
   getZenBuiltinBackground,
 } from "@octant/contracts/zen";
 import type { NavigatorAssistantModelRef, SettingsDeepLink } from "@octant/contracts";
-import type { CodeTerminalId } from "@octant/contracts/code";
+import type { CodeTerminalId } from "@octant/contracts/checkout-threads";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { RunningProjectShell } from "@octant/contracts/project-terminals";
 import { projectShellOpenedWhere } from "../projects/projectShellOpened";

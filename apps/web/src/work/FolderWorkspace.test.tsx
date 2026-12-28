@@ -9,14 +9,14 @@ import { queueTestHost } from "../messageQueue/queueTestHost.test-fixture";
 import { writeTurnSendPreference } from "../messageQueue/turnSendPreference";
 import {
   decodeFolderThreadTranscript,
-  decodeWorkTurnState,
+  decodeFolderTurnState,
   decodeFolderThreadTranscriptWindow,
-  decodeWorkAttachmentReference,
+  decodeFolderAttachmentReference,
   type ThreadMessageQueueResult,
 } from "@octant/contracts";
-import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
+import type { FolderTurnClient } from "@octant/client-runtime/folder-turn-client";
 import type { FolderThreadClient } from "@octant/client-runtime/folder-thread-client";
-import { WorkTurnClientFailure } from "@octant/client-runtime/work-turn-client";
+import { FolderTurnClientFailure } from "@octant/client-runtime/folder-turn-client";
 import { WorkRequestClientFailure } from "@octant/client-runtime/work-request-client";
 import {
   decodeProjectSummary,
@@ -56,7 +56,7 @@ const modelId = "model-one" as never;
 const alternateProviderId = "80000000-0000-4000-8000-0000000000b2" as never;
 const alternateModelId = "model-two" as never;
 
-function queuedWorkClients(status: "running" | "completed" = "running") {
+function queuedFolderThreadClients(status: "running" | "completed" = "running") {
   const threadClient: FolderThreadClient = {
     searchTranscript: vi.fn(),
     bootstrap: vi.fn(),
@@ -64,15 +64,15 @@ function queuedWorkClients(status: "running" | "completed" = "running") {
     execute: vi.fn(),
     queryBoard: vi.fn(),
   };
-  const turnClient: WorkTurnClient = {
+  const turnClient: FolderTurnClient = {
     transcript: vi.fn(async () =>
-      decodeFolderThreadTranscript({ threadId, turns: [workTurn({ status })] }),
+      decodeFolderThreadTranscript({ threadId, turns: [folderTurn({ status })] }),
     ),
     transcriptWindow: vi.fn(async () =>
       decodeFolderThreadTranscriptWindow({
         version: 1,
         threadId,
-        turns: [workTurn({ status })],
+        turns: [folderTurn({ status })],
         liveCursor: 0,
         hasEarlier: false,
         hasLater: false,
@@ -85,7 +85,7 @@ function queuedWorkClients(status: "running" | "completed" = "running") {
     attachmentPicture: vi.fn(async () => new Blob()),
     attachmentFile: vi.fn(async () => new Blob(["Draft notes"])),
     putAttachment: vi.fn(async (input) =>
-      decodeWorkAttachmentReference({
+      decodeFolderAttachmentReference({
         attachmentId: input.attachmentId,
         displayName: input.displayName,
         mediaType: input.mediaType,
@@ -107,7 +107,7 @@ describe("Work host queue", () => {
       <FolderWorkspace
         initialThread={folderThread()}
         messageQueueClient={host}
-        {...queuedWorkClients()}
+        {...queuedFolderThreadClients()}
         threadId={threadId}
         title="Draft brief"
       />,
@@ -133,7 +133,7 @@ describe("Work host queue", () => {
 
   it("uploads before queueing and preserves newer text and images through acknowledgment", async () => {
     const host = queueTestHost();
-    const clients = queuedWorkClients();
+    const clients = queuedFolderThreadClients();
     const user = userEvent.setup();
     const response = Promise.withResolvers<ThreadMessageQueueResult>();
     host.execute.mockImplementationOnce(() => response.promise);
@@ -206,7 +206,7 @@ describe("Work host queue", () => {
         <FolderWorkspace
           initialThread={folderThread()}
           messageQueueClient={host}
-          {...queuedWorkClients()}
+          {...queuedFolderThreadClients()}
           threadId={threadId}
           title="Draft brief"
         />,
@@ -242,7 +242,7 @@ describe("Work host queue", () => {
         <FolderWorkspace
           initialThread={folderThread()}
           messageQueueClient={host}
-          {...queuedWorkClients("completed")}
+          {...queuedFolderThreadClients("completed")}
           threadId={threadId}
           title="Draft brief"
         />,
@@ -262,7 +262,7 @@ describe("Work host queue", () => {
     "keeps files with the draft and releases uploads after a definite queue refusal on retry=%s",
     async (retry) => {
       const host = queueTestHost();
-      const clients = queuedWorkClients();
+      const clients = queuedFolderThreadClients();
       const user = userEvent.setup();
       if (retry) host.execute.mockRejectedValueOnce(new Error("offline"));
       host.execute.mockImplementation(async (command) => ({
@@ -309,7 +309,7 @@ describe("Work host queue", () => {
   );
 
   it("retains the draft when an older host has no queue route", async () => {
-    const clients = queuedWorkClients();
+    const clients = queuedFolderThreadClients();
     const user = userEvent.setup();
     render(
       <FolderWorkspace
@@ -328,7 +328,7 @@ describe("Work host queue", () => {
   });
 
   it("waits for all parallel attachment uploads to settle before discarding on failure", async () => {
-    const clients = queuedWorkClients("completed");
+    const clients = queuedFolderThreadClients("completed");
     let resolveSlowUpload: (() => void) | undefined;
     let slowAttachmentId: unknown;
     vi.mocked(clients.turnClient.putAttachment).mockImplementation((input) => {
@@ -339,7 +339,7 @@ describe("Work host queue", () => {
       return new Promise((resolve) => {
         resolveSlowUpload = () =>
           resolve(
-            decodeWorkAttachmentReference({
+            decodeFolderAttachmentReference({
               attachmentId: input.attachmentId,
               displayName: input.displayName,
               mediaType: input.mediaType,
@@ -408,7 +408,7 @@ describe("FolderWorkspace", () => {
   });
 
   it("opens a Work thread that the list leaves out, such as an archived one, by reading it by id", async () => {
-    const { threadClient, turnClient } = queuedWorkClients("completed");
+    const { threadClient, turnClient } = queuedFolderThreadClients("completed");
     vi.mocked(threadClient.bootstrap).mockResolvedValue({ threads: [], runtime: [] });
     threadClient.thread = vi.fn(async () => folderThread({ lifecycle: "archived" }));
     render(
@@ -428,7 +428,7 @@ describe("FolderWorkspace", () => {
 
   it("holds an archived task's sending under a pill whose Restore names the task and its Done mark", async () => {
     const user = userEvent.setup();
-    const { threadClient, turnClient } = queuedWorkClients("completed");
+    const { threadClient, turnClient } = queuedFolderThreadClients("completed");
     vi.mocked(threadClient.bootstrap).mockResolvedValue({ threads: [], runtime: [] });
     threadClient.thread = vi.fn(async () =>
       folderThread({ lifecycle: "archived", completionConfirmed: true }),
@@ -464,8 +464,8 @@ describe("FolderWorkspace", () => {
     const user = userEvent.setup();
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:work-picture");
     vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
-    const { threadClient, turnClient } = queuedWorkClients("completed");
-    const sent = workTurn({
+    const { threadClient, turnClient } = queuedFolderThreadClients("completed");
+    const sent = folderTurn({
       attachments: [
         {
           attachmentId: "cccccccc-cccc-4ccc-8ccc-cccccccccc01",
@@ -1171,7 +1171,7 @@ describe("FolderWorkspace", () => {
   });
 
   it("says what a provider switch handed to the turn that started a new session", async () => {
-    const handedOver = workTurn({
+    const handedOver = folderTurn({
       handoff: {
         reason: "provider-switch",
         previousProviderInstanceId: alternateProviderId,
@@ -1228,7 +1228,7 @@ describe("FolderWorkspace", () => {
   });
 
   it("keeps a previous turn's Canvas before the next turn's handoff and omits unloaded compactions before an opening handoff", async () => {
-    const firstTurn = workTurn({
+    const firstTurn = folderTurn({
       acceptedAt: "2026-08-01T20:00:00.000Z",
       updatedAt: "2026-08-01T20:01:00.000Z",
       handoff: {
@@ -1252,7 +1252,7 @@ describe("FolderWorkspace", () => {
         hiddenReasoningTransferred: false,
       },
     });
-    const secondTurn = workTurn({
+    const secondTurn = folderTurn({
       requestId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
       turnId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
       prompt: "Continue on the remote provider",
@@ -1387,8 +1387,8 @@ describe("FolderWorkspace", () => {
 
   it("says once what Strict kept for a launch, and again only when what it kept changes", async () => {
     const kept = ["octant-sandbox", "protected-files", "forge-asks"] as const;
-    const first = workTurn({ strictKept: kept });
-    const second = workTurn({
+    const first = folderTurn({ strictKept: kept });
+    const second = folderTurn({
       requestId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
       turnId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
       prompt: "Shorten it",
@@ -1398,7 +1398,7 @@ describe("FolderWorkspace", () => {
       ],
       strictKept: kept,
     });
-    const third = workTurn({
+    const third = folderTurn({
       requestId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
       turnId: "ffffffff-ffff-4fff-8fff-ffffffffffff",
       prompt: "Now at Full access",
@@ -1439,7 +1439,7 @@ describe("FolderWorkspace", () => {
 
   it("shows quiet loop and stall notice lines with a working Stop button while running, and omits Stop when stopped under Strict", async () => {
     const user = userEvent.setup();
-    const stopped = workTurn({
+    const stopped = folderTurn({
       status: "cancelled",
       loopNotice: {
         kind: "turn-loop-stopped",
@@ -1448,7 +1448,7 @@ describe("FolderWorkspace", () => {
         occurredAt: "2026-11-19T12:00:00.000Z",
       },
     });
-    const running = workTurn({
+    const running = folderTurn({
       requestId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
       turnId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
       status: "running",
@@ -1516,8 +1516,8 @@ describe("FolderWorkspace", () => {
 
   it("rewinds a Work thread to a message, conversation only, and returns that message to the composer", async () => {
     const user = userEvent.setup();
-    const first = workTurn();
-    const second = workTurn({
+    const first = folderTurn();
+    const second = folderTurn({
       requestId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
       turnId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
       prompt: "Shorten it",
@@ -1595,7 +1595,7 @@ describe("FolderWorkspace", () => {
         title="Draft brief"
         turnClient={
           {
-            transcript: vi.fn(async () => ({ threadId, turns: [workTurn()], liveCursor: 0 })),
+            transcript: vi.fn(async () => ({ threadId, turns: [folderTurn()], liveCursor: 0 })),
           } as never
         }
       />,
@@ -1610,7 +1610,7 @@ describe("FolderWorkspace", () => {
         expect.objectContaining({
           kind: THREAD_COMMAND.folder.fork,
           sourceThreadId: threadId,
-          throughRequestId: workTurn().requestId,
+          throughRequestId: folderTurn().requestId,
         }),
       ),
     );
@@ -1627,7 +1627,7 @@ describe("FolderWorkspace", () => {
       execute: vi.fn(),
     } as unknown as FolderThreadClient;
     const turnClient = {
-      transcript: vi.fn(async () => ({ threadId, turns: [workTurn()], liveCursor: 0 })),
+      transcript: vi.fn(async () => ({ threadId, turns: [folderTurn()], liveCursor: 0 })),
     };
 
     render(
@@ -1658,7 +1658,7 @@ describe("FolderWorkspace", () => {
   it("draws the boundary again when the turn that was to hand the conversation over stopped before it finished", async () => {
     // The stopped turn already ran on the selected provider, so only its
     // record says the host hands the conversation over again on the next one.
-    const stopped = workTurn({
+    const stopped = folderTurn({
       status: "cancelled",
       handoff: {
         reason: "provider-switch",
@@ -1751,7 +1751,7 @@ describe("FolderWorkspace", () => {
             transcriptWindow: vi.fn(async () => ({
               version: 1,
               threadId,
-              turns: [workTurn({ ...session, ...input.turn })],
+              turns: [folderTurn({ ...session, ...input.turn })],
               liveCursor: 0,
               hasEarlier: false,
               hasLater: false,
@@ -1789,7 +1789,7 @@ describe("FolderWorkspace", () => {
 
   it("takes the boundary away once the message that crosses it is on its way", async () => {
     const user = userEvent.setup();
-    const sent = deferred<{ kind: "accepted"; turn: ReturnType<typeof workTurn> }>();
+    const sent = deferred<{ kind: "accepted"; turn: ReturnType<typeof folderTurn> }>();
     const threadClient = {
       bootstrap: vi.fn(async () => ({
         threads: [
@@ -1799,7 +1799,7 @@ describe("FolderWorkspace", () => {
       execute: vi.fn(),
     } as unknown as FolderThreadClient;
     const turnClient = {
-      transcript: vi.fn(async () => ({ threadId, turns: [workTurn()], liveCursor: 0 })),
+      transcript: vi.fn(async () => ({ threadId, turns: [folderTurn()], liveCursor: 0 })),
       startFirstTurn: vi.fn(() => sent.promise),
     };
 
@@ -1823,12 +1823,12 @@ describe("FolderWorkspace", () => {
     expect(document.querySelector(".composer-handoff")).toBeNull();
     sent.resolve({
       kind: "accepted",
-      turn: workTurn({
+      turn: folderTurn({
         requestId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
         status: "accepted",
         prompt: "Carry on",
         authority: {
-          ...workTurn().authority,
+          ...folderTurn().authority,
           providerInstanceId: alternateProviderId,
           modelId: alternateModelId,
         },
@@ -1849,7 +1849,7 @@ describe("FolderWorkspace", () => {
       transcript: vi.fn(async () => ({
         threadId,
         turns: [
-          workTurn({
+          folderTurn({
             carriedFrom: {
               threadId: "40000000-0000-4000-8000-000000000109",
               requestId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
@@ -1885,7 +1885,7 @@ describe("FolderWorkspace", () => {
 
   it("stops the running turn through the host", async () => {
     const user = userEvent.setup();
-    const running = workTurn({ status: "running" });
+    const running = folderTurn({ status: "running" });
     const cancelFirstTurn = vi.fn(async () => ({
       kind: "turn-cancelled" as const,
       requestId: running.requestId,
@@ -1952,7 +1952,7 @@ describe("FolderWorkspace", () => {
           {
             transcript: vi.fn(async () => ({
               threadId,
-              turns: [workTurn({ status: "running" })],
+              turns: [folderTurn({ status: "running" })],
               liveCursor: 0,
             })),
             cancelFirstTurn: vi.fn(),
@@ -2008,7 +2008,7 @@ describe("FolderWorkspace", () => {
           {
             transcript: vi.fn(async () => ({
               threadId,
-              turns: [workTurn({ status: "running" })],
+              turns: [folderTurn({ status: "running" })],
               liveCursor: 0,
             })),
             cancelFirstTurn: vi.fn(),
@@ -2024,7 +2024,7 @@ describe("FolderWorkspace", () => {
 
   it("disables Stop turn for a running turn from another thread", async () => {
     const otherThreadId = decodeThreadId("10000000-0000-4000-8000-000000000102");
-    const running = workTurn({ status: "running", threadId: otherThreadId });
+    const running = folderTurn({ status: "running", threadId: otherThreadId });
     const cancelFirstTurn = vi.fn();
     const threadClient = {
       bootstrap: vi.fn(async () => ({ threads: [folderThread()] })),
@@ -3047,7 +3047,7 @@ describe("FolderWorkspace", () => {
           initialThread={folderThread()}
           messageQueueClient={host}
           requestClient={requestClient as never}
-          {...queuedWorkClients()}
+          {...queuedFolderThreadClients()}
           threadId={threadId}
           title="Draft brief"
         />,
@@ -3186,7 +3186,7 @@ describe("FolderWorkspace", () => {
       transcript: vi.fn(async () => ({
         threadId,
         turns: [
-          workTurn({
+          folderTurn({
             status: "failed",
             transcript: [{ role: "user", text: "Summarize the brief" }],
             failure: { category: "failed", message: "Claude message stream failed." },
@@ -3218,7 +3218,7 @@ describe("FolderWorkspace", () => {
       transcript: vi.fn(async () => ({
         threadId,
         turns: [
-          workTurn({
+          folderTurn({
             status: "failed",
             transcript: [
               { role: "user", text: "Summarize the brief" },
@@ -3269,7 +3269,7 @@ describe("FolderWorkspace", () => {
       transcript: vi.fn(async () => ({
         threadId,
         turns: [
-          workTurn({
+          folderTurn({
             prompt: delivered,
             transcript: [{ role: "user", text: delivered }],
             delivery: { kind: "agent-result", runId: "0b9d3f40-5a52-4a1e-8c11-111111111111" },
@@ -3312,7 +3312,7 @@ describe("FolderWorkspace", () => {
       transcript: vi.fn(async () => ({
         threadId,
         turns: [
-          workTurn({
+          folderTurn({
             prompt: delivered,
             transcript: [{ role: "user", text: delivered }],
             delivery: {
@@ -3352,7 +3352,7 @@ describe("FolderWorkspace", () => {
       transcript: vi.fn(async () => ({
         threadId,
         turns: [
-          workTurn({
+          folderTurn({
             prompt: sent,
             transcript: [{ role: "user", text: sent }],
             sender: {
@@ -3361,7 +3361,7 @@ describe("FolderWorkspace", () => {
               text: "Check whether the reply arrived.",
             },
           }),
-          workTurn({
+          folderTurn({
             requestId: "typed-by-hand",
             prompt: sent,
             transcript: [{ role: "user", text: sent }],
@@ -3405,7 +3405,7 @@ describe("FolderWorkspace", () => {
     const turnClient = {
       transcript: vi.fn(async () => ({
         threadId,
-        turns: [workTurn({ prompt: sent, transcript: [{ role: "user", text: sent }] })],
+        turns: [folderTurn({ prompt: sent, transcript: [{ role: "user", text: sent }] })],
       })),
     };
     const requestClient = { list: vi.fn(async () => ({ requests: [] })) };
@@ -3435,7 +3435,7 @@ describe("FolderWorkspace", () => {
 
   it("windows long Work transcripts instead of mounting every message", async () => {
     const turns = Array.from({ length: 200 }, (_, index) =>
-      workTurn({
+      folderTurn({
         requestId: `request-${String(index)}`,
         prompt: `Prompt ${String(index)}`,
         transcript: [{ role: "user", text: `Prompt ${String(index)}` }],
@@ -3463,7 +3463,7 @@ describe("FolderWorkspace", () => {
 
   describe("a thread longer than one page", () => {
     const pagedTurns = Array.from({ length: 50 }, (_, index) =>
-      workTurn({
+      folderTurn({
         requestId: `request-${String(index)}`,
         turnId: `turn-${String(index)}`,
         prompt: `Prompt ${String(index)}`,
@@ -3622,7 +3622,7 @@ describe("FolderWorkspace", () => {
       let fail = true;
       const client = pagedClient({
         earlier: async () => {
-          if (fail) throw new WorkTurnClientFailure("Work transcript lookup failed.", 503);
+          if (fail) throw new FolderTurnClientFailure("Work transcript lookup failed.", 503);
           return {
             version: 1,
             threadId,
@@ -3646,7 +3646,7 @@ describe("FolderWorkspace", () => {
     it("starts again from the newest page when the page it walked back from is gone", async () => {
       const client = pagedClient({
         earlier: async () => {
-          throw new WorkTurnClientFailure("That Work turn is no longer in this thread.", 409);
+          throw new FolderTurnClientFailure("That Work turn is no longer in this thread.", 409);
         },
       });
       renderPaged(client);
@@ -3665,7 +3665,7 @@ describe("FolderWorkspace", () => {
     it("falls back to the whole transcript when the host has no window route", async () => {
       const client = pagedClient();
       client.transcriptWindow.mockRejectedValue(
-        new WorkTurnClientFailure("Work transcript lookup failed.", 404),
+        new FolderTurnClientFailure("Work transcript lookup failed.", 404),
       );
       const { container } = renderPaged(client);
 
@@ -3708,7 +3708,7 @@ describe("FolderWorkspace", () => {
         decodeFolderThreadTranscriptWindow({
           version: 1,
           threadId,
-          turns: [workTurn()],
+          turns: [folderTurn()],
           liveCursor: 0,
           hasEarlier: false,
           hasLater: false,
@@ -3870,10 +3870,10 @@ describe("FolderWorkspace", () => {
         readonly kind: "response-delta";
         readonly sequence: 1;
         readonly threadId: typeof threadId;
-        readonly requestId: ReturnType<typeof workTurn>["requestId"];
+        readonly requestId: ReturnType<typeof folderTurn>["requestId"];
         readonly text: "Immediate text";
       }>();
-      const running = workTurn({
+      const running = folderTurn({
         status: "running",
         response: undefined,
         transcript: [
@@ -3926,7 +3926,7 @@ describe("FolderWorkspace", () => {
   it("the first text of a reply reaches the transcript without waiting for the batch", async () => {
     vi.useFakeTimers();
     try {
-      const running = workTurn({
+      const running = folderTurn({
         status: "running",
         response: undefined,
         transcript: [
@@ -3993,7 +3993,7 @@ describe("FolderWorkspace", () => {
   });
 
   it("adds each streamed tool step to the running turn's tool group, one step a frame", async () => {
-    const running = workTurn({
+    const running = folderTurn({
       status: "running",
       response: undefined,
       transcript: [
@@ -4037,7 +4037,7 @@ describe("FolderWorkspace", () => {
   });
 
   it("stops showing a retry once the retried response arrives without text", async () => {
-    const running = workTurn({
+    const running = folderTurn({
       status: "running",
       response: undefined,
       transcript: [
@@ -4090,7 +4090,7 @@ describe("FolderWorkspace", () => {
   });
 
   it("retries the initial Work snapshot before opening the live stream", async () => {
-    const recovered = workTurn({
+    const recovered = folderTurn({
       prompt: "Recovered prompt",
       transcript: [{ role: "user", text: "Recovered prompt" }],
     });
@@ -4133,7 +4133,7 @@ describe("FolderWorkspace", () => {
       value: "hidden",
     });
     try {
-      const recovered = workTurn({
+      const recovered = folderTurn({
         prompt: "Visible recovery",
         transcript: [{ role: "user", text: "Visible recovery" }],
       });
@@ -4178,7 +4178,7 @@ describe("FolderWorkspace", () => {
     vi.useFakeTimers();
     try {
       const transcript = vi.fn(async () => {
-        throw new WorkTurnClientFailure("Work transcript is unauthorized.", 401);
+        throw new FolderTurnClientFailure("Work transcript is unauthorized.", 401);
       });
       render(
         <FolderWorkspace
@@ -4205,7 +4205,7 @@ describe("FolderWorkspace", () => {
     // that share one generation counter. A read the initial effect started
     // before the interval ever ticked must still lose to a poll that
     // completed after it, even though it settles later.
-    const older = deferred<ReadonlyArray<ReturnType<typeof workTurn>>>();
+    const older = deferred<ReadonlyArray<ReturnType<typeof folderTurn>>>();
     let reads = 0;
     const turnClient = {
       transcript: vi.fn(async () => {
@@ -4214,7 +4214,7 @@ describe("FolderWorkspace", () => {
         return {
           threadId,
           turns: [
-            workTurn({
+            folderTurn({
               prompt: "Newest transcript",
               transcript: [{ role: "user", text: "Newest transcript" }],
             }),
@@ -4243,7 +4243,7 @@ describe("FolderWorkspace", () => {
     expect(await screen.findByText("Newest transcript")).toBeInTheDocument();
 
     older.resolve([
-      workTurn({
+      folderTurn({
         prompt: "Stale transcript",
         transcript: [{ role: "user", text: "Stale transcript" }],
       }),
@@ -4258,7 +4258,7 @@ describe("FolderWorkspace", () => {
     // very next tick would bump the generation before a slow response came
     // back - discarding it. A host that consistently answers a little slower
     // than the 1s interval would then never see its transcript update again.
-    const slow = deferred<ReadonlyArray<ReturnType<typeof workTurn>>>();
+    const slow = deferred<ReadonlyArray<ReturnType<typeof folderTurn>>>();
     let reads = 0;
     const transcript = vi.fn(async () => {
       reads += 1;
@@ -4289,7 +4289,7 @@ describe("FolderWorkspace", () => {
     expect(transcript).toHaveBeenCalledTimes(2);
 
     slow.resolve([
-      workTurn({
+      folderTurn({
         prompt: "Recovered after a slow poll",
         transcript: [{ role: "user", text: "Recovered after a slow poll" }],
       }),
@@ -4346,7 +4346,7 @@ describe("FolderWorkspace", () => {
   it("does not commit again when transcript polling returns the same data", async () => {
     vi.useFakeTimers();
     try {
-      const turns = [workTurn()];
+      const turns = [folderTurn()];
       const transcript = vi.fn(async () => ({ threadId, turns }));
       const turnClient = {
         transcript,
@@ -4433,7 +4433,7 @@ describe("FolderWorkspace", () => {
             transcript: vi.fn(async () => ({
               threadId,
               turns: [
-                workTurn({
+                folderTurn({
                   status,
                   failure,
                   transcript: [
@@ -4466,7 +4466,7 @@ describe("FolderWorkspace", () => {
 
   it("sends the stopped turn's own prompt again from the strip's Resume now", async () => {
     const user = userEvent.setup();
-    const parked = workTurn({
+    const parked = folderTurn({
       status: "waiting",
       failure: {
         category: "rate-limited",
@@ -4483,7 +4483,7 @@ describe("FolderWorkspace", () => {
     });
     const startFirstTurn = vi.fn(async () => ({
       kind: "accepted" as const,
-      turn: workTurn({ requestId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", status: "accepted" }),
+      turn: folderTurn({ requestId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", status: "accepted" }),
     }));
     render(
       <FolderWorkspace
@@ -4518,7 +4518,7 @@ describe("FolderWorkspace", () => {
   });
 
   it("stops treating a turn parked on a usage limit as running, and drops its strip, once a hand-off released it", async () => {
-    const parked = workTurn({
+    const parked = folderTurn({
       status: "waiting",
       failure: {
         category: "rate-limited",
@@ -4574,7 +4574,7 @@ describe("FolderWorkspace", () => {
 
   describe("a turn a workflow run may own", () => {
     const usageLimited = () =>
-      workTurn({
+      folderTurn({
         status: "waiting",
         failure: {
           category: "rate-limited",
@@ -4590,7 +4590,7 @@ describe("FolderWorkspace", () => {
         ],
       });
     const cutOff = () =>
-      workTurn({
+      folderTurn({
         status: "failed",
         transcript: [
           { role: "user", text: "Summarize the brief" },
@@ -4602,7 +4602,7 @@ describe("FolderWorkspace", () => {
         },
       });
     function renderOwned(
-      turn: ReturnType<typeof workTurn>,
+      turn: ReturnType<typeof folderTurn>,
       access: WorkflowRunsAccess | undefined,
     ) {
       const thread = (
@@ -4691,7 +4691,7 @@ describe("FolderWorkspace", () => {
   it("keeps Cancel for a resume still scheduled on a stop a model change released", async () => {
     const user = userEvent.setup();
     const resetsAt = new Date(Date.now() + 30 * 60_000).toISOString();
-    const parked = workTurn({
+    const parked = folderTurn({
       status: "waiting",
       failure: {
         category: "rate-limited",
@@ -4759,7 +4759,7 @@ describe("FolderWorkspace", () => {
 
   it("does not duplicate a turn that settles before the start response arrives", async () => {
     const user = userEvent.setup();
-    const settledTurn = workTurn({
+    const settledTurn = folderTurn({
       requestId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
       turnId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
       status: "completed",
@@ -4772,13 +4772,13 @@ describe("FolderWorkspace", () => {
     });
     const started = deferred<{
       readonly kind: "accepted";
-      readonly turn: ReturnType<typeof workTurn>;
+      readonly turn: ReturnType<typeof folderTurn>;
     }>();
     const settlement = deferred<{
       readonly kind: "turn-settled";
       readonly sequence: 1;
       readonly threadId: typeof threadId;
-      readonly turn: ReturnType<typeof workTurn>;
+      readonly turn: ReturnType<typeof folderTurn>;
     }>();
     const subscribe = vi.fn(async function* () {
       yield await settlement.promise;
@@ -4961,13 +4961,13 @@ describe("FolderWorkspace", () => {
   it("keeps a refused draft until the person explicitly continues with updated tools", async () => {
     const user = userEvent.setup();
     const startFirstTurn = vi
-      .fn<WorkTurnClient["startFirstTurn"]>()
+      .fn<FolderTurnClient["startFirstTurn"]>()
       .mockRejectedValueOnce(
-        new WorkTurnClientFailure("The saved session has different tools.", 409, "tools-changed"),
+        new FolderTurnClientFailure("The saved session has different tools.", 409, "tools-changed"),
       )
       .mockResolvedValueOnce({
         kind: "accepted",
-        turn: decodeWorkTurnState(workTurn({ status: "completed" })),
+        turn: decodeFolderTurnState(folderTurn({ status: "completed" })),
       });
     const threadClient: FolderThreadClient = {
       searchTranscript: vi.fn(),
@@ -4977,7 +4977,7 @@ describe("FolderWorkspace", () => {
       queryBoard: vi.fn(),
     };
     const turnClient = {
-      transcript: vi.fn(async () => ({ threadId, turns: [workTurn({ status: "completed" })] })),
+      transcript: vi.fn(async () => ({ threadId, turns: [folderTurn({ status: "completed" })] })),
       startFirstTurn,
       putAttachment: vi.fn(),
       discardAttachment: vi.fn(async () => undefined),
@@ -5024,9 +5024,9 @@ describe("FolderWorkspace", () => {
       execute: vi.fn(),
     } as unknown as FolderThreadClient;
     const turnClient = {
-      transcript: vi.fn(async () => ({ threadId, turns: [workTurn({ status: "completed" })] })),
+      transcript: vi.fn(async () => ({ threadId, turns: [folderTurn({ status: "completed" })] })),
       startFirstTurn: vi.fn(async () => {
-        throw new WorkTurnClientFailure(reason, 409);
+        throw new FolderTurnClientFailure(reason, 409);
       }),
       putAttachment: vi.fn(),
       discardAttachment: vi.fn(async () => undefined),
@@ -5058,10 +5058,10 @@ describe("FolderWorkspace", () => {
     async ({ status, pill }) => {
       const user = userEvent.setup();
       const settled = deferred<unknown>();
-      const startFirstTurn = vi.fn<WorkTurnClient["startFirstTurn"]>(async (command) => {
+      const startFirstTurn = vi.fn<FolderTurnClient["startFirstTurn"]>(async (command) => {
         // The host took the turn, then could not launch it.
         settled.resolve(
-          workTurn({
+          folderTurn({
             requestId: command.requestId,
             turnId: command.turnId,
             status: "failed",
@@ -5073,12 +5073,12 @@ describe("FolderWorkspace", () => {
             },
           }),
         );
-        throw new WorkTurnClientFailure("Octant Work turn service is unavailable.", status);
+        throw new FolderTurnClientFailure("Octant Work turn service is unavailable.", status);
       });
       const turnClient = {
         transcript: vi.fn(async () => ({
           threadId,
-          turns: [workTurn({ status: "completed" })],
+          turns: [folderTurn({ status: "completed" })],
           liveCursor: 0,
         })),
         subscribe: vi.fn(async function* (
@@ -5124,7 +5124,7 @@ describe("FolderWorkspace", () => {
     "does not say a send's failure in the pill once the turn that told it is rewound away %s",
     async (where) => {
       const user = userEvent.setup();
-      const kept = workTurn({ status: "completed" });
+      const kept = folderTurn({ status: "completed" });
       const settled = deferred<unknown>();
       let turns = [kept];
       const turnClient = {
@@ -5140,8 +5140,8 @@ describe("FolderWorkspace", () => {
             signal.addEventListener("abort", () => resolve(), { once: true }),
           );
         }),
-        startFirstTurn: vi.fn<WorkTurnClient["startFirstTurn"]>(async (command) => {
-          const failed = workTurn({
+        startFirstTurn: vi.fn<FolderTurnClient["startFirstTurn"]>(async (command) => {
+          const failed = folderTurn({
             requestId: command.requestId,
             turnId: command.turnId,
             prompt: command.prompt,
@@ -5155,7 +5155,7 @@ describe("FolderWorkspace", () => {
           });
           turns = [kept, failed];
           settled.resolve(failed);
-          throw new WorkTurnClientFailure("Octant Work turn service is unavailable.", 503);
+          throw new FolderTurnClientFailure("Octant Work turn service is unavailable.", 503);
         }),
         rewindThread: vi.fn(async (command: { readonly fromRequestId: string }) => {
           turns = [kept];
@@ -5218,10 +5218,10 @@ describe("FolderWorkspace", () => {
   it("keeps a newer draft when an accepted send has identical text", async () => {
     const user = userEvent.setup();
     const store = createComposerThreadDraftStore(memoryDraftStorage());
-    let finish: ((value: ReturnType<typeof workTurn>) => void) | undefined;
+    let finish: ((value: ReturnType<typeof folderTurn>) => void) | undefined;
     const startFirstTurn = vi.fn(
       () =>
-        new Promise<{ kind: "accepted"; turn: ReturnType<typeof workTurn> }>((resolve) => {
+        new Promise<{ kind: "accepted"; turn: ReturnType<typeof folderTurn> }>((resolve) => {
           finish = (turn) => resolve({ kind: "accepted", turn });
         }),
     );
@@ -5230,7 +5230,7 @@ describe("FolderWorkspace", () => {
       execute: vi.fn(),
     } as unknown as FolderThreadClient;
     const turnClient = {
-      transcript: vi.fn(async () => ({ threadId, turns: [workTurn({ status: "completed" })] })),
+      transcript: vi.fn(async () => ({ threadId, turns: [folderTurn({ status: "completed" })] })),
       startFirstTurn,
     };
 
@@ -5254,7 +5254,7 @@ describe("FolderWorkspace", () => {
       caretIndex: 10,
       stagedDropped: false,
     });
-    finish?.(workTurn({ status: "accepted", prompt: "same draft" }));
+    finish?.(folderTurn({ status: "accepted", prompt: "same draft" }));
 
     await waitFor(() => expect(startFirstTurn).toHaveBeenCalledOnce());
     expect(composer).toHaveValue("same draft");
@@ -5688,7 +5688,7 @@ describe("FolderWorkspace", () => {
   });
 });
 
-function workTurn(overrides: Record<string, unknown> = {}) {
+function folderTurn(overrides: Record<string, unknown> = {}) {
   return {
     requestId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
     threadId,
@@ -5862,7 +5862,7 @@ it("refuses a native folder as an attachment when the desktop extraction bridge 
 });
 
 it("offers an empty Work thread its folder's outside sessions and shows live tasks with Stop above the composer", async () => {
-  const clients = queuedWorkClients();
+  const clients = queuedFolderThreadClients();
   vi.mocked(clients.turnClient.transcriptWindow).mockResolvedValue(
     decodeFolderThreadTranscriptWindow({
       version: 1,
@@ -5969,13 +5969,13 @@ it("refreshes pending Work requests within a bounded delay during continuous 200
 it("opens a file cited in a Work reply through onOpenCitedFile", async () => {
   const onOpenCitedFile = vi.fn();
   const user = userEvent.setup();
-  const citedTurn = workTurn({
+  const citedTurn = folderTurn({
     transcript: [
       { role: "user", text: "Where is the plan?" },
       { role: "assistant", text: "See [the plan](notes/plan.md#L12) for details." },
     ],
   });
-  const clients = queuedWorkClients("completed");
+  const clients = queuedFolderThreadClients("completed");
   vi.mocked(clients.turnClient.transcript).mockResolvedValue(
     decodeFolderThreadTranscript({ threadId, turns: [citedTurn] }),
   );

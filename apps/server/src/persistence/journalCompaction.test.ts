@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { decodeCodeCheckoutId } from "@octant/contracts";
 import { afterEach, describe, expect, it } from "vitest";
-import { readCodeCheckout, readCodeCheckoutAggregateVersion } from "./codeProjection";
+import { readCodeCheckout, readCodeCheckoutAggregateVersion } from "./checkoutThreadProjection";
 import { Journal } from "./journal";
 import { compactSupersededCheckoutObservations } from "./journalCompaction";
 import { recordJournalWatermark } from "./journalWatermark";

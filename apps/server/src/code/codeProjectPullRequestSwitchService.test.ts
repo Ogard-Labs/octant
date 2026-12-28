@@ -15,7 +15,10 @@ import {
 import { CHECK_WAIT_EVENT, CHECK_WAIT_STREAM, type CheckWaitHost } from "./codeCheckWaits";
 import { INDEFINITE_SNOOZE_UNTIL } from "@octant/domain/thread-completion-policy";
 import { decodeThreadId } from "@octant/contracts/thread-id";
-import { decodeThreadWithCheckout, type ThreadWithCheckout } from "@octant/contracts/code";
+import {
+  decodeThreadWithCheckout,
+  type ThreadWithCheckout,
+} from "@octant/contracts/checkout-threads";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Journal } from "../persistence/journal";
 import { ScriptedTestHarness } from "../scriptedWorkflows/scriptedTestScript.test-support";

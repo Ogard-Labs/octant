@@ -8,7 +8,7 @@ import { Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RESTART_CONTINUATION_PROMPT, restartContinuationId } from "../harness/restartContinuation";
 import { Journal } from "../persistence/journal";
-import { WorkTurnService } from "../work/workTurnService";
+import { FolderTurnService } from "../work/folderTurnService";
 import {
   ScriptedWorkflowEventStore,
   scriptedWorkflowThreadLinkId,
@@ -570,7 +570,7 @@ describe("named restart cases through the real Work runtime", () => {
     // The first restart: Work journals the cut-off in its own restart settlement. The
     // workflow cannot read Work's records on this boot, so it records nothing of the turn's end.
     const unreadable = vi
-      .spyOn(WorkTurnService.prototype, "observeTurn")
+      .spyOn(FolderTurnService.prototype, "observeTurn")
       .mockReturnValue({ status: "read-failed" });
     await host.restart();
     await host.boot.recovered;

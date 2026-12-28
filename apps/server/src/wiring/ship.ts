@@ -24,7 +24,7 @@ import { createShipGitPublisher } from "../ship/shipGitPublisher";
 import { createShipRouteHandler } from "../ship/shipRoutes";
 import { ShipService } from "../ship/shipService";
 import type { AuthorityWiring } from "./authority";
-import type { CodeWiring } from "./code";
+import type { CheckoutThreadWiring } from "./checkoutThreads";
 import type { CodeRuntimeWiring } from "./codeRuntime";
 import type { FoundationsWiring } from "./foundations";
 import type { ProvidersWiring } from "./providers";
@@ -36,7 +36,7 @@ export type ShipDependenciesWiring = Pick<ServerStart, "options" | "persistence"
   Pick<FoundationsWiring, "readWindowReach" | "resolveThreadStrict"> &
   Pick<WorkspaceWiring, "gitObservationPort"> &
   Pick<ProvidersWiring, "extensionApiService"> &
-  Pick<CodeWiring, "roots"> &
+  Pick<CheckoutThreadWiring, "roots"> &
   Pick<CodeRuntimeWiring, "codeOperationRuntime" | "repositoryTestProcessPort">;
 
 /**

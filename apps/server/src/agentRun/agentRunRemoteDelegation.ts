@@ -8,14 +8,14 @@ import {
   type ThreadRoute,
   type ProjectId,
   type ThreadMemberActionSentPayload,
-  type WorkAccess,
+  type FolderThreadAccess,
 } from "@octant/contracts";
 import {
   allowedAgentRunRolesForMode,
   parseRemoteSiblingThreadReference,
   remoteSiblingThreadReference,
-  workAccessOfPosture,
-  workAccessWithin,
+  folderThreadAccessOfPosture,
+  folderThreadAccessWithin,
   type AgentRunHelperLevel,
 } from "@octant/domain";
 import { Schema } from "effect";
@@ -219,7 +219,7 @@ function authorizeParentForRemoteHelper(options: AgentRunDelegationOptions):
       readonly parent: NonNullable<
         ReturnType<AgentRunDelegationOptions["admission"]["authorizeCreation"]>
       >;
-      readonly ceiling: WorkAccess;
+      readonly ceiling: FolderThreadAccess;
     }
   | { readonly ok: false; readonly reason: string; readonly message: string } {
   let parent: ReturnType<AgentRunDelegationOptions["admission"]["authorizeCreation"]>;
@@ -247,16 +247,18 @@ function authorizeParentForRemoteHelper(options: AgentRunDelegationOptions):
     ok: true,
     parent,
     ceiling:
-      options.mode === "chat" ? "plan" : workAccessOfPosture(parent.liveAuthority.executionPolicy),
+      options.mode === "chat"
+        ? "plan"
+        : folderThreadAccessOfPosture(parent.liveAuthority.executionPolicy),
   };
 }
 
-function parentWorkAccess(
+function parentFolderThreadAccess(
   options: AgentRunDelegationOptions,
   requestedLevel?: AgentRunHelperLevel,
   operation?: "delegate",
 ):
-  | { readonly ok: true; readonly level: WorkAccess }
+  | { readonly ok: true; readonly level: FolderThreadAccess }
   | { readonly ok: false; readonly reason: string; readonly message: string } {
   const authorized = authorizeParentForRemoteHelper(options);
   if (!authorized.ok) return authorized;
@@ -280,14 +282,14 @@ function parentWorkAccess(
     }
     return { ok: true, level: "plan" };
   }
-  const requestedWork: WorkAccess | undefined =
+  const requestedWork: FolderThreadAccess | undefined =
     requestedLevel === undefined
       ? undefined
       : requestedLevel === "approval-gated"
         ? "ask-first"
         : requestedLevel;
   if (requestedWork !== undefined) {
-    if (!workAccessWithin(requestedWork, authorized.ceiling)) {
+    if (!folderThreadAccessWithin(requestedWork, authorized.ceiling)) {
       return {
         ok: false,
         reason: "level-exceeds-parent",
@@ -307,7 +309,7 @@ export async function listLinkedCapabilityMembers(
     readonly memberId: string;
     readonly name: string;
     readonly reachable: boolean;
-    readonly ceiling?: WorkAccess;
+    readonly ceiling?: FolderThreadAccess;
     readonly projects?: ReadonlyArray<{
       readonly projectId: string;
       readonly name: string;
@@ -538,7 +540,7 @@ export async function startRemoteAgentRunDelegation(input: {
       message: "This thread is paused and cannot start helpers.",
     };
   }
-  const levelDecision = parentWorkAccess(options, input.level, "delegate");
+  const levelDecision = parentFolderThreadAccess(options, input.level, "delegate");
   if (!levelDecision.ok) {
     return {
       ok: false,
@@ -659,7 +661,7 @@ export async function startRemoteAgentRunDelegation(input: {
   });
 
   const isolation = input.isolation ?? "worktree";
-  const effectiveLevel: WorkAccess =
+  const effectiveLevel: FolderThreadAccess =
     role === "research" || role === "review" ? "plan" : callerLevel;
   const sent = await port.remote.act(
     memberId,
@@ -1432,7 +1434,7 @@ export async function steerRemoteHelper(input: {
       message: `Steer messages must be at most ${String(MAX_LEAD_STEER_MESSAGE_LENGTH)} characters.`,
     };
   }
-  const levelDecision = parentWorkAccess(input.options);
+  const levelDecision = parentFolderThreadAccess(input.options);
   if (!levelDecision.ok) {
     return {
       status: "refused",
@@ -1593,7 +1595,7 @@ export async function followUpRemoteHelper(input: {
   readonly message: string;
   readonly signal?: AbortSignal;
 }): Promise<Record<string, unknown>> {
-  const levelDecision = parentWorkAccess(input.options);
+  const levelDecision = parentFolderThreadAccess(input.options);
   if (!levelDecision.ok) {
     return {
       status: "refused",
@@ -1827,7 +1829,7 @@ export async function answerRemoteHelperQuestion(input: {
   | "declined"
   | { readonly status: "refused"; readonly reason: string; readonly message: string }
 > {
-  const levelDecision = parentWorkAccess(input.options);
+  const levelDecision = parentFolderThreadAccess(input.options);
   if (!levelDecision.ok) {
     return {
       status: "refused",

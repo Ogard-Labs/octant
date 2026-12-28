@@ -25,9 +25,9 @@ import {
 } from "@octant/contracts";
 import { RESTART_CONTINUATION_PROMPT, restartContinuationId } from "../harness/restartContinuation";
 import type {
-  CodeTurnCutOffByRestart,
+  CheckoutTurnCutOffByRestart,
   ProjectedCodeRuntimeWork,
-} from "../persistence/codeProjection";
+} from "../persistence/checkoutThreadProjection";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 import type { CodeOperationEventStore } from "./codeOperationEventStore";
 import type {
@@ -144,7 +144,7 @@ export function codeRestartResumability(
 
 export interface CodeRestartContinuationPorts {
   /** The provider turns this start found the previous host still running. */
-  readonly cutOff: ReadonlyArray<CodeTurnCutOffByRestart>;
+  readonly cutOff: ReadonlyArray<CheckoutTurnCutOffByRestart>;
   /**
    * The previous host stopped because a person quit it, not because it
    * crashed or the system restarted (personQuit.ts).
@@ -222,7 +222,7 @@ type Held = { readonly reason: HostRestartRecoveryHold; readonly detail: string 
  * Continues or holds every Code turn this start found cut off, and says which.
  * Undefined when the restart cut nothing off.
  */
-export async function continueCodeTurnsCutOffByRestart(
+export async function continueCheckoutTurnsCutOffByRestart(
   ports: CodeRestartContinuationPorts,
 ): Promise<HostRestartRecovery | undefined> {
   const continued: Array<HostRestartRecovery["continued"][number]> = [];
@@ -300,7 +300,7 @@ export function boundedRestartDetail(detail: string): string {
 
 function turnOwnership(
   ports: CodeRestartContinuationPorts,
-  turn: CodeTurnCutOffByRestart,
+  turn: CheckoutTurnCutOffByRestart,
 ): CodeOperationOwnership | "unread" {
   if (ports.ownership === undefined) return "not-owned";
   try {

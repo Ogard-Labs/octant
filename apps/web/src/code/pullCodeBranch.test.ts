@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { CodeCheckoutId, ThreadId } from "@octant/contracts";
 import { pullCodeBranch } from "./pullCodeBranch";
 
@@ -15,7 +15,7 @@ function host(
   const executeOperation = vi.fn(async (command: { readonly kind: string }) =>
     command.kind === "observe-git" ? observed : pulled,
   );
-  return { client: { executeOperation } as unknown as CodeClient, executeOperation };
+  return { client: { executeOperation } as unknown as CheckoutThreadClient, executeOperation };
 }
 
 function thread(strict: boolean | undefined, executionPolicy = "approval-gated" as const) {

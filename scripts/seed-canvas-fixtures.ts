@@ -15,7 +15,7 @@ import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import {
   decodeCanvasActor,
-  decodeChatSettings,
+  decodeFolderlessSettings,
   decodeProjectId,
   decodeProviderInstanceId,
   decodeProviderModelId,
@@ -39,12 +39,12 @@ import { Effect, Queue, Schema, Stream } from "effect";
 import type { ProviderDriver } from "@octant/provider-sdk/driver";
 import { CanvasEventStore } from "../apps/server/src/canvas/canvasEventStore";
 import { CanvasService } from "../apps/server/src/canvas/canvasService";
-import { ChatService } from "../apps/server/src/chat/chatService";
+import { FolderlessThreadService } from "../apps/server/src/chat/folderlessThreadService";
 import { ResearchRouter } from "../apps/server/src/chat/research/researchRouter";
 import { ThreadWorkService } from "../apps/server/src/chat/threadWorkService";
 import { ContextHarnessService } from "../apps/server/src/context/contextHarnessService";
 import { makeProviderCapacityScheduler } from "../apps/server/src/context/contextRuntime";
-import { CHAT_SETTINGS_AGGREGATE_ID } from "../apps/server/src/persistence/chatProjection";
+import { CHAT_SETTINGS_AGGREGATE_ID } from "../apps/server/src/persistence/folderlessThreadProjection";
 import {
   Persistence,
   makePersistenceLive,
@@ -534,13 +534,13 @@ async function seedInto(input: {
   const clock = makeClock();
   const uuid = randomUUID;
 
-  const existingSettings = persistence.readChatSettings();
+  const existingSettings = persistence.readFolderlessSettings();
   if (existingSettings?.settings.defaultProviderInstanceId === undefined) {
     // A directory may already hold settings without a default provider (a host
     // opened on it once), so the update keeps them and follows their version.
     // Research stays off: the scripted provider cannot route a research turn.
     const currentVersion = existingSettings?.aggregateVersion ?? 0;
-    const settings = decodeChatSettings({
+    const settings = decodeFolderlessSettings({
       defaultResearchRouting: "automatic",
       defaultPersonalityInstructions: "Be concise.",
       ...existingSettings?.settings,
@@ -623,7 +623,7 @@ async function seedInto(input: {
   let reply = "";
   const driver = scriptedDriver({ reply: () => reply, clock });
   const contextHarness = new ContextHarnessService({ persistence, uuid, clock });
-  const chat = new ChatService({
+  const chat = new FolderlessThreadService({
     persistence,
     dataDirectory: input.dataDirectory,
     uuid,

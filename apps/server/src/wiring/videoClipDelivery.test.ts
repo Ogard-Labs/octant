@@ -26,9 +26,9 @@ import { Persistence, makePersistenceLive } from "../persistence/persistenceServ
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import { startOctantServer } from "../server";
 import type { VideoJobService } from "../video/videoJobService";
-import * as workTurnService from "../work/workTurnService";
+import * as folderTurnService from "../work/folderTurnService";
 import * as code from "./codeRuntime";
-import * as work from "./work";
+import * as work from "./folderThreads";
 
 const now = "2026-11-25T10:00:00.000Z";
 const profileId = decodeProviderInstanceId(randomUUID());
@@ -114,35 +114,37 @@ it("marks the Work and Code thread a finished clip was delivered to, and no othe
     models: [],
     capabilities: { appManagedTools: "supported" },
   } as unknown as ProviderObservedState;
-  let workDependencies:
-    | ConstructorParameters<typeof workTurnService.WorkTurnService>[0]
+  let folderThreadDependencies:
+    | ConstructorParameters<typeof folderTurnService.FolderTurnService>[0]
     | undefined;
   let codeOptions:
     | Parameters<typeof codeOperationRuntime.createCodeOperationRuntime>[0]
     | undefined;
-  let runningWorkTurns: Parameters<typeof work.wireWork>[0]["runningWorkTurns"] | undefined;
-  const { WorkTurnService } = workTurnService;
+  let runningFolderTurns:
+    | Parameters<typeof work.wireFolderThreads>[0]["runningFolderTurns"]
+    | undefined;
+  const { FolderTurnService } = folderTurnService;
   const { createCodeOperationRuntime } = codeOperationRuntime;
-  const { wireWork } = work;
+  const { wireFolderThreads } = work;
   const { wireCodeRuntime } = code;
   const spies = [
-    vi.spyOn(workTurnService, "WorkTurnService").mockImplementation(function (dependencies) {
-      workDependencies = dependencies;
-      return new WorkTurnService(dependencies);
+    vi.spyOn(folderTurnService, "FolderTurnService").mockImplementation(function (dependencies) {
+      folderThreadDependencies = dependencies;
+      return new FolderTurnService(dependencies);
     }),
     vi.spyOn(codeOperationRuntime, "createCodeOperationRuntime").mockImplementation((options) => {
       codeOptions = options;
       return createCodeOperationRuntime(options);
     }),
-    vi.spyOn(work, "wireWork").mockImplementation((deps) => {
+    vi.spyOn(work, "wireFolderThreads").mockImplementation((deps) => {
       vi.spyOn(deps.providerRuntimeRegistry, "observedState").mockReturnValue(observed);
       deps.windowAuthorityStore.register({
         windowId,
         capability: "A".repeat(43),
         now: Date.now(),
       });
-      runningWorkTurns = deps.runningWorkTurns;
-      return wireWork({ ...deps, videoJobService: clips.service });
+      runningFolderTurns = deps.runningFolderTurns;
+      return wireFolderThreads({ ...deps, videoJobService: clips.service });
     }),
     vi
       .spyOn(code, "wireCodeRuntime")
@@ -287,11 +289,11 @@ it("marks the Work and Code thread a finished clip was delivered to, and no othe
               inputJson: JSON.stringify({ prompt: "A paper boat on a pond" }),
             });
           // A running turn's level decides whether a card is asked for; nobody answers one here.
-          runningWorkTurns?.set(String(folderThread.id), {
+          runningFolderTurns?.set(String(folderThread.id), {
             requestId: randomUUID(),
             access: "full-access",
           });
-          const workTools = workDependencies?.resolveAppManagedTools?.({
+          const workTools = folderThreadDependencies?.resolveAppManagedTools?.({
             thread: folderThread,
             projectRoot: workProject.root,
             windowId,

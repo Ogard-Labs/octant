@@ -4,7 +4,7 @@ import type { ThreadRowActions } from "../projects/ThreadRowMenu";
 import type { ThreadNavigationItem } from "../shell/navigationModel";
 import type { ShellActions } from "./shellActions";
 import { decodeThreadId, type AggregateVersion } from "@octant/contracts";
-import { type CodeCheckTarget } from "@octant/contracts/code";
+import { type CodeCheckTarget } from "@octant/contracts/checkout-threads";
 import { couldNot, couldNotLoadNotice } from "../shell/windowNotice";
 
 export type ThreadRestRowActions = Pick<

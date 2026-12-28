@@ -7,7 +7,7 @@ import {
 } from "@octant/contracts";
 import { MAX_ACTIVE_WORK_ROWS, type ActiveWork } from "@octant/contracts/active-work";
 import { decodeThreadId } from "@octant/contracts/thread-id";
-import { type CodeNavigationRuntime } from "@octant/contracts/code";
+import { type CheckoutThreadNavigationRuntime } from "@octant/contracts/checkout-threads";
 import type { DeviceId, RemoteSessionId, StableHostId } from "@octant/contracts/remote-access";
 import { defaultShellSettings } from "@octant/domain";
 import { deriveThreadBoardStatus } from "@octant/domain/thread-board-policy";
@@ -175,7 +175,7 @@ describe("an active-work row", () => {
         ],
         hiddenCount: 0,
       },
-    } as unknown as CodeNavigationRuntime;
+    } as unknown as CheckoutThreadNavigationRuntime;
     const row = activeWorkRow(
       codeActiveWork({
         card: {

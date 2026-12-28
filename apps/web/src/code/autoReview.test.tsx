@@ -4,7 +4,7 @@ import type { ProviderInstanceId, ProviderObservedState } from "@octant/contract
 import { describe, expect, it, vi } from "vitest";
 import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-support";
 import { autoReviewFor } from "./autoReview";
-import { CodeSettingsView } from "./CodeSettingsView";
+import { CheckoutSettingsView } from "./CheckoutSettingsView";
 import { PermissionModePicker } from "./PermissionModePicker";
 import { TaskAccessContext } from "./TaskAccessContext";
 
@@ -137,7 +137,7 @@ describe("Settings › Threads › Access reviewer", () => {
 
   it("saves the Auto reviewer the moment it is chosen", async () => {
     const update = vi.fn(async () => true);
-    render(<CodeSettingsView part="threads" onUpdate={update} settings={settings as never} />);
+    render(<CheckoutSettingsView part="threads" onUpdate={update} settings={settings as never} />);
     const field = screen.getByRole("combobox", { name: "Auto reviewer" });
     expect(field).toHaveTextContent("Provider's own");
     await chooseSelectFieldOption(userEvent.setup(), field, "Octant Shield");
@@ -146,7 +146,7 @@ describe("Settings › Threads › Access reviewer", () => {
 
   it("shows the stored reviewer again when saving it fails, so a retry is possible", async () => {
     const update = vi.fn(async () => false);
-    render(<CodeSettingsView part="threads" onUpdate={update} settings={settings as never} />);
+    render(<CheckoutSettingsView part="threads" onUpdate={update} settings={settings as never} />);
     const user = userEvent.setup();
     const reviewer = screen.getByRole("combobox", { name: "Auto reviewer" });
     await chooseSelectFieldOption(user, reviewer, "Octant Shield");
@@ -157,7 +157,7 @@ describe("Settings › Threads › Access reviewer", () => {
 
   it("no longer holds a model choice of its own, which lives under Automatic model calls", () => {
     render(
-      <CodeSettingsView
+      <CheckoutSettingsView
         part="threads"
         onUpdate={vi.fn(async () => true)}
         settings={settings as never}

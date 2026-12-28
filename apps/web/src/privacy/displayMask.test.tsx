@@ -1,4 +1,4 @@
-import { decodeCodeEvidenceContentId } from "@octant/contracts/code";
+import { decodeCodeEvidenceContentId } from "@octant/contracts/checkout-threads";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { HostFileView, type HostFileAnswer } from "../code/HostFileView";

@@ -1,5 +1,5 @@
 import type { ThreadWithCheckout, ThreadWithFolderGrant } from "@octant/contracts";
-import { workAccessOfPosture } from "@octant/domain";
+import { folderThreadAccessOfPosture } from "@octant/domain";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import type {
   AskOnCallerThread,
@@ -40,7 +40,7 @@ export function childThreadsTools(input: {
   const hubReads = host.parentReadsHub();
   // A helper has no Auto of its own: an approval-gated helper of an Auto
   // parent launches as Ask first.
-  const callerAccess = () => workAccessOfPosture(host.executionPolicy);
+  const callerAccess = () => folderThreadAccessOfPosture(host.executionPolicy);
   const reader = host.target;
   switch (host.mode) {
     case "work": {

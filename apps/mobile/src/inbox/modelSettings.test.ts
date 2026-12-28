@@ -1,6 +1,6 @@
 import type { ProviderModelOption } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
-import { chatSettingsToSend, chosenReasoningLabel, keptModelChoice } from "./modelSettings";
+import { folderlessSettingsToSend, chosenReasoningLabel, keptModelChoice } from "./modelSettings";
 
 const settings: ReadonlyArray<ProviderModelOption> = [
   { id: "effort", displayName: "Reasoning effort", kind: "selection", values: ["low", "high"] },
@@ -9,30 +9,32 @@ const settings: ReadonlyArray<ProviderModelOption> = [
 
 describe("the model settings a Chat send carries", () => {
   it("sends nothing until the person chooses, so a change made on another computer stands", () => {
-    expect(chatSettingsToSend({ settings, chosen: undefined, thread: { effort: "high" } })).toBe(
-      undefined,
-    );
+    expect(
+      folderlessSettingsToSend({ settings, chosen: undefined, thread: { effort: "high" } }),
+    ).toBe(undefined);
   });
 
   it("sends the person's choice when it differs from the thread's", () => {
     expect(
-      chatSettingsToSend({ settings, chosen: { effort: "high" }, thread: { effort: "low" } }),
+      folderlessSettingsToSend({ settings, chosen: { effort: "high" }, thread: { effort: "low" } }),
     ).toEqual({ effort: "high" });
   });
 
   it("sends an empty set when the person cleared every choice, so the host clears them too", () => {
-    expect(chatSettingsToSend({ settings, chosen: {}, thread: { effort: "low" } })).toEqual({});
+    expect(folderlessSettingsToSend({ settings, chosen: {}, thread: { effort: "low" } })).toEqual(
+      {},
+    );
   });
 
   it("sends nothing when the choice is what the thread already has", () => {
     expect(
-      chatSettingsToSend({ settings, chosen: { effort: "low" }, thread: { effort: "low" } }),
+      folderlessSettingsToSend({ settings, chosen: { effort: "low" }, thread: { effort: "low" } }),
     ).toBe(undefined);
   });
 
   it("leaves out a value the model does not offer", () => {
     expect(
-      chatSettingsToSend({
+      folderlessSettingsToSend({
         settings,
         chosen: { effort: "high", verbosity: "max" },
         thread: { verbosity: "max" },

@@ -7,7 +7,7 @@ import type {
 } from "@octant/contracts";
 import type { HostId } from "@octant/contracts/host";
 import type { FolderThreadClient } from "@octant/client-runtime/folder-thread-client";
-import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
+import type { FolderTurnClient } from "@octant/client-runtime/folder-turn-client";
 import { accessLevelName, type PickerGroup } from "@octant/domain";
 import { threadActivityTime } from "@octant/domain/thread-completion-policy";
 import { useEffect, useState } from "react";
@@ -41,7 +41,7 @@ export interface WorkProjectCoordinatorProps {
     FolderThreadClient,
     "readCoordinator" | "executeCoordinator" | "executeCoordinatorProposal"
   >;
-  readonly turnClient?: Pick<WorkTurnClient, "startFirstTurn">;
+  readonly turnClient?: Pick<FolderTurnClient, "startFirstTurn">;
   readonly hostId?: HostId;
   readonly threads: ReadonlyArray<ThreadWithFolderGrant>;
   readonly navigationRows?: ReadonlyArray<ThreadNavigationItem>;

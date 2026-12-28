@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { decodeThreadId } from "@octant/contracts/thread-id";
-import { decodeCodeProjectReport } from "@octant/contracts/code";
+import { decodeCodeProjectReport } from "@octant/contracts/checkout-threads";
 import { otherProjectId, projectConversationCodes, projectId } from "../App.test-fixtures";
 import { CodeProjectWork } from "./CodeProjectWork";
 

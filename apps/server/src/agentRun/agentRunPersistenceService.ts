@@ -45,7 +45,7 @@ import {
   readAgentRunResultEvidence,
   readAgentRunReviewSnapshot,
 } from "../persistence/agentRunContentStore";
-import { readAggregateVersion } from "../persistence/chatProjection";
+import { readAggregateVersion } from "../persistence/folderlessThreadProjection";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 import {
   AGENT_RUN_AGGREGATE_TYPE,

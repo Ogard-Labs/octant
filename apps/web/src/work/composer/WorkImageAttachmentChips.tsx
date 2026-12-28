@@ -1,6 +1,6 @@
 import { AttachmentStrip } from "../../composer/AttachmentStrip";
 import { attachmentMediaType } from "../../composer/attachmentMediaType";
-import type { WorkComposerImages } from "./useWorkComposerImages";
+import type { FolderComposerImages } from "./useFolderComposerImages";
 
 /**
  * Staged attachments for a Work composer, and for a new Code thread's, which
@@ -8,7 +8,7 @@ import type { WorkComposerImages } from "./useWorkComposerImages";
  * the refusal notice identical wherever Work accepts files.
  */
 export function WorkImageAttachmentChips(props: {
-  readonly images: WorkComposerImages;
+  readonly images: FolderComposerImages;
   /**
    * A thread composer says the refusal in its pill above the box and passes
    * false; the overview's quick start has no pill and keeps it here.

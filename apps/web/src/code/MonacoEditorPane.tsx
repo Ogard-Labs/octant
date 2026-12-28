@@ -13,7 +13,10 @@ import { CodeSelectionReview, selectionPrompt } from "./CodeSelectionReview";
 import type { MonacoTextSelection } from "./MonacoEditorAdapter";
 import { MonacoDiffAdapter } from "./MonacoDiffAdapter";
 import { WorkspaceViewStateContext } from "../shell/workspaceViewState";
-import type { CodeClient, CodeFileSaveResult } from "@octant/client-runtime/code-client";
+import type {
+  CheckoutThreadClient,
+  CodeFileSaveResult,
+} from "@octant/client-runtime/checkout-thread-client";
 import type { ThreadId } from "@octant/contracts/thread-id";
 import type {
   CodeCheckoutId,
@@ -21,7 +24,7 @@ import type {
   CodeFileMetadata,
   CodeRelativePath,
   ThreadWithCheckout,
-} from "@octant/contracts/code";
+} from "@octant/contracts/checkout-threads";
 import type {
   CodeEvidenceReference,
   PreviewableImageMediaType,
@@ -131,10 +134,10 @@ export interface MonacoEditorPaneProps {
    * Monaco's own single-file services and shows no language state.
    */
   readonly client: Pick<
-    CodeClient,
+    CheckoutThreadClient,
     "content" | "save" | "syncLanguageDocument" | "readLanguage" | "approveLanguageServer"
   > &
-    Partial<Pick<CodeClient, "openFile" | "readLineAttribution">>;
+    Partial<Pick<CheckoutThreadClient, "openFile" | "readLineAttribution">>;
   readonly draftStore?: CodeEditorDraftStore;
   readonly file: CodeEditorFileProjection;
   readonly loadRuntime?: () => Promise<MonacoAdapterRuntime>;
@@ -1572,7 +1575,7 @@ function createAttributionHoverStore(): AttributionHoverStore {
 
 function LiveLineAttributionPopover(props: {
   readonly store: AttributionHoverStore;
-  readonly client: NonNullable<CodeClient["readLineAttribution"]>;
+  readonly client: NonNullable<CheckoutThreadClient["readLineAttribution"]>;
   readonly threadId: ThreadId;
   readonly top: number;
   readonly request: EditorLineAttributionRequest | undefined;
@@ -1609,7 +1612,7 @@ function breakpointLimitText(outcome: BreakpointToggle): string | undefined {
 
 function ImageFilePane(props: {
   readonly checkoutLabel?: string | undefined;
-  readonly client: Pick<CodeClient, "content">;
+  readonly client: Pick<CheckoutThreadClient, "content">;
   readonly file: Extract<CodeEditorFileProjection, { readonly state: "image" }>;
   readonly onOpenInDefaultApp?: () => Promise<void>;
 }) {

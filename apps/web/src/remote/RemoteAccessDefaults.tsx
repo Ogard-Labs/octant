@@ -1,15 +1,15 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import type { FolderThreadClient } from "@octant/client-runtime/folder-thread-client";
-import type { CodeSettings } from "@octant/contracts/code";
+import type { CheckoutSettings } from "@octant/contracts/checkout-threads";
 import type { PermissionMode } from "@octant/contracts/providers";
 import type { ProjectId } from "@octant/contracts/projects";
 import {
   permissionModeOf,
-  permissionModeOfWorkAccess,
+  permissionModeOfFolderThreadAccess,
   threadAccessOf,
-  workAccessOfPermissionMode,
+  folderThreadAccessOfPermissionMode,
 } from "@octant/domain/guardrail-policy";
 import {
   codeProjectAgentsMayComment,
@@ -32,7 +32,7 @@ import { useProjectController } from "../projects/useProjectController";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
-import { useWorkSettings } from "../work/useWorkSettings";
+import { useFolderSettings } from "../work/useFolderSettings";
 
 const CODE_MODE_OPTIONS = PERMISSION_MODE_OPTIONS.map((option) => ({
   id: option.id,
@@ -40,7 +40,7 @@ const CODE_MODE_OPTIONS = PERMISSION_MODE_OPTIONS.map((option) => ({
 }));
 
 export interface RemoteAccessDefaultsProps {
-  readonly codeClient: Pick<CodeClient, "bootstrap" | "execute">;
+  readonly checkoutThreadClient: Pick<CheckoutThreadClient, "bootstrap" | "execute">;
   readonly folderThreadClient: Pick<FolderThreadClient, "bootstrap" | "execute">;
   readonly projectClient: ProjectClient;
   readonly mode: "work" | "code";
@@ -67,7 +67,7 @@ export function RemoteAccessDefaults(props: RemoteAccessDefaultsProps) {
       <h2 className="remote-shell__section-title">Default access</h2>
       <span className="text-xs text-muted-foreground">New threads on this computer</span>
       {props.mode === "code" ? (
-        <CodeDefaultMode client={props.codeClient} connected={props.connected} />
+        <CodeDefaultMode client={props.checkoutThreadClient} connected={props.connected} />
       ) : (
         <WorkDefaultMode client={props.folderThreadClient} connected={props.connected} />
       )}
@@ -287,30 +287,30 @@ function WorkDefaultMode(props: {
   readonly client: Pick<FolderThreadClient, "bootstrap" | "execute">;
   readonly connected: boolean;
 }) {
-  const work = useWorkSettings(props.client);
+  const work = useFolderSettings(props.client);
   return (
     <DefaultModeSelect
       disabled={!props.connected || work.busy}
       message={work.message}
       onChange={(mode) => {
-        void work.update({ defaultAccess: workAccessOfPermissionMode(mode) });
+        void work.update({ defaultAccess: folderThreadAccessOfPermissionMode(mode) });
       }}
       options={CODE_MODE_OPTIONS}
       value={
         work.settings === undefined
           ? undefined
-          : permissionModeOfWorkAccess(work.settings.defaultAccess)
+          : permissionModeOfFolderThreadAccess(work.settings.defaultAccess)
       }
     />
   );
 }
 
 function CodeDefaultMode(props: {
-  readonly client: Pick<CodeClient, "bootstrap" | "execute">;
+  readonly client: Pick<CheckoutThreadClient, "bootstrap" | "execute">;
   readonly connected: boolean;
 }) {
   const { client } = props;
-  const [settings, setSettings] = useState<CodeSettings>();
+  const [settings, setSettings] = useState<CheckoutSettings>();
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string>();
 
