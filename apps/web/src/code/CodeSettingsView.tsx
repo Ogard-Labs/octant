@@ -974,8 +974,8 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
             />
           </SettingRow>
           <SettingRow
-            description="Threads start only in a folder that uses Git."
-            more="Off, a thread can start without Git, and then has no branches, diffs or pull requests."
+            description="Lets threads start only in a folder that uses Git."
+            more="A folder that holds Git repositories counts too. Off, a thread can start without Git, and then has no branches, diffs or pull requests."
             label="Require a Git repository"
             focused={props.focusedSetting === "code-require-git"}
             scope="mode"

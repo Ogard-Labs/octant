@@ -302,6 +302,10 @@ describe("CodeSettingsView", () => {
 
     const requirement = screen.getByRole("switch", { name: "Require a Git repository" });
     expect(requirement).toBeChecked();
+    // Off to begin with, so its line says what on does and never how threads start now.
+    expect(
+      screen.getByText("Lets threads start only in a folder that uses Git."),
+    ).toBeInTheDocument();
     expect(screen.getByText(/a thread can start without Git/)).toBeInTheDocument();
     expect(screen.queryByRole("switch", { name: "Threads without a Project" })).toBeNull();
 
