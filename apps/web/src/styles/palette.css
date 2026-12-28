@@ -218,7 +218,10 @@
   flex-direction: column;
   gap: var(--oct-space-1);
   max-height: min(54vh, 480px);
-  padding: 8px 12px 12px;
+  padding: 8px 12px 4px;
+  /* Outside the scroll, so a list longer than its box never runs into the
+     line over the key hints. */
+  margin-bottom: 8px;
   overflow-y: auto;
 }
 

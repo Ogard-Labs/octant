@@ -172,10 +172,18 @@ html[data-octant-increased-contrast="true"] .octant-card {
   --accent: var(--octant-float-hover);
   --border: var(--octant-float-line);
   --oct-border: var(--octant-float-line);
+  /* The soft line is mixed for the page: on a dark float it was one step from
+     the fill, so the palette's footer had no line to see. */
+  --oct-border-soft: var(--octant-float-line);
   /* Muted read 3.6:1 on a dark float: meta takes the secondary ink. */
   --octant-text-muted: var(--octant-float-meta);
   --oct-meta: var(--octant-float-meta);
   --muted-foreground: var(--octant-float-meta);
+}
+
+/* The cards that ask keep the page's soft line for the rules they hold. */
+.ask-card:not(.canvas-choice *) {
+  --oct-border-soft: color-mix(in oklab, var(--octant-border) 55%, var(--octant-workspace));
 }
 
 /* Level 4, floating: frosted over the page content behind it (a blur and a

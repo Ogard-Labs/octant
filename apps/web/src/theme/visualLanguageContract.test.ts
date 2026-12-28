@@ -2344,6 +2344,23 @@ describe("the public-block visual language", () => {
       }
     });
 
+    it("rules a floating surface in the float's own line, the palette's footer included", () => {
+      // The soft line is mixed for the page: on a dark float it was one step
+      // from the fill, so the palette's list ran straight into its key hints.
+      const rebased = components.match(
+        /\.palette,\n\.toast \{([^}]*--octant-control:[^}]*)\}/,
+      )?.[1];
+      for (const line of ["--border", "--oct-border", "--oct-border-soft"]) {
+        expect(rebased, line).toContain(`${line}: var(--octant-float-line);`);
+      }
+      const palette = readFileSync(join(webRoot, "styles", "palette.css"), "utf8");
+      expect(palette).toMatch(
+        /\.command-palette__footer \{[^}]*border-top: 1px solid var\(--oct-border-soft\);/,
+      );
+      // The air above the line stands outside the scroll, so a long list keeps it.
+      expect(palette).toMatch(/\.command-palette__results \{[^}]*margin-bottom: 8px;/);
+    });
+
     it("draws every menu as one row: 32px, a 16px icon column, one gap, the Menu option type", () => {
       // The words stood 36px from a menu's edge in More tools, 40 in a thread's
       // context menu and 12 in the mode menu, in 12px and 13px type, behind
