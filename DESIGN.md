@@ -408,8 +408,9 @@ every other such provider (maintainer request, 2026-12-09). The ring and the bar
 take the mark's exact colour. In Settings › Usage any two providers can stand on
 each other, where the exact colours could not all be told apart, so a series takes
 the nearest shade of its hue that holds against every other one, with red-green
-colour blindness too (`PROVIDER_HISTORY_COLOR_FALLBACKS`, light and dark; a test
-measures every pair, 2026-12-28). Increased contrast always draws
+colour blindness too, and 3:1 on every bundled theme's page and card
+(`PROVIDER_HISTORY_COLOR_FALLBACKS`, light and dark; a test measures every pair
+and every ground, 2026-12-28). Increased contrast always draws
 Mono. Bundled presets lean every role toward one hue and carry their accent; a
 custom theme overrides only validated roles, and an incomplete or low-contrast
 import falls back. Every derived surface and wash above is computed from the

@@ -2541,8 +2541,8 @@ and a zero beside it as a day that cost nothing). Only a missing price is unknow
 whose cost is of the kind not chosen under Cost source reads **Recorded cost only** or **Estimate
 only**, with no outline for it, and a day with nothing else to draw stays empty.
 A part takes its provider's own hue, as its ring and its limit bars do, in the nearest
-shade that can be told from every other provider's, with red-green colour blindness too: any
-provider can be missing from a day, so any two can meet
+shade that shows on every bundled theme and can be told from every other provider's, with
+red-green colour blindness too: any provider can be missing from a day, so any two can meet
 ([Mono and custom themes](../../DESIGN.md#colour-roles-and-surfaces)). The dot on its row is the
 chart's legend, in the part's colour and texture. Providers without a colour of their own share
 one grey part with a fine diagonal hatch, named **Other** over the plot when there are several.

@@ -55,16 +55,17 @@ export const PROVIDER_USAGE_COLOR_FALLBACKS: Readonly<Record<string, string>> = 
  * The hues of the usage history's chart, where any two providers can stand on
  * each other. The marks' exact colours cannot all be told apart there, least
  * of all with red-green colour blindness, so each is the nearest shade of the
- * mark's own hue that can. The test measures every pair.
+ * mark's own hue that can and that stands at 3:1 on every bundled theme's page
+ * and card. The test measures every pair and every ground.
  */
 export const PROVIDER_HISTORY_COLOR_FALLBACKS: Readonly<
   Record<string, { readonly light: string; readonly dark: string }>
 > = {
   codex: { light: "#04775c", dark: "#10a480" },
-  claude: { light: "#ce7e50", dark: "#d87b44" },
-  opencode: { light: "#7897b2", dark: "#87beed" },
+  claude: { light: "#ca6d2f", dark: "#d87b44" },
+  opencode: { light: "#4c8bbe", dark: "#87beed" },
   "oh-my-pi": { light: "#b64f8a", dark: "#e677b6" },
-  pi: { light: "#3783ff", dark: "#4f8ef7" },
+  pi: { light: "#1668ff", dark: "#4f8ef7" },
 };
 
 /** Whether a provider's usage marks have a hue of their own. */

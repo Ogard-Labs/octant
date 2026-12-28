@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { contrastRatio, hexToOklch, oklabDistance, parseHexColor } from "./color";
+import { workspaceSurfaces } from "./contrast";
+import { THEME_PRESETS } from "./presets";
 import {
   PROVIDER_GLYPH_COLOR_FALLBACKS,
   PROVIDER_HISTORY_COLOR_FALLBACKS,
@@ -102,7 +104,7 @@ describe("a provider's colour in the history chart", () => {
 
   it("lets a caller's colour for a provider win, as its other usage marks do", () => {
     expect(providerHistoryColorForKind("claude")).toBe(
-      "var(--octant-glyph-claude, light-dark(#ce7e50, #d87b44))",
+      "var(--octant-glyph-claude, light-dark(#ca6d2f, #d87b44))",
     );
     expect(providerHistoryColorForKind("custom-endpoint")).toBeUndefined();
   });
@@ -127,12 +129,23 @@ describe("a provider's colour in the history chart", () => {
     },
   );
 
-  it.each(["light", "dark"] as const)("draws each %s shade at 3:1 or more on the page", (mode) => {
-    const page = getDefaultToken("workspace", mode);
-    for (const provider of providers) {
-      expect(contrastRatio(shadeOf(provider, mode), page), provider).toBeGreaterThanOrEqual(3);
-    }
-  });
+  it.each(["light", "dark"] as const)(
+    "draws each %s shade at 3:1 or more on every bundled page and card",
+    (mode) => {
+      const themes = THEME_PRESETS.flatMap(({ id, tokens }) => {
+        const own = tokens[mode];
+        return own === undefined ? [] : [{ id, ...workspaceSurfaces(own, mode) }];
+      });
+      expect(themes.map(({ base }) => base)).toContain(getDefaultToken("workspace", mode));
+      for (const { id, base, card } of themes) {
+        for (const provider of providers) {
+          const shade = shadeOf(provider, mode);
+          expect(contrastRatio(shade, base), `${provider}, ${id} page`).toBeGreaterThanOrEqual(3);
+          expect(contrastRatio(shade, card), `${provider}, ${id} card`).toBeGreaterThanOrEqual(3);
+        }
+      }
+    },
+  );
 
   it.each(["light", "dark"] as const)("keeps the hue of the provider's own mark in %s", (mode) => {
     for (const provider of providers) {
