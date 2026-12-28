@@ -299,7 +299,7 @@ export function createRoutineProposalTools(input: {
       }
     | undefined;
   /**
-   * Settings' "Start agent-created routines active at Full access", read at
+   * Settings' "Start agent-created automations active at Full access", read at
    * each call. Absent is off: a routine the agent suggests at Full access
    * starts paused.
    */

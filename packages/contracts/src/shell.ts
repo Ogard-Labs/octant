@@ -1758,7 +1758,7 @@ export const ShellSettings = Schema.Struct({
     Schema.withDecodingDefaultType(Effect.succeed(DEFAULT_WORKFLOW_SCRIPT_SECONDS)),
   ),
   /**
-   * "Start agent-created routines active at Full access": a routine an agent
+   * "Start agent-created automations active at Full access": a routine an agent
    * suggests while its turn runs at Full access starts enabled instead of
    * paused. On by default, since that level already lets the agent act
    * without asking; off keeps such a routine paused until the person enables
