@@ -1468,6 +1468,95 @@ describe("HubSettingsSection offers", () => {
   });
 });
 
+describe("HubSettingsSection answers", () => {
+  const REQUEST = "77777777-7777-4777-8777-777777777777";
+  /** A computer that sends setup offers and has accepted a sign-in it has not finished. */
+  const STATUS: Answer = {
+    status: 200,
+    body: {
+      hub: { enabled: false },
+      spoke: { membership: "none" },
+      provision: {
+        hub: { enabled: false, offers: [] },
+        direct: { enabled: true, offers: [] },
+        targets: [{ memberId: "box", name: "Devbox" }],
+        spoke: { offering: false, autoApply: [], proposals: [] },
+      },
+      signIn: {
+        hub: [],
+        targets: [],
+        spoke: {
+          accepting: true,
+          requests: [
+            {
+              from: "Home",
+              requestId: REQUEST,
+              state: "accepted",
+              kind: "codex-subscription",
+              expiresAt: "2026-12-14T18:00:00Z",
+            },
+          ],
+        },
+      },
+    },
+  };
+
+  it("draws what worked as done, whatever its words begin with", async () => {
+    const user = userEvent.setup();
+    renderHub({
+      status: STATUS,
+      provision: { status: 200, body: { status: "changed", enabled: false } },
+      "provision-offer": { status: 200, body: { status: "offered", delivered: 1 } },
+      "sign-in-check": { status: 200, body: { status: "ended", outcome: "signed-in" } },
+    });
+
+    await user.click(await screen.findByRole("button", { name: "Offer preview to Devbox" }));
+    expect(await screen.findByText("Offer received.")).toHaveClass("settings-state--success");
+    await user.click(screen.getByRole("switch", { name: "Send setup offers" }));
+    expect(await screen.findByText(/^Setup offers are off\./)).toHaveClass(
+      "settings-state--success",
+    );
+    await user.click(screen.getByRole("button", { name: "Check sign-in" }));
+    expect(await screen.findByText(/^Signed in\./)).toHaveClass("settings-state--success");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("draws what was refused or did not arrive as a failure", async () => {
+    const user = userEvent.setup();
+    renderHub({
+      status: STATUS,
+      provision: { status: 409, body: { status: "refused" } },
+      "provision-offer": { status: 200, body: { status: "offered", delivered: 0 } },
+      "sign-in-check": { status: 200, body: { status: "ended", outcome: "failed" } },
+    });
+
+    await user.click(await screen.findByRole("switch", { name: "Send setup offers" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Octant could not turn off offers.");
+    await user.click(screen.getByRole("button", { name: "Offer preview to Devbox" }));
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent("Offer could not be delivered."),
+    );
+    await user.click(screen.getByRole("button", { name: "Check sign-in" }));
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent("Octant could not read that sign-in."),
+    );
+  });
+
+  it("draws a sign-in that is not finished yet as neither", async () => {
+    const user = userEvent.setup();
+    renderHub({
+      status: STATUS,
+      "sign-in-check": { status: 200, body: { status: "pending" } },
+    });
+
+    await user.click(await screen.findByRole("button", { name: "Check sign-in" }));
+    const notice = (await screen.findByText(/^Not signed in yet\./)).closest('[role="status"]');
+    expect(notice).toHaveAttribute("data-tone", "neutral");
+    expect(notice).not.toHaveClass("settings-state--success");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
 describe("HubSettingsSection push sender", () => {
   const hubWithPush = (push: unknown) => ({
     hub: {

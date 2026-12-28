@@ -1389,6 +1389,11 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     settled: drawn(CONNECT_CONTINUE),
   },
   {
+    id: "settings-sign-in-check",
+    render: () => <OctantConnectScene state="signing-in" />,
+    settled: drawn('[aria-label="Incoming sign-in requests"] button'),
+  },
+  {
     id: "settings-sync-connect",
     render: () => <OctantConnectScene state="syncing" />,
     settled: drawn('[data-setting-id="sync-connect-code"] button'),

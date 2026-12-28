@@ -16,6 +16,7 @@ import type {
   RemoteAccessAdministrationBridge,
   RemotePendingPairingRequest,
 } from "../shell/hostBridge";
+import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
@@ -434,6 +435,18 @@ type StatusState =
   | { readonly kind: "error"; readonly message: string }
   | { readonly kind: "ready"; readonly status: HubStatus };
 
+/**
+ * What an action answered. It worked unless `outcome` says otherwise: the words
+ * are for the person, and nothing is read out of them.
+ */
+interface Answer {
+  readonly text: string;
+  /** What it says while names are hidden, where the words hold one. */
+  readonly masked?: string;
+  /** `waiting` is neither done nor failed, as a sign-in that is not finished yet. */
+  readonly outcome?: "failed" | "waiting";
+}
+
 /** How often the hub re-reads its pairing requests while a code is live. */
 const PENDING_POLL_MS = 3_000;
 
@@ -451,11 +464,9 @@ export function HubSettingsSection({
   const [state, setState] = useState<StatusState>({ kind: "loading" });
   const display = useSettingsDisplay();
   // Reapply masking at render time, including replies received after the display changed.
-  const [feedback, setMessage] = useState<
-    string | { readonly text: string; readonly masked: string }
-  >();
-  const message =
-    typeof feedback === "object" ? (display.enabled ? feedback.masked : feedback.text) : feedback;
+  const [feedback, setMessage] = useState<string | Answer>();
+  const shown: Answer | undefined = typeof feedback === "string" ? { text: feedback } : feedback;
+  const message = display.enabled ? (shown?.masked ?? shown?.text) : shown?.text;
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<ReadonlyArray<RemotePendingPairingRequest>>([]);
   const [removing, setRemoving] = useState<Member>();
@@ -576,11 +587,12 @@ export function HubSettingsSection({
         typeof kind === "string" && refusals[kind] !== undefined
           ? refusals[kind]
           : refusalText(reply, failure);
-      setMessage({ text, masked: "That action could not be completed." });
+      setMessage({ text, masked: "That action could not be completed.", outcome: "failed" });
     } catch (error) {
       setMessage({
         text: failureMessage(error, failure),
         masked: "That action could not be completed.",
+        outcome: "failed",
       });
     } finally {
       setBusy(false);
@@ -752,7 +764,10 @@ export function HubSettingsSection({
         computerId
           ? field(reply.body, "delivered") === 1
             ? "Offer received."
-            : "Offer could not be delivered. Check the connection and setup permissions."
+            : {
+                text: "Offer could not be delivered. Check the connection and setup permissions.",
+                outcome: "failed",
+              }
           : `Offered the ${channel} update channel. Each computer's person applies it.`,
       );
     }
@@ -814,15 +829,27 @@ export function HubSettingsSection({
         setMessage(
           field(reply.body, "outcome") === "signed-in"
             ? "Signed in. The hub is told the result."
-            : "Octant could not read that sign-in. The hub is told it failed.",
+            : {
+                text: "Octant could not read that sign-in. The hub is told it failed.",
+                outcome: "failed",
+              },
         );
       } else if (reply.status === 200 && answer === "pending") {
-        setMessage("Not signed in yet. Finish the sign-in in the terminal, then check again.");
+        setMessage({
+          text: "Not signed in yet. Finish the sign-in in the terminal, then check again.",
+          outcome: "waiting",
+        });
       } else {
-        setMessage(refusalText(reply, "Octant could not check that sign-in."));
+        setMessage({
+          text: refusalText(reply, "Octant could not check that sign-in."),
+          outcome: "failed",
+        });
       }
     } catch (error) {
-      setMessage(failureMessage(error, "Octant could not check that sign-in."));
+      setMessage({
+        text: failureMessage(error, "Octant could not check that sign-in."),
+        outcome: "failed",
+      });
     } finally {
       setBusy(false);
     }
@@ -1019,7 +1046,10 @@ export function HubSettingsSection({
         setMessage(`Denied ${item.deviceLabel}.`);
       }
     } catch (error) {
-      setMessage(failureMessage(error, "The decision was not applied."));
+      setMessage({
+        text: failureMessage(error, "The decision was not applied."),
+        outcome: "failed",
+      });
     }
     setPending(await pairing.listRemotePairingRequests().catch(() => []));
     await refresh();
@@ -1428,16 +1458,10 @@ export function HubSettingsSection({
               </SettingRow>
             </div>
           ) : null}
-          {message === undefined ? null : (
-            <SettingsState
-              kind={
-                /^(Approved|Denied|Removed|Left|Added|Confirm|Dismissed|The hub grant is saved|Standby order cleared|Wake service is|Accept moved threads is|Push sender is|Direct sending is|Apple key (stored|removed)|Apple notifications go|Google service account (stored|removed)|Offers are|Offered|Offer withdrawn|Offer applied|Hardware address|Saved\. A member|A member.s window can see this hub)/.test(
-                  message,
-                )
-                  ? "success"
-                  : "error"
-              }
-            >
+          {message === undefined ? null : shown?.outcome === "waiting" ? (
+            <OctantAlert layout="row">{message}</OctantAlert>
+          ) : (
+            <SettingsState kind={shown?.outcome === "failed" ? "error" : "success"}>
               {message}
             </SettingsState>
           )}

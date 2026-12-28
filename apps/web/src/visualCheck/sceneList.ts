@@ -300,6 +300,14 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     open: CONNECT_CONTINUE,
     waitFor: '[data-setting-id="connect-provider"]',
   },
+  // A sign-in another computer asked for, checked before it is finished: the
+  // answer is a plain notice, neither done nor failed.
+  {
+    id: "settings-sign-in-check",
+    scrollTo: '[aria-label="Incoming sign-in requests"]',
+    open: '[aria-label="Incoming sign-in requests"] button',
+    waitFor: ".settings-section .callout--row",
+  },
   // Artifacts kept in step through Octant Connect, then what is asked before a
   // code is made and before anything is sent.
   {
