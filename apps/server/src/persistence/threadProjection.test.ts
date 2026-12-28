@@ -46,6 +46,24 @@ const checkout = {
   checkoutId,
   bindingRevisionId: "00000000-0000-4000-8000-000000000007",
   repositoryId: "repo_" + "1".repeat(64),
+  linkedCheckouts: [
+    {
+      checkoutId: "00000000-0000-4000-8000-000000000008",
+      repositoryId: "repo_" + "2".repeat(64),
+      label: "App",
+    },
+  ],
+  workingDirectory: "packages/server",
+  modelOptionValues: { effort: "high" },
+  profileId: "00000000-0000-4000-8000-000000000009",
+  profileContext: { displayName: "Reviewer", approvedSkillIds: ["review"] },
+  toolConstraints: ["read", "search"],
+  strict: true,
+  autoApprove: true,
+  coordinator: true,
+  coordinatorBounds: { rounds: 2 },
+  coordinatorDoneWhen: { items: [{ kind: "thread-done", threadId: otherId }] },
+  unlinkedPullRequests: [{ owner: "team", repository: "project", number: 7, unlinkedAt: now }],
   executionPolicy: "approval-gated",
   permissionPersistence: "current-session",
   deliveryTarget: {
@@ -198,11 +216,10 @@ describe("one thread projection", () => {
       ).toBeUndefined();
       expect(readThreadRoutes(db, [id, otherId])).toEqual(new Map([[otherId, "work"]]));
       expect(readThreadWithoutFolder(db, id)).toEqual(text);
-      expect(readThreadWithCheckout(db, id)).toMatchObject({
+      expect(readThreadWithCheckout(db, id)).toEqual({
+        ...checkout,
         id,
-        projectId,
-        checkoutId,
-        executionPolicy: checkout.executionPolicy,
+        deliveryTarget: { ...legacyTarget, outcomeKind: "local-implementation" },
       });
       expect(readThread(db, otherId)).toEqual({ ...folder, access: "ask-first" });
       expect(db.prepare("SELECT thread_id FROM chat_turn_projection").all()).toEqual([

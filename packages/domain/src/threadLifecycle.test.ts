@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { decodeUtcTimestamp } from "@octant/contracts/events";
 import { decodeThread } from "@octant/contracts/thread";
+import { decodeThreadWithCheckout } from "@octant/contracts/code";
 import { threadActivityTime } from "./threadCompletionPolicy";
 import { createThread, editThread } from "./threadLifecycle";
 
@@ -98,6 +99,44 @@ describe("thread lifecycle", () => {
   it("rejects mixed grants during creation", () => {
     const restricted = decodeThread({ ...text, toolsOff: true, restartContinuationOff: true });
     expect(() => createThread({ ...restricted, access: "full-access" })).toThrow();
+  });
+
+  it.each([
+    { executionPolicy: "plan", planReturnPolicy: "approval-gated" },
+    { executionPolicy: "approval-gated", autoApprove: true },
+    { executionPolicy: "auto-accept-edits", permissionPersistence: "project-default" },
+    { executionPolicy: "full-access", fullAccessSandbox: true, fullAccessRunFlag: true },
+  ])("keeps $executionPolicy and checkout capabilities through ordinary edits", (posture) => {
+    const expected = decodeThreadWithCheckout({
+      ...checkout,
+      ...posture,
+      strict: true,
+      workingDirectory: "packages/app",
+      linkedCheckouts: [
+        {
+          checkoutId: "10000000-0000-4000-8000-000000000006",
+          repositoryId: "repo_" + "5".repeat(64),
+          label: "Library",
+        },
+      ],
+      toolConstraints: ["read", "edit"],
+      profileContext: { displayName: "Builder", approvedSkillIds: ["build"] },
+      coordinator: true,
+      coordinatorBounds: { rounds: 2 },
+    });
+    const { lifecycle: _lifecycle, updatedAt: _updatedAt, version: _version, ...seed } = expected;
+    const created = createThread(seed);
+    expect(created).toStrictEqual(expected);
+    const renamed = editThread(created, { kind: "rename", title: "Ship" }, rename);
+    const archived = editThread(renamed, { kind: "archive" }, archive);
+    const restored = editThread(archived, { kind: "restore" }, restore);
+    expect(decodeThreadWithCheckout(restored)).toStrictEqual({
+      ...expected,
+      title: "Ship",
+      version: 4,
+      quietUpdate: { at: rename, activityAt: start },
+      updatedAt: restore,
+    });
   });
 
   it("keeps provider and helper defaults absent until the host supplies a choice", () => {
