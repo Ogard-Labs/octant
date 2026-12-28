@@ -475,13 +475,15 @@ line instead.
    stand out before their colour is read.
 3. The computer opens the third line, this one included, by the name the window
    gives it: a server Project's alias, the remote computer's name or this
-   computer's. The working agent count, the pull request, the size of its stack, the
-   issue and the provider's mark close the line, in that order. A thread that worked
+   computer's. The working agent count, the pull request, the issue, the size of the
+   pull request's stack and the provider's mark close the line, in that order. A thread that worked
    through several pull requests shows how many more there are beside the newest one's
    mark ("+15"), whose number is in the tooltip and the hover card.
-   Let a long computer name shorten before a reference is dropped. In a narrow
-   sidebar the computer's mark stands for its name, and at the narrowest the issue's
-   "+N" is in its tooltip alone, so the pull request and the issue stay. A branch explicitly enabled in older
+   A busy line shows whole things (2026-12-28; it once read "This …", "PLAT…"). A
+   computer's name that does not fit whole, or by its first twelve characters when it
+   is longer, leaves the line, and its mark stands alone with the name in its tooltip.
+   Next go the stack's size and the issue's "+N", so the pull request's count and the
+   issue's key can be read. A branch explicitly enabled in older
    preferences stays beside the computer. A line a person arranged themselves
    keeps their order, except that a spacer with nothing left before it moves to
    the marks that end the line (the age, the provider); a line they start with a
@@ -655,10 +657,9 @@ the number or key of a pull request or issue. An unknown state stays neutral.
 Checks keep their own colour. Drawing either surface uses the navigation
 entry alone and asks no forge or tracker for more. The row's **Pull request** property shows or
 hides all three, and the details card below keeps the full lists. In a narrow
-sidebar the issue key truncates first, so its "+N" and the counts after it stay
-whole; its tooltip and name keep the whole key. Where the short key and its
-"+N" no longer fit, the list folds them together and keeps the ticket, so a
-linked issue does not leave the row while its glyph has room.
+sidebar the stack's size leaves the line first and the issue's "+N" next. A key
+that is still too long gives up the start of its team prefix, never its number
+("…FORM-12345"); its tooltip and name keep the whole key.
 
 Pointing at a row, or focusing it, opens its details card after a short delay,
 beside the sidebar. A row that arrives under a pointer at rest (a pin or a

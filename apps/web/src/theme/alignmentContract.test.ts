@@ -137,6 +137,20 @@ describe("the shell's edges and gaps", () => {
     );
     // What each place shows is one place's own; the ticket drops its key first.
     expect(shell).not.toMatch(/\.project-nav\[data-activity-feed\][^{]*issue-key/);
+    // The line shows whole things: what does not fit wraps out of a box one
+    // line tall, and a long key gives up its prefix, never its number.
+    for (const box of [
+      '.sidebar-navigation__thread-environment:not([data-display="name-only"])',
+      ".sidebar-navigation__thread-issue-run,\n.sidebar-navigation__thread-issue",
+    ]) {
+      expect(rule(shell, box), box).toMatch(/flex-wrap:\s*wrap/);
+      expect(rule(shell, box), box).toMatch(
+        /max-height:\s*max\(var\(--thread-line-context\), 16px\)/,
+      );
+    }
+    expect(rule(shell, ".sidebar-navigation__thread-issue-key")).toContain(
+      "grid-template-columns: minmax(0, max-content) max-content;",
+    );
   });
 
   it("collapses an empty place in the header's actions so it adds no second gap between controls", () => {

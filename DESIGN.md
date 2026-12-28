@@ -1739,8 +1739,9 @@ breaks.
   belongs to and how many other issues it wrote to, OCT-7 +2), each a 16px
   glyph, as is every glyph on the line, each with its words in a tooltip and the row's
   name, the worktree or branch chip in the mono face one step under the line
-  (12px), folded in the middle when long. In a narrow sidebar the issue key truncates first, and where even
-  its short form does not fit, the list keeps the ticket alone. Who started
+  (12px), folded in the middle when long. A narrow line keeps whole things: the computer's name
+  gives way to its mark, then the stack's size and the issue's "+N" leave, and only then does a long
+  key lose the start of its prefix. Who started
   the thread and a worker's coordinator are said on a line of their own, and a
   layout that carries the live step says on every Working row (while the view
   shows Status) what the turn is doing in plain words (Running bun bench.ts),
