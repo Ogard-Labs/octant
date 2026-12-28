@@ -16,7 +16,10 @@ export function PageSection(props: {
   readonly ariaLabel?: string;
   /** Why its rows are here, once for all of them, after the name. */
   readonly note?: string | undefined;
-  /** The state every row in the part shares, drawn before its name as on a Board lane. */
+  /**
+   * The state every row in the part shares, drawn before its name as on a Board
+   * lane. Every part of a page has one or none has, so their names start together.
+   */
   readonly mark?: { readonly state: StatusPresentation; readonly still: boolean } | undefined;
   readonly count?: number;
   /** What acts on the whole part, before its count. */

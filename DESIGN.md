@@ -3340,8 +3340,11 @@ Surface (measure 960px and centred, or wide)
   beside their list inside the column, behind one plain line: a page that widened for
   its detail moved its title and its list under the pointer.
 - **One list.** A list page's parts are `PageSection`: the part's name in 14px/500 at the
-  start, its count at the end, and the strong hairline under both. A part whose rows share
-  one state has that state's mark before its name, as a Board lane does (2026-12-28). Its rows are a
+  start, its count at the end, and the strong hairline under both. On one page every part has
+  its state's mark before its name, as a Board lane has, or none has, so the names start on
+  one edge (2026-12-28). Each part of Active work is one state, so all have it. Inbox and
+  the agents' Runs have none: a part there can hold several states (Other computers,
+  Ended). A part's rows are a
   `page-list`: 48px, 54px with a second line, both before Density's step, a faint
   hairline between them, the name at
   14px in the reading ink on the page's left edge and what places it (Project, state, time) at the end, each in a
