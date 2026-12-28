@@ -353,10 +353,10 @@ describe("theme fallback policy", () => {
 
     it("keeps enabled text readable on the painted workspace, card, composer, selected tab and popup at Soft", () => {
       for (const [mode, id, base, card, composer, selected, popup] of [
-        ["dark", "system", "#141519", "#1b1c21", "#1b1c21", "#2b2c30", "#212228"],
-        ["dark", "moss", "#0f1810", "#162017", "#162017", "#262e27", "#1c261d"],
-        ["dark", "slate", "#0e161d", "#151e25", "#151e25", "#252d33", "#1a242c"],
-        ["dark", "ink", "#05070a", "#0d1014", "#0d1014", "#1d1f22", "#13181c"],
+        ["dark", "system", "#141519", "#1b1c21", "#1b1c21", "#2a2b2f", "#212228"],
+        ["dark", "moss", "#0f1810", "#162017", "#162017", "#252d26", "#1c261d"],
+        ["dark", "slate", "#0e161d", "#151e25", "#151e25", "#242c32", "#1a242c"],
+        ["dark", "ink", "#05070a", "#0d1014", "#0d1014", "#1c1e21", "#13181c"],
         ["light", "system", "#ffffff", "#f5f6f8", "#ffffff", "#e8e8e9", "#ffffff"],
         ["light", "octant", "#f2f1ed", "#ebe9e4", "#fefefd", "#dddcd7", "#fcfcfb"],
       ] as const) {

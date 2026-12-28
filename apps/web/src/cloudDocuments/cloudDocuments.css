@@ -122,7 +122,7 @@
 
 .cloud-document-account__name {
   color: var(--oct-fg);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
 }
 
 /* A row that opens a list of its own ends in the arrow, as Settings' rows do. */

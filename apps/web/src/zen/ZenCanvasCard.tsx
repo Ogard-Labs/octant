@@ -48,14 +48,14 @@ export function ZenCanvasCard(props: ZenCanvasCardProps) {
         // surface, not this card's to repeat about a document it was only
         // pinned to name.
         if (outcome.kind !== "ready") {
-          setNotice("This canvas is unavailable.");
+          setNotice("This artifact is unavailable.");
           return;
         }
         setDefinition(outcome.version.definition);
         setNotice(undefined);
       })
       .catch(() => {
-        if (active) setNotice("This canvas is unavailable.");
+        if (active) setNotice("This artifact is unavailable.");
       })
       .finally(() => {
         if (active) setReading(false);
@@ -66,7 +66,7 @@ export function ZenCanvasCard(props: ZenCanvasCardProps) {
   if (definition === undefined) {
     return (
       <p className="zen-canvas-card__notice" role="status">
-        {notice ?? "Reading this canvas…"}
+        {notice ?? "Reading this artifact…"}
       </p>
     );
   }
@@ -76,7 +76,7 @@ export function ZenCanvasCard(props: ZenCanvasCardProps) {
       <div className="zen-canvas-card__chrome">
         <OctantButton
           size="icon"
-          aria-label="Re-read this canvas"
+          aria-label="Re-read this artifact"
           disabled={reading}
           onClick={() => setAttempt((previous) => previous + 1)}
           type="button"

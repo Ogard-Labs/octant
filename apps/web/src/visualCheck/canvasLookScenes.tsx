@@ -282,7 +282,7 @@ function CanvasLookPair(props: {
   readonly document?: unknown;
 }) {
   return (
-    <div aria-label="Canvas look" className="visual-check__looks" role="group">
+    <div aria-label="Artifact look" className="visual-check__looks" role="group">
       {props.pair.map(([look, scheme]) => (
         <div className="visual-check__look" key={`${look}-${scheme}`}>
           <CanvasDocument definition={lookDocument(look, scheme, props.blocks, props.document)} />
@@ -698,9 +698,9 @@ function NewCanvasDialog(props: { readonly children: ReactNode }) {
       onClose={() => undefined}
       open
     >
-      <section aria-label="Canvas tools" className="chat-workspace__canvas">
+      <section aria-label="Artifact tools" className="chat-workspace__canvas">
         <OctantDialogHeader title="New" titleId="visual-new-canvas-title" />
-        <section aria-label="Create Canvas" className="canvas-create-panel">
+        <section aria-label="Create artifact" className="canvas-create-panel">
           {props.children}
         </section>
       </section>
@@ -1688,7 +1688,7 @@ export const CANVAS_LOOK_RENDERERS = [
     ),
     settled: async () => {
       await drawn('.canvas-view[data-look="dark"] [aria-label="Open file docs/runbook.md"]')();
-      await drawn('.canvas-view[data-look="dark"] [aria-label="Open Canvas Q3 plan"]')();
+      await drawn('.canvas-view[data-look="dark"] [aria-label="Open artifact Q3 plan"]')();
       await facesLoaded();
     },
   },

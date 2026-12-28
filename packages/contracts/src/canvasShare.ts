@@ -262,13 +262,13 @@ export const CANVAS_SHARE_LOOKS_SCHEMA_VERSION = 22;
 // motion. A video's poster
 // moment stays too, with the video bytes it names.
 export const CANVAS_SHARE_DECK_KIT_SCHEMA_VERSION = 23;
-export const CANVAS_SHARE_DECK_KIT_REQUIREMENT = `The deck kit requires Canvas share version ${String(CANVAS_SHARE_DECK_KIT_SCHEMA_VERSION)}.`;
+export const CANVAS_SHARE_DECK_KIT_REQUIREMENT = `The deck kit requires artifact share version ${String(CANVAS_SHARE_DECK_KIT_SCHEMA_VERSION)}.`;
 // Version 24 accompanies Canvas schema version 38: a shared running design
 // carries its brand, which a running frame on the share is drawn in, and the
 // kit libraries it names. A public share service that cannot write a library
 // as pinned says such a design cannot run there rather than running it without.
 export const CANVAS_SHARE_RUNNING_KIT_SCHEMA_VERSION = 24;
-export const CANVAS_SHARE_RUNNING_KIT_REQUIREMENT = `Running brands and kit libraries require Canvas share version ${String(CANVAS_SHARE_RUNNING_KIT_SCHEMA_VERSION)}.`;
+export const CANVAS_SHARE_RUNNING_KIT_REQUIREMENT = `Running brands and kit libraries require artifact share version ${String(CANVAS_SHARE_RUNNING_KIT_SCHEMA_VERSION)}.`;
 // Version 25 accompanies Canvas schema version 39: a share carries the
 // document's header (subtitle, byline, date, and status), whether it begins
 // with a contents list, its numbered figures' captions, and its footnotes,
@@ -280,42 +280,42 @@ export const CANVAS_SHARE_FINISHED_DOCUMENT_SCHEMA_VERSION = 25;
 // markup does, and a design's components stay behind, because their
 // instances are already drawn in its frames.
 export const CANVAS_SHARE_REACT_PROTOTYPES_SCHEMA_VERSION = 26;
-export const CANVAS_SHARE_REACT_PROTOTYPES_REQUIREMENT = `React in the kit requires Canvas share version ${String(CANVAS_SHARE_REACT_PROTOTYPES_SCHEMA_VERSION)}.`;
+export const CANVAS_SHARE_REACT_PROTOTYPES_REQUIREMENT = `React in the kit requires artifact share version ${String(CANVAS_SHARE_REACT_PROTOTYPES_SCHEMA_VERSION)}.`;
 // Version 27 accompanies Canvas schema version 45: a shared whiteboard, which
 // leaves as drawn data, the same as a diagram.
 export const CANVAS_SHARE_WHITEBOARD_SCHEMA_VERSION = 27;
-export const CANVAS_SHARE_WHITEBOARD_REQUIREMENT = `Whiteboard blocks require Canvas share version ${String(CANVAS_SHARE_WHITEBOARD_SCHEMA_VERSION)}.`;
+export const CANVAS_SHARE_WHITEBOARD_REQUIREMENT = `Whiteboard blocks require artifact share version ${String(CANVAS_SHARE_WHITEBOARD_SCHEMA_VERSION)}.`;
 // Version 28 accompanies Canvas schema version 47: a shared running design
 // names the tables and sheets it reads, which leave with the share as blocks
 // of their own, so the authenticated viewer writes the share's own values
 // into its page. A design's motion (Canvas version 46) stays behind: a share
 // runs the page, and only a recording needs to know how long it plays.
 export const CANVAS_SHARE_DESIGN_DATA_SCHEMA_VERSION = 28;
-export const CANVAS_SHARE_DESIGN_DATA_REQUIREMENT = `A design that reads the Canvas's tables and sheets requires Canvas share version ${String(CANVAS_SHARE_DESIGN_DATA_SCHEMA_VERSION)}.`;
+export const CANVAS_SHARE_DESIGN_DATA_REQUIREMENT = `A design that reads the artifact's tables and sheets requires artifact share version ${String(CANVAS_SHARE_DESIGN_DATA_SCHEMA_VERSION)}.`;
 // Version 29 accompanies Canvas schema version 48: a shared waterfall, bullet,
 // or slope chart, with a waterfall step's `total` and a bullet row's `target`
 // and `bands`, which the share viewer draws as the window does and a public
 // link writes as the chart's readings table.
 export const CANVAS_SHARE_CHANGE_CHARTS_SCHEMA_VERSION = 29;
-export const CANVAS_SHARE_CHANGE_CHARTS_REQUIREMENT = `Waterfall, bullet, and slope charts require Canvas share version ${String(CANVAS_SHARE_CHANGE_CHARTS_SCHEMA_VERSION)}.`;
+export const CANVAS_SHARE_CHANGE_CHARTS_REQUIREMENT = `Waterfall, bullet, and slope charts require artifact share version ${String(CANVAS_SHARE_CHANGE_CHARTS_SCHEMA_VERSION)}.`;
 // Version 30 accompanies Canvas schema version 49: a chart's data story, its
 // steps' text and the state each sets, which a public link writes in order
 // under the chart's readings.
 export const CANVAS_SHARE_CHART_STORY_SCHEMA_VERSION = 30;
-export const CANVAS_SHARE_CHART_STORY_REQUIREMENT = `A chart's data story requires Canvas share version ${String(CANVAS_SHARE_CHART_STORY_SCHEMA_VERSION)}.`;
+export const CANVAS_SHARE_CHART_STORY_REQUIREMENT = `A chart's data story requires artifact share version ${String(CANVAS_SHARE_CHART_STORY_SCHEMA_VERSION)}.`;
 // Version 31 accompanies Canvas schema version 50: a sheet's summaries, as
 // the tables the host computed from its rows (a share never computes), which
 // a public link writes under the sheet. A block's named ranges stay behind:
 // a share carries formulas with the values the host worked out, and nothing
 // in a share evaluates a formula again.
 export const CANVAS_SHARE_SHEET_SUMMARIES_SCHEMA_VERSION = 31;
-export const CANVAS_SHARE_SHEET_SUMMARIES_REQUIREMENT = `A sheet's summaries require Canvas share version ${String(CANVAS_SHARE_SHEET_SUMMARIES_SCHEMA_VERSION)}.`;
+export const CANVAS_SHARE_SHEET_SUMMARIES_REQUIREMENT = `A sheet's summaries require artifact share version ${String(CANVAS_SHARE_SHEET_SUMMARIES_SCHEMA_VERSION)}.`;
 // Version 32 accompanies Canvas schema version 51: a picture placed on a
 // whiteboard, as an item naming one of the share's image blocks. The picture
 // leaves as that block's image, as any image block's does, and a public link
 // draws it in the board's picture instead of in the list.
 export const CANVAS_SHARE_WHITEBOARD_IMAGES_SCHEMA_VERSION = 32;
-export const CANVAS_SHARE_WHITEBOARD_IMAGES_REQUIREMENT = `A picture on a whiteboard requires Canvas share version ${String(CANVAS_SHARE_WHITEBOARD_IMAGES_SCHEMA_VERSION)}.`;
+export const CANVAS_SHARE_WHITEBOARD_IMAGES_REQUIREMENT = `A picture on a whiteboard requires artifact share version ${String(CANVAS_SHARE_WHITEBOARD_IMAGES_SCHEMA_VERSION)}.`;
 // Version 33 carries a deck slide's builds, with no Canvas version of its
 // own: Canvas version 37 brought them. The authenticated viewer's Present
 // steps through them as the window's does, and a public link steps through
@@ -323,7 +323,7 @@ export const CANVAS_SHARE_WHITEBOARD_IMAGES_REQUIREMENT = `A picture on a whiteb
 // behind with the row's id, and the deck's transition stays too: a share
 // moves between slides without motion.
 export const CANVAS_SHARE_DECK_BUILDS_SCHEMA_VERSION = 33;
-export const CANVAS_SHARE_DECK_BUILDS_REQUIREMENT = `A slide's builds require Canvas share version ${String(CANVAS_SHARE_DECK_BUILDS_SCHEMA_VERSION)}.`;
+export const CANVAS_SHARE_DECK_BUILDS_REQUIREMENT = `A slide's builds require artifact share version ${String(CANVAS_SHARE_DECK_BUILDS_SCHEMA_VERSION)}.`;
 // Version 34 accompanies Canvas schema version 52: a deck slide that shows a
 // design that runs script, with its `still`, the picture the host took of the
 // running page, carried as one of the share's images. The authenticated
@@ -331,32 +331,32 @@ export const CANVAS_SHARE_DECK_BUILDS_REQUIREMENT = `A slide's builds require Ca
 // and shows the still everywhere else; a public link shows the still and a
 // Run link.
 export const CANVAS_SHARE_RUNNING_SLIDES_SCHEMA_VERSION = 34;
-export const CANVAS_SHARE_RUNNING_SLIDES_REQUIREMENT = `A slide that runs script, and its still, require Canvas share version ${String(CANVAS_SHARE_RUNNING_SLIDES_SCHEMA_VERSION)}.`;
+export const CANVAS_SHARE_RUNNING_SLIDES_REQUIREMENT = `A slide that runs script, and its still, require artifact share version ${String(CANVAS_SHARE_RUNNING_SLIDES_SCHEMA_VERSION)}.`;
 // Version 35 accompanies Canvas schema version 53: a shared running design
 // may name reveal.js from the kit, which the share service writes into the
 // page it runs from its own pinned install, with the kit's stylesheet.
 export const CANVAS_SHARE_REVEAL_KIT_SCHEMA_VERSION = 35;
-export const CANVAS_SHARE_REVEAL_KIT_REQUIREMENT = `reveal.js in the kit requires Canvas share version ${String(CANVAS_SHARE_REVEAL_KIT_SCHEMA_VERSION)}.`;
+export const CANVAS_SHARE_REVEAL_KIT_REQUIREMENT = `reveal.js in the kit requires artifact share version ${String(CANVAS_SHARE_REVEAL_KIT_SCHEMA_VERSION)}.`;
 // Version 36 carries, with no Canvas version of its own, a running design's
 // frame written in JSX together with `runningHtml`: the same markup with each
 // JSX script turned into plain script by the host's pinned transform as the
 // share is built. A public link runs that; the share service transforms
 // nothing. It is carried only beside the JSX it stands for, and holds none.
 export const CANVAS_SHARE_JSX_SCRIPT_SCHEMA_VERSION = 36;
-export const CANVAS_SHARE_JSX_SCRIPT_REQUIREMENT = `A running frame's JSX carried as plain script requires Canvas share version ${String(CANVAS_SHARE_JSX_SCRIPT_SCHEMA_VERSION)}, beside the JSX it stands for, in a design that runs script, with no JSX of its own.`;
+export const CANVAS_SHARE_JSX_SCRIPT_REQUIREMENT = `A running frame's JSX carried as plain script requires artifact share version ${String(CANVAS_SHARE_JSX_SCRIPT_SCHEMA_VERSION)}, beside the JSX it stands for, in a design that runs script, with no JSX of its own.`;
 // Version 37 accompanies the Canvas version of cell formats
 // (`CANVAS_SHEET_CELL_FORMATS_SCHEMA_VERSION`): a range of cells in a
 // format of its own, which the share viewer reads its numbers in. A public
 // link writes a sheet's values as the host worked them out, as it always has.
 export const CANVAS_SHARE_SHEET_CELL_FORMATS_SCHEMA_VERSION = 37;
-export const CANVAS_SHARE_SHEET_CELL_FORMATS_REQUIREMENT = `A format on a range of cells requires Canvas share version ${String(CANVAS_SHARE_SHEET_CELL_FORMATS_SCHEMA_VERSION)}.`;
+export const CANVAS_SHARE_SHEET_CELL_FORMATS_REQUIREMENT = `A format on a range of cells requires artifact share version ${String(CANVAS_SHARE_SHEET_CELL_FORMATS_SCHEMA_VERSION)}.`;
 // Version 38 lets a dashboard's filters travel: each filter's column label and
 // values, and for each chart placed in it and drawn down one column of the
 // filtered sheet, which value each point holds in each filter, all worked out
 // by the host. The share viewer only hides the points a pick leaves out; a
 // public link draws the dashboard unfiltered, as it always has.
 export const CANVAS_SHARE_DASHBOARD_FILTERS_SCHEMA_VERSION = 38;
-export const CANVAS_SHARE_DASHBOARD_FILTERS_REQUIREMENT = `A dashboard's filters require Canvas share version ${String(CANVAS_SHARE_DASHBOARD_FILTERS_SCHEMA_VERSION)}.`;
+export const CANVAS_SHARE_DASHBOARD_FILTERS_REQUIREMENT = `A dashboard's filters require artifact share version ${String(CANVAS_SHARE_DASHBOARD_FILTERS_SCHEMA_VERSION)}.`;
 /** The most filters a shared dashboard offers, as many as a dashboard names. */
 export const CANVAS_SHARE_DASHBOARD_MAX_FILTERS = 3;
 /** The most values a shared filter lists, as many as the window offers. */
@@ -369,7 +369,7 @@ export const CANVAS_SHARE_DASHBOARD_FILTER_MAX_POINTS = CANVAS_MAX_SPREADSHEET_R
 // from a sheet leaves with the rows behind it, as the host read them, so a
 // snapshot's reader opens them without a sheet. A public link carries none.
 export const CANVAS_SHARE_SHEET_ROWS_SCHEMA_VERSION = 39;
-export const CANVAS_SHARE_SHEET_ROWS_REQUIREMENT = `The rows behind a metric or table require Canvas share version ${String(CANVAS_SHARE_SHEET_ROWS_SCHEMA_VERSION)}.`;
+export const CANVAS_SHARE_SHEET_ROWS_REQUIREMENT = `The rows behind a metric or table require artifact share version ${String(CANVAS_SHARE_SHEET_ROWS_SCHEMA_VERSION)}.`;
 
 export const CANVAS_SHARE_SCHEMA_VERSION = 39 as const;
 // The newest Canvas block version a share at this version names: sheet
@@ -680,18 +680,18 @@ function exportTextHasNoSecrets(value: string): boolean {
 
 const ExportLabel = boundedNonEmptyText(512).check(
   Schema.makeFilter((value) => exportTextHasNoSecrets(value), {
-    message: "Canvas export labels must not contain secret-bearing text.",
+    message: "Artifact export labels must not contain secret-bearing text.",
   }),
 );
 
 const ExportText = boundedText(32_768).check(
   Schema.makeFilter((value) => exportTextHasNoSecrets(value), {
-    message: "Canvas export text must not contain secret-bearing values.",
+    message: "Artifact export text must not contain secret-bearing values.",
   }),
 );
 const ExportNonEmptyText = boundedNonEmptyText(32_768).check(
   Schema.makeFilter((value) => exportTextHasNoSecrets(value), {
-    message: "Canvas export text must not contain secret-bearing values.",
+    message: "Artifact export text must not contain secret-bearing values.",
   }),
 );
 const ExportMatrixNote = ExportText.check(Schema.isMaxLength(CANVAS_MAX_MATRIX_NOTE_LENGTH));
@@ -724,7 +724,7 @@ const ExportUrl = Schema.String.check(
         return false;
       }
     },
-    { message: "Canvas export links must be credential-free http(s) URLs." },
+    { message: "Artifact export links must be credential-free http(s) URLs." },
   ),
 );
 const ExportScalar = Schema.Union([ExportText, Schema.Number, Schema.Boolean, Schema.Null]);
@@ -831,7 +831,7 @@ export const CanvasStaticExportBlock = Schema.Union([
     label: ExportLabel,
     value: Schema.Number.check(
       Schema.makeFilter((value) => Number.isFinite(value) && value >= 0 && value <= 1, {
-        message: "Canvas export progress values must be finite numbers between 0 and 1.",
+        message: "Artifact export progress values must be finite numbers between 0 and 1.",
       }),
     ),
     detail: Schema.optional(ExportText),
@@ -1601,7 +1601,7 @@ export const CanvasStaticExportBlock = Schema.Union([
                   (option.description === undefined || exportTextHasNoSecrets(option.description)),
               ),
           ),
-        { message: "Canvas export questions must not contain secret-bearing text." },
+        { message: "Artifact export questions must not contain secret-bearing text." },
       ),
     ),
     // Sections group and title the questions; like the questions, they leave
@@ -1629,7 +1629,7 @@ export const CanvasStaticExportBlock = Schema.Union([
                 exportTextHasNoSecrets(section.title) &&
                 (section.intro === undefined || exportTextHasNoSecrets(section.intro)),
             ),
-          { message: "Canvas export sections must not contain secret-bearing text." },
+          { message: "Artifact export sections must not contain secret-bearing text." },
         ),
       ),
     ),
@@ -1901,7 +1901,7 @@ export const CanvasStaticExportDocument = Schema.Struct({
   exportedAt: UtcTimestamp,
   title: boundedNonEmptyText(256).check(
     Schema.makeFilter((value) => isCanvasShareSafeText(value), {
-      message: "Canvas export document titles must not contain secrets or host paths.",
+      message: "Artifact export document titles must not contain secrets or host paths.",
     }),
   ),
   channel: Schema.Literals(["static-export", "authenticated-snapshot"]),
@@ -1932,7 +1932,7 @@ export const CanvasStaticExportDocument = Schema.Struct({
       (document) =>
         document.schemaVersion >= CANVAS_SHARE_IMAGES_SCHEMA_VERSION ||
         !carriesShareImages(document),
-      { message: "Shared images require Canvas share version 18." },
+      { message: "Shared images require artifact share version 18." },
     ),
     Schema.makeFilter((document) => canvasShareImagesAreConsistent(document), {
       message:
@@ -1940,13 +1940,13 @@ export const CanvasStaticExportDocument = Schema.Struct({
     }),
     Schema.makeFilter((document) => canvasShareLookIsAdmitted(document, document.schemaVersion), {
       message:
-        "A share's look must name its scheme, and a look or a brand that names its scheme or a bundled face requires Canvas share version 22.",
+        "A share's look must name its scheme, and a look or a brand that names its scheme or a bundled face requires artifact share version 22.",
     }),
     Schema.makeFilter(
       (document) =>
         document.schemaVersion >= CANVAS_SHARE_FINISHED_DOCUMENT_SCHEMA_VERSION ||
         document.document === undefined,
-      { message: "A shared document header, figures, or notes require Canvas share version 25." },
+      { message: "A shared document header, figures, or notes require artifact share version 25." },
     ), // Same version gate as the live definition: mockup blocks are declared by
     // share version 2, which accompanies Canvas schema version 3. A v1
     // document carrying one is refused at decode, not partially rendered.
@@ -1954,7 +1954,7 @@ export const CanvasStaticExportDocument = Schema.Struct({
       (document) =>
         document.schemaVersion >= CANVAS_SHARE_MOCKUP_SCHEMA_VERSION ||
         !document.blocks.some((block) => block.kind === "mockup"),
-      { message: "Mockup blocks require Canvas share version 2." },
+      { message: "Mockup blocks require artifact share version 2." },
     ),
     Schema.makeFilter(
       (document) =>
@@ -1962,38 +1962,38 @@ export const CanvasStaticExportDocument = Schema.Struct({
         !document.blocks.some(exportBlockUsesVisuals),
       {
         message:
-          "Treemap, heatmap, and bar-list blocks, number formats on charts and table columns, table column displays, and a board's own layout require Canvas share version 3.",
+          "Treemap, heatmap, and bar-list blocks, number formats on charts and table columns, table column displays, and a board's own layout require artifact share version 3.",
       },
     ),
     Schema.makeFilter(
       (document) =>
         document.schemaVersion >= CANVAS_SHARE_COMPARISON_MATRIX_SCHEMA_VERSION ||
         !document.blocks.some((block) => block.kind === "comparison-matrix"),
-      { message: "Comparison matrix blocks require Canvas share version 4." },
+      { message: "Comparison matrix blocks require artifact share version 4." },
     ),
     Schema.makeFilter(
       (document) =>
         document.schemaVersion >= CANVAS_SHARE_MATH_SCHEMA_VERSION ||
         !document.blocks.some((block) => block.kind === "math"),
-      { message: "Math blocks require Canvas share version 5." },
+      { message: "Math blocks require artifact share version 5." },
     ),
     Schema.makeFilter(
       (document) =>
         document.schemaVersion >= CANVAS_SHARE_MOCKUP_CATALOG_SCHEMA_VERSION ||
         !document.blocks.some(canvasMockupUsesCatalog),
-      { message: "A mockup that uses the catalog requires Canvas share version 6." },
+      { message: "A mockup that uses the catalog requires artifact share version 6." },
     ),
     Schema.makeFilter(
       (document) =>
         document.schemaVersion >= CANVAS_SHARE_FLOW_CHARTS_SCHEMA_VERSION ||
         !document.blocks.some(canvasChartUsesFlowTypes),
-      { message: "Funnel, radar, and sankey charts require Canvas share version 7." },
+      { message: "Funnel, radar, and sankey charts require artifact share version 7." },
     ),
     Schema.makeFilter(
       (document) =>
         document.schemaVersion >= CANVAS_SHARE_DASHBOARD_SCHEMA_VERSION ||
         !document.blocks.some((block) => block.kind === "dashboard"),
-      { message: "Dashboard blocks require Canvas share version 8." },
+      { message: "Dashboard blocks require artifact share version 8." },
     ),
     Schema.makeFilter(
       (document) =>
@@ -2006,14 +2006,14 @@ export const CanvasStaticExportDocument = Schema.Struct({
         ),
       {
         message:
-          "Tabs, columns, diagram edge styles and tones, group tones, and the plan's Gantt view require Canvas share version 9.",
+          "Tabs, columns, diagram edge styles and tones, group tones, and the plan's Gantt view require artifact share version 9.",
       },
     ),
     Schema.makeFilter(
       (document) =>
         document.schemaVersion >= CANVAS_SHARE_FRAMES_SCHEMA_VERSION ||
         !document.blocks.some((block) => block.kind === "design"),
-      { message: "Design frames require Canvas share version 10." },
+      { message: "Design frames require artifact share version 10." },
     ),
     Schema.makeFilter(
       (document) =>
@@ -2023,7 +2023,7 @@ export const CanvasStaticExportDocument = Schema.Struct({
         ),
       {
         message:
-          "Brand tokens and diagram icons, details, and nested groups require Canvas share version 11.",
+          "Brand tokens and diagram icons, details, and nested groups require artifact share version 11.",
       },
     ),
     Schema.makeFilter(
@@ -2048,7 +2048,7 @@ export const CanvasStaticExportDocument = Schema.Struct({
           !document.blocks.some((block) => block.kind === "map")),
       {
         message:
-          "Flow blocks require Canvas share version 12, the mockup library requires Canvas share version 13, a deck block requires Canvas share version 14, flow callouts require Canvas share version 15, a choice block requires Canvas share version 16, a decision form's sections and notes require Canvas share version 17, video or spreadsheet blocks require Canvas share version 19, and map blocks require Canvas share version 21.",
+          "Flow blocks require artifact share version 12, the mockup library requires artifact share version 13, a deck block requires artifact share version 14, flow callouts require artifact share version 15, a choice block requires artifact share version 16, a decision form's sections and notes require artifact share version 17, video or spreadsheet blocks require artifact share version 19, and map blocks require artifact share version 21.",
       },
     ),
     Schema.makeFilter(
@@ -2479,7 +2479,7 @@ export const CanvasStaticExportReceipt = Schema.Struct({
   note: Schema.optional(
     boundedNonEmptyText(512).check(
       Schema.makeFilter((value) => exportTextHasNoSecrets(value), {
-        message: "Canvas export notes must not contain secret-bearing or host-path text.",
+        message: "Artifact export notes must not contain secret-bearing or host-path text.",
       }),
     ),
   ),
@@ -2493,7 +2493,7 @@ export const CanvasStaticExportReceipt = Schema.Struct({
         receipt.document.threatModelId === "canvas-share-static-export-v1",
       {
         message:
-          "Canvas static export receipts must embed only static-export documents and threat models.",
+          "Artifact static export receipts must embed only static-export documents and threat models.",
       },
     ),
   );

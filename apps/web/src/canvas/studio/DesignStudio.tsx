@@ -1088,7 +1088,7 @@ export function DesignStudio({
   const handleAsk = useCallback(
     async (prompt: string): Promise<DesignStudioAgentOutcome> => {
       if (host?.ask === undefined) {
-        return { status: "refused", message: "This Canvas has no thread to ask." };
+        return { status: "refused", message: "This artifact has no thread to ask." };
       }
       const blockId = String(block.blockId);
       const content = JSON.stringify([blockId, prompt, picks, marks]);
@@ -2108,7 +2108,7 @@ export function DesignStudio({
                         }) ??
                         Promise.resolve<DesignStudioAgentOutcome>({
                           status: "refused",
-                          message: "This Canvas has no thread to ask.",
+                          message: "This artifact has no thread to ask.",
                         }),
                     })}
                 {...(host?.generateImage === undefined
@@ -2123,7 +2123,7 @@ export function DesignStudio({
                         }) ??
                         Promise.resolve<DesignStudioAgentOutcome>({
                           status: "refused",
-                          message: "This Canvas has no thread to ask.",
+                          message: "This artifact has no thread to ask.",
                         }),
                     })}
               />

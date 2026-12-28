@@ -18,12 +18,12 @@
 .ask-card[hidden] {
   display: none;
 }
-/* A card that asks is narrower than the composer: the composer stays the
-   widest thing at a thread's foot, and a question is read at a card's measure
-   (maintainer decision, 2026-12-23). The one expression is `--oct-foot-width`,
-   which the folded line and the notice pill take as their widest. It follows
-   the stack, never the window, and has no breakpoint: in a narrow pane the
-   card is as wide as the composer. */
+/* A card that asks is narrower than the composer at every width: the composer
+   stays the widest thing at a thread's foot, and a question is read at a card's
+   measure (maintainer decisions, 2026-12-23 and 2026-12-27). The one expression
+   is `--oct-foot-width`, which the folded line and the notice pill take as
+   their widest. It follows the stack, never the window, and has no breakpoint:
+   in a narrow pane the card keeps 16px inside the composer at each side. */
 .ask-stack > :not(.thread-pill, .visually-hidden) {
   width: var(--oct-foot-width);
   margin-inline: auto;

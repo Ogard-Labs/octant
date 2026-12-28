@@ -859,7 +859,7 @@ describe("Canvas share contracts", () => {
     for (const block of [branded, kitted]) {
       expect(() =>
         decodeCanvasStaticExportDocument({ ...document, schemaVersion: 23, blocks: [block] }),
-      ).toThrow("Running brands and kit libraries require Canvas share version 24.");
+      ).toThrow("Running brands and kit libraries require artifact share version 24.");
     }
     // A static design's brand keeps its earlier floor.
     const { runsScript: _runsScript, ...still } = branded;
@@ -889,7 +889,7 @@ describe("Canvas share contracts", () => {
     expect(shared.blocks).toEqual([board]);
     expect(() =>
       decodeCanvasStaticExportDocument({ ...document, schemaVersion: 26, blocks: [board] }),
-    ).toThrow("Whiteboard blocks require Canvas share version 27.");
+    ).toThrow("Whiteboard blocks require artifact share version 27.");
   });
 
   it("carries the tables and sheets a running design reads from share version 28", () => {
@@ -924,7 +924,7 @@ describe("Canvas share contracts", () => {
         blocks: [sales, calculator],
       }),
     ).toThrow(
-      "A design that reads the Canvas's tables and sheets requires Canvas share version 28.",
+      "A design that reads the artifact's tables and sheets requires artifact share version 28.",
     );
   });
 
@@ -985,7 +985,7 @@ describe("Canvas share contracts", () => {
     for (const block of [waterfall, bullet, slope]) {
       expect(() =>
         decodeCanvasStaticExportDocument({ ...document, schemaVersion: 28, blocks: [block] }),
-      ).toThrow("Waterfall, bullet, and slope charts require Canvas share version 29.");
+      ).toThrow("Waterfall, bullet, and slope charts require artifact share version 29.");
     }
   });
 
@@ -1026,7 +1026,7 @@ describe("Canvas share contracts", () => {
     expect(shared.blocks).toEqual([story]);
     expect(() =>
       decodeCanvasStaticExportDocument({ ...document, schemaVersion: 29, blocks: [story] }),
-    ).toThrow("A chart's data story requires Canvas share version 30.");
+    ).toThrow("A chart's data story requires artifact share version 30.");
     expect(() =>
       decodeCanvasStaticExportDocument({
         ...document,
@@ -1083,7 +1083,7 @@ describe("Canvas share contracts", () => {
     expect(shared.blocks).toEqual([book]);
     expect(() =>
       decodeCanvasStaticExportDocument({ ...document, schemaVersion: 30, blocks: [book] }),
-    ).toThrow("A sheet's summaries require Canvas share version 31.");
+    ).toThrow("A sheet's summaries require artifact share version 31.");
     const [sheet] = book.sheets;
     const [summary] = sheet?.summaries ?? [];
     expect(() =>
@@ -1148,7 +1148,7 @@ describe("Canvas share contracts", () => {
     };
     expect(decodeCanvasStaticExportDocument(shared)).toEqual(shared);
     expect(() => decodeCanvasStaticExportDocument({ ...shared, schemaVersion: 31 })).toThrow(
-      "A picture on a whiteboard requires Canvas share version 32.",
+      "A picture on a whiteboard requires artifact share version 32.",
     );
     // The board names the picture; its bytes leave only as the image block's.
     const [item] = board.items;
@@ -1203,7 +1203,7 @@ describe("Canvas share contracts", () => {
     };
     expect(decodeCanvasStaticExportDocument(shared)).toEqual(shared);
     expect(() => decodeCanvasStaticExportDocument({ ...shared, schemaVersion: 33 })).toThrow(
-      "A slide that runs script, and its still, require Canvas share version 34.",
+      "A slide that runs script, and its still, require artifact share version 34.",
     );
     // A slide that runs script needs the version even when the host drew no still.
     const undrawn = {
@@ -1219,7 +1219,7 @@ describe("Canvas share contracts", () => {
         schemaVersion: 33,
         blocks: [scene, total, undrawn],
       }),
-    ).toThrow("A slide that runs script, and its still, require Canvas share version 34.");
+    ).toThrow("A slide that runs script, and its still, require artifact share version 34.");
     // A still is one of the share's images, so it names one the share carries.
     expect(() =>
       decodeCanvasStaticExportDocument({
@@ -1260,7 +1260,7 @@ describe("Canvas share contracts", () => {
         schemaVersion: 34,
         blocks: [{ ...slideshow, schemaVersion: 52 }],
       }),
-    ).toThrow("reveal.js in the kit requires Canvas share version 35.");
+    ).toThrow("reveal.js in the kit requires artifact share version 35.");
   });
 
   it("carries a running frame's JSX as plain script from share version 36, only beside the JSX", () => {
@@ -1281,7 +1281,7 @@ describe("Canvas share contracts", () => {
       decodeCanvasStaticExportDocument({ ...document, schemaVersion, blocks: [block] });
     expect(at(CANVAS_SHARE_JSX_SCRIPT_SCHEMA_VERSION, prototype).blocks).toEqual([prototype]);
     const requirement =
-      "A running frame's JSX carried as plain script requires Canvas share version 36";
+      "A running frame's JSX carried as plain script requires artifact share version 36";
     expect(() => at(35, prototype)).toThrow(requirement);
     // Never beside a frame with no JSX, nor holding JSX itself, nor where
     // nothing runs.
@@ -1330,7 +1330,7 @@ describe("Canvas share contracts", () => {
     expect(shared.blocks).toEqual([book]);
     expect(() =>
       decodeCanvasStaticExportDocument({ ...document, schemaVersion: 36, blocks: [book] }),
-    ).toThrow("A format on a range of cells requires Canvas share version 37.");
+    ).toThrow("A format on a range of cells requires artifact share version 37.");
     const [sheet] = book.sheets;
     expect(() =>
       decodeCanvasStaticExportDocument({
@@ -1369,7 +1369,7 @@ describe("Canvas share contracts", () => {
     expect(shared.blocks).toEqual([prototype]);
     expect(() =>
       decodeCanvasStaticExportDocument({ ...document, schemaVersion: 25, blocks: [prototype] }),
-    ).toThrow("React in the kit requires Canvas share version 26.");
+    ).toThrow("React in the kit requires artifact share version 26.");
     // The other kit libraries keep their earlier floor.
     expect(() =>
       decodeCanvasStaticExportDocument({
@@ -1804,7 +1804,7 @@ describe("Canvas share contracts", () => {
         schemaVersion: 37,
         blocks: [dashboard, chart],
       }),
-    ).toThrow("A dashboard's filters require Canvas share version 38.");
+    ).toThrow("A dashboard's filters require artifact share version 38.");
     const withFilters = (filters: unknown, blocks: ReadonlyArray<unknown> = [chart]) =>
       decodeCanvasStaticExportDocument({
         ...document,
@@ -1872,7 +1872,7 @@ describe("Canvas share contracts", () => {
     expect(shared.blocks).toEqual([metric, table]);
     expect(() =>
       decodeCanvasStaticExportDocument({ ...document, schemaVersion: 38, blocks: [metric] }),
-    ).toThrow("The rows behind a metric or table require Canvas share version 39.");
+    ).toThrow("The rows behind a metric or table require artifact share version 39.");
     // A row short of a value, or a table whose rows behind it are not its
     // own rows one for one, is refused.
     expect(() =>

@@ -227,7 +227,7 @@ async function createShare(
   const { document, expiry, password } = parsed.value;
   const textBytes = documentTextBytes(document);
   if (textBytes > ctx.config.maxDocumentBytes) {
-    return refusal("too-large", "The Canvas is larger than this service accepts.");
+    return refusal("too-large", "The artifact is larger than this service accepts.");
   }
   const owned = parsed.value.kind === "canvas-public-share-owned-create" ? parsed.value : undefined;
   if (owned !== undefined && ownedId(owned.ownerSecret) !== String(owned.shareId))
@@ -346,7 +346,7 @@ async function updateShare(request: Request, ctx: ServiceContext, id: string): P
   const { document, expiry, password } = parsed.value;
   const textBytes = documentTextBytes(document);
   if (textBytes > ctx.config.maxDocumentBytes) {
-    return refusal("too-large", "The Canvas is larger than this service accepts.");
+    return refusal("too-large", "The artifact is larger than this service accepts.");
   }
   const now = ctx.store.now();
   // An absent password keeps the link's existing one; an update never removes it.

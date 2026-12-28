@@ -117,6 +117,9 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "qa-device-self-full", narrow: true },
   // New thread, from its own component; Home is a page of its own.
   { id: "new-thread", narrow: true },
+  // The same page with Coordinator on: a line under the question, Limits beside
+  // the pressed option, and the composer where it was.
+  { id: "new-thread-coordinator", narrow: true },
   // "/" waits in the box; a press in it opens the command menu.
   { id: "new-thread-commands", open: ".composer-input" },
   // The same menu with Octant's artifact commands, narrowed to two of them.
@@ -486,6 +489,8 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     narrow: true,
     open: ".composer-pills > .thread-pill:first-of-type > .work-pill__open",
   },
+  // What a reply offered next, as cards over the composer and narrower than it.
+  { id: "composer-follow-ups", narrow: true },
   // Links and references in a thread, each kind in one recipe.
   { id: "reading-references" },
   // The shared control recipes together, with the pointer on the button whose

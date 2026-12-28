@@ -86,7 +86,7 @@ const populated: HostDataMap = {
         },
         artifacts: [
           {
-            name: "Canvas and library artifacts",
+            name: "Artifacts and saved library files",
             location: {
               kind: "known",
               path: "/Users/ada/Library/Application Support/Octant/octant.sqlite3",

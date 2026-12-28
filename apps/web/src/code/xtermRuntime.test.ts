@@ -731,10 +731,10 @@ describe("Xterm runtime", () => {
         minimumContrastRatio: 4.5,
         theme: expect.objectContaining({
           background: "#141519",
-          foreground: "#e3e5ea",
+          foreground: "#d8dadf",
           black: "#0e0f12",
           red: "#d95778",
-          brightBlack: "#8d919c",
+          brightBlack: "#868a94",
         }),
       }),
     );
@@ -871,7 +871,7 @@ describe("Xterm runtime", () => {
 
     expect(mocks.terminal).toHaveBeenCalledWith(
       expect.objectContaining({
-        theme: expect.objectContaining({ background: "#141519", foreground: "#e3e5ea" }),
+        theme: expect.objectContaining({ background: "#141519", foreground: "#d8dadf" }),
       }),
     );
     session.dispose();

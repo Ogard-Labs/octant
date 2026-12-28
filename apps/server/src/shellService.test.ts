@@ -994,7 +994,7 @@ describe("ShellService", () => {
               schemaVersion: 1,
               kind: "heading",
               level: 1,
-              text: "A bounded Canvas",
+              text: "A bounded artifact",
             },
           ],
         },
@@ -1265,7 +1265,7 @@ describe("ShellService", () => {
     });
     expect(live.fixture.append).toHaveBeenCalledOnce();
     const deleted = open("deleted");
-    expect(() => deleted.run()).toThrow(/Chat Canvas owned by its thread/);
+    expect(() => deleted.run()).toThrow(/Chat artifact owned by its thread/);
     expect(deleted.fixture.append).not.toHaveBeenCalled();
   });
 

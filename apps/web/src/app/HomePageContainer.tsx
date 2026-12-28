@@ -162,6 +162,7 @@ export function HomePageContainer({
       customization={customization}
       displayName={boardSources.settings?.userProfile.displayName}
       onCustomizationChange={changeCustomization}
+      onNewThread={actions.startNewThread}
       sources={homeSources}
     />
   );

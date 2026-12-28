@@ -1084,7 +1084,7 @@ describe("running prototype", () => {
     const { runtime } = runRuntime({
       start: async () => ({
         kind: "refused",
-        reason: "That prototype is not in this Canvas version.",
+        reason: "That prototype is not in this artifact version.",
       }),
     });
     render(
@@ -1094,7 +1094,9 @@ describe("running prototype", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Run" }));
-    expect(await screen.findByText("That prototype is not in this Canvas version.")).toBeVisible();
+    expect(
+      await screen.findByText("That prototype is not in this artifact version."),
+    ).toBeVisible();
     expect(frames(document)).toHaveLength(0);
   });
 

@@ -154,11 +154,11 @@ describe("tabs side by side", () => {
     );
     expect(screen.getByRole("tab", { name: "Chat 0, thread" })).toHaveTextContent("Chat 0");
     // The Canvas reads its own name; its accessible name adds the kind.
-    expect(screen.getByRole("tab", { name: "Chat 0, Canvas" })).toHaveTextContent(/^Chat 0/);
-    await user.click(screen.getByRole("tab", { name: "Chat 0, Canvas" }));
+    expect(screen.getByRole("tab", { name: "Chat 0, Artifact" })).toHaveTextContent(/^Chat 0/);
+    await user.click(screen.getByRole("tab", { name: "Chat 0, Artifact" }));
     expect(onActivateContentTab).toHaveBeenCalledWith(firstPaneId, canvas.id);
     expect(screen.getByRole("button", { name: "Close Chat 0, thread" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Close Chat 0, Canvas" }));
+    await user.click(screen.getByRole("button", { name: "Close Chat 0, Artifact" }));
     expect(onCloseContentTab).toHaveBeenCalledWith(firstPaneId, canvas.id);
   });
 

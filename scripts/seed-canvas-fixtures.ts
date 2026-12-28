@@ -122,7 +122,7 @@ interface CanvasFixture {
 
 const FIXTURE_PROVIDER_INSTANCE = "5eed0000-0000-4000-8000-000000000001";
 const FIXTURE_MODEL = "octant-fixture-model";
-const PROJECT_NAME = "Canvas fixtures";
+const PROJECT_NAME = "Artifact fixtures";
 
 const noAuthority = {
   filesystem: false,
@@ -223,7 +223,7 @@ const FIXTURES: Readonly<Record<CanvasFixtureName, CanvasFixture>> = {
   document: {
     title: "Weekly signups brief",
     prompt: "Summarise this week's signups as a short brief.",
-    reply: "I wrote the brief as a Canvas, shown just below.",
+    reply: "I wrote the brief as an artifact, shown just below.",
     presentation: "inline",
     blocks: [
       { blockId: "intro", schemaVersion: 1, kind: "heading", level: 2, text: "Signups this week" },
@@ -282,14 +282,14 @@ const FIXTURES: Readonly<Record<CanvasFixtureName, CanvasFixture>> = {
   "app-flow": {
     title: "Search flow",
     prompt: "Wire the search screens together as a flow I can click through.",
-    reply: "The flow is a Canvas beside this thread. Press Play on its board to walk it.",
+    reply: "The flow is an artifact beside this thread. Press Play on its board to walk it.",
     presentation: "sidebar",
     blocks: [searchScreen, resultsScreen, searchFlow],
   },
   "data-deck": {
     title: "Launch review deck",
     prompt: "Present the search screen with our signup number, as slides.",
-    reply: "The deck is a Canvas beside this thread. Press Present to walk its two slides.",
+    reply: "The deck is an artifact beside this thread. Press Present to walk its two slides.",
     presentation: "sidebar",
     blocks: [searchScreen, deckMetric, launchDeck],
   },
@@ -716,7 +716,7 @@ async function seedInto(input: {
       fixture.presentation,
     );
     if (result.kind !== "accepted") {
-      throw new Error(`The Canvas for ${name} was refused: ${result.message}`);
+      throw new Error(`The artifact for ${name} was refused: ${result.message}`);
     }
     threads.push({
       fixture: name,
@@ -822,7 +822,7 @@ async function runCli(argv: ReadonlyArray<string>): Promise<number> {
   console.log(`Chat Project ${PROJECT_NAME}: ${outcome.projectId}`);
   for (const thread of outcome.threads) {
     console.log(
-      `  ${thread.fixture}: thread ${thread.threadId}, Canvas ${thread.canvasId} (${thread.presentation})`,
+      `  ${thread.fixture}: thread ${thread.threadId}, artifact ${thread.canvasId} (${thread.presentation})`,
     );
   }
   for (const name of outcome.alreadySeeded) console.log(`  ${name}: already seeded, left as is`);

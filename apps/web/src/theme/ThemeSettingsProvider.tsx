@@ -10,8 +10,10 @@ import {
   resolveEditorColorProjection,
   type EditorColorProjection,
 } from "@octant/theme/editor-colors";
+import { inksOverGlass } from "@octant/theme/contrast";
 import { CUSTOM_CONTRAST_SCALE } from "@octant/theme/custom-preset";
 import { resolveEffectiveTokens } from "@octant/theme/fallback";
+import { getDefaultToken } from "@octant/theme/tokens";
 import {
   DEFAULT_TERMINAL_COLORS,
   resolveTerminalColorProjection,
@@ -33,6 +35,7 @@ import {
   SYSTEM_INCREASED_CONTRAST,
 } from "./increasedContrastAttribute";
 import { rememberThemeMode } from "./firstPaintTheme";
+import type { ReadingPage } from "./readingVeil";
 import { upgradeLegacyAccent } from "./accentSwatches";
 import { useMediaQueryMatches } from "./useMediaQueryMatches";
 import type { TimestampFormatPreference } from "./timestampFormat";
@@ -115,6 +118,10 @@ const GLASS_VARIABLES = [
   "--octant-workspace-translucent-strong",
   "--octant-workspace-ground-subtle",
   "--octant-workspace-ground-strong",
+  "--octant-text-secondary-glass-subtle",
+  "--octant-text-secondary-glass-strong",
+  "--octant-text-muted-glass-subtle",
+  "--octant-text-muted-glass-strong",
 ] as const;
 
 const IncreasedContrastContext = createContext<boolean | undefined>(undefined);
@@ -273,6 +280,17 @@ export function ThemeSettingsProvider(props: {
           );
         }
       }
+      // The quiet inks lift only as far as each level's density asks, so a
+      // dense window reads as calm as an opaque one.
+      for (const level of ["subtle", "strong"] as const) {
+        const inks = inksOverGlass(
+          resolved.painted,
+          resolved.mode,
+          glassGround(resolved.mode, coat[level]),
+        );
+        root.style.setProperty(`--octant-text-secondary-glass-${level}`, inks.secondary);
+        root.style.setProperty(`--octant-text-muted-glass-${level}`, inks.muted);
+      }
       root.style.setProperty(
         "--octant-workspace-translucent",
         `color-mix(in srgb, ${resolved.surfaces.base} ${coat.subtle}%, transparent)`,
@@ -373,6 +391,20 @@ export function ThemeSettingsProvider(props: {
         : resolveTerminalColorProjection(resolved, { increasedContrast }),
     [resolved, increasedContrast],
   );
+  // Without settings this provider paints nothing, so the page is still the
+  // one the provider outside it painted.
+  const outerReadingPage = useContext(ReadingPageContext);
+  const readingPage = useMemo(
+    (): ReadingPage | undefined =>
+      resolved === undefined
+        ? outerReadingPage
+        : {
+            mode: resolved.mode,
+            page: resolved.surfaces.base,
+            ink: resolved.painted["text-secondary"] ?? DEFAULT_READING_PAGE.ink,
+          },
+    [resolved, outerReadingPage],
+  );
   // When a theme is loaded without `timestampFormat`, provide explicit `null`
   // (locale default) rather than `undefined`, so mounted children immediately
   // drop any previous clock format during render before the layout effect
@@ -384,7 +416,9 @@ export function ThemeSettingsProvider(props: {
       <TimestampFormatContext.Provider value={timestampFormat}>
         <EditorColorContext.Provider value={editorColors}>
           <TerminalColorContext.Provider value={terminalColors}>
-            {props.children}
+            <ReadingPageContext.Provider value={readingPage}>
+              {props.children}
+            </ReadingPageContext.Provider>
           </TerminalColorContext.Provider>
         </EditorColorContext.Provider>
       </TimestampFormatContext.Provider>
@@ -425,4 +459,20 @@ const TerminalColorContext = createContext<TerminalColorProjection | undefined>(
  */
 export function useTerminalColorProjection(): TerminalColorProjection {
   return useContext(TerminalColorContext) ?? DEFAULT_TERMINAL_COLORS;
+}
+
+const DEFAULT_READING_PAGE: ReadingPage = {
+  mode: "dark",
+  page: getDefaultToken("workspace", "dark"),
+  ink: getDefaultToken("text-secondary", "dark"),
+};
+
+const ReadingPageContext = createContext<ReadingPage | undefined>(undefined);
+
+/**
+ * The page this window reads on and the quietest ink set on it over a ground,
+ * so a ground knows how much of itself the theme's text can stand.
+ */
+export function useReadingPage(): ReadingPage {
+  return useContext(ReadingPageContext) ?? DEFAULT_READING_PAGE;
 }

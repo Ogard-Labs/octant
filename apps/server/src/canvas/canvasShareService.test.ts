@@ -102,7 +102,7 @@ function currentVersion(
     sequence: 1,
     definition: {
       schemaVersion: CANVAS_SCHEMA_VERSION,
-      title: "Shared canvas",
+      title: "Shared artifact",
       provenance,
       sourceManifest: overrides.sourceManifest ?? [],
       blocks: overrides.blocks ?? [
@@ -111,7 +111,7 @@ function currentVersion(
           schemaVersion: CANVAS_SCHEMA_VERSION,
           kind: "heading",
           level: 1,
-          text: "A bounded Canvas",
+          text: "A bounded artifact",
         },
       ],
     },
@@ -336,7 +336,7 @@ describe("CanvasShareService", () => {
     expect(overview?.owner.actorId).toBe(ids.owner);
     expect(overview?.snapshots).toHaveLength(1);
     // The listing never re-serves the shared payload.
-    expect(JSON.stringify(overview?.snapshots)).not.toContain("A bounded Canvas");
+    expect(JSON.stringify(overview?.snapshots)).not.toContain("A bounded artifact");
   });
 
   it("refuses to share a canvas the caller has no authority over, before any side effect", () => {
@@ -390,7 +390,7 @@ describe("CanvasShareService", () => {
     });
     expect(allowed.kind).toBe("allowed");
     if (allowed.kind !== "allowed") return;
-    expect(allowed.document.title).toBe("Shared canvas");
+    expect(allowed.document.title).toBe("Shared artifact");
     expect(allowed.event.outcome).toBe("allowed");
     // The raw user agent never reaches the record.
     expect(allowed.event.browserFamily).toBe("safari");
@@ -715,7 +715,7 @@ describe("CanvasShareService", () => {
 
     expect(result).toMatchObject({ kind: "denied", outcome: "denied-audience" });
     // The refusal must never hand the device the admitted document.
-    expect(JSON.stringify(result)).not.toContain("A bounded Canvas");
+    expect(JSON.stringify(result)).not.toContain("A bounded artifact");
   });
 
   it("serves a paired remote device a snapshot whose audience names that device", () => {

@@ -122,7 +122,7 @@ export class CanvasExportEventStore {
     try {
       actor = decodeActor(input.actor);
     } catch {
-      throw new CanvasExportEventStoreError("invalid", "Canvas export event actor is invalid.");
+      throw new CanvasExportEventStoreError("invalid", "Artifact export event actor is invalid.");
     }
     const aggregateId = decodeAggregateId(exportId);
     const eventId = decodeEventId(this.#uuid());
@@ -148,7 +148,7 @@ export class CanvasExportEventStore {
       if (error instanceof ConcurrencyConflict || error instanceof DuplicateEventIdentity) {
         throw new CanvasExportEventStoreError(
           "invalid",
-          "Canvas export does not match the current journal head.",
+          "Artifact export does not match the current journal head.",
         );
       }
       throw error;
@@ -163,7 +163,7 @@ export class CanvasExportEventStore {
     ) {
       throw new CanvasExportEventStoreError(
         "journal-mismatch",
-        "Committed canvas export event does not match its append.",
+        "Committed artifact export event does not match its append.",
       );
     }
     return envelope;

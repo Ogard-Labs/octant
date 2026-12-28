@@ -1249,7 +1249,7 @@ function purgeTargetWords(
     return {
       label: name,
       question: `Purge ${name}?`,
-      sentence: `Erases the Project's memory and canvases, and its threads that are past their retention window. The Project itself stays.`,
+      sentence: `Erases the Project's memory and artifacts, and its threads that are past their retention window. The Project itself stays.`,
     };
   }
   const name = names.thread ?? "this thread";
@@ -1272,11 +1272,11 @@ const PURGE_SCOPE_WORDS: Readonly<
   "thread-projections": "its saved views",
   "thread-content": "its messages",
   "thread-attachments": "its attachments",
-  "thread-canvases": "its canvases",
+  "thread-canvases": "its artifacts",
   "thread-sessions": "its provider sessions",
   "managed-worktrees": "its worktrees",
   "project-memory": "Project memory it wrote",
-  "project-canvases": "Project canvases it made",
+  "project-canvases": "Project artifacts it made",
   "host-identity": "this computer's identity",
   "store-schema": "the database layout",
   "other-threads": "other threads",

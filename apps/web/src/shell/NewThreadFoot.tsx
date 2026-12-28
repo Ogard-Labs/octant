@@ -1,100 +1,18 @@
-import { Fragment, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import { openGuidedTour, readGuidedTourRecord, subscribeGuidedTour } from "../tour/guidedTourState";
 import { OctantButton } from "../ui/base/OctantButton";
-import { attentionLabel, type HomeThreadCounts } from "../home/homeCounts";
-
-export interface NewThreadFootProps extends Pick<
-  HomeThreadCounts,
-  "needYou" | "includesNonThreads" | "working"
-> {
-  /** The newest thread that finished and has not been opened since; absent when there is none. */
-  readonly finished?: { readonly title: string; readonly onOpen: () => void };
-  /** Opens Home, as the rail's Home does. */
-  readonly onOpenHome: () => void;
-}
 
 /**
- * One line at the foot of New thread: how many threads need the person (or how
- * many items the Inbox holds, once some of them are no thread); how many are
- * working; the newest one that finished, to go on with instead of starting
- * over; and the way to Home, where those threads are listed. A part whose
- * count is none is left out. The line keeps its one height whatever it says so
- * nothing above it moves, centres the whole run symmetrically under the
- * composer, and sets count figures in strong ink so they scan at a glance.
- * The counts repeat the rail's own numbers; nothing is read for them here.
+ * The way to the tour, under New thread's composer until the person has taken
+ * it or put it away. The page is otherwise the question and the box: what is
+ * waiting and what is running is the sidebar's and Home's to say.
  */
-export function NewThreadFoot(props: NewThreadFootProps) {
+export function NewThreadFoot() {
   const tour = useSyncExternalStore(subscribeGuidedTour, readGuidedTourRecord, () => undefined);
-  const parts: ReadonlyArray<{
-    readonly key: string;
-    readonly count: number;
-    readonly label: string;
-  }> = [
-    ...(props.needYou === 0
-      ? []
-      : [
-          {
-            key: "need-you",
-            count: props.needYou,
-            label: attentionLabel(props),
-          },
-        ]),
-    ...(props.working === 0 ? [] : [{ key: "working", count: props.working, label: "working" }]),
-  ];
-  return (
+  return tour !== "due" ? null : (
     <p className="new-thread-foot">
-      <span className="new-thread-foot__counts">
-        {parts.map((part) => (
-          <Fragment key={part.key}>
-            <span className="new-thread-foot__count">{part.count}</span> {part.label}
-            <span aria-hidden="true"> · </span>
-          </Fragment>
-        ))}
-      </span>
-      {/* With nothing to count and no tour to offer, the line still says
-          something before Home: alone, "Home" read as a stray label. The dot
-          stands inside the run, as a count's does: as a cell of its own the
-          line dropped the space before it, and it read "Nothing needs you·". */}
-      {tour !== "due" && parts.length === 0 && props.finished === undefined ? (
-        <span className="new-thread-foot__counts">
-          Nothing needs you<span aria-hidden="true"> · </span>
-        </span>
-      ) : null}
-      {tour === "due" && parts.length === 0 ? (
-        <>
-          <OctantButton
-            className="new-thread-foot__home"
-            onClick={openGuidedTour}
-            type="button"
-            variant="link"
-          >
-            Take the tour
-          </OctantButton>
-          <span aria-hidden="true"> · </span>
-        </>
-      ) : null}
-      {props.finished === undefined ? null : (
-        <>
-          <OctantButton
-            className="new-thread-foot__home new-thread-foot__finished"
-            onClick={props.finished.onOpen}
-            title={props.finished.title}
-            type="button"
-            variant="link"
-          >
-            <span>Continue {props.finished.title}</span>
-          </OctantButton>
-          <span aria-hidden="true"> · </span>
-        </>
-      )}
-      <OctantButton
-        aria-label="Open Home"
-        className="new-thread-foot__home"
-        onClick={props.onOpenHome}
-        type="button"
-        variant="link"
-      >
-        Home
+      <OctantButton onClick={openGuidedTour} type="button" variant="link">
+        Take the tour
       </OctantButton>
     </p>
   );

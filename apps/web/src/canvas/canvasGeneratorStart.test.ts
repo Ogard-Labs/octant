@@ -16,7 +16,7 @@ function request(overrides: Partial<CanvasGeneratorRequest> = {}): CanvasGenerat
   return {
     kind: "look",
     title: "New look",
-    prompt: "Make a new look for my Canvases.",
+    prompt: "Make a new look for my artifacts.",
     selection,
     place: { kind: "chat" },
     pictures: [],
@@ -138,7 +138,7 @@ describe("starting the generator's thread", () => {
     const sent = started.execute.mock.calls
       .map(([command]) => command as { readonly kind: string; readonly attachmentIds?: unknown })
       .find((command) => command.kind === "send-chat-turn");
-    expect(sent).toMatchObject({ expectedVersion: 4, prompt: "Make a new look for my Canvases." });
+    expect(sent).toMatchObject({ expectedVersion: 4, prompt: "Make a new look for my artifacts." });
     expect(sent?.attachmentIds).toHaveLength(2);
     expect(started.closeDialog).toHaveBeenCalledOnce();
     expect(started.reportError).not.toHaveBeenCalled();
@@ -161,7 +161,7 @@ describe("starting the generator's thread", () => {
     );
     expect(started.seedDraft).toHaveBeenCalledWith(
       "thread-1",
-      "Make a new look for my Canvases.",
+      "Make a new look for my artifacts.",
       true,
     );
     expect(started.reportError).toHaveBeenCalledWith(expect.stringContaining("could not be sent"));
@@ -178,7 +178,7 @@ describe("starting the generator's thread", () => {
     );
     expect(started.seedDraft).toHaveBeenCalledWith(
       "thread-1",
-      "Make a new look for my Canvases.",
+      "Make a new look for my artifacts.",
       true,
     );
   });
@@ -195,7 +195,7 @@ describe("starting the generator's thread", () => {
     );
     expect(started.seedDraft).toHaveBeenCalledWith(
       "thread-1",
-      "Make a new look for my Canvases.",
+      "Make a new look for my artifacts.",
       true,
     );
     expect(started.reportError).toHaveBeenCalledWith(
@@ -216,7 +216,7 @@ describe("starting the generator's thread", () => {
     expect(started.actions.resetNewTaskDraft).toHaveBeenCalledWith("code");
     expect(started.drafts.write).toHaveBeenCalledWith(
       "code:new-thread",
-      "Make a new look for my Canvases.",
+      "Make a new look for my artifacts.",
     );
     expect(started.drafts.writeImages).toHaveBeenCalledWith("code:new-thread", pictures);
     expect(started.projects()).toEqual({ code: projectId });

@@ -131,7 +131,7 @@ describe("Canvas publishing receipts", () => {
       "public-link",
       "Public link",
       "share-document",
-      "Canvas page",
+      "Artifact page",
       card.destinationAccount,
       otherUrl,
       "BBBBBBBBBBBBBBBBBBBBBB",
@@ -249,13 +249,13 @@ describe("Canvas publishing receipts", () => {
     await approve();
     refresh(decodeCanvasExportOfferList({ ...offers, versionId: otherId, sequence: 2 }));
     await act(async () => pending.resolve(confirmed));
-    expect(screen.getByText("Exported. Version 1 · Canvas page · Public link")).toHaveFocus();
+    expect(screen.getByText("Exported. Version 1 · Artifact page · Public link")).toHaveFocus();
     expect(document.body.textContent).not.toContain("example password");
     expect(screen.queryByRole("link")).toBeNull();
     expect(screen.queryByRole("button", { name: "Review export" })).toBeNull();
     const copy = screen.getByRole("button", { name: "Copy link" });
     expect(copy).toHaveAccessibleDescription(
-      `Exported. Version 1 · Canvas page · Public link ${publishedUrl}`,
+      `Exported. Version 1 · Artifact page · Public link ${publishedUrl}`,
     );
     await user.tab();
     expect(copy).toHaveFocus();
@@ -270,7 +270,7 @@ describe("Canvas publishing receipts", () => {
   it.each([
     ["payload", { payloadDigest: `sha256:${"b".repeat(64)}` }],
     ["approval", { approvalId: otherId }],
-    ["Canvas", { canvasId: otherId }],
+    ["Artifact", { canvasId: otherId }],
     ["version", { versionId: otherId }],
     ["sequence", { sequence: 2 }],
     ["destination", { targetId: "sharehtml" }],
@@ -373,7 +373,7 @@ describe("Canvas publishing receipts", () => {
     expect(screen.getByRole("status")).toHaveTextContent("couldn’t confirm");
     await user.click(check);
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Exported · Version 1 · Canvas page · Public link",
+      "Exported · Version 1 · Artifact page · Public link",
     );
     expect(
       screen.queryByRole("button", { name: /Copy link|Review export|Approve export/ }),
@@ -385,7 +385,7 @@ describe("Canvas publishing receipts", () => {
   });
 
   it.each([
-    [link(publishedUrl), "Link reported. Version 1 · Canvas page · Public link"],
+    [link(publishedUrl), "Link reported. Version 1 · Artifact page · Public link"],
     [link(otherUrl), "couldn’t confirm"],
     [{ kind: "refused", code: "refused", message: "Upload declined." }, "Upload declined."],
   ] as const)(

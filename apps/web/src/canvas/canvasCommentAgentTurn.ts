@@ -150,7 +150,7 @@ export function canvasCommentAnchorDescription(
   const block = definition.blocks.find((candidate) => String(candidate.blockId) === blockId);
   const inBlock =
     block === undefined
-      ? `block "${blockId}" (no longer on the canvas)`
+      ? `block "${blockId}" (no longer on the artifact)`
       : `the ${block.kind} block "${blockId}"`;
   switch (anchor.kind) {
     case "block":
@@ -194,11 +194,11 @@ export function canvasCommentAgentPrompt(input: {
 }): string {
   const { comment, replies } = input.thread;
   return [
-    `Revise the Canvas "${input.definition.title}" (canvasId ${input.canvasId}, version ${String(input.sequence)}) for a comment.`,
+    `Revise the artifact "${input.definition.title}" (canvasId ${input.canvasId}, version ${String(input.sequence)}) for a comment.`,
     `Change only ${canvasCommentAnchorDescription(comment.anchor, input.definition)}. Keep every other block identical, including block ids and order.`,
     `Comment on ${input.anchorLabel}: ${comment.body}`,
     ...replies.map((reply) => `Reply: ${reply.body}`),
-    "Read the Canvas with the canvas tool first; the read lists this request under requestedChanges.",
+    "Read the artifact with the octant_canvas tool first; the read lists this request under requestedChanges.",
   ].join("\n");
 }
 
@@ -228,13 +228,13 @@ export function canvasCommentsAgentPrompt(input: {
   }>;
 }): string {
   return [
-    `Revise the Canvas "${input.definition.title}" (canvasId ${input.canvasId}, version ${String(input.sequence)}) to address its open comments.`,
+    `Revise the artifact "${input.definition.title}" (canvasId ${input.canvasId}, version ${String(input.sequence)}) to address its open comments.`,
     "For each comment, change only what it is on, and keep every other block identical, including block ids and order.",
     ...input.threads.flatMap(({ thread, anchorLabel }, index) => [
       `${String(index + 1)}. Comment on ${anchorLabel} (${canvasCommentAnchorDescription(thread.comment.anchor, input.definition)}): ${thread.comment.body}`,
       ...thread.replies.map((reply) => `   Reply: ${reply.body}`),
     ]),
-    "Read the Canvas with the canvas tool first; the read lists these requests under requestedChanges.",
+    "Read the artifact with the octant_canvas tool first; the read lists these requests under requestedChanges.",
     "When you are done, answer with one line per comment, by its number, saying what you changed or why you left it.",
   ].join("\n");
 }

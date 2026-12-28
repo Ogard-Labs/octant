@@ -209,7 +209,7 @@ export class CanvasCommentService {
       return decodeCanvasCommentsOutcome({
         kind: "unavailable",
         canvasId,
-        reason: "Canvas is unavailable. Reopen it from the Project.",
+        reason: "Artifact is unavailable. Reopen it from the Project.",
       });
     }
     if (!this.#authorize(entry, context, project)) {
@@ -246,7 +246,7 @@ export class CanvasCommentService {
       return {
         kind: "denied",
         denialCode: "malformed-request",
-        message: "Canvas comment command is malformed.",
+        message: "Artifact comment command is malformed.",
       };
     }
     const entry = this.#projection.getById(canvasId);
@@ -254,14 +254,14 @@ export class CanvasCommentService {
       return {
         kind: "denied",
         denialCode: "unavailable",
-        message: "Canvas is unavailable. Reopen it from the Project.",
+        message: "Artifact is unavailable. Reopen it from the Project.",
       };
     }
     if (!this.#authorize(entry, context, project)) {
       return {
         kind: "denied",
         denialCode: "unauthorized",
-        message: "Canvas comments are not authorized in this workspace.",
+        message: "Artifact comments are not authorized in this workspace.",
       };
     }
     const state = this.#stateFor(canvasId);
@@ -285,7 +285,7 @@ export class CanvasCommentService {
         return {
           kind: "denied",
           denialCode: "stale-version",
-          message: "Canvas comments changed on the host; reload and try again.",
+          message: "Artifact comments changed on the host; reload and try again.",
         };
       }
       throw error;
@@ -319,12 +319,12 @@ export class CanvasCommentService {
   }): AgentCanvasCommentOutcome {
     const entry = this.#projection.getById(input.canvasId);
     if (entry === undefined) {
-      return { kind: "denied", message: "That Canvas is unavailable.", commentIds: [] };
+      return { kind: "denied", message: "That artifact is unavailable.", commentIds: [] };
     }
     if (!this.#authorize(entry, input.context, input.project) || input.author.kind !== "agent") {
       return {
         kind: "denied",
-        message: "Canvas comments are not authorized in this workspace.",
+        message: "Artifact comments are not authorized in this workspace.",
         commentIds: [],
       };
     }
@@ -332,7 +332,7 @@ export class CanvasCommentService {
     if (before.comments.length + input.comments.length > CANVAS_MAX_COMMENTS_PER_CANVAS) {
       return {
         kind: "denied",
-        message: `This Canvas holds ${String(before.comments.length)} comments of the ${String(CANVAS_MAX_COMMENTS_PER_CANVAS)} it may; leave fewer.`,
+        message: `This artifact holds ${String(before.comments.length)} comments of the ${String(CANVAS_MAX_COMMENTS_PER_CANVAS)} it may; leave fewer.`,
         commentIds: [],
       };
     }
@@ -374,7 +374,7 @@ export class CanvasCommentService {
         if (error instanceof ConcurrencyConflict || error instanceof DuplicateEventIdentity) {
           return {
             kind: "denied",
-            message: "Canvas comments changed on the host; read the Canvas and try again.",
+            message: "Artifact comments changed on the host; read the artifact and try again.",
             commentIds,
           };
         }

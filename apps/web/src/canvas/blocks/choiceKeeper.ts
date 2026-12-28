@@ -48,7 +48,7 @@ export function canvasChoiceKeeper(port: {
         message:
           leftOut === 0
             ? `${kept} is in your templates now.`
-            : `${kept} is in your templates now. ${leftOut === 1 ? "One picture, file, or source" : `${String(leftOut)} pictures, files, or sources`} stayed with its Canvas, each marked by a note.`,
+            : `${kept} is in your templates now. ${leftOut === 1 ? "One picture, file, or source" : `${String(leftOut)} pictures, files, or sources`} stayed with its artifact, each marked by a note.`,
       };
     },
     ...(load === undefined || revise === undefined

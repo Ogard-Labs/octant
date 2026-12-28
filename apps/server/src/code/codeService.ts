@@ -5480,7 +5480,7 @@ export class CodeService {
     if (command.thread.documentDelivery === "native-artifacts") {
       throw this.#failure(
         "unauthorized",
-        "A new Code thread starts with Canvas; choose Claude artifacts for it afterwards.",
+        "A new Code thread starts with Octant artifacts; choose Claude artifacts for it afterwards.",
       );
     }
     if (this.#persistence.readCodeThread(command.thread.id) !== undefined) {

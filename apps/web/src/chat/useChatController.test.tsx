@@ -2615,14 +2615,14 @@ describe("useChatController", () => {
 
     // A refused background turn must not put its own text in the composer…
     await act(async () => {
-      await result.current.sendTurn("Fill in the Canvas", [], [], [], [], [], undefined, {
+      await result.current.sendTurn("Fill in the artifact", [], [], [], [], [], undefined, {
         composerDraft: "keep",
       });
     });
     expect(result.current.pendingDraft).toBe("half a reply");
     // …and an accepted one must not clear what the person was writing.
     await act(async () => {
-      await result.current.sendTurn("Fill in the Canvas", [], [], [], [], [], undefined, {
+      await result.current.sendTurn("Fill in the artifact", [], [], [], [], [], undefined, {
         composerDraft: "keep",
       });
     });

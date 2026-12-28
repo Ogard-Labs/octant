@@ -178,7 +178,7 @@ describe("share service", () => {
     expect(page).toContain("Which rollout?");
     expect(page).toContain("<strong>Staged</strong> Ten percent a day");
     expect(page).toContain("&lt;b&gt;All&lt;/b&gt; at once");
-    expect(page).toContain("Answers are sent from the Canvas in Octant, not from this page.");
+    expect(page).toContain("Answers are sent from the artifact in Octant, not from this page.");
     // The page's own report form sits in the footer; the choice offers none.
     const block = page.slice(page.indexOf('<section class="block block-choice"'));
     expect(block.slice(0, block.indexOf("</section>"))).not.toMatch(
@@ -596,7 +596,7 @@ describe("share service", () => {
     const locked = await fetch(created.url);
     const lockedPage = await locked.text();
     expect(locked.status).toBe(401);
-    expect(lockedPage).toContain("Password-protected Canvas");
+    expect(lockedPage).toContain("Password-protected artifact");
     expect(lockedPage).not.toContain("Quarterly plan");
     expect(lockedPage).not.toContain("A short summary");
 
@@ -1218,7 +1218,7 @@ describe("share service", () => {
     );
     const shown = await (await fetch(reading.url)).text();
     expect(shown).toContain(
-      "This prototype reads this Canvas's own tables and sheets, which this link cannot run.",
+      "This prototype reads this artifact's own tables and sheets, which this link cannot run.",
     );
     expect(shown).not.toContain("?run=calculator");
     expect(await (await fetch(`${reading.url}?run=calculator`)).text()).not.toContain("<iframe");
@@ -1375,7 +1375,7 @@ describe("share service", () => {
     expect(await runTakedown([created.shareId], operator)).toMatchObject({ code: 0 });
     const response = await fetch(created.url);
     expect(response.status).toBe(410);
-    expect(await response.text()).toContain("This Canvas was removed.");
+    expect(await response.text()).toContain("This artifact was removed.");
     await create();
     expect((await runTakedown([created.shareId], operator)).message).toContain("already gone");
     expect(await runTakedown(["C".repeat(22)], operator)).toMatchObject({ code: 1 });
@@ -2927,7 +2927,7 @@ describe("shared decks", () => {
     );
     const html = await (await fetch(created.url)).text();
     expect(html).toContain('<h3 class="deck-slide__title">Orbit — Scene</h3>');
-    expect(html).toContain("This slide reads this Canvas's own tables and sheets");
+    expect(html).toContain("This slide reads this artifact's own tables and sheets");
     expect(html).not.toContain("Run slide");
     const asked = await (await fetch(`${created.url}?run=orbit&slide=s1`)).text();
     expect(asked).not.toContain("<iframe");

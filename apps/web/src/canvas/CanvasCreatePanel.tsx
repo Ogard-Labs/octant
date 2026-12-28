@@ -89,7 +89,7 @@ export function CanvasCreatePanel(props: CanvasCreatePanelProps) {
 
   return (
     <section
-      aria-label="Create Canvas"
+      aria-label="Create artifact"
       className="canvas-create-panel"
       data-testid="canvas-create-panel"
     >

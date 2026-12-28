@@ -17,7 +17,7 @@ describe("CanvasView safe first-party renderer", () => {
     render(<CanvasView input={{ schemaVersion: 99, title: "junk" }} />);
     const alert = screen.getByRole("alert");
     expect(alert).toBeInTheDocument();
-    expect(within(alert).getByText(/unable to render canvas/i)).toBeInTheDocument();
+    expect(within(alert).getByText(/unable to render artifact/i)).toBeInTheDocument();
     expect(screen.queryByText("Signed Q3 report")).not.toBeInTheDocument();
   });
 

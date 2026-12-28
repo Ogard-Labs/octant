@@ -49,11 +49,10 @@ function sameSteps(a: ReadonlyArray<ResolvedStep>, b: ReadonlyArray<ResolvedStep
  * rail's buttons and the account row, which sit where a card beside the foot of
  * the sidebar would otherwise land, and the first words a fresh window shows
  * (the sidebar's "No threads yet" and the start screen's question), which the
- * first two cards covered, the composer, whose top row the Projects card
- * covered at 900 wide, and the suggestions under the start screen's composer,
- * which the composer's card covered. A notice stands over the card, so the
- * card keeps clear of one: a failure that arrived during the tour covered
- * the card's Close button.
+ * first two cards covered, and the composer, whose top row the Projects card
+ * covered at 900 wide. A notice stands over the card, so the card keeps clear
+ * of one: a failure that arrived during the tour covered the card's Close
+ * button.
  */
 const NOTICE = ".toast-stack .toast";
 const TEXT_TO_LEAVE_READABLE = [
@@ -62,7 +61,6 @@ const TEXT_TO_LEAVE_READABLE = [
   ".project-nav__empty",
   ".welcome__question",
   ".composer",
-  ".start-suggestions",
   NOTICE,
 ];
 

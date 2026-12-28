@@ -97,11 +97,11 @@ const DARK_OCTANT_TOKENS: Readonly<Record<string, string>> = {
   border: "#2d2b24",
   "border-strong": "#47443b",
   "divider-strong": "#8c897f",
-  "text-strong": "#f3f2ee",
-  "text-primary": "#e3e2dc",
-  "text-secondary": "#b9b7af",
-  "text-muted": "#8e8c84",
-  "text-faint": "#615f58",
+  "text-strong": "#edebe6",
+  "text-primary": "#dad8d2",
+  "text-secondary": "#aba8a0",
+  "text-muted": "#8a877f",
+  "text-faint": "#5f5c55",
   "primary-foreground": "#14130f",
   "focus-ring": "#d9a441",
   selection: "#2e2c25",
@@ -230,7 +230,7 @@ function tintedTokens(mode: ThemePresetMode, spec: TintedPresetSpec): Record<str
   const workspace = color(wsL, tint);
   const floating = color(isOled ? 0.196 : wsL + 0.056, tint);
   const control = color(isOled ? 0.232 : wsL + 0.08, tint + (lean === 0 ? 0 : 0.003));
-  const accent = isMono ? "#eceef2" : accentFor(spec.darkAccentL ?? 0.7, chroma);
+  const accent = isMono ? "#eceef1" : accentFor(spec.darkAccentL ?? 0.7, chroma);
   const darkInk = isMono ? "#141414" : color(0.15, 0.015);
   const accentFg =
     contrastRatio("#ffffff", accent) >= contrastRatio(darkInk, accent) ? "#ffffff" : darkInk;
@@ -247,11 +247,11 @@ function tintedTokens(mode: ThemePresetMode, spec: TintedPresetSpec): Record<str
     border: color(isOled ? 0.258 : wsL + 0.096, tint),
     "border-strong": color(isOled ? 0.365 : wsL + 0.198, tint),
     "divider-strong": color(0.646, tint),
-    "text-strong": color(0.962, lean === 0 ? 0 : 0.004),
-    "text-primary": color(0.916, lean === 0 ? 0 : 0.005),
-    "text-secondary": color(0.79, lean === 0 ? 0 : 0.007),
-    "text-muted": color(0.656, lean === 0 ? 0 : 0.008),
-    "text-faint": color(0.5, lean === 0 ? 0 : 0.008),
+    "text-strong": color(0.948, lean === 0 ? 0 : 0.004),
+    "text-primary": color(0.888, lean === 0 ? 0 : 0.005),
+    "text-secondary": color(0.742, lean === 0 ? 0 : 0.007),
+    "text-muted": color(0.638, lean === 0 ? 0 : 0.008),
+    "text-faint": color(0.486, lean === 0 ? 0 : 0.008),
     selection: color(isOled ? 0.252 : wsL + 0.096, lean === 0 ? 0 : 0.022),
     accent,
     "accent-text": accent,

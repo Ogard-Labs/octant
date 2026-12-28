@@ -131,7 +131,7 @@ export function useInlineReferenceSearch(
         .map((entry) => ({
           href: canvasInlineReferenceHref({ kind: "canvas", id: String(entry.canvasId) }),
           title: entry.title,
-          meta: "Canvas",
+          meta: "Artifact",
         }));
       const found =
         !files ||

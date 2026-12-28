@@ -392,9 +392,10 @@ file-type glyph beside each path (matching the Files explorer hues under Colour
 and muted ink under Mono), right-aligned tabular `+N −M` totals, and inline
 header actions (**Undo** when the turn's checkout checkpoint can be restored,
 confirming before overwriting files, and **Review** to open the turn's diff). Over the application ground, the conversation supplies one quiet,
-continuous reading veil: the page's colour at 82%, edge to edge over the whole pane
-with no band behind the text column (maintainer request, 2026-12-07), so the
-ground stays a whisper behind the transcript. The pane's header row lies on it
+continuous reading veil: the page's colour, edge to edge over the whole pane
+with no band behind the text column (maintainer request, 2026-12-07) and as thin as the
+ground lets its text read ([how thick](application-ground.md)), so the
+ground stays quiet behind the transcript. The pane's header row lies on it
 too. Replies remain bare prose, including on translucent
 workspaces; a person's bubble keeps 84% of its fill over the ground, and the composer
 its tint. The veil is the page's colour, with the window opaque and under Glass
@@ -1503,11 +1504,14 @@ yield to composition, open pickers and typed drafts.
 
 A reply's suggested follow-ups sit as cards at the foot of the thread, just
 above the composer, so the next task reads as the last thing the agent offered.
-Each card is the radius-md bordered card on the surface fill: a small meta line
-naming where it would run ("New thread", "New thread · own worktree", "Next step
-here"), the title at medium weight, two clamped lines of the prompt in secondary
-ink, and direct one-click actions: **New thread** / **New worktree** / **New
-chat** (starting the thread and sending the prompt as its first turn on the
+Each card has the fill, hairline and corner of the
+[cards above the composer](../../DESIGN.md#cards-above-the-composer) and their
+width, so it is always narrower than the composer and centred over it: a small
+meta line naming where it would run ("New thread", "New thread · own worktree",
+"Next step here"), the title at medium weight, two clamped lines of the prompt
+in secondary ink, and direct one-click actions. They name what happens and never
+the mechanics (maintainer decision, 2026-12-27): **New thread** in every mode
+(starting the thread and sending the prompt as its first turn on the
 suggesting model without asking the person to send it again; if the suggesting
 model could not carry over or sending did not succeed, the thread still opens
 with the prompt waiting in its composer), **Do it here** (sending or queueing
@@ -1614,12 +1618,12 @@ when the thread covers more than one turn. A single turn already shows those
 figures in full.
 
 **Plan meters.** Remaining plan usage shows in the usage ring round the rail's
-account face and the account menu's Usage row, on a start screen as the [plan usage strip](start-screen.md#plan-usage-line)
-centred under the composer, as a ring round each account's logo in the
+account face and the account menu's Usage row, under Plan limits on
+[Home](start-screen.md#plan-limits), as a ring round each account's logo in the
 [model picker's rail](#model-picker), in Settings › Usage, and for the thread's
 own account in its [Environment](workspace-presentation.md#environment-tool): its
 shortest and its longest limit, one row each. It
-does not stand beside a thread's composer. All of them draw the one reading the
+does not stand beside a composer. All of them draw the one reading the
 window holds, so none asks the host for its own. Environment also shows the
 context window, with **Used by this thread** inside it. A thread's usage is read one way
 wherever it shows, under two names: **In context now**, what the last request
@@ -1994,7 +1998,7 @@ the thread is created and its first turn started in the background, the window
 does not open it, and the composer is the next draft at once, keeping its
 Project (and, in Work, its working folder; in Code, its workspace and base
 branch, with a fresh branch name) (maintainer decision, 2026-11-26). An
-[access level](start-screen.md#the-composer-on-home) the person picked leaves
+[access level](start-screen.md#access) the person picked leaves
 with the thread it was picked for. Starts the
 composer stays on run one after another, and each adds its outcome to the list
 above the composer, with **Open** once the window lists the thread. Before
@@ -3095,7 +3099,7 @@ no composer in the active pane (a Browser or Canvas tab, or no pane) it is a
 toast in the window's notice stack, at the top centre (maintainer request, 2026-12-10).
 
 Everything a composer has to say is one pill at its box, 8px above it in a
-thread and 8px under it on New thread and Home. Its shape, its order and where
+thread and 4px under the line below it on New thread. Its shape, its order and where
 each kind of news goes are in [DESIGN.md: The composer's
 pill](../../DESIGN.md#the-composers-pill). For the person that means:
 
@@ -3276,9 +3280,9 @@ thread's authority, level or Done.
   Alt or Option with Up or Down cycles through them. The set is gone
   once the person sends anything. Turning off Suggest my next message
   removes both offers from the placeholder. A start screen's composer asks "Ask anything…" in every mode, because a
-  first-time person has not started a conversation to reply to. On Home, where no
-  question stands over the box, it asks the question itself ("What are we building
-  today?"). Neither
+  first-time person has not started a conversation to reply to; with
+  [Coordinator](start-screen.md#the-coordinator-option) on it asks "What should the
+  workers get done?". Neither
   changes while a response runs, and accessible input labels remain stable.
 
 ## Agent task display

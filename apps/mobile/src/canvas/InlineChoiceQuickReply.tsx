@@ -284,8 +284,8 @@ function InlineThreadChoiceCard(props: {
     const reason =
       props.readOnlyReason ??
       (!compact
-        ? t("Open this Canvas to answer.")
-        : t("Open this Canvas beside its thread to answer."));
+        ? t("Open this artifact to answer.")
+        : t("Open this artifact beside its thread to answer."));
     return (
       <View
         style={[

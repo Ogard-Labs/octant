@@ -21,6 +21,8 @@ import {
   type RefObject,
 } from "react";
 import { OctantDialogPresence } from "../../ui/base/OctantDialogPresence";
+import { OctantEmpty } from "../../ui/base/OctantEmpty";
+import { House } from "../../ui/icons";
 import { activityRangeLabel } from "../ActivityRangeField";
 import { promisedRequests, type HomeThreadCounts } from "../homeCounts";
 import { HomeColumns } from "../HomeColumns";
@@ -87,6 +89,20 @@ const WORK_READS = ["waiting-requests", "working-threads", "finished-threads"] a
 
 /** The reads whose rows say something the host's board answered. */
 const BOARD_READS = ["finished-threads", "recent-threads", "pinned-threads"] as const;
+
+/** A Home with nothing on it yet: what it will show, once, in the page's middle. */
+function HomeNothingYet() {
+  return (
+    <div className="surface-page-empty">
+      <OctantEmpty
+        detail="Threads that need you, work or finish are listed here, from every Project."
+        icon={<House size={24} />}
+        layout="line"
+        title="Nothing here yet"
+      />
+    </div>
+  );
+}
 
 /** What a stored section turned out to be in this window. */
 type PlacedSection =
@@ -451,6 +467,8 @@ export function HomeSectionsView(props: HomeSectionsProps) {
                 />,
               ];
         };
+        // Said once every read has answered, so nothing arrives in its place.
+        const answered = [...readings.values()].every(({ status }) => status !== "loading");
         const stale =
           staleFetch ||
           [...readings.values()].some((reading) => reading.status === "ready" && reading.stale) ||
@@ -462,7 +480,12 @@ export function HomeSectionsView(props: HomeSectionsProps) {
         return (
           <>
             <StaleReport onStale={props.onStale} stale={stale} />
-            <HomeColumns main={columnOf("main")} quiet={quiet} side={columnOf("side")} />
+            <HomeColumns
+              empty={answered ? <HomeNothingYet /> : undefined}
+              main={columnOf("main")}
+              quiet={quiet}
+              side={columnOf("side")}
+            />
             <OctantDialogPresence>
               {wholeList === undefined ? null : (
                 <HomeWholeList

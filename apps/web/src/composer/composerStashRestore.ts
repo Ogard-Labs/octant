@@ -29,7 +29,7 @@ const CONTEXT_LABELS: Record<ComposerStashContext["kind"], string> = {
   extension: "An extension selection",
   quote: "A quoted reply",
   preview: "A browser selection",
-  canvas: "A Canvas selection",
+  canvas: "An artifact selection",
   "side-chat": "A returned Side Chat reply",
   review: "A review finding",
   "create-from": "A source selection",

@@ -147,6 +147,7 @@ function renderPageWith(needsYou: WaitingRequestsReadSource) {
       counts={{ needYou: 0, working: 0, finished: 0 }}
       customization={{ order: [], visibility: [] }}
       onCustomizationChange={vi.fn()}
+      onNewThread={vi.fn()}
       sources={homeSources({ needsYou: next })}
     />
   );

@@ -104,9 +104,26 @@ const buttonVariants = cva(
           "size-[round(1.714rem,2px)] rounded-md [&_svg:not([width]):not([class*='size-'])]:size-(--oct-icon-md)",
       },
     },
-    // A chip is one line, 28px at the default size, borderless on a resting
-    // ink fill. Its own padding and height win over the size step.
     compoundVariants: [
+      // Every look that is one line of words stands on the chrome line
+      // (octant.css). Bare, rail and link keep the line of what they are in:
+      // a whole card can be one, and so can a word in a sentence.
+      {
+        variant: [
+          "default",
+          "solid",
+          "ink",
+          "destructive",
+          "danger",
+          "outline",
+          "secondary",
+          "ghost",
+          "chip",
+        ],
+        class: "octant-control-line",
+      },
+      // A chip is one line, 28px at the default size, borderless on a resting
+      // ink fill. Its own padding and height win over the size step.
       {
         variant: "chip",
         class: "h-[round(2rem,2px)] px-3 py-0 text-xs",

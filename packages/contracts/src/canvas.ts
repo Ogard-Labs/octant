@@ -701,7 +701,7 @@ const boundedToken = <B extends string>(brand: Parameters<typeof Schema.brand<B>
   );
 
 const FiniteNumber = Schema.Number.check(
-  Schema.makeFilter(Number.isFinite, { message: "Canvas numbers must be finite." }),
+  Schema.makeFilter(Number.isFinite, { message: "Artifact numbers must be finite." }),
 );
 const CanvasText = boundedText(CANVAS_MAX_TEXT_LENGTH);
 const CanvasNonEmptyText = boundedNonEmptyText(CANVAS_MAX_TEXT_LENGTH);
@@ -721,7 +721,7 @@ const CanvasUrl = Schema.String.check(
         return false;
       }
     },
-    { message: "Canvas links must be credential-free http(s) URLs." },
+    { message: "Artifact links must be credential-free http(s) URLs." },
   ),
 );
 
@@ -5585,7 +5585,7 @@ const CANVAS_VERSION_GATES: readonly CanvasVersionGate[] = [
   {
     since: CANVAS_MOCKUP_SCHEMA_VERSION,
     carries: ofKind("mockup"),
-    requirement: `Mockup blocks require Canvas schema version ${String(CANVAS_MOCKUP_SCHEMA_VERSION)} or newer.`,
+    requirement: `Mockup blocks require artifact schema version ${String(CANVAS_MOCKUP_SCHEMA_VERSION)} or newer.`,
   },
   {
     since: CANVAS_THREAD_OWNED_SCHEMA_VERSION,
@@ -5593,27 +5593,27 @@ const CANVAS_VERSION_GATES: readonly CanvasVersionGate[] = [
       typeof definition.provenance === "object" &&
       definition.provenance !== null &&
       canvasProvenanceIsThreadOwned(definition.provenance),
-    requirement: `A Canvas owned by its thread requires Canvas schema version ${String(CANVAS_THREAD_OWNED_SCHEMA_VERSION)}.`,
+    requirement: `An artifact owned by its thread requires artifact schema version ${String(CANVAS_THREAD_OWNED_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_PRESENTATION_SCHEMA_VERSION,
     carries: (definition) => definition.presentation !== undefined,
-    requirement: `A thread presentation requires Canvas schema version ${String(CANVAS_PRESENTATION_SCHEMA_VERSION)}.`,
+    requirement: `A thread presentation requires artifact schema version ${String(CANVAS_PRESENTATION_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_TREEMAP_SCHEMA_VERSION,
     carries: ofKind("treemap"),
-    requirement: `Treemap blocks require Canvas schema version ${String(CANVAS_TREEMAP_SCHEMA_VERSION)}.`,
+    requirement: `Treemap blocks require artifact schema version ${String(CANVAS_TREEMAP_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_HEATMAP_SCHEMA_VERSION,
     carries: ofKind("heatmap"),
-    requirement: `Heatmap blocks require Canvas schema version ${String(CANVAS_HEATMAP_SCHEMA_VERSION)}.`,
+    requirement: `Heatmap blocks require artifact schema version ${String(CANVAS_HEATMAP_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_BAR_LIST_SCHEMA_VERSION,
     carries: ofKind("bar-list"),
-    requirement: `Bar-list blocks require Canvas schema version ${String(CANVAS_BAR_LIST_SCHEMA_VERSION)}.`,
+    requirement: `Bar-list blocks require artifact schema version ${String(CANVAS_BAR_LIST_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_DIAGRAM_KINDS_SCHEMA_VERSION,
@@ -5621,67 +5621,67 @@ const CANVAS_VERSION_GATES: readonly CanvasVersionGate[] = [
       definition.blocks.some(
         (block) => block.kind === "er" || block.kind === "swimlane" || block.kind === "mindmap",
       ),
-    requirement: `Entity-relationship, swimlane, and mind map blocks require Canvas schema version ${String(CANVAS_DIAGRAM_KINDS_SCHEMA_VERSION)}.`,
+    requirement: `Entity-relationship, swimlane, and mind map blocks require artifact schema version ${String(CANVAS_DIAGRAM_KINDS_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_METRIC_TREND_SCHEMA_VERSION,
     carries: (definition) => definition.blocks.some(canvasMetricUsesTrendFields),
-    requirement: `A metric sparkline, goodDirection, or caption requires Canvas schema version ${String(CANVAS_METRIC_TREND_SCHEMA_VERSION)}.`,
+    requirement: `A metric sparkline, goodDirection, or caption requires artifact schema version ${String(CANVAS_METRIC_TREND_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_DESIGN_SCHEMA_VERSION,
     carries: ofKind("design"),
-    requirement: `Design blocks require Canvas schema version ${String(CANVAS_DESIGN_SCHEMA_VERSION)}.`,
+    requirement: `Design blocks require artifact schema version ${String(CANVAS_DESIGN_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_COMPARISON_MATRIX_SCHEMA_VERSION,
     carries: ofKind("comparison-matrix"),
-    requirement: `Comparison matrix blocks require Canvas schema version ${String(CANVAS_COMPARISON_MATRIX_SCHEMA_VERSION)}.`,
+    requirement: `Comparison matrix blocks require artifact schema version ${String(CANVAS_COMPARISON_MATRIX_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_MATH_SCHEMA_VERSION,
     carries: ofKind("math"),
-    requirement: `Math blocks require Canvas schema version ${String(CANVAS_MATH_SCHEMA_VERSION)}.`,
+    requirement: `Math blocks require artifact schema version ${String(CANVAS_MATH_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_MOCKUP_CATALOG_SCHEMA_VERSION,
     carries: (definition) => definition.blocks.some(canvasMockupUsesCatalog),
-    requirement: `A mockup's catalog components, devices, fidelity, variants, callouts, or more than ${String(CANVAS_MOCKUP_LEGACY_MAX_NODES)} nodes require Canvas schema version ${String(CANVAS_MOCKUP_CATALOG_SCHEMA_VERSION)}.`,
+    requirement: `A mockup's catalog components, devices, fidelity, variants, callouts, or more than ${String(CANVAS_MOCKUP_LEGACY_MAX_NODES)} nodes require artifact schema version ${String(CANVAS_MOCKUP_CATALOG_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_TABLE_ROW_ID_SCHEMA_VERSION,
     carries: (definition) => definition.blocks.some(canvasTableUsesRowIds),
-    requirement: `A table row id requires Canvas schema version ${String(CANVAS_TABLE_ROW_ID_SCHEMA_VERSION)}.`,
+    requirement: `A table row id requires artifact schema version ${String(CANVAS_TABLE_ROW_ID_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_FLOW_CHARTS_SCHEMA_VERSION,
     carries: (definition) => definition.blocks.some(canvasChartUsesFlowTypes),
-    requirement: `Funnel, radar, and sankey charts require Canvas schema version ${String(CANVAS_FLOW_CHARTS_SCHEMA_VERSION)}.`,
+    requirement: `Funnel, radar, and sankey charts require artifact schema version ${String(CANVAS_FLOW_CHARTS_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_DASHBOARD_SCHEMA_VERSION,
     carries: ofKind("dashboard"),
-    requirement: `Dashboard blocks require Canvas schema version ${String(CANVAS_DASHBOARD_SCHEMA_VERSION)}.`,
+    requirement: `Dashboard blocks require artifact schema version ${String(CANVAS_DASHBOARD_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_DESIGN_DOCUMENT_SCHEMA_VERSION,
     carries: (definition) => definition.blocks.some(canvasDesignUsesDocumentFields),
-    requirement: `A design document size or theme requires Canvas schema version ${String(CANVAS_DESIGN_DOCUMENT_SCHEMA_VERSION)}.`,
+    requirement: `A design document size or theme requires artifact schema version ${String(CANVAS_DESIGN_DOCUMENT_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_DESIGN_ASSET_SCHEMA_VERSION,
     carries: (definition) => definition.blocks.some(canvasDesignUsesAssets),
-    requirement: `Design assets require Canvas schema version ${String(CANVAS_DESIGN_ASSET_SCHEMA_VERSION)}.`,
+    requirement: `Design assets require artifact schema version ${String(CANVAS_DESIGN_ASSET_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_DESIGN_RUNNING_SCHEMA_VERSION,
     carries: (definition) => definition.blocks.some(canvasDesignRunsScript),
-    requirement: `A design that runs script requires Canvas schema version ${String(CANVAS_DESIGN_RUNNING_SCHEMA_VERSION)}.`,
+    requirement: `A design that runs script requires artifact schema version ${String(CANVAS_DESIGN_RUNNING_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_LAYOUT_GROUPS_SCHEMA_VERSION,
     carries: (definition) => definition.blocks.some(isCanvasLayoutGroup),
-    requirement: `Tabs and columns require Canvas schema version ${String(CANVAS_LAYOUT_GROUPS_SCHEMA_VERSION)}.`,
+    requirement: `Tabs and columns require artifact schema version ${String(CANVAS_LAYOUT_GROUPS_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_DIAGRAM_STYLES_SCHEMA_VERSION,
@@ -5689,7 +5689,7 @@ const CANVAS_VERSION_GATES: readonly CanvasVersionGate[] = [
       definition.blocks.some(
         (block) => canvasDiagramUsesStyles(block) || canvasPlanUsesGantt(block),
       ),
-    requirement: `Diagram edge styles and tones, group tones, and the plan's Gantt view require Canvas schema version ${String(CANVAS_DIAGRAM_STYLES_SCHEMA_VERSION)}.`,
+    requirement: `Diagram edge styles and tones, group tones, and the plan's Gantt view require artifact schema version ${String(CANVAS_DIAGRAM_STYLES_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_DESIGN_FIELDS_SCHEMA_VERSION,
@@ -5697,47 +5697,47 @@ const CANVAS_VERSION_GATES: readonly CanvasVersionGate[] = [
       definition.blocks.some(
         (block) => canvasDesignUsesDesignFields(block) || canvasDiagramUsesRichFields(block),
       ),
-    requirement: `Frame notes, brand tokens, captured-page assets, and diagram icons, details, and nested groups require Canvas schema version ${String(CANVAS_DESIGN_FIELDS_SCHEMA_VERSION)}.`,
+    requirement: `Frame notes, brand tokens, captured-page assets, and diagram icons, details, and nested groups require artifact schema version ${String(CANVAS_DESIGN_FIELDS_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_CHART_CALLOUTS_SCHEMA_VERSION,
     carries: (definition) => definition.blocks.some(canvasChartUsesCallouts),
-    requirement: `A chart title, subtitle, point note, or point emphasis requires Canvas schema version ${String(CANVAS_CHART_CALLOUTS_SCHEMA_VERSION)}.`,
+    requirement: `A chart title, subtitle, point note, or point emphasis requires artifact schema version ${String(CANVAS_CHART_CALLOUTS_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_FLOW_SCHEMA_VERSION,
     carries: ofKind("flow"),
-    requirement: `Flow blocks require Canvas schema version ${String(CANVAS_FLOW_SCHEMA_VERSION)}.`,
+    requirement: `Flow blocks require artifact schema version ${String(CANVAS_FLOW_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_MOCKUP_LIBRARY_SCHEMA_VERSION,
     carries: (definition) => definition.blocks.some(canvasMockupUsesLibrary),
-    requirement: `The mockup library requires Canvas schema version ${String(CANVAS_MOCKUP_LIBRARY_SCHEMA_VERSION)}.`,
+    requirement: `The mockup library requires artifact schema version ${String(CANVAS_MOCKUP_LIBRARY_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_DECK_SCHEMA_VERSION,
     carries: ofKind("deck"),
-    requirement: `A deck block requires Canvas schema version ${String(CANVAS_DECK_SCHEMA_VERSION)}.`,
+    requirement: `A deck block requires artifact schema version ${String(CANVAS_DECK_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_FLOW_ANNOTATIONS_SCHEMA_VERSION,
     carries: (definition) => definition.blocks.some(canvasFlowUsesAnnotations),
-    requirement: `Flow callouts require Canvas schema version ${String(CANVAS_FLOW_ANNOTATIONS_SCHEMA_VERSION)}.`,
+    requirement: `Flow callouts require artifact schema version ${String(CANVAS_FLOW_ANNOTATIONS_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_CHOICE_SCHEMA_VERSION,
     carries: ofKind("choice"),
-    requirement: `A choice block requires Canvas schema version ${String(CANVAS_CHOICE_SCHEMA_VERSION)}.`,
+    requirement: `A choice block requires artifact schema version ${String(CANVAS_CHOICE_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_DECISION_FORM_SCHEMA_VERSION,
     carries: (definition) => definition.blocks.some(canvasChoiceUsesDecisionForm),
-    requirement: `A choice block's sections and per-question notes require Canvas schema version ${String(CANVAS_DECISION_FORM_SCHEMA_VERSION)}.`,
+    requirement: `A choice block's sections and per-question notes require artifact schema version ${String(CANVAS_DECISION_FORM_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_DESIGN_SYSTEM_SCHEMA_VERSION,
     carries: (definition) => definition.designSystem !== undefined,
-    requirement: `A Canvas design system requires Canvas schema version ${String(CANVAS_DESIGN_SYSTEM_SCHEMA_VERSION)}.`,
+    requirement: `An artifact design system requires artifact schema version ${String(CANVAS_DESIGN_SYSTEM_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_GENERATED_IMAGE_BLOCK_SCHEMA_VERSION,
@@ -5745,126 +5745,126 @@ const CANVAS_VERSION_GATES: readonly CanvasVersionGate[] = [
       definition.blocks.some(
         (block) => block.kind === "image" && block.generatedImageId !== undefined,
       ),
-    requirement: `An image block that draws a generated image requires Canvas schema version ${String(CANVAS_GENERATED_IMAGE_BLOCK_SCHEMA_VERSION)}.`,
+    requirement: `An image block that draws a generated image requires artifact schema version ${String(CANVAS_GENERATED_IMAGE_BLOCK_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_ARTIFACTS_WORKSPACE_SCHEMA_VERSION,
     carries: (definition) =>
       (Array.isArray(definition.directions) && definition.directions.length > 0) ||
       definition.blocks.some(canvasBlockUsesArtifactsWorkspaceFields),
-    requirement: `Video blocks, spreadsheets, spreadsheet-bound charts, editable mockup layout/style/breakpoint fields, stateful flow scenarios, and named directions require Canvas schema version ${String(CANVAS_ARTIFACTS_WORKSPACE_SCHEMA_VERSION)}.`,
+    requirement: `Video blocks, spreadsheets, spreadsheet-bound charts, editable mockup layout/style/breakpoint fields, stateful flow scenarios, and named directions require artifact schema version ${String(CANVAS_ARTIFACTS_WORKSPACE_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_DESIGN_STUDIO_SCHEMA_VERSION,
     carries: (definition) => definition.blocks.some(canvasDesignUsesStudioFields),
-    requirement: `Design Studio custom frame sizes and declarative design fonts require Canvas schema version ${String(CANVAS_DESIGN_STUDIO_SCHEMA_VERSION)}.`,
+    requirement: `Design Studio custom frame sizes and declarative design fonts require artifact schema version ${String(CANVAS_DESIGN_STUDIO_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_REVIEW_READINGS_SCHEMA_VERSION,
     carries: (definition) => definition.blocks.some(canvasBlockUsesReviewReadings),
-    requirement: `A chart's orientation, scale, unit, reference lines, value labels, or grouped-bar callouts, a metric's target, and an image block's kept copy, Browser capture, title, or badge require Canvas schema version ${String(CANVAS_REVIEW_READINGS_SCHEMA_VERSION)}.`,
+    requirement: `A chart's orientation, scale, unit, reference lines, value labels, or grouped-bar callouts, a metric's target, and an image block's kept copy, Browser capture, title, or badge require artifact schema version ${String(CANVAS_REVIEW_READINGS_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_MAP_SCHEMA_VERSION,
     carries: ofKind("map"),
-    requirement: `Map blocks require Canvas schema version ${String(CANVAS_MAP_SCHEMA_VERSION)}.`,
+    requirement: `Map blocks require artifact schema version ${String(CANVAS_MAP_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_LOOKS_SCHEMA_VERSION,
     carries: canvasUsesLookFields,
-    requirement: `A brand that names its color-scheme or a bundled face, or a design system that declares faces, requires Canvas schema version ${String(CANVAS_LOOKS_SCHEMA_VERSION)}.`,
+    requirement: `A brand that names its color-scheme or a bundled face, or a design system that declares faces, requires artifact schema version ${String(CANVAS_LOOKS_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION,
     carries: (definition) =>
       definition.blocks.some((block) => block.kind === "choice" && block.candidates !== undefined),
-    requirement: `A choice block's candidates require Canvas schema version ${String(CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION)}.`,
+    requirement: `A choice block's candidates require artifact schema version ${String(CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_DECK_KIT_SCHEMA_VERSION,
     carries: (definition) =>
       definition.blocks.some((block) => canvasBlockUsesDeckKit(block, definition.blocks)),
-    requirement: `The deck kit requires Canvas schema version ${String(CANVAS_DECK_KIT_SCHEMA_VERSION)}.`,
+    requirement: `The deck kit requires artifact schema version ${String(CANVAS_DECK_KIT_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_RUNNING_KIT_SCHEMA_VERSION,
     carries: (definition) => definition.blocks.some(canvasDesignUsesRunningKit),
-    requirement: `Running brands and kit libraries require Canvas schema version ${String(CANVAS_RUNNING_KIT_SCHEMA_VERSION)}.`,
+    requirement: `Running brands and kit libraries require artifact schema version ${String(CANVAS_RUNNING_KIT_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_DESIGN_COMPONENTS_SCHEMA_VERSION,
     carries: (definition) => definition.blocks.some(canvasDesignUsesComponents),
-    requirement: `Design components require Canvas schema version ${String(CANVAS_DESIGN_COMPONENTS_SCHEMA_VERSION)}.`,
+    requirement: `Design components require artifact schema version ${String(CANVAS_DESIGN_COMPONENTS_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_REACT_PROTOTYPES_SCHEMA_VERSION,
     carries: (definition) => definition.blocks.some(canvasDesignUsesReactPrototype),
-    requirement: `React in the kit and scripts written as JSX require Canvas schema version ${String(CANVAS_REACT_PROTOTYPES_SCHEMA_VERSION)}.`,
+    requirement: `React in the kit and scripts written as JSX require artifact schema version ${String(CANVAS_REACT_PROTOTYPES_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_WHITEBOARD_SCHEMA_VERSION,
     carries: ofKind("whiteboard"),
-    requirement: `Whiteboard blocks require Canvas schema version ${String(CANVAS_WHITEBOARD_SCHEMA_VERSION)}.`,
+    requirement: `Whiteboard blocks require artifact schema version ${String(CANVAS_WHITEBOARD_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_DESIGN_MOTION_SCHEMA_VERSION,
     carries: (definition) => definition.blocks.some(canvasDesignUsesMotion),
-    requirement: `A design's motion requires Canvas schema version ${String(CANVAS_DESIGN_MOTION_SCHEMA_VERSION)}.`,
+    requirement: `A design's motion requires artifact schema version ${String(CANVAS_DESIGN_MOTION_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_DESIGN_DATA_SCHEMA_VERSION,
     carries: (definition) => definition.blocks.some(canvasDesignReadsData),
-    requirement: `A design that reads the Canvas's tables and sheets requires Canvas schema version ${String(CANVAS_DESIGN_DATA_SCHEMA_VERSION)}.`,
+    requirement: `A design that reads the artifact's tables and sheets requires artifact schema version ${String(CANVAS_DESIGN_DATA_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_CHANGE_CHARTS_SCHEMA_VERSION,
     carries: (definition) => definition.blocks.some(canvasChartUsesChangeTypes),
-    requirement: `Waterfall, bullet, and slope charts require Canvas schema version ${String(CANVAS_CHANGE_CHARTS_SCHEMA_VERSION)}.`,
+    requirement: `Waterfall, bullet, and slope charts require artifact schema version ${String(CANVAS_CHANGE_CHARTS_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_CHART_STORY_SCHEMA_VERSION,
     carries: (definition) => definition.blocks.some(canvasChartTellsStory),
-    requirement: `A chart's data story requires Canvas schema version ${String(CANVAS_CHART_STORY_SCHEMA_VERSION)}.`,
+    requirement: `A chart's data story requires artifact schema version ${String(CANVAS_CHART_STORY_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_SHEET_SUMMARIES_SCHEMA_VERSION,
     carries: (definition) => definition.blocks.some(canvasSpreadsheetUsesSummaries),
-    requirement: `Named ranges and sheet summaries require Canvas schema version ${String(CANVAS_SHEET_SUMMARIES_SCHEMA_VERSION)}.`,
+    requirement: `Named ranges and sheet summaries require artifact schema version ${String(CANVAS_SHEET_SUMMARIES_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION,
     carries: (definition) => definition.blocks.some(canvasWhiteboardPlacesImages),
-    requirement: `A picture on a whiteboard requires Canvas schema version ${String(CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION)}.`,
+    requirement: `A picture on a whiteboard requires artifact schema version ${String(CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_RUNNING_SLIDES_SCHEMA_VERSION,
     carries: canvasDeckShowsRunningDesign,
-    requirement: `A deck slide that shows a design that runs script requires Canvas schema version ${String(CANVAS_RUNNING_SLIDES_SCHEMA_VERSION)}.`,
+    requirement: `A deck slide that shows a design that runs script requires artifact schema version ${String(CANVAS_RUNNING_SLIDES_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_REVEAL_KIT_SCHEMA_VERSION,
     carries: (definition) => definition.blocks.some(canvasDesignUsesRevealKit),
-    requirement: `reveal.js in the kit requires Canvas schema version ${String(CANVAS_REVEAL_KIT_SCHEMA_VERSION)}.`,
+    requirement: `reveal.js in the kit requires artifact schema version ${String(CANVAS_REVEAL_KIT_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_FLOW_TRANSITIONS_SCHEMA_VERSION,
     carries: (definition) => definition.blocks.some(canvasFlowUsesTransitions),
-    requirement: `A flow transition's motion requires Canvas schema version ${String(CANVAS_FLOW_TRANSITIONS_SCHEMA_VERSION)}.`,
+    requirement: `A flow transition's motion requires artifact schema version ${String(CANVAS_FLOW_TRANSITIONS_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_SHEET_CELL_FORMATS_SCHEMA_VERSION,
     carries: (definition) => definition.blocks.some(canvasSpreadsheetUsesCellFormats),
-    requirement: `A format on a range of cells requires Canvas schema version ${String(CANVAS_SHEET_CELL_FORMATS_SCHEMA_VERSION)}.`,
+    requirement: `A format on a range of cells requires artifact schema version ${String(CANVAS_SHEET_CELL_FORMATS_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_SHEET_READINGS_SCHEMA_VERSION,
     carries: (definition) => definition.blocks.some(canvasBlockReadsSheet),
-    requirement: `A metric or table that reads a sheet requires Canvas schema version ${String(CANVAS_SHEET_READINGS_SCHEMA_VERSION)}.`,
+    requirement: `A metric or table that reads a sheet requires artifact schema version ${String(CANVAS_SHEET_READINGS_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_AGENT_SUGGESTIONS_SCHEMA_VERSION,
     carries: (definition) => definition.agentEdits !== undefined,
-    requirement: `Having the agent suggest its changes requires Canvas schema version ${String(CANVAS_AGENT_SUGGESTIONS_SCHEMA_VERSION)}.`,
+    requirement: `Having the agent suggest its changes requires artifact schema version ${String(CANVAS_AGENT_SUGGESTIONS_SCHEMA_VERSION)}.`,
   },
 ];
 
@@ -6055,7 +6055,7 @@ export function canvasLaterFloorMessage(actual: unknown): string {
       if (failed !== undefined) return failed.requirement;
     }
   }
-  return "A block or field in this Canvas requires a newer Canvas schema version than the document declares.";
+  return "A block or field in this artifact requires a newer artifact schema version than the document declares.";
 }
 
 /**
@@ -6171,13 +6171,13 @@ export const CanvasDefinition = Schema.Struct({
     .check(
       Schema.makeFilter(
         (blocks) => blocks.filter((block) => block.kind === "image").length <= CANVAS_MAX_IMAGES,
-        { message: `Canvas image blocks exceed ${CANVAS_MAX_IMAGES}.` },
+        { message: `Artifact image blocks exceed ${CANVAS_MAX_IMAGES}.` },
       ),
     )
     .check(
       Schema.makeFilter(
         (blocks) => blocks.filter((block) => block.kind === "video").length <= CANVAS_MAX_VIDEOS,
-        { message: `Canvas video blocks exceed ${CANVAS_MAX_VIDEOS}.` },
+        { message: `Artifact video blocks exceed ${CANVAS_MAX_VIDEOS}.` },
       ),
     ),
 })

@@ -81,7 +81,6 @@ import { OctantButton } from "../../ui/base/OctantButton";
 import { clipboardHasImage } from "../../chat/composerImagePaste";
 import { ThreadComposer } from "../../composer/ThreadComposer";
 import { WelcomeHeading } from "../../composer/WelcomeHeading";
-import { useStartPlaceholder } from "../../home/homeComposerSlot";
 import { ComposerVoiceButton } from "../../voice/ComposerVoiceButton";
 import { selectedModelReadsImages, useWorkComposerImages } from "./useWorkComposerImages";
 import { useSeesImages } from "../../harness/useSeesImages";
@@ -147,8 +146,13 @@ export interface WorkComposerAdapterProps {
   /** Allows submitting with no Project so the host makes a scratch folder for this thread. */
   readonly allowNoProject?: boolean;
   readonly onAttachFolder?: () => void;
-  /** The line at the column's foot: New thread's counts and the way Home. */
+  /** What stands at the column's foot, such as the way to the tour. */
   readonly foot?: ReactNode;
+  /**
+   * The Project picker, standing in the question in the Project's name's
+   * place. Absent, the question names a Project the surface has fixed.
+   */
+  readonly projectQuestion?: ReactNode;
   readonly folderControl?: ReactNode;
   readonly createFromControl?: ReactNode;
   /** The new thread's choice of its agents' model, for the picker's Agents row. */
@@ -182,7 +186,6 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
   const typedScope = useNewTaskTypedScope();
   const artifactRequest = useArtifactCommandRequest(typedScope);
   const drafts = useContext(NewTaskDraftsContext);
-  const placeholder = useStartPlaceholder(draftThreadModePresentation("work").composerPlaceholder);
   const draftScope = useContext(NewTaskDraftScopeContext);
   const storedMentionChips = mentionChipsFromDraft(
     draftScope === undefined || drafts === undefined ? [] : drafts.readMentionChips(draftScope),
@@ -637,11 +640,8 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
       <div className="welcome">
         <div className="welcome__heading">
           <WelcomeHeading
-            {...(props.folderControl === undefined &&
-            props.projectId !== undefined &&
-            props.projectName !== undefined
-              ? { projectName: props.projectName }
-              : {})}
+            project={props.projectQuestion}
+            projectName={props.projectId === undefined ? undefined : props.projectName}
           />
         </div>
         <div className="composer-stack">
@@ -715,12 +715,7 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
                 : []),
             ]}
             {...(threadDropKey === undefined ? {} : { threadDropKey })}
-            planUsage={{
-              providerInstanceId:
-                props.selectedProviderInstanceId === undefined
-                  ? undefined
-                  : String(props.selectedProviderInstanceId),
-            }}
+            startAccount={props.selectedProviderInstanceId}
             startContext={
               <>
                 {projectControl}
@@ -805,7 +800,7 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
                 }}
                 onKeyDown={handleKeyDown}
                 onPaste={onDraftPaste}
-                placeholder={placeholder}
+                placeholder={draftThreadModePresentation("work").composerPlaceholder}
                 value={prompt}
               />
             }

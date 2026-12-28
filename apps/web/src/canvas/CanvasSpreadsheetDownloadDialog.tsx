@@ -140,7 +140,7 @@ function ExcelPreview({ preview }: { readonly preview: ExcelReview }) {
           "Supported formulas, totals and formatting are kept. Unsupported formulas become values or errors.",
           "The sample shows unformatted values. An ellipsis (…) marks shortened text.",
           "Detected paths and secrets appear as [redacted].",
-          "Other workbooks, summaries, discarded directions and the rest of the Canvas are left out.",
+          "Other workbooks, summaries, discarded directions and the rest of the artifact are left out.",
         ]}
       >
         Every row is saved, filtered rows too.
@@ -256,7 +256,7 @@ export function CanvasSpreadsheetDownloadDialog(props: CanvasSpreadsheetDownload
                     more={[
                       "Column labels come first, and filtered rows are saved too.",
                       "Detected paths and secrets are redacted.",
-                      "Other worksheets and workbooks, formatting, generated totals, summaries and the rest of the Canvas are left out.",
+                      "Other worksheets and workbooks, formatting, generated totals, summaries and the rest of the artifact are left out.",
                     ]}
                   >
                     Every row is saved. Formulas become values.

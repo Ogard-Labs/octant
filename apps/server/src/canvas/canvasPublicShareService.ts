@@ -284,7 +284,7 @@ export class CanvasPublicShareService {
       return {
         kind: "refused",
         code: "refused",
-        message: "The Canvas of a thread with Plan access cannot be published as a public link.",
+        message: "The artifact of a thread with Plan access cannot be published as a public link.",
       };
     }
     if (
@@ -954,7 +954,7 @@ function serviceRefusal(
     return {
       kind: "refused",
       code: "too-large",
-      message: "The share service refused a Canvas this large.",
+      message: "The share service refused an artifact this large.",
     };
   }
   if (outcome.code === "rate-limited") {

@@ -12,14 +12,6 @@ export interface HomeThreadCounts {
   readonly finished: number;
 }
 
-/** What the Inbox count is of, after its figure in New thread's foot line. */
-export function attentionLabel(
-  counts: Pick<HomeThreadCounts, "needYou" | "includesNonThreads">,
-): string {
-  if (counts.includesNonThreads === true) return "in Inbox";
-  return counts.needYou === 1 ? "thread needs you" : "threads need you";
-}
-
 /**
  * How many rows Needs you can hold a place for before its own list answers.
  * None once the count holds assigned work, which that section never lists.

@@ -139,6 +139,7 @@ export function ToolsOffDraftComposer(props: {
         </div>
         <div className="composer-stack">
           <ThreadComposer
+            startAccount={selection?.providerInstanceId}
             startContext={
               <span className="composer-place">
                 <ProjectMark name="No Project" />

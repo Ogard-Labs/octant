@@ -41,7 +41,7 @@ describe("ProjectCanvasInventory", () => {
       />,
     );
 
-    expect(screen.getByRole("region", { name: "Canvas inventory" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Artifact inventory" })).toBeInTheDocument();
     await waitFor(() => {
       expect(screen.getByText("Quarterly summary")).toBeInTheDocument();
       expect(screen.getByText("Product roadmap")).toBeInTheDocument();
@@ -61,7 +61,7 @@ describe("ProjectCanvasInventory", () => {
     );
     await waitFor(() => expect(screen.getByText("Quarterly summary")).toBeInTheDocument());
 
-    await user.type(screen.getByRole("textbox", { name: "Search canvases" }), "roadmap");
+    await user.type(screen.getByRole("textbox", { name: "Search artifacts" }), "roadmap");
 
     await waitFor(() => {
       expect(screen.queryByText("Quarterly summary")).not.toBeInTheDocument();
@@ -96,13 +96,13 @@ describe("ProjectCanvasInventory", () => {
       />,
     );
     await waitFor(() =>
-      expect(screen.queryByRole("region", { name: "Canvas inventory" })).not.toBeInTheDocument(),
+      expect(screen.queryByRole("region", { name: "Artifact inventory" })).not.toBeInTheDocument(),
     );
-    expect(screen.queryByText("No canvases in this Project yet.")).not.toBeInTheDocument();
+    expect(screen.queryByText("No artifacts in this Project yet.")).not.toBeInTheDocument();
 
     rerender(
       <ProjectCanvasInventory onOpenCanvas={vi.fn()} projectId={canvasInventoryProjectId} />,
     );
-    expect(screen.getByText("Canvas inventory is unavailable.")).toBeInTheDocument();
+    expect(screen.getByText("Artifact inventory is unavailable.")).toBeInTheDocument();
   });
 });

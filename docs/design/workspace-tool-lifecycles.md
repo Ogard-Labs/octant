@@ -509,7 +509,7 @@ other is a single row (a live miniature, its title, one line of facts) that
 opens it ([Canvas: Presentation](canvas.md#presentation-and-schema-versions)).
 The person may expand any Canvas in place,
 including one shown as a row: **Expand in thread** on the frame, the card, or the row, or
-**Show the whole Canvas** under a faded one. Expanded, the frame grows with
+**Show the whole artifact** under a faded one. Expanded, the frame grows with
 its content up to about the thread viewport instead of fading. The thread
 keeps the wheel until the person focuses the region inside the frame (a click
 or Tab); then the wheel scrolls only the Canvas, and Escape hands it back. A
@@ -521,7 +521,7 @@ window remembers an expansion the same way; **Collapse** returns an inline
 Canvas to its faded frame, and **Show as card** returns an expanded row to its
 row. In Work and Code the frame also holds **Open in sidebar**, which opens
 the same Canvas in the dock tool, and a row opens it there too. Chat has no
-Canvas dock tool, so there the frame holds **Open Canvas**, and the frame and a row open
+Canvas dock tool, so there the frame holds **Open artifact**, and the frame and a row open
 the Canvas as a content tab beside the thread. Editing, comments, and sharing stay there.
 The frame's header keeps its size action (**Expand in thread** or
 **Collapse**) and the open action as icons; **Show as card**, **Expand in

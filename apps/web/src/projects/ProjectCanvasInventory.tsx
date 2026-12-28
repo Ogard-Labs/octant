@@ -18,29 +18,29 @@ export function ProjectCanvasInventory(props: ProjectCanvasInventoryProps) {
   // Filtering waits for typing to settle so each pause asks the host once.
   const debouncedQuery = useDebouncedValue(query, 250);
   const hideWhenEmpty =
-    query.trim() === "" && entries.length === 0 && status === "No canvases in this Project yet.";
+    query.trim() === "" && entries.length === 0 && status === "No artifacts in this Project yet.";
 
   useEffect(() => {
     let alive = true;
     if (props.client === undefined) {
       setEntries([]);
-      setStatus("Canvas inventory is unavailable.");
+      setStatus("Artifact inventory is unavailable.");
       return () => {
         alive = false;
       };
     }
-    setStatus("Loading canvases…");
+    setStatus("Loading artifacts…");
     void props.client
       .inventory(props.projectId, debouncedQuery)
       .then((list) => {
         if (!alive) return;
         setEntries(list.entries);
-        setStatus(list.entries.length === 0 ? "No canvases in this Project yet." : "");
+        setStatus(list.entries.length === 0 ? "No artifacts in this Project yet." : "");
       })
       .catch(() => {
         if (!alive) return;
         setEntries([]);
-        setStatus("Canvas inventory is unavailable.");
+        setStatus("Artifact inventory is unavailable.");
       });
     return () => {
       alive = false;
@@ -52,16 +52,16 @@ export function ProjectCanvasInventory(props: ProjectCanvasInventoryProps) {
   if (hideWhenEmpty) return null;
 
   return (
-    <section className="project-canvas-inventory" aria-label="Canvas inventory">
+    <section className="project-canvas-inventory" aria-label="Artifact inventory">
       <header className="project-canvas-inventory__header">
-        <h2>Canvases</h2>
+        <h2>Artifacts</h2>
         <label className="sr-only" htmlFor={`canvas-search-${String(props.projectId)}`}>
-          Search canvases
+          Search artifacts
         </label>
         <OctantInput
           id={`canvas-search-${String(props.projectId)}`}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search canvases"
+          placeholder="Search artifacts"
           value={query}
         />
       </header>

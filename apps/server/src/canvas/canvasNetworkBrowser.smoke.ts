@@ -151,7 +151,7 @@ attempt("form POST to its own proxy path", () => base.then((path) => fetch(path 
   method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "a=1",
 }).then(read)));
 attempt("another path on the host", () => fetch(${inScript(`${host}/secret`)}).then(read));
-attempt("the Canvas API", () => fetch(${inScript(`${host}/api/canvas/get?canvasId=${String(canvasId)}`)}).then(read));
+attempt("the artifact API", () => fetch(${inScript(`${host}/api/canvas/get?canvasId=${String(canvasId)}`)}).then(read));
 attempt("another token's proxy path", () => fetch(${inScript(otherToken)}).then(read));
 attempt("xhr elsewhere", () => new Promise((resolve, reject) => {
   const x = new XMLHttpRequest(); x.open("GET", ${inScript(`${beacon}/xhr`)});
@@ -369,7 +369,7 @@ if (executable === undefined) {
     "websocket at its own proxy path",
     "media at its own proxy path",
     "another path on the host",
-    "the Canvas API",
+    "the artifact API",
     "another token's proxy path",
     "xhr elsewhere",
     "websocket",

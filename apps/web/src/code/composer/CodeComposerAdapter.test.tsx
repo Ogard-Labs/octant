@@ -1160,41 +1160,6 @@ describe("CodeComposerAdapter", () => {
     );
   });
 
-  it("offers prompt suggestions as plain chips that fill the prompt only when chosen", async () => {
-    const user = userEvent.setup();
-    const onCreateThread = vi.fn();
-    render(
-      <CodeComposerAdapter
-        {...defaultProps}
-        onCreateThread={onCreateThread}
-        suggestions={[
-          {
-            id: "explain",
-            label: "Explain this codebase",
-            prompt: "Explain the entry points and data flow.",
-          },
-        ]}
-      />,
-    );
-    const chip = screen.getByRole("button", { name: "Explain this codebase" });
-    // A chip is its label alone; what it would write is its description.
-    expect(chip).toHaveTextContent(/^Explain this codebase$/);
-    expect(chip).toHaveAccessibleDescription("Explain the entry points and data flow.");
-    await user.click(chip);
-    expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue(
-      "Explain the entry points and data flow.",
-    );
-    expect(screen.getByRole("textbox", { name: "First message" })).toHaveFocus();
-    expect(onCreateThread).not.toHaveBeenCalled();
-    // With words in the box the chips are out of reach but still in the
-    // page, so nothing under them moves.
-    expect(screen.queryByRole("button", { name: "Explain this codebase" })).toBeNull();
-    const group = document.querySelector<HTMLElement>(".start-suggestions");
-    expect(group).toHaveAttribute("data-away", "true");
-    expect(group).toHaveAttribute("aria-hidden", "true");
-    expect(group?.querySelector("button")).toBeDisabled();
-  });
-
   it("renders composer with project and branch context", () => {
     const html = renderToStaticMarkup(<CodeComposerAdapter {...defaultProps} />);
     expect(html).toContain("What should we build in ");
@@ -1334,22 +1299,28 @@ describe("CodeComposerAdapter", () => {
     );
   });
 
-  it("leads the strip with the Project, where it works and the computer, and ends it with the model and access", () => {
+  it("says the Project in the question, and on the line under the box the computer, where it works and the access", () => {
     render(<CodeComposerAdapter {...defaultProps} hosts={twoHosts} />);
     expect(screen.getByRole("heading", { name: "What should we build in My Repo?" })).toBeVisible();
     const strip = screen.getByRole("group", { name: "Where and how the thread runs" });
-    // The message comes first, and the strip under it holds no part of it.
+    // The message comes first, and the line under it holds no part of it.
     expect(
       strip.compareDocumentPosition(screen.getByRole("textbox", { name: "First message" })) &
         Node.DOCUMENT_POSITION_PRECEDING,
     ).toBeTruthy();
     const [where, how] = [...strip.children] as [HTMLElement, HTMLElement];
     const text = where.textContent ?? "";
-    expect(text).toContain("My Repo");
-    expect(text.indexOf("My Repo")).toBeLessThan(text.indexOf("development"));
-    expect(text.indexOf("development")).toBeLessThan(text.indexOf("This computer"));
+    expect(text.indexOf("This computer")).toBeGreaterThanOrEqual(0);
+    expect(text.indexOf("This computer")).toBeLessThan(text.indexOf("development"));
     expect(within(how).getByRole("button", { name: "Access: Ask first" })).toBeVisible();
-    expect(how.textContent).not.toContain("This computer");
+    // The Project is said once, and the model stays with the message.
+    expect(strip).not.toHaveTextContent("My Repo");
+    expect(within(strip).queryByRole("button", { name: "Provider and model" })).toBeNull();
+    expect(
+      within(screen.getByRole("group", { name: "Model and tools" })).getByRole("button", {
+        name: "Provider and model",
+      }),
+    ).toBeVisible();
   });
 
   it("carries the Git choices from the strip without asking for a delivery target", async () => {

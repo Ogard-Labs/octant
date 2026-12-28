@@ -417,7 +417,7 @@ describe("Home's sources", () => {
     expect(remoteBuilt?.branchesToPush.read).toBeUndefined();
   });
 
-  it("exposes pinned active Code threads and active Project scope across Chat, Work, and Code", () => {
+  it("lists pinned active Code threads from every Project, whichever mode the window is in", () => {
     const closeWorkspaceReaders = vi.fn();
     const selectCodeThread = vi.fn();
     const projectId = decodeProjectId("10000000-0000-4000-8000-000000000031");
@@ -426,7 +426,6 @@ describe("Home's sources", () => {
       useHomeReadSources({
         ...input(none),
         activeMode: "chat",
-        activeProjectId: projectId,
         allProjectNames: new Map([[String(projectId), "Octant"]]),
         actions: { closeWorkspaceReaders, selectCodeThread } as never,
         codeNavigation: [
@@ -444,7 +443,6 @@ describe("Home's sources", () => {
       }),
     ).result.current;
 
-    expect(built?.activeProjectId).toBe(projectId);
     expect(built?.pinnedThreads.threads).toEqual([
       expect.objectContaining({
         threadId: String(threadId),

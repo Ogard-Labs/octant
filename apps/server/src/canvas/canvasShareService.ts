@@ -256,7 +256,7 @@ export class CanvasShareService {
     // from a local window or a device they paired (journaled with the device
     // actor on the envelope); hub-introduced and restricted devices are refused.
     if (!principalActsAsHostPerson(principal)) {
-      return denied("unauthorized", "Canvas sharing requires the host user.");
+      return denied("unauthorized", "Artifact sharing requires the host user.");
     }
     let canvasId: CanvasId;
     let snapshotId: string;
@@ -265,17 +265,17 @@ export class CanvasShareService {
       canvasId = decodeCanvasId(decoded.canvasId);
       snapshotId = String(decoded.snapshotId);
     } catch {
-      return denied("malformed-request", "Canvas share request is malformed.");
+      return denied("malformed-request", "Artifact share request is malformed.");
     }
     const entry = this.#projection.getById(canvasId);
     if (entry === undefined) {
-      return denied("unavailable", "Canvas is unavailable. Reopen it from the Project.");
+      return denied("unavailable", "Artifact is unavailable. Reopen it from the Project.");
     }
     if (!this.#authorize(entry, context, project) || project === undefined) {
-      return denied("unauthorized", "Canvas sharing is not authorized in this workspace.");
+      return denied("unauthorized", "Artifact sharing is not authorized in this workspace.");
     }
     if (this.#planMode?.(entry.currentVersion) === true) {
-      return denied("unauthorized", "The Canvas of a thread with Plan access cannot be shared.");
+      return denied("unauthorized", "The artifact of a thread with Plan access cannot be shared.");
     }
     // A repeated snapshot id replays its admitted share rather than minting a
     // second one; a reused id pointed at a different Canvas fails closed.
@@ -298,7 +298,7 @@ export class CanvasShareService {
     ) {
       return denied(
         "unavailable",
-        `Canvas sharing is at its limit of ${CANVAS_SHARE_MAX_OVERVIEW_SNAPSHOTS} live shares. Revoke one to share again.`,
+        `Artifact sharing is at its limit of ${CANVAS_SHARE_MAX_OVERVIEW_SNAPSHOTS} live shares. Revoke one to share again.`,
       );
     }
     try {
@@ -322,7 +322,7 @@ export class CanvasShareService {
       this.#records.set(String(record.snapshotId), record);
       return accepted(this.#summarize(record, this.#clock()));
     } catch (error) {
-      return this.#deniedFromError(error, "Canvas share could not be created.");
+      return this.#deniedFromError(error, "Artifact share could not be created.");
     }
   }
 
@@ -337,13 +337,13 @@ export class CanvasShareService {
     // person paired may revoke a share (journaled with the device actor on the
     // envelope); hub-introduced and restricted devices are refused.
     if (!principalActsAsHostPerson(principal)) {
-      return denied("unauthorized", "Canvas share revoke requires the host user.");
+      return denied("unauthorized", "Artifact share revoke requires the host user.");
     }
     let snapshotId: string;
     try {
       snapshotId = String(decodeCanvasShareSnapshotRevokeRequest(requestInput).snapshotId);
     } catch {
-      return denied("malformed-request", "Canvas share revoke request is malformed.");
+      return denied("malformed-request", "Artifact share revoke request is malformed.");
     }
     // Revocation is never gated on this host's share posture: withdrawing a
     // share only narrows access, and turning sharing off must not trap an
@@ -354,7 +354,7 @@ export class CanvasShareService {
     }
     const entry = this.#projection.getById(decodeCanvasId(record.canvasId));
     if (entry === undefined || !this.#authorize(entry, context, project)) {
-      return denied("unauthorized", "Canvas share revoke is not authorized in this workspace.");
+      return denied("unauthorized", "Artifact share revoke is not authorized in this workspace.");
     }
     try {
       const revoked = revokeCanvasShareSnapshot({
@@ -379,7 +379,7 @@ export class CanvasShareService {
       this.#records.set(String(revoked.snapshotId), revoked);
       return accepted(this.#summarize(revoked, this.#clock()));
     } catch (error) {
-      return this.#deniedFromError(error, "Canvas share could not be revoked.");
+      return this.#deniedFromError(error, "Artifact share could not be revoked.");
     }
   }
 
@@ -405,7 +405,7 @@ export class CanvasShareService {
     try {
       request = decodeCanvasShareAccessRequest(input.request);
     } catch {
-      return unavailable("malformed-request", "Canvas share access request is malformed.");
+      return unavailable("malformed-request", "Artifact share access request is malformed.");
     }
     if (!this.#sharingEnabled) {
       // A host that stops sharing still holds the snapshots it minted, and a
@@ -430,7 +430,7 @@ export class CanvasShareService {
           ...(input.userAgent === undefined ? {} : { userAgent: input.userAgent }),
         });
       }
-      return unavailable("sharing-disabled", "Canvas sharing is disabled on this host.");
+      return unavailable("sharing-disabled", "Artifact sharing is disabled on this host.");
     }
     const record = this.#records.get(String(request.snapshotId));
     if (record === undefined) {
@@ -458,7 +458,7 @@ export class CanvasShareService {
     if (journaled.status === "unrecordable") {
       return unavailable(
         "unavailable",
-        "Canvas share access could not be recorded, so it was refused.",
+        "Artifact share access could not be recorded, so it was refused.",
       );
     }
     // The probe is now auditable, but its refusal still says nothing about the

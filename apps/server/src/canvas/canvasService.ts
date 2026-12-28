@@ -368,7 +368,7 @@ export class CanvasService {
       ((source) => ({
         sourceId: source.sourceId,
         status: "failed",
-        message: "Source refresh authority is unavailable; the prior Canvas remains available.",
+        message: "Source refresh authority is unavailable; the prior artifact remains available.",
       }));
     this.#reauthorizeCommand = dependencies.reauthorizeCommand;
     this.#executeCommand =
@@ -410,7 +410,7 @@ export class CanvasService {
       return {
         kind: "unavailable",
         canvasId,
-        reason: "Canvas is unavailable. Reopen it from the Project.",
+        reason: "Artifact is unavailable. Reopen it from the Project.",
       };
     }
     if (!this.#authorize(entry, context, project)) {
@@ -422,7 +422,7 @@ export class CanvasService {
         return {
           kind: "unavailable",
           canvasId,
-          reason: "Canvas version is unavailable.",
+          reason: "Artifact version is unavailable.",
         };
       }
       return { kind: "ready", version, ...this.#publishedScope(version.definition) };
@@ -533,7 +533,7 @@ export class CanvasService {
       return {
         kind: "unavailable",
         canvasId,
-        reason: "Canvas is unavailable. Reopen it from the Project.",
+        reason: "Artifact is unavailable. Reopen it from the Project.",
       };
     }
     if (!this.#authorize(entry, context, project)) {
@@ -581,7 +581,7 @@ export class CanvasService {
       return {
         kind: "denied",
         denialCode: "malformed-request",
-        message: "Canvas revise request is malformed.",
+        message: "Artifact revise request is malformed.",
       };
     }
 
@@ -591,14 +591,14 @@ export class CanvasService {
       return {
         kind: "denied",
         denialCode: "unavailable",
-        message: "Canvas is unavailable. Reopen it from the Project.",
+        message: "Artifact is unavailable. Reopen it from the Project.",
       };
     }
     if (!this.#authorize(entry, context, project)) {
       return {
         kind: "denied",
         denialCode: "unauthorized",
-        message: "Canvas revise is not authorized in this workspace.",
+        message: "Artifact revise is not authorized in this workspace.",
       };
     }
     // The person had this Canvas take its agent's changes as suggestions, so
@@ -612,7 +612,7 @@ export class CanvasService {
         kind: "denied",
         denialCode: "unavailable",
         message:
-          "This Canvas takes the agent's changes as suggestions, which this computer cannot hold.",
+          "This artifact takes the agent's changes as suggestions, which this computer cannot hold.",
       };
     }
     const held = suggestions?.state(canvasId);
@@ -694,7 +694,7 @@ export class CanvasService {
             return {
               kind: "denied",
               denialCode: "stale-version",
-              message: "Another suggestion reached this Canvas first. Read it and revise again.",
+              message: "Another suggestion reached this artifact first. Read it and revise again.",
             };
           }
           throw error;
@@ -755,7 +755,7 @@ export class CanvasService {
       return decodeCanvasSuggestionsOutcome({
         kind: "unavailable",
         canvasId,
-        reason: "Canvas is unavailable. Reopen it from the Project.",
+        reason: "Artifact is unavailable. Reopen it from the Project.",
       });
     }
     if (!this.#authorize(entry, context, project)) {
@@ -834,7 +834,7 @@ export class CanvasService {
       return {
         kind: "denied",
         denialCode: "unavailable",
-        message: "Canvas is unavailable. Reopen it from the Project.",
+        message: "Artifact is unavailable. Reopen it from the Project.",
       };
     }
     if (!this.#authorize(entry, context, project)) {
@@ -895,7 +895,7 @@ export class CanvasService {
           kind: "denied",
           denialCode: "stale-version",
           message:
-            "The Canvas or its suggestion changed on this computer. Reload and decide again.",
+            "The artifact or its suggestion changed on this computer. Reload and decide again.",
         };
       }
       if (isUnreadableMark(error)) {
@@ -953,7 +953,7 @@ export class CanvasService {
       command,
       context,
       project,
-      "Changing how the agent edits this Canvas is not authorized in this workspace.",
+      "Changing how the agent edits this artifact is not authorized in this workspace.",
       (current) =>
         admitCanvasAgentEditsSetting({ ...command, actor: this.#actor }, current, this.#clock()),
       {
@@ -1016,14 +1016,14 @@ export class CanvasService {
       return {
         kind: "denied",
         denialCode: "malformed-request",
-        message: "Canvas layout revision is malformed.",
+        message: "Artifact layout revision is malformed.",
       };
     }
     return this.#appendBoardRevision(
       command,
       context,
       project,
-      "Canvas layout revision is not authorized in this workspace.",
+      "Artifact layout revision is not authorized in this workspace.",
       (current) =>
         admitCanvasDiagramLayoutRevision(command, current, command.versionId, this.#clock()),
       deviceActor === undefined ? undefined : { actor: deviceActor },
@@ -1049,14 +1049,14 @@ export class CanvasService {
       return {
         kind: "denied",
         denialCode: "malformed-request",
-        message: "Canvas deck proposal is malformed.",
+        message: "Artifact deck proposal is malformed.",
       };
     }
     return this.#appendBoardRevision(
       command,
       context,
       project,
-      "Canvas deck proposal is not authorized in this workspace.",
+      "Artifact deck proposal is not authorized in this workspace.",
       (current) => admitCanvasDeckProposal(command, current, command.versionId, this.#clock()),
       deviceActor === undefined ? undefined : { actor: deviceActor },
     );
@@ -1082,14 +1082,14 @@ export class CanvasService {
       return {
         kind: "denied",
         denialCode: "malformed-request",
-        message: "Canvas design system switch is malformed.",
+        message: "Artifact design system switch is malformed.",
       };
     }
     return this.#appendBoardRevision(
       command,
       context,
       project,
-      "Canvas design system switch is not authorized in this workspace.",
+      "Artifact design system switch is not authorized in this workspace.",
       (current) => admitCanvasDesignSystemApply(command, current, designSystem, this.#clock()),
       deviceActor === undefined ? undefined : { actor: deviceActor },
     );
@@ -1113,14 +1113,14 @@ export class CanvasService {
       return {
         kind: "denied",
         denialCode: "malformed-request",
-        message: "Canvas plan task revision is malformed.",
+        message: "Artifact plan task revision is malformed.",
       };
     }
     return this.#appendBoardRevision(
       command,
       context,
       project,
-      "Canvas plan revision is not authorized in this workspace.",
+      "Artifact plan revision is not authorized in this workspace.",
       (current) => admitCanvasPlanTaskRevision(command, current, command.versionId, this.#clock()),
       deviceActor === undefined ? undefined : { actor: deviceActor },
     );
@@ -1143,14 +1143,14 @@ export class CanvasService {
       return {
         kind: "denied",
         denialCode: "malformed-request",
-        message: "Canvas document revision is malformed.",
+        message: "Artifact document revision is malformed.",
       };
     }
     return this.#appendBoardRevision(
       command,
       context,
       project,
-      "Canvas document revision is not authorized in this workspace.",
+      "Artifact document revision is not authorized in this workspace.",
       (current) => admitCanvasDocumentRevision(command, current, command.versionId, this.#clock()),
       deviceActor === undefined ? undefined : { actor: deviceActor },
     );
@@ -1272,7 +1272,7 @@ export class CanvasService {
       return {
         kind: "denied",
         denialCode: "unavailable",
-        message: "Canvas is unavailable. Reopen it from the Project.",
+        message: "Artifact is unavailable. Reopen it from the Project.",
       };
     }
     if (!this.#authorize(entry, context, project)) {
@@ -1330,7 +1330,7 @@ export class CanvasService {
         return {
           kind: "denied",
           denialCode: "stale-version",
-          message: "The Canvas changed on this computer. Reload and try again.",
+          message: "The artifact changed on this computer. Reload and try again.",
         };
       }
       throw error;
@@ -1363,7 +1363,7 @@ export class CanvasService {
       return decodeCanvasVersionRestoreResult({
         kind: "denied",
         denialCode: "malformed-request",
-        message: "Canvas version restore command is malformed.",
+        message: "Artifact version restore command is malformed.",
       });
     }
     const canvasId = decodeCanvasId(command.canvasId);
@@ -1537,7 +1537,7 @@ export class CanvasService {
         return { kind: "adopted", version };
       }
       if (!this.#authorize(entry, context, project)) {
-        return { kind: "denied", message: "This Canvas is not authorized in this workspace." };
+        return { kind: "denied", message: "This artifact is not authorized in this workspace." };
       }
       const current = entry.currentVersion;
       if (input.content.provenance.mode !== current.definition.provenance.mode) {
@@ -1691,7 +1691,7 @@ export class CanvasService {
       return {
         kind: "denied",
         denialCode: "malformed-request",
-        message: "Canvas import request is malformed.",
+        message: "Artifact import request is malformed.",
       };
     }
     const title = request.title ?? fileTitle(request.fileName) ?? "Imported page";
@@ -1717,7 +1717,7 @@ export class CanvasService {
       return {
         kind: "denied",
         denialCode: "malformed-request",
-        message: "Canvas import request is malformed.",
+        message: "Artifact import request is malformed.",
       };
     }
     const page = importCanvasHtmlPage(request.html, { title });
@@ -1763,7 +1763,7 @@ export class CanvasService {
       return {
         kind: "denied",
         denialCode: "malformed-request",
-        message: "Canvas import request is malformed.",
+        message: "Artifact import request is malformed.",
       };
     }
     const title =
@@ -1790,7 +1790,7 @@ export class CanvasService {
       return {
         kind: "denied",
         denialCode: "malformed-request",
-        message: "Canvas import request is malformed.",
+        message: "Artifact import request is malformed.",
       };
     }
     const read = readImportedDocument(request);
@@ -1846,7 +1846,7 @@ export class CanvasService {
       return {
         kind: "denied",
         denialCode: "malformed-request",
-        message: "Canvas create request is malformed.",
+        message: "Artifact create request is malformed.",
       };
     }
     // A Chat Canvas with no Project belongs to its thread: the request names
@@ -1862,7 +1862,7 @@ export class CanvasService {
         return {
           kind: "denied",
           denialCode: "unavailable",
-          message: "This Chat thread cannot hold a Canvas of its own.",
+          message: "This Chat thread cannot hold an artifact of its own.",
         };
       }
     } else if (
@@ -1873,7 +1873,7 @@ export class CanvasService {
       return {
         kind: "denied",
         denialCode: "unavailable",
-        message: "The active Canvas Project is unavailable.",
+        message: "The active artifact's Project is unavailable.",
       };
     }
     // A Canvas started from a recipe opens with the recipe's starter document.
@@ -2045,7 +2045,7 @@ export class CanvasService {
       return decodeCanvasRefreshResult({
         kind: "denied",
         denialCode: "malformed-request",
-        message: "Canvas refresh request is malformed.",
+        message: "Artifact refresh request is malformed.",
       });
     }
     const cached = this.#refreshResults.get(String(decoded.requestId));
@@ -2069,21 +2069,21 @@ export class CanvasService {
       return decodeCanvasRefreshResult({
         kind: "denied",
         denialCode: "unavailable",
-        message: "Canvas is unavailable. Reopen it from the Project.",
+        message: "Artifact is unavailable. Reopen it from the Project.",
       });
     }
     if (project === undefined || project.lifecycle !== "active") {
       return decodeCanvasRefreshResult({
         kind: "denied",
         denialCode: "unavailable",
-        message: "The active Canvas Project is unavailable.",
+        message: "The active artifact's Project is unavailable.",
       });
     }
     if (!this.#authorize(entry, context, project)) {
       return decodeCanvasRefreshResult({
         kind: "denied",
         denialCode: "unauthorized",
-        message: "Canvas refresh is not authorized in this workspace.",
+        message: "Artifact refresh is not authorized in this workspace.",
       });
     }
     try {
@@ -2124,7 +2124,7 @@ export class CanvasService {
         return decodeCanvasRefreshResult({
           kind: "denied",
           denialCode: "unauthorized",
-          message: "Canvas refresh parameter is not an authorized server-owned reference.",
+          message: "Artifact refresh parameter is not an authorized server-owned reference.",
         });
       }
       const currentSources = new Map(
@@ -2161,7 +2161,7 @@ export class CanvasService {
           sources.push({
             sourceId: source.sourceId,
             status: currentSource === undefined ? "missing" : "unauthorized",
-            message: "The complete refresh manifest is not authorized for this Canvas.",
+            message: "The complete refresh manifest is not authorized for this artifact.",
           });
           continue;
         }
@@ -2169,7 +2169,7 @@ export class CanvasService {
           sources.push({
             sourceId: source.sourceId,
             status: "missing",
-            message: "Source is no longer part of this Canvas.",
+            message: "Source is no longer part of this artifact.",
           });
           continue;
         }
@@ -2177,7 +2177,7 @@ export class CanvasService {
           sources.push({
             sourceId: source.sourceId,
             status: "unauthorized",
-            message: "Source manifest entry does not match the canonical Canvas source.",
+            message: "Source manifest entry does not match the canonical artifact source.",
           });
           continue;
         }
@@ -2189,7 +2189,7 @@ export class CanvasService {
           sources.push({
             sourceId: source.sourceId,
             status: "unauthorized",
-            message: "Source is no longer authorized for this Canvas Project.",
+            message: "Source is no longer authorized for this artifact's Project.",
           });
           continue;
         }
@@ -2212,7 +2212,7 @@ export class CanvasService {
             sources.push({
               sourceId: source.sourceId,
               status: "failed",
-              message: "Source refresh identity changed; the prior Canvas remains available.",
+              message: "Source refresh identity changed; the prior artifact remains available.",
             });
             continue;
           }
@@ -2224,7 +2224,7 @@ export class CanvasService {
               sources.push({
                 sourceId: source.sourceId,
                 status: "failed",
-                message: "Sources produced conflicting Canvas definitions.",
+                message: "Sources produced conflicting artifact definitions.",
               });
               continue;
             }
@@ -2234,7 +2234,7 @@ export class CanvasService {
             sources.push({
               sourceId: source.sourceId,
               status: "failed",
-              message: "Source refresh did not provide a regenerated Canvas definition.",
+              message: "Source refresh did not provide a regenerated artifact definition.",
             });
             continue;
           }
@@ -2250,7 +2250,7 @@ export class CanvasService {
           sources.push({
             sourceId: source.sourceId,
             status: "failed",
-            message: "Source refresh failed; the prior Canvas remains available.",
+            message: "Source refresh failed; the prior artifact remains available.",
           });
         }
       }
@@ -2259,7 +2259,7 @@ export class CanvasService {
           sources.push({
             sourceId: currentSource.sourceId,
             status: "missing",
-            message: "The approved refresh recipe omitted a canonical Canvas source.",
+            message: "The approved refresh recipe omitted a canonical artifact source.",
           });
         }
       }
@@ -2305,7 +2305,7 @@ export class CanvasService {
           },
         });
         if (receipt.kind !== "accepted")
-          throw new Error("Canvas refresh receipt construction failed.");
+          throw new Error("Artifact refresh receipt construction failed.");
         this.#eventStore.appendVersion({
           canvasId,
           current: entry.currentVersion,
@@ -2335,7 +2335,7 @@ export class CanvasService {
           recoveryReason:
             outcome === "cancelled"
               ? "Refresh interrupted; retry the approved recipe when the source is available."
-              : "The prior complete Canvas version remains available.",
+              : "The prior complete artifact version remains available.",
         },
       });
       if (outcome === "cancelled") {
@@ -2363,7 +2363,7 @@ export class CanvasService {
         return decodeCanvasRefreshResult({
           kind: "denied",
           denialCode: "stale-version",
-          message: "Canvas refresh raced with another version; retry the approved recipe.",
+          message: "Artifact refresh raced with another version; retry the approved recipe.",
         });
       }
       throw error;
@@ -2378,7 +2378,7 @@ export class CanvasService {
       return decodeCanvasRefreshResult({
         kind: "denied",
         denialCode: "malformed-request",
-        message: "Canvas refresh cancellation is malformed.",
+        message: "Artifact refresh cancellation is malformed.",
       });
     }
     const existing = this.#refreshResults.get(String(request.requestId));
@@ -2405,7 +2405,7 @@ export class CanvasService {
       return decodeCanvasRefreshResult({
         kind: "denied",
         denialCode: "unavailable",
-        message: "The refresh operation is unavailable or does not match this Canvas.",
+        message: "The refresh operation is unavailable or does not match this artifact.",
       });
     }
     const cancelled = decodeCanvasRefreshResult({
@@ -2448,7 +2448,7 @@ export class CanvasService {
       if (appendRefreshReceipt === undefined) {
         throw new CanvasEventStoreError(
           "invalid",
-          "Canvas refresh receipt persistence is unavailable.",
+          "Artifact refresh receipt persistence is unavailable.",
         );
       }
       appendRefreshReceipt.call(this.#eventStore, {
@@ -2524,7 +2524,7 @@ export class CanvasService {
       return decodeCanvasActionResult({
         kind: "denied",
         denialCode: "malformed-request",
-        message: "Canvas action request is malformed.",
+        message: "Artifact action request is malformed.",
       });
     }
     const cached = this.#actionResults.get(String(decoded.requestId));
@@ -2548,21 +2548,21 @@ export class CanvasService {
       return decodeCanvasActionResult({
         kind: "denied",
         denialCode: "unavailable",
-        message: "Canvas is unavailable. Reopen it from the Project.",
+        message: "Artifact is unavailable. Reopen it from the Project.",
       });
     }
     if (project === undefined || project.lifecycle !== "active") {
       return decodeCanvasActionResult({
         kind: "denied",
         denialCode: "unavailable",
-        message: "The active Canvas Project is unavailable.",
+        message: "The active artifact's Project is unavailable.",
       });
     }
     if (!this.#authorize(entry, context, project)) {
       return decodeCanvasActionResult({
         kind: "denied",
         denialCode: "unauthorized",
-        message: "Canvas action is not authorized in this workspace.",
+        message: "Artifact action is not authorized in this workspace.",
       });
     }
     try {
@@ -2617,7 +2617,7 @@ export class CanvasService {
       } catch {
         execution = {
           outcome: "failed",
-          message: "Canvas action failed to execute; no side effect was recorded.",
+          message: "Artifact action failed to execute; no side effect was recorded.",
         };
       }
       const cancelledAfter = this.#cancelledActionResult(request.requestId);
@@ -2666,7 +2666,7 @@ export class CanvasService {
       return decodeCanvasActionResult({
         kind: "denied",
         denialCode: "malformed-request",
-        message: "Canvas action cancellation is malformed.",
+        message: "Artifact action cancellation is malformed.",
       });
     }
     const existing = this.#actionResults.get(String(request.requestId));
@@ -2695,7 +2695,7 @@ export class CanvasService {
       return decodeCanvasActionResult({
         kind: "denied",
         denialCode: "unavailable",
-        message: "The action operation is unavailable or does not match this Canvas.",
+        message: "The action operation is unavailable or does not match this artifact.",
       });
     }
     const cancelled = decodeCanvasActionResult({
@@ -2709,7 +2709,7 @@ export class CanvasService {
         capability: operation.capability,
         outcome: "cancelled",
         completedAt: this.#clock(),
-        recoveryReason: "Canvas action cancelled before it completed.",
+        recoveryReason: "Artifact action cancelled before it completed.",
       },
     });
     this.#persistActionResult(cancelled);
@@ -2746,7 +2746,7 @@ export class CanvasService {
       if (appendActionReceipt === undefined) {
         throw new CanvasEventStoreError(
           "invalid",
-          "Canvas action receipt persistence is unavailable.",
+          "Artifact action receipt persistence is unavailable.",
         );
       }
       appendActionReceipt.call(this.#eventStore, {

@@ -119,7 +119,7 @@ export function CanvasPageSetupPanel(props: CanvasPageSetupPanelProps) {
       }}
     >
       <OctantDialogHeader
-        description="How this Canvas prints and saves as PDF. Word uses the same paper, margins, header, and footer."
+        description="How this artifact prints and saves as PDF. Word uses the same paper, margins, header, and footer."
         descriptionId={CANVAS_PAGE_SETUP_DESCRIPTION_ID}
         title="Page setup"
         titleId={CANVAS_PAGE_SETUP_TITLE_ID}

@@ -70,15 +70,15 @@ export function deriveCanvasRefreshRecipe(
 
 const DENIAL_COPY: Record<CanvasRefreshDenialCode, string> = {
   "malformed-request": "This refresh request was not valid.",
-  unavailable: "This canvas cannot be refreshed right now.",
-  unauthorized: "Refreshing this canvas is not authorized here.",
-  "scope-mismatch": "This canvas belongs to a different workspace.",
-  "mode-mismatch": "This canvas belongs to a different mode.",
-  "origin-thread-mismatch": "This canvas belongs to a different thread.",
-  "stale-version": "This canvas changed. Reopen it and refresh again.",
-  revoked: "Access to this canvas's sources was withdrawn.",
-  offline: "This canvas's sources are offline.",
-  incompatible: "This canvas's sources cannot be refreshed.",
+  unavailable: "This artifact cannot be refreshed right now.",
+  unauthorized: "Refreshing this artifact is not authorized here.",
+  "scope-mismatch": "This artifact belongs to a different workspace.",
+  "mode-mismatch": "This artifact belongs to a different mode.",
+  "origin-thread-mismatch": "This artifact belongs to a different thread.",
+  "stale-version": "This artifact changed. Reopen it and refresh again.",
+  revoked: "Access to this artifact's sources was withdrawn.",
+  offline: "This artifact's sources are offline.",
+  incompatible: "This artifact's sources cannot be refreshed.",
   cancelled: "The refresh was cancelled.",
 };
 
@@ -89,7 +89,7 @@ export function safeCanvasRefreshDenialReason(code: CanvasRefreshDenialCode): st
 
 const FAILURE_COPY = "The refresh could not be completed.";
 const CANCEL_FAILURE_COPY =
-  "The cancellation could not be confirmed. Reopen the canvas to see its current state.";
+  "The cancellation could not be confirmed. Reopen the artifact to see its current state.";
 
 /** Terminal, user-visible state of the most recent refresh. */
 type RefreshRun =
@@ -192,11 +192,12 @@ export function CanvasRefreshPanel(props: CanvasRefreshPanelProps) {
   }
 
   return (
-    <section className="canvas-refresh" aria-label="Canvas refresh" data-run={run.kind}>
+    <section className="canvas-refresh" aria-label="Artifact refresh" data-run={run.kind}>
       <OctantDialogHeader title="Refresh" titleId="canvas-refresh-title" />
       <p className="canvas-refresh__description" id="canvas-refresh-description">
-        Re-reads {sourceCount === 1 ? "this canvas's source" : `all ${sourceCount} canvas sources`}{" "}
-        and saves a new version when every source is ready.
+        Re-reads{" "}
+        {sourceCount === 1 ? "this artifact's source" : `all ${sourceCount} artifact sources`} and
+        saves a new version when every source is ready.
       </p>
       {skillOptions.length === 0 ? null : (
         <label className="canvas-refresh__skill">
@@ -230,7 +231,7 @@ export function CanvasRefreshPanel(props: CanvasRefreshPanelProps) {
           }}
         >
           {running ? <OctantSpinner size={16} /> : <RefreshCw aria-hidden="true" size={16} />}
-          <span>Refresh canvas</span>
+          <span>Refresh artifact</span>
         </OctantButton>
         {running && props.onCancel !== undefined ? (
           <OctantButton
@@ -257,9 +258,9 @@ function RefreshStatus(props: { readonly run: RefreshRun }) {
     run.kind === "running"
       ? "Refreshing…"
       : run.kind === "refreshed"
-        ? "Canvas refreshed."
+        ? "Artifact refreshed."
         : run.kind === "partial"
-          ? "Some sources could not be refreshed. The previous canvas is unchanged."
+          ? "Some sources could not be refreshed. The previous artifact is unchanged."
           : run.kind === "cancelled"
             ? "Refresh cancelled."
             : run.reason;

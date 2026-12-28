@@ -611,7 +611,7 @@ const DEFAULT_CUSTOM_SEEDS: Readonly<Record<"light" | "dark", ThemeCustomSeeds>>
   },
   dark: {
     ground: decodeThemeHexColor("#111216"),
-    ink: decodeThemeHexColor("#f3f4f6"),
+    ink: decodeThemeHexColor("#eceef1"),
     // Custom uses the accent seed for both `accent` and `accent-text`, so the
     // dark seed is the lighter indigo, which reads as text at 4.5:1.
     accent: decodeThemeHexColor("#7d8aff"),

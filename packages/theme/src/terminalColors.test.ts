@@ -12,8 +12,8 @@ describe("terminal color projection", () => {
 
     expect(dark.palette).toMatchObject({
       background: "#141519",
-      foreground: "#e3e5ea",
-      cursor: "#e3e5ea",
+      foreground: "#d8dadf",
+      cursor: "#d8dadf",
       cursorAccent: "#141519",
       selectionBackground: "#2a2b32",
       red: "#d95778",
@@ -24,12 +24,12 @@ describe("terminal color projection", () => {
       cyan: "#45c8bc",
       // Dark: black is the ground family, white the ink.
       black: "#0e0f12",
-      white: "#e3e5ea",
+      white: "#d8dadf",
       // No bright set is published, so the bright variants reuse the hues and
       // bright black is the muted ink.
       brightRed: "#d95778",
-      brightBlack: "#8d919c",
-      brightWhite: "#e3e5ea",
+      brightBlack: "#868a94",
+      brightWhite: "#d8dadf",
     });
   });
 

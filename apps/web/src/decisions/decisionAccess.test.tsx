@@ -5,7 +5,6 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import DecisionsModule from "../dockModules/DecisionsModule";
 import { inboxThreadKey, type ThreadAttentionSignal } from "../notifications/threadAttention";
-import { NewThreadFoot } from "../shell/NewThreadFoot";
 import { homeDetail } from "../home/homeCounts";
 import {
   chatQuestion,
@@ -231,7 +230,7 @@ describe("the window's decisions", () => {
     expect(currentPendingRead({ ...shared, read }).read).toEqual(shared.read);
   });
 
-  it("counts a paired request once at home and in a new thread even when the local list is empty", () => {
+  it("counts a paired request once on Home even when the local list is empty", () => {
     const { decisions } = decisionsFixture({ requests: [], suggestions: [] });
     const read = decisions.shared?.read;
     if (!read) throw new Error("Expected a loaded read.");
@@ -244,14 +243,7 @@ describe("the window's decisions", () => {
     const counts = { needYou, working: 0 };
     const home = (includesNonThreads: boolean) =>
       homeDetail(decisions.now, { ...counts, finished: 0, includesNonThreads }, 0);
-    const foot = (includesNonThreads: boolean) => (
-      <NewThreadFoot {...counts} includesNonThreads={includesNonThreads} onOpenHome={vi.fn()} />
-    );
-    const { container, rerender } = render(foot(false));
-    expect(container.querySelector(".new-thread-foot")).toHaveTextContent("1 thread needs you");
     expect(home(false)).toContain("One thread needs you.");
-    rerender(foot(true));
-    expect(container.querySelector(".new-thread-foot")).toHaveTextContent("1 in Inbox");
     expect(home(true)).toContain("One item is in Inbox.");
   });
 

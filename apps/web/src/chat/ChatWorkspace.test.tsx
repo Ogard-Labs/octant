@@ -4351,20 +4351,22 @@ describe("ChatWorkspace", () => {
     // The header shows one trigger, not a row of always-visible controls.
     expect(screen.queryByRole("button", { name: "Copy Markdown" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Export thread" })).toBeNull();
-    expect(screen.queryByRole("region", { name: "Canvas tools" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Artifact tools" })).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "Thread actions" }));
     expect(await screen.findByRole("menuitem", { name: "Copy conversation" })).toBeVisible();
     expect(screen.getByRole("menuitem", { name: "Save as Markdown" })).toBeVisible();
     expect(screen.getByRole("menuitem", { name: "Export…" })).toBeVisible();
 
-    await user.click(screen.getByRole("menuitem", { name: "New canvas…" }));
+    await user.click(screen.getByRole("menuitem", { name: "New artifact…" }));
     const dialog = await screen.findByRole("dialog", { name: "New" });
-    expect(within(dialog).getByRole("region", { name: "Canvas tools" })).toBeVisible();
+    expect(within(dialog).getByRole("region", { name: "Artifact tools" })).toBeVisible();
 
     // The canvas tools open as a dialog over the thread, and Escape closes it.
     await user.keyboard("{Escape}");
-    await waitFor(() => expect(screen.queryByRole("region", { name: "Canvas tools" })).toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: "Artifact tools" })).toBeNull(),
+    );
   });
 
   it("shows the thread's newest Canvas from the menu instead of offering a new one", async () => {
@@ -4414,8 +4416,8 @@ describe("ChatWorkspace", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Thread actions" }));
-    const show = await screen.findByRole("menuitem", { name: "Show canvas" });
-    expect(screen.queryByRole("menuitem", { name: "New canvas…" })).toBeNull();
+    const show = await screen.findByRole("menuitem", { name: "Show artifact" });
+    expect(screen.queryByRole("menuitem", { name: "New artifact…" })).toBeNull();
     await user.click(show);
     expect(onOpenCanvas).toHaveBeenCalledWith(expect.objectContaining({ title: "Newer" }));
     expect(screen.queryByRole("dialog", { name: "New" })).toBeNull();
@@ -4481,7 +4483,7 @@ describe("ChatWorkspace", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Thread actions" }));
-    await user.click(await screen.findByRole("menuitem", { name: "New canvas…" }));
+    await user.click(await screen.findByRole("menuitem", { name: "New artifact…" }));
     await user.click(await screen.findByRole("tab", { name: "Engineering" }));
     await user.click(screen.getByRole("radio", { name: "Postmortem" }));
     await user.click(screen.getByRole("button", { name: "Create and ask agent" }));
@@ -4561,7 +4563,7 @@ describe("ChatWorkspace", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Thread actions" }));
-    await user.click(await screen.findByRole("menuitem", { name: "New canvas…" }));
+    await user.click(await screen.findByRole("menuitem", { name: "New artifact…" }));
     await user.click(await screen.findByRole("tab", { name: "Engineering" }));
     await user.click(screen.getByRole("radio", { name: "Postmortem" }));
     await user.click(screen.getByRole("button", { name: "Create and ask agent" }));

@@ -59,7 +59,7 @@ export function ThreadArtifactsOffer(props: {
             type="button"
             variant="outline"
           >
-            Keep Canvas
+            Keep artifact
           </OctantButton>
           <OctantButton
             disabled={props.pending}
@@ -78,8 +78,8 @@ export function ThreadArtifactsOffer(props: {
       tone="neutral"
     >
       <p>
-        Claude would publish this thread’s documents to your claude.ai account instead of making a
-        Canvas, from the next turn. {THREAD_ARTIFACTS_WARNING}
+        Claude would publish this thread’s documents to your claude.ai account instead of making an
+        artifact in Octant, from the next turn. {THREAD_ARTIFACTS_WARNING}
       </p>
     </OctantAlert>
   );
@@ -100,7 +100,7 @@ export function ThreadArtifactsConfirm(props: {
       title="Use Claude artifacts for this thread?"
     >
       From the next turn, Claude publishes this thread’s documents to your claude.ai account instead
-      of making a Canvas. {THREAD_ARTIFACTS_WARNING}
+      of making an artifact in Octant. {THREAD_ARTIFACTS_WARNING}
     </OctantConfirmDialog>
   );
 }

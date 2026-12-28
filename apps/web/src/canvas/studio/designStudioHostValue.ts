@@ -172,7 +172,7 @@ export function designStudioNewPage(
   if (definition.blocks.length >= CANVAS_MAX_BLOCKS) {
     return {
       ok: false,
-      message: `A Canvas holds at most ${String(CANVAS_MAX_BLOCKS)} blocks, so no page can be added.`,
+      message: `An artifact holds at most ${String(CANVAS_MAX_BLOCKS)} blocks, so no page can be added.`,
     };
   }
   const taken = new Set(definition.blocks.map((block) => String(block.blockId)));
@@ -311,7 +311,7 @@ export function buildDesignStudioHost(input: DesignStudioHostInput): DesignStudi
   const blockOf = (blockId: string) => pages.find((block) => String(block.blockId) === blockId);
   const missing: DesignStudioAgentOutcome = {
     status: "refused",
-    message: "This design is no longer on the Canvas.",
+    message: "This design is no longer on the artifact.",
   };
   const send = input.send;
   const workLike = input.mode === "work" || input.mode === "code";

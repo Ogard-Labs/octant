@@ -158,7 +158,7 @@
 .review-stage__name {
   color: var(--octant-text-primary);
   font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
   line-height: var(--oct-line-detail);
 }
 

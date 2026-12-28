@@ -106,7 +106,7 @@ describe("seeding Canvas fixtures", () => {
   it("finishes a fixture on its existing thread when an earlier run stopped before the Canvas", async () => {
     const dataDirectory = join(scratch(), "data");
     vi.spyOn(CanvasService.prototype, "create").mockImplementationOnce(() => {
-      throw new Error("Stopped before the Canvas was written.");
+      throw new Error("Stopped before the artifact was written.");
     });
     await expect(seedCanvasFixtures({ dataDirectory, fixtures: ["document"] })).rejects.toThrow();
 
