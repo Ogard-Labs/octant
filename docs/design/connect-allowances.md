@@ -146,7 +146,7 @@ deleted on any computer and is still there, what was deleted and only the comput
 remove, what this computer cannot read, and keys with the notes about what was deleted. Together
 they are what the service counts. They are more only while the service lacks a file that others in
 its row follow: it says how many it lacks and not which, so that one counts until a computer hands
-it back.
+it back, and counts on where no computer has it any more.
 
 **Delete from Octant Connect…** beside an artifact deletes [all of it from the
 library](connect-artifact-library.md#deleting-one-artifact) once the person has said yes. The
