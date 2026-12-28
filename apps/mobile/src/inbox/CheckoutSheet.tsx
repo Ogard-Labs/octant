@@ -1,20 +1,20 @@
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet } from "react-native";
 import { Text, TextInput } from "../ui/Text";
-import type { MobileCodeCheckoutFields, MobileCodeCheckoutProposal } from "@octant/client-runtime";
+import type { MobileCheckoutFields, MobileCheckoutProposal } from "@octant/client-runtime";
 import { BottomSheet } from "../ui/BottomSheet";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { radii, useTheme } from "../../design-system";
-import { validateCodeCheckoutFields } from "./codeCheckoutValidation";
+import { validateCheckoutFields } from "./checkoutValidation";
 import { t, tShared } from "../language/translate";
 
-export interface CodeCheckoutSheetProps {
-  readonly proposal: MobileCodeCheckoutProposal | undefined;
+export interface CheckoutSheetProps {
+  readonly proposal: MobileCheckoutProposal | undefined;
   readonly onClose: () => void;
-  readonly onConfirm: (fields: MobileCodeCheckoutFields) => void;
+  readonly onConfirm: (fields: MobileCheckoutFields) => void;
 }
 
-export function CodeCheckoutSheet(props: CodeCheckoutSheetProps) {
+export function CheckoutSheet(props: CheckoutSheetProps) {
   const { colors } = useTheme();
   const [branchIntent, setBranchIntent] = useState(() => props.proposal?.branchIntent ?? "");
   const [remoteName, setRemoteName] = useState(() => props.proposal?.remoteName ?? "");
@@ -65,13 +65,13 @@ export function CodeCheckoutSheet(props: CodeCheckoutSheetProps) {
   );
 
   if (props.proposal === undefined) return null;
-  const fields: MobileCodeCheckoutFields = {
+  const fields: MobileCheckoutFields = {
     branchIntent: branchIntent.trim(),
     remoteName: remoteName.trim(),
     proposedBaseRepository: baseRepository.trim(),
     proposedBaseBranch: baseBranch.trim(),
   };
-  const validationError = validateCodeCheckoutFields(fields);
+  const validationError = validateCheckoutFields(fields);
   const canConfirm = validationError === undefined;
 
   return (
@@ -93,7 +93,7 @@ export function CodeCheckoutSheet(props: CodeCheckoutSheetProps) {
           editable={props.proposal.workspace === "managed-worktree"}
           onChangeText={setBranchIntent}
           style={styles.input}
-          testID="mobile-code-checkout-branch"
+          testID="mobile-checkout-branch"
           value={branchIntent}
         />
         <Text style={styles.label}>{t("Remote")}</Text>
@@ -101,7 +101,7 @@ export function CodeCheckoutSheet(props: CodeCheckoutSheetProps) {
           autoCapitalize="none"
           onChangeText={setRemoteName}
           style={styles.input}
-          testID="mobile-code-checkout-remote"
+          testID="mobile-checkout-remote"
           value={remoteName}
         />
         <Text style={styles.label}>{t("Base repository")}</Text>
@@ -110,7 +110,7 @@ export function CodeCheckoutSheet(props: CodeCheckoutSheetProps) {
           onChangeText={setBaseRepository}
           placeholder="owner/repository"
           style={styles.input}
-          testID="mobile-code-checkout-base-repository"
+          testID="mobile-checkout-base-repository"
           value={baseRepository}
         />
         <Text style={styles.label}>{t("Base branch")}</Text>
@@ -118,11 +118,11 @@ export function CodeCheckoutSheet(props: CodeCheckoutSheetProps) {
           autoCapitalize="none"
           onChangeText={setBaseBranch}
           style={styles.input}
-          testID="mobile-code-checkout-base-branch"
+          testID="mobile-checkout-base-branch"
           value={baseBranch}
         />
         {validationError !== undefined ? (
-          <Text style={styles.validationError} testID="mobile-code-checkout-error">
+          <Text style={styles.validationError} testID="mobile-checkout-error">
             {tShared(validationError)}
           </Text>
         ) : null}
@@ -133,7 +133,7 @@ export function CodeCheckoutSheet(props: CodeCheckoutSheetProps) {
             if (canConfirm) props.onConfirm(fields);
           }}
           style={[styles.confirm, !canConfirm ? styles.confirmDisabled : null]}
-          testID="mobile-code-checkout-confirm"
+          testID="mobile-checkout-confirm"
         >
           <Text style={styles.confirmText}>{t("Start thread")}</Text>
         </Pressable>

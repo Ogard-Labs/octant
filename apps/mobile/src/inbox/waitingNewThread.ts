@@ -5,13 +5,13 @@ import type { WaitingMessage, WaitingStart } from "../outbox/outbox";
 import type { FileToWait } from "../outbox/outboxStore";
 import { WAITING_FILES_COPY } from "../outbox/waitingFilesCopy";
 import { MOBILE_COPY } from "../copy";
-import type { MobileCreateMode } from "./createModePresentation";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { defaultAttachmentName } from "./thread/imageBytes";
 import type { HeldAttachment } from "./useNewThreadAttachments";
 
 /** What a New thread draft holds when its computer cannot be reached. */
 export interface NewThreadDraftToWait {
-  readonly mode: MobileCreateMode;
+  readonly mode: ThreadRoute;
   readonly ownFolder: boolean;
   readonly project: { readonly projectId: string; readonly name: string } | undefined;
   readonly model: Pick<MobileModelOption, "providerInstanceId" | "modelId"> | undefined;
@@ -36,7 +36,7 @@ export function newThreadToWait(
 ):
   | {
       readonly status: "ready";
-      readonly mode: MobileCreateMode;
+      readonly mode: ThreadRoute;
       readonly threadId: string;
       readonly start: WaitingStart;
     }
@@ -57,7 +57,7 @@ export function newThreadToWait(
   };
   const threadId = newId();
   if (draft.ownFolder)
-    // Made as Code, as Send does; an older computer answers with Work.
+    // Request a private checkout as on Send. An older host can return a folder.
     return {
       status: "ready",
       mode: THREAD_ROUTE.checkout,
@@ -69,10 +69,7 @@ export function newThreadToWait(
   if (draft.project === undefined)
     return {
       status: "refused",
-      why:
-        draft.mode === THREAD_ROUTE.checkout
-          ? MOBILE_COPY.codeNoProject
-          : MOBILE_COPY.workNoProject,
+      why: MOBILE_COPY.chooseAvailableProject,
     };
   return {
     status: "ready",

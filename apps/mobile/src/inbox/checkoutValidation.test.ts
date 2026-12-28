@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validateCodeCheckoutFields } from "./codeCheckoutValidation";
+import { validateCheckoutFields } from "./checkoutValidation";
 
 const valid = {
   branchIntent: "feature/mobile-code",
@@ -10,29 +10,29 @@ const valid = {
 
 describe("Code checkout validation", () => {
   it("names the missing or malformed field before starting", () => {
-    expect(validateCodeCheckoutFields({ ...valid, proposedBaseBranch: "  " })).toBe(
+    expect(validateCheckoutFields({ ...valid, proposedBaseBranch: "  " })).toBe(
       "Base branch is required.",
     );
-    expect(validateCodeCheckoutFields({ ...valid, remoteName: " origin " })).toBe(
+    expect(validateCheckoutFields({ ...valid, remoteName: " origin " })).toBe(
       "Remove spaces around the remote name.",
     );
   });
 
   it("reports an actionable branch length error before contract decoding", () => {
-    expect(validateCodeCheckoutFields({ ...valid, branchIntent: "b".repeat(256) })).toBe(
+    expect(validateCheckoutFields({ ...valid, branchIntent: "b".repeat(256) })).toBe(
       "Branch must be 255 characters or fewer.",
     );
   });
 
   it("reports an actionable remote length error before contract decoding", () => {
-    expect(validateCodeCheckoutFields({ ...valid, remoteName: "r".repeat(256) })).toBe(
+    expect(validateCheckoutFields({ ...valid, remoteName: "r".repeat(256) })).toBe(
       "Remote name must be 255 characters or fewer.",
     );
   });
 
   it("reports an actionable base repository length error before contract decoding", () => {
     expect(
-      validateCodeCheckoutFields({
+      validateCheckoutFields({
         ...valid,
         proposedBaseRepository: "r".repeat(513),
       }),
@@ -41,7 +41,7 @@ describe("Code checkout validation", () => {
 
   it("accepts fields at the contract limits", () => {
     expect(
-      validateCodeCheckoutFields({
+      validateCheckoutFields({
         branchIntent: "b".repeat(255),
         remoteName: "r".repeat(255),
         proposedBaseRepository: "o".repeat(512),

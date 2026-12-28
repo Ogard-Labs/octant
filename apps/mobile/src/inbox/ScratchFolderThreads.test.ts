@@ -16,8 +16,8 @@ const {
   folderProjects,
   createScratch,
   createFolderlessThread,
-  createCode,
-  createWork,
+  createCheckout,
+  createFolder,
   promoteScratch,
   fetchProjectSummary,
   models,
@@ -26,8 +26,8 @@ const {
   folderProjects: vi.fn(),
   createScratch: vi.fn(),
   createFolderlessThread: vi.fn(),
-  createCode: vi.fn(),
-  createWork: vi.fn(),
+  createCheckout: vi.fn(),
+  createFolder: vi.fn(),
   promoteScratch: vi.fn(),
   fetchProjectSummary: vi.fn(),
   models: {
@@ -55,8 +55,8 @@ vi.mock("@octant/client-runtime", async (importOriginal) => ({
   fetchMobileCheckoutProjects: async () => [],
   createMobileScratchProject: createScratch,
   createMobileTextThreadWithFirstTurn: createFolderlessThread,
-  createMobileCodeFromPrompt: createCode,
-  createMobileWorkFromPrompt: createWork,
+  createMobileCheckoutThreadWithFirstTurn: createCheckout,
+  createMobileFolderThreadWithFirstTurn: createFolder,
   promoteMobileScratchProject: promoteScratch,
   fetchMobileProjectSummary: fetchProjectSummary,
 }));
@@ -253,7 +253,7 @@ describe("phone No Project scratch folder start and Turn into project", () => {
       freshness: "2026-11-24T12:00:00.000Z",
       projectId: "20000000-0000-4000-8000-000000000099",
     };
-    createWork.mockResolvedValue(createdRow);
+    createFolder.mockResolvedValue(createdRow);
     const opened = vi.fn();
     let latestPage: ReturnType<typeof useNewThreadPage> | undefined;
 
@@ -291,7 +291,7 @@ describe("phone No Project scratch folder start and Turn into project", () => {
       title: "Plan trip",
       projectType: "code",
     });
-    expect(createWork).toHaveBeenCalledWith(
+    expect(createFolder).toHaveBeenCalledWith(
       expect.objectContaining({
         projectId: "20000000-0000-4000-8000-000000000099",
         bindingRevisionId: "30000000-0000-4000-8000-000000000099",
@@ -328,7 +328,7 @@ describe("phone No Project scratch folder start and Turn into project", () => {
       freshness: "2026-11-24T12:00:00.000Z",
       projectId: scratchProjectId,
     };
-    createCode.mockResolvedValue(made);
+    createCheckout.mockResolvedValue(made);
     const opened = vi.fn();
     let page: ReturnType<typeof useNewThreadPage> | undefined;
     await mount(
@@ -358,14 +358,14 @@ describe("phone No Project scratch folder start and Turn into project", () => {
     await act(async () => page?.onSubmit());
     expect(page?.prompt).toBe("Plan trip");
     expect(page?.error).toBe("Access changed.");
-    expect(createCode).not.toHaveBeenCalled();
-    expect(createWork).not.toHaveBeenCalled();
+    expect(createCheckout).not.toHaveBeenCalled();
+    expect(createFolder).not.toHaveBeenCalled();
     await act(async () => page?.onSubmit());
     expect(createScratch).toHaveBeenCalledWith(hostTransport, {
       title: "Plan trip",
       projectType: "code",
     });
-    expect(createCode).toHaveBeenCalledWith(
+    expect(createCheckout).toHaveBeenCalledWith(
       expect.objectContaining({
         project: scratch,
         prompt: "Plan trip",
@@ -413,7 +413,7 @@ describe("phone No Project scratch folder start and Turn into project", () => {
   });
 
   it.each(["code", "work"] as const)(
-    "groups %s scratch threads under No Project alongside Chat threads",
+    "groups %s scratch threads under No Project alongside threads without a folder",
     (mode) => {
       const scratchRow: MobileInboxRow = {
         hostId,

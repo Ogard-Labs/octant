@@ -26,9 +26,9 @@ import {
   changeMobileFolderlessProvider,
   createLocalUsageHistoryClient,
   createMobileTextThreadWithFirstTurn,
-  createMobileCodeFromPrompt,
+  createMobileCheckoutThreadWithFirstTurn,
   createMobileProductFetch,
-  createMobileWorkFromPrompt,
+  createMobileFolderThreadWithFirstTurn,
   executeMobileGoalLoopCommand,
   executeMobileThreadGoalCommand,
   dismissMobileWorkQuestion,
@@ -65,7 +65,7 @@ import {
 } from "./mobileMockScenario";
 
 describe("mobile mock scenarios", () => {
-  it("answers message search in Work and Code as well as Chat", async () => {
+  it("finds messages across all thread bindings", async () => {
     const transport = createMobileMockScenario("full").transports[0]!;
 
     const work = await searchMobileTranscripts(transport, "press kit");
@@ -277,7 +277,7 @@ describe("mobile mock scenarios", () => {
     expect(inbox.rows).toHaveLength(7);
   });
 
-  it("opens an old Code search hit on an earlier page and offers a waiting turn's resume", async () => {
+  it("opens an old checkout search hit on an earlier page and offers a waiting turn's resume", async () => {
     const transport = createMobileMockScenario("full").transports[0]!;
 
     const search = await searchMobileTranscripts(transport, "keychain");
@@ -299,7 +299,7 @@ describe("mobile mock scenarios", () => {
     });
   });
 
-  it("keeps mock Chat creations distinct and persists submitted turns", async () => {
+  it("keeps new folderless threads distinct and persists submitted turns", async () => {
     const scenario = createMobileMockScenario("full");
     const transport = scenario.transports[0]!;
 
@@ -331,12 +331,12 @@ describe("mobile mock scenarios", () => {
     });
   });
 
-  it("persists mock Work creation data from the command and starts the prompt as its first turn", async () => {
+  it("persists folder thread data from the command and starts the prompt as its first turn", async () => {
     const scenario = createMobileMockScenario("full");
     const transport = scenario.transports[0]!;
     const projects = await fetchMobileFolderProjects(transport);
 
-    const row = await createMobileWorkFromPrompt({
+    const row = await createMobileFolderThreadWithFirstTurn({
       transport,
       prompt: "Prepare release notes",
       projectId: projects[0]!.projectId,
@@ -367,12 +367,12 @@ describe("mobile mock scenarios", () => {
     });
   });
 
-  it("launches a repository-backed Code task entirely inside the mock scenario", async () => {
+  it("launches a task in a repository entirely inside the mock scenario", async () => {
     const scenario = createMobileMockScenario("full");
     const transport = scenario.transports[0]!;
     const projects = await fetchMobileCheckoutProjects(transport);
 
-    const row = await createMobileCodeFromPrompt({
+    const row = await createMobileCheckoutThreadWithFirstTurn({
       transport,
       prompt: "Polish the phone Code flow",
       project: projects[0]!,
@@ -395,13 +395,13 @@ describe("mobile mock scenarios", () => {
     });
   });
 
-  it("keeps Code prompts and sample replies when the conversation is loaded again", async () => {
+  it("keeps checkout prompts and sample replies when the conversation is loaded again", async () => {
     const scenario = createMobileMockScenario("full");
     const transport = scenario.transports[0]!;
     const projects = await fetchMobileCheckoutProjects(transport);
     const threadId = "60000000-0000-4000-8000-000000000099";
 
-    await createMobileCodeFromPrompt({
+    await createMobileCheckoutThreadWithFirstTurn({
       transport,
       prompt: "Polish the phone Code flow",
       project: projects[0]!,

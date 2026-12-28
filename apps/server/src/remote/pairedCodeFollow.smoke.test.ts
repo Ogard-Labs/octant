@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { Effect } from "effect";
 import { expect, it, onTestFinished, vi } from "vitest";
 import {
-  createMobileCodeFromPrompt,
+  createMobileCheckoutThreadWithFirstTurn,
   createMobileScratchProject,
   followMobileCodeOperation,
   loadMobileCheckoutConversation,
@@ -98,7 +98,7 @@ it(
               });
               if (created.status !== "created") throw new Error(created.message);
               if (!("root" in created.project)) throw new Error("Expected a private Code folder");
-              const row = await createMobileCodeFromPrompt({
+              const row = await createMobileCheckoutThreadWithFirstTurn({
                 project: created.project,
                 providerInstanceId,
                 modelId: FIXTURE_MODEL,

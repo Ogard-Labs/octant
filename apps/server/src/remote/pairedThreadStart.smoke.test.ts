@@ -5,12 +5,12 @@ import { join } from "node:path";
 import { Effect } from "effect";
 import { expect, it, onTestFinished, vi } from "vitest";
 import {
-  createMobileCodeFromPrompt,
+  createMobileCheckoutThreadWithFirstTurn,
   createMobileScratchProject,
   createRemoteProductFetch,
   fetchMobileCheckoutProjects,
   loadMobileCheckoutConversation,
-  MobileCodeCreationFailure,
+  MobileCheckoutCreationFailure,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
 import { createCheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
@@ -150,12 +150,12 @@ it(
             return response;
           },
         };
-        const retry = await createMobileCodeFromPrompt({ ...draft, transport }).then(
+        const retry = await createMobileCheckoutThreadWithFirstTurn({ ...draft, transport }).then(
           () => {
             throw new Error("Expected the first reply to be lost");
           },
           (cause: unknown) => {
-            if (!(cause instanceof MobileCodeCreationFailure)) throw cause;
+            if (!(cause instanceof MobileCheckoutCreationFailure)) throw cause;
             return cause.retry;
           },
         );
@@ -178,7 +178,11 @@ it(
     );
     await withHost(directory, first.devices, async ({ json, admin }, devices, phone, browser) => {
       const { draft, retry, threadId, checkoutId } = first;
-      const row = await createMobileCodeFromPrompt({ ...draft, transport: phone, retry });
+      const row = await createMobileCheckoutThreadWithFirstTurn({
+        ...draft,
+        transport: phone,
+        retry,
+      });
       expect(row.threadId).toBe(threadId);
       const history = await loadMobileCheckoutConversation(phone, threadId);
       expect(history.turns).toMatchObject([

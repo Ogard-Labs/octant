@@ -528,12 +528,11 @@ export const MOBILE_COPY = {
   archivedTryAgain: t("Try again"),
   toReview: t("To review"),
   placementHint: t("You can still choose another one in each new thread."),
-  codeNoProject: t("Choose an available Project on this computer first."),
-  workNoProject: t("Choose an available Project on this computer first."),
-  workFollowUpHint: t(
+  chooseAvailableProject: t("Choose an available Project on this computer first."),
+  folderFollowUpHint: t(
     "Runs on your computer in this thread's folder. Files and the shell stay there.",
   ),
-  codeFollowUpHint: t(
+  checkoutFollowUpHint: t(
     "Runs on your computer and asks before tools run. Approve and edit files there.",
   ),
   transcriptEmpty: t("No turns yet."),
@@ -1207,7 +1206,7 @@ export const MOBILE_COPY = {
   projectActionsReviewing: t("Checking action…"),
   projectActionsRunning: t("Running"),
   projectActionsFinished: t("Finished"),
-  workNoProjectOption: t("No Project"),
+  noProjectOption: t("No Project"),
   promoteScratchAction: t("Turn into project"),
   promoteScratchTitle: t("Turn into project"),
   promoteScratchNameLabel: t("Project name"),
@@ -1217,14 +1216,13 @@ export const MOBILE_COPY = {
 } as const;
 
 /**
- * What the thread's details promise for a Work or Code follow-up: the turn runs
- * on the host under the thread's own authority, and the parts a phone cannot do
- * — approvals, file edits, shell — are named rather than implied.
+ * Explain how the host runs a follow-up under the thread's own authority
+ * and which approvals, file edits and shell actions the phone can request.
  */
 export function mobileThreadHint(mode: FolderBoundRoute): string {
   return mode === THREAD_ROUTE.checkout
-    ? MOBILE_COPY.codeFollowUpHint
-    : MOBILE_COPY.workFollowUpHint;
+    ? MOBILE_COPY.checkoutFollowUpHint
+    : MOBILE_COPY.folderFollowUpHint;
 }
 
 export function collectMobileUserFacingCopy(): string {

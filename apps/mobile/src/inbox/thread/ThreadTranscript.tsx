@@ -107,7 +107,7 @@ export interface ThreadTranscriptProps {
     | undefined;
   /** Opens a checkout thread's changes; absent where they cannot be read. */
   readonly onOpenReview?: (() => void) | undefined;
-  /** Opens a file a Code reply cites; absent where the host cannot be asked to place it. */
+  /** Opens a file cited in a reply when the host can locate it in the checkout. */
   readonly onOpenCitedFile?: ((path: string) => void) | undefined;
   /** The threads a reply's links are named and opened by. */
   readonly threadLinks?: ThreadLinks | undefined;
@@ -128,10 +128,8 @@ export interface ThreadTranscriptProps {
   readonly providerDirectory?: ReadonlyArray<MobileProviderDirectoryEntry>;
   readonly agentLabels?: ReadonlyMap<string, string> | undefined;
   /**
-   * A turn to bring into view, from a message search hit: its row is marked
-   * so the screen can scroll to it. The id is the
-   * one each mode keys its turns by: a folderless or folder turn id, or the operation
-   * of a Code provider turn.
+   * A message search hit marks the row to scroll to. The row key uses the
+   * operation ID for a checkout and the turn ID otherwise.
    */
   readonly focus?: {
     readonly turnId: string;
@@ -154,7 +152,7 @@ export interface TranscriptRow extends MarkedRow {
   readonly focused: boolean;
   /** References to the text drawn in this row, never put in reading positions. */
   readonly findText?: readonly (string | undefined)[];
-  /** Load earlier and the Chat head: they stay above the turns as earlier ones arrive. */
+  /** Keep Load earlier and the transcript header above newly loaded turns. */
   readonly aboveTurns?: true;
   readonly node: ReactElement;
 }
@@ -691,7 +689,7 @@ const CheckoutTurnRow = memo(function CheckoutTurnRow(
   );
 }, sameRow);
 
-/** Handoffs, image notes and steered messages that stand between a Chat's messages. */
+/** Handoffs, image notes and steered messages that stand between messages in a thread without a folder. */
 function FolderlessThreadAnnotations(props: {
   readonly shared: TranscriptShared;
   readonly annotations: ReadonlyArray<MobileFolderlessTranscriptAnnotation> | undefined;
@@ -1035,8 +1033,8 @@ const rowId = (attempt: FolderlessAttempt) => String(attempt.id) as FolderlessCo
 function useTranscriptStyles() {
   const { colors } = useTheme();
   const { threadDensity } = useAppearance().preferences;
-  // The list already separates its rows. Each Chat message gets one row,
-  // whereas a Work or Code row holds the whole turn.
+  // A thread without a folder uses one row per message. A folder or checkout
+  // uses one row per turn. The list already supplies spacing between rows.
   const extra = threadDensity === "compact" ? 0 : threadDensity === "spacious" ? 8 : 4;
   const gap = mobileSpacing.xs + extra;
   return useMemo(
@@ -1143,8 +1141,8 @@ export function useThreadTranscriptRows(
     () => (view === undefined ? [] : folderlessTranscriptMessages(view)),
     [view],
   );
-  // A Chat's message holds no time: the turn it opened does, and a reply was
-  // finished when its attempt was. One still being written has none yet.
+  // A folderless message gets its time from the turn it opened. Use the end
+  // of the attempt for a reply and leave a streaming reply without a time.
   const messageTimes = useMemo(() => {
     const times = new Map<string, string>();
     for (const turn of view?.turns ?? []) {
@@ -1181,7 +1179,7 @@ export function useThreadTranscriptRows(
       shownIds,
     );
   }, [attempts, messages, modelOptions, providerDirectory, view]);
-  const workHandoffs = useMemo(() => {
+  const folderHandoffs = useMemo(() => {
     const map = new Map<string, MobileTranscriptHandoffEntry>();
     if (folderTurns === undefined) return map;
     for (let index = 0; index < folderTurns.length; index += 1) {
@@ -1199,7 +1197,7 @@ export function useThreadTranscriptRows(
     }
     return map;
   }, [modelOptions, providerDirectory, folderTurns]);
-  const codeHandoffs = useMemo(() => {
+  const checkoutHandoffs = useMemo(() => {
     const map = new Map<string, MobileTranscriptHandoffEntry>();
     if (checkoutTurns === undefined) return map;
     let previous: { readonly providerInstanceId: string; readonly modelId: string } | undefined;
@@ -1221,7 +1219,7 @@ export function useThreadTranscriptRows(
     return map;
   }, [checkoutTurns, modelOptions, providerDirectory]);
   // One line per usage-limit stop, except the one the working pill names now.
-  // Code keeps its latest turn's alone, as on the desktop.
+  // For a checkout, show only the latest turn’s note, as on the desktop.
   const { stopInPill } = props;
   const limitNotes = useMemo(() => {
     const notes = new Map<string, string>();
@@ -1361,7 +1359,7 @@ export function useThreadTranscriptRows(
       );
     }
 
-    // Only committed text belongs here. Ordinary Chat also draws loose content,
+    // History contains only committed text. A live thread can also show loose content,
     // tool activity, prompt links and actions that can start another turn.
     if (history) {
       const byId = new Map(history.contents.map((body) => [body.contentId, body]));
@@ -1435,7 +1433,7 @@ export function useThreadTranscriptRows(
           <FolderTurnRow
             first={index === 0 && !hasEarlier}
             focused={id === focusTurnId}
-            handoff={workHandoffs.get(id)}
+            handoff={folderHandoffs.get(id)}
             limitNote={limitNotes.get(id)}
             newest={index === folderTurns.length - 1}
             promptTargets={mobileFolderTurnTargets(folderTurns, index, "user")}
@@ -1471,7 +1469,7 @@ export function useThreadTranscriptRows(
           <CheckoutTurnRow
             first={index === 0 && !hasEarlier}
             focused={id === focusTurnId}
-            handoff={codeHandoffs.get(id)}
+            handoff={checkoutHandoffs.get(id)}
             limitNote={limitNotes.get(id)}
             live={
               checkoutConversation !== undefined &&
@@ -1683,7 +1681,7 @@ export function useThreadTranscriptRows(
     canRetry,
     folderlessThreadAnnotations,
     checkoutConversation,
-    codeHandoffs,
+    checkoutHandoffs,
     checkoutTurns,
     earlierState,
     focusContentId,
@@ -1701,7 +1699,7 @@ export function useThreadTranscriptRows(
     shared,
     styles,
     view,
-    workHandoffs,
+    folderHandoffs,
     folderTurns,
     threadLinks,
   ]);

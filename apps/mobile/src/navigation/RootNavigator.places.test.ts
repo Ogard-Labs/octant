@@ -205,7 +205,7 @@ vi.mock("../inbox/ThreadRowActionsSheet", () => ({
       ? createElement("div", { "data-testid": "snooze-times" }, props.row.title)
       : null,
 }));
-vi.mock("../inbox/CodeCheckoutSheet", () => ({ CodeCheckoutSheet: () => null }));
+vi.mock("../inbox/CheckoutSheet", () => ({ CheckoutSheet: () => null }));
 vi.mock("../ui/ModelPickerSheet", () => ({ ModelPickerSheet: () => null }));
 vi.mock("../inbox/NewThreadScreen", async () => {
   const { useNewThreadPage } = await import("../inbox/NewThreadContext");

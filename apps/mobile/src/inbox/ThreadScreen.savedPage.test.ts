@@ -595,7 +595,7 @@ it("leaves a usage-limit stop to the pill only while the pill is drawn", async (
   }
 });
 
-it("says a usage-limit stop in the transcript of a Tools off Chat, which has no pill", async () => {
+it("says a usage-limit stop in a Tools off transcript with no status pill", async () => {
   context.standing = { actsAsHostPerson: true, accessLevel: "full" };
   const held = { id: "a-held", outcome: "waiting", usageLimit: { kind: "temporary" } };
   const view = (thread: object) => ({
@@ -637,7 +637,7 @@ const codeRow = {
 } as MobileInboxRow;
 const offered = () => header.actions.map((action) => action.testID);
 
-it("lets a person reopen an old Work mark missing from the list after a live read", async () => {
+it("lets a person reopen an old folder thread bookmark missing from the list after a live read", async () => {
   workReads.marked = true;
   const commands: unknown[] = [];
   const { root, reach } = await openScreen({
@@ -977,7 +977,7 @@ it.each(["transient", "refused"])(
   },
 );
 
-it("offers no earlier Chat page after a refused reopen", async () => {
+it("offers no earlier transcript page after a refused reopen", async () => {
   context.recent = recentThreadTestSession(hostId);
   context.standing = { actsAsHostPerson: true, accessLevel: "full" };
   const { transport, state } = computer();
@@ -1119,7 +1119,7 @@ it("leaves the field open, and sends nothing, until a running turn's queue has a
   }
 });
 
-it("uses only the queue for a Work follow-up and Send now while an approval waits", async () => {
+it("uses only the queue for a follow-up in a folder thread and Send now while an approval waits", async () => {
   await leaveFolderThread();
   workReads.turns = [runningTurn];
   const messageId = "60000000-0000-4000-8000-000000000005";
@@ -1312,7 +1312,7 @@ it("keeps an unsent suggestion after the words already written, on screen or aft
   }
 });
 
-it("lists a Chat's images and Canvases as a turn starts or ends, and not with every frame", async () => {
+it("lists a thread's images and Canvases as a turn starts or ends, and not with every frame", async () => {
   const view = (lastSequence: number, outcome: string) => ({
     thread: { id: threadId, version: 1, modelId: "model", providerInstanceId: "provider" },
     turns: [

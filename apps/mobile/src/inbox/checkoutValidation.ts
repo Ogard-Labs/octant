@@ -1,7 +1,7 @@
-import type { MobileCodeCheckoutFields } from "@octant/client-runtime";
+import type { MobileCheckoutFields } from "@octant/client-runtime";
 import { t, withinSentence } from "../language/translate";
 
-export function validateCodeCheckoutFields(fields: MobileCodeCheckoutFields): string | undefined {
+export function validateCheckoutFields(fields: MobileCheckoutFields): string | undefined {
   for (const [value, label, limit] of [
     [fields.branchIntent, t("Branch"), 255],
     [fields.remoteName, t("Remote name"), 255],

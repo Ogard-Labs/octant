@@ -10,14 +10,14 @@ import {
   answerMobileWorkQuestion,
   approveMobileWorkCoordinatorProposal,
   createMobileScratchProject,
-  createMobileWorkFromPrompt,
+  createMobileFolderThreadWithFirstTurn,
   createMobileFolderThread,
   declineMobileWorkCoordinatorProposal,
   dismissMobileWorkQuestion,
   fetchMobileProjectSummary,
   fetchMobileFolderProjects,
   followMobileFolderTurns,
-  listMobileWorkProjects,
+  listMobileFolderProjects,
   listMobileWorkRequests,
   loadMobileWorkCoordinatorProposals,
   loadMobileFolderThread,
@@ -64,7 +64,7 @@ const chatSummary = {
 describe("mobile work create", () => {
   it("lists only active work projects", () => {
     expect(
-      listMobileWorkProjects([
+      listMobileFolderProjects([
         workSummary,
         chatSummary,
         { ...workSummary, id: "20000000-0000-4000-8000-000000000003", lifecycle: "archived" },
@@ -87,7 +87,7 @@ describe("mobile work create", () => {
       directory: ".",
     };
     expect(
-      listMobileWorkProjects([
+      listMobileFolderProjects([
         {
           ...workSummary,
           origin: "scratch",
@@ -395,7 +395,7 @@ describe("mobile work create", () => {
         version: 1,
       },
     ]);
-    const row = await createMobileWorkFromPrompt({
+    const row = await createMobileFolderThreadWithFirstTurn({
       transport,
       prompt: "Ship work",
       projectId,
@@ -462,7 +462,7 @@ describe("mobile work create", () => {
     const created: Array<{ readonly hostId: string; readonly threadId: string }> = [];
 
     await expect(
-      createMobileWorkFromPrompt({
+      createMobileFolderThreadWithFirstTurn({
         transport,
         prompt: "Ship work",
         projectId,
@@ -1253,7 +1253,7 @@ describe("mobile Work coordinator designation and proposals", () => {
       }) as MobileRemoteTransport["authenticatedFetch"],
     };
 
-    const row = await createMobileWorkFromPrompt({
+    const row = await createMobileFolderThreadWithFirstTurn({
       transport,
       prompt: "Coordinate docs",
       projectId,

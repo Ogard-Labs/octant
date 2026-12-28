@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   createMobileScratchProject,
-  createMobileWorkFromPrompt,
+  createMobileFolderThreadWithFirstTurn,
   executeMobileGoalLoopCommand,
   executeMobileThreadGoalCommand,
   loadMobileFolderlessThread,
@@ -105,7 +105,7 @@ it(
               });
               const made = await createMobileScratchProject(phone, { title: "Museum visit" });
               if (made.status !== "created") throw new Error(made.message);
-              const { threadId } = await createMobileWorkFromPrompt({
+              const { threadId } = await createMobileFolderThreadWithFirstTurn({
                 transport: phone,
                 prompt: "Plan the museum visit.",
                 projectId: made.project.projectId,

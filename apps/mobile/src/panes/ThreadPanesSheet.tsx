@@ -105,9 +105,9 @@ export interface ThreadPanesContentProps {
   readonly views: ReadonlyArray<MobileThreadSurfaceOption>;
   readonly onOpenView: (view: RemoteThreadSurfaceKind) => void;
   /**
-   * The device's own tools this thread offers, which the host takes only
-   * from a device its own person paired: the Project terminal and Private
-   * page in Work and Code, Import HTML in Chat. Empty for any other session.
+   * Only a device paired by the host person can use these tools.
+   * A folder or checkout offers the Project terminal and Private page.
+   * A thread without a folder offers Import HTML.
    */
   readonly tools: ReadonlyArray<ThreadTool>;
   readonly onOpenTool: (tool: ThreadTool) => void;
@@ -337,7 +337,7 @@ export function ThreadPanesContent(props: ThreadPanesContentProps) {
                 props.folderProjectId,
               ])}
               paths={props.paths}
-              codeScope={scope}
+              checkoutScope={scope}
               mode={props.mode}
               threadId={props.threadId}
               transport={props.transport}
@@ -1352,7 +1352,7 @@ function FilesPane(props: {
   readonly mode: MobileInboxMode;
   readonly threadId: string;
   readonly folderProjectId: string | undefined;
-  readonly codeScope: PaneScope | undefined;
+  readonly checkoutScope: PaneScope | undefined;
 }) {
   const { colors } = useTheme();
   const [directory, visit] = useState<string | undefined>(() => props.paths?.directory());
@@ -1366,12 +1366,12 @@ function FilesPane(props: {
 
   const scope =
     props.mode === THREAD_ROUTE.checkout
-      ? props.codeScope === undefined
+      ? props.checkoutScope === undefined
         ? undefined
         : ({
             mode: THREAD_ROUTE.checkout,
-            threadId: props.codeScope.threadId,
-            checkoutId: props.codeScope.checkoutId,
+            threadId: props.checkoutScope.threadId,
+            checkoutId: props.checkoutScope.checkoutId,
           } as const)
       : props.mode === THREAD_ROUTE.folder && props.folderProjectId !== undefined
         ? ({

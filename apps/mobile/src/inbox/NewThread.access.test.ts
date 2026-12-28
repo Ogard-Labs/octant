@@ -15,16 +15,16 @@ import { liveThreadDrafts } from "./threadDrafts";
 const {
   listInbox,
   createFolderlessThread,
-  createWork,
-  createCode,
+  createFolder,
+  createCheckout,
   checkoutProjects,
   models,
   phone,
 } = vi.hoisted(() => ({
   listInbox: vi.fn(),
   createFolderlessThread: vi.fn(),
-  createWork: vi.fn(),
-  createCode: vi.fn(),
+  createFolder: vi.fn(),
+  createCheckout: vi.fn(),
   checkoutProjects: vi.fn(async (): Promise<ReadonlyArray<unknown>> => []),
   models: { options: [] as ReadonlyArray<unknown> },
   /** What the phone keeps through a restart. */
@@ -65,8 +65,8 @@ vi.mock("@octant/client-runtime", async (importOriginal) => ({
   fetchMobileFolderProjects: async () => [],
   fetchMobileCheckoutProjects: checkoutProjects,
   createMobileTextThreadWithFirstTurn: createFolderlessThread,
-  createMobileWorkFromPrompt: createWork,
-  createMobileCodeFromPrompt: createCode,
+  createMobileFolderThreadWithFirstTurn: createFolder,
+  createMobileCheckoutThreadWithFirstTurn: createCheckout,
 }));
 const dimensions = vi.hoisted(() => ({ width: 390, height: 844, scale: 3, fontScale: 1 }));
 vi.mock("react-native", async () => ({
@@ -276,8 +276,8 @@ it("keeps existing threads openable while the placement host refuses new threads
     const input = () => page()?.querySelector('[data-testid="mobile-composer-input"]');
     expect(input()?.hasAttribute("readonly")).toBe(true);
     expect(createFolderlessThread).not.toHaveBeenCalled();
-    expect(createWork).not.toHaveBeenCalled();
-    expect(createCode).not.toHaveBeenCalled();
+    expect(createFolder).not.toHaveBeenCalled();
+    expect(createCheckout).not.toHaveBeenCalled();
     const refresh = page()?.querySelector<HTMLElement>(
       '[data-testid="mobile-home-composer-refresh-host"]',
     );
@@ -392,7 +392,7 @@ it("starts in the chosen repository through the shared picker with no mode switc
     },
   ]);
   listInbox.mockResolvedValue({ rows: [], failures: [] });
-  createCode.mockResolvedValue(made);
+  createCheckout.mockResolvedValue(made);
   try {
     await act(async () =>
       root.render(
@@ -437,8 +437,8 @@ it("starts in the chosen repository through the shared picker with no mode switc
     });
     await act(async () => element("mobile-composer-send")?.click());
 
-    expect(createCode).toHaveBeenCalledTimes(1);
-    const sent = createCode.mock.calls[0]?.[0] as {
+    expect(createCheckout).toHaveBeenCalledTimes(1);
+    const sent = createCheckout.mock.calls[0]?.[0] as {
       readonly workspace?: string;
       readonly outcomeKind?: string;
       readonly reviewCheckout: (proposal: object) => Promise<object | undefined>;
@@ -458,7 +458,7 @@ it("starts in the chosen repository through the shared picker with no mode switc
       branchIntent: "mobile-60000000",
       proposedBaseRepository: "octocat/octant",
     });
-    expect(element("mobile-code-checkout-confirm")).toBeNull();
+    expect(element("mobile-checkout-confirm")).toBeNull();
     expect(opened).toHaveBeenCalledWith(made);
   } finally {
     act(() => root.unmount());
@@ -470,7 +470,7 @@ it("starts in the chosen repository through the shared picker with no mode switc
 
 it("brings back an unsent New thread message for the same computer after a restart, and starts nothing until Send", async () => {
   listInbox.mockResolvedValue({ rows: [], failures: [] });
-  for (const create of [createFolderlessThread, createWork, createCode]) create.mockClear();
+  for (const create of [createFolderlessThread, createFolder, createCheckout]) create.mockClear();
   /** The app started afresh: none of the modules of the last run are left. */
   async function launch() {
     vi.resetModules();
@@ -541,8 +541,8 @@ it("brings back an unsent New thread message for the same computer after a resta
   );
   expect(later.element("mobile-home-composer-project-label")?.textContent).toContain("No Project");
   expect(createFolderlessThread).not.toHaveBeenCalled();
-  expect(createWork).not.toHaveBeenCalled();
-  expect(createCode).not.toHaveBeenCalled();
+  expect(createFolder).not.toHaveBeenCalled();
+  expect(createCheckout).not.toHaveBeenCalled();
   await later.quit();
 }, 60_000);
 

@@ -5,7 +5,7 @@ import {
   THREAD_COMMAND,
 } from "@octant/contracts/thread-protocol";
 import { NEW_THREAD_TITLE } from "@octant/domain/thread-scope-labels";
-import type { MobileCheckoutProjectOption } from "./mobileCodeCreateClient";
+import type { MobileCheckoutProjectOption } from "./mobileCheckoutThreadCreateClient";
 import { postWithTypedClaim } from "./typedClaim";
 import {
   HELD_STREAM_MEDIA_TYPE,
@@ -78,7 +78,7 @@ export interface MobileFolderProjectOption {
   readonly cloudMachine?: ServerProjectCloudMachine;
 }
 
-function workRow(
+function folderRow(
   hostId: string,
   thread: ThreadWithFolderGrant,
   coordinator?: boolean,
@@ -105,7 +105,7 @@ function titleFromPrompt(prompt: string): string {
   return `${line.slice(0, 71).trimEnd()}…`;
 }
 
-export function listMobileWorkProjects(
+export function listMobileFolderProjects(
   projects: ReadonlyArray<ProjectSummary>,
 ): ReadonlyArray<MobileFolderProjectOption> {
   return projects
@@ -163,10 +163,10 @@ function scratchOptionFromProject(
       ...(project.origin === "scratch" ? { origin: "scratch" } : {}),
     };
   }
-  return workOptionFromProject(project);
+  return folderOptionFromProject(project);
 }
 
-function workOptionFromProject(project: Project): MobileFolderProjectOption | undefined {
+function folderOptionFromProject(project: Project): MobileFolderProjectOption | undefined {
   if (project.type !== THREAD_ROUTE.folder) return undefined;
   const bindingRevisionId = project.bindingHistory.at(-1)?.revisionId;
   if (bindingRevisionId === undefined) return undefined;
@@ -255,7 +255,7 @@ export async function clearMobileProjectGenerationChoice(
 
 /**
  * Ask the host for a private folder. The legacy command remains the default
- * for callers that need a Work binding and for older hosts.
+ * for callers that need a folder binding and for older hosts.
  */
 interface MobileScratchInput {
   readonly title: string;
@@ -446,7 +446,7 @@ function projectFailureParts(body: unknown): {
 
 /**
  * `serverProjects` is the computer's already-read server Projects, so a screen
- * that builds both the Work and the Code list reads them once.
+ * that builds both the folder and checkout lists reads them once.
  */
 export async function fetchMobileFolderProjects(
   transport: MobileRemoteTransport,
@@ -468,7 +468,7 @@ export async function fetchMobileFolderProjects(
   let local: ReadonlyArray<MobileFolderProjectOption>;
   try {
     const bootstrap = decodeHostAnswer(ProjectBootstrap)(await response.json());
-    local = listMobileWorkProjects(bootstrap.active);
+    local = listMobileFolderProjects(bootstrap.active);
   } catch {
     throw new MobileInboxFailure("unavailable", "Host returned an invalid project bootstrap.");
   }
@@ -806,7 +806,7 @@ export async function createMobileFolderThread(input: {
   readonly terminalSession?: TerminalSessionImportRequest;
 }): Promise<MobileInboxRow> {
   const thread = await createFolderThreadOnHost(input);
-  return workRow(input.transport.hostId, thread);
+  return folderRow(input.transport.hostId, thread);
 }
 
 async function createFolderThreadOnHost(input: {
@@ -879,7 +879,7 @@ async function createFolderThreadOnHost(input: {
  * failure says so, rather than reporting a thread that silently swallowed
  * what the user typed.
  */
-export async function createMobileWorkFromPrompt(input: {
+export async function createMobileFolderThreadWithFirstTurn(input: {
   /** The person typed the prompt into the composer; a claim, believed only on their own routes. */
   readonly typedByPerson?: true;
   readonly transport: MobileRemoteTransport;
@@ -940,12 +940,12 @@ export async function createMobileWorkFromPrompt(input: {
       expectedVersion: designationVersion,
     });
     if (designated.status === "refused") {
-      input.onCreated?.(workRow(input.transport.hostId, thread));
+      input.onCreated?.(folderRow(input.transport.hostId, thread));
       throw new MobileInboxFailure("rejected", designated.message);
     }
     isCoordinator = designated.status === "designated";
   }
-  const row = workRow(input.transport.hostId, thread, isCoordinator);
+  const row = folderRow(input.transport.hostId, thread, isCoordinator);
   input.onCreated?.(row);
   try {
     const attachmentIds = input.attach === undefined ? [] : await input.attach(String(thread.id));

@@ -150,7 +150,7 @@ export * from "./mobileThreadRewind";
 export * from "./rewindFiles";
 export * from "./mobileThreadLevel";
 export * from "./mobileThreadModel";
-export * from "./mobileCodeCreateClient";
+export * from "./mobileCheckoutThreadCreateClient";
 export * from "./mobilePushTokenClient";
 export * from "./pushFailureAdvice";
 export * from "./mobileProviderClient";

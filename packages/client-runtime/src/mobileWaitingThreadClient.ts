@@ -1,7 +1,10 @@
 import { THREAD_COMMAND_PATH, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { NewThreadWorkspace, ProviderModelOptionValues } from "@octant/contracts";
-import { fetchMobileCheckoutProjects, openMobileCheckoutThread } from "./mobileCodeCreateClient";
+import {
+  fetchMobileCheckoutProjects,
+  openMobileCheckoutThread,
+} from "./mobileCheckoutThreadCreateClient";
 import { isPendingThreadCreationReply } from "@octant/contracts/thread-responses";
 import {
   changeMobileFolderlessProvider,

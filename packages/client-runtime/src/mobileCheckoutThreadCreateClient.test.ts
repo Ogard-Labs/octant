@@ -2,11 +2,11 @@ import { WIRE_THREAD_COMMAND } from "@octant/contracts/thread-wire";
 import { describe, expect, it, vi } from "vitest";
 import { decodeCodeDeliveryTarget, MAX_CODE_OPERATION_TEXT_BYTES } from "@octant/contracts";
 import {
-  MobileCodeCreationFailure,
-  createMobileCodeFromPrompt,
+  MobileCheckoutCreationFailure,
+  createMobileCheckoutThreadWithFirstTurn,
   fetchMobileCheckoutProjects,
-  listMobileCodeProjects,
-} from "./mobileCodeCreateClient";
+  listMobileCheckoutProjects,
+} from "./mobileCheckoutThreadCreateClient";
 import { decodeOperationEvidenceLine } from "./operationEvidenceLine";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
 
@@ -51,10 +51,10 @@ const checkout = {
   observedAt: now,
 } as const;
 
-describe("mobile Code creation", () => {
-  it("lists only active Code projects with their repository roots", () => {
+describe("creating a thread with a checkout from the phone", () => {
+  it("lists only active Projects with checkout support and their repository roots", () => {
     expect(
-      listMobileCodeProjects([
+      listMobileCheckoutProjects([
         codeProject,
         { ...codeProject, id: "20000000-0000-4000-8000-000000000003", origin: "scratch" },
         { ...codeProject, id: "20000000-0000-4000-8000-000000000002", lifecycle: "archived" },
@@ -64,15 +64,17 @@ describe("mobile Code creation", () => {
 
   it("keeps private folders available for grouping and promotion without offering them as Projects", () => {
     const scratch = { ...codeProject, origin: "scratch" };
-    expect(listMobileCodeProjects([scratch] as never)).toEqual([]);
-    expect(listMobileCodeProjects([scratch] as never, { includeScratch: true })).toEqual([
+    expect(listMobileCheckoutProjects([scratch] as never)).toEqual([]);
+    expect(listMobileCheckoutProjects([scratch] as never, { includeScratch: true })).toEqual([
       { projectId, name: "Octant", root: "/repos/octant", version: 1, origin: "scratch" },
     ]);
   });
 
   it("carries a stored new-thread workspace habit with the listed Project", () => {
     expect(
-      listMobileCodeProjects([{ ...codeProject, newThreadWorkspace: "managed-worktree" }] as never),
+      listMobileCheckoutProjects([
+        { ...codeProject, newThreadWorkspace: "managed-worktree" },
+      ] as never),
     ).toEqual([
       {
         projectId,
@@ -86,7 +88,7 @@ describe("mobile Code creation", () => {
 
   it("names the GitHub repository a Project is connected to, for a start that asks nothing", () => {
     expect(
-      listMobileCodeProjects([
+      listMobileCheckoutProjects([
         {
           ...codeProject,
           connectedRepository: { host: "github.com", owner: "octocat", repository: "octant" },
@@ -189,7 +191,7 @@ describe("mobile Code creation", () => {
     };
 
     await expect(
-      createMobileCodeFromPrompt({
+      createMobileCheckoutThreadWithFirstTurn({
         transport,
         prompt: "Review this PR, do not merge",
         project: { projectId, name: "Octant", root: "/repos/octant" },
@@ -268,7 +270,7 @@ describe("mobile Code creation", () => {
           return new Response("stop here", { status: 503 });
         };
         await expect(
-          createMobileCodeFromPrompt({
+          createMobileCheckoutThreadWithFirstTurn({
             transport: { hostId, authenticatedFetch } as unknown as MobileRemoteTransport,
             prompt: "Work on acme/octant#412",
             project: { projectId, name: "Octant", root: "/repos/octant", ...project },
@@ -294,7 +296,7 @@ describe("mobile Code creation", () => {
     },
   );
 
-  it("starts a checkout thread from the phone without reading the host's Code bootstrap", async () => {
+  it("starts a checkout thread from the phone without reading the host's checkout bootstrap", async () => {
     const paths: string[] = [];
     const fetch = vi.fn(async (request: { method: string; path: string }) => {
       paths.push(request.path);
@@ -310,7 +312,7 @@ describe("mobile Code creation", () => {
     });
 
     await expect(
-      createMobileCodeFromPrompt({
+      createMobileCheckoutThreadWithFirstTurn({
         transport: {
           hostId,
           authenticatedFetch: fetch as MobileRemoteTransport["authenticatedFetch"],
@@ -360,7 +362,7 @@ describe("mobile Code creation", () => {
         },
       };
       await expect(
-        createMobileCodeFromPrompt({
+        createMobileCheckoutThreadWithFirstTurn({
           transport,
           prompt: "Plan the trip",
           project: { projectId, name: "Trip", origin: "scratch", root: "/private/trip" },
@@ -401,7 +403,7 @@ describe("mobile Code creation", () => {
     });
 
     await expect(
-      createMobileCodeFromPrompt({
+      createMobileCheckoutThreadWithFirstTurn({
         transport: {
           hostId,
           authenticatedFetch: fetch as MobileRemoteTransport["authenticatedFetch"],
@@ -437,7 +439,7 @@ describe("mobile Code creation", () => {
     });
 
     await expect(
-      createMobileCodeFromPrompt({
+      createMobileCheckoutThreadWithFirstTurn({
         transport: {
           hostId,
           authenticatedFetch: fetch as MobileRemoteTransport["authenticatedFetch"],
@@ -585,7 +587,7 @@ describe("mobile Code creation", () => {
       { projectId, name: "Octant", root: "/repos/octant", version: 1 },
     ]);
     await expect(
-      createMobileCodeFromPrompt({
+      createMobileCheckoutThreadWithFirstTurn({
         transport,
         prompt: "Polish the mobile Code flow",
         project: {
@@ -765,12 +767,12 @@ describe("mobile Code creation", () => {
       uuid,
     };
 
-    const firstFailure = await createMobileCodeFromPrompt(baseInput).then(
+    const firstFailure = await createMobileCheckoutThreadWithFirstTurn(baseInput).then(
       () => undefined,
       (cause) => cause,
     );
-    expect(firstFailure).toBeInstanceOf(MobileCodeCreationFailure);
-    const firstRetry = (firstFailure as MobileCodeCreationFailure).retry;
+    expect(firstFailure).toBeInstanceOf(MobileCheckoutCreationFailure);
+    const firstRetry = (firstFailure as MobileCheckoutCreationFailure).retry;
     expect(firstRetry).toMatchObject({
       threadId,
       deliveryTarget: legacyDeliveryTarget,
@@ -780,18 +782,18 @@ describe("mobile Code creation", () => {
     for (const ids of [[], ["invalid"]]) {
       const attach = vi.fn(async () => ids);
       await expect(
-        createMobileCodeFromPrompt({ ...baseInput, retry: firstRetry, attach }),
+        createMobileCheckoutThreadWithFirstTurn({ ...baseInput, retry: firstRetry, attach }),
       ).rejects.toMatchObject({ category: "rejected", retry: { threadId } });
       expect(attach).toHaveBeenCalledWith(threadId);
       expect(startAttempts).toBe(0);
     }
     await expect(
-      createMobileCodeFromPrompt({
+      createMobileCheckoutThreadWithFirstTurn({
         ...baseInput,
         retry: firstRetry,
       }),
     ).rejects.toMatchObject({ retry: { threadId } });
-    const secondFailure = await createMobileCodeFromPrompt({
+    const secondFailure = await createMobileCheckoutThreadWithFirstTurn({
       ...baseInput,
       retry: firstRetry,
     }).then(
@@ -943,19 +945,23 @@ describe("mobile Code creation", () => {
       uuid: vi.fn().mockReturnValue(operationId),
     };
 
-    const firstFailure = await createMobileCodeFromPrompt(baseInput).then(
+    const firstFailure = await createMobileCheckoutThreadWithFirstTurn(baseInput).then(
       () => undefined,
       (cause) => cause,
     );
-    expect(firstFailure).toBeInstanceOf(MobileCodeCreationFailure);
-    const retry = (firstFailure as MobileCodeCreationFailure).retry;
+    expect(firstFailure).toBeInstanceOf(MobileCheckoutCreationFailure);
+    const retry = (firstFailure as MobileCheckoutCreationFailure).retry;
 
-    await expect(createMobileCodeFromPrompt({ ...baseInput, retry })).resolves.toMatchObject({
+    await expect(
+      createMobileCheckoutThreadWithFirstTurn({ ...baseInput, retry }),
+    ).resolves.toMatchObject({
       threadId,
       mode: "code",
     });
     refused = true;
-    await expect(createMobileCodeFromPrompt({ ...baseInput, retry })).rejects.toMatchObject({
+    await expect(
+      createMobileCheckoutThreadWithFirstTurn({ ...baseInput, retry }),
+    ).rejects.toMatchObject({
       retry: { threadId, operationId },
     });
     expect(startCalls).toBe(1);
@@ -986,7 +992,7 @@ describe("mobile Code creation", () => {
     ).toThrow();
   });
 
-  it("rejects an oversized Code prompt before creating a thread", async () => {
+  it("rejects an oversized first prompt before creating a thread", async () => {
     const fetch = vi.fn();
     const transport: MobileRemoteTransport = {
       hostId,
@@ -994,7 +1000,7 @@ describe("mobile Code creation", () => {
     };
 
     await expect(
-      createMobileCodeFromPrompt({
+      createMobileCheckoutThreadWithFirstTurn({
         transport,
         prompt: "x".repeat(MAX_CODE_OPERATION_TEXT_BYTES + 1),
         project: { projectId, name: "Octant", root: "/repos/octant" },

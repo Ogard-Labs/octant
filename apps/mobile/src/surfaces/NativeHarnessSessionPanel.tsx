@@ -48,7 +48,7 @@ export interface NativeHarnessSessionPanelProps {
   /** The thread's mode, which decides whose questions this panel answers. */
   readonly mode?: ThreadRoute;
   readonly watchingOnly?: boolean;
-  readonly onCodeFileQuestions?: (requestIds: ReadonlyArray<string>) => void;
+  readonly onCheckoutFileQuestions?: (requestIds: ReadonlyArray<string>) => void;
   /** The countdown to a provider retry, for the thread's working indicator. */
   readonly onRetryStatus?: (label: string | undefined) => void;
   /** A restart that stopped a turn while no approval of its own was waiting. */
@@ -175,7 +175,7 @@ export function NativeHarnessSessionPanel(props: NativeHarnessSessionPanelProps)
     .filter((question) => question.source === undefined)
     .map((question) => String(question.id))
     .join("\n");
-  const report = props.onCodeFileQuestions;
+  const report = props.onCheckoutFileQuestions;
   useEffect(() => {
     if (props.mode === THREAD_ROUTE.checkout) report?.(mirrored === "" ? [] : mirrored.split("\n"));
   }, [props.mode, report, mirrored]);

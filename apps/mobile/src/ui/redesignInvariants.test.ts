@@ -33,13 +33,13 @@ describe("mobile privacy and checkout wiring", () => {
     const newThread = readFileSync(resolve(root, "inbox", "NewThreadContext.tsx"), "utf8");
     const threads = readFileSync(resolve(root, "inbox", "ThreadsScreen.tsx"), "utf8");
     const threadRow = readFileSync(resolve(root, "inbox", "ThreadRow.tsx"), "utf8");
-    const checkoutSheet = readFileSync(resolve(root, "inbox", "CodeCheckoutSheet.tsx"), "utf8");
+    const checkoutSheet = readFileSync(resolve(root, "inbox", "CheckoutSheet.tsx"), "utf8");
     expect(newThread).toContain("formatScreenshotSafeLabel(project.name)");
     expect(threads).toContain("formatScreenshotSafeLabel(entry.name)");
     expect(threadRow).toContain("formatScreenshotSafeLabel(project)");
     expect(threadRow).toContain("formatScreenshotSafeLabel(row.title)");
-    expect(checkoutSheet).toContain("validateCodeCheckoutFields");
-    expect(checkoutSheet).toContain('testID="mobile-code-checkout-error"');
+    expect(checkoutSheet).toContain("validateCheckoutFields");
+    expect(checkoutSheet).toContain('testID="mobile-checkout-error"');
   });
 });
 

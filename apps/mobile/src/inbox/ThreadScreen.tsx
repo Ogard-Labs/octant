@@ -990,14 +990,13 @@ export function ThreadScreen(props: ThreadScreenProps) {
     };
   }, [liveReadKick, refresh, turnOutOfReach, turnRereads, writing]);
 
-  // A turn started on another device reaches a settled Code page no other
-  // way, so the page takes one light look at the newest turn on the idle
-  // cadence; a turn it does not show, even one that already finished,
-  // refreshes it once, and for a running turn the re-reads above take over.
-  const codeLooksForNewTurn = mode === THREAD_ROUTE.checkout && checkoutState.looksForNewTurn;
+  // An idle checkout page checks the newest turn for activity from other
+  // devices. Refresh once for a new turn, even if it has already finished.
+  // A running turn then uses the more frequent reads above.
+  const checkoutLooksForNewTurn = mode === THREAD_ROUTE.checkout && checkoutState.looksForNewTurn;
   const noticeCheckoutTurn = checkoutState.noticeTurnStartedElsewhere;
   useEffect(() => {
-    if (!codeLooksForNewTurn) return;
+    if (!checkoutLooksForNewTurn) return;
     let inFlight = false;
     const timer = setInterval(() => {
       if (inFlight || AppState.currentState !== "active") return;
@@ -1008,7 +1007,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
       void orSilent(noticeCheckoutTurn(), undefined).then(done, done);
     }, MOBILE_FOLDERLESS_IDLE_REFRESH_MAX_DELAY_MS);
     return () => clearInterval(timer);
-  }, [codeLooksForNewTurn, noticeCheckoutTurn]);
+  }, [checkoutLooksForNewTurn, noticeCheckoutTurn]);
 
   const turnActions = useThreadTurnActions({
     transport,
@@ -1348,8 +1347,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
       sideChatReturns,
     });
   const queueNow = (timing: "next-turn" | undefined) => {
-    // A queued Chat message runs on the thread's model as it is then; a model
-    // or setting chosen since goes only with a message sent once the turn ends.
+    // A queued message uses the thread's current model. Changes to the model
+    // or settings apply to a message sent after this turn ends.
     if (mode === THREAD_ROUTE.text && textState.choiceWaits) {
       ui.setError(MOBILE_COPY.queueKeepsThreadModel);
       return;
@@ -1829,15 +1828,15 @@ export function ThreadScreen(props: ThreadScreenProps) {
     onScreen: props.onScreen !== false,
   });
 
-  // A file a Chat, Work, or Code reply cites opens where the host places it;
-  // Code waits for its checkout and Work waits for its Project id.
-  const workCitedProjectId =
+  // The host resolves cited files. Wait for the Project or checkout ID
+  // when the thread has a folder or checkout.
+  const citedProjectId =
     selected?.mode === THREAD_ROUTE.folder
       ? folderState.thread === undefined
         ? selected.projectId
         : String(folderState.thread.projectId)
       : undefined;
-  const codeCitedCheckoutId =
+  const citedCheckoutId =
     selected?.mode === THREAD_ROUTE.checkout && checkoutState.thread !== undefined
       ? String(checkoutState.thread.checkoutId)
       : undefined;
@@ -1846,14 +1845,14 @@ export function ThreadScreen(props: ThreadScreenProps) {
     transport !== undefined &&
     selected !== undefined &&
     (selected.mode === THREAD_ROUTE.text ||
-      (selected.mode === THREAD_ROUTE.folder && workCitedProjectId !== undefined) ||
-      (selected.mode === THREAD_ROUTE.checkout && codeCitedCheckoutId !== undefined));
+      (selected.mode === THREAD_ROUTE.folder && citedProjectId !== undefined) ||
+      (selected.mode === THREAD_ROUTE.checkout && citedCheckoutId !== undefined));
   const citedFiles = useCitedFiles({
     transport: offlineDemo ? undefined : transport,
     mode: selected?.mode,
     threadId: selected?.threadId,
-    projectId: workCitedProjectId,
-    checkoutId: codeCitedCheckoutId,
+    projectId: citedProjectId,
+    checkoutId: citedCheckoutId,
   });
   // Offered only while the thread holds turns before the oldest one shown,
   // and not on a saved page, since loading them needs the computer.
@@ -2189,8 +2188,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
     dismissCatchUp();
     // The same hit tapped again later jumps to it again.
     landed.current = undefined;
-    // Chat and Work show their whole conversation, so they go to its end at
-    // once; a checkout thread waits for its newest page unless already on it.
+    // A checkout may need to load the newest page before scrolling to the end.
+    // Other transcripts already contain the latest turn.
     if (mode === THREAD_ROUTE.checkout) {
       if (shownPage !== undefined && !shownPage.hasLater) {
         toNewest.current = false;
@@ -2396,17 +2395,17 @@ export function ThreadScreen(props: ThreadScreenProps) {
     turnControl.pending ||
     checkedRow?.live ||
     checkedRow?.waitingAsk;
-  const earlierCode =
+  const earlierCheckoutPage =
     mode === THREAD_ROUTE.checkout && checkoutState.conversation?.hasLater === true;
   // Runs once the sent message, or one kept to send later, has its row. An
-  // earlier Code page waits for the newest one, which the send reads.
+  // earlier checkout page waits for the newest one, which the send reads.
   const waitingCount = waiting.length;
   useEffect(() => {
-    if (!followSend.current || earlierCode) return;
+    if (!followSend.current || earlierCheckoutPage) return;
     followSend.current = false;
     latest();
     // Not on `latest` itself, which is new on every render.
-  }, [earlierCode, transcriptRows, waitingCount]);
+  }, [earlierCheckoutPage, transcriptRows, waitingCount]);
   const threadModelPicker = useThreadModelPicker({
     transport,
     identity,
@@ -2418,7 +2417,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     options: models.options,
     onServer: threadProject === undefined ? undefined : threadProject.onServer === true,
     enabled: canActAsHostPerson && editableSheet && !modelBusy,
-    // A Code page can end at a search hit, or be streaming a reply without
+    // A checkout page can end at a search hit, or be streaming a reply without
     // polling. Only a settled page at the newest turn can change the model.
     subject:
       mode === THREAD_ROUTE.folder &&
@@ -2497,7 +2496,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     if (!liveSheet || saved.shown !== undefined) return t("Reconnect to change the model.");
     if (!canActAsHostPerson || !composerAccess.editable)
       return t("Changing the model requires Full access.");
-    if (earlierCode)
+    if (earlierCheckoutPage)
       return t("You’re reading an earlier page. Tap Jump to latest to change the model.");
     if (checkedRow?.waitingAsk || checkedRow?.live === "needs-input")
       return t("Answer the pending request before changing the model.");
@@ -2602,7 +2601,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   useTurnAnnouncements({
     thread: draftKey,
     onScreen,
-    live: livePage === undefined || earlierCode ? undefined : turnLive,
+    live: livePage === undefined || earlierCheckoutPage ? undefined : turnLive,
     words: pillShown && !pillGuesses ? (pillSpoken ?? pillLabel) : undefined,
     ending:
       mode === THREAD_ROUTE.text
@@ -3539,7 +3538,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     props.stageBar === undefined && !fullView && picture === "plain" ? (
       <UnderBarFade top={0} />
     ) : null;
-  const offersJump = awayFromEnd && !fullView && !earlierCode;
+  const offersJump = awayFromEnd && !fullView && !earlierCheckoutPage;
   // The fade and the button ride on the keyboard with the foot they stand over.
   const jumpToLatest =
     fullView || finder.open ? null : (
@@ -3605,7 +3604,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
       ? runningFolderlessTurn?.createdAt
       : (runningFolderTurn?.acceptedAt ?? runningCheckoutTurn?.startedAt);
   const openRequest = () => {
-    if (earlierCode) {
+    if (earlierCheckoutPage) {
       toNewest.current = true;
       void checkoutState.jumpToLatest();
     } else latest();
@@ -3806,7 +3805,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   }
 
   // Keep the same history, paging and reading position, without mounting any
-  // of the ordinary Chat action cards, composer, inspector or editing sheets.
+  // of the thread’s action cards, composer, inspector or editing sheets.
   if (historyOnly) {
     return (
       <ScreenBody style={styles.shell} testID="mobile-thread-screen">
@@ -4166,7 +4165,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                       <NativeHarnessSessionPanel
                         key={`harness:${draftKey}`}
                         mode={selected.mode}
-                        onCodeFileQuestions={setHarnessQuestionIds}
+                        onCheckoutFileQuestions={setHarnessQuestionIds}
                         onOpenThread={(started) =>
                           props.onOpenThread({
                             hostId: selected.hostId,
@@ -4522,7 +4521,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 }}
               />
             ) : null}
-            {earlierCode ? (
+            {earlierCheckoutPage ? (
               <ResumeBar
                 action={{
                   label: MOBILE_COPY.threadJumpToLatest,

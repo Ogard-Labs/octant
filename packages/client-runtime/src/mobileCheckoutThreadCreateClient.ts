@@ -64,43 +64,43 @@ export interface MobileCheckoutProjectOption {
 }
 
 /** Where a new checkout thread starts when its Project never chose. */
-export function mobileCodeProjectWorkspace(
+export function mobileCheckoutProjectWorkspace(
   project: MobileCheckoutProjectOption,
 ): NewThreadWorkspace {
   return resolveMobileNewThreadWorkspace(project);
 }
 
-export interface MobileCodeCheckoutFields {
+export interface MobileCheckoutFields {
   readonly branchIntent: string;
   readonly remoteName: string;
   readonly proposedBaseRepository: string;
   readonly proposedBaseBranch: string;
 }
 
-export interface MobileCodeCheckoutProposal extends MobileCodeCheckoutFields {
+export interface MobileCheckoutProposal extends MobileCheckoutFields {
   /** Which checkout the new thread will bind, before anything is created. */
   readonly workspace: NewThreadWorkspace;
   /** The Project root that checkout is resolved from. */
   readonly boundRoot: string;
 }
 
-export interface MobileCodeCreationRetry {
+export interface MobileCheckoutCreationRetry {
   readonly threadId: string;
   readonly deliveryTarget: CodeDeliveryTarget;
   readonly operationId?: string;
   readonly sessionId?: string;
 }
 
-export class MobileCodeCreationFailure extends MobileInboxFailure {
-  readonly retry: MobileCodeCreationRetry;
+export class MobileCheckoutCreationFailure extends MobileInboxFailure {
+  readonly retry: MobileCheckoutCreationRetry;
 
   constructor(
     category: MobileInboxFailure["category"],
     message: string,
-    retry: MobileCodeCreationRetry,
+    retry: MobileCheckoutCreationRetry,
   ) {
     super(category, message);
-    this.name = "MobileCodeCreationFailure";
+    this.name = "MobileCheckoutCreationFailure";
     this.retry = retry;
   }
 }
@@ -111,7 +111,7 @@ function titleFromPrompt(prompt: string): string {
   return `${line.slice(0, 71).trimEnd()}…`;
 }
 
-function codeRow(hostId: string, thread: ThreadWithCheckout): MobileInboxRow {
+function checkoutRow(hostId: string, thread: ThreadWithCheckout): MobileInboxRow {
   return {
     hostId,
     mode: THREAD_ROUTE.checkout,
@@ -142,7 +142,7 @@ async function requireJson<T>(
   }
 }
 
-export function listMobileCodeProjects(
+export function listMobileCheckoutProjects(
   projects: ReadonlyArray<ProjectSummary>,
   options?: { readonly includeScratch: boolean },
 ): ReadonlyArray<MobileCheckoutProjectOption> {
@@ -198,7 +198,7 @@ export async function fetchMobileCheckoutProjects(
       .filter((entry) => entry.status === "unavailable")
       .map((entry) => String(entry.projectId)),
   );
-  const local = listMobileCodeProjects(bootstrap.active, options).filter(
+  const local = listMobileCheckoutProjects(bootstrap.active, options).filter(
     (project) => !unavailable.has(project.projectId),
   );
   const seen = new Set(local.map((project) => project.projectId));
@@ -357,13 +357,13 @@ async function findCodeOperationResultForRetry(input: {
 
 function codeCreationFailure(
   cause: unknown,
-  retry: MobileCodeCreationRetry,
-): MobileCodeCreationFailure {
-  if (cause instanceof MobileCodeCreationFailure) return cause;
+  retry: MobileCheckoutCreationRetry,
+): MobileCheckoutCreationFailure {
+  if (cause instanceof MobileCheckoutCreationFailure) return cause;
   if (cause instanceof MobileInboxFailure) {
-    return new MobileCodeCreationFailure(cause.category, cause.message, retry);
+    return new MobileCheckoutCreationFailure(cause.category, cause.message, retry);
   }
-  return new MobileCodeCreationFailure(
+  return new MobileCheckoutCreationFailure(
     "unavailable",
     "The thread was created, but the next step could not complete.",
     retry,
@@ -383,7 +383,7 @@ function issueContextFields(input: {
   return input.issue === undefined || input.project.onServer === true ? {} : input.issue;
 }
 
-function requireCodePrompt(text: string): string {
+function requireCheckoutPrompt(text: string): string {
   const prompt = text.trim();
   if (prompt.length === 0) {
     throw new MobileInboxFailure("unavailable", "Enter a message before starting the thread.");
@@ -395,7 +395,7 @@ function requireCodePrompt(text: string): string {
 }
 
 type MobileCheckoutThreadInput = Pick<
-  Parameters<typeof createMobileCodeFromPrompt>[0],
+  Parameters<typeof createMobileCheckoutThreadWithFirstTurn>[0],
   | "transport"
   | "prompt"
   | "project"
@@ -464,7 +464,7 @@ async function openCheckoutThread(
     const workspace: NewThreadWorkspace = noWorktreeCheckout
       ? "current-checkout"
       : (input.workspace ?? resolveMobileNewThreadWorkspace(input.project));
-    let fields: MobileCodeCheckoutFields;
+    let fields: MobileCheckoutFields;
     if (input.retry !== undefined) {
       fields = input.retry.deliveryTarget;
     } else {
@@ -490,7 +490,7 @@ async function openCheckoutThread(
               prefix,
             )
           : [];
-      const proposal: MobileCodeCheckoutProposal = {
+      const proposal: MobileCheckoutProposal = {
         // The prefix is the person's choice on the host; the phone's own words stay in the id.
         branchIntent:
           workspace === "managed-worktree"
@@ -630,20 +630,20 @@ async function openCheckoutThread(
 export async function openMobileCheckoutThread(
   input: MobileCheckoutThreadInput & { readonly threadId: string },
 ): Promise<MobileInboxRow> {
-  requireCodePrompt(input.prompt);
+  requireCheckoutPrompt(input.prompt);
   const { thread } = await openCheckoutThread({
     ...input,
     ids: { threadId: input.threadId, operationId: input.threadId, sessionId: input.threadId },
     mayExist: true,
   });
-  return codeRow(input.transport.hostId, thread);
+  return checkoutRow(input.transport.hostId, thread);
 }
 
 /**
  * Create a project-backed, approval-gated checkout thread and launch its first
  * provider turn. Mobile never inherits remembered Full access implicitly.
  */
-export async function createMobileCodeFromPrompt(input: {
+export async function createMobileCheckoutThreadWithFirstTurn(input: {
   /** The person typed the prompt into the composer; a claim, believed only on their own routes. */
   readonly typedByPerson?: true;
   readonly transport: MobileRemoteTransport;
@@ -653,7 +653,7 @@ export async function createMobileCodeFromPrompt(input: {
   readonly modelId: string;
   readonly modelOptionValues?: ProviderModelOptionValues;
   readonly threadId?: string;
-  readonly retry?: MobileCodeCreationRetry;
+  readonly retry?: MobileCheckoutCreationRetry;
   /** Where this thread starts, when the person chose; absent follows the Project's habit. */
   readonly workspace?: NewThreadWorkspace;
   /** Optional terminal session handoff (local Projects only). */
@@ -664,8 +664,8 @@ export async function createMobileCodeFromPrompt(input: {
   readonly coordinator?: boolean;
   /** Optional branch review. Returning undefined cancels before thread creation. */
   readonly reviewCheckout?: (
-    proposal: MobileCodeCheckoutProposal,
-  ) => Promise<MobileCodeCheckoutFields | undefined>;
+    proposal: MobileCheckoutProposal,
+  ) => Promise<MobileCheckoutFields | undefined>;
   readonly uuid?: () => string;
   /**
    * Told as soon as the host has made the thread, before its first turn: a
@@ -675,7 +675,7 @@ export async function createMobileCodeFromPrompt(input: {
   /** Upload under the confirmed thread's authority only when a first turn is still needed. */
   readonly attach?: (threadId: string) => Promise<ReadonlyArray<string>>;
 }): Promise<MobileInboxRow> {
-  const prompt = requireCodePrompt(input.prompt);
+  const prompt = requireCheckoutPrompt(input.prompt);
   const uuid = input.uuid ?? (() => globalThis.crypto.randomUUID());
   const threadId = input.retry?.threadId ?? input.threadId ?? uuid();
   const operationId = input.retry?.operationId ?? uuid();
@@ -704,7 +704,7 @@ export async function createMobileCodeFromPrompt(input: {
       throw codeCreationFailure(cause, retry);
     }
   }
-  input.onCreated?.(codeRow(input.transport.hostId, thread));
+  input.onCreated?.(checkoutRow(input.transport.hostId, thread));
   if (input.retry !== undefined) {
     const reconciled = await findCodeOperationResultForRetry({
       transport: input.transport,
@@ -718,16 +718,16 @@ export async function createMobileCodeFromPrompt(input: {
         reconciled.result.state === "failed" ||
         reconciled.result.state === "interrupted"
       ) {
-        throw new MobileCodeCreationFailure(
+        throw new MobileCheckoutCreationFailure(
           "unavailable",
           "The existing turn did not complete successfully.",
           retry,
         );
       }
-      return codeRow(input.transport.hostId, thread);
+      return checkoutRow(input.transport.hostId, thread);
     }
     if (reconciled.started) {
-      throw new MobileCodeCreationFailure(
+      throw new MobileCheckoutCreationFailure(
         "unavailable",
         "The host is still checking the existing turn.",
         retry,
@@ -787,5 +787,5 @@ export async function createMobileCodeFromPrompt(input: {
   } catch (cause) {
     throw codeCreationFailure(cause, retry);
   }
-  return codeRow(input.transport.hostId, thread);
+  return checkoutRow(input.transport.hostId, thread);
 }
