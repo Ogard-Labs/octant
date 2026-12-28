@@ -383,7 +383,7 @@ function routineWords(request: RoutineAgentRequest): {
           request.condition === "done"
             ? t`Once, when ${targetRef} is settled. ${effectText}`
             : t`Once, when ${targetRef} finishes its turn. ${effectText}`,
-        allowLabel: request.action === "run-routine" ? t("Arm wait") : t("Arm follow-up"),
+        allowLabel: t("Wait for thread"),
         denyLabel: t("Decline"),
       };
     }

@@ -459,9 +459,9 @@ host that could miss the handoff evidence.
   routine out of automatic starts stays stopped for its review (2026-12-28). Code completion is observed from the
   exact recorded operation, session, prompt, checkout and provider, never from
   the thread's latest unrelated turn. Pause, restart, quiet time and ordinary Save reset no budget.
-  Re-arm is this document's word. The app says that a stopped automation is turned on again,
-  and its button reads **Review and turn on again** (2026-12-28; the iPhone app keeps
-  "Review and re-arm").
+  Re-arm is this document's word. The computer, the phone and the host's own answers say
+  that a stopped automation is turned on again, and the button reads **Review and turn on
+  again** (2026-12-28).
   Explicit Review/Re-arm requires current source and Project authority from a
   local window or a device the host's own person paired,
   no active run, and the displayed definition version. It skips held events,

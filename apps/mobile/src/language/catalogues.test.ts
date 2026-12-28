@@ -27,4 +27,10 @@ describe.each(translated)("the $name catalogue", ({ code }) => {
     );
     expect([...others].filter((phrase) => !known.has(phrase))).toEqual([]);
   });
+
+  it("turns an automation on again, and never says it is armed", () => {
+    expect(
+      Object.keys(catalogue).filter((phrase) => /\b(re-?)?arm(s|ed|ing)?\b/i.test(phrase)),
+    ).toEqual([]);
+  });
 });

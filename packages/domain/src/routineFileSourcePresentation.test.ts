@@ -1,6 +1,9 @@
 import type { AutomationFileSourceSummary } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
-import { routineFileSourceAwaitsReview } from "./routineFileSourcePresentation";
+import {
+  routineFileSourceAwaitsReview,
+  routineFileSourceLabel,
+} from "./routineFileSourcePresentation";
 
 describe("a file automation's input in words", () => {
   it.each<
@@ -16,4 +19,21 @@ describe("a file automation's input in words", () => {
     const source = { phase, ...(reason === "none" ? {} : { reason }) };
     expect(routineFileSourceAwaitsReview(source)).toBe(awaits);
   });
+
+  it.each<[AutomationFileSourceSummary["phase"], string]>([
+    ["arming", "Noting what is there"],
+    ["held", "Input held for review"],
+    ["needs-rearm", "Stopped until you turn it on again"],
+  ])(
+    "says where a folder that is %s stands, in the words of the buttons beside it",
+    (phase, words) => {
+      const source = {
+        observationRevision: 1,
+        remainingStarts: 0,
+        coverageGap: false,
+        heldFiles: [],
+      };
+      expect(routineFileSourceLabel({ ...source, phase })).toBe(words);
+    },
+  );
 });

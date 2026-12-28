@@ -14,6 +14,7 @@ export function routineFileSourceAwaitsReview(
   );
 }
 
+/** Where a file automation's folder stands, in the words both apps' buttons use. */
 export function routineFileSourceLabel(source: AutomationFileSourceSummary | undefined): string {
   if (source === undefined) return "Input status unknown";
   if (source.phase === "paused") return "Paused";
@@ -22,9 +23,9 @@ export function routineFileSourceLabel(source: AutomationFileSourceSummary | und
   if (source.reason === "activity-unknown") return "Project activity unconfirmed";
   if (source.reason === "source-changed" || source.reason === "authority-changed")
     return "Setup changed; edit to review";
-  if (source.phase === "arming") return "Arming";
+  if (source.phase === "arming") return "Noting what is there";
   if (source.phase === "unavailable") return "Input unavailable";
   if (source.phase === "held") return "Input held for review";
-  if (source.phase === "needs-rearm") return "Review and re-arm";
+  if (source.phase === "needs-rearm") return "Stopped until you turn it on again";
   return "Watching";
 }

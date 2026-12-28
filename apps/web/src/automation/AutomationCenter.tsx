@@ -51,6 +51,7 @@ import {
 } from "@octant/domain/automation-table";
 import { RoutineCalendar } from "./RoutineCalendar";
 import { RoutineComposer } from "./RoutineComposer";
+import { routineFileSourceLabel } from "@octant/domain/routine-file-source-presentation";
 import {
   ROUTINE_REQUEST_SUGGESTIONS,
   type RoutineRequestDraft,
@@ -84,7 +85,6 @@ import { AutomationFileSourceStatus } from "./AutomationFileSourceStatus";
 import { AutomationEventSourceStatus } from "./AutomationEventSourceStatus";
 import type { LoadWebhookDeliveries } from "./AutomationWebhookDeliveries";
 import { AutomationDefinitionEditor } from "./AutomationDefinitionEditor";
-import { fileSourceLabel } from "./fileSourceLabel";
 import {
   automationAuthoritySummary,
   automationBlockedMessage,
@@ -845,7 +845,7 @@ function AutomationListBody(props: {
               const projectName = props.projectNames.get(String(summary.projectId)) ?? "Project";
               const sentence =
                 summary.trigger.kind === "file-arrival"
-                  ? `${fileSourceLabel(summary.fileSource)} · ${String(
+                  ? `${routineFileSourceLabel(summary.fileSource)} · ${String(
                       summary.fileSource?.remainingStarts ?? summary.trigger.automaticStartLimit,
                     )} starts remaining`
                   : routineScheduleLabel(summary.trigger, props.format);

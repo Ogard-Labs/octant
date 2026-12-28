@@ -12,12 +12,14 @@ import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogP
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantInput } from "../ui/base/OctantInput";
 import type { AutomationCenterController } from "./useAutomationCenterController";
-import { fileSourceLabel } from "./fileSourceLabel";
 import {
   AUTOMATION_RUN_LEVEL_OPTIONS,
   automationAuthoritySummary,
 } from "@octant/domain/automation-center-model";
-import { routineFileSourceAwaitsReview } from "@octant/domain/routine-file-source-presentation";
+import {
+  routineFileSourceAwaitsReview,
+  routineFileSourceLabel,
+} from "@octant/domain/routine-file-source-presentation";
 
 export function AutomationFileSourceStatus(props: {
   readonly automation: AutomationThreadDefinition;
@@ -113,7 +115,7 @@ export function AutomationFileSourceStatus(props: {
     <section aria-label="File input" className="automation-editor__field automation-file-source">
       <h4>File input</h4>
       <p role="status">
-        {automation.lifecycle === "archived" ? "Archived" : fileSourceLabel(source)} ·{" "}
+        {automation.lifecycle === "archived" ? "Archived" : routineFileSourceLabel(source)} ·{" "}
         {source?.remainingStarts ?? automation.trigger.automaticStartLimit} automatic starts
         remaining
       </p>

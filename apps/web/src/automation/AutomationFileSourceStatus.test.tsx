@@ -50,7 +50,7 @@ describe("file input status and person review", () => {
         refresh={() => undefined}
       />,
     );
-    expect(screen.getByRole("status")).toHaveTextContent("Arming");
+    expect(screen.getByRole("status")).toHaveTextContent("Noting what is there");
     expect(
       screen.queryByRole("button", { name: "Review and turn on again" }),
     ).not.toBeInTheDocument();
