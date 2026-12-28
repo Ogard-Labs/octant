@@ -1343,7 +1343,7 @@ export class AutomationCommandService {
     ) {
       return failure(
         "unsupported",
-        "Only an automation that starts on a schedule, from files or from events can also wait for another thread.",
+        "Only an automation that starts on a schedule, from files or from events, and in a new thread each time, can also wait for another thread.",
         { automationId: current.id },
       );
     }

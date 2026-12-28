@@ -958,7 +958,7 @@ async function handleCommand(
       return jsonResponse(
         commandFailure(
           "unauthorized",
-          "Only you can turn this automation on again, from a window on this computer or a device you paired.",
+          "Only you can turn this automation on again, from a window on this computer or a device you paired at Full access.",
         ),
         200,
         origin,

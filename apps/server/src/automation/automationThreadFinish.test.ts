@@ -633,6 +633,48 @@ describe("thread-finished follow-ups and routine waits", () => {
     expect(allowed.body.kind).toBe("automation-created");
   });
 
+  it("refuses a wait on a scheduled automation that runs in its own thread, and says which can have one", async () => {
+    const h = createHarness();
+    const wait = async (targetPolicy: "same-thread" | "new-thread") => {
+      const created = (await h.requestJson("/api/automations/thread-routines", {
+        method: "POST",
+        body: {
+          kind: "create-thread-routine",
+          threadId: ORIGIN_THREAD,
+          mode: "work",
+          projectId: PROJECT,
+          displayName: "Hourly check",
+          taskPrompt: "Check the open work.",
+          trigger: { kind: "interval", anchorAt: NOW, intervalMinutes: 60 },
+          missedRunPolicy: "skip",
+          targetPolicy,
+        },
+      })) as { readonly body: AutomationCommandResult };
+      if (created.body.kind !== "automation-created") throw new Error("expected created");
+      expect(created.body.automation.targetPolicy).toBe(targetPolicy);
+      const { body } = (await h.requestJson("/api/automations/follow-ups", {
+        method: "POST",
+        body: {
+          kind: "arm-routine-finish-wait",
+          automationId: created.body.automation.id,
+          expectedVersion: created.body.automation.version,
+          targetThreadId: TARGET_THREAD,
+          targetMode: "code",
+          targetProjectId: TARGET_PROJECT,
+          condition: "turn-finished",
+        },
+      })) as { readonly body: AutomationCommandResult };
+      return body;
+    };
+    expect(await wait("same-thread")).toMatchObject({
+      kind: "automation-command-failed",
+      reason: "unsupported",
+      message:
+        "Only an automation that starts on a schedule, from files or from events, and in a new thread each time, can also wait for another thread.",
+    });
+    expect(await wait("new-thread")).toMatchObject({ kind: "automation-updated" });
+  });
+
   it("refuses self-waits, child-run waits, and waits beyond the per-thread and per-host bounds", async () => {
     const targetFacts = new Map<string, ThreadFinishTargetFacts>([
       [

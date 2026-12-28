@@ -88,7 +88,7 @@ export class AutomationFileSources {
     const { principal } = command;
     if (principal.kind === "remote-device" && principal.admittedBy !== "host-person")
       throw new AutomationFileSourceReviewError(
-        "Only you can turn this automation on again, from a window on this computer or a device you paired.",
+        "Only you can turn this automation on again, from a window on this computer or a device you paired at Full access.",
       );
     const definition = this.#options.projection.getDefinition(command.automationId);
     const checkpoint = this.#options.projection.getFileSource(command.automationId);

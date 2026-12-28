@@ -917,6 +917,9 @@ describe("file input reconciliation on the host routine owner", () => {
       expect(await (await route(fromDevice(restricted)))?.json()).toMatchObject({
         kind: "automation-command-failed",
         reason: "unauthorized",
+        // A device paired below Full access is refused too, so the level is named.
+        message:
+          "Only you can turn this automation on again, from a window on this computer or a device you paired at Full access.",
       });
     }
     expect(host.projection.getFileSource(host.definition.id)).toMatchObject({ phase: "held" });

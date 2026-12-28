@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
-import type {
-  AutomationBlockReason,
-  AutomationDefinition,
-  AutomationDigest,
-  AutomationThreadRun,
-  Project,
-  ProviderInstance,
+import {
+  automationIsFollowUp,
+  type AutomationBlockReason,
+  type AutomationDefinition,
+  type AutomationDigest,
+  type AutomationThreadRun,
+  type Project,
+  type ProviderInstance,
 } from "@octant/contracts";
 
 /**
@@ -26,8 +27,10 @@ export interface AutomationAuthorityLiveFacts {
   readonly executionProfileMatches: boolean;
   readonly authorityDigestMatches: boolean;
   readonly extensionTrustMatches: boolean;
-  /** False when the paired device that armed/saved this routine was later revoked or narrowed. */
+  /** False when the paired device that last changed this routine was later revoked or narrowed. */
   readonly authorAuthorized?: boolean;
+  /** False when the paired device that armed the finish wait this run came from was. */
+  readonly waitAuthorAuthorized?: boolean;
   /** Code checkout/worktree still available at the bound revision. */
   readonly codeBindingMatches: boolean;
   /** Work binding receipt still matches the Project root revision. */
@@ -61,10 +64,19 @@ export function revalidateAutomationAuthority(input: {
   if (String(input.definition.hostId) !== input.facts.hostId) {
     return blocked("host-mismatch", "Automation definition host identity no longer matches.");
   }
-  if (input.facts.authorAuthorized === false) {
+  if (input.facts.waitAuthorAuthorized === false) {
     return blocked(
       "authority-mismatch",
-      "The device that set up this automation no longer has access to this computer.",
+      "The device that set up this wait may no longer do so. Resume the automation if it is paused, and set up the wait again, from a window on this computer.",
+    );
+  }
+  if (input.facts.authorAuthorized === false) {
+    // A follow-up ends with its one turn instead of pausing, so nothing is left to resume.
+    return blocked(
+      "authority-mismatch",
+      automationIsFollowUp(snapshot)
+        ? "The device that last changed this automation may no longer do so. Set it up again from a window on this computer."
+        : "The device that last changed this automation may no longer do so. Resume it from a window on this computer.",
     );
   }
   const server = input.facts.serverProject;
@@ -250,6 +262,7 @@ export function buildAutomationAuthorityFactsFromHost(input: {
   readonly authorityDigestMatches: boolean;
   readonly extensionTrustMatches?: boolean;
   readonly authorAuthorized?: boolean;
+  readonly waitAuthorAuthorized?: boolean;
   readonly codeBindingMatches?: boolean;
   readonly workBindingMatches?: boolean;
 }): AutomationAuthorityLiveFacts {
@@ -263,6 +276,9 @@ export function buildAutomationAuthorityFactsFromHost(input: {
     authorityDigestMatches: input.authorityDigestMatches,
     extensionTrustMatches: input.extensionTrustMatches ?? true,
     ...(input.authorAuthorized === undefined ? {} : { authorAuthorized: input.authorAuthorized }),
+    ...(input.waitAuthorAuthorized === undefined
+      ? {}
+      : { waitAuthorAuthorized: input.waitAuthorAuthorized }),
     codeBindingMatches: input.codeBindingMatches ?? true,
     workBindingMatches: input.workBindingMatches ?? true,
   };
