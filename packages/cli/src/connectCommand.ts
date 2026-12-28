@@ -4,6 +4,7 @@ import {
   connectCodeWords,
   connectJoinCodeFrom,
   connectJoinCodeProblem,
+  connectLinksWords,
   connectRefusalWords,
 } from "@octant/client-runtime/connect-words";
 import {
@@ -599,6 +600,8 @@ function statusText(status: ConnectHostStatus, commandName: string): string {
           : `on, but remote access is ${remoteAccess}, so nothing comes through`
     }`,
   );
+  const links = connectLinksWords(signedIn.links);
+  if (links !== undefined) lines.push(`Public links      ${links}`);
   const sync = status.threadSettings;
   if (sync !== undefined) {
     lines.push(`Thread settings   ${sync.kind === "in-step" ? "on" : sync.kind}`);

@@ -1884,8 +1884,11 @@ export function wireRemote(deps: RemoteDependencies) {
     },
   });
   connectSlot.current = connect;
-  canvasSharePasses.current = (link) =>
-    connect.sharePassFor({ serviceUrl: link.serviceUrl, shareId: String(link.shareId) });
+  canvasSharePasses.current = {
+    passFor: (link) =>
+      connect.sharePassFor({ serviceUrl: link.serviceUrl, shareId: String(link.shareId) }),
+    mostDays: (serviceUrl) => connect.mostLinkDays(serviceUrl),
+  };
   shellService.onSettingsReplaced(({ previous, settings }) =>
     sameConnectProfile(previous.userProfile, settings.userProfile)
       ? undefined

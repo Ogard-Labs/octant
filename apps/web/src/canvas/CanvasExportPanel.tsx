@@ -30,6 +30,7 @@ import {
   type CanvasExportTargetStatus,
 } from "@octant/contracts/canvas-export";
 import type { FolderCandidateId } from "@octant/contracts/folder-browse";
+import { canvasExportLinkExpiryChoices } from "@octant/domain/canvas-export-link-policy";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FolderPicker } from "../projects/FolderPicker";
 import { AskAnswer, AskCardHead } from "../ui/base/OctantApprovalCard";
@@ -107,7 +108,6 @@ function reviewedFormat(card: CanvasExportApprovalCard): string {
   return FORMAT_OPTIONS[card.editableDeck === undefined ? card.format : "editable-pptx"];
 }
 
-const LINK_EXPIRY_DAYS: ReadonlyArray<number> = [1, 7, 30, 90, 365];
 const NEVER_EXPIRES = "never";
 
 function expiryLabel(days: number): string {
@@ -121,11 +121,12 @@ function passwordFits(password: string): boolean {
   );
 }
 
-/** The fixed choices, plus the destination's own default when it is not one of them. */
-function expiryDays(defaultDays: number): ReadonlyArray<number> {
-  return LINK_EXPIRY_DAYS.includes(defaultDays)
-    ? LINK_EXPIRY_DAYS
-    : [...LINK_EXPIRY_DAYS, defaultDays].sort((a, b) => a - b);
+function expiryOptions(defaultDays: number, mostDays: number | undefined) {
+  const { days, never } = canvasExportLinkExpiryChoices({ defaultDays, mostDays });
+  return [
+    ...days.map((each) => ({ id: String(each), label: expiryLabel(each) })),
+    ...(never ? [{ id: NEVER_EXPIRES, label: "Never expires" }] : []),
+  ];
 }
 
 const STATUS_LABEL: Record<CanvasExportTargetStatus, string> = {
@@ -204,6 +205,8 @@ function ExportForm(props: CanvasExportPanelProps) {
   const [format, setFormat] = useState<FormatOption>();
   const [deckId, setDeckId] = useState<string>();
   const [card, setCard] = useState<CanvasExportApprovalCard | undefined>(undefined);
+  /** The most days the card's link may last, where there is a limit. */
+  const [mostLinkDays, setMostLinkDays] = useState<number>();
   const [message, setMessage] = useState<string | undefined>(undefined);
   const [savedPath, setSavedPath] = useState<string>();
   const [publishedLink, setPublishedLink] = useState<PublishedLink>();
@@ -356,6 +359,7 @@ function ExportForm(props: CanvasExportPanelProps) {
           return;
         }
         setCard(result.card);
+        setMostLinkDays(result.mostLinkDays);
         setVisibility(result.card.destinationVisibility ?? "secret");
         setLinkExpiry(String(result.card.destinationLinkTerms?.defaultExpiryDays ?? ""));
         setLinkPassword("");
@@ -883,13 +887,10 @@ function ExportForm(props: CanvasExportPanelProps) {
                     aria-label="Link expires"
                     id="canvas-export-link-expiry"
                     onValueChange={setLinkExpiry}
-                    options={[
-                      ...expiryDays(card.destinationLinkTerms.defaultExpiryDays).map((days) => ({
-                        id: String(days),
-                        label: expiryLabel(days),
-                      })),
-                      { id: NEVER_EXPIRES, label: "Never expires" },
-                    ]}
+                    options={expiryOptions(
+                      card.destinationLinkTerms.defaultExpiryDays,
+                      mostLinkDays,
+                    )}
                     value={linkExpiry}
                   />
                 </label>

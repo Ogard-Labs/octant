@@ -729,7 +729,13 @@ export class CanvasExportService {
         refused("unavailable", "The destination description cannot be shown safely."),
       );
     }
-    const result = decodeCanvasExportPrepareResult({ kind: "approval", card });
+    const mostLinkDays =
+      destination instanceof PublicLinkDestination ? destination.review.mostDays : undefined;
+    const result = decodeCanvasExportPrepareResult({
+      kind: "approval",
+      card,
+      ...(mostLinkDays === undefined ? {} : { mostLinkDays }),
+    });
     if (result.kind === "approval") {
       this.#holdPending(document.canvasId, {
         card: result,

@@ -38,6 +38,7 @@ import {
   CONNECT_REACH_MAX_DEVICES,
   CONNECT_ROUTES,
   decodeConnectAccount,
+  decodeConnectAllowance,
   decodeConnectDone,
   decodeConnectEmailSignInStarted,
   decodeConnectPasskeys,
@@ -207,6 +208,9 @@ export class ConnectHostService {
   #suggestedName: ConnectSignedIn["suggestedName"];
   #choice: { readonly theirs: UserProfile; readonly revision: number } | undefined;
   #profileDueAt = 0;
+  /** What the account's links may be, as Connect last said; undefined without a limit. */
+  #links: NonNullable<ConnectHostStatus["signedIn"]>["links"];
+  #linksDueAt = 0;
   #lastDueAt = 0;
   /** Something changed in the circle that has not been read yet. */
   #unread = false;
@@ -323,6 +327,7 @@ export class ConnectHostService {
               ...(signedIn.shareAddress === undefined
                 ? {}
                 : { shareAddress: signedIn.shareAddress }),
+              ...(this.#links === undefined ? {} : { links: this.#links }),
               ...(signedIn.providerName === undefined
                 ? {}
                 : { provider: { name: signedIn.providerName } }),
@@ -507,17 +512,56 @@ export class ConnectHostService {
     });
   }
 
+  /** Whether links go to the share service beside Connect, on this account. */
+  #sharesAt(serviceUrl: string): boolean {
+    const { signedIn } = this.#state;
+    if (signedIn?.shareAddress === undefined || signedIn.ended === true || !this.#isIn()) {
+      return false;
+    }
+    return new URL(serviceUrl).origin === new URL(signedIn.shareAddress).origin;
+  }
+
+  /** How many days a link may last there; undefined for any other service and without a limit. */
+  mostLinkDays(serviceUrl: string): number | undefined {
+    if (serviceUrl === "" || !this.#sharesAt(serviceUrl)) return undefined;
+    return this.#links?.mostDays;
+  }
+
+  #forgetLinks(): void {
+    this.#links = undefined;
+    this.#linksDueAt = 0;
+  }
+
+  /** What the account's links may be. An older service does not say, and limits none. */
+  async #readLinks(): Promise<void> {
+    if (this.#state.signedIn?.shareAddress === undefined || !this.#isIn()) return;
+    const every = this.#options.timing?.profileLookMs ?? CONNECT_PROFILE_LOOK_MS;
+    this.#linksDueAt = this.#now() + every;
+    const reply = await this.#signed({
+      method: "GET",
+      path: CONNECT_ROUTES.allowance,
+      decode: decodeConnectAllowance,
+    });
+    if (reply.status === "refused" && reply.kind !== "not-found") {
+      this.#linksDueAt = this.#now() + Math.min(every, CONNECT_PROFILE_RETRY_MS);
+      return;
+    }
+    const { mostLinkDays: mostDays, mostLinks: most } = reply.status === "ok" ? reply.value : {};
+    this.#links =
+      most === undefined && mostDays === undefined
+        ? undefined
+        : {
+            ...(most === undefined ? {} : { most }),
+            ...(mostDays === undefined ? {} : { mostDays }),
+          };
+  }
+
   /** A pass to publish one link on Connect's own share service; undefined for any other service. */
   async sharePassFor(input: {
     readonly serviceUrl: string;
     readonly shareId: string;
   }): Promise<string | undefined> {
-    const { signedIn } = this.#state;
-    if (signedIn?.shareAddress === undefined || signedIn.ended === true) return undefined;
-    if (!this.#isIn()) return undefined;
-    if (new URL(input.serviceUrl).origin !== new URL(signedIn.shareAddress).origin) {
-      return undefined;
-    }
+    if (!this.#sharesAt(input.serviceUrl)) return undefined;
     const reply = await this.#signed({
       method: "POST",
       path: CONNECT_ROUTES.sharePass,
@@ -992,6 +1036,7 @@ export class ConnectHostService {
     this.#endContact();
     this.#circle.reset({ justSignedIn: true });
     this.#threadSettings?.reset();
+    this.#forgetLinks();
     this.#key = { ref: keyRef, key };
     this.#suggestedName =
       this.#options.profile.read().displayName === undefined ? answer.suggestedName : undefined;
@@ -1094,6 +1139,7 @@ export class ConnectHostService {
     this.#endContact();
     this.#circle.reset();
     this.#threadSettings?.reset();
+    this.#forgetLinks();
     this.#key = undefined;
     this.#choice = undefined;
     this.#suggestedName = undefined;
@@ -1289,6 +1335,7 @@ export class ConnectHostService {
       if (waits || owesAnswer || asking.length > 0 || this.#unread) await this.#readCircle();
     }
     if (this.#now() >= this.#profileDueAt) await this.#syncProfile();
+    if (this.#now() >= this.#linksDueAt) await this.#readLinks();
     this.#options.library?.look();
     await this.#threadSettings?.look();
   }

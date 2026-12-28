@@ -62,7 +62,7 @@ import { CanvasExportService, type CanvasShareImagesVersion } from "../canvas/ca
 import { CanvasPublicShareService } from "../canvas/canvasPublicShareService";
 import {
   createHttpCanvasPublicShareServicePort,
-  type CanvasPublicSharePassSource,
+  type CanvasPublicShareConnect,
 } from "../canvas/canvasPublicShareServicePort";
 import { makeCanvasPublicShareSecretBrokerClient } from "../providers/credentialBrokerClient";
 import { createCanvasRefreshSourceResolver } from "../canvas/canvasRefreshSourceResolver";
@@ -1264,11 +1264,11 @@ export function wireCanvas(deps: CanvasDependencies) {
   // The only calls made unprompted finish a revoke the host already owes and
   // delete an expired link's secret; both run from the host's start.
   /** Octant Connect is wired with remote access, later; until then no link needs its pass. */
-  const canvasSharePasses: { current?: CanvasPublicSharePassSource } = {};
+  const canvasSharePasses: { current?: CanvasPublicShareConnect } = {};
   const canvasPublicShareService = new CanvasPublicShareService({
     journal: persistence.journal,
     service: createHttpCanvasPublicShareServicePort(globalThis.fetch, async (link) =>
-      canvasSharePasses.current?.(link),
+      canvasSharePasses.current?.passFor(link),
     ),
     secrets:
       options.credentialBrokerUrl === undefined || options.credentialBrokerToken === undefined
@@ -1281,6 +1281,7 @@ export function wireCanvas(deps: CanvasDependencies) {
     clock: () => new Date().toISOString() as never,
     actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
     planMode: (canvasId) => isCanvasInPlanMode(canvasId),
+    mostDays: (serviceUrl) => canvasSharePasses.current?.mostDays(serviceUrl),
   });
   const canvasExportRegistration: CanvasExportTargetRegistration = {
     folderAvailability: (canvasId) => {

@@ -53,7 +53,22 @@ describe("public share transport", () => {
     });
   });
 
-  it("sends the pass it was given with a new link, and none with anything after", async () => {
+  const link = {
+    serviceUrl: decodeCanvasPublicShareServiceUrl("https://share.example"),
+    shareId: decodeCanvasPublicShareId("B".repeat(22)),
+    ownerSecret: "k".repeat(43),
+  };
+  const document = decodeCanvasPublicShareDocument({
+    schemaVersion: 1,
+    kind: "canvas-public-share-document",
+    shareSchemaVersion: CANVAS_SHARE_SCHEMA_VERSION,
+    title: "Example",
+    publishedAt: "2026-11-08T10:00:00.000Z",
+    blocks: [],
+  });
+  const thirtyDays = { kind: "days", days: 30 } as const;
+
+  it("sends a pass with a new link and with one that gets new days, and none to revoke one", async () => {
     const passes: Array<string | null> = [];
     const fetch = Object.assign(
       async (
@@ -65,27 +80,44 @@ describe("public share transport", () => {
       },
       { preconnect: () => undefined },
     );
-    const link = {
-      serviceUrl: decodeCanvasPublicShareServiceUrl("https://share.example"),
-      shareId: decodeCanvasPublicShareId("B".repeat(22)),
-      ownerSecret: "k".repeat(43),
-    };
-    const document = decodeCanvasPublicShareDocument({
-      schemaVersion: 1,
-      kind: "canvas-public-share-document",
-      shareSchemaVersion: CANVAS_SHARE_SCHEMA_VERSION,
-      title: "Example",
-      publishedAt: "2026-11-08T10:00:00.000Z",
-      blocks: [],
-    });
     const asked: Array<string> = [];
     const port = createHttpCanvasPublicShareServicePort(fetch, async ({ shareId }) => {
       asked.push(String(shareId));
-      return "v1.pass";
+      return `v2.${String(asked.length)}`;
     });
-    await port.create({ ...link, document, expiry: { kind: "days", days: 30 } });
+    await port.create({ ...link, document, expiry: thirtyDays });
+    await port.update({ ...link, document, expiry: thirtyDays });
     await port.revoke(link);
-    expect(passes).toEqual(["v1.pass", null]);
-    expect(asked).toEqual([String(link.shareId)]);
+    expect(passes).toEqual(["v2.1", "v2.2", null]);
+    expect(asked).toEqual([String(link.shareId), String(link.shareId)]);
   });
+
+  it.each([
+    ["100", { mostLinks: 100 }],
+    [undefined, {}],
+    ["0", {}],
+    ["many", {}],
+    ["100, 5", {}],
+  ])(
+    "reads how many links the account may have from a refusal that says %s",
+    async (most, says) => {
+      const refusal = {
+        schemaVersion: 1,
+        kind: "canvas-public-share-refused",
+        code: "unauthorized",
+        message: "This account has as many links as it may.",
+      };
+      const headers = new Headers(most === undefined ? {} : { "octant-share-most-links": most });
+      const fetch = Object.assign(async () => Response.json(refusal, { status: 403, headers }), {
+        preconnect: () => undefined,
+      });
+      const port = createHttpCanvasPublicShareServicePort(fetch);
+      expect(await port.create({ ...link, document, expiry: thirtyDays })).toEqual({
+        kind: "refused",
+        code: "unauthorized",
+        message: refusal.message,
+        ...says,
+      });
+    },
+  );
 });

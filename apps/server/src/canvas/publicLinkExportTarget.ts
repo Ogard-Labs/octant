@@ -37,8 +37,12 @@ function refused(code: CanvasExportRefusal["code"], message: string): CanvasExpo
 }
 
 /** The note the card shows, so who can read the link is said before it exists. */
-export function publicLinkNote(serviceHost: string): string {
-  return `Anyone with the link can open it. ${serviceHost} stores this artifact, can read it, and shows its title and summary in link previews.`;
+export function publicLinkNote(serviceHost: string, mostDays?: number): string {
+  const lasts =
+    mostDays === undefined
+      ? ""
+      : ` A link from your account lasts ${mostDays === 1 ? "1 day" : `${String(mostDays)} days`} at most.`;
+  return `Anyone with the link can open it. ${serviceHost} stores this artifact, can read it, and shows its title and summary in link previews.${lasts}`;
 }
 
 /**
@@ -76,10 +80,13 @@ export class PublicLinkDestination implements CanvasExportDestination {
   constructor(review: CanvasPublicShareReview, link?: CanvasExportLinkChoice) {
     this.review = review;
     this.account = new URL(review.settings.serviceUrl).host;
-    this.note = publicLinkNote(this.account);
+    this.note = publicLinkNote(this.account, review.mostDays);
     const active = review.update?.record;
     this.linkTerms = {
-      defaultExpiryDays: CANVAS_EXPORT_LINK_DEFAULT_EXPIRY_DAYS,
+      defaultExpiryDays: Math.min(
+        CANVAS_EXPORT_LINK_DEFAULT_EXPIRY_DAYS,
+        review.mostDays ?? Infinity,
+      ),
       allowsPassword: true,
       ...(active === undefined
         ? {}
