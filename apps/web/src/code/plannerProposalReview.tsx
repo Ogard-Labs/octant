@@ -147,7 +147,7 @@ export function usePlannerState(props: {
     setState((previous) =>
       previous === undefined
         ? previous
-        : { ...previous, failure: "Checking the designation and proposals…" },
+        : { ...previous, failure: "Checking the board survey and proposals…" },
     );
 
   return {

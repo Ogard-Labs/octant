@@ -28,6 +28,11 @@ describe.each(translated)("the $name catalogue", ({ code }) => {
     expect([...others].filter((phrase) => !known.has(phrase))).toEqual([]);
   });
 
+  it("says a coordinator could not be changed, and never speaks of a designation", () => {
+    expect(Object.keys(catalogue)).toContain("Work coordinator could not be changed on the host.");
+    expect(Object.keys(catalogue).filter((phrase) => /\bdesignat/i.test(phrase))).toEqual([]);
+  });
+
   it("turns an automation on again, and never says it is armed", () => {
     expect(
       Object.keys(catalogue).filter((phrase) => /\b(re-?)?arm(s|ed|ing)?\b/i.test(phrase)),

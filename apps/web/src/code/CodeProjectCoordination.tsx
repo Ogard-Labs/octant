@@ -60,7 +60,7 @@ export function CodeProjectCoordination(
     : anyWaiting
       ? `${waiting} ${waiting === 1 ? "proposal awaits" : "proposals await"} your decision`
       : plannerThreadId !== undefined
-        ? `Board survey · ${plannerTitle ?? "Designated coordinator"} · Always proposes`
+        ? `Board survey · ${plannerTitle ?? "The chosen thread"} · Always proposes`
         : "Board survey, how workers start, how they are reviewed and where they are listed";
 
   return (

@@ -237,7 +237,11 @@ describe("planner designation", () => {
       projectId: ids.project,
       expectedVersion: 0,
     });
-    expect(outcome).toMatchObject({ status: "refused", reason: "designation-changed" });
+    expect(outcome).toEqual({
+      status: "refused",
+      reason: "designation-changed",
+      message: "The thread that surveys the board was changed. Reload and try again.",
+    });
   });
 
   it("refuses a planner command from a window that cannot act on the Project", async () => {

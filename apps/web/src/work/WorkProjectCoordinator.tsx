@@ -153,14 +153,14 @@ export function WorkProjectCoordinator(props: WorkProjectCoordinatorProps) {
       ? workerRows.length > 0
         ? `Coordinator: ${activeCoordinator?.title ?? "a thread in this Project"} · ${workerRows.length} ${workerRows.length === 1 ? "worker" : "workers"}`
         : `Coordinator: ${activeCoordinator?.title ?? "a thread in this Project"}`
-      : "Designate a Work thread to coordinate workers in this Project";
+      : "Choose a Work thread to coordinate workers in this Project";
 
   function executeDesignation(command: WorkCoordinatorCommand) {
     return state.mutate(async () => {
       if (props.client.executeCoordinator === undefined) {
         return {
           status: "refused",
-          message: "Coordinator designation is unavailable on this computer.",
+          message: "This computer can't change which thread coordinates the workers.",
         };
       }
       return props.client.executeCoordinator(command);
@@ -235,7 +235,7 @@ export function WorkProjectCoordinator(props: WorkProjectCoordinatorProps) {
               type="button"
               variant="secondary"
             >
-              Designate coordinator
+              Use this thread
             </OctantButton>
             {eligibleThreads.length === 0 ? (
               <p className="oct-meta">Create a Work thread in this Project first.</p>
@@ -243,7 +243,7 @@ export function WorkProjectCoordinator(props: WorkProjectCoordinatorProps) {
           </div>
         ) : (
           <div className="code-project-planner__controls">
-            <span>{activeCoordinator?.title ?? "Designated coordinator thread"}</span>
+            <span>{activeCoordinator?.title ?? "The chosen thread"}</span>
             <OctantButton
               onClick={() => props.onOpenThread(activeCoordinatorId, activeCoordinator?.title)}
               type="button"
@@ -252,6 +252,7 @@ export function WorkProjectCoordinator(props: WorkProjectCoordinatorProps) {
               Open coordinator
             </OctantButton>
             <OctantButton
+              aria-label="Stop using this thread as the coordinator"
               disabled={disabled || props.client.executeCoordinator === undefined}
               onClick={() => {
                 if (state.view === undefined) return;
@@ -264,7 +265,7 @@ export function WorkProjectCoordinator(props: WorkProjectCoordinatorProps) {
               type="button"
               variant="ghost"
             >
-              Remove designation
+              Stop using it
             </OctantButton>
           </div>
         )}

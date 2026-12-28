@@ -1671,7 +1671,13 @@ describe("side tasks", () => {
           name: "octant_offer_side_task",
           inputJson: JSON.stringify(boardOffer),
         }),
-      ).toMatchObject({ isError: true, result: { status: "refused" } });
+      ).toMatchObject({
+        isError: true,
+        result: {
+          status: "refused",
+          message: "Only the thread chosen to survey this Project's board may offer a task to it.",
+        },
+      });
       expect(named.propose).not.toHaveBeenCalled();
     });
 

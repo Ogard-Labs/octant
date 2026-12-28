@@ -6680,7 +6680,8 @@ describe("CodeService commands", () => {
       await expect(planner.service.execute(ids.window, change(choices))).rejects.toMatchObject({
         failure: {
           category: "invalid",
-          message: "A designated planner keeps no model routing of its own. It uses the Project's.",
+          message:
+            "The thread that surveys the board keeps no model routing of its own. It uses the Project's.",
         },
       });
 

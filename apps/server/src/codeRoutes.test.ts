@@ -5071,7 +5071,7 @@ describe("Code planner routes", () => {
     const executePlanner = vi.fn(() => ({
       status: "refused" as const,
       reason: "thread-in-another-project" as const,
-      message: "The designated coordinator must belong to this Project.",
+      message: "The thread that surveys the board must belong to this Project.",
     }));
     const route = routeFixture({ executePlanner });
 
@@ -5216,6 +5216,7 @@ describe("Code planner routes", () => {
     expect(view?.status).toBe(200);
     expect(readPlanner).toHaveBeenCalledTimes(1);
     expect(designation?.status).toBe(401);
+    expect(await designation!.text()).toContain("can choose which thread surveys the board.");
     expect(resolution?.status).toBe(401);
     expect(executePlanner).not.toHaveBeenCalled();
     expect(executePlannerProposal).not.toHaveBeenCalled();

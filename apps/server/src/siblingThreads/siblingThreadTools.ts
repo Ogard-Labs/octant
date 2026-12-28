@@ -1515,7 +1515,7 @@ export function threadsToolDefinition(
 
 const NOT_MESSAGING = "This thread cannot message other threads.";
 const PLAN_REFUSAL = "Plan access is read-only; this thread cannot send an agent message.";
-const NOT_PLANNER = "Only the Project's designated planner thread may read the board.";
+const NOT_PLANNER = "Only the thread chosen to survey this Project's board may read it.";
 const NOT_COORDINATOR = "Only a coordinator thread may start workers.";
 const PLAN_REFUSAL_MOVE = "Plan access is read-only; this thread cannot move into a worktree.";
 

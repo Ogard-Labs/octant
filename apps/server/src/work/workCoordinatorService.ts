@@ -1415,7 +1415,7 @@ function designationChanged(): WorkCoordinatorCommandOutcome {
   return {
     status: "refused",
     reason: "designation-changed",
-    message: "The Work coordinator designation changed; reload and retry.",
+    message: "The Work coordinator was changed. Reload and try again.",
   };
 }
 

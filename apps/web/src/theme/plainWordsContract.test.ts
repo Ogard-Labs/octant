@@ -390,6 +390,12 @@ describe("the interface says things in plain words", () => {
     expect(sentencesSaying(/\bAgentRun\b/)).toEqual([]);
   });
 
+  // DESIGN.md, Voice: a person chooses a thread and stops using it. A Project
+  // page's buttons read "Designate coordinator" and "Remove designation".
+  it("never says designate", () => {
+    expect(sentencesSaying(/\b(un)?designat(e[sd]?|ing|ions?)\b/i)).toEqual([]);
+  });
+
   // DESIGN.md, Voice: Automations, never "routine".
   it("calls automations Automations, never routine", () => {
     expect(sentencesSaying(/\broutines?\b/i)).toEqual([]);

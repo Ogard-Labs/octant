@@ -5136,7 +5136,7 @@
   "Work": "Work",
   "Work bootstrap failed over the remote session.": "Échec du démarrage de Work via la session distante.",
   "Work cited file content is unavailable.": "Le contenu du fichier Work cité est indisponible.",
-  "Work coordinator designation could not be updated on the host.": "Impossible de mettre à jour la désignation du coordinateur Work sur l’hôte.",
+  "Work coordinator could not be changed on the host.": "Impossible de changer le coordinateur Work sur l’hôte.",
   "Work coordinator state could not be loaded from the host.": "Impossible de charger l’état du coordinateur Work depuis l’hôte.",
   "Work create returned an invalid response from the host.": "La création Work a reçu une réponse non valide de l’hôte.",
   "Work fails": "Le travail échoue",

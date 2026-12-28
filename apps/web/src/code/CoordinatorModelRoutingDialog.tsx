@@ -102,7 +102,8 @@ const KEEPS_NONE_SENTENCE: Readonly<
   Record<NonNullable<CoordinatorModelRoutingDialogProps["keepsNone"]>, string>
 > = {
   "project-conversation": "The Project conversation uses the Project's models and review flows.",
-  "designated-planner": "A designated planner uses the Project's models and review flows.",
+  "designated-planner":
+    "The thread that surveys the board uses the Project's models and review flows.",
 };
 
 /**

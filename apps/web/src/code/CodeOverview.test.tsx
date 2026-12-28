@@ -243,7 +243,7 @@ describe("CodeOverview", () => {
     expect(
       screen.getByRole("combobox", { name: "Code thread for board survey" }),
     ).toHaveTextContent(thread.title);
-    fireEvent.click(screen.getByRole("button", { name: "Designate coordinator" }));
+    fireEvent.click(screen.getByRole("button", { name: "Use this thread" }));
     await waitFor(() =>
       expect(executePlanner).toHaveBeenCalledWith({
         kind: "designate-code-planner-thread",
@@ -305,13 +305,21 @@ describe("CodeOverview", () => {
     expect(await screen.findByRole("heading", { level: 4, name: "Board survey" })).toBeVisible();
     expect(screen.getByRole("heading", { level: 4, name: "Starting workers" })).toBeVisible();
     expect(screen.getByRole("heading", { level: 4, name: "Show workers" })).toBeVisible();
-    expect(screen.getByText(/always proposes workers for approval/)).toBeVisible();
+    expect(
+      screen.getByText(
+        /^The thread you choose here can survey the board, and always asks before it starts a worker\./,
+      ),
+    ).toBeVisible();
     expect(
       screen.getByRole("combobox", { name: "Starting workers in this Project" }),
     ).toHaveTextContent("Use Settings (Start without asking)");
     fireEvent.click(screen.getByRole("button", { name: "Open coordinator" }));
     expect(onOpenThread).toHaveBeenCalledWith(ids.thread);
-    fireEvent.click(screen.getByRole("button", { name: "Remove designation" }));
+    const stop = screen.getByRole("button", {
+      name: "Stop using this thread for the board survey",
+    });
+    expect(stop).toHaveTextContent("Stop using it");
+    fireEvent.click(stop);
     await waitFor(() =>
       expect(executePlanner).toHaveBeenCalledExactlyOnceWith({
         kind: "undesignate-code-planner-thread",
@@ -320,6 +328,38 @@ describe("CodeOverview", () => {
       }),
     );
     expect(value.updateSettings).not.toHaveBeenCalled();
+  });
+
+  it("says the chosen thread where the Project no longer lists the one that surveys its board", async () => {
+    const value = controller();
+    value.client = {
+      ...value.client,
+      readPlanner: vi.fn(async () => ({
+        designation: {
+          kind: "designated",
+          projectId: ids.project,
+          plannerThreadId: "10000000-0000-4000-8000-000000000099",
+          designatedAt: "2026-11-02T00:00:00.000Z",
+        },
+        designationVersion: 1,
+        proposals: [],
+      })),
+    } as never;
+    render(
+      <CodeOverview
+        controller={value}
+        onOpenThread={vi.fn()}
+        projectId={ids.project as never}
+        showQuickStart={false}
+      />,
+    );
+
+    const row = await screen.findByRole("button", { name: "Manage Coordinator and workers" });
+    await waitFor(() =>
+      expect(row).toHaveAccessibleDescription("Board survey · The chosen thread · Always proposes"),
+    );
+    fireEvent.click(row);
+    expect(await screen.findByText("The chosen thread")).toBeVisible();
   });
 
   it("names the row Workers on a host without board surveys", async () => {

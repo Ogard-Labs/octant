@@ -16,7 +16,7 @@ import {
 } from "./plannerProposalReview";
 
 const BOARD_SURVEY_RULE =
-  "Designate one Code thread to survey this Project's board. Its workers need your approval even when you choose Start without asking.";
+  "Choose one Code thread to survey this Project's board. Its workers need your approval even when you choose Start without asking.";
 
 type PlannerProps = Extract<CodeOverviewProps, { readonly projectId: ProjectId }>;
 
@@ -62,7 +62,7 @@ export function CodeProjectPlannerSection({
       if (client.executePlanner === undefined)
         return {
           status: "refused",
-          message: "This computer cannot change the board survey designation.",
+          message: "This computer can't change which thread surveys the board.",
         };
       return client.executePlanner(command);
     });
@@ -96,7 +96,7 @@ export function CodeProjectPlannerSection({
       {/* The one-line help sits in the card; the full rule is its tooltip and
           its accessible description. */}
       <p className="oct-row-detail code-project-planner__help" title={BOARD_SURVEY_RULE}>
-        The designated coordinator can survey the board and always proposes workers for approval.
+        The thread you choose here can survey the board, and always asks before it starts a worker.
         <span className="sr-only"> {BOARD_SURVEY_RULE}</span>
       </p>
       {!ready || failure !== undefined ? (
@@ -135,7 +135,7 @@ export function CodeProjectPlannerSection({
                 });
             }}
           >
-            Designate coordinator
+            Use this thread
           </OctantButton>
           {threads.length === 0 ? (
             <p className="oct-meta">Create a Code thread in this Project first.</p>
@@ -143,7 +143,7 @@ export function CodeProjectPlannerSection({
         </div>
       ) : (
         <div className="code-project-planner__controls">
-          <span>{planner?.title ?? "Designated coordinator"}</span>
+          <span>{planner?.title ?? "The chosen thread"}</span>
           <OctantButton
             type="button"
             variant="ghost"
@@ -152,6 +152,7 @@ export function CodeProjectPlannerSection({
             Open coordinator
           </OctantButton>
           <OctantButton
+            aria-label="Stop using this thread for the board survey"
             type="button"
             variant="ghost"
             disabled={disabled || client.executePlanner === undefined}
@@ -163,7 +164,7 @@ export function CodeProjectPlannerSection({
               })
             }
           >
-            Remove designation
+            Stop using it
           </OctantButton>
         </div>
       )}

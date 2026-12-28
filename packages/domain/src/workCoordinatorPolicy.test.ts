@@ -128,6 +128,35 @@ describe("Work coordinator policy", () => {
     ).toEqual({ status: "designate" });
   });
 
+  // The Project page and the phone show a refusal as it stands, where a person
+  // never met the word designate.
+  it("says every refusal without the word designate", () => {
+    const designate = (input: Partial<Parameters<typeof decideWorkCoordinatorDesignation>[0]>) =>
+      decideWorkCoordinatorDesignation({
+        project: workProject,
+        thread: activeThread,
+        currentDesignation: unassigned,
+        ...input,
+      });
+    const refusals = [
+      designate({ project: undefined }),
+      designate({ project: { ...workProject, type: "code" } }),
+      designate({ project: { ...workProject, lifecycle: "archived" } }),
+      designate({ thread: undefined }),
+      designate({ thread: { ...activeThread, projectId: projectB } }),
+      designate({ thread: { ...activeThread, lifecycle: "archived" } }),
+      designate({ thread: { ...activeThread, coordinatorThreadId: threadB } }),
+      designate({ currentDesignation: designated(threadA) }),
+      decideWorkCoordinatorUndesignation({ project: workProject, currentDesignation: unassigned }),
+    ];
+    for (const refused of refusals) {
+      expect(refused).toMatchObject({
+        status: "refused",
+        message: expect.not.stringMatching(/designat/i),
+      });
+    }
+  });
+
   it("clears a designated coordinator and recognizes only active matching threads as coordinator", () => {
     expect(
       decideWorkCoordinatorUndesignation({

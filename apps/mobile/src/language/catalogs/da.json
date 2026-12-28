@@ -5136,7 +5136,7 @@
   "Work": "Work",
   "Work bootstrap failed over the remote session.": "Work kunne ikke startes over fjernsessionen.",
   "Work cited file content is unavailable.": "Indholdet af filen, Work henviser til, er utilgængeligt.",
-  "Work coordinator designation could not be updated on the host.": "Udpegningen af koordinator i Work kunne ikke ændres på computeren.",
+  "Work coordinator could not be changed on the host.": "Koordinatoren i Work kunne ikke ændres på computeren.",
   "Work coordinator state could not be loaded from the host.": "Status for koordinatoren i Work kunne ikke hentes fra computeren.",
   "Work create returned an invalid response from the host.": "Oprettelse af Work gav et ugyldigt svar fra computeren.",
   "Work fails": "Arbejdet mislykkes",

@@ -366,7 +366,10 @@ describe("a coordinator's Model routing dialog", () => {
       "project-conversation",
       "The Project conversation uses the Project's models and review flows.",
     ],
-    ["designated-planner", "A designated planner uses the Project's models and review flows."],
+    [
+      "designated-planner",
+      "The thread that surveys the board uses the Project's models and review flows.",
+    ],
   ] as const)(
     "only shows what is in force and where it comes from on a thread that keeps none (%s)",
     async (keepsNone, sentence) => {

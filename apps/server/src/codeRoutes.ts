@@ -2497,7 +2497,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
               {
                 category: "unauthorized",
                 message:
-                  "Only you, from a window or a device you paired, can designate a coordinator for board surveys.",
+                  "Only you, from a window or a device you paired, can choose which thread surveys the board.",
               },
               origin,
             );

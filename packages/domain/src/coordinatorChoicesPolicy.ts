@@ -40,7 +40,7 @@ export const COORDINATOR_CHOICES_UNAVAILABLE_MESSAGES: Readonly<
   "project-conversation":
     "The Project conversation keeps no model routing of its own. It uses the Project's.",
   "designated-planner":
-    "A designated planner keeps no model routing of its own. It uses the Project's.",
+    "The thread that surveys the board keeps no model routing of its own. It uses the Project's.",
 };
 
 /**

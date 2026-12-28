@@ -1227,10 +1227,10 @@ edits them is described in
   keep none: the Project's choice per role is already the Project
   conversation's own, and a planner holds no bounds of its own either. A
   change there is refused with its reason ("The Project conversation keeps no
-  model routing of its own. It uses the Project's." and "A designated planner
-  keeps no model routing of its own. It uses the Project's."), as it is on a
-  thread that is not a coordinator ("Only a coordinator thread keeps its own
-  model routing."). A coordinator that is designated planner afterwards reads
+  model routing of its own. It uses the Project's." and "The thread that surveys
+  the board keeps no model routing of its own. It uses the Project's."), as it
+  is on a thread that is not a coordinator ("Only a coordinator thread keeps its
+  own model routing."). A coordinator that is designated planner afterwards reads
   none while the designation lasts, and neither do the workers it starts.
 - **Stop coordinating drops them.** The choices go with the role, in the same
   `code.thread-updated@1`. Its workers keep their lineage and read the
@@ -1452,9 +1452,11 @@ is independent of the Project conversation and the Planner model role.
 The existing planner identifiers remain in storage and on the wire. The
 server, contracts, domain policy (`@octant/domain/code-planner-policy`), and
 client-runtime transport implement it. On the Code Project overview, the
-**Board survey** part of the **Coordinator and workers** row lets a person designate an
-existing same-Project thread, inspect proposals, remove the designation and
-approve or decline. A paired
+**Board survey** part of the **Coordinator and workers** row lets a person choose an
+existing same-Project thread (**Use this thread**), inspect proposals, approve or
+decline them, and end the designation (**Stop using it**). Designation is the word
+of the code and of these documents; the window, the phone and the host's refusals
+never say it (2026-12-28). A paired
 browser and phone approve or decline a coordinator's proposed worker as it was
 asked for (a new managed worktree from the coordinator's base branch, on the
 named provider and model, at the requested level), journaled as the device;

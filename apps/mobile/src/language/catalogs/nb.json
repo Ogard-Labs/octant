@@ -5136,7 +5136,7 @@
   "Work": "Work",
   "Work bootstrap failed over the remote session.": "Kunne ikke starte Work over den eksterne økten.",
   "Work cited file content is unavailable.": "Innholdet i filen Work viser til, er utilgjengelig.",
-  "Work coordinator designation could not be updated on the host.": "Kunne ikke endre hvem som er koordinator i Work på datamaskinen.",
+  "Work coordinator could not be changed on the host.": "Kunne ikke endre hvem som er koordinator i Work på datamaskinen.",
   "Work coordinator state could not be loaded from the host.": "Kunne ikke hente koordinatorens status i Work fra datamaskinen.",
   "Work create returned an invalid response from the host.": "Oppretting av Work ga et ugyldig svar fra datamaskinen.",
   "Work fails": "Arbeidet mislykkes",

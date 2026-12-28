@@ -5,7 +5,7 @@ import { COORDINATOR_STARTING_OPTIONS } from "./CodeSettingsView";
 import type { CodeController } from "./useCodeController";
 
 const STARTING_RULE =
-  "How coordinators start workers in this Project. A coordinator designated to survey the board always needs your approval.";
+  "How coordinators start workers in this Project. The one that surveys the board always needs your approval.";
 
 const REVIEW_RULE =
   "With On, a Reviewer on another provider checks a worker's changes once the worker finishes. This runs only where workers start without asking.";

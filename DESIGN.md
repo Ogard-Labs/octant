@@ -108,7 +108,8 @@ are never "routines", threads are never "tasks" (keeping `side tasks`, the
 agent's `Tasks` list, `To-dos`, background tasks, and run prompts distinct),
 and agents a thread starts are `Agents` rather than "subagents", "helpers", or
 "child agents" (keeping coordinator `workers` and `test workers` distinct). The
-word "target" does not appear in the interface.
+word "target" does not appear in the interface, and neither does "designate": a
+person chooses a thread and stops using it (2026-12-28).
 
 **Plain words.** A sentence in the interface says what the person is waiting
 for, what happened, or what to do next, in the words they use for it. It never

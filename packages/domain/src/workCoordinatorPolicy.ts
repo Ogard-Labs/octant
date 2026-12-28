@@ -63,7 +63,7 @@ function requireActiveWorkProject(
     return refusal("project-unavailable", "The Project was not found.");
   }
   if (project.type !== "work") {
-    return refusal("project-unavailable", "Only a Work Project can designate a Work coordinator.");
+    return refusal("project-unavailable", "Only a Work Project can have a Work coordinator.");
   }
   if (project.lifecycle !== "active") {
     return refusal("project-unavailable", "An archived Project cannot change its coordinator.");
@@ -109,7 +109,7 @@ export function decideWorkCoordinatorDesignation(input: {
   const project = requireActiveWorkProject(input.project);
   if (project.status === "refused") return project;
   if (input.thread === undefined) {
-    return refusal("thread-not-found", "The thread to designate was not found.");
+    return refusal("thread-not-found", "The thread you chose was not found.");
   }
   if (String(input.thread.projectId) !== String(project.project.id)) {
     return refusal(

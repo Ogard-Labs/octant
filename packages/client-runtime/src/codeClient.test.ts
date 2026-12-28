@@ -1132,7 +1132,7 @@ describe("code client", () => {
     const outcome = {
       status: "refused",
       reason: "planner-already-designated",
-      message: "This Project already has a planner thread. Undesignate it first.",
+      message: "This Project already has a thread that surveys its board. Stop using it first.",
     } as const;
     const fetch = vi.fn().mockResolvedValue(Response.json(outcome));
     const client = createCodeClient({ baseUrl, fetch, windowCapability: capability });
