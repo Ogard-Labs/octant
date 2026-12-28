@@ -1001,14 +1001,11 @@ cancelled outcome, and a Code turn counts as canceled when the journal recorded
 the person's stop request before it was interrupted. Any other interruption,
 such as a restart, counts as failed.
 
-The read authorizes every record against the thread that witnessed it. A merge
-or a closure asks that the window hold the thread's Project. A finished run says
-no more than the sidebar already does, so a window on this computer counts it
-for every thread it lists, whichever Project is open (2026-12-28); a paired
-device keeps the Project rule. The read freezes the answer in a snapshot that
-the drill-down pages from. Losing access to any witness, including one that
-counted only toward the comparison, or a change to the Project set expires the
-snapshot, and the page answers `authorization-changed` with no totals.
+The read authorizes every record against the thread that witnessed it and
+freezes the answer in a snapshot that the drill-down pages from. Losing access
+to any witness, including one that counted only toward the comparison, or a
+change to the Project set expires the snapshot, and the page answers
+`authorization-changed` with no totals.
 
 A GitHub source answers through the connected account's `gh` and counts only
 that account's own merges, closures and releases. Each count is a

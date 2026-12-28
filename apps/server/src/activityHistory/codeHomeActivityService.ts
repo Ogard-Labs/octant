@@ -76,8 +76,6 @@ export interface CodeHomeActivityServicePorts {
    */
   readonly canReadThread: (input: {
     readonly windowId: WindowId;
-    /** What is counted: a finished run asks for less than what reached GitHub. */
-    readonly card: ActivityKind;
     readonly mode: OctantMode;
     readonly threadId: string;
     readonly projectId: string | null;
@@ -629,7 +627,6 @@ export class CodeHomeActivityService {
       if (witness.threadId === undefined) continue;
       const allowed = await this.#ports.canReadThread({
         windowId,
-        card: snapshot.card,
         mode: witness.mode,
         threadId: witness.threadId,
         projectId: witness.projectId,
@@ -706,7 +703,7 @@ export class CodeHomeActivityService {
       }
       const witness = this.#witness(fact);
       if (witness === undefined) continue;
-      if (!(await this.#mayRead(windowId, input.kind, admittedSet, witness, threadReads))) continue;
+      if (!(await this.#mayRead(windowId, admittedSet, witness, threadReads))) continue;
       // Every accessible witness proves the answer, not only the one whose
       // row survives first-wins dedupe: the key is the identity plus the
       // witness so the same delivery seen through another thread keeps both
@@ -748,7 +745,6 @@ export class CodeHomeActivityService {
 
   async #mayRead(
     windowId: WindowId,
-    card: ActivityKind,
     admitted: ReadonlySet<string>,
     witness: ThreadWitness,
     threadReads: Map<string, Promise<boolean>>,
@@ -763,7 +759,6 @@ export class CodeHomeActivityService {
     if (pending === undefined) {
       pending = this.#ports.canReadThread({
         windowId,
-        card,
         mode: witness.mode,
         threadId: witness.threadId,
         projectId: witness.projectId,
