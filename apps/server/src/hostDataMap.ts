@@ -33,6 +33,10 @@ const CLOUD_DOCUMENT_CREDENTIAL_SERVICE = "cloud-documents.v1";
 
 const ARTIFACT_DIRECTORIES: ReadonlyArray<{ readonly name: string; readonly relative: string }> = [
   { name: "Apple toolchain artifacts", relative: "artifacts" },
+  // What a computer keeps for artifacts that are in step through Octant Connect.
+  // A thread that is deleted for good takes its part of both along.
+  { name: "Pictures and videos of synced artifacts", relative: "artifact-enclosures" },
+  { name: "Copy of the artifact library on Octant Connect", relative: "remote/connect-library" },
 ];
 
 // Every directory the confirmed thread purge sweep reaches outside the

@@ -824,59 +824,75 @@ describe("what a sign-in may do", () => {
     return allowed;
   }
 
-  test("is settled by its role until a computer is on the list, and by the list after that", async () => {
-    start();
-    const phone = await signIn();
-    const studio = await signIn("desktop");
-    const box = await signIn("computer");
-    const DEVICE = [
-      "read the list",
-      "read the account",
-      "sign another out",
-      "read the profile",
-      "ask a computer to add it",
-    ];
-    const DESKTOP = [
-      "read the list",
-      "read the account",
-      "sign another out",
-      "read the profile",
-      "get a share pass",
-      "read what links may be",
-      "ask a computer to add it",
-    ];
-    const BOX = ["read the list", "read the profile", "get a share pass", "read what links may be"];
-    expect([await may(phone), await may(studio), await may(box)]).toEqual([DEVICE, DESKTOP, BOX]);
+  test.each([
+    ["the standard", {}],
+    ["as little as there can be", { room: "0.001MB", links: "1", "link-days": "1" }],
+    ["no limit", { room: "none", links: "none", "link-days": "none" }],
+  ])(
+    "is settled by its role until a computer is on the list, and by the list after that, with %s on what it may keep and share",
+    async (_, allowance) => {
+      start();
+      for (const [number, most] of Object.entries(allowance)) {
+        expect(admin("allowance", number, most).code).toBe(0);
+      }
+      const phone = await signIn();
+      const studio = await signIn("desktop");
+      const box = await signIn("computer");
+      const DEVICE = [
+        "read the list",
+        "read the account",
+        "sign another out",
+        "read the profile",
+        "ask a computer to add it",
+      ];
+      const DESKTOP = [
+        "read the list",
+        "read the account",
+        "sign another out",
+        "read the profile",
+        "get a share pass",
+        "read what links may be",
+        "ask a computer to add it",
+      ];
+      const BOX = [
+        "read the list",
+        "read the profile",
+        "get a share pass",
+        "read what links may be",
+      ];
+      expect([await may(phone), await may(studio), await may(box)]).toEqual([DEVICE, DESKTOP, BOX]);
 
-    const boxKey = testKey();
-    const boxHost = "3f0e7a52-6e0f-4c57-9c3b-0a1f9f1f2a12";
-    expect((await proveComputer(box, boxKey, boxHost)).body.status).toBe("ok");
-    const accepted = [
-      { role: "device", publicKey: phone.spki } as const,
-      computerMember(boxKey, boxHost),
-    ];
-    await startList(studio, accepted);
-    expect([await may(phone), await may(studio), await may(box)]).toEqual([
-      DEVICE,
-      Object.keys(ACTS),
-      BOX,
-    ]);
+      const boxKey = testKey();
+      const boxHost = "3f0e7a52-6e0f-4c57-9c3b-0a1f9f1f2a12";
+      expect((await proveComputer(box, boxKey, boxHost)).body.status).toBe("ok");
+      const accepted = [
+        { role: "device", publicKey: phone.spki } as const,
+        computerMember(boxKey, boxHost),
+      ];
+      await startList(studio, accepted);
+      expect([await may(phone), await may(studio), await may(box)]).toEqual([
+        DEVICE,
+        Object.keys(ACTS),
+        BOX,
+      ]);
 
-    now += 61 * MINUTE;
-    const waiting = [await signIn(), await signIn("desktop"), await signIn("computer")];
-    for (const key of waiting) expect(await may(key)).toEqual(["read the list"]);
+      now += 61 * MINUTE;
+      const waiting = [await signIn(), await signIn("desktop"), await signIn("computer")];
+      for (const key of waiting) expect(await may(key)).toEqual(["read the list"]);
 
-    const PROVEN = ["read the list", "read the account", "sign another out"];
-    const proven = [
-      await signInOnServer("device"),
-      await signInOnServer("desktop"),
-      await signInOnServer("computer"),
-    ];
-    const could = [PROVEN, PROVEN, ["read the list"]];
-    for (const [index, key] of proven.entries()) expect(await may(key)).toEqual(could[index] ?? []);
-    now += 30 * MINUTE;
-    for (const key of proven) expect(await may(key)).toEqual(["read the list"]);
-  });
+      const PROVEN = ["read the list", "read the account", "sign another out"];
+      const proven = [
+        await signInOnServer("device"),
+        await signInOnServer("desktop"),
+        await signInOnServer("computer"),
+      ];
+      const could = [PROVEN, PROVEN, ["read the list"]];
+      for (const [index, key] of proven.entries())
+        expect(await may(key)).toEqual(could[index] ?? []);
+      now += 30 * MINUTE;
+      for (const key of proven) expect(await may(key)).toEqual(["read the list"]);
+    },
+  );
 
   test("leaves one that waits its own name, its request, its contact and the way out", async () => {
     start();
