@@ -944,7 +944,7 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
     const origin = request.headers.get("origin");
     if (!isLoopbackHostname(url.hostname)) {
       return failureResponse(
-        { category: "unsupported", message: "Code API requests must use loopback." },
+        { category: "unsupported", message: "Thread API requests must use loopback." },
         400,
         null,
       );
@@ -993,7 +993,10 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
     let admissionCurrent: () => boolean;
     try {
       if (url.searchParams.has("windowId")) {
-        throw new CheckoutThreadRouteRejected("Code requests cannot supply window identity.", 400);
+        throw new CheckoutThreadRouteRejected(
+          "Thread requests cannot supply window identity.",
+          400,
+        );
       }
       principalContext = authenticateRoutePrincipal({
         request,
@@ -1049,13 +1052,13 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
     } catch (error) {
       if (error instanceof WindowAuthorityError) {
         return failureResponse(
-          { category: "unauthorized", message: "Code request is unauthorized." },
+          { category: "unauthorized", message: "Thread request is unauthorized." },
           401,
           origin,
         );
       }
       return failureResponse(
-        { category: "invalid", message: publicMessage(error, "Code request is invalid.") },
+        { category: "invalid", message: publicMessage(error, "Thread request is invalid.") },
         error instanceof CheckoutThreadRouteRejected ? error.status : 400,
         origin,
       );
@@ -1197,7 +1200,7 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
           );
         case "transcript-search":
           if (request.method !== "GET" || [...url.searchParams.keys()].some((key) => key !== "q")) {
-            throw new CheckoutThreadRouteRejected("Code request is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Thread request is invalid.", 400);
           }
           if (dependencies.service.searchTranscript === undefined) {
             return failureResponse(
@@ -1223,7 +1226,7 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
             query === "invalid" ||
             url.searchParams.size !== (query === undefined ? 0 : 1)
           ) {
-            throw new CheckoutThreadRouteRejected("Code request is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Thread request is invalid.", 400);
           }
           const value = withCodeReadState(
             await dependencies.service.navigation(authenticatedWindowId),
@@ -1257,7 +1260,7 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
           const readsCleanup = url.search === "?reads=worktree-cleanup";
           if (!readsCleanup) requireMethodAndEmptyQuery(request, url, "GET");
           else if (request.method !== "GET") {
-            throw new CheckoutThreadRouteRejected("Code request is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Thread request is invalid.", 400);
           }
           const threadId = decodePathThreadId(route.threadId);
           return jsonResponse(
@@ -1275,7 +1278,7 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
           const value = parseJson(body);
           if (isRecord(value) && Object.prototype.hasOwnProperty.call(value, "windowId")) {
             throw new CheckoutThreadRouteRejected(
-              "Code requests cannot supply window identity.",
+              "Thread requests cannot supply window identity.",
               400,
             );
           }
@@ -1825,7 +1828,7 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
           const value = parseJson(body);
           if (isRecord(value) && Object.prototype.hasOwnProperty.call(value, "windowId")) {
             throw new CheckoutThreadRouteRejected(
-              "Code requests cannot supply window identity.",
+              "Thread requests cannot supply window identity.",
               400,
             );
           }
@@ -1883,7 +1886,7 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
           const value = parseJson(await readBoundedBytes(request, jsonLimit));
           if (isRecord(value) && Object.prototype.hasOwnProperty.call(value, "windowId")) {
             throw new CheckoutThreadRouteRejected(
-              "Code requests cannot supply window identity.",
+              "Thread requests cannot supply window identity.",
               400,
             );
           }
@@ -1941,7 +1944,7 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
           const value = parseJson(await readBoundedBytes(request, jsonLimit));
           if (isRecord(value) && Object.prototype.hasOwnProperty.call(value, "windowId")) {
             throw new CheckoutThreadRouteRejected(
-              "Code requests cannot supply window identity.",
+              "Thread requests cannot supply window identity.",
               400,
             );
           }
@@ -2011,7 +2014,7 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
           try {
             review = decodeCodeProviderFileReviewCall(value);
           } catch {
-            throw new CheckoutThreadRouteRejected("Code provider file review is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Thread provider file review is invalid.", 400);
           }
           const canDecide = callerKind === "local-window" && !agentGrantSession;
           if (review.kind === "decide" && !canDecide)
@@ -2039,7 +2042,7 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
           try {
             if (!current())
               throw new CheckoutThreadRouteRejected(
-                "Code provider file review is unauthorized.",
+                "Thread provider file review is unauthorized.",
                 401,
               );
             const answer =
@@ -2053,7 +2056,7 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
                   );
             if (!current())
               throw new CheckoutThreadRouteRejected(
-                "Code provider file review is unauthorized.",
+                "Thread provider file review is unauthorized.",
                 401,
               );
             const result = decodeCodeProviderFileReviewResult(answer);
@@ -2088,7 +2091,7 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
           const value = parseJson(body);
           if (isRecord(value) && Object.prototype.hasOwnProperty.call(value, "windowId")) {
             throw new CheckoutThreadRouteRejected(
-              "Code requests cannot supply window identity.",
+              "Thread requests cannot supply window identity.",
               400,
             );
           }
@@ -2191,7 +2194,7 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
           const value = parseJson(body);
           if (isRecord(value) && Object.prototype.hasOwnProperty.call(value, "windowId")) {
             throw new CheckoutThreadRouteRejected(
-              "Code requests cannot supply window identity.",
+              "Thread requests cannot supply window identity.",
               400,
             );
           }
@@ -2211,7 +2214,7 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
         }
         case "terminal-live": {
           if (request.method !== "GET") {
-            throw new CheckoutThreadRouteRejected("Code request is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Thread request is invalid.", 400);
           }
           if (dependencies.service.watchTerminal === undefined) {
             return failureResponse(
@@ -2300,7 +2303,7 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
                 // The stream outlives the check the request was admitted by,
                 // and the authority can end while a read waits.
                 if (!liveAdmissionCurrent()) {
-                  throw new CheckoutThreadRouteRejected("Code request is unauthorized.", 401);
+                  throw new CheckoutThreadRouteRejected("Thread request is unauthorized.", 401);
                 }
                 return batch;
               },
@@ -2420,7 +2423,7 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
           const value = parseJson(body);
           if (isRecord(value) && Object.prototype.hasOwnProperty.call(value, "windowId")) {
             throw new CheckoutThreadRouteRejected(
-              "Code requests cannot supply window identity.",
+              "Thread requests cannot supply window identity.",
               400,
             );
           }
@@ -2428,10 +2431,10 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
           try {
             command = decodeCodeFollowUpCommand(value);
           } catch {
-            throw new CheckoutThreadRouteRejected("Code follow-up command is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Thread follow-up command is invalid.", 400);
           }
           if (String(command.threadId) !== String(threadId)) {
-            throw new CheckoutThreadRouteRejected("Code follow-up thread mismatch.", 400);
+            throw new CheckoutThreadRouteRejected("Thread follow-up thread mismatch.", 400);
           }
           return jsonResponse(
             decodeCheckoutThreadFollowUpUpdated(
@@ -2509,7 +2512,7 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
           const value = parseJson(body);
           if (isRecord(value) && Object.prototype.hasOwnProperty.call(value, "windowId")) {
             throw new CheckoutThreadRouteRejected(
-              "Code requests cannot supply window identity.",
+              "Thread requests cannot supply window identity.",
               400,
             );
           }
@@ -2852,7 +2855,7 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
             command = decodeCodeProjectPullRequestStackMergeCommand(value);
           } catch {
             throw new CheckoutThreadRouteRejected(
-              "Code project pull-request stack merge is invalid.",
+              "Project pull-request stack merge is invalid.",
               400,
             );
           }
@@ -2910,7 +2913,7 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
             command = decodeCodeProjectPullRequestStackRebaseCommand(value);
           } catch {
             throw new CheckoutThreadRouteRejected(
-              "Code project pull-request stack rebase is invalid.",
+              "Project pull-request stack rebase is invalid.",
               400,
             );
           }
@@ -2959,7 +2962,7 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
             query = decodeCodeProjectPullRequestActionContextQuery(value);
           } catch {
             throw new CheckoutThreadRouteRejected(
-              "Code project pull-request context query is invalid.",
+              "Project pull-request context query is invalid.",
               400,
             );
           }
@@ -3094,7 +3097,7 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
                 : decodeCodeProjectPullRequestSwitchTarget(value);
           } catch {
             throw new CheckoutThreadRouteRejected(
-              "Code project pull-request switch query is invalid.",
+              "Project pull-request switch query is invalid.",
               400,
             );
           }
@@ -3244,7 +3247,7 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
           );
           if (!admissionCurrent()) {
             throw new CheckoutThreadRouteRejected(
-              "Code Home activity admission ended during the read.",
+              "Access to Home activity ended during the read.",
               409,
             );
           }
@@ -3362,7 +3365,7 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
         }
         case "file-open": {
           if (request.method !== "GET") {
-            throw new CheckoutThreadRouteRejected("Code request is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Thread request is invalid.", 400);
           }
           const openInput = decodeFileOpenQuery(url);
           return jsonResponse(
@@ -3378,7 +3381,7 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
         }
         case "file-cited": {
           if (request.method !== "GET") {
-            throw new CheckoutThreadRouteRejected("Code request is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Thread request is invalid.", 400);
           }
           if (dependencies.service.openCitedFile === undefined) {
             return failureResponse(
@@ -3500,7 +3503,7 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
         }
         case "file-listing": {
           if (request.method !== "GET") {
-            throw new CheckoutThreadRouteRejected("Code request is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Thread request is invalid.", 400);
           }
           if (dependencies.service.listFiles === undefined) {
             return failureResponse(
@@ -3523,7 +3526,7 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
         }
         case "file-search": {
           if (request.method !== "GET") {
-            throw new CheckoutThreadRouteRejected("Code request is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Thread request is invalid.", 400);
           }
           if (dependencies.service.searchFiles === undefined) {
             return failureResponse(
@@ -3546,7 +3549,7 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
         }
         case "file-watch": {
           if (request.method !== "GET") {
-            throw new CheckoutThreadRouteRejected("Code request is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Thread request is invalid.", 400);
           }
           if (dependencies.service.watchFiles === undefined) {
             return failureResponse(
@@ -3569,7 +3572,7 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
         }
         case "test-listing": {
           if (request.method !== "GET") {
-            throw new CheckoutThreadRouteRejected("Code request is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Thread request is invalid.", 400);
           }
           if (dependencies.service.listTests === undefined) {
             return failureResponse(
@@ -3591,7 +3594,7 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
         }
         case "test-status": {
           if (request.method !== "GET") {
-            throw new CheckoutThreadRouteRejected("Code request is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Thread request is invalid.", 400);
           }
           if (dependencies.service.readRepositoryTestStatus === undefined) {
             return failureResponse(
@@ -3715,7 +3718,7 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
             return jsonResponse({ status: "discarded" }, 200, origin);
           }
           if (request.method !== "GET") {
-            throw new CheckoutThreadRouteRejected("Code request is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Thread request is invalid.", 400);
           }
           const identity = readAttachmentIdentity(url);
           const bytes = await service.readAttachment(authenticatedWindowId, identity.threadId, {
@@ -3745,7 +3748,7 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
             );
           }
           if (request.method !== "GET") {
-            throw new CheckoutThreadRouteRejected("Code request is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Thread request is invalid.", 400);
           }
           const identity = readAttachmentIdentity(url);
           const size = readAttachmentPictureSize(url);
@@ -3768,7 +3771,7 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
         }
         case "checkout-submodules": {
           if (request.method !== "GET") {
-            throw new CheckoutThreadRouteRejected("Code request is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Thread request is invalid.", 400);
           }
           if (dependencies.checkoutSubmodules === undefined) {
             throw new CheckoutThreadRouteRejected(
@@ -3788,7 +3791,7 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
         }
         case "checkout-submodules-init": {
           if (request.method !== "POST") {
-            throw new CheckoutThreadRouteRejected("Code request is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Thread request is invalid.", 400);
           }
           if (callerAuthority !== "local-window") {
             throw new CheckoutThreadRouteRejected(
@@ -3939,22 +3942,25 @@ function readAttachmentUpload(request: Request): {
 } {
   const threadHeader = request.headers.get(THREAD_HEADERS.checkout.threadId);
   if (threadHeader === null || threadHeader.trim() === "") {
-    throw new CheckoutThreadRouteRejected("Code attachment requires a thread identity.", 400);
+    throw new CheckoutThreadRouteRejected("Thread attachment requires a thread identity.", 400);
   }
   const attachmentHeader = request.headers.get(THREAD_HEADERS.checkout.attachmentId);
   if (attachmentHeader === null || attachmentHeader.trim() === "") {
-    throw new CheckoutThreadRouteRejected("Code attachment requires an attachment identity.", 400);
+    throw new CheckoutThreadRouteRejected(
+      "Thread attachment requires an attachment identity.",
+      400,
+    );
   }
   const encodedDisplayName = request.headers.get(THREAD_HEADERS.checkout.displayName);
   if (encodedDisplayName === null || encodedDisplayName.trim() === "") {
-    throw new CheckoutThreadRouteRejected("Code attachment requires a display name.", 400);
+    throw new CheckoutThreadRouteRejected("Thread attachment requires a display name.", 400);
   }
   const mediaType = request.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase();
   let displayName: string;
   try {
     displayName = decodeURIComponent(encodedDisplayName);
   } catch {
-    throw new CheckoutThreadRouteRejected("Code attachment display name is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Thread attachment display name is invalid.", 400);
   }
   try {
     return {
@@ -3964,7 +3970,7 @@ function readAttachmentUpload(request: Request): {
       mediaType: decodeCheckoutAttachmentMediaType(mediaType),
     };
   } catch {
-    throw new CheckoutThreadRouteRejected("Code attachment metadata is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Thread attachment metadata is invalid.", 400);
   }
 }
 
@@ -3983,7 +3989,7 @@ function readAttachmentTarget(url: URL): {
       attachmentId: decodeCheckoutAttachmentId(url.searchParams.get("attachment") ?? ""),
     };
   } catch {
-    throw new CheckoutThreadRouteRejected("Code attachment reference is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Thread attachment reference is invalid.", 400);
   }
 }
 
@@ -3991,7 +3997,7 @@ function readAttachmentPictureSize(url: URL): AttachmentPictureSize {
   try {
     return decodeAttachmentPictureSize(url.searchParams.get("size"));
   } catch {
-    throw new CheckoutThreadRouteRejected("Code attachment reference is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Thread attachment reference is invalid.", 400);
   }
 }
 
@@ -4048,7 +4054,7 @@ function readAttachmentIdentity(url: URL): {
     byteLength > MAX_CHECKOUT_ATTACHMENT_BYTES ||
     !/^[a-f0-9]{64}$/.test(digest)
   ) {
-    throw new CheckoutThreadRouteRejected("Code attachment reference is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Thread attachment reference is invalid.", 400);
   }
   const target = readAttachmentTarget(url);
   try {
@@ -4059,7 +4065,7 @@ function readAttachmentIdentity(url: URL): {
       digest,
     };
   } catch {
-    throw new CheckoutThreadRouteRejected("Code attachment reference is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Thread attachment reference is invalid.", 400);
   }
 }
 
@@ -4434,7 +4440,7 @@ function decodeFileSearchQuery(url: URL): Omit<CodeSearchFilesInput, "signal"> {
     query.length > MAX_CODE_SEARCH_QUERY_LENGTH ||
     url.searchParams.size > 4
   ) {
-    throw new CheckoutThreadRouteRejected("Code search query is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Thread search query is invalid.", 400);
   }
   try {
     return {
@@ -4444,7 +4450,7 @@ function decodeFileSearchQuery(url: URL): Omit<CodeSearchFilesInput, "signal"> {
       query,
     };
   } catch {
-    throw new CheckoutThreadRouteRejected("Code search query is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Thread search query is invalid.", 400);
   }
 }
 
@@ -4566,7 +4572,7 @@ function decodeCitedFileQuery(url: URL): Omit<CodeCitedFileInput, "signal" | "ac
     path.length > MAX_CODE_CITED_FILE_PATH_LENGTH ||
     path.includes("\0")
   ) {
-    throw new CheckoutThreadRouteRejected("Code cited file query is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Thread cited file query is invalid.", 400);
   }
   try {
     return {
@@ -4575,7 +4581,7 @@ function decodeCitedFileQuery(url: URL): Omit<CodeCitedFileInput, "signal" | "ac
       path,
     };
   } catch {
-    throw new CheckoutThreadRouteRejected("Code cited file query is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Thread cited file query is invalid.", 400);
   }
 }
 
@@ -4639,12 +4645,12 @@ function archivedPageRequest(
     request.method !== "GET" ||
     [...url.searchParams.keys()].some((key) => key !== "limit" && key !== "before")
   ) {
-    throw new CheckoutThreadRouteRejected("Code request is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Thread request is invalid.", 400);
   }
   const rawLimit = url.searchParams.get("limit");
   const limit = rawLimit === null ? DEFAULT_ARCHIVED_THREADS_PAGE : Number(rawLimit);
   if (!/^\d*$/.test(rawLimit ?? "") || !isArchivedThreadsLimit(limit)) {
-    throw new CheckoutThreadRouteRejected("Code request is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Thread request is invalid.", 400);
   }
   const before = url.searchParams.get("before");
   return before === null || before === "" ? { limit } : { limit, before };
@@ -4652,13 +4658,13 @@ function archivedPageRequest(
 
 function requireMethodAndEmptyQuery(request: Request, url: URL, method: string): void {
   if (request.method !== method || url.search !== "") {
-    throw new CheckoutThreadRouteRejected("Code request is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Thread request is invalid.", 400);
   }
 }
 
 function requireJsonContentType(request: Request): void {
   if (request.headers.get("content-type")?.trim().toLowerCase() !== "application/json") {
-    throw new CheckoutThreadRouteRejected("Code command content type is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Thread command content type is invalid.", 400);
   }
 }
 
@@ -5011,7 +5017,7 @@ function serializeNdjsonFrame(frame: CheckoutThreadEventFrame | CodeOperationStr
       : decodeCheckoutThreadEventFrame(frame);
   const line = `${JSON.stringify(decoded)}\n`;
   if (Buffer.byteLength(line, "utf8") > MAX_CODE_NDJSON_LINE_BYTES) {
-    throw new CheckoutThreadRouteRejected("Code replay frame is too large.", 400);
+    throw new CheckoutThreadRouteRejected("Thread replay frame is too large.", 400);
   }
   return line;
 }
@@ -5116,7 +5122,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function refuseRendererAuthoredIdentity(value: unknown): void {
   if (!isRecord(value)) return;
   if (Object.prototype.hasOwnProperty.call(value, "windowId")) {
-    throw new CheckoutThreadRouteRejected("Code requests cannot supply window identity.", 400);
+    throw new CheckoutThreadRouteRejected("Thread requests cannot supply window identity.", 400);
   }
   if (
     Object.prototype.hasOwnProperty.call(value, "owner") ||
@@ -5124,7 +5130,10 @@ function refuseRendererAuthoredIdentity(value: unknown): void {
     Object.prototype.hasOwnProperty.call(value, "root") ||
     Object.prototype.hasOwnProperty.call(value, "credentials")
   ) {
-    throw new CheckoutThreadRouteRejected("Code requests cannot supply repository identity.", 400);
+    throw new CheckoutThreadRouteRejected(
+      "Thread requests cannot supply repository identity.",
+      400,
+    );
   }
 }
 

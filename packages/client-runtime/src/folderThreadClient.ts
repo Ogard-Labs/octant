@@ -297,7 +297,7 @@ export function createFolderThreadClient(options: FolderThreadClientOptions): Fo
       try {
         validated = decodeWorkBoardQuery(query);
       } catch {
-        throw new FolderThreadClientFailure("Work board query is invalid.", 0);
+        throw new FolderThreadClientFailure("Thread board query is invalid.", 0);
       }
 
       let response: Response;

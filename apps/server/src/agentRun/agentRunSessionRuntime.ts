@@ -1528,7 +1528,7 @@ function resolveProjectRoot(
     if (!workspace.verified) {
       throw new AgentRunSessionError(
         "workspace-unavailable",
-        "Code AgentRun execution requires a verified isolated worktree.",
+        "The agent needs a verified isolated worktree.",
       );
     }
     return workspace.worktreeRoot;
@@ -1541,7 +1541,7 @@ function resolveProjectRoot(
   if (scratch === undefined || scratch.length === 0) {
     throw new AgentRunSessionError(
       "workspace-unavailable",
-      "Chat AgentRun execution requires a scratch root on this host.",
+      "An agent without a folder needs a scratch directory on this host.",
     );
   }
   return scratch;

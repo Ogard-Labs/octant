@@ -6419,7 +6419,7 @@ export class CheckoutThreadService {
   ): AsyncGenerator<CheckoutThreadEventFrame> {
     const view = await this.read(authenticatedWindowId, threadId);
     if (afterSequence > view.lastSequence || afterSequence > view.thread.version) {
-      throw this.#failure("stale", "Code replay requires a snapshot.");
+      throw this.#failure("stale", "Thread replay requires a snapshot.");
     }
     if (afterSequence === view.thread.version && this.#waitForThreadChange === undefined) return;
     let threadCursor = afterSequence;
@@ -6437,7 +6437,7 @@ export class CheckoutThreadService {
       }
       for (const event of events) {
         if (event.aggregateVersion !== threadCursor + 1) {
-          throw this.#failure("stale", "Code replay requires a snapshot.");
+          throw this.#failure("stale", "Thread replay requires a snapshot.");
         }
         const frame = this.#publicFrame(authenticatedWindowId, threadId, event);
         if (frame !== undefined) {

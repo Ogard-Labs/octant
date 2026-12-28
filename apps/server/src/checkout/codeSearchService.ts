@@ -107,7 +107,7 @@ export class CodeSearchService {
   async search(request: CodeSearchRequest): Promise<CodeSearchResult> {
     const query = request.query.trim();
     if (query === "" || query.length > MAX_CODE_SEARCH_QUERY_LENGTH) {
-      return failed("invalid", "Code search query is invalid.");
+      return failed("invalid", "Thread search query is invalid.");
     }
     if (!isAbsolutePosixPath(request.rootPath)) {
       return failed("invalid", "Checkout root is invalid.");
@@ -166,7 +166,7 @@ export class CodeSearchService {
         }),
       };
     } catch {
-      return failed("unavailable", "Code search result could not be encoded.");
+      return failed("unavailable", "Thread search result could not be encoded.");
     }
   }
 

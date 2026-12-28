@@ -803,7 +803,7 @@ export function createScriptedWorkflowLaunchPort(input: {
   readonly modeOf: (projectId: string) => FolderBoundRoute | undefined;
 }): ScriptedWorkflowAgentLaunchPort {
   const { work, code } = input;
-  const unavailable = "Code steps are unavailable on this host.";
+  const unavailable = "Steps that need a checkout are unavailable on this host.";
   const of = (claim: ScriptedWorkflowLaunchClaim): ScriptedWorkflowAgentLaunchPort | undefined =>
     claim.identity.mode === THREAD_ROUTE.checkout ? code : work;
   const threadPort = (threadId: string): ScriptedWorkflowAgentLaunchPort =>

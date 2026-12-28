@@ -502,7 +502,7 @@ export function createFolderThreadRouteHandler(dependencies: FolderThreadRouteDe
         try {
           query = decodeWorkBoardQuery(value);
         } catch {
-          throw new FolderThreadRouteRejected("Work board query is invalid.", 400);
+          throw new FolderThreadRouteRejected("Thread board query is invalid.", 400);
         }
         return jsonResponse(
           decodeWorkBoardView(await dependencies.service.queryBoard(authenticatedWindowId, query)),

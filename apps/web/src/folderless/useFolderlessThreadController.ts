@@ -2535,7 +2535,7 @@ export function useFolderlessThreadController(options: FolderlessThreadControlle
 
 function required(value: string | undefined): string {
   if (value === undefined)
-    throw new Error("Chat controller requires serverUrl and windowCapability.");
+    throw new Error("The folderless controller requires serverUrl and windowCapability.");
   return value;
 }
 

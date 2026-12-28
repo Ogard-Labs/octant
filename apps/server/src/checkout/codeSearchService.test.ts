@@ -373,7 +373,7 @@ describe("CodeSearchService", () => {
 
     expect(result).toEqual({
       status: "failed",
-      failure: { category: "invalid", message: "Code search query is invalid." },
+      failure: { category: "invalid", message: "Thread search query is invalid." },
     });
   });
 

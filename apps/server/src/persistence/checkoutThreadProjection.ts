@@ -1601,11 +1601,11 @@ function decodeProjection<T>(decode: () => T): T {
   try {
     return decode();
   } catch {
-    throw new Error("Code projection event payload is invalid");
+    throw new Error("Checkout projection event payload is invalid");
   }
 }
 
 function assertEnvelope(condition: boolean): asserts condition {
-  if (!condition) throw new Error("Code projection event envelope is inconsistent");
+  if (!condition) throw new Error("Checkout projection event envelope is inconsistent");
 }
 import { randomUUID } from "node:crypto";

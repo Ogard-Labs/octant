@@ -5265,7 +5265,7 @@ export type CheckoutThreadController = Omit<
 };
 
 function required(value: string | undefined): string {
-  if (value === undefined) throw new Error("Code controller requires launch authority.");
+  if (value === undefined) throw new Error("The checkout controller requires launch authority.");
   return value;
 }
 

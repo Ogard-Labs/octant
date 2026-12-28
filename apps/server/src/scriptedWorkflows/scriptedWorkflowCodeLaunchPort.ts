@@ -816,7 +816,8 @@ export function createScriptedWorkflowCodeLaunchPort(
         result.kind === "operation-failed" || result.kind === "provider-turn-state"
           ? result.failure
           : undefined;
-      if (failure === undefined) throw new Error("Code answered the start with no outcome.");
+      if (failure === undefined)
+        throw new Error("The host returned no outcome when starting the checkout step.");
       return {
         status: "refused",
         answer: checkoutThreadFailureAnswer(failure),

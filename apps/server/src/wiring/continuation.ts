@@ -786,7 +786,8 @@ export function wireContinuation(deps: ContinuationDependencies) {
             compacting: (threadId) => compacting("thread.checkout", String(threadId)),
             turnDeliveryMarks: (threadId) => {
               const history = deps.codeBoardEventStore.historyForThread(decodeThreadId(threadId));
-              if (history.status !== "ok") throw new Error("Code delivery history is unavailable.");
+              if (history.status !== "ok")
+                throw new Error("Thread delivery history is unavailable.");
               return history.frames.flatMap(({ event }) =>
                 event.kind === "conversation-turn-started" && event.delivery !== undefined
                   ? [event.delivery]
@@ -930,7 +931,7 @@ function startRestartContinuation(deps: ContinuationDependencies): {
     });
   const uncertainToolCall = cutOffToolCallHold(deps);
   const decided = (async () => {
-    const checkoutResult = await settled(continueCheckoutTurns(deps, quitByPerson), "Code");
+    const checkoutResult = await settled(continueCheckoutTurns(deps, quitByPerson), "Checkout");
     const textResult = await settled(
       continueFolderlessTurns({
         cutOff: deps.folderlessAttemptsCutOffByRestart,
@@ -948,7 +949,7 @@ function startRestartContinuation(deps: ContinuationDependencies): {
             mode: THREAD_ROUTE.text,
           }),
       }),
-      "Chat",
+      "Text thread",
     );
     const folderResult = await settled(
       continueFolderTurns({
@@ -984,7 +985,7 @@ function startRestartContinuation(deps: ContinuationDependencies): {
             mode: THREAD_ROUTE.folder,
           }),
       }),
-      "Work",
+      "Folder thread",
     );
     // After the threads, so a parent thread's own continuation is admitted
     // before its children resume under its live authority.

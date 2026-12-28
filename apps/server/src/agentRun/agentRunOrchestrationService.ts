@@ -1608,14 +1608,14 @@ export class AgentRunOrchestrationService {
     if (workspace.kind === THREAD_WORKSPACE.text) return undefined;
     if (workspace.kind === THREAD_WORKSPACE.folder) {
       return this.#workBinding !== undefined && !this.#workBinding.isCurrent(workspace)
-        ? "Work AgentRun cannot escape the current Project binding."
+        ? "The agent must stay within the current Project binding."
         : undefined;
     }
     if (workspace.kind === THREAD_WORKSPACE.checkout) {
       if (this.#worktree.isParentCheckout(workspace))
         return "AgentRun cannot execute in the parent checkout.";
       if (!workspace.verified || !this.#worktree.isVerifiedIsolation(workspace))
-        return "Code AgentRun requires a verified isolated worktree.";
+        return "The agent needs a verified isolated worktree.";
       return undefined;
     }
     return "Unsupported AgentRun workspace.";

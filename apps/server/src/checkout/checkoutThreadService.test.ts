@@ -7121,7 +7121,7 @@ describe("CheckoutThreadService replay and files", () => {
         // Drain to surface the snapshot requirement.
       }
     }).rejects.toMatchObject({
-      failure: { category: "stale", message: "Code replay requires a snapshot." },
+      failure: { category: "stale", message: "Thread replay requires a snapshot." },
     });
     expect(fixture.persistence.journal.replay).not.toHaveBeenCalled();
   });

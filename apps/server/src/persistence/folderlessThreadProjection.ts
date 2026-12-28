@@ -1555,7 +1555,7 @@ function readFolderlessTurnWindowPiece(
     .get(threadId, turnId) as
     | { readonly schema_version: number; readonly turn_json: string }
     | undefined;
-  if (row === undefined) throw new Error("Chat projection turn order is inconsistent");
+  if (row === undefined) throw new Error("Text projection turn order is inconsistent");
   assertFolderlessThreadProjectionSchema(row.schema_version);
   const turn = withStreamedResponses(connection, decodeFolderlessTurn(JSON.parse(row.turn_json)));
   const attachments = readFolderlessThreadProjectionRows(
@@ -1750,7 +1750,7 @@ function readFolderlessContentBodies(
   for (const contentId of [...contentIds].sort()) {
     const projected = readFolderlessContent(connection, contentId);
     if (projected === undefined || String(projected.threadId) !== String(threadId)) {
-      throw new Error("Chat projection content is inconsistent");
+      throw new Error("Text projection content is inconsistent");
     }
     contents.push(
       decodeFolderlessContentBody({
@@ -2330,12 +2330,12 @@ function decodeProjection<T>(decode: () => T): T {
   try {
     return decode();
   } catch {
-    throw new Error("Chat projection event payload is inconsistent");
+    throw new Error("Text projection event payload is inconsistent");
   }
 }
 
 function assertEnvelope(condition: boolean): asserts condition {
-  if (!condition) throw new Error("Chat projection event envelope is inconsistent");
+  if (!condition) throw new Error("Text projection event envelope is inconsistent");
 }
 
 function upsertSettings(connection: SqliteConnection): SqliteStatement {

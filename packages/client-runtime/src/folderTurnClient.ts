@@ -173,7 +173,7 @@ export function createFolderTurnClient(options: FolderTurnClientOptions): Folder
       try {
         validated = decodeRewindFolderThreadCommand(command);
       } catch {
-        throw new FolderTurnClientFailure("Work rewind command is invalid.", 0);
+        throw new FolderTurnClientFailure("Thread rewind command is invalid.", 0);
       }
       return postJson(
         fetch,
@@ -200,7 +200,7 @@ export function createFolderTurnClient(options: FolderTurnClientOptions): Folder
         decodeThreadId(threadId);
         validated = decodeFolderThreadTranscriptWindowRequest(request);
       } catch {
-        throw new FolderTurnClientFailure("Work transcript window request is invalid.", 0);
+        throw new FolderTurnClientFailure("Thread transcript window request is invalid.", 0);
       }
       const query = new URLSearchParams({ limit: String(validated.limit) });
       if (validated.before !== undefined) query.set("before", validated.before);
@@ -242,13 +242,13 @@ export function createFolderTurnClient(options: FolderTurnClientOptions): Folder
         decodeFolderAttachmentId(input.attachmentId);
         decodeFolderAttachmentMediaType(input.mediaType);
       } catch {
-        throw new FolderTurnClientFailure("Work attachment is invalid.", 0);
+        throw new FolderTurnClientFailure("Thread attachment is invalid.", 0);
       }
       if (input.bytes.byteLength === 0 || input.bytes.byteLength > MAX_FOLDER_ATTACHMENT_BYTES) {
-        throw new FolderTurnClientFailure("Work attachment is invalid.", 0);
+        throw new FolderTurnClientFailure("Thread attachment is invalid.", 0);
       }
       if (input.displayName.trim().length === 0) {
-        throw new FolderTurnClientFailure("Work attachment is invalid.", 0);
+        throw new FolderTurnClientFailure("Thread attachment is invalid.", 0);
       }
       let response: Response;
       try {
@@ -326,7 +326,7 @@ export function createFolderTurnClient(options: FolderTurnClientOptions): Folder
         decodeThreadId(threadId);
         decodeFolderAttachmentId(attachmentId);
       } catch {
-        throw new FolderTurnClientFailure("Work attachment is invalid.", 0);
+        throw new FolderTurnClientFailure("Thread attachment is invalid.", 0);
       }
       const url = new URL("/api/work/attachments", options.baseUrl);
       url.searchParams.set("thread", String(threadId));

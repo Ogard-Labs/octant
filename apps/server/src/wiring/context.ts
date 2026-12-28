@@ -468,7 +468,7 @@ export function wireContext(deps: ContextDependencies) {
           const project =
             thread === undefined ? undefined : persistence.readProject(thread.projectId);
           if (project === undefined || !("binding" in project)) {
-            throw new Error("Work project is unavailable.");
+            throw new Error("The Project folder is unavailable.");
           }
           return project.binding.canonicalRoot;
         },

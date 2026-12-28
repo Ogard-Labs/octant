@@ -1359,7 +1359,7 @@ describe("Chat routes", () => {
     const route = routeFixture({ subscribe });
     const response = await route(request(`/api/chat/threads/${threadId}/events?afterSequence=41`));
     expect(response?.status).toBe(200);
-    await expect(response?.text()).rejects.toThrow("Chat replay frame is too large.");
+    await expect(response?.text()).rejects.toThrow("Thread replay frame is too large.");
   });
 
   const turnId = "00000000-0000-4000-8000-000000000805";

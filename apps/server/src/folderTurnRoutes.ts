@@ -410,7 +410,7 @@ export function createFolderTurnRouteHandler(dependencies: FolderTurnRouteDepend
       if (isWindow) {
         const encodedThreadId = windowMatch?.[1];
         if (encodedThreadId === undefined) {
-          throw new FolderTurnRouteRejected("Work transcript window path is invalid.", 400);
+          throw new FolderTurnRouteRejected("Thread transcript window path is invalid.", 400);
         }
         const threadId = decodeThreadId(decodeURIComponent(encodedThreadId));
         const windowRequest = readTranscriptWindowRequest(url);
@@ -716,7 +716,7 @@ function readTranscriptWindowRequest(url: URL): FolderThreadTranscriptWindowRequ
     before.length > 1 ||
     !/^[0-9]{1,3}$/.test(limit[0] ?? "")
   ) {
-    throw new FolderTurnRouteRejected("Work transcript window query is invalid.", 400);
+    throw new FolderTurnRouteRejected("Thread transcript window query is invalid.", 400);
   }
   try {
     return decodeFolderThreadTranscriptWindowRequest({
@@ -724,7 +724,7 @@ function readTranscriptWindowRequest(url: URL): FolderThreadTranscriptWindowRequ
       ...(before[0] === undefined ? {} : { before: before[0] }),
     });
   } catch {
-    throw new FolderTurnRouteRejected("Work transcript window query is invalid.", 400);
+    throw new FolderTurnRouteRejected("Thread transcript window query is invalid.", 400);
   }
 }
 
@@ -782,20 +782,20 @@ function readAttachmentUpload(request: Request): {
   const attachmentHeader = request.headers.get(THREAD_HEADERS.folder.attachmentId);
   const encodedDisplayName = request.headers.get(THREAD_HEADERS.folder.displayName);
   if (threadHeader === null || threadHeader.trim() === "") {
-    throw new FolderTurnRouteRejected("Work attachment requires a thread identity.", 400);
+    throw new FolderTurnRouteRejected("Thread attachment requires a thread identity.", 400);
   }
   if (attachmentHeader === null || attachmentHeader.trim() === "") {
-    throw new FolderTurnRouteRejected("Work attachment requires an attachment identity.", 400);
+    throw new FolderTurnRouteRejected("Thread attachment requires an attachment identity.", 400);
   }
   if (encodedDisplayName === null || encodedDisplayName.trim() === "") {
-    throw new FolderTurnRouteRejected("Work attachment requires a display name.", 400);
+    throw new FolderTurnRouteRejected("Thread attachment requires a display name.", 400);
   }
   const mediaType = request.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase();
   let displayName: string;
   try {
     displayName = decodeURIComponent(encodedDisplayName);
   } catch {
-    throw new FolderTurnRouteRejected("Work attachment display name is invalid.", 400);
+    throw new FolderTurnRouteRejected("Thread attachment display name is invalid.", 400);
   }
   try {
     return {
@@ -805,7 +805,7 @@ function readAttachmentUpload(request: Request): {
       mediaType: decodeFolderAttachmentMediaType(mediaType),
     };
   } catch {
-    throw new FolderTurnRouteRejected("Work attachment metadata is invalid.", 400);
+    throw new FolderTurnRouteRejected("Thread attachment metadata is invalid.", 400);
   }
 }
 
@@ -825,7 +825,7 @@ function readAttachmentIdentity(url: URL): {
     byteLength > MAX_FOLDER_ATTACHMENT_BYTES ||
     !/^[a-f0-9]{64}$/.test(digest)
   ) {
-    throw new FolderTurnRouteRejected("Work attachment reference is invalid.", 400);
+    throw new FolderTurnRouteRejected("Thread attachment reference is invalid.", 400);
   }
   const target = readAttachmentTarget(url);
   try {
@@ -837,7 +837,7 @@ function readAttachmentIdentity(url: URL): {
       size: decodeAttachmentPictureSize(url.searchParams.get("size")),
     };
   } catch {
-    throw new FolderTurnRouteRejected("Work attachment reference is invalid.", 400);
+    throw new FolderTurnRouteRejected("Thread attachment reference is invalid.", 400);
   }
 }
 
@@ -873,7 +873,7 @@ function readAttachmentFileReference(url: URL): {
     byteLength > MAX_FOLDER_ATTACHMENT_BYTES ||
     !/^[a-f0-9]{64}$/.test(digest)
   ) {
-    throw new FolderTurnRouteRejected("Work attachment reference is invalid.", 400);
+    throw new FolderTurnRouteRejected("Thread attachment reference is invalid.", 400);
   }
   return { ...readAttachmentTarget(url), byteLength, digest };
 }
@@ -888,6 +888,6 @@ function readAttachmentTarget(url: URL): {
       attachmentId: decodeFolderAttachmentId(url.searchParams.get("attachment") ?? ""),
     };
   } catch {
-    throw new FolderTurnRouteRejected("Work attachment reference is invalid.", 400);
+    throw new FolderTurnRouteRejected("Thread attachment reference is invalid.", 400);
   }
 }

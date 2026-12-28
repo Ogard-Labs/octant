@@ -615,7 +615,7 @@ describe("FolderlessThreadProjection", () => {
       "unsupported thread projection schema version",
     );
     expect(() => searchFolderlessThreads(connection, "provider-neutral")).toThrow(
-      "unsupported Chat projection schema version",
+      "unsupported text projection schema version",
     );
     connection
       .prepare(
@@ -626,7 +626,7 @@ describe("FolderlessThreadProjection", () => {
       .prepare("UPDATE text_turn_projection SET schema_version = 2 WHERE turn_id = ?")
       .run(ids.turn);
     expect(() => readFolderlessThreadView(connection, decodeThreadId(ids.thread))).toThrow(
-      "unsupported Chat projection schema version",
+      "unsupported text projection schema version",
     );
     connection.close();
   });

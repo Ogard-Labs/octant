@@ -7473,7 +7473,7 @@ export class FolderlessThreadService {
             await tools?.close?.();
           }).pipe(
             Effect.timeout("2 seconds"),
-            Effect.catchCause(() => Effect.logWarning("Prepared Chat tool cleanup failed.")),
+            Effect.catchCause(() => Effect.logWarning("Prepared thread tool cleanup failed.")),
           ),
         );
     }

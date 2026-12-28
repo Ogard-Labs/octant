@@ -218,7 +218,7 @@ export function createFolderlessThreadRouteHandler(
     const origin = request.headers.get("origin");
     if (!isLoopbackHostname(url.hostname)) {
       return failureResponse(
-        { category: "unsupported", message: "Chat API requests must use loopback." },
+        { category: "unsupported", message: "Thread API requests must use loopback." },
         400,
         null,
       );
@@ -307,7 +307,7 @@ export function createFolderlessThreadRouteHandler(
     } catch (error) {
       if (error instanceof WindowAuthorityError) {
         return failureResponse(
-          { category: "unauthorized", message: "Chat request is unauthorized." },
+          { category: "unauthorized", message: "Thread request is unauthorized." },
           401,
           origin,
         );
@@ -320,7 +320,7 @@ export function createFolderlessThreadRouteHandler(
         );
       }
       return failureResponse(
-        { category: "invalid", message: "Chat request is invalid." },
+        { category: "invalid", message: "Thread request is invalid." },
         400,
         origin,
       );
@@ -341,7 +341,7 @@ export function createFolderlessThreadRouteHandler(
       if (isBootstrap) {
         if (request.method !== "GET" || url.search !== "") {
           return failureResponse(
-            { category: "invalid", message: "Chat request is invalid." },
+            { category: "invalid", message: "Thread request is invalid." },
             400,
             origin,
           );
@@ -365,7 +365,7 @@ export function createFolderlessThreadRouteHandler(
               : undefined;
         if (request.method !== "GET" || navigationRead === undefined || query === "invalid") {
           return failureResponse(
-            { category: "invalid", message: "Chat request is invalid." },
+            { category: "invalid", message: "Thread request is invalid." },
             400,
             origin,
           );
@@ -400,7 +400,7 @@ export function createFolderlessThreadRouteHandler(
           (rawProjectId !== null && projectId === undefined)
         ) {
           return failureResponse(
-            { category: "invalid", message: "Chat request is invalid." },
+            { category: "invalid", message: "Thread request is invalid." },
             400,
             origin,
           );
@@ -429,7 +429,7 @@ export function createFolderlessThreadRouteHandler(
         }
         if ([...url.searchParams.keys()].some((key) => key !== "q")) {
           return failureResponse(
-            { category: "invalid", message: "Chat request is invalid." },
+            { category: "invalid", message: "Thread request is invalid." },
             400,
             origin,
           );
@@ -452,7 +452,7 @@ export function createFolderlessThreadRouteHandler(
         }
         if ([...url.searchParams.keys()].some((key) => key !== "q")) {
           return failureResponse(
-            { category: "invalid", message: "Chat request is invalid." },
+            { category: "invalid", message: "Thread request is invalid." },
             400,
             origin,
           );
@@ -469,7 +469,7 @@ export function createFolderlessThreadRouteHandler(
       if (isThread) {
         if (request.method !== "GET" || url.search !== "") {
           return failureResponse(
-            { category: "invalid", message: "Chat request is invalid." },
+            { category: "invalid", message: "Thread request is invalid." },
             400,
             origin,
           );
@@ -511,7 +511,7 @@ export function createFolderlessThreadRouteHandler(
         const windowRequest = readThreadWindowRequest(url);
         if (windowRequest === undefined) {
           return failureResponse(
-            { category: "invalid", message: "Chat window query is invalid." },
+            { category: "invalid", message: "Thread window query is invalid." },
             400,
             origin,
           );
@@ -576,7 +576,7 @@ export function createFolderlessThreadRouteHandler(
           })
         ) {
           return failureResponse(
-            { category: "invalid", message: "Chat replay cursor is invalid." },
+            { category: "invalid", message: "Thread replay cursor is invalid." },
             400,
             origin,
           );
@@ -586,7 +586,7 @@ export function createFolderlessThreadRouteHandler(
           afterSequence = decodeGlobalSequence(Number(afterSequenceParam));
         } catch {
           return failureResponse(
-            { category: "invalid", message: "Chat replay cursor is invalid." },
+            { category: "invalid", message: "Thread replay cursor is invalid." },
             400,
             origin,
           );
@@ -615,7 +615,7 @@ export function createFolderlessThreadRouteHandler(
       if (isCommands) {
         if (request.method !== "POST" || url.search !== "" || commandBody?.kind !== "ok") {
           return failureResponse(
-            { category: "invalid", message: "Chat request is invalid." },
+            { category: "invalid", message: "Thread request is invalid." },
             400,
             origin,
           );
@@ -788,7 +788,7 @@ export function createFolderlessThreadRouteHandler(
       if (isCitedFile) {
         if (request.method !== "POST" || url.search !== "" || commandBody?.kind !== "ok") {
           return failureResponse(
-            { category: "invalid", message: "Chat cited file request is invalid." },
+            { category: "invalid", message: "Thread cited file request is invalid." },
             400,
             origin,
           );
@@ -798,7 +798,7 @@ export function createFolderlessThreadRouteHandler(
           citedInput = decodeFolderlessCitedFileRequest(commandBody.value);
         } catch {
           return failureResponse(
-            { category: "invalid", message: "Chat cited file request is invalid." },
+            { category: "invalid", message: "Thread cited file request is invalid." },
             400,
             origin,
           );
@@ -926,7 +926,7 @@ export function createFolderlessThreadRouteHandler(
       if (isCitedFileContent) {
         if (request.method !== "GET" || url.search !== "") {
           return failureResponse(
-            { category: "invalid", message: "Chat cited file content request is invalid." },
+            { category: "invalid", message: "Thread cited file content request is invalid." },
             400,
             origin,
           );
@@ -953,7 +953,7 @@ export function createFolderlessThreadRouteHandler(
           );
         } catch {
           return failureResponse(
-            { category: "invalid", message: "Chat cited file content identity is invalid." },
+            { category: "invalid", message: "The cited file content has an invalid ID." },
             400,
             origin,
           );
@@ -961,7 +961,7 @@ export function createFolderlessThreadRouteHandler(
         const content = citedHostContent.read(authenticatedWindowId, contentId);
         if (content.status === "unauthorized") {
           return failureResponse(
-            { category: "unauthorized", message: "Chat cited file content is unauthorized." },
+            { category: "unauthorized", message: "Thread cited file content is unauthorized." },
             403,
             origin,
           );
@@ -987,7 +987,7 @@ export function createFolderlessThreadRouteHandler(
       if (isAttachments) {
         if (request.method !== "POST" || url.search !== "") {
           return failureResponse(
-            { category: "invalid", message: "Chat request is invalid." },
+            { category: "invalid", message: "Thread request is invalid." },
             400,
             origin,
           );
@@ -1032,7 +1032,7 @@ export function createFolderlessThreadRouteHandler(
       if (isAttachmentRead) {
         if ((request.method !== "GET" && request.method !== "DELETE") || url.search !== "") {
           return failureResponse(
-            { category: "invalid", message: "Chat request is invalid." },
+            { category: "invalid", message: "Thread request is invalid." },
             400,
             origin,
           );
@@ -1044,7 +1044,7 @@ export function createFolderlessThreadRouteHandler(
           );
         } catch {
           return failureResponse(
-            { category: "invalid", message: "Chat attachment ID is invalid." },
+            { category: "invalid", message: "Thread attachment ID is invalid." },
             400,
             origin,
           );
@@ -1054,7 +1054,7 @@ export function createFolderlessThreadRouteHandler(
           threadId = decodeStrictThreadHeader(request.headers.get(THREAD_HEADERS.text.threadId));
         } catch {
           return failureResponse(
-            { category: "invalid", message: "Chat attachment thread is invalid." },
+            { category: "invalid", message: "The attachment has an invalid thread." },
             400,
             origin,
           );
@@ -1109,7 +1109,7 @@ export function createFolderlessThreadRouteHandler(
       if (isAttachmentPicture) {
         const invalid = (message: string) =>
           failureResponse({ category: "invalid", message }, 400, origin);
-        if (request.method !== "GET") return invalid("Chat request is invalid.");
+        if (request.method !== "GET") return invalid("Thread request is invalid.");
         // The size and nothing else: the thread is named in its header, as
         // for the attachment itself.
         let size: AttachmentPictureSize;
@@ -1117,7 +1117,7 @@ export function createFolderlessThreadRouteHandler(
           if ([...url.searchParams.keys()].join() !== "size") throw new Error("query");
           size = decodeAttachmentPictureSize(url.searchParams.get("size"));
         } catch {
-          return invalid("Chat request is invalid.");
+          return invalid("Thread request is invalid.");
         }
         let attachmentId;
         let threadId: ThreadId;
@@ -1125,7 +1125,7 @@ export function createFolderlessThreadRouteHandler(
           attachmentId = decodeFolderlessAttachmentId(decodeURIComponent(pictureMatch?.[1] ?? ""));
           threadId = decodeStrictThreadHeader(request.headers.get(THREAD_HEADERS.text.threadId));
         } catch {
-          return invalid("Chat attachment reference is invalid.");
+          return invalid("Thread attachment reference is invalid.");
         }
         if (dependencies.attachmentPictures === undefined) {
           return failureResponse(
@@ -1201,7 +1201,7 @@ function authenticateFolderlessRequest(input: {
     if (error instanceof WindowAuthorityError) {
       throw new FolderlessThreadRouteRejected(
         error.category === "invalid"
-          ? "Chat requests cannot supply window identity."
+          ? "Thread requests cannot supply window identity."
           : error.message,
         error.category === "invalid" ? 400 : 401,
       );
@@ -1292,7 +1292,7 @@ async function readAttachmentUpload(
       return { kind: "invalid", message: "Attachment media type is unsupported." };
     }
   } catch {
-    return { kind: "invalid", message: "Chat attachment metadata is invalid." };
+    return { kind: "invalid", message: "Thread attachment metadata is invalid." };
   }
   const bytes = new Uint8Array(await request.arrayBuffer());
   if (bytes.byteLength > maxBytes) return { kind: "too-large" };
@@ -1573,7 +1573,7 @@ function legacyEvent(
 function serializeNdjsonFrame(frame: FolderlessThreadEventFrame): string {
   const line = `${JSON.stringify(decodeFolderlessThreadEventFrame(frame))}\n`;
   if (Buffer.byteLength(line, "utf8") > MAX_FOLDERLESS_NDJSON_LINE_BYTES) {
-    throw new FolderlessThreadRouteRejected("Chat replay frame is too large.", 400);
+    throw new FolderlessThreadRouteRejected("Thread replay frame is too large.", 400);
   }
   return line;
 }

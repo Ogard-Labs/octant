@@ -10074,7 +10074,7 @@ export class CodeOperationService {
       return this.#failed(
         command.operationId,
         "unavailable",
-        "Code result delivery history must be rebuilt before another delivery can start.",
+        "Thread result delivery history must be rebuilt before another delivery can start.",
       );
     const starts = history.frames.flatMap((frame) =>
       frame.event.kind === "conversation-turn-started" &&
@@ -10184,7 +10184,7 @@ export class CodeOperationService {
       return this.#failed(
         command.operationId,
         "unavailable",
-        "Code delivery history must be rebuilt before another delivery can start.",
+        "Thread delivery history must be rebuilt before another delivery can start.",
       );
     const existing = history.frames.find(
       (frame) =>
@@ -10313,7 +10313,7 @@ export class CodeOperationService {
       return this.#failed(
         command.operationId,
         "unavailable",
-        "Code side-task report delivery history must be rebuilt before another delivery can start.",
+        "Thread side-task report delivery history must be rebuilt before another delivery can start.",
       );
     const starts = history.frames.flatMap((frame) =>
       frame.event.kind === "conversation-turn-started" &&

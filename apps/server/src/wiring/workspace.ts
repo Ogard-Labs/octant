@@ -257,7 +257,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
           }),
         projection: folderThreadProjection,
       }),
-      "Work settings",
+      "Folder thread settings",
     );
     requireJournalHydration(
       hydrateFolderProjectConversationsFromJournal({

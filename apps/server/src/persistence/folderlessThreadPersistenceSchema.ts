@@ -151,6 +151,6 @@ export interface PendingFolderlessPurge {
 
 export function assertFolderlessThreadProjectionSchema(schemaVersion: number): void {
   if (schemaVersion !== FOLDERLESS_PROJECTION_SCHEMA_VERSION) {
-    throw new Error("unsupported Chat projection schema version");
+    throw new Error("unsupported text projection schema version");
   }
 }

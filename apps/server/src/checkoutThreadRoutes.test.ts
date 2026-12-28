@@ -3992,7 +3992,7 @@ describe("Code routes", () => {
     it("answers a refusal and a cursor gap with their status, before any stream", async () => {
       const refused = runningOperation();
       refused.state.refuses = Object.assign(new Error("refused"), {
-        failure: { category: "unauthorized", message: "Code request is unauthorized." },
+        failure: { category: "unauthorized", message: "Thread request is unauthorized." },
       });
       expect((await routeFixture(refused.overrides)(live()))?.status).toBe(401);
 
@@ -4243,7 +4243,7 @@ describe("Code routes", () => {
       subscribe: vi.fn(async function* () {
         yield* [];
         throw Object.assign(new Error("snapshot required"), {
-          failure: { category: "stale", message: "Code replay requires a snapshot." },
+          failure: { category: "stale", message: "Thread replay requires a snapshot." },
         });
       }),
     });
@@ -4271,7 +4271,7 @@ describe("Code routes", () => {
     const subscribe = vi.fn(async function* () {
       yield* [];
       throw Object.assign(new Error("snapshot required"), {
-        failure: { category: "stale", message: "Code replay requires a snapshot." },
+        failure: { category: "stale", message: "Thread replay requires a snapshot." },
       });
     });
     const route = routeFixture({ subscribe });
@@ -4281,7 +4281,7 @@ describe("Code routes", () => {
     expect(response?.status).toBe(409);
     await expect(response?.json()).resolves.toEqual({
       category: "stale",
-      message: "Code replay requires a snapshot.",
+      message: "Thread replay requires a snapshot.",
     });
     expect(subscribe).toHaveBeenCalledWith(windowId, threadId, 999, expect.any(AbortSignal));
   });

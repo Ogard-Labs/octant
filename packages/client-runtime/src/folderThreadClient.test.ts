@@ -323,7 +323,7 @@ describe("createFolderThreadClient", () => {
       client.queryBoard({ version: 1, statuses: ["blocked"] } as never),
     ).rejects.toMatchObject({
       name: "FolderThreadClientFailure",
-      message: "Work board query is invalid.",
+      message: "Thread board query is invalid.",
     });
     expect(fetch).not.toHaveBeenCalled();
   });

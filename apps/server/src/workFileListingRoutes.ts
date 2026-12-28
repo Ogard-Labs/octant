@@ -170,7 +170,7 @@ export function createWorkFileListingRouteHandler(dependencies: WorkFileListingR
     if (citedContentMatch !== null) {
       if (url.search !== "") {
         return failureResponse(
-          { category: "invalid", message: "Work cited file content request is invalid." },
+          { category: "invalid", message: "Thread cited file content request is invalid." },
           400,
           origin,
         );
@@ -197,7 +197,7 @@ export function createWorkFileListingRouteHandler(dependencies: WorkFileListingR
         );
       } catch {
         return failureResponse(
-          { category: "invalid", message: "Work cited file content identity is invalid." },
+          { category: "invalid", message: "Thread cited file content identity is invalid." },
           400,
           origin,
         );
@@ -679,7 +679,7 @@ function decodeWorkCitedFileParams(url: URL): {
 } {
   for (const key of url.searchParams.keys()) {
     if (key !== "projectId" && key !== "threadId" && key !== "path") {
-      throw new WorkFileListingRouteRejected("Work cited file request is invalid.", 400);
+      throw new WorkFileListingRouteRejected("Thread cited file request is invalid.", 400);
     }
   }
   const projectIdRaw = url.searchParams.get("projectId");
@@ -693,7 +693,7 @@ function decodeWorkCitedFileParams(url: URL): {
     path.includes("\u0000") ||
     path.length > MAX_CODE_CITED_FILE_PATH_LENGTH
   ) {
-    throw new WorkFileListingRouteRejected("Work cited file request is invalid.", 400);
+    throw new WorkFileListingRouteRejected("Thread cited file request is invalid.", 400);
   }
   try {
     return {
@@ -702,7 +702,7 @@ function decodeWorkCitedFileParams(url: URL): {
       path,
     };
   } catch {
-    throw new WorkFileListingRouteRejected("Work cited file identity is invalid.", 400);
+    throw new WorkFileListingRouteRejected("Thread cited file identity is invalid.", 400);
   }
 }
 

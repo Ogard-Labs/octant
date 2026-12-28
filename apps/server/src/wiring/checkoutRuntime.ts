@@ -1808,7 +1808,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
               stagePrompt: async (targetWindowId, targetThreadId, text) => {
                 const stage = boardRouteCheckoutThreadService.stageEvidence;
                 if (stage === undefined) {
-                  throw new Error("Code prompt staging is unavailable.");
+                  throw new Error("Thread prompt staging is unavailable.");
                 }
                 return await stage(targetWindowId, targetThreadId, text);
               },
