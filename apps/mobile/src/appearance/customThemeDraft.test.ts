@@ -28,7 +28,7 @@ function draft(presetId: MobileThemePresetId, more: Partial<AppearancePreference
 
 describe("a new theme", () => {
   it("starts from the colours and background the phone shows now", () => {
-    expect(draft("violet").accent).toMatch(/violet|indigo/);
+    expect(draft("iris").accent).toMatch(/violet|indigo/);
     expect(draft("carbon")).toMatchObject({ accent: "mono", picture: "plain" });
     expect(draft("forest", { picture: "pattern-topo" })).toMatchObject({
       surfaceTone: expect.stringMatching(/pine|sage/),
@@ -38,7 +38,7 @@ describe("a new theme", () => {
   });
 
   it("starts from the made theme in use, and leaves a photo out", () => {
-    const active = { ...draft("violet"), id: "mine", name: "Mine", surfaceTone: "ocean" } as const;
+    const active = { ...draft("iris"), id: "mine", name: "Mine", surfaceTone: "ocean" } as const;
     const next = draft("carbon", {
       customThemes: [active],
       activeCustomThemeId: "mine",

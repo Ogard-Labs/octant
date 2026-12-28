@@ -1,6 +1,6 @@
 import type { ThemePresetId } from "@octant/contracts/theme";
-import { meetsContrast } from "./contrast";
-import { oklchToHex, parseHexColor } from "./color";
+import { meetsContrast, readableAccent, workspaceSurfaces } from "./contrast";
+import { contrastRatio, oklchToHex, parseHexColor } from "./color";
 import {
   DEFAULT_DARK_TOKENS,
   DEFAULT_LIGHT_TOKENS,
@@ -25,81 +25,86 @@ export interface ThemePresetValidation {
   readonly errors: ReadonlyArray<string>;
 }
 
+// Defaults come first, then true-black OLED and neutral themes together, then
+// the chromatic themes in smooth OKLCH hue order (red through rose).
 export const BUILT_IN_THEME_PRESET_IDS = [
   "system",
   "light",
   "dark",
-  "octant",
-  "moss",
-  "lagoon",
-  "harbor",
-  "iris",
-  "rose",
-  "ember",
+  "monolith",
   "ink",
-  "coral",
-  "clay",
-  "sand",
-  "olive",
-  "mint",
-  "sky",
-  "slate",
-  "plum",
-  "ash",
   "obsidian",
   "onyx",
+  "carbon",
+  "slate",
+  "ash",
+  "crimson",
+  "coral",
+  "clay",
+  "ember",
+  "octant",
+  "sand",
+  "olive",
+  "moss",
+  "mint",
+  "lagoon",
+  "sky",
+  "harbor",
+  "cobalt",
+  "iris",
+  "plum",
+  "rose",
 ] as const;
 export type BuiltInThemePresetId = (typeof BUILT_IN_THEME_PRESET_IDS)[number];
 export const MAX_THEME_PATTERN_INKS = 6;
 
 const LIGHT_OCTANT_TOKENS: Readonly<Record<string, string>> = {
   ...DEFAULT_LIGHT_TOKENS,
-  "app-background": "#edece7",
-  chrome: "#e9e8e3",
-  sidebar: "#eeede8",
+  "app-background": "#e8e6e0",
+  chrome: "#e8e6e0",
+  sidebar: "#e8e6e0",
   workspace: "#f2f1ed",
-  floating: "#e6e5e0",
-  control: "#e7e6e0",
-  "control-hover": "#dfded7",
-  "control-pressed": "#d6d5cd",
-  border: "#d5d4d0",
-  "border-strong": "#bdbcb7",
-  "divider-strong": "#8c8b86",
-  "text-strong": "#32312a",
-  "text-primary": "#4b4a43",
-  "text-secondary": "#5b5a54",
-  "text-muted": "#686761",
-  "text-faint": "#9c9b96",
-  "primary-foreground": "#14130f",
-  "focus-ring": "#8a6218",
-  selection: "#d9d8d4",
-  accent: "#d9a441",
-  "accent-foreground": "#14130f",
-  "accent-text": "#8a6218",
+  floating: "#f8f7f4",
+  control: "#e5e3dc",
+  "control-hover": "#dbd8d0",
+  "control-pressed": "#cfccc2",
+  border: "#d4d1c9",
+  "border-strong": "#b8b4aa",
+  "divider-strong": "#706e66",
+  "text-strong": "#1d1c18",
+  "text-primary": "#2f2e28",
+  "text-secondary": "#4c4a42",
+  "text-muted": "#615f57",
+  "text-faint": "#94928a",
+  "primary-foreground": "#ffffff",
+  "focus-ring": "#966912",
+  selection: "#dedcd4",
+  accent: "#966912",
+  "accent-foreground": "#ffffff",
+  "accent-text": "#7c550a",
 };
 
 const DARK_OCTANT_TOKENS: Readonly<Record<string, string>> = {
   ...DEFAULT_DARK_TOKENS,
-  "app-background": "#0e0d0a",
-  chrome: "#12110d",
-  sidebar: "#11100c",
+  "app-background": "#0e0d09",
+  chrome: "#0e0d09",
+  sidebar: "#0e0d09",
   workspace: "#14130f",
-  floating: "#1c1b16",
-  control: "#232219",
-  "control-hover": "#2a2920",
-  "control-pressed": "#322f25",
-  border: "#312f2c",
-  "border-strong": "#494844",
-  "divider-strong": "#898883",
-  "text-strong": "#d1d0cc",
-  "text-primary": "#b4b3af",
-  "text-secondary": "#999894",
-  // Clears 4.5:1 on the workspace and the sidebar, the surfaces a meta line is read on.
-  "text-muted": "#858480",
-  "text-faint": "#5d5c58",
+  floating: "#211f19",
+  control: "#26241d",
+  "control-hover": "#2f2d25",
+  "control-pressed": "#39362d",
+  border: "#2d2b24",
+  "border-strong": "#47443b",
+  "divider-strong": "#8c897f",
+  "text-strong": "#edebe6",
+  "text-primary": "#dad8d2",
+  "text-secondary": "#aba8a0",
+  "text-muted": "#8a877f",
+  "text-faint": "#5f5c55",
   "primary-foreground": "#14130f",
   "focus-ring": "#d9a441",
-  selection: "#353430",
+  selection: "#2e2c25",
   accent: "#d9a441",
   "accent-foreground": "#14130f",
   "accent-text": "#d9a441",
@@ -113,243 +118,386 @@ interface TintedPresetSpec {
   readonly hue: number;
   /** Accent hue when the controls should contrast with the surface tint. */
   readonly accentHue?: number;
-  /** Accent chroma; most hues carry 0.13, a quieter one less. */
+  /** Accent chroma; most hues carry 0.14, a quieter one less. */
   readonly chroma?: number;
+  /** Light-mode accent chroma override when sRGB gamut needs a calmer or richer step. */
+  readonly lightChroma?: number;
+  /** Dark-mode accent OKLCH lightness (keeps warm/deep hues jewel-toned instead of pastel). */
+  readonly darkAccentL?: number;
+  /** Light-mode accent OKLCH lightness (keeps warm hues rich instead of muddy). */
+  readonly lightAccentL?: number;
   /** True-black surfaces for OLED screens. */
   readonly ink?: boolean;
-  /** How strongly the surfaces lean toward the hue; 1 is the usual faint tint. */
+  /** Pure zero-chroma monochrome surfaces and ink accent. */
+  readonly mono?: boolean;
+  /** How strongly the surfaces lean toward the hue; 1 is the usual subtle tint. */
   readonly surface?: number;
+  /** Subtle dark-mode workspace lightness shift for deeper grounds. */
+  readonly darkLShift?: number;
+  /** Light-mode workspace OKLCH lightness for warm/matte paper presets. */
+  readonly lightWorkspaceL?: number;
   /** A bounded palette for the application-ground artwork. */
   readonly patternPalette?: ReadonlyArray<string>;
 }
 
-// A colour preset is one hue applied twice: faintly to every surface, so the
-// page leans toward it, and fully to the accent, focus ring, and accent text.
-// Lightness is fixed per role, so every preset clears the same text and
-// control contrast bars the graphite default does; a hue the screen cannot
-// show at that lightness gives up chroma rather than contrast.
+// Each tinted preset matches System's 5-step ink hierarchy and calm sidebar
+// separation while leaning surfaces and accents toward its own hue. Accent
+// lightness varies per hue family so reds, oranges, and deep blues stay rich
+// rather than washing out into pastels in dark or brown in light, while
+// `accent-text` is held to normal-text contrast on every surface.
 function tintedTokens(mode: ThemePresetMode, spec: TintedPresetSpec): Record<string, string> {
-  const chroma = spec.chroma ?? 0.13;
-  const lean = spec.surface ?? 1;
+  const chroma = spec.chroma ?? 0.14;
+  const lean = spec.mono === true ? 0 : (spec.surface ?? 1);
+  const accentHue = spec.accentHue ?? spec.hue;
   const color = (l: number, c: number) => oklchToHex({ l, c, h: spec.hue });
-  const accent = (l: number) => oklchToHex({ l, c: chroma, h: spec.accentHue ?? spec.hue });
+  const accentFor = (l: number, c: number) => oklchToHex({ l, c, h: accentHue });
+
   if (mode === "light") {
-    return {
+    const starkWhite = spec.ink === true;
+    const isMono = spec.mono === true;
+    const wsL = spec.lightWorkspaceL ?? (starkWhite ? 1 : 0.99);
+    const lLean = starkWhite || isMono ? 0 : lean;
+    const workspace = starkWhite ? "#ffffff" : color(wsL, 0.005 * lLean);
+    const sidebar = starkWhite
+      ? isMono
+        ? "#f0f0f2"
+        : "#f0f1f4"
+      : color(wsL - 0.036, 0.01 * lLean);
+    const control = starkWhite
+      ? isMono
+        ? "#ebebee"
+        : "#eceef2"
+      : color(wsL - 0.046, 0.011 * lLean);
+    const floating = starkWhite ? "#ffffff" : color(Math.min(1, wsL + 0.005), 0.004 * lLean);
+    const accent = isMono
+      ? starkWhite
+        ? "#141416"
+        : "#26272c"
+      : accentFor(spec.lightAccentL ?? 0.47, spec.lightChroma ?? chroma);
+    const darkInk = isMono ? "#141416" : color(0.16, 0.015);
+    const accentFg =
+      contrastRatio("#ffffff", accent) >= contrastRatio(darkInk, accent) ? "#ffffff" : darkInk;
+    const base: Record<string, string> = {
       ...DEFAULT_LIGHT_TOKENS,
-      "app-background": color(0.965, 0.006 * lean),
-      chrome: color(0.965, 0.006 * lean),
-      sidebar: color(0.965, 0.006 * lean),
-      workspace: color(0.995, 0.003 * lean),
-      floating: color(0.985, 0.005 * lean),
-      control: color(0.95, 0.008 * lean),
-      "control-hover": color(0.925, 0.01 * lean),
-      "control-pressed": color(0.9, 0.012 * lean),
-      border: color(0.9, 0.01 * lean),
-      "border-strong": color(0.78, 0.012 * lean),
-      "divider-strong": color(0.55, 0.015 * lean),
-      "text-strong": color(0.24, 0.012),
-      "text-primary": color(0.41, 0.013),
-      "text-secondary": color(0.445, 0.015),
-      "text-muted": color(0.525, 0.015),
-      "text-faint": color(0.707, 0.012),
-      selection: color(0.93, 0.025),
-      accent: accent(0.46),
-      "accent-text": accent(0.46),
-      "focus-ring": accent(0.46),
-      "accent-foreground": "#ffffff",
-      "primary-foreground": "#ffffff",
+      "app-background": sidebar,
+      chrome: sidebar,
+      sidebar,
+      workspace,
+      floating,
+      control,
+      "control-hover": starkWhite
+        ? isMono
+          ? "#e0e0e4"
+          : "#e2e4ea"
+        : color(wsL - 0.072, 0.013 * lLean),
+      "control-pressed": starkWhite
+        ? isMono
+          ? "#d4d4d9"
+          : "#d5d8e0"
+        : color(wsL - 0.1, 0.015 * lLean),
+      border: starkWhite ? "#dfe1e7" : color(wsL - 0.088, 0.013 * lLean),
+      "border-strong": starkWhite ? "#b9bdc7" : color(wsL - 0.198, 0.015 * lLean),
+      "divider-strong": color(0.548, starkWhite || isMono ? 0.004 : 0.015 * Math.min(lean, 1.3)),
+      "text-strong": color(0.208, starkWhite || isMono ? 0.004 : 0.012),
+      "text-primary": color(0.296, starkWhite || isMono ? 0.004 : 0.013),
+      "text-secondary": color(0.425, starkWhite || isMono ? 0.004 : 0.015),
+      "text-muted": color(0.52, starkWhite || isMono ? 0.004 : 0.015),
+      "text-faint": color(0.703, starkWhite || isMono ? 0.004 : 0.012),
+      selection: starkWhite ? "#e9ebf0" : color(wsL - 0.056, 0.022 * Math.min(lLean, 1.4)),
+      accent,
+      "accent-text": accent,
+      "focus-ring": accent,
+      "accent-foreground": accentFg,
+      "primary-foreground": accentFg,
     };
+    const surfaces = workspaceSurfaces(base, "light");
+    base["accent-text"] = readableAccent(accent, "light", [
+      surfaces.base,
+      surfaces.card,
+      surfaces.decision,
+      sidebar,
+      floating,
+    ]);
+    return base;
   }
-  const tint = (spec.ink === true ? 0.008 : 0.012) * lean;
-  const l =
-    spec.ink === true
-      ? {
-          app: 0.06,
-          chrome: 0.08,
-          sidebar: 0.05,
-          workspace: 0.1,
-          floating: 0.16,
-          control: 0.2,
-          hover: 0.24,
-          pressed: 0.28,
-          border: 0.22,
-          borderStrong: 0.34,
-          divider: 0.635,
-          selection: 0.22,
-        }
-      : {
-          app: 0.17,
-          chrome: 0.18,
-          sidebar: 0.155,
-          workspace: 0.21,
-          floating: 0.25,
-          control: 0.285,
-          hover: 0.315,
-          pressed: 0.345,
-          border: 0.3,
-          borderStrong: 0.4,
-          divider: 0.635,
-          selection: 0.3,
-        };
-  // An OLED preset's page really is black: the pixels switch off. The
-  // reading surface and controls keep a little lightness so edges still show.
-  const ground = spec.ink === true ? "#000000" : undefined;
-  return {
+
+  const isOled = spec.ink === true;
+  const isMono = spec.mono === true;
+  const shift = spec.darkLShift ?? 0;
+  const tint = (isOled ? 0.01 : 0.015) * lean;
+  const wsL = isOled ? 0.128 : 0.196 + shift;
+  const sidebar = isOled ? "#000000" : color(wsL - 0.029, tint);
+  const workspace = color(wsL, tint);
+  const floating = color(isOled ? 0.196 : wsL + 0.056, tint);
+  const control = color(isOled ? 0.232 : wsL + 0.08, tint + (lean === 0 ? 0 : 0.003));
+  const accent = isMono ? "#eceef1" : accentFor(spec.darkAccentL ?? 0.7, chroma);
+  const darkInk = isMono ? "#141414" : color(0.15, 0.015);
+  const accentFg =
+    contrastRatio("#ffffff", accent) >= contrastRatio(darkInk, accent) ? "#ffffff" : darkInk;
+  const base: Record<string, string> = {
     ...DEFAULT_DARK_TOKENS,
-    "app-background": ground ?? color(l.app, tint),
-    chrome: ground ?? color(l.chrome, tint),
-    sidebar: ground ?? color(l.sidebar, tint),
-    workspace: color(l.workspace, tint),
-    floating: color(l.floating, tint),
-    control: color(l.control, tint + 0.004),
-    "control-hover": color(l.hover, tint + 0.004),
-    "control-pressed": color(l.pressed, tint + 0.004),
-    border: color(l.border, tint),
-    "border-strong": color(l.borderStrong, tint),
-    "divider-strong": color(l.divider, tint),
-    "text-strong": color(0.895, 0.004),
-    "text-primary": color(0.783, 0.005),
-    "text-secondary": color(0.694, 0.007),
-    // 0.62 clears 4.5:1 on the workspace and the sidebar of every tinted dark
-    // preset, the surfaces a meta line is read on.
-    "text-muted": color(0.62, 0.008),
-    "text-faint": color(0.511, 0.008),
-    selection: color(l.selection, 0.025),
-    accent: accent(0.76),
-    "accent-text": accent(0.76),
-    "focus-ring": accent(0.76),
-    "accent-foreground": color(0.16, 0.02),
-    "primary-foreground": color(0.16, 0.02),
+    "app-background": sidebar,
+    chrome: sidebar,
+    sidebar,
+    workspace,
+    floating,
+    control,
+    "control-hover": color(isOled ? 0.272 : wsL + 0.116, tint + (lean === 0 ? 0 : 0.003)),
+    "control-pressed": color(isOled ? 0.312 : wsL + 0.155, tint + (lean === 0 ? 0 : 0.003)),
+    border: color(isOled ? 0.258 : wsL + 0.096, tint),
+    "border-strong": color(isOled ? 0.365 : wsL + 0.198, tint),
+    "divider-strong": color(0.646, tint),
+    "text-strong": color(0.948, lean === 0 ? 0 : 0.004),
+    "text-primary": color(0.888, lean === 0 ? 0 : 0.005),
+    "text-secondary": color(0.742, lean === 0 ? 0 : 0.007),
+    "text-muted": color(0.638, lean === 0 ? 0 : 0.008),
+    "text-faint": color(0.486, lean === 0 ? 0 : 0.008),
+    selection: color(isOled ? 0.252 : wsL + 0.096, lean === 0 ? 0 : 0.022),
+    accent,
+    "accent-text": accent,
+    "focus-ring": accent,
+    "accent-foreground": accentFg,
+    "primary-foreground": accentFg,
   };
+  const surfaces = workspaceSurfaces(base, "dark");
+  base["accent-text"] = readableAccent(accent, "dark", [
+    surfaces.base,
+    surfaces.card,
+    surfaces.decision,
+    sidebar,
+    floating,
+  ]);
+  return base;
 }
 
-const TINTED_PRESETS: ReadonlyArray<TintedPresetSpec> = [
+const TINTED_PRESETS_BEFORE_BRASS: ReadonlyArray<TintedPresetSpec> = [
+  // True-black OLED themes grouped together.
   {
-    id: "moss",
-    displayName: "Moss",
-    description: "Graphite leaning green, with a moss accent.",
-    hue: 145,
-  },
-  {
-    id: "lagoon",
-    displayName: "Lagoon",
-    description: "Graphite leaning teal, with a lagoon accent.",
-    hue: 195,
-  },
-  {
-    id: "harbor",
-    displayName: "Harbor",
-    description: "Graphite leaning blue, with a harbor accent.",
-    hue: 250,
-  },
-  {
-    id: "iris",
-    displayName: "Iris",
-    description: "Graphite leaning violet, with an iris accent.",
-    hue: 295,
-  },
-  {
-    id: "rose",
-    displayName: "Rose",
-    description: "Graphite leaning rose, with a rose accent.",
-    hue: 355,
-  },
-  {
-    id: "ember",
-    displayName: "Ember",
-    description: "Graphite leaning warm, with an ember accent.",
-    hue: 50,
+    id: "monolith",
+    displayName: "Monolith",
+    description: "True black for OLED screens, with monochrome ink.",
+    hue: 255,
+    mono: true,
+    ink: true,
   },
   {
     id: "ink",
     displayName: "Ink",
     description: "True black for OLED screens, with a cool blue accent.",
-    hue: 240,
-    chroma: 0.12,
-    ink: true,
-  },
-  {
-    id: "coral",
-    displayName: "Coral",
-    description: "Graphite leaning warm pink, with a coral accent.",
-    hue: 20,
-    chroma: 0.14,
-  },
-  {
-    id: "clay",
-    displayName: "Clay",
-    description: "Warm earthen surfaces, with a clay accent.",
-    hue: 35,
-    chroma: 0.09,
-    surface: 1.8,
-  },
-  {
-    id: "sand",
-    displayName: "Sand",
-    description: "Warm paper-like surfaces, with a sand accent.",
-    hue: 85,
-    chroma: 0.11,
-    surface: 1.8,
-  },
-  {
-    id: "olive",
-    displayName: "Olive",
-    description: "Graphite leaning yellow-green, with an olive accent.",
-    hue: 115,
-    chroma: 0.1,
-  },
-  {
-    id: "mint",
-    displayName: "Mint",
-    description: "Graphite leaning cool green, with a mint accent.",
-    hue: 165,
-    chroma: 0.12,
-  },
-  {
-    id: "sky",
-    displayName: "Sky",
-    description: "Graphite leaning light blue, with a sky accent.",
-    hue: 225,
-    chroma: 0.13,
-  },
-  {
-    id: "slate",
-    displayName: "Slate",
-    description: "Cool blue-grey surfaces, with a quiet slate accent.",
     hue: 245,
-    chroma: 0.05,
-    surface: 1.5,
-  },
-  {
-    id: "plum",
-    displayName: "Plum",
-    description: "Graphite leaning magenta, with a plum accent.",
-    hue: 320,
-    chroma: 0.13,
-  },
-  {
-    id: "ash",
-    displayName: "Ash",
-    description: "Warm grey surfaces, with a quiet ash accent.",
-    hue: 70,
-    chroma: 0.03,
-    surface: 1.5,
+    chroma: 0.16,
+    darkAccentL: 0.68,
+    lightAccentL: 0.45,
+    ink: true,
   },
   {
     id: "obsidian",
     displayName: "Obsidian",
     description: "True black for OLED screens, with a violet accent.",
-    hue: 300,
-    chroma: 0.12,
+    hue: 295,
+    chroma: 0.16,
+    darkAccentL: 0.69,
+    lightAccentL: 0.45,
     ink: true,
   },
   {
     id: "onyx",
     displayName: "Onyx",
     description: "True black for OLED screens, with a green accent.",
-    hue: 160,
-    chroma: 0.11,
+    hue: 155,
+    chroma: 0.14,
+    darkAccentL: 0.72,
+    lightAccentL: 0.45,
     ink: true,
+  },
+  // Neutral darks & quiet stones grouped next to the blacks.
+  {
+    id: "carbon",
+    displayName: "Carbon",
+    description: "Pure neutral charcoal, with monochrome ink.",
+    hue: 260,
+    mono: true,
+    darkLShift: -0.015,
+    lightWorkspaceL: 0.975,
+  },
+  {
+    id: "slate",
+    displayName: "Slate",
+    description: "Cool blue-grey surfaces, with a quiet slate accent.",
+    hue: 245,
+    chroma: 0.055,
+    darkAccentL: 0.72,
+    lightAccentL: 0.46,
+    surface: 1.3,
+  },
+  {
+    id: "ash",
+    displayName: "Ash",
+    description: "Warm grey surfaces, with a quiet ash accent.",
+    hue: 68,
+    chroma: 0.035,
+    darkAccentL: 0.73,
+    lightAccentL: 0.46,
+    surface: 1.25,
+  },
+  // Chromatic presets sorted smoothly by OKLCH hue (red -> orange -> brass).
+  {
+    id: "crimson",
+    displayName: "Crimson",
+    description: "Deep garnet surfaces, with a crimson accent.",
+    hue: 18,
+    chroma: 0.19,
+    darkAccentL: 0.57,
+    lightAccentL: 0.48,
+    surface: 1.45,
+    darkLShift: -0.01,
+  },
+  {
+    id: "coral",
+    displayName: "Coral",
+    description: "Graphite leaning warm pink, with a coral accent.",
+    hue: 30,
+    chroma: 0.16,
+    darkAccentL: 0.69,
+    lightAccentL: 0.5,
+    surface: 1.2,
+  },
+  {
+    id: "clay",
+    displayName: "Clay",
+    description: "Warm earthen surfaces, with a clay accent.",
+    hue: 42,
+    chroma: 0.1,
+    darkAccentL: 0.71,
+    lightAccentL: 0.49,
+    surface: 1.55,
+    lightWorkspaceL: 0.982,
+  },
+  {
+    id: "ember",
+    displayName: "Ember",
+    description: "Graphite leaning warm, with an ember accent.",
+    hue: 54,
+    chroma: 0.16,
+    darkAccentL: 0.72,
+    lightAccentL: 0.51,
+    surface: 1.25,
+  },
+];
+
+const TINTED_PRESETS_AFTER_BRASS: ReadonlyArray<TintedPresetSpec> = [
+  // Continuing the OKLCH hue wheel (gold -> green -> teal -> blue -> violet -> rose).
+  {
+    id: "sand",
+    displayName: "Sand",
+    description: "Warm paper-like surfaces, with a sand accent.",
+    hue: 90,
+    chroma: 0.105,
+    darkAccentL: 0.75,
+    lightAccentL: 0.5,
+    surface: 1.55,
+    lightWorkspaceL: 0.978,
+  },
+  {
+    id: "olive",
+    displayName: "Olive",
+    description: "Graphite leaning yellow-green, with an olive accent.",
+    hue: 118,
+    chroma: 0.115,
+    darkAccentL: 0.74,
+    lightAccentL: 0.48,
+    surface: 1.2,
+  },
+  {
+    id: "moss",
+    displayName: "Moss",
+    description: "Graphite leaning green, with a moss accent.",
+    hue: 148,
+    chroma: 0.145,
+    darkAccentL: 0.72,
+    lightAccentL: 0.47,
+    surface: 1.25,
+  },
+  {
+    id: "mint",
+    displayName: "Mint",
+    description: "Graphite leaning cool green, with a mint accent.",
+    hue: 172,
+    chroma: 0.135,
+    darkAccentL: 0.74,
+    lightAccentL: 0.47,
+    surface: 1.15,
+  },
+  {
+    id: "lagoon",
+    displayName: "Lagoon",
+    description: "Graphite leaning teal, with a lagoon accent.",
+    hue: 196,
+    chroma: 0.13,
+    darkAccentL: 0.74,
+    lightAccentL: 0.47,
+    surface: 1.2,
+  },
+  {
+    id: "sky",
+    displayName: "Sky",
+    description: "Graphite leaning light blue, with a sky accent.",
+    hue: 222,
+    chroma: 0.145,
+    darkAccentL: 0.73,
+    lightAccentL: 0.47,
+    surface: 1.15,
+  },
+  {
+    id: "harbor",
+    displayName: "Harbor",
+    description: "Graphite leaning blue, with a harbor accent.",
+    hue: 246,
+    chroma: 0.145,
+    darkAccentL: 0.69,
+    lightAccentL: 0.47,
+    surface: 1.25,
+  },
+  {
+    id: "cobalt",
+    displayName: "Cobalt",
+    description: "Deep navy surfaces, with a cobalt accent.",
+    hue: 262,
+    chroma: 0.195,
+    darkAccentL: 0.57,
+    lightAccentL: 0.48,
+    surface: 1.65,
+    darkLShift: -0.015,
+  },
+  {
+    id: "iris",
+    displayName: "Iris",
+    description: "Graphite leaning violet, with an iris accent.",
+    hue: 292,
+    chroma: 0.155,
+    darkAccentL: 0.69,
+    lightAccentL: 0.47,
+    surface: 1.25,
+  },
+  {
+    id: "plum",
+    displayName: "Plum",
+    description: "Graphite leaning magenta, with a plum accent.",
+    hue: 322,
+    chroma: 0.155,
+    darkAccentL: 0.67,
+    lightAccentL: 0.47,
+    surface: 1.3,
+  },
+  {
+    id: "rose",
+    displayName: "Rose",
+    description: "Graphite leaning rose, with a rose accent.",
+    hue: 350,
+    chroma: 0.155,
+    darkAccentL: 0.68,
+    lightAccentL: 0.48,
+    surface: 1.25,
   },
 ];
 
@@ -401,17 +549,18 @@ export const THEME_PRESETS: ReadonlyArray<ThemePreset> = Object.freeze([
     supportedModes: ["dark"],
     tokens: { dark: DEFAULT_DARK_TOKENS },
   }),
+  ...TINTED_PRESETS_BEFORE_BRASS.map((spec) => makePreset(tintedPreset(spec))),
   makePreset({
     // The id stays "octant" because it is persisted in settings; the name
     // no longer claims to be the product's own look. Octant's default is the
-    // monochrome graphite above; this is one accent among the others.
+    // cool graphite above; this sits at its warm-brass hue (~80°).
     id: "octant" as ThemePresetId,
     displayName: "Brass",
     description: "Warm charcoal with a brass accent.",
     supportedModes: ["light", "dark"],
     tokens: { light: LIGHT_OCTANT_TOKENS, dark: DARK_OCTANT_TOKENS },
   }),
-  ...TINTED_PRESETS.map((spec) => makePreset(tintedPreset(spec))),
+  ...TINTED_PRESETS_AFTER_BRASS.map((spec) => makePreset(tintedPreset(spec))),
 ]);
 
 const PRESET_BY_ID: ReadonlyMap<string, ThemePreset> = new Map(

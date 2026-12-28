@@ -76,33 +76,36 @@ export interface ThemeGroup {
 /** What the page shows of each group before "See all": the first four. */
 const SHOWN_FIRST = 4;
 
+// Defaults, then true-black OLED themes together, then matte neutrals.
 const NEUTRAL: ReadonlyArray<MobileThemePresetId> = [
   "system",
-  "carbon",
-  "graphite",
   "monolith",
-  "titanium",
-  "tungsten",
-  "basalt",
-  "slate",
-  "ash",
   "ink",
   "obsidian",
   "onyx",
+  "carbon",
+  "graphite",
+  "slate",
+  "ash",
 ];
+// Smooth OKLCH hue order (red through rose), matching the desktop preset picker.
 const COLOUR_FIRST: ReadonlyArray<MobileThemePresetId> = [
-  "cobalt",
-  "violet",
   "crimson",
-  "amber",
-  "turquoise",
-  "sakura",
-  "jade",
-  "copper",
-  "glacier",
-  "marigold",
-  "matcha",
-  "cinder",
+  "coral",
+  "clay",
+  "ember",
+  "octant",
+  "sand",
+  "olive",
+  "moss",
+  "mint",
+  "lagoon",
+  "sky",
+  "harbor",
+  "cobalt",
+  "iris",
+  "plum",
+  "rose",
 ];
 
 const LISTED: ReadonlyArray<ListedTheme> = MOBILE_THEME_PRESETS.map((preset) => {

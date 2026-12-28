@@ -69,7 +69,7 @@ describe("theme fallback policy", () => {
       false,
     );
     expect(resolved.mode).toBe("light");
-    expect(resolved.tokens["accent"]).toBe("#d9a441");
+    expect(resolved.tokens["accent"]).toBe("#966912");
 
     const darkResolved = resolveEffectiveTokens(
       makeSettings({
@@ -354,11 +354,11 @@ describe("theme fallback policy", () => {
     it("keeps enabled text readable on the painted workspace, card, composer, selected tab and popup at Soft", () => {
       for (const [mode, id, base, card, composer, selected, popup] of [
         ["dark", "system", "#141519", "#1b1c21", "#1b1c21", "#2a2b2f", "#212228"],
-        ["dark", "moss", "#151a15", "#1b211b", "#1b211b", "#272b27", "#212721"],
-        ["dark", "slate", "#111920", "#172028", "#172028", "#232b31", "#1d262e"],
-        ["dark", "ink", "#020405", "#080c0e", "#080c0e", "#161819", "#0d1215"],
+        ["dark", "moss", "#0f1810", "#162017", "#162017", "#252d26", "#1c261d"],
+        ["dark", "slate", "#0e161d", "#151e25", "#151e25", "#242c32", "#1a242c"],
+        ["dark", "ink", "#05070a", "#0d1014", "#0d1014", "#1c1e21", "#13181c"],
         ["light", "system", "#ffffff", "#f5f6f8", "#ffffff", "#e8e8e9", "#ffffff"],
-        ["light", "octant", "#f2f1ed", "#ecebe6", "#fefefd", "#e0dfda", "#fcfcfb"],
+        ["light", "octant", "#f2f1ed", "#ebe9e4", "#fefefd", "#dddcd7", "#fcfcfb"],
       ] as const) {
         const settings = makeSettings({ mode, [mode + "PresetId"]: id, presetContrast: 0 });
         const { tokens, surfaces } = resolveEffectiveTokens(settings, false);

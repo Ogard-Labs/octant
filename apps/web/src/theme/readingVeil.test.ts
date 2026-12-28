@@ -94,7 +94,9 @@ describe("the veil a thread, a page and Settings are read on", () => {
   it("is thicker where the theme's own ink stops reading sooner", () => {
     const night = builtin("zen-backgrounds/nordic-fjord-aurora.jpg");
     expect(readingVeil(night, page("system light"))).toBe(USUAL_VEIL);
-    expect(readingVeil(night, page("octant light"))).toBeGreaterThan(USUAL_VEIL);
+    expect(readingVeil(night, { ...page("octant light"), ink: "#5c5a54" })).toBeGreaterThan(
+      USUAL_VEIL,
+    );
     // An ink a person set too faint to read anywhere leaves a tenth of the picture.
     expect(readingVeil(night, { ...DARK, ink: DARK.page })).toBe(90);
   });
