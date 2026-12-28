@@ -10,6 +10,8 @@ import {
   type ITheme,
 } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
+import { contrastRatio } from "@octant/theme/color";
+import { LIGHT_SEARCH_HIT } from "@octant/theme/editor-colors";
 import {
   DEFAULT_TERMINAL_COLORS,
   type TerminalColorProjection,
@@ -835,7 +837,9 @@ export function withPromptIconFonts(family: string): string {
 }
 
 /**
- * How a find marks its matches: every match on a wash of the theme's yellow
+ * How a find marks its matches. On a light ground they wear the app's one
+ * search mark, since the theme's yellow is a dark ink there and washed out to
+ * brown. On a dark one every match stands on a wash of the theme's yellow
  * over the ground, the current one stronger. The engine takes only #RRGGBB
  * here, and reports a find's count only when it draws marks, so a colour
  * written another way is turned into hex first, and one that cannot be falls
@@ -844,8 +848,9 @@ export function withPromptIconFonts(family: string): string {
 export function findOptions(colors: TerminalColorProjection, incremental: boolean): ISearchOptions {
   const background = asHex(colors.palette.background) ?? DEFAULT_TERMINAL_COLORS.palette.background;
   const yellow = asHex(colors.palette.yellow) ?? DEFAULT_TERMINAL_COLORS.palette.yellow;
-  const match = mixHex(background, yellow, 0.3) ?? yellow;
-  const active = mixHex(background, yellow, 0.6) ?? yellow;
+  const light = contrastRatio("#000000", background) > contrastRatio("#ffffff", background);
+  const match = light ? LIGHT_SEARCH_HIT.match : (mixHex(background, yellow, 0.3) ?? yellow);
+  const active = light ? LIGHT_SEARCH_HIT.current : (mixHex(background, yellow, 0.6) ?? yellow);
   return {
     incremental,
     decorations: {

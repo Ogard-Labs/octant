@@ -1353,8 +1353,8 @@ are ignored, and everyday words map to the rows' own (dark mode → colour
 scheme presets, password → credentials, delete → purge, telemetry → what
 leaves this machine, connector → MCP). Results rank a row named by the query
 above one that only lists it as a keyword, mark each matched word whole in
-weight rather than a fill (marking only the typed letters split a word in two
-weights), and name the page a row is on ("in Sync", its matched word marked
+weight, with the [search hit's yellow](../../DESIGN.md#colour-roles-and-surfaces) behind it in light
+(2026-12-28; marking only the typed letters split a word in two weights), and name the page a row is on ("in Sync", its matched word marked
 too, so a row found by its page shows why; a tab is named with its page, "in
 Agents & limits › Limits"). A page whose own name holds the
 query ("browser", "diagnos") is the first result, with no note beside it (a

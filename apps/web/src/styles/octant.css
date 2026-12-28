@@ -79,6 +79,15 @@
   --oct-pr-draft: light-dark(#59636e, #9198a1);
   --oct-link: light-dark(#0969da, #4493f8);
 
+  /* ── a search hit ──
+     In light a marker pen's yellow behind the word, and a deeper one for the
+     hit a find stands on. One pair of fixed colours, whatever the theme's
+     warning hue: mixed from it the mark was brown. `LIGHT_SEARCH_HIT` in the
+     theme package is the same pair, for the editor and the terminal. Dark
+     keeps the wash each surface had. */
+  --oct-hit: light-dark(#ffe08a, color-mix(in srgb, var(--octant-warning-text) 26%, transparent));
+  --oct-hit-current: light-dark(#ffbf47, color-mix(in srgb, var(--oct-accent) 60%, transparent));
+
   /* ── tints ──
      Light grounds need a stronger mix to register at all. */
   --oct-accent-soft: light-dark(

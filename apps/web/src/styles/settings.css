@@ -1254,11 +1254,12 @@
   font-weight: 400;
 }
 
-/* The part of the name the query matched: weight, not a fill, so a result
-   never reads as selected. */
+/* The part of the name the query matched: heavier, and in light on the search
+   hit's yellow. No fill in dark, where one read as a selected result. */
 .settings-search-results__match {
-  background: none;
-  color: inherit;
+  background: light-dark(var(--oct-hit), transparent);
+  border-radius: 3px;
+  color: var(--octant-text-primary);
   font-weight: 600;
 }
 

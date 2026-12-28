@@ -23,7 +23,11 @@ import {
   DEFAULT_EDITOR_TYPOGRAPHY,
   type EditorTypographyProjection,
 } from "@octant/theme/typography";
-import { DEFAULT_EDITOR_COLORS, type EditorColorProjection } from "@octant/theme/editor-colors";
+import {
+  DEFAULT_EDITOR_COLORS,
+  LIGHT_SEARCH_HIT,
+  type EditorColorProjection,
+} from "@octant/theme/editor-colors";
 
 interface ModelLease {
   readonly disposeWhenUnused: boolean;
@@ -789,9 +793,25 @@ function applyEditorColors(colors: EditorColorProjection): void {
       // A fifth of the role, not the role itself: diff text is read on it.
       "diffEditor.insertedTextBackground": `${colors.inserted}33`,
       "diffEditor.removedTextBackground": `${colors.removed}33`,
+      ...(colors.mode === "light" ? lightFindColors(colors.foreground) : {}),
     },
   });
   monaco.editor.setTheme(OCTANT_EDITOR_THEME);
+}
+
+/**
+ * A find's matches on a light page wear the app's one search mark, with their
+ * words in the editor's ink so no syntax colour stands on yellow. The other
+ * matches let a tenth of the ground through, since Monaco draws a selection
+ * under them. Dark keeps the editor's own.
+ */
+function lightFindColors(ink: string): Readonly<Record<string, string>> {
+  return {
+    "editor.findMatchBackground": LIGHT_SEARCH_HIT.current,
+    "editor.findMatchForeground": ink,
+    "editor.findMatchHighlightBackground": `${LIGHT_SEARCH_HIT.match}e6`,
+    "editor.findMatchHighlightForeground": ink,
+  };
 }
 
 function sameEditorColors(left: EditorColorProjection, right: EditorColorProjection): boolean {

@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import { LIGHT_SEARCH_HIT } from "@octant/theme/editor-colors";
 import { describe, expect, it } from "vitest";
 import {
   CONTEXT_CATEGORY_ORDER,
@@ -2341,6 +2342,27 @@ describe("the public-block visual language", () => {
       ]) {
         expect(body).toContain("height: var(--oct-menu-row-h);");
         expect(body).toContain("padding-inline: var(--oct-menu-row-inset);");
+      }
+    });
+
+    it("marks a search hit one way in light: the marker's yellow, wherever the app finds words", () => {
+      // Mixed from the warning ink, the mark was brown behind the word.
+      const system = readFileSync(join(webRoot, "styles", "octant.css"), "utf8");
+      expect(system).toMatch(new RegExp(`--oct-hit: light-dark\\(\\s*${LIGHT_SEARCH_HIT.match},`));
+      expect(system).toMatch(
+        new RegExp(`--oct-hit-current: light-dark\\(\\s*${LIGHT_SEARCH_HIT.current},`),
+      );
+      const marks: ReadonlyArray<readonly [file: string, selector: string]> = [
+        ["sidebar-search-results.css", "\\.sidebar-search-result__mark"],
+        ["thread-search.css", "\\.thread-search__result-mark"],
+        ["settings.css", "\\.settings-search-results__match"],
+        ["chat.css", "::highlight\\(transcript-find\\)"],
+      ];
+      for (const [file, selector] of marks) {
+        const css = readFileSync(join(webRoot, "styles", file), "utf8");
+        expect(css, file).toMatch(
+          new RegExp(`${selector} \\{[^}]*background(?:-color)?:[^;]*var\\(--oct-hit\\)`),
+        );
       }
     });
 

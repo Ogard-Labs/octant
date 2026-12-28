@@ -304,6 +304,16 @@ Routine waiting and idle states are neutral. A state, empty or error message
 draws its mark in neutral ink whatever went wrong; warning colour is for an
 actionable warning only.
 
+**A search hit** (2026-12-28) is marked in light like a marker pen:
+`--oct-hit` `#ffe08a` behind the word and `--oct-hit-current` `#ffbf47` behind
+the one a find stands on, with a 3px corner, in the primary ink, which reads at
+4.5:1 or more on both in every light preset. The sidebar's search, the full
+search, Settings, Find in a thread, the editor and the terminal share the pair;
+the engines that draw their own marks take it from `LIGHT_SEARCH_HIT` in the
+theme package. It is one fixed yellow because the theme's warning hue is a dark
+ink in light, and mixed from it the mark was brown. In dark each surface keeps
+its own wash.
+
 **One colour per meaning.** A state's tone, glyph and word come from one table
 (`statusPresentation.ts` and `workPresentation.ts` in the theme package), so the
 same state reads the same everywhere it is shown. No surface keeps a word, a

@@ -191,7 +191,7 @@ html[data-octant-density="compact"] :is(.sidebar-search-result, .sidebar-search-
 /* Mark the same words in the title and matched excerpts. */
 .sidebar-search-result__mark {
   color: var(--oct-fg);
-  background: color-mix(in srgb, var(--octant-warning-text) 26%, transparent);
+  background: var(--oct-hit);
   border-radius: 3px;
   font-weight: var(--oct-weight-medium);
 }
