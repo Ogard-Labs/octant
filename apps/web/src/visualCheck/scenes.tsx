@@ -976,7 +976,7 @@ function RailBesideScene() {
         sidebar={
           <ShellSidebar
             codeNavigation={{ actions }}
-            inboxCount={3}
+            inboxCount={12}
             onAddFolder={noop}
             onOpenArchive={noop}
             onOpenNavigator={noop}

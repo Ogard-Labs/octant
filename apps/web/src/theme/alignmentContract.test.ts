@@ -487,11 +487,21 @@ describe("the shell's edges and gaps", () => {
     expect(badge).toContain("font-variant-numeric: tabular-nums;");
   });
 
-  it("seats the rail's count inside its face's top-right corner, parted from the glyph by the rail's own ground", () => {
+  it("steps the rail's count past its face's top-right corner, so the glyph under it stays whole", () => {
     const badge = rule(shell, ".sidebar-rail__badge");
-    expect(badge).toContain("top: 1px;");
-    expect(badge).toContain("right: 1px;");
-    expect(badge).toContain("box-shadow: 0 0 0 2px var(--octant-sidebar, transparent);");
+    expect(badge).toContain("top: -3px;");
+    expect(badge).toContain("right: -6px;");
+    // "99+" is as wide as the glyph, so it stands over it.
+    expect(rule(shell, ".sidebar-rail__badge[data-over]")).toContain("top: -5px;");
+    // The ring is the ground the rail stands on: the sidebar's beside the list,
+    // the page's while the list is hidden.
+    expect(badge).toContain("box-shadow: 0 0 0 2px var(--sidebar-rail-ground);");
+    expect(rule(shell, ".sidebar-rail")).toContain(
+      "--sidebar-rail-ground: var(--octant-workspace-base);",
+    );
+    expect(rule(shell, ".sidebar-rail--beside")).toContain(
+      "--sidebar-rail-ground: var(--octant-sidebar);",
+    );
     // The 36px face sits with 8px either side inside the 52px rail.
     expect(8 + 36 + 8).toBe(Number(/--oct-rail-w:\s*(\d+)px/.exec(octant)?.[1]));
   });

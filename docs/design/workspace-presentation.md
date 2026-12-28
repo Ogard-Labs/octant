@@ -1173,7 +1173,7 @@ in strong ink when selected. The button is its face, and faces sit 4px apart,
 selected place keeps its glyph and takes the borderless
 face fill and strong ink; how many wait stands on the glyph's
 upper trailing corner as a 16px pill in the accent with the number in it, ringed 2px in the
-rail's own ground, and the accessible name and the tooltip say it in words (maintainer
+rail's own ground and clear of all but the glyph's corner, and the accessible name and the tooltip say it in words (maintainer
 decision, 2026-12-26: a bare dot said that something waited and not how much). A
 Project's mark carries an 8px dot at the same corner for what its threads come to, one at a
 time: amber where one asks, green where one finished unread, the accent while one

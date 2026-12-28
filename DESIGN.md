@@ -1609,9 +1609,11 @@ and 8px clearance on either side. The first face begins at y 44. A 4px gap
 puts the centres 40px apart. A divider is a 16px rule centred in an 8px box, which keeps every face under
 it on the same grid. The current face takes the borderless
 `--oct-wash-selected`, and strong ink, on the same drawing, while the pointed-at face takes `--oct-wash-hover` and the reading ink (`--oct-fg`).
-A control whose menu is open keeps the active face treatment. How many threads wait stands on the glyph's upper corner as a 16px pill in the
-accent with the number in it, ringed 2px in the rail's own ground (maintainer
-decision, 2026-12-26; a bare dot said that something waited and not how much). A
+A control whose menu is open keeps the active face treatment. How many threads wait stands on the Inbox glyph's upper corner as a 16px pill in the
+accent with the number in it, ringed 2px in the ground the rail stands on (maintainer
+decision, 2026-12-26; a bare dot said that something waited and not how much). The
+pill steps past the face, so it covers no more than a corner of the glyph, and "99+",
+as wide as the glyph, stands over it (2026-12-28: inside the face it hid a quarter of the tray). A
 pinned Project's mark carries an 8px dot at the same corner for what its threads come
 to, one at a time: amber where one asks, green where one finished unread, the accent
 while one works. Amber as a mark or a dot is `--oct-held-mark`, the warning ink with
