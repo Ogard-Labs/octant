@@ -127,10 +127,10 @@ a selected tool; the composer's strip has the parts and the order the real one
 has (a start screen's Project and branch or a thread's branch, then the model,
 its reasoning, the access level and a thread's context ring). The sample stands
 on the two grounds and the one line of the window itself, opaque
-or as the glass would tint them. Beyond which screen it shows (**Start screen** or **Thread**) and its size it has no controls of its own: it follows the real theme, scheme, transparency and background as they are chosen, and draws the
-chosen background with the renderer the window uses, faded toward the foot and calm behind the question and
-the composer as the workspace draws it, so what is seen is what the
-workspace gets; Light, Dark and Glass switches for the preview alone stood beside
+or as the glass would tint them over a quiet grey desktop, which lends them no colour of its own. Beyond which screen it shows (**Start screen** or **Thread**) and its size it has no controls of its own: it follows the real theme, scheme, transparency and background as they are chosen, and draws the
+chosen background with the renderer the window uses, faded toward the foot and cleared behind the question and
+the composer, which stand as on New thread, so what is seen is what the
+workspace gets (a picture had no clearing until 2026-12-28, and its question was dark on a night sky); Light, Dark and Glass switches for the preview alone stood beside
 the real ones and answered to neither. Reduced transparency and increased contrast keep
 the sample opaque. At preview widths up to 680px or 48em, whichever is wider, start with
 the conversation so the saved controls are in reach. **Full preview** expands

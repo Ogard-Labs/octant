@@ -1242,6 +1242,33 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     ),
   },
   {
+    // A dark picture behind the preview's question, and the neutral desktop its
+    // sidebar lets through.
+    id: "settings-background-picture",
+    render: () => (
+      <SettingsView
+        initialDeepLink={{ section: "appearance", setting: "app-background" }}
+        nativeBoundsAvailable
+        onResetLayout={noop}
+        onResetNativeBounds={noop}
+        onSearchChange={noop}
+        onSettingsChange={noop}
+        search=""
+        settings={defaultShellSettings()}
+        sidebarVibrancySupported
+        themeController={themeController({
+          ...DEFAULT_THEME_SETTINGS,
+          appBackground: {
+            ...DEFAULT_THEME_SETTINGS.appBackground,
+            kind: "builtin",
+            presetId: "lofoten-night",
+            effect: "none",
+          },
+        })}
+      />
+    ),
+  },
+  {
     // The character field's Adjust fold, open, with a set of its own.
     id: "settings-background-custom",
     render: () => (

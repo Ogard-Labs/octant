@@ -222,6 +222,22 @@ function currentEffect(background: AppBackground): AppBackgroundEffect {
 }
 
 /** The pixel field is always printed, so it offers only the two prints. */
+/**
+ * The dials a photo ground starts with. A first photo is shown as a picture of
+ * ours is, whole and as it is: the stored dials say 42% and a dither, which is
+ * how a photo saved before the effects existed is still drawn.
+ */
+function photoDials(background: AppBackground) {
+  const dials = carry(background);
+  const untouched = dials.photoOpacity === DEFAULT_THEME_SETTINGS.appBackground.photoOpacity;
+  if (background.kind === "photo") return dials;
+  return {
+    ...dials,
+    effect: dials.effect ?? ("none" as const),
+    ...(untouched ? { photoOpacity: 100 as AppBackgroundPercent } : {}),
+  };
+}
+
 const FIELD_EFFECTS = [
   { id: "pixelate", label: "Pixelate" },
   { id: "dither", label: "Dither" },
@@ -474,7 +490,7 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
   const withPhoto = (backgroundId: SidebarBackgroundMetadata["id"]): AppBackground =>
     choice === "pixels" && field
       ? { ...carry(background), kind: "pixels", scene: "picture", backgroundId }
-      : { ...carry(background), kind: "photo", backgroundId };
+      : { ...photoDials(background), kind: "photo", backgroundId };
 
   const pick = (photo: SidebarBackgroundMetadata) => {
     setStatus(undefined);
@@ -538,7 +554,7 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
       case "photo":
         return lastPhoto.current === undefined
           ? undefined
-          : { ...dials, kind: source, backgroundId: lastPhoto.current };
+          : { ...photoDials(background), kind: source, backgroundId: lastPhoto.current };
       case "pixels":
         return field ? background : { ...dials, kind: source, scene: dials.scene ?? "ridges" };
       case "characters":

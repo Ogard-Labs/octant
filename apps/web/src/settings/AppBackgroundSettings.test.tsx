@@ -128,7 +128,14 @@ describe("AppBackgroundSettings", () => {
     expect(photos.list).toHaveBeenCalled();
     await user.click(await screen.findByRole("radio", { name: "harbour.png" }));
 
-    expect(onChange).toHaveBeenLastCalledWith({ ...dials, kind: "photo", backgroundId: PHOTO_ID });
+    // A first photo starts as a picture of ours does: whole, with no print over it.
+    expect(onChange).toHaveBeenLastCalledWith({
+      ...dials,
+      kind: "photo",
+      backgroundId: PHOTO_ID,
+      effect: "none",
+      photoOpacity: 100,
+    });
   });
 
   it("draws the picture its tile shows at once, and opens the catalog for another", async () => {

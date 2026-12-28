@@ -197,6 +197,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     narrow: true,
     waitFor: '[data-setting-id="next-message-suggestions-work"]',
   },
+  { id: "settings-background-picture" },
   {
     id: "settings-background-custom",
     open: ".settings-app-background__adjust > summary",

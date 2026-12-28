@@ -2300,13 +2300,14 @@ textarea.settings-view__text-input {
   z-index: 1;
 }
 
-/* The start screen: the question in the background's upper half, where a scene
-   keeps its sky empty, and the composer at the foot. */
+/* The start screen as New thread stands: the question a third of the way down,
+   the composer under it, and the foot left to the background. */
 .settings-appearance-preview__body[data-view="start"] .settings-appearance-preview__conversation {
-  min-height: 240px;
-  align-content: space-between;
+  min-height: 260px;
+  align-content: start;
+  gap: var(--oct-space-4);
   padding-inline: max(var(--oct-space-4), 14%);
-  padding-block: 48px var(--oct-space-6);
+  padding-block: 56px 60px;
 }
 
 .settings-appearance-preview__question {
@@ -2319,12 +2320,15 @@ textarea.settings-view__text-input {
   text-align: center;
 }
 
-/* What is seen here is what the workspace gets, so the picture takes the ramp
-   the workspace gives it (surface.css), and a drawn one keeps a fifth of its
-   strength behind the question and the composer, as it does behind the start
-   screen's column (appBackdropColumn.ts). */
+/* What is seen here is what the workspace gets, so the ground takes the ramps
+   and the clearing New thread gives it, at the sample's size (surface.css). Shown
+   behind start screens, a picture keeps a quarter of its strength in an oval round
+   the question and the composer, and a drawn ground a fifth down their column
+   (appBackdropColumn.ts). Behind everything it keeps its strength and the column
+   lies on a wash of the page. */
 .settings-appearance-preview__conversation .app-backdrop {
   --preview-column: linear-gradient(currentColor, currentColor);
+  z-index: -1;
 }
 
 .settings-appearance-preview__conversation[data-ground-scope="everywhere"] .app-backdrop {
@@ -2332,6 +2336,43 @@ textarea.settings-view__text-input {
 }
 
 .settings-appearance-preview__body[data-view="start"]
+  .settings-appearance-preview__conversation[data-ground-scope="everywhere"]:has(
+    > .app-backdrop
+  )::before {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  background: radial-gradient(
+    ellipse 54% 74% at 50% 45%,
+    color-mix(in srgb, var(--octant-workspace-base) 84%, transparent),
+    color-mix(in srgb, var(--octant-workspace-base) 50%, transparent) 60%,
+    transparent 100%
+  );
+  content: "";
+  pointer-events: none;
+}
+
+.settings-appearance-preview__body[data-view="start"]
+  .settings-appearance-preview__conversation[data-ground-scope="everywhere"]
+  .settings-appearance-preview__question {
+  text-shadow:
+    0 0 var(--oct-space-1) var(--octant-workspace-base),
+    0 0 var(--oct-space-3) var(--octant-workspace-base);
+}
+
+.settings-appearance-preview__body[data-view="start"]
+  .settings-appearance-preview__conversation[data-ground-scope="welcome"]
+  .app-backdrop {
+  --preview-column: radial-gradient(
+    ellipse 62% 72% at 50% 45%,
+    color-mix(in srgb, currentColor 24%, transparent) 42%,
+    color-mix(in srgb, currentColor 40%, transparent) 70%,
+    currentColor 100%
+  );
+}
+
+.settings-appearance-preview__body[data-view="start"]
+  .settings-appearance-preview__conversation[data-ground-scope="welcome"]
   .app-backdrop:is([data-octant-app-backdrop="pixels"], [data-octant-app-backdrop="characters"]) {
   --preview-column: linear-gradient(
     to right,
@@ -2614,16 +2655,15 @@ textarea.settings-view__text-input {
   text-align: start;
 }
 
-/* Miniature wallpaper behind the preview window is fixed so the translucency
-   difference between Off, Sidebar, and Window is legible in every theme. */
+/* A quiet neutral desktop behind the sample window, two soft shapes on grey, so
+   what Sidebar and Window let through is legible in every theme and the sample
+   lends the sidebar no hue of its own. */
 /* ui-style-exception: fixed-scheme */
 .settings-appearance-preview__body:is([data-glass="sidebar"], [data-glass="window"]) {
   --preview-wallpaper:
-    radial-gradient(circle at 18% 24%, #f59e0b 0%, transparent 48%),
-    radial-gradient(circle at 74% 30%, #ec4899 0%, transparent 52%),
-    radial-gradient(circle at 84% 80%, #38bdf8 0%, transparent 54%),
-    radial-gradient(circle at 46% 86%, #8b5cf6 0%, transparent 52%),
-    linear-gradient(135deg, #1e1b4b 0%, #3b1d6a 52%, #0c4a6e 100%);
+    radial-gradient(circle at 12% 18%, #e4e6ea 0%, transparent 46%),
+    radial-gradient(circle at 70% 88%, #2b2e34 0%, transparent 56%),
+    linear-gradient(135deg, #a6aab2 0%, #6b7079 52%, #3f434a 100%);
 }
 
 /* A labelled control inside a group is a row of that group, so it takes the
@@ -3661,6 +3701,11 @@ html[data-octant-increased-contrast="true"]
   border: 1px solid var(--oct-hairline-strong);
   border-radius: 3px;
   background: var(--oct-composer-tint, var(--octant-card));
+}
+
+/* The names keep off the preview by the step every row keeps to its hairline. */
+.settings-ground-tiles ~ .settings-appearance-preview {
+  margin-top: var(--oct-space-4);
 }
 
 .settings-ground-tile__label {

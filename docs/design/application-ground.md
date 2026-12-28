@@ -152,7 +152,10 @@ contrast and reduced motion behave as before, and a row without these values dra
 A still sample beside the editable characters puts foreground text over the
 current valid set on an opaque surface. Increased contrast hides the pattern,
 just as it does on the page.
-A photo ground comes from the host's background image library (at most 8 MiB and 4096 × 4096, PNG, JPEG or WebP). The host refuses to delete a photo while it is showing, and the ground's settings are kept when the person switches between kinds. The plain
+A photo ground comes from the host's background image library (at most 8 MiB and 4096 × 4096, PNG, JPEG or WebP). A person's first photo is shown as a built-in picture is, whole and with no effect, and **Photo
+strength** draws it fainter (2026-12-28; until then it started at 42% under a dither). A photo saved before keeps
+the strength and effect it has. It is the person's own picture, so it has no light print: a dark one stays dark in a
+light window. The host refuses to delete a photo while it is showing, and the ground's settings are kept when the person switches between kinds. The plain
 page also keeps which ground it replaced (its kind, and the picture or photo it
 named), saved with the theme so it holds across a restart. Picking its tile on
 Settings › Appearance again brings that ground back as it was: the same picture, its
