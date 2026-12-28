@@ -1105,7 +1105,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
      behind start screens only is too faint to need it: the list's times and
      captions grew brighter each time a start screen opened, and went back in a
      thread. Behind everything the list keeps one ink, and there Ridges greys a
-     light sidebar to 3.9:1. */
+     light sidebar to 3.9:1 and lights a dark one to 4.3:1. */
   :where(
       html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
     )
@@ -1122,22 +1122,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
     .shell--app-backdrop-sidebar.shell-frame:not(
       .shell--material-translucent,
       .shell--sidebar-collapsed
-    ):has(
-      > .app-backdrop:is([data-octant-app-backdrop="photo"], [data-octant-app-backdrop="builtin"])
-    )
-    > :is(.sidebar-rail, .sidebar),
-  :where(
-      html[data-octant-theme-mode="light"]:not(
-          [data-octant-reduced-transparency="true"],
-          [data-octant-increased-contrast="true"]
-        )
-    )
-    .shell--app-backdrop-sidebar.shell-frame:not(
-      .shell--material-translucent,
-      .shell--sidebar-collapsed
-    ):has(
-      > .app-backdrop:is([data-octant-app-backdrop="pixels"], [data-octant-app-backdrop="flowing"])
-    )
+    ):has(> .app-backdrop:not([data-octant-app-backdrop="characters"]))
     > :is(.sidebar-rail, .sidebar) {
     --octant-text-muted: var(--octant-text-secondary);
     --oct-meta: var(--octant-text-secondary);
@@ -1687,8 +1672,9 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    and it stands past the calm the question has. No glow carries a quiet ink over
    a bright picture: it read at 1.8:1 over an aurora and at 3:1 over wood. So it
    lies on a soft strip of the page, whichever setting put the ground there, and
-   steps its ink up as a page does (below). */
-.shell-frame:has(> .app-backdrop) .composer-row[data-start] {
+   steps its ink up as a page does (below). What a draft still needs before it
+   can be sent stands lower still, on a strip of its own. */
+.shell-frame:has(> .app-backdrop) :is(.composer-row[data-start], .code-home__project-setup) {
   position: relative;
   isolation: isolate;
 }
@@ -1699,7 +1685,8 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   --oct-meta: var(--octant-text-secondary);
 }
 
-.shell-frame:has(> .app-backdrop) .composer-row[data-start]::before {
+.shell-frame:has(> .app-backdrop)
+  :is(.composer-row[data-start], .code-home__project-setup)::before {
   position: absolute;
   z-index: -1;
   inset: var(--oct-space-1) calc(-1 * var(--oct-space-2)) 0;

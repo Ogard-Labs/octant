@@ -254,8 +254,9 @@ the other way: over a bright picture the quiet text read at 3.7:1.
 
 **Quiet text over a ground.** A page's meta ink takes the secondary ink, and so do a
 transcript's times in an opaque window, except over the ASCII field, which is too faint to
-need it. The sidebar's does over a picture, and in a light window over a scene or Flowing
-colour shown behind everything, where Ridges greyed its times to 3.9:1.
+need it. The sidebar's does over a picture, and over a scene or Flowing
+colour shown behind everything, where Ridges took its times to 3.9:1 in a light window
+and 4.3:1 in a dark one (dark since 2026-12-28).
 
 A start screen (a welcome or a new thread) is the one exception and
 stays open on the ground, but only its stage, with the ground behind start
@@ -318,6 +319,7 @@ The glow covers, blurs and recolours nothing else. The line under the composer's
 and no glow carries a quiet ink over a bright picture: it read at 1.8:1 over an aurora. So
 it lies on a soft strip, the page's colour at 84%, feathered 8px past its words, whichever
 setting put the ground there, and takes the secondary ink, except over the ASCII field
-(2026-12-28). A
+(2026-12-28). What a draft still needs before it can be sent (a provider, a model, a
+Project) stands under that line on a strip of its own. A
 conversation pane's header shares the conversation's reading surface, edge to edge, so
 no text sits straight on a busy photo.

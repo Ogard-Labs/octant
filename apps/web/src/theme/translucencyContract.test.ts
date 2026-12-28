@@ -1069,6 +1069,20 @@ describe("window glass", () => {
     expect(settings).toContain(
       `${preview}[data-ground-scope="everywhere"] .app-backdrop { --oct-ground-fade: var(--oct-ground-foot); }`,
     );
+    // And New thread's clearing: the question stood dark on a dark picture.
+    const start = `.settings-appearance-preview__body[data-view="start"] ${preview}`;
+    const clearing =
+      settings.split(`${start}[data-ground-scope="welcome"] .app-backdrop {`)[1]?.split("}")[0] ??
+      "";
+    for (const share of ["24%", "40%"]) {
+      expect(clearing).toContain(`color-mix(in srgb, currentColor ${share}, transparent)`);
+      expect(flatten(read("styles/surface.css"))).toContain(
+        `color-mix(in srgb, currentColor ${share}, transparent)`,
+      );
+    }
+    expect(settings).toContain(
+      `${start}[data-ground-scope="everywhere"]:has( > .app-backdrop )::before {`,
+    );
     expect(settings).not.toMatch(/--oct-ground-(?:fade|foot): linear-gradient/);
   });
 });
@@ -1332,7 +1346,8 @@ describe("the ground behind a thread and Home", () => {
     // A picture greys the sidebar over it too, whichever setting put it there.
     // A drawn ground behind start screens only does not: the list kept its own
     // inks behind threads and grew brighter each time a start screen opened.
-    // Behind everything it is strong enough to grey a light sidebar.
+    // Behind everything it is strong enough to grey a light sidebar and to
+    // light a dark one: only the ASCII field is too faint to.
     const pictures = '[data-octant-app-backdrop="photo"], [data-octant-app-backdrop="builtin"]';
     const lifted =
       /([^{}]*) \{ --octant-text-muted: var\(--octant-text-secondary\); --oct-meta: var\(--octant-text-secondary\); \}/g;
@@ -1342,14 +1357,15 @@ describe("the ground behind a thread and Home", () => {
     expect(sidebar).toHaveLength(1);
     expect(sidebar[0]).toContain('> .app-backdrop[data-placement="welcome"]:is(');
     expect(sidebar[0]).toContain(".shell--app-backdrop-sidebar.shell-frame:not(");
-    expect(sidebar[0]?.split(pictures)).toHaveLength(3);
-    const drawn = '[data-octant-app-backdrop="pixels"], [data-octant-app-backdrop="flowing"]';
-    const [pictured, light = ""] = (sidebar[0] ?? "").split(
-      ':where( html[data-octant-theme-mode="light"]:not(',
+    const [behindStart, behindEverything = ""] = (sidebar[0] ?? "").split(
+      ".shell--app-backdrop-sidebar.shell-frame:not(",
     );
-    expect(pictured).not.toContain(drawn);
-    expect(light).toContain(".shell--app-backdrop-sidebar.shell-frame:not(");
-    expect(light).toContain(`> .app-backdrop:is(${drawn})`);
+    expect(behindStart).toContain(pictures);
+    expect(behindStart).not.toMatch(/"(?:pixels|flowing)"/);
+    expect(behindEverything).toContain(
+      ':has(> .app-backdrop:not([data-octant-app-backdrop="characters"]))',
+    );
+    expect(sidebar[0]).not.toContain("data-octant-theme-mode");
     // A start screen under Glass lays its veil up to the same edge, and none
     // where less transparency leaves it clear.
     expect(surface).toContain(
@@ -1378,7 +1394,7 @@ describe("the ground behind a thread and Home", () => {
     // (1.8:1). It lies on a strip of the page, whichever setting put the ground
     // there, and takes the stronger ink over all but the faint ASCII field.
     expect(surface).toMatch(
-      /\.shell-frame:has\(> \.app-backdrop\) \.composer-row\[data-start\]::before \{[^}]*background: color-mix\( ?in srgb, var\(--octant-veil-surface, var\(--octant-stage-page\)\) 84%, transparent ?\);/,
+      /\.shell-frame:has\(> \.app-backdrop\) :is\(\.composer-row\[data-start\], \.code-home__project-setup\)::before \{[^}]*background: color-mix\( ?in srgb, var\(--octant-veil-surface, var\(--octant-stage-page\)\) 84%, transparent ?\);/,
     );
     expect(surface).toContain(
       '.shell-frame:has(> .app-backdrop:not([data-octant-app-backdrop="characters"])) .composer-row[data-start] { --octant-text-muted: var(--octant-text-secondary); --oct-meta: var(--octant-text-secondary); }',

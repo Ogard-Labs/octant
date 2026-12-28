@@ -4103,7 +4103,8 @@ html[data-octant-increased-contrast="true"] .whats-new-card {
   align-items: center;
   justify-content: center;
   gap: var(--oct-space-3);
-  width: min(100%, var(--oct-composer-width));
+  width: fit-content;
+  max-width: min(100%, var(--oct-composer-width));
   margin: 0 auto;
   padding: var(--oct-space-1) var(--oct-space-4);
   color: var(--oct-fg-2);
