@@ -44,7 +44,7 @@ export function ProviderRuntimeSettings(props: {
         <div className="setgroup">
           <SettingRow
             description="Lets providers collect usage numbers, error reports and feedback."
-            more="Off, Octant turns it off in every provider that has a way to. Some have none. A change applies the next time a provider starts in a thread. It stays off with Strict on, and in a thread that uses Octant's sandbox."
+            more="Off, Octant turns it off in every provider that has a way to. Some have none. A change applies the next time a provider starts in a thread. It stays off with Strict on, and in a thread with Legacy sandbox."
             focused={focusedSetting === settingId("provider-own-telemetry")}
             label="Let providers send their own telemetry"
             scope="host"
@@ -58,7 +58,7 @@ export function ProviderRuntimeSettings(props: {
           </SettingRow>
           <SettingRow
             description="Lets providers replace their own programs with newer ones."
-            more="Seldom needed. A change applies the next time a provider starts in a thread. It stays off with Strict on, and in a thread that uses Octant's sandbox."
+            more="Seldom needed. A change applies the next time a provider starts in a thread. It stays off with Strict on, and in a thread with Legacy sandbox."
             focused={focusedSetting === settingId("provider-self-update")}
             label="Let providers update themselves"
             scope="host"

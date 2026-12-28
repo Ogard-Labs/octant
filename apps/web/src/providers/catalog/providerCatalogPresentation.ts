@@ -118,7 +118,9 @@ export function modeSupportLabel(support: ProviderCatalogModeSupport): string {
 
 /**
  * Says who confines a runtime's own tools the way the confinement matrix does:
- * a runtime Octant does not wrap is never described as inside Octant's sandbox.
+ * a runtime Octant does not wrap is never described as inside Octant's sandbox,
+ * and one it wraps is described there only where it does. Outside Strict a
+ * runtime's own approvals hold a level below Full access.
  */
 export function agentLoopLabel(
   loop: ProviderCatalogAgentLoop,
@@ -128,9 +130,9 @@ export function agentLoopLabel(
     case "runtime":
       switch (sandbox) {
         case "octant":
-          return "Runs its own agent loop. Octant's sandbox confines it and approvals gate it, except on Full access";
+          return "Runs its own agent loop. Approvals gate it below Full access. On macOS and Linux, Octant's sandbox also confines it with Strict on, with Plan access and in text conversations";
         case "octant-in-plan":
-          return "Runs its own agent loop. Octant's sandbox confines it with Plan access only; elsewhere its own sandbox applies, which Full access turns off";
+          return "Runs its own agent loop. Approvals gate it below Full access. On macOS and Linux, Octant's sandbox also confines it with Plan access and in text conversations, and its own sandbox does with Strict on";
         case "runtime":
         case "not-applicable":
           return "Runs its own agent loop under its own sandbox, which Full access turns off. Octant does not confine it";
