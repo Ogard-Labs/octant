@@ -185,7 +185,8 @@ describe("retained Work routine input evidence", () => {
     expect(await port.startOrRecoverFirstTurn(f.input)).toMatchObject({
       kind: "failed",
       reason: "recovery-failed",
-      message: expect.stringContaining("unconfirmed"),
+      message:
+        "Open the existing thread to check whether it received the file. Do not send it again automatically.",
     });
     expect(f.prepare).not.toHaveBeenCalled();
     expect(f.mark).not.toHaveBeenCalled();
@@ -220,7 +221,8 @@ describe("retained Work routine input evidence", () => {
       expect(outcome).toMatchObject({
         kind: "failed",
         reason: "recovery-failed",
-        message: expect.stringContaining("unconfirmed"),
+        message:
+        "Open the existing thread to check whether it received the file. Do not send it again automatically.",
       });
       expect(f.start).toHaveBeenCalledOnce();
       expect(f.mark).toHaveBeenCalledOnce();

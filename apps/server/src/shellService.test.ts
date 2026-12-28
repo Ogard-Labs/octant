@@ -1265,7 +1265,7 @@ describe("ShellService", () => {
     });
     expect(live.fixture.append).toHaveBeenCalledOnce();
     const deleted = open("deleted");
-    expect(() => deleted.run()).toThrow(/Chat Canvas owned by its thread/);
+    expect(() => deleted.run()).toThrow("This Canvas must belong to its thread.");
     expect(deleted.fixture.append).not.toHaveBeenCalled();
   });
 

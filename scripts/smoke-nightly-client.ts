@@ -954,7 +954,7 @@ try {
               ),
             ),
           );
-          return texts.find((text) => String(text).includes("Elevate this Code thread"));
+          return texts.find((text) => String(text).includes("Elevate this thread to full access?"));
         });
         await current.evaluate(() =>
           (
