@@ -45,7 +45,9 @@ Its published command names, attachment headers and links stay readable by
 installed clients. A route by itself grants no permissions. On the
 first start after upgrade the host [migrates the saved threads and settings](journal-and-replay.md#thread-snapshots).
 Opening a row restores its history and layout and checks its current
-Project, files and permissions.
+Project, files and permissions. The [composer](../../apps/web/src/composer/threadDraftScopes.ts)
+keeps the existing draft keys so the same pane or Project reopens the person's
+unsent message after an upgrade.
 
 - **No folder.** A thread can belong to a memory-scoped Project or have
   no Project. It has no filesystem or shell authority. Safe research tools

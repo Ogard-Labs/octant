@@ -463,7 +463,7 @@
 }
 
 .canvas-block__callout-title::before,
-.canvas-block__callout > .chat-rich-text:first-child > :is(p, h2, h3, h4):first-child::before {
+.canvas-block__callout > .thread-rich-text:first-child > :is(p, h2, h3, h4):first-child::before {
   content: "";
   display: inline-block;
   margin-right: var(--oct-space-2);

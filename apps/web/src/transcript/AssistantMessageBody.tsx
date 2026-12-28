@@ -33,7 +33,7 @@ export const AssistantMessageBody = memo(function AssistantMessageBody(props: {
     );
   return (
     <SelectionThreadSurface>
-      <div className="chat-transcript__parts">
+      <div className="conversation-transcript__parts">
         {parts.map((part, index) =>
           hidePartialAnswer && part.kind === "markdown" ? null : (
             <AssistantResponsePart key={`${part.kind}:${index}`} part={part} />

@@ -322,7 +322,7 @@ export function FolderlessThreadActionsMenu(props: FolderlessThreadActionsMenuPr
   // two-row menu (Side Chat's) hid both behind one more press.
   const menu =
     own.length <= 2 && rest.items.length === 0 ? (
-      <span className="chat-workspace__thread-buttons">
+      <span className="conversation-workspace__thread-buttons">
         <OctantTooltip label="Copy conversation" side="bottom">
           <OctantIconButton label="Copy conversation" onClick={copyConversation} title="">
             <Copy aria-hidden="true" size={16} />
@@ -362,7 +362,7 @@ export function FolderlessThreadActionsMenu(props: FolderlessThreadActionsMenuPr
     );
 
   return (
-    <div className="chat-workspace__thread-actions">
+    <div className="conversation-workspace__thread-actions">
       {props.triggerPlace === undefined
         ? menu
         : props.triggerPlace === null
@@ -437,7 +437,7 @@ export function FolderlessThreadActionsMenu(props: FolderlessThreadActionsMenuPr
         }}
       />
       {status === undefined ? null : (
-        <p aria-live="polite" className="chat-workspace__export-status" role="status">
+        <p aria-live="polite" className="conversation-workspace__export-status" role="status">
           {status}
         </p>
       )}

@@ -472,7 +472,7 @@ export function ThreadWatchHandoff({
     : "Pull request updates";
   return (
     <section aria-label={heading} className="pull-request-offers">
-      <p className="code-turn-files__title">{heading}</p>
+      <p className="checkout-turn-files__title">{heading}</p>
       {loadMessage && <OctantAlert tone="warning">{loadMessage}</OctantAlert>}
       <ul>
         {reason

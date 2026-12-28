@@ -615,7 +615,7 @@ function DocumentNotes({ prose }: { readonly prose: CanvasDocumentProse }) {
           <li id={canvasFootnoteAnchorId(note.number)} key={note.number} value={note.number}>
             <Markdown
               body={canvasResolvedProse(note.blockId, note.text, prose)}
-              className="chat-rich-text"
+              className="thread-rich-text"
               documentFragments
               skipHtml
             />

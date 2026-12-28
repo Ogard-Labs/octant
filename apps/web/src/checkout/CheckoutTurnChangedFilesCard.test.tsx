@@ -234,7 +234,7 @@ describe("the files a Code turn changed", () => {
       />,
     );
 
-    const kinds = [...container.querySelectorAll(".code-turn-files__icon")].map((icon) =>
+    const kinds = [...container.querySelectorAll(".checkout-turn-files__icon")].map((icon) =>
       icon.getAttribute("data-file-kind"),
     );
     expect(kinds).toEqual(["typescript", "style", "document"]);

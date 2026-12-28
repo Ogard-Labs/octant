@@ -222,7 +222,7 @@ export function ComposerSlashTypeahead(props: {
     controller.matches.length === 0
       ? createElement(
           "p",
-          { className: "chat-composer__command-empty", role: "status" },
+          { className: "folderless-composer__command-empty", role: "status" },
           "No commands match. Leaving this as ordinary text.",
         )
       : createElement(
@@ -230,7 +230,7 @@ export function ComposerSlashTypeahead(props: {
           {
             activeDescendantId: activeOptionId,
             "aria-label": "Commands you can run",
-            className: "chat-composer__command-list",
+            className: "folderless-composer__command-list",
             id: controller.listId,
           },
           ...controller.groups.map((group) =>
@@ -238,13 +238,13 @@ export function ComposerSlashTypeahead(props: {
               "div",
               {
                 "aria-label": group.group,
-                className: "chat-composer__command-group",
+                className: "folderless-composer__command-group",
                 key: group.group,
                 role: "group",
               },
               createElement(
                 "p",
-                { "aria-hidden": true, className: "chat-composer__command-group-label" },
+                { "aria-hidden": true, className: "folderless-composer__command-group-label" },
                 group.group,
               ),
               ...group.commands.map((command) => {
@@ -258,7 +258,7 @@ export function ComposerSlashTypeahead(props: {
                   OctantListboxOption,
                   {
                     active,
-                    className: "chat-composer__command-row",
+                    className: "folderless-composer__command-row",
                     id: `${controller.listId}-${command.id}`,
                     key: command.id,
                     onClick: () => controller.choose(command),
@@ -270,17 +270,17 @@ export function ComposerSlashTypeahead(props: {
                   // names, what they do and the keys each share an edge.
                   createElement(
                     "span",
-                    { "aria-hidden": true, className: "chat-composer__command-icon" },
+                    { "aria-hidden": true, className: "folderless-composer__command-icon" },
                     Icon === undefined ? null : createElement(Icon, { size: 16 }),
                   ),
                   createElement(
                     "span",
-                    { className: "chat-composer__command-title" },
+                    { className: "folderless-composer__command-title" },
                     command.title,
                   ),
                   createElement(
                     "span",
-                    { className: "chat-composer__command-meta" },
+                    { className: "folderless-composer__command-meta" },
                     command.detail,
                   ),
                   chord === undefined
@@ -294,5 +294,5 @@ export function ComposerSlashTypeahead(props: {
             ),
           ),
         );
-  return createElement("div", { className: "chat-composer__command-typeahead" }, content);
+  return createElement("div", { className: "folderless-composer__command-typeahead" }, content);
 }

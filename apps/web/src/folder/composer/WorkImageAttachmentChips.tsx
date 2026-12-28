@@ -28,13 +28,13 @@ export function WorkImageAttachmentChips(props: {
         bytes: attachment.file.size,
         read: async () => attachment.file,
       }))}
-      className="work-composer-adapter__attachments"
+      className="folder-composer-adapter__attachments"
       label="Attached files"
       onRemove={images.remove}
       placement="composer"
       trailing={
         message === undefined ? undefined : (
-          <span className="work-composer-adapter__hint" role="status">
+          <span className="folder-composer-adapter__hint" role="status">
             {message}
           </span>
         )

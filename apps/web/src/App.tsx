@@ -1,3 +1,8 @@
+import {
+  TEXT_WELCOME_KEY,
+  overviewDraftScope,
+  welcomeDraftScope,
+} from "./composer/threadDraftScopes";
 import { THREAD_ROUTES, THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { decodeThreadId, type ThreadId } from "@octant/contracts/thread-id";
 import type { FirstSendAttempt, FirstSendSource } from "./composer/firstSendStore";
@@ -296,8 +301,11 @@ import {
   type WindowWorkspace,
   type WorkspaceLayoutNode,
 } from "@octant/contracts/shell";
-import type { FolderBoundRoute, ProductSurfaceSettings } from "@octant/contracts/thread-route";
-import type { ThreadRoute } from "@octant/contracts/thread-route";
+import type {
+  FolderBoundRoute,
+  ProductSurfaceSettings,
+  ThreadRoute,
+} from "@octant/contracts/thread-route";
 import type { ThemeTypography } from "@octant/contracts/theme";
 import type { ShellClient } from "@octant/client-runtime/shell-client";
 import type { ThemeClient } from "@octant/client-runtime/theme-client";
@@ -7831,7 +7839,7 @@ function LaunchedShell(
       closeWorkspaceReaders();
       setDraftError(undefined);
       setDraftPendingMessage(prompt);
-      setDraftProjectSelection(({ chat: _previous, ...rest }) => rest);
+      setDraftProjectSelection(({ [THREAD_ROUTE.text]: _previous, ...rest }) => rest);
       void controller.openDraftThread(THREAD_ROUTE.text);
     });
   }
@@ -10467,13 +10475,13 @@ function LaunchedShell(
         closeWorkspaceReaders();
         setDraftError(undefined);
         setDraftPendingMessage(undefined);
-        setDraftProjectSelection(({ chat: _previous, ...rest }) => rest);
+        setDraftProjectSelection(({ [THREAD_ROUTE.text]: _previous, ...rest }) => rest);
         void controller.openDraftThread(THREAD_ROUTE.text);
       });
       return typeof done === "boolean" ? undefined : done;
     }
     return handleDraftCreateThread(
-      "chat-welcome",
+      TEXT_WELCOME_KEY,
       prompt,
       undefined,
       attachments,
@@ -11743,7 +11751,8 @@ function LaunchedShell(
 
   async function handleDraftCreateThread(
     start:
-      | string
+      | ThreadRoute
+      | typeof TEXT_WELCOME_KEY
       | {
           readonly fromProject: typeof THREAD_ROUTE.text | typeof THREAD_ROUTE.folder;
           readonly modelOptionValues:
@@ -11771,8 +11780,8 @@ function LaunchedShell(
     draftGeneration?: number,
   ): Promise<boolean> {
     const overview = typeof start !== "string";
-    // Chat's welcome keeps a draft of its own in its pane, beside New thread's.
-    const welcome = start === "chat-welcome";
+    // The welcome pane keeps its own draft alongside New thread.
+    const welcome = start === TEXT_WELCOME_KEY;
     const mode = overview ? start.fromProject : welcome ? THREAD_ROUTE.text : start;
     const modelOptionValues = overview ? start.modelOptionValues : draftModelOptions;
     const typedClaim = typedSendClaim(prompt);
@@ -11784,17 +11793,17 @@ function LaunchedShell(
         : undefined);
     const fromWelcome = welcome && paneToReset !== undefined;
     const scope = overview
-      ? `${mode}-overview:${draftProjectId}`
+      ? overviewDraftScope(mode, draftProjectId)
       : fromWelcome
-        ? `chat-welcome:${paneToReset}`
-        : `${mode}:new-thread`;
+        ? welcomeDraftScope(paneToReset)
+        : newThreadDraftScope(mode);
     // The start screen's choice of the new thread's agents' model. A Project
     // overview's form offers none, so its thread carries none.
     const agentsDraftKey =
       overview || (mode !== THREAD_ROUTE.text && mode !== THREAD_ROUTE.folder)
         ? undefined
         : fromWelcome
-          ? ("chat-welcome" as const)
+          ? TEXT_WELCOME_KEY
           : mode;
     const helperModel =
       agentsDraftKey === undefined

@@ -2622,7 +2622,7 @@ describe("FolderlessWorkspace", () => {
     const clock = vi.spyOn(Date, "now").mockReturnValue(Date.parse(now));
     try {
       render(
-        <Profiler id="chat-workspace" onRender={(_, phase) => commits.push(phase)}>
+        <Profiler id="conversation-workspace" onRender={(_, phase) => commits.push(phase)}>
           <FolderlessWorkspace
             controller={controllerFixture({ activeView: viewWithAttempt("streaming") })}
             extensionClient={client}
@@ -5541,7 +5541,7 @@ describe("FolderlessWorkspace", () => {
 
     expect(await screen.findByText("The thread could not be renamed.")).toBeVisible();
     expect(noticePill()).toHaveTextContent("The thread could not be renamed.");
-    expect(container.querySelector(".chat-workspace__error")).toBeNull();
+    expect(container.querySelector(".conversation-workspace__error")).toBeNull();
   });
 
   it("offers Continue with updated tools once, in the composer's pill, without a top error banner", async () => {
@@ -5563,7 +5563,7 @@ describe("FolderlessWorkspace", () => {
     const action = await screen.findByRole("button", { name: "Continue with updated tools" });
     expect(noticePill()).toContainElement(action);
     expect(action.closest(".thread-composer__surface")).toBeNull();
-    expect(container.querySelector(".chat-workspace__error")).toBeNull();
+    expect(container.querySelector(".conversation-workspace__error")).toBeNull();
 
     await user.click(action);
     await waitFor(() => expect(sendTurn).toHaveBeenCalledOnce());

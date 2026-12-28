@@ -925,7 +925,7 @@ describe("WindowChrome", () => {
     // The thread's own container stays clear under the veil and under Glass,
     // or it paints a solid slab over both.
     expect(flattened).toContain(
-      ".shell--material-translucent.shell-frame .workspace-pane :is(.chat-workspace, .folder-workspace, .checkout-workspace) { background: transparent; }",
+      ".shell--material-translucent.shell-frame .workspace-pane :is(.conversation-workspace, .folder-workspace, .checkout-workspace) { background: transparent; }",
     );
   });
 
@@ -1033,13 +1033,13 @@ describe("WindowChrome", () => {
       ...layers,
       "projects-page-layer",
       "pr-page",
-      "chat-workspace",
+      "conversation-workspace",
       "folder-workspace",
       "checkout-workspace",
       "draft-thread",
-      "chat-welcome",
-      "work-composer-adapter",
-      "code-composer-adapter",
+      "folderless-welcome",
+      "folder-composer-adapter",
+      "checkout-composer-adapter",
       "browser-workspace",
       "code-delivery-pane",
       "code-diff-pane",
@@ -1137,9 +1137,9 @@ describe("WindowChrome", () => {
     const cleared = rule?.[1] ?? "";
     for (const page of [
       ".draft-thread",
-      ".chat-welcome",
-      ".work-composer-adapter",
-      ".code-composer-adapter",
+      ".folderless-welcome",
+      ".folder-composer-adapter",
+      ".checkout-composer-adapter",
       ".pr-page",
     ]) {
       expect(cleared, `${page} stays opaque under Glass`).toContain(page);

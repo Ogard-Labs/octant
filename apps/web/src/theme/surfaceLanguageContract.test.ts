@@ -282,12 +282,13 @@ describe("surface language", () => {
     expect(read("styles/octant.css")).toMatch(
       /\.shell\[data-transcript-text-size="medium"\] \{[^}]*--oct-transcript-font-size: 15px;/,
     );
-    const text = chat.match(/\.chat-rich-text :is\(p, li\) \{[^}]*\}/)?.[0] ?? "";
+    const text = chat.match(/\.thread-rich-text :is\(p, li\) \{[^}]*\}/)?.[0] ?? "";
     expect(text).toContain("line-height: var(--oct-line-reading);");
     expect(text).not.toContain("font-size");
     expect(read("styles/octant.css")).toMatch(/--oct-leading-reading:\s*1\.6;/);
     const lists =
-      chat.match(/\.chat-rich-text ul,\n\.chat-rich-text ol \{[^}]*padding-left[^}]*\}/)?.[0] ?? "";
+      chat.match(/\.thread-rich-text ul,\n\.thread-rich-text ol \{[^}]*padding-left[^}]*\}/)?.[0] ??
+      "";
     expect(lists).toContain("padding-left: 16px;");
   });
 

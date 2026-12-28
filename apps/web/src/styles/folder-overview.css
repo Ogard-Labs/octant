@@ -1,23 +1,23 @@
-.work-overview__sections {
+.folder-overview__sections {
   display: grid;
   min-width: 0;
   padding: 0 var(--oct-space-4);
 }
 
-.work-overview {
+.folder-overview {
   container-type: inline-size;
-  container-name: work-overview;
+  container-name: folder-overview;
 }
 
-.work-overview__section {
+.folder-overview__section {
   min-width: 0;
 }
 
-.work-overview__items {
+.folder-overview__items {
   margin-top: var(--oct-space-2);
 }
 
-.work-overview__items .project-button {
+.folder-overview__items .project-button {
   display: grid;
   width: 100%;
   gap: 2px;
@@ -25,13 +25,13 @@
   text-align: left;
 }
 
-.work-overview__composer form {
+.folder-overview__composer form {
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-2);
 }
 
-.work-overview__quick-start {
+.folder-overview__quick-start {
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-2);
@@ -41,23 +41,23 @@
   border-top: 1px solid var(--oct-border);
 }
 
-.work-overview__starter {
+.folder-overview__starter {
   margin-inline: var(--oct-space-4);
 }
 
-.work-overview__starter-fields {
+.folder-overview__starter-fields {
   display: grid;
   grid-template-columns: minmax(180px, 220px) minmax(0, 1fr);
   gap: var(--oct-space-3);
 }
 
-@container work-overview (max-width: 520px) {
-  .work-overview__starter-fields {
+@container folder-overview (max-width: 520px) {
+  .folder-overview__starter-fields {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
-.work-overview__starter-fields > label {
+.folder-overview__starter-fields > label {
   display: grid;
   align-content: start;
   gap: var(--oct-space-1);
@@ -96,14 +96,14 @@
   color: var(--oct-fg);
 }
 
-.work-overview__context-strip {
+.folder-overview__context-strip {
   display: flex;
   flex-wrap: wrap;
   gap: var(--oct-space-2);
   align-items: center;
 }
 
-.work-overview__context-item {
+.folder-overview__context-item {
   display: inline-flex;
   gap: var(--oct-space-1);
   align-items: center;
@@ -112,7 +112,7 @@
   font-size: var(--oct-text-xs);
 }
 
-.work-overview__context-item span {
+.folder-overview__context-item span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -120,7 +120,7 @@
 
 /* The quick-start field and buttons are the system's Textarea and button
    recipes; only their column placement is this surface's own. */
-.work-overview__composer button {
+.folder-overview__composer button {
   align-self: flex-start;
 }
 

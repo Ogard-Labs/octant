@@ -3,8 +3,8 @@ import type { ThreadRoute } from "@octant/contracts/thread-route";
 
 const ROOTS: Readonly<Record<ThreadRoute, string>> = {
   [THREAD_ROUTE.text]: "draft-thread",
-  [THREAD_ROUTE.folder]: "work-composer-adapter",
-  [THREAD_ROUTE.checkout]: "code-composer-adapter",
+  [THREAD_ROUTE.folder]: "folder-composer-adapter",
+  [THREAD_ROUTE.checkout]: "checkout-composer-adapter",
 };
 
 /**

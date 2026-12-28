@@ -2716,7 +2716,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
               card), the button keeps this row above the transcript, as in a
               thread without a folder. */}
           {readOnly ? null : (
-            <div className="chat-workspace__thread-actions thread-column">
+            <div className="conversation-workspace__thread-actions thread-column">
               <ThreadHeaderActionsMenu
                 mode={THREAD_ROUTE.checkout}
                 threadId={String(props.threadId)}

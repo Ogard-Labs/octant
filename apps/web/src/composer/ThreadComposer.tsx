@@ -387,7 +387,7 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
     const open =
       hasTypeahead &&
       surface.querySelector(
-        ":scope > :is(.chat-composer__command-typeahead, .thread-mention__typeahead)",
+        ":scope > :is(.folderless-composer__command-typeahead, .thread-mention__typeahead)",
       ) !== null;
     if (!open) {
       if ("typeaheadSide" in surface.dataset) delete surface.dataset["typeaheadSide"];

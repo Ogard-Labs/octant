@@ -439,7 +439,7 @@ export function PermissionModePicker(props: PermissionModePickerProps) {
           ref={popupTrigger}
           aria-label={`Access: ${triggerLabel}`}
           aria-description={triggerDetail}
-          className="code-composer-choice__trigger"
+          className="checkout-composer-choice__trigger"
           data-mode={shownMode}
           disabled={props.disabled === true}
           render={<OctantButton size="sm" variant="ghost" />}
@@ -451,12 +451,12 @@ export function PermissionModePicker(props: PermissionModePickerProps) {
         >
           <ModeIcon aria-hidden="true" size={16} />
           <span
-            className="code-composer-choice__word"
+            className="checkout-composer-choice__word"
             data-sandboxed={sandboxed ? "true" : undefined}
           >
             {triggerLabel}
           </span>
-          <ChevronDown aria-hidden="true" className="code-composer-choice__chevron" size={12} />
+          <ChevronDown aria-hidden="true" className="checkout-composer-choice__chevron" size={12} />
         </OctantMenuTrigger>
         <OctantMenuPortal>
           {/* Compact 332px card menu opening above on follow-up composers and

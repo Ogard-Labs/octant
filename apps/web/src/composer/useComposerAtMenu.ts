@@ -601,7 +601,7 @@ export function ComposerAtTypeahead(props: {
   }
   return createElement(
     "div",
-    { className: "chat-composer__command-typeahead" },
+    { className: "folderless-composer__command-typeahead" },
     createElement(
       OctantListbox,
       {
@@ -611,20 +611,20 @@ export function ComposerAtTypeahead(props: {
             : `${controller.listId}-${controller.active.id}`,
         "aria-label": "Models, providers, computers, skills, tools and files you can mention",
         as: "ul",
-        className: "chat-composer__command-list",
+        className: "folderless-composer__command-list",
         id: controller.listId,
       },
       controller.waiting
         ? createElement(
             "li",
-            { className: "chat-composer__command-empty", role: "status" },
+            { className: "folderless-composer__command-empty", role: "status" },
             "Loading…",
           )
         : null,
       ...controller.rows.map((row, index) =>
         createElement(
           "li",
-          { className: "chat-composer__command-option", key: row.id, role: "presentation" },
+          { className: "folderless-composer__command-option", key: row.id, role: "presentation" },
           createElement(
             OctantListboxOption,
             {
@@ -645,8 +645,8 @@ export function ComposerAtTypeahead(props: {
                   displayName: row.provider.name,
                   size: 16,
                 }),
-            createElement("span", { className: "chat-composer__command-title" }, row.title),
-            createElement("span", { className: "chat-composer__command-meta" }, row.meta),
+            createElement("span", { className: "folderless-composer__command-title" }, row.title),
+            createElement("span", { className: "folderless-composer__command-meta" }, row.meta),
           ),
         ),
       ),

@@ -841,8 +841,8 @@ describe("the public-block visual language", () => {
     // (transparent, no radius, no lift) and boxing the input and row as
     // separate fields is what left Code welcome looking like the old chrome
     // after the shared recipe shipped.
-    expect(shell).not.toMatch(/\.code-composer-adapter__card\s*\{[^}]*box-shadow:\s*none/);
-    expect(shell).not.toMatch(/\.code-composer-adapter__card\s*>\s*\.composer-row\s*\{/);
+    expect(shell).not.toMatch(/\.checkout-composer-adapter__card\s*\{[^}]*box-shadow:\s*none/);
+    expect(shell).not.toMatch(/\.checkout-composer-adapter__card\s*>\s*\.composer-row\s*\{/);
     expect(styles).not.toMatch(/\.checkout-workspace__composer\s*\{[^}]*box-shadow:\s*none/);
   });
 
@@ -899,12 +899,12 @@ describe("the public-block visual language", () => {
       /\.composer-row\s*:is\(button:not\(\[data-variant="default"\], \[data-variant="ink"\]\), \[role="combobox"\]\):is\(\s*:hover:not\(:disabled\),\s*\[aria-expanded="true"\]\s*\) \{\s*background: color-mix\(in oklab, var\(--oct-wash-ink\) 8%, transparent\);\s*color: var\(--oct-fg\);/,
     );
     // Full access is the danger ink on the same rules: no fill at rest.
-    const full = block('.composer-row .code-composer-choice__trigger[data-mode="full-access"]');
+    const full = block('.composer-row .checkout-composer-choice__trigger[data-mode="full-access"]');
     expect(full).toContain("color: var(--oct-danger-fg);");
     expect(full).not.toContain("background");
     // No control in the strip carries a chevron.
     expect(system).toMatch(
-      /\.composer-row \.code-composer-choice__chevron,\s*\.composer-row \.composer-model-picker__chevron,[^{]*\{\s*display: none;/,
+      /\.composer-row \.checkout-composer-choice__chevron,\s*\.composer-row \.composer-model-picker__chevron,[^{]*\{\s*display: none;/,
     );
   });
 
@@ -1534,8 +1534,8 @@ describe("the public-block visual language", () => {
     expect(system).toMatch(
       /\.composer-row button,\n\.composer-row \[role="button"\],\n\.composer-row \[role="combobox"\] \{\n  min-height: var\(--oct-composer-cell\);\n  height: var\(--oct-composer-cell\);/,
     );
-    expect(chat).not.toMatch(/\.chat-transcript \.turn-user/);
-    expect(chat).not.toMatch(/\.chat-composer__status \{/);
+    expect(chat).not.toMatch(/\.conversation-transcript \.turn-user/);
+    expect(chat).not.toMatch(/\.folderless-composer__status \{/);
     expect(styles).not.toMatch(/\.checkout-workspace__message--user/);
     expect(styles).not.toMatch(/\.checkout-workspace__composer \.composer-(?:input|row)\b/);
     expect(styles).not.toMatch(/\.checkout-workspace__status \{/);
@@ -1560,10 +1560,10 @@ describe("the public-block visual language", () => {
     const octant = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
     // A cap on the wrapper kept tables narrow, so only running text carries
     // one; tables, code and receipts take the whole column.
-    const parts = chat.match(/\.chat-transcript__parts\s*\{[^}]+\}/)?.[0] ?? "";
+    const parts = chat.match(/\.conversation-transcript__parts\s*\{[^}]+\}/)?.[0] ?? "";
     expect(parts).not.toContain("max-width");
     expect(chat).toMatch(
-      /\.chat-rich-text > :is\(p, ul, ol, blockquote, h1, h2, h3, h4\) \{\s*max-width: var\(--oct-thread-prose\);\s*\}/,
+      /\.thread-rich-text > :is\(p, ul, ol, blockquote, h1, h2, h3, h4\) \{\s*max-width: var\(--oct-thread-prose\);\s*\}/,
     );
     // Every Transcript width moves the prose as well as the column. A fixed cap
     // stopped each paragraph at one width whatever the person chose.
@@ -1651,7 +1651,7 @@ describe("the public-block visual language", () => {
     // Dimming a muted role with opacity fell under 4.5:1 on the page.
     for (const selector of [
       "\\.project-threads__more",
-      "\\.draft-thread__hint,\\s*\\.work-composer-adapter__hint",
+      "\\.draft-thread__hint,\\s*\\.folder-composer-adapter__hint",
     ]) {
       expect(rule(shell, selector)).not.toMatch(/opacity/);
     }
@@ -2336,7 +2336,7 @@ describe("the public-block visual language", () => {
         expect(body).toContain("var(--oct-menu-row-inset)");
       }
       for (const body of [
-        rule(palette, ".chat-composer__command-option > button"),
+        rule(palette, ".folderless-composer__command-option > button"),
         rule(chat, ".thread-mention__option > button"),
       ]) {
         expect(body).toContain("height: var(--oct-menu-row-h);");

@@ -923,7 +923,7 @@ describe("MemoryProjectOverview", () => {
     const overview = screen.getByRole("region", {
       name: "Project overview",
     });
-    expect(overview).toHaveClass("chat-project-overview--home");
+    expect(overview).toHaveClass("memory-project-overview--home");
     expect(screen.queryByRole("heading", { name: "Active threads" })).not.toBeInTheDocument();
     expect(
       screen.queryByRole("heading", { name: "Unfinished work and follow-up" }),

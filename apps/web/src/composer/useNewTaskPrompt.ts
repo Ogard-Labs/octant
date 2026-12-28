@@ -1,3 +1,4 @@
+import { overviewDraftScope, welcomeDraftScope } from "./threadDraftScopes";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { composerTextReplaced } from "@octant/client-runtime/typed-composer-text";
@@ -129,7 +130,7 @@ export interface NewTaskDrafts {
     checkout: NewTaskCodeCheckoutDraft | undefined,
   ) => void;
   /**
-   * The level the person picked for a Work or Code draft's thread; a draft
+   * The level the person picked for a draft with a folder binding; a draft
    * with none follows its Project. It goes where the draft goes: into Saved
    * drafts, with a start that stays, or back with a message that never started.
    */
@@ -361,17 +362,17 @@ export function discardNewTaskDraftForPane(
 ): void {
   if (drafts === undefined) return;
   discardNewTaskDraftScope(drafts, `${mode}:${paneId}`);
-  if (mode === THREAD_ROUTE.text) discardNewTaskDraftScope(drafts, `chat-welcome:${paneId}`);
+  if (mode === THREAD_ROUTE.text) discardNewTaskDraftScope(drafts, welcomeDraftScope(paneId));
 }
 
-/** Drop a Chat or Work Project overview draft after that surface is closed. */
+/** Drop a Project overview draft when its surface closes. */
 export function discardNewTaskDraftForOverview(
   drafts: NewTaskDrafts | undefined,
   mode: typeof THREAD_ROUTE.text | typeof THREAD_ROUTE.folder,
   projectId: string,
 ): void {
   if (drafts === undefined) return;
-  discardNewTaskDraftScope(drafts, `${mode}-overview:${projectId}`);
+  discardNewTaskDraftScope(drafts, overviewDraftScope(mode, projectId));
 }
 
 export interface ProjectOverviewDraftRef {

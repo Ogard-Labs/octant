@@ -192,7 +192,7 @@ export function ThreadHeaderActionsMenu(props: {
         }}
       />
       {status === undefined ? null : (
-        <p aria-live="polite" className="chat-workspace__export-status" role="status">
+        <p aria-live="polite" className="conversation-workspace__export-status" role="status">
           {status}
         </p>
       )}

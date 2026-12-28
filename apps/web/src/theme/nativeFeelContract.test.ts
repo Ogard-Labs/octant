@@ -68,8 +68,8 @@ const DISPLAY_TIGHTENING: ReadonlyArray<readonly [rule: string, why: string]> = 
   ["styles/octant.css .quote", "a pulled quote, 24px and up"],
   ["onboarding/first-run.css .first-run__step-title", "the setup step heading, 20px and up"],
   // Headings of 22px that open a page, a pane or a reply.
-  ["styles/conversation.css .chat-rich-text h1", "a reply's first heading, 22px"],
-  ["styles/conversation.css .chat-transcript__empty h2", "an empty thread's heading, 22px"],
+  ["styles/conversation.css .thread-rich-text h1", "a reply's first heading, 22px"],
+  ["styles/conversation.css .conversation-transcript__empty h2", "an empty thread's heading, 22px"],
   [
     "checkout/pull-request-page.css .pr-detail .pr-detail__title",
     "the shared pull request and issue page title, 22px",
@@ -88,16 +88,19 @@ const DISPLAY_TIGHTENING: ReadonlyArray<readonly [rule: string, why: string]> = 
     "a second heading in an artifact wearing a look, 22px",
   ],
   [
-    "styles/memory-project-overview.css .chat-project-overview__quick-start h2",
+    "styles/memory-project-overview.css .memory-project-overview__quick-start h2",
     "the Project page's prompt heading, 22px",
   ],
-  ["styles/checkout-overview.css .code-overview__card h2", "a Project page card's heading, 22px"],
   [
-    "styles/checkout-overview.css .code-overview__toolbar .project-overview__name",
+    "styles/checkout-overview.css .checkout-overview__card h2",
+    "a Project page card's heading, 22px",
+  ],
+  [
+    "styles/checkout-overview.css .checkout-overview__toolbar .project-overview__name",
     "a Project's name heading its page, 22px",
   ],
   [
-    "styles/project-threads.css .project-overview:has(.chat-project-overview--home) .project-overview__name",
+    "styles/project-threads.css .project-overview:has(.memory-project-overview--home) .project-overview__name",
     "a Project's name heading its page, 22px",
   ],
   // Large figures.
@@ -225,7 +228,7 @@ describe("native feel", () => {
     );
     expect(octant).toMatch(/:where\(a\[href\]\) \{\s*cursor: pointer;/);
     expect(octant).toMatch(/:where\(img, svg, a\) \{\s*-webkit-user-drag: none;/);
-    for (const reading of [".chat-transcript", "pre", "textarea", "input"]) {
+    for (const reading of [".conversation-transcript", "pre", "textarea", "input"]) {
       expect(octant).toContain(reading);
     }
   });

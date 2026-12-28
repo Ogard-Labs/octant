@@ -230,12 +230,14 @@ export function MemoryProjectOverview(props: MemoryProjectOverviewProps) {
     <section
       aria-label="Project overview"
       className={
-        homeOnly ? "chat-project-overview chat-project-overview--home" : "chat-project-overview"
+        homeOnly
+          ? "memory-project-overview memory-project-overview--home"
+          : "memory-project-overview"
       }
     >
-      <section aria-label="Project quick start" className="chat-project-overview__quick-start">
+      <section aria-label="Project quick start" className="memory-project-overview__quick-start">
         <h2>Start a new thread</h2>
-        <p className="chat-project-overview__scope">
+        <p className="memory-project-overview__scope">
           Threads here can use approved memory. This Project has no working folder.
         </p>
         <form noValidate onSubmit={(event) => void submit(event)}>
@@ -334,11 +336,11 @@ export function MemoryProjectOverview(props: MemoryProjectOverviewProps) {
           />
         </form>
         {threadsEmptyMessage === undefined ? null : (
-          <p className="chat-project-overview__threads-empty">{threadsEmptyMessage}</p>
+          <p className="memory-project-overview__threads-empty">{threadsEmptyMessage}</p>
         )}
       </section>
       {visibleSections.length === 0 ? null : (
-        <div className="chat-project-overview__sections">
+        <div className="memory-project-overview__sections">
           {visibleSections.map(([key, title]) => (
             <OverviewSection
               key={key}
@@ -609,7 +611,7 @@ function OverviewSection(
   },
 ) {
   return (
-    <section aria-label={props.title} className="chat-project-overview__section">
+    <section aria-label={props.title} className="memory-project-overview__section">
       <h2>{props.title}</h2>
       <SectionBody
         {...(props.onOpenItem === undefined ? {} : { onOpenItem: props.onOpenItem })}
@@ -636,7 +638,7 @@ function OverviewItemList(props: {
   readonly onPinItem?: (itemId: string, pinned: boolean) => void;
 }) {
   return (
-    <ul className="chat-project-overview__items">
+    <ul className="memory-project-overview__items">
       {props.items.map((item) => (
         <li key={item.id}>
           {props.onOpenItem === undefined ? (
@@ -673,7 +675,7 @@ function OverviewPinButton(props: { readonly pinned: boolean; readonly onPin: ()
   const Icon = props.pinned ? PinOff : Pin;
   return (
     <OctantIconButton
-      className="chat-project-overview__pin"
+      className="memory-project-overview__pin"
       label={label}
       onClick={props.onPin}
       size="icon-sm"
@@ -697,7 +699,7 @@ function ArchivedThreadDisclosure(props: {
   if (count === 0) return null;
   const onOpenItem = props.onOpenItem;
   return (
-    <div className="chat-project-overview__archived">
+    <div className="memory-project-overview__archived">
       <OctantButton
         aria-expanded={expanded}
         className="project-button project-button--quiet"

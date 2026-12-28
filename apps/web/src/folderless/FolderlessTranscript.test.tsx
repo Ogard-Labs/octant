@@ -1851,7 +1851,7 @@ describe("FolderlessTranscript", () => {
     render(<FolderlessTranscript onRewindTurn={onRewindTurn} view={longView(3)} />);
     const rows = screen
       .getAllByRole("listitem")
-      .filter((row) => row.matches(".chat-transcript__turns > li"));
+      .filter((row) => row.matches(".conversation-transcript__turns > li"));
     const first = within(rows[0]!);
     const last = within(rows[2]!);
 
@@ -1905,7 +1905,7 @@ describe("FolderlessTranscript", () => {
     render(<FolderlessTranscript onBranchTurn={onBranchTurn} view={longView(3)} />);
     const rows = screen
       .getAllByRole("listitem")
-      .filter((row) => row.matches(".chat-transcript__turns > li"));
+      .filter((row) => row.matches(".conversation-transcript__turns > li"));
 
     // From a person's message the fork runs through the turn before it, so the
     // first message offers none.
@@ -2172,7 +2172,7 @@ describe("FolderlessTranscript", () => {
     );
     const rows = screen
       .getAllByRole("listitem")
-      .filter((row) => row.matches(".chat-transcript__turns > li"));
+      .filter((row) => row.matches(".conversation-transcript__turns > li"));
     await userEvent.click(within(rows[1]!).getByRole("button", { name: "More actions" }));
     expect(await screen.findByRole("menuitem", { name: "Rewind to here…" })).toHaveAttribute(
       "aria-disabled",

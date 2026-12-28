@@ -963,7 +963,7 @@ describe("ShellFrame", () => {
   });
 
   it("gives Chat's start screen no phone-width layout of its own, so it matches Code's", () => {
-    expect(shellStyles).not.toMatch(/\.draft-thread\.chat-welcome/);
+    expect(shellStyles).not.toMatch(/\.draft-thread\.folderless-welcome/);
     expect(shellStyles).not.toMatch(/\.draft-thread__canvas/);
   });
 });

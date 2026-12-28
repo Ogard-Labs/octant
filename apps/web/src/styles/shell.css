@@ -2678,13 +2678,13 @@ html[data-octant-density="compact"]
       .settings-layer,
       .settings-view,
       .pr-page,
-      .chat-workspace,
+      .conversation-workspace,
       .folder-workspace,
       .checkout-workspace,
       .draft-thread,
-      .chat-welcome,
-      .work-composer-adapter,
-      .code-composer-adapter,
+      .folderless-welcome,
+      .folder-composer-adapter,
+      .checkout-composer-adapter,
       .browser-workspace,
       .code-delivery-pane,
       .code-diff-pane
@@ -3253,7 +3253,7 @@ html[data-octant-density="compact"]
 
 /* Outside a composer frame (the Work overview quick-start form) the chips row
    aligns with the field instead of taking a frame gutter it does not have. */
-form > .attachment-strip.work-composer-adapter__attachments {
+form > .attachment-strip.folder-composer-adapter__attachments {
   padding: 0 0 var(--oct-space-2);
 }
 
@@ -3396,14 +3396,14 @@ form > .attachment-strip.work-composer-adapter__attachments {
   flex: 0 0 auto;
 }
 
-.work-composer-adapter__hint {
+.folder-composer-adapter__hint {
   margin: 0;
   padding: 0 2px;
   color: var(--octant-text-muted);
   font-size: var(--oct-text-xs);
 }
 
-.work-composer-adapter,
+.folder-composer-adapter,
 .folder-workspace {
   display: flex;
   width: 100%;
@@ -3415,11 +3415,11 @@ form > .attachment-strip.work-composer-adapter__attachments {
   background: var(--octant-workspace);
 }
 
-.work-composer-adapter {
+.folder-composer-adapter {
   background: var(--octant-app-background);
 }
 
-.work-composer-adapter__attach-btn {
+.folder-composer-adapter__attach-btn {
   margin-left: var(--oct-space-1);
   font-size: var(--oct-text-detail);
   text-decoration: underline;
@@ -3506,7 +3506,7 @@ form > .attachment-strip.work-composer-adapter__attachments {
   font-size: var(--oct-text-xs);
 }
 
-.code-composer-adapter {
+.checkout-composer-adapter {
   display: flex;
   width: 100%;
   min-height: 0;
@@ -3519,7 +3519,7 @@ form > .attachment-strip.work-composer-adapter__attachments {
 
 /* Worktree source expands from the context bar, not from inside the raised
    composer. It stays unboxed so it does not read as a third card. */
-.code-composer-adapter .code-worktree-source {
+.checkout-composer-adapter .code-worktree-source {
   margin: 0;
   padding: 4px 2px 0;
   background: transparent;
@@ -3612,7 +3612,7 @@ form > .attachment-strip.work-composer-adapter__attachments {
   font-weight: var(--oct-weight-medium);
 }
 
-.code-composer-choice__trigger {
+.checkout-composer-choice__trigger {
   max-width: min(16rem, 46vw);
 }
 
@@ -4168,7 +4168,7 @@ html[data-octant-increased-contrast="true"] .whats-new-card {
 /* The composer adapter paints the app ground for a full pane; inside the
    dialog that drew a square slab over the popup, clipping the composer's
    corners and stopping short of the note under it. */
-.code-project-planner__review .code-composer-adapter {
+.code-project-planner__review .checkout-composer-adapter {
   background: transparent;
 }
 

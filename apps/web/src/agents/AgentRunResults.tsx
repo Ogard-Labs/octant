@@ -71,7 +71,7 @@ function ResultPacket(props: {
           <h4>Reported summary</h4>
           {packet.reportedSummary.status === "available" &&
           packet.reportedSummary.text !== undefined ? (
-            <Markdown body={packet.reportedSummary.text} className="chat-rich-text" />
+            <Markdown body={packet.reportedSummary.text} className="thread-rich-text" />
           ) : (
             <p>Summary unavailable</p>
           )}

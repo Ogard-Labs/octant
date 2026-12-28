@@ -110,7 +110,8 @@ function startsTyping(event: KeyboardEvent, target: Element | null): boolean {
   );
 }
 
-const CONVERSATION = ".chat-workspace, .folder-workspace, .checkout-workspace, .workspace-pane";
+const CONVERSATION =
+  ".conversation-workspace, .folder-workspace, .checkout-workspace, .workspace-pane";
 
 function overlayTakesTyping(root: HTMLElement): boolean {
   for (const overlay of document.querySelectorAll(

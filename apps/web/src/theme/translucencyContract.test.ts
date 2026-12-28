@@ -564,7 +564,7 @@ describe("window glass", () => {
     ]) {
       expect(shared, surface).toContain(surface);
     }
-    expect(shared).not.toContain(".chat-composer__shell");
+    expect(shared).not.toContain(".folderless-composer__shell");
   });
 
   it("paints the page under the whole desktop window while Glass is off, full screen included", () => {

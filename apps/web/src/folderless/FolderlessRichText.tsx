@@ -25,7 +25,7 @@ export const FolderlessRichText = memo(function FolderlessRichText(props: Folder
   const display = useTranscriptMarkdown(props.body);
   // Project before Markdown creates attributes or splits code into tokens.
   // Keep substituted text out of reference resolution and link actions.
-  if (display) return <StaticMarkdown tree={display.tree} className="chat-rich-text" />;
+  if (display) return <StaticMarkdown tree={display.tree} className="thread-rich-text" />;
   return <ResolvedFolderlessRichText body={props.body} />;
 });
 
@@ -42,5 +42,5 @@ function ResolvedFolderlessRichText(props: FolderlessRichTextProps) {
       ),
     [byIdentity, prCatalog, prThreadScope],
   );
-  return <Markdown body={props.body} className="chat-rich-text" transformText={transformText} />;
+  return <Markdown body={props.body} className="thread-rich-text" transformText={transformText} />;
 }

@@ -46,7 +46,7 @@ function targetsAnAnchor(part: string): boolean {
   return /^a(?:$|[:.[])/.test(last);
 }
 
-const READING_TEXT = /chat-rich-text|prose|markdown|reading-link|inline-reference/;
+const READING_TEXT = /thread-rich-text|prose|markdown|reading-link|inline-reference/;
 
 describe("links and references in reading text", () => {
   it("draws a link in a reply and in a pull request's description with one rule", () => {

@@ -338,16 +338,15 @@ start when none is journaled yet) and no duration. Fork also stays in a turn's
 
 ## Transcript
 
-Work and Code transcripts show Project hook results near the end of the
-conversation. Each row names the hook and reports the outcome, with expandable
+Threads with a folder or checkout show Project hook results near the end of
+the conversation. Each row names the hook and reports the outcome, with expandable
 redacted output and the standing of any follow-up. The local thread can also
 start a configured manual check. Paired devices read the results.
 See [Workspace: Project hooks](workspace.md#project-hooks).
 
-The rest of the thread view is one set of recipes in `octant.css` and the
-reply prose in `conversation.css`, worn by Chat, Work, and Code alike; a mode positions
-them and repaints nothing. The scroll frame (`transcript-scroll`) keeps 20px
-between rows. It grows from nothing (`flex: 1 1 0%`), never from the height of
+Every thread uses the shared styles in `octant.css` and the reply styles in
+`conversation.css`. Each workspace controls placement only. The scroll
+frame (`transcript-scroll`) keeps 20px between rows. It grows from nothing (`flex: 1 1 0%`), never from the height of
 what it holds, so the cards that ask above the composer keep their own height
 above a transcript of any length: sized from its content, a long transcript
 squeezed the permission card to its heading, 98px of 178 in the running app

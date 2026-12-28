@@ -246,13 +246,13 @@ export function WorkOverview(props: WorkOverviewProps) {
   }
 
   return (
-    <section aria-label="Project overview" className="project-overview work-overview">
+    <section aria-label="Project overview" className="project-overview folder-overview">
       {props.model.status === undefined ? null : <WorkStatusCard status={props.model.status} />}
       <section
         aria-label="Project quick start"
-        className="work-overview__composer work-overview__quick-start"
+        className="folder-overview__composer folder-overview__quick-start"
       >
-        <div aria-label="Thread context" className="work-overview__context-strip">
+        <div aria-label="Thread context" className="folder-overview__context-strip">
           <HostSelector
             {...(props.hosts === undefined ? {} : { hosts: props.hosts })}
             {...(props.selectedHostId === undefined
@@ -267,7 +267,7 @@ export function WorkOverview(props: WorkOverviewProps) {
             requiredCapability={THREAD_ROUTE.folder}
           />
           {props.projectName === undefined ? null : (
-            <span className="work-overview__context-item">
+            <span className="folder-overview__context-item">
               <ProjectMark
                 name={props.projectName}
                 {...(props.projectId === undefined ? {} : { projectId: String(props.projectId) })}
@@ -275,7 +275,7 @@ export function WorkOverview(props: WorkOverviewProps) {
               <span>{props.projectName}</span>
             </span>
           )}
-          <span className="work-overview__context-item">
+          <span className="folder-overview__context-item">
             <ShieldCheck aria-hidden="true" size={16} />
             <span>Confined to this Project</span>
           </span>
@@ -366,7 +366,7 @@ export function WorkOverview(props: WorkOverviewProps) {
         </form>
       </section>
 
-      <div className="work-overview__sections">
+      <div className="folder-overview__sections">
         {SECTIONS.map((section) => {
           const onOpenItem =
             section.key === "workflowsAndThreads" && props.onOpenThread !== undefined
@@ -391,12 +391,12 @@ export function WorkOverview(props: WorkOverviewProps) {
 
       {createStarterArtifactAvailable ? (
         <SurfaceSection
-          className="work-overview__composer work-overview__starter"
+          className="folder-overview__composer folder-overview__starter"
           label="Starter note"
           note="Create a Markdown file for threads in this Project."
         >
           <form noValidate onSubmit={(event) => void submitStarterArtifact(event)}>
-            <div className="work-overview__starter-fields">
+            <div className="folder-overview__starter-fields">
               <label>
                 <span>Artifact path</span>
                 <OctantInput
@@ -461,7 +461,7 @@ function WorkStatusCard({ status }: { readonly status: WorkProjectStatus }) {
               : `Last updated ${status.lastUpdatedOn}${status.stale ? " · stale" : ""}`}
         </span>
       }
-      className="work-overview__section work-status"
+      className="folder-overview__section work-status"
       label="Status"
     >
       {status.currentStatus === undefined ? null : (
@@ -473,7 +473,7 @@ function WorkStatusCard({ status }: { readonly status: WorkProjectStatus }) {
             <CalendarClock aria-hidden="true" size={16} />
             Follow-ups due
           </h3>
-          <ul className="surface-list work-overview__items">
+          <ul className="surface-list folder-overview__items">
             {due.map((item) => (
               <DatedItem item={item} key={`${item.date}:${item.text}`} />
             ))}
@@ -483,7 +483,7 @@ function WorkStatusCard({ status }: { readonly status: WorkProjectStatus }) {
       {upcoming.length === 0 ? null : (
         <div className="work-status__upcoming">
           <h3>Coming up</h3>
-          <ul className="surface-list work-overview__items">
+          <ul className="surface-list folder-overview__items">
             {upcoming.map((item) => (
               <DatedItem item={item} key={`${item.date}:${item.text}`} />
             ))}
@@ -514,7 +514,7 @@ function OverviewSection(props: {
   readonly title: string;
 }) {
   return (
-    <SurfaceSection className="work-overview__section" label={props.title}>
+    <SurfaceSection className="folder-overview__section" label={props.title}>
       <SectionBody
         {...(props.onOpenItem === undefined ? {} : { onOpenItem: props.onOpenItem })}
         section={props.section}
@@ -534,7 +534,7 @@ function SectionBody(props: {
       return <OctantEmpty layout="line" title={section.message ?? "Nothing to show"} />;
     }
     return (
-      <ul className="surface-list work-overview__items">
+      <ul className="surface-list folder-overview__items">
         {items.map((item) => (
           <li className="surface-row" key={item.id}>
             <div className="surface-row__copy">

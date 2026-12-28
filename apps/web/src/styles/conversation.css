@@ -1,18 +1,10 @@
 /*
- * Residual Chat styles. The transcript and composer adopt the design system's
- * chat vocabulary (`.thread-column`, `.transcript-scroll`, `.turn-user`/
- * `.bubble`, `.turn-time`, `.turn-agent`, `.approval-row`, `.composer`,
- * `.thread-composer`, `.composer-input`, `.composer-chips`, `.composer-row`,
- * `.composer-notices`, `.chip`) from styles/octant.css; the welcome screen
- * rides the same composer vocabulary with hero-scale overrides. The reply
- * prose recipe (`.chat-rich-text`, `.code-block`) lives here and is shared
- * by every mode that renders a reply. What remains beyond that is either a
- * sub-surface that has not been ported (work shelf, workspace chrome) or
- * behavior the system has no vocabulary for (streaming state,
- * edit-in-place, typeahead placement).
+ * The transcript, welcome screen and composer build on the shared styles
+ * in octant.css. All threads use the same reply typography and code blocks.
+ * These rules also cover streaming, editing and suggestion placement.
  */
 
-.chat-workspace {
+.conversation-workspace {
   display: flex;
   width: 100%;
   min-height: 0;
@@ -23,11 +15,11 @@
   background: var(--oct-bg);
 }
 
-.chat-welcome {
+.folderless-welcome {
   background: var(--octant-app-background);
 }
 
-.chat-workspace__load-state {
+.conversation-workspace__load-state {
   display: grid;
   width: min(100% - 40px, 420px);
   justify-items: start;
@@ -35,7 +27,7 @@
   margin: auto;
 }
 
-.chat-workspace__load-state > p {
+.conversation-workspace__load-state > p {
   margin: 0;
   color: var(--oct-muted);
   font-size: var(--oct-text-sm);
@@ -45,7 +37,7 @@
 /* The window thread strip owns title and Project context. This row therefore
    carries only live run state and the overflow action instead of repeating a
    second title/meta header above the transcript. */
-.chat-workspace__header {
+.conversation-workspace__header {
   position: relative;
   z-index: 3;
   display: flex;
@@ -60,7 +52,7 @@
 /* With the menu's button in the pane's header, the row holds nothing at rest:
    it takes no height, and comes back only for the receipt line an action
    leaves. */
-.chat-workspace__header[data-menu-in-pane-header="true"] {
+.conversation-workspace__header[data-menu-in-pane-header="true"] {
   min-height: 0;
   padding-top: 0;
 }
@@ -68,7 +60,7 @@
 /* The overflow trigger and its outcome receipt stack at the header's end.
    The receipt exists only after an action ran, so the column must not
    reserve height for it and push the title row apart when it is absent. */
-.chat-workspace__thread-actions {
+.conversation-workspace__thread-actions {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -76,7 +68,7 @@
   margin-inline-start: auto;
 }
 
-.chat-workspace__canvas {
+.conversation-workspace__canvas {
   margin-block: 8px 0;
 }
 
@@ -89,7 +81,7 @@
 
 /* Grows from nothing, as Code's does, so a long conversation never squeezes
    the card that asks above the composer. */
-.chat-workspace__conversation {
+.conversation-workspace__conversation {
   display: flex;
   min-height: 0;
   flex: 1 1 0;
@@ -100,13 +92,13 @@
 }
 
 /* The scroll frame and its padding are the system's `.transcript-scroll`;
-   only the empty conversation's layout is Chat's own. */
-.chat-transcript:has(.chat-transcript__empty) {
+   the welcome pane sets the empty conversation’s layout. */
+.conversation-transcript:has(.conversation-transcript__empty) {
   display: grid;
   grid-template-rows: minmax(220px, 1fr) auto;
 }
 
-.chat-transcript__empty {
+.conversation-transcript__empty {
   display: grid;
   min-height: 0;
   align-content: center;
@@ -116,12 +108,12 @@
   text-align: center;
 }
 
-.chat-transcript__empty h2,
-.chat-transcript__empty p {
+.conversation-transcript__empty h2,
+.conversation-transcript__empty p {
   margin: 0;
 }
 
-.chat-transcript__empty h2 {
+.conversation-transcript__empty h2 {
   color: var(--oct-fg);
   font-size: var(--oct-text-xl);
   font-weight: 400;
@@ -129,7 +121,7 @@
   line-height: 1.25;
 }
 
-.chat-transcript__empty p {
+.conversation-transcript__empty p {
   max-width: 44ch;
   color: var(--oct-muted);
   font-size: var(--oct-text-sm);
@@ -138,7 +130,7 @@
 
 /* Provenance the transcript states rather than implies: a branched thread, or
    a conversation whose earlier revisions stay in history. */
-.chat-transcript__provenance {
+.conversation-transcript__provenance {
   padding: var(--oct-space-2) var(--oct-space-3);
   margin: 0 0 20px;
   color: var(--oct-muted);
@@ -211,7 +203,7 @@
 
 /* What a provider switch or a branch handed to the new session, under the
    divider that marks it. */
-.chat-transcript__handoff {
+.conversation-transcript__handoff {
   margin: 0 0 var(--oct-space-2);
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
@@ -220,7 +212,7 @@
 /* The row under a detached range: Load later beside Jump to latest. One
    height in every state, like the Load earlier row, since a row that changed
    size under the reader would move what they were reading. */
-.chat-transcript__range-end {
+.conversation-transcript__range-end {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -230,7 +222,7 @@
   overflow: hidden;
 }
 
-.chat-transcript__range-note {
+.conversation-transcript__range-note {
   white-space: nowrap;
 }
 
@@ -271,15 +263,15 @@
   bottom: calc(var(--oct-space-5) * -1);
 }
 
-/* A Chat row is one whole turn: the person's message, then each attempt.
+/* A transcript row groups one turn, the person's message, then each attempt.
    The pieces sit 20px apart, the same distance the window keeps between
-   rows in every mode, so a message and its reply read at one rhythm. */
-.chat-transcript__turn .turn-action-menu {
+   rows in every thread, so a message and its reply read at one rhythm. */
+.conversation-transcript__turn .turn-action-menu {
   display: grid;
   gap: 20px;
 }
 
-.chat-workspace__export-status {
+.conversation-workspace__export-status {
   flex-basis: 100%;
   margin: 0;
   color: var(--oct-muted);
@@ -288,7 +280,7 @@
   text-align: end;
 }
 
-.chat-transcript__citations,
+.conversation-transcript__citations,
 .thread-work-shelf ol {
   padding: 0;
   margin: 0;
@@ -297,21 +289,21 @@
 
 /* Keep the shared thread column's inline margins; a list reset previously
    pulled assistant replies against the pane divider while the composer stayed inset. */
-.chat-transcript__turns {
+.conversation-transcript__turns {
   padding: 0;
   margin-block: 0;
   list-style: none;
 }
 
-.chat-transcript__turn {
+.conversation-transcript__turn {
   display: grid;
   gap: 20px;
 }
 
-/* Reply prose, in every mode. Body and lists read at the transcript size.
+/* Shared reply text. Body and lists read at the transcript size.
    The markdown headings a reply carries are a scale of their own under the
    page's titles (see the heading rules below). */
-.chat-rich-text {
+.thread-rich-text {
   /* Reply headings follow reading size, independent of the interface scale. */
   --oct-text-reply-h1: round(calc(var(--oct-transcript-font-size) * 22 / 15), 1px);
   --oct-text-reply-h2: round(calc(var(--oct-transcript-font-size) * 18 / 15), 1px);
@@ -326,81 +318,81 @@
    (Narrow, Medium, Wide), so the setting moves the text as well as the column
    and a line never grows too long to read. Tables, code and receipts are not
    running text and take the whole column. */
-.chat-rich-text > :is(p, ul, ol, blockquote, h1, h2, h3, h4) {
+.thread-rich-text > :is(p, ul, ol, blockquote, h1, h2, h3, h4) {
   max-width: var(--oct-thread-prose);
 }
 
-.chat-rich-text h1,
-.chat-rich-text h2,
-.chat-rich-text h3,
-.chat-rich-text h4,
-.chat-rich-text p,
-.chat-rich-text ul,
-.chat-rich-text ol,
-.chat-rich-text blockquote,
-.chat-rich-text pre {
+.thread-rich-text h1,
+.thread-rich-text h2,
+.thread-rich-text h3,
+.thread-rich-text h4,
+.thread-rich-text p,
+.thread-rich-text ul,
+.thread-rich-text ol,
+.thread-rich-text blockquote,
+.thread-rich-text pre {
   margin: 0;
 }
 
-.chat-rich-text h1,
-.chat-rich-text h2,
-.chat-rich-text h3,
-.chat-rich-text h4 {
+.thread-rich-text h1,
+.thread-rich-text h2,
+.thread-rich-text h3,
+.thread-rich-text h4 {
   color: var(--oct-fg-strong);
   font-family: var(--oct-font-display);
   font-weight: var(--oct-weight-strong);
   line-height: 1.3;
 }
 
-.chat-rich-text :is(h1, h2, h3, h4):not(:first-child) {
+.thread-rich-text :is(h1, h2, h3, h4):not(:first-child) {
   margin-top: var(--oct-space-3);
 }
 
-.chat-rich-text h1 {
+.thread-rich-text h1 {
   font-size: var(--oct-text-reply-h1);
   letter-spacing: var(--oct-tracking-tight);
 }
 
-.chat-rich-text h2 {
+.thread-rich-text h2 {
   font-size: var(--oct-text-reply-h2);
 }
 
-.chat-rich-text h3 {
+.thread-rich-text h3 {
   font-size: var(--oct-text-reply-h3);
 }
 
-.chat-rich-text h4 {
+.thread-rich-text h4 {
   font-size: var(--oct-transcript-font-size);
 }
 
 /* Running text in a reply takes a little more air than the interface's body,
    on a whole pixel: 24px at 15px. A table's cells are not running text and
    take the meta line with the table's own rules. */
-.chat-rich-text :is(p, li) {
+.thread-rich-text :is(p, li) {
   line-height: var(--oct-line-reading);
 }
 
 /* Tailwind preflight strips list markers; restore them for message content. */
-.chat-rich-text ul,
-.chat-rich-text ol {
+.thread-rich-text ul,
+.thread-rich-text ol {
   display: grid;
   gap: 4px;
   padding-left: 16px;
 }
 
-.chat-rich-text ul {
+.thread-rich-text ul {
   list-style: disc;
 }
 
-.chat-rich-text ol {
+.thread-rich-text ol {
   list-style: decimal;
 }
 
-.chat-rich-text li::marker {
+.thread-rich-text li::marker {
   color: var(--oct-muted);
 }
 
-.chat-rich-text blockquote {
+.thread-rich-text blockquote {
   padding-left: var(--oct-space-3);
   color: var(--oct-muted);
   border-left: 1px solid var(--oct-border);
@@ -410,7 +402,7 @@
    it, since the mono face draws larger than the reading face at one size. A
    bordered box on every path and file name turned a sentence listing several
    into a row of buttons, so the chip is only a soft fill. */
-.chat-rich-text code {
+.thread-rich-text code {
   padding: 1px var(--oct-space-1);
   color: var(--oct-fg);
   background: color-mix(in oklab, var(--oct-wash-ink) 7%, transparent);
@@ -423,7 +415,7 @@
 /* Inline code takes no line of its own height: the mono face's taller box grew
    a reply line that held code from 22 to 23px. A code block keeps its own
    leading. */
-.chat-rich-text :not(pre) > code {
+.thread-rich-text :not(pre) > code {
   line-height: 1;
 }
 
@@ -446,7 +438,7 @@
 
 /* A fenced block: a header strip naming the language, with a ghost copy
    control at its end, then the code at the detail size on a surface set into
-   the page. Chat, Work, and Code render the same object. */
+   the page. Every thread uses the same markup. */
 .code-block {
   container-type: inline-size;
   overflow: hidden;
@@ -546,25 +538,25 @@ html:not([data-octant-increased-contrast="true"]) .code-block__pre {
   }
 }
 
-.chat-transcript__quoteable {
+.conversation-transcript__quoteable {
   position: relative;
 }
 
 /* A reply rendered as its distilled parts: thinking folds into the shared
    `.thinking` register above, and the blocks keep one grid of spacing so a
    folded reply reads like one document, not stacked unrelated cards. */
-.chat-transcript__parts {
+.conversation-transcript__parts {
   display: grid;
   gap: var(--oct-space-3);
 }
 
-.chat-transcript__quote-offer {
+.conversation-transcript__quote-offer {
   display: flex;
   justify-content: flex-end;
   margin-top: var(--oct-space-2);
 }
 
-.chat-transcript__support-correlation {
+.conversation-transcript__support-correlation {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -574,17 +566,17 @@ html:not([data-octant-increased-contrast="true"]) .code-block__pre {
   font-size: var(--oct-text-xs);
 }
 
-.chat-transcript__support-correlation p {
+.conversation-transcript__support-correlation p {
   margin: 0;
 }
 
-.chat-transcript__support-correlation code {
+.conversation-transcript__support-correlation code {
   font-family: var(--oct-font-mono);
   font-size: var(--oct-text-xs);
   color: var(--oct-muted);
 }
 
-.chat-transcript__citations {
+.conversation-transcript__citations {
   display: flex;
   flex-wrap: wrap;
   gap: var(--oct-space-1) var(--oct-space-3);
@@ -593,7 +585,7 @@ html:not([data-octant-increased-contrast="true"]) .code-block__pre {
   border-top: 1px solid var(--oct-border-soft);
 }
 
-.chat-transcript__citations a {
+.conversation-transcript__citations a {
   color: var(--oct-muted);
   font-size: var(--oct-text-xs);
   line-height: 1.4;
@@ -601,7 +593,7 @@ html:not([data-octant-increased-contrast="true"]) .code-block__pre {
   text-underline-offset: 2px;
 }
 
-.chat-transcript__citations a:hover {
+.conversation-transcript__citations a:hover {
   color: var(--oct-fg);
   text-decoration-color: currentColor;
 }
@@ -774,20 +766,18 @@ html:not([data-octant-increased-contrast="true"]) .code-block__pre {
    the system does not know about. */
 /* Selection lists are ULs so assistive technology counts them; the chips
    themselves are the system's. */
-.chat-composer .composer-chips {
+.folderless-composer .composer-chips {
   margin: 0;
   list-style: none;
 }
 
-.chat-composer__selection-receipt {
+.folderless-composer__selection-receipt {
   color: var(--oct-meta);
 }
 
 /*
- * `#thread` typeahead. Shared by every composer that can
- * mention a thread, so the block is mode-neutral rather than Chat-scoped. It
- * sits above the composer bar so the list never covers the message the user is
- * composing.
+ * Every composer that supports `#thread` places these suggestions above
+ * the composer bar to keep the message visible.
  */
 /* A float, as the `/` typeahead is (components.css paints it). */
 .thread-mention__typeahead {
@@ -962,8 +952,8 @@ html[data-octant-increased-contrast="true"] .thread-work-shelf form button {
   font-size: var(--oct-text-xs);
 }
 
-.chat-rich-text .inline-reference__meta,
-.chat-rich-text .tracker-reference-chip__state {
+.thread-rich-text .inline-reference__meta,
+.thread-rich-text .tracker-reference-chip__state {
   font-size: var(--oct-text-transcript-code);
 }
 
@@ -1007,18 +997,18 @@ html[data-octant-increased-contrast="true"] .thread-work-shelf form button {
    on a dark ground. */
 /* Keep semantic table display intact on <table> while allowing wide tables to
    scroll horizontally inside a keyboard-focusable wrapper. */
-.chat-rich-text .markdown-table-wrap {
+.thread-rich-text .markdown-table-wrap {
   max-width: 100%;
   overflow-x: auto;
 }
-.chat-rich-text table {
+.thread-rich-text table {
   display: table;
   width: 100%;
   border-collapse: collapse;
   font-size: inherit;
 }
-.chat-rich-text th,
-.chat-rich-text td {
+.thread-rich-text th,
+.thread-rich-text td {
   padding: var(--oct-space-2) var(--oct-space-3);
   line-height: var(--oct-line-meta);
   /* Rows are told apart by one hairline under each, not a box round every
@@ -1028,36 +1018,36 @@ html[data-octant-increased-contrast="true"] .thread-work-shelf form button {
   text-align: start;
   vertical-align: top;
 }
-.chat-rich-text th {
+.thread-rich-text th {
   color: var(--oct-fg-strong);
   font-weight: var(--oct-weight-strong);
   border-bottom-color: var(--oct-border);
 }
-.chat-rich-text :is(th, td):first-child {
+.thread-rich-text :is(th, td):first-child {
   padding-inline-start: 0;
 }
-.chat-rich-text :is(th, td):last-child {
+.thread-rich-text :is(th, td):last-child {
   padding-inline-end: 0;
 }
-.chat-rich-text li > ul,
-.chat-rich-text li > ol {
+.thread-rich-text li > ul,
+.thread-rich-text li > ol {
   margin-top: 4px;
 }
-.chat-rich-text del {
+.thread-rich-text del {
   color: var(--oct-muted);
 }
 /* A task list carries its own marker, so the bullet would be a second one. */
-.chat-rich-text li:has(> input[type="checkbox"]) {
+.thread-rich-text li:has(> input[type="checkbox"]) {
   list-style: none;
   margin-left: -20px;
 }
-.chat-rich-text li > input[type="checkbox"] {
+.thread-rich-text li > input[type="checkbox"] {
   margin-inline-end: var(--oct-space-1);
 }
 
 /* An image is named rather than loaded, so it reads as a placeholder instead
    of as ordinary prose that happens to be missing. */
-.chat-rich-text .markdown-image {
+.thread-rich-text .markdown-image {
   color: var(--oct-muted);
   font-style: italic;
 }
@@ -1100,7 +1090,7 @@ html[data-octant-increased-contrast="true"] .thread-work-shelf form button {
 /* Jump to latest stands in the gap between the transcript and the composer,
    centred on the column, 8px above the composer: the frame's sibling, so it
    never lies on a line of text. Hung from the frame's padded foot, it sat on
-   the text, and rose to mid-pane over a held queue. Chat's frame reaches
+   the text, and rose to mid-pane over a held queue. The conversation frame reaches
    under a glass composer by the overlap. A card or queue under the transcript
    takes the gap, so the control keeps to the frame's foot. */
 .transcript-jump-anchor {
@@ -1128,7 +1118,9 @@ html[data-octant-increased-contrast="true"] .thread-work-shelf form button {
   );
 }
 
-:is(.transcript-jump-anchor, .chat-workspace__conversation):has(~ :not(:empty) ~ .thread-composer)
+:is(.transcript-jump-anchor, .conversation-workspace__conversation):has(
+    ~ :not(:empty) ~ .thread-composer
+  )
   .transcript-jump {
   bottom: var(--oct-space-1);
 }

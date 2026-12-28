@@ -529,7 +529,7 @@ describe("FolderlessComposer", () => {
     expect(screen.getByRole("status")).toHaveTextContent(
       "Response is streaming. Sending adds your message to the queue.",
     );
-    expect(document.querySelector(".chat-composer--running")).not.toBeNull();
+    expect(document.querySelector(".folderless-composer--running")).not.toBeNull();
   });
 
   it("tells assistive technology what Send does while a turn runs, as the send button does", () => {
@@ -561,7 +561,7 @@ describe("FolderlessComposer", () => {
     renderComposer({ isSending: false });
 
     expect(document.querySelector(".composer-notices")).toBeEmptyDOMElement();
-    expect(document.querySelector(".chat-composer--running")).toBeNull();
+    expect(document.querySelector(".folderless-composer--running")).toBeNull();
     const prompt = screen.getByLabelText("Message");
     expect(prompt).toHaveAccessibleDescription(
       "Research uses Octant web search. Enter a message before sending.",

@@ -1681,7 +1681,7 @@ export function CheckoutComposerAdapter(props: CheckoutComposerAdapterProps) {
     />
   );
   return (
-    <section aria-label="New thread" className="code-composer-adapter">
+    <section aria-label="New thread" className="checkout-composer-adapter">
       <div className="welcome">
         <div className="welcome__heading">
           {props.heading ?? (

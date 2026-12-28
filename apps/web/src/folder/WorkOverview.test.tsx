@@ -37,7 +37,7 @@ describe("WorkOverview Project icon", () => {
     const { container } = overview(iconSourceFor([String(id)]).source);
     await waitFor(() =>
       expect(
-        container.querySelector(".work-overview__context-item img.project-icon"),
+        container.querySelector(".folder-overview__context-item img.project-icon"),
       ).not.toBeNull(),
     );
   });
@@ -46,10 +46,10 @@ describe("WorkOverview Project icon", () => {
     const { fetcher, source } = iconSourceFor([]);
     const { container } = overview(source);
     await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
-    expect(container.querySelector(".work-overview__context-item img.project-icon")).toBeNull();
-    expect(container.querySelector(".work-overview__context-item .project-mark")).toHaveTextContent(
-      "HA",
-    );
+    expect(container.querySelector(".folder-overview__context-item img.project-icon")).toBeNull();
+    expect(
+      container.querySelector(".folder-overview__context-item .project-mark"),
+    ).toHaveTextContent("HA");
   });
 });
 

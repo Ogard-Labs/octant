@@ -243,7 +243,10 @@ function AttemptFailureNotice(props: { readonly attempt: FolderlessAttempt }) {
   }, [code]);
   if (failure === undefined) return null;
   return (
-    <p className="chat-transcript__failure" {...(announce ? { role: "alert" as const } : {})}>
+    <p
+      className="conversation-transcript__failure"
+      {...(announce ? { role: "alert" as const } : {})}
+    >
       {folderlessAttemptFailureSentence(failure)}
     </p>
   );
@@ -458,24 +461,24 @@ export function FolderlessTranscript(props: FolderlessTranscriptProps) {
         <p
           aria-label="Historical attachment warning"
           aria-live="polite"
-          className="chat-transcript__handoff-warning thread-column"
+          className="conversation-transcript__handoff-warning thread-column"
           role="status"
         >
           {handoffWarningText(props.view.thread.handoffWarning)}
         </p>
       )}
       {props.view.thread.branchedFrom === undefined ? null : (
-        <p className="chat-transcript__provenance thread-column" role="status">
+        <p className="conversation-transcript__provenance thread-column" role="status">
           {branchOriginText(props.view.thread.branchedFrom)}
         </p>
       )}
       {props.checkpoints?.message === undefined ? null : (
-        <p className="chat-transcript__provenance thread-column" role="status">
+        <p className="conversation-transcript__provenance thread-column" role="status">
           {props.checkpoints.message}
         </p>
       )}
       {revisedTurnCount === 0 ? null : (
-        <p className="chat-transcript__provenance thread-column" role="status">
+        <p className="conversation-transcript__provenance thread-column" role="status">
           {revisedTurnCount === 1
             ? "1 earlier message was revised or rewound. This is the conversation as it now stands; the earlier version stays in this thread's history."
             : `${revisedTurnCount} earlier messages were revised or rewound. This is the conversation as it now stands; the earlier versions stay in this thread's history.`}
@@ -491,7 +494,7 @@ export function FolderlessTranscript(props: FolderlessTranscriptProps) {
 
   const pendingMessage =
     props.pendingUserMessage === undefined ? null : (
-      <div className="chat-transcript__turn">
+      <div className="conversation-transcript__turn">
         <article aria-label="Your message" className="turn-user">
           <div className="bubble">
             <p>{props.pendingUserMessage}</p>
@@ -522,9 +525,9 @@ export function FolderlessTranscript(props: FolderlessTranscriptProps) {
   if (turns.length === 0) {
     const empty = props.emptyConversation ?? NEW_CONVERSATION;
     return (
-      <section aria-label="Conversation" className="chat-transcript transcript-scroll">
+      <section aria-label="Conversation" className="conversation-transcript transcript-scroll">
         {lead}
-        <div className="chat-transcript__empty">
+        <div className="conversation-transcript__empty">
           {/* The mark every panel empty state carries, in the muted ink. */}
           <MessageCircle aria-hidden="true" className="text-muted-foreground" size={16} />
           <h2>{props.readOnly === true ? "No messages yet" : empty.title}</h2>
@@ -543,7 +546,7 @@ export function FolderlessTranscript(props: FolderlessTranscriptProps) {
   return (
     <TranscriptWindow
       ariaLabel="Conversation"
-      className="chat-transcript transcript-scroll"
+      className="conversation-transcript transcript-scroll"
       estimateSize={160}
       gap={20}
       compactionSubject={threadCompactionSubject("thread.text", String(props.view.thread.id))}
@@ -568,7 +571,7 @@ export function FolderlessTranscript(props: FolderlessTranscriptProps) {
       key={`${String(props.view.thread.id)}:${String(windowState?.shownRun ?? 0)}`}
       {...(detached === undefined ? {} : { followOutput: false })}
       lead={lead}
-      listClassName="chat-transcript__turns thread-column"
+      listClassName="conversation-transcript__turns thread-column"
       listLabel="Thread transcript"
       listTag="ol"
       renderItem={(turn) => {
@@ -730,7 +733,7 @@ export function FolderlessTranscript(props: FolderlessTranscriptProps) {
                       ),
               });
         return (
-          <div className="chat-transcript__turn">
+          <div className="conversation-transcript__turn">
             {turnHandoff === undefined ? null : (
               <TranscriptHandoff entry={turnHandoff} providerGroups={providerGroups} />
             )}
@@ -968,10 +971,10 @@ function FolderlessDetachedRangeEnd(props: {
 }) {
   const loading = props.later === "loading";
   return (
-    <div className="chat-transcript__range-end" data-state={props.later}>
+    <div className="conversation-transcript__range-end" data-state={props.later}>
       {props.later === "failed" ? (
         <>
-          <span className="oct-meta chat-transcript__range-note">
+          <span className="oct-meta conversation-transcript__range-note">
             Later messages could not be loaded.
           </span>
           <OctantButton onClick={props.onLoadLater} size="sm" type="button" variant="ghost">
@@ -1114,9 +1117,13 @@ function RouteReceipt(props: { readonly decision: FolderlessTurnRouteDecision })
       : `${requested.modelId} · pool waiting`;
   const reason = decision.kind === "selected" ? decision.reason : decision.message;
   return (
-    <p aria-label="Turn route receipt" className="chat-transcript__route-receipt" role="status">
+    <p
+      aria-label="Turn route receipt"
+      className="conversation-transcript__route-receipt"
+      role="status"
+    >
       <span>Route: {label}</span>
-      <span className="chat-transcript__route-reason">{reason}</span>
+      <span className="conversation-transcript__route-reason">{reason}</span>
     </p>
   );
 }
@@ -1356,7 +1363,7 @@ const AttemptBlock = memo(function AttemptBlock(props: {
         <TranscriptHandoff entry={attemptHandoff} providerGroups={providerGroups} />
       )}
       <DescribedImagesNote
-        className="chat-transcript__handoff"
+        className="conversation-transcript__handoff"
         images={props.attempt.describedImages?.map((image) => ({
           attachmentId: String(image.attachmentId),
           name: image.name,
@@ -1637,10 +1644,10 @@ function QuoteableAssistantBody(props: {
   }, [props.rootId, props.enabled]);
 
   return (
-    <div className="chat-transcript__quoteable" id={props.rootId}>
+    <div className="conversation-transcript__quoteable" id={props.rootId}>
       {props.children}
       {!props.enabled || offer === undefined ? null : (
-        <div className="chat-transcript__quote-offer">
+        <div className="conversation-transcript__quote-offer">
           <OctantButton
             onClick={(event: ReactMouseEvent<HTMLButtonElement>) => {
               event.preventDefault();
@@ -1666,7 +1673,7 @@ function QuoteableAssistantBody(props: {
 
 function SupportCorrelationControl({ correlationId }: { readonly correlationId: string }) {
   return (
-    <div aria-label="Support correlation" className="chat-transcript__support-correlation">
+    <div aria-label="Support correlation" className="conversation-transcript__support-correlation">
       <p>
         Support correlation ID: <code>{correlationId}</code>
       </p>
@@ -1704,7 +1711,7 @@ function MessageBody(props: {
 
 function CitationList(props: { readonly citations: FolderlessThreadView["citations"] }) {
   return (
-    <ul aria-label="Sources" className="chat-transcript__citations">
+    <ul aria-label="Sources" className="conversation-transcript__citations">
       {props.citations.map((citation) => {
         // `searxng` is the wire value of Octant's own search, whatever backend answered.
         const backend = citation.backend === "searxng" ? "Octant web search" : "Provider-native";

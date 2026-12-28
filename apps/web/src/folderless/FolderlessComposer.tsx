@@ -1,3 +1,4 @@
+import { TEXT_COMPOSER_SCOPE } from "../composer/threadDraftScopes";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { openNextWaitingThread } from "../shell/nextWaitingNavigation";
 import type { SentPrompt } from "../composer/sentPrompts";
@@ -525,16 +526,19 @@ export function FolderlessComposer(props: FolderlessComposerProps) {
     <>
       <TrackerReferenceComposerHints draft={props.draft} />
       {pageThread === undefined ? null : (
-        <ul aria-label="What Navigator sees" className="composer-chips chat-composer__selections">
+        <ul
+          aria-label="What Navigator sees"
+          className="composer-chips folderless-composer__selections"
+        >
           <li
             aria-label={`Navigator sees ${pageThread.title}${
               pageThread.leftOut === undefined ? "" : `. ${pageThread.leftOut}`
             }`}
-            className="chip chat-composer__selection min-w-0"
+            className="chip folderless-composer__selection min-w-0"
           >
             <span className="truncate">Sees: {pageThread.title}</span>
             {pageThread.leftOut === undefined ? null : (
-              <span className="chat-composer__selection-receipt">{pageThread.leftOut}</span>
+              <span className="folderless-composer__selection-receipt">{pageThread.leftOut}</span>
             )}
             <OctantButton
               aria-label={`Stop showing ${pageThread.title} to Navigator`}
@@ -556,10 +560,10 @@ export function FolderlessComposer(props: FolderlessComposerProps) {
       {(props.pendingPreviewSelections ?? []).length > 0 ? (
         <ul
           aria-label="Attached preview selections"
-          className="composer-chips chat-composer__selections"
+          className="composer-chips folderless-composer__selections"
         >
           {(props.pendingPreviewSelections ?? []).map((selection) => (
-            <li key={String(selection.id)} className="chip chat-composer__selection">
+            <li key={String(selection.id)} className="chip folderless-composer__selection">
               <span>{selection.displayName}</span>
               {props.onRemovePreviewSelection === undefined ? null : (
                 <OctantButton
@@ -579,10 +583,10 @@ export function FolderlessComposer(props: FolderlessComposerProps) {
       {(props.pendingCanvasSelections ?? []).length > 0 ? (
         <ul
           aria-label="Attached artifact selections"
-          className="composer-chips chat-composer__selections"
+          className="composer-chips folderless-composer__selections"
         >
           {(props.pendingCanvasSelections ?? []).map((selection) => (
-            <li key={String(selection.id)} className="chip chat-composer__selection">
+            <li key={String(selection.id)} className="chip folderless-composer__selection">
               <span>{selection.displayName}</span>
               {props.onRemoveCanvasSelection === undefined ? null : (
                 <OctantButton
@@ -600,11 +604,14 @@ export function FolderlessComposer(props: FolderlessComposerProps) {
         </ul>
       ) : null}
       {(props.pendingExtensionSelections ?? []).length > 0 ? (
-        <ul aria-label="Selected extensions" className="composer-chips chat-composer__selections">
+        <ul
+          aria-label="Selected extensions"
+          className="composer-chips folderless-composer__selections"
+        >
           {(props.pendingExtensionSelections ?? []).map((item) => (
-            <li key={item.reference} className="chip chat-composer__selection">
+            <li key={item.reference} className="chip folderless-composer__selection">
               <span>{item.label}</span>
-              <span className="chat-composer__selection-receipt">
+              <span className="folderless-composer__selection-receipt">
                 {item.status.kind === "selected"
                   ? "Selection verified"
                   : `Blocked: ${item.status.reason}`}
@@ -815,7 +822,7 @@ export function FolderlessComposer(props: FolderlessComposerProps) {
           menuKey="chat-model-options"
           onOpenChange={setModelOptionsOpen}
           open={modelOptionsOpen}
-          panelClassName="chat-composer__model-options-panel"
+          panelClassName="folderless-composer__model-options-panel"
           set={
             anyModelOptionSet || props.poolActive === true
               ? { name: "Model options", label: "Model options, changed" }
@@ -825,7 +832,7 @@ export function FolderlessComposer(props: FolderlessComposerProps) {
           title="Model options"
         >
           {optionsSurfaceModelOptions.map((option) => (
-            <label className="chat-composer__model-option" key={option.id}>
+            <label className="folderless-composer__model-option" key={option.id}>
               <span>{option.displayName}</span>
               <OctantSelectField
                 disabled={settingsLocked}
@@ -855,7 +862,7 @@ export function FolderlessComposer(props: FolderlessComposerProps) {
   const rowDictate = (
     <ComposerVoiceButton
       onTranscript={(append) => props.onDraftChange(append(props.draft))}
-      scope={props.typedScope ?? "chat-composer"}
+      scope={props.typedScope ?? TEXT_COMPOSER_SCOPE}
     />
   );
 
@@ -870,7 +877,7 @@ export function FolderlessComposer(props: FolderlessComposerProps) {
       {...(props.info === undefined ? {} : { info: props.info })}
       ariaLabel="Thread composer"
       chips={chips}
-      className={`thread-composer chat-composer thread-column${props.isSending ? " chat-composer--running" : ""}`}
+      className={`thread-composer folderless-composer thread-column${props.isSending ? " folderless-composer--running" : ""}`}
       {...(props.threadDropKey === undefined ? {} : { threadDropKey: props.threadDropKey })}
       notices={[...(props.notices ?? []), ...status.notices]}
       description={status.text}
@@ -878,7 +885,7 @@ export function FolderlessComposer(props: FolderlessComposerProps) {
       statusId={statusId}
       input={input}
       label={{
-        className: "chat-composer__message-field",
+        className: "folderless-composer__message-field",
         text: "Message",
         textClassName: "visually-hidden",
       }}

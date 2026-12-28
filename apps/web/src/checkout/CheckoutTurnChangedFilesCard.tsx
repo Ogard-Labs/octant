@@ -45,12 +45,12 @@ function groupByRepository(
  */
 function LineCounts(props: { readonly insertions: number; readonly deletions: number }) {
   return (
-    <span className="code-turn-files__counts">
+    <span className="checkout-turn-files__counts">
       {props.insertions === 0 ? null : (
-        <span className="code-turn-files__insertions">{`+${props.insertions.toLocaleString("en")}`}</span>
+        <span className="checkout-turn-files__insertions">{`+${props.insertions.toLocaleString("en")}`}</span>
       )}
       {props.deletions === 0 ? null : (
-        <span className="code-turn-files__deletions">{`−${props.deletions.toLocaleString("en")}`}</span>
+        <span className="checkout-turn-files__deletions">{`−${props.deletions.toLocaleString("en")}`}</span>
       )}
     </span>
   );
@@ -147,26 +147,26 @@ export function CheckoutTurnChangedFilesCard(props: {
     const pathText = (
       <>
         {slash === -1 ? null : (
-          <span className="code-turn-files__directory">{file.path.slice(0, slash + 1)}</span>
+          <span className="checkout-turn-files__directory">{file.path.slice(0, slash + 1)}</span>
         )}
-        <span className="code-turn-files__name">{basename}</span>
+        <span className="checkout-turn-files__name">{basename}</span>
       </>
     );
     return (
-      <li className="code-turn-files__row" key={rowKey} title={file.path}>
+      <li className="checkout-turn-files__row" key={rowKey} title={file.path}>
         <KindIcon
           aria-hidden="true"
-          className="code-turn-files__icon"
+          className="checkout-turn-files__icon"
           data-file-kind={kind}
           size={16}
         />
         {props.onReviewFile === undefined ? (
-          <span className="code-turn-files__path">{pathText}</span>
+          <span className="checkout-turn-files__path">{pathText}</span>
         ) : (
           <OctantButton
             type="button"
             variant="link"
-            className="code-turn-files__path"
+            className="checkout-turn-files__path"
             aria-label={
               file.repository === undefined
                 ? `Review ${file.path}`
@@ -178,7 +178,7 @@ export function CheckoutTurnChangedFilesCard(props: {
           </OctantButton>
         )}
         {file.binary === true ? (
-          <span className="code-turn-files__binary">Binary</span>
+          <span className="checkout-turn-files__binary">Binary</span>
         ) : (
           <LineCounts deletions={file.deletions} insertions={file.insertions} />
         )}
@@ -194,24 +194,24 @@ export function CheckoutTurnChangedFilesCard(props: {
   return (
     <section
       aria-label="Files changed while this ran"
-      className="code-turn-files"
+      className="checkout-turn-files"
       data-summary={props.proof ? "true" : undefined}
     >
-      <header className="code-turn-files__head">
-        <ReviewDiff aria-hidden="true" className="code-turn-files__mark" size={16} />
-        <h3 className="code-turn-files__title">
+      <header className="checkout-turn-files__head">
+        <ReviewDiff aria-hidden="true" className="checkout-turn-files__mark" size={16} />
+        <h3 className="checkout-turn-files__title">
           {checks === undefined ? (
             title
           ) : (
             <OctantButton
               aria-expanded={expanded}
-              className="code-turn-files__summary"
+              className="checkout-turn-files__summary"
               onClick={() => setExpanded((value) => !value)}
               type="button"
               variant="bare"
             >
               <span>{title}</span>
-              <span className="code-turn-files__verified">
+              <span className="checkout-turn-files__verified">
                 <CircleCheck aria-hidden="true" size={16} />
                 {checks === 1 ? "1 check passed" : String(checks) + " checks passed"}
               </span>
@@ -219,7 +219,7 @@ export function CheckoutTurnChangedFilesCard(props: {
           )}
         </h3>
         {showHeaderActions ? (
-          <div className="code-turn-files__head-actions">
+          <div className="checkout-turn-files__head-actions">
             {/* Totals cover the rows listed, so a truncated record does not claim
                 a sum it never saw. */}
             {truncated ? null : <LineCounts deletions={deletions} insertions={insertions} />}
@@ -244,20 +244,20 @@ export function CheckoutTurnChangedFilesCard(props: {
         {checks === undefined ? null : (
           <ChevronRight
             aria-hidden="true"
-            className="code-turn-files__chevron"
+            className="checkout-turn-files__chevron"
             data-open={expanded}
             size={16}
           />
         )}
       </header>
       {!showDetails || shown.length === 0 ? null : grouped ? (
-        <div className="code-turn-files__groups" id={listId}>
+        <div className="checkout-turn-files__groups" id={listId}>
           {groupByRepository(shown).map((group) => (
-            <div className="code-turn-files__group" key={group.repository}>
-              <h4 className="code-turn-files__repo">{group.repository}</h4>
+            <div className="checkout-turn-files__group" key={group.repository}>
+              <h4 className="checkout-turn-files__repo">{group.repository}</h4>
               <ul
                 aria-label={`Files changed in ${group.repository}`}
-                className="code-turn-files__list"
+                className="checkout-turn-files__list"
               >
                 {group.files.map(renderRow)}
               </ul>
@@ -265,7 +265,7 @@ export function CheckoutTurnChangedFilesCard(props: {
           ))}
         </div>
       ) : (
-        <ul className="code-turn-files__list" id={listId}>
+        <ul className="checkout-turn-files__list" id={listId}>
           {shown.map(renderRow)}
         </ul>
       )}
@@ -273,7 +273,7 @@ export function CheckoutTurnChangedFilesCard(props: {
         <OctantButton
           aria-controls={listId}
           aria-expanded={open}
-          className="code-turn-files__fold"
+          className="checkout-turn-files__fold"
           onClick={() => setOpen((current) => !current)}
           type="button"
           variant="link"
@@ -284,12 +284,12 @@ export function CheckoutTurnChangedFilesCard(props: {
       )}
       {props.proof && expanded ? <FinishedReceiptDetails receipt={props.proof} /> : null}
       {props.reviewUnavailable === undefined ? null : (
-        <p className="code-turn-files__note" role="status">
+        <p className="checkout-turn-files__note" role="status">
           {props.reviewUnavailable}
         </p>
       )}
       {truncated ? (
-        <p className="code-turn-files__note" role="status">
+        <p className="checkout-turn-files__note" role="status">
           {files.length === 0
             ? "More changed than could be listed here. Review shows the current checkout comparison."
             : props.comparison === "captured-turn"

@@ -2543,7 +2543,7 @@ html:not([data-octant-reduced-transparency="true"]) .shell--material-translucent
    child it sat in the pane's top corner, flush to both edges, and read as a
    card that had lost its place. A loading line keeps the top, where the
    content it stands in for will start. */
-:is(.checkout-workspace, .folder-workspace, .chat-workspace)
+:is(.checkout-workspace, .folder-workspace, .conversation-workspace)
   > .shell-state:not(.shell-state--page, [data-state="loading"]) {
   margin: auto;
 }
@@ -3920,7 +3920,7 @@ html[data-octant-increased-contrast="true"] .workspace-split .workspace-pane[dat
   margin-left: 0;
 }
 
-.chat-transcript__route-receipt {
+.conversation-transcript__route-receipt {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 8px;
@@ -3929,7 +3929,7 @@ html[data-octant-increased-contrast="true"] .workspace-split .workspace-pane[dat
   font-size: var(--oct-text-xs);
 }
 
-.chat-transcript__route-reason {
+.conversation-transcript__route-reason {
   color: var(--octant-text-muted);
 }
 
@@ -4097,7 +4097,7 @@ html[data-octant-increased-contrast="true"] .workspace-split .workspace-pane[dat
    pushed the conversation to a few pixels and clipped the card's actions, so
    the list keeps a share of the pane and scrolls inside it. Work lists them
    inside its transcript, which already scrolls. */
-.chat-workspace__conversation > .generated-image-list,
+.conversation-workspace__conversation > .generated-image-list,
 .checkout-workspace > .thread-foot--images {
   flex: 0 1 auto;
   min-height: 0;

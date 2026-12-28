@@ -582,7 +582,7 @@ describe("DraftThreadWorkspace", () => {
     // A command leads with its own icon, as it does in the palette.
     expect(option.querySelector("svg")).not.toBeNull();
     // The menu floats over the page instead of growing the box.
-    expect(list.closest(".chat-composer__command-typeahead")?.parentElement).toHaveClass(
+    expect(list.closest(".folderless-composer__command-typeahead")?.parentElement).toHaveClass(
       "thread-composer__surface",
     );
   });

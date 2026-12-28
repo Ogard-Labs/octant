@@ -207,7 +207,7 @@ export function SenderLine(props: SenderMessageProps) {
       ) : messageSenderIsAgent(sender) ? (
         <div className="sender-line__reply">
           {display ? (
-            <StaticMarkdown tree={display.tree} className="chat-rich-text" />
+            <StaticMarkdown tree={display.tree} className="thread-rich-text" />
           ) : (
             <FolderlessRichText body={text} />
           )}

@@ -338,8 +338,8 @@ export function FolderlessWorkspace(props: FolderlessWorkspaceProps) {
   const view = props.controller.activeView;
   if (view === undefined) {
     return (
-      <section aria-label="Thread workspace" className="chat-workspace">
-        <div className="chat-workspace__load-state">
+      <section aria-label="Thread workspace" className="conversation-workspace">
+        <div className="conversation-workspace__load-state">
           <OctantEmpty
             action={{ label: "Retry connection", onClick: props.controller.retry }}
             {...(props.controller.errorMessage !== undefined
@@ -1902,12 +1902,12 @@ function OrdinaryFolderlessWorkspace(
       <ThreadConnectionLostContext value={connectionLost}>
         <section
           aria-label="Thread workspace"
-          className="chat-workspace"
+          className="conversation-workspace"
           {...(connectionLost && windowSaysConnection ? { "data-connection-lost": "true" } : {})}
         >
-          <div className="chat-workspace__conversation">
+          <div className="conversation-workspace__conversation">
             <header
-              className="chat-workspace__header"
+              className="conversation-workspace__header"
               {...(headerActionsPlace === undefined ? {} : { "data-menu-in-pane-header": "true" })}
             >
               <h1 className="sr-only">{view.thread.title}</h1>
@@ -1999,7 +1999,7 @@ function OrdinaryFolderlessWorkspace(
             <OctantDialogPresence>
               {props.canvasClient === undefined || !canvasPanelOpen ? null : (
                 <OctantDialog
-                  className="chat-workspace__canvas-dialog"
+                  className="conversation-workspace__canvas-dialog"
                   label="New"
                   labelledBy={`${canvasPanelId}-title`}
                   onClose={() => setCanvasPanelOpen(false)}
@@ -2007,7 +2007,7 @@ function OrdinaryFolderlessWorkspace(
                 >
                   <section
                     aria-label="Artifact tools"
-                    className="chat-workspace__canvas"
+                    className="conversation-workspace__canvas"
                     id={canvasPanelId}
                   >
                     <OctantDialogHeader title="New" titleId={`${canvasPanelId}-title`} />

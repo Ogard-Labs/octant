@@ -361,14 +361,14 @@
 
 /* The workspace paints the main window's page colour. Inside Navigator that
    was a darker box set into the dialog, with the thread inset twice. */
-.navigator-panel__conversation .chat-workspace {
+.navigator-panel__conversation .conversation-workspace {
   background: transparent;
 }
 
 /* The thread menu files, moves and hands off a conversation. Navigator's is
    the host's own and is none of those things, and the row it stood on put an
    empty band between the head and the first message. */
-.navigator-panel__conversation .chat-workspace__header {
+.navigator-panel__conversation .conversation-workspace__header {
   display: none;
 }
 

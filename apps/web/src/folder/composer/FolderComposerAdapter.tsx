@@ -618,7 +618,7 @@ export function FolderComposerAdapter(props: FolderComposerAdapterProps) {
         <span>No folder</span>
         {props.onAttachFolder !== undefined ? (
           <OctantButton
-            className="work-composer-adapter__attach-btn"
+            className="folder-composer-adapter__attach-btn"
             onClick={props.onAttachFolder}
             type="button"
             variant="link"
@@ -644,7 +644,7 @@ export function FolderComposerAdapter(props: FolderComposerAdapterProps) {
   );
 
   return (
-    <section aria-label="New thread" className="work-composer-adapter">
+    <section aria-label="New thread" className="folder-composer-adapter">
       <div className="welcome">
         <div className="welcome__heading">
           <WelcomeHeading

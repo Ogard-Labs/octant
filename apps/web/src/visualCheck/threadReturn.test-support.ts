@@ -15,7 +15,7 @@ export async function verifyThreadReturn(page: Page, artifacts: string) {
   const atEnd = () => scroll.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
   for (const width of [WIDE.width, 320]) {
     await page.setViewportSize({ width, height: WIDE.height });
-    const reply = probe.locator(".chat-rich-text");
+    const reply = probe.locator(".thread-rich-text");
     for (const state of ["original", "masked", "restored"]) {
       const masked = state === "masked";
       await page.evaluate((enabled) => window.maskTranscriptReply(enabled), masked);

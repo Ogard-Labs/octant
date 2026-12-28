@@ -1,3 +1,4 @@
+import { TEXT_WELCOME_KEY } from "../composer/threadDraftScopes";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   composerTextWasTyped,
@@ -102,7 +103,7 @@ export interface FolderlessWelcomeProps {
 export function FolderlessWelcome(props: FolderlessWelcomeProps) {
   const ready = props.status === undefined || props.status === "ready";
   // The thread about to start may choose its agents' model, as an open one does.
-  const agentsChoice = useDraftAgentsChoice("chat-welcome");
+  const agentsChoice = useDraftAgentsChoice(TEXT_WELCOME_KEY);
   const [prompt, setPrompt] = useNewTaskPrompt();
   const typedScope = useNewTaskTypedScope();
   const artifactRequest = useArtifactCommandRequest(typedScope);
@@ -377,7 +378,7 @@ export function FolderlessWelcome(props: FolderlessWelcomeProps) {
   }
 
   return (
-    <section aria-label="Thread welcome" className="draft-thread chat-welcome">
+    <section aria-label="Thread welcome" className="draft-thread folderless-welcome">
       <div className="welcome">
         <div className="welcome__heading">
           <WelcomeHeading />

@@ -382,7 +382,7 @@ describe("BrowserWorkspace", () => {
   it("stands a thread's recovery state in the middle of the pane", () => {
     const styles = readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8");
     expect(styles).toMatch(
-      /:is\(\.checkout-workspace, \.folder-workspace, \.chat-workspace\)\s*> \.shell-state:not\(\.shell-state--page, \[data-state="loading"\]\) \{\s*margin: auto;/,
+      /:is\(\.checkout-workspace, \.folder-workspace, \.conversation-workspace\)\s*> \.shell-state:not\(\.shell-state--page, \[data-state="loading"\]\) \{\s*margin: auto;/,
     );
   });
 

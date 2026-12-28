@@ -513,7 +513,7 @@ describe("UI stylesheet check", () => {
         '<OctantButton className="support__copy" onClick={() => copy(id)} type="button">',
         "  Copy support ID",
         "</OctantButton>",
-        '<ul aria-label="Sources" className="chat-transcript__citations">',
+        '<ul aria-label="Sources" className="conversation-transcript__citations">',
       ].join("\n"),
     });
     expect([...primitives.keys()]).toEqual(["support__copy"]);

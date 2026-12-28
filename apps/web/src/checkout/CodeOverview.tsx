@@ -152,20 +152,20 @@ export function CodeOverview(props: CodeOverviewProps) {
   }
   const { checkout, thread } = view;
   return (
-    <section aria-label="Thread overview" className="project-overview code-overview">
-      <header className="project-overview__toolbar code-overview__toolbar">
-        <div className="project-overview__identity code-overview__identity">
+    <section aria-label="Thread overview" className="project-overview checkout-overview">
+      <header className="project-overview__toolbar checkout-overview__toolbar">
+        <div className="project-overview__identity checkout-overview__identity">
           <span className="project-overview__type">Thread</span>
           <h1 className="project-overview__name">{thread.title}</h1>
-          <div className="code-overview__meta">
-            <span className="code-overview__lifecycle">
-              <span aria-hidden="true" className="code-overview__lifecycle-mark" />
+          <div className="checkout-overview__meta">
+            <span className="checkout-overview__lifecycle">
+              <span aria-hidden="true" className="checkout-overview__lifecycle-mark" />
               {lifecycleSummary(thread.lifecycle)}
             </span>
             <span>{headLabel(checkout.head)}</span>
           </div>
         </div>
-        <span className="code-overview__policy">
+        <span className="checkout-overview__policy">
           {accessLevelReceiptName(thread.executionPolicy, thread.autoApprove)}
         </span>
       </header>
@@ -185,7 +185,7 @@ export function CodeOverview(props: CodeOverviewProps) {
 
       <section
         aria-label="Repository and checkout"
-        className="project-overview__context code-overview__context"
+        className="project-overview__context checkout-overview__context"
       >
         <div className="project-overview__root">
           <span>{checkout.kind === "managed-worktree" ? "Managed worktree" : "Checkout"}</span>
@@ -200,10 +200,10 @@ export function CodeOverview(props: CodeOverviewProps) {
         </span>
       </section>
 
-      <section aria-label="Thread status summary" className="code-overview__summary">
-        <article className="code-overview__card code-overview__card--delivery">
+      <section aria-label="Thread status summary" className="checkout-overview__summary">
+        <article className="checkout-overview__card checkout-overview__card--delivery">
           <div>
-            <span className="code-overview__eyebrow">Branch</span>
+            <span className="checkout-overview__eyebrow">Branch</span>
             <h2>
               <GitBranch aria-hidden="true" size={16} />
               {thread.deliveryTarget.branchIntent}
@@ -212,7 +212,7 @@ export function CodeOverview(props: CodeOverviewProps) {
               {thread.deliveryTarget.branchIntent} → {thread.deliveryTarget.proposedBaseBranch}
             </p>
           </div>
-          <dl className="code-overview__target-details">
+          <dl className="checkout-overview__target-details">
             <div>
               <dt>Base</dt>
               <dd>{thread.deliveryTarget.proposedBaseBranch}</dd>
@@ -226,8 +226,8 @@ export function CodeOverview(props: CodeOverviewProps) {
           </dl>
         </article>
 
-        <div className="code-overview__signals">
-          <article className="code-overview__signal">
+        <div className="checkout-overview__signals">
+          <article className="checkout-overview__signal">
             <ReviewDiff aria-hidden="true" size={16} />
             <div>
               <span>Changes</span>
@@ -235,7 +235,7 @@ export function CodeOverview(props: CodeOverviewProps) {
               <p>Local changes open in Review beside this thread.</p>
             </div>
           </article>
-          <article className="code-overview__signal">
+          <article className="checkout-overview__signal">
             <ListChecks aria-hidden="true" size={16} />
             <div>
               <span>Tests</span>
@@ -243,7 +243,7 @@ export function CodeOverview(props: CodeOverviewProps) {
               <p>Test summaries load when repository tests run.</p>
             </div>
           </article>
-          <article className="code-overview__signal">
+          <article className="checkout-overview__signal">
             <GitPullRequest aria-hidden="true" size={16} />
             <div>
               <span>Approvals</span>
@@ -264,7 +264,11 @@ export function CodeOverview(props: CodeOverviewProps) {
             >
               <ReviewDiff aria-hidden="true" size={16} />
               <span>View changes</span>
-              <ArrowUpRight aria-hidden="true" className="code-overview__action-arrow" size={16} />
+              <ArrowUpRight
+                aria-hidden="true"
+                className="checkout-overview__action-arrow"
+                size={16}
+              />
             </OctantButton>
           )}
           {props.onOpenSurface === undefined ? null : (
@@ -279,7 +283,7 @@ export function CodeOverview(props: CodeOverviewProps) {
                 <span>Open terminal</span>
                 <ArrowUpRight
                   aria-hidden="true"
-                  className="code-overview__action-arrow"
+                  className="checkout-overview__action-arrow"
                   size={16}
                 />
               </OctantButton>
@@ -293,7 +297,7 @@ export function CodeOverview(props: CodeOverviewProps) {
                 <span>Open Git</span>
                 <ArrowUpRight
                   aria-hidden="true"
-                  className="code-overview__action-arrow"
+                  className="checkout-overview__action-arrow"
                   size={16}
                 />
               </OctantButton>
@@ -307,7 +311,7 @@ export function CodeOverview(props: CodeOverviewProps) {
                 <span>Open pull request</span>
                 <ArrowUpRight
                   aria-hidden="true"
-                  className="code-overview__action-arrow"
+                  className="checkout-overview__action-arrow"
                   size={16}
                 />
               </OctantButton>

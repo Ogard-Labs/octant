@@ -1152,7 +1152,7 @@ describe("CheckoutWorkspace", () => {
     // A Zen card draws no pane header, so the button keeps its own row.
     const { unmount } = render(<CheckoutWorkspace {...props} />);
     const own = screen.getByRole("button", { name: "Thread actions" });
-    expect(own.closest(".chat-workspace__thread-actions")).not.toBeNull();
+    expect(own.closest(".conversation-workspace__thread-actions")).not.toBeNull();
     await user.click(own);
     expect(await screen.findByRole("menuitem", { name: "Hand off…" })).toBeVisible();
     expect(screen.getByRole("menuitem", { name: "Export…" })).toBeVisible();

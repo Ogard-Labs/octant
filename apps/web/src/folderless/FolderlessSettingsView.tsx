@@ -217,7 +217,7 @@ export function FolderlessSettingsView(props: FolderlessSettingsViewProps) {
   return (
     <form
       aria-label="Text conversations"
-      className="setgroup chat-settings"
+      className="setgroup folderless-settings"
       noValidate
       onSubmit={(event) => {
         // Enter in a text field submits without blurring it, so the commit
@@ -264,7 +264,7 @@ export function FolderlessSettingsView(props: FolderlessSettingsViewProps) {
         focused={props.focusedSetting === "chat-fallback-model"}
         settingId="chat-fallback-model"
       >
-        <div className="chat-settings__fallback">
+        <div className="folderless-settings__fallback">
           <ComposerModelPicker
             rememberChoice={false}
             menuSide="bottom"

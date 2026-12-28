@@ -1,3 +1,4 @@
+import { TEXT_WELCOME_KEY } from "../composer/threadDraftScopes";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
@@ -34,15 +35,15 @@ export interface SidebarDraftsProps {
   readonly onDiscardOpen: () => void;
 }
 
-/** Chat welcome can attach files that the new Chat composer cannot take.
- * Keep those and provider-bound chips in the compatible composer picker. */
+/** The welcome pane supports attachments that a new text conversation cannot
+ * accept. Keep those drafts and provider-bound chips in the original picker. */
 function opensAsNewThread(entry: SavedComposerDraft): boolean {
   const { source, draft } = entry;
   return (
     isNewThreadDraftSource(source) ||
     (source.mode === THREAD_ROUTE.text &&
       source.threadId === null &&
-      source.composerId.startsWith("chat-welcome:") &&
+      source.composerId.startsWith(`${TEXT_WELCOME_KEY}:`) &&
       draft.files.length === 0 &&
       draft.context.length === 0)
   );

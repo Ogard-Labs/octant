@@ -1,5 +1,10 @@
+import { overviewDraftScope, welcomeDraftScope } from "../composer/threadDraftScopes";
 import { THREAD_ROUTES, THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
-import { type FolderBoundRoute, THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
+import {
+  type FolderBoundRoute,
+  type ThreadRoute,
+  THREAD_STREAM_BY_ROUTE,
+} from "@octant/contracts/thread-route";
 import type { AskPresentationState } from "@octant/theme/status-presentation";
 import "../styles/project-conversation.css";
 import { localDocumentBinding } from "./writtenDocuments";
@@ -275,7 +280,6 @@ import type { WorkPromotionController } from "../folder/useWorkPromotionControll
 import type { CheckoutProviderChoice } from "../checkout/checkoutThreadCreate";
 import type { DraftThreadWorkspaceProps } from "./DraftThreadWorkspace";
 import { NewThreadLoading } from "./NewThreadLoading";
-import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   ThreadActivityPictureInPicture,
   type ThreadActivityPictureInPictureProps,
@@ -921,7 +925,7 @@ export interface WorkspaceViewProps {
     readonly modelId: import("@octant/contracts/providers").ProviderModelId;
   }) => void;
   readonly onDraftCreateThread?: (
-    mode: string,
+    mode: ThreadRoute,
     prompt: string,
     draftProjectId?: ProjectId,
     images?: ReadonlyArray<File>,
@@ -3783,7 +3787,9 @@ function renderNonCodeTab(
           {...(project.type === THREAD_ROUTE.text
             ? {
                 memoryProjectOverview: (
-                  <NewTaskDraftScopeContext.Provider value={`chat-overview:${String(project.id)}`}>
+                  <NewTaskDraftScopeContext.Provider
+                    value={overviewDraftScope(THREAD_ROUTE.text, project.id)}
+                  >
                     <MemoryProjectOverview
                       client={props.folderlessThreadClient}
                       controller={props.folderlessThreadController}
@@ -4130,10 +4136,10 @@ function renderNonCodeTab(
   // Every other surface returned above, and Code's and Work's welcome tabs became
   // their home drafts, so what is left is Chat's welcome.
   return (
-    <NewTaskDraftScopeContext.Provider value={`chat-welcome:${String(paneId)}`}>
+    <NewTaskDraftScopeContext.Provider value={welcomeDraftScope(paneId)}>
       <Suspense
         fallback={
-          <NewThreadLoading className="draft-thread chat-welcome" mode={THREAD_ROUTE.text} />
+          <NewThreadLoading className="draft-thread folderless-welcome" mode={THREAD_ROUTE.text} />
         }
       >
         <FolderlessWelcome
@@ -5012,7 +5018,9 @@ function WorkProjectOverviewSlot(props: {
     [controller, createStarterArtifactAvailable, props.mutationClient, props.projectId],
   );
   return (
-    <NewTaskDraftScopeContext.Provider value={`work-overview:${String(props.projectId)}`}>
+    <NewTaskDraftScopeContext.Provider
+      value={overviewDraftScope(THREAD_ROUTE.folder, props.projectId)}
+    >
       <Suspense fallback={<OctantEmpty state="loading" title="Loading workspace" />}>
         <WorkOverview
           projectId={props.projectId}

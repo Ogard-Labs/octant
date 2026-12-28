@@ -692,13 +692,13 @@ const CREATE_CONTEXT: CanvasCreationContext = {
 function NewCanvasDialog(props: { readonly children: ReactNode }) {
   return (
     <OctantDialog
-      className="chat-workspace__canvas-dialog"
+      className="conversation-workspace__canvas-dialog"
       label="New"
       labelledBy="visual-new-canvas-title"
       onClose={() => undefined}
       open
     >
-      <section aria-label="Artifact tools" className="chat-workspace__canvas">
+      <section aria-label="Artifact tools" className="conversation-workspace__canvas">
         <OctantDialogHeader title="New" titleId="visual-new-canvas-title" />
         <section aria-label="Create artifact" className="canvas-create-panel">
           {props.children}

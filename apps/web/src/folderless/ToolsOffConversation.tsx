@@ -72,9 +72,9 @@ export function ToolsOffConversation(props: ToolsOffConversationProps) {
   );
 
   return (
-    <section aria-label="Thread workspace" className="chat-workspace">
+    <section aria-label="Thread workspace" className="conversation-workspace">
       <h1 className="sr-only">{thread.title}</h1>
-      <div className="chat-workspace__conversation">
+      <div className="conversation-workspace__conversation">
         <ToolsOffTranscript {...props} readOnly={readOnly} />
       </div>
       {readOnly ? (
@@ -108,8 +108,8 @@ function ToolsOffTranscript(props: ToolsOffConversationProps) {
 
   if (shown.turns.length === 0) {
     return (
-      <section aria-label="Conversation" className="chat-transcript transcript-scroll">
-        <div className="chat-transcript__empty">
+      <section aria-label="Conversation" className="conversation-transcript transcript-scroll">
+        <div className="conversation-transcript__empty">
           <MessageCircle aria-hidden="true" className="text-muted-foreground" size={16} />
           <h2>No messages yet</h2>
         </div>
@@ -120,7 +120,7 @@ function ToolsOffTranscript(props: ToolsOffConversationProps) {
   return (
     <TranscriptWindow
       ariaLabel="Conversation"
-      className="chat-transcript transcript-scroll"
+      className="conversation-transcript transcript-scroll"
       estimateSize={160}
       gap={20}
       followOutput={detached === undefined}
@@ -129,7 +129,7 @@ function ToolsOffTranscript(props: ToolsOffConversationProps) {
       items={shown.turns}
       itemTag="li"
       key={transcriptWindow?.shownRun}
-      listClassName="chat-transcript__turns thread-column"
+      listClassName="conversation-transcript__turns thread-column"
       listLabel="Thread transcript"
       listTag="ol"
       restoreKey={shown.thread.id}
@@ -148,7 +148,7 @@ function ToolsOffTranscript(props: ToolsOffConversationProps) {
       }
       trail={
         detached === undefined ? null : (
-          <div className="chat-transcript__range-end thread-column">
+          <div className="conversation-transcript__range-end thread-column">
             {detached.hasLater ? (
               <OctantButton
                 disabled={detached.later === "loading"}
@@ -175,7 +175,7 @@ function ToolsOffTranscript(props: ToolsOffConversationProps) {
         const reply = attempt?.responseRefs[0];
         const pending = attempt?.outcome === "queued" || attempt?.outcome === "streaming";
         return (
-          <div className="chat-transcript__turn">
+          <div className="conversation-transcript__turn">
             <MessageArticle
               className={sender === undefined ? "turn-user" : "turn-sender"}
               label="Your message"
@@ -312,7 +312,7 @@ function ToolsOffComposer(props: {
   return (
     <section
       aria-label="Thread composer"
-      className="composer thread-composer chat-composer thread-column composer--carded composer--follow-up"
+      className="composer thread-composer folderless-composer thread-column composer--carded composer--follow-up"
     >
       <div className="composer-frame">
         {passing === undefined ? null : (
