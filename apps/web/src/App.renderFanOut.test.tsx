@@ -24,8 +24,9 @@ import { MACHINE_CHANGE_COALESCE_MS } from "./polling/useMachineChangeFeed";
  * module export. A surface that re-rendered in a commit counts once for that
  * commit; a surface whose container bailed out does not appear in it. A
  * Profiler also fires for its descendants, so the pane region (which holds
- * the transcript) counts the transcript's commits, while the pane header and
- * the dock's open tool are siblings of it and count only their own.
+ * the transcript and the Environment card) counts the commits of both, and
+ * `threadPaneAlone` those where neither of them drew. The pane header and the
+ * dock's open tool are siblings of the transcript and count only their own.
  */
 const commits = vi.hoisted(() => ({
   shell: 0,
@@ -33,7 +34,9 @@ const commits = vi.hoisted(() => ({
   chrome: 0,
   readers: 0,
   threadPane: 0,
+  threadPaneAlone: 0,
   paneHeader: 0,
+  environmentCard: 0,
   transcript: 0,
   dock: 0,
   dockTool: 0,
@@ -41,14 +44,25 @@ const commits = vi.hoisted(() => ({
 
 type Region = keyof typeof commits;
 
+/** When each region last committed: one commit's Profilers share its time, inner ones first. */
+const committedAt = new Map<Region, number>();
+
 function profiled<P extends object>(Surface: ComponentType<P>, region: Region): ComponentType<P> {
   return function ProfiledSurface(props: P) {
     return createElement(
       Profiler,
       {
         id: region,
-        onRender: () => {
+        onRender: (_id, _phase, _actual, _base, _start, commitTime) => {
           commits[region] += 1;
+          committedAt.set(region, commitTime);
+          if (
+            region === "threadPane" &&
+            committedAt.get("transcript") !== commitTime &&
+            committedAt.get("environmentCard") !== commitTime
+          ) {
+            commits.threadPaneAlone += 1;
+          }
         },
       },
       createElement(Surface, props),
@@ -84,6 +98,13 @@ vi.mock("./code/CodeThreadWorkspace", async (importOriginal) => {
   return {
     ...actual,
     CodeThreadWorkspace: profiled(actual.CodeThreadWorkspace, "transcript"),
+  };
+});
+vi.mock("./environment/ThreadEnvironmentPanel", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./environment/ThreadEnvironmentPanel")>();
+  return {
+    ...actual,
+    ThreadEnvironmentPanel: profiled(actual.ThreadEnvironmentPanel, "environmentCard"),
   };
 });
 vi.mock("./shell/RightUtilityDock", async (importOriginal) => {
@@ -280,9 +301,12 @@ describe("render fan-out of a streaming Code turn", () => {
     expect(fanOut.chrome).toBe(0);
     expect(fanOut.readers).toBe(0);
     expect(fanOut.paneHeader).toBe(0);
-    // The pane region holds the transcript, so a Profiler around it fires with
-    // every transcript commit; the pane itself adds no commit of its own.
-    expect(fanOut.threadPane).toBe(fanOut.transcript);
+    // The pane itself adds no commit of its own to those of what it holds.
+    expect(fanOut.threadPaneAlone).toBe(0);
+    // Each row of the Environment card reads the host for itself, so on a
+    // loaded runner a first answer or two lands during the burst. The card
+    // may not commit apart from the transcript for every event.
+    expect((fanOut.threadPane ?? 0) - (fanOut.transcript ?? 0)).toBeLessThan(0.5);
     expect(fanOut.dock).toBe(0);
     expect(fanOut.dockTool).toBe(0);
   }, 30_000);
