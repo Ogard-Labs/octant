@@ -1157,8 +1157,12 @@ function ProviderRow(props: ProviderRowProps) {
   // A command-line provider is named by its provider alone ("Codex", not
   // "Codex CLI"), and Claude by the product the person installed ("Claude
   // Code", not the library Octant drives it through), so its grey label is
-  // just that name, and it is hidden when the account already carries it.
-  const runtimeLabel = retired
+  // just that name, and it is hidden when the account already carries it. An
+  // image or video service and an added ACP agent have their kind in the name
+  // ("OpenAI Image", not "OpenAI Image Image").
+  const nameSaysKind =
+    retired || isCli || isCodex || isMediaProfile || props.instance.driverKind === "acp-agent";
+  const runtimeLabel = nameSaysKind
     ? ""
     : isClaude
       ? "Code"
@@ -1166,13 +1170,7 @@ function ProviderRow(props: ProviderRowProps) {
         ? "ACP"
         : isPi || isOhMyPi
           ? "RPC"
-          : isCli || isCodex
-            ? ""
-            : isImageProfile
-              ? "Image"
-              : isMediaProfile
-                ? "Video"
-                : "HTTP";
+          : "HTTP";
   const toggleEnabled = async () => {
     const nextEnabled = !props.instance.enabled;
     const updated = await props.onSetEnabled(props.instance.id, nextEnabled);

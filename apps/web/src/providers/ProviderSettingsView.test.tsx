@@ -3,13 +3,18 @@ import {
   decodeDiscoverySnapshot,
   decodeProviderInstance,
   decodeProviderInstanceId,
+  ProviderDriverKind,
   type DiscoverySnapshot,
   type ProviderCredentialStatus,
   type ProviderInstance,
   type ProviderObservedState,
   type ProviderRegistrySnapshot,
 } from "@octant/contracts";
-import { implicitClaudeAccountOwnerId, implicitCodexAccountOwnerId } from "@octant/domain";
+import {
+  implicitClaudeAccountOwnerId,
+  implicitCodexAccountOwnerId,
+  isMediaProfileDriverKind,
+} from "@octant/domain";
 import type { ProviderClient } from "@octant/client-runtime/provider-client";
 import type { HostPlatform } from "@octant/contracts/host";
 import { readFileSync } from "node:fs";
@@ -5047,6 +5052,72 @@ describe("ProviderSettingsView", () => {
       expect(onProviderCredentialStatus).not.toHaveBeenCalled();
     },
   );
+
+  // What a card says of each service that makes images or video.
+  const MEDIA_SERVICES = {
+    "openai-image": "OpenAI Image",
+    "gemini-native-image": "Gemini Image",
+    "bfl-image": "Black Forest Labs Image",
+    "ideogram-image": "Ideogram Image",
+    "gemini-video": "Gemini Video",
+    "runway-video": "Runway Video",
+    "fal-video": "fal Video",
+  } as const;
+
+  function cardKind(
+    instance: Pick<ProviderInstance, "driverKind" | "enabled"> & { readonly configuration: object },
+  ) {
+    renderProviderSettings(
+      <ProviderSettingsList
+        {...fixture({
+          instance: decodeProviderInstance({
+            ...instance,
+            id,
+            displayName: "My service",
+            environmentPolicy: "inherit-host",
+            version: 1,
+            createdAt: "2026-08-28T10:00:00.000Z",
+            updatedAt: "2026-08-28T10:00:00.000Z",
+          }),
+        })}
+        discoverySnapshot={undefined}
+      />,
+    );
+    const row = screen.getByRole("article", { name: "My service" });
+    return row.querySelector(".prov-observation > .prov-meta")?.textContent;
+  }
+
+  it("knows what the card says of every image and video service", () => {
+    expect(Object.keys(MEDIA_SERVICES)).toEqual(
+      ProviderDriverKind.literals.filter(isMediaProfileDriverKind),
+    );
+  });
+
+  it.each(Object.entries(MEDIA_SERVICES))(
+    "says once what a card for %s is: %s",
+    (driverKind, says) => {
+      const configuration = {
+        kind: `${driverKind}-http`,
+        modelAllowlist: ["a-model"],
+        defaultModel: "a-model",
+      };
+      expect(
+        cardKind({
+          driverKind: driverKind as keyof typeof MEDIA_SERVICES,
+          enabled: true,
+          configuration,
+        }),
+      ).toBe(says);
+    },
+  );
+
+  it("says that an added ACP agent is one, and no other kind after it", () => {
+    const source = { kind: "registry", registryId: "example", version: "1", distribution: "npx" };
+    const configuration = { kind: "acp-agent", source, args: [], trusted: false };
+    expect(cardKind({ driverKind: "acp-agent", enabled: false, configuration })).toBe(
+      "Added ACP agent",
+    );
+  });
 
   it("opens only the first provider that needs attention, and none when every provider is fine", () => {
     const second = {
