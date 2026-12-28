@@ -1,6 +1,6 @@
 import { useFocusEffect } from "@react-navigation/native";
 import { recordMobileRecentRepository } from "@octant/client-runtime/mobile-issues-client";
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { RefreshControl, StyleSheet, View } from "react-native";
 import { space, useTheme } from "../../design-system";
 import { useMobileThreads } from "../inbox/MobileThreadsContext";
@@ -13,12 +13,13 @@ import { SidebarHeader } from "../navigation/SidebarHeader";
 import { hasFullForgeAccess, hostHealthIsStale } from "../pulls/pullRequestPresentation";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { useMobileSession } from "../session/MobileSessionContext";
-import { ChipStrip } from "../ui/ChipStrip";
+import { ForgeFilters } from "../ui/ForgeFilters";
+import { IconButton } from "../ui/IconButton";
 import { ChoicePill } from "../ui/ChoicePill";
 import { EmptyPlace } from "../ui/EmptyPlace";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
 import { FilterWord } from "../ui/FilterWord";
-import { filterLine } from "../ui/filterLine";
+import { FILTER_WORD } from "../ui/filterLine";
 import { SIDEBAR_ROW } from "../ui/sidebarRow";
 import { SkeletonRows } from "../ui/SkeletonRows";
 import { CreateIssueSheet } from "./CreateIssueSheet";
@@ -68,6 +69,7 @@ export function IssuesScreen(props: {
   const setQuery = props.onExternalQueryChange ?? setOwnQuery;
   const [choosing, setChoosing] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [visits, setVisits] = useState(0);
   useFocusEffect(useCallback(() => setVisits((count) => count + 1), []));
 
@@ -129,10 +131,9 @@ export function IssuesScreen(props: {
           paddingBottom: embedded ? SIDEBAR_FOOT_CLEARANCE : NEW_BUTTON_CLEARANCE,
           flexGrow: 1,
         },
-        filterRow: { flexGrow: 0 },
         notices: { marginHorizontal: embedded ? SIDEBAR_ROW.edge - space.md : 0 },
       }),
-    [colors, embedded],
+    [embedded],
   );
 
   const notices: IssueListNotice[] = [];
@@ -152,6 +153,31 @@ export function IssuesScreen(props: {
     shown.repository === undefined
       ? ISSUES_COPY.allRepositories
       : `${shown.repository.owner}/${shown.repository.name}`;
+
+  const state = STATES.find((item) => item.id === shown.state)?.label;
+  const tracker = github ? ISSUES_COPY.github : ISSUES_COPY.linear;
+  const narrowed = github ? shown.repository !== undefined : shown.teamId !== undefined;
+  const count = Number(narrowed) + Number(shown.state !== "open") + Number(query.trim() !== "");
+  const scopeName = github
+    ? shown.repository?.name
+    : list.teams.find((team) => team.id === shown.teamId)?.label;
+  const summary = [
+    state,
+    tracker,
+    scopeName && formatScreenshotSafeLabel(scopeName),
+    query.trim() && `“${query.trim()}”`,
+    hosts.length > 1 && pairing?.label,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  // A reset clears this list's filters, without changing the computer, account or tracker.
+  const resetFilters = () => {
+    issuesPlace.choose(
+      github ? { state: "open", repository: undefined } : { state: "open", teamId: undefined },
+    );
+    setQuery("");
+    setFiltersOpen(false);
+  };
 
   return (
     <ScreenBody style={styles.fill} testID="mobile-issues">
@@ -177,22 +203,31 @@ export function IssuesScreen(props: {
           />
         }
       >
-        <ChipStrip
-          contentContainerStyle={filterLine(embedded)}
+        <ForgeFilters
+          prefix="mobile-issues"
           embedded={embedded}
-          style={styles.filterRow}
+          summary={summary}
+          count={count}
+          open={filtersOpen}
+          onToggle={() => setFiltersOpen((open) => !open)}
+          onReset={count ? resetFilters : undefined}
+          leading={
+            allowed && !offline ? (
+              <IconButton
+                name="add"
+                variant="ghost"
+                size={FILTER_WORD.height}
+                iconSize={20}
+                color={colors.textSecondary}
+                accessibilityLabel={ISSUES_COPY.create}
+                onPress={() => setCreating(true)}
+                testID="mobile-issues-create"
+              />
+            ) : null
+          }
         >
-          {/* First, so it never waits past the edge of the strip. */}
-          {allowed && !offline ? (
-            <FilterWord
-              icon="add"
-              spoken={ISSUES_COPY.create}
-              onPress={() => setCreating(true)}
-              testID="mobile-issues-create"
-            />
-          ) : null}
           <ChoicePill
-            look="filter"
+            look="setting"
             onSelect={(tracker) => issuesPlace.choose({ tracker })}
             options={TRACKERS}
             selected={shown.tracker}
@@ -200,18 +235,19 @@ export function IssuesScreen(props: {
             title={ISSUES_COPY.tracker}
           />
           {github ? (
-            <FilterWord
-              label={repositoryLabel}
-              spoken={`${ISSUES_COPY.repository}, ${repositoryLabel}`}
-              chevron
-              on={shown.repository !== undefined}
+            <ListRow
+              last
+              label={ISSUES_COPY.repository}
+              detail={repositoryLabel}
+              detailLines={2}
+              accessory="chevron"
               onPress={() => setChoosing(true)}
               testID="mobile-issues-repository"
             />
           ) : null}
           {!github && list.workspaces.length > 1 ? (
             <ChoicePill
-              look="filter"
+              look="setting"
               onSelect={(id) =>
                 issuesPlace.choose({ accountRef: id === OWN_WORKSPACE ? undefined : id })
               }
@@ -226,7 +262,7 @@ export function IssuesScreen(props: {
           ) : null}
           {!github && list.teams.length > 0 ? (
             <ChoicePill
-              look="filter"
+              look="setting"
               neutral={ALL_TEAMS}
               onSelect={(id) => issuesPlace.choose({ teamId: id === ALL_TEAMS ? undefined : id })}
               options={[
@@ -242,7 +278,7 @@ export function IssuesScreen(props: {
             />
           ) : null}
           <ChoicePill
-            look="filter"
+            look="setting"
             onSelect={(state) => issuesPlace.choose({ state })}
             options={STATES}
             selected={shown.state}
@@ -251,7 +287,7 @@ export function IssuesScreen(props: {
           />
           {hosts.length > 1 && chosenHost !== undefined ? (
             <ChoicePill
-              look="filter"
+              look="setting"
               onSelect={(hostId) => issuesPlace.choose({ hostId })}
               options={hosts.map((host) => ({ id: String(host.hostId), label: host.label }))}
               selected={chosenHost}
@@ -268,7 +304,7 @@ export function IssuesScreen(props: {
               testID="mobile-issues-active-query"
             />
           ) : null}
-        </ChipStrip>
+        </ForgeFilters>
 
         {notices.length === 0 ? null : (
           <View style={styles.notices}>

@@ -221,7 +221,9 @@ describe("the phone's issues", { timeout: 30_000 }, () => {
     expect(seen("mobile-issues")).toBeUndefined();
     await press("mobile-place-list", "mobile-place-list-show-issues");
     expect(rows()).toEqual(["412", "409", "77"]);
-    await press("mobile-issues-state", "mobile-issues-state-closed");
+    expect(text("mobile-issues-filter-value")).toContain("Open · GitHub");
+    expect(seen("mobile-issues-filter-choices")).toBeUndefined();
+    await press("mobile-issues-filters", "mobile-issues-state", "mobile-issues-state-closed");
     expect(rows()).toEqual(["398", "371"]);
     await press("mobile-issues-repository", "mobile-issue-repository-acme/octant-site");
     expect(rows()).toEqual([]);
@@ -232,6 +234,12 @@ describe("the phone's issues", { timeout: 30_000 }, () => {
     expect(seen("mobile-issues")).toBeUndefined();
     await press("mobile-place-list", "mobile-place-list-show-issues");
     expect(rows()).toEqual(["77"]);
+    expect(text("mobile-issues-filters")).toContain("Filters · 2");
+    expect(text("mobile-issues-filter-value")).toContain("All · GitHub · octant-site");
+    await press("mobile-issues-filter-reset");
+    expect(rows()).toEqual(["412", "409", "77"]);
+    expect(seen("mobile-issues-filter-choices")).toBeUndefined();
+    expect(seen("mobile-issues-filter-reset")).toBeUndefined();
   });
 
   it("reads an issue, comments, closes it with a reason and opens it again", async () => {
@@ -302,10 +310,13 @@ describe("the phone's issues", { timeout: 30_000 }, () => {
     await press(
       "mobile-place-list",
       "mobile-place-list-show-issues",
+      "mobile-issues-filters",
       "mobile-issues-tracker",
       "mobile-issues-tracker-linear",
     );
     expect(rows()).toEqual(["APP-31", "APP-28"]);
+    await press("mobile-issues-state", "mobile-issues-state-closed", "mobile-issues-filter-reset");
+    expect(text("mobile-issues-filter-value")).toContain("Open · Linear");
     await press("mobile-issue-row-APP-28");
     expect(seen("mobile-issue-close")).toBeUndefined();
     await press("mobile-issue-status", "mobile-issue-status-state-done");
