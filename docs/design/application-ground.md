@@ -42,7 +42,7 @@ stays in pixels; between clicks the print rests and draws nothing. A ground
 saved with the retired dot pattern resolves to the plain page. The pixel ground
 is the ASCII field's counterpart: a drawn ground of square cells, three CSS
 pixels each by default, in the theme's primary ink at a few ordered-dither
-levels (a 4×4 Bayer threshold, four shades by default), with the theme's accent
+levels (a 4×4 Bayer threshold; eight shades on a fresh install, four when a person first picks it), with the theme's accent
 as one glow that dithers from accent into ink into nothing. It never carries
 more than one accent colour. The ink is at most half opaque on a dark page, and
 the accent at most about seven-tenths there; on a light page the ink is dark, at
@@ -112,8 +112,9 @@ words (2026-12-28). The rail and the list stand on the sidebar's
 bare ground, so a picture that started at the rail drew
 that edge through the rows; it runs from every edge of the window, and the sidebar's
 own colour lies over it at 90% up to the stage, so it is a whisper behind the
-names and the sidebar stays the darker of the two grounds. A drawn
-ground behind start screens dims itself to a third there first. It runs under the sidebar only where the
+names and the sidebar stays the darker of the two grounds. Behind start
+screens a scene dims itself to a third there first, and the ASCII field to a fifth (a sixth
+on a light page). The picture runs under the sidebar only where the
 list can be read over it: not on a phone, not with the sidebar hidden, not under
 Glass, and
 not under reduced transparency or increased contrast, which start the ground at the
@@ -166,7 +167,7 @@ just as it does on the page.
 A photo ground comes from the host's background image library (at most 8 MiB and 4096 × 4096, PNG, JPEG or WebP). A person's first photo is shown as a built-in picture is, whole, at full strength and with no effect, and **Photo
 strength** draws it fainter (2026-12-28; until then it started at 42% under a dither). A photo they have used before
 keeps the strength and effect it has, and comes back with both after any other ground. It is the person's own picture, so it has no light print: a dark one stays dark in a
-light window. The host refuses to delete a photo while it is showing.
+light window. The host refuses to delete a photo while it is showing, on its own or printed by the pixel ground.
 _A ground comes back as it was left._ Each ground keeps what it draws, a picture or a photo
 included, and an effect, cell size, shade count and motion of its own, saved with the theme so
 they hold across a restart. Picking its tile on Settings › Appearance again brings it back with
@@ -183,8 +184,8 @@ before it stay in the saved settings and are not written to the file. Importing 
 names never leaves a broken ground: a photo ground becomes the plain page with the same tuning, a pixel
 ground's Picture photo is dropped (the Picture scene then draws Drift), and a sidebar photo gives way to
 the sidebar's default; Settings says so in one line under the import buttons ("The theme's photo is not
-on this computer, so the background is plain."). If the library cannot be read, the theme is imported as it is. Behind the start screen's content column, across its full width and height, a field shown behind start screens only is dimmed to a third of its
-strength (a quarter on a light page; and under the sidebar where it runs there), and comes back to full strength 140px past the column's
+on this computer, so the background is plain."). If the library cannot be read, the theme is imported as it is. Behind the start screen's content column, across its full width and height, a field shown behind start screens only is dimmed to a fifth of its
+strength (a sixth on a light page), as it is under the sidebar where it runs there, and comes back to full strength 140px past the column's
 edge, so the heading, the cards and the composer stay on a calm page. The glyphs are painted once into a layer (a few per cent swap each
 frame), and a frame only rewrites one alpha value per cell, so the cost does not
 grow with the number of glyphs. It runs at about fifteen frames a second, and
@@ -301,8 +302,9 @@ the Environment rows (maintainer requests 2026-11-15 and 2026-11-16). The veil i
 pane kind and the destination layers, never a colour per screen; a page drawn
 over the panes clears their veil so the two never stack. Increased contrast turns the ground off; reduced motion
 shows an animated picture's still frame. It is chosen in Settings ›
-Appearance. The phone shares the same pictures and print effect under
-Appearance › Background.
+Appearance. The phone shares the three Gradient pictures and the Pixelate, Dither and ASCII
+effects, beside backgrounds and effects of its own, under Appearance › Background
+([Mobile maturity](mobile-maturity.md)).
 **A short thread.** Sending the first message does not take the ground away. While
 a thread is shorter than its pane and at least 160px is empty between its last line and what stands under it,
 a ground shown behind start screens keeps that empty room. It comes in 24px under the text, reaches its strength over the next
