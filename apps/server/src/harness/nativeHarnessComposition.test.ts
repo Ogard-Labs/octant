@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   existsSync,
   mkdirSync,
@@ -15,24 +16,24 @@ import {
   decodeProviderInstanceId,
   decodeProviderModelId,
   decodeProviderSessionId,
-  type ChatThread,
-  type CodeThread,
+  type ThreadWithoutFolder,
+  type ThreadWithCheckout,
   type ProviderExecutionPolicy,
   type ToolActionAuthority,
-  type WorkThread,
+  type ThreadWithFolderGrant,
 } from "@octant/contracts";
-import { withheldFromSideChat } from "../chat/sideChatToolScope";
+import { withheldFromSideChat } from "../folderless/sideChatToolScope";
 import { combineAppManagedToolSets, type AppManagedToolSet } from "../providers/appManagedToolSet";
 import { ToolCallAuthorityService } from "../toolCallAuthorityService";
 import { createNativeHarnessAuthority } from "./nativeHarnessAuthority";
-import { RepositoryTestProcessPort } from "../code/repositoryTestProcessPort";
+import { RepositoryTestProcessPort } from "../checkout/repositoryTestProcessPort";
 import { createNativeHarnessShell } from "./nativeHarnessShell";
 import type { NativeHarnessShellPort, NativeHarnessShellRun } from "./nativeHarnessTools";
 import { createNativeHarnessComposition } from "./nativeHarnessComposition";
 import { MemoryNativeHarnessTranscriptStore } from "./nativeHarnessTranscriptStore";
 import { harnessWebSearch } from "./nativeHarnessWebSearch";
 import { searchWebSearchBackends } from "../webSearch/webSearchBackends";
-import { webSearchSettingsFromChatAddress } from "@octant/domain";
+import { webSearchSettingsFromFolderlessAddress } from "@octant/domain";
 import { MIGRATED_SEARXNG_ENTRY_ID } from "../webSearch/webSearchSettingsService";
 
 const authority = {
@@ -50,7 +51,7 @@ const thread = {
   projectId: authority.projectId,
   providerInstanceId: authority.providerInstanceId,
   modelId: "harness-model",
-} as unknown as CodeThread;
+} as unknown as ThreadWithCheckout;
 
 describe("native harness composition", () => {
   it.each([
@@ -176,12 +177,12 @@ describe("native harness composition", () => {
       uuid: () => "00000000-0000-4000-8000-000000000099",
       clock: () => "2026-11-15T00:00:00.000Z",
     });
-    const workThread = { ...thread, access: "full-access" } as unknown as WorkThread;
-    const chatThread = {
+    const folderThread = { ...thread, access: "full-access" } as unknown as ThreadWithFolderGrant;
+    const folderlessThread = {
       ...thread,
       researchEnabled: true,
       researchRouting: "automatic",
-    } as unknown as ChatThread;
+    } as unknown as ThreadWithoutFolder;
     const serverPorts = {
       filesystem: (() => ({ root: "/srv/app" })) as never,
       shell: { run: async () => ({ status: "unavailable" }) } as never,
@@ -190,16 +191,16 @@ describe("native harness composition", () => {
     const atFullAccess = { withdrawAfterFirstStep: false };
     const offers = {
       chat: composition
-        .forChat({ thread: chatThread, windowId: "w" })
+        .forFolderlessThread({ thread: folderlessThread, windowId: "w" })
         ?.providerWebSearch?.(decodeProviderSessionId("00000000-0000-4000-8000-000000000077")),
       work: composition
-        .forWork({ thread: workThread, projectRoot: "/nonexistent", windowId: "w" })
+        .forWork({ thread: folderThread, projectRoot: "/nonexistent", windowId: "w" })
         ?.providerWebSearch?.(decodeProviderSessionId("00000000-0000-4000-8000-000000000077")),
       code: composition
         .forCode({ thread, checkoutRoot: "/nonexistent", windowId: "w" })
         ?.providerWebSearch?.(decodeProviderSessionId("00000000-0000-4000-8000-000000000077")),
       serverWork: composition
-        .forServerWork({ thread: workThread, ...serverPorts })
+        .forServerWork({ thread: folderThread, ...serverPorts })
         ?.providerWebSearch?.(decodeProviderSessionId("00000000-0000-4000-8000-000000000077")),
       serverCode: composition
         .forServerCode({ thread, windowId: "w", ...serverPorts })
@@ -239,7 +240,7 @@ describe("native harness composition", () => {
 
   it("decides the provider's own search when the turn is sent, keeping it at Full access on a thread marked after composing", () => {
     const tainted = new Set<string>();
-    let codePolicy: ProviderExecutionPolicy = "full-access";
+    let checkoutThreadPolicy: ProviderExecutionPolicy = "full-access";
     let tracked: ((providerInstanceId: typeof thread.providerInstanceId) => unknown) | undefined;
     const composition = createNativeHarnessComposition({
       isChildAuthorityCurrent: () => true,
@@ -250,8 +251,8 @@ describe("native harness composition", () => {
           resolveLiveFacts: () => ({
             providerAppManagedTools: "supported",
             host: { computerUseEnabled: false },
-            executionPolicy: codePolicy,
-            approvalSatisfied: codePolicy === "full-access",
+            executionPolicy: checkoutThreadPolicy,
+            approvalSatisfied: checkoutThreadPolicy === "full-access",
             externalContentIngested: false,
           }),
         }),
@@ -259,7 +260,7 @@ describe("native harness composition", () => {
       isHarnessProvider: () => true,
       hostId: authority.hostId,
       readThreadTaint: (threadId) => tainted.has(threadId),
-      readCodeExecutionPolicy: () => codePolicy,
+      readCodeExecutionPolicy: () => checkoutThreadPolicy,
       // The lead's instance runs its own search; any other instance does not.
       providerWebSearchFacts: (providerInstanceId) => ({
         origin:
@@ -283,7 +284,7 @@ describe("native harness composition", () => {
     const atFullAccess = code?.providerWebSearch?.(
       decodeProviderSessionId("00000000-0000-4000-8000-000000000077"),
     );
-    codePolicy = "approval-gated";
+    checkoutThreadPolicy = "approval-gated";
     const belowFullAccess = code?.providerWebSearch?.(
       decodeProviderSessionId("00000000-0000-4000-8000-000000000077"),
     );
@@ -292,7 +293,7 @@ describe("native harness composition", () => {
       belowFullAccess: undefined,
     });
     // Sending tracked the session, so its loop asks again per endpoint.
-    codePolicy = "full-access";
+    checkoutThreadPolicy = "full-access";
     expect(tracked?.(thread.providerInstanceId)).toEqual({ withdrawAfterFirstStep: false });
     expect(tracked?.(decodeProviderInstanceId("00000000-0000-4000-8000-0000000000ff"))).toBe(
       undefined,
@@ -330,12 +331,15 @@ describe("native harness composition", () => {
       resolveWebSearch: () =>
         harnessWebSearch({
           readEligible: () =>
-            webSearchSettingsFromChatAddress(searxngBaseUrl, MIGRATED_SEARXNG_ENTRY_ID).backends,
+            webSearchSettingsFromFolderlessAddress(searxngBaseUrl, MIGRATED_SEARXNG_ENTRY_ID)
+              .backends,
           search: (input) => {
             asked.push(input);
             return searchWebSearchBackends({
-              backends: webSearchSettingsFromChatAddress(searxngBaseUrl, MIGRATED_SEARXNG_ENTRY_ID)
-                .backends,
+              backends: webSearchSettingsFromFolderlessAddress(
+                searxngBaseUrl,
+                MIGRATED_SEARXNG_ENTRY_ID,
+              ).backends,
               search: input,
               fetch,
             });
@@ -381,10 +385,10 @@ describe("native harness composition", () => {
 
   describe("a brand-new thread's first web fetch", () => {
     const providerInstanceId = "00000000-0000-4000-8000-0000000000e1";
-    const workProjectId = "00000000-0000-4000-8000-0000000000b1";
-    const chatProjectId = "00000000-0000-4000-8000-0000000000b2";
+    const folderProjectId = "00000000-0000-4000-8000-0000000000b1";
+    const memoryProjectId = "00000000-0000-4000-8000-0000000000b2";
     const revisionId = "00000000-0000-4000-8000-0000000000c1";
-    const chatThread = (projectId?: string) =>
+    const folderlessThread = (projectId?: string) =>
       ({
         id:
           projectId === undefined
@@ -395,15 +399,15 @@ describe("native harness composition", () => {
         modelId: "harness-model",
         researchEnabled: true,
         ...(projectId === undefined ? {} : { projectId }),
-      }) as unknown as ChatThread;
-    const workThread = {
+      }) as unknown as ThreadWithoutFolder;
+    const folderThread = {
       id: "00000000-0000-4000-8000-000000000012",
       lifecycle: "active",
-      projectId: workProjectId,
+      projectId: folderProjectId,
       providerInstanceId,
       modelId: "harness-model",
       bindingRevisionId: revisionId,
-    } as unknown as WorkThread;
+    } as unknown as ThreadWithFolderGrant;
 
     const harness = (options: { readonly threadLifecycle?: "active" | "archived" } = {}) => {
       const lifecycle = options.threadLifecycle ?? "active";
@@ -419,25 +423,25 @@ describe("native harness composition", () => {
         authority: createNativeHarnessAuthority({
           hostId: "00000000-0000-4000-8000-0000000000aa" as never,
           persistence: {
-            readChatThread: (id) =>
-              [chatThread(), chatThread(chatProjectId)]
+            readThreadWithoutFolder: (id) =>
+              [folderlessThread(), folderlessThread(memoryProjectId)]
                 .map((thread) => ({ ...thread, lifecycle }))
                 .find((thread) => String(thread.id) === String(id)) as never,
             readProject: (id) =>
-              String(id) === workProjectId
+              String(id) === folderProjectId
                 ? ({
                     type: "work",
                     lifecycle: "active",
                     bindingHistory: [{ revisionId }],
                   } as never)
                 : undefined,
-            readCodeThread: () => undefined,
+            readThreadWithCheckout: () => undefined,
             readProviderInstance: () => ({ enabled: true }) as never,
           },
-          workThreads: {
+          folderThreads: {
             read: (id) =>
-              String(id) === String(workThread.id)
-                ? ({ ...workThread, lifecycle } as never)
+              String(id) === String(folderThread.id)
+                ? ({ ...folderThread, lifecycle } as never)
                 : undefined,
           },
           readThreadTaint: () => ({ externalContentIngested: false }) as never,
@@ -452,7 +456,9 @@ describe("native harness composition", () => {
       });
       return { composition, webFetch };
     };
-    const fetchYr = (tools: ReturnType<ReturnType<typeof harness>["composition"]["forChat"]>) =>
+    const fetchYr = (
+      tools: ReturnType<ReturnType<typeof harness>["composition"]["forFolderlessThread"]>,
+    ) =>
       tools?.execute({
         name: "web-fetch",
         inputJson: JSON.stringify({ url: "https://www.yr.no/" }),
@@ -460,10 +466,13 @@ describe("native harness composition", () => {
 
     it.each([
       ["a Chat thread with no Project", undefined],
-      ["a Chat thread in a Project", chatProjectId],
+      ["a Chat thread in a Project", memoryProjectId],
     ])("fetches a page from %s", async (_label, projectId) => {
       const { composition, webFetch } = harness();
-      const tools = composition.forChat({ thread: chatThread(projectId), windowId: "window-1" });
+      const tools = composition.forFolderlessThread({
+        thread: folderlessThread(projectId),
+        windowId: "window-1",
+      });
       expect(await fetchYr(tools)).toMatchObject({
         isError: false,
         result: { status: 200, text: expect.stringContaining("Sunny in Stavanger.") },
@@ -471,10 +480,10 @@ describe("native harness composition", () => {
       expect(webFetch).toHaveBeenCalledOnce();
     });
 
-    it("offers and runs web-fetch in a Chat thread only while its research is on", async () => {
+    it("offers and runs web-fetch in a text thread only while its research is on", async () => {
       const { composition, webFetch } = harness();
-      const researchOff = composition.forChat({
-        thread: { ...chatThread(), researchEnabled: false },
+      const researchOff = composition.forFolderlessThread({
+        thread: { ...folderlessThread(), researchEnabled: false },
         windowId: "window-1",
       });
       expect(researchOff?.definitions.map((definition) => definition.name)).not.toContain(
@@ -486,16 +495,19 @@ describe("native harness composition", () => {
       });
       expect(webFetch).not.toHaveBeenCalled();
 
-      const researchOn = composition.forChat({ thread: chatThread(), windowId: "window-1" });
+      const researchOn = composition.forFolderlessThread({
+        thread: folderlessThread(),
+        windowId: "window-1",
+      });
       expect(researchOn?.definitions.map((definition) => definition.name)).toContain("web-fetch");
       expect(await fetchYr(researchOn)).toMatchObject({ isError: false });
       expect(webFetch).toHaveBeenCalledOnce();
     });
 
-    it("fetches a page from a Work thread in a folder", async () => {
+    it("fetches a page from a folder thread in a folder", async () => {
       const { composition, webFetch } = harness();
       const tools = composition.forWork({
-        thread: workThread,
+        thread: folderThread,
         projectRoot: "/nonexistent",
         windowId: "window-1",
       });
@@ -509,10 +521,10 @@ describe("native harness composition", () => {
     it("refuses with a reason a person can read once the thread is archived", async () => {
       const { composition, webFetch } = harness({ threadLifecycle: "archived" });
       const chat = await fetchYr(
-        composition.forChat({ thread: chatThread(), windowId: "window-1" }),
+        composition.forFolderlessThread({ thread: folderlessThread(), windowId: "window-1" }),
       );
       const work = await fetchYr(
-        composition.forWork({ thread: workThread, projectRoot: "/nonexistent", windowId: "w" }),
+        composition.forWork({ thread: folderThread, projectRoot: "/nonexistent", windowId: "w" }),
       );
       for (const outcome of [chat, work]) {
         expect(outcome).toMatchObject({
@@ -560,7 +572,7 @@ describe("native harness composition", () => {
         uuid: () => "00000000-0000-4000-8000-000000000099",
         clock: () => "2026-10-06T00:00:00.000Z",
       });
-      const tools = composition.forChat({
+      const tools = composition.forFolderlessThread({
         thread: { ...thread, researchEnabled: false } as never,
         windowId: "window-1",
       });
@@ -580,24 +592,24 @@ describe("native harness composition", () => {
   describe("the advice tools", () => {
     const providerInstanceId = "00000000-0000-4000-8000-0000000000e2";
     const projectId = "00000000-0000-4000-8000-0000000000b3";
-    const chatThread = {
+    const folderlessThread = {
       id: "00000000-0000-4000-8000-000000000021",
       providerInstanceId,
       modelId: "harness-model",
       researchEnabled: false,
-    } as unknown as ChatThread;
-    const workThread = {
+    } as unknown as ThreadWithoutFolder;
+    const folderThread = {
       id: "00000000-0000-4000-8000-000000000022",
       projectId,
       providerInstanceId,
       modelId: "harness-model",
-    } as unknown as WorkThread;
-    const codeThread = {
+    } as unknown as ThreadWithFolderGrant;
+    const checkoutThread = {
       id: "00000000-0000-4000-8000-000000000023",
       projectId,
       providerInstanceId,
       modelId: "harness-model",
-    } as unknown as CodeThread;
+    } as unknown as ThreadWithCheckout;
 
     const harness = (tainted = false, extraPorts: Record<string, unknown> = {}) => {
       const asked: Array<{ readonly threadId: string; readonly mode: string }> = [];
@@ -671,24 +683,28 @@ describe("native harness composition", () => {
             ? { readsImages: true, imageMediaTypes: ["image/jpeg", "image/png"] }
             : undefined,
       });
-      const chat = composition.forChat({ thread: chatThread, windowId: "w" });
+      const chat = composition.forFolderlessThread({ thread: folderlessThread, windowId: "w" });
       const work = composition.forWork({
-        thread: workThread,
+        thread: folderThread,
         windowId: "w",
         projectRoot: "/unused",
       });
       const code = composition.forCode({
-        thread: codeThread,
+        thread: checkoutThread,
         windowId: "w",
         checkoutRoot: "/unused",
       });
-      const placed = composition.forPlacedCode(codeThread);
-      expect(harness(false).composition.forPlacedCode(codeThread)).toBeUndefined();
+      const placed = composition.forPlacedCode(checkoutThread);
+      expect(harness(false).composition.forPlacedCode(checkoutThread)).toBeUndefined();
       for (const set of [chat, work, code, placed])
         expect(set?.definitions.map((t) => t.name)).toEqual(["octant_ask_user"]);
       expect(chat?.questionFileSupport?.()?.imageMediaTypes).toEqual(["image/jpeg", "image/png"]);
       expect(
-        composition.forChat({ thread: chatThread, windowId: "w", sideChat: true }),
+        composition.forFolderlessThread({
+          thread: folderlessThread,
+          windowId: "w",
+          sideChat: true,
+        }),
       ).toBeUndefined();
       const call = {
         name: "octant_ask_user",
@@ -699,7 +715,7 @@ describe("native harness composition", () => {
       expect(ask).toHaveBeenCalledWith(
         expect.objectContaining({
           mode: "code",
-          threadId: codeThread.id,
+          threadId: checkoutThread.id,
           questionnaire,
           imageMediaTypes: ["image/jpeg", "image/png"],
         }),
@@ -708,7 +724,7 @@ describe("native harness composition", () => {
       available = false;
       expect(chat?.questionFileSupport?.()).toBeUndefined();
       expect(
-        composition.forWork({ thread: workThread, windowId: "w", projectRoot: "/unused" }),
+        composition.forWork({ thread: folderThread, windowId: "w", projectRoot: "/unused" }),
       ).toBeUndefined();
       expect(await work?.execute(call)).toMatchObject({ isError: true });
       expect(ask).toHaveBeenCalledTimes(1);
@@ -717,13 +733,16 @@ describe("native harness composition", () => {
     // The offered tool set per mode is the first item of the Harness parity checklist in
     // docs/design/native-harness.md; changing it means changing that checklist with it.
     it("offers the task list, context-remaining and second-opinion in Chat without any file or shell reach", () => {
-      const tools = harness().composition.forChat({ thread: chatThread, windowId: "window-1" });
+      const tools = harness().composition.forFolderlessThread({
+        thread: folderlessThread,
+        windowId: "window-1",
+      });
       expect(names(tools!)).toEqual(["todo-write", "context-remaining", "second-opinion"]);
     });
 
     it("offers the task list, context-remaining and second-opinion in Work beside its folder tools and shell", () => {
       const tools = harness().composition.forWork({
-        thread: workThread,
+        thread: folderThread,
         projectRoot: "/nonexistent",
         windowId: "window-1",
       });
@@ -742,7 +761,7 @@ describe("native harness composition", () => {
 
     it("offers the task list, context-remaining and second-opinion in Code beside its checkout tools", () => {
       const tools = harness().composition.forCode({
-        thread: codeThread,
+        thread: checkoutThread,
         checkoutRoot: "/nonexistent",
         windowId: "window-1",
       });
@@ -774,24 +793,26 @@ describe("native harness composition", () => {
 
     const noJournal = {
       transcripts: { load: () => undefined },
-      latestChatSession: () => undefined,
+      latestFolderlessSession: () => undefined,
       latestWorkSession: () => undefined,
       latestCodeSession: () => undefined,
     };
 
     it("offers the full conditional matrix per mode when every production port is supplied", () => {
       const { composition } = harness(false, { ...productionPorts, journal: noJournal });
-      const chat = names(composition.forChat({ thread: chatThread, windowId: "window-1" })!);
+      const chat = names(
+        composition.forFolderlessThread({ thread: folderlessThread, windowId: "window-1" })!,
+      );
       const work = names(
         composition.forWork({
-          thread: workThread,
+          thread: folderThread,
           projectRoot: "/nonexistent",
           windowId: "window-1",
         })!,
       );
       const code = names(
         composition.forCode({
-          thread: codeThread,
+          thread: checkoutThread,
           checkoutRoot: "/nonexistent",
           windowId: "window-1",
           secrets: [],
@@ -809,7 +830,7 @@ describe("native harness composition", () => {
         "goal",
       ];
       const web = ["web-fetch", "web-search"];
-      // Skills a Chat Project's thread can have are effective there too, so every lead
+      // Skills a memory Project's thread can have are effective there too, so every lead
       // is offered skill; it lists and loads only what the activation ladder allows.
       const files = ["read", "grep", "glob", "bash", "edit", "write"];
       expect({ chat, work, code }).toEqual({
@@ -833,7 +854,7 @@ describe("native harness composition", () => {
         const { composition } = harness(false, productionPorts);
         const code = names(
           composition.forCode({
-            thread: { ...codeThread, executionPolicy } as CodeThread,
+            thread: { ...checkoutThread, executionPolicy } as ThreadWithCheckout,
             checkoutRoot: "/nonexistent",
             windowId: "window-1",
           })!,
@@ -867,7 +888,7 @@ describe("native harness composition", () => {
       });
       const code = names(
         composition.forCode({
-          thread: { ...codeThread, executionPolicy: "approval-gated" } as CodeThread,
+          thread: { ...checkoutThread, executionPolicy: "approval-gated" } as ThreadWithCheckout,
           checkoutRoot: "/nonexistent",
           windowId: "window-1",
         })!,
@@ -889,7 +910,7 @@ describe("native harness composition", () => {
         }),
       });
       const tools = composition.forCode({
-        thread: { ...codeThread, executionPolicy: "plan" } as CodeThread,
+        thread: { ...checkoutThread, executionPolicy: "plan" } as ThreadWithCheckout,
         checkoutRoot: "/nonexistent",
         windowId: "window-1",
       })!;
@@ -908,7 +929,7 @@ describe("native harness composition", () => {
       // mid-turn; the tool set was composed while the thread could still write.
       const { composition } = harness(false, productionPorts);
       const tools = composition.forCode({
-        thread: { ...codeThread, executionPolicy: "approval-gated" } as CodeThread,
+        thread: { ...checkoutThread, executionPolicy: "approval-gated" } as ThreadWithCheckout,
         checkoutRoot: "/nonexistent",
         windowId: "window-1",
       })!;
@@ -924,8 +945,8 @@ describe("native harness composition", () => {
 
     it("offers a Side Chat only the advice tools and the web, never a task list, goal, question, delegation or journal read", () => {
       const { composition } = harness(false, { ...productionPorts, journal: noJournal });
-      const sideChat = composition.forChat({
-        thread: { ...chatThread, researchEnabled: true } as ChatThread,
+      const sideChat = composition.forFolderlessThread({
+        thread: { ...folderlessThread, researchEnabled: true } as ThreadWithoutFolder,
         windowId: "window-1",
         sideChat: true,
       });
@@ -945,7 +966,11 @@ describe("native harness composition", () => {
       });
       const chatSet = (sideChat: boolean) =>
         combineAppManagedToolSets(
-          composition.forChat({ thread: chatThread, windowId: "window-1", sideChat }),
+          composition.forFolderlessThread({
+            thread: folderlessThread,
+            windowId: "window-1",
+            sideChat,
+          }),
           withheldFromSideChat({ sideChat, tools: agents }),
         );
       const childRunTools = (set: AppManagedToolSet | undefined) =>
@@ -955,8 +980,12 @@ describe("native harness composition", () => {
       // Work and Code add `octant_agents` beside the harness set the same way,
       // so the harness set itself must carry no child-run tool of its own.
       for (const set of [
-        composition.forWork({ thread: workThread, projectRoot: "/nonexistent", windowId: "w" }),
-        composition.forCode({ thread: codeThread, checkoutRoot: "/nonexistent", windowId: "w" }),
+        composition.forWork({ thread: folderThread, projectRoot: "/nonexistent", windowId: "w" }),
+        composition.forCode({
+          thread: checkoutThread,
+          checkoutRoot: "/nonexistent",
+          windowId: "w",
+        }),
       ]) {
         expect(childRunTools(combineAppManagedToolSets(set, agents()))).toEqual(["octant_agents"]);
       }
@@ -968,10 +997,14 @@ describe("native harness composition", () => {
         definitions: toolNames.map((name) => ({ name }) as never),
         execute: async () => ({ result: {} }),
       });
-      // The same sources a Chat turn is composed from, in the order it uses.
+      // The same sources a folderless turn is composed from, in the order it uses.
       const finalSet = (sideChat: boolean) =>
         combineAppManagedToolSets(
-          composition.forChat({ thread: chatThread, windowId: "window-1", sideChat }),
+          composition.forFolderlessThread({
+            thread: folderlessThread,
+            windowId: "window-1",
+            sideChat,
+          }),
           sideChat
             ? offered("octant_side_chat_list_files", "octant_side_chat_read_file")
             : undefined,
@@ -995,7 +1028,7 @@ describe("native harness composition", () => {
         "octant_side_chat_list_files",
         "octant_side_chat_read_file",
       ]);
-      // An ordinary Chat thread keeps every one of them.
+      // An ordinary text thread keeps every one of them.
       expect(names(finalSet(false))).toEqual(
         expect.arrayContaining([
           "octant_ask_thread",
@@ -1009,7 +1042,7 @@ describe("native harness composition", () => {
       );
     });
 
-    it("leaves a provider runtime's Chat thread with octant_agents and no harness tools", () => {
+    it("leaves a provider runtime's text thread with octant_agents and no harness tools", () => {
       const { composition } = harness(false, {
         ...productionPorts,
         isHarnessProvider: () => false,
@@ -1018,9 +1051,11 @@ describe("native harness composition", () => {
         definitions: [{ name: "octant_agents" } as never],
         execute: async () => ({ result: {} }),
       });
-      expect(composition.forChat({ thread: chatThread, windowId: "window-1" })).toBeUndefined();
+      expect(
+        composition.forFolderlessThread({ thread: folderlessThread, windowId: "window-1" }),
+      ).toBeUndefined();
       const finalSet = combineAppManagedToolSets(
-        composition.forChat({ thread: chatThread, windowId: "window-1" }),
+        composition.forFolderlessThread({ thread: folderlessThread, windowId: "window-1" }),
         withheldFromSideChat({ sideChat: false, tools: agents }),
       );
       expect(names(finalSet!)).toEqual(["octant_agents"]);
@@ -1057,24 +1092,24 @@ describe("native harness composition", () => {
     });
 
     it.each([
-      ["chat", "chat-thread"],
-      ["work", "work-thread"],
-      ["code", "code-thread"],
+      ["chat", "thread.text"],
+      ["work", "thread.folder"],
+      ["code", "thread.checkout"],
     ] as const)(
       "answers both tools from the %s thread's own state",
       async (mode, aggregateType) => {
         const { composition, asked, inspected } = harness();
         const tools =
           mode === "chat"
-            ? composition.forChat({ thread: chatThread, windowId: "window-1" })
+            ? composition.forFolderlessThread({ thread: folderlessThread, windowId: "window-1" })
             : mode === "work"
               ? composition.forWork({
-                  thread: workThread,
+                  thread: folderThread,
                   projectRoot: "/nonexistent",
                   windowId: "window-1",
                 })
               : composition.forCode({
-                  thread: codeThread,
+                  thread: checkoutThread,
                   checkoutRoot: "/nonexistent",
                   windowId: "window-1",
                 });
@@ -1103,7 +1138,7 @@ describe("native harness composition", () => {
         const transcripts = new MemoryNativeHarnessTranscriptStore();
         const own = decodeProviderSessionId("00000000-0000-4000-8000-000000000a21");
         const otherMode = decodeProviderSessionId("00000000-0000-4000-8000-000000000a22");
-        const bind = (bound: "chat" | "work" | "code") => ({
+        const bind = (bound: ThreadRoute) => ({
           instanceId: decodeProviderInstanceId(providerInstanceId),
           modelId: decodeProviderModelId("harness-model"),
           projectRoot: "/nonexistent",
@@ -1125,22 +1160,22 @@ describe("native harness composition", () => {
         const { composition } = harness(false, {
           journal: {
             transcripts,
-            latestChatSession: session,
+            latestFolderlessSession: session,
             latestWorkSession: session,
             latestCodeSession: session,
           },
         });
         const tools =
           mode === "chat"
-            ? composition.forChat({ thread: chatThread, windowId: "window-1" })
+            ? composition.forFolderlessThread({ thread: folderlessThread, windowId: "window-1" })
             : mode === "work"
               ? composition.forWork({
-                  thread: workThread,
+                  thread: folderThread,
                   projectRoot: "/nonexistent",
                   windowId: "window-1",
                 })
               : composition.forCode({
-                  thread: codeThread,
+                  thread: checkoutThread,
                   checkoutRoot: "/nonexistent",
                   windowId: "window-1",
                   secrets: [],
@@ -1159,7 +1194,7 @@ describe("native harness composition", () => {
             messages: [{ number: 0, text: `the ${mode} thread's first question` }],
           },
         });
-        const thread = { chat: chatThread, work: workThread, code: codeThread }[mode];
+        const thread = { chat: folderlessThread, work: folderThread, code: checkoutThread }[mode];
         expect(asked).toEqual([String(thread.id)]);
         current = otherMode;
         expect(await lookUp()).toMatchObject({
@@ -1171,7 +1206,10 @@ describe("native harness composition", () => {
 
     it("refuses a second opinion once the thread has taken in outside content under Strict below Full access", async () => {
       const { composition, asked } = harness(true);
-      const tools = composition.forChat({ thread: chatThread, windowId: "window-1" });
+      const tools = composition.forFolderlessThread({
+        thread: folderlessThread,
+        windowId: "window-1",
+      });
       expect(
         await tools?.execute({
           name: "second-opinion",
@@ -1189,7 +1227,7 @@ describe("native harness composition", () => {
         readWorkExecutionPolicy: () => "full-access",
       });
       const workTools = fullAccessWork.composition.forWork({
-        thread: workThread,
+        thread: folderThread,
         projectRoot: "/nonexistent",
         windowId: "window-1",
       });
@@ -1201,7 +1239,7 @@ describe("native harness composition", () => {
         }),
       ).toMatchObject({ isError: false, result: { answer: "advice on Check this approach?" } });
       expect(fullAccessWork.asked).toEqual([
-        expect.objectContaining({ threadId: String(workThread.id), mode: "work" }),
+        expect.objectContaining({ threadId: String(folderThread.id), mode: "work" }),
       ]);
 
       // Full access Code under Strict: also allowed.
@@ -1210,7 +1248,7 @@ describe("native harness composition", () => {
         readCodeExecutionPolicy: () => "full-access",
       });
       const codeTools = fullAccessCode.composition.forCode({
-        thread: codeThread,
+        thread: checkoutThread,
         checkoutRoot: "/nonexistent",
         windowId: "window-1",
       });
@@ -1222,7 +1260,7 @@ describe("native harness composition", () => {
         }),
       ).toMatchObject({ isError: false, result: { answer: "advice on Check this diff?" } });
       expect(fullAccessCode.asked).toEqual([
-        expect.objectContaining({ threadId: String(codeThread.id), mode: "code" }),
+        expect.objectContaining({ threadId: String(checkoutThread.id), mode: "code" }),
       ]);
 
       // Below Full access outside Strict: outside content does not refuse second-opinion.
@@ -1231,7 +1269,7 @@ describe("native harness composition", () => {
         readCodeExecutionPolicy: () => "approval-gated",
       });
       const relaxedCodeTools = relaxedCode.composition.forCode({
-        thread: codeThread,
+        thread: checkoutThread,
         checkoutRoot: "/nonexistent",
         windowId: "window-1",
       });
@@ -1246,7 +1284,7 @@ describe("native harness composition", () => {
         result: { answer: "advice on Is this edge case handled?" },
       });
       expect(relaxedCode.asked).toEqual([
-        expect.objectContaining({ threadId: String(codeThread.id), mode: "code" }),
+        expect.objectContaining({ threadId: String(checkoutThread.id), mode: "code" }),
       ]);
 
       // Below Full access under Strict: refused as tainted.
@@ -1255,7 +1293,7 @@ describe("native harness composition", () => {
         readCodeExecutionPolicy: () => "approval-gated",
       });
       const strictCodeTools = strictCode.composition.forCode({
-        thread: codeThread,
+        thread: checkoutThread,
         checkoutRoot: "/nonexistent",
         windowId: "window-1",
       });
@@ -1270,7 +1308,7 @@ describe("native harness composition", () => {
     });
   });
 
-  describe("a Code turn narrowed to Plan on a thread stored with wider access", () => {
+  describe("a checkout turn narrowed to Plan on a thread stored with wider access", () => {
     const providerInstanceId = "00000000-0000-4000-8000-0000000000e3";
     const projectId = "00000000-0000-4000-8000-0000000000b4";
     const revisionId = "00000000-0000-4000-8000-0000000000c4";
@@ -1284,7 +1322,7 @@ describe("native harness composition", () => {
         bindingRevisionId: revisionId,
         checkoutId: "00000000-0000-4000-8000-0000000000d4",
         executionPolicy,
-      }) as unknown as CodeThread;
+      }) as unknown as ThreadWithCheckout;
     // The real authority reads the stored thread, as the host does; `turn` is the posture the
     // running turn holds, which the host reads separately and may have moved since the tools
     // were composed.
@@ -1298,17 +1336,17 @@ describe("native harness composition", () => {
         authority: createNativeHarnessAuthority({
           hostId: "00000000-0000-4000-8000-0000000000aa" as never,
           persistence: {
-            readChatThread: () => undefined,
+            readThreadWithoutFolder: () => undefined,
             readProject: () =>
               ({
                 type: "code",
                 lifecycle: "active",
                 bindingHistory: [{ revisionId }],
               }) as never,
-            readCodeThread: () => storedThread(stored) as never,
+            readThreadWithCheckout: () => storedThread(stored) as never,
             readProviderInstance: () => ({ enabled: true }) as never,
           },
-          workThreads: { read: () => undefined },
+          folderThreads: { read: () => undefined },
           readThreadTaint: () => ({ externalContentIngested: false }) as never,
         }),
         isHarnessProvider: () => true,
@@ -1388,7 +1426,7 @@ describe("native harness composition", () => {
     });
   });
 
-  describe("Octant Shield answering a Code thread's prompts at Auto", () => {
+  describe("Octant Shield answering a checkout thread's prompts at Auto", () => {
     const providerInstanceId = "00000000-0000-4000-8000-0000000000e5";
     const projectId = "00000000-0000-4000-8000-0000000000b5";
     const revisionId = "00000000-0000-4000-8000-0000000000c5";
@@ -1402,7 +1440,7 @@ describe("native harness composition", () => {
       checkoutId: "00000000-0000-4000-8000-0000000000d5",
       executionPolicy: "approval-gated",
       autoApprove: true,
-    } as unknown as CodeThread;
+    } as unknown as ThreadWithCheckout;
     const decision = (verdict: "allow" | "ask" | "deny") => ({
       reviewer: "octant-shield" as const,
       verdict,
@@ -1428,8 +1466,8 @@ describe("native harness composition", () => {
       readonly branchesUnavailable?: boolean;
       /** Whether the thread's Project lets agents merge; left out, the host cannot tell. */
       readonly agentsMayMerge?: boolean;
-      /** Whether the host reads the thread as a Code thread. */
-      readonly codeThread?: boolean;
+      /** Whether the host reads the thread as a checkout thread. */
+      readonly checkoutThread?: boolean;
       readonly projectForge?: "gitlab";
       /** A host whose shell runs with no Octant sandbox, refusing what it names. */
       readonly hostCommandRefusal?: (input: {
@@ -1452,13 +1490,13 @@ describe("native harness composition", () => {
         authority: createNativeHarnessAuthority({
           hostId: "00000000-0000-4000-8000-0000000000aa" as never,
           persistence: {
-            readChatThread: () => undefined,
+            readThreadWithoutFolder: () => undefined,
             readProject: () =>
               ({ type: "code", lifecycle: "active", bindingHistory: [{ revisionId }] }) as never,
-            readCodeThread: () => autoThread as never,
+            readThreadWithCheckout: () => autoThread as never,
             readProviderInstance: () => ({ enabled: true }) as never,
           },
-          workThreads: { read: () => undefined },
+          folderThreads: { read: () => undefined },
           readThreadTaint: () => ({ externalContentIngested: false }) as never,
         }),
         isHarnessProvider: () => true,
@@ -1488,7 +1526,9 @@ describe("native harness composition", () => {
                     ...(input.agentsMayMerge === undefined
                       ? {}
                       : { agentsMayMerge: input.agentsMayMerge }),
-                    ...(input.codeThread === undefined ? {} : { codeThread: input.codeThread }),
+                    ...(input.checkoutThread === undefined
+                      ? {}
+                      : { checkoutThread: input.checkoutThread }),
                   };
                 },
                 record: forgeRecorded,
@@ -1623,7 +1663,7 @@ describe("native harness composition", () => {
         fullAccessTag: "not-tagged",
         forgeRecord: "recorded",
         agentsMayMerge: false,
-        codeThread: true,
+        checkoutThread: true,
       });
       for (const command of [
         "glab mr merge 12",
@@ -1655,7 +1695,7 @@ describe("native harness composition", () => {
         fullAccessTag: "not-tagged",
         forgeRecord: "recorded",
         agentsMayMerge: true,
-        codeThread: true,
+        checkoutThread: true,
       });
       expect(await harness.bash("glab mr merge 12")).toMatchObject({ result: { output: "sent" } });
       expect(harness.forgeRecorded).toHaveBeenCalledWith(
@@ -1665,7 +1705,7 @@ describe("native harness composition", () => {
         fullAccessTag: "not-tagged",
         forgeRecord: "recorded",
         agentsMayMerge: true,
-        codeThread: false,
+        checkoutThread: false,
       });
       await work.bash("glab mr merge 12");
       expect(work.forgeRecorded).toHaveBeenCalledWith(
@@ -1884,7 +1924,7 @@ describe("native harness composition", () => {
         expect.objectContaining({
           threadId: String(autoThread.id),
           decision: decision("allow"),
-          // The call and its tool key the review row on a Work turn.
+          // The call and its tool key the review row on a folder turn.
           requestId: expect.any(String),
           toolName: "bash",
         }),
@@ -1930,7 +1970,7 @@ describe("native harness composition", () => {
       const harness = setup({ fullAccessTag: "not-tagged" });
       // "bash: " plus 2,041 characters puts the 2,048-character cut on the space.
       for (const command of [`echo ${"x".repeat(2_036)} ${"y".repeat(100)}`, "é".repeat(3_000)]) {
-        const prepared = await harness.composition.prepareCodeCommand({
+        const prepared = await harness.composition.prepareCheckoutCommand({
           thread: autoThread,
           checkoutRoot: "/Users/dev/app",
           windowId: "window-1",
@@ -1942,7 +1982,7 @@ describe("native harness composition", () => {
 
     it("lets an admitted Code command start while the thread's authority is unchanged", async () => {
       const harness = setup({ fullAccessTag: "not-tagged" });
-      const prepared = await harness.composition.prepareCodeCommand({
+      const prepared = await harness.composition.prepareCheckoutCommand({
         thread: autoThread,
         checkoutRoot: "/Users/dev/app",
         windowId: "window-1",
@@ -1959,7 +1999,7 @@ describe("native harness composition", () => {
       );
     });
 
-    it("lets Shield answer a Work thread's command at Auto, judged against its Project folder", async () => {
+    it("lets Shield answer a folder thread's command at Auto, judged against its Project folder", async () => {
       const ran: string[] = [];
       const asked = vi.fn(async (_ask: unknown) => "approved" as const);
       const review = vi.fn(async () => decision("allow"));
@@ -1971,20 +2011,20 @@ describe("native harness composition", () => {
         modelId: "harness-model",
         bindingRevisionId: revisionId,
         access: "auto",
-      } as unknown as WorkThread;
+      } as unknown as ThreadWithFolderGrant;
       const composition = createNativeHarnessComposition({
         isChildAuthorityCurrent: () => true,
         authority: createNativeHarnessAuthority({
           hostId: "00000000-0000-4000-8000-0000000000aa" as never,
           persistence: {
-            readChatThread: () => undefined,
+            readThreadWithoutFolder: () => undefined,
             readProject: () =>
               ({ type: "work", lifecycle: "active", bindingHistory: [{ revisionId }] }) as never,
-            readCodeThread: () => undefined,
+            readThreadWithCheckout: () => undefined,
             readProviderInstance: () => ({ enabled: true }) as never,
           },
-          workThreads: { read: () => workAutoThread as never },
-          runningWorkTurnAccess: () => "auto",
+          folderThreads: { read: () => workAutoThread as never },
+          runningFolderTurnAccess: () => "auto",
           readThreadTaint: () => ({ externalContentIngested: false }) as never,
         }),
         isHarnessProvider: () => true,
@@ -2023,7 +2063,7 @@ describe("native harness composition", () => {
     });
 
     describe("a Work command given something of the person's", () => {
-      const workThread = {
+      const folderThread = {
         id: "00000000-0000-4000-8000-000000000052",
         lifecycle: "active",
         projectId,
@@ -2031,7 +2071,7 @@ describe("native harness composition", () => {
         modelId: "another-provider-model",
         bindingRevisionId: revisionId,
         access: "auto",
-      } as unknown as WorkThread;
+      } as unknown as ThreadWithFolderGrant;
       const prepare = async (over: {
         readonly verdict?: "allow" | "deny" | "ask";
         readonly posture?: ProviderExecutionPolicy | undefined;
@@ -2046,14 +2086,14 @@ describe("native harness composition", () => {
           authority: createNativeHarnessAuthority({
             hostId: "00000000-0000-4000-8000-0000000000aa" as never,
             persistence: {
-              readChatThread: () => undefined,
+              readThreadWithoutFolder: () => undefined,
               readProject: () =>
                 ({ type: "work", lifecycle: "active", bindingHistory: [{ revisionId }] }) as never,
-              readCodeThread: () => undefined,
+              readThreadWithCheckout: () => undefined,
               readProviderInstance: () => ({ enabled: true }) as never,
             },
-            workThreads: { read: () => workThread as never },
-            runningWorkTurnAccess: () => "auto",
+            folderThreads: { read: () => folderThread as never },
+            runningFolderTurnAccess: () => "auto",
             readThreadTaint: () => ({ externalContentIngested: false }) as never,
           }),
           // The provider runs its own tools; the host still rules this command.
@@ -2067,8 +2107,8 @@ describe("native harness composition", () => {
           uuid: () => "00000000-0000-4000-8000-000000000099",
           clock: () => "2026-10-31T00:00:00.000Z",
         });
-        const prepared = await composition.prepareWorkCommand({
-          thread: workThread,
+        const prepared = await composition.prepareFolderCommand({
+          thread: folderThread,
           projectRoot: "/Users/dev/offer",
           command: over.command ?? "deploy",
           hostNote: over.hostNote ?? "Octant gives it OCTANT_SECRET_DEPLOY_TOKEN",
@@ -2171,7 +2211,7 @@ describe("native harness composition", () => {
       },
     });
 
-    let codePolicy: ProviderExecutionPolicy = "approval-gated";
+    let checkoutThreadPolicy: ProviderExecutionPolicy = "approval-gated";
     let workPolicy: ProviderExecutionPolicy = "approval-gated";
     let keepSandbox = false;
     let strict = false;
@@ -2185,7 +2225,7 @@ describe("native harness composition", () => {
           resolveLiveFacts: () => ({
             providerAppManagedTools: "supported",
             host: { computerUseEnabled: false },
-            executionPolicy: codePolicy,
+            executionPolicy: checkoutThreadPolicy,
             approvalSatisfied: true,
             externalContentIngested: false,
           }),
@@ -2200,7 +2240,7 @@ describe("native harness composition", () => {
       fullAccessCodeShell: (id) => makeSpyShell("code-" + id),
       offlineShell: makeSpyShell("offline"),
       proxiedShell: () => makeSpyShell("proxied"),
-      readCodeExecutionPolicy: () => codePolicy,
+      readCodeExecutionPolicy: () => checkoutThreadPolicy,
       readWorkExecutionPolicy: () => workPolicy,
       readFullAccessSandbox: () => keepSandbox,
       readStrict: () => strict,
@@ -2224,13 +2264,13 @@ describe("native harness composition", () => {
       shell?.run({ command, cwd: "/tmp/repo", timeoutMs: 5_000, outputRetention: "newest" });
 
     // Below Full access: proxied sandboxed shell for both Code and Work.
-    codePolicy = "approval-gated";
+    checkoutThreadPolicy = "approval-gated";
     workPolicy = "auto-accept-edits";
     await run(codeShell, "code-guarded");
     await run(workShell, "work-guarded");
 
     // Full access with Keep the sandbox (`fullAccessSandbox`): stays on proxied sandboxed shell.
-    codePolicy = "full-access";
+    checkoutThreadPolicy = "full-access";
     workPolicy = "full-access";
     keepSandbox = true;
     strict = false;
@@ -2244,14 +2284,14 @@ describe("native harness composition", () => {
     await run(workShell, "work-strict");
 
     // Plan: offline sandboxed shell.
-    codePolicy = "plan";
+    checkoutThreadPolicy = "plan";
     workPolicy = "plan";
     strict = false;
     await run(codeShell, "code-plan");
     await run(workShell, "work-plan");
 
     // Full access without Keep the sandbox or Strict: unconfined full-access shell.
-    codePolicy = "full-access";
+    checkoutThreadPolicy = "full-access";
     workPolicy = "full-access";
     keepSandbox = false;
     strict = false;

@@ -31,7 +31,7 @@ describe("scopeLabel", () => {
   it("maps each scope to a human label", () => {
     expect(scopeLabel("app")).toBe("This app");
     expect(scopeLabel("host")).toBe("This computer");
-    expect(scopeLabel("mode")).toBe("Thread type");
+    expect(scopeLabel("mode")).toBe("Thread scope");
     expect(scopeLabel("project")).toBe("Project");
     expect(scopeLabel("thread")).toBe("Thread");
   });

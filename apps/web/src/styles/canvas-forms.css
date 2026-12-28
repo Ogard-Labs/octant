@@ -40,13 +40,13 @@
    and Cancel and Create at its trailing edge. The fields are the shared field,
    at its own height and text size. */
 
-.octant-dialog__popup.chat-workspace__canvas-dialog {
+.octant-dialog__popup.conversation-workspace__canvas-dialog {
   --octant-dialog-width: var(--oct-dialog-lg);
   --octant-dialog-height: 820px;
   padding: var(--oct-dialog-inset);
 }
 
-.chat-workspace__canvas-dialog .chat-workspace__canvas {
+.conversation-workspace__canvas-dialog .conversation-workspace__canvas {
   display: grid;
   gap: var(--oct-space-2);
   margin: 0;
@@ -77,16 +77,16 @@
 /* New Canvas holds the chooser above its fields. The fields under Title keep
    the room of the tallest set (Ask the agent and its field), so choosing a
    template never resizes the dialog. */
-.chat-workspace__canvas-dialog .canvas-revise-form textarea {
+.conversation-workspace__canvas-dialog .canvas-revise-form textarea {
   min-height: 56px;
 }
 
-.chat-workspace__canvas-dialog .canvas-create__details {
+.conversation-workspace__canvas-dialog .canvas-create__details {
   min-height: 84px;
 }
 
 /* A set shorter than the tallest gives its spare room to its field. */
-.chat-workspace__canvas-dialog .canvas-create__details textarea {
+.conversation-workspace__canvas-dialog .canvas-create__details textarea {
   flex: 1 0 auto;
 }
 
@@ -95,29 +95,33 @@
    shrink, and everything else in them keeps its height, so Title,
    Description and the footer's buttons stay in view. The whole dialog used to
    scroll, with Title cut at its foot and no sign of what lay below. */
-.octant-dialog__popup.chat-workspace__canvas-dialog:has(.canvas-start-from) {
+.octant-dialog__popup.conversation-workspace__canvas-dialog:has(.canvas-start-from) {
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
 
-.chat-workspace__canvas-dialog
-  :is(.chat-workspace__canvas, .canvas-create-panel, .canvas-revise-form):has(.canvas-start-from) {
+.conversation-workspace__canvas-dialog
+  :is(.conversation-workspace__canvas, .canvas-create-panel, .canvas-revise-form):has(
+    .canvas-start-from
+  ) {
   display: flex;
   flex-direction: column;
   min-height: 0;
 }
 
-.chat-workspace__canvas-dialog
-  :is(.chat-workspace__canvas, .canvas-create-panel, .canvas-revise-form):has(.canvas-start-from)
+.conversation-workspace__canvas-dialog
+  :is(.conversation-workspace__canvas, .canvas-create-panel, .canvas-revise-form):has(
+    .canvas-start-from
+  )
   > * {
   flex: none;
 }
 
-.chat-workspace__canvas-dialog
-  :is(.chat-workspace__canvas, .canvas-create-panel)
+.conversation-workspace__canvas-dialog
+  :is(.conversation-workspace__canvas, .canvas-create-panel)
   > :has(.canvas-start-from),
-.chat-workspace__canvas-dialog .canvas-revise-form > .canvas-start-from {
+.conversation-workspace__canvas-dialog .canvas-revise-form > .canvas-start-from {
   flex: 0 1 auto;
   min-height: 0;
 }

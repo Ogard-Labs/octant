@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { CLOUD_DOCUMENT_MAX_BYTES } from "@octant/contracts/cloud-documents";
 import { createHash } from "node:crypto";
 import type {
@@ -129,7 +130,7 @@ export function resolve(
 ) {
   if (
     !/^[A-Za-z0-9_-]{1,256}$/.test(ref) ||
-    (scope.mode !== "work" && scope.mode !== "code") ||
+    (scope.mode !== THREAD_ROUTE.folder && scope.mode !== THREAD_ROUTE.checkout) ||
     ![scope.principalId, scope.projectId, scope.threadId, scope.bindingId].every(identifier) ||
     (scope.actor !== "person" && (scope.actor !== "agent" || !identifier(scope.turnId)))
   )

@@ -1,38 +1,39 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeThreadMessageQueueCommand,
   decodeThreadMessageQueueScope,
   decodeWindowId,
-  type ChatNavigationThread,
-  type CodeThread,
-  type OctantMode,
+  type FolderlessNavigationRow,
+  type ThreadWithCheckout,
+  type ThreadRoute,
   type SideTaskChildState,
   type ThreadMessageQueueRefusalReason,
-  type WorkThread,
+  type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import type { ThreadMessageQueueService } from "../messageQueue/threadMessageQueueService";
 import type { OfferingTurnStanding, SideTaskHereOutcome, SideTaskTurnInput } from "./sideTaskStart";
 
 /** Each mode's turns, narrowed to what tells whether one has finished. */
 export interface SideTaskTurnReaders {
-  readonly chatTurns: (threadId: string) =>
+  readonly folderlessTurns: (threadId: string) =>
     | ReadonlyArray<{
         readonly id: string;
         readonly attempts: ReadonlyArray<{ readonly outcome: string }>;
       }>
     | undefined;
-  readonly workTurns: (threadId: string) => ReadonlyArray<{
+  readonly folderTurns: (threadId: string) => ReadonlyArray<{
     readonly turnId: string;
     readonly status: string;
   }>;
   /** Undefined when the history is longer than this read covers. */
-  readonly codeTurns: (
+  readonly checkoutTurns: (
     threadId: string,
   ) => ReadonlyArray<{ readonly operationId: string; readonly status: string }> | undefined;
 }
 
-const CHAT_IN_FLIGHT = new Set(["queued", "streaming"]);
+const FOLDERLESS_IN_FLIGHT = new Set(["queued", "streaming"]);
 const WORK_ACTIVE = new Set(["accepted", "running", "waiting"]);
-/** A Code turn without a result reads as incomplete; one parked on an approval as waiting. */
+/** A checkout turn without a result reads as incomplete; one parked on an approval as waiting. */
 const CODE_ACTIVE = new Set(["incomplete", "waiting"]);
 
 /**
@@ -44,25 +45,25 @@ const CODE_ACTIVE = new Set(["incomplete", "waiting"]);
  */
 export function offeringTurnStanding(
   readers: SideTaskTurnReaders,
-  input: { readonly mode: OctantMode; readonly threadId: string; readonly turnId: string },
+  input: { readonly mode: ThreadRoute; readonly threadId: string; readonly turnId: string },
 ): OfferingTurnStanding {
-  if (input.mode === "chat") {
-    const offering = (readers.chatTurns(input.threadId) ?? []).find(
+  if (input.mode === THREAD_ROUTE.text) {
+    const offering = (readers.folderlessTurns(input.threadId) ?? []).find(
       (turn) => String(turn.id) === input.turnId,
     );
     if (offering === undefined) return "not-found";
-    const inFlight = offering.attempts.some((attempt) => CHAT_IN_FLIGHT.has(attempt.outcome));
+    const inFlight = offering.attempts.some((attempt) => FOLDERLESS_IN_FLIGHT.has(attempt.outcome));
     const waiting = offering.attempts.at(-1)?.outcome === "waiting";
     return inFlight || waiting ? "running" : "settled";
   }
-  if (input.mode === "work") {
+  if (input.mode === THREAD_ROUTE.folder) {
     const offering = readers
-      .workTurns(input.threadId)
+      .folderTurns(input.threadId)
       .find((turn) => String(turn.turnId) === input.turnId);
     if (offering === undefined) return "not-found";
     return WORK_ACTIVE.has(offering.status) ? "running" : "settled";
   }
-  const turns = readers.codeTurns(input.threadId);
+  const turns = readers.checkoutTurns(input.threadId);
   if (turns === undefined) return "settled";
   const offering = turns.find((turn) => String(turn.operationId) === input.turnId);
   if (offering === undefined) return "not-found";
@@ -175,16 +176,16 @@ export function sideTaskChildState(
 /** What the host reads of a started child for itself, whatever window asks. */
 export interface SideTaskChildReaders {
   /** The child's sidebar row; absent once it is archived, deleted or gone. */
-  readonly chatRow: (
+  readonly textThreadRow: (
     threadId: string,
-  ) => Pick<ChatNavigationThread, "executing" | "awaitingInput" | "followUpOpen"> | undefined;
-  readonly workThread: (threadId: string) => Pick<WorkThread, "lifecycle"> | undefined;
-  readonly workRuntime: (threadId: string) => {
+  ) => Pick<FolderlessNavigationRow, "executing" | "awaitingInput" | "followUpOpen"> | undefined;
+  readonly folderThread: (threadId: string) => Pick<ThreadWithFolderGrant, "lifecycle"> | undefined;
+  readonly folderRuntime: (threadId: string) => {
     readonly executing: boolean;
     readonly awaitingInput?: boolean | undefined;
   };
-  readonly codeThread: (threadId: string) => Pick<CodeThread, "lifecycle"> | undefined;
-  readonly codeActivity: (threadId: string) => {
+  readonly checkoutThread: (threadId: string) => Pick<ThreadWithCheckout, "lifecycle"> | undefined;
+  readonly checkoutActivity: (threadId: string) => {
     readonly executing?: boolean;
     readonly awaitingInput?: boolean;
   };
@@ -198,12 +199,12 @@ export interface SideTaskChildReaders {
 export function createSideTaskChildStanding(
   readers: SideTaskChildReaders,
 ): (child: {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
 }) => SideTaskChildState | "closed" {
   return ({ mode, threadId }) => {
-    if (mode === "chat") {
-      const row = readers.chatRow(threadId);
+    if (mode === THREAD_ROUTE.text) {
+      const row = readers.textThreadRow(threadId);
       if (row === undefined) return "closed";
       return (
         sideTaskChildState({
@@ -213,16 +214,16 @@ export function createSideTaskChildStanding(
         }) ?? "closed"
       );
     }
-    if (mode === "work") {
-      if (readers.workThread(threadId)?.lifecycle !== "active") return "closed";
-      const { executing, awaitingInput } = readers.workRuntime(threadId);
+    if (mode === THREAD_ROUTE.folder) {
+      if (readers.folderThread(threadId)?.lifecycle !== "active") return "closed";
+      const { executing, awaitingInput } = readers.folderRuntime(threadId);
       return sideTaskChildState({ executing, awaitingInput: awaitingInput === true }) ?? "closed";
     }
-    const thread = readers.codeThread(threadId);
+    const thread = readers.checkoutThread(threadId);
     if (thread === undefined || thread.lifecycle === "archived") return "closed";
     return (
       sideTaskChildState({
-        ...readers.codeActivity(threadId),
+        ...readers.checkoutActivity(threadId),
         followUp: readers.codeFollowUpOpen(threadId),
         lifecycle: thread.lifecycle,
       }) ?? "closed"

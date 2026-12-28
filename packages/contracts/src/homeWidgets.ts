@@ -184,7 +184,7 @@ export const HOME_WIDGET_READ_DESCRIPTIONS: {
   },
   "local-servers": {
     label: "Local servers",
-    summary: "Dev servers running in your Code Projects",
+    summary: "Dev servers running in your Projects",
   },
   computers: {
     label: "Computers",

@@ -9,7 +9,7 @@ import {
   runProviderConformance,
   runSessionCompactionConformance,
 } from "@octant/provider-sdk/conformance";
-import { runProviderChatConformance } from "@octant/provider-sdk/chat-conformance";
+import { runProviderThreadConformance } from "@octant/provider-sdk/thread-conformance";
 import { Effect, PubSub, Stream } from "effect";
 import { describe, expect, it, vi } from "vitest";
 
@@ -26,9 +26,9 @@ import {
   type ClaudeResumeIdentityPort,
 } from "./claudeDriver";
 import {
-  recordProviderChatConformanceEvidence,
+  recordProviderThreadConformanceEvidence,
   recordProviderConformanceEvidence,
-} from "./chatProviderMatrixEvidence.test-support";
+} from "./folderlessProviderMatrixEvidence.test-support";
 import type { ClaudeEnvironmentScope } from "./claudeEnvironment";
 import type { ClaudeProcessPort } from "./claudeProcess";
 import {
@@ -225,9 +225,9 @@ describe("Claude provider conformance", () => {
     // event and, as Claude takes app tools, for a call to the offered tool:
     // the chat runtime calls it and replies, as a real session does.
     const chat = conformanceDriver(
-      (input, sdkSessionId) => new ChatReplyQuery(input, sdkSessionId),
+      (input, sdkSessionId) => new FolderlessReplyQuery(input, sdkSessionId),
     );
-    const chatEvidence = await runProviderChatConformance({
+    const chatEvidence = await runProviderThreadConformance({
       driver: chat.driver,
       probeInput: { instanceId },
       acquireInput: { instanceId, projectRoot },
@@ -253,7 +253,7 @@ describe("Claude provider conformance", () => {
       isReleased: () => chat.opened.length > 0 && chat.opened.every((query) => query.closed),
     });
     recordProviderConformanceEvidence("claude", evidence);
-    recordProviderChatConformanceEvidence("claude", chatEvidence);
+    recordProviderThreadConformanceEvidence("claude", chatEvidence);
 
     expect(evidence).toEqual({
       probed: true,
@@ -558,7 +558,7 @@ class CompletingQuery extends ConformanceQuery {
  * replies and finishes the turn. The call runs after `send` returns, as the
  * SDK's does, so the host can answer it.
  */
-class ChatReplyQuery extends ConformanceQuery {
+class FolderlessReplyQuery extends ConformanceQuery {
   override readonly send: ClaudeQueryPort["send"] = (message) => {
     this.sent.push(message);
     void this.reply(message);

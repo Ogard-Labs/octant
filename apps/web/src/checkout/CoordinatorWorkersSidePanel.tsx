@@ -1,0 +1,327 @@
+import { lazy, Suspense, useId, useMemo, useRef, useState } from "react";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
+import type { CodeCheckoutIdentity, ThreadWithCheckout } from "@octant/contracts/checkout-threads";
+import { decodeCodeOperationId } from "@octant/contracts/code-operations";
+import type { ProjectId } from "@octant/contracts/projects";
+import { decodeProviderSessionId } from "@octant/contracts/providers";
+import { WORKER_STATE_PRESENTATION } from "@octant/theme/work-presentation";
+import { relativeTimeLabel } from "../lib/relativeTime";
+import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
+import { StatusMark } from "../ui/StatusMark";
+import { X } from "../ui/icons";
+import type { BranchIntegrationPlan, Choice } from "./BoardBranchPreview";
+import type { CheckoutThreadOpenTarget } from "./CheckoutBoard";
+import { PullRequestChip } from "./PullRequestChip";
+import {
+  COORDINATOR_WORKER_SECTION_ORDER,
+  type CoordinatorWorkerRow,
+  type CoordinatorWorkerState,
+} from "./coordinatorWorkerPanel";
+import { useCoordinatorWorkersPanel } from "./coordinatorWorkersPanelStore";
+import type { CoordinatorWorkersSource } from "./CoordinatorWorkersPanel";
+
+const BoardBranchDialog = lazy(() => import("./BoardBranchDialog"));
+
+export interface CoordinatorBranchPreviewContext {
+  readonly projectId: ProjectId;
+  readonly projectName: string;
+  readonly coordinatorThread: Pick<ThreadWithCheckout, "id" | "checkoutId" | "deliveryTarget">;
+  readonly checkoutThreadClient: CheckoutThreadClient;
+  readonly threads: ReadonlyArray<ThreadWithCheckout>;
+  readonly checkouts: ReadonlyArray<CodeCheckoutIdentity>;
+  readonly onOpenThread?: (target: CheckoutThreadOpenTarget) => void;
+}
+
+/** What has a result to combine; a failed worker can be added by hand. */
+const TICKED_AT_FIRST: ReadonlySet<CoordinatorWorkerState> = new Set([
+  "finished",
+  "idle",
+  "in-review",
+]);
+
+function workerBranchChoices(
+  coordinatorThreadId: string,
+  context: CoordinatorBranchPreviewContext | undefined,
+  rows: ReadonlyArray<CoordinatorWorkerRow>,
+): ReadonlyArray<Choice> {
+  if (context === undefined) return [];
+  const checkoutById = new Map(context.checkouts.map((item) => [String(item.id), item] as const));
+  const stateOf = new Map(rows.map((row) => [row.threadId, row.state] as const));
+  const items: Choice[] = [];
+  for (const thread of context.threads) {
+    if (
+      String(thread.coordinatorThreadId) !== coordinatorThreadId ||
+      thread.lifecycle !== "active"
+    ) {
+      continue;
+    }
+    const checkout = checkoutById.get(String(thread.checkoutId));
+    if (
+      checkout === undefined ||
+      (checkout.kind !== "managed-worktree" && checkout.kind !== "existing-worktree") ||
+      checkout.availability !== "available" ||
+      checkout.head.kind !== "branch"
+    ) {
+      continue;
+    }
+    const standing = stateOf.get(String(thread.id));
+    items.push({
+      threadId: thread.id,
+      projectId: thread.projectId,
+      checkoutId: thread.checkoutId,
+      title: thread.title,
+      branch: checkout.head.name,
+      worktree: checkout.kind === "managed-worktree" ? "Managed worktree" : "Project worktree",
+      head: checkout.head.oid,
+      idle: thread.markedDoneAt === undefined,
+      ...(standing === undefined ? {} : { standing }),
+      kind: checkout.kind,
+    });
+  }
+  return new Set(items.map((item) => item.branch)).size >= 2 ? items : [];
+}
+
+function formatIntegrationPlanPrompt(plan: BranchIntegrationPlan): string {
+  const ordered = plan.sources
+    .map(
+      (source, index) =>
+        `${String(index + 1)}. ${source.branch} (${source.commit.slice(0, 12)}) — ${source.title}`,
+    )
+    .join("\n");
+  return [
+    `Combine these verified worker branches onto base branch \`${plan.baseBranch}\` (base commit ${plan.baseCommit.slice(0, 12)}) in this order:`,
+    ordered,
+    `Acceptance criteria: ${plan.acceptanceCriteria}`,
+    "Create an integration branch or worker to apply them cleanly and verify the acceptance criteria before reporting back.",
+  ].join("\n\n");
+}
+
+/**
+ * The Workers panel beside a coordinator's transcript. It loads when Workers
+ * is first opened, so it costs the window's first load nothing.
+ */
+
+function WorkerRow(props: {
+  readonly row: CoordinatorWorkerRow;
+  readonly headingId: string;
+  readonly now: number;
+  readonly onOpen: (threadId: string) => void;
+  readonly onSelectPullRequest?: ((row: CoordinatorWorkerRow) => void) | undefined;
+}) {
+  const { row } = props;
+  const select = props.onSelectPullRequest;
+  return (
+    <li className="coordinator-workers-panel__row" data-state={row.state}>
+      <OctantButton
+        aria-describedby={props.headingId}
+        className="coordinator-workers-panel__open"
+        onClick={() => props.onOpen(row.threadId)}
+        type="button"
+        variant="bare"
+      >
+        <span className="coordinator-workers-panel__title" title={row.title}>
+          {row.title}
+        </span>
+        <span className="coordinator-workers-panel__facts">
+          <span className="coordinator-workers-panel__model" title={row.modelLabel}>
+            {row.modelLabel}
+          </span>
+          {/* The flow the worker was started with: one more fact on the line,
+              shortened like the model beside it. */}
+          {row.flow === undefined ? null : (
+            <span
+              className="coordinator-workers-panel__model"
+              data-fact="flow"
+              title={`Review flow: ${row.flow}`}
+            >
+              <span className="sr-only">Review flow: </span>
+              {row.flow}
+            </span>
+          )}
+          {row.updatedAt === undefined ? null : (
+            <span title={row.updatedAt}>{relativeTimeLabel(row.updatedAt, props.now)}</span>
+          )}
+        </span>
+      </OctantButton>
+      {row.pullRequest === undefined ? null : (
+        <PullRequestChip
+          checks={row.pullRequest.checks}
+          className="coordinator-workers-panel__pull-request"
+          number={row.pullRequest.identity.number}
+          state={row.pullRequest.state}
+          {...(select === undefined ? {} : { onOpen: () => select(row) })}
+        />
+      )}
+    </li>
+  );
+}
+
+function Section(props: {
+  readonly state: CoordinatorWorkerState;
+  readonly rows: ReadonlyArray<CoordinatorWorkerRow>;
+  readonly now: number;
+  readonly onOpen: (threadId: string) => void;
+  readonly onSelectPullRequest?: ((row: CoordinatorWorkerRow) => void) | undefined;
+}) {
+  const headingId = useId();
+  const folded = props.state === "settled";
+  const [shown, setShown] = useState(!folded);
+  if (props.rows.length === 0) return null;
+  const presentation = WORKER_STATE_PRESENTATION[props.state];
+  return (
+    <section aria-label={presentation.label} className="coordinator-workers-panel__section">
+      <h3 id={headingId}>
+        <StatusMark state={presentation} />
+        {`${presentation.label} · ${String(props.rows.length)}`}
+      </h3>
+      {shown ? (
+        <ul>
+          {props.rows.map((row) => (
+            <WorkerRow
+              headingId={headingId}
+              key={row.threadId}
+              now={props.now}
+              onOpen={props.onOpen}
+              onSelectPullRequest={props.onSelectPullRequest}
+              row={row}
+            />
+          ))}
+        </ul>
+      ) : null}
+      {folded ? (
+        <OctantButton
+          aria-expanded={shown}
+          onClick={() => setShown((current) => !current)}
+          size="sm"
+          type="button"
+          variant="ghost"
+        >
+          {shown ? "Show less" : "Show more"}
+        </OctantButton>
+      ) : null}
+    </section>
+  );
+}
+
+export default function CoordinatorWorkersPanel(props: {
+  readonly coordinatorThreadId: string;
+  readonly coordinatorTitle: string;
+  readonly source: CoordinatorWorkersSource;
+  readonly now?: number;
+  readonly onSelectPullRequest?: (row: CoordinatorWorkerRow) => void;
+  readonly onPreviewBranches?: () => void;
+  readonly branchPreview?: CoordinatorBranchPreviewContext;
+}) {
+  const [, setOpen] = useCoordinatorWorkersPanel(props.coordinatorThreadId);
+  const [branchDialogOpen, setBranchDialogOpen] = useState(false);
+  const previewTrigger = useRef<HTMLButtonElement>(null);
+  const now = props.now ?? Date.now();
+  const combinableCount = props.source.rows.filter(
+    (row) => row.state === "in-review" || row.state === "settled",
+  ).length;
+  const branchChoices = useMemo(
+    () => workerBranchChoices(props.coordinatorThreadId, props.branchPreview, props.source.rows),
+    [props.coordinatorThreadId, props.branchPreview, props.source.rows],
+  );
+  const previewFn = props.branchPreview?.checkoutThreadClient.previewBranches;
+  const canOpenInlinePreview =
+    props.branchPreview !== undefined && previewFn !== undefined && branchChoices.length >= 2;
+  const showPreviewButton =
+    canOpenInlinePreview || (props.onPreviewBranches !== undefined && combinableCount >= 2);
+  return (
+    <aside
+      aria-label={`Workers of ${props.coordinatorTitle}`}
+      className="coordinator-workers-panel"
+    >
+      <header className="coordinator-workers-panel__header">
+        <h2>Workers</h2>
+        <OctantIconButton label="Close Workers" onClick={() => setOpen(false)}>
+          <X aria-hidden="true" size={16} />
+        </OctantIconButton>
+      </header>
+      {showPreviewButton ? (
+        <OctantButton
+          {...(canOpenInlinePreview ? { "aria-haspopup": "dialog" as const } : {})}
+          className="self-start"
+          ref={previewTrigger}
+          onClick={() => {
+            if (canOpenInlinePreview) setBranchDialogOpen(true);
+            else props.onPreviewBranches?.();
+          }}
+          size="sm"
+          type="button"
+          variant="secondary"
+        >
+          Preview branches
+        </OctantButton>
+      ) : null}
+      {branchDialogOpen &&
+      canOpenInlinePreview &&
+      props.branchPreview !== undefined &&
+      previewFn !== undefined ? (
+        <Suspense fallback={null}>
+          <BoardBranchDialog
+            initialBaseBranch={
+              props.branchPreview.coordinatorThread.deliveryTarget.proposedBaseBranch
+            }
+            initialProject={props.branchPreview.projectId}
+            initialSources={branchChoices
+              .filter((row) => row.standing === undefined || TICKED_AT_FIRST.has(row.standing))
+              .slice(0, 6)}
+            onChecked={() => undefined}
+            onClose={() => setBranchDialogOpen(false)}
+            onIntegrateWithCoordinator={async (plan) => {
+              const context = props.branchPreview;
+              if (context === undefined) return;
+              const prompt = formatIntegrationPlanPrompt(plan);
+              const reference = await context.checkoutThreadClient.putEvidence(
+                context.coordinatorThread.id,
+                prompt,
+              );
+              const outcome = await context.checkoutThreadClient.executeOperation({
+                kind: "start-provider-turn",
+                operationId: decodeCodeOperationId(globalThis.crypto.randomUUID()),
+                threadId: context.coordinatorThread.id,
+                checkoutId: context.coordinatorThread.checkoutId,
+                sessionId: decodeProviderSessionId(globalThis.crypto.randomUUID()),
+                prompt: reference,
+              });
+              if (outcome.kind === "operation-failed") {
+                throw new Error(outcome.failure.message || "The plan was refused.");
+              }
+              if (outcome.kind !== "provider-turn-state" || outcome.state !== "running") {
+                throw new Error(
+                  (outcome.kind === "provider-turn-state" ? outcome.failure?.message : undefined) ||
+                    "The turn did not start.",
+                );
+              }
+            }}
+            onOpenThread={props.branchPreview.onOpenThread}
+            preview={previewFn}
+            projectNames={
+              new Map([[String(props.branchPreview.projectId), props.branchPreview.projectName]])
+            }
+            projects={[[props.branchPreview.projectId, [...branchChoices]]]}
+            ready
+            trigger={previewTrigger}
+          />
+        </Suspense>
+      ) : null}
+      {props.source.rows.length === 0 ? (
+        <p className="coordinator-workers-panel__empty">
+          No workers yet. Ask the coordinator to start some.
+        </p>
+      ) : null}
+      {COORDINATOR_WORKER_SECTION_ORDER.map((state) => (
+        <Section
+          key={state}
+          now={now}
+          onOpen={props.source.onOpenWorker}
+          onSelectPullRequest={props.onSelectPullRequest}
+          rows={props.source.rows.filter((row) => row.state === state)}
+          state={state}
+        />
+      ))}
+    </aside>
+  );
+}

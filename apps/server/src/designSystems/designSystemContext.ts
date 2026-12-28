@@ -12,7 +12,7 @@ export const DESIGN_SYSTEM_CONTEXT_KEY = "project-design-system";
 /**
  * How much of the design system a turn carries. A design system that grew
  * past this is cut and the agent told to read the rest from the file, which
- * every Work and Code turn can do.
+ * every folder and checkout turn can do.
  */
 export const MAX_DESIGN_SYSTEM_CONTEXT_CHARACTERS = 16_000;
 
@@ -24,7 +24,7 @@ export interface DesignSystemTurnContext {
 }
 
 /**
- * What a Work or Code turn is told about the Project's design systems, or
+ * What a folder or checkout turn is told about the Project's design systems, or
  * undefined when the Project has none. Read from the folder on every turn, so
  * an edit made in Octant, in an editor, or by an agent reaches the next turn.
  */

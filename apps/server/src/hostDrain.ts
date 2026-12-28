@@ -1,7 +1,7 @@
 import type { HostDrainStatus } from "@octant/contracts/host-control";
 
 /**
- * Draining this host before an update: new Chat, Work and Code turns and
+ * Draining this host before an update: new folderless, folder and checkout turns and
  * routine runs are refused while the turns already running go on, until no
  * turn runs or the wait the person chose passes. Then the update stops the
  * host, and restart continuation resumes any turn the stop cut off.

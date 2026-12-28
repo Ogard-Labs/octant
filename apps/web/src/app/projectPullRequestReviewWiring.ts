@@ -1,5 +1,5 @@
 import type {
-  CodeClient,
+  CheckoutThreadClient,
   OwnerUnlockNotGiven,
   PullRequestReviewClient,
 } from "@octant/client-runtime";
@@ -7,18 +7,18 @@ import type {
   CodeProjectPullRequestMergeMethod,
   CodeProjectPullRequestMergeOutcome,
   CodePullRequestLineNotesSource,
-  CodeThreadId,
+  ThreadId,
   ThreadBoardPullRequestIdentity,
 } from "@octant/contracts";
 import { decodeCodeOperationId } from "@octant/contracts/code-operations";
-import type { CodeLineNotesSendResult } from "../code/CodeLineNotes";
-import type { ProjectPullRequestReviewPaneProps } from "../code/ProjectPullRequestReviewPane";
+import type { CodeLineNotesSendResult } from "../checkout/CodeLineNotes";
+import type { ProjectPullRequestReviewPaneProps } from "../checkout/ProjectPullRequestReviewPane";
 
 export function pullRequestDescriptionDraft(
-  codeClient: CodeClient,
+  checkoutThreadClient: CheckoutThreadClient,
 ): NonNullable<ProjectPullRequestReviewPaneProps["onRedraftDescription"]> {
   return (scope) =>
-    codeClient.executeOperation({
+    checkoutThreadClient.executeOperation({
       kind: "draft-git-text",
       operationId: decodeCodeOperationId(globalThis.crypto.randomUUID()),
       purpose: "pull-request",
@@ -33,40 +33,54 @@ export function pullRequestDescriptionDraft(
  * actions and line notes.
  */
 export function projectPullRequestReviewActions(input: {
-  readonly codeClient: CodeClient;
+  readonly checkoutThreadClient: CheckoutThreadClient;
   readonly onSendLineNotes: (
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     message: string,
     source: CodePullRequestLineNotesSource,
   ) => Promise<CodeLineNotesSendResult>;
   readonly pullRequestReviewClient: PullRequestReviewClient | undefined;
 }) {
-  const { codeClient } = input;
+  const { checkoutThreadClient } = input;
   return {
-    ...(codeClient.queryProjectPullRequestSwitches === undefined
-      ? {}
-      : { loadSwitches: codeClient.queryProjectPullRequestSwitches.bind(codeClient) }),
-    ...(codeClient.readProjectPullRequestActionContext === undefined ||
-    codeClient.actOnProjectPullRequest === undefined
+    ...(checkoutThreadClient.queryProjectPullRequestSwitches === undefined
       ? {}
       : {
-          loadActionContext: codeClient.readProjectPullRequestActionContext.bind(codeClient),
-          act: codeClient.actOnProjectPullRequest.bind(codeClient),
-          draftDescription: pullRequestDescriptionDraft(codeClient),
+          loadSwitches:
+            checkoutThreadClient.queryProjectPullRequestSwitches.bind(checkoutThreadClient),
         }),
-    ...(codeClient.setProjectPullRequestMergeWhenReady === undefined
+    ...(checkoutThreadClient.readProjectPullRequestActionContext === undefined ||
+    checkoutThreadClient.actOnProjectPullRequest === undefined
       ? {}
-      : { setMergeWhenReady: codeClient.setProjectPullRequestMergeWhenReady.bind(codeClient) }),
-    ...(codeClient.setProjectPullRequestAutoFix === undefined
+      : {
+          loadActionContext:
+            checkoutThreadClient.readProjectPullRequestActionContext.bind(checkoutThreadClient),
+          act: checkoutThreadClient.actOnProjectPullRequest.bind(checkoutThreadClient),
+          draftDescription: pullRequestDescriptionDraft(checkoutThreadClient),
+        }),
+    ...(checkoutThreadClient.setProjectPullRequestMergeWhenReady === undefined
       ? {}
-      : { setAutoFix: codeClient.setProjectPullRequestAutoFix.bind(codeClient) }),
-    loadPullRequests: codeClient.queryProjectPullRequests.bind(codeClient),
-    ...(codeClient.mergeProjectPullRequestStack === undefined
+      : {
+          setMergeWhenReady:
+            checkoutThreadClient.setProjectPullRequestMergeWhenReady.bind(checkoutThreadClient),
+        }),
+    ...(checkoutThreadClient.setProjectPullRequestAutoFix === undefined
       ? {}
-      : { mergeStack: codeClient.mergeProjectPullRequestStack.bind(codeClient) }),
-    ...(codeClient.rebaseProjectPullRequestStack === undefined
+      : {
+          setAutoFix: checkoutThreadClient.setProjectPullRequestAutoFix.bind(checkoutThreadClient),
+        }),
+    loadPullRequests: checkoutThreadClient.queryProjectPullRequests.bind(checkoutThreadClient),
+    ...(checkoutThreadClient.mergeProjectPullRequestStack === undefined
       ? {}
-      : { rebaseStack: codeClient.rebaseProjectPullRequestStack.bind(codeClient) }),
+      : {
+          mergeStack: checkoutThreadClient.mergeProjectPullRequestStack.bind(checkoutThreadClient),
+        }),
+    ...(checkoutThreadClient.rebaseProjectPullRequestStack === undefined
+      ? {}
+      : {
+          rebaseStack:
+            checkoutThreadClient.rebaseProjectPullRequestStack.bind(checkoutThreadClient),
+        }),
     onSendLineNotes: input.onSendLineNotes,
     ...(input.pullRequestReviewClient === undefined
       ? {}
@@ -80,19 +94,19 @@ export function projectPullRequestReviewActions(input: {
  * that one, whatever the dock shows.
  */
 export function mergeProjectPullRequestFor(
-  codeClient: CodeClient,
+  checkoutThreadClient: CheckoutThreadClient,
   identity: ThreadBoardPullRequestIdentity,
 ): (
   method: CodeProjectPullRequestMergeMethod,
   headSha: string,
 ) => Promise<CodeProjectPullRequestMergeOutcome | OwnerUnlockNotGiven> {
   return (method, headSha) => {
-    const merge = codeClient.mergeProjectPullRequest;
+    const merge = checkoutThreadClient.mergeProjectPullRequest;
     if (merge === undefined || headSha === "") {
       return Promise.resolve({ status: "unavailable", reason: "unavailable" });
     }
     // The confirming merge click is the person's confirmation of this head and of
     // the required checks; the host verifies both before it merges.
-    return merge.call(codeClient, { ...identity, method, headSha, confirmed: true });
+    return merge.call(checkoutThreadClient, { ...identity, method, headSha, confirmed: true });
   };
 }

@@ -20,10 +20,10 @@ import {
   ImageJobId,
   ImageJobThreadKind,
 } from "./imageGeneration";
-import { OctantMode } from "./modes";
+import { FolderBoundRoute, ThreadStream, ThreadRoute } from "./threadRoute";
 import { ProjectId } from "./projects";
 import { ThreadPublishedSnapshot } from "./threadToolSteps";
-import { VideoJobId, VideoJobThreadKind } from "./videoGeneration";
+import { VideoJobId } from "./videoGeneration";
 
 const strict = { parseOptions: { onExcessProperty: "error" as const } };
 
@@ -164,14 +164,14 @@ export type ArtifactSyncStatus = typeof ArtifactSyncStatus.Type;
 export const ArtifactLibraryEntry = Schema.Struct({
   canvasId: CanvasId,
   /**
-   * The Project the Canvas was made in. Absent on a Canvas a Chat thread owns
+   * The Project the Canvas was made in. Absent on a Canvas a text thread owns
    * outside every Project: such an entry is the person's alone to see, names
    * no Project, and opens in a Chat tab as the Canvas routes judge it.
    */
   projectId: Schema.optional(ProjectId),
   /** The Project's own name, so a card names a Project rather than an id. */
   projectName: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256))),
-  mode: OctantMode,
+  mode: ThreadRoute,
   kind: ArtifactKind,
   title: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256)),
   versionCount: Schema.Int.check(Schema.isGreaterThan(0)),
@@ -209,7 +209,7 @@ export const ArtifactLibrarySyncedEntry = Schema.Struct({
   projectName: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256)),
   /** The computer that wrote the head shown, as that computer names itself. */
   computerName: ComputerName,
-  mode: OctantMode,
+  mode: ThreadRoute,
   kind: ArtifactKind,
   title: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256)),
   versionCount: Schema.Int.check(Schema.isGreaterThan(0)),
@@ -240,7 +240,7 @@ export const ArtifactLibraryImageEntry = Schema.Struct({
   prompt: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256))),
   projectId: Schema.optional(ProjectId),
   projectName: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256))),
-  mode: Schema.optional(OctantMode),
+  mode: Schema.optional(ThreadRoute),
   threadKind: ImageJobThreadKind,
   scopeId: ImageGenerationScopeId,
   mime: ImageArtifactMediaType,
@@ -261,8 +261,8 @@ export const ArtifactLibraryVideoEntry = Schema.Struct({
   prompt: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256))),
   projectId: Schema.optional(ProjectId),
   projectName: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256))),
-  mode: Schema.optional(OctantMode),
-  threadKind: VideoJobThreadKind,
+  mode: Schema.optional(ThreadRoute),
+  threadKind: ThreadStream,
   scopeId: ImageGenerationScopeId,
   durationSeconds: Schema.Int.check(Schema.isGreaterThan(0)),
   resolution: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(32)),
@@ -283,7 +283,7 @@ const ClaudeArtifactType = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMa
 const ClaudeAccountId = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128));
 
 /**
- * A page a Work or Code thread published to claude.ai through Claude's
+ * A page a folder or checkout thread published to claude.ai through Claude's
  * `Artifact` tool, read from that thread's journal alone: Octant never
  * fetches claude.ai, so only pages published from Octant are listed. One
  * entry per page address; each later publish to the same address is a
@@ -300,7 +300,7 @@ export const ArtifactLibraryClaudeEntry = Schema.Struct({
   accountName: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256))),
   projectId: ProjectId,
   projectName: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256)),
-  mode: Schema.Literals(["work", "code"]),
+  mode: FolderBoundRoute,
   threadId: GuidString,
   threadTitle: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256))),
   /** The tool call that published the newest version, which names its snapshot. */
@@ -324,7 +324,7 @@ export type ArtifactLibraryClaudeAccount = typeof ArtifactLibraryClaudeAccount.T
 export const ArtifactLibraryProject = Schema.Struct({
   projectId: ProjectId,
   name: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256)),
-  mode: OctantMode,
+  mode: ThreadRoute,
   artifactCount: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
 });
 export type ArtifactLibraryProject = typeof ArtifactLibraryProject.Type;
@@ -350,7 +350,7 @@ export const ArtifactLibraryQuery = Schema.Struct({
   tab: ArtifactLibraryTab,
   query: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256))),
   projectId: Schema.optional(ProjectId),
-  mode: Schema.optional(OctantMode),
+  mode: Schema.optional(ThreadRoute),
   kind: Schema.optional(ArtifactKind),
   /** One tag, matched exactly: the folder view of the person's own filing. */
   tag: Schema.optional(CanvasTagName),
@@ -452,7 +452,7 @@ export type ArtifactSyncedVersion = typeof ArtifactSyncedVersion.Type;
 /** A thread here that an artifact can be opened in without widening anything. */
 export const ArtifactSyncedThread = Schema.Struct({
   threadId: GuidString,
-  mode: OctantMode,
+  mode: ThreadRoute,
   projectId: ProjectId,
   projectName: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256)),
   title: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256)),
@@ -501,7 +501,7 @@ export const ArtifactSyncedDetail = Schema.Struct({
   title: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256)),
   /** The Project it is filed under: here when it is open here, else where it came from. */
   projectName: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256)),
-  mode: OctantMode,
+  mode: ThreadRoute,
   status: ArtifactSyncStatus,
   deletedOn: Schema.optional(ComputerName),
   /** Whether it is open in a thread on this computer. */
@@ -636,7 +636,7 @@ export const decodeArtifactLibraryListing = Schema.decodeUnknownSync(
 
 /** Asks for the copy Octant kept of a Claude page's published file. */
 export const ArtifactLibraryClaudeSnapshotRequest = Schema.Struct({
-  mode: Schema.Literals(["work", "code"]),
+  mode: FolderBoundRoute,
   threadId: GuidString,
   toolCallId: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(255)),
 });
@@ -653,7 +653,7 @@ export const decodeArtifactLibraryClaudeSnapshotRequest = Schema.decodeUnknownSy
  * title is the one the person confirmed, never the page's own.
  */
 export const ArtifactLibraryClaudeCopyRequest = Schema.Struct({
-  mode: Schema.Literals(["work", "code"]),
+  mode: FolderBoundRoute,
   threadId: GuidString,
   toolCallId: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(255)),
   title: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256))),

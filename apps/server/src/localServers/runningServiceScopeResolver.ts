@@ -1,4 +1,5 @@
-import type { CodeCheckoutIdentity, CodeThread, WindowId } from "@octant/contracts";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { CodeCheckoutIdentity, ThreadWithCheckout, WindowId } from "@octant/contracts";
 import type { ProjectService } from "../projectService";
 import type {
   LocalServerHostBinding,
@@ -21,8 +22,10 @@ type ExistingWorktreeCheckout = Extract<
 >;
 
 export interface RunningServiceSource {
-  readonly readThreads: () => ReadonlyArray<CodeThread>;
-  readonly readCheckout: (checkoutId: CodeThread["checkoutId"]) => CodeCheckoutIdentity | undefined;
+  readonly readThreads: () => ReadonlyArray<ThreadWithCheckout>;
+  readonly readCheckout: (
+    checkoutId: ThreadWithCheckout["checkoutId"],
+  ) => CodeCheckoutIdentity | undefined;
   /**
    * Canonical folder of a thread's own managed worktree, proved by the
    * ownership receipt the host wrote when it made it. `undefined` when the
@@ -30,7 +33,7 @@ export interface RunningServiceSource {
    * can be attributed to.
    */
   readonly managedWorktreeRoot: (
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     checkout: ManagedWorktreeCheckout,
     repositoryRoot: string,
   ) => Promise<string | undefined>;
@@ -40,7 +43,7 @@ export interface RunningServiceSource {
    * main folder or any unproven path.
    */
   readonly externalWorktreeRoot?: (
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     checkout: ExistingWorktreeCheckout,
     repositoryRoot: string,
   ) => Promise<string | undefined>;
@@ -56,9 +59,9 @@ export interface RunningServiceScopeOptions {
 /**
  * Resolve what one window may see in the start screen's Running services.
  *
- * The origins are the active Code Projects the Project bootstrap lists, plus
+ * The origins are the active checkout Projects the Project bootstrap lists, plus
  * the own worktree of each of their live threads. That bootstrap does not vary
- * by window today, so this is every active Code Project on the host, the same
+ * by window today, so this is every active checkout Project on the host, the same
  * set the per-thread Local servers route resolves against; a remote window is
  * not narrowed to fewer Projects here. Nothing here discovers a folder outside
  * those Projects, so a listener outside every origin is never attributed and
@@ -78,7 +81,7 @@ export function createRunningServiceScopeResolver(
       const projects = new Map<string, { readonly name: string; readonly root: string }>();
       const origins: RunningServiceOrigin[] = [];
       for (const project of bootstrap.active) {
-        if (project.type !== "code" || project.lifecycle !== "active") continue;
+        if (project.type !== THREAD_ROUTE.checkout || project.lifecycle !== "active") continue;
         const root = project.binding.canonicalRoot;
         projects.set(String(project.id), { name: project.name, root });
         origins.push({

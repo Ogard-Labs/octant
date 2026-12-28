@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { recordFirstRunMode } from "./recordFirstRunMode";
 
 describe("recording the first-run mode", () => {
-  it("sets the answer as the default for new Code threads and new Work threads", async () => {
+  it("sets the answer as the default for new checkout threads and new folder threads", async () => {
     const saveCode = vi.fn(async () => true);
     const saveWork = vi.fn(async () => true);
     await expect(recordFirstRunMode("accept-edits", { saveCode, saveWork })).resolves.toBe(true);
@@ -13,7 +13,7 @@ describe("recording the first-run mode", () => {
     expect(saveWork).toHaveBeenCalledWith("auto-accept-edits");
   });
 
-  it("starts new Work threads in Plan when the answer is Plan", async () => {
+  it("starts new folder threads in Plan when the answer is Plan", async () => {
     const saveWork = vi.fn(async () => true);
     await recordFirstRunMode("plan", { saveCode: async () => true, saveWork });
     expect(saveWork).toHaveBeenCalledWith("plan");

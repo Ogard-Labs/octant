@@ -24,6 +24,11 @@
 // when the direct connection failed before sending anything. Main runs the relay and its TLS, held to the same pin; the window
 // signs the relay's admission, and nothing else, with its device key.
 
+import {
+  THREAD_ROUTES,
+  THREAD_COMMAND_PATH,
+  THREAD_HEADERS,
+} from "@octant/contracts/thread-protocol";
 import type { KeptListenerConnections } from "@octant/client-runtime/kept-listener-connections";
 import type { ListenerConnection } from "@octant/client-runtime/pinned-listener-exchange";
 import {
@@ -39,10 +44,10 @@ import {
 } from "@octant/client-runtime/paired-host-relay";
 import type { ConnectOpening } from "@octant/client-runtime/connect-tunnel";
 import type { RelayAdmissionSignature, RelayRoute } from "@octant/client-runtime/relay-tunnel";
-import { MAX_CODE_ATTACHMENT_BYTES } from "@octant/contracts/code";
+import { MAX_CHECKOUT_ATTACHMENT_BYTES } from "@octant/contracts/checkout-threads";
 import {
   HUB_WINDOW_NOTE_HEADER,
-  MAX_WORK_ATTACHMENT_BYTES,
+  MAX_FOLDER_ATTACHMENT_BYTES,
   MAX_PAIRED_BROWSER_FILE_BYTES,
 } from "@octant/contracts";
 import {
@@ -87,7 +92,7 @@ export const PAIRED_COMPUTER_REQUEST_LIMITS = {
 /**
  * What a window may ask a paired computer for, as exact method and path
  * patterns. Query parameters are free except where a route requires them.
- * Thread and evidence ids match only lowercase UUIDs. Code thread events are
+ * Thread and evidence ids match only lowercase UUIDs. Checkout thread events are
  * carried only with `wait=0`, because without it the host holds the read open
  * past this channel's time limit. To-do routes refuse any device but the
  * person's own. A member of this host's hub, pinned from the host's roster,
@@ -181,13 +186,13 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
     "/api/work/attachments",
   ].map((path) => ({ method: "GET" as const, path })),
   ...[
-    "/api/chat/commands",
-    "/api/work/threads/commands",
+    THREAD_COMMAND_PATH.text,
+    THREAD_COMMAND_PATH.folder,
     "/api/work/coordinator/commands",
     "/api/work/coordinator/proposals/commands",
-    "/api/work/turns",
-    "/api/work/turns/cancel",
-    "/api/work/turns/rewind",
+    THREAD_COMMAND_PATH.startFolderTurn,
+    THREAD_COMMAND_PATH.cancelFolderTurn,
+    THREAD_COMMAND_PATH.rewindFolderTurn,
     "/api/work/mutations",
     "/api/work/requests/commands",
   ].map((path) => ({ method: "POST" as const, path })),
@@ -222,18 +227,18 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
   { method: "GET", path: "/api/code/threads/:id/operations/:id/events" },
   { method: "GET", path: "/api/code/threads/:id/operations/:id/steps" },
   { method: "GET", path: "/api/code/threads/:id/operations/:id/evidence/:id" },
-  { method: "POST", path: "/api/code/commands" },
+  { method: "POST", path: THREAD_COMMAND_PATH.checkout },
   { method: "POST", path: "/api/code/evidence/batch" },
   { method: "PUT", path: "/api/code/evidence" },
   // Restoring a cleaned-up worktree before the next turn on a paired Code
   // thread; the remote host admits only its own person's device.
   { method: "POST", path: "/api/code/cleaned-up-worktrees/restore" },
-  // Coordinator proposals on a paired Code thread: reading a Project's pending
+  // Coordinator proposals on a paired checkout thread: reading a Project's pending
   // proposals (keyed by Project UUID) and approving or declining one.
   { method: "GET", path: "/api/code/planner/:id" },
   { method: "POST", path: "/api/code/planner/proposals/commands" },
   { method: "GET", path: "/api/projects/bootstrap" },
-  // Choosing a folder on that computer and making a Code Project from it, as
+  // Choosing a folder on that computer and making a checkout Project from it, as
   // its own person; the host refuses any other device.
   { method: "POST", path: "/api/folders/browse" },
   { method: "POST", path: "/api/folders/select" },
@@ -318,7 +323,7 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
   // Saved Project terminal actions and terminal shells on person-paired computers;
   // the remote host refuses every restricted, read-only, or hub-introduced device.
   { method: "POST", path: "/api/code/project-terminals" },
-  // Structured tool-call records for Chat and Work threads on person-paired
+  // Structured tool-call records for text and folder threads on person-paired
   // computers; the remote host refuses restricted and hub-introduced devices.
   { method: "POST", path: "/api/threads/tool-call-records" },
   // Artifact sync status, replica store, replica membership, and artifact mirror
@@ -384,6 +389,9 @@ const PAIRING_PATHS: ReadonlySet<string> = new Set([
 ]);
 
 /** The headers a signed request carries; every other name is refused, not dropped. */
+const THREAD_ATTACHMENT_PATH = new RegExp(
+  `^/api/(${THREAD_ROUTES.join("|")})/attachments(?:/[^/]+)?$`,
+);
 const ALLOWED_REQUEST_HEADERS: ReadonlySet<string> = new Set([
   "accept",
   "content-type",
@@ -393,7 +401,7 @@ const ALLOWED_REQUEST_HEADERS: ReadonlySet<string> = new Set([
   "x-octant-device-proof",
   "x-octant-csrf",
   "x-octant-command-id",
-  "x-octant-code-thread-id",
+  THREAD_HEADERS.checkout.threadId,
   "x-octant-hub-link",
   // A note this computer signed for the window, which only a hub member reads.
   HUB_WINDOW_NOTE_HEADER,
@@ -723,11 +731,11 @@ function decodeRequest(value: unknown, pins: PairedComputerPins): DecodedRequest
       method === "POST" && pathname === "/api/browser/remote-control/file"
         ? MAX_PAIRED_BROWSER_FILE_BYTES
         : method === "POST" && pathname === "/api/chat/attachments"
-          ? MAX_CODE_ATTACHMENT_BYTES
+          ? MAX_CHECKOUT_ATTACHMENT_BYTES
           : method === "PUT" && pathname === "/api/code/attachments"
-            ? MAX_CODE_ATTACHMENT_BYTES
+            ? MAX_CHECKOUT_ATTACHMENT_BYTES
             : method === "PUT" && pathname === "/api/work/attachments"
-              ? MAX_WORK_ATTACHMENT_BYTES
+              ? MAX_FOLDER_ATTACHMENT_BYTES
               : PAIRED_COMPUTER_REQUEST_LIMITS.requestBodyBytes;
     if (bytes.byteLength > limit) {
       return refuse("That request is too large to send to another computer.");
@@ -809,7 +817,7 @@ function decodeHeaders(
     ) {
       return undefined;
     }
-    const attachment = /^\/api\/(chat|code|work)\/attachments(?:\/[^/]+)?$/.exec(path)?.[1];
+    const attachment = THREAD_ATTACHMENT_PATH.exec(path)?.[1];
     const browserFileHeader =
       path === "/api/browser/remote-control/file" &&
       /^x-octant-browser-(lease-id|chooser-id|file-name)$/.test(name);

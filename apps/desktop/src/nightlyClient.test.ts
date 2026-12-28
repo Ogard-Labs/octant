@@ -365,12 +365,14 @@ it("claims its own link scheme and routes a link that arrived before the client 
   const f = await open(process.platform, launchLinks);
   expect(fixture.app.setAsDefaultProtocolClient).toHaveBeenCalledWith("octant-nightly");
   const delivered = () =>
-    f.window.webContents.sent.filter(([channel]) => channel === DESKTOP_IPC_CHANNELS.codeDeepLink);
+    f.window.webContents.sent.filter(
+      ([channel]) => channel === DESKTOP_IPC_CHANNELS.desktopDeepLink,
+    );
   expect(delivered()).toEqual([]);
   f.window.webContents.emit("did-finish-load");
   f.window.webContents.emit("did-finish-load");
   expect(delivered()).toEqual([
-    [DESKTOP_IPC_CHANNELS.codeDeepLink, { kind: "thread", mode: "code", threadId: thread }],
+    [DESKTOP_IPC_CHANNELS.desktopDeepLink, { kind: "thread", mode: "code", threadId: thread }],
   ]);
   launchLinks.receive(`octant-nightly://code/project/${thread}`);
   expect(delivered()).toHaveLength(2);

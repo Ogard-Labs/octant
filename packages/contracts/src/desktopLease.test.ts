@@ -53,7 +53,7 @@ describe("desktop lease contract", () => {
     ).toThrow();
   });
 
-  it("never lets a Chat thread own a lease", () => {
+  it("never lets a text thread own a lease", () => {
     expect(decodeDesktopLeaseRequested(requested).owner.mode).toBe("code");
     expect(() =>
       decodeDesktopLeaseRequested({ ...requested, owner: { mode: "chat", threadId } }),

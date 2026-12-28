@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { randomUUID } from "node:crypto";
 import {
   existsSync,
@@ -12,14 +13,14 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  decodeCodeThread,
-  decodeCodeThreadId,
+  decodeThreadWithCheckout,
+  decodeThreadId,
   decodeProviderInstanceId,
   decodeProviderModelId,
   decodeThreadRetentionThreadId,
   decodeUtcTimestamp,
   decodeWindowId,
-  type CodeThread,
+  type ThreadWithCheckout,
 } from "@octant/contracts";
 import { decodePersonMemoryCommand } from "@octant/contracts/person-memory";
 import {
@@ -153,14 +154,14 @@ function controllableConnection() {
   };
 }
 
-function appendServerCodeThread(
+function appendServerCheckoutThread(
   journal: Journal,
   project: ServerProject,
   threadId: string,
-): CodeThread {
+): ThreadWithCheckout {
   const derived = serverCodeCheckout(project);
-  const thread = decodeCodeThread({
-    id: decodeCodeThreadId(threadId),
+  const thread = decodeThreadWithCheckout({
+    id: decodeThreadId(threadId),
     projectId: project.id,
     bindingRevisionId: derived.bindingRevisionId,
     repositoryId: derived.checkout.repositoryId,
@@ -185,12 +186,12 @@ function appendServerCodeThread(
     updatedAt: NOW,
   });
   journal.append({
-    aggregate: { aggregateType: "code-thread", aggregateId: threadId },
+    aggregate: { aggregateType: "thread.checkout", aggregateId: threadId },
     expectedVersion: 0,
     events: [
       {
         eventId: randomUUID(),
-        eventName: "code.thread-created@1",
+        eventName: "thread.created@1",
         eventVersion: 1,
         correlationId: randomUUID(),
         actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
@@ -207,7 +208,7 @@ function makeCleanup(input: {
   readonly store: ServerProjectStore;
   readonly connection: ConstructorParameters<typeof ServerAttachmentCleanup>[0]["connection"];
   readonly serverProjectForThread: (
-    mode: "chat" | "work" | "code",
+    mode: ThreadRoute,
     threadId: string,
   ) => ServerProject | undefined;
   readonly listThreadsForProject?: (projectId: string) => ReadonlyArray<string>;
@@ -233,18 +234,26 @@ function makeRetention(input: {
   readonly journal: Journal;
   readonly dataDirectory: string;
   readonly cleanup: ServerAttachmentCleanup;
-  readonly workThreads?: ReadonlyArray<{
+  readonly folderThreads?: ReadonlyArray<{
     readonly id: string;
     readonly projectId: ServerProject["id"];
     readonly updatedAt: string;
   }>;
 }) {
+  for (const thread of input.folderThreads ?? [])
+    input.connection
+      .prepare(`
+      INSERT INTO thread_projection (
+        stream, thread_id, project_id, lifecycle, schema_version, thread_json,
+        aggregate_version, updated_at, last_sequence
+      ) VALUES ('thread.folder', ?, ?, 'active', 1, '{}', 1, ?, 1)
+    `)
+      .run(thread.id, thread.projectId, thread.updatedAt);
   return new ThreadRetentionService({
     connection: input.connection,
     journal: input.journal,
     clock: () => NOW,
     uuid: randomUUID,
-    listWorkThreads: () => input.workThreads ?? [],
     purgeThreadArtifacts: ({ mode, threadId }) =>
       purgeThreadArtifacts({
         connection: input.connection,
@@ -252,9 +261,9 @@ function makeRetention(input: {
         mode,
         threadId: String(threadId),
         managedWorktreeRootPaths: (root) => [root],
-        purgeChatAttachments: async () => undefined,
-        purgeWorkAttachments: async () => undefined,
-        purgeCodeAttachments: async () => undefined,
+        purgeFolderlessAttachments: async () => undefined,
+        purgeFolderAttachments: async () => undefined,
+        purgeCheckoutAttachments: async () => undefined,
         purgeServerAttachments: async (scope) => {
           await input.cleanup.removeForThreadScope(scope);
         },
@@ -315,7 +324,7 @@ describe("server attachment cleanup", () => {
     expect(fake.calls).toEqual([]);
   });
 
-  it("removes remote attachment folders over SSH when purging server Code or Work threads", async () => {
+  it("removes remote attachment folders over SSH when purging server checkout or folder threads", async () => {
     const directory = scratch();
     const { connection, journal } = openHarness(directory);
     const fake = controllableConnection();
@@ -351,17 +360,17 @@ describe("server attachment cleanup", () => {
     }
     const codeProject = codeBind.project;
     const workProject = workBind.project;
-    const codeThreadId = "5e7e3333-0000-4000-8000-000000000001";
-    const workThreadId = "5e7e3333-0000-4000-8000-000000000002";
-    appendServerCodeThread(journal, codeProject, codeThreadId);
+    const checkoutThreadId = "5e7e3333-0000-4000-8000-000000000001";
+    const folderThreadId = "5e7e3333-0000-4000-8000-000000000002";
+    appendServerCheckoutThread(journal, codeProject, checkoutThreadId);
 
     const cleanup = makeCleanup({
       journal,
       store,
       connection: fake.connection,
       serverProjectForThread: (mode, id) => {
-        if (mode === "code" && id === codeThreadId) return codeProject;
-        if (mode === "work" && id === workThreadId) return workProject;
+        if (mode === "code" && id === checkoutThreadId) return codeProject;
+        if (mode === "work" && id === folderThreadId) return workProject;
         return undefined;
       },
     });
@@ -370,7 +379,7 @@ describe("server attachment cleanup", () => {
       journal,
       dataDirectory: directory,
       cleanup,
-      workThreads: [{ id: workThreadId, projectId: workProject.id, updatedAt: NOW }],
+      folderThreads: [{ id: folderThreadId, projectId: workProject.id, updatedAt: NOW }],
     });
 
     fake.calls.length = 0;
@@ -379,7 +388,7 @@ describe("server attachment cleanup", () => {
         scope: {
           kind: "thread",
           mode: "code",
-          threadId: decodeThreadRetentionThreadId(codeThreadId),
+          threadId: decodeThreadRetentionThreadId(checkoutThreadId),
         },
         confirm: true,
       },
@@ -392,7 +401,7 @@ describe("server attachment cleanup", () => {
         scope: {
           kind: "thread",
           mode: "work",
-          threadId: decodeThreadRetentionThreadId(workThreadId),
+          threadId: decodeThreadRetentionThreadId(folderThreadId),
         },
         confirm: true,
       },
@@ -401,8 +410,8 @@ describe("server attachment cleanup", () => {
     expect("purged" in workPurge && workPurge.purged).toHaveLength(1);
 
     expect(fake.calls.map((call) => ({ alias: call.server.alias, args: call.args }))).toEqual([
-      { alias: WEB.alias, args: [codeThreadId] },
-      { alias: WEB.alias, args: [workThreadId] },
+      { alias: WEB.alias, args: [checkoutThreadId] },
+      { alias: WEB.alias, args: [folderThreadId] },
     ]);
     expect(cleanup.pending()).toEqual([]);
     cleanup.close();
@@ -494,8 +503,8 @@ describe("server attachment cleanup", () => {
     const project = bound.project;
     const purgedThreadId = "5e7e4444-0000-4000-8000-000000000001";
     const untracedThreadId = "5e7e4444-0000-4000-8000-000000000002";
-    appendServerCodeThread(journal, project, purgedThreadId);
-    appendServerCodeThread(journal, project, untracedThreadId);
+    appendServerCheckoutThread(journal, project, purgedThreadId);
+    appendServerCheckoutThread(journal, project, untracedThreadId);
 
     const personMemory = new PersonMemoryStore({
       connection,
@@ -1459,7 +1468,7 @@ describe.skipIf(!canRunThrowawaySshd)(
         throw new Error("Expected throwaway SSH Project to bind.");
       }
       const project = bound.project;
-      appendServerCodeThread(journal, project, threadId);
+      appendServerCheckoutThread(journal, project, threadId);
 
       // Wrap `sshConnection` so we can simulate the server being unreachable during purge
       // and then reconnect over the real throwaway sshd.

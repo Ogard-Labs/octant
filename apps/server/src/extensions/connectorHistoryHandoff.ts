@@ -1,3 +1,5 @@
+import { THREAD_ROUTES, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { type FolderBoundRoute, THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
 import {
   THREAD_EXTERNAL_CONTENT_AGGREGATE,
   THREAD_EXTERNAL_CONTENT_EVENT_NAMES,
@@ -8,23 +10,21 @@ import {
   EventId,
   EventName,
   decodeAggregateVersion,
-  decodeChatThreadId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeUtcTimestamp,
-  decodeWorkThreadId,
-  type ChatThreadBranchOrigin,
-  type CodeThreadForkOrigin,
+  type ConversationBranchOrigin,
+  type CheckoutForkOrigin,
   type ContextManifest,
   type ContextPlan,
   type EventActor,
   type WindowId,
-  type WorkThreadForkOrigin,
+  type FolderForkOrigin,
 } from "@octant/contracts";
-import { activeChatTurns } from "@octant/domain";
+import { activeFolderlessTurns } from "@octant/domain";
 import { randomUUID } from "node:crypto";
 import { Schema } from "effect";
-import { CODE_OPERATION_EVENT_RECORDED } from "../code/codeOperationEventStore";
-import { readAggregateVersion } from "../persistence/chatProjection";
+import { CODE_OPERATION_EVENT_RECORDED } from "../checkout/codeOperationEventStore";
+import { readAggregateVersion } from "../persistence/folderlessThreadProjection";
 import type { Journal } from "../persistence/journal";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 import type { ConnectorAccessStore } from "./connectorAccessStore";
@@ -34,8 +34,11 @@ export const CONNECTOR_HISTORY_HANDOFF_REFUSAL =
   "This provider has no permission to receive the conversation's connector data. Review sharing in the connector's settings or start a fresh conversation.";
 
 type HistoryPoint =
-  | { readonly mode: "chat"; readonly id: string; readonly sourceVersion: number }
-  | { readonly mode: "work" | "code"; readonly id: string };
+  | { readonly mode: typeof THREAD_ROUTE.text; readonly id: string; readonly sourceVersion: number }
+  | {
+      readonly mode: FolderBoundRoute;
+      readonly id: string;
+    };
 
 interface HistoryScope {
   readonly through?: HistoryPoint;
@@ -98,34 +101,40 @@ export interface ConnectorHistoryPolicy {
 }
 
 interface ConnectorHistoryThreadReaders {
-  readonly chat: (
-    id: ReturnType<typeof decodeChatThreadId>,
-  ) => { readonly branchedFrom?: ChatThreadBranchOrigin | undefined } | undefined;
-  readonly code: (
-    id: ReturnType<typeof decodeCodeThreadId>,
-  ) => { readonly forkedFrom?: CodeThreadForkOrigin | undefined } | undefined;
-  readonly work: (
-    id: ReturnType<typeof decodeWorkThreadId>,
-  ) => { readonly forkedFrom?: WorkThreadForkOrigin | undefined } | undefined;
+  readonly [THREAD_ROUTE.text]: (
+    id: ReturnType<typeof decodeThreadId>,
+  ) => { readonly branchedFrom?: ConversationBranchOrigin | undefined } | undefined;
+  readonly [THREAD_ROUTE.checkout]: (
+    id: ReturnType<typeof decodeThreadId>,
+  ) => { readonly forkedFrom?: CheckoutForkOrigin | undefined } | undefined;
+  readonly [THREAD_ROUTE.folder]: (
+    id: ReturnType<typeof decodeThreadId>,
+  ) => { readonly forkedFrom?: FolderForkOrigin | undefined } | undefined;
 }
 
 export function connectorHistoryAncestor(
   readers: ConnectorHistoryThreadReaders,
   threadId: string,
 ): HistoryAncestor | undefined {
-  const branch = readers.chat(decodeChatThreadId(threadId))?.branchedFrom;
+  const branch = readers[THREAD_ROUTE.text](decodeThreadId(threadId))?.branchedFrom;
   if (branch !== undefined)
     return {
       threadId: branch.threadId,
-      through: { mode: "chat", id: branch.turnId, sourceVersion: branch.sourceVersion },
+      through: { mode: THREAD_ROUTE.text, id: branch.turnId, sourceVersion: branch.sourceVersion },
       copiedTurnCount: branch.carriedTurnCount,
     };
-  const code = readers.code(decodeCodeThreadId(threadId))?.forkedFrom;
-  if (code !== undefined)
-    return { threadId: code.threadId, through: { mode: "code", id: code.throughOperationId } };
-  const work = readers.work(decodeWorkThreadId(threadId))?.forkedFrom;
-  if (work !== undefined)
-    return { threadId: work.threadId, through: { mode: "work", id: work.throughRequestId } };
+  const checkoutFork = readers[THREAD_ROUTE.checkout](decodeThreadId(threadId))?.forkedFrom;
+  if (checkoutFork !== undefined)
+    return {
+      threadId: checkoutFork.threadId,
+      through: { mode: THREAD_ROUTE.checkout, id: checkoutFork.throughOperationId },
+    };
+  const folderFork = readers[THREAD_ROUTE.folder](decodeThreadId(threadId))?.forkedFrom;
+  if (folderFork !== undefined)
+    return {
+      threadId: folderFork.threadId,
+      through: { mode: THREAD_ROUTE.folder, id: folderFork.throughRequestId },
+    };
   return undefined;
 }
 
@@ -210,7 +219,7 @@ function readConnectorHistory(
     .prepare(
       `WITH history AS (
         SELECT event_name, global_sequence, payload_json FROM event_journal
-        WHERE aggregate_type = ? AND aggregate_id = ? AND global_sequence < ?
+        WHERE stream = ? AND aggregate_id = ? AND global_sequence < ?
       ), bindings AS (
         SELECT json_extract(payload_json, '$.provenance.connectorSource') AS source, global_sequence
         FROM history WHERE event_name = ?
@@ -260,32 +269,32 @@ function historyEnd(connection: SqliteConnection, slice: HistorySlice): number |
   if (point === undefined) return before;
   let row: unknown;
   switch (point.mode) {
-    case "chat":
+    case THREAD_ROUTE.text:
       row = connection
         .prepare(`
         SELECT MAX(global_sequence) AS sequence FROM event_journal
-        WHERE aggregate_type = 'chat-thread' AND aggregate_id = ?
+        WHERE stream = 'thread.text' AND aggregate_id = ?
           AND global_sequence < ? AND aggregate_version <= ?
-          AND ((event_name = 'chat.turn-created@1' AND json_extract(payload_json, '$.turn.id') = ?)
-            OR (event_name = 'chat.attempt-updated@1' AND json_extract(payload_json, '$.attempt.turnId') = ?))
+          AND ((event_name = 'thread.text.turn-created@1' AND json_extract(payload_json, '$.turn.id') = ?)
+            OR (event_name = 'thread.text.attempt-updated@1' AND json_extract(payload_json, '$.attempt.turnId') = ?))
       `)
         .get(slice.threadId, before, point.sourceVersion, point.id, point.id);
       break;
-    case "work":
+    case THREAD_ROUTE.folder:
       row = connection
         .prepare(`
         SELECT MAX(global_sequence) AS sequence FROM event_journal
-        WHERE aggregate_type = 'work-turn' AND aggregate_id = ? AND global_sequence < ?
-          AND event_name = 'work.turn-updated@1' AND json_extract(payload_json, '$.threadId') = ?
+        WHERE stream = 'work-turn' AND aggregate_id = ? AND global_sequence < ?
+          AND event_name = 'thread.folder.turn-updated@1' AND json_extract(payload_json, '$.threadId') = ?
           AND json_extract(payload_json, '$.status') IN ('completed', 'cancelled', 'failed')
       `)
         .get(point.id, before, slice.threadId);
       break;
-    case "code":
+    case THREAD_ROUTE.checkout:
       row = connection
         .prepare(`
         SELECT MAX(global_sequence) AS sequence FROM event_journal
-        WHERE aggregate_type = 'code-operation' AND aggregate_id = ? AND global_sequence < ?
+        WHERE stream = 'code-operation' AND aggregate_id = ? AND global_sequence < ?
           AND event_name = ? AND json_extract(payload_json, '$.threadId') = ?
           AND (
             (json_extract(payload_json, '$.event.kind') = 'operation-state'
@@ -302,7 +311,7 @@ function historyEnd(connection: SqliteConnection, slice: HistorySlice): number |
   return sequence === undefined ? undefined : sequence + 1;
 }
 
-function copiedChatTurn(
+function copiedFolderlessTurn(
   connection: SqliteConnection,
   threadId: string,
   sourceVersion: number,
@@ -314,13 +323,13 @@ function copiedChatTurn(
       json_extract(payload_json, '$.turn.supersedes') AS supersedes,
       EXISTS (
         SELECT 1 FROM event_journal AS rewind, json_each(rewind.payload_json, '$.removedTurnIds') AS removed
-        WHERE rewind.aggregate_type = 'chat-thread' AND rewind.aggregate_id = turns.aggregate_id
-          AND rewind.event_name = 'chat.thread-rewound@1' AND rewind.aggregate_version <= ?
+        WHERE rewind.stream = 'thread.text' AND rewind.aggregate_id = turns.aggregate_id
+          AND rewind.event_name = 'thread.transcript-rewound@1' AND rewind.aggregate_version <= ?
           AND removed.value = json_extract(turns.payload_json, '$.turn.id')
       ) AS rewound
     FROM event_journal AS turns
-    WHERE aggregate_type = 'chat-thread' AND aggregate_id = ? AND aggregate_version <= ?
-      AND event_name = 'chat.turn-created@1'
+    WHERE stream = 'thread.text' AND aggregate_id = ? AND aggregate_version <= ?
+      AND event_name = 'thread.text.turn-created@1'
     ORDER BY aggregate_version
   `)
     .all(sourceVersion, threadId, sourceVersion) as ReadonlyArray<{
@@ -328,7 +337,7 @@ function copiedChatTurn(
     readonly supersedes: string | null;
     readonly rewound: number;
   }>;
-  return activeChatTurns(
+  return activeFolderlessTurns(
     rows.map((row) => ({
       id: row.id,
       ...(row.supersedes === null ? {} : { supersedes: row.supersedes }),
@@ -344,12 +353,12 @@ function inheritedPoint(
 ): HistoryPoint | undefined {
   const inherited = ancestor.through;
   // A fork made from a copied turn can end earlier than its parent's own fork.
-  if (slice.through?.mode === "work" && inherited.mode === "work") {
+  if (slice.through?.mode === THREAD_ROUTE.folder && inherited.mode === THREAD_ROUTE.folder) {
     const copy = connection
       .prepare(`
       SELECT json_extract(payload_json, '$.carriedFrom.requestId') AS source
-      FROM event_journal WHERE aggregate_type = 'work-turn' AND aggregate_id = ?
-        AND event_name = 'work.turn-accepted@1' AND json_extract(payload_json, '$.threadId') = ?
+      FROM event_journal WHERE stream = 'work-turn' AND aggregate_id = ?
+        AND event_name = 'thread.folder.turn-accepted@1' AND json_extract(payload_json, '$.threadId') = ?
         AND json_extract(payload_json, '$.carriedFrom.threadId') = ?
     `)
       .get(slice.through.id, slice.threadId, ancestor.threadId);
@@ -359,24 +368,29 @@ function inheritedPoint(
       "source" in copy &&
       typeof copy.source === "string"
     )
-      return { mode: "work", id: copy.source };
+      return { mode: THREAD_ROUTE.folder, id: copy.source };
   }
   if (
-    slice.through?.mode === "chat" &&
-    inherited.mode === "chat" &&
+    slice.through?.mode === THREAD_ROUTE.text &&
+    inherited.mode === THREAD_ROUTE.text &&
     ancestor.copiedTurnCount !== undefined
   ) {
     // The branch journals its copied prefix first, in the source's visible order.
     const copy = connection
       .prepare(`
       SELECT aggregate_version - 1 AS sequence FROM event_journal
-      WHERE aggregate_type = 'chat-thread' AND aggregate_id = ? AND event_name = 'chat.turn-created@1'
+      WHERE stream = 'thread.text' AND aggregate_id = ? AND event_name = 'thread.text.turn-created@1'
         AND aggregate_version BETWEEN 2 AND ? AND json_extract(payload_json, '$.turn.id') = ?
     `)
       .get(slice.threadId, ancestor.copiedTurnCount + 1, slice.through.id);
     const position = journalSequence(copy);
     if (position !== undefined && position < ancestor.copiedTurnCount) {
-      const id = copiedChatTurn(connection, ancestor.threadId, inherited.sourceVersion, position);
+      const id = copiedFolderlessTurn(
+        connection,
+        ancestor.threadId,
+        inherited.sourceVersion,
+        position,
+      );
       return id === undefined ? undefined : { ...inherited, id };
     }
   }
@@ -392,7 +406,7 @@ function deliveredMerges(
     .prepare(`
     SELECT global_sequence AS sequence, json_extract(payload_json, '$.event.forkThreadId') AS source,
       json_extract(payload_json, '$.event.throughOperationId') AS turn
-    FROM event_journal WHERE aggregate_type = 'code-operation' AND event_name = ?
+    FROM event_journal WHERE stream = 'code-operation' AND event_name = ?
       AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.threadId') END = ?
       AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.event.kind') END = 'fork-context-delivered'
       AND global_sequence < ? AND aggregate_id <> ?
@@ -414,7 +428,7 @@ function deliveredMerges(
       return undefined;
     merges.push({
       threadId: row.source,
-      through: { mode: "code", id: row.turn },
+      through: { mode: THREAD_ROUTE.checkout, id: row.turn },
       before: sequence,
     });
   }
@@ -432,12 +446,12 @@ function deliveredSideChatSources(
       WITH receipts AS (
         SELECT global_sequence AS sequence, json_extract(attempt.value, '$.sideChatSourceReceipt') AS receipt
         FROM event_journal, json_each(payload_json, '$.turn.attempts') AS attempt
-        WHERE aggregate_type = 'chat-thread' AND aggregate_id = ? AND global_sequence < ?
-          AND event_name = 'chat.turn-created@1'
+        WHERE stream = 'thread.text' AND aggregate_id = ? AND global_sequence < ?
+          AND event_name = 'thread.text.turn-created@1'
         UNION ALL
         SELECT global_sequence, json_extract(payload_json, '$.attempt.sideChatSourceReceipt')
-        FROM event_journal WHERE aggregate_type = 'chat-thread' AND aggregate_id = ?
-          AND global_sequence < ? AND event_name = 'chat.attempt-updated@1'
+        FROM event_journal WHERE stream = 'thread.text' AND aggregate_id = ?
+          AND global_sequence < ? AND event_name = 'thread.text.attempt-updated@1'
       ), snapshots AS (
         SELECT json_extract(receipt, '$.sourceThreadId') AS source,
           json_extract(receipt, '$.sourceMode') AS mode, MIN(sequence) AS sequence
@@ -448,11 +462,18 @@ function deliveredSideChatSources(
       )
       SELECT source, sequence, EXISTS (
         SELECT 1 FROM event_journal
-        WHERE aggregate_type = sources.mode || '-thread' AND aggregate_id = sources.source
+        WHERE stream = CASE sources.mode WHEN ? THEN ? WHEN ? THEN ? WHEN ? THEN ? END
+          AND aggregate_id = sources.source
           AND aggregate_version = 1 AND global_sequence < sources.sequence
       ) AS readable FROM sources ORDER BY source, mode
     `)
-    .all(threadId, before, threadId, before);
+    .all(
+      threadId,
+      before,
+      threadId,
+      before,
+      ...THREAD_ROUTES.flatMap((route) => [route, THREAD_STREAM_BY_ROUTE[route]]),
+    );
   const sources: HistorySlice[] = [];
   for (const row of rows) {
     const sequence = journalSequence(row);
@@ -531,9 +552,9 @@ export function createConnectorHistoryPolicy(options: {
         options.connection
           .prepare(`
         SELECT MIN(global_sequence) AS sequence FROM event_journal
-        WHERE aggregate_type = ? AND aggregate_id = ? AND event_name = ?
+        WHERE stream = ? AND aggregate_id = ? AND event_name = ?
       `)
-          .get(`${through.mode}-thread`, threadId, `${through.mode}.thread-created@1`),
+          .get(THREAD_STREAM_BY_ROUTE[through.mode], threadId, "thread.created@1"),
       );
       pending.push({
         threadId: ancestor.threadId,

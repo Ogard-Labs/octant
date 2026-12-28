@@ -330,7 +330,7 @@ function AgentRunReply(props: {
           block.kind === "assistant" ? (
             <Markdown
               body={block.text}
-              className="chat-rich-text agent-run-detail__message"
+              className="thread-rich-text agent-run-detail__message"
               key={block.key}
             />
           ) : (
@@ -356,7 +356,7 @@ function AgentRunReply(props: {
   if (result?.text !== undefined) {
     return (
       <>
-        <Markdown body={result.text} className="chat-rich-text agent-run-detail__message" />
+        <Markdown body={result.text} className="thread-rich-text agent-run-detail__message" />
         {result.truncated ? (
           <p className="agent-run-detail__note">The reply was truncated.</p>
         ) : null}

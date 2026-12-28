@@ -199,7 +199,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   {
     id: "settings-disabled-switches",
     narrow: true,
-    waitFor: '[data-setting-id="next-message-suggestions-work"]',
+    waitFor: '[data-setting-id="next-message-suggestions-folder"]',
   },
   {
     id: "settings-background-custom",
@@ -457,7 +457,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     narrow: true,
     waitFor: ".subagent-thread [aria-label='Your answer']",
   },
-  // The surfaces a Code thread works in; see surfaceScenes.tsx.
+  // The surfaces a checkout thread works in; see surfaceScenes.tsx.
   {
     id: "code-transcript",
     narrow: true,
@@ -470,7 +470,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     // The same transcript at its end: the finished receipt and the turn still running.
     id: "code-transcript-end",
     narrow: true,
-    scrollTo: ".code-thread-workspace__transcript > article:last-of-type",
+    scrollTo: ".checkout-workspace__transcript > article:last-of-type",
     waitFor: ".code-block__pre .mtk1",
   },
   {

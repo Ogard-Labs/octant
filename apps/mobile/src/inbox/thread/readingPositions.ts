@@ -1,3 +1,4 @@
+import { SavedTranscriptRowKey } from "./readingPositionMigration";
 import { Schema } from "effect";
 import type { createSealedText } from "../../outbox/sealedText";
 import type { MobileInboxRow, MobileUntracedThreadsRead } from "@octant/client-runtime";
@@ -66,16 +67,16 @@ const visits = Schema.decodeUnknownSync(
       thread: Schema.String,
       position: Schema.optional(
         Schema.Struct({
-          rowKey: Schema.String,
+          rowKey: SavedTranscriptRowKey,
           offset: Schema.Number.check(Schema.isFinite()),
-          oldest: Schema.optional(Schema.String),
+          oldest: Schema.optional(SavedTranscriptRowKey),
         }),
       ),
       latest: Schema.optional(
         Schema.NullOr(
           Schema.Struct({
-            key: Schema.String,
-            oldest: Schema.optional(Schema.String),
+            key: SavedTranscriptRowKey,
+            oldest: Schema.optional(SavedTranscriptRowKey),
             status: Schema.String,
             files: Schema.optional(Schema.Int),
             truncated: Schema.optional(Schema.Boolean),

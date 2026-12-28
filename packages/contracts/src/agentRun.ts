@@ -1,3 +1,4 @@
+import { THREAD_WORKSPACE, THREAD_WORKSPACES, THREAD_ROUTE } from "./threadProtocol";
 import { ChildWorktreeSnapshot } from "./childWorktreeSources";
 import {
   GuidString,
@@ -12,9 +13,9 @@ import {
   ConversationInputPolicy,
   MAX_CONVERSATION_INPUT_SELECTIONS,
 } from "./conversationInputs";
-import { CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
 import { AggregateVersion, UtcTimestamp } from "./events";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { MultiModelRouteDecisionReceipt } from "./multiModelPool";
 import { BindingRevisionId, ProjectId } from "./projects";
 import {
@@ -162,19 +163,19 @@ export type AgentRunAuthority = typeof AgentRunAuthority.Type;
 
 export const AgentRunWorkspaceReceipt = Schema.Union([
   Schema.Struct({
-    kind: Schema.Literal("chat-virtual"),
-    mode: Schema.Literal("chat"),
+    kind: Schema.Literal(THREAD_WORKSPACE.text),
+    mode: Schema.Literal(THREAD_ROUTE.text),
   }),
   Schema.Struct({
-    kind: Schema.Literal("work-root"),
-    mode: Schema.Literal("work"),
+    kind: Schema.Literal(THREAD_WORKSPACE.folder),
+    mode: Schema.Literal(THREAD_ROUTE.folder),
     projectId: ProjectId,
     bindingRevisionId: BindingRevisionId,
     canonicalRoot: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(4096)),
   }),
   Schema.Struct({
-    kind: Schema.Literal("code-worktree"),
-    mode: Schema.Literal("code"),
+    kind: Schema.Literal(THREAD_WORKSPACE.checkout),
+    mode: Schema.Literal(THREAD_ROUTE.checkout),
     projectId: ProjectId,
     checkoutRoot: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(4096)),
     worktreeRoot: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(4096)),
@@ -278,7 +279,7 @@ export const AgentRunRoutingReceipt = Schema.Struct({
   ),
   usageQuality: AgentRunUsageQuality,
   hostId: HostId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   projectId: Schema.optional(ProjectId),
   poolRoute: Schema.optional(AgentRunPoolRoute),
 }).check(
@@ -504,7 +505,7 @@ export const AgentResultsSteeredIntoTurn = Schema.Array(AgentResultSteeredIntoTu
 
 /**
  * The journaled record of one steered delivery: the parent thread, the turn it
- * entered (a Chat turn id, a Work request id, or a Code operation id), and
+ * entered (a folderless turn id, a Work request id, or a Code operation id), and
  * what it carried. Host-authored; each mode's transcript read attaches it to
  * the named turn.
  */
@@ -538,7 +539,7 @@ export const HelperQuestionsSteeredIntoTurn = Schema.Array(HelperQuestionSteered
 
 /**
  * The journaled record of a helper's question steered into its parent's
- * running turn (a Chat turn id, a Work request id, or a Code operation id).
+ * running turn (a folderless turn id, a Work request id, or a Code operation id).
  * Host-authored; each mode's transcript read attaches it to the named turn.
  */
 export const HelperQuestionSteered = Schema.Struct({
@@ -851,11 +852,7 @@ export const MAX_AGENT_RUN_CENTER_QUERY_CURSOR_LENGTH = 256;
 export const AgentRunCenterStatusFilter = Schema.Literals(["all", "active", "history"]);
 export type AgentRunCenterStatusFilter = typeof AgentRunCenterStatusFilter.Type;
 
-export const AgentRunCenterWorkspaceKind = Schema.Literals([
-  "chat-virtual",
-  "work-root",
-  "code-worktree",
-]);
+export const AgentRunCenterWorkspaceKind = Schema.Literals(THREAD_WORKSPACES);
 export type AgentRunCenterWorkspaceKind = typeof AgentRunCenterWorkspaceKind.Type;
 
 export const AgentRunCenterRoute = Schema.Struct({
@@ -878,8 +875,8 @@ export const AgentRunCenterSummary = Schema.Struct({
   parentThreadTitle: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(512)),
   parentRunId: Schema.optional(AgentRunId),
   /** Present for Code child runs that occupy an isolated worktree thread. */
-  childThreadId: Schema.optional(CodeThreadId),
-  mode: OctantMode,
+  childThreadId: Schema.optional(ThreadId),
+  mode: ThreadRoute,
   projectId: Schema.optional(ProjectId),
   role: AgentRunRole,
   task: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(8192)),
@@ -909,7 +906,7 @@ export type AgentRunCenterSummary = typeof AgentRunCenterSummary.Type;
 
 export const AgentRunCenterQuery = Schema.Struct({
   status: AgentRunCenterStatusFilter,
-  mode: Schema.Literals(["all", "chat", "work", "code"]),
+  mode: Schema.Literals(["all", THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
   projectId: Schema.optional(ProjectId),
   providerInstanceId: Schema.optional(ProviderInstanceId),
   parentThreadId: Schema.optional(AgentRunParentThreadId),
@@ -967,7 +964,7 @@ export const AgentRunGraphFact = Schema.Struct({
 export type AgentRunGraphFact = typeof AgentRunGraphFact.Type;
 
 export const AgentRunCoordinatorGraphWorker = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   /** The worker's runs, oldest request first. */
   runs: Schema.Array(AgentRunGraphFact).check(
     Schema.isMaxLength(MAX_AGENT_RUN_COORDINATOR_GRAPH_RUNS),
@@ -978,7 +975,7 @@ export const AgentRunCoordinatorGraphWorker = Schema.Struct({
 export type AgentRunCoordinatorGraphWorker = typeof AgentRunCoordinatorGraphWorker.Type;
 
 export const AgentRunCoordinatorGraph = Schema.Struct({
-  coordinatorThreadId: CodeThreadId,
+  coordinatorThreadId: ThreadId,
   /** Only workers with at least one run; a worker without any adds nothing to the picture. */
   workers: Schema.Array(AgentRunCoordinatorGraphWorker).check(
     Schema.isMaxLength(MAX_AGENT_RUN_COORDINATOR_GRAPH_WORKERS),

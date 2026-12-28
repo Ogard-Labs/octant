@@ -3,15 +3,15 @@
 // builder so status rows stay in lockstep with Active work and never carry
 // pull-request or issue titles.
 
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   UtcTimestamp,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeMentionableThreadId,
   decodeProjectId,
   decodeSiblingThreadId,
-  decodeWorkThreadId,
-  type CodeThread,
-  type CodeThreadId,
+  type ThreadWithCheckout,
   type PeerThreadsCapabilitiesResponse,
   type Project,
   type ProjectId,
@@ -21,12 +21,11 @@ import {
   type SiblingThreadKind,
   type SiblingThreadState,
   type WindowId,
-  type WorkAccess,
-  type WorkThread,
-  type WorkThreadId,
+  type FolderThreadAccess,
+  type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import type { ActiveWorkRow } from "@octant/contracts/active-work";
-import { crossProjectThreadsOpen, permissionModeOf, workThreadAccessOfMode } from "@octant/domain";
+import { crossProjectThreadsOpen, permissionModeOf, folderAccessOfMode } from "@octant/domain";
 import { Schema } from "effect";
 import { activeWorkRow, type ActiveWorkFacts } from "../activeWork/activeWorkRow";
 
@@ -40,31 +39,37 @@ import type { LinkedWorkerPort } from "../coordinator/linkedWorkers";
 import type { PeerThreadActionsJournal } from "../hub/peerThreadActionsJournal";
 import type { RemoteThreadsPort } from "../hub/remoteThreadsClient";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
-import { codeSiblingThreadState, type CodeSiblingThreadEvidence } from "./codeSiblingThreadSource";
+import {
+  checkoutSiblingThreadState,
+  type CheckoutSiblingThreadEvidence,
+} from "./checkoutSiblingThreadSource";
 import type { SiblingThreadSnapshot, SiblingThreadSource } from "./siblingThreadTools";
-import { workSiblingThreadState, type WorkSiblingThreadEvidence } from "./workSiblingThreadSource";
+import {
+  folderSiblingThreadState,
+  type FolderSiblingThreadEvidence,
+} from "./folderSiblingThreadSource";
 
 export interface HostSiblingThreadsDependencies {
   readonly readProject: (projectId: ProjectId) => Project | undefined;
   readonly canSharePeerTranscript: (threadId: SiblingThreadId) => boolean;
   readonly isProjectPolicyTargetAllowed: (
-    project: Exclude<Project, { readonly type: "chat" }>,
+    project: Exclude<Project, { readonly type: typeof THREAD_ROUTE.text }>,
     providerInstanceId: ProviderInstance["id"],
     modelId: ProviderModel["id"],
   ) => boolean;
   readonly windowCanReachProject: (windowId: WindowId, project: Project) => boolean;
-  readonly code: CodeSiblingThreadEvidence;
-  readonly work: WorkSiblingThreadEvidence;
+  readonly [THREAD_ROUTE.checkout]: CheckoutSiblingThreadEvidence;
+  readonly [THREAD_ROUTE.folder]: FolderSiblingThreadEvidence;
   readonly codeActiveWork: (windowId: WindowId) => Promise<ReadonlyArray<ActiveWorkFacts>>;
   readonly workActiveWork: (windowId: WindowId) => Promise<ReadonlyArray<ActiveWorkFacts>>;
   readonly routineThreadIds: () => ReadonlySet<string>;
   /** True while a queued user message waits to run on the thread. */
-  readonly hasQueuedMessage?: (mode: "code" | "work", threadId: string) => boolean;
+  readonly hasQueuedMessage?: (mode: FolderBoundRoute, threadId: string) => boolean;
   /** Live provider profiles, models, per-model options, and unavailable reasons on this host. */
   readonly readCapabilities?: (input: {
     readonly projectId?: ProjectId;
     readonly search?: string;
-    readonly ceiling?: WorkAccess;
+    readonly ceiling?: FolderThreadAccess;
     readonly forComposer?: true;
   }) => {
     readonly targets: PeerThreadsCapabilitiesResponse["targets"];
@@ -90,7 +95,10 @@ export interface HostSiblingThreadsSlot {
 export type PeerActionsRecord = Pick<PeerThreadActionsJournal, "recordSent" | "startedBy"> & {
   readonly requestMove?: SiblingThreadSource["requestMove"];
   readonly linkedWorkers?: LinkedWorkerPort;
-  readonly threadActionsLevel: (memberId: string, projectId: ProjectId) => WorkAccess | undefined;
+  readonly threadActionsLevel: (
+    memberId: string,
+    projectId: ProjectId,
+  ) => FolderThreadAccess | undefined;
 };
 
 export function createHostSiblingThreadsSlot(): HostSiblingThreadsSlot {
@@ -122,11 +130,11 @@ export function createHostSiblingThreadsSlot(): HostSiblingThreadsSlot {
 
 export interface HostSiblingThreadSourceInput {
   readonly slot: HostSiblingThreadsSlot;
-  readonly callerMode: "code" | "work";
+  readonly callerMode: FolderBoundRoute;
   readonly windowId: WindowId;
   /**
    * True for every running turn on this host but an outside agent's: the turn
-   * reads Work and Code threads in the other Projects its window reaches.
+   * reads folder and checkout threads in the other Projects its window reaches.
    */
   readonly widerView: boolean;
   /**
@@ -141,9 +149,9 @@ export interface HostSiblingThreadSourceInput {
 }
 
 /**
- * Builds the `SiblingThreadSource` for one Code or Work turn.
+ * Builds the `SiblingThreadSource` for one checkout or folder turn.
  *
- * When `widerView` is true, `list` reads every open Work and Code thread the
+ * When `widerView` is true, `list` reads every open folder and checkout thread the
  * turn's window can reach on this host (through `activeWorkRow` for rich row
  * facts), and with `hubReads` exposes connected full hub members; `wait` and
  * `read` look up across Work and Code on this host, enforcing the target
@@ -174,7 +182,11 @@ export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): Si
 
   const projectAdmission = (projectId: ProjectId) => {
     const project = host.readProject(projectId);
-    if (project === undefined || project.type === "chat" || project.lifecycle !== "active") {
+    if (
+      project === undefined ||
+      project.type === THREAD_ROUTE.text ||
+      project.lifecycle !== "active"
+    ) {
       return {
         windowCanReachProject: false,
         providerRuleAdmitsCaller: false,
@@ -192,37 +204,43 @@ export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): Si
     };
   };
 
-  const codeSnapshot = (thread: CodeThread, row?: ActiveWorkRow): SiblingThreadSnapshot => ({
+  const codeSnapshot = (
+    thread: ThreadWithCheckout,
+    row?: ActiveWorkRow,
+  ): SiblingThreadSnapshot => ({
     threadId: decodeSiblingThreadId(String(thread.id)),
     projectId: thread.projectId,
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     closed: thread.lifecycle === "archived" || thread.completedAt !== undefined,
     title: thread.title,
-    ...codeSiblingThreadState(thread, host.code),
+    ...checkoutSiblingThreadState(thread, host[THREAD_ROUTE.checkout]),
     ...projectAdmission(thread.projectId),
     ...(row === undefined
       ? {}
       : rowFactsFromActiveWork(row, thread.coordinatorThreadId !== undefined)),
   });
 
-  const workSnapshot = (thread: WorkThread, row?: ActiveWorkRow): SiblingThreadSnapshot => ({
+  const workSnapshot = (
+    thread: ThreadWithFolderGrant,
+    row?: ActiveWorkRow,
+  ): SiblingThreadSnapshot => ({
     threadId: decodeSiblingThreadId(String(thread.id)),
     projectId: thread.projectId,
-    mode: "work",
+    mode: THREAD_ROUTE.folder,
     closed:
       thread.lifecycle !== "active" ||
       thread.completedAt !== undefined ||
       thread.completionConfirmed === true,
     title: thread.title,
-    ...workSiblingThreadState(thread, host.work),
+    ...folderSiblingThreadState(thread, host[THREAD_ROUTE.folder]),
     ...projectAdmission(thread.projectId),
     ...(row === undefined ? {} : rowFactsFromActiveWork(row, false)),
   });
 
   const lookupThread = (threadId: SiblingThreadId): SiblingThreadSnapshot | undefined => {
-    const code = host.code.thread(decodeCodeThreadId(String(threadId)));
+    const code = host[THREAD_ROUTE.checkout].thread(decodeThreadId(String(threadId)));
     if (code !== undefined) return codeSnapshot(code);
-    const work = host.work.thread(decodeWorkThreadId(String(threadId)));
+    const work = host[THREAD_ROUTE.folder].thread(decodeThreadId(String(threadId)));
     if (work !== undefined) return workSnapshot(work);
     return undefined;
   };
@@ -243,23 +261,23 @@ export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): Si
         }),
     thread: lookupThread,
     threadLevel: (threadId) => {
-      const code = host.code.thread(decodeCodeThreadId(String(threadId)));
-      if (code !== undefined) return workThreadAccessOfMode(permissionModeOf(code));
-      return host.work.thread(decodeWorkThreadId(String(threadId)))?.access;
+      const code = host[THREAD_ROUTE.checkout].thread(decodeThreadId(String(threadId)));
+      if (code !== undefined) return folderAccessOfMode(permissionModeOf(code));
+      return host[THREAD_ROUTE.folder].thread(decodeThreadId(String(threadId)))?.access;
     },
     project: (projectId) => {
       const project = host.readProject(projectId);
-      return project === undefined || project.type === "chat"
+      return project === undefined || project.type === THREAD_ROUTE.text
         ? undefined
         : { projectId, mode: project.type, ...projectAdmission(projectId) };
     },
     projectThreads: (projectId) =>
-      input.callerMode === "code"
-        ? host.code
+      input.callerMode === THREAD_ROUTE.checkout
+        ? host[THREAD_ROUTE.checkout]
             .threads()
             .filter((thread) => String(thread.projectId) === String(projectId))
             .map((thread) => codeSnapshot(thread))
-        : host.work
+        : host[THREAD_ROUTE.folder]
             .threads()
             .filter((thread) => String(thread.projectId) === String(projectId))
             .map((thread) => workSnapshot(thread)),
@@ -274,11 +292,11 @@ export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): Si
         const enriched = routineIds.has(facts.threadId) ? { ...facts, routineRun: true } : facts;
         rowByThreadId.set(facts.threadId, activeWorkRow(enriched));
       }
-      const codeRows = host.code
+      const codeRows = host[THREAD_ROUTE.checkout]
         .threads()
         .filter((thread) => thread.lifecycle === "active" && thread.completedAt === undefined)
         .map((thread) => codeSnapshot(thread, rowByThreadId.get(String(thread.id))));
-      const workRows = host.work
+      const workRows = host[THREAD_ROUTE.folder]
         .threads()
         .filter(
           (thread) =>
@@ -291,11 +309,15 @@ export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): Si
     },
     readTranscript: async (threadId, options) => {
       const id = decodeMentionableThreadId(String(threadId));
-      if (host.code.thread(decodeCodeThreadId(String(threadId))) !== undefined) {
-        return await host.code.mentions.readTranscript(input.windowId, id, options);
+      if (host[THREAD_ROUTE.checkout].thread(decodeThreadId(String(threadId))) !== undefined) {
+        return await host[THREAD_ROUTE.checkout].mentions.readTranscript(
+          input.windowId,
+          id,
+          options,
+        );
       }
-      if (host.work.thread(decodeWorkThreadId(String(threadId))) !== undefined) {
-        return await host.work.mentions.readTranscript(input.windowId, id, options);
+      if (host[THREAD_ROUTE.folder].thread(decodeThreadId(String(threadId))) !== undefined) {
+        return await host[THREAD_ROUTE.folder].mentions.readTranscript(input.windowId, id, options);
       }
       return undefined;
     },
@@ -303,7 +325,7 @@ export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): Si
 }
 
 /**
- * Asked-host port for `PeerThreadsService`, reading open Work and Code threads,
+ * Asked-host port for `PeerThreadsService`, reading open folder and checkout threads,
  * transcripts, and closed state summaries using the same `activeWorkRow`
  * builder as Active work.
  */
@@ -319,7 +341,7 @@ export function createPeerThreadsHostPort(
         id: project.id,
         type: project.type,
         lifecycle: project.lifecycle,
-        ...(project.type === "chat" ? {} : { providerPolicy: project.providerPolicy }),
+        ...(project.type === THREAD_ROUTE.text ? {} : { providerPolicy: project.providerPolicy }),
       };
     },
     listOpenThreads: async (admits) => {
@@ -334,18 +356,21 @@ export function createPeerThreadsHostPort(
         rowByThreadId.set(facts.threadId, activeWorkRow(enriched));
       }
       const rows: PeerThreadsOpenRow[] = [];
-      for (const thread of deps.code.threads()) {
+      for (const thread of deps[THREAD_ROUTE.checkout].threads()) {
         if (thread.lifecycle === "archived" || thread.completedAt !== undefined) continue;
         if (!admits(thread.projectId)) continue;
-        const { state, stateChangedAt } = codeSiblingThreadState(thread, deps.code);
+        const { state, stateChangedAt } = checkoutSiblingThreadState(
+          thread,
+          deps[THREAD_ROUTE.checkout],
+        );
         const activeRow = rowByThreadId.get(String(thread.id));
         const hasCompletedTurn =
-          latestCompletedCodeTurn(deps.code.runtimeWorks(thread.id)).lastCompletedTurnId !==
-          undefined;
+          latestCompletedCheckoutTurn(deps[THREAD_ROUTE.checkout].runtimeWorks(thread.id))
+            .lastCompletedTurnId !== undefined;
         rows.push({
           threadId: decodeSiblingThreadId(String(thread.id)),
           projectId: thread.projectId,
-          mode: "code",
+          mode: THREAD_ROUTE.checkout,
           hasCompletedTurn,
           title: thread.title,
           state,
@@ -355,7 +380,7 @@ export function createPeerThreadsHostPort(
             : rowFactsFromActiveWork(activeRow, thread.coordinatorThreadId !== undefined)),
         });
       }
-      for (const thread of deps.work.threads()) {
+      for (const thread of deps[THREAD_ROUTE.folder].threads()) {
         if (
           thread.lifecycle !== "active" ||
           thread.completedAt !== undefined ||
@@ -364,15 +389,18 @@ export function createPeerThreadsHostPort(
           continue;
         }
         if (!admits(thread.projectId)) continue;
-        const { state, stateChangedAt } = workSiblingThreadState(thread, deps.work);
+        const { state, stateChangedAt } = folderSiblingThreadState(
+          thread,
+          deps[THREAD_ROUTE.folder],
+        );
         const activeRow = rowByThreadId.get(String(thread.id));
         const hasCompletedTurn =
-          latestCompletedWorkTurn(deps.work.turnUpdates(thread.id)).lastCompletedTurnId !==
-          undefined;
+          latestCompletedFolderTurn(deps[THREAD_ROUTE.folder].turnUpdates(thread.id))
+            .lastCompletedTurnId !== undefined;
         rows.push({
           threadId: decodeSiblingThreadId(String(thread.id)),
           projectId: thread.projectId,
-          mode: "work",
+          mode: THREAD_ROUTE.folder,
           hasCompletedTurn,
           title: thread.title,
           state,
@@ -383,7 +411,7 @@ export function createPeerThreadsHostPort(
       return rows;
     },
     readOpenThread: (projectId, threadId) => {
-      const code = deps.code.thread(decodeCodeThreadId(String(threadId)));
+      const code = deps[THREAD_ROUTE.checkout].thread(decodeThreadId(String(threadId)));
       if (code !== undefined) {
         if (
           String(code.projectId) !== String(projectId) ||
@@ -392,10 +420,10 @@ export function createPeerThreadsHostPort(
         ) {
           return undefined;
         }
-        const { state } = codeSiblingThreadState(code, deps.code);
+        const { state } = checkoutSiblingThreadState(code, deps[THREAD_ROUTE.checkout]);
         return { title: code.title, state };
       }
-      const work = deps.work.thread(decodeWorkThreadId(String(threadId)));
+      const work = deps[THREAD_ROUTE.folder].thread(decodeThreadId(String(threadId)));
       if (work !== undefined) {
         if (
           String(work.projectId) !== String(projectId) ||
@@ -405,35 +433,38 @@ export function createPeerThreadsHostPort(
         ) {
           return undefined;
         }
-        const { state } = workSiblingThreadState(work, deps.work);
+        const { state } = folderSiblingThreadState(work, deps[THREAD_ROUTE.folder]);
         return { title: work.title, state };
       }
       return undefined;
     },
     readSettledThread: (projectId, threadId) => {
-      const code = deps.code.thread(decodeCodeThreadId(String(threadId)));
+      const code = deps[THREAD_ROUTE.checkout].thread(decodeThreadId(String(threadId)));
       if (code !== undefined) {
         if (String(code.projectId) !== String(projectId) || code.lifecycle === "archived") {
           return undefined;
         }
-        const { state } = codeSiblingThreadState(code, deps.code);
+        const { state } = checkoutSiblingThreadState(code, deps[THREAD_ROUTE.checkout]);
         return { title: code.title, state };
       }
-      const work = deps.work.thread(decodeWorkThreadId(String(threadId)));
+      const work = deps[THREAD_ROUTE.folder].thread(decodeThreadId(String(threadId)));
       if (work !== undefined) {
         if (String(work.projectId) !== String(projectId) || work.lifecycle !== "active") {
           return undefined;
         }
-        const { state } = workSiblingThreadState(work, deps.work);
+        const { state } = folderSiblingThreadState(work, deps[THREAD_ROUTE.folder]);
         return { title: work.title, state };
       }
       return undefined;
     },
     readTranscript: async (projectId, threadId) => {
-      const code = deps.code.thread(decodeCodeThreadId(String(threadId)));
-      const thread = code ?? deps.work.thread(decodeWorkThreadId(String(threadId)));
+      const code = deps[THREAD_ROUTE.checkout].thread(decodeThreadId(String(threadId)));
+      const thread = code ?? deps[THREAD_ROUTE.folder].thread(decodeThreadId(String(threadId)));
       if (thread === undefined || String(thread.projectId) !== String(projectId)) return undefined;
-      const directory = code === undefined ? deps.work.mentions : deps.code.mentions;
+      const directory =
+        code === undefined
+          ? deps[THREAD_ROUTE.folder].mentions
+          : deps[THREAD_ROUTE.checkout].mentions;
       const entries = await directory.readTranscript(
         ROUTINE_HOST_SCOPE_ID,
         decodeMentionableThreadId(String(threadId)),
@@ -441,8 +472,8 @@ export function createPeerThreadsHostPort(
       return deps.canSharePeerTranscript(threadId) ? entries : undefined;
     },
     mayShareText: (projectId, threadId) => {
-      const code = deps.code.thread(decodeCodeThreadId(String(threadId)));
-      const thread = code ?? deps.work.thread(decodeWorkThreadId(String(threadId)));
+      const code = deps[THREAD_ROUTE.checkout].thread(decodeThreadId(String(threadId)));
+      const thread = code ?? deps[THREAD_ROUTE.folder].thread(decodeThreadId(String(threadId)));
       return (
         thread !== undefined &&
         String(thread.projectId) === String(projectId) &&
@@ -450,33 +481,36 @@ export function createPeerThreadsHostPort(
       );
     },
     readThreadState: (projectId, threadId): PeerThreadsStateSummary | undefined => {
-      const code = deps.code.thread(decodeCodeThreadId(String(threadId)));
+      const code = deps[THREAD_ROUTE.checkout].thread(decodeThreadId(String(threadId)));
       if (code !== undefined) {
         if (String(code.projectId) !== String(projectId) || code.lifecycle === "archived") {
           return undefined;
         }
-        const works = deps.code.runtimeWorks(code.id);
-        const latestCompleted = latestCompletedCodeTurn(works);
+        const works = deps[THREAD_ROUTE.checkout].runtimeWorks(code.id);
+        const latestCompleted = latestCompletedCheckoutTurn(works);
         const doneAt = code.markedDoneAt ?? code.completedAt;
         if (doneAt !== undefined) {
           return { state: "done", doneAt: String(doneAt), ...latestCompleted };
         }
-        const { state } = codeSiblingThreadState(code, deps.code);
+        const { state } = checkoutSiblingThreadState(code, deps[THREAD_ROUTE.checkout]);
         const mapped = mapSiblingStateToPeer(state);
         return {
           state:
-            mapped === "idle" && deps.hasQueuedMessage?.("code", String(code.id)) === true
+            mapped === "idle" &&
+            deps.hasQueuedMessage?.(THREAD_ROUTE.checkout, String(code.id)) === true
               ? "working"
               : mapped,
           ...latestCompleted,
         };
       }
-      const work = deps.work.thread(decodeWorkThreadId(String(threadId)));
+      const work = deps[THREAD_ROUTE.folder].thread(decodeThreadId(String(threadId)));
       if (work !== undefined) {
         if (String(work.projectId) !== String(projectId) || work.lifecycle !== "active") {
           return undefined;
         }
-        const latestCompleted = latestCompletedWorkTurn(deps.work.turnUpdates(work.id));
+        const latestCompleted = latestCompletedFolderTurn(
+          deps[THREAD_ROUTE.folder].turnUpdates(work.id),
+        );
         if (work.completedAt !== undefined || work.completionConfirmed === true) {
           const doneAt = work.markedDoneAt ?? work.completedAt ?? work.updatedAt;
           return {
@@ -485,11 +519,12 @@ export function createPeerThreadsHostPort(
             ...latestCompleted,
           };
         }
-        const { state } = workSiblingThreadState(work, deps.work);
+        const { state } = folderSiblingThreadState(work, deps[THREAD_ROUTE.folder]);
         const mapped = mapSiblingStateToPeer(state);
         return {
           state:
-            mapped === "idle" && deps.hasQueuedMessage?.("work", String(work.id)) === true
+            mapped === "idle" &&
+            deps.hasQueuedMessage?.(THREAD_ROUTE.folder, String(work.id)) === true
               ? "working"
               : mapped,
           ...latestCompleted,
@@ -538,7 +573,9 @@ function mapSiblingStateToPeer(state: SiblingThreadState): PeerThreadsStateSumma
   return state === "waiting-for-person" ? "waiting" : state;
 }
 
-function latestCompletedCodeTurn(works: ReturnType<CodeSiblingThreadEvidence["runtimeWorks"]>): {
+function latestCompletedCheckoutTurn(
+  works: ReturnType<CheckoutSiblingThreadEvidence["runtimeWorks"]>,
+): {
   readonly lastCompletedTurnId?: string;
   readonly lastCompletedTurnAt?: string;
 } {
@@ -558,7 +595,7 @@ function latestCompletedCodeTurn(works: ReturnType<CodeSiblingThreadEvidence["ru
     : { lastCompletedTurnId: latest.id, lastCompletedTurnAt: latest.updatedAt };
 }
 
-function latestCompletedWorkTurn(turns: ReturnType<WorkSiblingThreadEvidence["turnUpdates"]>): {
+function latestCompletedFolderTurn(turns: ReturnType<FolderSiblingThreadEvidence["turnUpdates"]>): {
   readonly lastCompletedTurnId?: string;
   readonly lastCompletedTurnAt?: string;
 } {
@@ -581,4 +618,3 @@ function latestCompletedWorkTurn(turns: ReturnType<WorkSiblingThreadEvidence["tu
 }
 
 export { decodeProjectId };
-export type { CodeThreadId, WorkThreadId };

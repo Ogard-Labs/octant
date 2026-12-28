@@ -1,7 +1,7 @@
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { resolveDraftExtensionReference } from "@octant/plugin-host";
-import { buildCatalogs } from "./extensionChatResolver";
-import { decodeWindowId, decodeWorkThread } from "@octant/contracts";
+import { buildCatalogs } from "./folderlessExtensionResolver";
+import { decodeWindowId, decodeThreadWithFolderGrant } from "@octant/contracts";
 import {
   decodeExtensionSnapshot,
   type ExtensionEffectiveSnapshot,
@@ -23,12 +23,12 @@ import { createPersistedExtensionActivationPolicy } from "./persistedExtensionAc
 import {
   createStoredExtensionMaterialLoader,
   type ExtensionToolExecutionPort,
-} from "./extensionChatResolver";
+} from "./folderlessExtensionResolver";
 
 const digest = `sha256:${"a".repeat(64)}`;
 const windowId = decodeWindowId("94000000-0000-4000-8000-000000000020");
 const now = "2026-09-15T00:00:00.000Z";
-const thread = decodeWorkThread({
+const thread = decodeThreadWithFolderGrant({
   id: "94000000-0000-4000-8000-000000000004",
   projectId: "94000000-0000-4000-8000-000000000005",
   providerInstanceId: "94000000-0000-4000-8000-000000000003",
@@ -518,7 +518,7 @@ describe("selected MCP servers in Work and Code", () => {
     },
   );
 
-  it("tells the tool call when a Code turn runs under Plan or at Full access, so it asks always or never", async () => {
+  it("tells the tool call when a checkout turn runs under Plan or at Full access, so it asks always or never", async () => {
     const test = mcpFixture("code");
     for (const [executionPolicy, planTurn, fullAccessTurn] of [
       ["plan", true, false],
@@ -527,7 +527,7 @@ describe("selected MCP servers in Work and Code", () => {
     ] as const) {
       const result = await test.resolve({
         mode: "code",
-        // The thread a Code turn resolves with carries that turn's posture.
+        // The thread a checkout turn resolves with carries that turn's posture.
         thread: { ...thread, executionPolicy } as never,
         selections: [test.selection],
         windowId,
@@ -544,7 +544,7 @@ describe("selected MCP servers in Work and Code", () => {
     }
   });
 
-  it("tells the tool call when a Work thread runs at Full access", async () => {
+  it("tells the tool call when a folder thread runs at Full access", async () => {
     const test = mcpFixture("work");
     const result = await test.resolve({
       mode: "work",
@@ -615,9 +615,9 @@ describe("selected MCP servers in Work and Code", () => {
       const activation = new ExtensionActivationService({
         policy: createPersistedExtensionActivationPolicy({
           readProject: () => ({ lifecycle: "active", type: mode, version: 1 }) as never,
-          readChatThread: () => undefined,
-          readWorkThread: readThread,
-          readCodeThread: readThread,
+          readThreadWithoutFolder: () => undefined,
+          readThreadWithFolderGrant: readThread,
+          readThreadWithCheckout: readThread,
         }),
         compatibility: () => true,
         catalogStatus: () => "available",
@@ -800,7 +800,10 @@ describe("selected MCP servers in Work and Code", () => {
   });
 
   // A thread started after the person marked Notes for every new thread.
-  const offeredThread = decodeWorkThread({ ...thread, offeredExtensionIds: [extensionId] });
+  const offeredThread = decodeThreadWithFolderGrant({
+    ...thread,
+    offeredExtensionIds: [extensionId],
+  });
 
   it.each(["work", "code"] as const)(
     "offers a marked connector in a new %s thread beside the Project's pins, once",
@@ -875,7 +878,7 @@ describe("selected MCP servers in Work and Code", () => {
 
   it("a server Project thread is never offered a command connector, and its turn is not refused because of a mark", async () => {
     const test = mcpFixture("work");
-    const both = decodeWorkThread({
+    const both = decodeThreadWithFolderGrant({
       ...thread,
       offeredExtensionIds: [extensionId, commandExtensionId],
     });
@@ -893,7 +896,10 @@ describe("selected MCP servers in Work and Code", () => {
     await expect(
       test.resolve({
         mode: "work",
-        thread: decodeWorkThread({ ...thread, offeredExtensionIds: [commandExtensionId] }),
+        thread: decodeThreadWithFolderGrant({
+          ...thread,
+          offeredExtensionIds: [commandExtensionId],
+        }),
         selections: [],
         onServer: true,
         windowId,
@@ -903,7 +909,7 @@ describe("selected MCP servers in Work and Code", () => {
 
   it("a server thread's turn starts no program for a command connector, even when one is pinned, offered or enabled", async () => {
     const test = mcpFixture("work");
-    const both = decodeWorkThread({
+    const both = decodeThreadWithFolderGrant({
       ...thread,
       offeredExtensionIds: [extensionId, commandExtensionId],
     });
@@ -923,7 +929,7 @@ describe("selected MCP servers in Work and Code", () => {
     test.reconcile.mockClear();
     await test.resolve({
       mode: "work",
-      thread: decodeWorkThread({ ...thread, offeredExtensionIds: [commandExtensionId] }),
+      thread: decodeThreadWithFolderGrant({ ...thread, offeredExtensionIds: [commandExtensionId] }),
       selections: [],
       pinnedExtensionIds: [commandExtensionId],
       onServer: true,

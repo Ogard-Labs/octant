@@ -114,7 +114,7 @@ describe("adding a Project from the phone", () => {
   const commands = () =>
     sent.filter((request) => request.path === "/api/projects/commands").map(({ body }) => body);
 
-  it("adds a Code Project from a folder further in, and opens it", async () => {
+  it("adds a Project from a nested folder and opens it", async () => {
     expect(find("mobile-add-project-target")?.textContent).toContain("Studio Mac");
     await press("mobile-add-project-folder");
     expect(container.textContent).toContain("Choose folder on Studio Mac");
@@ -203,6 +203,7 @@ describe("adding a Project from the phone", () => {
   it("offers a single folder flow, keeping a typed name and the choice to leave Git alone", async () => {
     expect(container.querySelector('[data-testid^="mobile-add-project-kind-"]')).toBeNull();
     expect(container.textContent).not.toMatch(/\b(Chat|Work|Code)\b/);
+    expect(container.textContent).toContain("use Git when available.");
     await type("mobile-add-project-name", "Garden");
     await press("mobile-add-project-save");
     expect(commands()).toEqual([]);

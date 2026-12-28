@@ -41,7 +41,7 @@ export async function changeOwnerPosture(
     return { status: "refused", kind: "unsupported" };
   try {
     if (client.changePosture === undefined) return { status: "refused", kind: "unsupported" };
-    if (before.subject.kind === "work-thread") {
+    if (before.subject.kind === "thread.folder") {
       return await client.changePosture(
         decodeOwnerPostureChangeRequest({
           subject: before.subject,
@@ -79,7 +79,7 @@ export function ownerPostureLabel(posture: OwnerPosture, requested = posture.pos
 export function ownerPostureLevels(
   posture: OwnerPosture | undefined,
 ): ReadonlyArray<OwnerPosture["posture"]> {
-  return posture?.subject.kind === "work-thread"
+  return posture?.subject.kind === "thread.folder"
     ? ["ask-first", "auto-accept-edits", "auto", "plan", "full-access"]
     : posture?.subject.kind === "project"
       ? ["approval-gated", "full-access"]

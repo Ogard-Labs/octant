@@ -66,9 +66,9 @@ export type BrowserProfileMode = typeof BrowserProfileMode.Type;
  * The store a Browser page keeps its cookies and site data in.
  *
  * Private is in memory and belongs to one browsing context. A Project profile
- * is on disk and shared by every page of one Work or Code Project. The
+ * is on disk and shared by every page of one folder or checkout Project. The
  * Personal profile is on disk and shared by every page that chooses it. Chat
- * has no Browser, so no profile names a Chat Project.
+ * has no Browser, so no profile names a memory Project.
  */
 export const BrowserAccountProfileId = Schema.String.pipe(
   Schema.check(Schema.isGUID()),

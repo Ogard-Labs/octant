@@ -51,7 +51,7 @@ function open() {
     connection
       .prepare(
         `SELECT aggregate_id, aggregate_version, event_name, actor_kind, payload_json
-         FROM event_journal WHERE aggregate_type = 'browser-download' ORDER BY global_sequence`,
+         FROM event_journal WHERE stream = 'browser-download' ORDER BY global_sequence`,
       )
       .all() as ReadonlyArray<{
       readonly aggregate_id: string;

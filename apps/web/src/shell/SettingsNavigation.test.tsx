@@ -19,7 +19,7 @@ describe("SettingsNavigation", () => {
       { id: "general", label: "General" },
       { id: "appearance", label: "Appearance" },
       { id: "keybindings", label: "Keybindings" },
-      { id: "chat-work", label: "Instructions" },
+      { id: "instructions", label: "Instructions" },
       { id: "providers", label: "Providers" },
     ];
     render(

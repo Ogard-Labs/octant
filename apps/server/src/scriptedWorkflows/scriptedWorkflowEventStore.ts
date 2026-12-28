@@ -84,13 +84,13 @@ export function scriptedWorkflowThreadLinkId(runId: string, seq: number, attempt
   return deterministicUuid(`scripted-workflow-thread-link:${runId}:${seq}:${attempt}`);
 }
 
-/** The Work thread an agent attempt creates when its step names no thread to continue. */
+/** The folder thread an agent attempt creates when its step names no thread to continue. */
 export function scriptedWorkflowNewThreadId(runId: string, seq: number, attempt: number): string {
   return deterministicUuid(`scripted-workflow-thread:${runId}:${seq}:${attempt}`);
 }
 
 /**
- * The Work thread an agent attempt runs on: its link when one is recorded,
+ * The folder thread an agent attempt runs on: its link when one is recorded,
  * else the thread its ref continues, followed through the run's own steps,
  * else the thread it creates. It needs no link, so a run still knows the
  * step thread whose links a purge erased, and reads that purge's record.

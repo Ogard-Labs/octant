@@ -588,20 +588,20 @@
 }
 
 /* Overview rows keep long labels and details inside the shared row border. */
-.work-overview__items .surface-row__copy > .project-button {
+.folder-overview__items .surface-row__copy > .project-button {
   min-width: 0;
   max-width: 100%;
   justify-content: flex-start;
 }
 
-.work-overview__items .oct-row-label {
+.folder-overview__items .oct-row-label {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.work-overview__items .oct-row-detail {
+.folder-overview__items .oct-row-detail {
   min-width: 0;
   flex: 0 1 auto;
   overflow-wrap: anywhere;
@@ -1475,9 +1475,9 @@ html[data-octant-reduced-motion="true"]
 .shell--app-backdrop.shell-frame .workspace,
 .shell--app-backdrop.shell-frame .workspace-pane,
 .shell--app-backdrop.shell-frame .draft-thread,
-.shell--app-backdrop.shell-frame .chat-welcome,
-.shell--app-backdrop.shell-frame .work-composer-adapter,
-.shell--app-backdrop.shell-frame .code-composer-adapter,
+.shell--app-backdrop.shell-frame .folderless-welcome,
+.shell--app-backdrop.shell-frame .folder-composer-adapter,
+.shell--app-backdrop.shell-frame .checkout-composer-adapter,
 .shell--app-backdrop.shell-frame .code-delivery-pane,
 .shell--app-backdrop.shell-frame .code-diff-pane {
   background: transparent;
@@ -1497,7 +1497,13 @@ html[data-octant-reduced-motion="true"]
       html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
     )
     .shell--material-translucent.shell-frame
-    :is(.draft-thread, .chat-welcome, .work-composer-adapter, .code-composer-adapter, .pr-page) {
+    :is(
+      .draft-thread,
+      .folderless-welcome,
+      .folder-composer-adapter,
+      .checkout-composer-adapter,
+      .pr-page
+    ) {
     background: transparent;
   }
 }
@@ -1811,9 +1817,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
         .workspace-pane:is(
           [data-surface-kind="welcome"],
           [data-surface-kind="draft-thread"],
-          [data-surface-kind="chat-thread"],
-          [data-surface-kind="work-thread"],
-          [data-surface-kind="code-overview"],
+          [data-surface-kind="thread"],
           [data-surface-kind="side-chat"],
           [data-surface-kind="agent-run"],
           [data-surface-kind="project"],
@@ -1824,9 +1828,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
         .workspace-pane:not(
           [data-surface-kind="welcome"],
           [data-surface-kind="draft-thread"],
-          [data-surface-kind="chat-thread"],
-          [data-surface-kind="work-thread"],
-          [data-surface-kind="code-overview"],
+          [data-surface-kind="thread"],
           [data-surface-kind="side-chat"],
           [data-surface-kind="agent-run"],
           [data-surface-kind="project"],
@@ -1888,10 +1890,10 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    the veil over a ground, or the glass itself. */
 .shell--app-backdrop.shell-frame
   .workspace-pane
-  :is(.chat-workspace, .work-thread-workspace, .code-thread-workspace),
+  :is(.conversation-workspace, .folder-workspace, .checkout-workspace),
 .shell--material-translucent.shell-frame
   .workspace-pane
-  :is(.chat-workspace, .work-thread-workspace, .code-thread-workspace) {
+  :is(.conversation-workspace, .folder-workspace, .checkout-workspace) {
   background: transparent;
 }
 

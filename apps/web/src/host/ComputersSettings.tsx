@@ -62,7 +62,7 @@ export interface ComputersSettingsProps {
   readonly pairedComputers?: PairedComputersBridge | undefined;
   /** The computers a browser is connected to, which has no list of its own pairings. */
   readonly connectedComputers?: HostFederationLifecycle | undefined;
-  /** This computer's Code and Work Projects by id, which the hub grant's Act item can name. */
+  /** This computer's checkout and folder Projects by id, which the hub grant's Act item can name. */
   readonly projectNames?: ReadonlyMap<string, string> | undefined;
   readonly settings: Pick<ShellSettings, "pairedDeviceLifetime" | "userProfile">;
   readonly onSettingsChange: (patch: Partial<ShellSettings>) => void;

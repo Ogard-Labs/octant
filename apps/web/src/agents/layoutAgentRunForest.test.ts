@@ -73,14 +73,14 @@ describe("layoutAgentRunForest", () => {
     const designThread = layout.boxes.find(
       (box) => box.kind === "thread" && box.thread.title === "Design chat",
     );
-    const codeThread = layout.boxes.find(
+    const checkoutThread = layout.boxes.find(
       (box) => box.kind === "thread" && box.thread.title === "Implement auth",
     );
     expect(designThread).toBeDefined();
-    expect(codeThread).toBeDefined();
-    if (designThread === undefined || codeThread === undefined) return;
-    expect(codeThread.x).toBeGreaterThan(designThread.x);
-    expect(codeThread.y).toBe(designThread.y);
+    expect(checkoutThread).toBeDefined();
+    if (designThread === undefined || checkoutThread === undefined) return;
+    expect(checkoutThread.x).toBeGreaterThan(designThread.x);
+    expect(checkoutThread.y).toBe(designThread.y);
   });
 
   it("returns no boxes for an empty forest", () => {

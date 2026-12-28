@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useRef, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { decodeWorkThreadId } from "@octant/contracts";
+import { decodeThreadId } from "@octant/contracts";
 import {
   droppedFolders,
   insertFolderReferences,
@@ -93,7 +93,7 @@ describe("dropped folder references", () => {
       const drops = useDroppedFolderMentions({
         scope: {
           mode: "work",
-          threadId: decodeWorkThreadId("00000000-0000-4000-8000-000000000001"),
+          threadId: decodeThreadId("00000000-0000-4000-8000-000000000001"),
         },
         draft,
         onDraftChange: setDraft,

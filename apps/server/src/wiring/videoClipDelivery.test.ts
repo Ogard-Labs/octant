@@ -3,32 +3,32 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeProject,
   decodeProviderInstanceId,
   decodeVideoJob,
   decodeVideoModelCapabilities,
   decodeWindowId,
-  decodeWorkThread,
+  decodeThreadWithFolderGrant,
   LOCAL_HOST_ID,
   THREAD_EXTERNAL_CONTENT_EVENT_NAMES,
-  type CodeThread,
+  type ThreadWithCheckout,
   type ProviderInstance,
   type ProviderObservedState,
-  type WorkThread,
+  type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import { contextKeyForProject, defaultWindowWorkspace } from "@octant/domain";
 import { CREATE_VIDEO_TOOL_NAME } from "@octant/plugin-host/media-tools";
 import { Effect } from "effect";
 import { expect, it, vi } from "vitest";
-import * as codeOperationRuntime from "../code/codeOperationRuntime";
+import * as codeOperationRuntime from "../checkout/codeOperationRuntime";
 import { Persistence, makePersistenceLive } from "../persistence/persistenceService";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import { startOctantServer } from "../server";
 import type { VideoJobService } from "../video/videoJobService";
-import * as workTurnService from "../work/workTurnService";
-import * as code from "./codeRuntime";
-import * as work from "./work";
+import * as folderTurnService from "../folder/folderTurnService";
+import * as code from "./checkoutRuntime";
+import * as work from "./folderThreads";
 
 const now = "2026-11-25T10:00:00.000Z";
 const profileId = decodeProviderInstanceId(randomUUID());
@@ -105,7 +105,7 @@ function finishedClips() {
   return { enqueue, service: jobs as VideoJobService };
 }
 
-it("marks the Work and Code thread a finished clip was delivered to, and no other", async () => {
+it("marks the folder and checkout thread a finished clip was delivered to, and no other", async () => {
   const directory = mkdtempSync(join(tmpdir(), "octant-clip-delivery-"));
   const windowId = decodeWindowId(randomUUID());
   const clips = finishedClips();
@@ -114,39 +114,43 @@ it("marks the Work and Code thread a finished clip was delivered to, and no othe
     models: [],
     capabilities: { appManagedTools: "supported" },
   } as unknown as ProviderObservedState;
-  let workDependencies:
-    | ConstructorParameters<typeof workTurnService.WorkTurnService>[0]
+  let folderThreadDependencies:
+    | ConstructorParameters<typeof folderTurnService.FolderTurnService>[0]
     | undefined;
   let codeOptions:
     | Parameters<typeof codeOperationRuntime.createCodeOperationRuntime>[0]
     | undefined;
-  let runningWorkTurns: Parameters<typeof work.wireWork>[0]["runningWorkTurns"] | undefined;
-  const { WorkTurnService } = workTurnService;
+  let runningFolderTurns:
+    | Parameters<typeof work.wireFolderThreads>[0]["runningFolderTurns"]
+    | undefined;
+  const { FolderTurnService } = folderTurnService;
   const { createCodeOperationRuntime } = codeOperationRuntime;
-  const { wireWork } = work;
-  const { wireCodeRuntime } = code;
+  const { wireFolderThreads } = work;
+  const { wireCheckoutRuntime } = code;
   const spies = [
-    vi.spyOn(workTurnService, "WorkTurnService").mockImplementation(function (dependencies) {
-      workDependencies = dependencies;
-      return new WorkTurnService(dependencies);
+    vi.spyOn(folderTurnService, "FolderTurnService").mockImplementation(function (dependencies) {
+      folderThreadDependencies = dependencies;
+      return new FolderTurnService(dependencies);
     }),
     vi.spyOn(codeOperationRuntime, "createCodeOperationRuntime").mockImplementation((options) => {
       codeOptions = options;
       return createCodeOperationRuntime(options);
     }),
-    vi.spyOn(work, "wireWork").mockImplementation((deps) => {
+    vi.spyOn(work, "wireFolderThreads").mockImplementation((deps) => {
       vi.spyOn(deps.providerRuntimeRegistry, "observedState").mockReturnValue(observed);
       deps.windowAuthorityStore.register({
         windowId,
         capability: "A".repeat(43),
         now: Date.now(),
       });
-      runningWorkTurns = deps.runningWorkTurns;
-      return wireWork({ ...deps, videoJobService: clips.service });
+      runningFolderTurns = deps.runningFolderTurns;
+      return wireFolderThreads({ ...deps, videoJobService: clips.service });
     }),
     vi
-      .spyOn(code, "wireCodeRuntime")
-      .mockImplementation((deps) => wireCodeRuntime({ ...deps, videoJobService: clips.service })),
+      .spyOn(code, "wireCheckoutRuntime")
+      .mockImplementation((deps) =>
+        wireCheckoutRuntime({ ...deps, videoJobService: clips.service }),
+      ),
   ];
   try {
     await Effect.runPromise(
@@ -217,11 +221,11 @@ it("marks the Work and Code thread a finished clip was delivered to, and no othe
           };
           const workProject = makeProject("work");
           const codeProject = makeProject("code");
-          const workThread: WorkThread = decodeWorkThread({
+          const folderThread: ThreadWithFolderGrant = decodeThreadWithFolderGrant({
             ...workProject.common,
             access: "full-access",
           });
-          const codeThread: CodeThread = decodeCodeThread({
+          const checkoutThread: ThreadWithCheckout = decodeThreadWithCheckout({
             ...codeProject.common,
             repositoryId: `repo_${"a".repeat(64)}`,
             checkoutId: randomUUID(),
@@ -236,13 +240,13 @@ it("marks the Work and Code thread a finished clip was delivered to, and no othe
               confirmedAt: now,
             },
           });
-          append("work-thread", workThread.id, "work.thread-created@1", {
+          append("thread.folder", folderThread.id, "thread.created@1", {
             kind: "thread-created",
-            thread: workThread,
+            thread: folderThread,
           });
-          append("code-thread", codeThread.id, "code.thread-created@1", {
+          append("thread.checkout", checkoutThread.id, "thread.created@1", {
             kind: "thread-created",
-            thread: codeThread,
+            thread: checkoutThread,
           });
           const workspace = defaultWindowWorkspace(windowId);
           append("window-workspace", windowId, "workspace.layout-replaced", {
@@ -287,12 +291,12 @@ it("marks the Work and Code thread a finished clip was delivered to, and no othe
               inputJson: JSON.stringify({ prompt: "A paper boat on a pond" }),
             });
           // A running turn's level decides whether a card is asked for; nobody answers one here.
-          runningWorkTurns?.set(String(workThread.id), {
+          runningFolderTurns?.set(String(folderThread.id), {
             requestId: randomUUID(),
             access: "full-access",
           });
-          const workTools = workDependencies?.resolveAppManagedTools?.({
-            thread: workThread,
+          const workTools = folderThreadDependencies?.resolveAppManagedTools?.({
+            thread: folderThread,
             projectRoot: workProject.root,
             windowId,
             turnId: randomUUID() as never,
@@ -300,24 +304,24 @@ it("marks the Work and Code thread a finished clip was delivered to, and no othe
           expect(yield* Effect.promise(() => makeClip(workTools))).toMatchObject({
             result: { status: "completed" },
           });
-          expect(marked).toEqual([String(workThread.id)]);
+          expect(marked).toEqual([String(folderThread.id)]);
           const codeTools = codeOptions?.contributedTools?.({
             windowId,
-            thread: codeThread,
+            thread: checkoutThread,
             verificationScope: async () => ({ paths: [] }),
-            readThread: () => persistence.readCodeThread(codeThread.id),
+            readThread: () => persistence.readThreadWithCheckout(checkoutThread.id),
             folders: [codeProject.root],
             askPerson: async () => "denied",
           });
           expect(yield* Effect.promise(() => makeClip(codeTools))).toMatchObject({
             result: { status: "completed" },
           });
-          expect(marked).toEqual([String(workThread.id), String(codeThread.id)]);
+          expect(marked).toEqual([String(folderThread.id), String(checkoutThread.id)]);
           expect(
             clips.enqueue.mock.calls.map(([input]) => [input.threadKind, String(input.scopeId)]),
           ).toEqual([
-            ["work-thread", String(workThread.id)],
-            ["code-thread", String(codeThread.id)],
+            ["thread.folder", String(folderThread.id)],
+            ["thread.checkout", String(checkoutThread.id)],
           ]);
         }),
       ).pipe(Effect.provide(makePersistenceLive({ dataDirectory: directory }))),

@@ -1,9 +1,12 @@
+import { THREAD_REMOTE_ACTION, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   RemoteOwnDeviceMetadataV1,
   decodeHostAnswer,
   type DeviceAccessLevel,
 } from "@octant/contracts";
 import { authorizePrincipalAction } from "@octant/domain";
+import { THREAD_SCOPE_LABELS } from "@octant/domain/thread-scope-labels";
 
 /**
  * What the host says an authenticated session is. A session that acts as the
@@ -77,9 +80,7 @@ export async function askRemoteSessionStanding(
 }
 
 export type RemoteShellSurfaceKind =
-  | "chat"
-  | "work"
-  | "code"
+  | ThreadRoute
   | "preview"
   | "provider-models"
   | "settings-read"
@@ -119,25 +120,25 @@ export interface RemoteShellSurfaceDescriptor {
 
 const REMOTE_SHELL_SURFACES: ReadonlyArray<RemoteShellSurfaceDescriptor> = [
   {
-    id: "chat",
-    label: "Chat",
-    description: "Send turns and read project overview over the remote session.",
+    id: THREAD_ROUTE.text,
+    label: THREAD_SCOPE_LABELS[THREAD_ROUTE.text],
+    description: "Send messages and read the Project overview remotely.",
     availability: "remote",
-    catalogAction: "chat.send-turn",
+    catalogAction: THREAD_REMOTE_ACTION.sendText,
   },
   {
-    id: "work",
-    label: "Work",
-    description: "Use Work threads and authorized document surfaces remotely.",
+    id: THREAD_ROUTE.folder,
+    label: THREAD_SCOPE_LABELS[THREAD_ROUTE.folder],
+    description: "Use threads and the documents you have permission to edit remotely.",
     availability: "remote",
-    catalogAction: "work.update-document",
+    catalogAction: THREAD_REMOTE_ACTION.updateDocument,
   },
   {
-    id: "code",
-    label: "Code",
-    description: "Plan turns and read Code bootstrap remotely.",
+    id: THREAD_ROUTE.checkout,
+    label: THREAD_SCOPE_LABELS[THREAD_ROUTE.checkout],
+    description: "Plan turns and read thread details remotely.",
     availability: "remote",
-    catalogAction: "code.plan-turn",
+    catalogAction: THREAD_REMOTE_ACTION.planCheckoutTurn,
   },
   {
     id: "preview",
@@ -329,7 +330,7 @@ export function listRemoteShellSurfacesByAvailability(
  * conversation itself, and the running product behind it.
  */
 export type RemoteThreadSurfaceKind =
-  | "chat"
+  | "conversation"
   | "browser"
   | "terminal"
   | "simulator"
@@ -361,11 +362,11 @@ export interface RemoteThreadSurfaceDescriptor {
 
 const REMOTE_THREAD_SURFACES: ReadonlyArray<RemoteThreadSurfaceDescriptor> = [
   {
-    id: "chat",
+    id: "conversation",
     label: "Conversation",
     description: "The thread's messages, and the composer that adds to them.",
     observeAction: "project.overview.read",
-    interactAction: "chat.send-turn",
+    interactAction: THREAD_REMOTE_ACTION.sendText,
   },
   {
     id: "browser",
@@ -384,16 +385,14 @@ const REMOTE_THREAD_SURFACES: ReadonlyArray<RemoteThreadSurfaceDescriptor> = [
   {
     id: "simulator",
     label: "Simulator",
-    description:
-      "A Code thread's Simulator: its live screen, and its input under the thread's access.",
+    description: "View the Simulator and control it when the thread allows.",
     observeAction: "simulator.observe",
     interactAction: "simulator.operate",
   },
   {
     id: "android",
     label: "Android",
-    description:
-      "A Code thread's Android emulator: its live screen, and its input under the thread's access.",
+    description: "View the Android emulator and control it when the thread allows.",
     // Discovery and snapshot use POST /api/android/toolchain (simulator.operate),
     // so read-only devices cannot load the Android emulator view until a
     // read-only discovery path exists.
@@ -406,8 +405,8 @@ const REMOTE_THREAD_SURFACES: ReadonlyArray<RemoteThreadSurfaceDescriptor> = [
     description: "The thread's disposable desktop: its live screen, lease controls, and input.",
     // Both overview and frame reads use code.desktop.operate on the host, so
     // read-only devices cannot open the Desktop view.
-    observeAction: "code.desktop.operate",
-    interactAction: "code.desktop.operate",
+    observeAction: THREAD_REMOTE_ACTION.operateDesktop,
+    interactAction: THREAD_REMOTE_ACTION.operateDesktop,
   },
   {
     id: "canvas",

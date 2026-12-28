@@ -1,8 +1,9 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { MobileThreadFocus } from "./deepLinks";
 
 interface ThreadKey {
   readonly hostId: string;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly threadId: string;
 }
 

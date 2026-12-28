@@ -1,0 +1,1113 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { projectConversationId } from "./projectConversationBinding";
+import {
+  ActorId,
+  AggregateVersion,
+  CorrelationId,
+  EventActorProviderInstanceId,
+  EventActorThreadId,
+  EventId,
+  UtcTimestamp,
+  decodeCheckoutThreadFailure,
+  decodeCodePlannerCommand,
+  decodeCodePlannerProposalCommand,
+  decodeCodePlannerProposalDraft,
+  decodeCodePlannerProposalId,
+  decodeCodePlannerView,
+  decodeCodePlannerWorkProposal,
+  decodeProjectId,
+  MAX_PENDING_CODE_PLANNER_PROPOSALS,
+  type CheckoutThreadCommandResult,
+  type CheckoutThreadFailure,
+  type CodePlannerCommandOutcome,
+  type CodePlannerDesignation,
+  type CodePlannerProposalOutcome,
+  type CheckoutPlannerThreadCreation,
+  type CodePlannerView,
+  type CodePlannerWorkProposal,
+  type ThreadId,
+  type CoordinatorWorkerChoice,
+  type EventActor,
+  type ProjectId,
+  type ProviderModelOptionValues,
+  type WindowId,
+} from "@octant/contracts";
+import {
+  decideCodePlannerBoardAccess,
+  decideCodePlannerDesignation,
+  decideCodePlannerProposalResolution,
+  decideCodePlannerProposalSubmission,
+  decideCodePlannerUndesignation,
+  type CodePlannerProjectFacts,
+  type CheckoutPlannerThreadFacts,
+} from "@octant/domain/code-planner-policy";
+import { readsAsCoordinator, validateCoordinatorAfter } from "@octant/domain";
+import { ACCESS_POSTURE_RANK } from "@octant/domain/checkout-thread-policy";
+import { Schema } from "effect";
+import { ConcurrencyConflict } from "../persistence/journalErrors";
+import type { PersistenceService } from "../persistence/persistenceService";
+import {
+  CODE_PLANNER_AGGREGATE_TYPE,
+  CODE_PLANNER_PROPOSAL_AGGREGATE_TYPE,
+  countPendingCodePlannerProposals,
+  readCodePlannerAggregateVersion,
+  readCodePlannerDesignation,
+  readCodePlannerProposal,
+  readCodePlannerProposals,
+} from "../persistence/checkoutThreadProjection";
+import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
+import type { CheckoutThreadServiceExecutionContext } from "./checkoutThreadService";
+
+const decodeActorId = Schema.decodeUnknownSync(ActorId);
+const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
+const decodeEventId = Schema.decodeUnknownSync(EventId);
+const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
+const decodeEventActorProviderInstanceId = Schema.decodeUnknownSync(EventActorProviderInstanceId);
+const decodeEventActorThreadId = Schema.decodeUnknownSync(EventActorThreadId);
+const decodeAggregateVersion = Schema.decodeUnknownSync(AggregateVersion);
+
+const DESIGNATION_EVENT = "checkout.planner-designation-updated@1";
+const PROPOSAL_EVENT = "checkout.planner-proposal-updated@1";
+
+/** What the planner tool receives when it asks to read the board. */
+export type CodePlannerBoardScope =
+  | { readonly status: "allowed"; readonly projectId: ProjectId }
+  | { readonly status: "refused"; readonly reason: string; readonly message: string };
+
+/** What the planner tool receives back for a submitted proposal. */
+export type CodePlannerProposeOutcome =
+  | { readonly status: "proposed"; readonly proposal: CodePlannerWorkProposal }
+  | { readonly status: "refused"; readonly reason: string; readonly message: string };
+
+export interface CodePlannerServiceOptions {
+  readonly persistence: PersistenceService;
+  /** How many coordinators a checkout Project may hold, read from Settings; absent is 4. */
+  readonly coordinatorsPerProject?: () => number;
+  readonly uuid: () => string;
+  readonly clock: () => string;
+  /**
+   * Whether an authenticated window may act on a checkout Project — the same
+   * workspace-scoped check the Code command service applies, so the planner
+   * cannot be read or redirected from a window the Project is not open in.
+   */
+  readonly canAccessProject: (windowId: WindowId, projectId: ProjectId) => boolean;
+  /**
+   * The ordinary thread-creation command path, injected so a confirmed
+   * proposal creates its thread exactly the way the create dialog does. The
+   * planner has no creation path of its own.
+   */
+  readonly createThread: (
+    authenticatedWindowId: WindowId,
+    creation: CheckoutPlannerThreadCreation,
+    signal: AbortSignal | undefined,
+    executionContext: CheckoutThreadServiceExecutionContext,
+  ) => Promise<
+    | CheckoutThreadCommandResult
+    | { readonly kind: "creation-not-started"; readonly failure: CheckoutThreadFailure }
+  >;
+  /** Whether a thread is marked as having taken in outside content, as its mark reads now. */
+  readonly isMarkedWithOutsideContent: (threadId: string) => boolean;
+  /**
+   * **Use Builder instead**: the coordinator's model choice run again in the
+   * Builder role. Absent where coordinators are not wired, which refuses it.
+   */
+  readonly rechooseAsBuilder?: (
+    coordinatorThreadId: string,
+    filters: { readonly needsImages?: boolean; readonly reviewedProviderKind?: string },
+  ) =>
+    | {
+        readonly status: "chosen";
+        readonly resolved: {
+          readonly providerInstanceId: string;
+          readonly modelId: string;
+          readonly choice?: CoordinatorWorkerChoice;
+          readonly modelName?: string;
+        };
+      }
+    | { readonly status: "refused"; readonly message: string };
+}
+
+export class CodePlannerServiceError extends Error {
+  override readonly name = "CodePlannerServiceError";
+
+  constructor(readonly failure: CheckoutThreadFailure) {
+    super(failure.message);
+  }
+}
+
+/**
+ * Owns a checkout Project's planner designation and its work proposals.
+ *
+ * The designation and every proposal are journaled aggregates rebuilt by the
+ * Code projection; nothing here is independently mutable. Expected policy
+ * refusals — the wrong Project, a missing thread, a second planner, a stale
+ * version — are returned as values so every caller must handle them. Only
+ * malformed input and an unavailable store throw.
+ */
+export class CodePlannerService {
+  readonly #persistence: PersistenceService;
+  readonly #coordinatorsPerProject: (() => number) | undefined;
+  readonly #uuid: () => string;
+  readonly #clock: () => string;
+  readonly #createThread: CodePlannerServiceOptions["createThread"];
+  readonly #canAccessProject: CodePlannerServiceOptions["canAccessProject"];
+  readonly #isMarkedWithOutsideContent: CodePlannerServiceOptions["isMarkedWithOutsideContent"];
+  readonly #rechooseAsBuilder: CodePlannerServiceOptions["rechooseAsBuilder"];
+  readonly #creating = new Set<string>();
+
+  constructor(options: CodePlannerServiceOptions) {
+    this.#persistence = options.persistence;
+    this.#coordinatorsPerProject = options.coordinatorsPerProject;
+    this.#uuid = options.uuid;
+    this.#clock = options.clock;
+    this.#createThread = options.createThread;
+    this.#canAccessProject = options.canAccessProject;
+    this.#isMarkedWithOutsideContent = options.isMarkedWithOutsideContent;
+    this.#rechooseAsBuilder = options.rechooseAsBuilder;
+  }
+
+  readView(authenticatedWindowId: WindowId, projectIdInput: unknown): CodePlannerView {
+    const projectId = this.#decodeProjectId(projectIdInput);
+    if (this.#persistence.readProject(projectId) === undefined) {
+      throw new CodePlannerServiceError(
+        decodeCheckoutThreadFailure({ category: "invalid", message: "Project was not found." }),
+      );
+    }
+    this.#assertWindowAccess(authenticatedWindowId, projectId);
+    for (const entry of readCodePlannerProposals(this.#persistence.connection, projectId)) {
+      if (!this.#creating.has(String(entry.proposal.id)))
+        this.#recoverCreatedProposal(entry.proposal, entry.proposalVersion);
+    }
+    return decodeCodePlannerView({
+      designation: this.#designation(projectId),
+      designationVersion: readCodePlannerAggregateVersion(this.#persistence.connection, projectId),
+      proposals: readCodePlannerProposals(this.#persistence.connection, projectId),
+    });
+  }
+
+  async execute(
+    authenticatedWindowId: WindowId,
+    input: unknown,
+    /** Who asked, as the route resolved it; absent means the person at this host. */
+    actor?: EventActor,
+  ): Promise<CodePlannerCommandOutcome> {
+    let command: ReturnType<typeof decodeCodePlannerCommand>;
+    try {
+      command = decodeCodePlannerCommand(input);
+    } catch {
+      throw new CodePlannerServiceError(
+        decodeCheckoutThreadFailure({
+          category: "invalid",
+          message: "The board survey command is invalid.",
+        }),
+      );
+    }
+    const project = this.#projectFacts(command.projectId);
+    // A missing Project stays the policy's project-unavailable refusal; a
+    // Project this window's workspace cannot act on is unauthorized.
+    if (project !== undefined) {
+      this.#assertWindowAccess(authenticatedWindowId, command.projectId);
+    }
+    const currentDesignation = readCodePlannerDesignation(
+      this.#persistence.connection,
+      command.projectId,
+    );
+    const currentVersion = readCodePlannerAggregateVersion(
+      this.#persistence.connection,
+      command.projectId,
+    );
+    if (currentVersion !== command.expectedVersion) {
+      return designationChanged();
+    }
+
+    const timestamp = decodeTimestamp(this.#clock());
+    if (command.kind === "designate-code-planner-thread") {
+      const conversation = projectConversationId(this.#persistence.journal, command.projectId);
+      if (command.threadId === conversation)
+        throw new CodePlannerServiceError(
+          decodeCheckoutThreadFailure({
+            category: "invalid",
+            message: "The Project conversation cannot be designated for board surveys.",
+          }),
+        );
+      const candidate = this.#persistence.readThreadWithCheckout(command.threadId);
+      const decision = decideCodePlannerDesignation({
+        project,
+        thread: this.#threadFacts(command.threadId),
+        currentDesignation,
+        ...(candidate === undefined
+          ? {}
+          : {
+              coordinatorFacts: {
+                startedByCoordinator: candidate.coordinatorThreadId !== undefined,
+                threadIsCoordinator: candidate.coordinator === true,
+                // No planner is designated here (the policy refused that), so
+                // the Project's coordinators are the threads holding the role.
+                otherCoordinators: this.#persistence
+                  .readThreadsWithCheckout()
+                  .filter(
+                    (thread) =>
+                      String(thread.projectId) === String(command.projectId) &&
+                      String(thread.id) !== String(command.threadId) &&
+                      thread.id !== conversation &&
+                      thread.coordinator === true &&
+                      thread.lifecycle !== "archived",
+                  ).length,
+                ...(this.#coordinatorsPerProject === undefined
+                  ? {}
+                  : { coordinatorLimit: this.#coordinatorsPerProject() }),
+              },
+            }),
+      });
+      if (decision.status === "refused") return decision;
+      const designation: CodePlannerDesignation = {
+        kind: "designated",
+        projectId: command.projectId,
+        plannerThreadId: command.threadId,
+        designatedAt: timestamp,
+      };
+      const appended = this.#appendDesignation(
+        command.projectId,
+        command.expectedVersion,
+        designation,
+        actor,
+      );
+      if (appended === "conflict") return designationChanged();
+      return {
+        status: "designated",
+        designation: this.#requireDesignation(command.projectId),
+        designationVersion: decodeAggregateVersion(
+          readCodePlannerAggregateVersion(this.#persistence.connection, command.projectId),
+        ),
+      };
+    }
+
+    const decision = decideCodePlannerUndesignation({ project, currentDesignation });
+    if (decision.status === "refused") return decision;
+    const designation: CodePlannerDesignation = {
+      kind: "none",
+      projectId: command.projectId,
+      updatedAt: timestamp,
+    };
+    const appended = this.#appendDesignation(
+      command.projectId,
+      command.expectedVersion,
+      designation,
+      actor,
+    );
+    if (appended === "conflict") return designationChanged();
+    return {
+      status: "undesignated",
+      designation: this.#requireDesignation(command.projectId),
+      designationVersion: decodeAggregateVersion(
+        readCodePlannerAggregateVersion(this.#persistence.connection, command.projectId),
+      ),
+    };
+  }
+
+  /**
+   * Whether a thread's agent may read its Project's board, resolved from the
+   * authoritative projection on every call — never from the turn that
+   * advertised the tool.
+   */
+  boardScope(threadId: ThreadId): CodePlannerBoardScope {
+    const thread = this.#threadFacts(threadId);
+    return decideCodePlannerBoardAccess({
+      thread,
+      designation:
+        thread === undefined
+          ? undefined
+          : readCodePlannerDesignation(this.#persistence.connection, thread.projectId),
+    });
+  }
+
+  /** Used only to decide whether a turn advertises the planner's board operation and target. */
+  isPlannerThread(threadId: ThreadId): boolean {
+    return this.boardScope(threadId).status === "allowed";
+  }
+
+  /**
+   * Records a planner-authored proposal as a pending, journaled item. The
+   * proposal executes nothing: it waits for the user's confirm or decline.
+   */
+  propose(threadId: ThreadId, draftInput: unknown): CodePlannerProposeOutcome {
+    let draft: ReturnType<typeof decodeCodePlannerProposalDraft>;
+    try {
+      draft = decodeCodePlannerProposalDraft(draftInput);
+    } catch {
+      return {
+        status: "refused",
+        reason: "invalid-proposal",
+        message: "The proposal draft is invalid or over its bounds.",
+      };
+    }
+    const thread = this.#threadFacts(threadId);
+    const decision = decideCodePlannerProposalSubmission({
+      thread,
+      designation:
+        thread === undefined
+          ? undefined
+          : readCodePlannerDesignation(this.#persistence.connection, thread.projectId),
+      pendingProposals:
+        thread === undefined
+          ? 0
+          : countPendingCodePlannerProposals(this.#persistence.connection, thread.projectId),
+    });
+    if (decision.status === "refused") return decision;
+    const proposal: CodePlannerWorkProposal = {
+      id: decodeCodePlannerProposalId(this.#uuid()),
+      projectId: decision.projectId,
+      plannerThreadId: threadId,
+      title: draft.title,
+      intent: draft.intent,
+      ...(draft.rationale === undefined ? {} : { rationale: draft.rationale }),
+      status: "pending",
+      proposedAt: decodeTimestamp(this.#clock()),
+    };
+    try {
+      this.#appendProposal(proposal, 0, this.#agentActor(threadId));
+    } catch {
+      return {
+        status: "refused",
+        reason: "planner-unavailable",
+        message: "Board survey and proposal storage is unavailable.",
+      };
+    }
+    return { status: "proposed", proposal };
+  }
+
+  /**
+   * Records a coordinator's `start` as a pending proposal because a person
+   * chose Propose for approval, or because the caller is the designated
+   * planner, which reads as a coordinator whose starts always need approval.
+   * The pending cap is the planner's.
+   */
+  assignmentProposal(id: string): CodePlannerWorkProposal | undefined {
+    return readCodePlannerProposal(this.#persistence.connection, decodeCodePlannerProposalId(id))
+      ?.proposal;
+  }
+
+  proposeForCoordinator(
+    coordinatorThreadId: ThreadId,
+    draftInput: { readonly title: string; readonly intent: string },
+    workerOptions?: {
+      readonly providerInstanceId?: string;
+      readonly modelId?: string;
+      readonly modelOptionValues?: ProviderModelOptionValues;
+      readonly executionPolicy: string;
+      readonly choice?: CoordinatorWorkerChoice;
+      readonly modelName?: string;
+      readonly needsImages?: true;
+      readonly reviewedProviderKind?: string;
+      /** The review flow the start named, by the name Settings holds for it. */
+      readonly flow?: string;
+      /** Earlier sibling workers of the same coordinator this start depends on. */
+      readonly after?: ReadonlyArray<string>;
+      /** When true with one `after` worker, branch from that settled worker's branch. */
+      readonly baseFromDependency?: true;
+    },
+    assignmentId?: string,
+  ):
+    | { readonly status: "proposed"; readonly proposal: CodePlannerWorkProposal }
+    | { readonly status: "refused"; readonly message: string } {
+    let draft: ReturnType<typeof decodeCodePlannerProposalDraft>;
+    try {
+      draft = decodeCodePlannerProposalDraft(draftInput);
+    } catch {
+      return { status: "refused", message: "The proposal is invalid or over its bounds." };
+    }
+    const thread = this.#persistence.readThreadWithCheckout(coordinatorThreadId);
+    if (
+      thread === undefined ||
+      !readsAsCoordinator({
+        lifecycle: thread.lifecycle,
+        coordinator: thread.coordinator === true,
+        startedByCoordinator: thread.coordinatorThreadId !== undefined,
+        designatedPlanner: this.isPlannerThread(coordinatorThreadId),
+      })
+    ) {
+      return { status: "refused", message: "Only a coordinator thread may propose a worker." };
+    }
+    if (
+      countPendingCodePlannerProposals(this.#persistence.connection, thread.projectId) >=
+      MAX_PENDING_CODE_PLANNER_PROPOSALS
+    ) {
+      return {
+        status: "refused",
+        message: "This Project already has the maximum number of unresolved proposals.",
+      };
+    }
+    const proposal: CodePlannerWorkProposal = {
+      id: decodeCodePlannerProposalId(assignmentId ?? this.#uuid()),
+      projectId: thread.projectId,
+      plannerThreadId: coordinatorThreadId,
+      title: draft.title,
+      intent: draft.intent,
+      fromCoordinator: true,
+      status: "pending",
+      proposedAt: decodeTimestamp(this.#clock()),
+    };
+    let withOptions: CodePlannerWorkProposal;
+    try {
+      withOptions =
+        workerOptions === undefined
+          ? proposal
+          : decodeCodePlannerWorkProposal({ ...proposal, workerOptions });
+    } catch {
+      return { status: "refused", message: "The proposed worker's options are invalid." };
+    }
+    try {
+      this.#appendProposal(withOptions, 0, this.#agentActor(coordinatorThreadId));
+    } catch {
+      return { status: "refused", message: "Board survey and proposal storage is unavailable." };
+    }
+    return { status: "proposed", proposal: withOptions };
+  }
+
+  async resolveProposal(
+    authenticatedWindowId: WindowId,
+    input: unknown,
+    signal?: AbortSignal,
+    /** Who resolved it, as the route resolved them; absent means the person at this host. */
+    actor?: EventActor,
+  ): Promise<CodePlannerProposalOutcome> {
+    let command: ReturnType<typeof decodeCodePlannerProposalCommand>;
+    try {
+      command = decodeCodePlannerProposalCommand(input);
+    } catch {
+      throw new CodePlannerServiceError(
+        decodeCheckoutThreadFailure({
+          category: "invalid",
+          message: "The coordinator proposal command is invalid.",
+        }),
+      );
+    }
+    let projected = readCodePlannerProposal(this.#persistence.connection, command.proposalId);
+    if (projected !== undefined) {
+      this.#assertWindowAccess(authenticatedWindowId, projected.proposal.projectId);
+    }
+    const key = String(command.proposalId);
+    if (command.kind === "use-builder-for-planner-work-proposal") {
+      return this.#useBuilderInstead(projected, command.expectedVersion, actor);
+    }
+    if (this.#creating.has(key))
+      return {
+        status: "refused",
+        reason: "proposal-changed",
+        message:
+          "This proposal is already creating its thread. Inspect the submitted thread and wait for its current state; no replacement was started.",
+      };
+    if (
+      projected !== undefined &&
+      this.#recoverCreatedProposal(projected.proposal, projected.proposalVersion)
+    )
+      projected = readCodePlannerProposal(this.#persistence.connection, command.proposalId);
+    const decision = decideCodePlannerProposalResolution({
+      proposal: projected?.proposal,
+      action: command.kind === "confirm-planner-work-proposal" ? "confirm" : "decline",
+      ...(command.kind === "confirm-planner-work-proposal"
+        ? { creationProjectId: creationProjectId(command.creation) }
+        : {}),
+    });
+    if (decision.status === "refused") return decision;
+    if (projected === undefined || projected.proposalVersion !== command.expectedVersion) {
+      return {
+        status: "refused",
+        reason: "proposal-changed",
+        message: "The proposal changed; reload and retry.",
+      };
+    }
+    // A coordinator's start resolved a level; approving it cannot start the
+    // worker any higher, whatever the creation controls were set to.
+    const proposedLevel = decision.proposal.workerOptions?.executionPolicy;
+    if (
+      command.kind === "confirm-planner-work-proposal" &&
+      proposedLevel !== undefined &&
+      ACCESS_POSTURE_RANK[creationLevel(command.creation)] > ACCESS_POSTURE_RANK[proposedLevel]
+    ) {
+      return {
+        status: "refused",
+        reason: "creation-above-proposed-level",
+        message: "This worker was proposed at a lower guardrail level. Choose that level or lower.",
+      };
+    }
+    if (decision.proposal.creationAttempt?.status === "creating")
+      return {
+        status: "refused",
+        reason: "proposal-changed",
+        message:
+          "The earlier creation outcome is unresolved. Inspect its submitted thread; no replacement or decline was recorded.",
+      };
+
+    if (command.kind === "decline-planner-work-proposal") {
+      const declined: CodePlannerWorkProposal = {
+        ...decision.proposal,
+        status: "declined",
+        resolvedAt: decodeTimestamp(this.#clock()),
+      };
+      try {
+        this.#appendProposal(declined, command.expectedVersion, actor);
+      } catch (error) {
+        // A concurrent resolution between the version check and this append is
+        // the same expected race the confirm path answers with a value.
+        if (error instanceof ConcurrencyConflict) {
+          return {
+            status: "refused",
+            reason: "proposal-changed",
+            message: "The proposal changed; reload and retry.",
+          };
+        }
+        throw this.#unavailable();
+      }
+      return { status: "declined", proposal: this.#requireProposal(declined.id) };
+    }
+
+    const proposedAfter = decision.proposal.workerOptions?.after;
+    let dependencyBaseBranch: string | undefined;
+    if (proposedAfter !== undefined && proposedAfter.length > 0) {
+      const ownWorkers = new Map<
+        string,
+        {
+          readonly id: string;
+          readonly lifecycle: string;
+          readonly settled: boolean;
+          readonly branchIntent?: string;
+        }
+      >();
+      for (const depId of proposedAfter) {
+        const dep = this.#persistence.readThreadWithCheckout(depId as ThreadId);
+        if (
+          dep !== undefined &&
+          String(dep.coordinatorThreadId) === String(decision.proposal.plannerThreadId) &&
+          String(dep.projectId) === String(decision.proposal.projectId)
+        ) {
+          ownWorkers.set(String(dep.id), {
+            id: String(dep.id),
+            lifecycle: dep.lifecycle,
+            settled: dep.completedAt !== undefined || dep.markedDoneAt !== undefined,
+            branchIntent: dep.deliveryTarget.branchIntent,
+          });
+        }
+      }
+      const afterCheck = validateCoordinatorAfter({
+        after: proposedAfter,
+        ...(decision.proposal.workerOptions?.baseFromDependency === true
+          ? { baseFromDependency: true as const }
+          : {}),
+        ownWorkers,
+      });
+      if (afterCheck.status === "wait") {
+        return {
+          status: "refused",
+          reason: "creation-not-started",
+          message: "Prerequisite worker(s) have not settled yet. Approve once they finish.",
+        };
+      }
+      if (afterCheck.status === "refused") {
+        return {
+          status: "refused",
+          reason: "creation-not-started",
+          message: afterCheck.message,
+        };
+      }
+      dependencyBaseBranch = afterCheck.baseBranch;
+      if (
+        dependencyBaseBranch !== undefined &&
+        command.creation.kind !== THREAD_COMMAND.checkout.createManaged
+      ) {
+        return {
+          status: "refused",
+          reason: "creation-not-started",
+          message:
+            "This proposed worker branches from its prerequisite worker and requires a managed worktree.",
+        };
+      }
+    }
+
+    const submittedId = createdThreadId(command.creation);
+    if (this.#persistence.readThreadWithCheckout(submittedId) !== undefined)
+      return {
+        status: "refused",
+        reason: "proposal-changed",
+        message:
+          "That submitted thread id is already in use. Refresh the proposal before continuing.",
+      };
+    const admitted: CodePlannerWorkProposal = {
+      ...decision.proposal,
+      creationAttempt: {
+        threadId: submittedId,
+        status: "creating",
+        admittedAt: decodeTimestamp(this.#clock()),
+      },
+    };
+    const creationWithOptions = this.#withProposedModelOptionValues(
+      decision.proposal,
+      command.creation,
+    );
+    const creationCommand: CheckoutPlannerThreadCreation =
+      dependencyBaseBranch !== undefined &&
+      creationWithOptions.kind === THREAD_COMMAND.checkout.createManaged
+        ? {
+            ...creationWithOptions,
+            sourceBranch: dependencyBaseBranch,
+            startFromOrigin: false,
+          }
+        : creationWithOptions;
+    const executionContext = {
+      ...this.#inheritedMarkFor(decision.proposal),
+      ...this.#choiceFor(decision.proposal, creationCommand),
+    };
+    this.#creating.add(key);
+    let admittedVersion: number | undefined;
+    try {
+      // The journal CAS is the admission owner across windows and restarts.
+      // It runs synchronously before ordinary creation can await anything.
+      this.#appendProposal(admitted, command.expectedVersion, actor);
+      admittedVersion = Number(command.expectedVersion) + 1;
+      const creation = await this.#createThread(
+        authenticatedWindowId,
+        creationCommand,
+        signal,
+        executionContext,
+      );
+      if (creation.kind === "creation-not-started") {
+        if (this.#persistence.readThreadWithCheckout(submittedId) !== undefined) {
+          this.#recoverCreatedProposal(admitted, admittedVersion);
+          return {
+            status: "refused",
+            reason: "proposal-changed",
+            message:
+              "A submitted thread exists. Inspect it; this approval did not start its first message.",
+          };
+        }
+        this.#appendProposal(
+          {
+            ...admitted,
+            creationAttempt: {
+              threadId: submittedId,
+              status: "failed",
+              admittedAt: admitted.creationAttempt?.admittedAt ?? decodeTimestamp(this.#clock()),
+              message: `The host refused this attempt (${creation.failure.category}). Review the provider, Project and checkout settings before approving again.`,
+            },
+          },
+          admittedVersion,
+        );
+        return {
+          status: "refused",
+          reason: "creation-not-started",
+          message: creation.failure.message,
+        };
+      }
+      if (
+        (creation.kind !== "thread-created" && creation.kind !== "managed-thread-created") ||
+        String(creation.thread.id) !== String(submittedId) ||
+        String(creation.thread.projectId) !== String(decision.proposal.projectId)
+      )
+        return {
+          status: "refused",
+          reason: "proposal-changed",
+          message:
+            "The host did not confirm the submitted thread identity. Inspect the unresolved attempt before continuing.",
+        };
+      const confirmed: CodePlannerWorkProposal = {
+        ...admitted,
+        status: "confirmed",
+        resolvedAt: decodeTimestamp(this.#clock()),
+        createdThreadId: submittedId,
+      };
+      this.#appendProposal(confirmed, admittedVersion, actor);
+      return { status: "confirmed", proposal: this.#requireProposal(confirmed.id), creation };
+    } catch (error) {
+      if (admittedVersion !== undefined) this.#recoverCreatedProposal(admitted, admittedVersion);
+      if (error instanceof ConcurrencyConflict) {
+        return {
+          status: "refused",
+          reason: "proposal-changed",
+          message: "The proposal changed while the thread was being created.",
+        };
+      }
+      throw error;
+    } finally {
+      this.#creating.delete(key);
+    }
+  }
+
+  /**
+   * Runs the proposal's model choice again in the Builder role and keeps it
+   * pending on that model, under the proposal's version, so a person who
+   * finds the asked role too expensive can approve the ordinary one.
+   */
+  #useBuilderInstead(
+    projected: ReturnType<typeof readCodePlannerProposal>,
+    expectedVersion: number,
+    actor: EventActor | undefined,
+  ): CodePlannerProposalOutcome {
+    if (projected === undefined) {
+      return { status: "refused", reason: "proposal-not-found", message: "Proposal not found." };
+    }
+    const proposal = projected.proposal;
+    if (proposal.status !== "pending") {
+      return {
+        status: "refused",
+        reason: "proposal-not-pending",
+        message: "This proposal was already decided.",
+      };
+    }
+    if (projected.proposalVersion !== expectedVersion) {
+      return {
+        status: "refused",
+        reason: "proposal-changed",
+        message: "The proposal changed; reload and retry.",
+      };
+    }
+    if (
+      proposal.creationAttempt?.status === "creating" ||
+      this.#creating.has(String(proposal.id))
+    ) {
+      return {
+        status: "refused",
+        reason: "proposal-changed",
+        message: "This proposal is already creating its thread.",
+      };
+    }
+    if (
+      proposal.fromCoordinator !== true ||
+      proposal.workerOptions?.choice === undefined ||
+      this.#rechooseAsBuilder === undefined
+    ) {
+      return {
+        status: "refused",
+        reason: "builder-unavailable",
+        message: "This proposal's model was not chosen from the roles.",
+      };
+    }
+    const kept = proposal.workerOptions;
+    const rechosen = this.#rechooseAsBuilder(String(proposal.plannerThreadId), {
+      ...(kept.needsImages === true ? { needsImages: true } : {}),
+      ...(kept.reviewedProviderKind === undefined
+        ? {}
+        : { reviewedProviderKind: kept.reviewedProviderKind }),
+    });
+    if (rechosen.status === "refused") {
+      return { status: "refused", reason: "builder-unavailable", message: rechosen.message };
+    }
+    let next: CodePlannerWorkProposal;
+    try {
+      next = decodeCodePlannerWorkProposal({
+        ...proposal,
+        workerOptions: {
+          executionPolicy: kept.executionPolicy,
+          ...(kept.needsImages === true ? { needsImages: true } : {}),
+          ...(kept.reviewedProviderKind === undefined
+            ? {}
+            : { reviewedProviderKind: kept.reviewedProviderKind }),
+          // The worker still runs its flow's stages and dependencies; only its model changes.
+          ...(kept.flow === undefined ? {} : { flow: kept.flow }),
+          ...(kept.after === undefined ? {} : { after: kept.after }),
+          ...(kept.baseFromDependency === true ? { baseFromDependency: true as const } : {}),
+          providerInstanceId: rechosen.resolved.providerInstanceId,
+          modelId: rechosen.resolved.modelId,
+          ...(rechosen.resolved.choice === undefined ? {} : { choice: rechosen.resolved.choice }),
+          ...(rechosen.resolved.modelName === undefined
+            ? {}
+            : { modelName: rechosen.resolved.modelName }),
+        },
+      });
+    } catch {
+      return {
+        status: "refused",
+        reason: "builder-unavailable",
+        message: "The Builder model could not be recorded.",
+      };
+    }
+    try {
+      this.#appendProposal(next, expectedVersion, actor);
+    } catch (error) {
+      if (error instanceof ConcurrencyConflict) {
+        return {
+          status: "refused",
+          reason: "proposal-changed",
+          message: "The proposal changed; reload and retry.",
+        };
+      }
+      throw this.#unavailable();
+    }
+    return { status: "rechosen", proposal: this.#requireProposal(next.id) };
+  }
+
+  #withProposedModelOptionValues(
+    proposal: CodePlannerWorkProposal,
+    creation: CheckoutPlannerThreadCreation,
+  ): CheckoutPlannerThreadCreation {
+    const options = proposal.workerOptions;
+    const proposedValues = options?.modelOptionValues;
+    if (
+      proposedValues === undefined ||
+      options?.providerInstanceId === undefined ||
+      options.modelId === undefined
+    ) {
+      return creation;
+    }
+    if (creation.kind === THREAD_COMMAND.checkout.createManaged) {
+      if (
+        creation.modelOptionValues !== undefined ||
+        String(creation.providerInstanceId) !== String(options.providerInstanceId) ||
+        String(creation.modelId) !== String(options.modelId)
+      ) {
+        return creation;
+      }
+      return { ...creation, modelOptionValues: proposedValues };
+    }
+    if (
+      creation.thread.modelOptionValues !== undefined ||
+      String(creation.thread.providerInstanceId) !== String(options.providerInstanceId) ||
+      String(creation.thread.modelId) !== String(options.modelId)
+    ) {
+      return creation;
+    }
+    return {
+      ...creation,
+      thread: { ...creation.thread, modelOptionValues: proposedValues },
+    };
+  }
+
+  /**
+   * The model choice a confirmed coordinator proposal journals on its worker:
+   * the host's own when the person approved the proposed model, else the
+   * person's pick in the same role.
+   */
+  #choiceFor(
+    proposal: CodePlannerWorkProposal,
+    creation: CheckoutPlannerThreadCreation,
+  ): Pick<CheckoutThreadServiceExecutionContext, "coordinatorChoice"> {
+    const options = proposal.workerOptions;
+    if (proposal.fromCoordinator !== true || options?.choice === undefined) return {};
+    const created =
+      creation.kind === THREAD_COMMAND.checkout.createManaged
+        ? { providerInstanceId: creation.providerInstanceId, modelId: creation.modelId }
+        : {
+            providerInstanceId: creation.thread.providerInstanceId,
+            modelId: creation.thread.modelId,
+          };
+    const same =
+      String(created.providerInstanceId) === String(options.providerInstanceId) &&
+      String(created.modelId) === String(options.modelId);
+    return {
+      coordinatorChoice: same ? options.choice : { role: options.choice.role, rank: "person" },
+    };
+  }
+
+  /** A stored task is recovery evidence, never permission to send a first turn. */
+  #recoverCreatedProposal(proposal: CodePlannerWorkProposal, version: number): boolean {
+    if (proposal.status !== "pending" || proposal.creationAttempt?.status !== "creating")
+      return false;
+    const thread = this.#persistence.readThreadWithCheckout(proposal.creationAttempt.threadId);
+    if (thread === undefined || String(thread.projectId) !== String(proposal.projectId))
+      return false;
+    try {
+      this.#appendProposal(
+        {
+          ...proposal,
+          status: "confirmed",
+          resolvedAt: decodeTimestamp(this.#clock()),
+          createdThreadId: thread.id,
+        },
+        version,
+        { kind: "system", actorId: decodeActorId(OCTANT_LOCAL_ACTOR_ID) },
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * The mark a thread confirmed from a proposal starts with. The planner agent
+   * wrote the proposal's intent, which becomes the new thread's opening
+   * prompt, after reading whatever marked its thread, so the text can carry
+   * it. Read when the thread is made, like a fork's: a planner a person
+   * cleared passes on nothing.
+   */
+  #inheritedMarkFor(proposal: CodePlannerWorkProposal): CheckoutThreadServiceExecutionContext {
+    const plannerThreadId = String(proposal.plannerThreadId);
+    // A coordinator's proposal creates its worker: the host records the
+    // lineage and the review flow the start named, and the mark carries the
+    // coordinator-start label.
+    const flow = proposal.workerOptions?.flow;
+    const lineage =
+      proposal.fromCoordinator === true
+        ? {
+            coordinatorThreadId: proposal.plannerThreadId,
+            ...(flow === undefined ? {} : { coordinatorFlow: flow }),
+          }
+        : {};
+    if (!this.#isMarkedWithOutsideContent(plannerThreadId)) return lineage;
+    const label = proposal.fromCoordinator === true ? "coordinator-start" : "planner-proposal";
+    return {
+      ...lineage,
+      inheritedMark: {
+        sourceLabel: label,
+        contentReference: `${label}-${plannerThreadId}-${String(proposal.id)}`,
+      },
+    };
+  }
+
+  #designation(projectId: ProjectId): CodePlannerDesignation {
+    return (
+      readCodePlannerDesignation(this.#persistence.connection, projectId) ?? {
+        kind: "none",
+        projectId,
+        updatedAt: decodeTimestamp(this.#clock()),
+      }
+    );
+  }
+
+  #requireDesignation(projectId: ProjectId): CodePlannerDesignation {
+    const designation = readCodePlannerDesignation(this.#persistence.connection, projectId);
+    if (designation === undefined) throw this.#unavailable();
+    return designation;
+  }
+
+  #requireProposal(proposalId: CodePlannerWorkProposal["id"]): CodePlannerWorkProposal {
+    const projected = readCodePlannerProposal(this.#persistence.connection, proposalId);
+    if (projected === undefined) throw this.#unavailable();
+    return projected.proposal;
+  }
+
+  #projectFacts(projectId: ProjectId): CodePlannerProjectFacts | undefined {
+    const project = this.#persistence.readProject(projectId);
+    return project === undefined
+      ? undefined
+      : { id: project.id, type: project.type, lifecycle: project.lifecycle };
+  }
+
+  #threadFacts(threadId: ThreadId): CheckoutPlannerThreadFacts | undefined {
+    const thread = this.#persistence.readThreadWithCheckout(threadId);
+    return thread === undefined
+      ? undefined
+      : { id: thread.id, projectId: thread.projectId, lifecycle: thread.lifecycle };
+  }
+
+  #appendDesignation(
+    projectId: ProjectId,
+    expectedVersion: number,
+    designation: CodePlannerDesignation,
+    actor?: EventActor,
+  ): "appended" | "conflict" {
+    try {
+      this.#persistence.journal.append({
+        aggregate: { aggregateType: CODE_PLANNER_AGGREGATE_TYPE, aggregateId: projectId },
+        expectedVersion,
+        events: [
+          this.#event(
+            DESIGNATION_EVENT,
+            { kind: "planner-designation-updated", designation },
+            actor,
+          ),
+        ],
+      });
+      return "appended";
+    } catch (error) {
+      if (error instanceof ConcurrencyConflict) return "conflict";
+      throw this.#unavailable();
+    }
+  }
+
+  #appendProposal(
+    proposal: CodePlannerWorkProposal,
+    expectedVersion: number,
+    actor?: EventActor,
+  ): void {
+    this.#persistence.journal.append({
+      aggregate: { aggregateType: CODE_PLANNER_PROPOSAL_AGGREGATE_TYPE, aggregateId: proposal.id },
+      expectedVersion,
+      events: [this.#event(PROPOSAL_EVENT, { kind: "planner-proposal-updated", proposal }, actor)],
+    });
+  }
+
+  /**
+   * A proposal is authored by the planner thread's agent, and the journal
+   * should say so; only a resolution is the user's act.
+   */
+  #agentActor(threadId: ThreadId): EventActor {
+    const thread = this.#persistence.readThreadWithCheckout(threadId);
+    if (thread === undefined) throw this.#unavailable();
+    return {
+      kind: "agent",
+      actorId: decodeActorId(this.#uuid()),
+      providerInstanceId: decodeEventActorProviderInstanceId(String(thread.providerInstanceId)),
+      threadId: decodeEventActorThreadId(String(threadId)),
+    };
+  }
+
+  #event(eventName: string, payload: unknown, actor?: EventActor) {
+    return {
+      eventId: decodeEventId(this.#uuid()),
+      eventName,
+      eventVersion: 1,
+      correlationId: decodeCorrelationId(this.#uuid()),
+      actor: actor ?? {
+        kind: "local-user" as const,
+        actorId: decodeActorId(OCTANT_LOCAL_ACTOR_ID),
+      },
+      occurredAt: decodeTimestamp(this.#clock()),
+      payload,
+    };
+  }
+
+  #assertWindowAccess(authenticatedWindowId: WindowId, projectId: ProjectId): void {
+    if (!this.#canAccessProject(authenticatedWindowId, projectId)) {
+      throw new CodePlannerServiceError(
+        decodeCheckoutThreadFailure({
+          category: "unauthorized",
+          message: "This window cannot manage board surveys for that Project.",
+        }),
+      );
+    }
+  }
+
+  #decodeProjectId(input: unknown): ProjectId {
+    try {
+      return decodeProjectId(input);
+    } catch {
+      throw new CodePlannerServiceError(
+        decodeCheckoutThreadFailure({ category: "invalid", message: "Project ID is invalid." }),
+      );
+    }
+  }
+
+  #unavailable(): CodePlannerServiceError {
+    return new CodePlannerServiceError(
+      decodeCheckoutThreadFailure({
+        category: "unavailable",
+        message: "Board survey and proposal storage is unavailable.",
+      }),
+    );
+  }
+}
+
+function designationChanged(): CodePlannerCommandOutcome {
+  return {
+    status: "refused",
+    reason: "designation-changed",
+    message: "The board survey designation changed. Reload and try again.",
+  };
+}
+
+function creationProjectId(creation: CheckoutPlannerThreadCreation): ProjectId {
+  return creation.kind === THREAD_COMMAND.checkout.createManaged
+    ? creation.projectId
+    : creation.thread.projectId;
+}
+
+function creationLevel(creation: CheckoutPlannerThreadCreation) {
+  return creation.kind === THREAD_COMMAND.checkout.createManaged
+    ? creation.executionPolicy
+    : creation.thread.executionPolicy;
+}
+
+function createdThreadId(creation: CheckoutPlannerThreadCreation): ThreadId {
+  return creation.kind === THREAD_COMMAND.checkout.createManaged
+    ? creation.threadId
+    : creation.thread.id;
+}

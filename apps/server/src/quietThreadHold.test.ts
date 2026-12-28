@@ -25,7 +25,7 @@ describe("quietThreadHeld", () => {
     expect(held("work")("other")).toBe(false);
   });
 
-  it("holds a Code or Work thread with a waiting wake-up but never reads wake-ups for Chat", () => {
+  it("holds a checkout or folder thread with a waiting wake-up but never reads wake-ups for Chat", () => {
     const held = quietThreadHeld({ ...none, hasWakeup: () => true });
     expect(held("code")("t")).toBe(true);
     expect(held("work")("t")).toBe(true);
@@ -45,7 +45,7 @@ describe("quietThreadHeld", () => {
     expect(held("code")("asked")).toBe(false);
   });
 
-  it("holds only a Code thread kept for its open pull request", () => {
+  it("holds only a checkout thread kept for its open pull request", () => {
     const held = quietThreadHeld({ ...none, keptForOpenPullRequest: () => true });
     expect(held("code")("t")).toBe(true);
     expect(held("work")("t")).toBe(false);

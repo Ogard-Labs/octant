@@ -1,4 +1,4 @@
-import type { OctantMode, SideTaskChildState } from "@octant/contracts";
+import type { ThreadRoute, SideTaskChildState } from "@octant/contracts";
 import { isAgentRunActiveStatus } from "@octant/domain";
 import type { ThreadUnfinishedWork } from "@octant/domain/thread-completion-policy";
 import type { AgentRunParentSummaryEntry } from "../agentRun/agentRunProjection";
@@ -17,7 +17,7 @@ export interface ThreadUnfinishedWorkPorts {
    * that is archived, deleted or purged.
    */
   readonly childStanding: (child: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
   }) => SideTaskChildStanding;
   /**

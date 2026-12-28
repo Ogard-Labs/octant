@@ -187,7 +187,7 @@ describe("Zen takeover shell restore", () => {
       appBackground: undefined,
       appBackgroundFetcher: vi.fn() as never,
       clients: {} as never,
-      codeThreads: [],
+      checkoutThreads: [],
       createCodeOperationId: vi.fn() as never,
       navigatorAssistant: {
         state: {

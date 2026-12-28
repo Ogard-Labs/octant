@@ -1,4 +1,5 @@
-import type { OctantMode } from "@octant/contracts/modes";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   createThreadFolderClient,
   type ThreadFolderClient,
@@ -40,7 +41,7 @@ import {
 
 /** A thread as a group holds it: its id and which kind of thread it is. */
 export interface GroupThread {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
 }
 
@@ -118,7 +119,7 @@ export interface ThreadRowGrouping {
 }
 
 interface Undo {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly undoToken: ThreadFolderUndoToken;
   readonly summary: string;
 }
@@ -325,7 +326,7 @@ export class ThreadGroupStore {
 
   /** An answer can arrive after a later one, so the newer list stays. */
   #take(list: ThreadFolderState): void {
-    const mode = list.mode === "code" ? "code" : "work";
+    const mode = list.mode === THREAD_ROUTE.checkout ? THREAD_ROUTE.checkout : THREAD_ROUTE.folder;
     const held = this.#lists.get(mode);
     if (held === undefined || held.version < list.version) this.#lists.set(mode, list);
   }

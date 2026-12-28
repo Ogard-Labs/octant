@@ -7,7 +7,7 @@ import type {
 import { useMemo } from "react";
 import { useThreadTaskList } from "../transcript/threadTaskLists";
 import type { DockUtilityLauncherReference } from "./DockUtilityLauncher";
-import type { ChatThreadNavigationItem } from "./navigationModel";
+import type { ThreadNavigationItem } from "./navigationModel";
 import type { RightUtilityDockSurfaceId } from "./rightUtilityDockModel";
 import { useThreadBoardCard } from "./useThreadBoardCard";
 
@@ -15,10 +15,10 @@ import { useThreadBoardCard } from "./useThreadBoardCard";
 export interface DockLiveThread {
   readonly threadId: string;
   /** The thread's row in the sidebar's list; absent while the list has not named it. */
-  readonly row?: ChatThreadNavigationItem | undefined;
-  /** The board read that counts a Code thread's changed files; absent for the other modes. */
+  readonly row?: ThreadNavigationItem | undefined;
+  /** The board read that counts a checkout thread's changed files; absent for the other modes. */
   readonly loadBoard?: ((query: CodeBoardQuery) => Promise<CodeBoardView>) | undefined;
-  /** Moves when the host reports a change to the Code threads. */
+  /** Moves when the host reports a change to the checkout threads. */
   readonly changeRevision: number;
   readonly onOpenPullRequest: (identity: ThreadBoardPullRequestIdentity, title: string) => void;
 }

@@ -1,3 +1,4 @@
+import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   CanvasHtmlImportResult,
   decodeCanvasHtmlImportRequest,
@@ -18,7 +19,7 @@ import { MobileInboxFailure, type MobileRemoteTransport } from "./mobileInboxCli
  * a device its own person paired: a shell in a local Project (one it opens,
  * or one the person opened elsewhere and picks up here), its Private page for
  * that Project, and an HTML page imported into a new Canvas. The host decides
- * everything that matters (the Project is local and active, a Work Project's
+ * everything that matters (the Project is local and active, a folder Project's
  * Developer tools are on, which shells this device may pick up, a shell it
  * opened ends when it is revoked, a profile page stays at a window); these
  * calls carry the command and return the host's typed answer.
@@ -72,7 +73,7 @@ export async function sendMobileProjectBrowser(
 
 /**
  * The authority a Canvas import asks for, the same a Canvas created from a
- * Chat thread asks for: tools only, at Plan. The import widens nothing.
+ * text thread asks for: tools only, at Plan. The import widens nothing.
  */
 const CANVAS_IMPORT_AUTHORITY = {
   filesystem: false,
@@ -86,12 +87,12 @@ const CANVAS_IMPORT_AUTHORITY = {
 } as const;
 
 /**
- * An HTML page brought into a new Canvas from a Chat thread on the phone. A
+ * An HTML page brought into a new Canvas from a text thread on the phone. A
  * device has no workspace on the host, so the request names the thread's
  * Project (or none) in its workspace scope and the host checks it before it
  * journals anything.
  */
-export function mobileChatCanvasHtmlImport(input: {
+export function mobileFolderlessCanvasHtmlImport(input: {
   readonly requestId: string;
   readonly threadId: string;
   readonly projectId: string | undefined;
@@ -107,8 +108,8 @@ export function mobileChatCanvasHtmlImport(input: {
     kind: "canvas-html-import",
     requestId: input.requestId,
     hostId: LOCAL_HOST_ID,
-    mode: "chat",
-    workspace: { kind: "chat-virtual", projectId: input.projectId ?? null },
+    mode: THREAD_ROUTE.text,
+    workspace: { kind: THREAD_WORKSPACE.text, projectId: input.projectId ?? null },
     originThreadId: input.threadId,
     requestedAuthority: CANVAS_IMPORT_AUTHORITY,
     source: input.source,

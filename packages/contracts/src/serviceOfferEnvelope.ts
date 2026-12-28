@@ -1,3 +1,4 @@
+import { ThreadStream } from "./threadRoute";
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { UtcTimestamp } from "./events";
@@ -28,7 +29,7 @@ export const ServiceOfferEnvelope = Schema.StructWithRest(
   Schema.Struct({
     offerId: ServiceOfferId,
     kind: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(64)),
-    threadKind: Schema.Literals(["chat-thread", "work-thread", "code-thread"]),
+    threadKind: ThreadStream,
     scopeId: ImageGenerationScopeId,
     requestedAt: UtcTimestamp,
   }),

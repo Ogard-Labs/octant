@@ -83,7 +83,7 @@ describe("CanvasGeneratorDialog", () => {
     expect(screen.getByRole("heading", { level: 2, name: "New look" })).toHaveClass(
       "octant-dialog__title",
     );
-    expect(dialog).toHaveAccessibleDescription(/An agent makes it in a new Chat thread/);
+    expect(dialog).toHaveAccessibleDescription(/An agent makes it in a new thread/);
     const model = screen.getByRole("button", { name: "Model that makes it" });
     expect(model).toHaveTextContent("first");
     await userEvent.click(model);
@@ -95,7 +95,7 @@ describe("CanvasGeneratorDialog", () => {
       title: "New look",
       prompt: expect.stringContaining("What I want: Calm, an ink-blue accent"),
       selection: { providerInstanceId: "b", modelId: "second" },
-      place: { kind: "chat" },
+      place: { kind: "folderless" },
       pictures: [],
     });
     expect(screen.queryByLabelText("Where")).toBeNull();
@@ -195,7 +195,7 @@ describe("CanvasGeneratorDialog", () => {
         screen.getByRole("textbox", { name: "Picture in this Project" }),
         "brand/moodboard.png{Enter}",
       );
-      await userEvent.selectOptions(screen.getByLabelText("Where"), "chat");
+      await userEvent.selectOptions(screen.getByLabelText("Where"), "folderless");
       expect(screen.getByRole("button", { name: "Model that makes it" })).toHaveTextContent(
         "first",
       );
@@ -204,7 +204,7 @@ describe("CanvasGeneratorDialog", () => {
       await waitFor(() => expect(onStart).toHaveBeenCalledOnce());
       expect(onStart).toHaveBeenCalledWith(
         expect.objectContaining({
-          place: { kind: "chat" },
+          place: { kind: "folderless" },
           selection: { providerInstanceId: "a", modelId: "first" },
           prompt: expect.not.stringContaining("References:"),
         }),

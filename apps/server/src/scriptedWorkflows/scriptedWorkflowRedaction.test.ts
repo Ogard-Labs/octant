@@ -206,7 +206,7 @@ describe("scripted workflow redaction", () => {
     }
   });
 
-  it("keeps a secret in an agent step's brief out of the Work turn's journal", async () => {
+  it("keeps a secret in an agent step's brief out of the folder turn's journal", async () => {
     const host = await RealWorkflowHost.create();
     hosts.push(host);
     await host.start();

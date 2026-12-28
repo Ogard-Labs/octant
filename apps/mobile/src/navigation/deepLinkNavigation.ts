@@ -36,7 +36,7 @@ export function threadRowForScreen(row: MobileInboxRow, rows: ReadonlyArray<Mobi
 
 /**
  * A link without a mode is refused rather than opened as Chat: guessing the
- * mode opened Work and Code threads in the wrong screen.
+ * mode opened folder and checkout threads in the wrong screen.
  */
 export function inboxRowFromDeepLinkTarget(
   target: MobileDeepLinkTarget,

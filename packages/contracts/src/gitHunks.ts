@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { NonNegativeInt } from "./schemaPrimitives";
-import { CodeDigest, CodeRelativePath } from "./code";
+import { CodeDigest, CodeRelativePath } from "./checkoutThreads";
 
 export const MAX_CODE_GIT_HUNK_PATCH_BYTES = 256 * 1024;
 export const MAX_CODE_GIT_HUNKS = 2_048;

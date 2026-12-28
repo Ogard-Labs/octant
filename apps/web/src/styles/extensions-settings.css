@@ -696,11 +696,6 @@
   font-size: var(--oct-text-sm);
 }
 
-.extensions-settings__pin-type {
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-}
-
 /* Where a package works, under its source line. */
 .extcard-fit {
   grid-column: 2 / -1;

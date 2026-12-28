@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { ModelPickerSelection } from "@octant/domain";
 import { describe, expect, it, vi } from "vitest";
@@ -18,7 +19,7 @@ function request(overrides: Partial<CanvasGeneratorRequest> = {}): CanvasGenerat
     title: "New look",
     prompt: "Make a new look for my artifacts.",
     selection,
-    place: { kind: "chat" },
+    place: { kind: "folderless" },
     pictures: [],
     ...overrides,
   };
@@ -42,8 +43,8 @@ function port(
 ) {
   let uploads = 0;
   const execute = vi.fn(async (command: { readonly kind: string }) => {
-    if (command.kind === "create-chat-thread") return { kind: "thread-created", thread };
-    if (command.kind === "change-chat-provider") {
+    if (command.kind === THREAD_COMMAND.text.create) return { kind: "thread-created", thread };
+    if (command.kind === THREAD_COMMAND.text.changeProvider) {
       return {
         kind: "thread-updated",
         thread: { ...thread, version: 2, providerInstanceId: "b", modelId: "second" },
@@ -85,8 +86,8 @@ function port(
     openDraftThread: vi.fn(async () => undefined),
   };
   const value = {
-    chat: { execute, upload, discard, reportError, lastExecuteError: { current: undefined } },
-    chatProjectId: undefined,
+    textClient: { execute, upload, discard, reportError, lastExecuteError: { current: undefined } },
+    memoryProjectId: undefined,
     openThread: vi.fn(async () => true),
     readThreadVersion,
     seedDraft: vi.fn(),
@@ -117,7 +118,7 @@ function port(
 }
 
 describe("starting the generator's thread", () => {
-  it("starts a Chat thread on the chosen model and sends the message with the pictures attached", async () => {
+  it("starts a text thread on the chosen model and sends the message with the pictures attached", async () => {
     const started = port();
     const refused = await startCanvasGeneratorThread(
       request({ pictures: [picture("reference-1.png"), picture("reference-2.png")] }),
@@ -125,7 +126,7 @@ describe("starting the generator's thread", () => {
     );
     expect(refused).toBeUndefined();
     expect(started.execute).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: "change-chat-provider", modelId: "second" }),
+      expect.objectContaining({ kind: THREAD_COMMAND.text.changeProvider, modelId: "second" }),
     );
     expect(started.upload).toHaveBeenCalledTimes(2);
     expect(started.upload).toHaveBeenCalledWith(
@@ -137,7 +138,7 @@ describe("starting the generator's thread", () => {
     );
     const sent = started.execute.mock.calls
       .map(([command]) => command as { readonly kind: string; readonly attachmentIds?: unknown })
-      .find((command) => command.kind === "send-chat-turn");
+      .find((command) => command.kind === THREAD_COMMAND.text.sendTurn);
     expect(sent).toMatchObject({ expectedVersion: 4, prompt: "Make a new look for my artifacts." });
     expect(sent?.attachmentIds).toHaveLength(2);
     expect(started.closeDialog).toHaveBeenCalledOnce();
@@ -149,7 +150,7 @@ describe("starting the generator's thread", () => {
     await startCanvasGeneratorThread(request(), started.value);
     expect(started.readThreadVersion).not.toHaveBeenCalled();
     expect(started.execute).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: "send-chat-turn", expectedVersion: 2 }),
+      expect.objectContaining({ kind: THREAD_COMMAND.text.sendTurn, expectedVersion: 2 }),
     );
   });
 
@@ -174,7 +175,7 @@ describe("starting the generator's thread", () => {
       started.value,
     );
     expect(started.execute).not.toHaveBeenCalledWith(
-      expect.objectContaining({ kind: "send-chat-turn" }),
+      expect.objectContaining({ kind: THREAD_COMMAND.text.sendTurn }),
     );
     expect(started.seedDraft).toHaveBeenCalledWith(
       "thread-1",
@@ -191,7 +192,7 @@ describe("starting the generator's thread", () => {
     );
     expect(started.discard).toHaveBeenCalledOnce();
     expect(started.execute).not.toHaveBeenCalledWith(
-      expect.objectContaining({ kind: "send-chat-turn" }),
+      expect.objectContaining({ kind: THREAD_COMMAND.text.sendTurn }),
     );
     expect(started.seedDraft).toHaveBeenCalledWith(
       "thread-1",
@@ -215,10 +216,10 @@ describe("starting the generator's thread", () => {
     expect(started.upload).not.toHaveBeenCalled();
     expect(started.actions.resetNewTaskDraft).toHaveBeenCalledWith("code");
     expect(started.drafts.write).toHaveBeenCalledWith(
-      "code:new-thread",
+      "thread.checkout:new-thread",
       "Make a new look for my artifacts.",
     );
-    expect(started.drafts.writeImages).toHaveBeenCalledWith("code:new-thread", pictures);
+    expect(started.drafts.writeImages).toHaveBeenCalledWith("thread.checkout:new-thread", pictures);
     expect(started.projects()).toEqual({ code: projectId });
     expect(started.linked()).toEqual({
       code: { mode: "code", providerInstanceId: "b", modelId: "second" },

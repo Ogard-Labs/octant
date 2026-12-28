@@ -1,8 +1,9 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { SettingsSettingId } from "@octant/contracts";
 import type { ShellSettings } from "@octant/contracts/shell";
 import { effectiveThreadSettleRules } from "@octant/domain/thread-completion-policy";
-import { ChatSettingsView } from "../chat/ChatSettingsView";
-import { CodeSettingsView } from "../code/CodeSettingsView";
+import { FolderlessSettingsView } from "../folderless/FolderlessSettingsView";
+import { CheckoutSettingsView } from "../checkout/CheckoutSettingsView";
 import type { SettingsViewProps } from "../shell/SettingsView";
 import {
   REPLY_DETAIL_DESCRIPTIONS,
@@ -12,7 +13,7 @@ import {
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
-import { WorkSettingsView } from "../work/WorkSettingsView";
+import { FolderSettingsView } from "../folder/FolderSettingsView";
 import {
   NextMessageSuggestionsModeSetting,
   NextMessageSuggestionsSettings,
@@ -31,31 +32,30 @@ export interface ThreadsSettingsProps extends Pick<
   SettingsViewProps,
   "onSettingsChange" | "settings"
 > {
-  readonly chatController: SettingsViewProps["chatController"];
-  readonly codeController: SettingsViewProps["codeController"];
+  readonly folderlessThreadController: SettingsViewProps["folderlessThreadController"];
+  readonly checkoutThreadController: SettingsViewProps["checkoutThreadController"];
   readonly providerController: SettingsViewProps["providerController"];
-  readonly workSettings: SettingsViewProps["workSettings"];
+  readonly folderSettings: SettingsViewProps["folderSettings"];
   readonly focusedSetting: SettingsSettingId | undefined;
   readonly onOpenProviders: () => void;
 }
 
 /**
  * Settings › Threads: how a new thread starts, what sending and answers do,
- * when a thread settles, and the two earlier kinds of thread in one closed
- * fold at the end, because most people never open them.
+ * when a thread settles, and visibility and defaults for optional scopes.
  */
 export function ThreadsSettings(props: ThreadsSettingsProps) {
   const { focusedSetting } = props;
   return (
     <div className="settings-section-stack" id="settings-code">
-      {props.codeController?.bootstrap === undefined ? null : (
-        <CodeSettingsView
+      {props.checkoutThreadController?.bootstrap === undefined ? null : (
+        <CheckoutSettingsView
           part="threads"
           providerSnapshot={props.providerController?.snapshot}
           focusedSetting={focusedSetting}
           onOpenProviders={props.onOpenProviders}
-          onUpdate={props.codeController.updateSettings}
-          settings={props.codeController.bootstrap.settings}
+          onUpdate={props.checkoutThreadController.updateSettings}
+          settings={props.checkoutThreadController.bootstrap.settings}
         />
       )}
       <SettingsSection title="Composer">
@@ -108,45 +108,44 @@ export function ThreadsSettings(props: ThreadsSettingsProps) {
         </div>
       </SettingsSection>
       <SettledThreadSettings {...props} />
-      <EarlierThreadKindSettings {...props} />
+      <ThreadVisibilitySettings {...props} />
     </div>
   );
 }
 
 /**
- * Text conversations and folder threads, each with whether it shows and what
- * a new one starts with. The fold is always here: general threads replaced
- * both for new work, but neither kind is retired.
+ * Keep both visibility controls available even when both scopes are hidden.
+ * Changing a default never changes an existing thread's access.
  */
-function EarlierThreadKindSettings(props: ThreadsSettingsProps) {
+function ThreadVisibilitySettings(props: ThreadsSettingsProps) {
   const { focusedSetting, settings } = props;
-  const showChat = (
+  const showTextThreads = (
     <SettingRow
       description="They have no file or shell access, and hidden ones stay saved."
-      focused={focusedSetting === settingId("enable-chat")}
+      focused={focusedSetting === settingId("enable-text-threads")}
       label="Show text conversations"
       scope="app"
-      settingId="enable-chat"
+      settingId="enable-text-threads"
     >
       <OctantSwitch
-        checked={settings.chatEnabled}
+        checked={settings.textThreadsEnabled}
         label="Show text conversations"
-        onCheckedChange={(checked) => props.onSettingsChange({ chatEnabled: checked })}
+        onCheckedChange={(checked) => props.onSettingsChange({ textThreadsEnabled: checked })}
       />
     </SettingRow>
   );
-  const showWork = (
+  const showFolderThreads = (
     <SettingRow
       description="Threads that work in one folder, which stay saved while hidden."
-      focused={focusedSetting === settingId("enable-work")}
+      focused={focusedSetting === settingId("enable-folder-threads")}
       label="Show folder threads"
       scope="app"
-      settingId="enable-work"
+      settingId="enable-folder-threads"
     >
       <OctantSwitch
-        checked={settings.workEnabled}
+        checked={settings.folderThreadsEnabled}
         label="Show folder threads"
-        onCheckedChange={(checked) => props.onSettingsChange({ workEnabled: checked })}
+        onCheckedChange={(checked) => props.onSettingsChange({ folderThreadsEnabled: checked })}
       />
     </SettingRow>
   );
@@ -156,54 +155,54 @@ function EarlierThreadKindSettings(props: ThreadsSettingsProps) {
       props.onSettingsChange({ nextMessageSuggestions: next }),
     value: settings.nextMessageSuggestions,
   };
-  const chatRows = (
+  const textThreadRows = (
     <>
-      {showChat}
-      <NextMessageSuggestionsModeSetting {...suggestions} mode="chat" />
+      {showTextThreads}
+      <NextMessageSuggestionsModeSetting {...suggestions} mode={THREAD_ROUTE.text} />
     </>
   );
-  const workRows = (
+  const folderThreadRows = (
     <>
-      {showWork}
-      <NextMessageSuggestionsModeSetting {...suggestions} mode="work" />
+      {showFolderThreads}
+      <NextMessageSuggestionsModeSetting {...suggestions} mode={THREAD_ROUTE.folder} />
     </>
   );
   return (
-    <SettingsSection title="Earlier thread kinds">
+    <SettingsSection title="Visibility and defaults">
       <div className="setgroup">
         <SettingsFold
-          state={earlierKindsShown(settings)}
+          state={threadVisibilitySummary(settings)}
           title="Text conversations and folder threads"
         >
-          {props.chatController?.bootstrap === undefined ? (
-            <SettingGroup label="Text conversations">{chatRows}</SettingGroup>
+          {props.folderlessThreadController?.bootstrap === undefined ? (
+            <SettingGroup label="Text conversations">{textThreadRows}</SettingGroup>
           ) : (
-            <ChatSettingsView
-              {...(props.chatController.settingsMessage === undefined
+            <FolderlessSettingsView
+              {...(props.folderlessThreadController.settingsMessage === undefined
                 ? {}
-                : { message: props.chatController.settingsMessage })}
+                : { message: props.folderlessThreadController.settingsMessage })}
               focusedSetting={focusedSetting}
-              leading={chatRows}
+              leading={textThreadRows}
               onOpenProviders={props.onOpenProviders}
-              onUpdate={props.chatController.updateSettings}
+              onUpdate={props.folderlessThreadController.updateSettings}
               {...(props.providerController?.snapshot === undefined
                 ? {}
                 : { providerSnapshot: props.providerController.snapshot })}
-              settings={props.chatController.bootstrap.settings}
+              settings={props.folderlessThreadController.bootstrap.settings}
             />
           )}
-          {props.workSettings === undefined ? (
+          {props.folderSettings === undefined ? (
             <SettingGroup label="Folder threads">
-              {workRows}
+              {folderThreadRows}
               <SettingsState kind="empty">
                 What new folder threads start with is set on the computer running Octant.
               </SettingsState>
             </SettingGroup>
           ) : (
-            <WorkSettingsView
-              controller={props.workSettings}
+            <FolderSettingsView
+              controller={props.folderSettings}
               focusedSetting={focusedSetting}
-              leading={workRows}
+              leading={folderThreadRows}
               onOpenProviders={props.onOpenProviders}
               providerSnapshot={props.providerController?.snapshot}
             />
@@ -214,10 +213,12 @@ function EarlierThreadKindSettings(props: ThreadsSettingsProps) {
   );
 }
 
-function earlierKindsShown(settings: Pick<ShellSettings, "chatEnabled" | "workEnabled">): string {
-  if (settings.chatEnabled && settings.workEnabled) return "Both shown";
-  if (settings.chatEnabled) return "Folder threads hidden";
-  return settings.workEnabled ? "Text conversations hidden" : "Both hidden";
+function threadVisibilitySummary(
+  settings: Pick<ShellSettings, "textThreadsEnabled" | "folderThreadsEnabled">,
+): string {
+  if (settings.textThreadsEnabled && settings.folderThreadsEnabled) return "Both shown";
+  if (settings.textThreadsEnabled) return "Folder threads hidden";
+  return settings.folderThreadsEnabled ? "Text conversations hidden" : "Both hidden";
 }
 
 /** One switch for each rule that settles a thread on its own. */

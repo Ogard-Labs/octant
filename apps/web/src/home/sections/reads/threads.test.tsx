@@ -5,7 +5,7 @@ import type { HomeSections } from "@octant/contracts/shell";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import type { ChatThreadNavigationItem } from "../../../shell/navigationModel";
+import type { ThreadNavigationItem } from "../../../shell/navigationModel";
 import { HomeSectionsView } from "../HomeSectionsView";
 import { codeBoardCard, workBoardCard } from "../../../threadBoard/boardCards.test-fixtures";
 import {
@@ -17,7 +17,7 @@ import {
 } from "../HomeSectionsView.test-fixtures";
 import type { HomeReadSources } from "./sources";
 
-function thread(index: number, overrides: Partial<ChatThreadNavigationItem> = {}) {
+function thread(index: number, overrides: Partial<ThreadNavigationItem> = {}) {
   return {
     mode: "code" as const,
     thread: {
@@ -52,7 +52,7 @@ function board(
 const ONE_ID = "00000000-0000-4000-8000-000000007101";
 
 describe("Recent work on Home", () => {
-  it("merges conversations with the board's Code threads and opens each kind even with one id", async () => {
+  it("merges conversations with the board's checkout threads and opens each kind even with one id", async () => {
     const user = userEvent.setup();
     const openEntry = vi.fn();
     const openThread = vi.fn();
@@ -92,7 +92,7 @@ describe("Recent work on Home", () => {
     expect(openEntry).toHaveBeenCalledExactlyOnceWith(boardEntry(code));
   });
 
-  it("says where a Work thread stands once the board has read it", async () => {
+  it("says where a folder thread stands once the board has read it", async () => {
     const base = homeSources();
     renderSection("recent-work", {
       ...base,
@@ -115,7 +115,7 @@ describe("Recent work on Home", () => {
 
   it("leaves out threads that run or wait, and those put away", async () => {
     const base = homeSources();
-    const chat = (index: number, overrides: Partial<ChatThreadNavigationItem>) => ({
+    const chat = (index: number, overrides: Partial<ThreadNavigationItem>) => ({
       mode: "chat" as const,
       thread: thread(index, { activity: "idle", ...overrides }).thread,
     });
@@ -434,7 +434,7 @@ describe("Pinned threads on Home", () => {
             updatedAt: new Date(NOW - 8 * 60_000).toISOString(),
           },
           {
-            // A Chat thread filed under no Project names none.
+            // A text thread filed under no Project names none.
             mode: "chat",
             threadId: "code-1",
             title: "Naming ideas",
@@ -510,7 +510,7 @@ describe("Pinned threads on Home", () => {
       },
     });
 
-  it("draws a pinned Code thread the board has read as Recent work draws it, with its state at the row's end", async () => {
+  it("draws a pinned checkout thread the board has read as Recent work draws it, with its state at the row's end", async () => {
     const user = userEvent.setup();
     const onOpenEntry = vi.fn();
     const base = homeSources();
@@ -547,7 +547,7 @@ describe("Pinned threads on Home", () => {
     expect(onOpenEntry).toHaveBeenCalledExactlyOnceWith(boardEntry(card));
   });
 
-  it("gives a pinned Code thread one age in Recent work and in Pinned threads, the sidebar row's", async () => {
+  it("gives a pinned checkout thread one age in Recent work and in Pinned threads, the sidebar row's", async () => {
     const base = homeSources();
     const threeDaysAgo = new Date(NOW - 3 * 24 * 60 * 60_000 - 60_000).toISOString();
     // The board's time moved when the host last looked at the thread's checkout;
@@ -628,7 +628,7 @@ describe("Pinned threads on Home", () => {
 });
 
 describe("Handovers on Home", () => {
-  it("shows the checkpoint time and opens the paused Work thread only after confirmation", async () => {
+  it("shows the checkpoint time and opens the paused folder thread only after confirmation", async () => {
     const open = vi.fn();
     const item = {
       moveId: "checkpoint",

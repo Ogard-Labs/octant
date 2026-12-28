@@ -4,14 +4,14 @@ import { findThreadMatches } from "./findMatches";
 describe("Find in thread", () => {
   const rows = [
     { key: "above" },
-    { key: "work:7", findText: ["Check [A].", "[A] and [a]"] },
-    { key: "chat:9", findText: ["Åpne", undefined] },
+    { key: "thread.folder:7", findText: ["Check [A].", "[A] and [a]"] },
+    { key: "thread.text:9", findText: ["Åpne", undefined] },
   ];
   it("treats punctuation literally and finds individual occurrences across prompts and replies", () => {
     const hits = findThreadMatches(rows, "[a]").matches;
     expect(hits.map((hit) => hit.match)).toEqual(["[A]", "[A]", "[a]"]);
     expect(new Set(hits.map((hit) => hit.id)).size).toBe(3);
-    expect(findThreadMatches(rows, "  åpne ").matches[0]?.rowKey).toBe("chat:9");
+    expect(findThreadMatches(rows, "  åpne ").matches[0]?.rowKey).toBe("thread.text:9");
     expect(findThreadMatches(rows, "  ").matches).toHaveLength(0);
   });
   it("keeps the selected match stable after loading an earlier page", () => {
@@ -33,7 +33,7 @@ describe("Find in thread", () => {
   });
   it("bounds how many excerpts a very long row can allocate", () => {
     const { matches, more } = findThreadMatches(
-      [{ key: "code:2", findText: [".".repeat(5000)] }],
+      [{ key: "thread.checkout:2", findText: [".".repeat(5000)] }],
       ".",
     );
     expect(matches).toHaveLength(500);

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   ThemePresetId,
   ThemeSemanticOverrides,
@@ -166,7 +167,7 @@ export function createThemeAgentTools(deps: ThemeAgentToolDeps): AppManagedToolS
   const allowlist = deps.toolConstraints ?? [];
   const port: PlatformToolHostPort = {
     turn: {
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       inPlan: () => deps.readPosture?.() === "plan",
       fullAccess: () => deps.readPosture?.() === "full-access",
       ...(deps.readStrict === undefined ? {} : { strict: deps.readStrict }),

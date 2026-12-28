@@ -1,10 +1,11 @@
-import { createCodeClient } from "@octant/client-runtime/code-client";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { createCheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import {
   AUTO_FIX_OFFER,
   MERGE_WHEN_READY_OFFER,
   PULL_REQUEST_HANDOFF_HEADING,
 } from "@octant/domain/code-pull-request-switch-policy";
-import { RowWatchHandoff, ThreadWatchHandoff } from "../code/PullRequestHandoff";
+import { RowWatchHandoff, ThreadWatchHandoff } from "../checkout/PullRequestHandoff";
 import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
 import {
   AutomationSummary,
@@ -28,7 +29,7 @@ import {
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { decodeForgeHost } from "@octant/contracts/forge-identity";
 import type { GitlabConnectionSnapshot } from "@octant/contracts/gitlab-connection";
-import type { CodeRelativePath } from "@octant/contracts/code";
+import type { CodeRelativePath } from "@octant/contracts/checkout-threads";
 import { buildTurnDiagnosticsReport } from "@octant/domain";
 import { decodeCodeBoardCard } from "@octant/contracts/code-operations";
 import type { HomeSections } from "@octant/contracts/shell";
@@ -38,32 +39,35 @@ import {
   type ActivityQuery,
   type ActivityView,
 } from "@octant/contracts/code-home-activity";
-import type { CodeTurnChangedFiles } from "@octant/contracts/code-operations";
+import type { CheckoutTurnChangedFiles } from "@octant/contracts/code-operations";
 import { CANVAS_DESIGN_BRIDGE_CHANNEL } from "@octant/contracts/canvas";
 import type { ConnectorAppRunOutcome } from "@octant/contracts/connector-apps";
 import { useState, type ReactNode } from "react";
 import { BrowserCaptureList } from "../browser/BrowserCaptureList";
 import { BrowserWorkspace } from "../browser/BrowserWorkspace";
 import { BrowserPagesContext, type BrowserPages } from "../shell/browserPages";
-import { CodeDiffPane } from "../code/CodeDiffPane";
-import { CodeProjectPullRequests } from "../code/CodeProjectPullRequests";
-import { CodeFilesViewer } from "../code/CodeFilesViewer";
-import { CodeTerminalPane } from "../code/CodeTerminalPane";
-import { ProjectPullRequestReviewPane } from "../code/ProjectPullRequestReviewPane";
+import { CodeDiffPane } from "../checkout/CodeDiffPane";
+import { CodeProjectPullRequests } from "../checkout/CodeProjectPullRequests";
+import { CodeFilesViewer } from "../checkout/CodeFilesViewer";
+import { CodeTerminalPane } from "../checkout/CodeTerminalPane";
+import { ProjectPullRequestReviewPane } from "../checkout/ProjectPullRequestReviewPane";
 import { DockProjectPullRequestReviewTool } from "../shell/DockProjectPullRequestReviewTool";
-import { PullRequestActionsContext, type PullRequestActions } from "../code/PullRequestActionsMenu";
+import {
+  PullRequestActionsContext,
+  type PullRequestActions,
+} from "../checkout/PullRequestActionsMenu";
 import {
   PullRequestCatalogContext,
   type PullRequestCatalog,
-} from "../code/PullRequestReferenceCatalog";
-import { CodeTurnChangedFilesCard } from "../code/CodeTurnChangedFilesCard";
+} from "../checkout/PullRequestReferenceCatalog";
+import { CheckoutTurnChangedFilesCard } from "../checkout/CheckoutTurnChangedFilesCard";
 import { ComposerInput } from "../composer/ComposerInput";
 import { ThreadComposer } from "../composer/ThreadComposer";
 import {
   FollowUpSuggestionContext,
   type ComposerOffers,
 } from "../followUps/FollowUpSuggestionChips";
-import { PermissionModePicker } from "../code/PermissionModePicker";
+import { PermissionModePicker } from "../checkout/PermissionModePicker";
 import { HomeSectionsView } from "../home/sections/HomeSectionsView";
 import { HomeWidgetGallery } from "../home/sections/HomeWidgetGallery";
 import type { HomeReadSources } from "../home/sections/reads/sources";
@@ -131,7 +135,7 @@ import {
 } from "./surfaceFixtures";
 
 /**
- * Scenes for the surfaces a Code thread works in: its transcript, and the
+ * Scenes for the surfaces a checkout thread works in: its transcript, and the
  * Terminal, Files, Review and Browser panes beside it, each drawn by the real
  * components over fixed data with no host behind them.
  */
@@ -212,7 +216,7 @@ const REPLY = `The editor lost focus because it was keyed by the draft revision,
 
 Run \`bun run test apps/web/src/composer\` to check it again.`;
 
-const CHANGED_FILES: CodeTurnChangedFiles = {
+const CHANGED_FILES: CheckoutTurnChangedFiles = {
   files: [
     {
       path: "apps/web/src/composer/ThreadComposer.tsx" as CodeRelativePath,
@@ -233,7 +237,7 @@ const FINISHED_RECEIPT: ThreadFinishedReceipt = {
   receipt: {
     receiptId: decodeFinishedReceiptId("11111111-1111-4111-8111-111111111111"),
     threadId: "22222222-2222-4222-8222-222222222222",
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     projectId: decodeProjectId("00000000-0000-4000-8000-000000000101"),
     turnId: "turn-1",
     summary: "The composer keeps focus after a send, and its tests prove it.",
@@ -260,7 +264,7 @@ const FINISHED_RECEIPT: ThreadFinishedReceipt = {
 
 function UserTurn(props: { readonly text: string; readonly at: string }) {
   return (
-    <article aria-label="Your message" className="code-thread-workspace__message turn-user">
+    <article aria-label="Your message" className="checkout-workspace__message turn-user">
       <div className="bubble">
         <SentMessageText text={props.text} />
       </div>
@@ -270,31 +274,31 @@ function UserTurn(props: { readonly text: string; readonly at: string }) {
 }
 
 /**
- * A Code thread's transcript as the workspace lays it out: a settled turn
+ * A checkout thread's transcript as the workspace lays it out: a settled turn
  * (its steps folded, then opened by the scene; the markdown reply, its code
  * in the editor's colours; the files it changed, the finished receipt and its
  * actions) and a second turn still
  * running a command. Built from the same parts and classes
- * `CodeThreadWorkspace` draws a turn with, minus the controller behind them.
+ * `CheckoutWorkspace` draws a turn with, minus the controller behind them.
  */
-function CodeTranscriptScene() {
+function CheckoutTranscriptScene() {
   const startedAt = beforeNow(14);
   const liveCommand = runningCommand(RUNNING_ACTIVITY, startedAt);
   return (
-    <section aria-label="Code thread" className="code-thread-workspace">
-      <div className="code-thread-workspace__conversation transcript-scroll">
-        <div className="code-thread-workspace__transcript thread-column">
+    <section aria-label="Thread conversation" className="checkout-workspace">
+      <div className="checkout-workspace__conversation transcript-scroll">
+        <div className="checkout-workspace__transcript thread-column">
           <UserTurn
             at={beforeNow(180)}
             text="The composer loses focus after I send. Find the cause, fix it and prove it."
           />
           <article
             aria-label="Assistant message"
-            className="code-thread-workspace__message turn-agent"
+            className="checkout-workspace__message turn-agent"
           >
             <TurnActivityRows activity={SETTLED_ACTIVITY} running={false} settled />
             <AssistantMessageBody body={REPLY} />
-            <CodeTurnChangedFilesCard changedFiles={CHANGED_FILES} proof={FINISHED_RECEIPT} />
+            <CheckoutTurnChangedFilesCard changedFiles={CHANGED_FILES} proof={FINISHED_RECEIPT} />
             <TurnActions
               answeredBy={{ modelId: "Octant Code", providerInstanceId: undefined }}
               at={beforeNow(60)}
@@ -307,7 +311,7 @@ function CodeTranscriptScene() {
           <UserTurn at={beforeNow(20)} text="Run the whole suite as well." />
           <article
             aria-label="Assistant message"
-            className="code-thread-workspace__message turn-agent"
+            className="checkout-workspace__message turn-agent"
           >
             <TurnHeader outcome="running" startedAt={startedAt} />
             <TurnActivityRows activity={RUNNING_ACTIVITY} running liveCommand={liveCommand} />
@@ -321,7 +325,7 @@ function CodeTranscriptScene() {
         </div>
       </div>
       <ThreadComposer
-        className="thread-composer code-thread-workspace__composer thread-column"
+        className="thread-composer checkout-workspace__composer thread-column"
         input={
           <ComposerInput
             aria-label="Follow-up message"
@@ -345,9 +349,9 @@ const REFERENCES_PROJECT_ID = CODE_PROJECT.id;
 
 /** A thread the window lists, named in the person's message. */
 const REFERENCED_THREAD_LISTS: ThreadReferenceLists = {
-  chat: [],
-  work: [],
-  code: [
+  [THREAD_ROUTE.text]: [],
+  [THREAD_ROUTE.folder]: [],
+  [THREAD_ROUTE.checkout]: [
     {
       threadId: "33333333-3333-4333-8333-333333333331",
       title: "Composer focus",
@@ -421,12 +425,12 @@ function ReadingReferencesScene() {
       <ThreadReferencesContext value={REFERENCED_THREAD_LISTS}>
         <PullRequestCatalogContext value={REFERENCE_CATALOG}>
           <MarkdownFileActionsContext value={{ openCitedFile: noop }}>
-            <section aria-label="Code thread" className="code-thread-workspace">
-              <div className="code-thread-workspace__conversation transcript-scroll">
-                <div className="code-thread-workspace__transcript thread-column">
+            <section aria-label="Thread conversation" className="checkout-workspace">
+              <div className="checkout-workspace__conversation transcript-scroll">
+                <div className="checkout-workspace__transcript thread-column">
                   <article
                     aria-label="Your message"
-                    className="code-thread-workspace__message turn-user"
+                    className="checkout-workspace__message turn-user"
                   >
                     <div className="bubble">
                       <SentMessageText
@@ -437,7 +441,7 @@ function ReadingReferencesScene() {
                   </article>
                   <article
                     aria-label="Assistant message"
-                    className="code-thread-workspace__message turn-agent"
+                    className="checkout-workspace__message turn-agent"
                   >
                     <AssistantMessageBody body={REFERENCES_REPLY} />
                   </article>
@@ -454,7 +458,7 @@ function ReadingReferencesScene() {
 /** A queue the host holds: three messages wait, one of them long, and nothing sends. */
 const HELD_QUEUE: QueueState = {
   snapshot: decodeThreadMessageQueueSnapshot({
-    scope: { mode: "code", threadId: SURFACE_IDS.thread },
+    scope: { mode: THREAD_ROUTE.checkout, threadId: SURFACE_IDS.thread },
     version: 3,
     paused: false,
     holdReason: "binding-changed",
@@ -467,7 +471,7 @@ const HELD_QUEUE: QueueState = {
       status: "queued",
       revision: 0,
       createdAt: beforeNow(30 - index * 10),
-      payload: { mode: "code", prompt },
+      payload: { mode: THREAD_ROUTE.checkout, prompt },
       ...(index === 2 ? { waitsForNextTurn: true } : {}),
     })),
   }),
@@ -521,7 +525,7 @@ function ControlRecipesScene() {
         <OctantStatusChip tone="neutral">Draft</OctantStatusChip>
       </div>
       <OctantAlert title="This folder is not a repository" tone="warning">
-        Code threads need a Git repository. Choose another folder, or start one here.
+        Choose a folder with a Git repository or create one here.
       </OctantAlert>
       <OctantAlert tone="danger">The provider signed out. Sign in again to continue.</OctantAlert>
       <OctantCard>
@@ -552,20 +556,20 @@ function ControlRecipesScene() {
 
 function MessageQueueScene() {
   return (
-    <section aria-label="Code thread" className="code-thread-workspace">
-      <div className="code-thread-workspace__conversation transcript-scroll">
-        <div className="code-thread-workspace__transcript thread-column">
+    <section aria-label="Thread conversation" className="checkout-workspace">
+      <div className="checkout-workspace__conversation transcript-scroll">
+        <div className="checkout-workspace__transcript thread-column">
           <UserTurn at={beforeNow(180)} text="Why did the composer tests fail on main?" />
           <article
             aria-label="Assistant message"
-            className="code-thread-workspace__message turn-agent"
+            className="checkout-workspace__message turn-agent"
           >
             <TurnHeader outcome="interrupted" reason="The provider stopped before it replied." />
           </article>
         </div>
       </div>
       <ThreadComposer
-        className="thread-composer code-thread-workspace__composer thread-column"
+        className="thread-composer checkout-workspace__composer thread-column"
         input={
           <ComposerInput
             aria-label="Follow-up message"
@@ -602,7 +606,7 @@ const PILL_TASKS: ThreadTaskProgress = {
 const QUEUED_MESSAGES: QueueState = {
   ...HELD_QUEUE,
   snapshot: decodeThreadMessageQueueSnapshot({
-    scope: { mode: "code", threadId: SURFACE_IDS.thread },
+    scope: { mode: THREAD_ROUTE.checkout, threadId: SURFACE_IDS.thread },
     version: 4,
     paused: false,
     items: ["Then open a pull request.", "And tell me what you left out."].map((prompt, index) => ({
@@ -610,7 +614,7 @@ const QUEUED_MESSAGES: QueueState = {
       status: "queued",
       revision: 0,
       createdAt: beforeNow(30 - index * 10),
-      payload: { mode: "code", prompt },
+      payload: { mode: THREAD_ROUTE.checkout, prompt },
     })),
   }),
 };
@@ -619,9 +623,9 @@ const QUEUED_MESSAGES: QueueState = {
 function ComposerPillsScene() {
   usePublishThreadTaskList(SURFACE_IDS.thread, PILL_TASKS);
   return (
-    <section aria-label="Code thread" className="code-thread-workspace">
-      <div className="code-thread-workspace__conversation transcript-scroll">
-        <div className="code-thread-workspace__transcript thread-column">
+    <section aria-label="Thread conversation" className="checkout-workspace">
+      <div className="checkout-workspace__conversation transcript-scroll">
+        <div className="checkout-workspace__transcript thread-column">
           <UserTurn at={beforeNow(180)} text="Round the total the same way everywhere." />
         </div>
       </div>
@@ -630,7 +634,7 @@ function ComposerPillsScene() {
       >
         <ThreadSubagentOpenContext value={noop}>
           <ThreadComposer
-            className="thread-composer code-thread-workspace__composer thread-column"
+            className="thread-composer checkout-workspace__composer thread-column"
             input={
               <ComposerInput
                 aria-label="Follow-up message"
@@ -664,7 +668,7 @@ const FOLLOW_UP_OFFERS: ComposerOffers = {
     suggestions: async () =>
       decodeThreadFollowUpSuggestions({
         threadId: SURFACE_IDS.thread,
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         projectId: CODE_PROJECT.id,
         suggestedBy: {
           providerInstanceId: "66000000-0000-4000-8000-000000000001",
@@ -695,22 +699,22 @@ const FOLLOW_UP_OFFERS: ComposerOffers = {
     dismiss: async () => await new Promise<never>(noop),
   },
   threadId: SURFACE_IDS.thread,
-  mode: "code",
+  mode: THREAD_ROUTE.checkout,
   onCreated: noop,
 };
 
 /** A finished turn whose reply offered what to do next, as cards over the composer. */
 function FollowUpCardsScene() {
   return (
-    <section aria-label="Code thread" className="code-thread-workspace">
-      <div className="code-thread-workspace__conversation transcript-scroll">
-        <div className="code-thread-workspace__transcript thread-column">
+    <section aria-label="Thread conversation" className="checkout-workspace">
+      <div className="checkout-workspace__conversation transcript-scroll">
+        <div className="checkout-workspace__transcript thread-column">
           <UserTurn at={beforeNow(180)} text="Round the total the same way everywhere." />
         </div>
       </div>
       <FollowUpSuggestionContext value={FOLLOW_UP_OFFERS}>
         <ThreadComposer
-          className="thread-composer code-thread-workspace__composer thread-column"
+          className="thread-composer checkout-workspace__composer thread-column"
           input={
             <ComposerInput
               aria-label="Follow-up message"
@@ -823,7 +827,7 @@ async function homeTurnsRead(): Promise<TurnDiagnosticsReport> {
       ended.setHours(hour, minute, 0, 0);
       return decodeTurnMetricsRecord({
         threadId: "66000000-0000-4000-8000-0000000000c1",
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         providerInstanceId: "66000000-0000-4000-8000-000000000001",
         modelId: "model-fast",
         stopReason,
@@ -844,7 +848,7 @@ function homeThread(
   activity: "working" | "idle",
 ): WorkingNowThread {
   return {
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     thread: {
       threadId: id,
       title,
@@ -908,7 +912,7 @@ const HOME_LINEAR_ISSUES = [
 
 /** One approval waiting on the person, as the host lists it. */
 const HOME_APPROVAL = {
-  mode: "code",
+  mode: THREAD_ROUTE.checkout,
   kind: "approval",
   projectId: String(CI_PROJECT),
   threadId: "thread-release",
@@ -1015,7 +1019,7 @@ function homeSources(): HomeReadSources {
     onOpenAll: noop,
   } as const;
   return {
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     now,
     needsYou: {
       pendingRequestClient: {
@@ -1025,7 +1029,7 @@ function homeSources(): HomeReadSources {
       feedRevision: 0,
       settings: {},
       workspace: {},
-      modes: ["code"],
+      modes: [THREAD_ROUTE.checkout],
       projectNames: HOME_PROJECT_NAMES,
       threadProviders: new Map(),
       now,
@@ -1039,7 +1043,7 @@ function homeSources(): HomeReadSources {
       onOpenRow: noop,
       onOpenRunning: noop,
       threads: HOME_THREADS,
-      modes: ["code"],
+      modes: [THREAD_ROUTE.checkout],
       projectNames: HOME_PROJECT_NAMES,
       providers: new Map(),
       boardFacts: new Map(),
@@ -1047,7 +1051,7 @@ function homeSources(): HomeReadSources {
     board: { status: "ready", entries: HOME_FINISHED, reread: noop, onOpenEntry: noop },
     finished: {
       threads: HOME_FINISHED.map(({ card }) => ({
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         thread: {
           threadId: String(card.threadId),
           title: card.title,
@@ -1375,7 +1379,7 @@ const HOME_ROUTINES_DUE_TODAY: ReadonlyArray<AutomationSummary> = [
     id: "33333333-3333-4333-8333-333333333301",
     displayName: "Morning PR triage",
     hostId: LOCAL_HOST_ID,
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     projectId: CI_PROJECT,
     lifecycle: "enabled",
     definitionRevision: 1,
@@ -1394,7 +1398,7 @@ const HOME_ROUTINES_DUE_TODAY: ReadonlyArray<AutomationSummary> = [
     id: "33333333-3333-4333-8333-333333333302",
     displayName: "Dependency audit",
     hostId: LOCAL_HOST_ID,
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     projectId: CI_PROJECT,
     lifecycle: "enabled",
     definitionRevision: 1,
@@ -1500,7 +1504,7 @@ function TerminalScene() {
         client={terminalClient()}
         createOperationId={() => SURFACE_IDS.operation}
         executionPolicy="full-access"
-        onAddSelectionToChat={noop}
+        onAddSelectionToThread={noop}
         onOpenAnotherTerminal={noop}
         result={TERMINAL_RESULT}
         scope={{ checkoutId: SURFACE_IDS.checkout, threadId: SURFACE_IDS.thread }}
@@ -1583,7 +1587,7 @@ const SCENE_PULL_REQUEST_DETAIL_VIEW = decodeCodeProjectPullRequestDetailView({
       "- [x] Update design specifications and visual scenes",
       "- [ ] Complete live packaged-app smoke",
     ].join("\n"),
-    diff: "diff --git a/apps/web/src/environment/CodeThreadEnvironment.tsx b/apps/web/src/environment/CodeThreadEnvironment.tsx\n--- a/apps/web/src/environment/CodeThreadEnvironment.tsx\n+++ b/apps/web/src/environment/CodeThreadEnvironment.tsx\n@@ -1,3 +1,3 @@\n-export const legacy = true;\n+export const workOrder = true;\n",
+    diff: "diff --git a/apps/web/src/environment/CheckoutEnvironment.tsx b/apps/web/src/environment/CheckoutEnvironment.tsx\n--- a/apps/web/src/environment/CheckoutEnvironment.tsx\n+++ b/apps/web/src/environment/CheckoutEnvironment.tsx\n@@ -1,3 +1,3 @@\n-export const legacy = true;\n+export const workOrder = true;\n",
     diffTruncated: false,
     commits: [
       {
@@ -1594,12 +1598,12 @@ const SCENE_PULL_REQUEST_DETAIL_VIEW = decodeCodeProjectPullRequestDetailView({
     ],
     files: [
       {
-        path: "apps/web/src/environment/CodeThreadEnvironment.tsx",
+        path: "apps/web/src/environment/CheckoutEnvironment.tsx",
         additions: 42,
         deletions: 18,
       },
       {
-        path: "apps/web/src/code/PullRequestActionsMenu.tsx",
+        path: "apps/web/src/checkout/PullRequestActionsMenu.tsx",
         additions: 112,
         deletions: 0,
       },
@@ -1622,7 +1626,7 @@ const SCENE_PULL_REQUEST_DETAIL_VIEW = decodeCodeProjectPullRequestDetailView({
 });
 
 const SCENE_PULL_REQUEST_ACTIONS: PullRequestActions = {
-  activeMode: "code",
+  activeMode: THREAD_ROUTE.checkout,
   openInSidePanel: noop,
   openAsTab: noop,
   openInBrowser: noop,
@@ -1634,7 +1638,7 @@ const SCENE_PULL_REQUEST_ACTIONS: PullRequestActions = {
 
 function ThreadAutoFixOfferScene() {
   const [client] = useState(() => ({
-    ...createCodeClient({
+    ...createCheckoutThreadClient({
       baseUrl: "http://127.0.0.1",
       windowCapability: "visual-check",
       fetch: async () => {
@@ -1657,7 +1661,7 @@ function ThreadAutoFixOfferScene() {
       }),
   }));
   return (
-    <section className="code-thread-workspace" aria-label="Code thread">
+    <section className="checkout-workspace" aria-label="Thread conversation">
       <div className="thread-column">
         <ThreadWatchHandoff
           client={client}
@@ -1773,9 +1777,9 @@ const TEST_SKIPS_DETAIL_VIEW = decodeCodeProjectPullRequestDetailView({
   detail: {
     ...SCENE_PULL_REQUEST_DETAIL_VIEW.detail,
     diff: [
-      ["apps/web/src/environment/CodeThreadEnvironment.test.tsx", 118, "keeps the order"],
+      ["apps/web/src/environment/CheckoutEnvironment.test.tsx", 118, "keeps the order"],
       [
-        "apps/web/src/environment/CodeThreadEnvironment.test.tsx",
+        "apps/web/src/environment/CheckoutEnvironment.test.tsx",
         204,
         "opens a pull request beside the thread when its number is pressed in the overview",
       ],
@@ -1869,7 +1873,7 @@ const CONNECTOR_APP_TURN: ConnectorAppTurn = {
     runConnectorApp: async (request) =>
       request.run ? { ...CONNECTOR_APP, page: CONNECTOR_APP_PAGE } : CONNECTOR_APP,
   },
-  mode: "work",
+  mode: THREAD_ROUTE.folder,
   threadId: String(SURFACE_IDS.thread),
   turnId: "request-1",
 };
@@ -1877,13 +1881,13 @@ const CONNECTOR_APP_TURN: ConnectorAppTurn = {
 /** A step whose connector answered with an app, running in the thread's own column. */
 function ConnectorAppScene() {
   return (
-    <section aria-label="Work thread" className="code-thread-workspace">
-      <div className="code-thread-workspace__conversation transcript-scroll">
-        <div className="code-thread-workspace__transcript thread-column">
+    <section aria-label="Thread workspace" className="checkout-workspace">
+      <div className="checkout-workspace__conversation transcript-scroll">
+        <div className="checkout-workspace__transcript thread-column">
           <UserTurn at={beforeNow(180)} text="What is the weather in Oslo today?" />
           <article
             aria-label="Assistant message"
-            className="code-thread-workspace__message turn-agent"
+            className="checkout-workspace__message turn-agent"
           >
             <TurnActivityRows
               activity={{
@@ -2326,9 +2330,9 @@ function BrowserNewPageScene() {
 function BrowserCapturesScene() {
   const [client] = useState(browserCapturesClient);
   return (
-    <section aria-label="Code thread" className="code-thread-workspace">
-      <div className="code-thread-workspace__conversation transcript-scroll">
-        <div className="code-thread-workspace__transcript thread-column">
+    <section aria-label="Thread conversation" className="checkout-workspace">
+      <div className="checkout-workspace__conversation transcript-scroll">
+        <div className="checkout-workspace__transcript thread-column">
           <BrowserCaptureList
             className="thread-column"
             client={client}
@@ -2360,7 +2364,7 @@ const INBOX_OTHER_COMPUTERS: DecisionAccess = {
     feedRevision: 0,
     settings: undefined,
     workspace: undefined,
-    modes: ["code"],
+    modes: [THREAD_ROUTE.checkout],
     now: Date.parse(VISUAL_NOW),
     projectNames: new Map(),
     onOpenThread: noop,
@@ -2422,8 +2426,8 @@ interface SurfaceRenderer {
 }
 
 export const SURFACE_RENDERERS: ReadonlyArray<SurfaceRenderer> = [
-  { id: "code-transcript", render: () => <CodeTranscriptScene /> },
-  { id: "code-transcript-end", render: () => <CodeTranscriptScene /> },
+  { id: "code-transcript", render: () => <CheckoutTranscriptScene /> },
+  { id: "code-transcript-end", render: () => <CheckoutTranscriptScene /> },
   { id: "message-queue", render: () => <MessageQueueScene /> },
   { id: "composer-pills", render: () => <ComposerPillsScene /> },
   { id: "composer-pills-agents", render: () => <ComposerPillsScene /> },
@@ -2438,7 +2442,7 @@ export const SURFACE_RENDERERS: ReadonlyArray<SurfaceRenderer> = [
     // The thread's chip loads with its own chunk and the issues resolve after
     // a debounce, so the picture waits for all three.
     settled: drawn(
-      '.code-thread-workspace:has(.turn-user .inline-reference):has(a.inline-reference[href*="linear.app"]):has(a.inline-reference[href*="/issues/12"])',
+      '.checkout-workspace:has(.turn-user .inline-reference):has(a.inline-reference[href*="linear.app"]):has(a.inline-reference[href*="/issues/12"])',
     ),
   },
   { id: "control-recipes", render: () => <ControlRecipesScene /> },

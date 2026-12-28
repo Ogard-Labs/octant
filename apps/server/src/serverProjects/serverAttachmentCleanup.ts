@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import {
   AggregateId,
@@ -9,7 +10,7 @@ import {
   UtcTimestamp,
   type CommittedAppend,
   type EventActor as EventActorValue,
-  type OctantMode,
+  type ThreadRoute,
 } from "@octant/contracts";
 import {
   PERSON_MEMORY_THREAD_UNTRACED,
@@ -83,12 +84,12 @@ export interface ServerAttachmentCleanupOptions {
   readonly connection: Pick<ServerConnection, "run"> &
     Partial<Pick<ServerConnection, "subscribeConnected" | "refusal">>;
   readonly store: Pick<ServerProjectStore, "addressOf">;
-  /** Resolves the bound server Project a Code or Work thread belongs to, if any. */
+  /** Resolves the bound server Project a checkout or folder thread belongs to, if any. */
   readonly serverProjectForThread: (
-    mode: OctantMode,
+    mode: ThreadRoute,
     threadId: string,
   ) => ServerProject | undefined;
-  /** Lists the Code and Work thread ids currently known to belong to a server Project. */
+  /** Lists the checkout and folder thread ids currently known to belong to a server Project. */
   readonly listThreadsForProject: (projectId: string) => ReadonlyArray<string>;
   readonly inlineTimeoutMs?: number;
   readonly drainTimeoutMs?: number;
@@ -252,10 +253,10 @@ export class ServerAttachmentCleanup {
    * blocked by SSH failures.
    */
   async removeForThreadScope(input: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
   }): Promise<ServerAttachmentThreadCleanupOutcome> {
-    if (input.mode === "chat") return { status: "skipped" };
+    if (input.mode === THREAD_ROUTE.text) return { status: "skipped" };
     const project = this.#options.serverProjectForThread(input.mode, input.threadId);
     if (project === undefined) return { status: "skipped" };
     return this.removeForThread({ project, threadId: input.threadId });
@@ -490,7 +491,7 @@ export class ServerAttachmentCleanup {
       } catch {
         continue;
       }
-      if (!mark.leavesNoTrace || mark.mode === "chat") continue;
+      if (!mark.leavesNoTrace || mark.mode === THREAD_ROUTE.text) continue;
       const project = this.#options.serverProjectForThread(mark.mode, String(mark.threadId));
       if (project === undefined) continue;
       this.#trackBackground(this.removeForThread({ project, threadId: String(mark.threadId) }));

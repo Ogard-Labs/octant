@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { MobileInboxRow } from "@octant/client-runtime";
 import {
   TODO_TITLE_MAX_CHARACTERS,
@@ -105,43 +107,43 @@ export function mobileTickCommand(todo: Todo): TodoCommand {
 /** What a Start fills the New thread page with. Nothing starts until the person sends. */
 export interface MobileTodoStartDraft {
   readonly prompt: string;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly projectId?: string;
 }
 
 /**
  * The title, and the notes under it, as the prompt. The mode follows the
  * to-do's first Project that lives on the computer new threads go to (a Code
- * Project starts Code, a Work Project starts Work); without one it is a Chat,
+ * Project starts Code, a folder Project starts Work); without one it is a Chat,
  * which the person can still change on the page.
  */
 export function mobileTodoStartDraft(
   todo: Todo,
   placement: {
     readonly hostId: string;
-    readonly workProjects: ReadonlyArray<{ readonly projectId: string }>;
-    readonly codeProjects: ReadonlyArray<{ readonly projectId: string }>;
+    readonly folderProjects: ReadonlyArray<{ readonly projectId: string }>;
+    readonly checkoutProjects: ReadonlyArray<{ readonly projectId: string }>;
   },
 ): MobileTodoStartDraft {
   const prompt = todo.notes === "" ? todo.title : `${todo.title}\n\n${todo.notes}`;
   for (const link of todo.projects) {
     if (String(link.hostId) !== placement.hostId) continue;
     const projectId = String(link.projectId);
-    if (placement.codeProjects.some((project) => project.projectId === projectId)) {
-      return { prompt, mode: "code", projectId };
+    if (placement.checkoutProjects.some((project) => project.projectId === projectId)) {
+      return { prompt, mode: THREAD_ROUTE.checkout, projectId };
     }
-    if (placement.workProjects.some((project) => project.projectId === projectId)) {
-      return { prompt, mode: "work", projectId };
+    if (placement.folderProjects.some((project) => project.projectId === projectId)) {
+      return { prompt, mode: THREAD_ROUTE.folder, projectId };
     }
   }
-  return { prompt, mode: "chat" };
+  return { prompt, mode: THREAD_ROUTE.text };
 }
 
 /** The thread a Start made, named by the computer that owns it. */
 export interface MobileStartedThread {
   readonly hostId: string;
   readonly threadId: string;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
 }
 
 export function mobileTodoLinkCommand(todoId: string, thread: MobileStartedThread): TodoCommand {

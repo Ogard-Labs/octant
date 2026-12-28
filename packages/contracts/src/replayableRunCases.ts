@@ -1,3 +1,4 @@
+import { FolderBoundRoute } from "./threadRoute";
 import { Schema } from "effect";
 import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { UtcTimestamp } from "./events";
@@ -27,13 +28,13 @@ export type ReplayableRunCaseModel = typeof ReplayableRunCaseModel.Type;
 
 /**
  * One replayable run case derived from a recorded finished report
- * (`thread.finished-receipt-recorded@1`) for a non-untraced Work or Code thread.
+ * (`thread.finished-receipt-recorded@1`) for a non-untraced folder or checkout thread.
  * Rebuilt idempotently from the journal and capped to the newest 200 cases.
  */
 export const ReplayableRunCase = Schema.Struct({
   receiptId: FinishedReceiptId,
   threadId: GuidString,
-  mode: Schema.Literals(["work", "code"]),
+  mode: FolderBoundRoute,
   request: Schema.Trimmed.check(
     Schema.isNonEmpty(),
     Schema.isMaxLength(MAX_REPLAYABLE_RUN_CASE_REQUEST_LENGTH),

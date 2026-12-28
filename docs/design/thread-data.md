@@ -198,7 +198,7 @@
 ## Data lifecycle
 
 - **Code check snoozes.** The host writes an indefinite Code snooze and
-  `code.check-wait-recorded@1` in one journal transaction. The snooze's
+  `thread.checkout.check-wait-recorded@1` in one journal transaction. The snooze's
   optional `checkWaitGeneration` is a fresh identifier for that choice,
   even for two choices at the same clock time. It selects the
   `code-check-wait` aggregate. Its payload holds only generation, owning
@@ -310,7 +310,7 @@
   refused that, below) is never purged: a thread-scoped purge refuses it as
   `invalid`, and a Project- or host-scoped purge passes over it. The one self-applying
   exception is startup journal compaction, which removes a
-  `code.checkout-observed@1` event only when the next event of the same
+  `checkout.observed@1` event only when the next event of the same
   checkout observes the identical state; it preserves every answer a
   projection, rebuild, subscription, or export can give and reports how many
   events it removed. It runs in one transaction per store, renumbers each
@@ -583,7 +583,7 @@
   queue as `steered` and is journaled as `thread.message-steered@1` on its
   own aggregate (the mode, the thread, the running turn's key: a Chat turn id, a Work request
   id or a Code operation id, the queue message id and the text), which the
-  Chat thread read (`ChatTurn.steeredMessages`), the Work turn projection and
+  Chat thread read (`FolderlessTurn.steeredMessages`), the Work turn projection and
   the Code conversation read attach to that turn, once per message, so replay
   and a rebuild show it where it was. A message steered into a Chat turn is
   part of what the person said in that turn (maintainer decision, 2026-12-13).

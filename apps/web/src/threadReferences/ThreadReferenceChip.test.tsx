@@ -1,13 +1,13 @@
 import { render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import { ThreadReferenceChip, type ThreadReferenceChipProps } from "./ThreadReferenceChip";
 import { listsOf } from "./threadReferenceLists.test-support";
 import { ThreadReferencesContext, useThreadReferenceLists } from "./ThreadReferences";
 import { useThreadReferences } from "./useThreadReferences";
 
-const thread: ChatThreadNavigationItem = {
+const thread: ThreadNavigationItem = {
   threadId: "thread-1",
   title: "Investigate stalled issues",
   projectId: "project-1",
@@ -39,7 +39,7 @@ describe("ThreadReferenceChip", () => {
     renderChip();
     expect(
       screen.getByRole("button", {
-        name: "Thread: Investigate stalled issues, Code, octant, Working 14m, Read-only",
+        name: "Thread: Investigate stalled issues, octant, Working 14m, Read-only",
       }),
     ).toBeVisible();
   });
@@ -96,10 +96,11 @@ describe("ThreadReferenceChip", () => {
     const user = userEvent.setup();
     renderChip({ threadId: "elsewhere", fallback: { mode: "work", placement: "Launch" } });
 
-    await user.click(screen.getByRole("button", { name: /Work, Launch/ }));
+    await user.click(screen.getByRole("button", { name: /Investigate stalled issues, Launch/ }));
 
     const card = await screen.findByRole("dialog", { name: "Thread details" });
-    expect(card).toHaveTextContent("Work · Launch");
+    expect(card).toHaveTextContent("Launch");
+    expect(card).not.toHaveTextContent("Work ·");
     expect(within(card).queryByRole("button", { name: "Open thread" })).not.toBeInTheDocument();
   });
 

@@ -1,6 +1,6 @@
 import { useContext, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import type { CodeNewThreadWorkspace } from "@octant/contracts/projects";
+import type { NewThreadWorkspace } from "@octant/contracts/projects";
 import { NewTaskDraftScopeContext, NewTaskDraftsContext } from "../composer/useNewTaskPrompt";
 import { EnvironmentComputerRow } from "../environment/EnvironmentComputerRow";
 import { EnvironmentPart, EnvironmentRow } from "../environment/EnvironmentGroup";
@@ -25,7 +25,7 @@ export interface DraftEnvironmentProps {
    * composer's Where. The choice made there wins once it is made.
    */
   readonly codeStart?:
-    | { readonly workspace: CodeNewThreadWorkspace; readonly branch?: string | undefined }
+    | { readonly workspace: NewThreadWorkspace; readonly branch?: string | undefined }
     | undefined;
 }
 

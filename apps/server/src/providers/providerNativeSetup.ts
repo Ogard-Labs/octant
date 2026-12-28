@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type {
   Project,
   ProjectId,
@@ -5,7 +7,7 @@ import type {
   ProviderInstance,
   ProviderInstanceId,
   ProviderNativeSetup,
-  WorkAccess,
+  FolderThreadAccess,
 } from "@octant/contracts";
 import {
   accountRunsAsItself,
@@ -26,14 +28,14 @@ export interface ProviderNativeSetupSources {
 
 /** Whether the person listed this provider under the Project's Trusted providers. */
 export function projectListsProvider(
-  project: Exclude<Project, { readonly type: "chat" }>,
+  project: Exclude<Project, { readonly type: typeof THREAD_ROUTE.text }>,
   driverKind: ProviderInstance["driverKind"],
 ): boolean {
   return (project.nativeProviders ?? []).some((kind) => kind === driverKind);
 }
 
 /**
- * Whether a Work or Code Project trusts a provider to load the Project's own
+ * Whether a folder or checkout Project trusts a provider to load the Project's own
  * code. Adding the Project in Octant is the person's trust decision for every
  * agent on its threads (maintainer decision, 2026-11-18), so outside Strict
  * every Project does. Strict restores Octant's limit: the Project's code
@@ -43,7 +45,7 @@ export function projectListsProvider(
  * way.
  */
 export function projectTrustsProvider(
-  project: Exclude<Project, { readonly type: "chat" }>,
+  project: Exclude<Project, { readonly type: typeof THREAD_ROUTE.text }>,
   driverKind: ProviderInstance["driverKind"],
   strict: boolean,
 ): boolean {
@@ -52,11 +54,11 @@ export function projectTrustsProvider(
 
 export interface SessionNativeSetupInput {
   readonly providerInstanceId: ProviderInstanceId;
-  /** The thread's Work or Code Project; absent for a Chat thread, whose Project has no folder. */
+  /** The thread's folder or checkout Project; absent for a text thread, whose Project has no folder. */
   readonly projectId?: ProjectId;
-  /** The Chat, Work, or Code thread the session serves; its own choice outranks the account's. */
+  /** The text, folder or checkout thread the session serves; its own choice outranks the account's. */
   readonly threadId?: string;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly executionPolicy: ProviderExecutionPolicy;
 }
 
@@ -81,10 +83,11 @@ export function sessionNativeSetup(
   const instance = sources.readProviderInstance(input.providerInstanceId);
   if (instance === undefined) return undefined;
   const project =
-    input.mode === "chat" || input.projectId === undefined
+    input.mode === THREAD_ROUTE.text || input.projectId === undefined
       ? undefined
       : sources.readProject(input.projectId);
-  const folderProject = project !== undefined && project.type !== "chat" ? project : undefined;
+  const folderProject =
+    project !== undefined && project.type !== THREAD_ROUTE.text ? project : undefined;
   const strict =
     input.threadId === undefined
       ? (sources.readDraftStrict?.() ?? true)
@@ -115,7 +118,7 @@ export function sessionProjectCodeTrusted(
 }
 
 /**
- * Resolves a Work or Code thread's app-managed tool level, including whether
+ * Resolves a folder or checkout thread's app-managed tool level, including whether
  * its launch loads a trusted Project's own provider configuration (`projectCode`).
  */
 export function appToolLevelForThread(
@@ -132,12 +135,12 @@ export function appToolLevelForThread(
         readonly id: unknown;
         readonly projectId: ProjectId;
         readonly providerInstanceId: ProviderInstanceId;
-        readonly access: WorkAccess;
+        readonly access: FolderThreadAccess;
         readonly fullAccessSandbox?: boolean | undefined;
       },
   strict: boolean,
 ): AppToolThreadLevel {
-  const mode = "executionPolicy" in thread ? "code" : "work";
+  const mode = "executionPolicy" in thread ? THREAD_ROUTE.checkout : THREAD_ROUTE.folder;
   const base = appToolThreadLevel(thread, strict);
   const projectCodeTrusted = sessionProjectCodeTrusted(
     { ...sources, readStrict: () => strict },

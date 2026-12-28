@@ -145,7 +145,7 @@ describe("a child's image generation", () => {
     expect((child.offers as { offer: ReturnType<typeof vi.fn> }).offer).toHaveBeenCalledWith(
       expect.objectContaining({
         windowId: CHILD_WINDOW,
-        offer: expect.objectContaining({ scopeId: CHILD_PARENT, threadKind: "code-thread" }),
+        offer: expect.objectContaining({ scopeId: CHILD_PARENT, threadKind: "thread.checkout" }),
       }),
     );
     expect((child.jobs as { enqueue: ReturnType<typeof vi.fn> }).enqueue).not.toHaveBeenCalled();
@@ -181,7 +181,7 @@ describe("a child's image generation", () => {
           {
             id: "a0000000-0000-4000-8000-000000000001",
             status: "completed",
-            threadKind: "code-thread",
+            threadKind: "thread.checkout",
             artifacts: [{ attachmentId: "a0000000-0000-4000-8000-000000000002" }],
           },
         ],

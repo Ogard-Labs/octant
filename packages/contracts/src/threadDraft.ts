@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { ProjectId } from "./projects";
 import { ProviderInstanceId, ProviderModelId, ProviderExecutionPolicy } from "./providers";
 
@@ -10,7 +10,7 @@ import { ProviderInstanceId, ProviderModelId, ProviderExecutionPolicy } from "./
  * policy before creation. The renderer carries only transient draft state.
  */
 export const ThreadCreationContext = Schema.Struct({
-  mode: OctantMode,
+  mode: ThreadRoute,
   projectId: Schema.optional(ProjectId),
   providerInstanceId: Schema.optional(ProviderInstanceId),
   modelId: Schema.optional(ProviderModelId),
@@ -24,7 +24,7 @@ export type ThreadCreationContext = typeof ThreadCreationContext.Type;
  * cross-Project thread.
  */
 export const NewThreadDraft = Schema.Struct({
-  mode: OctantMode,
+  mode: ThreadRoute,
   projectId: Schema.optional(ProjectId),
   promptText: Schema.optional(Schema.String.check(Schema.isMaxLength(100_000))),
   context: Schema.optional(ThreadCreationContext),

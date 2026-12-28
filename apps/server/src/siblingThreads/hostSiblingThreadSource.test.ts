@@ -4,16 +4,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
   decodeProviderInstanceId,
   decodeProviderModelId,
   decodeSiblingThreadId,
   decodeWindowId,
-  decodeWorkThreadId,
-  type CodeThread,
+  type ThreadWithCheckout,
   type Project,
-  type WorkThread,
+  type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import { SIBLING_THREAD_UNREACHABLE, isProviderAllowedByProjectPolicy } from "@octant/domain";
 import { ExternalContentIngestionStore } from "../context/externalContentIngestionStore";
@@ -37,10 +36,10 @@ const windowId = decodeWindowId("10000000-0000-4000-8000-000000000001");
 const projectA = decodeProjectId("20000000-0000-4000-8000-000000000001");
 const projectB = decodeProjectId("20000000-0000-4000-8000-000000000002");
 const projectC = decodeProjectId("20000000-0000-4000-8000-000000000003");
-const threadA = decodeCodeThreadId("30000000-0000-4000-8000-000000000001");
-const threadBCode = decodeCodeThreadId("30000000-0000-4000-8000-000000000002");
-const threadBWork = decodeWorkThreadId("30000000-0000-4000-8000-000000000003");
-const threadC = decodeCodeThreadId("30000000-0000-4000-8000-000000000004");
+const threadA = decodeThreadId("30000000-0000-4000-8000-000000000001");
+const threadBCode = decodeThreadId("30000000-0000-4000-8000-000000000002");
+const threadBWork = decodeThreadId("30000000-0000-4000-8000-000000000003");
+const threadC = decodeThreadId("30000000-0000-4000-8000-000000000004");
 const providerAllowed = decodeProviderInstanceId("40000000-0000-4000-8000-000000000001");
 const providerBlocked = decodeProviderInstanceId("40000000-0000-4000-8000-000000000002");
 const modelId = decodeProviderModelId("gpt-5");
@@ -123,7 +122,7 @@ function fixture(options: {
     ],
   ]);
 
-  const codeThreads: CodeThread[] = [
+  const checkoutThreads: ThreadWithCheckout[] = [
     {
       id: threadA,
       projectId: projectA,
@@ -131,7 +130,7 @@ function fixture(options: {
       lifecycle: "active",
       createdAt: "2026-11-29T10:00:00.000Z",
       updatedAt: "2026-11-29T10:00:00.000Z",
-    } as unknown as CodeThread,
+    } as unknown as ThreadWithCheckout,
     {
       id: threadBCode,
       projectId: projectB,
@@ -140,7 +139,7 @@ function fixture(options: {
       coordinatorThreadId: threadA,
       createdAt: "2026-11-29T11:00:00.000Z",
       updatedAt: "2026-11-29T11:00:00.000Z",
-    } as unknown as CodeThread,
+    } as unknown as ThreadWithCheckout,
     {
       id: threadC,
       projectId: projectC,
@@ -148,10 +147,10 @@ function fixture(options: {
       lifecycle: "active",
       createdAt: "2026-11-29T11:30:00.000Z",
       updatedAt: "2026-11-29T11:30:00.000Z",
-    } as unknown as CodeThread,
+    } as unknown as ThreadWithCheckout,
   ];
 
-  const workThreads: WorkThread[] = [
+  const folderThreads: ThreadWithFolderGrant[] = [
     {
       id: threadBWork,
       projectId: projectB,
@@ -159,7 +158,7 @@ function fixture(options: {
       lifecycle: "active",
       createdAt: "2026-11-29T11:15:00.000Z",
       updatedAt: "2026-11-29T11:15:00.000Z",
-    } as unknown as WorkThread,
+    } as unknown as ThreadWithFolderGrant,
   ];
 
   const slot = createHostSiblingThreadsSlot();
@@ -174,8 +173,8 @@ function fixture(options: {
       } as never),
     windowCanReachProject: (_windowId, project) => project.lifecycle === "active",
     code: {
-      threads: () => codeThreads,
-      thread: (id) => codeThreads.find((t) => String(t.id) === String(id)),
+      threads: () => checkoutThreads,
+      thread: (id) => checkoutThreads.find((t) => String(t.id) === String(id)),
       runtimeWorks: () => [],
       turnAwaitsPerson: () => false,
       decisionPending: () => false,
@@ -190,8 +189,8 @@ function fixture(options: {
       },
     },
     work: {
-      threads: () => workThreads,
-      thread: (id) => workThreads.find((t) => String(t.id) === String(id)),
+      threads: () => folderThreads,
+      thread: (id) => folderThreads.find((t) => String(t.id) === String(id)),
       activity: () => ({
         executing: false,
         awaitingInput: true,
@@ -266,11 +265,11 @@ function fixture(options: {
     },
   });
 
-  return { service, source, slot, codeThreads, workThreads };
+  return { service, source, slot, checkoutThreads, folderThreads };
 }
 
 describe("host sibling thread source — cross-Project status, turn gate, and row facts", () => {
-  it("lists open Work and Code threads across Projects on a wider-view turn with activeWorkRow facts and no PR/issue titles", async () => {
+  it("lists open folder and checkout threads across Projects on a wider-view turn with activeWorkRow facts and no PR/issue titles", async () => {
     const { service, source } = fixture({ widerView: true, crossProjectReadB: "enabled" });
     const outcome = await service.answer({
       callerThreadId: decodeSiblingThreadId(String(threadA)),
@@ -407,7 +406,7 @@ describe("host sibling thread source — cross-Project status, turn gate, and ro
       message: SIBLING_THREAD_UNREACHABLE,
     });
 
-    // Switch enabled -> cross-Project read succeeds for both Code and Work threads.
+    // Switch enabled -> cross-Project read succeeds for both checkout and folder threads.
     const on = fixture({ widerView: true, crossProjectReadB: "enabled" });
     const codeRead = await on.service.answer({
       callerThreadId: decodeSiblingThreadId(String(threadA)),
@@ -465,20 +464,20 @@ describe("host sibling thread source — cross-Project status, turn gate, and ro
     ]);
   });
 
-  it("reports authoritative doneAt timestamps in peer thread state for done Code and Work threads", () => {
-    const { slot, codeThreads, workThreads } = fixture({ widerView: true });
+  it("reports authoritative doneAt timestamps in peer thread state for done checkout and folder threads", () => {
+    const { slot, checkoutThreads, folderThreads } = fixture({ widerView: true });
     const hostDeps = slot.currentHost();
     if (hostDeps === undefined) throw new Error("expected host deps");
     const port = createPeerThreadsHostPort(hostDeps);
 
-    codeThreads[1] = {
-      ...codeThreads[1],
+    checkoutThreads[1] = {
+      ...checkoutThreads[1],
       markedDoneAt: "2026-11-29T12:45:00.000Z",
-    } as unknown as CodeThread;
-    workThreads[0] = {
-      ...workThreads[0],
+    } as unknown as ThreadWithCheckout;
+    folderThreads[0] = {
+      ...folderThreads[0],
       completedAt: "2026-11-29T12:50:00.000Z",
-    } as unknown as WorkThread;
+    } as unknown as ThreadWithFolderGrant;
 
     expect(
       port.readThreadState(projectB, decodeSiblingThreadId(String(threadBCode))),
@@ -493,15 +492,15 @@ describe("host sibling thread source — cross-Project status, turn gate, and ro
       doneAt: "2026-11-29T12:50:00.000Z",
     });
 
-    // A Work thread a person marked Done and that stayed out reports its mark,
+    // A folder thread a person marked Done and that stayed out reports its mark,
     // not the time of its last unrelated change.
-    workThreads[0] = {
-      ...workThreads[0],
+    folderThreads[0] = {
+      ...folderThreads[0],
       completedAt: undefined,
       completionConfirmed: true,
       markedDoneAt: "2026-11-29T12:40:00.000Z",
       updatedAt: "2026-11-29T13:30:00.000Z",
-    } as unknown as WorkThread;
+    } as unknown as ThreadWithFolderGrant;
     expect(
       port.readThreadState(projectB, decodeSiblingThreadId(String(threadBWork))),
     ).toMatchObject({

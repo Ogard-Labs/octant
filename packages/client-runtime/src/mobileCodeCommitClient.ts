@@ -4,7 +4,7 @@ import {
   MAX_CODE_OPERATION_PATHS,
   type CodeOperationCommand,
   type CodeOperationResult,
-  type CodeThread,
+  type ThreadWithCheckout,
 } from "@octant/contracts";
 import { decidesCodeEffectsByApproval } from "@octant/domain";
 import { Schema } from "effect";
@@ -47,7 +47,7 @@ export interface MobileCommitChanges {
   readonly push?: MobilePushTarget;
 }
 
-type CommitScope = Pick<CodeThread, "id" | "checkoutId" | "deliveryTarget">;
+type CommitScope = Pick<ThreadWithCheckout, "id" | "checkoutId" | "deliveryTarget">;
 
 function isConflict({ index, worktree }: StatusEntry): boolean {
   if (index === "U" || worktree === "U") return true;
@@ -234,7 +234,7 @@ type MutationAnswer =
 
 interface CommitPorts {
   readonly transport: MobileRemoteTransport;
-  readonly thread: CodeThread;
+  readonly thread: ThreadWithCheckout;
   readonly confirmOperation?: (command: CodeOperationCommand) => Promise<string | undefined>;
 }
 
@@ -242,7 +242,7 @@ function refused(reason: MobileGitRefusalReason, detail?: string): MobileGitRefu
   return { status: "refused", reason, ...(detail === undefined ? {} : { detail }) };
 }
 
-function scopeOf(thread: Pick<CodeThread, "id" | "checkoutId">) {
+function scopeOf(thread: Pick<ThreadWithCheckout, "id" | "checkoutId">) {
   return {
     threadId: thread.id,
     checkoutId: thread.checkoutId,
@@ -270,7 +270,7 @@ async function observe(
   }
 }
 
-/** The uncommitted changes in a Code thread's checkout, as the commit form lists them. */
+/** The uncommitted changes in a checkout thread's checkout, as the commit form lists them. */
 export async function loadMobileCommitChanges(
   transport: MobileRemoteTransport,
   thread: CommitScope,

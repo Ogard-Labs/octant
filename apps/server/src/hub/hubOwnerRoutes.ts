@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import { decodeOwnerApprovalAnswer } from "@octant/contracts/owner-approvals";
 import type { OwnerApprovalHost } from "./ownerApprovalHost";
 // What an owner device asks of a host with a window's powers: the
@@ -94,8 +95,8 @@ export const HUB_OWNER_ROUTES = {
   session: `${HUB_OWNER_ROUTE_PREFIX}/session`,
   postureRead: `${HUB_OWNER_ROUTE_PREFIX}/posture/read`,
   postureChange: `${HUB_OWNER_ROUTE_PREFIX}/posture/change`,
-  threadWakeRead: `${HUB_OWNER_ROUTE_PREFIX}/code-threads/wake/read`,
-  threadWakeChange: `${HUB_OWNER_ROUTE_PREFIX}/code-threads/wake/change`,
+  threadWakeRead: THREAD_PROTOCOL.ownerWakeRead,
+  threadWakeChange: THREAD_PROTOCOL.ownerWakeChange,
   credentialReceive: `${HUB_OWNER_ROUTE_PREFIX}/credentials/receive`,
   credentialCopy: `${HUB_OWNER_ROUTE_PREFIX}/credentials/copy`,
   provisionApply: `${HUB_OWNER_ROUTE_PREFIX}/provision/apply`,
@@ -223,7 +224,7 @@ export interface HubOwnerRouteOptions {
   readonly spoke: SpokeLinkService;
   readonly unlock: OwnerUnlockService;
   readonly postures: OwnerPostureHost;
-  /** A Code thread's wake switches; absent on a host that runs no Code service. */
+  /** A checkout thread's wake switches; absent on a host that runs no Code service. */
   readonly threadWakes?: OwnerThreadWakeHost;
   readonly credentials: OwnerCredentialCopyService;
   readonly provision: SpokeProvisionService;

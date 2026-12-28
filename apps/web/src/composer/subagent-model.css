@@ -3,11 +3,11 @@
   display: flex;
   flex-direction: column;
 }
-.subagent-model-picker .chat-composer__command-list {
+.subagent-model-picker .folderless-composer__command-list {
   min-height: 0;
   overflow-y: auto;
 }
-.subagent-model-picker__head .chat-composer__command-meta {
+.subagent-model-picker__head .folderless-composer__command-meta {
   max-width: 50%;
   margin-right: var(--oct-space-2);
 }

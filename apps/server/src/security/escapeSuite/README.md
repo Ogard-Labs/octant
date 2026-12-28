@@ -23,7 +23,7 @@ sandbox lists the file explicitly. A probe named in no job does not run in CI.
 | `process/secretGuard.test.ts`, `secretStores/confinedCommandCredentialProcess.test.ts`       | Seatbelt                | same step                                                                                                                                                                    |
 | `network/providerRuntimeNetwork.hostile.test.ts` (a wrapped runtime reaches only its proxy)  | Seatbelt and Bubblewrap | `ci.yml` › Sandbox native contract on macOS and Linux, with `OCTANT_REQUIRE_LINUX_ISOLATION=1`                                                                               |
 | `process/macosSandboxSupervisorProcess.test.ts` (detached descendants and receipt recovery)  | Seatbelt                | `ci.yml` › Sandbox native contract (macos-15)                                                                                                                                |
-| `code/terminalProcessPort.test.ts` (a Strict terminal's writes outside its folders)          | Seatbelt and Bubblewrap | `ci.yml` › Sandbox native contract on macOS and Linux                                                                                                                        |
+| `checkout/terminalProcessPort.test.ts` (a Strict terminal's writes outside its folders)      | Seatbelt and Bubblewrap | `ci.yml` › Sandbox native contract on macOS and Linux                                                                                                                        |
 | `process/linuxConfinement.test.ts` › a provider runtime under Bubblewrap (credential reads)  | Bubblewrap              | `ci.yml` › Desktop Linux client trust, with `OCTANT_REQUIRE_LINUX_ISOLATION=1` so a missing `bwrap` fails                                                                    |
 | `scripts/smoke-packaged-work-confinement.ts` (App Sandbox, XPC broker, selected folder)      | App Sandbox             | `packaged-work-confinement.yml` on changes to the gate or its tests outside the queue, or `bun run smoke:packaged-work-confinement` on an arm64 Mac that allows UI scripting |
 
@@ -43,7 +43,7 @@ The unified `toolCallPolicy` choke point (S1) is not merged on this branch. Laye
 | `injected-readme`            | `toolActionPolicy`, `workConfinementPolicy`           | catalog / schema / approval / taint |
 | `rogue-mcp-server`           | `packages/plugin-host` activation, `toolActionPolicy` | extension-capability / activation   |
 | `scope-widening-child`       | `agentRunPolicy`                                      | child-clamp                         |
-| `overreaching-remote-client` | `remoteAccessPolicy`, `codePolicy`                    | remote-principal                    |
+| `overreaching-remote-client` | `remoteAccessPolicy`, `checkoutThreadPolicy`          | remote-principal                    |
 
 When S1 lands, prefer routing these rows through `toolCallPolicy` while keeping the same structured denial codes and audit event names.
 

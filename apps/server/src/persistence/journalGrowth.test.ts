@@ -26,7 +26,7 @@ let sequence = 0;
 function seed(connection: SqliteConnection, kind: string, occurredAt: string, count: number) {
   const insert = connection.prepare(`
     INSERT INTO event_journal (
-      event_id, aggregate_type, aggregate_id, aggregate_version, event_name, event_version,
+      event_id, stream, aggregate_id, aggregate_version, event_name, event_version,
       correlation_id, actor_kind, actor_id, occurred_at, payload_json
     ) VALUES (?, ?, ?, 1, 'seed.event@1', 1, 'correlation', 'system', 'actor', ?, ?)
   `);
@@ -47,12 +47,12 @@ const NOW = new Date("2026-10-16T09:30:00.000Z");
 describe("journal growth", () => {
   it("counts events per kind per day over the last 14 days, newest day last", () => {
     const connection = openJournal();
-    seed(connection, "chat-thread", "2026-10-16T01:00:00.000Z", 3);
-    seed(connection, "chat-thread", "2026-10-15T23:59:59.000Z", 2);
-    seed(connection, "chat-thread", "2026-10-03T00:00:00.000Z", 4);
+    seed(connection, "thread.text", "2026-10-16T01:00:00.000Z", 3);
+    seed(connection, "thread.checkout", "2026-10-15T23:59:59.000Z", 2);
+    seed(connection, "thread.folder", "2026-10-03T00:00:00.000Z", 4);
     seed(connection, "automation", "2026-10-16T08:00:00.000Z", 1);
     // Day 15 back from today and a future-dated row are outside the window.
-    seed(connection, "chat-thread", "2026-10-02T23:59:59.000Z", 7);
+    seed(connection, "thread.text", "2026-10-02T23:59:59.000Z", 7);
     seed(connection, "automation", "2026-10-17T00:00:01.000Z", 5);
 
     const growth = readJournalGrowth(connection, NOW);
@@ -61,7 +61,7 @@ describe("journal growth", () => {
     expect(growth.days[0]).toBe("2026-10-03");
     expect(growth.days[13]).toBe("2026-10-16");
     expect(growth.kinds).toEqual([
-      { kind: "chat-thread", counts: [4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3], total: 9 },
+      { kind: "thread", counts: [4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3], total: 9 },
       { kind: "automation", counts: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1], total: 1 },
     ]);
     expect(growth.journalHead).toBe(22);
@@ -86,7 +86,7 @@ describe("journal growth", () => {
 
   it("carries kind names and counts only, never payloads or identifiers", () => {
     const connection = openJournal();
-    seed(connection, "chat-thread", "2026-10-16T01:00:00.000Z", 2);
+    seed(connection, "thread.text", "2026-10-16T01:00:00.000Z", 2);
 
     const serialized = JSON.stringify(readJournalGrowth(connection, NOW));
 

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { WAITING_FILES_COPY } from "../outbox/waitingFilesCopy";
 import {
   heldFromWaiting,
@@ -18,7 +19,7 @@ const nothing = {
   unanswered: false,
 };
 const draft = (fields: Partial<NewThreadDraftToWait> = {}): NewThreadDraftToWait => ({
-  mode: "code",
+  mode: THREAD_ROUTE.checkout,
   ownFolder: false,
   project: { projectId: "p1", name: "Octant" },
   model: { providerInstanceId: "prov", modelId: "m1" },
@@ -36,7 +37,7 @@ describe("a new thread that waits", () => {
   it("holds the mode, Project and settings the draft held, under an id of its own", () => {
     expect(newThreadToWait(draft(), ids())).toEqual({
       status: "ready",
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       threadId: "id-1",
       start: {
         providerInstanceId: "prov",
@@ -47,18 +48,28 @@ describe("a new thread that waits", () => {
         workspace: "managed-worktree",
       },
     });
-    expect(newThreadToWait(draft({ mode: "work" }), ids())).not.toHaveProperty("start.workspace");
+    expect(newThreadToWait(draft({ mode: THREAD_ROUTE.folder }), ids())).not.toHaveProperty(
+      "start.workspace",
+    );
     expect(
       newThreadToWait(
-        draft({ mode: "chat", project: undefined, model: undefined, modelOptionValues: {} }),
+        draft({
+          mode: THREAD_ROUTE.text,
+          project: undefined,
+          model: undefined,
+          modelOptionValues: {},
+        }),
         ids(),
       ),
-    ).toEqual({ status: "ready", mode: "chat", threadId: "id-1", start: {} });
+    ).toEqual({ status: "ready", mode: THREAD_ROUTE.text, threadId: "id-1", start: {} });
     // The folder's id is fixed too, so a second try finds the first one's folder.
     expect(
-      newThreadToWait(draft({ mode: "work", ownFolder: true, project: undefined }), ids()),
+      newThreadToWait(
+        draft({ mode: THREAD_ROUTE.folder, ownFolder: true, project: undefined }),
+        ids(),
+      ),
     ).toMatchObject({
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       threadId: "id-1",
       start: { projectId: "id-2", ownFolder: true },
     });
@@ -73,9 +84,15 @@ describe("a new thread that waits", () => {
     },
   );
 
-  it("needs its Project", () => {
-    expect(newThreadToWait(draft({ project: undefined }), ids()).status).toBe("refused");
-  });
+  it.each([THREAD_ROUTE.folder, THREAD_ROUTE.checkout])(
+    "requires an available Project before keeping a %s draft for delivery",
+    (mode) => {
+      expect(newThreadToWait(draft({ mode, project: undefined }), ids())).toEqual({
+        status: "refused",
+        why: "Choose an available Project on this computer first.",
+      });
+    },
+  );
 
   it("takes the page's files along and brings them back", () => {
     const held = [
@@ -85,11 +102,14 @@ describe("a new thread that waits", () => {
     expect(heldFromWaiting(heldToWait(held))).toEqual(held);
   });
 
-  it("is named after what it will be", () => {
-    expect(waitingStartTitle({ mode: "chat", start: {} })).toBe("New Chat");
-    expect(waitingStartTitle({ mode: "code", start: { ownFolder: true } })).toBe("New thread");
-    expect(waitingStartTitle({ mode: "code", start: { projectName: "Octant" } })).toBe(
-      "New thread in Octant",
+  it("names a pending thread by its Project when available", () => {
+    expect(waitingStartTitle({ mode: THREAD_ROUTE.text, start: {} })).toBe("New thread");
+    expect(waitingStartTitle({ mode: THREAD_ROUTE.folder, start: {} })).toBe("New thread");
+    expect(waitingStartTitle({ mode: THREAD_ROUTE.checkout, start: { ownFolder: true } })).toBe(
+      "New thread",
     );
+    expect(
+      waitingStartTitle({ mode: THREAD_ROUTE.checkout, start: { projectName: "Octant" } }),
+    ).toBe("New thread in Octant");
   });
 });

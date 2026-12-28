@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_SCOPE_LABELS } from "@octant/domain/thread-scope-labels";
 import { browserProfileFromChoice, browserProfileChoiceOf } from "@octant/domain";
 import { createHash } from "node:crypto";
 import {
@@ -65,7 +67,7 @@ export interface ProjectBrowserServiceOptions {
   /**
    * Whether the Project's mode is on in this host's settings. A window keeps
    * its Work context when Work is turned off, so the workspace alone would
-   * still say the window holds a Work Project.
+   * still say the window holds a folder Project.
    */
   readonly isModeEnabled: (mode: ProjectBrowserMode) => boolean;
   readonly uuid: () => string;
@@ -124,7 +126,7 @@ export function projectBrowserSubjectId(projectId: ProjectId): BrowserThreadId {
 }
 
 /**
- * Browsers a person opens for a Work or Code Project without a thread.
+ * Browsers a person opens for a folder or checkout Project without a thread.
  *
  * A page here is the person's and nobody else's. It lives in its own isolated
  * context, separate from every thread's browsing context, and this service is
@@ -433,11 +435,11 @@ export class ProjectBrowserService {
 
   #authority(windowId: WindowId, projectId: ProjectId): Authority {
     const project = this.#options.readProject(projectId);
-    if (project === undefined || project.type === "chat") {
+    if (project === undefined || project.type === THREAD_ROUTE.text) {
       return {
         kind: "refused",
         reason: "unavailable",
-        message: "Only a Work or Code Project has a Project browser.",
+        message: "A Project needs a folder to use Browser.",
       };
     }
     if (project.lifecycle !== "active") {
@@ -451,7 +453,7 @@ export class ProjectBrowserService {
       return {
         kind: "refused",
         reason: "authority-revoked",
-        message: `${project.type === "work" ? "Work" : "Code"} is turned off, so this Project's page closed.`,
+        message: `${THREAD_SCOPE_LABELS[project.type]} are turned off, so this Project's page closed.`,
       };
     }
     if (!this.#options.canAccessProject(windowId, projectId, project.type)) {

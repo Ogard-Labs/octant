@@ -11,7 +11,7 @@ function job(id: string, status: string, createdAt: string, attachmentId: string
   return {
     id,
     status,
-    threadKind: "chat-thread",
+    threadKind: "thread.text",
     scopeId,
     profileInstanceId: "a3000000-0000-4000-8000-000000000005",
     modelId: "image-model",
@@ -45,12 +45,12 @@ describe("CanvasImagePicker", () => {
         onPick={onPick}
         results={listed}
         scopeId={scopeId}
-        threadKind="chat-thread"
+        threadKind="thread.text"
       />,
     );
     const pictures = await screen.findAllByRole("radio");
     expect(pictures).toHaveLength(2);
-    expect(listed.list).toHaveBeenCalledWith({ threadKind: "chat-thread", scopeId });
+    expect(listed.list).toHaveBeenCalledWith({ threadKind: "thread.text", scopeId });
 
     const insert = screen.getByRole("button", { name: "Insert" });
     expect(insert).toBeDisabled();
@@ -70,7 +70,7 @@ describe("CanvasImagePicker", () => {
         onPick={vi.fn()}
         results={results([])}
         scopeId={scopeId}
-        threadKind="chat-thread"
+        threadKind="thread.text"
       />,
     );
     expect(await screen.findByText("This thread has no pictures yet")).toBeInTheDocument();

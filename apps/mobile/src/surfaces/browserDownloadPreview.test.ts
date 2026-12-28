@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { describe, expect, it, vi } from "vitest";
 import { decodeBrowserDownloadsResponse } from "@octant/contracts";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
@@ -12,8 +13,8 @@ const hostId = "66666666-6666-4666-8666-666666666666";
 const observedAt = "2026-11-20T10:00:00.000Z";
 const sha256 = "a".repeat(64);
 const path = "downloads/report.txt";
-const code = { mode: "code", threadId, checkoutId } as const;
-const work = { mode: "work", threadId, projectId } as const;
+const code = { mode: THREAD_ROUTE.checkout, threadId, checkoutId } as const;
+const work = { mode: THREAD_ROUTE.folder, threadId, projectId } as const;
 const listing = { threadId, directory: "downloads", truncated: false, observedAt };
 const file = { kind: "file", path, byteLength: 5 };
 const receipt = (overrides: Record<string, unknown> = {}) =>

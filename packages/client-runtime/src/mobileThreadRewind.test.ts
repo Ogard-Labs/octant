@@ -1,7 +1,8 @@
+import { WIRE_THREAD_COMMAND } from "@octant/contracts/thread-wire";
 import {
   CodeOperationId,
   CodeRewindFilesUnavailableReason,
-  CodeTurnChangedFiles,
+  CheckoutTurnChangedFiles,
   decodeHostAnswer,
 } from "@octant/contracts";
 import { Schema } from "effect";
@@ -11,18 +12,18 @@ import {
   MOBILE_REWIND_FILES_UNAVAILABLE,
   buildMobileCodeRewindCommand,
   composerAfterRewind,
-  forkMobileChatThread,
-  forkMobileCodeThread,
-  mobileChatMessages,
+  forkMobileFolderlessThread,
+  forkMobileCheckoutThread,
+  mobileTextMessages,
   mobileCodeRewindFilesOffer,
-  mobileCodeTurnTargets,
+  mobileCheckoutTurnTargets,
   mobileForkTitle,
   mobileRewindScopes,
-  mobileWorkTurnTargets,
+  mobileFolderTurnTargets,
   previewMobileCodeRewind,
-  rewindMobileChatThread,
-  rewindMobileCodeThread,
-  rewindMobileWorkThread,
+  rewindMobileFolderlessThread,
+  rewindMobileCheckoutThread,
+  rewindMobileFolderThread,
 } from "./mobileThreadRewind";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
 
@@ -49,7 +50,7 @@ function turn(n: number, user: number, reply: number | undefined, extra: object 
 }
 
 /** Three turns, the last one removed by an earlier rewind. */
-const chatView = {
+const folderlessView = {
   thread: {
     id: uuid(900),
     version: 7,
@@ -87,7 +88,7 @@ function transportReturning(body: unknown, status = 200) {
 
 describe("mobile fork and rewind", () => {
   it("leaves out the messages a rewind removed and names each message's targets", () => {
-    const messages = mobileChatMessages(chatView as never);
+    const messages = mobileTextMessages(folderlessView as never);
     expect(messages.map((message) => message.content.body)).toEqual([
       "one",
       "reply one",
@@ -120,7 +121,7 @@ describe("mobile fork and rewind", () => {
 
   it("orders Chat messages by active turn and attempt even when host content ids sort backwards", () => {
     const viewWithUuidSortedContents = {
-      thread: chatView.thread,
+      thread: folderlessView.thread,
       turns: [
         {
           id: uuid(1),
@@ -134,7 +135,7 @@ describe("mobile fork and rewind", () => {
         },
         turn(2, 50, 20),
       ],
-      // Mirrors SQLite readChatContentBodies ordering by content_id ASC.
+      // Mirrors SQLite readFolderlessContentBodies ordering by content_id ASC.
       contents: [
         content(10, "assistant", "later retry reply"),
         content(20, "assistant", "second reply"),
@@ -143,7 +144,7 @@ describe("mobile fork and rewind", () => {
       ],
     };
 
-    const messages = mobileChatMessages(viewWithUuidSortedContents as never);
+    const messages = mobileTextMessages(viewWithUuidSortedContents as never);
     expect(messages.map((message) => message.content.body)).toEqual([
       "first prompt",
       "later retry reply",
@@ -154,7 +155,7 @@ describe("mobile fork and rewind", () => {
 
   it("keeps Sees images descriptions and citation snippets out of visible Chat messages", () => {
     const viewWithAuxiliaryContents = {
-      thread: chatView.thread,
+      thread: folderlessView.thread,
       turns: [
         {
           id: uuid(1),
@@ -189,7 +190,7 @@ describe("mobile fork and rewind", () => {
       ],
     };
 
-    const messages = mobileChatMessages(viewWithAuxiliaryContents as never);
+    const messages = mobileTextMessages(viewWithAuxiliaryContents as never);
     expect(messages.map((message) => message.content.body)).toEqual([
       "What is on this screen?",
       "It is a sign-in form.",
@@ -237,19 +238,23 @@ describe("mobile fork and rewind", () => {
   it("sends the Chat rewind on the thread's version and the first turn it removes", async () => {
     const { transport, authenticatedFetch } = transportReturning({
       kind: "thread-rewound",
-      thread: { ...chatView.thread },
+      thread: { ...folderlessView.thread },
       rewindId: uuid(70),
       fromTurnId: uuid(2),
       removedTurnIds: [uuid(2)],
       rewoundAt: "2026-11-01T10:00:00.000Z",
     });
     await expect(
-      rewindMobileChatThread({ transport, thread: chatView.thread as never, fromTurnId: uuid(2) }),
+      rewindMobileFolderlessThread({
+        transport,
+        thread: folderlessView.thread as never,
+        fromTurnId: uuid(2),
+      }),
     ).rejects.toThrow(); // the fixture thread is not a full thread, so the host answer is refused
     const request = authenticatedFetch.mock.calls[0]?.[0];
     expect(request?.path).toBe("/api/chat/commands");
     expect(JSON.parse(String(request?.body))).toEqual({
-      kind: "rewind-chat-thread",
+      kind: WIRE_THREAD_COMMAND.text.rewind,
       threadId: uuid(900),
       expectedVersion: 7,
       turnId: uuid(2),
@@ -259,7 +264,11 @@ describe("mobile fork and rewind", () => {
   it("tells the person nothing changed when the host reports a newer version", async () => {
     const { transport } = transportReturning({}, 409);
     await expect(
-      forkMobileChatThread({ transport, thread: chatView.thread as never, throughTurnId: uuid(1) }),
+      forkMobileFolderlessThread({
+        transport,
+        thread: folderlessView.thread as never,
+        throughTurnId: uuid(1),
+      }),
     ).rejects.toMatchObject({
       category: "stale",
       message: "The thread changed on the host. Nothing changed.",
@@ -274,7 +283,7 @@ describe("mobile fork and rewind", () => {
       removedTurns: 2,
       prompt: "second ask",
     });
-    const result = await rewindMobileWorkThread({
+    const result = await rewindMobileFolderThread({
       transport,
       threadId: uuid(800),
       fromRequestId: uuid(2),
@@ -283,16 +292,16 @@ describe("mobile fork and rewind", () => {
     const request = authenticatedFetch.mock.calls[0]?.[0];
     expect(request?.path).toBe("/api/work/turns/rewind");
     expect(JSON.parse(String(request?.body))).toMatchObject({
-      kind: "rewind-work-thread",
+      kind: WIRE_THREAD_COMMAND.folder.rewind,
       threadId: uuid(800),
       fromRequestId: uuid(2),
     });
   });
 
-  it("asks the host to fork a Code thread through the turn the person chose", async () => {
+  it("asks the host to fork a checkout thread through the turn the person chose", async () => {
     const { transport, authenticatedFetch } = transportReturning({ kind: "nope" });
     await expect(
-      forkMobileCodeThread({
+      forkMobileCheckoutThread({
         transport,
         sourceThreadId: uuid(700),
         sourceTitle: "Fix login",
@@ -301,7 +310,7 @@ describe("mobile fork and rewind", () => {
     ).rejects.toThrow();
     const body = JSON.parse(String(authenticatedFetch.mock.calls[0]?.[0].body));
     expect(body).toMatchObject({
-      kind: "fork-code-thread",
+      kind: WIRE_THREAD_COMMAND.checkout.fork,
       sourceThreadId: uuid(700),
       throughOperationId: uuid(5),
       title: "Fix login (fork)",
@@ -434,7 +443,7 @@ describe("mobile fork and rewind", () => {
       files: Schema.Union([
         Schema.Struct({
           kind: Schema.Literal("changes"),
-          changes: CodeTurnChangedFiles,
+          changes: CheckoutTurnChangedFiles,
         }),
         Schema.Struct({ kind: Schema.Literal("unchanged") }),
         Schema.Struct({
@@ -487,7 +496,7 @@ describe("mobile fork and rewind", () => {
       );
     });
     await expect(
-      rewindMobileCodeThread(transport, {
+      rewindMobileCheckoutThread(transport, {
         threadId: uuid(700) as never,
         checkoutId: uuid(701) as never,
         fromOperationId: uuid(5),
@@ -501,18 +510,18 @@ describe("mobile fork and rewind", () => {
       { requestId: uuid(1), prompt: "first" },
       { requestId: uuid(2), prompt: "second" },
     ] as never;
-    expect(mobileWorkTurnTargets(turns, 0, "user")).toEqual({
+    expect(mobileFolderTurnTargets(turns, 0, "user")).toEqual({
       rewindFromId: uuid(1),
       rewindPrompt: "first",
       removedTurns: 2,
     });
-    expect(mobileWorkTurnTargets(turns, 0, "assistant")).toEqual({
+    expect(mobileFolderTurnTargets(turns, 0, "assistant")).toEqual({
       forkThroughId: uuid(1),
       rewindFromId: uuid(2),
       rewindPrompt: "second",
       removedTurns: 1,
     });
-    expect(mobileWorkTurnTargets(turns, 1, "assistant").rewindFromId).toBeUndefined();
+    expect(mobileFolderTurnTargets(turns, 1, "assistant").rewindFromId).toBeUndefined();
   });
 
   it("offers a Code fork only after a finished turn and returns no empty prompt", () => {
@@ -521,10 +530,10 @@ describe("mobile fork and rewind", () => {
       { operationId: uuid(2), status: "completed", prompt: "" },
       { operationId: uuid(3), status: "completed", prompt: "third" },
     ];
-    expect(mobileCodeTurnTargets(turns, 1, "user").forkThroughId).toBeUndefined();
-    expect(mobileCodeTurnTargets(turns, 1, "user").rewindPrompt).toBeUndefined();
-    expect(mobileCodeTurnTargets(turns, 2, "user").forkThroughId).toBe(uuid(2));
-    expect(mobileCodeTurnTargets(turns, 0, "assistant").rewindPrompt).toBeUndefined();
+    expect(mobileCheckoutTurnTargets(turns, 1, "user").forkThroughId).toBeUndefined();
+    expect(mobileCheckoutTurnTargets(turns, 1, "user").rewindPrompt).toBeUndefined();
+    expect(mobileCheckoutTurnTargets(turns, 2, "user").forkThroughId).toBe(uuid(2));
+    expect(mobileCheckoutTurnTargets(turns, 0, "assistant").rewindPrompt).toBeUndefined();
   });
 
   it("returns no message to the composer where somebody else wrote it", () => {
@@ -538,15 +547,15 @@ describe("mobile fork and rewind", () => {
       { operationId: uuid(2), status: "completed", prompt: "second", sender },
     ];
     const chat = {
-      ...chatView,
-      turns: chatView.turns.map((turn) => ({ ...turn, sender })),
+      ...folderlessView,
+      turns: folderlessView.turns.map((turn) => ({ ...turn, sender })),
     } as never;
     for (const targets of [
-      mobileWorkTurnTargets(work, 1, "user"),
-      mobileWorkTurnTargets(work, 0, "assistant"),
-      mobileCodeTurnTargets(code, 1, "user"),
-      mobileCodeTurnTargets(code, 0, "assistant"),
-      mobileChatMessages(chat)[0]?.targets,
+      mobileFolderTurnTargets(work, 1, "user"),
+      mobileFolderTurnTargets(work, 0, "assistant"),
+      mobileCheckoutTurnTargets(code, 1, "user"),
+      mobileCheckoutTurnTargets(code, 0, "assistant"),
+      mobileTextMessages(chat)[0]?.targets,
     ]) {
       expect(targets?.rewindFromId).toBeDefined();
       expect(targets).not.toHaveProperty("rewindPrompt");

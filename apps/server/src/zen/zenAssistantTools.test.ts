@@ -1,13 +1,13 @@
 import {
-  decodeChatThreadId,
+  decodeThreadId,
   decodeHostId,
   decodeProviderInstanceId,
   decodeWindowId,
   decodeZenThreadCatalogRef,
   LOCAL_HOST_ID,
   ZenError,
-  type ChatThread,
-  type ChatThreadView,
+  type ThreadWithoutFolder,
+  type FolderlessThreadView,
   type WindowId,
   type ZenElementId,
   type ZenFocusZone,
@@ -32,7 +32,7 @@ function memoryFocusZone() {
 }
 
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000001");
-const threadId = decodeChatThreadId("00000000-0000-4000-8000-000000000002");
+const threadId = decodeThreadId("00000000-0000-4000-8000-000000000002");
 const thread = {
   id: threadId,
   title: "Navigator",
@@ -45,7 +45,7 @@ const thread = {
   version: 1,
   createdAt: "2026-07-28T12:00:00.000Z",
   updatedAt: "2026-07-28T12:00:00.000Z",
-} as unknown as ChatThread;
+} as unknown as ThreadWithoutFolder;
 
 function fixture(isAssistant = true) {
   const spaceId = "00000000-0000-4000-8000-000000000004";
@@ -106,8 +106,8 @@ async function boundAssistantFixture() {
   const conversation = thread;
   const otherConversation = {
     ...thread,
-    id: decodeChatThreadId("00000000-0000-4000-8000-000000000034"),
-  } as ChatThread;
+    id: decodeThreadId("00000000-0000-4000-8000-000000000034"),
+  } as ThreadWithoutFolder;
   const spaces = new Map<string, ZenSpace>([
     [String(windowId), createZenSpace(windowId, decodeHostId(LOCAL_HOST_ID))],
     [String(unboundWindowId), createZenSpace(unboundWindowId, decodeHostId(LOCAL_HOST_ID))],
@@ -127,11 +127,11 @@ async function boundAssistantFixture() {
     } as never,
     localHostId: LOCAL_HOST_ID,
     uuid: () => "00000000-0000-4000-8000-000000000035",
-    assistantChat: {
+    assistantThread: {
       create: async () => conversation,
       read: (id) =>
         String(id) === String(conversation.id)
-          ? ({ thread: conversation, turns: [], contents: [] } as unknown as ChatThreadView)
+          ? ({ thread: conversation, turns: [], contents: [] } as unknown as FolderlessThreadView)
           : undefined,
     },
     assistantProviderState: (candidate) => ({

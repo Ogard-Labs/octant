@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import {
   createProductFeedbackClient,
@@ -16,7 +18,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 export interface ProductFeedbackOptions {
   readonly threadId: string | undefined;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly serverUrl?: string;
   readonly windowCapability?: string;
   readonly client?: ProductFeedbackClient;
@@ -117,7 +119,7 @@ export function useProductFeedback(options: ProductFeedbackOptions): ProductFeed
   const client = useMemo(() => {
     if (options.client !== undefined) return options.client;
     if (
-      options.mode === "chat" ||
+      options.mode === THREAD_ROUTE.text ||
       options.serverUrl === undefined ||
       options.windowCapability === undefined
     )
@@ -201,7 +203,7 @@ export function useProductFeedback(options: ProductFeedbackOptions): ProductFeed
       if (
         owner.client === undefined ||
         owner.threadId === undefined ||
-        owner.mode === "chat" ||
+        owner.mode === THREAD_ROUTE.text ||
         !current()
       )
         return false;
@@ -555,7 +557,8 @@ export function useProductFeedback(options: ProductFeedbackOptions): ProductFeed
     crops: view.crops,
     preview: view.preview,
     previewExpired: view.previewExpired,
-    available: client !== undefined && owner.threadId !== undefined && owner.mode !== "chat",
+    available:
+      client !== undefined && owner.threadId !== undefined && owner.mode !== THREAD_ROUTE.text,
     busy: view.busy,
     message: view.message,
     prepare,

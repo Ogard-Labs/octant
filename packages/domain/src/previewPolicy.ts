@@ -1,6 +1,7 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { actsAsHostPerson, type PrincipalKind } from "./remoteAccessPolicy";
-import type { OctantMode } from "@octant/contracts/modes";
-import type { CodeThreadId } from "@octant/contracts/code";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
+import type { ThreadId } from "@octant/contracts/thread-id";
 import type { ProjectId, ProjectType } from "@octant/contracts/projects";
 import type {
   PreviewCapabilityFlags,
@@ -23,21 +24,21 @@ type PreviewTabAuthority = "bound" | "unavailable";
 
 /**
  * Authority posture of the active thread. Plan mode is always read-only,
- * including when Full access is remembered for a Code Project.
+ * including when Full access is remembered for a checkout Project.
  */
 export type PreviewPosture = "plan" | "approval-gated" | "full";
 
 export type PreviewAuthorityDecision = "allow" | "deny";
 
 export interface PreviewAuthorityInput {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly projectType: ProjectType;
   readonly activeProjectId: ProjectId;
   readonly activeHostId: PreviewHostId;
-  // Optional: the active Code thread when mode is `code`. Lets the pure
+  // Optional: the active checkout thread when mode is `code`. Lets the pure
   // authority policy fail closed across worktrees within the same Code
   // Project; the host still enforces worktree containment.
-  readonly activeThreadId?: CodeThreadId;
+  readonly activeThreadId?: ThreadId;
   readonly target: PreviewTarget;
 }
 
@@ -47,7 +48,7 @@ const WORK_AND_CODE_TARGETS: ReadonlyArray<PreviewTargetKind> = [
   "validation-evidence",
 ];
 
-const CHAT_TARGETS: ReadonlyArray<PreviewTargetKind> = ["attachment", "artifact-version"];
+const FOLDERLESS_TARGETS: ReadonlyArray<PreviewTargetKind> = ["attachment", "artifact-version"];
 
 /**
  * Decide whether the active mode, host, and Project may request a preview for
@@ -62,23 +63,23 @@ export function authorizePreviewTarget(input: PreviewAuthorityInput): PreviewAut
   if (input.target.projectId !== input.activeProjectId) return "deny";
   if (input.mode !== input.projectType) return "deny";
   if (input.target.hostId !== input.activeHostId) return "deny";
-  if (input.mode === "code") {
+  if (input.mode === THREAD_ROUTE.checkout) {
     // Fail closed: a Code target bound to a thread requires the active
     // thread to be supplied and to match. A bound target with no active
     // thread is denied so restored/remote requests cannot cross worktrees.
-    if (input.target.boundCodeThreadId !== undefined) {
+    if (input.target.checkoutThreadId !== undefined) {
       if (input.activeThreadId === undefined) return "deny";
-      if (input.target.boundCodeThreadId !== input.activeThreadId) return "deny";
+      if (input.target.checkoutThreadId !== input.activeThreadId) return "deny";
     }
   }
-  if (input.mode === "chat") {
-    return CHAT_TARGETS.includes(input.target.kind) ? "allow" : "deny";
+  if (input.mode === THREAD_ROUTE.text) {
+    return FOLDERLESS_TARGETS.includes(input.target.kind) ? "allow" : "deny";
   }
   return WORK_AND_CODE_TARGETS.includes(input.target.kind) ? "allow" : "deny";
 }
 
 export interface PreviewCapabilityInput {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly posture: PreviewPosture;
   readonly kind: PreviewKind;
   readonly baseCapabilities: PreviewCapabilityFlags;
@@ -92,11 +93,11 @@ export interface PreviewCapabilityInput {
  * principals.
  */
 export interface PreviewHandoffAuthorityInput {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly projectType: ProjectType;
   readonly activeProjectId: ProjectId;
   readonly activeHostId: PreviewHostId;
-  readonly activeThreadId?: CodeThreadId;
+  readonly activeThreadId?: ThreadId;
   readonly target: PreviewTarget;
   readonly posture: PreviewPosture;
   readonly principalKind: PrincipalKind;
@@ -133,8 +134,8 @@ export function resolvePreviewCapabilities(input: PreviewCapabilityInput): Previ
   const plan = input.posture === "plan";
   const canEditInMonaco =
     !plan &&
-    (input.posture === "full" || input.mode === "work") &&
-    (input.kind === "text" || (input.mode === "work" && input.kind === "markdown")) &&
+    (input.posture === "full" || input.mode === THREAD_ROUTE.folder) &&
+    (input.kind === "text" || (input.mode === THREAD_ROUTE.folder && input.kind === "markdown")) &&
     base.canEditInMonaco;
   const canOpenExternally = !plan && base.canOpenExternally;
   const canRevealInFinder = !plan && base.canRevealInFinder;

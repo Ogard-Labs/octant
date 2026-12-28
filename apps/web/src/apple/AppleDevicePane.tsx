@@ -210,7 +210,7 @@ function appleDeviceView(
         case "thread-mismatch":
           return {
             kind: "unavailable",
-            message: "This Simulator belongs to another Code thread.",
+            message: "This Simulator belongs to another thread.",
           };
         case "not-attachable":
           return {

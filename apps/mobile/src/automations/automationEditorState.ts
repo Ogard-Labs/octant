@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   MobileAutomationCatalog,
   MobileAutomationModel,
@@ -76,7 +77,7 @@ export function newAutomationEditorState(input: {
   return {
     displayName: "",
     taskPrompt: "",
-    mode: "work",
+    mode: THREAD_ROUTE.folder,
     projectId: "",
     executionProfileId: undefined,
     authorityProfileId: undefined,
@@ -146,10 +147,12 @@ export function withAutomationMode(
     authorityProfileId: undefined,
     model: undefined,
     targetThreadId: "",
-    ...(mode === "chat"
-      ? { targetPolicy: initial?.mode === "chat" ? initial.targetPolicy : "new-thread" }
+    ...(mode === THREAD_ROUTE.text
+      ? { targetPolicy: initial?.mode === THREAD_ROUTE.text ? initial.targetPolicy : "new-thread" }
       : {}),
-    ...(mode === "chat" && watches ? { trigger: { ...state.trigger, kind: "once" } } : {}),
+    ...(mode === THREAD_ROUTE.text && watches
+      ? { trigger: { ...state.trigger, kind: "once" } }
+      : {}),
   };
 }
 

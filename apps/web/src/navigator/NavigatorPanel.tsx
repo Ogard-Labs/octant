@@ -9,13 +9,14 @@ import {
   NavigatorQuickConversation,
   type NavigatorQuickChatOptions,
 } from "./NavigatorQuickChat";
-import type { ChatClient } from "@octant/client-runtime/chat-client";
+import type { FolderlessThreadClient } from "@octant/client-runtime/folderless-thread-client";
 import type {
   NavigatorAssistantModelRef,
   NavigatorAssistantSnapshot,
   SettingsDeepLink,
 } from "@octant/contracts";
-import type { ChatThreadId, ChatThreadView } from "@octant/contracts/chat";
+import type { ThreadId } from "@octant/contracts/thread-id";
+import type { FolderlessThreadView } from "@octant/contracts/folderless-threads";
 import type { ProviderRegistrySnapshot } from "@octant/contracts/providers";
 import type { PickerGroup } from "@octant/domain";
 import {
@@ -28,8 +29,11 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import type { ChatWorkspacePageThread } from "../chat/ChatWorkspace";
-import { useChatController, type ChatReadCursorStore } from "../chat/useChatController";
+import type { FolderlessWorkspacePageThread } from "../folderless/FolderlessWorkspace";
+import {
+  useFolderlessThreadController,
+  type FolderlessThreadReadCursorStore,
+} from "../folderless/useFolderlessThreadController";
 import { ComposerModelPicker } from "../providers/ComposerModelPicker";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
@@ -42,8 +46,10 @@ import type {
 
 // The thread workspace is the largest thing either Navigator front shows, and
 // neither shows it until Navigator has a model and a conversation.
-const ChatWorkspace = lazy(() =>
-  import("../chat/ChatWorkspace").then((module) => ({ default: module.ChatWorkspace })),
+const FolderlessWorkspace = lazy(() =>
+  import("../folderless/FolderlessWorkspace").then((module) => ({
+    default: module.FolderlessWorkspace,
+  })),
 );
 
 /**
@@ -52,8 +58,8 @@ const ChatWorkspace = lazy(() =>
  * may choose from.
  */
 export interface NavigatorConversationClients {
-  readonly chatClient: ChatClient;
-  readonly readCursorStore: ChatReadCursorStore;
+  readonly folderlessThreadClient: FolderlessThreadClient;
+  readonly readCursorStore: FolderlessThreadReadCursorStore;
   readonly modelGroups: ReadonlyArray<PickerGroup>;
   readonly providerSnapshot?: ProviderRegistrySnapshot;
   /** Lists and answers what Navigator asked to do; absent, no card is shown. */
@@ -88,7 +94,7 @@ export interface NavigatorPanelProps {
   /** The shared Navigator reader. Both fronts are handed the same controller. */
   readonly controller: NavigatorAssistantController;
   /**
-   * Absent on a surface that cannot show a Chat thread, which then says so
+   * Absent on a surface that cannot show a text thread, which then says so
    * rather than presenting an empty conversation.
    */
   readonly conversation?: NavigatorConversationClients;
@@ -130,7 +136,7 @@ export interface NavigatorPanelProps {
    * its next message carries unless the person removes it. Absent where the
    * window shows no thread, and in Zen.
    */
-  readonly pageThread?: ChatWorkspacePageThread;
+  readonly pageThread?: FolderlessWorkspacePageThread;
   /**
    * Surface-specific content rendered above the conversation, such as Zen's
    * tool-capability notice. It is passed in rather than known here so the
@@ -145,11 +151,11 @@ export interface NavigatorPanelProps {
  *
  * Navigator is host-owned: readiness, the bound conversation, and the model it
  * runs on all come from the host's snapshot. The conversation itself is shown
- * with the same workspace every Chat thread uses, so a reply streams, renders
+ * with the same workspace every text thread uses, so a reply streams, renders
  * as markdown, shows its tool activity and can be stopped.
  *
  * The panel has no mutation authority. It opens the host's conversation, and
- * every turn is an ordinary Chat turn on that thread.
+ * every turn is an ordinary folderless turn on that thread.
  */
 export function NavigatorPanel(props: NavigatorPanelProps) {
   const navigator = props.controller;
@@ -484,7 +490,7 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
 }
 
 /**
- * Navigator's conversation, live, in the workspace every Chat thread uses.
+ * Navigator's conversation, live, in the workspace every text thread uses.
  *
  * The controller is built from the host's bound thread id, so this streams the
  * one Navigator conversation whatever the window behind it has open.
@@ -498,15 +504,15 @@ function NavigatorConversation(props: {
   readonly onBegun: (begun: boolean) => void;
   readonly takeFocus: boolean;
   readonly onTurnSettled: { readonly current: () => void };
-  readonly pageThread?: ChatWorkspacePageThread;
-  readonly threadId: ChatThreadId;
+  readonly pageThread?: FolderlessWorkspacePageThread;
+  readonly threadId: ThreadId;
 }) {
-  const controller = useChatController({
+  const controller = useFolderlessThreadController({
     // The App-level controller already refreshes navigation; this one only
     // follows its own thread.
     navigationRefreshMs: 0,
     activeThreadId: props.threadId,
-    client: props.clients.chatClient,
+    client: props.clients.folderlessThreadClient,
     readCursorStore: props.clients.readCursorStore,
   });
   const view = controller.activeView;
@@ -580,7 +586,7 @@ function NavigatorConversation(props: {
           </p>
         }
       >
-        <ChatWorkspace
+        <FolderlessWorkspace
           controller={controller}
           hostPrompt={({ turnActive, className }) => (
             <>
@@ -644,7 +650,7 @@ function ComposerFocus(props: {
 }
 
 /** Whether a reply is queued or arriving on any turn of the conversation. */
-function hasRunningAttempt(view: ChatThreadView): boolean {
+function hasRunningAttempt(view: FolderlessThreadView): boolean {
   return view.turns.some((turn) =>
     turn.attempts.some(
       (attempt) => attempt.outcome === "queued" || attempt.outcome === "streaming",
@@ -653,7 +659,7 @@ function hasRunningAttempt(view: ChatThreadView): boolean {
 }
 
 /** Whether the newest attempt of the newest turn ended in a failure. */
-function newestReplyFailed(view: ChatThreadView): boolean {
+function newestReplyFailed(view: FolderlessThreadView): boolean {
   const attempts = view.turns.at(-1)?.attempts;
   return attempts?.at(-1)?.outcome === "failed";
 }

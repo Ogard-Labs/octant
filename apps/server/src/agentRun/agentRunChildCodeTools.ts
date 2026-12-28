@@ -1,25 +1,30 @@
-import type { CodeThread, ProviderExecutionPolicy, ToolActionAuthority } from "@octant/contracts";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type {
+  ThreadWithCheckout,
+  ProviderExecutionPolicy,
+  ToolActionAuthority,
+} from "@octant/contracts";
 import type {
   ExternalContentIngestionResult,
   RecordExternalContentIngestionInput,
 } from "../context/externalContentIngestionStore";
-import { createAgentTerminal, type AgentTerminalLaunch } from "../code/agentTerminal";
-import { createAgentTerminalTools } from "../code/codeAppManagedTools";
+import { createAgentTerminal, type AgentTerminalLaunch } from "../checkout/agentTerminal";
+import { createAgentTerminalTools } from "../checkout/codeAppManagedTools";
 import {
   createCodeDebugAgentSessionApprovals,
   createCodeDebugAgentTools,
   type CodeDebugAgentToolsOptions,
-} from "../code/codeDebugAgentTools";
-import type { CodeDebugService } from "../code/codeDebugService";
+} from "../checkout/codeDebugAgentTools";
+import type { CodeDebugService } from "../checkout/codeDebugService";
 import {
   createCodeLanguageAgentTools,
   type CodeLanguageAgentToolsOptions,
-} from "../code/codeLanguageAgentTools";
-import type { CodeLanguageService } from "../code/codeLanguageService";
-import type { TerminalService } from "../code/terminalService";
+} from "../checkout/codeLanguageAgentTools";
+import type { CodeLanguageService } from "../checkout/codeLanguageService";
+import type { TerminalService } from "../checkout/terminalService";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import { taintAppManagedToolResults } from "../providers/appManagedToolTaint";
-import type { AgentRunChildCodeThreads } from "./agentRunChildCodeThreads";
+import type { AgentRunChildCheckoutThreads } from "./agentRunChildCheckoutThreads";
 import {
   whileChildRuns,
   type AgentRunChildResources,
@@ -29,7 +34,7 @@ import {
 /** What a Code child's tool needs of the host beside the child itself. */
 export interface ChildCodeToolInput {
   readonly host: AgentRunChildToolHost;
-  readonly threads: AgentRunChildCodeThreads;
+  readonly threads: AgentRunChildCheckoutThreads;
   readonly resources: AgentRunChildResources;
   readonly hostId: ToolActionAuthority["hostId"];
   /** Whether this run, or the thread it works for, has read outside content. */
@@ -45,10 +50,11 @@ export function childCodeAuthority(
   input: Pick<ChildCodeToolInput, "host" | "hostId">,
 ): ToolActionAuthority | undefined {
   const { host } = input;
-  if (host.mode !== "code" || host.projectId === undefined || !host.current()) return undefined;
+  if (host.mode !== THREAD_ROUTE.checkout || host.projectId === undefined || !host.current())
+    return undefined;
   return {
     hostId: input.hostId,
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     projectId: host.projectId,
     providerInstanceId: host.target.providerInstanceId,
     extension: { kind: "core" },
@@ -59,9 +65,9 @@ export function childCodeAuthority(
 function childCodeCall(input: ChildCodeToolInput) {
   const { host, threads } = input;
   const windowId = host.window();
-  const child = host.mode === "code" ? threads.read(host) : undefined;
+  const child = host.mode === THREAD_ROUTE.checkout ? threads.read(host) : undefined;
   if (windowId === undefined || child === undefined) return undefined;
-  const readThread = (): CodeThread | undefined =>
+  const readThread = (): ThreadWithCheckout | undefined =>
     host.current() && host.window() !== undefined ? threads.read(host)?.thread : undefined;
   return { windowId, child, readThread };
 }
@@ -152,9 +158,9 @@ export function childTerminalTools(
       | "noteAgentCommand"
       | "noteAgentInterrupt"
     >;
-    /** The shell and confinement a Code thread's own terminal gets at this level. */
+    /** The shell and confinement a checkout thread's own terminal gets at this level. */
     readonly launchFor: (child: {
-      readonly thread: CodeThread;
+      readonly thread: ThreadWithCheckout;
       readonly folder: string;
       readonly executionPolicy: ProviderExecutionPolicy;
     }) => AgentTerminalLaunch;

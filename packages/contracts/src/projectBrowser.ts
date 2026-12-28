@@ -1,3 +1,4 @@
+import { FolderBoundRoute } from "./threadRoute";
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import {
@@ -9,8 +10,8 @@ import {
 } from "./browserAutomation";
 import { ProjectId } from "./projects";
 
-/** Which Project mode a Project browser belongs to. Chat Projects have none. */
-export const ProjectBrowserMode = Schema.Literals(["work", "code"]);
+/** Which Project mode a Project browser belongs to. Memory Projects have none. */
+export const ProjectBrowserMode = FolderBoundRoute;
 export type ProjectBrowserMode = typeof ProjectBrowserMode.Type;
 
 const PageAddress = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(4096));
@@ -31,7 +32,7 @@ export const BrowserProfileChoice = Schema.Union([
 export type BrowserProfileChoice = typeof BrowserProfileChoice.Type;
 
 /**
- * A person's command to the browser a Work or Code Project owns without a
+ * A person's command to the browser a folder or checkout Project owns without a
  * thread.
  *
  * It names the Project and, to open a page, the address. The host decides

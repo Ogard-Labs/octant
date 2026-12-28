@@ -1,5 +1,5 @@
 import "../styles/work-list.css";
-import type { PullRequestStateKind } from "../code/pullRequestState";
+import type { PullRequestStateKind } from "../checkout/pullRequestState";
 import type { IconComponent } from "../ui/icons";
 import { memo, type ReactNode } from "react";
 import { ArrowUpDown, ChevronDown } from "../ui/icons";

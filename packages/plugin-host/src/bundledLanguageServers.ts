@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeExtensionPackageManifest,
   type ExtensionActivationState,
@@ -6,7 +7,7 @@ import {
   type ExtensionLanguageServerDeclaration,
   type ExtensionPackageManifest,
 } from "@octant/contracts/extensions";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   isExtensionComponentModeSafe,
   resolveExtensionActivation,
@@ -40,7 +41,11 @@ export const BUNDLED_TYPESCRIPT_LANGUAGE_SERVER: ExtensionPackageManifest =
     source: { kind: "bundled", sourceRef: "app:language-server-typescript" },
     provenance: { publisher: "Octant", reviewed: true },
     license: { kind: "spdx", identifier: "Apache-2.0" },
-    compatibility: { platforms: ["macos", "linux"], modes: ["code"], providerFamilies: [] },
+    compatibility: {
+      platforms: ["macos", "linux"],
+      modes: [THREAD_ROUTE.checkout],
+      providerFamilies: [],
+    },
     declaredCapabilities: ["filesystem"],
     primaryComponentId: LANGUAGE_SERVER_COMPONENT_ID,
     components: [
@@ -109,7 +114,7 @@ const bundledActivation: ExtensionActivationState = {
  */
 export function resolveBundledLanguageServerActivation(
   manifest: ExtensionPackageManifest,
-  mode: OctantMode,
+  mode: ThreadRoute,
   patch: Partial<ExtensionActivationContext> = {},
 ): ExtensionEffectiveState {
   const { component } = bundledLanguageServerComponent(manifest);

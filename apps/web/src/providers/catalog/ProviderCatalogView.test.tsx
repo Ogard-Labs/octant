@@ -395,7 +395,7 @@ describe("ProviderCatalogView", () => {
     render(<ProviderCatalogView {...props()} />);
     openSetup(/^Oh My Pi, /);
     const section = screen.getByRole("heading", { name: "What it can do" }).closest("section")!;
-    expect(within(section).getByText("Chat").nextSibling?.textContent).toBe("Yes");
+    expect(within(section).getByText("Text conversations").nextSibling?.textContent).toBe("Yes");
     expect(within(section).getByText(/Runs its own agent loop/)).toBeDefined();
   });
 

@@ -22,7 +22,7 @@ import {
 } from "./package-desktop";
 import { hostHeadlessTarget } from "./package-headless";
 import {
-  createCodeProject,
+  createCheckoutProject,
   createUnusedProviderThread,
   isRecord,
   registerWindowAuthority,
@@ -302,7 +302,7 @@ async function serveScenario(input: {
   try {
     await waitForStorageReady(serverUrl, outputTail);
     const window = await registerWindowAuthority(serverUrl, desktopBridgeSecret);
-    const project = await createCodeProject({
+    const project = await createCheckoutProject({
       serverUrl,
       desktopBridgeSecret,
       window,

@@ -1,4 +1,4 @@
-import type { ChatResearchRouting } from "@octant/contracts/chat";
+import type { FolderlessResearchRouting } from "@octant/contracts/folderless-threads";
 
 export type ResearchBackend = "searxng" | "provider-native";
 
@@ -15,7 +15,7 @@ export type ResearchBackendDecision =
 
 export interface ResearchBackendInput {
   readonly researchEnabled: boolean;
-  readonly routing: ChatResearchRouting;
+  readonly routing: FolderlessResearchRouting;
   /** The host's data policy leaves at least one of its web search backends eligible. */
   readonly webSearchReady: boolean;
   readonly appManagedTools: "supported" | "unsupported" | "unavailable";

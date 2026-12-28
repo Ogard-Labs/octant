@@ -480,7 +480,7 @@ describe("a launch whose thread is ready while the service prepares", () => {
   );
 });
 
-describe("a Work turn accepted before its provider request", () => {
+describe("a folder turn accepted before its provider request", () => {
   it("is interrupted by identity and its step settles cancelled when a cancel commits", async () => {
     const h = newHarness();
     const cell = await arrive(h, "accepted", "cancel");
@@ -571,7 +571,7 @@ describe("a Work turn accepted before its provider request", () => {
   });
 });
 
-describe("a Work turn already dispatched", () => {
+describe("a folder turn already dispatched", () => {
   it.each(["cancel", "erasure"] as const)("is interrupted by identity on a %s", async (column) => {
     const h = newHarness();
     const cell = await arrive(h, "dispatched", column);
@@ -888,7 +888,7 @@ describe("a step that settles while a person cancels", () => {
   });
 });
 
-describe("a new Code thread at its creation boundary, on the real Code runtime", () => {
+describe("a new checkout thread at its creation boundary, on the real Code runtime", () => {
   const hosts: RealWorkflowHost[] = [];
   afterEach(async () => {
     for (const host of hosts.splice(0)) await host.close();
@@ -946,7 +946,7 @@ describe("a new Code thread at its creation boundary, on the real Code runtime",
     expect(host.provider.requests).toHaveLength(0);
   }, 60_000);
 
-  it("a Disable after the boundary lets the Code thread be created and refuses its send as revoked", async () => {
+  it("a Disable after the boundary lets the checkout thread be created and refuses its send as revoked", async () => {
     const host = await codeHost();
     let definition = "";
     host.codeBarriers.afterCreationBoundary = () => host.disable(definition);

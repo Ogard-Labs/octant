@@ -29,11 +29,17 @@ export const COPIED_WINDOW_PREFERENCES: ReadonlyArray<{
   { key: "octant.composer.markdown-as-you-type.v1", reason: "Markdown as you type." },
   { key: "octant.theme-mode", reason: "Light, dark or system appearance." },
   { key: "octant.shell.sidebar-collapsed.v1", reason: "Sidebar layout." },
-  { key: "octant.sidebar.activity-view.v1*", reason: "Sidebar activity view per mode." },
+  { key: "octant.sidebar.activity-view.v1*", reason: "Sidebar activity views." },
   { key: "octant.sidebar.row-properties.v1*", reason: "Sidebar row properties." },
   { key: "octant.sidebar.row-age-default.v1", reason: "Sidebar row age default." },
-  { key: "octant.code.project-view-preferences.v1", reason: "Code Project view choices." },
-  { key: "octant.work.project-view-preferences.v1", reason: "Work Project view choices." },
+  {
+    key: "octant.code.project-view-preferences.v1",
+    reason: "View preferences for general Projects.",
+  },
+  {
+    key: "octant.work.project-view-preferences.v1",
+    reason: "View preferences for folder Projects.",
+  },
 ];
 
 /** One preference is a few hundred bytes; a larger value is not one. */

@@ -1,4 +1,6 @@
-import type { OctantMode } from "@octant/contracts";
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts";
 import type { ThreadPendingRequest } from "@octant/contracts/pending-requests";
 import { useEffect, useMemo, useRef } from "react";
 import {
@@ -50,10 +52,10 @@ export interface BoardPendingRequests {
   readonly oldestRequestedAt: ReadonlyMap<string, string> | undefined;
 }
 
-const MODES: Readonly<Record<"work" | "code" | "combined", ReadonlyArray<OctantMode>>> = {
-  work: ["work"],
-  code: ["code"],
-  combined: ["code", "work"],
+const MODES: Readonly<Record<FolderBoundRoute | "combined", ReadonlyArray<ThreadRoute>>> = {
+  work: [THREAD_ROUTE.folder],
+  code: [THREAD_ROUTE.checkout],
+  combined: [THREAD_ROUTE.checkout, THREAD_ROUTE.folder],
 };
 
 /**

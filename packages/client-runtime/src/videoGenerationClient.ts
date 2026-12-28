@@ -6,7 +6,7 @@ import {
   decodeHostAnswer,
   type ImageGenerationScopeId,
   type VideoJobId,
-  type VideoJobThreadKind,
+  type ThreadStream,
 } from "@octant/contracts";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
 
@@ -18,7 +18,7 @@ export interface VideoGenerationClientOptions {
 
 export interface VideoGenerationClient {
   list(input: {
-    readonly threadKind: VideoJobThreadKind;
+    readonly threadKind: ThreadStream;
     readonly scopeId: ImageGenerationScopeId;
   }): Promise<VideoJobsResponse>;
   stop(jobId: VideoJobId): Promise<VideoJob>;

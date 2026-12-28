@@ -4,16 +4,16 @@ import { changedRows, createReadingPositions, readingKey } from "./readingPositi
 describe("where a reader left each thread", () => {
   it("keeps the top row and how far past it the reader was, per thread", () => {
     const positions = createReadingPositions();
-    positions.keep("mac:chat:a", { rowKey: "chat:m3", offset: 40 });
-    positions.keep("mac:chat:b", { rowKey: "chat:m9", offset: 0 });
-    expect(positions.read("mac:chat:a")).toEqual({ rowKey: "chat:m3", offset: 40 });
-    expect(positions.read("mac:chat:b")).toEqual({ rowKey: "chat:m9", offset: 0 });
+    positions.keep("mac:chat:a", { rowKey: "thread.text:m3", offset: 40 });
+    positions.keep("mac:chat:b", { rowKey: "thread.text:m9", offset: 0 });
+    expect(positions.read("mac:chat:a")).toEqual({ rowKey: "thread.text:m3", offset: 40 });
+    expect(positions.read("mac:chat:b")).toEqual({ rowKey: "thread.text:m9", offset: 0 });
     expect(positions.read("mac:chat:c")).toBeUndefined();
   });
 
   it("forgets a thread whose reader went back to its newest turn", () => {
     const positions = createReadingPositions();
-    positions.keep("mac:work:a", { rowKey: "work:t1", offset: 12 });
+    positions.keep("mac:work:a", { rowKey: "thread.folder:t1", offset: 12 });
     positions.keep("mac:work:a", undefined);
     expect(positions.read("mac:work:a")).toBeUndefined();
   });
@@ -33,23 +33,23 @@ describe("where a reader left each thread", () => {
 
 describe("returning to a transcript", () => {
   it("recognizes a turn that finished in place, without reporting an earlier page as new", () => {
-    const before = { key: "work:b", status: "running" };
+    const before = { key: "thread.folder:b", status: "running" };
     const rows = [
       { key: "earlier" },
-      { key: "work:a", mark: { status: "failed" } },
-      { key: "work:b", mark: { status: "completed", files: 3 } },
+      { key: "thread.folder:a", mark: { status: "failed" } },
+      { key: "thread.folder:b", mark: { status: "completed", files: 3 } },
     ];
     expect(changedRows(rows, before)).toEqual([rows[2]]);
     expect(changedRows(rows, { ...before, status: "completed", files: 3 })).toEqual([]);
-    expect(changedRows(rows, { ...before, key: "work:rewound" })).toEqual([]);
+    expect(changedRows(rows, { ...before, key: "thread.folder:rewound" })).toEqual([]);
     expect(changedRows([], before)).toEqual([]);
   });
 
   it("separates a prior empty visit from a first visit and excludes transcript furniture", () => {
-    const first = { key: "chat:u", mark: { status: "message" } };
-    expect(changedRows([{ key: "chat-head" }, first, { key: "chat-trailing" }], null)).toEqual([
-      first,
-    ]);
+    const first = { key: "thread.text:u", mark: { status: "message" } };
+    expect(
+      changedRows([{ key: "thread.text.head" }, first, { key: "thread.text.trailing" }], null),
+    ).toEqual([first]);
     expect(changedRows([first], undefined)).toEqual([]);
   });
 
@@ -57,8 +57,8 @@ describe("returning to a transcript", () => {
     const positions = createReadingPositions();
     const host = { hostId: "one", keyId: "old", hostKeyFingerprint: "fingerprint" };
     const key = readingKey(host, { mode: "work", threadId: "thread" });
-    positions.keep(key, { rowKey: "work:a", offset: 10 });
-    positions.note(key, { key: "work:b", status: "completed" });
+    positions.keep(key, { rowKey: "thread.folder:a", offset: 10 });
+    positions.note(key, { key: "thread.folder:b", status: "completed" });
     positions.setPairings([{ ...host, keyId: "new" }]);
     expect(positions.read(key)).toBeUndefined();
     expect(positions.latest(key)).toBeUndefined();
@@ -69,8 +69,13 @@ describe("resuming after the phone restarts", () => {
   const host = { hostId: "studio", keyId: "phone", hostKeyFingerprint: "fp" };
   const thread = readingKey(host, { mode: "work", threadId: "thread" });
   const other = readingKey(host, { mode: "chat", threadId: "thread" });
-  const anchor = { rowKey: "work:first", offset: 23, oldest: "work:start" };
-  const latest = { key: "work:last", status: "running", files: 2, oldest: "work:start" };
+  const anchor = { rowKey: "thread.folder:first", offset: 23, oldest: "thread.folder:start" };
+  const latest = {
+    key: "thread.folder:last",
+    status: "running",
+    files: 2,
+    oldest: "thread.folder:start",
+  };
 
   function file() {
     let text: string | null = null;
@@ -81,6 +86,38 @@ describe("resuming after the phone restarts", () => {
       },
     };
   }
+
+  it.each([
+    ["chat", "chat:body", "chat-attempt:answer", "thread.text:body", "thread.text.attempt:answer"],
+    ["work", "work:first", "work:last", "thread.folder:first", "thread.folder:last"],
+    ["code", "code:first", "code:last", "thread.checkout:first", "thread.checkout:last"],
+  ] as const)(
+    "upgrades saved %s anchors while keeping the host's visit identity",
+    async (mode, first, last, start, end) => {
+      const sealed = file();
+      const id = readingKey(host, { mode, threadId: "thread" });
+      await sealed.keep(
+        JSON.stringify([
+          {
+            thread: id,
+            position: { rowKey: last, offset: 17, oldest: first },
+            latest: { key: last, status: "running", oldest: first },
+          },
+        ]),
+      );
+      for (let i = 0; i < 2; i += 1) {
+        const restored = createReadingPositions(50, sealed);
+        restored.setPairings([host]);
+        await restored.restoring();
+        expect(restored.read(id)).toEqual({ rowKey: end, offset: 17, oldest: start });
+        expect(restored.latest(id)).toEqual({ key: end, status: "running", oldest: start });
+        expect(restored.recent()).toEqual([id]);
+        expect(JSON.parse((await sealed.load()) ?? "[]")).toEqual([
+          { thread: id, position: restored.read(id), latest: restored.latest(id) },
+        ]);
+      }
+    },
+  );
 
   it("keeps only the visible row and the last turn facts, then drops both on revocation", async () => {
     const sealed = file();

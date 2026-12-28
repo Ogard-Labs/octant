@@ -393,7 +393,7 @@ describe("mobile native extension targets and quick actions", () => {
       | undefined;
     expect(iosItems).toHaveLength(2);
     expect(iosItems?.map((item) => item.UIApplicationShortcutItemType)).toEqual([
-      "octant.quick-action.new-chat",
+      "octant.quick-action.new-thread",
       "octant.quick-action.inbox",
     ]);
     expect(iosItems?.map((item) => item.UIApplicationShortcutItemTitle)).toEqual([
@@ -402,7 +402,7 @@ describe("mobile native extension targets and quick actions", () => {
     ]);
 
     const xml = androidShortcutsXml("app.octant.mobile");
-    expect(xml).toContain('android:data="octant://new-chat"');
+    expect(xml).toContain('android:data="octant://new-thread"');
     expect(xml).toContain('android:data="octant://inbox"');
     expect(xml).not.toContain("approve");
     expect(xml).not.toContain("send");
@@ -519,6 +519,12 @@ describe("mobile native extension targets and quick actions", () => {
       expect(widget).not.toContain("OctantShortcuts.swift in Sources");
       expect(phases[0]).toContain("OctantOpenIntent.swift in Sources");
       expect(phases[0]).toContain("OctantShortcuts.swift in Sources");
+      const shortcuts = readFileSync(
+        join(tempProject, "ios", "Octant", "OctantShortcuts.swift"),
+        "utf8",
+      );
+      expect(shortcuts).toContain("Open a new thread to write a draft. Nothing is sent.");
+      expect(shortcuts).toContain('ShortcutEntry.open("octant://new-thread")');
     } finally {
       rmSync(tempProject, { recursive: true, force: true });
     }

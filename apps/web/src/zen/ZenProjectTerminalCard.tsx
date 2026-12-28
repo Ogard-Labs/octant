@@ -1,6 +1,6 @@
-import "../code/code-terminal-pane.css";
+import "../checkout/code-terminal-pane.css";
 import type { ProjectTerminalClient } from "@octant/client-runtime/project-terminal-client";
-import type { CodeTerminalId } from "@octant/contracts/code";
+import type { CodeTerminalId } from "@octant/contracts/checkout-threads";
 import type { ProjectId } from "@octant/contracts/projects";
 import type {
   ProjectTerminalCommand,
@@ -9,26 +9,26 @@ import type {
 } from "@octant/contracts/project-terminals";
 import { Ellipsis } from "../ui/icons";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useProjectFileView } from "../code/projectFileView";
-import { useTerminalEditor } from "../code/terminalEditor";
+import { useProjectFileView } from "../checkout/projectFileView";
+import { useTerminalEditor } from "../checkout/terminalEditor";
 import {
   NO_FILE_VIEW_NOTICE,
   TerminalLinkActionsContext,
   type TerminalLinkActions,
-} from "../code/terminalLinkActions";
-import { withoutTerminalQueries } from "../code/terminalQueries";
-import { useTerminalPreferences } from "../code/terminalPreferences";
+} from "../checkout/terminalLinkActions";
+import { withoutTerminalQueries } from "../checkout/terminalQueries";
+import { useTerminalPreferences } from "../checkout/terminalPreferences";
 import {
   XtermTerminalAdapter,
   type TerminalOutputSink,
   type TerminalPaneCommand,
   type XtermAdapterRuntime,
-} from "../code/XtermTerminalAdapter";
+} from "../checkout/XtermTerminalAdapter";
 import { OctantMenu } from "../ui/base/OctantMenu";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
-import { BusyTerminalDialog } from "../code/BusyTerminalDialog";
+import { BusyTerminalDialog } from "../checkout/BusyTerminalDialog";
 import { useHostNetworkName } from "../platform";
 
 export interface ZenProjectTerminalCardProps {
@@ -84,7 +84,7 @@ export interface ZenProjectTerminalCardProps {
 }
 
 /**
- * A pinned window onto a terminal a Code Project owns without a thread.
+ * A pinned window onto a terminal a checkout Project owns without a thread.
  *
  * It attaches to a shell this window already opened and never starts one.
  * Everything it sends names the Project and the shell, and the host decides

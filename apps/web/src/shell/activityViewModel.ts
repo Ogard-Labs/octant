@@ -1,8 +1,9 @@
+import { THREAD_ROUTES, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { resolveSidebarThreadStatus } from "@octant/domain/sidebar-thread-status-policy";
 import type { ThreadBoardPullRequestSummaries } from "@octant/contracts";
 import {
   threadRowActivity,
-  type ChatThreadNavigationItem,
+  type ThreadNavigationItem,
   type ThreadCheckoutChip,
   type ThreadRowActivity,
   threadRowStatusInput,
@@ -10,12 +11,12 @@ import {
 import { isFinishedThread } from "./runningNow";
 
 export const ACTIVITY_VIEW_STORAGE_KEY = "octant.sidebar.activity-view.v1";
-export const ALL_ACTIVITY_VIEW_MODES = ["chat", "work", "code"] as const;
+export const ALL_ACTIVITY_VIEW_MODES = THREAD_ROUTES;
 export type SidebarActivityMode = (typeof ALL_ACTIVITY_VIEW_MODES)[number];
 
 export type SidebarListScope = SidebarActivityMode | "all";
 
-function activityViewStorageKey(mode: SidebarListScope = "chat"): string {
+function activityViewStorageKey(mode: SidebarListScope = THREAD_ROUTE.text): string {
   return `${ACTIVITY_VIEW_STORAGE_KEY}.${mode}`;
 }
 
@@ -46,7 +47,7 @@ export interface SidebarActivityProject {
   readonly name: string;
 }
 
-export interface SidebarActivityThread extends ChatThreadNavigationItem {
+export interface SidebarActivityThread extends ThreadNavigationItem {
   readonly activity: ThreadRowActivity;
   /**
    * The row properties the list can show beside the Project name.
@@ -135,7 +136,7 @@ export function resolveThreadArrangement(
 export function readThreadArrangement(
   storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">,
   storageHolder: { readonly localStorage?: Storage } = globalThis,
-  mode: SidebarListScope = "chat",
+  mode: SidebarListScope = THREAD_ROUTE.text,
 ): SidebarThreadArrangement {
   try {
     const resolved = resolveStorage(storage, storageHolder);
@@ -144,7 +145,9 @@ export function readThreadArrangement(
     // The unified list has one arrangement. Reuse an existing choice until
     // the person changes it here, leaving the earlier preferences intact.
     const scopes: ReadonlyArray<SidebarListScope> =
-      mode === "all" ? ["all", "work", "code", "chat"] : [mode];
+      mode === "all"
+        ? ["all", THREAD_ROUTE.folder, THREAD_ROUTE.checkout, THREAD_ROUTE.text]
+        : [mode];
     for (const scope of scopes) {
       const saved = resolved.getItem(activityViewStorageKey(scope));
       if (saved !== null) return STORED_ARRANGEMENT[saved] ?? "status";
@@ -159,7 +162,7 @@ export function writeThreadArrangement(
   arrangement: SidebarThreadArrangement,
   storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">,
   storageHolder: { readonly localStorage?: Storage } = globalThis,
-  mode: SidebarListScope = "chat",
+  mode: SidebarListScope = THREAD_ROUTE.text,
 ): void {
   try {
     const resolved = resolveStorage(storage, storageHolder);
@@ -283,8 +286,8 @@ export const EARLIER_GROUP_ID = "idle";
  */
 export function buildSidebarFolderView(input: {
   readonly projects: ReadonlyArray<SidebarActivityProject>;
-  readonly unfiledLabel?: "No Project" | "Recents" | "Chats";
-  readonly threads: ReadonlyArray<ChatThreadNavigationItem>;
+  readonly unfiledLabel?: "No Project" | "Recents";
+  readonly threads: ReadonlyArray<ThreadNavigationItem>;
 }): SidebarActivityView {
   const projectNames = new Map(input.projects.map((project) => [project.id, project.name]));
   const rows = input.threads
@@ -326,8 +329,8 @@ export function buildSidebarFolderView(input: {
  */
 export function buildSidebarStatusView(input: {
   readonly projects: ReadonlyArray<SidebarActivityProject>;
-  readonly unfiledLabel?: "No Project" | "Recents" | "Chats";
-  readonly threads: ReadonlyArray<ChatThreadNavigationItem>;
+  readonly unfiledLabel?: "No Project" | "Recents";
+  readonly threads: ReadonlyArray<ThreadNavigationItem>;
 }): SidebarActivityView {
   const projectNames = new Map(input.projects.map((project) => [project.id, project.name]));
   const rows = input.threads
@@ -394,9 +397,9 @@ export function flattenSidebarStatusView(view: SidebarActivityView): SidebarActi
 }
 
 function toActivityThread(
-  thread: ChatThreadNavigationItem,
+  thread: ThreadNavigationItem,
   projectNames: ReadonlyMap<string, string>,
-  unfiledLabel: "No Project" | "Recents" | "Chats",
+  unfiledLabel: "No Project" | "Recents",
 ): SidebarActivityThread {
   const projectName =
     thread.projectId === undefined
@@ -422,7 +425,7 @@ function toActivityThread(
   };
 }
 
-function activityAttention(thread: ChatThreadNavigationItem): SidebarActivityAttention {
+function activityAttention(thread: ThreadNavigationItem): SidebarActivityAttention {
   if (thread.unread === true) return "unread";
   if (thread.followUp === true) return "follow-up";
   if (thread.meta === "waiting" || thread.meta === "interrupted") return "live";

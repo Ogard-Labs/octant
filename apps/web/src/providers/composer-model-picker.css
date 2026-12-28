@@ -231,7 +231,7 @@
    one panel the plus menu opens. Loaded with the picker, not at start. */
 /* A menu: its rows stand on the menu's inset, as the Approvals menu's do,
    and it opens upward from the composer. */
-.chat-composer__model-options-panel {
+.folderless-composer__model-options-panel {
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -240,7 +240,7 @@
 }
 
 /* One row per declared option: its name, then the choice at the row's end. */
-.chat-composer__model-option {
+.folderless-composer__model-option {
   display: flex;
   min-height: var(--oct-menu-row-h);
   align-items: center;
@@ -249,7 +249,7 @@
   white-space: nowrap;
 }
 
-.chat-composer__model-option > span {
+.folderless-composer__model-option > span {
   flex: 1;
   color: var(--oct-muted);
 }

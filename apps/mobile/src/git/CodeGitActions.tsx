@@ -7,7 +7,7 @@ import {
   type MobileCommitChanges,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
-import type { CodeOperationCommand, CodeThread } from "@octant/contracts";
+import type { CodeOperationCommand, ThreadWithCheckout } from "@octant/contracts";
 import { decidesCodeEffectsByApproval } from "@octant/domain";
 import { useTheme } from "../../design-system";
 import { CreatePullRequestSheet } from "../pulls/CreatePullRequestSheet";
@@ -18,7 +18,7 @@ import { announceGitOutcome, type GitNotice } from "./GitSheetParts";
 import { SwitchBranchSheet } from "./SwitchBranchSheet";
 import { confirmGit, pushTarget } from "./gitTarget";
 
-/** What this device may ask of a Code thread's checkout; the host decides each step again. */
+/** What this device may ask of a checkout thread's checkout; the host decides each step again. */
 export interface CodeGitStanding {
   readonly watchingOnly: boolean;
   readonly actsAsHostPerson: boolean;
@@ -29,7 +29,7 @@ export interface CodeGitStanding {
 }
 
 export function codeGitOffers(
-  thread: Pick<CodeThread, "executionPolicy">,
+  thread: Pick<ThreadWithCheckout, "executionPolicy">,
   standing: CodeGitStanding,
 ): { readonly commits: boolean; readonly movesBranch: boolean; readonly suggests: boolean } {
   const commits =
@@ -47,14 +47,14 @@ export function codeGitOffers(
 }
 
 /**
- * Commit, push and switch branch for a Code thread, where its branch and its
+ * Commit, push and switch branch for a checkout thread, where its branch and its
  * changes are shown. `Environment` has all three rows; `Review` only Commit,
  * over the list it commits from.
  */
 export function CodeGitActions(props: {
   readonly place: "environment" | "review";
   readonly transport: MobileRemoteTransport;
-  readonly thread: CodeThread;
+  readonly thread: ThreadWithCheckout;
   readonly standing: CodeGitStanding;
   /** Commits the remote does not have, where the host counted them. */
   readonly commitsAhead?: number | undefined;

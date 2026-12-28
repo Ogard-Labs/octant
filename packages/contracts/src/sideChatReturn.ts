@@ -1,7 +1,8 @@
 import { Schema } from "effect";
+import { THREAD_PROTOCOL, THREAD_ROUTE, PREVIOUS_THREAD_KEY } from "./threadWire";
 import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AggregateVersion, UtcTimestamp } from "./events";
-import { OctantMode } from "./modes";
+import { THREAD_STREAM_BY_ROUTE, ThreadRoute } from "./threadRoute";
 import { MentionableThreadId } from "./threadMentionIdentity";
 
 const Digest = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/));
@@ -13,12 +14,13 @@ export const MAX_SIDE_CHAT_SOURCE_VERSION_FACTS = 128;
 export const SideChatSourceVersionFact = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("aggregate"),
+    // Preserve the published order in the generated command result schema.
     aggregateType: Schema.Literals([
-      "chat-thread",
-      "work-thread",
-      "work-turn",
-      "code-thread",
-      "code-operation",
+      THREAD_STREAM_BY_ROUTE[THREAD_ROUTE.text],
+      THREAD_STREAM_BY_ROUTE[THREAD_ROUTE.folder],
+      THREAD_PROTOCOL.folderTurn,
+      THREAD_STREAM_BY_ROUTE[THREAD_ROUTE.checkout],
+      THREAD_PROTOCOL.checkoutOperation,
     ]),
     id: GuidString,
     version: AggregateVersion,
@@ -27,17 +29,31 @@ export const SideChatSourceVersionFact = Schema.Union([
 ]);
 export type SideChatSourceVersionFact = typeof SideChatSourceVersionFact.Type;
 
-/** Retained on the existing journaled Chat attempt that read this bounded context. */
+/** Retained on the existing journaled folderless attempt that read this bounded context. */
 export const SideChatSourceReceipt = Schema.Struct({
   sourceThreadId: MentionableThreadId,
-  sourceMode: OctantMode,
+  sourceMode: ThreadRoute,
   capturedAt: UtcTimestamp,
   contextDigest: Digest,
   threadVersionBefore: Schema.optional(AggregateVersion),
   threadVersionAfter: Schema.optional(AggregateVersion),
-  versions: Schema.Array(SideChatSourceVersionFact).check(
-    Schema.isMaxLength(MAX_SIDE_CHAT_SOURCE_VERSION_FACTS),
-  ),
+  // Earlier replies are linked by a digest over these original facts. Keep
+  // the bytes used to verify them. A newly recorded fact uses ThreadStream.
+  versions: Schema.Array(
+    Schema.Union([
+      SideChatSourceVersionFact,
+      Schema.Struct({
+        kind: Schema.Literal("aggregate"),
+        aggregateType: Schema.Literals([
+          PREVIOUS_THREAD_KEY.text,
+          PREVIOUS_THREAD_KEY.folder,
+          PREVIOUS_THREAD_KEY.checkout,
+        ]),
+        id: GuidString,
+        version: AggregateVersion,
+      }),
+    ]),
+  ).check(Schema.isMaxLength(MAX_SIDE_CHAT_SOURCE_VERSION_FACTS)),
   versionsTruncated: Schema.Boolean,
   transcriptTruncated: Schema.Boolean,
   omissions: Schema.Array(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(512))).check(
@@ -50,7 +66,7 @@ export type SideChatSourceReceipt = typeof SideChatSourceReceipt.Type;
 export const SideChatDraftReturnReference = Schema.Struct({
   sidecarThreadId: MentionableThreadId,
   sourceThreadId: MentionableThreadId,
-  sourceMode: OctantMode,
+  sourceMode: ThreadRoute,
   turnId: GuidString,
   attemptId: GuidString,
   answerDigest: Digest,
@@ -66,7 +82,7 @@ export const SideChatDraftPrepared = Schema.Struct({
   reference: SideChatDraftReturnReference,
   destination: Schema.Struct({
     threadId: MentionableThreadId,
-    mode: OctantMode,
+    mode: ThreadRoute,
     title: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(400)),
     version: AggregateVersion,
     busy: Schema.optional(Schema.Boolean),

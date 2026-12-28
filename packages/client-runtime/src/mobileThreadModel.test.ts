@@ -1,3 +1,4 @@
+import { WIRE_THREAD_COMMAND } from "@octant/contracts/thread-wire";
 import { describe, expect, it, vi } from "vitest";
 import { changeMobileThreadModel } from "./mobileThreadModel";
 
@@ -52,7 +53,7 @@ describe("changing an existing thread's model from the phone", () => {
       path: "/api/work/threads/commands",
       contentType: "application/json",
       body: JSON.stringify({
-        kind: "change-work-thread-provider",
+        kind: WIRE_THREAD_COMMAND.folder.changeProvider,
         threadId: thread.id,
         expectedVersion: 4,
         providerInstanceId: model.providerInstanceId,
@@ -97,7 +98,7 @@ describe("changing an existing thread's model from the phone", () => {
       path: "/api/code/commands",
       contentType: "application/json",
       body: JSON.stringify({
-        kind: "change-code-thread-provider",
+        kind: WIRE_THREAD_COMMAND.checkout.changeProvider,
         threadId: thread.id,
         expectedVersion: 4,
         providerInstanceId: thread.providerInstanceId,

@@ -9,7 +9,7 @@ import {
   type ProviderRuntimeEvent,
   type UtcTimestamp,
 } from "@octant/contracts";
-import { PROVIDER_CONTEXT_RESTATED } from "@octant/provider-sdk/chat-conformance";
+import { PROVIDER_CONTEXT_RESTATED } from "@octant/provider-sdk/thread-conformance";
 import { afterEach, describe, expect, it } from "vitest";
 import { HeldTurnContext, HeldTurnContextFile } from "./heldTurnContext";
 

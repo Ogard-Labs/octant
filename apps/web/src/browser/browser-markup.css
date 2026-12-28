@@ -116,7 +116,7 @@
   gap: var(--oct-space-1);
 }
 
-/* Add to chat and Discard wrap together, as a pair. */
+/* Add to thread and Discard wrap together, as a pair. */
 .browser-markup__group--trailing {
   margin-inline-start: var(--oct-space-1);
 }

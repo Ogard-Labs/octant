@@ -23,7 +23,7 @@ describe("MachineChangeFeed", () => {
     feed.publishCommitted({
       events: [
         { aggregateType: "work-turn" },
-        { aggregateType: "work-thread" },
+        { aggregateType: "thread.folder" },
         {
           aggregateType: "code-operation",
           payload: { event: { kind: "operation-state" } },
@@ -41,7 +41,7 @@ describe("MachineChangeFeed", () => {
       },
     });
     feed.publishCommitted({
-      events: [{ aggregateType: "work-settings" }, { aggregateType: "work-thread" }],
+      events: [{ aggregateType: "folder-settings" }, { aggregateType: "thread.folder" }],
     });
     await expect(stream.next()).resolves.toMatchObject({
       value: { sequence: 2, topics: ["work-navigation"], workSettingsChanged: true },
@@ -115,8 +115,8 @@ describe("MachineChangeFeed", () => {
     const feed = new MachineChangeFeed();
     const controller = new AbortController();
     const stream = feed.subscribe({ afterSequence: 0, signal: controller.signal });
-    const chat = { aggregateType: "chat-thread", aggregateId: "thread-1" };
-    const work = { aggregateType: "work-thread", aggregateId: "thread-2" };
+    const chat = { aggregateType: "thread.text", aggregateId: "thread-1" };
+    const work = { aggregateType: "thread.folder", aggregateId: "thread-2" };
 
     feed.publishCommitted({
       events: [
@@ -213,9 +213,9 @@ describe("MachineChangeFeed", () => {
       });
     }
 
-    // A question, the lead's own or a subagent's, parks a Work or Code thread
+    // A question, the lead's own or a subagent's, parks a folder or checkout thread
     // on the person, so its ask and its settle move those sidebars and boards.
-    // A Chat lead's question is journaled on the Chat attempt instead.
+    // A Chat lead's question is journaled on the folderless attempt instead.
     feed.publishCommitted({
       events: [
         {
@@ -427,7 +427,7 @@ describe("MachineChangeFeed", () => {
     controller.abort();
   });
 
-  it("keeps every list for a Chat thread's subagent, whose waits the window reads from the Work and Code notices", async () => {
+  it("keeps every list for a text thread's subagent, whose waits the window reads from the Work and Code notices", async () => {
     const feed = new MachineChangeFeed();
     const controller = new AbortController();
     const stream = feed.subscribe({ afterSequence: 0, signal: controller.signal });
@@ -648,7 +648,7 @@ describe("MachineChangeFeed", () => {
     const stream = feed.subscribe({ afterSequence: 0, signal: controller.signal });
 
     feed.publishCommitted({
-      events: [{ aggregateType: "chat-thread", eventName: "chat.deleted@1" }],
+      events: [{ aggregateType: "thread.text", eventName: "thread.text.deleted@1" }],
     });
     feed.publishCommitted({
       events: [
@@ -706,7 +706,22 @@ describe("MachineChangeFeed", () => {
     controller.abort();
   });
 
-  it.each([CODE_PROJECT_PULL_REQUEST_SWITCHES_AGGREGATE, "code-thread-follow-up"])(
+  it.each(["thread.checkout", "checkout-repositories"])(
+    "refreshes checkout navigation when %s changes",
+    async (aggregateType) => {
+      const feed = new MachineChangeFeed();
+      const controller = new AbortController();
+      const stream = feed.subscribe({ afterSequence: 0, signal: controller.signal });
+      feed.publishCommitted({ events: [{ aggregateType }] });
+      expect(feed.head()).toBe(1);
+      await expect(stream.next()).resolves.toMatchObject({
+        value: { kind: "changed", topics: ["code-navigation"] },
+      });
+      controller.abort();
+    },
+  );
+
+  it.each([CODE_PROJECT_PULL_REQUEST_SWITCHES_AGGREGATE, "checkout-follow-up"])(
     "tells follow-up readers when %s changes",
     async (aggregateType) => {
       const feed = new MachineChangeFeed();
@@ -767,7 +782,7 @@ describe("MachineChangeFeed", () => {
     controller.abort();
   });
 
-  it("a message steered into a Chat turn refreshes the Chat thread list, not the Work one", async () => {
+  it("a message steered into a folderless turn refreshes the text thread list, not the Work one", async () => {
     const feed = new MachineChangeFeed();
     const controller = new AbortController();
     const stream = feed.subscribe({ afterSequence: 0, signal: controller.signal });
@@ -905,8 +920,8 @@ describe("MachineChangeFeed", () => {
 
     feed.publishCommitted({
       events: [
-        { aggregateType: "chat-thread", eventName: "chat.attempt-response-appended@1" },
-        { aggregateType: "chat-thread", eventName: "chat.attempt-tool-step@1" },
+        { aggregateType: "thread.text", eventName: "thread.text.attempt-response-appended@1" },
+        { aggregateType: "thread.text", eventName: "thread.text.attempt-tool-step@1" },
       ],
     });
 

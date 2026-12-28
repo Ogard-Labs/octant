@@ -1,11 +1,11 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import {
   decodeCodeCheckoutId,
   decodeCodeRelativePath,
-  decodeCodeThreadId,
-  decodeWorkThreadId,
+  decodeThreadId,
   type CodeCheckoutIdentity,
   type ProviderDriverKind,
   type RepoLessonFileName,
@@ -13,12 +13,12 @@ import {
 } from "@octant/contracts";
 import { assignedCodexHome, threadReachesCheckout } from "@octant/domain";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
-import type { CodeFileRootAuthorityPort } from "../code/codeService";
-import type { CodeSessionAuthorityStore } from "../code/codeSessionAuthorityStore";
-import type { CodeRouteService } from "../codeRoutes";
+import type { CodeFileRootAuthorityPort } from "../checkout/checkoutThreadService";
+import type { CodeSessionAuthorityStore } from "../checkout/codeSessionAuthorityStore";
+import type { CheckoutThreadRouteService } from "../checkoutThreadRoutes";
 import type { PersistenceService } from "../persistence/persistenceService";
-import type { WorkThreadProjection } from "../work/workThreadProjection";
-import { liveWorkFilesystem } from "../work/workFilesystemPort";
+import type { FolderThreadProjection } from "../folder/folderThreadProjection";
+import { liveWorkFilesystem } from "../folder/workFilesystemPort";
 import type { RepoLessonAdmission, RepoLessonRoot, RepoLessonScope } from "./repoLessonService";
 
 const ROOT_BRIEF = decodeCodeRelativePath("AGENTS.md");
@@ -29,13 +29,13 @@ export function repoLessonRoots(deps: {
     | "readProject"
     | "readProviderInstance"
     | "readProviderInstances"
-    | "readCodeThread"
+    | "readThreadWithCheckout"
     | "readCodeCheckout"
   >;
-  readonly code: Pick<CodeRouteService, "read">;
+  readonly checkoutThreads: Pick<CheckoutThreadRouteService, "read">;
   readonly codeSessions: Pick<CodeSessionAuthorityStore, "effectiveThread">;
   readonly codeRoots: CodeFileRootAuthorityPort;
-  readonly workThreads: Pick<WorkThreadProjection, "read">;
+  readonly folderThreads: Pick<FolderThreadProjection, "read">;
   readonly canOpen: (
     windowId: WindowId,
     kind: RepoLessonScope["threadKind"],
@@ -83,9 +83,9 @@ export function repoLessonRoots(deps: {
         !(await deps.canOpen(windowId, scope.threadKind, String(scope.scopeId)))
       )
         return;
-      if (scope.threadKind === "code-thread") {
-        const id = decodeCodeThreadId(String(scope.scopeId));
-        const { checkout: primary, thread } = await deps.code.read(windowId, id);
+      if (scope.threadKind === "thread.checkout") {
+        const id = decodeThreadId(String(scope.scopeId));
+        const { checkout: primary, thread } = await deps.checkoutThreads.read(windowId, id);
         const linked = findingCheckout !== undefined && findingCheckout !== String(primary.id);
         const checkout = linked
           ? persistence.readCodeCheckout(decodeCodeCheckoutId(findingCheckout))
@@ -124,9 +124,9 @@ export function repoLessonRoots(deps: {
           projectId: String(thread.projectId),
           ...(branch === undefined ? {} : { branch }),
           plan,
-          reading: (name) => readingMessage(driver, "Code", name),
+          reading: (name) => readingMessage(driver, name),
           current: () => {
-            const latest = persistence.readCodeThread(id);
+            const latest = persistence.readThreadWithCheckout(id);
             if (
               latest?.lifecycle !== "active" ||
               String(latest.checkoutId) !== String(primary.id) ||
@@ -145,11 +145,11 @@ export function repoLessonRoots(deps: {
           },
         };
       }
-      const id = decodeWorkThreadId(String(scope.scopeId));
-      const thread = deps.workThreads.read(id);
+      const id = decodeThreadId(String(scope.scopeId));
+      const thread = deps.folderThreads.read(id);
       if (thread?.lifecycle !== "active" || thread.completionConfirmed === true) return;
       const project = persistence.readProject(thread.projectId);
-      if (project?.type !== "work" || project.lifecycle !== "active") return;
+      if (project?.type !== THREAD_ROUTE.folder || project.lifecycle !== "active") return;
       const revision = project.bindingHistory.at(-1)?.revisionId;
       if (
         revision === undefined ||
@@ -169,16 +169,16 @@ export function repoLessonRoots(deps: {
         binding: String(revision),
         projectId: String(project.id),
         plan,
-        reading: (name) => readingMessage(driver, "Work", name),
+        reading: (name) => readingMessage(driver, name),
         current: () => {
-          const latest = deps.workThreads.read(id);
+          const latest = deps.folderThreads.read(id);
           const active = persistence.readProject(project.id);
           return (
             latest?.lifecycle === "active" &&
             latest.completionConfirmed !== true &&
             String(latest.projectId) === String(project.id) &&
             (latest.access === "plan") === plan &&
-            active?.type === "work" &&
+            active?.type === THREAD_ROUTE.folder &&
             active.lifecycle === "active" &&
             String(active.bindingHistory.at(-1)?.revisionId) === String(revision) &&
             approvedWorkingFolderRoot(active, latest.workingFolderId) === path &&
@@ -203,13 +203,10 @@ function checkoutHeadBinding(head: CodeCheckoutIdentity["head"]): string {
   }
 }
 
-function readingMessage(
-  driver: ProviderDriverKind | undefined,
-  mode: "Work" | "Code",
-  name: RepoLessonFileName,
-): string {
-  if (driver === "codex" && name === "AGENTS.md") return `Codex reads AGENTS.md in ${mode}.`;
-  if (driver === "claude" && name === "CLAUDE.md") return `Claude Code reads CLAUDE.md in ${mode}.`;
+function readingMessage(driver: ProviderDriverKind | undefined, name: RepoLessonFileName): string {
+  if (driver === "codex" && name === "AGENTS.md") return "Codex reads AGENTS.md in this folder.";
+  if (driver === "claude" && name === "CLAUDE.md")
+    return "Claude Code reads CLAUDE.md in this folder.";
   if (driver === "claude" && name === "AGENTS.md")
     return "Claude Code uses CLAUDE.md for Project instructions.";
   if (driver === "codex" && name === "CLAUDE.md")

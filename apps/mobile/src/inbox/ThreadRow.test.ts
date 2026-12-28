@@ -434,7 +434,7 @@ it("closes the snooze picker when the host goes stale and leaves it closed on re
   expect(session.command).not.toHaveBeenCalled();
 });
 
-it("offers a settled Work thread the way back and its pin", async () => {
+it("offers a settled folder thread the way back and its pin", async () => {
   await draw(row({ version: 3, mode: "work", completedAt: new Date().toISOString() }));
   expect(swipes()).toEqual({ leading: ["Pin", "Snooze"], trailing: ["Un-settle"] });
   await act(async () => tray()?.trailing[0]?.onPress());

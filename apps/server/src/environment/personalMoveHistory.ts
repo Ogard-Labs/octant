@@ -5,7 +5,7 @@ import {
   decodePersonalMoveHistory,
 } from "@octant/contracts/thread-move-requests";
 import { frameExternalContentForModel } from "../context/externalContentFraming";
-import { readChatContent } from "../persistence/chatProjection";
+import { readFolderlessContent } from "../persistence/folderlessThreadProjection";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 
@@ -54,7 +54,7 @@ export function personalMoveHistory({
     if (!event) return;
     const payload = decodePersonalMoveHistory(event.payload);
     if (undelivered && payload.delivered) return;
-    const staged = readChatContent(connection, payload.contentId);
+    const staged = readFolderlessContent(connection, payload.contentId);
     if (
       !staged ||
       staged.threadId !== threadId ||

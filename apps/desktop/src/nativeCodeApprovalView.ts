@@ -46,7 +46,7 @@ export function createNativeCodeApprovalViewHost(
 
   function nativeView(port: CodeOperationApprovalViewPort): WebContentsView {
     const view = nativeViews.get(port);
-    if (view === undefined) throw new Error("Code approval view does not belong to this host.");
+    if (view === undefined) throw new Error("This approval view does not belong to this host.");
     return view;
   }
   return {

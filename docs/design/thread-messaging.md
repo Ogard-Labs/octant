@@ -11,7 +11,7 @@ from that thread's row menu, uses this same path: the mention search, given
 the thread's id, returns that thread only when this window can Open it, so
 where its title would rank does not matter, and the renderer does not read the
 transcript to attach the chip. A turn records the ids its message mentioned
-(`threadMentionIds` on the Chat turn, on Work's `work.turn-accepted@1` and on
+(`threadMentionIds` on the Chat turn, on Work's `thread.folder.turn-accepted@1` and on
 Code's `conversation-turn-started`; absent when it mentioned none), so a reader
 can show which thread a `#[Title]` in the message names (maintainer decision,
 2026-11-25). They are presentation alone: no title, transcript or authority of
@@ -234,7 +234,7 @@ approved by the maintainer on 2026-10-12. This section is the effective rule.
 - **Waking an idle recipient.** Every Code thread has a **Wake when a message
   arrives** switch in its header menu and its row's context menu. It is off by
   default, only a person sets it (a window on the host or a device the host's own person paired, journaled as that device; never an agent, a routine, or a peer; maintainer decision, 2026-11-12; an owner device the host honors as its person sets it as a paired device does (maintainer decision, 2026-11-30), and one the person requires an unlock of sets it through the owner routes `code-threads/wake/read` and `code-threads/wake/change` with its own fresh unlock),
-  and each change is journaled as the thread's own `code.thread-updated@1`
+  and each change is journaled as the thread's own `thread.updated@1`
   (command `set-code-thread-message-wake`). When a
   message is admitted for a thread with the switch on and the thread is idle,
   the host starts one turn to carry it, so agents can coordinate without a
@@ -536,7 +536,7 @@ worker thread under the rules in
   (maintainer decision, 2026-11-13): off by default, set by a person from the
   thread's row menu at a local window (command
   `set-work-thread-message-wake`, journaled as the thread's own
-  `work.thread-updated@1`; a paired device is refused today, as for Code's
+  `thread.updated@1`; a paired device is refused today, as for Code's
   switch). With it on, a message for an idle Work thread starts one host turn
   to carry it, under the same decision and the same bounds as Code (30 wake
   turns a thread in any hour, 10 rounds by hop count), counted in the same
@@ -861,7 +861,7 @@ sender's own words end inside the frame.
   source, and the call then runs through the same host read the Files panel
   uses (Code's checkout listing and search; Work's folder listing and
   confined read), which re-authorizes the window against the source's root. A
-  Code read goes through `CodeService.readFile`, the same checkout authority
+  Code read goes through `CheckoutThreadService.readFile`, the same checkout authority
   and confinement sequence without the desktop file helper that the editor's
   open needs, and Code calls wait briefly while the host is still resolving a
   `waiting` checkout. Paths are relative and confined; results are bounded and recorded as

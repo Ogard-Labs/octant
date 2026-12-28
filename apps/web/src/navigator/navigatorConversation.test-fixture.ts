@@ -1,19 +1,19 @@
-import type { ChatClient } from "@octant/client-runtime/chat-client";
+import type { FolderlessThreadClient } from "@octant/client-runtime/folderless-thread-client";
 import type { NavigatorAssistantSnapshot } from "@octant/contracts";
+import { decodeThreadId } from "@octant/contracts/thread-id";
 import {
-  decodeChatBootstrap,
-  decodeChatThreadId,
-  decodeChatThreadView,
-} from "@octant/contracts/chat";
+  decodeFolderlessThreadBootstrap,
+  decodeFolderlessThreadView,
+} from "@octant/contracts/folderless-threads";
 import type { ProviderRegistrySnapshot } from "@octant/contracts/providers";
 import { buildModelPickerGroups } from "@octant/domain";
 import { vi } from "vitest";
-import { createChatReadCursorStore } from "../chat/useChatController";
+import { createFolderlessThreadReadCursorStore } from "../folderless/useFolderlessThreadController";
 import type { NavigatorConversationClients } from "./NavigatorPanel";
 
 const now = "2026-08-15T08:00:00.000Z";
 export const NAVIGATOR_PROVIDER_ID = "10000000-0000-4000-8000-000000000001";
-export const NAVIGATOR_THREAD_ID = decodeChatThreadId("00000000-0000-4000-8000-00000000b002");
+export const NAVIGATOR_THREAD_ID = decodeThreadId("00000000-0000-4000-8000-00000000b002");
 
 /** A ready Navigator, on Model A, whose conversation the host has already opened. */
 export function navigatorSnapshot(
@@ -111,9 +111,9 @@ function providerSnapshot(): ProviderRegistrySnapshot {
  */
 export function navigatorConversation(requested: string[] = []): NavigatorConversationClients {
   const snapshot = providerSnapshot();
-  const chatClient = {
+  const folderlessThreadClient = {
     bootstrap: vi.fn(async () =>
-      decodeChatBootstrap({
+      decodeFolderlessThreadBootstrap({
         settings: {
           defaultProviderInstanceId: NAVIGATOR_PROVIDER_ID,
           defaultModelId: "model-a",
@@ -128,7 +128,7 @@ export function navigatorConversation(requested: string[] = []): NavigatorConver
     ),
     thread: vi.fn(async (id: unknown) => {
       requested.push(String(id));
-      return decodeChatThreadView({
+      return decodeFolderlessThreadView({
         thread: thread(),
         turns: [],
         lastSequence: 1,
@@ -145,10 +145,10 @@ export function navigatorConversation(requested: string[] = []): NavigatorConver
     execute: vi.fn(),
     upload: vi.fn(),
     discard: vi.fn(),
-  } as unknown as ChatClient;
+  } as unknown as FolderlessThreadClient;
   return {
-    chatClient,
-    readCursorStore: createChatReadCursorStore(),
+    folderlessThreadClient,
+    readCursorStore: createFolderlessThreadReadCursorStore(),
     modelGroups: buildModelPickerGroups({
       instances: snapshot.instances,
       observedByInstance: new Map(

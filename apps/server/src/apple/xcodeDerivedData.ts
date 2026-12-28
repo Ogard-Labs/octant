@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { lstat, readdir, readFile, rm } from "node:fs/promises";
 import { join, sep } from "node:path";
 import { promisify } from "node:util";
-import { measureFolder, type FolderSize } from "../code/archivedWorktrees";
+import { measureFolder, type FolderSize } from "../checkout/archivedWorktrees";
 
 const execFileAsync = promisify(execFile);
 

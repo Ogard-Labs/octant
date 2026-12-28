@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import { decideSandboxPublicEgress } from "@octant/domain/safe-network-policy";
 import {
@@ -178,7 +179,7 @@ export type ToolEgressAnswerOutcome =
       readonly kind: "refused";
       readonly reason:
         | GrantRefusal
-        | "not-a-code-thread"
+        | typeof THREAD_PROTOCOL.checkoutRequired
         | "invalid-host"
         | "limit"
         | "rule-not-found"
@@ -226,7 +227,7 @@ export interface ToolEgressRulesOptions {
     "append" | "replayAggregateType" | "aggregateVersions" | "transaction"
   >;
   /**
-   * The Work or Code thread rules may be granted on, or nothing for any other
+   * The folder or checkout thread rules may be granted on, or nothing for any other
    * thread, and whether its harness commands run on `proxied` network now.
    * Work and Code share the shell at the thread's level, so both hold rules.
    */
@@ -772,7 +773,7 @@ export class ToolEgressRules {
   }
 
   /**
-   * A Code Project's own rules, for a launch that serves the Project's
+   * A checkout Project's own rules, for a launch that serves the Project's
    * checkout rather than one thread: a `repo-tooling` language server. Read
    * afresh for every decision, like a thread launch's, and empty while the
    * Project's revocations cannot be read.
@@ -795,7 +796,7 @@ export class ToolEgressRules {
     }));
   }
 
-  /** The Project a Work or Code thread's rules belong to, or `undefined` for any other thread. */
+  /** The Project a folder or checkout thread's rules belong to, or `undefined` for any other thread. */
   threadProject(threadId: string): string | undefined {
     try {
       return this.#options.readThread(threadId)?.projectId;
@@ -902,7 +903,7 @@ export class ToolEgressRules {
     readonly approvalId?: string;
   }): ToolEgressAnswerOutcome {
     const thread = this.#options.readThread(input.threadId);
-    if (thread === undefined) return { kind: "refused", reason: "not-a-code-thread" };
+    if (thread === undefined) return { kind: "refused", reason: THREAD_PROTOCOL.checkoutRequired };
     this.#sweepExpiredRules();
     const now = this.#timestamp();
     if (now === undefined) return { kind: "refused", reason: "unavailable" };
@@ -1026,7 +1027,7 @@ export class ToolEgressRules {
     readonly proposalIds: ReadonlyArray<string>;
   }): ToolEgressAnswerOutcome {
     if (this.#options.readThread(input.threadId) === undefined) {
-      return { kind: "refused", reason: "not-a-code-thread" };
+      return { kind: "refused", reason: THREAD_PROTOCOL.checkoutRequired };
     }
     const open = this.#proposals.get(input.threadId);
     const declined = input.proposalIds.filter((id) => open?.has(id) === true);
@@ -1059,7 +1060,7 @@ export class ToolEgressRules {
     readonly ruleId: string;
   }): ToolEgressAnswerOutcome {
     const thread = this.#options.readThread(input.threadId);
-    if (thread === undefined) return { kind: "refused", reason: "not-a-code-thread" };
+    if (thread === undefined) return { kind: "refused", reason: THREAD_PROTOCOL.checkoutRequired };
     this.#sweepExpiredRules();
     const actor = this.#actorFor(input.principal);
     let appended: "appended" | "unavailable";
@@ -1110,7 +1111,7 @@ export class ToolEgressRules {
     readonly enabled: boolean;
   }): ToolEgressAnswerOutcome {
     if (this.#options.readThread(input.threadId) === undefined) {
-      return { kind: "refused", reason: "not-a-code-thread" };
+      return { kind: "refused", reason: THREAD_PROTOCOL.checkoutRequired };
     }
     const appended = this.#append(
       TOOL_EGRESS_THREAD_AGGREGATE,

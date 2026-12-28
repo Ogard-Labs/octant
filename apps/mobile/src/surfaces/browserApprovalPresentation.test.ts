@@ -144,7 +144,7 @@ describe("the phone's Browser approval", () => {
     expect(labels(args)).toEqual(["Cancel"]);
   });
 
-  it("treats a Private site ask in a Code thread as a program in a terminal, and nothing else as one", () => {
+  it("treats a Private site ask in a checkout thread as a program in a terminal, and nothing else as one", () => {
     const terminal = browserApprovalView(approval({ mode: "code" }), {
       actsAsHostPerson: true,
       threadTitle: "Fix the login page",

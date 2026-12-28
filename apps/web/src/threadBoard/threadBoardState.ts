@@ -1,3 +1,4 @@
+import { readThreadPreference } from "../threads/threadPreferenceMigration";
 import { absoluteTimeFormatter } from "../lib/relativeTime";
 export type ThreadBoardState<TView> =
   | { readonly status: "loading" }
@@ -27,7 +28,7 @@ export function readStoredValue<T extends string>(
   parse: (value: string) => T | undefined,
 ): T | undefined {
   try {
-    const value = storage?.getItem(key);
+    const value = readThreadPreference(storage, key);
     return value === null || value === undefined ? undefined : parse(value);
   } catch {
     return undefined;

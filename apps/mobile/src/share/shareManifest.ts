@@ -1,9 +1,10 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { MOBILE_ATTACHMENT_MAX_BYTES } from "@octant/client-runtime";
 import {
   ATTACHMENT_MEDIA_TYPE_PATTERN,
-  MAX_CHAT_TURN_ATTACHMENTS,
-  MAX_CODE_TURN_ATTACHMENTS,
-  MAX_WORK_TURN_ATTACHMENTS,
+  MAX_FOLDERLESS_TURN_ATTACHMENTS,
+  MAX_CHECKOUT_TURN_ATTACHMENTS,
+  MAX_FOLDER_TURN_ATTACHMENTS,
 } from "@octant/contracts";
 
 /** Phone-only share staging manifest version. Never sent to a host. */
@@ -20,9 +21,9 @@ export const SHARE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 export const SHARE_INLINE_TEXT_MAX_CHARS = 20_000;
 
 export const SHARE_TURN_ATTACHMENT_LIMITS = {
-  chat: MAX_CHAT_TURN_ATTACHMENTS,
-  work: MAX_WORK_TURN_ATTACHMENTS,
-  code: MAX_CODE_TURN_ATTACHMENTS,
+  [THREAD_ROUTE.text]: MAX_FOLDERLESS_TURN_ATTACHMENTS,
+  [THREAD_ROUTE.folder]: MAX_FOLDER_TURN_ATTACHMENTS,
+  [THREAD_ROUTE.checkout]: MAX_CHECKOUT_TURN_ATTACHMENTS,
 } as const;
 
 const SHARE_UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

@@ -1,22 +1,23 @@
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { FolderBrowseClient } from "@octant/client-runtime/folder-browse-client";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import type { TerminalSessionClient } from "@octant/client-runtime/terminal-session-client";
-import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
+import type { FolderThreadClient } from "@octant/client-runtime/folder-thread-client";
 import type { ProjectCommand } from "@octant/contracts/projects";
 import {
   decodeFolderBrowseResult,
   decodeFolderSelectionResult,
 } from "@octant/contracts/folder-browse";
-import type { CodeCommand } from "@octant/contracts/code";
+import type { CheckoutThreadCommand } from "@octant/contracts/checkout-threads";
 import { decodeProject, decodeProjectSummary } from "@octant/contracts/projects";
-import { decodeWorkThread } from "@octant/contracts/work-threads";
+import { decodeThreadWithFolderGrant } from "@octant/contracts/folder-threads";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-support";
 import { TranscriptDisplayMaskContext } from "../transcript/displayMask";
-import { RemoteCodeThreadStart } from "./RemoteThreadStart";
+import { RemoteCheckoutThreadStart } from "./RemoteThreadStart";
 import {
   createNewTaskDrafts,
   NewTaskDraftsContext,
@@ -36,7 +37,7 @@ const refusedProvider = "80000000-0000-4000-8000-000000000006";
 const providerGroups = [refusedProvider, allowedProvider].map((id) => ({
   instance: { id },
   sections: [{ models: [{ model: { id: "gpt" } }] }],
-})) as unknown as Parameters<typeof RemoteCodeThreadStart>[0]["providerGroups"];
+})) as unknown as Parameters<typeof RemoteCheckoutThreadStart>[0]["providerGroups"];
 
 const settings = {
   defaultExecutionPolicy: "approval-gated",
@@ -71,7 +72,7 @@ async function startIn(
   summary: typeof project,
   groups: typeof providerGroups = providerGroups,
   host: {
-    readonly answer?: (command: CodeCommand) => unknown;
+    readonly answer?: (command: CheckoutThreadCommand) => unknown;
     readonly refusal?: string;
     readonly startThreadTurn?: (input: { readonly checkoutId: unknown }) => Promise<boolean>;
     readonly checkout?: Record<string, unknown>;
@@ -81,9 +82,9 @@ async function startIn(
     readonly pickProject?: boolean;
     readonly beforeStart?: (user: ReturnType<typeof userEvent.setup>) => Promise<void>;
   } = {},
-): Promise<ReadonlyArray<CodeCommand>> {
-  const sent: Array<CodeCommand> = [];
-  const execute = vi.fn(async (command: CodeCommand) => {
+): Promise<ReadonlyArray<CheckoutThreadCommand>> {
+  const sent: Array<CheckoutThreadCommand> = [];
+  const execute = vi.fn(async (command: CheckoutThreadCommand) => {
     if (command.kind === "prepare-code-project-checkout") {
       return {
         kind: "checkout-prepared",
@@ -105,7 +106,7 @@ async function startIn(
     }
     sent.push(command);
     if (host.answer !== undefined) return host.answer(command);
-    if (command.kind === "create-code-thread")
+    if (command.kind === THREAD_COMMAND.checkout.create)
       return { kind: "thread-created", thread: command.thread };
     return undefined;
   });
@@ -116,7 +117,7 @@ async function startIn(
       current: host.refusal === undefined ? undefined : { message: host.refusal },
     },
     startThreadTurn: vi.fn(host.startThreadTurn ?? (async () => true)),
-  } as unknown as Parameters<typeof RemoteCodeThreadStart>[0]["controller"];
+  } as unknown as Parameters<typeof RemoteCheckoutThreadStart>[0]["controller"];
   const projectClient = {
     bootstrap: async () => ({
       active: [summary],
@@ -130,9 +131,12 @@ async function startIn(
   const user = userEvent.setup();
   render(
     <NewTaskDraftsContext.Provider value={host.draft}>
-      <RemoteCodeThreadStart
-        codeClient={
-          { bootstrap: async () => ({ settings }) } as unknown as Pick<CodeClient, "bootstrap">
+      <RemoteCheckoutThreadStart
+        checkoutThreadClient={
+          { bootstrap: async () => ({ settings }) } as unknown as Pick<
+            CheckoutThreadClient,
+            "bootstrap"
+          >
         }
         connected
         controller={controller}
@@ -187,7 +191,7 @@ async function startIn(
   return sent;
 }
 
-describe("starting a Code thread from a browser the host's own person paired", () => {
+describe("starting a checkout thread from a browser the host's own person paired", () => {
   it("keeps the desktop draft's words and line breaks until the person starts the thread", async () => {
     const draft = createNewTaskDrafts();
     const scope = newThreadDraftScope("code");
@@ -240,8 +244,8 @@ describe("starting a Code thread from a browser the host's own person paired", (
     ).toEqual([]);
   });
   it("starts at the host's current default, not the one this view read earlier", async () => {
-    const created: Array<CodeCommand> = [];
-    const execute = vi.fn(async (command: CodeCommand) => {
+    const created: Array<CheckoutThreadCommand> = [];
+    const execute = vi.fn(async (command: CheckoutThreadCommand) => {
       if (command.kind === "prepare-code-project-checkout") {
         return {
           kind: "checkout-prepared",
@@ -256,7 +260,7 @@ describe("starting a Code thread from a browser the host's own person paired", (
       if (command.kind === "get-worktree-remote-facts") {
         return { kind: "worktree-remote-facts-retrieved", facts: { remotes: [] } };
       }
-      if (command.kind === "create-code-thread") {
+      if (command.kind === THREAD_COMMAND.checkout.create) {
         created.push(command);
         return { kind: "thread-created", thread: command.thread };
       }
@@ -268,10 +272,10 @@ describe("starting a Code thread from a browser the host's own person paired", (
       execute,
       lastExecuteError: { current: undefined },
       startThreadTurn: vi.fn(async () => true),
-    } as unknown as Parameters<typeof RemoteCodeThreadStart>[0]["controller"];
-    const codeClient = {
+    } as unknown as Parameters<typeof RemoteCheckoutThreadStart>[0]["controller"];
+    const checkoutThreadClient = {
       bootstrap: async () => ({ settings }),
-    } as unknown as Pick<CodeClient, "bootstrap">;
+    } as unknown as Pick<CheckoutThreadClient, "bootstrap">;
     const projectClient = {
       bootstrap: async () => ({
         active: [project],
@@ -284,8 +288,8 @@ describe("starting a Code thread from a browser the host's own person paired", (
     } as unknown as ProjectClient;
     const user = userEvent.setup();
     render(
-      <RemoteCodeThreadStart
-        codeClient={codeClient}
+      <RemoteCheckoutThreadStart
+        checkoutThreadClient={checkoutThreadClient}
         connected
         controller={controller}
         onCreated={() => undefined}
@@ -298,7 +302,8 @@ describe("starting a Code thread from a browser the host's own person paired", (
     await user.click(screen.getByRole("button", { name: "Start thread" }));
 
     await waitFor(() => expect(created).toHaveLength(1));
-    const thread = created[0]?.kind === "create-code-thread" ? created[0].thread : undefined;
+    const thread =
+      created[0]?.kind === THREAD_COMMAND.checkout.create ? created[0].thread : undefined;
     expect(thread?.executionPolicy).toBe("approval-gated");
     expect(thread?.autoApprove).toBeUndefined();
   });
@@ -318,14 +323,14 @@ describe("starting a Code thread from a browser the host's own person paired", (
       },
     });
     expect(offered.toSorted()).toEqual(["Ask first", "Default access", "Plan"]);
-    const thread = sent[0]?.kind === "create-code-thread" ? sent[0].thread : undefined;
+    const thread = sent[0]?.kind === THREAD_COMMAND.checkout.create ? sent[0].thread : undefined;
     expect(thread?.executionPolicy).toBe("approval-gated");
     expect(thread?.autoApprove).not.toBe(true);
   });
 
   it("binds the thread to the current checkout when that is the Project's default", async () => {
     const sent = await startIn(project);
-    expect(sent[0]?.kind).toBe("create-code-thread");
+    expect(sent[0]?.kind).toBe(THREAD_COMMAND.checkout.create);
   });
 
   it("starts in a plain folder the host admitted without Git, in that folder, without asking for a branch", async () => {
@@ -334,7 +339,7 @@ describe("starting a Code thread from a browser the host's own person paired", (
       providerGroups,
       { checkout: { kind: "plain-folder", availability: "available", head: { kind: "none" } } },
     );
-    expect(sent[0]?.kind).toBe("create-code-thread");
+    expect(sent[0]?.kind).toBe(THREAD_COMMAND.checkout.create);
     expect(remoteFactReads).toBe(0);
     expect(screen.queryByText(/Create or select a branch/)).toBeNull();
   });
@@ -343,7 +348,7 @@ describe("starting a Code thread from a browser the host's own person paired", (
     const sent = await startIn(
       decodeProjectSummary({ ...project, newThreadWorkspace: "managed-worktree" }),
     );
-    expect(sent[0]?.kind).toBe("create-managed-code-thread");
+    expect(sent[0]?.kind).toBe(THREAD_COMMAND.checkout.createManaged);
     // The prefix the person chose in Settings, as on the host's own start screen.
     expect(JSON.stringify(sent[0])).toMatch(/"branchIntent":"henrik\/[a-z0-9-]+"/);
   });
@@ -367,7 +372,7 @@ describe("starting a Code thread from a browser the host's own person paired", (
       providerGroups,
       {
         answer: (command) =>
-          command.kind === "create-managed-code-thread"
+          command.kind === THREAD_COMMAND.checkout.createManaged
             ? {
                 kind: "managed-thread-created",
                 thread: { id: command.threadId, checkoutId: worktreeCheckout },
@@ -410,7 +415,7 @@ describe("starting a Code thread from a browser the host's own person paired", (
       groups,
     );
     const command = sent[0];
-    const thread = command?.kind === "create-code-thread" ? command.thread : undefined;
+    const thread = command?.kind === THREAD_COMMAND.checkout.create ? command.thread : undefined;
     expect(String(thread?.providerInstanceId)).toBe(untaggedProvider);
   });
 
@@ -422,11 +427,11 @@ describe("starting a Code thread from a browser the host's own person paired", (
       }),
     );
     const command = sent[0];
-    const thread = command?.kind === "create-code-thread" ? command.thread : undefined;
+    const thread = command?.kind === THREAD_COMMAND.checkout.create ? command.thread : undefined;
     expect(String(thread?.providerInstanceId)).toBe(allowedProvider);
   });
 
-  it("makes a Code Project from a folder on that computer when it has none yet", async () => {
+  it("makes a checkout Project from a folder on that computer when it has none yet", async () => {
     const commands: Array<ProjectCommand> = [];
     const browse = vi.fn<FolderBrowseClient["browse"]>(async () =>
       decodeFolderBrowseResult({
@@ -462,12 +467,15 @@ describe("starting a Code thread from a browser the host's own person paired", (
       execute: vi.fn(async () => undefined),
       lastExecuteError: { current: undefined },
       startThreadTurn: vi.fn(async () => true),
-    } as unknown as Parameters<typeof RemoteCodeThreadStart>[0]["controller"];
+    } as unknown as Parameters<typeof RemoteCheckoutThreadStart>[0]["controller"];
     const user = userEvent.setup();
     render(
-      <RemoteCodeThreadStart
-        codeClient={
-          { bootstrap: async () => ({ settings }) } as unknown as Pick<CodeClient, "bootstrap">
+      <RemoteCheckoutThreadStart
+        checkoutThreadClient={
+          { bootstrap: async () => ({ settings }) } as unknown as Pick<
+            CheckoutThreadClient,
+            "bootstrap"
+          >
         }
         connected
         controller={controller}
@@ -494,7 +502,7 @@ describe("starting a Code thread from a browser the host's own person paired", (
     expect(browse).toHaveBeenCalledWith(expect.objectContaining({ hostId: "local", mode: "code" }));
   });
 
-  it("adds several folders on that computer as its own Code Projects in one pick", async () => {
+  it("adds several folders on that computer as its own checkout Projects in one pick", async () => {
     const commands: Array<ProjectCommand> = [];
     const browse = vi.fn<FolderBrowseClient["browse"]>(async () =>
       decodeFolderBrowseResult({
@@ -557,12 +565,15 @@ describe("starting a Code thread from a browser the host's own person paired", (
       execute: vi.fn(async () => undefined),
       lastExecuteError: { current: undefined },
       startThreadTurn: vi.fn(async () => true),
-    } as unknown as Parameters<typeof RemoteCodeThreadStart>[0]["controller"];
+    } as unknown as Parameters<typeof RemoteCheckoutThreadStart>[0]["controller"];
     const user = userEvent.setup();
     render(
-      <RemoteCodeThreadStart
-        codeClient={
-          { bootstrap: async () => ({ settings }) } as unknown as Pick<CodeClient, "bootstrap">
+      <RemoteCheckoutThreadStart
+        checkoutThreadClient={
+          { bootstrap: async () => ({ settings }) } as unknown as Pick<
+            CheckoutThreadClient,
+            "bootstrap"
+          >
         }
         connected
         controller={controller}
@@ -587,13 +598,13 @@ describe("starting a Code thread from a browser the host's own person paired", (
     );
     await user.click(screen.getByRole("button", { name: "Add 2 folders" }));
 
-    expect(await screen.findByText("2 Code Projects added.")).toBeVisible();
+    expect(await screen.findByText("2 Projects added.")).toBeVisible();
     // The Projects now listed do not reset the dialog: each folder's outcome
     // stays. The start form behind the modal dialog is hidden from roles.
     expect(
       await screen.findByRole("button", { name: "Start thread", hidden: true }),
     ).toBeInTheDocument();
-    expect(screen.getByText("2 Code Projects added.")).toBeVisible();
+    expect(screen.getByText("2 Projects added.")).toBeVisible();
     expect(
       within(screen.getByRole("list", { name: "Folders added" })).getAllByRole("listitem"),
     ).toHaveLength(2);
@@ -626,7 +637,7 @@ describe("starting a Code thread from a browser the host's own person paired", (
         recordRecentRepository: vi.fn(async () => ({ kind: "recent-repositories", rows: [] })),
       },
       cloneClient: { execute: vi.fn(), listOperations },
-    } as unknown as NonNullable<Parameters<typeof RemoteCodeThreadStart>[0]["github"]>;
+    } as unknown as NonNullable<Parameters<typeof RemoteCheckoutThreadStart>[0]["github"]>;
     const projectClient = {
       bootstrap: async () => ({ active: [], archived: [], availability: [], memory: [] }),
       executeProject: vi.fn(),
@@ -636,12 +647,15 @@ describe("starting a Code thread from a browser the host's own person paired", (
       execute: vi.fn(async () => undefined),
       lastExecuteError: { current: undefined },
       startThreadTurn: vi.fn(async () => true),
-    } as unknown as Parameters<typeof RemoteCodeThreadStart>[0]["controller"];
+    } as unknown as Parameters<typeof RemoteCheckoutThreadStart>[0]["controller"];
     const user = userEvent.setup();
     render(
-      <RemoteCodeThreadStart
-        codeClient={
-          { bootstrap: async () => ({ settings }) } as unknown as Pick<CodeClient, "bootstrap">
+      <RemoteCheckoutThreadStart
+        checkoutThreadClient={
+          { bootstrap: async () => ({ settings }) } as unknown as Pick<
+            CheckoutThreadClient,
+            "bootstrap"
+          >
         }
         connected
         controller={controller}
@@ -680,15 +694,18 @@ describe("starting a Code thread from a browser the host's own person paired", (
       execute: vi.fn(async () => undefined),
       lastExecuteError: { current: undefined },
       startThreadTurn: vi.fn(async () => true),
-    } as unknown as Parameters<typeof RemoteCodeThreadStart>[0]["controller"];
+    } as unknown as Parameters<typeof RemoteCheckoutThreadStart>[0]["controller"];
     const onCloneFromThisComputer = vi.fn();
     const user = userEvent.setup();
 
     const { rerender } = render(
-      <RemoteCodeThreadStart
+      <RemoteCheckoutThreadStart
         actsAsHostPerson={false}
-        codeClient={
-          { bootstrap: async () => ({ settings }) } as unknown as Pick<CodeClient, "bootstrap">
+        checkoutThreadClient={
+          { bootstrap: async () => ({ settings }) } as unknown as Pick<
+            CheckoutThreadClient,
+            "bootstrap"
+          >
         }
         connected
         controller={controller}
@@ -703,10 +720,13 @@ describe("starting a Code thread from a browser the host's own person paired", (
     ).toBeNull();
 
     rerender(
-      <RemoteCodeThreadStart
+      <RemoteCheckoutThreadStart
         actsAsHostPerson
-        codeClient={
-          { bootstrap: async () => ({ settings }) } as unknown as Pick<CodeClient, "bootstrap">
+        checkoutThreadClient={
+          { bootstrap: async () => ({ settings }) } as unknown as Pick<
+            CheckoutThreadClient,
+            "bootstrap"
+          >
         }
         connected
         controller={controller}
@@ -732,8 +752,8 @@ describe("starting a Code thread from a browser the host's own person paired", (
       newThreadWorkspace: "managed-worktree",
     });
     const runStart = async (suggestAnswer: unknown) => {
-      const sent: Array<CodeCommand> = [];
-      const execute = vi.fn(async (command: CodeCommand) => {
+      const sent: Array<CheckoutThreadCommand> = [];
+      const execute = vi.fn(async (command: CheckoutThreadCommand) => {
         if (command.kind === "prepare-code-project-checkout") {
           return {
             kind: "checkout-prepared",
@@ -763,7 +783,7 @@ describe("starting a Code thread from a browser the host's own person paired", (
         execute,
         lastExecuteError: { current: undefined },
         startThreadTurn: vi.fn(async () => true),
-      } as unknown as Parameters<typeof RemoteCodeThreadStart>[0]["controller"];
+      } as unknown as Parameters<typeof RemoteCheckoutThreadStart>[0]["controller"];
       const projectClient = {
         bootstrap: async () => ({
           active: [worktreeProject],
@@ -780,10 +800,10 @@ describe("starting a Code thread from a browser the host's own person paired", (
       } as unknown as ProjectClient;
       const user = userEvent.setup();
       const view = render(
-        <RemoteCodeThreadStart
-          codeClient={
+        <RemoteCheckoutThreadStart
+          checkoutThreadClient={
             { bootstrap: async () => ({ settings: semanticSettings }) } as unknown as Pick<
-              CodeClient,
+              CheckoutThreadClient,
               "bootstrap"
             >
           }
@@ -815,9 +835,9 @@ describe("starting a Code thread from a browser the host's own person paired", (
     expect(JSON.stringify(fallback)).toContain('"branchIntent":"henrik/fix-login-timeout"');
   });
 
-  it("starts a Code thread from a host terminal session handoff when authorized and hides the trigger otherwise", async () => {
-    const sent: Array<CodeCommand> = [];
-    const execute = vi.fn(async (command: CodeCommand) => {
+  it("starts a checkout thread from a host terminal session handoff when authorized and hides the trigger otherwise", async () => {
+    const sent: Array<CheckoutThreadCommand> = [];
+    const execute = vi.fn(async (command: CheckoutThreadCommand) => {
       if (command.kind === "prepare-code-project-checkout") {
         return {
           kind: "checkout-prepared",
@@ -833,7 +853,7 @@ describe("starting a Code thread from a browser the host's own person paired", (
         return { kind: "worktree-remote-facts-retrieved", facts: { remotes: [] } };
       }
       sent.push(command);
-      if (command.kind === "create-code-thread") {
+      if (command.kind === THREAD_COMMAND.checkout.create) {
         return { kind: "thread-created", thread: command.thread };
       }
       return undefined;
@@ -843,7 +863,7 @@ describe("starting a Code thread from a browser the host's own person paired", (
       execute,
       lastExecuteError: { current: undefined },
       startThreadTurn: vi.fn(async () => true),
-    } as unknown as Parameters<typeof RemoteCodeThreadStart>[0]["controller"];
+    } as unknown as Parameters<typeof RemoteCheckoutThreadStart>[0]["controller"];
     const projectClient = {
       bootstrap: async () => ({
         active: [project],
@@ -869,10 +889,13 @@ describe("starting a Code thread from a browser the host's own person paired", (
     };
     const user = userEvent.setup();
     const { unmount } = render(
-      <RemoteCodeThreadStart
+      <RemoteCheckoutThreadStart
         actsAsHostPerson
-        codeClient={
-          { bootstrap: async () => ({ settings }) } as unknown as Pick<CodeClient, "bootstrap">
+        checkoutThreadClient={
+          { bootstrap: async () => ({ settings }) } as unknown as Pick<
+            CheckoutThreadClient,
+            "bootstrap"
+          >
         }
         connected
         controller={controller}
@@ -911,7 +934,7 @@ describe("starting a Code thread from a browser the host's own person paired", (
     await user.click(screen.getByRole("button", { name: "Start thread" }));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toMatchObject({
-      kind: "create-code-thread",
+      kind: THREAD_COMMAND.checkout.create,
       terminalSession: {
         provider: "claude",
         sessionId: "0b4c1f2e-1111-4111-8111-111111111111",
@@ -922,10 +945,13 @@ describe("starting a Code thread from a browser the host's own person paired", (
 
     // Without a host-person session client, no session handoff trigger is shown.
     render(
-      <RemoteCodeThreadStart
+      <RemoteCheckoutThreadStart
         actsAsHostPerson={false}
-        codeClient={
-          { bootstrap: async () => ({ settings }) } as unknown as Pick<CodeClient, "bootstrap">
+        checkoutThreadClient={
+          { bootstrap: async () => ({ settings }) } as unknown as Pick<
+            CheckoutThreadClient,
+            "bootstrap"
+          >
         }
         connected
         controller={controller}
@@ -982,7 +1008,7 @@ describe("starting a Code thread from a browser the host's own person paired", (
         memory: [],
       }),
     } as unknown as ProjectClient;
-    const execute = vi.fn(async (command: CodeCommand) => {
+    const execute = vi.fn(async (command: CheckoutThreadCommand) => {
       if (command.kind === "prepare-code-project-checkout")
         return {
           kind: "checkout-prepared",
@@ -995,7 +1021,7 @@ describe("starting a Code thread from a browser the host's own person paired", (
             head: { kind: "none" },
           },
         };
-      if (command.kind === "create-code-thread")
+      if (command.kind === THREAD_COMMAND.checkout.create)
         return { kind: "thread-created", thread: command.thread };
       throw new Error("Unexpected Git operation");
     });
@@ -1006,7 +1032,7 @@ describe("starting a Code thread from a browser the host's own person paired", (
       execute,
       lastExecuteError: { current: undefined },
       startThreadTurn,
-    } as unknown as Parameters<typeof RemoteCodeThreadStart>[0]["controller"];
+    } as unknown as Parameters<typeof RemoteCheckoutThreadStart>[0]["controller"];
     const groups = [
       {
         instance: { id: allowedProvider, displayName: "Local" },
@@ -1014,10 +1040,10 @@ describe("starting a Code thread from a browser the host's own person paired", (
       },
     ] as unknown as typeof providerGroups;
     render(
-      <RemoteCodeThreadStart
+      <RemoteCheckoutThreadStart
         actsAsHostPerson
         connected
-        codeClient={{ bootstrap: async () => ({ settings: allowed }) as never }}
+        checkoutThreadClient={{ bootstrap: async () => ({ settings: allowed }) as never }}
         controller={controller}
         onCreated={vi.fn()}
         projectClient={projectClient}
@@ -1060,7 +1086,7 @@ describe("starting a Code thread from a browser the host's own person paired", (
     );
     expect(execute).toHaveBeenCalledWith(
       expect.objectContaining({
-        kind: "create-code-thread",
+        kind: THREAD_COMMAND.checkout.create,
         thread: expect.objectContaining({
           projectId: createScratchProject.mock.calls[0]?.[0].projectId,
           executionPolicy: "plan",
@@ -1080,10 +1106,10 @@ describe("starting a Code thread from a browser the host's own person paired", (
       throw new Error("Host does not support private folders.");
     });
     render(
-      <RemoteCodeThreadStart
+      <RemoteCheckoutThreadStart
         actsAsHostPerson
         connected
-        codeClient={{ bootstrap: vi.fn() }}
+        checkoutThreadClient={{ bootstrap: vi.fn() }}
         controller={{
           bootstrap: { settings: { ...settings, requireGitRepository: false } } as never,
           execute,
@@ -1112,7 +1138,7 @@ describe("starting a Code thread from a browser the host's own person paired", (
     expect(draft).toHaveValue("Draft a letter");
   });
 
-  it("starts a Work thread from a host terminal session handoff when authorized", async () => {
+  it("starts a folder thread from a host terminal session handoff when authorized", async () => {
     const workProject = decodeProjectSummary({
       id: "80000000-0000-4000-8000-000000000021",
       type: "work",
@@ -1140,11 +1166,11 @@ describe("starting a Code thread from a browser the host's own person paired", (
         memory: [],
       }),
     } as unknown as ProjectClient;
-    const execute = vi.fn<WorkThreadClient["execute"]>(async (command) => {
-      if (command.kind !== "create-work-thread") throw new Error("unexpected command");
+    const execute = vi.fn<FolderThreadClient["execute"]>(async (command) => {
+      if (command.kind !== THREAD_COMMAND.folder.create) throw new Error("unexpected command");
       return {
         kind: "thread-created",
-        thread: decodeWorkThread({
+        thread: decodeThreadWithFolderGrant({
           id: command.threadId,
           projectId: command.projectId,
           title: command.title,
@@ -1169,10 +1195,10 @@ describe("starting a Code thread from a browser the host's own person paired", (
     const user = userEvent.setup();
 
     const draft = (
-      <RemoteCodeThreadStart
+      <RemoteCheckoutThreadStart
         connected
         actsAsHostPerson
-        codeClient={{ bootstrap: vi.fn() }}
+        checkoutThreadClient={{ bootstrap: vi.fn() }}
         controller={{
           bootstrap: undefined,
           execute: vi.fn(),
@@ -1184,7 +1210,7 @@ describe("starting a Code thread from a browser the host's own person paired", (
         providerGroups={providerGroups}
         terminalSessionClient={{ list, history: vi.fn(async () => undefined) }}
         workspace={{
-          work: {
+          folder: {
             threadClient: {
               bootstrap: async () => ({ threads: [], settings: undefined }) as never,
               execute,
@@ -1223,7 +1249,7 @@ describe("starting a Code thread from a browser the host's own person paired", (
     await waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
     expect(execute).toHaveBeenCalledWith(
       expect.objectContaining({
-        kind: "create-work-thread",
+        kind: THREAD_COMMAND.folder.create,
         projectId: workProject.id,
         title: "Draft Q4 release notes for docs.internal",
         terminalSession: {

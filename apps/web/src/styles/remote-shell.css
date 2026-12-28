@@ -84,7 +84,7 @@
 /* The thread and, when one is open, the tool beside it (Files, Simulator,
    Browser). Side by side where both keep a readable width, the tool under
    the thread where they would not. */
-.remote-code-thread {
+.remote-checkout-thread {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
@@ -92,7 +92,7 @@
 }
 
 @media (width >= 1200px) {
-  .remote-code-thread[data-tool="open"] {
+  .remote-checkout-thread[data-tool="open"] {
     grid-template-columns: minmax(0, 1fr) minmax(360px, 1fr);
   }
 }
@@ -118,7 +118,7 @@
 /* Beside the thread the tool takes the thread's whole height, so it does not
    end partway down a long conversation's frame. */
 @media (width >= 1200px) {
-  .remote-code-thread[data-tool="open"] > .remote-thread-tool {
+  .remote-checkout-thread[data-tool="open"] > .remote-thread-tool {
     height: auto;
     align-self: stretch;
     border-top: 0;
@@ -414,13 +414,13 @@ html[data-octant-increased-contrast="true"] .remote-shell__device-panel {
 }
 
 @container (width < 720px) {
-  .paired-computer-code .remote-code-thread[data-tool="open"] {
+  .paired-computer-code .remote-checkout-thread[data-tool="open"] {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(320px, 1fr) minmax(420px, 1fr);
     flex-shrink: 0;
     height: auto;
   }
-  .paired-computer-code .remote-code-thread[data-tool="open"] > .remote-thread-tool {
+  .paired-computer-code .remote-checkout-thread[data-tool="open"] > .remote-thread-tool {
     height: auto;
     border-left: 0;
     border-top: 1px solid var(--oct-border);

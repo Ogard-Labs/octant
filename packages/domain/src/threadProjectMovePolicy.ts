@@ -1,5 +1,6 @@
+import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
 /**
- * Pure policy for moving a Work or Code thread into another Project.
+ * Pure policy for moving a folder or checkout thread into another Project.
  *
  * A thread keeps its kind, history and guardrail level when it moves, and it
  * never gains reach the person did not bind: the destination must be a Project
@@ -7,7 +8,7 @@
  * Nothing here reads a filesystem — callers pass canonical folders.
  */
 
-export type MovableThreadMode = "work" | "code";
+export type MovableThreadRoute = FolderBoundRoute;
 
 export type ThreadMoveRefusalReason =
   | "archived-thread"
@@ -31,14 +32,14 @@ export const THREAD_MOVE_REFUSALS: Readonly<Record<ThreadMoveRefusalReason, stri
 
 export interface MoveSourceProject {
   readonly id: string;
-  readonly mode: MovableThreadMode;
+  readonly mode: MovableThreadRoute;
   /** Canonical folder the thread's Project is bound to. */
   readonly folder: string;
 }
 
 export interface MoveDestinationProject {
   readonly id: string;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly lifecycle: "active" | "archived";
   readonly folder: string;
 }

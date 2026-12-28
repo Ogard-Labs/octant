@@ -13,7 +13,7 @@ import {
   workRequest,
 } from "../threadBoard/boardPendingRequests.test-fixtures";
 import { DEFAULT_SIDEBAR_ROW_PROPERTIES } from "@octant/contracts/shell";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import { useMemo } from "react";
 import { usePendingRequests } from "../pendingRequests/usePendingRequests";
 import { decodeProjectId } from "@octant/contracts/projects";
@@ -24,7 +24,7 @@ import {
   type SidebarPendingRequestSource,
 } from "./sidebarPendingRequests";
 
-const waiting: ChatThreadNavigationItem = {
+const waiting: ThreadNavigationItem = {
   threadId: "thread-waiting",
   title: "Rotate the dev API keys",
   activity: "attention",
@@ -49,16 +49,16 @@ interface HostWindow {
   readonly clients: ReturnType<typeof answerClients>;
   /** The Work, Code and tool-approval signals the window's read follows. */
   readonly feedRevision: number;
-  readonly chatRevision: number;
+  readonly textRevision: number;
 }
 
 function source(
   requests: ReadonlyArray<ThreadPendingRequest>,
   clients = answerClients(),
   feedRevision = 0,
-  chatRevision = 0,
+  textRevision = 0,
 ): HostWindow {
-  return { reader: pendingReader(requests), clients, feedRevision, chatRevision };
+  return { reader: pendingReader(requests), clients, feedRevision, textRevision };
 }
 
 function Sidebar(props: {
@@ -68,7 +68,7 @@ function Sidebar(props: {
   /** The threads whose panes are on screen; defaults to every open one. */
   readonly shownThreadIds?: ReadonlyArray<string>;
   readonly onSelectThread?: (threadId: string) => void;
-  readonly thread?: ChatThreadNavigationItem;
+  readonly thread?: ThreadNavigationItem;
   /** False while the sidebar is collapsed: the window's read goes on without it. */
   readonly sidebarShown?: boolean;
   /** The row properties the person chose for the Activity and Status views. */
@@ -86,7 +86,7 @@ function Sidebar(props: {
         ? undefined
         : {
             answerClients: host.clients as never,
-            chatRevision: host.chatRevision,
+            textRevision: host.textRevision,
             now: BOARD_NOW,
             shared,
           },
@@ -171,7 +171,7 @@ describe("answering a Needs-you row from the sidebar", () => {
               serverName: "devbox",
             },
           ],
-          workProjects: [],
+          folderProjects: [],
           refresh: () => undefined,
         }}
       >
@@ -221,7 +221,7 @@ describe("answering a Needs-you row from the sidebar", () => {
     await user.click(await screen.findByRole("button", { name: "Thread actions" }));
     expect(await screen.findByRole("menuitem", { name: "Allow once" })).toBeInTheDocument();
     await user.click(screen.getByRole("menuitem", { name: "Deny" }));
-    expect(clients.codeClient.executeOperation).toHaveBeenCalledWith(
+    expect(clients.checkoutThreadClient.executeOperation).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "answer-provider-approval", decision: "denied" }),
     );
   });
@@ -233,7 +233,7 @@ describe("answering a Needs-you row from the sidebar", () => {
     await rowSays("Wants to set a repository secret");
     await user.pointer({ keys: "[MouseRight>]", target: row() });
     await user.click(await screen.findByRole("menuitem", { name: "Allow once" }));
-    expect(clients.codeClient.executeOperation).toHaveBeenCalledWith(
+    expect(clients.checkoutThreadClient.executeOperation).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "answer-provider-approval", decision: "approved" }),
     );
   });
@@ -244,7 +244,7 @@ describe("answering a Needs-you row from the sidebar", () => {
     render(<Sidebar source={source([approval], clients)} />);
     const group = await answersOnceRead();
     await user.click(within(group).getByRole("button", { name: "Allow once" }));
-    expect(clients.codeClient.executeOperation).toHaveBeenCalledWith(
+    expect(clients.checkoutThreadClient.executeOperation).toHaveBeenCalledWith(
       expect.objectContaining({
         kind: "answer-provider-approval",
         approvalId: "approval-thread-waiting",
@@ -256,14 +256,14 @@ describe("answering a Needs-you row from the sidebar", () => {
   it("denies through the same answer command, and shows the host's refusal in one quiet line", async () => {
     const user = userEvent.setup();
     const clients = answerClients();
-    clients.codeClient.executeOperation.mockResolvedValue({
+    clients.checkoutThreadClient.executeOperation.mockResolvedValue({
       kind: "operation-failed",
       failure: { message: "The approval was already answered." },
     } as never);
     render(<Sidebar source={source([approval], clients)} />);
     const group = await answersOnceRead();
     await user.click(within(group).getByRole("button", { name: "Deny" }));
-    expect(clients.codeClient.executeOperation).toHaveBeenCalledWith(
+    expect(clients.checkoutThreadClient.executeOperation).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "answer-provider-approval", decision: "denied" }),
     );
     expect(await screen.findByRole("status")).toHaveTextContent(
@@ -316,7 +316,7 @@ describe("answering a Needs-you row from the sidebar", () => {
           .getAllByRole("button")
           .map((button) => button.textContent),
       ).toEqual(["Open thread"]);
-      expect(clients.codeClient.executeOperation).not.toHaveBeenCalled();
+      expect(clients.checkoutThreadClient.executeOperation).not.toHaveBeenCalled();
       expect(clients.workRequestClient.execute).not.toHaveBeenCalled();
       unmount();
     }
@@ -334,7 +334,7 @@ describe("answering a Needs-you row from the sidebar", () => {
     const group = await answersOnceRead();
     expect(group.parentElement).toHaveTextContent("Wants to set a repository secret");
     await user.click(within(group).getByRole("button", { name: "Allow once" }));
-    expect(clients.codeClient.executeOperation).toHaveBeenCalledWith(
+    expect(clients.checkoutThreadClient.executeOperation).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "answer-provider-approval", decision: "approved" }),
     );
   });
@@ -382,8 +382,8 @@ describe("answering a Needs-you row from the sidebar", () => {
     });
     const clients = answerClients();
     const reader = pendingReader([question]);
-    const at = (feedRevision: number, chatRevision: number) => ({
-      ...source([], clients, feedRevision, chatRevision),
+    const at = (feedRevision: number, textRevision: number) => ({
+      ...source([], clients, feedRevision, textRevision),
       reader,
     });
     const settled = () => new Promise((resolve) => setTimeout(resolve, 20));
@@ -395,11 +395,11 @@ describe("answering a Needs-you row from the sidebar", () => {
     rerender(<Sidebar source={at(0, 2)} />);
     await settled();
     expect(reader.list).toHaveBeenCalledOnce();
-    // A Chat thread that moves while it waits reaches no other read.
+    // A text thread that moves while it waits reaches no other read.
     const movedInChat = { ...waiting, updatedAt: new Date(BOARD_NOW - 60_000).toISOString() };
     rerender(<Sidebar source={at(0, 3)} thread={movedInChat} />);
     await waitFor(() => expect(reader.list).toHaveBeenCalledTimes(2));
-    // A Code thread that moves arrives with a Code change, which the window's
+    // A checkout thread that moves arrives with a Code change, which the window's
     // read already follows: one read, not one from each.
     const movedInCode = { ...waiting, updatedAt: new Date(BOARD_NOW - 30_000).toISOString() };
     rerender(<Sidebar source={at(1, 3)} thread={movedInCode} />);
@@ -408,8 +408,8 @@ describe("answering a Needs-you row from the sidebar", () => {
     expect(reader.list).toHaveBeenCalledTimes(3);
 
     const following = pendingReader([approval]);
-    const answering = (chatRevision: number) => ({
-      ...source([], clients, 0, chatRevision),
+    const answering = (textRevision: number) => ({
+      ...source([], clients, 0, textRevision),
       reader: following,
     });
     rerender(<Sidebar source={answering(0)} />);

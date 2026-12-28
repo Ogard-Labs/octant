@@ -1,3 +1,6 @@
+import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
+import { FolderThreadEvents, readThreadSnapshot } from "./threadProjection";
+import { threadRouteForStream } from "./threadIdentity";
 import {
   GOAL_LOOP_AGGREGATE_TYPE,
   GOAL_LOOP_EVENT_NAMES,
@@ -8,16 +11,13 @@ import {
   THREAD_WAKEUP_CHANGED_V2,
   USAGE_RESUME_SETTLED,
   UtcTimestamp,
-  decodeChatThreadId,
-  decodeCodeThreadId,
   decodeNativeHarnessApproval,
   decodeNativeHarnessSession,
   decodeThreadWakeupChanged,
   decodeThreadWakeupChangedV2,
-  decodeWorkThreadId,
 } from "@octant/contracts";
 import { reapsStaleProviderSession } from "@octant/domain";
-import { transitionChatAttempt } from "@octant/domain/chat-policy";
+import { transitionFolderlessAttempt } from "@octant/domain/folderless-thread-policy";
 import { Schema } from "effect";
 
 const decodeUtcTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
@@ -42,21 +42,16 @@ import {
 import { THREAD_MESSAGE_QUEUE_CHANGED } from "../messageQueue/threadMessageQueuePersistence";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import {
-  WorkThreadProjection,
-  hydrateWorkThreadProjectionFromJournal,
-} from "../work/workThreadProjection";
-import {
-  WorkTurnProjection,
-  hydrateWorkTurnProjectionFromJournal,
-} from "../work/workTurnProjection";
+  FolderTurnProjection,
+  hydrateFolderTurnProjectionFromJournal,
+} from "../folder/folderTurnProjection";
 import { AggregateHeadsProjection } from "./aggregateHeadsProjection";
 import {
-  ChatProjection,
-  readChatThread,
-  readChatThreads,
-  readChatThreadView,
-} from "./chatProjection";
-import { CodeProjection, readCodeThread } from "./codeProjection";
+  FolderlessThreadProjection,
+  readThreadsWithoutFolder,
+  readFolderlessThreadView,
+} from "./folderlessThreadProjection";
+import { CheckoutThreadProjection } from "./checkoutThreadProjection";
 import { listPendingUsageResumes, UsageResumeProjection } from "./usageResumeProjection";
 import type { EventRegistry } from "./eventRegistry";
 import { Journal } from "./journal";
@@ -74,7 +69,7 @@ import type { SqliteConnection } from "./sqlitePort";
  * restart, an open coordinator wake is held, a worker's open request
  * asks the person and wakes no coordinator, every queued message is
  * cancelled, every pending approval is cancelled, and every Chat answer and
- * Work turn still running is interrupted, as a restart leaves them, so
+ * folder turn still running is interrupted, as a restart leaves them, so
  * Nightly's start finds none to continue. Restart continuations
  * and queued message bodies live outside the journal and are not copied.
  *
@@ -129,20 +124,21 @@ export function settleOctantInFlightWork(input: {
     journal,
     projections: [
       new AggregateHeadsProjection(),
-      new ChatProjection(),
-      new CodeProjection(),
+      new FolderlessThreadProjection(),
+      new CheckoutThreadProjection(),
+      new FolderThreadEvents(),
       new UsageResumeProjection(),
     ],
     clock: input.clock,
   });
-  settled += settleUsageResumes(input.connection, journal, append, input.clock);
-  settled += settleChatAttempts(input.connection, append, input.clock);
+  settled += settleUsageResumes(input.connection, append, input.clock);
+  settled += settleFolderlessAttempts(input.connection, append, input.clock);
   settled += settleWakeups(input.connection, append);
   settled += settleAutomations(input.connection, append, input.clock);
   settled += settleGoalLoops(input.connection, append);
   settled += settleQueues(input.connection, append);
   settled += settleApprovals(input.connection, append, input.clock);
-  settled += settleWorkTurns(journal, append, input.clock);
+  settled += settleFolderTurns(journal, append, input.clock);
   const open = createCoordinatorWakeJournal({
     journal,
     connection: input.connection,
@@ -153,7 +149,7 @@ export function settleOctantInFlightWork(input: {
       input.connection
         .prepare(
           `SELECT coalesce(max(aggregate_version), 0) AS head FROM event_journal
-           WHERE aggregate_type = ? AND aggregate_id = ?`,
+           WHERE stream = ? AND aggregate_id = ?`,
         )
         .get(aggregateType, aggregateId) as { readonly head: number }
     ).head;
@@ -198,21 +194,9 @@ const IMPORTED_RESUME_DETAIL =
  */
 function settleUsageResumes(
   connection: SqliteConnection,
-  journal: Journal,
   append: Append,
   clock: () => string,
 ): number {
-  const workThreads = new WorkThreadProjection();
-  const hydrated = hydrateWorkThreadProjectionFromJournal({
-    replay: (cursor) =>
-      journal.replayAggregateType({
-        aggregateType: cursor.aggregateType ?? "work-thread",
-        afterSequence: cursor.afterSequence,
-        limit: cursor.limit,
-      }),
-    projection: workThreads,
-  });
-  if (hydrated !== "ok") throw new Error("The snapshot's Work threads could not be read whole.");
   let settled = 0;
   for (const pending of listPendingUsageResumes(connection)) {
     const head = streamHead(connection, pending.aggregateType, pending.threadId);
@@ -221,20 +205,15 @@ function settleUsageResumes(
       status: "invalidated",
       detail: IMPORTED_RESUME_DETAIL,
     };
+    const route = threadRouteForStream(pending.aggregateType);
     const thread =
-      pending.aggregateType === "chat-thread"
-        ? readChatThread(connection, decodeChatThreadId(pending.threadId))
-        : pending.aggregateType === "work-thread"
-          ? workThreads.read(decodeWorkThreadId(pending.threadId))
-          : pending.aggregateType === "code-thread"
-            ? readCodeThread(connection, decodeCodeThreadId(pending.threadId))
-            : undefined;
+      route === undefined ? undefined : readThreadSnapshot(connection, pending.threadId, route);
     const threadUpdate =
       thread === undefined
         ? []
         : [
             {
-              eventName: `${pending.aggregateType.slice(0, -"-thread".length)}.thread-updated@1`,
+              eventName: "thread.updated@1",
               payload: {
                 kind: "thread-updated",
                 thread: { ...thread, usageResume, version: head + 2, updatedAt: clock() },
@@ -255,17 +234,17 @@ function settleUsageResumes(
 /**
  * Every Chat answer the journal still reads as running is interrupted, the
  * way the host's own start reaps the ones its previous run was giving
- * (ChatService.reapStaleProviderSessions).
+ * (FolderlessThreadService.reapStaleProviderSessions).
  */
-function settleChatAttempts(
+function settleFolderlessAttempts(
   connection: SqliteConnection,
   append: Append,
   clock: () => string,
 ): number {
   const now = Date.parse(clock());
   let settled = 0;
-  for (const thread of readChatThreads(connection)) {
-    const view = readChatThreadView(connection, thread.id);
+  for (const thread of readThreadsWithoutFolder(connection)) {
+    const view = readFolderlessThreadView(connection, thread.id);
     for (const attempt of view?.turns.flatMap((turn) => turn.attempts) ?? []) {
       const disposition = reapsStaleProviderSession({
         attempt,
@@ -274,17 +253,17 @@ function settleChatAttempts(
         staleAfterMs: 0,
       });
       if (disposition.kind === "retain") continue;
-      const interrupted = transitionChatAttempt(attempt, {
+      const interrupted = transitionFolderlessAttempt(attempt, {
         outcome: "interrupted",
         updatedAt: decodeUtcTimestamp(clock()),
       });
       settled += append(
-        "chat-thread",
+        "thread.text",
         String(thread.id),
-        streamHead(connection, "chat-thread", String(thread.id)),
+        streamHead(connection, "thread.text", String(thread.id)),
         [
           {
-            eventName: "chat.attempt-updated@1",
+            eventName: "thread.text.attempt-updated@1",
             payload: { kind: "attempt-updated", attempt: interrupted },
           },
         ],
@@ -294,23 +273,23 @@ function settleChatAttempts(
   return settled;
 }
 
-/** Every Work turn still accepted or running fails as cut off, the way the host's own start settles them. */
-function settleWorkTurns(journal: Journal, append: Append, clock: () => string): number {
-  const turns = new WorkTurnProjection();
-  const hydrated = hydrateWorkTurnProjectionFromJournal({
+/** Every folder turn still accepted or running fails as cut off, the way the host's own start settles them. */
+function settleFolderTurns(journal: Journal, append: Append, clock: () => string): number {
+  const turns = new FolderTurnProjection();
+  const hydrated = hydrateFolderTurnProjectionFromJournal({
     replay: (cursor) =>
       journal.replayAggregateType({
-        aggregateType: cursor.aggregateType ?? "work-turn",
+        aggregateType: cursor.aggregateType ?? THREAD_PROTOCOL.folderTurn,
         afterSequence: cursor.afterSequence,
         limit: cursor.limit,
       }),
     projection: turns,
   });
-  if (hydrated !== "ok") throw new Error("The snapshot's Work turns could not be read whole.");
+  if (hydrated !== "ok") throw new Error("The snapshot's folder turns could not be read whole.");
   let settled = 0;
   for (const turn of turns.markInterruptedOnRestart(clock())) {
-    settled += append("work-turn", String(turn.requestId), turn.journaledVersion, [
-      { eventName: "work.turn-updated@1", payload: turn.settlement },
+    settled += append(THREAD_PROTOCOL.folderTurn, String(turn.requestId), turn.journaledVersion, [
+      { eventName: "thread.folder.turn-updated@1", payload: turn.settlement },
     ]);
   }
   return settled;
@@ -325,7 +304,7 @@ function streamHead(
     connection
       .prepare(
         `SELECT coalesce(max(aggregate_version), 0) AS head FROM event_journal
-         WHERE aggregate_type = ? AND aggregate_id = ?`,
+         WHERE stream = ? AND aggregate_id = ?`,
       )
       .get(aggregateType, aggregateId) as { readonly head: number }
   ).head;
@@ -353,7 +332,7 @@ function streams(
   const rows = connection
     .prepare(
       `SELECT aggregate_id, aggregate_version, event_name, payload_json FROM event_journal
-       WHERE aggregate_type = ? ORDER BY aggregate_id, aggregate_version`,
+       WHERE stream = ? ORDER BY aggregate_id, aggregate_version`,
     )
     .all(aggregateType) as ReadonlyArray<StreamRow>;
   const byAggregate = new Map<string, Array<StreamRow>>();

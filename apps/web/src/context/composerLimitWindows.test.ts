@@ -81,7 +81,7 @@ describe("composer limit windows", () => {
     ]);
   });
 
-  it("answers from the Code thread's own report when the snapshot has no windows without false-alarm warning ink above 20% left", () => {
+  it("answers from the checkout thread's own report when the snapshot has no windows without false-alarm warning ink above 20% left", () => {
     const rows = composerLimitWindows({
       now,
       snapshot: snapshotWith([]),

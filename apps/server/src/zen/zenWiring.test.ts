@@ -1,17 +1,22 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   LOCAL_HOST_ID,
-  decodeChatThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeProviderInstanceId,
   decodeProviderModelId,
   decodeWindowId,
-  type ChatThread,
-  type ChatThreadId,
-  type ChatThreadView,
+  type ThreadWithoutFolder,
+  type FolderlessThreadView,
   type NavigatorAssistantSettings,
   type ZenSpace,
+  type UtcTimestamp,
+  type AggregateVersion,
+  type ProviderInstanceId,
+  type ProviderModelId,
 } from "@octant/contracts";
 import { createZenSpace, defaultShellSettings } from "@octant/domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -33,60 +38,62 @@ function createHarness(
   const windowId = decodeWindowId("00000000-0000-4000-8000-000000000901");
   const providerA = decodeProviderInstanceId("00000000-0000-4000-8000-000000000902");
   const providerB = decodeProviderInstanceId("00000000-0000-4000-8000-000000000903");
-  const chatDefaultProvider = decodeProviderInstanceId("00000000-0000-4000-8000-000000000999");
+  const folderlessDefaultProvider = decodeProviderInstanceId(
+    "00000000-0000-4000-8000-000000000999",
+  );
 
   let navigatorSettings: NavigatorAssistantSettings = initialNavigatorSettings;
-  let boundThreadId: ChatThreadId | undefined;
+  let boundThreadId: ThreadId | undefined;
   let currentSpace: ZenSpace = createZenSpace(windowId, LOCAL_HOST_ID);
-  const threads = new Map<string, ChatThread>();
-  const chatCommands: Array<Record<string, unknown>> = [];
+  const threads = new Map<string, ThreadWithoutFolder>();
+  const folderlessThreadCommands: Array<Record<string, unknown>> = [];
 
-  const chatService = {
+  const folderlessThreadService = {
     execute: vi.fn(async (command: Record<string, unknown>) => {
-      chatCommands.push(command);
-      if (command["kind"] === "create-chat-thread") {
-        const id = decodeChatThreadId(String(command["threadId"]));
-        const now = "2026-12-01T10:00:00.000Z" as ChatThread["createdAt"];
-        const created: ChatThread = {
+      folderlessThreadCommands.push(command);
+      if (command["kind"] === THREAD_COMMAND.text.create) {
+        const id = decodeThreadId(String(command["threadId"]));
+        const now = "2026-12-01T10:00:00.000Z" as UtcTimestamp;
+        const created: ThreadWithoutFolder = {
           id,
           title: String(command["title"]),
           lifecycle: "active",
-          providerInstanceId: chatDefaultProvider,
+          providerInstanceId: folderlessDefaultProvider,
           modelId: decodeProviderModelId("chat-default-model"),
           researchEnabled: false,
           researchRouting: "automatic",
           personalityInstructions: "",
-          version: 1 as ChatThread["version"],
+          version: 1 as AggregateVersion,
           createdAt: now,
           updatedAt: now,
         };
         threads.set(String(id), created);
         return { kind: "thread-created", thread: created };
       }
-      if (command["kind"] === "change-chat-provider") {
+      if (command["kind"] === THREAD_COMMAND.text.changeProvider) {
         if (options?.beforeChangeProvider !== undefined) {
           await options.beforeChangeProvider();
         }
         const id = String(command["threadId"]);
         const existing = threads.get(id);
-        if (existing === undefined) throw new Error("Missing chat thread");
+        if (existing === undefined) throw new Error("Missing text thread");
         if (existing.version !== command["expectedVersion"]) {
           throw new Error(
             `stale expectedVersion ${String(command["expectedVersion"])} (current ${String(existing.version)})`,
           );
         }
-        const updated: ChatThread = {
+        const updated: ThreadWithoutFolder = {
           ...existing,
-          providerInstanceId: command["providerInstanceId"] as ChatThread["providerInstanceId"],
-          modelId: command["modelId"] as ChatThread["modelId"],
-          version: (existing.version + 1) as ChatThread["version"],
+          providerInstanceId: command["providerInstanceId"] as ProviderInstanceId,
+          modelId: command["modelId"] as ProviderModelId,
+          version: (existing.version + 1) as AggregateVersion,
         };
         threads.set(id, updated);
         return { kind: "provider-changed", thread: updated };
       }
       throw new Error(`Unexpected chat command: ${String(command["kind"])}`);
     }),
-    read: vi.fn((threadId: ChatThreadId): ChatThreadView => {
+    read: vi.fn((threadId: ThreadId): FolderlessThreadView => {
       const thread = threads.get(String(threadId));
       if (thread === undefined) throw new Error("Thread not found");
       return {
@@ -99,7 +106,7 @@ function createHarness(
         workItems: [],
         workListVersion: 0,
         followUpVersion: 0,
-      } as unknown as ChatThreadView;
+      } as unknown as FolderlessThreadView;
     }),
   };
 
@@ -132,13 +139,13 @@ function createHarness(
     readZenSpaceByWindowId: (candidate: typeof windowId) =>
       String(candidate) === String(windowId) ? currentSpace : null,
     readZenSpaces: () => [currentSpace],
-    readProviderInstance: (id: ChatThread["providerInstanceId"]) => ({
+    readProviderInstance: (id: ProviderInstanceId) => ({
       id,
       displayName: String(id) === String(providerA) ? "Provider A" : "Provider B",
     }),
-    readChatThread: (id: ChatThreadId) => threads.get(String(id)),
-    readChatThreads: () => [...threads.values()],
-    readCodeThreads: () => [],
+    readThreadWithoutFolder: (id: ThreadId) => threads.get(String(id)),
+    readThreadsWithoutFolder: () => [...threads.values()],
+    readThreadsWithCheckout: () => [],
     readCodeCheckout: () => undefined,
     readProject: () => undefined,
     readProjects: () => [],
@@ -154,7 +161,7 @@ function createHarness(
   };
 
   const providerRuntimeRegistry = {
-    observedState: (id: ChatThread["providerInstanceId"]) => ({
+    observedState: (id: ProviderInstanceId) => ({
       instanceId: id,
       readiness: "ready" as const,
       capabilities: {
@@ -193,20 +200,20 @@ function createHarness(
     windowHoldsProject: () => false,
     codeOperationRuntime: undefined,
     projectTerminals: undefined,
-    chatService,
-    contributeChatTools: () => {},
+    folderlessThreadService,
+    contributeFolderlessTools: () => {},
     navigatorAssistantBindings: {
       read: () => boundThreadId,
-      bind: ({ threadId }: { readonly threadId: ChatThreadId }) => {
+      bind: ({ threadId }: { readonly threadId: ThreadId }) => {
         boundThreadId = threadId;
         return threadId;
       },
     },
-    workTurnService: {},
+    folderTurnService: {},
     sendThreadTurn: async () => ({}),
     startProjectThread: async () => ({}),
     providerRuntimeRegistry,
-    workThreadProjection: { list: () => [], read: () => undefined },
+    folderThreadProjection: { list: () => [], read: () => undefined },
     resolveThreadStrict: () => false,
     hostSiblingThreadsSlot: { currentHost: () => undefined },
     navigatorStopSlot: { current: undefined },
@@ -219,7 +226,7 @@ function createHarness(
     windowId,
     providerA,
     providerB,
-    chatCommands,
+    folderlessThreadCommands,
     zenEventStore,
     zenDeskSlot,
     switchZenOff: () => {
@@ -259,13 +266,13 @@ describe("the desk other areas may ask about", () => {
 });
 
 describe("Zen Navigator wiring", () => {
-  it("refuses to mint or bind a Chat thread when Navigator has no default model configured", async () => {
+  it("refuses to mint or bind a text thread when Navigator has no default model configured", async () => {
     const harness = createHarness({});
 
     await expect(harness.wiring.zenService.ensureAssistant(harness.windowId)).rejects.toThrow(
       /Navigator has no default model/i,
     );
-    expect(harness.chatCommands).toEqual([]);
+    expect(harness.folderlessThreadCommands).toEqual([]);
     expect(harness.getBoundThreadId()).toBeUndefined();
     expect(harness.zenEventStore.append).not.toHaveBeenCalled();
   });
@@ -345,7 +352,9 @@ describe("Zen Navigator wiring", () => {
     });
     expect(panelResponse?.status).toBe(200);
     expect(
-      harness.chatCommands.filter((command) => command["kind"] === "change-chat-provider"),
+      harness.folderlessThreadCommands.filter(
+        (command) => command["kind"] === THREAD_COMMAND.text.changeProvider,
+      ),
     ).toHaveLength(1);
   });
 });

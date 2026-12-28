@@ -63,7 +63,7 @@ describe("Code language read contracts", () => {
     ).toThrow();
   });
 
-  it("decodes a diagnostics read and a definition read for one file of a Code thread", () => {
+  it("decodes a diagnostics read and a definition read for one file of a checkout thread", () => {
     expect(decodeCodeLanguageReadRequest({ kind: "diagnostics", ...scope })).toEqual({
       kind: "diagnostics",
       ...scope,

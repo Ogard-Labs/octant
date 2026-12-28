@@ -1,13 +1,14 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeAgentRunParentThreadId,
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeUtcTimestamp,
   type AgentObservedChild,
   type AgentRun,
   type AgentRunId,
-  type CodeThreadId,
   type EventActor,
-  type OctantMode,
+  type ThreadRoute,
   type SideTaskOffer,
   type ThreadWakeup,
   type ThreadWakeupCommandResult,
@@ -15,7 +16,7 @@ import {
   type UtcTimestamp,
   type WindowId,
 } from "@octant/contracts";
-import type { CodeThreadPullRequestWait } from "@octant/contracts/code-project-pull-request-switches";
+import type { ThreadPullRequestWait } from "@octant/contracts/code-project-pull-request-switches";
 import {
   MAX_THREAD_LIVE_TASK_WAITS,
   MAX_THREAD_SUBAGENT_WAITS,
@@ -26,14 +27,14 @@ import {
   type ThreadWaits,
   type ThreadWorkingSubagentWait,
 } from "@octant/contracts/thread-waits";
-import type { CodeThreadPullRequestWaitSource } from "../code/codePullRequestWaitRoutes";
+import type { ThreadPullRequestWaitSource } from "../checkout/codePullRequestWaitRoutes";
 import type { LiveTasks } from "../providers/outlivingSessions";
 import type { SideTaskChildStanding } from "../sideTasks/threadUnfinishedWork";
 import type { AgentRunParentSummaryEntry } from "../agentRun/agentRunProjection";
 
 const WORKING_SUBAGENT_STATUSES = new Set<string>(["queued", "starting", "running"]);
 
-export interface ThreadWaitsPullRequestPort extends CodeThreadPullRequestWaitSource {
+export interface ThreadWaitsPullRequestPort extends ThreadPullRequestWaitSource {
   readonly threadsWaitingSince: () => ReadonlyMap<string, string>;
 }
 
@@ -91,7 +92,7 @@ export interface ThreadWaitsSubagentPort {
     readonly startedAt: string;
   }>;
   readonly sideTaskStanding: (child: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
   }) => SideTaskChildStanding;
 }
@@ -116,7 +117,7 @@ export type ThreadWaitActionOutcome =
 
 /**
  * Local-state read and person-controlled actions for everything an idle Work or
- * Code thread waits on: live tasks, Code pull-request waits, pending or missed
+ * checkout thread waits on: live tasks, Code pull-request waits, pending or missed
  * wake-ups, and working children (managed runs, provider-started children, and
  * side-task threads). Makes no forge call and introduces no journal event shape.
  */
@@ -157,8 +158,8 @@ export class ThreadWaitsService {
             ...(task.stoppable === true ? { stoppable: true } : {}),
           };
         });
-    const pullRequests: ReadonlyArray<CodeThreadPullRequestWait> =
-      mode === "code" && this.#deps.pullRequests !== undefined
+    const pullRequests: ReadonlyArray<ThreadPullRequestWait> =
+      mode === THREAD_ROUTE.checkout && this.#deps.pullRequests !== undefined
         ? this.#readCodePullRequestWaits(threadId)
         : [];
     const wakeups = (this.#deps.wakeups()?.list(mode, threadId) ?? []).slice(
@@ -197,7 +198,7 @@ export class ThreadWaitsService {
     for (const [threadId, since] of this.#deps.liveTasks.threadsWaitingSince(mode)) {
       note(threadId, since);
     }
-    if (mode === "code" && this.#deps.pullRequests !== undefined) {
+    if (mode === THREAD_ROUTE.checkout && this.#deps.pullRequests !== undefined) {
       for (const [threadId, since] of this.#deps.pullRequests.threadsWaitingSince()) {
         note(threadId, since);
       }
@@ -342,10 +343,10 @@ export class ThreadWaitsService {
     }
   }
 
-  #readCodePullRequestWaits(threadId: string): ReadonlyArray<CodeThreadPullRequestWait> {
-    let decoded: CodeThreadId;
+  #readCodePullRequestWaits(threadId: string): ReadonlyArray<ThreadPullRequestWait> {
+    let decoded: ThreadId;
     try {
-      decoded = decodeCodeThreadId(threadId);
+      decoded = decodeThreadId(threadId);
     } catch {
       return [];
     }

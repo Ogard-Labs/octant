@@ -1,15 +1,15 @@
 import type { ThreadMentionClient } from "@octant/client-runtime";
-import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
-import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
-import { decodeWorkThreadId } from "@octant/contracts";
+import type { FolderThreadClient } from "@octant/client-runtime/folder-thread-client";
+import type { FolderTurnClient } from "@octant/client-runtime/folder-turn-client";
+import { decodeThreadId } from "@octant/contracts";
 import type { ProjectId } from "@octant/contracts/projects";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CodeComposerAdapter } from "../code/composer/CodeComposerAdapter";
-import { WorkComposerAdapter } from "../work/composer/WorkComposerAdapter";
-import { WorkThreadWorkspace } from "../work/WorkThreadWorkspace";
+import { CheckoutComposerAdapter } from "../checkout/composer/CheckoutComposerAdapter";
+import { FolderComposerAdapter } from "../folder/composer/FolderComposerAdapter";
+import { FolderWorkspace } from "../folder/FolderWorkspace";
 
 const projectId = "00000000-0000-0000-0000-000000000001" as ProjectId;
 const server = { serverUrl: "http://127.0.0.1:9", windowCapability: "cap" };
@@ -52,9 +52,9 @@ const turnClient = {
     hasLater: false,
   })),
   subscribe: vi.fn(async function* () {}),
-} as unknown as WorkTurnClient;
+} as unknown as FolderTurnClient;
 
-const threadClient: WorkThreadClient = {
+const threadClient: FolderThreadClient = {
   searchTranscript: vi.fn(),
   bootstrap: vi.fn(),
   navigation: vi.fn(),
@@ -67,7 +67,7 @@ const composers: ReadonlyArray<readonly [string, string, () => ReactElement]> = 
     "a new Work thread",
     "First message",
     () => (
-      <WorkComposerAdapter
+      <FolderComposerAdapter
         {...server}
         onCancel={() => {}}
         onCreateThread={() => {}}
@@ -81,7 +81,7 @@ const composers: ReadonlyArray<readonly [string, string, () => ReactElement]> = 
     "a new Code thread",
     "First message",
     () => (
-      <CodeComposerAdapter
+      <CheckoutComposerAdapter
         {...server}
         defaultPermissionMode="ask-first"
         defaultPermissionPersistence="current-session"
@@ -97,14 +97,14 @@ const composers: ReadonlyArray<readonly [string, string, () => ReactElement]> = 
   ],
   [
     "a Work thread",
-    "Work prompt",
+    "Message",
     () => (
-      <WorkThreadWorkspace
+      <FolderWorkspace
         {...server}
         // A thread that can start a turn, so its prompt takes typing.
         turnClient={turnClient}
         threadClient={threadClient}
-        threadId={decodeWorkThreadId("10000000-0000-4000-8000-000000000101")}
+        threadId={decodeThreadId("10000000-0000-4000-8000-000000000101")}
         threadMentionClient={mentionClient}
         title="Draft brief"
       />

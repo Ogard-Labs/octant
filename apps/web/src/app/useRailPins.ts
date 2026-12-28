@@ -27,7 +27,7 @@ const NO_PINS: ReadonlyArray<ProjectId> = [];
  */
 export function useRailPins(input: {
   readonly settings:
-    | Pick<ShellSettings, "chatEnabled" | "workEnabled" | "sidebarPinnedProjects">
+    | Pick<ShellSettings, "textThreadsEnabled" | "folderThreadsEnabled" | "sidebarPinnedProjects">
     | undefined;
   readonly allProjects: ReadonlyArray<ProjectSummary>;
   readonly projectStatus: ReturnType<typeof useProjectController>["status"];
@@ -37,16 +37,18 @@ export function useRailPins(input: {
 }): RailPins {
   const { settings, allProjects, projectStatus } = input;
   const saved = settings?.sidebarPinnedProjects ?? NO_PINS;
-  const chatEnabled = settings?.chatEnabled ?? true;
-  const workEnabled = settings?.workEnabled ?? true;
+  const textThreadsEnabled = settings?.textThreadsEnabled ?? true;
+  const folderThreadsEnabled = settings?.folderThreadsEnabled ?? true;
   // Pins are saved by Project id and resolve against every active Project, in
   // any mode: opening one is the same action as clicking it in the Projects
   // page, and a pin must survive a visit to a mode that does not list it. A pin
   // for a Project that no longer exists draws nothing, and is dropped from the
   // next saved list.
   const active = useMemo(
-    () => sidebarProjects(allProjects, enabledModes({ chatEnabled, workEnabled })).active,
-    [allProjects, chatEnabled, workEnabled],
+    () =>
+      sidebarProjects(allProjects, enabledModes({ textThreadsEnabled, folderThreadsEnabled }))
+        .active,
+    [allProjects, textThreadsEnabled, folderThreadsEnabled],
   );
   // The Project list starts empty and is replaced wholesale on each load, so
   // only a "ready" list may prune pins; otherwise a pin saved during a load

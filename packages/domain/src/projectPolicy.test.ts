@@ -176,7 +176,7 @@ describe("Project creation and lifecycle", () => {
     expect(work.bindingHistory).not.toBe(code.bindingHistory);
   });
 
-  it("rejects empty names and binding inputs on virtual Chat Projects", () => {
+  it("rejects empty names and binding inputs on virtual memory Projects", () => {
     expect(() =>
       createProject({
         type: "chat",
@@ -200,7 +200,7 @@ describe("Project creation and lifecycle", () => {
     ).toThrow(ProjectPolicyRejected);
   });
 
-  it("changes only the canonical Code Project access policy", () => {
+  it("changes only the canonical checkout Project access policy", () => {
     const project = makeProject(ids.code, "0/1", { type: "code" });
     const changed = changeCodeProjectAccess(project, "project-default", updatedAt);
     expect(changed).toMatchObject({
@@ -213,7 +213,7 @@ describe("Project creation and lifecycle", () => {
     ).toThrow(ProjectPolicyRejected);
   });
 
-  it("sets a Code Project's Auto reviewer and returns it to Settings, refusing a non-change", () => {
+  it("sets a checkout Project's Auto reviewer and returns it to Settings, refusing a non-change", () => {
     const project = makeProject(ids.code, "0/1", { type: "code" });
     const shield = changeCodeProjectAutoReviewer(project, "octant-shield", updatedAt);
     expect(shield).toMatchObject({ autoReviewer: "octant-shield", version: project.version + 1 });
@@ -222,7 +222,7 @@ describe("Project creation and lifecycle", () => {
     expect(() => changeCodeProjectAutoReviewer(back, undefined, updatedAt)).toThrow();
   });
 
-  it("sets a Work Project's Auto reviewer and returns it to Settings, refusing archived or non-Work Projects", () => {
+  it("sets a folder Project's Auto reviewer and returns it to Settings, refusing archived or non-Work Projects", () => {
     const project = makeProject(ids.work, "0/1", { type: "work" });
     const shield = changeWorkProjectAutoReviewer(project, "octant-shield", updatedAt);
     expect(shield).toMatchObject({ autoReviewer: "octant-shield", version: project.version + 1 });
@@ -263,7 +263,7 @@ describe("Project creation and lifecycle", () => {
     );
   });
 
-  it("sets a Code Project's default mode and keeps its remembered Full access in step", () => {
+  it("sets a checkout Project's default mode and keeps its remembered Full access in step", () => {
     const project = makeProject(ids.code, "0/1", { type: "code" });
     const full = changeCodeProjectPermissionMode(project, "full-access", updatedAt);
     expect(full).toMatchObject({
@@ -293,7 +293,7 @@ describe("Project creation and lifecycle", () => {
     );
   });
 
-  it("enables background pull-request refresh on a Code Project and bumps its version", () => {
+  it("enables background pull-request refresh on a checkout Project and bumps its version", () => {
     const project = makeProject(ids.code, "0/1", { type: "code" });
     const enabled = changeCodeProjectPullRequestBackgroundRefresh(project, "enabled", updatedAt);
     expect(enabled).toMatchObject({
@@ -315,7 +315,7 @@ describe("Project creation and lifecycle", () => {
     ).toThrow(ProjectPolicyRejected);
   });
 
-  it("lets a Code Project use its own toolchain for language services, which starts off for every Project", () => {
+  it("lets a checkout Project use its own toolchain for language services, which starts off for every Project", () => {
     const project = makeProject(ids.code, "0/1", { type: "code" });
     const own = changeCodeProjectOwnToolchain(project, "enabled", updatedAt);
     expect(own).toMatchObject({ type: "code", ownToolchain: "enabled", version: 2 });
@@ -335,7 +335,7 @@ describe("Project creation and lifecycle", () => {
     ).toThrow(ProjectPolicyRejected);
   });
 
-  it("marks a Code Project as taking delegated Code work with its confirmed target, and takes the mark off", () => {
+  it("marks a checkout Project as taking delegated Code work with its confirmed target, and takes the mark off", () => {
     const project = makeProject(ids.code, "0/1", { type: "code" });
     const target = {
       remoteName: "origin",
@@ -360,7 +360,7 @@ describe("Project creation and lifecycle", () => {
     ).toThrow(ProjectPolicyRejected);
   });
 
-  it("lets a Code Project turn agents' merging off and back on, which starts on for every Project", () => {
+  it("lets a checkout Project turn agents' merging off and back on, which starts on for every Project", () => {
     const project = makeProject(ids.code, "0/1", { type: "code" });
     expect(() => changeCodeProjectAgentMerge(project, "enabled", updatedAt)).toThrow(
       ProjectPolicyRejected,
@@ -380,7 +380,7 @@ describe("Project creation and lifecycle", () => {
     ).toThrow(ProjectPolicyRejected);
   });
 
-  it("reads a Code Project that never set Agents may merge as letting agents merge", () => {
+  it("reads a checkout Project that never set Agents may merge as letting agents merge", () => {
     const project = makeProject(ids.code, "0/1", { type: "code" });
     expect(codeProjectAgentsMayMerge(project)).toBe(true);
     const stopped = changeCodeProjectAgentMerge(project, "disabled", updatedAt);
@@ -461,7 +461,7 @@ describe("Project creation and lifecycle", () => {
     expect(projectAgentsMayWriteMemory(undefined)).toBe(false);
   });
 
-  it("lets a Work or Code Project's person turn a never-set cross-Project switch off or pin it on, and refuses Chat Projects", () => {
+  it("lets a folder or checkout Project's person turn a never-set cross-Project switch off or pin it on, and refuses memory Projects", () => {
     for (const type of ["work", "code"] as const) {
       const project = makeProject(ids[type], "0/1", { type });
       const allowed = changeProjectCrossProjectThreadReads(project, "enabled", updatedAt);
@@ -484,7 +484,7 @@ describe("Project creation and lifecycle", () => {
     );
   });
 
-  it("sets and lifts a Work or Code Project's highest level, and refuses Chat, archived and unchanged ones", () => {
+  it("sets and lifts a folder or checkout Project's highest level, and refuses Chat, archived and unchanged ones", () => {
     for (const type of ["work", "code"] as const) {
       const project = makeProject(ids[type], "0/1", { type });
       const limited = changeProjectAccessLimit(project, "no-full-access", updatedAt);
@@ -563,7 +563,7 @@ describe("Project creation and lifecycle", () => {
     });
   });
 
-  it("lets agents comment on a Code Project's pull requests until the person turns it off, and push to its default branch only once chosen", () => {
+  it("lets agents comment on a checkout Project's pull requests until the person turns it off, and push to its default branch only once chosen", () => {
     const project = makeProject(ids.code, "0/1", { type: "code" });
     expect(codeProjectAgentsMayComment(project)).toBe(true);
     const comments = changeCodeProjectAgentPullRequestComments(project, "disabled", updatedAt);
@@ -592,7 +592,7 @@ describe("Project creation and lifecycle", () => {
     );
   });
 
-  it("lets agents update a Code Project's linked issues until the person turns it off, keeping the host's own updates off until chosen", () => {
+  it("lets agents update a checkout Project's linked issues until the person turns it off, keeping the host's own updates off until chosen", () => {
     const project = makeProject(ids.code, "0/1", { type: "code" });
     expect(codeProjectAgentsMayUpdateIssues(project)).toBe(true);
     const stopped = changeCodeProjectIssueUpdates(
@@ -621,7 +621,7 @@ describe("Project creation and lifecycle", () => {
     );
   });
 
-  it("lets a Work Project opt into a status file, which starts off for every Project", () => {
+  it("lets a folder Project opt into a status file, which starts off for every Project", () => {
     const project = makeProject(ids.work, "0/1", { type: "work" });
     expect(workProjectKeepsStatusFile(project)).toBe(false);
     const enabled = changeWorkProjectStatusFile(project, "enabled", updatedAt);
@@ -688,7 +688,7 @@ describe("Project creation and lifecycle", () => {
     );
   });
 
-  it("refuses a design system outside the Project's folders, and any for a Chat Project", () => {
+  it("refuses a design system outside the Project's folders, and any for a memory Project", () => {
     const project = makeProject(ids.work, "0/1", { type: "work" });
     expect(() =>
       changeProjectDesignSystem(
@@ -715,7 +715,7 @@ describe("Project creation and lifecycle", () => {
     ).toThrow(ProjectPolicyRejected);
   });
 
-  describe("a Code Project's terminal actions", () => {
+  describe("a checkout Project's terminal actions", () => {
     const action = (name: string, command: string) =>
       decodeProjectAction({
         id: crypto.randomUUID(),
@@ -734,7 +734,7 @@ describe("Project creation and lifecycle", () => {
       expect(cleared.version).toBe(3);
     });
 
-    it("refuse a Work Project, an archived Project, and a list that changes nothing", () => {
+    it("refuse a folder Project, an archived Project, and a list that changes nothing", () => {
       const dev = action("Dev", "bun run dev");
       expect(() =>
         changeCodeProjectActions(makeProject(ids.work, "0/1", { type: "work" }), [dev], updatedAt),
@@ -757,7 +757,7 @@ describe("Project creation and lifecycle", () => {
     });
   });
 
-  describe("a Code Project's desktop recipe", () => {
+  describe("a checkout Project's desktop recipe", () => {
     const hostLocal = decodeLeasableDesktopProvider({
       providerId: "host-local",
       displayName: "This host",
@@ -773,7 +773,7 @@ describe("Project creation and lifecycle", () => {
       idleMinutes: 15,
     });
 
-    it("is set, replaced, and removed on a Code Project", () => {
+    it("is set, replaced, and removed on a checkout Project", () => {
       const project = makeProject(ids.code, "0/1", { type: "code" });
       const set = changeCodeProjectDesktopRecipe(project, recipe, [hostLocal], updatedAt);
       expect(set).toMatchObject({ desktopRecipe: recipe, version: 2 });
@@ -1013,7 +1013,7 @@ describe("Project creation and lifecycle", () => {
       });
     });
 
-    it("refuses a Work or Chat Project and a change that changes nothing", () => {
+    it("refuses a folder or memory Project and a change that changes nothing", () => {
       for (const [id, type] of [
         [ids.chat, "chat"],
         [ids.work, "work"],
@@ -1037,7 +1037,7 @@ describe("Project creation and lifecycle", () => {
       );
     });
 
-    it("stores, updates, and removes a desktop recipe on a Work Project while refusing Chat and Code", () => {
+    it("stores, updates, and removes a desktop recipe on a folder Project while refusing Chat and Code", () => {
       const workProject = makeProject(ids.work, "0/1", { type: "work" });
       const saved = changeWorkProjectDesktopRecipe(workProject, recipe, [hostLocal], updatedAt);
       expect(saved).toMatchObject({ type: "work", desktopRecipe: recipe, version: 2 });
@@ -1308,7 +1308,7 @@ describe("Project extra folders", () => {
     expect(add(work(), "/Users/example/.config/nvim").project.extraFolders).toHaveLength(1);
   });
 
-  it("refuses Chat Projects, archived Projects and lists past the limit", () => {
+  it("refuses memory Projects, archived Projects and lists past the limit", () => {
     expect(() => add(makeProject(ids.chat, "0/1"), "/Users/example/Notes")).toThrow(
       ProjectPolicyRejected,
     );
@@ -1801,7 +1801,7 @@ describe("Project moves", () => {
 });
 
 describe("a Project's trust in key providers", () => {
-  it("is set for a Work or Code Project, replaced as a whole list, and cleared by an empty one", () => {
+  it("is set for a folder or checkout Project, replaced as a whole list, and cleared by an empty one", () => {
     for (const type of ["work", "code"] as const) {
       const project = makeProject(type === "work" ? ids.work : ids.code, "0/1", { type });
       const trusted = changeProjectNativeProviders(project, ["claude", "opencode"], updatedAt);
@@ -1812,7 +1812,7 @@ describe("a Project's trust in key providers", () => {
     }
   });
 
-  it("refuses a Chat Project, which has no folder of its own code, and a list that changes nothing", () => {
+  it("refuses a memory Project, which has no folder of its own code, and a list that changes nothing", () => {
     expect(() =>
       changeProjectNativeProviders(makeProject(ids.chat, "0/1"), ["codex"], updatedAt),
     ).toThrow(ProjectPolicyRejected);

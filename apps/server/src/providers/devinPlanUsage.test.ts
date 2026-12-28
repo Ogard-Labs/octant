@@ -84,7 +84,7 @@ describe("Devin plan usage", () => {
     });
   });
 
-  it("answers a Chat turn from the last reading and reads again at most every five minutes", async () => {
+  it("answers a folderless turn from the last reading and reads again at most every five minutes", async () => {
     const http = recordingFetch(() => Response.json(statusAnswer));
     let now = Date.parse(clock());
     const facts = makeDevinPlanUsageFacts({

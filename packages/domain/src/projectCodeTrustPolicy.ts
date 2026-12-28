@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectCodeKind, ThreadProjectCode } from "@octant/contracts/thread-native-setup";
 import type { KeyProviderDriverKind, ProviderDriverKind } from "@octant/contracts/providers";
 import { isKeyProviderDriverKind } from "./providerNativeSetupPolicy";
@@ -155,7 +157,7 @@ export function projectCodeEntries(
 
 export interface ProjectCodeTrustInput {
   readonly driverKind: ProviderDriverKind;
-  readonly projectType: "chat" | "work" | "code";
+  readonly projectType: ThreadRoute;
   /** Outside Strict, always; under Strict, the Project lists this provider in `nativeProviders`. */
   readonly trusted: boolean;
   /** Which of `projectCodeEntries(driverKind)` paths exist at the Project root. */
@@ -170,7 +172,7 @@ export interface ProjectCodeTrustInput {
  * Strict asks once per Project before its code that can run loads.
  */
 export function projectCodeTrust(input: ProjectCodeTrustInput): ThreadProjectCode {
-  if (input.projectType === "chat" || !isKeyProviderDriverKind(input.driverKind)) {
+  if (input.projectType === THREAD_ROUTE.text || !isKeyProviderDriverKind(input.driverKind)) {
     return { status: "none" };
   }
   const present = new Set(input.present);

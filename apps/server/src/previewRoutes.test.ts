@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   mkdtempSync,
   realpathSync,
@@ -10,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
   decodeShellBootstrap,
   decodeWindowId,
@@ -30,7 +31,7 @@ import { buildPdfFixture } from "./preview/previewTestFixtures";
 const capability = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000801");
 const projectId = decodeProjectId("00000000-0000-4000-8000-000000000802");
-const codeThreadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000803");
+const checkoutThreadId = decodeThreadId("00000000-0000-4000-8000-000000000803");
 const hostId = decodePreviewHostId("33333333-3333-4333-8333-333333333333");
 const otherHostId = decodePreviewHostId("44444444-4444-4444-8444-444444444444");
 const targetId = decodePreviewTargetId("11111111-1111-4111-8111-111111111111");
@@ -77,8 +78,8 @@ function createRoute(
   options: {
     readonly store?: WindowAuthorityStore;
     readonly accessible?: boolean;
-    readonly projectType?: "chat" | "work" | "code";
-    readonly activeThreadId?: typeof codeThreadId;
+    readonly projectType?: ThreadRoute;
+    readonly activeThreadId?: typeof checkoutThreadId;
     readonly posture?: "plan" | "approval-gated" | "full";
   } = {},
 ) {
@@ -432,9 +433,7 @@ describe("Preview routes", () => {
   });
 
   it("resolves a local Code file choice only for the matching visible thread and Project", async () => {
-    const codeFile = vi.fn(async () =>
-      makeTarget({ boundCodeThreadId: codeThreadId, displayName: "notes.pdf" }),
-    );
+    const codeFile = vi.fn(async () => makeTarget({ checkoutThreadId, displayName: "notes.pdf" }));
     const store = new WindowAuthorityStore();
     store.register({ windowId, capability, now: 0 });
     const handle = createPreviewRouteHandler({
@@ -445,11 +444,11 @@ describe("Preview routes", () => {
       projects: {
         bootstrap: async () => ({ active: [{ id: projectId, type: "code", lifecycle: "active" }] }),
       } as never,
-      activeContextResolver: () => ({ mode: "code", projectId, activeThreadId: codeThreadId }),
+      activeContextResolver: () => ({ mode: "code", projectId, activeThreadId: checkoutThreadId }),
       codeFile: codeFile as never,
     });
     const choice = {
-      threadId: codeThreadId,
+      threadId: checkoutThreadId,
       checkoutId: otherHostId,
       projectId,
       relativePath: "notes.pdf",
@@ -464,24 +463,24 @@ describe("Preview routes", () => {
       );
     expect(await (await send(choice))?.json()).toMatchObject({
       kind: "file",
-      boundCodeThreadId: codeThreadId,
+      checkoutThreadId,
     });
     expect((await send({ ...choice, threadId: otherHostId }))?.status).toBe(403);
     expect((await send({ ...choice, relativePath: "../notes.pdf" }))?.status).toBe(400);
     expect(codeFile).toHaveBeenCalledTimes(1);
   });
 
-  it("authorizes a thread-bound Code target only for the active Code thread", async () => {
+  it("authorizes a thread-bound Code target only for the active checkout thread", async () => {
     const codeRoot = realpathSync(mkdtempSync(join(tmpdir(), "preview-code-routes-")));
     writeFileSync(join(codeRoot, "notes.md"), "# Code\n");
     const codeRecords = new Map([
       ["opaque-token-1", { relativePath: "notes.md", displayName: "notes.md" }],
     ]);
-    const codeService = makeService(codeRoot, codeRecords);
+    const checkoutThreadService = makeService(codeRoot, codeRecords);
     try {
-      const allowedRoute = createRoute(codeService, {
+      const allowedRoute = createRoute(checkoutThreadService, {
         projectType: "code",
-        activeThreadId: codeThreadId,
+        activeThreadId: checkoutThreadId,
       });
       const allowed = await allowedRoute(
         new Request("http://127.0.0.1/api/preview/open", {
@@ -490,16 +489,16 @@ describe("Preview routes", () => {
             "content-type": "application/json",
             "x-octant-window-capability": capability,
           },
-          body: JSON.stringify({ target: makeTarget({ boundCodeThreadId: codeThreadId }) }),
+          body: JSON.stringify({ target: makeTarget({ checkoutThreadId }) }),
         }),
       );
       const allowedBody = await allowed?.json();
       expect(allowedBody).toMatchObject({
         kind: "ready",
-        manifest: { target: { boundCodeThreadId: codeThreadId } },
+        manifest: { target: { checkoutThreadId } },
       });
 
-      const deniedRoute = createRoute(codeService, { projectType: "code" });
+      const deniedRoute = createRoute(checkoutThreadService, { projectType: "code" });
       const denied = await deniedRoute(
         new Request("http://127.0.0.1/api/preview/open", {
           method: "POST",
@@ -507,7 +506,7 @@ describe("Preview routes", () => {
             "content-type": "application/json",
             "x-octant-window-capability": capability,
           },
-          body: JSON.stringify({ target: makeTarget({ boundCodeThreadId: codeThreadId }) }),
+          body: JSON.stringify({ target: makeTarget({ checkoutThreadId }) }),
         }),
       );
       expect(await denied?.json()).toEqual({ kind: "unauthorized", targetId });
@@ -743,8 +742,8 @@ describe("Preview routes", () => {
       } as never,
       // Simulates production `shellService.bootstrap(deviceId)`: default Chat workspace with no Project.
       activeContextResolver: async () => ({ mode: "chat", projectId: null }),
-      codeThreadResolver: async (threadId) =>
-        threadId === codeThreadId
+      checkoutThreadResolver: async (threadId) =>
+        threadId === checkoutThreadId
           ? { projectId, lifecycle: "active", executionPolicy: threadPolicy }
           : undefined,
       hostId,
@@ -781,7 +780,12 @@ describe("Preview routes", () => {
       (
         await sendAs(
           "code-file",
-          { threadId: codeThreadId, checkoutId: otherHostId, projectId, relativePath: "notes.pdf" },
+          {
+            threadId: checkoutThreadId,
+            checkoutId: otherHostId,
+            projectId,
+            relativePath: "notes.pdf",
+          },
           "host-person",
         )
       )?.status,
@@ -829,9 +833,9 @@ describe("Preview routes", () => {
     expect(saved).toMatchObject({ kind: "saved", text: "# Title\nedited remotely\n" });
     expect(readFileSync(join(root, "notes.md"), "utf8")).toBe("# Title\nedited remotely\n");
 
-    // Code thread-bound target resolves through codeThreadResolver and refuses archived/other-project threads.
+    // Code thread-bound target resolves through checkoutThreadResolver and refuses archived/other-project threads.
     projectType = "code";
-    const codeTarget = makeTarget({ boundCodeThreadId: codeThreadId });
+    const codeTarget = makeTarget({ checkoutThreadId });
     const codeOpened = await (await sendAs("open", { target: codeTarget }, "host-person"))?.json();
     expect(codeOpened).toMatchObject({ kind: "ready" });
     expect(
@@ -857,7 +861,7 @@ describe("Preview routes", () => {
       await (
         await sendAs(
           "open",
-          { target: makeTarget({ boundCodeThreadId: "00000000-0000-4000-8000-000000000999" }) },
+          { target: makeTarget({ checkoutThreadId: "00000000-0000-4000-8000-000000000999" }) },
           "host-person",
         )
       )?.json(),
@@ -884,11 +888,11 @@ describe("Preview routes", () => {
 });
 
 describe("resolvePreviewActiveContext", () => {
-  it("derives the active Project and Code thread from the active pane's surface", () => {
+  it("derives the active Project and checkout thread from the active pane's surface", () => {
     const bootstrap = decodeShellBootstrap({
       settings: {
-        chatEnabled: true,
-        workEnabled: true,
+        textThreadsEnabled: true,
+        folderThreadsEnabled: true,
         sidebarWidth: 280,
         contextSidebarWidth: 360,
         lastContextSurface: null,
@@ -928,7 +932,7 @@ describe("resolvePreviewActiveContext", () => {
             surface: {
               kind: "code-file",
               id: "00000000-0000-4000-8000-000000000909",
-              threadId: codeThreadId,
+              threadId: checkoutThreadId,
               mode: "code",
               title: "Code",
               relativePath: "notes.md",
@@ -965,7 +969,7 @@ describe("resolvePreviewActiveContext", () => {
     expect(resolvePreviewActiveContext(bootstrap)).toEqual({
       mode: "code",
       projectId,
-      activeThreadId: codeThreadId,
+      activeThreadId: checkoutThreadId,
     });
     const tab = decodeShellBootstrap({
       ...bootstrap,
@@ -986,7 +990,7 @@ describe("resolvePreviewActiveContext", () => {
               hostId,
               opaqueRef: "token",
               displayName: "report.pdf",
-              boundCodeThreadId: codeThreadId,
+              checkoutThreadId,
             },
           },
         },
@@ -994,14 +998,14 @@ describe("resolvePreviewActiveContext", () => {
     });
     const target = {
       projectId,
-      boundCodeThreadId: codeThreadId,
+      checkoutThreadId,
       targetId,
       hostId,
       opaqueRef: decodePreviewOpaqueRef("token"),
       kind: "file",
     } as const;
     expect(resolvePreviewActiveContext(tab, target)).toMatchObject({
-      activeThreadId: codeThreadId,
+      activeThreadId: checkoutThreadId,
     });
     expect(
       resolvePreviewActiveContext(tab, { ...target, opaqueRef: decodePreviewOpaqueRef("other") }),
@@ -1011,16 +1015,16 @@ describe("resolvePreviewActiveContext", () => {
   it("uses the active split pane's own Project and admits split-pane Projects without cross-project thread mismatch", () => {
     const projectB = decodeProjectId("00000000-0000-4000-8000-000000000812");
     const projectC = decodeProjectId("00000000-0000-4000-8000-000000000813");
-    const threadInB = decodeCodeThreadId("00000000-0000-4000-8000-000000000814");
-    const otherThreadInB = decodeCodeThreadId("00000000-0000-4000-8000-000000000815");
+    const threadInB = decodeThreadId("00000000-0000-4000-8000-000000000814");
+    const otherThreadInB = decodeThreadId("00000000-0000-4000-8000-000000000815");
     const paneAId = "00000000-0000-4000-8000-000000000908";
     const paneBId = "00000000-0000-4000-8000-000000000918";
 
     const makeSplitBootstrap = (activeCodePaneId: string) =>
       decodeShellBootstrap({
         settings: {
-          chatEnabled: true,
-          workEnabled: true,
+          textThreadsEnabled: true,
+          folderThreadsEnabled: true,
           sidebarWidth: 280,
           contextSidebarWidth: 360,
           lastContextSurface: null,
@@ -1065,7 +1069,7 @@ describe("resolvePreviewActiveContext", () => {
                 surface: {
                   kind: "code-file",
                   id: "00000000-0000-4000-8000-000000000909",
-                  threadId: codeThreadId,
+                  threadId: checkoutThreadId,
                   mode: "code",
                   title: "Project A",
                   relativePath: "a.md",
@@ -1125,7 +1129,7 @@ describe("resolvePreviewActiveContext", () => {
     expect(
       resolvePreviewActiveContext(activeA, {
         projectId: projectB,
-        boundCodeThreadId: threadInB,
+        checkoutThreadId: threadInB,
       }),
     ).toEqual({
       mode: "code",
@@ -1137,7 +1141,7 @@ describe("resolvePreviewActiveContext", () => {
     expect(
       resolvePreviewActiveContext(activeA, {
         projectId: projectB,
-        boundCodeThreadId: otherThreadInB,
+        checkoutThreadId: otherThreadInB,
       }),
     ).toEqual({
       mode: "code",
@@ -1149,7 +1153,7 @@ describe("resolvePreviewActiveContext", () => {
     expect(resolvePreviewActiveContext(activeA, { projectId: projectC })).toEqual({
       mode: "code",
       projectId,
-      activeThreadId: codeThreadId,
+      activeThreadId: checkoutThreadId,
     });
   });
 });

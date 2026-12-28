@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AppState, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import {
@@ -7,7 +8,7 @@ import {
   type ThreadWaitCommand,
   type ThreadWaits,
 } from "@octant/client-runtime";
-import { decodeCodeThreadId, type ThreadWakeupMode } from "@octant/contracts";
+import { decodeThreadId, type ThreadWakeupMode } from "@octant/contracts";
 import { threadBackgroundSummary } from "@octant/domain";
 import { radii, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
@@ -95,8 +96,8 @@ function pullRequestEntry(wait: PullRequestWait, index: number, threadId: string
         testID: `mobile-thread-wait-pr-stop-${String(index)}`,
         command: {
           kind: "stop-pull-request-wait",
-          mode: "code",
-          threadId: decodeCodeThreadId(threadId),
+          mode: THREAD_ROUTE.checkout,
+          threadId: decodeThreadId(threadId),
           wait: wait.kind === "watch" ? "watch" : "auto-fix",
           target,
           since: wait.since,
@@ -152,7 +153,7 @@ function wakeupEntry(
 
 /**
  * One line above the composer for the pull requests and wake-ups an idle Work
- * or Code thread waits on; a tap opens each with what ends it. The one thing
+ * or checkout thread waits on; a tap opens each with what ends it. The one thing
  * waiting is ended from the line. Tasks and subagents are the agents pill's.
  */
 export function ThreadWaitsBar(props: ThreadWaitsBarProps) {

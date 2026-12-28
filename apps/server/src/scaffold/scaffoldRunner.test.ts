@@ -1,4 +1,4 @@
-import { decodeCodeCheckoutId, decodeCodeThreadId } from "@octant/contracts";
+import { decodeCodeCheckoutId, decodeThreadId } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { CURATED_SCAFFOLDS } from "./curatedScaffoldCatalog";
 import {
@@ -7,7 +7,7 @@ import {
   type ScaffoldRunnerOptions,
 } from "./scaffoldRunner";
 
-const threadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000001");
+const threadId = decodeThreadId("20000000-0000-4000-8000-000000000001");
 const checkoutId = decodeCodeCheckoutId("30000000-0000-4000-8000-000000000001");
 const runId = "d0000000-0000-4000-8000-000000000001";
 

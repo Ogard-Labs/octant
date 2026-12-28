@@ -1,5 +1,5 @@
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { WindowWorkspace, WorkspaceTab } from "@octant/contracts/shell";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { useWindowHistory, type WindowPlace } from "../shell/windowHistory";
@@ -17,7 +17,7 @@ interface InboxPosition {
 }
 
 interface InboxTarget {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   readonly pairedHostId?: string;
   readonly position: InboxPosition;
@@ -56,15 +56,13 @@ function atDestination(
     );
   }
   return (
-    (surface.kind === "chat-thread" ||
-      surface.kind === "work-thread" ||
-      surface.kind === "code-overview") &&
+    surface.kind === "thread" &&
     String(surface.threadId) === visit.threadId &&
     (!("hostId" in surface) || (surface.hostId ?? LOCAL_HOST_ID) === LOCAL_HOST_ID)
   );
 }
 
-function shownTab(workspace: WindowWorkspace, mode: OctantMode) {
+function shownTab(workspace: WindowWorkspace, mode: ThreadRoute) {
   return findWorkspacePane(workspace.layouts[mode], workspace.activePaneIds[mode])?.surface.id;
 }
 

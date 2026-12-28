@@ -1,4 +1,6 @@
-import type { CodeThread } from "@octant/contracts";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
+import type { ThreadWithCheckout } from "@octant/contracts";
 import type { ImageDescriber } from "../harness/imageDescription";
 import { lookToolForThread } from "../image/lookTool";
 import type { GithubReadToolService } from "../github/githubReadToolService";
@@ -21,7 +23,7 @@ export function childLookTools(input: {
   readonly uuid: () => string;
 }): AppManagedToolSet | undefined {
   const { host } = input;
-  if (host.mode === "chat" || host.folder === undefined || host.projectId === undefined)
+  if (host.mode === THREAD_ROUTE.text || host.folder === undefined || host.projectId === undefined)
     return undefined;
   return whileChildHolds(
     host,
@@ -30,7 +32,7 @@ export function childLookTools(input: {
       // A child's spend counts against its parent's ceiling, as its turns do.
       threadId: host.parentThreadId,
       readerId: host.runId,
-      threadType: host.mode === "work" ? "work-thread" : "code-thread",
+      threadType: THREAD_STREAM_BY_ROUTE[host.mode],
       projectId: host.projectId,
       threadModel: input.threadModel,
       readsImages: input.readsImages,
@@ -50,12 +52,13 @@ export function childGithubTools(input: {
   readonly github: Pick<GithubReadToolService, "createToolSet">;
   /** The same check the lead's tool passes: the integration is effective. */
   readonly effective: (create: () => AppManagedToolSet) => AppManagedToolSet | undefined;
-  readonly readThread: () => CodeThread | undefined;
+  readonly readThread: () => ThreadWithCheckout | undefined;
 }): AppManagedToolSet | undefined {
   const { host } = input;
   const window = host.window();
   const thread = input.readThread();
-  if (host.mode !== "code" || window === undefined || thread === undefined) return undefined;
+  if (host.mode !== THREAD_ROUTE.checkout || window === undefined || thread === undefined)
+    return undefined;
   return whileChildHolds(
     host,
     input.effective(() =>

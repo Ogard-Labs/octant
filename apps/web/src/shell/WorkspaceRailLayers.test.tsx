@@ -7,10 +7,10 @@ import { App } from "../App";
 import { FIRST_PARTY_PLUGINS_EFFECTIVE } from "./contributionRegistry";
 import {
   chats,
-  chatShellBootstrap,
+  folderlessShellBootstrap,
   openMoreDestination,
   client,
-  codeShellBootstrap,
+  checkoutShellBootstrap,
   codes,
   projectBootstrap,
   projectId,
@@ -19,21 +19,21 @@ import {
   providers,
   providersWithToolModel,
   windowId,
-  workProjectId,
-  workProjects,
+  folderProjectId,
+  folderProjects,
   workShellBootstrap,
-  workThreadId,
+  folderThreadId,
 } from "../App.test-fixtures";
-import { decodeCodeProjectPullRequestView, decodeWorkThread } from "@octant/contracts";
+import { decodeCodeProjectPullRequestView, decodeThreadWithFolderGrant } from "@octant/contracts";
 import {
-  automationCodeDraftFixture,
+  automationCheckoutDraftFixture,
   automationDefinitionFixture,
   automationRunFixture,
   automationSummaryFixture,
 } from "@octant/domain/automation-fixtures";
-import { decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeThreadId } from "@octant/contracts/thread-id";
 
-const codeThreadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000805");
+const checkoutThreadId = decodeThreadId("00000000-0000-4000-8000-000000000805");
 
 function jsonResponse(body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -58,13 +58,13 @@ describe("WorkspaceRailLayers", () => {
   it("keeps Automations hidden when that host capability is absent", async () => {
     render(
       <App
-        chatClient={chats()}
-        codeClient={codes()}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={codes()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
 
@@ -85,13 +85,13 @@ describe("WorkspaceRailLayers", () => {
     const codeApi = codes();
     render(
       <App
-        chatClient={chats()}
-        codeClient={codeApi}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={codeApi}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
 
@@ -149,8 +149,8 @@ describe("WorkspaceRailLayers", () => {
     );
     render(
       <App
-        chatClient={chats()}
-        codeClient={codeApi}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={codeApi}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects({
           ...bootstrap,
@@ -160,7 +160,7 @@ describe("WorkspaceRailLayers", () => {
         })}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
     const sidebar = within(await screen.findByRole("complementary", { name: "Octant sidebar" }));
@@ -176,13 +176,13 @@ describe("WorkspaceRailLayers", () => {
     const user = userEvent.setup();
     render(
       <App
-        chatClient={chats()}
-        codeClient={codes()}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={codes()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
 
@@ -283,13 +283,13 @@ describe("WorkspaceRailLayers", () => {
 
     render(
       <App
-        chatClient={chats()}
-        codeClient={codes()}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={codes()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
 
@@ -319,12 +319,15 @@ describe("WorkspaceRailLayers", () => {
     automationGate.enabled = true;
     // Resolve both Code chunks before timing queries against their rendered
     // content. The pane label appears before the nested workspace finishes loading.
-    await Promise.all([import("../code/CodeWorkspaceTab"), import("../code/CodeWorkspace")]);
+    await Promise.all([
+      import("../checkout/CodeWorkspaceTab"),
+      import("../checkout/CodeWorkspace"),
+    ]);
     const user = userEvent.setup();
-    const definition = automationDefinitionFixture(automationCodeDraftFixture());
+    const definition = automationDefinitionFixture(automationCheckoutDraftFixture());
     const run = automationRunFixture(definition, {
       lifecycle: "completed",
-      threadId: String(codeThreadId),
+      threadId: String(checkoutThreadId),
     });
     const summary = automationSummaryFixture({
       id: definition.id,
@@ -343,13 +346,13 @@ describe("WorkspaceRailLayers", () => {
     render(
       <App
         automationClient={automationApi}
-        chatClient={chats()}
-        codeClient={codeApi}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={codeApi}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
 
@@ -386,13 +389,13 @@ describe("WorkspaceRailLayers", () => {
   it("does not keep a GitHub placeholder overlay after the destination is absent", async () => {
     render(
       <App
-        chatClient={chats()}
-        codeClient={codes()}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={codes()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
 
@@ -404,7 +407,7 @@ describe("WorkspaceRailLayers", () => {
     expect(document.querySelector(".workspace")).not.toHaveAttribute("hidden");
   });
 
-  it("reads both sources on one Board and opens the original Work Project and thread", async () => {
+  it("reads both sources on one Board and opens the original folder Project and thread", async () => {
     const user = userEvent.setup();
     vi.stubGlobal(
       "fetch",
@@ -424,8 +427,8 @@ describe("WorkspaceRailLayers", () => {
       query: { version: 1 as const },
       cards: [
         {
-          threadId: workThreadId,
-          projectId: workProjectId,
+          threadId: folderThreadId,
+          projectId: folderProjectId,
           title: "Draft brief",
           status: "ready" as const,
           statusReason: "idle-unmet-delivery" as const,
@@ -449,12 +452,12 @@ describe("WorkspaceRailLayers", () => {
       ],
       generatedAt: "2026-07-26T09:30:00.000Z",
     }));
-    const workThreadClient = {
+    const folderThreadClient = {
       bootstrap: vi.fn(async () => ({
         threads: [
-          decodeWorkThread({
-            id: workThreadId,
-            projectId: workProjectId,
+          decodeThreadWithFolderGrant({
+            id: folderThreadId,
+            projectId: folderProjectId,
             title: "Draft brief",
             lifecycle: "active",
             providerInstanceId: "90000000-0000-4000-8000-000000000001",
@@ -473,20 +476,20 @@ describe("WorkspaceRailLayers", () => {
     const codeApi = codes();
     render(
       <App
-        chatClient={chats()}
-        codeClient={codeApi}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={codeApi}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
-        projectClient={workProjects()}
+        projectClient={folderProjects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
         shellClient={client(workShellBootstrap())}
-        workThreadClient={workThreadClient as never}
+        folderThreadClient={folderThreadClient as never}
       />,
     );
 
     await openMoreDestination(user, "Board");
     await act(async () => {
-      await import("../code/CodeThreadBoard");
+      await import("../checkout/CheckoutBoard");
     });
     expect(await screen.findByRole("region", { name: "Thread board" })).toBeVisible();
     await waitFor(() => expect(queryBoard).toHaveBeenCalledWith({ version: 1 }));
@@ -512,21 +515,21 @@ describe("WorkspaceRailLayers", () => {
       cards: [],
       generatedAt: "2026-07-26T09:30:00.000Z",
     }));
-    const workThreadClient = {
+    const folderThreadClient = {
       bootstrap: vi.fn(async () => ({ threads: [] })),
       execute: vi.fn(),
       queryBoard,
     };
     const app = (
       <App
-        chatClient={chats()}
-        codeClient={codes()}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={codes()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
-        projectClient={workProjects()}
+        projectClient={folderProjects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
         shellClient={client(workShellBootstrap())}
-        workThreadClient={workThreadClient as never}
+        folderThreadClient={folderThreadClient as never}
       />
     );
     const { rerender } = render(app);
@@ -546,17 +549,17 @@ describe("WorkspaceRailLayers", () => {
     }
   });
 
-  it("offers the same Board with an older Chat thread open", async () => {
+  it("offers the same Board with an older text thread open", async () => {
     const user = userEvent.setup();
     render(
       <App
-        chatClient={chats()}
-        codeClient={codes()}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={codes()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(chatShellBootstrap())}
+        shellClient={client(folderlessShellBootstrap())}
       />,
     );
 
@@ -568,18 +571,18 @@ describe("WorkspaceRailLayers", () => {
     expect(await screen.findByRole("region", { name: "Thread board" })).toBeVisible();
   });
 
-  it("opens Pull requests from a Chat thread, the same page it is from a Code one", async () => {
+  it("opens Pull requests from a text thread, the same page it is from a Code one", async () => {
     const user = userEvent.setup();
     const codeApi = codes();
     render(
       <App
-        chatClient={chats()}
-        codeClient={codeApi}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={codeApi}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(chatShellBootstrap())}
+        shellClient={client(folderlessShellBootstrap())}
       />,
     );
 
@@ -593,21 +596,21 @@ describe("WorkspaceRailLayers", () => {
     });
   });
 
-  it("opens Automations, Agents and Artifacts beside a Chat thread, and Back returns to it", async () => {
+  it("opens Automations, Agents and Artifacts beside a text thread, and Back returns to it", async () => {
     automationGate.enabled = true;
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => jsonResponse({ entries: [], runs: [], items: [] })),
     );
     const user = userEvent.setup();
-    const shell = client(chatShellBootstrap());
+    const shell = client(folderlessShellBootstrap());
     render(
       <App
         automationClient={
           { list: vi.fn(async () => ({ items: [] })) } as unknown as AutomationClient
         }
-        chatClient={chats()}
-        codeClient={codes()}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={codes()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}

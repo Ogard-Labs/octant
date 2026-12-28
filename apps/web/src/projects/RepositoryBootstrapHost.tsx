@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { HostFederationTransports } from "@octant/client-runtime/host-federation-transports";
 import { localHostDisplayName } from "@octant/client-runtime";
 import { LOCAL_HOST_ID, type HostId } from "@octant/contracts/host";
@@ -78,8 +79,10 @@ export default function RepositoryBootstrapHost(props: RepositoryBootstrapHostPr
   const localActiveCodeProjects = useMemo(
     () =>
       props.allProjects.filter(
-        (project): project is Extract<ProjectSummary, { readonly type: "code" }> =>
-          project.type === "code" && project.lifecycle === "active",
+        (
+          project,
+        ): project is Extract<ProjectSummary, { readonly type: typeof THREAD_ROUTE.checkout }> =>
+          project.type === THREAD_ROUTE.checkout && project.lifecycle === "active",
       ),
     [props.allProjects],
   );

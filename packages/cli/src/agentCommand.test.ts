@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { realpathSync } from "node:fs";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -8,7 +9,11 @@ import * as agentStart from "./agentStart";
 import * as agentThreads from "./agentThread";
 import * as siteApprovals from "./agentSiteApprovals";
 import type { LocalControlRequest, OpenedLocalControlSession } from "./localControl";
-import { NativeHarnessApproval, WORK_TURN_CAPABILITIES, decodeHostAnswer } from "@octant/contracts";
+import {
+  NativeHarnessApproval,
+  FOLDER_TURN_CAPABILITIES,
+  decodeHostAnswer,
+} from "@octant/contracts";
 import {
   decidePendingApproval,
   lineSource,
@@ -28,10 +33,10 @@ function session(
 }
 
 /**
- * The routes the terminal walks to open an existing Chat thread in its window
+ * The routes the terminal walks to open an existing text thread in its window
  * before it reads the thread's harness session; undefined for any other route.
  */
-function chatThreadOpening(
+function folderlessThreadOpening(
   threadId: string,
   request: LocalControlRequest,
 ): { status: number; body: unknown } | undefined {
@@ -79,6 +84,16 @@ function sink() {
 }
 
 describe("octant agent command line", () => {
+  it.each([
+    ["text", "chat"],
+    ["folder", "work"],
+    ["checkout", "code"],
+  ])("selects the same binding for %s and an existing script", (name, published) => {
+    const current = resolveAgentCliCommand("agent", [], { mode: name });
+    expect(current).toMatchObject({ mode: published });
+    expect(current).toEqual(resolveAgentCliCommand("agent", [], { mode: published }));
+  });
+
   it("reports a pending request in JSON status instead of claiming completion", async () => {
     const state = {
       threadId: "00000000-0000-4000-8000-000000000001",
@@ -255,7 +270,7 @@ describe("octant agent command line", () => {
             if (request.path.startsWith("/api/native-harness/sessions/")) {
               return { status: 200, body: { view: null } };
             }
-            return chatThreadOpening(threadId, request) ?? { status: 200, body: [] };
+            return folderlessThreadOpening(threadId, request) ?? { status: 200, body: [] };
           }),
           stdin: Readable.from([]),
           stdout,
@@ -365,7 +380,7 @@ describe("octant agent command line", () => {
             last: false,
           },
           session: session((request) => {
-            const opening = chatThreadOpening(threadId, request);
+            const opening = folderlessThreadOpening(threadId, request);
             if (opening !== undefined) return opening;
             if (request.path === `/api/native-harness/sessions/${threadId}`) {
               if (stage === "session") refuse();
@@ -503,7 +518,7 @@ describe("octant agent command line", () => {
       }
     }
 
-    it("adds the checkout's root as a Code Project after a yes, then starts the thread there", async () => {
+    it("adds the checkout's root as a checkout Project after a yes, then starts the thread there", async () => {
       const { root, inside } = await checkout();
       try {
         const { requests, stdout, created } = await run({ cwd: inside, answer: "\n" });
@@ -521,11 +536,11 @@ describe("octant agent command line", () => {
       }
     });
 
-    it("adds nothing after a no and starts the Chat thread the folder gave before", async () => {
+    it("adds nothing after a no and starts the text thread the folder gave before", async () => {
       const { root, inside } = await checkout();
       try {
         const { requests, stdout, created } = await run({ cwd: inside, answer: "n\n" });
-        expect(stdout).toContain("Starting a Chat thread instead.");
+        expect(stdout).toContain("Starting a thread without folder access.");
         expect(requests.some((request) => request.path.startsWith("/api/desktop/"))).toBe(false);
         expect(created).toHaveLength(1);
       } finally {
@@ -725,7 +740,7 @@ describe("octant agent command line", () => {
     }
   }
 
-  it("keeps a listed Work turn's window until the start answers, without waiting for the reply", async () => {
+  it("keeps a listed folder turn's window until the start answers, without waiting for the reply", async () => {
     const result = await detachListedWork("sent");
     expect(result.code).toBe(0);
     expect(result.stdout).toContain('{"kind":"started","turnId":"turn-1"}');
@@ -749,7 +764,7 @@ describe("octant agent command line", () => {
     expect(result.stderr).not.toMatch(/refused|try again/i);
   });
 
-  it("refuses to detach a Chat turn before creating anything", async () => {
+  it("refuses to detach a folderless turn before creating anything", async () => {
     const stderr = sink();
     const create = vi.spyOn(agentThreads, "createAgentThread");
     try {
@@ -770,7 +785,7 @@ describe("octant agent command line", () => {
         stderr,
       });
       expect(code).toBe(1);
-      expect(stderr.text()).toContain("--detach starts Work and Code turns");
+      expect(stderr.text()).toContain("--detach requires a thread with folder access");
       expect(create).not.toHaveBeenCalled();
     } finally {
       create.mockRestore();
@@ -829,7 +844,7 @@ describe("octant agent command line", () => {
       command: { action: "harness-session", threadId, json: false },
       session: session((request) => {
         seen.push(`${request.method} ${request.path}`);
-        return chatThreadOpening(threadId, request) ?? { status: 200, body: { view: null } };
+        return folderlessThreadOpening(threadId, request) ?? { status: 200, body: { view: null } };
       }),
       stdin: process.stdin,
       stdout,
@@ -908,7 +923,7 @@ describe("octant agent command line", () => {
       },
       session: session((request) => {
         seen.push(`${request.method} ${request.path}`);
-        const opening = chatThreadOpening(threadId, request);
+        const opening = folderlessThreadOpening(threadId, request);
         if (opening !== undefined) return opening;
         if (request.path.endsWith("/follow-ups/preview")) {
           return {
@@ -945,7 +960,7 @@ describe("octant agent command line", () => {
     expect(code).toBe(0);
     expect(seen.filter((entry) => entry.endsWith("/activate"))).toHaveLength(1);
     expect(stdout.text()).toContain("Left as a suggestion.");
-    expect(stdout.text()).toContain("Created chat thread 00000000-0000-4000-8000-000000000077");
+    expect(stdout.text()).toContain("Created thread 00000000-0000-4000-8000-000000000077");
   });
 
   it("lists the goal's criteria with their check, evidence and state, not only a count", async () => {
@@ -1003,7 +1018,7 @@ describe("octant agent command line", () => {
         mode: "chat",
       },
       session: session((request) => {
-        const opening = chatThreadOpening(threadId, request);
+        const opening = folderlessThreadOpening(threadId, request);
         if (opening !== undefined) return opening;
         if (request.path.startsWith("/api/goals?")) {
           return { status: 200, body: { goal, history: [] } };
@@ -1065,7 +1080,7 @@ describe("octant agent command line", () => {
         mode: "chat",
       },
       session: session((request) => {
-        const opening = chatThreadOpening(threadId, request);
+        const opening = folderlessThreadOpening(threadId, request);
         if (opening !== undefined) return opening;
         if (request.path.startsWith("/api/goals?")) {
           reads += 1;
@@ -1199,7 +1214,7 @@ describe("octant agent command line", () => {
                             status: "running",
                             prompt: "Check the docs site",
                             transcript: [],
-                            capabilities: WORK_TURN_CAPABILITIES,
+                            capabilities: FOLDER_TURN_CAPABILITIES,
                             version: 1,
                             acceptedAt: "2026-10-09T12:00:00.000Z",
                             updatedAt: "2026-10-09T12:00:00.000Z",
@@ -1308,7 +1323,7 @@ describe("octant agent helper agents", () => {
 
   function hostSession(posted: LocalControlRequest[] = []) {
     return session((request) => {
-      const opened = chatThreadOpening(threadId, request);
+      const opened = folderlessThreadOpening(threadId, request);
       if (opened !== undefined) return opened;
       if (request.path.startsWith("/api/agent-runs/center")) {
         return { status: 200, body: { items: [row] } };
@@ -1427,10 +1442,12 @@ describe("octant agent Chat lead question", () => {
   const attemptId = "62000000-0000-4000-8000-000000000001";
   const now = "2026-10-16T09:00:00.000Z";
 
-  /** The Chat thread as the host reads it: parked on a question, then finished. */
-  function chatView(state: "parked" | "answered", asked?: Record<string, unknown>) {
+  /** The text thread as the host reads it: parked on a question, then finished. */
+  function folderlessView(state: "parked" | "answered", asked?: Record<string, unknown>) {
     const digest = "a".repeat(64);
-    const base = chatThreadOpening(threadId, { path: `/api/chat/threads/${threadId}` } as never);
+    const base = folderlessThreadOpening(threadId, {
+      path: `/api/chat/threads/${threadId}`,
+    } as never);
     const thread = (base!.body as { thread: Record<string, unknown> }).thread;
     return {
       thread: { ...thread, version: 4 },
@@ -1517,15 +1534,21 @@ describe("octant agent Chat lead question", () => {
       },
       session: session((request) => {
         if (request.path === `/api/chat/threads/${threadId}` && sent) {
-          return { status: 200, body: chatView(answered ? "answered" : "parked", options.asked) };
+          return {
+            status: 200,
+            body: folderlessView(answered ? "answered" : "parked", options.asked),
+          };
         }
-        const opened = chatThreadOpening(threadId, request);
+        const opened = folderlessThreadOpening(threadId, request);
         if (opened !== undefined) return opened;
         if (request.path === "/api/chat/commands") {
           const body = request.body as { kind?: string };
           posted.push(body);
-          if (body.kind === "send-chat-turn") sent = true;
-          if (body.kind === "answer-chat-turn-question" || body.kind === "interrupt-chat-turn") {
+          if (body.kind === THREAD_COMMAND.text.sendTurn) sent = true;
+          if (
+            body.kind === THREAD_COMMAND.text.answerTurnQuestion ||
+            body.kind === THREAD_COMMAND.text.interruptTurn
+          ) {
             answered = true;
           }
           return { status: 200, body: {} };
@@ -1548,9 +1571,11 @@ describe("octant agent Chat lead question", () => {
     expect(result.stdout).toContain("? Which database?");
     expect(result.stdout).toContain("  1. sqlite — one file, no server");
     expect(result.stdout).toContain("  2. postgres");
-    expect(result.posted.filter((body) => body.kind === "answer-chat-turn-question")).toEqual([
+    expect(
+      result.posted.filter((body) => body.kind === THREAD_COMMAND.text.answerTurnQuestion),
+    ).toEqual([
       {
-        kind: "answer-chat-turn-question",
+        kind: THREAD_COMMAND.text.answerTurnQuestion,
         threadId,
         expectedVersion: 4,
         turnId,
@@ -1565,16 +1590,18 @@ describe("octant agent Chat lead question", () => {
   it("stops the parked turn when stdin ends before an answer, instead of waiting forever", async () => {
     const result = await run({ json: false, typed: "" });
     expect(result.stderr).toContain("Input ended before the question was answered");
-    expect(result.posted.map((body) => body.kind)).toContain("interrupt-chat-turn");
-    expect(result.posted.map((body) => body.kind)).not.toContain("answer-chat-turn-question");
+    expect(result.posted.map((body) => body.kind)).toContain(THREAD_COMMAND.text.interruptTurn);
+    expect(result.posted.map((body) => body.kind)).not.toContain(
+      THREAD_COMMAND.text.answerTurnQuestion,
+    );
   });
 
   it("asks again after a blank line rather than leaving the turn parked", async () => {
     const result = await run({ json: false, typed: "\n2\n" });
     expect(result.stdout.match(/\? Which database\?/g)).toHaveLength(2);
-    expect(result.posted.filter((body) => body.kind === "answer-chat-turn-question")).toMatchObject(
-      [{ answer: "postgres" }],
-    );
+    expect(
+      result.posted.filter((body) => body.kind === THREAD_COMMAND.text.answerTurnQuestion),
+    ).toMatchObject([{ answer: "postgres" }]);
   });
 
   it("asks a provider's question set one question at a time and sends one response", async () => {
@@ -1613,7 +1640,9 @@ describe("octant agent Chat lead question", () => {
     expect(result.stdout).toContain("Question 1 of 2: Grid or list?");
     expect(result.stdout).toContain("Choose one option by number");
     expect(result.stdout).toContain("Question 2 of 2: How dense?");
-    const answers = result.posted.filter((body) => body.kind === "answer-chat-turn-question");
+    const answers = result.posted.filter(
+      (body) => body.kind === THREAD_COMMAND.text.answerTurnQuestion,
+    );
     expect(answers).toHaveLength(1);
     expect(JSON.parse(String(answers[0]?.answer))).toEqual({
       version: 1,
@@ -1636,7 +1665,9 @@ describe("octant agent Chat lead question", () => {
       options: ["sqlite", "postgres"],
       status: "pending",
     });
-    expect(result.posted.find((body) => body.kind === "answer-chat-turn-question")).toMatchObject({
+    expect(
+      result.posted.find((body) => body.kind === THREAD_COMMAND.text.answerTurnQuestion),
+    ).toMatchObject({
       answer: "use sqlite",
     });
   });

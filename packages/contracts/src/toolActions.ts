@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ContentOrigin } from "./contentProvenance";
@@ -69,12 +70,12 @@ const toolActionAuthorityFields = {
 export const ToolActionAuthority = Schema.Union([
   Schema.Struct({
     ...toolActionAuthorityFields,
-    mode: Schema.Literal("chat"),
+    mode: Schema.Literal(THREAD_ROUTE.text),
     projectId: Schema.optional(ProjectId),
   }),
   Schema.Struct({
     ...toolActionAuthorityFields,
-    mode: Schema.Literal("work"),
+    mode: Schema.Literal(THREAD_ROUTE.folder),
     projectId: ProjectId,
     rootId: Schema.optional(ToolRootId),
     worktreeId: Schema.optional(ToolWorktreeId),
@@ -85,7 +86,7 @@ export const ToolActionAuthority = Schema.Union([
   ),
   Schema.Struct({
     ...toolActionAuthorityFields,
-    mode: Schema.Literal("code"),
+    mode: Schema.Literal(THREAD_ROUTE.checkout),
     projectId: ProjectId,
     rootId: Schema.optional(ToolRootId),
     worktreeId: Schema.optional(ToolWorktreeId),

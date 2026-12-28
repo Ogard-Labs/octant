@@ -90,8 +90,8 @@ describe("coldLaunchPhases", () => {
     stderr.write(startLine.slice(0, 10));
     stderr.write(`${startLine.slice(10)}[server] unrelated output\n`);
     stderr.write(line("native-window", "ready-to-show", 9_000));
-    stderr.write(line("renderer", "chat-bootstrap-sent", 9_400));
-    stderr.write(line("renderer", "chat-bootstrap-sent", 40_000));
+    stderr.write(line("renderer", "thread-bootstrap-sent", 9_400));
+    stderr.write(line("renderer", "thread-bootstrap-sent", 40_000));
 
     const phases = coldLaunchPhases({
       launchedAt: 1_000,
@@ -105,10 +105,10 @@ describe("coldLaunchPhases", () => {
       { phase: "host listening", sinceLaunchMs: 2_000 },
       { phase: "server.ready", sinceLaunchMs: 2_100 },
       { phase: "window opened", sinceLaunchMs: 8_000 },
-      { phase: "Chat bootstrap request sent", sinceLaunchMs: 8_400 },
-      { phase: "Chat bootstrap answered", sinceLaunchMs: undefined },
+      { phase: "Thread bootstrap request sent", sinceLaunchMs: 8_400 },
+      { phase: "Thread bootstrap answered", sinceLaunchMs: undefined },
     ]);
-    expect(formatColdLaunchPhases(phases)).toContain("Chat bootstrap answered: not observed");
+    expect(formatColdLaunchPhases(phases)).toContain("Thread bootstrap answered: not observed");
   });
 });
 

@@ -27,9 +27,9 @@ it("shares the visible thread, pending asks and paired requests between the wind
   const setAttentionBadge = vi.fn(async () => undefined);
   const input: Parameters<typeof useWindowThreadAttention>[0] = {
     hostBridge: { setAttentionBadge },
-    chatThreads: [],
-    workThreads: [{ ...visible, title: "Work", activity: "attention", awaitingKind: "approval" }],
-    codeThreads: [],
+    folderlessThreads: [],
+    folderThreads: [{ ...visible, title: "Work", activity: "attention", awaitingKind: "approval" }],
+    checkoutThreads: [],
     pending,
     loadedSources: ["work"],
     paired: [{ hostId: "other", computer: "Office", request: child, readOnly: false }],
@@ -60,9 +60,9 @@ it("jumps to the paired approval counted by the badge without announcing it as l
   const paired = { hostId: "office", computer: "Office", request, readOnly: false };
   const input: Parameters<typeof useWindowThreadAttention>[0] = {
     hostBridge: { setAttentionBadge, notifyAttention },
-    chatThreads: [],
-    workThreads: [],
-    codeThreads: [],
+    folderlessThreads: [],
+    folderThreads: [],
+    checkoutThreads: [],
     pending: { status: "loading" },
     loadedSources: ["code"],
     paired: [
@@ -128,8 +128,8 @@ it("cycles oldest first across computers within a reason using the oldest due re
   if (!pending) throw new Error("Expected pending requests");
   const input: Parameters<typeof useWindowThreadAttention>[0] = {
     hostBridge: undefined,
-    chatThreads: [],
-    workThreads: [
+    folderlessThreads: [],
+    folderThreads: [
       {
         threadId: local.threadId,
         title: "Work",
@@ -138,7 +138,7 @@ it("cycles oldest first across computers within a reason using the oldest due re
         updatedAt: "2026-10-06T08:20:00.000Z",
       },
     ],
-    codeThreads: [],
+    checkoutThreads: [],
     pending,
     loadedSources: ["work"],
     paired: [
@@ -192,14 +192,14 @@ it("uses activity time for navigation-only rows and keeps unknown times last", (
   const row = { title: "Failed", latestTurnFailed: true as const };
   const input: Parameters<typeof useWindowThreadAttention>[0] = {
     hostBridge: undefined,
-    chatThreads: [
+    folderlessThreads: [
       { ...row, threadId: "unknown" },
       { ...row, threadId: "newer", updatedAt: "2026-10-06T08:10:00.000Z" },
       { ...row, threadId: "older", updatedAt: "2026-10-06T08:02:00.000Z" },
       { title: "Reply", threadId: "finished", unread: true, updatedAt: "2026-10-06T08:00:00.000Z" },
     ],
-    workThreads: [],
-    codeThreads: [],
+    folderThreads: [],
+    checkoutThreads: [],
     pending: { status: "loading" },
     loadedSources: ["chat"],
     paired: [],
@@ -225,9 +225,9 @@ it("wakes a deferred paired question for the badge and jump together", () => {
   const { result } = renderHook(() =>
     useWindowThreadAttention({
       hostBridge: undefined,
-      chatThreads: [],
-      workThreads: [],
-      codeThreads: [],
+      folderlessThreads: [],
+      folderThreads: [],
+      checkoutThreads: [],
       pending: { status: "loading" },
       loadedSources: [],
       paired: [{ hostId: "office", computer: "Office", request, readOnly: false }],
@@ -250,12 +250,12 @@ it("wakes failed and unread rows on the clock without any new navigation data", 
   const snooze = { at: "2026-12-07T11:30:00.000Z", until: "2026-12-07T12:00:05.000Z" };
   const input: Parameters<typeof useWindowThreadAttention>[0] = {
     hostBridge: undefined,
-    chatThreads: [
+    folderlessThreads: [
       { threadId: "unread", title: "Reply", unread: true, snooze },
       { threadId: "failed", title: "Failed", latestTurnFailed: true, snooze },
     ],
-    workThreads: [],
-    codeThreads: [],
+    folderThreads: [],
+    checkoutThreads: [],
     pending: { status: "loading" },
     loadedSources: ["chat"],
     paired: [],

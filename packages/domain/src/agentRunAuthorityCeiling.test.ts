@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { OctantMode } from "@octant/contracts";
+import type { ThreadRoute } from "@octant/contracts";
 import { defaultAgentRunAuthorityCeilingForMode } from "./agentRunAuthorityCeiling";
 
 describe("defaultAgentRunAuthorityCeilingForMode", () => {
@@ -28,7 +28,7 @@ describe("defaultAgentRunAuthorityCeilingForMode", () => {
   });
 
   it("never grants a persisted (project-default) permission persistence ceiling", () => {
-    for (const mode of ["chat", "work", "code"] satisfies ReadonlyArray<OctantMode>) {
+    for (const mode of ["chat", "work", "code"] satisfies ReadonlyArray<ThreadRoute>) {
       expect(defaultAgentRunAuthorityCeilingForMode(mode).permissionPersistence).toBe(
         "current-session",
       );

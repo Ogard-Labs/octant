@@ -58,7 +58,7 @@ describe("a turn's tool steps", () => {
     });
   });
 
-  it("keeps the page a finished call published, so a reopened Work thread still links it", () => {
+  it("keeps the page a finished call published, so a reopened folder thread still links it", () => {
     const page = { url: "https://claude.ai/artifact/abc123", title: "Quarterly report" };
     const steps = fold([
       event({ kind: "tool-start", toolCallId: "a", toolName: "Artifact" }),

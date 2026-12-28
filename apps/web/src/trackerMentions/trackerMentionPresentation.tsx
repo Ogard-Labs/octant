@@ -1,5 +1,5 @@
 import type { TrackerMention } from "@octant/contracts";
-import { pullRequestStateMark } from "../code/pullRequestState";
+import { pullRequestStateMark } from "../checkout/pullRequestState";
 import { issueForgeState } from "../ui/forgeState";
 import { Issue } from "../ui/icons";
 

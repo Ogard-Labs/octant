@@ -1,6 +1,7 @@
+import { FolderBoundRoute } from "./threadRoute";
 import { Schema } from "effect";
 import { GuidString, NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { ChatThreadId } from "./chat";
+import { ThreadId } from "./threadId";
 import { ApprovalOutsideContent } from "./contentProvenance";
 import { UtcTimestamp } from "./events";
 import { ImageInputCapability, ProviderInstanceId, ProviderModelId } from "./providers";
@@ -118,7 +119,7 @@ export type NavigatorAssistantTranscriptMessage = typeof NavigatorAssistantTrans
 export const NavigatorAssistantSnapshot = Schema.Struct({
   status: Schema.Literals(["ready", "unconfigured"]),
   settingsTarget: SettingsDeepLink,
-  threadId: Schema.NullOr(ChatThreadId),
+  threadId: Schema.NullOr(ThreadId),
   transcript: Schema.Array(NavigatorAssistantTranscriptMessage),
   defaultProvider: Schema.NullOr(NavigatorAssistantModelRef),
   imageInput: ImageInputCapability,
@@ -168,7 +169,7 @@ export type NavigatorAssistantFailure = typeof NavigatorAssistantFailure.Type;
  * journal stamps `hostId` on every envelope it commits.
  */
 export const NavigatorAssistantThreadBound = Schema.Struct({
-  threadId: ChatThreadId,
+  threadId: ThreadId,
   boundAt: UtcTimestamp,
 });
 export type NavigatorAssistantThreadBound = typeof NavigatorAssistantThreadBound.Type;
@@ -225,19 +226,19 @@ export const NavigatorProposalId = GuidString.pipe(Schema.brand("NavigatorPropos
 export type NavigatorProposalId = typeof NavigatorProposalId.Type;
 
 const NavigatorProposalThread = {
-  /** The Work or Code thread Navigator named, as the host resolved it. */
+  /** The folder or checkout thread Navigator named, as the host resolved it. */
   threadId: GuidString,
-  mode: Schema.Literals(["work", "code"]),
+  mode: FolderBoundRoute,
   threadTitle: NonEmptyTrimmedString,
   projectTitle: Schema.optional(NonEmptyTrimmedString),
 };
 
 /** One thread a start-thread card would start. */
 const NavigatorProposalNewThread = Schema.Struct({
-  /** The Work or Code Project the thread would start in, as the host resolved it. */
+  /** The folder or checkout Project the thread would start in, as the host resolved it. */
   projectId: GuidString,
   projectTitle: NonEmptyTrimmedString,
-  mode: Schema.Literals(["work", "code"]),
+  mode: FolderBoundRoute,
   title: NonEmptyTrimmedString.check(Schema.isMaxLength(MAX_NAVIGATOR_THREAD_TITLE_LENGTH)),
   /** The thread's first message. */
   message: NonEmptyTrimmedString.check(Schema.isMaxLength(MAX_NAVIGATOR_THREAD_MESSAGE_LENGTH)),
@@ -281,7 +282,7 @@ export type NavigatorProposalAction = typeof NavigatorProposalAction.Type;
 export const NavigatorProposal = Schema.Struct({
   proposalId: NavigatorProposalId,
   /** Navigator's own conversation, where the card is shown. */
-  threadId: ChatThreadId,
+  threadId: ThreadId,
   action: NavigatorProposalAction,
   /** Present when Navigator has read outside content, naming what it read. */
   outsideContent: Schema.optional(ApprovalOutsideContent),
@@ -328,7 +329,7 @@ export const NavigatorOpenRequest = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("open-thread"),
     requestId: GuidString,
-    mode: Schema.Literals(["work", "code"]),
+    mode: FolderBoundRoute,
     threadId: GuidString,
   }),
   Schema.Struct({
@@ -345,8 +346,9 @@ export const NavigatorOpenRequestList = Schema.Struct({
 });
 export type NavigatorOpenRequestList = typeof NavigatorOpenRequestList.Type;
 
+export const encodeNavigatorOpenRequestList = Schema.encodeSync(NavigatorOpenRequestList);
 export const decodeNavigatorOpenRequest = Schema.decodeUnknownSync(
-  NavigatorOpenRequest,
+  Schema.Union([NavigatorOpenRequest, Schema.toType(NavigatorOpenRequest)]),
   STRICT_DECODE_OPTIONS,
 );
 
@@ -359,7 +361,7 @@ export const MAX_NAVIGATOR_FOLLOWED_THREADS = 8;
  * window's own reading, never this record's.
  */
 export const NavigatorFollowedThread = Schema.Struct({
-  mode: Schema.Literals(["work", "code"]),
+  mode: FolderBoundRoute,
   threadId: GuidString,
   title: NonEmptyTrimmedString,
   act: Schema.Literals(["started", "messaged"]),

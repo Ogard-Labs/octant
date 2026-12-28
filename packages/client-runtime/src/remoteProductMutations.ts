@@ -1,14 +1,21 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
+import {
+  THREAD_COMMAND_PATH,
+  serializeThreadCommand,
+  THREAD_ROUTE,
+  THREAD_COMMAND,
+} from "@octant/contracts/thread-protocol";
 import { RemoteConnectionError } from "./remoteConnection";
 import type { RemoteSessionBridge } from "./remoteSessionBridge";
 import { canExecuteRemoteProductMutation } from "./remoteShellHealth";
 import {
-  ChatBootstrap,
-  CodeBootstrap,
-  WorkThreadBootstrap,
+  FolderlessThreadBootstrap,
+  CheckoutThreadBootstrap,
+  FolderThreadBootstrap,
   decodeHostAnswer,
 } from "@octant/contracts";
 
-export type RemoteProductSurface = "chat" | "work" | "code" | "preview" | "provider" | "settings";
+export type RemoteProductSurface = ThreadRoute | "preview" | "provider" | "settings";
 
 export class RemoteProductMutationFailure extends Error {
   readonly surface: RemoteProductSurface;
@@ -83,37 +90,41 @@ async function decodeRemoteResponse<T>(input: {
 }
 
 /** Mode-valid Chat read via authenticated remote transport (project.overview.read). */
-export async function exerciseRemoteChatSurface(input: {
+export async function exerciseRemoteFolderlessThreadSurface(input: {
   readonly bridge: RemoteSessionBridge;
 }): Promise<{ readonly ok: true }> {
-  const connection = guardMutation(input.bridge, "chat");
+  const connection = guardMutation(input.bridge, THREAD_ROUTE.text);
   const response = await connection.authenticatedFetch({
     method: "GET",
     path: "/api/chat/bootstrap",
   });
-  return assertRemoteResponse("chat", response, "Chat bootstrap failed over the remote session.");
+  return assertRemoteResponse(
+    THREAD_ROUTE.text,
+    response,
+    "Could not load text conversations from the host.",
+  );
 }
 
 /** Strict Chat mutation via authenticated remote transport. */
-export async function exerciseRemoteChatMutation(input: {
+export async function exerciseRemoteFolderlessMutation(input: {
   readonly bridge: RemoteSessionBridge;
 }): Promise<{ readonly ok: true }> {
-  const connection = guardMutation(input.bridge, "chat");
+  const connection = guardMutation(input.bridge, THREAD_ROUTE.text);
   const bootstrap = await decodeRemoteResponse({
-    surface: "chat",
+    surface: THREAD_ROUTE.text,
     response: await connection.authenticatedFetch({
       method: "GET",
       path: "/api/chat/bootstrap",
     }),
-    failureMessage: "Chat bootstrap failed over the remote session.",
-    decode: decodeHostAnswer(ChatBootstrap),
+    failureMessage: "Could not load text conversations from the host.",
+    decode: decodeHostAnswer(FolderlessThreadBootstrap),
   });
   const settings = bootstrap.settings;
   const response = await connection.authenticatedFetch({
     method: "POST",
-    path: "/api/chat/commands",
-    body: JSON.stringify({
-      kind: "update-chat-settings",
+    path: THREAD_COMMAND_PATH.text,
+    body: serializeThreadCommand({
+      kind: THREAD_COMMAND.text.updateSettings,
       expectedVersion: settings.version,
       ...(settings.defaultProviderInstanceId === undefined
         ? {}
@@ -128,99 +139,115 @@ export async function exerciseRemoteChatMutation(input: {
         : { providerFallback: settings.providerFallback }),
     }),
   });
-  return assertRemoteResponse("chat", response, "Chat mutation failed over the remote session.");
+  return assertRemoteResponse(
+    THREAD_ROUTE.text,
+    response,
+    "Mutation failed over the remote session.",
+  );
 }
 
 /** Mode-valid Work read via authenticated remote transport. */
-export async function exerciseRemoteWorkSurface(input: {
+export async function exerciseRemoteFolderSurface(input: {
   readonly bridge: RemoteSessionBridge;
 }): Promise<{ readonly ok: true }> {
-  const connection = guardMutation(input.bridge, "work");
+  const connection = guardMutation(input.bridge, THREAD_ROUTE.folder);
   const response = await connection.authenticatedFetch({
     method: "GET",
     path: "/api/work/threads/bootstrap",
   });
   return assertRemoteResponse(
-    "work",
+    THREAD_ROUTE.folder,
     response,
-    "Work thread inventory failed over the remote session.",
+    "Could not load threads from the remote computer.",
   );
 }
 
-/** Strict Work thread mutation via authenticated remote transport. */
+/** Strict folder thread mutation via authenticated remote transport. */
 export async function exerciseRemoteWorkMutation(input: {
   readonly bridge: RemoteSessionBridge;
 }): Promise<{ readonly ok: true }> {
-  const connection = guardMutation(input.bridge, "work");
+  const connection = guardMutation(input.bridge, THREAD_ROUTE.folder);
   const bootstrap = await decodeRemoteResponse({
-    surface: "work",
+    surface: THREAD_ROUTE.folder,
     response: await connection.authenticatedFetch({
       method: "GET",
       path: "/api/work/threads/bootstrap",
     }),
-    failureMessage: "Work thread inventory failed over the remote session.",
-    decode: decodeHostAnswer(WorkThreadBootstrap),
+    failureMessage: "Could not load threads from the remote computer.",
+    decode: decodeHostAnswer(FolderThreadBootstrap),
   });
   const thread = bootstrap.threads.find((candidate) => candidate.lifecycle === "active");
   if (thread === undefined) {
     throw new RemoteProductMutationFailure(
-      "work",
+      THREAD_ROUTE.folder,
       "unavailable",
-      "Create a Work thread before exercising a remote Work mutation.",
+      "Create a thread with a folder grant before testing this remote change.",
     );
   }
   const response = await connection.authenticatedFetch({
     method: "POST",
-    path: "/api/work/threads/commands",
-    body: JSON.stringify({
-      kind: "rename-work-thread",
+    path: THREAD_COMMAND_PATH.folder,
+    body: serializeThreadCommand({
+      kind: THREAD_COMMAND.folder.rename,
       threadId: thread.id,
       expectedVersion: thread.version,
       title: thread.title,
     }),
   });
-  return assertRemoteResponse("work", response, "Work mutation failed over the remote session.");
+  return assertRemoteResponse(
+    THREAD_ROUTE.folder,
+    response,
+    "Mutation failed over the remote session.",
+  );
 }
 
 /** Mode-valid Code read via authenticated remote transport. */
-export async function exerciseRemoteCodeSurface(input: {
+export async function exerciseRemoteCheckoutSurface(input: {
   readonly bridge: RemoteSessionBridge;
 }): Promise<{ readonly ok: true }> {
-  const connection = guardMutation(input.bridge, "code");
+  const connection = guardMutation(input.bridge, THREAD_ROUTE.checkout);
   const response = await connection.authenticatedFetch({
     method: "GET",
     path: "/api/code/bootstrap",
   });
-  return assertRemoteResponse("code", response, "Code bootstrap failed over the remote session.");
+  return assertRemoteResponse(
+    THREAD_ROUTE.checkout,
+    response,
+    "Could not load general threads from the host.",
+  );
 }
 
 /** Strict Code mutation via authenticated remote transport. */
 export async function exerciseRemoteCodeMutation(input: {
   readonly bridge: RemoteSessionBridge;
 }): Promise<{ readonly ok: true }> {
-  const connection = guardMutation(input.bridge, "code");
+  const connection = guardMutation(input.bridge, THREAD_ROUTE.checkout);
   const bootstrap = await decodeRemoteResponse({
-    surface: "code",
+    surface: THREAD_ROUTE.checkout,
     response: await connection.authenticatedFetch({
       method: "GET",
       path: "/api/code/bootstrap",
     }),
-    failureMessage: "Code bootstrap failed over the remote session.",
-    decode: decodeHostAnswer(CodeBootstrap),
+    failureMessage: "Could not load general threads from the host.",
+    decode: decodeHostAnswer(CheckoutThreadBootstrap),
   });
   const settings = bootstrap.settings;
   const response = await connection.authenticatedFetch({
     method: "POST",
-    path: "/api/code/commands",
-    body: JSON.stringify({
-      kind: "update-code-settings",
+    path: THREAD_COMMAND_PATH.checkout,
+    body: serializeThreadCommand({
+      kind: THREAD_COMMAND.checkout.updateSettings,
       expectedVersion: settings.version,
       defaultExecutionPolicy: settings.defaultExecutionPolicy,
       defaultPermissionPersistence: settings.defaultPermissionPersistence,
       ...(settings.externalEditor === undefined ? {} : { externalEditor: settings.externalEditor }),
     }),
   });
-  return assertRemoteResponse("code", response, "Code mutation failed over the remote session.");
+  return assertRemoteResponse(
+    THREAD_ROUTE.checkout,
+    response,
+    "Mutation failed over the remote session.",
+  );
 }
 
 /** Provider model catalog read (provider.list-models). */

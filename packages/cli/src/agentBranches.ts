@@ -1,6 +1,11 @@
+import {
+  THREAD_COMMAND_PATH,
+  THREAD_ROUTE,
+  THREAD_COMMAND,
+} from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import {
-  type OctantMode,
+  type ThreadRoute,
   type ThreadCheckpoint,
   type ThreadCheckpointRefusalReason,
   ThreadCheckpointCommandResult,
@@ -19,7 +24,7 @@ import type { OpenedLocalControlSession } from "./localControl";
 
 export type AgentBranchResult =
   | HostRefusal
-  | { readonly kind: "created"; readonly threadId: string; readonly mode: OctantMode };
+  | { readonly kind: "created"; readonly threadId: string; readonly mode: ThreadRoute };
 
 /** The newest turn that finished: the point a fork or checkpoint is taken at. */
 export function latestFinishedTurn(snapshot: AgentThreadSnapshot): AgentThreadTurn | undefined {
@@ -40,12 +45,12 @@ export async function forkAgentThread(
     return { kind: "refused", message: "There is no finished reply to fork from yet." };
   const title = `${snapshot.title} (fork)`;
   const threadId = randomUUID();
-  if (snapshot.mode === "code") {
+  if (snapshot.mode === THREAD_ROUTE.checkout) {
     const response = await session.send({
-      path: "/api/code/commands",
+      path: THREAD_COMMAND_PATH.checkout,
       method: "POST",
       body: {
-        kind: "fork-code-thread",
+        kind: THREAD_COMMAND.checkout.fork,
         threadId,
         sourceThreadId: snapshot.id,
         throughOperationId: turn.id,
@@ -53,15 +58,15 @@ export async function forkAgentThread(
       },
     });
     return response.status === 200
-      ? { kind: "created", threadId, mode: "code" }
+      ? { kind: "created", threadId, mode: THREAD_ROUTE.checkout }
       : { kind: "refused", message: refusalMessage(response, "The thread could not be forked.") };
   }
-  if (snapshot.mode === "chat") {
+  if (snapshot.mode === THREAD_ROUTE.text) {
     const response = await session.send({
-      path: "/api/chat/commands",
+      path: THREAD_COMMAND_PATH.text,
       method: "POST",
       body: {
-        kind: "branch-chat-thread",
+        kind: THREAD_COMMAND.text.branch,
         threadId: snapshot.id,
         expectedVersion: snapshot.version,
         turnId: turn.id,
@@ -70,10 +75,10 @@ export async function forkAgentThread(
       },
     });
     return response.status === 200
-      ? { kind: "created", threadId, mode: "chat" }
+      ? { kind: "created", threadId, mode: THREAD_ROUTE.text }
       : { kind: "refused", message: refusalMessage(response, "The thread could not be forked.") };
   }
-  return { kind: "refused", message: "Work threads cannot be forked yet." };
+  return { kind: "refused", message: "This thread cannot be forked yet." };
 }
 
 /** Marks the newest finished reply as a checkpoint the thread can be restored from. */
@@ -85,17 +90,17 @@ export async function markAgentCheckpoint(
   const turn = latestFinishedTurn(snapshot);
   if (turn === undefined)
     return { kind: "refused", message: "There is no finished reply to mark yet." };
-  if (snapshot.mode === "work")
-    return { kind: "refused", message: "Work threads have no checkpoints yet." };
+  if (snapshot.mode === THREAD_ROUTE.folder)
+    return { kind: "refused", message: "Checkpoints are unavailable for this thread." };
   const response = await session.send({
     path: "/api/checkpoints/commands",
     method: "POST",
     body: {
       kind: "mark-thread-checkpoint",
       anchor:
-        snapshot.mode === "code"
-          ? { mode: "code", threadId: snapshot.id, operationId: turn.id }
-          : { mode: "chat", threadId: snapshot.id, turnId: turn.id },
+        snapshot.mode === THREAD_ROUTE.checkout
+          ? { mode: THREAD_ROUTE.checkout, threadId: snapshot.id, operationId: turn.id }
+          : { mode: THREAD_ROUTE.text, threadId: snapshot.id, turnId: turn.id },
       label,
     },
   });

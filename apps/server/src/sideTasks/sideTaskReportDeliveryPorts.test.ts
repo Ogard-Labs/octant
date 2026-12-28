@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   decodeSideTaskReportOwed,
-  type ChatThread,
+  type ThreadWithoutFolder,
   type SideTaskReportOwed,
-  type WorkThread,
+  type ThreadWithFolderGrant,
 } from "@octant/contracts";
-import { ChatServiceError } from "../chat/chatService";
+import { FolderlessThreadServiceError } from "../folderless/folderlessThreadService";
 import {
-  createChatSideTaskReportDeliveryPort,
+  createFolderlessSideTaskReportDeliveryPort,
   createWorkSideTaskReportDeliveryPort,
   noteRunningParent,
 } from "./sideTaskReportDeliveryPorts";
@@ -27,15 +27,21 @@ const report = (parentMode: SideTaskReportOwed["parentMode"]) =>
     owedAt: now,
   });
 
-function chatPort(lifecycle: ChatThread["lifecycle"], refusal?: ChatServiceError) {
-  const thread = { id: parent, version: 1, lifecycle } as unknown as ChatThread;
+function folderlessThreadPort(
+  lifecycle: ThreadWithoutFolder["lifecycle"],
+  refusal?: FolderlessThreadServiceError,
+) {
+  const thread = { id: parent, version: 1, lifecycle } as unknown as ThreadWithoutFolder;
   const execute = vi.fn(async () => {
     throw (
       refusal ??
-      new ChatServiceError({ category: "invalid", message: `Chat thread is ${lifecycle}.` })
+      new FolderlessThreadServiceError({
+        category: "invalid",
+        message: `Chat thread is ${lifecycle}.`,
+      })
     );
   });
-  const port = createChatSideTaskReportDeliveryPort({
+  const port = createFolderlessSideTaskReportDeliveryPort({
     readThread: () => thread,
     readThreadView: () => undefined,
     chat: { read: () => ({ thread }) as never, execute },
@@ -47,7 +53,7 @@ describe("a parent that cannot take a side task's report", () => {
   it.each(["deleting", "deleted"] as const)(
     "settles the report for good when the Chat parent is %s",
     async (lifecycle) => {
-      const { port, execute } = chatPort(lifecycle);
+      const { port, execute } = folderlessThreadPort(lifecycle);
       await expect(port.dispatch(parent, [report("chat")])).resolves.toMatchObject({
         kind: "refused",
       });
@@ -56,12 +62,12 @@ describe("a parent that cannot take a side task's report", () => {
   );
 
   it.each([
-    ["archived", chatPort("archived")],
+    ["archived", folderlessThreadPort("archived")],
     [
       "on a provider that takes no unattended turn",
-      chatPort(
+      folderlessThreadPort(
         "active",
-        new ChatServiceError({
+        new FolderlessThreadServiceError({
           category: "unauthorized",
           message: "This sign-in only runs turns a person sends.",
         }),
@@ -74,17 +80,17 @@ describe("a parent that cannot take a side task's report", () => {
   });
 
   it("counts a Chat parent changed a moment ago as busy, but not one whose model pool has no model", async () => {
-    const stale = chatPort(
+    const stale = folderlessThreadPort(
       "active",
-      new ChatServiceError({ category: "stale", message: "Chat thread changed." }),
+      new FolderlessThreadServiceError({ category: "stale", message: "Chat thread changed." }),
     );
     await expect(stale.port.dispatch(parent, [report("chat")])).resolves.toMatchObject({
       kind: "deferred",
       parentRunning: true,
     });
-    const noModel = chatPort(
+    const noModel = folderlessThreadPort(
       "active",
-      new ChatServiceError({
+      new FolderlessThreadServiceError({
         category: "waiting",
         message: "No model in this thread's pool can take a turn now.",
       }),
@@ -96,7 +102,7 @@ describe("a parent that cannot take a side task's report", () => {
 
   it("says a deferred report waits for the parent's running turn, even one that ended during the try", async () => {
     let running = true;
-    const { port } = chatPort("active");
+    const { port } = folderlessThreadPort("active");
     const noted = noteRunningParent(port, () => {
       const answer = running;
       running = false;
@@ -116,7 +122,7 @@ describe("a parent that cannot take a side task's report", () => {
     const port = createWorkSideTaskReportDeliveryPort({
       uuid: () => "00000000-0000-4000-8000-0000000000b2",
       isEnabled: () => true,
-      readThread: () => ({ id: parent, lifecycle: "deleted" }) as unknown as WorkThread,
+      readThread: () => ({ id: parent, lifecycle: "deleted" }) as unknown as ThreadWithFolderGrant,
       listTurns: () => [],
       startFirstTurn,
     });

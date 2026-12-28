@@ -1,11 +1,11 @@
 import {
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeProject,
   decodeWindowId,
-  decodeWorkThread,
-  type CodeThread,
+  decodeThreadWithFolderGrant,
+  type ThreadWithCheckout,
   type Project,
-  type WorkThread,
+  type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
@@ -30,10 +30,11 @@ function fixture(mode: "work" | "code") {
     createdAt: now,
     updatedAt: now,
   };
-  let work: WorkThread | undefined = mode === "work" ? decodeWorkThread(common) : undefined;
-  let code: CodeThread | undefined =
+  let work: ThreadWithFolderGrant | undefined =
+    mode === "work" ? decodeThreadWithFolderGrant(common) : undefined;
+  let code: ThreadWithCheckout | undefined =
     mode === "code"
-      ? decodeCodeThread({
+      ? decodeThreadWithCheckout({
           ...common,
           repositoryId: `repo_${"a".repeat(64)}`,
           checkoutId: id(6),
@@ -73,8 +74,8 @@ function fixture(mode: "work" | "code") {
   });
   let holds = true;
   const resolve = createProductFeedbackThreadScope({
-    readCodeThread: (key) => (key === id(2) ? code : undefined),
-    readWorkThread: (key) => (key === id(2) ? work : undefined),
+    readThreadWithCheckout: (key) => (key === id(2) ? code : undefined),
+    readThreadWithFolderGrant: (key) => (key === id(2) ? work : undefined),
     readProject: () => project,
     canUseWindow: (candidate) => {
       try {
@@ -104,8 +105,8 @@ function fixture(mode: "work" | "code") {
       code = undefined;
     },
     ambiguous: () => {
-      work = decodeWorkThread(common);
-      code = decodeCodeThread({
+      work = decodeThreadWithFolderGrant(common);
+      code = decodeThreadWithCheckout({
         ...common,
         repositoryId: `repo_${"a".repeat(64)}`,
         checkoutId: id(6),
@@ -122,8 +123,9 @@ function fixture(mode: "work" | "code") {
       });
     },
     archive: () => {
-      if (work !== undefined) work = decodeWorkThread({ ...work, lifecycle: "archived" });
-      if (code !== undefined) code = decodeCodeThread({ ...code, lifecycle: "archived" });
+      if (work !== undefined)
+        work = decodeThreadWithFolderGrant({ ...work, lifecycle: "archived" });
+      if (code !== undefined) code = decodeThreadWithCheckout({ ...code, lifecycle: "archived" });
     },
   };
 }

@@ -1,3 +1,4 @@
+import { isThreadRoute } from "@octant/contracts/thread-route";
 import { NavigatorAvatar } from "../bots/BotAvatar";
 import {
   Archive,
@@ -121,7 +122,7 @@ export function commandIcon(command: OctantCommand): IconComponent | undefined {
       if (first === "review") return CircleCheck;
       if (first === "front") return frontThreadIcon(second);
       if (first === "reply-detail" || first === "reply-detail-cycle") return ListCollapse;
-      if (first === "chat" || first === "work" || first === "code") return MessageSquare;
+      if (isThreadRoute(first)) return MessageSquare;
       return undefined;
     default:
       return undefined;

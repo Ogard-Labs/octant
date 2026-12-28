@@ -1,4 +1,4 @@
-import type { OctantMode, ProjectId } from "@octant/contracts";
+import type { ThreadRoute, ProjectId } from "@octant/contracts";
 import { AGENT_RUN_MAX_DEPTH } from "./agentRunPolicy";
 
 /** Run levels under a parent thread. A grandchild is allowed; a great-grandchild is not. */
@@ -10,7 +10,7 @@ export interface AgentRunForestMember {
   readonly parentThreadId: string;
   readonly parentThreadTitle: string;
   readonly parentRunId?: string | undefined;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly projectId?: ProjectId | undefined;
   readonly role: string;
   readonly task: string;
@@ -26,7 +26,7 @@ export interface AgentRunForestRun<T extends AgentRunForestMember = AgentRunFore
 export interface AgentRunForestThread<T extends AgentRunForestMember = AgentRunForestMember> {
   readonly parentThreadId: string;
   readonly title: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly projectId?: ProjectId | undefined;
   readonly roots: ReadonlyArray<AgentRunForestRun<T>>;
 }

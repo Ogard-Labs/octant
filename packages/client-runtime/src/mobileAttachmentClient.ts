@@ -1,13 +1,19 @@
+import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
+import {
+  THREAD_ROUTE,
+  THREAD_HEADERS,
+  THREAD_HEADERS_BY_ROUTE,
+} from "@octant/contracts/thread-protocol";
 import {
   ATTACHMENT_MEDIA_TYPE_PATTERN,
-  CHAT_ATTACHMENT_MEDIA_TYPES,
-  ChatAttachment,
-  CODE_ATTACHMENT_MEDIA_TYPES,
-  CodeAttachmentReference,
-  MAX_CODE_ATTACHMENT_BYTES,
-  MAX_WORK_ATTACHMENT_BYTES,
-  WORK_ATTACHMENT_MEDIA_TYPES,
-  WorkAttachmentReference,
+  FOLDERLESS_ATTACHMENT_MEDIA_TYPES,
+  FolderlessAttachment,
+  CHECKOUT_ATTACHMENT_MEDIA_TYPES,
+  CheckoutAttachmentReference,
+  MAX_CHECKOUT_ATTACHMENT_BYTES,
+  MAX_FOLDER_ATTACHMENT_BYTES,
+  FOLDER_ATTACHMENT_MEDIA_TYPES,
+  FolderAttachmentReference,
   decodeHostAnswer,
   type ProviderInputModality,
 } from "@octant/contracts";
@@ -21,11 +27,11 @@ import type { MobileModelOption } from "./mobileProviderClient";
  * takes larger files.
  */
 export const MOBILE_ATTACHMENT_MAX_BYTES = Math.min(
-  MAX_WORK_ATTACHMENT_BYTES,
-  MAX_CODE_ATTACHMENT_BYTES,
+  MAX_FOLDER_ATTACHMENT_BYTES,
+  MAX_CHECKOUT_ATTACHMENT_BYTES,
 );
 
-export type MobileAttachmentMode = "chat" | "work" | "code";
+export type MobileAttachmentMode = ThreadRoute;
 export type MobileAttachmentSource = "camera" | "library" | "file";
 
 export interface MobileAttachmentOffer {
@@ -36,9 +42,9 @@ export interface MobileAttachmentOffer {
 }
 
 const MODE_MEDIA_TYPES: Readonly<Record<MobileAttachmentMode, ReadonlyArray<string>>> = {
-  chat: CHAT_ATTACHMENT_MEDIA_TYPES,
-  work: WORK_ATTACHMENT_MEDIA_TYPES,
-  code: CODE_ATTACHMENT_MEDIA_TYPES,
+  [THREAD_ROUTE.text]: FOLDERLESS_ATTACHMENT_MEDIA_TYPES,
+  [THREAD_ROUTE.folder]: FOLDER_ATTACHMENT_MEDIA_TYPES,
+  [THREAD_ROUTE.checkout]: CHECKOUT_ATTACHMENT_MEDIA_TYPES,
 };
 
 function attachmentModality(mediaType: string): ProviderInputModality {
@@ -114,7 +120,7 @@ export function refuseUnsendableAttachment(
 }
 
 async function putThreadAttachment<T>(
-  mode: "work" | "code",
+  mode: FolderBoundRoute,
   upload: MobileAttachmentUpload,
   decode: (value: unknown) => T,
 ): Promise<T> {
@@ -124,9 +130,9 @@ async function putThreadAttachment<T>(
     path: `/api/${mode}/attachments`,
     contentType: upload.mediaType,
     headers: {
-      [`x-octant-${mode}-thread-id`]: upload.threadId,
-      [`x-octant-${mode}-attachment-id`]: upload.attachmentId,
-      [`x-octant-${mode}-display-name`]: encodeURIComponent(upload.displayName),
+      [THREAD_HEADERS_BY_ROUTE[mode].threadId]: upload.threadId,
+      [THREAD_HEADERS_BY_ROUTE[mode].attachmentId]: upload.attachmentId,
+      [THREAD_HEADERS_BY_ROUTE[mode].displayName]: encodeURIComponent(upload.displayName),
     },
     body: upload.bytes,
   });
@@ -161,36 +167,44 @@ async function answeredAttachment<T>(
  * Upload a Chat attachment of any type to its thread. Chat keeps the
  * attachment as thread content once the host accepts it.
  */
-export async function uploadMobileChatAttachment(
+export async function uploadMobileFolderlessAttachment(
   upload: MobileAttachmentUpload,
-): Promise<ChatAttachment> {
-  refuseUnsendableAttachment("chat", upload);
+): Promise<FolderlessAttachment> {
+  refuseUnsendableAttachment(THREAD_ROUTE.text, upload);
   const response = await upload.transport.authenticatedFetch({
     method: "POST",
     path: "/api/chat/attachments",
     body: upload.bytes,
     contentType: upload.mediaType,
     headers: {
-      "x-octant-chat-thread-id": upload.threadId,
-      "x-octant-chat-attachment-id": upload.attachmentId,
-      "x-octant-chat-display-name": encodeURIComponent(upload.displayName),
+      [THREAD_HEADERS.text.threadId]: upload.threadId,
+      [THREAD_HEADERS.text.attachmentId]: upload.attachmentId,
+      [THREAD_HEADERS.text.displayName]: encodeURIComponent(upload.displayName),
     },
   });
-  return answeredAttachment(response, decodeHostAnswer(ChatAttachment));
+  return answeredAttachment(response, decodeHostAnswer(FolderlessAttachment));
 }
 
-/** Stage an image for a Work thread's next turn, under that thread's authority. */
-export function uploadMobileWorkAttachment(
+/** Stage an image for a folder thread's next turn, under that thread's authority. */
+export function uploadMobileFolderAttachment(
   upload: MobileAttachmentUpload,
-): Promise<WorkAttachmentReference> {
-  return putThreadAttachment("work", upload, decodeHostAnswer(WorkAttachmentReference));
+): Promise<FolderAttachmentReference> {
+  return putThreadAttachment(
+    THREAD_ROUTE.folder,
+    upload,
+    decodeHostAnswer(FolderAttachmentReference),
+  );
 }
 
-/** Stage an image for a Code thread's next turn, under that thread's authority. */
-export function uploadMobileCodeAttachment(
+/** Stage an image for a checkout thread's next turn, under that thread's authority. */
+export function uploadMobileCheckoutAttachment(
   upload: MobileAttachmentUpload,
-): Promise<CodeAttachmentReference> {
-  return putThreadAttachment("code", upload, decodeHostAnswer(CodeAttachmentReference));
+): Promise<CheckoutAttachmentReference> {
+  return putThreadAttachment(
+    THREAD_ROUTE.checkout,
+    upload,
+    decodeHostAnswer(CheckoutAttachmentReference),
+  );
 }
 
 export type MobileAttachmentHold =
@@ -219,7 +233,8 @@ export async function holdMobileThreadAttachment(
     },
   };
   try {
-    if (mode === "chat") await uploadMobileChatAttachment({ ...upload, transport });
+    if (mode === THREAD_ROUTE.text)
+      await uploadMobileFolderlessAttachment({ ...upload, transport });
     else await putThreadAttachment(mode, { ...upload, transport }, () => undefined);
     return { status: "held" };
   } catch (cause) {

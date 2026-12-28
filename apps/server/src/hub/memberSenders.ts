@@ -11,7 +11,7 @@ import {
   type PeerGrant,
   type ProjectId,
   type RosterMember,
-  type WorkAccess,
+  type FolderThreadAccess,
 } from "@octant/contracts";
 import {
   fullMemberPeerGrant,
@@ -55,7 +55,7 @@ export type AuthenticatedMemberSender =
       /** Whether this member's agent may take a thread action here, and at most at what level. */
       readonly threadActions: (input: {
         readonly projectId: ProjectId;
-        readonly callerLevel: WorkAccess;
+        readonly callerLevel: FolderThreadAccess;
         readonly target?: PeerThreadActionTarget;
       }) => PeerThreadActionDecision;
     }
@@ -83,12 +83,15 @@ export interface HubMemberSenders {
    * The highest level a member's agents may still run threads at in a Project
    * here, or undefined where they may no longer act there.
    */
-  readonly threadActionsLevel: (memberId: string, projectId: ProjectId) => WorkAccess | undefined;
+  readonly threadActionsLevel: (
+    memberId: string,
+    projectId: ProjectId,
+  ) => FolderThreadAccess | undefined;
   /**
    * The highest level a member's agents may run a thread at in a Project
    * here: the hub, which keeps no grants, holds every member at Ask first.
    */
-  readonly threadLevelIn: (memberId: string, projectId: string) => WorkAccess | undefined;
+  readonly threadLevelIn: (memberId: string, projectId: string) => FolderThreadAccess | undefined;
 }
 
 function threadActionsUnder(

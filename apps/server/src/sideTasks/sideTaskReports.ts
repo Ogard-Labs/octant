@@ -6,7 +6,7 @@
  */
 import {
   MAX_SIDE_TASK_REPORT_TEXT_LENGTH,
-  type OctantMode,
+  type ThreadRoute,
   type SideTaskReportOutcome,
   type SideTaskReportOwed,
   type TurnStopReason,
@@ -121,7 +121,7 @@ export function createSideTaskReportDetection(deps: {
   readonly offerFor: (
     childThreadId: string,
     parentThreadId: string,
-  ) => { readonly title: string; readonly mode: OctantMode } | undefined;
+  ) => { readonly title: string; readonly mode: ThreadRoute } | undefined;
   readonly reports: Pick<SideTaskReportStore, "owe">;
   readonly now: () => string;
 }): {

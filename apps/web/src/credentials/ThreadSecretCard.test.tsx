@@ -198,7 +198,9 @@ describe("the secret card", () => {
   it("says who can read it and for how long, in Octant's words, and keeps up with the choice", async () => {
     const { user, send } = setup();
     expect(
-      screen.getByText("Token kept out of chat. Commands in this thread can read it for 24 hours."),
+      screen.getByText(
+        "Token kept out of messages. Commands in this thread can read it for 24 hours.",
+      ),
     ).toBeInTheDocument();
     await user.click(screen.getByRole("combobox", { name: "Keep for" }));
     const options = (await screen.findAllByRole("option")).map((option) => option.textContent);
@@ -213,7 +215,7 @@ describe("the secret card", () => {
     await user.click(await screen.findByRole("option", { name: "This turn" }));
     expect(
       screen.getByText(
-        "Token kept out of chat. Commands in this thread can read it until this turn ends.",
+        "Token kept out of messages. Commands in this thread can read it until this turn ends.",
       ),
     ).toBeInTheDocument();
     await user.type(input(), "dummy-token{Enter}");
@@ -223,7 +225,7 @@ describe("the secret card", () => {
   it("says no command reads a handle", () => {
     setup({ delivery: "handle" });
     expect(
-      screen.getByText("Token kept out of chat. Only an Octant tool can use it, for 24 hours."),
+      screen.getByText("Token kept out of messages. Only an Octant tool can use it, for 24 hours."),
     ).toBeInTheDocument();
   });
 
@@ -255,7 +257,7 @@ describe("the secret card", () => {
       screen.getByText(/unlocks this whole computer, not only what the agent asked for/i),
     ).toBeInTheDocument();
     expect(screen.getByText(/type it into a system dialog yourself/i)).toBeInTheDocument();
-    expect(screen.getByText(/^Account password kept out of chat/)).toBeInTheDocument();
+    expect(screen.getByText(/^Account password kept out of messages/)).toBeInTheDocument();
   });
 
   it("says when a value is too plain to hide if a command prints it", async () => {
@@ -510,7 +512,7 @@ describe("how a secret card ends", () => {
     setup({ delivery: "environment", defaultLifetime: "this-turn" });
     expect(
       screen.getByText(
-        "Token kept out of chat. Octant passes it only as a variable to commands in this thread until this turn ends, with no file on disk.",
+        "Token kept out of messages. Octant passes it only as a variable to commands in this thread until this turn ends, with no file on disk.",
       ),
     ).toBeInTheDocument();
   });

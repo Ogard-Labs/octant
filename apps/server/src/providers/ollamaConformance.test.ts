@@ -6,16 +6,16 @@ import {
   type ProviderRuntimeEvent,
 } from "@octant/contracts";
 import { runProviderConformance } from "@octant/provider-sdk/conformance";
-import { runProviderChatConformance } from "@octant/provider-sdk/chat-conformance";
+import { runProviderThreadConformance } from "@octant/provider-sdk/thread-conformance";
 import { runHarnessEndpointConformance } from "@octant/provider-sdk/harness-endpoint-conformance";
 import { Effect, Fiber, Stream } from "effect";
 import { describe, expect, it } from "vitest";
 import { runOnNativeHarness } from "../harness/nativeHarnessEndpointDriver";
 import { makeOllamaDriver } from "./ollamaDriver";
 import {
-  recordProviderChatConformanceEvidence,
+  recordProviderThreadConformanceEvidence,
   recordProviderConformanceEvidence,
-} from "./chatProviderMatrixEvidence.test-support";
+} from "./folderlessProviderMatrixEvidence.test-support";
 import type { OllamaFetch } from "./ollamaEndpoint";
 import { ProviderRuntimeRegistry } from "./providerRuntimeRegistry";
 
@@ -124,7 +124,7 @@ describe("Ollama provider conformance", () => {
       },
       isReleased: () => registry.activeSessionCount(instanceId) === 0,
     });
-    const chatEvidence = await runProviderChatConformance({
+    const chatEvidence = await runProviderThreadConformance({
       driver,
       probeInput: { instanceId },
       acquireInput: {
@@ -149,7 +149,7 @@ describe("Ollama provider conformance", () => {
       isReleased: () => registry.activeSessionCount(instanceId) === 0,
     });
     recordProviderConformanceEvidence("ollama", evidence);
-    recordProviderChatConformanceEvidence("ollama", chatEvidence);
+    recordProviderThreadConformanceEvidence("ollama", chatEvidence);
 
     expect(evidence).toEqual({
       probed: true,
@@ -241,8 +241,8 @@ describe("Ollama harness tool round trip", () => {
     return { registry, driver, chatBodies };
   }
 
-  /** Runs one Code turn, answering each tool request as the server's tool set would. */
-  function codeTurn(
+  /** Runs one checkout turn, answering each tool request as the server's tool set would. */
+  function checkoutTurn(
     fixture: ReturnType<typeof toolService>,
     answer: (request: Extract<ProviderRuntimeEvent, { kind: "tool-request" }>) => {
       readonly resultJson: string;
@@ -310,7 +310,7 @@ describe("Ollama harness tool round trip", () => {
 
   it("refuses Octant tools for a model nobody verified, before any request", async () => {
     const fixture = toolService(() => completedChat());
-    const { sent } = await codeTurn(fixture, () => ({ resultJson: "{}", isError: false }));
+    const { sent } = await checkoutTurn(fixture, () => ({ resultJson: "{}", isError: false }));
     expect(sent).toMatchObject({ _tag: "Failure", failure: { category: "unsupported" } });
     expect(fixture.chatBodies).toEqual([]);
   });
@@ -330,7 +330,7 @@ describe("Ollama harness tool round trip", () => {
       await Effect.runPromise(Effect.scoped(fixture.driver.probe({ instanceId })));
       verify(fixture);
 
-      const { sent, events } = await codeTurn(fixture, (request) => {
+      const { sent, events } = await checkoutTurn(fixture, (request) => {
         expect(request).toMatchObject({ toolName: "read_file", inputJson: '{"path":"a.ts"}' });
         return { resultJson, isError };
       });

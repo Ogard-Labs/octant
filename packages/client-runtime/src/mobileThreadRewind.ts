@@ -1,23 +1,28 @@
 import {
-  decodeCodeThreadId,
+  THREAD_COMMAND_PATH,
+  serializeThreadCommand,
+  THREAD_ROUTE,
+  THREAD_COMMAND,
+} from "@octant/contracts/thread-protocol";
+import {
+  decodeThreadId,
   decodeHostAnswer,
-  decodeWorkThreadId,
-  decodeWorkTurnRequestId,
-  ChatCommandResult,
-  CodeCommandResult,
-  WorkThreadCommandResult,
-  WorkThreadRewindResult,
-  type ChatContentBody,
-  type ChatThreadView,
+  decodeFolderTurnRequestId,
+  FolderlessThreadCommandResult,
+  CheckoutThreadCommandResult,
+  FolderThreadCommandResult,
+  FolderThreadRewindResult,
+  type FolderlessContentBody,
+  type FolderlessThreadView,
   type CodeOperationCommand,
   type CodeOperationResult,
   type CodeRewindFilesUnavailableReason,
-  type CodeThread,
-  type WorkThread,
-  type WorkTurnState,
+  type ThreadWithCheckout,
+  type ThreadWithFolderGrant,
+  type FolderTurnState,
 } from "@octant/contracts";
 import type { MessageSender } from "@octant/contracts/message-sender";
-import { activeChatTurns, decidesCodeEffectsByApproval } from "@octant/domain";
+import { activeFolderlessTurns, decidesCodeEffectsByApproval } from "@octant/domain";
 import { messageSenderOf } from "./messageSenderWords";
 import { rewindFileChanges, type RewindFileChanges, type RewindFileScope } from "./rewindFiles";
 import { executeMobileCodeOperation } from "./mobileCodeOperationsClient";
@@ -74,7 +79,7 @@ export const MOBILE_REWIND_NO_FILES_IN_THIS_MODE =
  * decides, and its refusal is shown as it is.
  */
 export function mobileCodeRewindFilesOffer(
-  policy: CodeThread["executionPolicy"],
+  policy: ThreadWithCheckout["executionPolicy"],
   options?: { readonly canConfirmOnPhone?: boolean },
 ): { readonly kind: "offered" } | { readonly kind: "conversation-only"; readonly reason: string } {
   if (policy === "plan") {
@@ -112,8 +117,8 @@ export interface MobileTurnTargets {
   readonly reply?: { readonly turnId: string; readonly attemptId: string };
 }
 
-export interface MobileChatMessage {
-  readonly content: ChatContentBody;
+export interface MobileTextMessage {
+  readonly content: FolderlessContentBody;
   readonly targets?: MobileTurnTargets;
 }
 
@@ -122,10 +127,10 @@ export interface MobileChatMessage {
  * offers. A turn a rewind removed or an edit replaced is left out, as it is on
  * the desktop; Chat's `contents` also carry the text of those turns.
  */
-export function mobileChatMessages(view: ChatThreadView): ReadonlyArray<MobileChatMessage> {
-  const active = activeChatTurns(view.turns);
+export function mobileTextMessages(view: FolderlessThreadView): ReadonlyArray<MobileTextMessage> {
+  const active = activeFolderlessTurns(view.turns);
   const activeIds = new Set(active.map((turn) => String(turn.id)));
-  const turnRefs = (turn: ChatThreadView["turns"][number]): ReadonlyArray<string> => [
+  const turnRefs = (turn: FolderlessThreadView["turns"][number]): ReadonlyArray<string> => [
     String(turn.userMessageRef.contentId),
     ...turn.attempts.flatMap((attempt) => [
       ...attempt.responseRefs.map((ref) => String(ref.contentId)),
@@ -189,7 +194,7 @@ export function mobileChatMessages(view: ChatThreadView): ReadonlyArray<MobileCh
   // Emit contents in active turn and attempt order rather than the host's
   // content-id order (random UUIDs), so prompts, retry replies, and anchored
   // handoff dividers always appear chronologically.
-  const ordered: MobileChatMessage[] = [];
+  const ordered: MobileTextMessage[] = [];
   const emitted = new Set<string>();
   const emit = (contentId: string): void => {
     if (emitted.has(contentId) || hidden.has(contentId) || auxiliary.has(contentId)) return;
@@ -218,7 +223,7 @@ async function postJson<T>(input: {
   const response = await input.transport.authenticatedFetch({
     method: "POST",
     path: input.path,
-    body: JSON.stringify(input.body),
+    body: serializeThreadCommand(input.body),
     contentType: "application/json",
   });
   if (!response.ok) {
@@ -247,22 +252,22 @@ function inboxRow(
 }
 
 /** Chat's Fork from here is the Chat branch; the host copies the text and picks provider and model. */
-export async function forkMobileChatThread(input: {
+export async function forkMobileFolderlessThread(input: {
   readonly transport: MobileRemoteTransport;
-  readonly thread: ChatThreadView["thread"];
+  readonly thread: FolderlessThreadView["thread"];
   readonly throughTurnId: string;
 }): Promise<MobileInboxRow> {
   const result = await postJson({
     transport: input.transport,
-    path: "/api/chat/commands",
+    path: THREAD_COMMAND_PATH.text,
     body: {
-      kind: "branch-chat-thread",
+      kind: THREAD_COMMAND.text.branch,
       threadId: input.thread.id,
       expectedVersion: input.thread.version,
       turnId: input.throughTurnId,
       title: mobileForkTitle(input.thread.title, "branch"),
     },
-    decode: decodeHostAnswer(ChatCommandResult),
+    decode: decodeHostAnswer(FolderlessThreadCommandResult),
     failure: "The thread could not be forked. This thread is unchanged.",
   });
   if (result.kind !== "thread-created") {
@@ -271,25 +276,30 @@ export async function forkMobileChatThread(input: {
       "The thread could not be forked. This thread is unchanged.",
     );
   }
-  return inboxRow(input.transport.hostId, "chat", result.thread, result.thread.updatedAt);
+  return inboxRow(
+    input.transport.hostId,
+    THREAD_ROUTE.text,
+    result.thread,
+    result.thread.updatedAt,
+  );
 }
 
-/** Rewinds a Chat thread in place. The caller already holds the removed message. */
-export async function rewindMobileChatThread(input: {
+/** Rewinds a text thread in place. The caller already holds the removed message. */
+export async function rewindMobileFolderlessThread(input: {
   readonly transport: MobileRemoteTransport;
-  readonly thread: ChatThreadView["thread"];
+  readonly thread: FolderlessThreadView["thread"];
   readonly fromTurnId: string;
 }): Promise<void> {
   const result = await postJson({
     transport: input.transport,
-    path: "/api/chat/commands",
+    path: THREAD_COMMAND_PATH.text,
     body: {
-      kind: "rewind-chat-thread",
+      kind: THREAD_COMMAND.text.rewind,
       threadId: input.thread.id,
       expectedVersion: input.thread.version,
       turnId: input.fromTurnId,
     },
-    decode: decodeHostAnswer(ChatCommandResult),
+    decode: decodeHostAnswer(FolderlessThreadCommandResult),
     failure: "The rewind did not go through. Nothing changed.",
   });
   if (result.kind !== "thread-rewound") {
@@ -297,23 +307,23 @@ export async function rewindMobileChatThread(input: {
   }
 }
 
-/** Work's Fork from here: a new Work thread carrying the turns through one request. */
-export async function forkMobileWorkThread(input: {
+/** Work's Fork from here: a new folder thread carrying the turns through one request. */
+export async function forkMobileFolderThread(input: {
   readonly transport: MobileRemoteTransport;
-  readonly thread: WorkThread;
+  readonly thread: ThreadWithFolderGrant;
   readonly throughRequestId: string;
 }): Promise<MobileInboxRow> {
   const result = await postJson({
     transport: input.transport,
-    path: "/api/work/threads/commands",
+    path: THREAD_COMMAND_PATH.folder,
     body: {
-      kind: "fork-work-thread",
-      threadId: decodeWorkThreadId(globalThis.crypto.randomUUID()),
+      kind: THREAD_COMMAND.folder.fork,
+      threadId: decodeThreadId(globalThis.crypto.randomUUID()),
       sourceThreadId: input.thread.id,
       throughRequestId: input.throughRequestId,
       title: mobileForkTitle(input.thread.title, "fork"),
     },
-    decode: decodeHostAnswer(WorkThreadCommandResult),
+    decode: decodeHostAnswer(FolderThreadCommandResult),
     failure: "The thread could not be forked. This thread is unchanged.",
   });
   if (!("kind" in result) || result.kind !== "thread-created") {
@@ -324,32 +334,37 @@ export async function forkMobileWorkThread(input: {
         : "The thread could not be forked. This thread is unchanged.",
     );
   }
-  return inboxRow(input.transport.hostId, "work", result.thread, result.thread.updatedAt);
+  return inboxRow(
+    input.transport.hostId,
+    THREAD_ROUTE.folder,
+    result.thread,
+    result.thread.updatedAt,
+  );
 }
 
-/** Rewinds a Work thread's conversation; the host returns the removed prompt. */
-export async function rewindMobileWorkThread(input: {
+/** Rewinds a folder thread's conversation; the host returns the removed prompt. */
+export async function rewindMobileFolderThread(input: {
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;
   readonly fromRequestId: string;
-}): Promise<WorkThreadRewindResult> {
+}): Promise<FolderThreadRewindResult> {
   return postJson({
     transport: input.transport,
-    path: "/api/work/turns/rewind",
+    path: THREAD_COMMAND_PATH.rewindFolderTurn,
     body: {
-      kind: "rewind-work-thread",
-      rewindId: decodeWorkTurnRequestId(globalThis.crypto.randomUUID()),
+      kind: THREAD_COMMAND.folder.rewind,
+      rewindId: decodeFolderTurnRequestId(globalThis.crypto.randomUUID()),
       threadId: input.threadId,
       fromRequestId: input.fromRequestId,
     },
-    decode: decodeHostAnswer(WorkThreadRewindResult),
+    decode: decodeHostAnswer(FolderThreadRewindResult),
     failure: "The rewind did not go through. Nothing changed.",
   });
 }
 
 /** What Work's messages offer; a turn that settled has both a prompt and, once answered, a reply. */
-export function mobileWorkTurnTargets(
-  turns: ReadonlyArray<WorkTurnState>,
+export function mobileFolderTurnTargets(
+  turns: ReadonlyArray<FolderTurnState>,
   index: number,
   role: "user" | "assistant",
 ): MobileTurnTargets {
@@ -386,7 +401,7 @@ export function mobileWorkTurnTargets(
  * the first of them offers no fork: the turn before it is either absent from
  * the thread or not here to name. A reply forks only once its turn has finished.
  */
-export function mobileCodeTurnTargets(
+export function mobileCheckoutTurnTargets(
   turns: ReadonlyArray<{
     readonly operationId: string;
     readonly status: string;
@@ -425,7 +440,7 @@ export function mobileCodeTurnTargets(
 }
 
 /** Code's Fork from here: a new thread on its own worktree, the source untouched. */
-export async function forkMobileCodeThread(input: {
+export async function forkMobileCheckoutThread(input: {
   readonly transport: MobileRemoteTransport;
   readonly sourceThreadId: string;
   readonly sourceTitle: string;
@@ -433,15 +448,15 @@ export async function forkMobileCodeThread(input: {
 }): Promise<MobileInboxRow> {
   const result = await postJson({
     transport: input.transport,
-    path: "/api/code/commands",
+    path: THREAD_COMMAND_PATH.checkout,
     body: {
-      kind: "fork-code-thread",
-      threadId: decodeCodeThreadId(globalThis.crypto.randomUUID()),
+      kind: THREAD_COMMAND.checkout.fork,
+      threadId: decodeThreadId(globalThis.crypto.randomUUID()),
       sourceThreadId: input.sourceThreadId,
       throughOperationId: input.throughOperationId,
       title: mobileForkTitle(input.sourceTitle, "fork"),
     },
-    decode: decodeHostAnswer(CodeCommandResult),
+    decode: decodeHostAnswer(CheckoutThreadCommandResult),
     failure: "The thread could not be forked. This thread is unchanged.",
   });
   if (result.kind !== "managed-thread-created") {
@@ -450,7 +465,12 @@ export async function forkMobileCodeThread(input: {
       "The thread could not be forked. This thread is unchanged.",
     );
   }
-  return inboxRow(input.transport.hostId, "code", result.thread, result.thread.updatedAt);
+  return inboxRow(
+    input.transport.hostId,
+    THREAD_ROUTE.checkout,
+    result.thread,
+    result.thread.updatedAt,
+  );
 }
 
 export interface MobileCodeRewindPreview {
@@ -501,7 +521,7 @@ export async function previewMobileCodeRewind(
 
 export type MobileCodeRewindCommand = Extract<
   CodeOperationCommand,
-  { readonly kind: "rewind-code-thread" }
+  { readonly kind: typeof THREAD_COMMAND.checkout.rewind }
 >;
 
 /** Builds one rewind command so a phone confirmation binds to the exact operation sent. */
@@ -514,7 +534,7 @@ export function buildMobileCodeRewindCommand(
   },
 ): MobileCodeRewindCommand {
   return {
-    kind: "rewind-code-thread",
+    kind: THREAD_COMMAND.checkout.rewind,
     operationId: globalThis.crypto.randomUUID() as CodeOperationCommand["operationId"],
     threadId: scope.threadId,
     checkoutId: scope.checkoutId,
@@ -528,8 +548,8 @@ export function buildMobileCodeRewindCommand(
   };
 }
 
-/** Rewinds a Code thread in place. The host puts files back first, if asked. */
-export async function rewindMobileCodeThread(
+/** Rewinds a checkout thread in place. The host puts files back first, if asked. */
+export async function rewindMobileCheckoutThread(
   transport: MobileRemoteTransport,
   scope:
     | (CodeScope & {

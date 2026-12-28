@@ -1,4 +1,4 @@
-import type { CodeClient, PullRequestReviewClient } from "@octant/client-runtime";
+import type { CheckoutThreadClient, PullRequestReviewClient } from "@octant/client-runtime";
 import {
   DockProjectPullRequestReviewTool,
   type DockProjectPullRequestReviewToolProps,
@@ -12,13 +12,13 @@ export interface HostPullRequestReviewProps extends Pick<
   DockProjectPullRequestReviewToolProps,
   | "layout"
   | "onMerge"
-  | "onOpenChat"
+  | "onOpenReviewThread"
   | "onOpenLinkedThread"
   | "onUnlinkFromThread"
   | "query"
   | "repositoryHost"
 > {
-  readonly codeClient: CodeClient;
+  readonly checkoutThreadClient: CheckoutThreadClient;
   readonly onSendLineNotes: NonNullable<DockProjectPullRequestReviewToolProps["onSendLineNotes"]>;
   readonly pullRequestReviewClient: PullRequestReviewClient | undefined;
 }
@@ -30,15 +30,26 @@ export interface HostPullRequestReviewProps extends Pick<
  * window starts with. Without `onMerge`, Merge is bound to this pull request.
  */
 export function HostPullRequestReview(props: HostPullRequestReviewProps) {
-  const { codeClient, onMerge, onSendLineNotes, pullRequestReviewClient, query, ...view } = props;
+  const {
+    checkoutThreadClient,
+    onMerge,
+    onSendLineNotes,
+    pullRequestReviewClient,
+    query,
+    ...view
+  } = props;
   return (
     <DockProjectPullRequestReviewTool
       {...view}
-      {...projectPullRequestReviewActions({ codeClient, onSendLineNotes, pullRequestReviewClient })}
-      load={(next) => codeClient.queryProjectPullRequestDetail(next)}
-      onMerge={onMerge ?? mergeProjectPullRequestFor(codeClient, query)}
+      {...projectPullRequestReviewActions({
+        checkoutThreadClient,
+        onSendLineNotes,
+        pullRequestReviewClient,
+      })}
+      load={(next) => checkoutThreadClient.queryProjectPullRequestDetail(next)}
+      onMerge={onMerge ?? mergeProjectPullRequestFor(checkoutThreadClient, query)}
       query={query}
-      refresh={(command) => codeClient.refreshProjectPullRequestDetail(command)}
+      refresh={(command) => checkoutThreadClient.refreshProjectPullRequestDetail(command)}
     />
   );
 }

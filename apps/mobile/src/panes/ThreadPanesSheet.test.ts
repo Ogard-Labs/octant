@@ -88,7 +88,7 @@ async function renderAgents(
         children: createElement(ThreadPanesContent, {
           activePane: "agents",
           agents: { subagents: [], liveTasks: [], refused: false },
-          codeThread: undefined,
+          checkoutThread: undefined,
           hasGitCheckout: false,
           mode: "chat",
           onOpenAgents: () => undefined,

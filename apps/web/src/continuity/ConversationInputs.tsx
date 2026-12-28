@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
   createConversationInputClient,
@@ -15,7 +16,7 @@ export const ConversationInputClientContext = createContext<ConversationInputCli
 );
 
 export function ConversationInputs(props: {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   readonly admissionId: string;
   readonly receipt: ConversationInputReceipt;
@@ -126,9 +127,7 @@ export function ConversationInputs(props: {
                   {item.status === "included"
                     ? "Included"
                     : `Omitted: ${item.reason === "person-excluded" ? "text-only choice" : item.reason}`}
-                  <small>
-                    Source: {item.input.source.mode} thread {item.input.source.threadId}
-                  </small>
+                  <small>Source: thread {item.input.source.threadId}</small>
                 </li>
               ))}
             </ul>

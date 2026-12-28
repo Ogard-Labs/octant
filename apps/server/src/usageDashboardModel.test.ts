@@ -18,7 +18,7 @@ function row(overrides: Partial<UsageDashboardSourceRow> = {}): UsageDashboardSo
     providerInstanceId: ids.provider,
     modelId: "gpt-4o",
     requestShape: "chat-turn",
-    subjectType: "chat-thread",
+    subjectType: "thread.text",
     subjectId: "thread-1",
     quality: "exact",
     inputTokens: 100,
@@ -284,8 +284,8 @@ describe("buildUsageDashboard dimension sources", () => {
       "recorded",
     );
     const withUnplaced = build([
-      row({ mode: "work", subjectType: "work-thread", projectId: ids.project }),
-      row({ mode: "chat", subjectType: "chat-thread" }),
+      row({ mode: "work", subjectType: "thread.folder", projectId: ids.project }),
+      row({ mode: "chat", subjectType: "thread.text" }),
     ]);
     expect(withUnplaced.dimensionSources.find((s) => s.dimension === "project")?.status).toBe(
       "partial",

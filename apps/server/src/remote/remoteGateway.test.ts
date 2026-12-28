@@ -64,7 +64,10 @@ import {
   isPairedDeviceSessionCurrent,
 } from "../remoteRequestProofService";
 import { createAuthenticatedProductDispatch } from "../authenticatedProductRoutes";
-import { createCodeRouteHandler, type CodeRouteService } from "../codeRoutes";
+import {
+  createCheckoutThreadRouteHandler,
+  type CheckoutThreadRouteService,
+} from "../checkoutThreadRoutes";
 import { createIssueActionRouteHandler } from "../issueActionRoutes";
 import { gitlabPhoneProject } from "./gitlabPhone.test-support";
 import { decodeForgeHost } from "@octant/contracts/forge-identity";
@@ -424,7 +427,9 @@ function seedPairedRequests(connection: ReturnType<typeof openSqlite>) {
   return { deviceId, sessionId, fingerprint: keyFacts.fingerprint, signedRequest };
 }
 
-function codeService(overrides: Partial<CodeRouteService> = {}): CodeRouteService {
+function checkoutThreadService(
+  overrides: Partial<CheckoutThreadRouteService> = {},
+): CheckoutThreadRouteService {
   return {
     bootstrap: vi.fn(),
     navigation: vi.fn(),
@@ -475,9 +480,9 @@ describe("Forge access from a paired device", () => {
         (binding, now) => isPairedDeviceSessionCurrent(connection, binding, (now ?? Date.now)()),
       );
       const verify = vi.fn();
-      const route = createCodeRouteHandler({
+      const route = createCheckoutThreadRouteHandler({
         windowAuthorityStore: new WindowAuthorityStore(),
-        service: codeService(fixture.service),
+        service: checkoutThreadService(fixture.service),
         pairedMergeUnlock: () => ({ required: () => true, verify }),
       });
       try {
@@ -731,9 +736,9 @@ describe("Forge access from a paired device", () => {
     );
     let github = true;
     let gitlab = true;
-    const route = createCodeRouteHandler({
+    const route = createCheckoutThreadRouteHandler({
       windowAuthorityStore: new WindowAuthorityStore(),
-      service: codeService(),
+      service: checkoutThreadService(),
       forgeAccounts: {
         github: { isEffective: () => github, profiles },
         gitlab: { isEffective: () => gitlab, snapshot },
@@ -2207,7 +2212,7 @@ describe("RemoteGateway — approval for a window that never finished", () => {
     expect(pushRegistrations.get({ hostId, deviceId: device.deviceId })).toBeUndefined();
     const events = connection
       .prepare(
-        "SELECT event_name, payload_json FROM event_journal WHERE aggregate_type = 'remote-push-registration' ORDER BY global_sequence",
+        "SELECT event_name, payload_json FROM event_journal WHERE stream = 'remote-push-registration' ORDER BY global_sequence",
       )
       .all() as ReadonlyArray<{ readonly event_name: string; readonly payload_json: string }>;
     expect(events.map((event) => event.event_name)).toEqual([
@@ -2381,7 +2386,7 @@ describe("RemoteGateway — approval for a window that never finished", () => {
     const job = decodeVideoJob({
       id: "e4000000-0000-4000-8000-000000000003",
       status: "completed",
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId: "e4000000-0000-4000-8000-000000000002",
       profileInstanceId: "e4000000-0000-4000-8000-000000000001",
       driverKind: "gemini-video",
@@ -2462,7 +2467,7 @@ describe("RemoteGateway — approval for a window that never finished", () => {
     const job = decodeVideoJob({
       id: "e4000000-0000-4000-8000-000000000003",
       status: "completed",
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId: accessibleScope,
       profileInstanceId: "e4000000-0000-4000-8000-000000000001",
       driverKind: "gemini-video",
@@ -2537,7 +2542,7 @@ describe("RemoteGateway — approval for a window that never finished", () => {
 
         const listed = await fetch(
           signedRequest(
-            `/api/video/jobs?scopeId=${accessibleScope}&threadKind=chat-thread`,
+            `/api/video/jobs?scopeId=${accessibleScope}&threadKind=thread.text`,
             nowMs,
             {
               method: "GET",
@@ -2563,7 +2568,7 @@ describe("RemoteGateway — approval for a window that never finished", () => {
         expect(new Uint8Array(await playing.arrayBuffer())).toEqual(bytes);
 
         const forbiddenList = await fetch(
-          signedRequest(`/api/video/jobs?scopeId=${forbiddenScope}&threadKind=chat-thread`, nowMs, {
+          signedRequest(`/api/video/jobs?scopeId=${forbiddenScope}&threadKind=thread.text`, nowMs, {
             method: "GET",
           }),
           lanFacts,

@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   type DeviceId,
   type RemoteSessionId,
@@ -399,18 +400,18 @@ describe("the thread's own mode, read through its message queue", () => {
   const codeWorks: Array<{ work: { kind: string; id: string; state: string } }> = [];
   const dependencies = {
     persistence: {
-      readChatThread: () =>
+      readThreadWithoutFolder: () =>
         live.thread
           ? { id: threadId, lifecycle: "active", providerInstanceId: actorId }
           : undefined,
-      readChatThreadView: () => undefined,
-      readCodeThread: () => ({
+      readFolderlessThreadView: () => undefined,
+      readThreadWithCheckout: () => ({
         id: threadId,
         lifecycle: "active",
         providerInstanceId: actorId,
         projectId: otherThreadId,
       }),
-      readCodeRuntimeWorks: () => codeWorks,
+      readCheckoutRuntimeWorks: () => codeWorks,
       readCodeCheckout: () => undefined,
       readProject: () => undefined,
       readProviderInstance: () => undefined,
@@ -444,7 +445,7 @@ describe("the thread's own mode, read through its message queue", () => {
   });
   const inspect = (input: {
     readonly windowId: typeof windowId;
-    readonly mode: "chat" | "work" | "code";
+    readonly mode: ThreadRoute;
     readonly threadId: string;
   }) => threadStandingFromMessageQueue(opened.queue)(input, (standing) => standing);
   const chat = { windowId, mode: "chat", threadId } as const;
@@ -469,7 +470,7 @@ describe("the thread's own mode, read through its message queue", () => {
     }
   });
 
-  it("is unconfirmed when a Code turn ended without the host learning how", async () => {
+  it("is unconfirmed when a checkout turn ended without the host learning how", async () => {
     const turn = (state: string) => ({ work: { kind: "provider-turn", id: correlationId, state } });
     codeWorks.splice(0, codeWorks.length, turn("ambiguous"));
     expect(await inspect(code)).toBe("unconfirmed");
@@ -495,15 +496,15 @@ describe("the thread's own mode, read through its message queue", () => {
 
 describe("a thread with a message still in its queue", () => {
   it("refuses the clear while a moving or paused queue holds a message, and clears once it is empty", async () => {
-    // An idle Chat thread as its own mode sees it: no attempt queued or running.
+    // An idle text thread as its own mode sees it: no attempt queued or running.
     const port = createThreadMessageQueuePort({
       persistence: {
-        readChatThread: () => ({
+        readThreadWithoutFolder: () => ({
           id: threadId,
           lifecycle: "active",
           providerInstanceId: actorId,
         }),
-        readChatThreadView: () => undefined,
+        readFolderlessThreadView: () => undefined,
         readProject: () => undefined,
         readProviderInstance: () => undefined,
       },

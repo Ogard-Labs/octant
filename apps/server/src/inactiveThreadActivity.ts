@@ -29,58 +29,58 @@ function time(connection: Reader, sql: string, threadId: string): UtcTimestamp |
 }
 
 /**
- * When each Code thread's last turn moved, in one statement for the whole
+ * When each checkout thread's last turn moved, in one statement for the whole
  * host. The activity projection keeps that time beside the sequence of the
  * thread's latest operation event, which also moves when a window only reads
  * the thread's checkout; a thread that never ran a turn is absent.
  */
-export function readCodeThreadActivityTimes(connection: Reader): ReadonlyMap<string, string> {
+export function readCheckoutThreadActivityTimes(connection: Reader): ReadonlyMap<string, string> {
   return times(
     connection,
     `SELECT thread_id, last_turn_at AS occurred_at
-       FROM code_thread_activity_projection
+       FROM checkout_activity_projection
       WHERE last_turn_at IS NOT NULL`,
   );
 }
 
-/** When one Code thread's last turn moved, if it ever ran one. */
-export function readCodeThreadActivityTime(
+/** When one checkout thread's last turn moved, if it ever ran one. */
+export function readCheckoutThreadActivityTime(
   connection: Reader,
   threadId: string,
 ): UtcTimestamp | undefined {
   return time(
     connection,
     `SELECT last_turn_at AS occurred_at
-       FROM code_thread_activity_projection
+       FROM checkout_activity_projection
       WHERE thread_id = ?`,
     threadId,
   );
 }
 
 /**
- * When each Chat thread last journaled an attempt event, in one grouped
+ * When each text thread last journaled an attempt event, in one grouped
  * statement for the whole host (the attempt table's thread index serves it).
  * ISO times sort as text, so MAX picks the latest.
  */
-export function readChatThreadActivityTimes(connection: Reader): ReadonlyMap<string, string> {
+export function readFolderlessThreadActivityTimes(connection: Reader): ReadonlyMap<string, string> {
   return times(
     connection,
     `SELECT attempt.thread_id AS thread_id, MAX(journal.occurred_at) AS occurred_at
-       FROM chat_attempt_projection AS attempt
+       FROM text_attempt_projection AS attempt
        JOIN event_journal AS journal ON journal.global_sequence = attempt.last_sequence
       GROUP BY attempt.thread_id`,
   );
 }
 
-/** When one Chat thread last journaled an attempt event, if it ever did. */
-export function readChatThreadActivityTime(
+/** When one text thread last journaled an attempt event, if it ever did. */
+export function readFolderlessThreadActivityTime(
   connection: Reader,
   threadId: string,
 ): UtcTimestamp | undefined {
   return time(
     connection,
     `SELECT MAX(journal.occurred_at) AS occurred_at
-       FROM chat_attempt_projection AS attempt
+       FROM text_attempt_projection AS attempt
        JOIN event_journal AS journal ON journal.global_sequence = attempt.last_sequence
       WHERE attempt.thread_id = ?`,
     threadId,

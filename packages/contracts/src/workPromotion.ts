@@ -5,15 +5,16 @@ import { ProjectId } from "./projects";
 import { AggregateVersion, EventActor, UtcTimestamp } from "./events";
 import { PermissionPersistence, ProviderInstanceId, ProviderModelId } from "./providers";
 import { WorkArtifactRef } from "./workArtifacts";
-import { CodeDeliveryTarget, CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
+import { CodeDeliveryTarget } from "./checkoutThreads";
 
 const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>
   Schema.String.pipe(Schema.check(Schema.isGUID()), Schema.brand<B>(brand));
 
 /**
  * Branded identity for a Work-to-Code promotion proposal. One proposal
- * owns one origin Work Project, one target Code Project, and one linked
- * Code thread (set when the user approves). The proposal never changes mode
+ * owns one origin folder Project, one target checkout Project, and one linked
+ * checkout thread (set when the user approves). The proposal never changes mode
  * silently and never carries Work filesystem authority into Code.
  */
 export const WorkPromotionProposalId = brandedUuid("WorkPromotionProposalId");
@@ -35,10 +36,10 @@ const WorkPromotionSummaryText = Schema.Trimmed.check(
 );
 
 /**
- * Selected context carried from the Work thread into the promotion
+ * Selected context carried from the folder thread into the promotion
  * proposal. The summary is sanitized free text; `artifactRefs` are opaque
  * renderer-facing refs (already path-separator-free via `WorkArtifactRef`)
- * the host re-resolves inside the Code Project only after the user approves.
+ * the host re-resolves inside the checkout Project only after the user approves.
  * No host path, no canonical root, no credential, no authority token, and no
  * Work binding receipt ever crosses into this selection.
  */
@@ -59,8 +60,8 @@ export type WorkPromotionStatus = typeof WorkPromotionStatus.Type;
 /**
  * The Code execution policy a promotion may propose. Structurally restricted
  * to `approval-gated` so a proposal can never carry `full-access` or `plan`
- * into Code. This enforces the product invariant that a promoted Code thread
- * starts approval-gated regardless of any remembered Code Project access.
+ * into Code. This enforces the product invariant that a promoted checkout thread
+ * starts approval-gated regardless of any remembered checkout Project access.
  */
 export const WorkPromotionCodeExecutionPolicy = Schema.Literal("approval-gated");
 export type WorkPromotionCodeExecutionPolicy = typeof WorkPromotionCodeExecutionPolicy.Type;
@@ -68,11 +69,11 @@ export type WorkPromotionCodeExecutionPolicy = typeof WorkPromotionCodeExecution
 /**
  * Work-to-Code promotion proposal. The `originProjectId` is the Work
  * Project whose work became software engineering; the `targetCodeProjectId`
- * is the Code Project the user would promote into. The
+ * is the checkout Project the user would promote into. The
  * `proposedCodeExecutionPolicy` is structurally `approval-gated`, so the
- * proposal never silently starts Code with Full access. `linkedCodeThreadId`
+ * proposal never silently starts Code with Full access. `linkedCheckoutThreadId`
  * is absent while the proposal is `proposed` and set when the user approves,
- * binding the proposal to the Code thread created through the ordinary
+ * binding the proposal to the checkout thread created through the ordinary
  * authoritative flow. The proposal never carries the Work binding root,
  * canonical root, binding receipt, or any host path; only the sanitized
  * `selectedContext` travels with it.
@@ -88,7 +89,7 @@ export const WorkPromotionProposal = Schema.Struct({
   proposedBy: EventActor,
   proposedAt: UtcTimestamp,
   decidedAt: Schema.optional(UtcTimestamp),
-  linkedCodeThreadId: Schema.optional(CodeThreadId),
+  linkedCheckoutThreadId: Schema.optional(ThreadId),
   version: AggregateVersion,
 })
   .check(
@@ -96,10 +97,10 @@ export const WorkPromotionProposal = Schema.Struct({
       (proposal) => {
         if (proposal.originProjectId === proposal.targetCodeProjectId) return false;
         if (proposal.status === "proposed") {
-          return proposal.linkedCodeThreadId === undefined && proposal.decidedAt === undefined;
+          return proposal.linkedCheckoutThreadId === undefined && proposal.decidedAt === undefined;
         }
         if (proposal.decidedAt === undefined) return false;
-        return (proposal.linkedCodeThreadId !== undefined) === (proposal.status === "approved");
+        return (proposal.linkedCheckoutThreadId !== undefined) === (proposal.status === "approved");
       },
       { jsonSchema: {} },
     ),
@@ -115,10 +116,10 @@ const ProposalTransitionFields = {
 /**
  * Authoritative Work promotion command. `propose-work-promotion` creates a
  * `proposed` proposal; `approve-work-promotion` is the only command that
- * transitions a proposal to `approved` and creates the linked Code thread, so
+ * transitions a proposal to `approved` and creates the linked checkout thread, so
  * the mode never switches silently. `dismiss-work-promotion` and
  * `expire-work-promotion` are the user and system terminal transitions. The
- * approve command carries the Code thread configuration the user selects at
+ * approve command carries the checkout thread configuration the user selects at
  * approval time; it never inherits Work filesystem authority. The server
  * derives `proposedBy`, `proposedAt`, and `decidedAt` from its own
  * authenticated actor and clock so callers cannot forge audit identity or
@@ -161,12 +162,12 @@ export const WorkPromotionCommandResult = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("work-promotion-approved"),
     proposal: WorkPromotionProposal,
-    linkedCodeThreadId: CodeThreadId,
+    linkedCheckoutThreadId: ThreadId,
   }).check(
     Schema.makeFilter(
       (result) =>
         result.proposal.status === "approved" &&
-        result.proposal.linkedCodeThreadId === result.linkedCodeThreadId,
+        result.proposal.linkedCheckoutThreadId === result.linkedCheckoutThreadId,
       { jsonSchema: {} },
     ),
   ),
@@ -221,13 +222,13 @@ export type WorkPromotionList = typeof WorkPromotionList.Type;
 
 /**
  * Journalable Work promotion frame. The server appends one frame per
- * promotion transition as a versioned `work.promotion-recorded@1` event;
+ * promotion transition as a versioned `folder.promotion-recorded@1` event;
  * the aggregate is the proposal and the aggregate version is the proposal
  * `version`, backing optimistic concurrency on `expectedVersion`. The frame
  * carries the sanitized proposal snapshot (no host path, no credential, no
  * Work binding authority) plus the transition kind; the approved frame also
- * carries the linked Code thread id, which must match the proposal's
- * `linkedCodeThreadId` and require `status === "approved"`. Projections replay
+ * carries the linked checkout thread id, which must match the proposal's
+ * `linkedCheckoutThreadId` and require `status === "approved"`. Projections replay
  * frames to rebuild proposal state idempotently.
  */
 export const WorkPromotionFrame = Schema.Union([
@@ -238,12 +239,12 @@ export const WorkPromotionFrame = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("approved"),
     proposal: WorkPromotionProposal,
-    linkedCodeThreadId: CodeThreadId,
+    linkedCheckoutThreadId: ThreadId,
   }).check(
     Schema.makeFilter(
       (frame) =>
         frame.proposal.status === "approved" &&
-        frame.proposal.linkedCodeThreadId === frame.linkedCodeThreadId,
+        frame.proposal.linkedCheckoutThreadId === frame.linkedCheckoutThreadId,
       { jsonSchema: {} },
     ),
   ),
@@ -258,7 +259,7 @@ export const WorkPromotionFrame = Schema.Union([
 ]);
 export type WorkPromotionFrame = typeof WorkPromotionFrame.Type;
 
-export const WORK_PROMOTION_EVENT_NAMES = ["work.promotion-recorded@1"] as const;
+export const WORK_PROMOTION_EVENT_NAMES = ["folder.promotion-recorded@1"] as const;
 export type WorkPromotionEventName = (typeof WORK_PROMOTION_EVENT_NAMES)[number];
 
 export const decodeWorkPromotionProposalId = Schema.decodeUnknownSync(
@@ -299,7 +300,7 @@ export function decodeWorkPromotionEventPayload(
   payload: unknown,
 ): unknown {
   switch (eventName) {
-    case "work.promotion-recorded@1":
+    case "folder.promotion-recorded@1":
       return decodeWorkPromotionFrame(payload);
     default:
       throw new Error("Unknown Work promotion persistence event");

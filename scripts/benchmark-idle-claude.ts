@@ -1,3 +1,8 @@
+import {
+  THREAD_COMMAND_PATH,
+  THREAD_COMMAND,
+  THREAD_HEADERS,
+} from "@octant/contracts/thread-protocol";
 import { execFileSync, spawn } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
@@ -6,7 +11,7 @@ import { arch, cpus, loadavg, release, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import {
-  createCodeProject,
+  createCheckoutProject,
   isRecord,
   registerWindowAuthority,
 } from "./packaged-smoke-code-project";
@@ -167,7 +172,7 @@ try {
       );
       return isRecord(probed) && isRecord(probed.result) && probed.result.readiness === "ready";
     });
-    const project = await createCodeProject({
+    const project = await createCheckoutProject({
       serverUrl,
       desktopBridgeSecret: secret,
       window,
@@ -184,7 +189,7 @@ try {
         headers: {
           ...window.headers,
           "content-type": "text/plain; charset=utf-8",
-          "x-octant-code-thread-id": thread.threadId,
+          [THREAD_HEADERS.checkout.threadId]: thread.threadId,
         },
         body: prompt,
         signal: controller.signal,
@@ -192,7 +197,7 @@ try {
       if (!stored.ok) throw new Error(`The prompt was not stored (${await stored.text()}).`);
       const operationId = randomUUID();
       const started = await window.send(
-        "/api/code/commands",
+        THREAD_COMMAND_PATH.checkout,
         {
           kind: "start-provider-turn",
           operationId,
@@ -223,9 +228,9 @@ try {
       const threadId = randomUUID();
       const now = new Date().toISOString();
       await window.send(
-        "/api/code/commands",
+        THREAD_COMMAND_PATH.checkout,
         {
-          kind: "create-code-thread",
+          kind: THREAD_COMMAND.checkout.create,
           thread: {
             id: threadId,
             projectId: project.projectId,
@@ -251,7 +256,7 @@ try {
             updatedAt: now,
           },
         },
-        "create a Code thread",
+        "create a checkout thread",
       );
       const thread = { threadId, sessionId: randomUUID() };
       open.push(thread);

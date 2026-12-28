@@ -28,7 +28,7 @@ const PROVIDER_NAMES: Readonly<Record<TerminalSessionSummary["provider"], string
 
 /**
  * Lists recent Claude Code and Codex terminal sessions in the chosen Project's
- * folder on the host so a new Work or Code thread can start with a read-only
+ * folder on the host so a new folder or checkout thread can start with a read-only
  * text handoff from that session.
  */
 export function TerminalSessionPickerSheet(props: TerminalSessionPickerSheetProps) {

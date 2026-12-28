@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type {
   AccountMoveTextHandoffCause,
   ProviderInstance,
@@ -28,7 +29,7 @@ export interface AccountSessionCarryRequest {
   /** The Octant session the new account resumes it under. */
   readonly sessionId: ProviderSessionId;
   readonly projectRoot: string;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly modelId: ProviderModelId;
 }
 

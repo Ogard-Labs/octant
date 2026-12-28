@@ -4,9 +4,9 @@ import {
   MOBILE_ATTACHMENT_MAX_BYTES,
   mobileAttachmentOffer,
   mobileModeAttachmentOffer,
-  uploadMobileChatAttachment,
-  uploadMobileCodeAttachment,
-  uploadMobileWorkAttachment,
+  uploadMobileFolderlessAttachment,
+  uploadMobileCheckoutAttachment,
+  uploadMobileFolderAttachment,
 } from "./mobileAttachmentClient";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
 import type { MobileModelOption } from "./mobileProviderClient";
@@ -80,7 +80,7 @@ describe("what a phone may attach to a thread", () => {
 describe("uploading a phone attachment to the thread's own route", () => {
   const photo = Uint8Array.from([0xff, 0xd8, 0xff, 0xd9]);
 
-  it("stages a Work photo under the Work thread's identity", async () => {
+  it("stages a Work photo under the folder thread's identity", async () => {
     const { transport, requests } = recordingTransport(() =>
       Response.json({
         attachmentId,
@@ -91,7 +91,7 @@ describe("uploading a phone attachment to the thread's own route", () => {
       }),
     );
 
-    const reference = await uploadMobileWorkAttachment({
+    const reference = await uploadMobileFolderAttachment({
       transport,
       threadId,
       attachmentId,
@@ -116,7 +116,7 @@ describe("uploading a phone attachment to the thread's own route", () => {
     ]);
   });
 
-  it("stages a Code photo under the Code thread's identity", async () => {
+  it("stages a Code photo under the checkout thread's identity", async () => {
     const { transport, requests } = recordingTransport(() =>
       Response.json({
         attachmentId,
@@ -127,7 +127,7 @@ describe("uploading a phone attachment to the thread's own route", () => {
       }),
     );
 
-    await uploadMobileCodeAttachment({
+    await uploadMobileCheckoutAttachment({
       transport,
       threadId,
       attachmentId,
@@ -153,7 +153,7 @@ describe("uploading a phone attachment to the thread's own route", () => {
     const tooLarge = new Uint8Array(MOBILE_ATTACHMENT_MAX_BYTES + 1);
 
     await expect(
-      uploadMobileWorkAttachment({
+      uploadMobileFolderAttachment({
         transport,
         threadId,
         attachmentId,
@@ -163,7 +163,7 @@ describe("uploading a phone attachment to the thread's own route", () => {
       }),
     ).rejects.toMatchObject({ category: "rejected" });
     await expect(
-      uploadMobileCodeAttachment({
+      uploadMobileCheckoutAttachment({
         transport,
         threadId,
         attachmentId,
@@ -173,7 +173,7 @@ describe("uploading a phone attachment to the thread's own route", () => {
       }),
     ).rejects.toMatchObject({ category: "rejected" });
     await expect(
-      uploadMobileChatAttachment({
+      uploadMobileFolderlessAttachment({
         transport,
         threadId,
         attachmentId,
@@ -189,7 +189,7 @@ describe("uploading a phone attachment to the thread's own route", () => {
     const { transport } = recordingTransport(() => new Response("{}", { status: 415 }));
 
     await expect(
-      uploadMobileWorkAttachment({
+      uploadMobileFolderAttachment({
         transport,
         threadId,
         attachmentId,

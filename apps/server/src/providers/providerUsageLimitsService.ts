@@ -64,11 +64,11 @@ export interface ProviderUsageLimitsServiceOptions {
   /**
    * Called, once a scheduled pass has finished without being stopped, with
    * each provider's own reading from it, without the runtime evidence merged in
-   * for display, so the capacity scheduler takes the facts a Chat turn reads.
-   * Only a Chat turn refreshed them before, so on a host that ran only routines
-   * a fact that had gone stale held work until the person sent a Chat turn.
+   * for display, so the capacity scheduler takes the facts a folderless turn reads.
+   * Only a folderless turn refreshed them before, so on a host that ran only routines
+   * a fact that had gone stale held work until the person sent a folderless turn.
    * The pass a person asked for is not passed on itself: for Claude it reads
-   * plan usage, a costlier source a Chat turn never reads. For providers read
+   * plan usage, a costlier source a folderless turn never reads. For providers read
    * through the shared account-usage cache, that pass writes the cache, so the
    * next scheduled pass hands the same reading on. A failure here never fails
    * the usage reading; it is logged once.

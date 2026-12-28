@@ -1,16 +1,17 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   MOBILE_REWIND_NO_FILES_IN_THIS_MODE,
   buildMobileCodeRewindCommand,
   composerAfterRewind,
-  forkMobileChatThread,
-  forkMobileCodeThread,
-  forkMobileWorkThread,
+  forkMobileFolderlessThread,
+  forkMobileCheckoutThread,
+  forkMobileFolderThread,
   mobileCodeRewindFilesOffer,
   previewMobileCodeRewind,
-  rewindMobileChatThread,
-  rewindMobileCodeThread,
-  rewindMobileWorkThread,
+  rewindMobileFolderlessThread,
+  rewindMobileCheckoutThread,
+  rewindMobileFolderThread,
   type MobileInboxRow,
   type MobileRemoteTransport,
   type MobileRewindScope,
@@ -18,10 +19,10 @@ import {
   type MobileTurnTargets,
 } from "@octant/client-runtime";
 import type {
-  ChatThreadView,
+  FolderlessThreadView,
   CodeOperationCommand,
-  CodeThread,
-  WorkThread,
+  ThreadWithCheckout,
+  ThreadWithFolderGrant,
 } from "@octant/contracts";
 import { decidesCodeEffectsByApproval } from "@octant/domain";
 import { MOBILE_COPY } from "../../copy";
@@ -41,7 +42,7 @@ interface OpenRewind {
   readonly rollback?: "native" | "handoff";
   readonly busy: boolean;
   /** The Chat version the sheet was opened on; a rewind confirms only against it. */
-  readonly chatVersion?: number;
+  readonly folderlessThreadVersion?: number;
   readonly message?: string;
 }
 
@@ -58,9 +59,9 @@ export interface ThreadTurnActionsInput {
   readonly refresh: () => Promise<unknown>;
   /** Opens the thread a fork made. */
   readonly onOpenThread: (row: MobileInboxRow) => void;
-  readonly chatThread: ChatThreadView["thread"] | undefined;
-  readonly workThread: WorkThread | undefined;
-  readonly codeThread: CodeThread | undefined;
+  readonly folderlessThread: FolderlessThreadView["thread"] | undefined;
+  readonly folderThread: ThreadWithFolderGrant | undefined;
+  readonly checkoutThread: ThreadWithCheckout | undefined;
   /**
    * Confirms a Code operation (such as an in-place file rewind below Full
    * access) on this phone. Absent on Read only and hub-introduced sessions.
@@ -110,25 +111,25 @@ export function useThreadTurnActions(input: ThreadTurnActionsInput) {
       ui,
       failure: t("The thread could not be forked. This thread is unchanged."),
       run: async () => {
-        if (mode === "chat" && input.chatThread !== undefined) {
-          return forkMobileChatThread({
+        if (mode === THREAD_ROUTE.text && input.folderlessThread !== undefined) {
+          return forkMobileFolderlessThread({
             transport,
-            thread: input.chatThread,
+            thread: input.folderlessThread,
             throughTurnId: throughId,
           });
         }
-        if (mode === "work" && input.workThread !== undefined) {
-          return forkMobileWorkThread({
+        if (mode === THREAD_ROUTE.folder && input.folderThread !== undefined) {
+          return forkMobileFolderThread({
             transport,
-            thread: input.workThread,
+            thread: input.folderThread,
             throughRequestId: throughId,
           });
         }
-        if (mode === "code" && input.codeThread !== undefined) {
-          return forkMobileCodeThread({
+        if (mode === THREAD_ROUTE.checkout && input.checkoutThread !== undefined) {
+          return forkMobileCheckoutThread({
             transport,
-            sourceThreadId: String(input.codeThread.id),
-            sourceTitle: input.codeThread.title,
+            sourceThreadId: String(input.checkoutThread.id),
+            sourceTitle: input.checkoutThread.title,
             throughOperationId: throughId,
           });
         }
@@ -153,9 +154,11 @@ export function useThreadTurnActions(input: ThreadTurnActionsInput) {
       fromId,
       prompt: targets.rewindPrompt,
       busy: false,
-      ...(input.chatThread === undefined ? {} : { chatVersion: input.chatThread.version }),
+      ...(input.folderlessThread === undefined
+        ? {}
+        : { folderlessThreadVersion: input.folderlessThread.version }),
     } as const;
-    if (mode !== "code" || input.codeThread === undefined) {
+    if (mode !== THREAD_ROUTE.checkout || input.checkoutThread === undefined) {
       setOpen({
         ...base,
         removedTurns: targets.removedTurns,
@@ -163,7 +166,7 @@ export function useThreadTurnActions(input: ThreadTurnActionsInput) {
       });
       return;
     }
-    const offer = mobileCodeRewindFilesOffer(input.codeThread.executionPolicy, {
+    const offer = mobileCodeRewindFilesOffer(input.checkoutThread.executionPolicy, {
       canConfirmOnPhone: input.confirmCodeOperation !== undefined,
     });
     if (offer.kind === "conversation-only") {
@@ -175,11 +178,11 @@ export function useThreadTurnActions(input: ThreadTurnActionsInput) {
       return;
     }
     setOpen({ ...base, removedTurns: undefined, files: { kind: "loading" } });
-    const codeThread = input.codeThread;
+    const checkoutThread = input.checkoutThread;
     const result = await guard.guarded(identity, () =>
       previewMobileCodeRewind(transport, {
-        threadId: codeThread.id,
-        checkoutId: codeThread.checkoutId,
+        threadId: checkoutThread.id,
+        checkoutId: checkoutThread.checkoutId,
         fromOperationId: fromId,
       }),
     );
@@ -212,9 +215,9 @@ export function useThreadTurnActions(input: ThreadTurnActionsInput) {
     // The sheet named the turns this rewind removes. If the conversation moved
     // since, the host would take the newer turns out unseen, so ask again.
     if (
-      mode === "chat" &&
-      current.chatVersion !== undefined &&
-      input.chatThread?.version !== current.chatVersion
+      mode === THREAD_ROUTE.text &&
+      current.folderlessThreadVersion !== undefined &&
+      input.folderlessThread?.version !== current.folderlessThreadVersion
     ) {
       setOpen({
         ...current,
@@ -226,26 +229,26 @@ export function useThreadTurnActions(input: ThreadTurnActionsInput) {
     const done =
       current.prompt === undefined ? MOBILE_COPY.rewindDone : MOBILE_COPY.rewindDoneReturned;
     const result = await guard.guarded(identity, async () => {
-      if (mode === "chat" && input.chatThread !== undefined) {
-        await rewindMobileChatThread({
+      if (mode === THREAD_ROUTE.text && input.folderlessThread !== undefined) {
+        await rewindMobileFolderlessThread({
           transport,
-          thread: input.chatThread,
+          thread: input.folderlessThread,
           fromTurnId: current.fromId,
         });
         return { notice: done };
       }
-      if (mode === "work" && input.workThread !== undefined) {
-        const rewound = await rewindMobileWorkThread({
+      if (mode === THREAD_ROUTE.folder && input.folderThread !== undefined) {
+        const rewound = await rewindMobileFolderThread({
           transport,
-          threadId: String(input.workThread.id),
+          threadId: String(input.folderThread.id),
           fromRequestId: current.fromId,
         });
         return { notice: done, prompt: rewound.prompt };
       }
-      if (mode === "code" && input.codeThread !== undefined) {
+      if (mode === THREAD_ROUTE.checkout && input.checkoutThread !== undefined) {
         const command = buildMobileCodeRewindCommand({
-          threadId: input.codeThread.id,
-          checkoutId: input.codeThread.checkoutId,
+          threadId: input.checkoutThread.id,
+          checkoutId: input.checkoutThread.checkoutId,
           fromOperationId: current.fromId,
           scope,
           ...(current.files.kind === "changes"
@@ -254,7 +257,7 @@ export function useThreadTurnActions(input: ThreadTurnActionsInput) {
         });
         if (
           scope !== "conversation" &&
-          decidesCodeEffectsByApproval(input.codeThread.executionPolicy)
+          decidesCodeEffectsByApproval(input.checkoutThread.executionPolicy)
         ) {
           if (input.confirmCodeOperation === undefined) {
             throw new Error(
@@ -266,7 +269,7 @@ export function useThreadTurnActions(input: ThreadTurnActionsInput) {
             return { cancelled: true as const };
           }
         }
-        const rewound = await rewindMobileCodeThread(transport, { command });
+        const rewound = await rewindMobileCheckoutThread(transport, { command });
         return {
           notice:
             rewound.scope === "files"

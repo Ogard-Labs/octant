@@ -1,3 +1,10 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import {
+  type ThreadRoute,
+  THREAD_STREAM_BY_ROUTE,
+  isThreadStream,
+  type ThreadStream,
+} from "@octant/contracts/thread-route";
 import type { EventActor } from "@octant/contracts";
 import { Deferred, Effect, Result, Option, Stream } from "effect";
 import {
@@ -29,7 +36,7 @@ import {
   type WindowId,
 } from "@octant/contracts";
 import { isProviderAllowedByProjectPolicy, resolveModelContextWindow } from "@octant/domain";
-import { unsupportedModelOptionValues } from "@octant/domain/chat-policy";
+import { unsupportedModelOptionValues } from "@octant/domain/folderless-thread-policy";
 import {
   decideReturnCompactionOffer,
   decideSessionCompaction,
@@ -44,7 +51,7 @@ import type {
 } from "@octant/provider-sdk/driver";
 import { heldTurnContext } from "../providers/heldTurnContext";
 import { decodeSpendCeilingReservationId, type SpendCeilingService } from "../spendCeilingService";
-import { WORK_TURN_SAFE_INPUT_TOKENS } from "../work/workTurnContext";
+import { FOLDER_TURN_SAFE_INPUT_TOKENS } from "../folder/folderTurnContext";
 import {
   ContextHarnessError,
   contextSourceKey,
@@ -97,7 +104,7 @@ const refused = (reason: ContextCompactionRefusalReason): ContextCompactionRefus
 /**
  * A runtime compaction is a model call over the whole session that streams
  * nothing until it ends, so the host summary's 30-second bound would end most
- * real ones. It gets the inactivity bound a Code turn has instead.
+ * real ones. It gets the inactivity bound a checkout turn has instead.
  */
 const DEFAULT_RUNTIME_COMPACTION_TIMEOUT_MS = 5 * 60_000;
 /** Bound on stopping the session once the compaction is over or abandoned. */
@@ -109,18 +116,17 @@ const DEFAULT_RUNTIME_SHUTDOWN_TIMEOUT_MS = 3_000;
  */
 const DEFAULT_RUNTIME_SETTLE_GRACE_MS = 1_000;
 
-type ThreadKind = "chat-thread" | "work-thread" | "code-thread";
 type RuntimeCompactionSupport = "supported" | "unsupported" | "unavailable";
 
 export interface SessionCompactionThread {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly projectId?: string;
   readonly providerInstanceId: ProviderInstanceId;
   readonly modelId: ProviderModelId;
   /**
    * The provider policy of the Project the thread's turns are admitted under.
-   * A Work or Code Project carries one; a Chat Project is a virtual container
-   * with none, so a Chat thread supplies none and its provider is never
+   * A folder or checkout Project carries one; a memory Project is a virtual container
+   * with none, so a text thread supplies none and its provider is never
    * policy-refused. Absent on a Project that never set one, and read as
    * allow-all there, as a turn reads it.
    */
@@ -221,20 +227,20 @@ export interface SessionCompactionThreads {
 
 export interface SessionCompactionOptions {
   readonly harness: ContextHarnessService;
-  readonly threads: Partial<Record<ThreadKind, SessionCompactionThreads>>;
+  readonly threads: Partial<Record<ThreadStream, SessionCompactionThreads>>;
   /** Code is always available; only Chat and Work can be turned off. */
-  readonly modeEnabled: (mode: "chat" | "work") => boolean;
+  readonly modeEnabled: (mode: typeof THREAD_ROUTE.text | typeof THREAD_ROUTE.folder) => boolean;
   /**
-   * Who keeps the instance's Chat and Work conversation, read from its driver
+   * Who keeps the instance's folderless and folder conversation, read from its driver
    * kind; undefined for an instance that no longer exists. It must not depend
-   * on readiness: a signed-out runtime still owns its session. A Code thread's
+   * on readiness: a signed-out runtime still owns its session. A checkout thread's
    * session is always kept by a runtime, Octant Harness on a direct endpoint.
    */
   readonly conversationOwner: (
     providerInstanceId: ProviderInstanceId,
   ) => "runtime" | "host" | undefined;
   /**
-   * Whether a window is still open. A rule compacts a Code thread only under
+   * Whether a window is still open. A rule compacts a checkout thread only under
    * an open window, since a closed one could not resume the session and would
    * leave a failed compaction behind. Absent, every window counts as open.
    */
@@ -247,7 +253,7 @@ export interface SessionCompactionOptions {
    */
   readonly runtimeCompaction?: (
     providerInstanceId: ProviderInstanceId,
-    mode: "chat" | "work" | "code",
+    mode: ThreadRoute,
   ) => RuntimeCompactionSupport | undefined;
   /**
    * The instance and model facts the Project's provider policy is judged on
@@ -260,12 +266,12 @@ export interface SessionCompactionOptions {
   ) => { readonly provider: ProviderInstance; readonly model?: ProviderModel } | undefined;
   /**
    * Whether the thread's harness session admits a turn: the same admission
-   * every Chat, Work and Code turn asks before it starts. Absent means every
+   * every folderless, folder and checkout turn asks before it starts. Absent means every
    * turn is admitted.
    */
   readonly harnessAdmission?: (scope: {
     readonly threadId: string;
-    readonly mode: "chat" | "work" | "code";
+    readonly mode: ThreadRoute;
     readonly providerInstanceId: ProviderInstanceId;
     readonly modelId: ProviderModelId;
     readonly projectId?: string;
@@ -373,7 +379,7 @@ export class SessionCompactionService {
 
   /**
    * Whether this caller may compact the thread now, its latest compaction, and
-   * who would compact it. A Code thread has no context plan, so this is the
+   * who would compact it. A checkout thread has no context plan, so this is the
    * only read that tells its window; it decides exactly as {@link start} does.
    */
   state(subject: ContextSubjectRef, principal: Principal): ContextCompactionState {
@@ -450,9 +456,9 @@ export class SessionCompactionService {
 
   /**
    * `windowId` is the window that asked, or for a rule the window whose turn
-   * crossed it. A Code thread's session runs in its checkout, which is
+   * crossed it. A checkout thread's session runs in its checkout, which is
    * resolved under that window's authority as its turns are, so a rule never
-   * compacts a Code thread without one. `cause` is the rule's, when a rule asks.
+   * compacts a checkout thread without one. `cause` is the rule's, when a rule asks.
    */
   start(
     command: CompactSessionCommand,
@@ -475,7 +481,7 @@ export class SessionCompactionService {
     // hold one that has since closed.
     if (
       principal === "host-policy" &&
-      String(subject.aggregateType) === "code-thread" &&
+      String(subject.aggregateType) === "thread.checkout" &&
       (windowId === undefined || this.#options.windowOpen?.(windowId) === false)
     ) {
       return refused("no-session");
@@ -585,7 +591,11 @@ export class SessionCompactionService {
     if (run.owner !== "host") return { kind: "runtime-kept" };
     const { thread, threads } = run;
     const planned = this.#planned(subject);
-    if (planned === undefined || threads.scratchRoot === undefined || thread.mode === "code") {
+    if (
+      planned === undefined ||
+      threads.scratchRoot === undefined ||
+      thread.mode === THREAD_ROUTE.checkout
+    ) {
       return refused("no-session");
     }
     if (harness.preparationWentUnused(subject)) return { kind: "unused-since-compaction" };
@@ -718,10 +728,7 @@ export class SessionCompactionService {
     | undefined {
     const kind = String(subject.aggregateType);
     const threadId = String(subject.aggregateId);
-    const threads =
-      kind === "chat-thread" || kind === "work-thread" || kind === "code-thread"
-        ? this.#options.threads[kind]
-        : undefined;
+    const threads = isThreadStream(kind) ? this.#options.threads[kind] : undefined;
     const thread = threads?.read(threadId);
     if (threads === undefined || thread === undefined) return undefined;
     const owner = this.#owner(threads, thread);
@@ -733,14 +740,14 @@ export class SessionCompactionService {
     if (tokens === undefined) return undefined;
     // A runtime's report, else the plan's, else the model's own window as
     // the request-fitting rules settle it: Octant Harness reports none for a
-    // Code thread, and plans none for it either.
+    // Checkout thread, and plans none for it either.
     const model = this.#options.providerFacts(thread.providerInstanceId, thread.modelId)?.model;
     const contextWindow =
       report?.contextWindow ??
       planned?.latestUsage?.contextWindow ??
       planned?.next.plan.inspection?.modelLimits.contextWindow ??
       (model === undefined ? undefined : resolveModelContextWindow(model)?.contextWindow);
-    // A Code thread on an instance whose driver keeps no conversation of its
+    // A checkout thread on an instance whose driver keeps no conversation of its
     // own runs on Octant Harness, which Octant keeps as it keeps a plan.
     const keeper =
       owner === "host" || this.#options.conversationOwner(thread.providerInstanceId) === "host"
@@ -781,7 +788,7 @@ export class SessionCompactionService {
     const spend = this.#options.spendCeiling?.admit({
       reservationId: spendReservationId,
       threadId: String(subject.aggregateId),
-      threadType: threadTypeOf(thread),
+      threadType: THREAD_STREAM_BY_ROUTE[thread.mode],
       ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
       turnUpperBoundTokens: upperBound,
       countsAsTurn: false,
@@ -880,7 +887,7 @@ export class SessionCompactionService {
     const threadId = String(command.subject.aggregateId);
     let usage: ReportedCompactionUsage | undefined;
     try {
-      if (threads.scratchRoot === undefined || thread.mode === "code") {
+      if (threads.scratchRoot === undefined || thread.mode === THREAD_ROUTE.checkout) {
         throw new Error("The host plans no conversation for this thread.");
       }
       const scratchRoot = await threads.scratchRoot(threadId);
@@ -1023,7 +1030,7 @@ export class SessionCompactionService {
   /**
    * Writes the summary a move to another provider carries, with the thread's
    * own provider, from the conversation the host holds for it: Chat's and
-   * Work's turns, or a Code thread's public prompts and replies. A summary
+   * Work's turns, or a checkout thread's public prompts and replies. A summary
    * that fails leaves the compaction to go on without one.
    */
   async #writeHandover(
@@ -1305,10 +1312,7 @@ export class SessionCompactionService {
     const { harness } = this.#options;
     const kind = String(subject.aggregateType);
     const threadId = String(subject.aggregateId);
-    const threads =
-      kind === "chat-thread" || kind === "work-thread" || kind === "code-thread"
-        ? this.#options.threads[kind]
-        : undefined;
+    const threads = isThreadStream(kind) ? this.#options.threads[kind] : undefined;
     const thread = threads?.read(threadId);
     const owner = this.#owner(threads, thread);
     // Undefined while the runtime has not been observed: it may compact once
@@ -1349,7 +1353,7 @@ export class SessionCompactionService {
       owner === "host" &&
       thread !== undefined &&
       threads?.conversation !== undefined &&
-      thread.mode !== "code"
+      thread.mode !== THREAD_ROUTE.checkout
         ? harness.previewSessionCompaction({
             subject,
             providerInstanceId: thread.providerInstanceId,
@@ -1407,7 +1411,7 @@ export class SessionCompactionService {
         : this.#options.spendCeiling?.snapshot({
             principalKind: "local-window",
             threadId,
-            threadType: threadTypeOf(thread),
+            threadType: THREAD_STREAM_BY_ROUTE[thread.mode],
             ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
             ...(compactionBound === undefined ? {} : { turnUpperBoundTokens: compactionBound }),
           });
@@ -1429,7 +1433,7 @@ export class SessionCompactionService {
 
   /**
    * Who keeps the thread's conversation. A kind with no compaction support of
-   * its own is a runtime's that cannot compact; a Code thread's session is
+   * its own is a runtime's that cannot compact; a checkout thread's session is
    * always a runtime's, Octant Harness included.
    */
   #owner(
@@ -1438,7 +1442,7 @@ export class SessionCompactionService {
   ): "host" | "runtime" {
     if (threads === undefined) return "runtime";
     if (thread === undefined) return "host";
-    if (thread.mode === "code") return "runtime";
+    if (thread.mode === THREAD_ROUTE.checkout) return "runtime";
     return this.#options.conversationOwner(thread.providerInstanceId) === "runtime"
       ? "runtime"
       : "host";
@@ -1523,7 +1527,7 @@ export class SessionCompactionService {
   }
 
   #modeEnabled(thread: SessionCompactionThread): boolean {
-    return thread.mode === "code" || this.#options.modeEnabled(thread.mode);
+    return thread.mode === THREAD_ROUTE.checkout || this.#options.modeEnabled(thread.mode);
   }
 
   /**
@@ -1556,22 +1560,14 @@ function started(record: ContextCompactionRecord): ContextCommandResult {
 
 /**
  * The most a compaction's own request may spend: the plan's safe input budget
- * where the host plans the thread, or the bound a Code turn is admitted under.
+ * where the host plans the thread, or the bound a checkout turn is admitted under.
  */
 function upperBoundTokens(planned: ContextInspectorSnapshot | undefined): number {
-  return planned?.next.plan.safeInputBudget ?? WORK_TURN_SAFE_INPUT_TOKENS;
+  return planned?.next.plan.safeInputBudget ?? FOLDER_TURN_SAFE_INPUT_TOKENS;
 }
 
 function spentTokens(usage: ReportedCompactionUsage | undefined): number {
   return usage === undefined ? 0 : usage.inputTokens + usage.outputTokens;
-}
-
-function threadTypeOf(thread: SessionCompactionThread): ThreadKind {
-  return thread.mode === "chat"
-    ? "chat-thread"
-    : thread.mode === "work"
-      ? "work-thread"
-      : "code-thread";
 }
 
 function subjectKey(subject: ContextSubjectRef): string {

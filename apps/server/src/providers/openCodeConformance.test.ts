@@ -7,7 +7,7 @@ import {
   runProviderConformance,
   runSessionCompactionConformance,
 } from "@octant/provider-sdk/conformance";
-import { runProviderChatConformance } from "@octant/provider-sdk/chat-conformance";
+import { runProviderThreadConformance } from "@octant/provider-sdk/thread-conformance";
 import type { Event } from "@opencode-ai/sdk/v2/types";
 import { mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -21,9 +21,9 @@ import {
   type OpenCodeClientPort,
 } from "./openCodeDriver";
 import {
-  recordProviderChatConformanceEvidence,
+  recordProviderThreadConformanceEvidence,
   recordProviderConformanceEvidence,
-} from "./chatProviderMatrixEvidence.test-support";
+} from "./folderlessProviderMatrixEvidence.test-support";
 import { ProviderRuntimeRegistry } from "./providerRuntimeRegistry";
 
 const instanceId = decodeProviderInstanceId("80000000-0000-4000-8000-000000000201");
@@ -172,7 +172,7 @@ describe("OpenCode provider conformance", () => {
       isReleased: () => released,
     });
     const chatEvidence = await withProcessPlatform("darwin", () =>
-      runProviderChatConformance({
+      runProviderThreadConformance({
         driver,
         probeInput: { instanceId },
         acquireInput: { instanceId, projectRoot },
@@ -210,7 +210,7 @@ describe("OpenCode provider conformance", () => {
       }),
     );
     recordProviderConformanceEvidence("opencode", evidence);
-    recordProviderChatConformanceEvidence("opencode", chatEvidence);
+    recordProviderThreadConformanceEvidence("opencode", chatEvidence);
     expect(evidence).toEqual({
       probed: true,
       capabilityHonest: true,
@@ -229,7 +229,7 @@ describe("OpenCode provider conformance", () => {
     expect(chatEvidence).toMatchObject({ appManagedToolRoundTrip: true, released: true });
   });
 
-  it("completes a Code turn from recorded 2.x session fixtures", async () => {
+  it("completes a checkout turn from recorded 2.x session fixtures", async () => {
     const codeSource = new EventSourceFixture();
     const codeDriver = makeHarnessDriver(codeSource, {
       onPrompt: (sessionId) => {
@@ -544,7 +544,7 @@ describe("OpenCode provider conformance", () => {
     });
   });
 
-  it("offers a 2.x Chat turn once the jail serves a Git work tree", async () => {
+  it("offers a 2.x folderless turn once the jail serves a Git work tree", async () => {
     const chatSource = new EventSourceFixture();
     const chatDriver = makeHarnessDriver(chatSource, {
       onPrompt: () => undefined,
@@ -592,7 +592,7 @@ describe("OpenCode provider conformance", () => {
     );
     expect(probe.capabilities.appManagedTools).toBe("supported");
     const evidence = await withProcessPlatform("darwin", () =>
-      runProviderChatConformance({
+      runProviderThreadConformance({
         driver: chatDriver.driver,
         probeInput: { instanceId },
         acquireInput: { instanceId, projectRoot, mode: "chat" },
@@ -620,7 +620,7 @@ describe("OpenCode provider conformance", () => {
     // The harness requires a turn with tools to fail as `unsupported` rather
     // than run without them.
     const evidence = await withProcessPlatform("darwin", () =>
-      runProviderChatConformance({
+      runProviderThreadConformance({
         driver: chatDriver.driver,
         probeInput: { instanceId },
         acquireInput: { instanceId, projectRoot, mode: "chat" },

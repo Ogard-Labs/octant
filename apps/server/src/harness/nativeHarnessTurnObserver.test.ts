@@ -82,13 +82,27 @@ describe("native harness turn observer", () => {
     ).toEqual({ kind: "paused", status: "recovery-required", detail: "Restarted." });
   });
 
-  it("tells a Work harness lead it can run commands, now that Work has the shell", () => {
-    const text = observer(true)
-      .subject.contextFor({ ...scope, mode: "work" })
-      .map((block) => block.text)
-      .join("\n");
-    expect(text).toContain("run commands in it with bash");
-    expect(text).not.toMatch(/no shell/i);
+  it.each([
+    ["work", "folder", "bash"],
+    ["code", "checkout", "Run the repository's own checks"],
+  ] as const)(
+    "explains command access to the lead for a %s turn",
+    (mode, resource, instruction) => {
+      const blocks = observer().subject.contextFor({ ...scope, mode });
+      const commands = blocks.find(
+        (block) => block.kind === "instructions" && block.text.includes("run commands"),
+      );
+      expect(commands?.text).toContain(resource);
+      expect(commands?.text).toContain(instruction);
+      expect(commands?.text).toContain("the thread's access level");
+      expect(blocks.map((block) => block.text).join("\n")).not.toMatch(/no shell/i);
+    },
+  );
+
+  it("keeps shell access out of a lead's instructions without a folder", () => {
+    const blocks = observer().subject.contextFor({ ...scope, mode: "chat" });
+    expect(blocks.some((block) => block.text.includes("no filesystem and no shell"))).toBe(true);
+    expect(blocks.some((block) => block.text.includes("run commands with bash"))).toBe(false);
   });
 
   it("puts the stable instructions in front of a harness turn and nothing in front of others", () => {
@@ -124,7 +138,7 @@ describe("native harness turn observer", () => {
     expect(done.some((block) => block.kind === "work-item")).toBe(false);
   });
 
-  it("gives Work and Code turns the registered servers as notes, and Chat none", () => {
+  it("includes registered server notes only for turns with a folder or checkout", () => {
     const notes = () => "The person registered these servers for SSH.";
     for (const mode of ["work", "code"] as const) {
       const context = observer(true, undefined, undefined, notes).subject.contextFor({
@@ -144,7 +158,7 @@ describe("native harness turn observer", () => {
     expect(unreadable[0]?.kind).toBe("instructions");
   });
 
-  it("gives a provider runtime's own Work and Code turns the same server notes, and a harness turn none twice", () => {
+  it("gives the provider runtime the same server notes without repeating them on a harness turn", () => {
     const asked: Array<string | undefined> = [];
     const notes = (projectId: string | undefined) => {
       asked.push(projectId);

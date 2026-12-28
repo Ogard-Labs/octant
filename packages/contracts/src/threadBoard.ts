@@ -2,7 +2,7 @@ import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 
 /**
- * Runtime-derived status of a Work or Code thread on the thread board. It
+ * Runtime-derived status of a folder or checkout thread on the thread board. It
  * mirrors the domain `deriveThreadBoardStatus` result: always projected from
  * authoritative runtime, recovery, and delivery-target evidence, never assigned
  * by hand. Ambiguous or stale evidence can never produce `done`.

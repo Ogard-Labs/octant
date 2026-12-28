@@ -1,3 +1,4 @@
+import { THREAD_ROUTES, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   CODE_PROJECT_PULL_REQUEST_AUTO_FIX_MAX_ATTEMPTS,
   CODE_PROJECT_PULL_REQUEST_WATCH_LIFETIME_DAYS,
@@ -88,13 +89,14 @@ import {
 } from "@octant/contracts/thread-tool-steps";
 import { DEFAULT_SIDEBAR_BACKGROUND } from "@octant/contracts/theme";
 import { DEFAULT_AVATAR_ACCENT, DEFAULT_USER_AVATAR } from "@octant/contracts/user-profile";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectId } from "@octant/contracts/projects";
-import type { ChatThreadId, CodeEnvironmentObservation } from "@octant/contracts";
+import type { ThreadId, CheckoutEnvironmentObservation } from "@octant/contracts";
 import { browserProfileKey, resolveRememberedBrowserProfileSites } from "./browserProfilePolicy";
 import { trimTrailingSlashes } from "./trimTrailing";
 import { resolveAvailableMode } from "./modePolicy";
 import { DEFAULT_SETTLE_AFTER_INACTIVE_DAYS } from "./threadCompletionPolicy";
+import { NEW_THREAD_TITLE } from "./threadScopeLabels";
 
 export const MAX_LAYOUT_DEPTH = 6;
 export const MAX_WORKSPACE_PANES = 8;
@@ -123,30 +125,24 @@ export class ShellPolicyRejected extends Error {
 }
 
 const DEFAULT_IDS = {
-  chat: {
+  [THREAD_ROUTE.text]: {
     nodeId: decodeLayoutNodeId("01000000-0000-4000-8000-000000000001"),
     paneId: decodePaneId("01000000-0000-4000-8000-000000000002"),
     tabId: decodeWorkspaceTabId("01000000-0000-4000-8000-000000000003"),
   },
-  work: {
+  [THREAD_ROUTE.folder]: {
     nodeId: decodeLayoutNodeId("02000000-0000-4000-8000-000000000001"),
     paneId: decodePaneId("02000000-0000-4000-8000-000000000002"),
     tabId: decodeWorkspaceTabId("02000000-0000-4000-8000-000000000003"),
   },
-  code: {
+  [THREAD_ROUTE.checkout]: {
     nodeId: decodeLayoutNodeId("03000000-0000-4000-8000-000000000001"),
     paneId: decodePaneId("03000000-0000-4000-8000-000000000002"),
     tabId: decodeWorkspaceTabId("03000000-0000-4000-8000-000000000003"),
   },
 } as const;
 
-const MODE_TITLES: Record<OctantMode, string> = {
-  chat: "Welcome to Chat",
-  work: "Welcome to Work",
-  code: "New task",
-};
-
-export function defaultContextKey(mode: OctantMode): WorkspaceContextKey {
+export function defaultContextKey(mode: ThreadRoute): WorkspaceContextKey {
   return {
     host: LOCAL_HOST_ID,
     mode,
@@ -156,7 +152,7 @@ export function defaultContextKey(mode: OctantMode): WorkspaceContextKey {
 }
 
 export function contextKeyForProject(
-  mode: OctantMode,
+  mode: ThreadRoute,
   host: HostId,
   projectId: ProjectId,
   boundRoot: string | null,
@@ -172,7 +168,7 @@ function reject(code: ShellPolicyRejectionCode, message: string): never {
   throw new ShellPolicyRejected(code, message);
 }
 
-function defaultLayout(mode: OctantMode): WorkspacePane {
+function defaultLayout(mode: ThreadRoute): WorkspacePane {
   const ids = DEFAULT_IDS[mode];
   return {
     kind: "pane",
@@ -187,9 +183,11 @@ function defaultLayout(mode: OctantMode): WorkspacePane {
  * surface that no longer resolves, reusing the old surface's id so the pane
  * keeps a stable identity instead of presenting a dead view with a Retry.
  */
-export function workspaceWelcomeSurface(mode: OctantMode, id: WorkspaceTabId): WorkspaceTab {
-  return { kind: "welcome", id, mode, title: MODE_TITLES[mode] };
+export function workspaceWelcomeSurface(mode: ThreadRoute, id: WorkspaceTabId): WorkspaceTab {
+  return { kind: "welcome", id, mode, title: NEW_THREAD_TITLE };
 }
+
+export { workspaceWelcomeTitle } from "./workspaceTitleMigration";
 
 /**
  * Whether replies in this mode predict the person's next message. Absent
@@ -200,7 +198,7 @@ export function nextMessageSuggestionsOn(
   settings:
     | { readonly nextMessageSuggestions?: ShellSettings["nextMessageSuggestions"] | undefined }
     | undefined,
-  mode: OctantMode,
+  mode: ThreadRoute,
 ): boolean {
   const setting = settings?.nextMessageSuggestions;
   if (setting === undefined) return true;
@@ -209,8 +207,8 @@ export function nextMessageSuggestionsOn(
 
 export function defaultShellSettings(): ShellSettings {
   return {
-    chatEnabled: true,
-    workEnabled: true,
+    textThreadsEnabled: true,
+    folderThreadsEnabled: true,
     // Wide enough for a thread's title to be read rather than guessed: at 232px
     // a two-line row showed about twenty characters of it.
     sidebarWidth: 280,
@@ -376,13 +374,13 @@ export interface EnvironmentSectionCapabilities {
 }
 
 export function filterEnvironmentSections(
-  mode: OctantMode,
+  mode: ThreadRoute,
   capabilities: EnvironmentSectionCapabilities,
 ): ReadonlyArray<EnvironmentSectionDescriptor> {
-  if (mode === "chat") {
+  if (mode === THREAD_ROUTE.text) {
     const hasAuthoritativeContext = capabilities.hasAuthoritativeContext ?? true;
     const hasProjectMemory = capabilities.hasProjectMemory ?? true;
-    const contextUnavailableReason = "Chat context is unavailable.";
+    const contextUnavailableReason = "Thread context is unavailable.";
     return [
       section(
         "project-context",
@@ -395,7 +393,7 @@ export function filterEnvironmentSections(
         "Memory",
         hasAuthoritativeContext && hasProjectMemory,
         hasAuthoritativeContext
-          ? "File this thread in a Chat Project to use shared memory."
+          ? "File this thread in a Project to use shared memory."
           : contextUnavailableReason,
       ),
       section("attachments", "Attachments", hasAuthoritativeContext, contextUnavailableReason),
@@ -403,7 +401,7 @@ export function filterEnvironmentSections(
       section("recap", "Recap", hasAuthoritativeContext, contextUnavailableReason),
     ];
   }
-  if (mode === "work") {
+  if (mode === THREAD_ROUTE.folder) {
     return [
       section(
         "confined-root",
@@ -490,38 +488,38 @@ export function buildCompactIdentity(input: {
   return { host: input.host, label: input.label, detail: input.detail, status: input.status };
 }
 
-export type ChatEnvironmentControllerStatus =
+export type FolderlessThreadEnvironmentControllerStatus =
   | "loading"
   | "ready"
   | "disconnected"
   | "conflict-reload";
 
-export interface ChatEnvironmentProjectionInput {
-  readonly controllerStatus: ChatEnvironmentControllerStatus;
+export interface FolderlessThreadEnvironmentProjectionInput {
+  readonly controllerStatus: FolderlessThreadEnvironmentControllerStatus;
   readonly hasAuthoritativeThread: boolean;
   readonly projectName?: string;
   readonly threadHasProject: boolean;
 }
 
-export interface ChatEnvironmentProjection {
+export interface FolderlessThreadEnvironmentProjection {
   readonly identity: EnvironmentCompactIdentity;
   readonly sections: ReadonlyArray<EnvironmentSectionDescriptor>;
 }
 
 /**
- * Project authoritative Chat thread context into the thread-local Environment.
+ * Project authoritative text thread context into the thread-local Environment.
  * Chat never gains filesystem, Git, terminal, artifact, or approval authority.
  * A missing referenced Project fails closed; an unfiled thread remains an
  * explicit virtual context without Project-scoped memory.
  */
-export function deriveChatEnvironmentProjection(
-  input: ChatEnvironmentProjectionInput,
-): ChatEnvironmentProjection {
-  const identity = deriveChatEnvironmentIdentity(input);
+export function deriveFolderlessThreadEnvironmentProjection(
+  input: FolderlessThreadEnvironmentProjectionInput,
+): FolderlessThreadEnvironmentProjection {
+  const identity = deriveFolderlessThreadEnvironmentIdentity(input);
   const hasAuthoritativeContext = identity.status === "available";
   return {
     identity,
-    sections: filterEnvironmentSections("chat", {
+    sections: filterEnvironmentSections(THREAD_ROUTE.text, {
       hasBoundRoot: false,
       hasAuthoritativeContext,
       hasProjectMemory:
@@ -530,13 +528,13 @@ export function deriveChatEnvironmentProjection(
   };
 }
 
-function deriveChatEnvironmentIdentity(
-  input: ChatEnvironmentProjectionInput,
+function deriveFolderlessThreadEnvironmentIdentity(
+  input: FolderlessThreadEnvironmentProjectionInput,
 ): EnvironmentCompactIdentity {
   if (input.controllerStatus === "disconnected") {
     return buildCompactIdentity({
       host: LOCAL_HOST_ID,
-      label: input.projectName ?? "Chat",
+      label: input.projectName ?? "Thread",
       detail: "Reconnecting",
       status: "disconnected",
     });
@@ -544,7 +542,7 @@ function deriveChatEnvironmentIdentity(
   if (input.controllerStatus === "loading") {
     return buildCompactIdentity({
       host: LOCAL_HOST_ID,
-      label: "Chat",
+      label: "Thread",
       detail: "Loading context",
       status: "recovery",
     });
@@ -552,7 +550,7 @@ function deriveChatEnvironmentIdentity(
   if (input.controllerStatus === "conflict-reload") {
     return buildCompactIdentity({
       host: LOCAL_HOST_ID,
-      label: input.projectName ?? "Chat",
+      label: input.projectName ?? "Thread",
       detail: "Refreshing context",
       status: "recovery",
     });
@@ -560,7 +558,7 @@ function deriveChatEnvironmentIdentity(
   if (!input.hasAuthoritativeThread) {
     return buildCompactIdentity({
       host: LOCAL_HOST_ID,
-      label: "Chat",
+      label: "Thread",
       detail: "Context unavailable",
       status: "unavailable",
     });
@@ -568,7 +566,7 @@ function deriveChatEnvironmentIdentity(
   if (input.threadHasProject && input.projectName === undefined) {
     return buildCompactIdentity({
       host: LOCAL_HOST_ID,
-      label: "Chat",
+      label: "Thread",
       detail: "Project unavailable",
       status: "unavailable",
     });
@@ -591,26 +589,26 @@ function deriveChatEnvironmentIdentity(
 
 /**
  * Controller status for a thread environment, mirroring the renderer-side
- * `useCodeEnvironmentController` status without coupling the pure domain layer
+ * `useCheckoutEnvironmentController` status without coupling the pure domain layer
  * to React. The domain only needs to know whether facts are loading, ready,
  * unreachable, or idle (no project bound).
  */
-export type CodeEnvironmentControllerStatus = "idle" | "loading" | "ready" | "error";
+export type CheckoutEnvironmentControllerStatus = "idle" | "loading" | "ready" | "error";
 
-export interface CodeEnvironmentProjectionInput {
-  readonly observation: CodeEnvironmentObservation | undefined;
+export interface CheckoutEnvironmentProjectionInput {
+  readonly observation: CheckoutEnvironmentObservation | undefined;
   readonly projectName: string;
-  readonly controllerStatus: CodeEnvironmentControllerStatus;
+  readonly controllerStatus: CheckoutEnvironmentControllerStatus;
 }
 
-export interface CodeEnvironmentProjection {
+export interface CheckoutEnvironmentProjection {
   readonly identity: EnvironmentCompactIdentity;
   readonly sections: ReadonlyArray<EnvironmentSectionDescriptor>;
   readonly verifiedPlainFolder: boolean;
 }
 
 /**
- * Project an authoritative {@link CodeEnvironmentObservation} into the compact
+ * Project an authoritative {@link CheckoutEnvironmentObservation} into the compact
  * identity and capability-valid Code sections consumed by the thread
  * Environment panel. The identity follows the authoritative thread
  * environment/worktree: `local` host (Code is local-only for now), the project
@@ -618,41 +616,41 @@ export interface CodeEnvironmentProjection {
  * the controller + observation so unavailable, stale, disconnected, and
  * recovery states stay distinguishable in the compact control.
  */
-export function deriveCodeEnvironmentProjection(
-  input: CodeEnvironmentProjectionInput,
-): CodeEnvironmentProjection {
-  const identity = deriveCodeEnvironmentIdentity(input);
+export function deriveCheckoutEnvironmentProjection(
+  input: CheckoutEnvironmentProjectionInput,
+): CheckoutEnvironmentProjection {
+  const identity = deriveCheckoutEnvironmentIdentity(input);
   const hasGitCheckout = input.observation?.status === "ready";
   const verifiedPlainFolder =
     input.observation?.status === "unavailable" && input.observation.verifiedPlainFolder === true;
-  const sections = filterEnvironmentSections("code", {
+  const sections = filterEnvironmentSections(THREAD_ROUTE.checkout, {
     hasBoundRoot: hasGitCheckout || verifiedPlainFolder,
     hasGitCheckout,
   });
   return { identity, sections, verifiedPlainFolder };
 }
 
-export interface WorkEnvironmentProjectionInput {
+export interface FolderEnvironmentProjectionInput {
   readonly projectName: string;
   readonly boundRoot?: string;
 }
 
-export interface WorkEnvironmentProjection {
+export interface FolderEnvironmentProjection {
   readonly identity: EnvironmentCompactIdentity;
   readonly sections: ReadonlyArray<EnvironmentSectionDescriptor>;
 }
 
 /**
- * Project a Work Project binding into a compact identity and capability-valid
+ * Project a folder Project binding into a compact identity and capability-valid
  * Environment sections. Artifact and approval bodies remain gated by their
  * owning contracts; this projection only exposes the confined root.
  */
-export function deriveWorkEnvironmentProjection(
-  input: WorkEnvironmentProjectionInput,
-): WorkEnvironmentProjection {
+export function deriveFolderEnvironmentProjection(
+  input: FolderEnvironmentProjectionInput,
+): FolderEnvironmentProjection {
   const boundRoot = input.boundRoot?.trim();
   const hasBoundRoot = boundRoot !== undefined && boundRoot.length > 0;
-  const sections = filterEnvironmentSections("work", { hasBoundRoot });
+  const sections = filterEnvironmentSections(THREAD_ROUTE.folder, { hasBoundRoot });
   if (!hasBoundRoot || boundRoot === undefined) {
     return {
       identity: buildCompactIdentity({
@@ -681,8 +679,8 @@ function confinedRootDetail(boundRoot: string): string {
   return segments.at(-1) ?? trimmed;
 }
 
-function deriveCodeEnvironmentIdentity(
-  input: CodeEnvironmentProjectionInput,
+function deriveCheckoutEnvironmentIdentity(
+  input: CheckoutEnvironmentProjectionInput,
 ): EnvironmentCompactIdentity {
   const { controllerStatus, observation, projectName } = input;
   if (controllerStatus === "loading") {
@@ -728,13 +726,13 @@ function deriveCodeEnvironmentIdentity(
   return buildCompactIdentity({
     host: LOCAL_HOST_ID,
     label: projectName,
-    detail: codeEnvironmentDetail(observation),
+    detail: checkoutEnvironmentDetail(observation),
     status: "available",
   });
 }
 
-function codeEnvironmentDetail(
-  observation: Extract<CodeEnvironmentObservation, { status: "ready" }>,
+function checkoutEnvironmentDetail(
+  observation: Extract<CheckoutEnvironmentObservation, { status: "ready" }>,
 ): string {
   if (observation.branch.kind === "detached") {
     return `detached ${observation.branch.oid.slice(0, 12)}`;
@@ -745,21 +743,21 @@ function codeEnvironmentDetail(
 export function defaultWindowWorkspace(windowId: WindowId): WindowWorkspace {
   return {
     windowId,
-    activeMode: "chat",
+    activeMode: THREAD_ROUTE.text,
     layouts: {
-      chat: defaultLayout("chat"),
-      work: defaultLayout("work"),
-      code: defaultLayout("code"),
+      [THREAD_ROUTE.text]: defaultLayout(THREAD_ROUTE.text),
+      [THREAD_ROUTE.folder]: defaultLayout(THREAD_ROUTE.folder),
+      [THREAD_ROUTE.checkout]: defaultLayout(THREAD_ROUTE.checkout),
     },
     activePaneIds: {
-      chat: DEFAULT_IDS.chat.paneId,
-      work: DEFAULT_IDS.work.paneId,
-      code: DEFAULT_IDS.code.paneId,
+      [THREAD_ROUTE.text]: DEFAULT_IDS[THREAD_ROUTE.text].paneId,
+      [THREAD_ROUTE.folder]: DEFAULT_IDS[THREAD_ROUTE.folder].paneId,
+      [THREAD_ROUTE.checkout]: DEFAULT_IDS[THREAD_ROUTE.checkout].paneId,
     },
     contextByMode: {
-      chat: defaultContextKey("chat"),
-      work: defaultContextKey("work"),
-      code: defaultContextKey("code"),
+      [THREAD_ROUTE.text]: defaultContextKey(THREAD_ROUTE.text),
+      [THREAD_ROUTE.folder]: defaultContextKey(THREAD_ROUTE.folder),
+      [THREAD_ROUTE.checkout]: defaultContextKey(THREAD_ROUTE.checkout),
     },
     stowedLayouts: [],
     version: 0 as WindowWorkspace["version"],
@@ -1045,7 +1043,7 @@ interface LayoutStats {
 }
 
 function validateLayout(
-  mode: OctantMode,
+  mode: ThreadRoute,
   context: WorkspaceContextKey,
   layout: WorkspaceLayoutNode,
   seenNodeIds: Set<LayoutNodeId>,
@@ -1109,7 +1107,7 @@ function validateLayout(
 
 function validateTabContext(
   tab: WorkspaceTab,
-  mode: OctantMode,
+  mode: ThreadRoute,
   context: WorkspaceContextKey,
 ): void {
   if (context.mode !== mode) {
@@ -1141,11 +1139,11 @@ function validateTabContext(
     }
   }
   if (tab.kind === "canvas") {
-    // A tab naming no Project shows a Canvas owned by a Chat thread outside
+    // A tab naming no Project shows a Canvas owned by a text thread outside
     // every Project; it rests in Chat whatever Project the context binds,
     // because the Canvas itself has none to match.
     if (tab.projectId === null) {
-      if (mode !== "chat") {
+      if (mode !== THREAD_ROUTE.text) {
         reject("invalid-layout", "an artifact tab naming no Project rests only in the chat layout");
       }
     } else if (context.projectId === null) {
@@ -1167,7 +1165,7 @@ export function validateWorkspace(workspace: WindowWorkspace): WindowWorkspace {
   const activeModePaneIds = new Set<PaneId>();
   let totalPanes = 0;
 
-  for (const mode of ["chat", "work", "code"] as const) {
+  for (const mode of THREAD_ROUTES) {
     const context = workspace.contextByMode[mode];
     const stats = validateLayout(
       mode,
@@ -1273,7 +1271,7 @@ function isWelcomeOnlyLayout(layout: WorkspaceLayoutNode): layout is WorkspacePa
   return layout.kind === "pane" && layout.surface.kind === "welcome";
 }
 
-function stowOutgoingLayout(workspace: WindowWorkspace, mode: OctantMode): WindowWorkspace {
+function stowOutgoingLayout(workspace: WindowWorkspace, mode: ThreadRoute): WindowWorkspace {
   const layout = workspace.layouts[mode];
   if (isWelcomeOnlyLayout(layout)) return workspace;
   const context = workspace.contextByMode[mode];
@@ -1293,7 +1291,7 @@ function stowOutgoingLayout(workspace: WindowWorkspace, mode: OctantMode): Windo
 
 function restoreDestinationLayout(
   workspace: WindowWorkspace,
-  mode: OctantMode,
+  mode: ThreadRoute,
   candidate: WorkspaceContextKey,
   surface: WorkspaceTab,
 ): WindowWorkspace {
@@ -1457,7 +1455,7 @@ function stampPaneContext(
  */
 export function admissionSet(
   workspace: WindowWorkspace,
-  mode: OctantMode,
+  mode: ThreadRoute,
 ): ReadonlyArray<ProjectId> {
   const projects: Array<ProjectId> = [];
   const lead = workspace.contextByMode[mode].projectId;
@@ -1478,7 +1476,7 @@ export function admissionSet(
 /** The context of a mode's active pane: its own when it holds another Project, else the lead's. */
 export function activePaneContext(
   workspace: WindowWorkspace,
-  mode: OctantMode,
+  mode: ThreadRoute,
 ): WorkspaceContextKey {
   const lead = workspace.contextByMode[mode];
   const pane = findPane(workspace.layouts[mode], workspace.activePaneIds[mode]);
@@ -1487,9 +1485,9 @@ export function activePaneContext(
 
 /** A thread standing on a window's Zen desk, with the Project it belongs to now. */
 export interface DeskThread {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
-  /** `null` for a Chat thread outside every Project. */
+  /** `null` for a text thread outside every Project. */
   readonly projectId: ProjectId | null;
 }
 
@@ -1506,12 +1504,12 @@ export interface WindowReach extends Pick<WindowWorkspace, "contextByMode" | "la
 /**
  * Whether one mode of a window reaches a Project: its lead's, a visible
  * pane's, or that of a thread on the Zen desk in front of it.
- * `null` asks about Chat threads outside every Project, which a window reaches
+ * `null` asks about text threads outside every Project, which a window reaches
  * when its lead, one of its panes or a thread on that desk names no Project.
  */
 export function windowAdmitsProject(
   reach: WindowReach,
-  mode: OctantMode,
+  mode: ThreadRoute,
   projectId: ProjectId | null,
 ): boolean {
   const lead = reach.contextByMode[mode].projectId;
@@ -1538,10 +1536,7 @@ export function windowAdmitsProject(
  * and other surfaces stay refused with the thread's record gone.
  */
 function opensAsTombstone(tab: WorkspaceTab, resolves: WorkspaceContextResolves): boolean {
-  return (
-    (tab.kind === "chat-thread" || tab.kind === "code-overview" || tab.kind === "work-thread") &&
-    resolves.departedThread?.(tab) === true
-  );
+  return tab.kind === "thread" && resolves.departedThread?.(tab) === true;
 }
 
 export function resolveWorkspaceContext(
@@ -1558,7 +1553,7 @@ export function resolveWorkspaceContext(
     }
     if (
       candidate === undefined ||
-      (candidate.projectId === null && operation.mode !== "chat") ||
+      (candidate.projectId === null && operation.mode !== THREAD_ROUTE.text) ||
       candidate.mode !== operation.mode ||
       ("mode" in operation.surface && operation.surface.mode !== operation.mode)
     ) {
@@ -1600,16 +1595,14 @@ export function resolveWorkspaceContext(
   if (tab.kind === "files") {
     if (current.boundRoot === null) {
       throw new WorkspaceContextRejected(
-        `${tab.kind} surfaces require a bound ${mode === "work" ? "folder" : "repository"} Project. Open a Project first.`,
+        `${tab.kind} surfaces require a bound ${mode === THREAD_ROUTE.folder ? "folder" : "repository"} Project. Open a Project first.`,
       );
     }
     return workspace;
   }
 
   if (tab.kind === "browser" && tab.threadId === undefined) {
-    throw new WorkspaceContextRejected(
-      "Browser requires one exact owning thread. Open it from a Work or Code thread.",
-    );
+    throw new WorkspaceContextRejected("Open Browser from a thread with access to a folder.");
   }
 
   if (tab.kind === "preview") {
@@ -1686,9 +1679,7 @@ export function resolveWorkspaceContext(
     // context must fail closed rather than journaling a durable tab with no
     // authoritative Project binding.
     if (
-      tab.kind === "chat-thread" ||
-      tab.kind === "code-overview" ||
-      tab.kind === "work-thread" ||
+      tab.kind === "thread" ||
       tab.kind === "code-file" ||
       tab.kind === "code-terminal" ||
       tab.kind === "code-test" ||
@@ -1743,9 +1734,9 @@ export function resolveSurfaceDescriptors(
   context: WorkspaceContextKey,
 ): ReadonlyArray<WorkspaceSurfaceDescriptor> {
   const hasBoundRoot = context.boundRoot !== null;
-  // terminal, diff, and git-review surfaces require an active Code thread
+  // terminal, diff, and git-review surfaces require an active checkout thread
   // context and are not independently launchable from the New Tab launcher;
-  // they are opened within a Code thread via the code surface controls.
+  // they are opened within a checkout thread via the code surface controls.
   return [
     { kind: "thread", label: "Thread", available: true },
     { kind: "side-chat", label: "Side Chat", available: true },
@@ -1774,9 +1765,9 @@ export function buildSurfaceCatalog(
   contextByMode: WindowWorkspace["contextByMode"],
 ): WorkspaceSurfaceCatalog {
   return {
-    chat: resolveSurfaceDescriptors(contextByMode.chat),
-    work: resolveSurfaceDescriptors(contextByMode.work),
-    code: resolveSurfaceDescriptors(contextByMode.code),
+    [THREAD_ROUTE.text]: resolveSurfaceDescriptors(contextByMode[THREAD_ROUTE.text]),
+    [THREAD_ROUTE.folder]: resolveSurfaceDescriptors(contextByMode[THREAD_ROUTE.folder]),
+    [THREAD_ROUTE.checkout]: resolveSurfaceDescriptors(contextByMode[THREAD_ROUTE.checkout]),
   };
 }
 
@@ -1803,9 +1794,7 @@ function hasSurfaceId(layout: WorkspaceLayoutNode, id: WorkspaceTabId): boolean 
 }
 
 function hasSurfaceIdInWorkspace(workspace: WindowWorkspace, id: WorkspaceTabId): boolean {
-  return (["chat", "work", "code"] as const).some((mode) =>
-    hasSurfaceId(workspace.layouts[mode], id),
-  );
+  return THREAD_ROUTES.some((mode) => hasSurfaceId(workspace.layouts[mode], id));
 }
 
 function hasNodeId(layout: WorkspaceLayoutNode, nodeId: LayoutNodeId): boolean {
@@ -1816,15 +1805,11 @@ function hasNodeId(layout: WorkspaceLayoutNode, nodeId: LayoutNodeId): boolean {
 }
 
 function hasNodeIdInWorkspace(workspace: WindowWorkspace, nodeId: LayoutNodeId): boolean {
-  return (["chat", "work", "code"] as const).some((mode) =>
-    hasNodeId(workspace.layouts[mode], nodeId),
-  );
+  return THREAD_ROUTES.some((mode) => hasNodeId(workspace.layouts[mode], nodeId));
 }
 
 function hasPaneIdInWorkspace(workspace: WindowWorkspace, paneId: PaneId): boolean {
-  return (["chat", "work", "code"] as const).some(
-    (mode) => findPane(workspace.layouts[mode], paneId) !== undefined,
-  );
+  return THREAD_ROUTES.some((mode) => findPane(workspace.layouts[mode], paneId) !== undefined);
 }
 
 function mapPane(
@@ -1888,7 +1873,7 @@ function removePane(
 
 function replaceLayout(
   workspace: WindowWorkspace,
-  mode: OctantMode,
+  mode: ThreadRoute,
   layout: WorkspaceLayoutNode,
 ): WindowWorkspace {
   return { ...workspace, layouts: { ...workspace.layouts, [mode]: layout } };
@@ -1900,7 +1885,7 @@ function firstPane(layout: WorkspaceLayoutNode): WorkspacePane {
 
 function activatePane(
   workspace: WindowWorkspace,
-  mode: OctantMode,
+  mode: ThreadRoute,
   paneId: PaneId,
 ): WindowWorkspace {
   const next: WindowWorkspace = {
@@ -1924,7 +1909,7 @@ function activatePane(
  */
 function keepOnlyPane(
   workspace: WindowWorkspace,
-  mode: OctantMode,
+  mode: ThreadRoute,
   paneId: PaneId,
 ): WindowWorkspace {
   const kept = requirePane(workspace.layouts[mode], paneId);
@@ -1944,7 +1929,7 @@ function finishLayout(workspace: WindowWorkspace, validate: boolean): WindowWork
     focusedPaneId === undefined ||
     findPane(workspace.layouts[workspace.activeMode], focusedPaneId) !== undefined;
   const activePaneIds = { ...workspace.activePaneIds };
-  for (const mode of ["chat", "work", "code"] as const) {
+  for (const mode of THREAD_ROUTES) {
     if (findPane(workspace.layouts[mode], activePaneIds[mode]) === undefined) {
       activePaneIds[mode] = firstPane(workspace.layouts[mode]).paneId;
     }
@@ -1998,15 +1983,16 @@ export function sameWorkspaceSurface(a: WorkspaceTab, b: WorkspaceTab): boolean 
       return (
         b.kind === "project" && a.mode === b.mode && String(a.projectId) === String(b.projectId)
       );
-    case "chat-thread":
-      return b.kind === "chat-thread" && String(a.threadId) === String(b.threadId);
-    case "work-thread":
+    case "thread":
       return (
-        b.kind === "work-thread" &&
-        String(a.threadId) === String(b.threadId) &&
-        sameOptionalId(a.hostId, b.hostId)
+        b.kind === "thread" &&
+        a.mode === b.mode &&
+        a.threadId === b.threadId &&
+        // A checkout can move between hosts. Selecting it again activates
+        // the committed pane without replacing its host binding.
+        (a.mode !== THREAD_ROUTE.folder ||
+          (b.mode === THREAD_ROUTE.folder && sameOptionalId(a.hostId, b.hostId)))
       );
-    case "code-overview":
     case "code-git":
     case "code-local-review":
       return "threadId" in b && String(a.threadId) === String(b.threadId);
@@ -2313,7 +2299,7 @@ function applyOperation(
  * the restored one. Same-id is a no-op so a later Open of the same sidecar can
  * still activate the tab.
  */
-function withSideChatSidecar(tab: WorkspaceTab, sidecarThreadId: ChatThreadId): WorkspaceTab {
+function withSideChatSidecar(tab: WorkspaceTab, sidecarThreadId: ThreadId): WorkspaceTab {
   if (tab.kind !== "side-chat") return tab;
   if (tab.sidecarThreadId !== undefined) {
     if (String(tab.sidecarThreadId) !== String(sidecarThreadId)) {

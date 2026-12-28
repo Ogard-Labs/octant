@@ -211,7 +211,7 @@ export function decideWebSearchSettings(input: {
  * a host that searched before searches the same way after. No address, no
  * entries.
  */
-export function webSearchSettingsFromChatAddress(
+export function webSearchSettingsFromFolderlessAddress(
   searxngBaseUrl: string | undefined,
   entryId: WebSearchBackendId,
 ): WebSearchSettings {

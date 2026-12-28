@@ -1,3 +1,4 @@
+import { ThreadRoute } from "./threadRoute";
 import { Schema } from "effect";
 import { GuidString, NonNegativeInt, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { DeviceId, StableHostId } from "./remoteAccess";
@@ -269,7 +270,7 @@ export const RemotePushNotificationKind = Schema.Literals([
 ]);
 export type RemotePushNotificationKind = typeof RemotePushNotificationKind.Type;
 
-export const RemotePushNotificationMode = Schema.Literals(["chat", "work", "code"]);
+export const RemotePushNotificationMode = ThreadRoute;
 export type RemotePushNotificationMode = typeof RemotePushNotificationMode.Type;
 
 export const RemotePushMoveWaitingKind = Schema.Literal("move-waiting");

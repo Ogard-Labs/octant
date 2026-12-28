@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   AUTOMATION_DISPATCH_PROMPT_MAX_CHARS,
   AUTOMATION_WEBHOOK_INTEGRATION_ID,
@@ -91,7 +92,7 @@ export function automationFileContext(run: AutomationRun): AutomationFileContext
   if (source === undefined || run.definitionSnapshot.trigger.kind !== "file-arrival")
     return undefined;
   const directory =
-    run.definitionSnapshot.mode === "code"
+    run.definitionSnapshot.mode === THREAD_ROUTE.checkout
       ? automationCodeInputDirectory(run)
       : run.definitionSnapshot.trigger.directory;
   const all = source.files;

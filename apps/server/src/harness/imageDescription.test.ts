@@ -190,13 +190,13 @@ describe("Sees images", () => {
       spend: { admit },
     });
     await describer.describe({
-      scope: { threadId: "thread-1", threadType: "work-thread" },
+      scope: { threadId: "thread-1", threadType: "thread.folder" },
       threadModel: "Luna",
       image,
     });
     expect(admit).toHaveBeenCalledWith(
       expect.objectContaining({
-        scope: { threadId: "thread-1", threadType: "work-thread" },
+        scope: { threadId: "thread-1", threadType: "thread.folder" },
         candidate: haiku,
       }),
     );
@@ -212,7 +212,7 @@ describe("Sees images", () => {
     });
     await expect(
       describer.describe({
-        scope: { threadId: "thread-1", threadType: "chat-thread" },
+        scope: { threadId: "thread-1", threadType: "thread.text" },
         threadModel: "Luna",
         image,
       }),
@@ -234,7 +234,7 @@ describe("Sees images", () => {
       },
     });
     await describer.describe({
-      scope: { threadId: "thread-1", threadType: "code-thread" },
+      scope: { threadId: "thread-1", threadType: "thread.checkout" },
       threadModel: "Luna",
       image,
     });

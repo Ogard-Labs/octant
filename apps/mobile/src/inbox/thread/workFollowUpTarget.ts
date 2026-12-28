@@ -1,6 +1,6 @@
 import { t } from "../../language/translate";
-export const WORK_THREAD_NOT_LOADED = t(
-  "This Work thread isn't loaded yet. Pull to refresh and try again.",
+export const FOLDER_THREAD_NOT_LOADED = t(
+  "This thread isn't loaded yet. Pull to refresh and try again.",
 );
 
 export type WorkFollowUpTarget<T> =
@@ -17,7 +17,7 @@ export function workFollowUpTarget<T extends { readonly id: unknown }>(
   selectedThreadId: string,
 ): WorkFollowUpTarget<T> {
   if (loaded === undefined || String(loaded.id) !== selectedThreadId) {
-    return { status: "not-loaded", message: WORK_THREAD_NOT_LOADED };
+    return { status: "not-loaded", message: FOLDER_THREAD_NOT_LOADED };
   }
   return { status: "ready", thread: loaded };
 }

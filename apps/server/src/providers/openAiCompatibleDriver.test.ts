@@ -42,7 +42,7 @@ describe("makeOpenAiCompatibleDriver", () => {
       const fetch: CompatibleFetch = async (url, init) => {
         if (String(url).endsWith("/models")) return Response.json({ data: [{ id: modelId }] });
         requests.push(JSON.parse(String(init?.body)));
-        if (requests.length > 1) return chatStream("Published.");
+        if (requests.length > 1) return folderlessStream("Published.");
         const args = JSON.stringify(seatmeterVisual);
         const chunks = [
           chatChunk({
@@ -93,7 +93,9 @@ describe("makeOpenAiCompatibleDriver", () => {
         if (String(url).endsWith("/models")) return modelsResponse(url);
         calls.push(String(url));
         if (calls.length === 1)
-          return protocol === "auto" ? responsesTextStream("Finished") : chatStream("Finished");
+          return protocol === "auto"
+            ? responsesTextStream("Finished")
+            : folderlessStream("Finished");
         return protocol === "auto"
           ? new Response(null, { status: 404 })
           : Response.json(
@@ -215,9 +217,9 @@ describe("makeOpenAiCompatibleDriver", () => {
       if (String(url).endsWith("/models")) return new Response(null, { status: 404 });
       bodies.push(JSON.parse(String(init?.body)) as unknown);
       turn += 1;
-      if (turn === 1) return chatStream("first answer");
+      if (turn === 1) return folderlessStream("first answer");
       if (turn === 2) return new Response(null, { status: 400 });
-      return chatStream("third answer");
+      return folderlessStream("third answer");
     });
     const driver = makeDriver({ fetch, runtimeRegistry });
     const probe = await Effect.runPromise(Effect.scoped(driver.probe({ instanceId })));
@@ -283,7 +285,7 @@ describe("makeOpenAiCompatibleDriver", () => {
   it("keeps processState running across turns and probes during an active session without raising provider-stopped", async () => {
     const runtimeRegistry = new ProviderRuntimeRegistry();
     const fetch = vi.fn(async (url: string | URL | Request) =>
-      String(url).endsWith("/models") ? modelsResponse(url) : chatStream("hello"),
+      String(url).endsWith("/models") ? modelsResponse(url) : folderlessStream("hello"),
     );
     const driver = makeDriver({ fetch, runtimeRegistry });
 
@@ -329,7 +331,7 @@ describe("makeOpenAiCompatibleDriver", () => {
   });
 
   it("broadcasts each event to multiple subscribers instead of destructively sharing a queue", async () => {
-    const driver = makeDriver({ fetch: vi.fn(async () => chatStream("broadcast")) });
+    const driver = makeDriver({ fetch: vi.fn(async () => folderlessStream("broadcast")) });
 
     const firstEvents = await Effect.runPromise(
       Effect.scoped(
@@ -369,7 +371,7 @@ describe("makeOpenAiCompatibleDriver", () => {
   });
 
   it("routes concurrent session streams independently through each terminal event", async () => {
-    const driver = makeDriver({ fetch: vi.fn(async () => chatStream("answer")) });
+    const driver = makeDriver({ fetch: vi.fn(async () => folderlessStream("answer")) });
 
     const [firstEvents, secondEvents] = await Effect.runPromise(
       Effect.scoped(
@@ -457,7 +459,7 @@ describe("makeOpenAiCompatibleDriver", () => {
     const fetch = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
       if (String(url).endsWith("/models")) return new Response(null, { status: 404 });
       acceptedBody = JSON.parse(String(init?.body)) as typeof acceptedBody;
-      return chatStream("accepted");
+      return folderlessStream("accepted");
     });
     const driver = makeDriver({ fetch });
 
@@ -565,7 +567,7 @@ describe("makeOpenAiCompatibleDriver", () => {
         );
       }
       bodies.push(JSON.parse(String(init?.body)) as (typeof bodies)[number]);
-      return chatStream("answer");
+      return folderlessStream("answer");
     });
     const driver = makeDriver({ credentialResolver, fetch });
 
@@ -722,7 +724,7 @@ describe("makeOpenAiCompatibleDriver", () => {
   it("reports the quota buckets an accepted response disclosed in its headers", async () => {
     const fetch = vi.fn(async (url: string | URL | Request) => {
       if (String(url).endsWith("/models")) return new Response(null, { status: 404 });
-      return new Response(chatStream("answer").body, {
+      return new Response(folderlessStream("answer").body, {
         headers: {
           "content-type": "text/event-stream",
           "x-ratelimit-limit-requests": "5000",
@@ -778,7 +780,7 @@ describe("makeOpenAiCompatibleDriver", () => {
   it("carries cache and reasoning tokens onto the runtime usage event", async () => {
     const driver = makeDriver({
       fetch: vi.fn(async () =>
-        chatStream("cached answer", {
+        folderlessStream("cached answer", {
           prompt_tokens: 100,
           completion_tokens: 12,
           total_tokens: 112,
@@ -895,7 +897,7 @@ describe("makeOpenAiCompatibleDriver", () => {
             output_tokens: 1,
             total_tokens: 10_001,
           })
-        : chatStream("ok"),
+        : folderlessStream("ok"),
     );
     const driver = makeDriver({
       configuration: { ...configuration, protocol: "auto" },
@@ -960,7 +962,7 @@ describe("makeOpenAiCompatibleDriver", () => {
           { status: 400 },
         );
       }
-      return chatStream("ok");
+      return folderlessStream("ok");
     });
     const driver = makeDriver({
       fetch,
@@ -996,7 +998,7 @@ describe("makeOpenAiCompatibleDriver", () => {
           { status: 400 },
         );
       }
-      return chatStream("ok");
+      return folderlessStream("ok");
     });
     const driver = makeDriver({ fetch, runtimeRegistry, contextWindows: { remember } });
 
@@ -1018,7 +1020,7 @@ describe("makeOpenAiCompatibleDriver", () => {
     const fetch = vi.fn(async (url: string | URL | Request) =>
       String(url).endsWith("/models")
         ? new Response(null, { status: 404 })
-        : chatStream("ok", undefined, "DeepSeek-V4.1-Flash"),
+        : folderlessStream("ok", undefined, "DeepSeek-V4.1-Flash"),
     );
     const driver = makeDriver({ fetch, runtimeRegistry, contextWindows: { remember } });
 
@@ -1043,7 +1045,7 @@ describe("makeOpenAiCompatibleDriver", () => {
     const fetch = vi.fn(async (url: string | URL | Request) =>
       String(url).endsWith("/models")
         ? new Response(null, { status: 404 })
-        : chatStream("ok", undefined, "gpt-4.1-mini-2025-04-14"),
+        : folderlessStream("ok", undefined, "gpt-4.1-mini-2025-04-14"),
     );
     const driver = makeDriver({ fetch, runtimeRegistry, contextWindows: { remember: vi.fn() } });
 
@@ -1065,7 +1067,7 @@ describe("makeOpenAiCompatibleDriver", () => {
     const driver = makeDriver({
       runtimeRegistry,
       fetch: async (url) =>
-        String(url).endsWith("/models") ? modelsResponse(url) : chatStream("ok"),
+        String(url).endsWith("/models") ? modelsResponse(url) : folderlessStream("ok"),
     });
     const probed = await Effect.runPromise(Effect.scoped(driver.probe({ instanceId })));
     runtimeRegistry.setObservedState({ ...probed, directoryBinding });
@@ -1224,7 +1226,7 @@ describe("OpenCode Go request headers", () => {
         sent.push({ path: String(url).slice(baseUrl.length), headers: new Headers(init?.headers) });
         if (String(url).endsWith("/models")) return modelsResponse(url);
         if (String(url).endsWith("/responses")) return new Response(null, { status: 404 });
-        return chatStream("answer");
+        return folderlessStream("answer");
       },
     });
     await Effect.runPromise(Effect.scoped(driver.probe({ instanceId })));
@@ -1260,7 +1262,7 @@ describe("OpenCode Go request headers", () => {
       octantVersion,
       fetch: async (_url, init) => {
         sent.push(new Headers(init?.headers));
-        return chatStream("answer");
+        return folderlessStream("answer");
       },
     });
     expect(await runTurns(driver, ["Review this change."])).toEqual(["completed"]);
@@ -1788,7 +1790,7 @@ function modelsResponse(_url: string | URL | Request): Response {
   return Response.json({ data: [{ id: "discovered-model" }] });
 }
 
-function chatStream(
+function folderlessStream(
   text: string,
   usage: Record<string, unknown> = { prompt_tokens: 3, completion_tokens: 2, total_tokens: 5 },
   servedModel?: string,

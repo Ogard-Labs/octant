@@ -36,7 +36,7 @@ describe("tool-call records", () => {
     ).toThrow();
   });
 
-  it("asks for a Chat or Work turn's records and for no other mode's", () => {
+  it("asks for a folderless or folder turn's records and for no other mode's", () => {
     const request = { mode: "work", threadId, turnId: "7e000000-0000-4000-8000-0000000000a1" };
     expect(decodeThreadToolCallRecordsRequest(request)).toEqual(request);
     expect(() => decodeThreadToolCallRecordsRequest({ ...request, mode: "code" })).toThrow();

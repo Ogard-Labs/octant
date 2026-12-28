@@ -4,17 +4,17 @@ import { join } from "node:path";
 import {
   LOCAL_HOST_ID,
   decodeCodeCheckoutIdentity,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeProject,
   decodeWindowId,
   decodeWorkspaceTab,
-  decodeWorkThread,
+  decodeThreadWithFolderGrant,
   type BoundProject,
   type WindowWorkspace,
 } from "@octant/contracts";
 import type { CloudDocumentContext } from "@octant/contracts/cloud-documents";
 import { contextKeyForProject, defaultWindowWorkspace } from "@octant/domain";
-import { plainFolderCheckoutIdentity } from "../code/codeCheckoutRootResolver";
+import { plainFolderCheckoutIdentity } from "../checkout/codeCheckoutRootResolver";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 
 export const now = "2026-12-23T12:00:00.000Z";
@@ -39,7 +39,7 @@ function project(mode: "work" | "code", revisionId: string, canonicalRoot: strin
       canonicalRoot === root
         ? [
             {
-              canonicalRoot: realpathSync.native(join(root, "..", "work")),
+              canonicalRoot: realpathSync.native(join(root, "..", "folder")),
               addedRevision: 1,
               addedBy: actor,
               addedAt: now,
@@ -73,7 +73,7 @@ export function workspaceFor(
           title: mode,
           mode,
           threadId,
-          kind: mode === "code" ? "code-overview" : "work-thread",
+          kind: "thread",
         }),
       },
     },
@@ -100,8 +100,8 @@ export function documentTask(
     projectId: owner.id,
     bindingRevisionId: revisionId,
   };
-  const work = decodeWorkThread(common);
-  const code = decodeCodeThread({
+  const work = decodeThreadWithFolderGrant(common);
+  const code = decodeThreadWithCheckout({
     ...common,
     ...plainFolderCheckoutIdentity({
       projectId: owner.id,

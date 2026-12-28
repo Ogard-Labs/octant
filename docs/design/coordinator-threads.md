@@ -57,7 +57,7 @@ backing Code thread carries checkout and delivery defaults for the workers it
 starts. The Project owns its lifecycle. Workers assigned from a detached
 Project checkout start at the commit recorded when the conversation opened.
 Work Projects support the same lasting Project conversation binding
-(`work-project-conversation` / `work.project-conversation-bound@1`, opened via
+(`work-project-conversation` / `folder.project-conversation-bound@1`, opened via
 `open-work-project-conversation`) without consuming a Project's manual Work
 coordinator designation. Settled worker turns supply reports linked to the
 worker, including blockers and decisions. A completed turn uses its recorded
@@ -82,7 +82,7 @@ unanswered request until the person answers it.
   an ordinary thread again. Only a person does any of this, from a local window
   on the host or a device the host's own person paired (maintainer decision, 2026-11-12); an agent, a routine, or a peer cannot. The role
   is a field on the thread's own record: each change is journaled as
-  `code.thread-updated@1` under the thread's expected version (commands
+  `thread.updated@1` under the thread's expected version (commands
   `set-code-thread-coordinator`, `set-code-thread-coordinator-bounds`,
   `set-code-thread-coordinator-done-when`,
   `set-code-thread-coordinator-choices`, `set-code-thread-message-wake`, and
@@ -267,7 +267,7 @@ checkout choices below apply to local workers.
   as ordinary threads; they keep the lineage as history, and nothing wakes them
   for that coordinator any more.
 - **Journal.** An admitted start is journaled as the worker's own
-  `code.thread-created@1`, whose thread record carries the coordinator, the
+  `thread.created@1`, whose thread record carries the coordinator, the
   provider, model, and level, and, when the roles chose the model, how
   (`coordinatorChoice`: the role, where the model sits in its list, the
   host's reason, and the coordinator's `why`), and the review flow the start
@@ -464,7 +464,7 @@ them are in that design. This section holds what `start` does with a name.
   its `why`. A role with **Ask before using** still proposes. The host's
   restart after a failed first request stays in the Build role.
 - **It is recorded.** The host journals the name on the worker
-  (`coordinatorFlow`) in the same `code.thread-created@1` as the model choice.
+  (`coordinatorFlow`) in the same `thread.created@1` as the model choice.
   Only the host's own start and a confirmed proposal set it. A wire command
   that carries it is refused, and a thread with no coordinator never carries
   one. The worker keeps it after **Stop coordinating**, as it keeps its
@@ -862,7 +862,7 @@ workers itself.
 - **Journaled and person-only.** Setting or clearing the condition runs through
   `set-code-thread-coordinator-done-when` under the thread's expected version
   and journals the optional `coordinatorDoneWhen` field on
-  `code.thread-updated@1` (backward-compatible so older journals without it
+  `thread.updated@1` (backward-compatible so older journals without it
   replay cleanly). Only a person at a local window or a device the host's own
   person paired may set or clear it; agents, routines, hub-roster devices, and
   agent-grant sessions are refused. **Stop coordinating** drops it with the
@@ -1231,7 +1231,7 @@ edits them is described in
   model routing."). A coordinator that is designated planner afterwards reads
   none while the designation lasts, and neither do the workers it starts.
 - **Stop coordinating drops them.** The choices go with the role, in the same
-  `code.thread-updated@1`. Its workers keep their lineage and read the
+  `thread.updated@1`. Its workers keep their lineage and read the
   Project's lists and flows from then on, and making the thread a coordinator
   again starts with none.
 - **The menu.** **Model routing…** in the pane header's **Coordinator** menu

@@ -1,3 +1,5 @@
+import { isThreadRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { OctantHostBridge } from "../shell/hostBridge";
 import { announceStopsOncePerClient } from "./announcedStops";
@@ -37,7 +39,11 @@ export interface ThreadAttentionNotificationsInput {
   readonly loadedSources?: ReadonlyArray<ThreadAnnouncement["source"]>;
 }
 
-const EVERY_SOURCE: ReadonlyArray<ThreadAnnouncement["source"]> = ["chat", "work", "code"];
+const EVERY_SOURCE: ReadonlyArray<ThreadAnnouncement["source"]> = [
+  THREAD_ROUTE.text,
+  THREAD_ROUTE.folder,
+  THREAD_ROUTE.checkout,
+];
 
 /** An event shown inside the window, with Open thread, while it is in front. */
 export interface AttentionNotice {
@@ -116,7 +122,7 @@ export function useThreadAttentionNotifications(
     const fresh = announce.filter((item) => baselined.current.has(item.source));
     const standing = announce.filter((item) => !baselined.current.has(item.source));
     for (const source of loadedKey.split(",")) {
-      if (source === "chat" || source === "work" || source === "code") {
+      if (isThreadRoute(source)) {
         baselined.current.add(source);
       }
     }

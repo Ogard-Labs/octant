@@ -137,7 +137,7 @@ export class ProviderProjection implements Projection {
       statement = connection.prepare(`
         SELECT aggregate_version
         FROM aggregate_heads
-        WHERE aggregate_type = ? AND aggregate_id = ?
+        WHERE stream = ? AND aggregate_id = ?
       `);
       this.#aggregateHeadByConnection.set(connection, statement);
     }
@@ -286,7 +286,7 @@ export function readRemovedProviderInstanceIds(
     .prepare(`
       SELECT aggregate_id
       FROM aggregate_heads
-      WHERE aggregate_type = 'provider-instance'
+      WHERE stream = 'provider-instance'
         AND aggregate_id NOT IN (SELECT instance_id FROM provider_instance_projection)
       ORDER BY aggregate_id
     `)

@@ -1,23 +1,37 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
-  MobileCodeConversation,
+  MobileCheckoutConversation,
   MobileHostRead,
   MobileUntracedThreadsRead,
 } from "@octant/client-runtime";
-import type { ChatThreadView, CodeThread, CodeThreadView, WorkThread } from "@octant/contracts";
+import type {
+  FolderlessThreadView,
+  ThreadWithCheckout,
+  CheckoutThreadView,
+  ThreadWithFolderGrant,
+} from "@octant/contracts";
 import { redactSecretsInValue } from "@octant/domain/secret-guard-policy";
 import { KEPT_PAGE_MAX_BYTES } from "../keptPages";
 import { UNTRACED_FRESH_MS } from "../keptPagesStore";
 import type { KeptPairing } from "../keptThreads";
-import type { WorkTurnRun } from "./workTurnRun";
+import type { FolderTurnRun } from "./folderTurnRun";
 
 export type RecentThreadView =
-  | { readonly mode: "chat"; readonly view: ChatThreadView; readonly hasEarlier: boolean }
-  | { readonly mode: "work"; readonly thread: WorkThread; readonly run: WorkTurnRun }
   | {
-      readonly mode: "code";
-      readonly thread: CodeThread;
-      readonly checkoutKind: CodeThreadView["checkout"]["kind"];
-      readonly conversation: MobileCodeConversation;
+      readonly mode: typeof THREAD_ROUTE.text;
+      readonly view: FolderlessThreadView;
+      readonly hasEarlier: boolean;
+    }
+  | {
+      readonly mode: typeof THREAD_ROUTE.folder;
+      readonly thread: ThreadWithFolderGrant;
+      readonly run: FolderTurnRun;
+    }
+  | {
+      readonly mode: typeof THREAD_ROUTE.checkout;
+      readonly thread: ThreadWithCheckout;
+      readonly checkoutKind: CheckoutThreadView["checkout"]["kind"];
+      readonly conversation: MobileCheckoutConversation;
       readonly anchor: string | undefined;
     };
 
@@ -33,7 +47,7 @@ interface Entry {
 function fits(entry: Entry): boolean {
   const { view } = entry;
   const candidate =
-    view.mode === "code"
+    view.mode === THREAD_ROUTE.checkout
       ? {
           ...entry,
           view: {

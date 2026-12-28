@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type {
   AgentProfileId,
   HostOwnerEntry,
@@ -14,9 +16,9 @@ import type {
   ProjectId,
   RosterMember,
   SignedHubRoster,
-  WorkAccess,
+  FolderThreadAccess,
 } from "@octant/contracts";
-import { clampWorkAccess, workAccessWithin } from "./guardrailPolicy";
+import { clampFolderThreadAccess, folderThreadAccessWithin } from "./guardrailPolicy";
 import { classifyRemoteListenerAddress } from "./remoteAccessPolicy";
 
 /**
@@ -488,7 +490,7 @@ export function fullMemberPeerGrant(member: RosterMember): PeerGrant {
     moveIn: true,
     delegation: {
       projects: "all",
-      modes: ["work", "code"],
+      modes: [THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
       posture: "approval-gated",
       providerProfiles: { allowDefault: true, profileIds: [] },
     },
@@ -543,8 +545,8 @@ function holdsEarlierFullMemberItems(grant: PeerGrant): boolean {
     delegation !== undefined &&
     delegation.projects === "all" &&
     delegation.modes.length === 2 &&
-    delegation.modes.includes("work") &&
-    delegation.modes.includes("code") &&
+    delegation.modes.includes(THREAD_ROUTE.folder) &&
+    delegation.modes.includes(THREAD_ROUTE.checkout) &&
     delegation.posture === "approval-gated" &&
     delegation.fullAccess === undefined &&
     delegation.providerProfiles.allowDefault &&
@@ -577,7 +579,7 @@ export function peerGrantThreadActionProjects(peer: AuthorizedPeer): PeerProject
 export function peerGrantThreadActionLevel(
   peer: AuthorizedPeer,
   projectId: ProjectId,
-): WorkAccess | undefined {
+): FolderThreadAccess | undefined {
   const scope = peerGrantThreadActionProjects(peer);
   if (scope === undefined || !scopeCovers(scope, projectId)) return undefined;
   return peerGrantThreadLevel(peer.grant, projectId);
@@ -589,7 +591,7 @@ export function peerGrantThreadActionLevel(
  * for that Project or for all of them, else the grant's level. Ask first when
  * the grant names none, as the full-member grant starts.
  */
-export function peerGrantThreadLevel(grant: PeerGrant, projectId: ProjectId): WorkAccess {
+export function peerGrantThreadLevel(grant: PeerGrant, projectId: ProjectId): FolderThreadAccess {
   // A grant with no delegation item (the hub's, on a spoke) keeps its level
   // on the Start and steer threads item, so a level never brings helpers.
   const levels = grant.delegation ?? grant.threadActions;
@@ -606,7 +608,7 @@ export function peerGrantThreadLevel(grant: PeerGrant, projectId: ProjectId): Wo
  * access only where it covers all Projects, otherwise the level below it.
  * Undefined for a grant that lets them start or steer nothing.
  */
-export function peerGrantLevel(grant: PeerGrant): WorkAccess | undefined {
+export function peerGrantLevel(grant: PeerGrant): FolderThreadAccess | undefined {
   const levels = grant.delegation ?? grant.threadActions;
   if (levels === undefined) return undefined;
   if (levels.fullAccess?.projects === "all") return "full-access";
@@ -619,7 +621,7 @@ export interface PeerAgentsMayDo {
   readonly threadActions?: {
     readonly projects: PeerProjectScope;
     /** The level below Full access. */
-    readonly level: WorkAccess;
+    readonly level: FolderThreadAccess;
     /** The Projects where it is Full access instead. */
     readonly fullAccess?: PeerProjectScope;
   };
@@ -665,7 +667,7 @@ export function peerAgentsMayDo(peer: AuthorizedPeer): PeerAgentsMayDo {
 /** What the receiving computer knows of the thread an action names, when it names one. */
 export interface PeerThreadActionTarget {
   /** The thread's level now. */
-  readonly level: WorkAccess;
+  readonly level: FolderThreadAccess;
   /** Whether this member's agent started it here. */
   readonly startedByMember: boolean;
 }
@@ -674,7 +676,7 @@ export type PeerThreadActionDecision =
   | {
       readonly status: "allowed";
       /** The lower of the caller's level and the grant's: nothing runs above it. */
-      readonly ceiling: WorkAccess;
+      readonly ceiling: FolderThreadAccess;
       /** Below Full access: writes reach only threads this member started, and those threads stay limited. */
       readonly fenced: boolean;
     }
@@ -691,18 +693,18 @@ export type PeerThreadActionDecision =
 export function peerThreadActionAllowed(input: {
   readonly peer: AuthorizedPeer;
   readonly projectId: ProjectId;
-  readonly callerLevel: WorkAccess;
+  readonly callerLevel: FolderThreadAccess;
   readonly target?: PeerThreadActionTarget | undefined;
 }): PeerThreadActionDecision {
   const scope = peerGrantThreadActionProjects(input.peer);
   if (scope === undefined || !scopeCovers(scope, input.projectId)) return { status: "refused" };
   const grantLevel = peerGrantThreadLevel(input.peer.grant, input.projectId);
-  const ceiling = clampWorkAccess(grantLevel, input.callerLevel);
+  const ceiling = clampFolderThreadAccess(grantLevel, input.callerLevel);
   const fenced = grantLevel !== "full-access";
   const target = input.target;
   if (target !== undefined) {
     if (fenced && !target.startedByMember) return { status: "refused" };
-    if (!workAccessWithin(target.level, ceiling)) return { status: "refused" };
+    if (!folderThreadAccessWithin(target.level, ceiling)) return { status: "refused" };
   }
   return { status: "allowed", ceiling, fenced };
 }
@@ -846,7 +848,7 @@ export function rosterMemberWebOrigin(member: RosterMember): string | undefined 
  * The page on a member's own web app that opens one of its threads: the
  * member's web origin with the continue link its paired-browser screen reads
  * at load (`continueMode` and `continueThread`), which opens a Chat, Work, or
- * Code thread by its id with no Project. Undefined for an origin that is not
+ * checkout thread by its id with no Project. Undefined for an origin that is not
  * a member's Tailscale web app as `rosterMemberWebOrigin` names one (https,
  * a `.ts.net` name, an optional port, and nothing else), or for an id that is
  * not a thread id, so nothing else can be dressed as a member's page. Opening
@@ -855,7 +857,7 @@ export function rosterMemberWebOrigin(member: RosterMember): string | undefined 
  */
 export function memberThreadPage(
   webOrigin: string,
-  thread: { readonly mode: "chat" | "work" | "code"; readonly threadId: string },
+  thread: { readonly mode: ThreadRoute; readonly threadId: string },
 ): string | undefined {
   if (!THREAD_ID.test(thread.threadId)) return undefined;
   let url: URL;

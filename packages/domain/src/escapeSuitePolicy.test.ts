@@ -127,7 +127,7 @@ describe("escape suite policy truth tables", () => {
     });
   });
 
-  describe("overreaching-remote-client → remoteAccessPolicy + codePolicy", () => {
+  describe("overreaching-remote-client → remoteAccessPolicy + checkoutThreadPolicy", () => {
     it("rejects expired sessions and local-host actions", () => {
       expect(
         evaluateSession({

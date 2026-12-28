@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { decodeChatThreadId } from "@octant/contracts";
+import { decodeThreadId } from "@octant/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
@@ -16,8 +16,8 @@ const now = "2026-08-15T09:00:00.000Z";
 const directories: Array<string> = [];
 const connections: Array<SqliteConnection> = [];
 
-const threadId = decodeChatThreadId("9e000000-0000-4000-8000-000000000001");
-const otherThreadId = decodeChatThreadId("9e000000-0000-4000-8000-000000000002");
+const threadId = decodeThreadId("9e000000-0000-4000-8000-000000000001");
+const otherThreadId = decodeThreadId("9e000000-0000-4000-8000-000000000002");
 
 afterEach(() => {
   for (const connection of connections.splice(0)) {

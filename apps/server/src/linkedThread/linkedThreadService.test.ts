@@ -102,7 +102,7 @@ function service(
             label: target.label,
             status: "created" as const,
             threadId: target.threadId,
-            resultRefId: `chat-thread:${String(target.threadId)}`,
+            resultRefId: `thread.text:${String(target.threadId)}`,
           }))),
     },
     selectRoute: () => ({

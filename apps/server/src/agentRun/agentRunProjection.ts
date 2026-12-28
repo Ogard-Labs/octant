@@ -25,12 +25,12 @@ import {
   type AgentRunResult,
   type AgentRunResultAcknowledgement,
   type AgentRunResultDelivery,
-  type OctantMode,
+  type ThreadRoute,
   type ProjectId,
   type ProviderInstanceId,
   type UtcTimestamp,
   type UsageResumeThreadState,
-  type WorkThreadId,
+  type ThreadId,
 } from "@octant/contracts";
 import { effectiveAgentRunExecutionTarget, isAgentRunActiveStatus } from "@octant/domain";
 import type { Projection } from "../persistence/projection";
@@ -110,7 +110,7 @@ export interface AgentRunCenterCandidate {
 
 export interface ListAgentRunCenterCandidatesInput {
   readonly status: AgentRunCenterStatusFilter;
-  readonly mode: OctantMode | "all";
+  readonly mode: ThreadRoute | "all";
   readonly projectId?: ProjectId;
   readonly providerInstanceId?: ProviderInstanceId;
   readonly parentThreadId?: AgentRunParentThreadId;
@@ -163,7 +163,7 @@ function summaryRoute(receipt: AgentRun["routingReceipt"]): AgentRunParentSummar
   };
 }
 
-type ParentThreadId = AgentRunParentThreadId | WorkThreadId;
+type ParentThreadId = AgentRunParentThreadId | ThreadId;
 
 /**
  * Rebuildable in-memory AgentRun projection. Replays journaled AgentRun events
@@ -424,7 +424,7 @@ export class AgentRunProjection implements Projection {
    * Earliest start time of any working managed subagent (`queued`, `starting`,
    * or `running`) per parent thread for the given mode. One in-memory pass.
    */
-  workingChildrenSinceByParent(mode: OctantMode): ReadonlyMap<string, string> {
+  workingChildrenSinceByParent(mode: ThreadRoute): ReadonlyMap<string, string> {
     const earliest = new Map<string, string>();
     for (const run of this.#byId.values()) {
       if (run.workspaceReceipt.mode !== mode) continue;

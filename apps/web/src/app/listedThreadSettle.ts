@@ -1,11 +1,11 @@
-import type { CodeThreadNavigationItem } from "../code/useCodeController";
+import type { CheckoutThreadNavigationItem } from "../checkout/useCheckoutThreadController";
 import { threadRowRestState } from "../projects/threadRowRest";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import type { SettleListed } from "../threadBoard/SettleThread";
 import { runRestChange, type ThreadRestShellActions } from "./threadRestRowActions";
 
 type ListedRow = Pick<
-  ChatThreadNavigationItem,
+  ThreadNavigationItem,
   "completedAt" | "markedDone" | "workDone" | "coordinator" | "coordinatorThreadId"
 >;
 
@@ -30,8 +30,8 @@ function mayBeSettled(row: ListedRow, live: boolean): boolean {
  */
 export function listedThreadSettle(
   actions: ThreadRestShellActions,
-  codeRows: ReadonlyArray<CodeThreadNavigationItem>,
-  workRows: ReadonlyArray<ChatThreadNavigationItem>,
+  codeRows: ReadonlyArray<CheckoutThreadNavigationItem>,
+  workRows: ReadonlyArray<ThreadNavigationItem>,
 ): SettleListed {
   const offered = {
     code: new Set(

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -49,8 +50,8 @@ export interface BrowserSurfacePanelProps {
   readonly mode: MobileInboxMode;
   readonly reach: RemoteThreadSurfaceReach;
   readonly downloadScope?:
-    | { readonly mode: "code"; readonly checkoutId: string }
-    | { readonly mode: "work"; readonly projectId: string }
+    | { readonly mode: typeof THREAD_ROUTE.checkout; readonly checkoutId: string }
+    | { readonly mode: typeof THREAD_ROUTE.folder; readonly projectId: string }
     | undefined;
   /** Person-paired devices can hold a live Browser page via touch and keyboard input. */
   readonly actsAsHostPerson?: boolean;
@@ -311,7 +312,7 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
   const watching =
     props.compact === undefined &&
     props.actsAsHostPerson === true &&
-    props.mode !== "chat" &&
+    props.mode !== THREAD_ROUTE.text &&
     view?.presentation === "headless" &&
     view.status === "showing" &&
     pairedLease === undefined &&
@@ -526,7 +527,7 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
   // Login permission belongs to a Work or Code task's page in the desktop's
   // own Browser: the host has no brokered fill on a headless page.
   const savedLoginMode =
-    props.mode === "chat" || view?.presentation === "headless" ? undefined : props.mode;
+    props.mode === THREAD_ROUTE.text || view?.presentation === "headless" ? undefined : props.mode;
   const canHold =
     props.actsAsHostPerson === true &&
     props.compact === undefined &&

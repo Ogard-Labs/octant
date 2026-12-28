@@ -2,7 +2,7 @@ import type { ProjectSummary } from "@octant/contracts/projects";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import {
   ProjectThreadsProvider,
   ProjectThreadsSection,
@@ -18,7 +18,7 @@ const project = {
   lifecycle: "active",
 } as unknown as ProjectSummary;
 
-const threads: ReadonlyArray<ChatThreadNavigationItem> = [
+const threads: ReadonlyArray<ThreadNavigationItem> = [
   {
     threadId: "10000000-0000-4000-8000-000000000001",
     title: "Older brief",

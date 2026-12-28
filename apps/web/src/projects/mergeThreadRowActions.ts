@@ -1,11 +1,12 @@
-import type { OctantMode } from "@octant/contracts/modes";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import type { ThreadGroupsController } from "./threadGroupStore";
 import type { ThreadRowActions } from "./ThreadRowMenu";
 
 /** A Project page can supply one set of commands. The sidebar supplies one per kind. */
 export interface ThreadListActions extends ThreadRowActions {
-  readonly byMode?: Readonly<Record<OctantMode, ThreadRowActions>>;
+  readonly byMode?: Readonly<Record<ThreadRoute, ThreadRowActions>>;
   /** The person's groups, for every row a group can hold. */
   readonly groups?: ThreadGroupsController | undefined;
 }
@@ -18,14 +19,16 @@ const NONE: ThreadRowActions = {};
  * list. A Tools off conversation opens without ordinary row commands.
  */
 export function mergeThreadRowActions(
-  thread: ChatThreadNavigationItem,
+  thread: ThreadNavigationItem,
   list: ThreadListActions,
 ): ThreadRowActions {
   if (thread.toolsOff === true) return NONE;
   const { mode, threadId } = thread;
   const actions = list.byMode === undefined ? list : mode === undefined ? NONE : list.byMode[mode];
   const rename =
-    list.byMode !== undefined && mode === "code" ? list.onStartRenameThread : undefined;
+    list.byMode !== undefined && mode === THREAD_ROUTE.checkout
+      ? list.onStartRenameThread
+      : undefined;
   const { groups } = list;
   if ((groups === undefined || mode === undefined) && rename === undefined) return actions;
   return {
@@ -37,10 +40,10 @@ export function mergeThreadRowActions(
   };
 }
 
-export type SelectSidebarThread = (threadId: string, mode?: OctantMode) => void;
+export type SelectSidebarThread = (threadId: string, mode?: ThreadRoute) => void;
 
 export function selectThreadFromRow(
-  thread: ChatThreadNavigationItem,
+  thread: ThreadNavigationItem,
   select: SelectSidebarThread,
 ): void {
   if (thread.mode === undefined) select(thread.navigationId ?? thread.threadId);

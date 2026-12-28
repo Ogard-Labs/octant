@@ -85,7 +85,7 @@ export interface ScreenHeaderAction {
  * four glyphs beside its name, and only search was in daily use (maintainer
  * decision, 2026-12-27). Two actions stay two buttons, since a menu of one
  * would cost a tap and save no room. Past two, the actions a screen marks for
- * the bar stay buttons and the rest share the menu: a Code thread marks
+ * the bar stay buttons and the rest share the menu: a checkout thread marks
  * Changes and Files, which were three taps through More and a sheet
  * (maintainer request, 2026-11-30). A bar wide enough for both keeps both. On
  * an upright phone they left the title 140 of 402 points ("Speed up the

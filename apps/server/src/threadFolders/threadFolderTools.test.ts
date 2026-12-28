@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   decodeWindowId,
-  type CodeThread,
+  type ThreadWithCheckout,
   type ProjectId,
   type ShellSettings,
 } from "@octant/contracts";
@@ -40,8 +40,8 @@ function createToolFixture(overrides: Partial<ShellSettings>) {
       readShellSettings: () => ({ settings, aggregateVersion: 1 as never }),
       readThreadFolderState: (mode) => readThreadFolderState(connection, mode),
       readProjects: () => [],
-      readChatThreads: () => [],
-      readCodeThreads: () => [
+      readThreadsWithoutFolder: () => [],
+      readThreadsWithCheckout: () => [
         {
           id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
           projectId: PROJECT_A,
@@ -50,11 +50,11 @@ function createToolFixture(overrides: Partial<ShellSettings>) {
           pinned: false,
           updatedAt: NOW,
           checkoutId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
-        } as unknown as CodeThread,
+        } as unknown as ThreadWithCheckout,
       ],
       readCodeCheckouts: () => [],
     },
-    readWorkThreads: () => [],
+    readThreadsWithFolderGrant: () => [],
     uuid: randomUUID,
     clock: () => NOW,
   });

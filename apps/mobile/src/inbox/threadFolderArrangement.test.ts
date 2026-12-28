@@ -1,5 +1,5 @@
 import type { MobileInboxRow } from "@octant/client-runtime";
-import type { OctantMode } from "@octant/contracts";
+import type { ThreadRoute } from "@octant/contracts";
 import { decodeThreadFolderState } from "@octant/contracts/thread-folders";
 import { describe, expect, it } from "vitest";
 import {
@@ -21,7 +21,7 @@ interface Made {
   readonly colour?: string;
 }
 
-function list(mode: OctantMode, made: ReadonlyArray<Made>) {
+function list(mode: ThreadRoute, made: ReadonlyArray<Made>) {
   const folders = made.map(({ name, pinned = false, colour = "neutral" }, order) => ({
     id: uuid(),
     mode,

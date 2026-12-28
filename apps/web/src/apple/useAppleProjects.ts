@@ -1,9 +1,9 @@
-import type { CodeCheckoutId, CodeCheckoutIdentity, CodeThreadId } from "@octant/contracts";
+import type { CodeCheckoutId, CodeCheckoutIdentity, ThreadId } from "@octant/contracts";
 import { decodeAppleProjectPath } from "@octant/contracts/apple-toolchain";
 import type { CodeFileListingClient } from "@octant/client-runtime";
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { documentIsVisible } from "../polling/documentVisibility";
-import { useCodeFileListingController } from "../code/useCodeFileListingController";
+import { useCodeFileListingController } from "../checkout/useCodeFileListingController";
 
 export interface AppleProjectEntry {
   /** Checkout-relative path, exactly as the host listed it. */
@@ -24,7 +24,7 @@ export interface UseAppleProjectsOptions {
   /** A page over the workspace keeps the thread mounted but hides its tools. */
   readonly covered?: boolean;
   readonly client?: CodeFileListingClient;
-  readonly threadId?: CodeThreadId | undefined;
+  readonly threadId?: ThreadId | undefined;
   readonly checkoutId?: CodeCheckoutId | undefined;
   /**
    * The checkout's availability as the thread view reports it, used to retry
@@ -38,7 +38,7 @@ export interface UseAppleProjectsOptions {
 }
 
 /**
- * The Apple projects at the root of a Code thread's checkout.
+ * The Apple projects at the root of a checkout thread's checkout.
  *
  * Read the host's root listing so a project added while the thread is open
  * enables the Simulator. Hidden windows release their watch and refresh when

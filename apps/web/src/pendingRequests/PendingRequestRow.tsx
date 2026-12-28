@@ -26,7 +26,7 @@ import {
 } from "react";
 import { elapsedLabel } from "../lib/relativeTime";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
-import { modeIcons } from "../shell/ModeSwitcher";
+import { threadIcons } from "./threadIcons";
 import type { ThreadProviderIdentity } from "../shell/navigationModel";
 import { approvalAsk, type ApprovalAsk } from "../transcript/approvalAsk";
 import { AskAnswer } from "../ui/base/AskAnswer";
@@ -340,7 +340,7 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
   const DetailsIcon = expanded ? ChevronUp : ChevronDown;
   const noun = decision === undefined ? "question" : "decision";
   const noteLabel = decisions && noteOpen ? "Hide note" : "Add note";
-  const ModeIcon = modeIcons[request.mode];
+  const ThreadIcon = threadIcons[request.mode];
   const review = decision?.review;
   const reviewed = review?.status === "reviewed" ? review : undefined;
   const differs = reviewed !== undefined && reviewed.backs !== recommendation?.label;
@@ -366,7 +366,7 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
         <WorkerMark coordinatorName={props.coordinatorTitle} size={16} />
       </span>
     ) : props.provider === undefined ? (
-      <ModeIcon aria-hidden="true" className="pending-request__mark" size={16} />
+      <ThreadIcon aria-hidden="true" className="pending-request__mark" size={16} />
     ) : (
       <ProviderGlyph
         className="pending-request__mark"

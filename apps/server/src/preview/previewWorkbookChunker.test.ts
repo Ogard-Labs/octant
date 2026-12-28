@@ -16,7 +16,7 @@ import {
   produceWorkbookChunks,
   DEFAULT_WORKBOOK_BUDGET,
 } from "./previewWorkbookChunker";
-import { writeWorkZip } from "../work/workZipPort";
+import { writeWorkZip } from "../folder/workZipPort";
 import {
   buildStyledWorkbookFixture,
   buildReviewWorkbookFixture,

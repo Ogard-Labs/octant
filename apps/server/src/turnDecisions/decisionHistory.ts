@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import type {
   DecisionSuggestion,
@@ -9,7 +11,7 @@ import { inferDecisionSuggestions, parseTurnDecision, type TurnDecision } from "
 
 type Request = Extract<PendingRequest, { kind: "decision" }>;
 interface Thread {
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly projectId: ProjectId;
   readonly id: string;
   readonly title: string;
@@ -51,7 +53,7 @@ export function decisionKey(mode: Thread["mode"], threadId: string, turnId: stri
 }
 
 export function decisionKeyFor(row: Request): string {
-  const turnId = row.mode === "code" ? row.answer.operationId : row.answer.turnId;
+  const turnId = row.mode === THREAD_ROUTE.checkout ? row.answer.operationId : row.answer.turnId;
   return decisionKey(row.mode, row.threadId, turnId);
 }
 

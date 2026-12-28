@@ -1,4 +1,4 @@
-import type { CodeThread } from "@octant/contracts";
+import type { ThreadWithCheckout } from "@octant/contracts";
 import { expect, it } from "vitest";
 import { KEPT_PAGE_MAX_BYTES } from "../keptPages";
 import { RecentThreadViews, type RecentThreadView } from "./recentThreadViews";
@@ -10,7 +10,7 @@ const secret = "sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGH";
 function page(id: string, message = "Reply", text = new Map<string, string>()): RecentThreadView {
   return {
     mode: "code",
-    thread: { id } as CodeThread,
+    thread: { id } as ThreadWithCheckout,
     checkoutKind: "plain-folder",
     conversation: {
       turns: [message, "Newest"].map((reply, index) => ({

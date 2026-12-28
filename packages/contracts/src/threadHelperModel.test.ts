@@ -1,13 +1,14 @@
+import { THREAD_COMMAND } from "./threadProtocol";
 import { describe, expect, it } from "vitest";
-import { decodeChatCommand, decodeChatThread } from "./chat";
-import { decodeCodeCommand, decodeCodeThread } from "./code";
+import { decodeFolderlessThreadCommand, decodeThreadWithoutFolder } from "./folderlessThreads";
+import { decodeCheckoutThreadCommand, decodeThreadWithCheckout } from "./checkoutThreads";
 import {
   decodeNativeHarnessRoutingSettings,
   decodeUpdateNativeHarnessRoutingSettings,
   DEFAULT_NATIVE_HARNESS_ROUTING_SETTINGS,
 } from "./nativeHarnessRouting";
 import { decodeThreadHelperModel } from "./threadHelperModel";
-import { decodeWorkThread, decodeWorkThreadCommand } from "./workThreads";
+import { decodeThreadWithFolderGrant, decodeFolderThreadCommand } from "./folderThreads";
 
 const now = "2026-07-26T21:00:00.000Z";
 const ids = {
@@ -26,7 +27,7 @@ const picked = {
 } as const;
 const choices = [{ kind: "thread-model" }, { kind: "model-roles" }, picked] as const;
 
-const chatThread = {
+const folderlessThread = {
   id: ids.thread,
   title: "A chat",
   lifecycle: "active",
@@ -40,7 +41,7 @@ const chatThread = {
   updatedAt: now,
 } as const;
 
-const workThread = {
+const folderThread = {
   id: ids.thread,
   projectId: ids.project,
   title: "Release notes",
@@ -52,7 +53,7 @@ const workThread = {
   updatedAt: now,
 } as const;
 
-const codeThread = {
+const checkoutThread = {
   id: ids.thread,
   projectId: ids.project,
   bindingRevisionId: ids.bindingRevision,
@@ -88,29 +89,37 @@ describe("a thread's choice of the model its agents run on", () => {
     expect(() => decodeThreadHelperModel({ kind: "thread-model", modelId: "model-b" })).toThrow();
   });
 
-  it("is absent by default on a Chat, Work and Code thread, so a stored record decodes unchanged", () => {
-    expect(decodeChatThread(chatThread)).not.toHaveProperty("helperModel");
-    expect(decodeWorkThread(workThread)).not.toHaveProperty("helperModel");
-    const code = decodeCodeThread(codeThread);
-    expect(code).toEqual(codeThread);
+  it("is absent by default on a text, folder and checkout thread, so a stored record decodes unchanged", () => {
+    expect(decodeThreadWithoutFolder(folderlessThread)).not.toHaveProperty("helperModel");
+    expect(decodeThreadWithFolderGrant(folderThread)).not.toHaveProperty("helperModel");
+    const code = decodeThreadWithCheckout(checkoutThread);
+    expect(code).toEqual(checkoutThread);
     expect(code).not.toHaveProperty("helperModel");
   });
 
-  it("is kept on a Chat, Work and Code thread's own record", () => {
+  it("is kept on a text, folder and checkout thread's own record", () => {
     for (const helperModel of choices) {
-      expect(decodeChatThread({ ...chatThread, helperModel }).helperModel).toEqual(helperModel);
-      expect(decodeWorkThread({ ...workThread, helperModel }).helperModel).toEqual(helperModel);
-      expect(decodeCodeThread({ ...codeThread, helperModel }).helperModel).toEqual(helperModel);
+      expect(decodeThreadWithoutFolder({ ...folderlessThread, helperModel }).helperModel).toEqual(
+        helperModel,
+      );
+      expect(decodeThreadWithFolderGrant({ ...folderThread, helperModel }).helperModel).toEqual(
+        helperModel,
+      );
+      expect(decodeThreadWithCheckout({ ...checkoutThread, helperModel }).helperModel).toEqual(
+        helperModel,
+      );
     }
-    expect(() => decodeCodeThread({ ...codeThread, helperModel: "model-roles" })).toThrow();
+    expect(() =>
+      decodeThreadWithCheckout({ ...checkoutThread, helperModel: "model-roles" }),
+    ).toThrow();
   });
 
   it("is set and cleared by a versioned command in each mode", () => {
     const command = { threadId: ids.thread, expectedVersion: 3 };
     for (const [decode, kind] of [
-      [decodeChatCommand, "set-chat-thread-helper-model"],
-      [decodeWorkThreadCommand, "set-work-thread-helper-model"],
-      [decodeCodeCommand, "set-code-thread-helper-model"],
+      [decodeFolderlessThreadCommand, THREAD_COMMAND.text.setHelperModel],
+      [decodeFolderThreadCommand, THREAD_COMMAND.folder.setHelperModel],
+      [decodeCheckoutThreadCommand, THREAD_COMMAND.checkout.setHelperModel],
     ] as const) {
       expect(decode({ kind, ...command, helperModel: picked })).toEqual({
         kind,
@@ -124,13 +133,13 @@ describe("a thread's choice of the model its agents run on", () => {
   });
 
   it("rides a creation command beside the model, absent by default", () => {
-    const chat = { kind: "create-chat-thread", title: "A chat" } as const;
-    expect(decodeChatCommand(chat)).not.toHaveProperty("helperModel");
-    expect(decodeChatCommand({ ...chat, helperModel: picked })).toMatchObject({
+    const chat = { kind: THREAD_COMMAND.text.create, title: "A chat" } as const;
+    expect(decodeFolderlessThreadCommand(chat)).not.toHaveProperty("helperModel");
+    expect(decodeFolderlessThreadCommand({ ...chat, helperModel: picked })).toMatchObject({
       helperModel: picked,
     });
     const work = {
-      kind: "create-work-thread",
+      kind: THREAD_COMMAND.folder.create,
       threadId: ids.thread,
       projectId: ids.project,
       title: "Release notes",
@@ -140,14 +149,14 @@ describe("a thread's choice of the model its agents run on", () => {
       bindingRevisionId: ids.bindingRevision,
       workingDirectory: ".",
     } as const;
-    expect(decodeWorkThreadCommand(work)).not.toHaveProperty("helperModel");
+    expect(decodeFolderThreadCommand(work)).not.toHaveProperty("helperModel");
     expect(
-      decodeWorkThreadCommand({ ...work, helperModel: { kind: "model-roles" } }),
+      decodeFolderThreadCommand({ ...work, helperModel: { kind: "model-roles" } }),
     ).toMatchObject({ helperModel: { kind: "model-roles" } });
     expect(
-      decodeCodeCommand({
-        kind: "create-code-thread",
-        thread: { ...codeThread, helperModel: { kind: "thread-model" } },
+      decodeCheckoutThreadCommand({
+        kind: THREAD_COMMAND.checkout.create,
+        thread: { ...checkoutThread, helperModel: { kind: "thread-model" } },
       }),
     ).toMatchObject({ thread: { helperModel: { kind: "thread-model" } } });
   });

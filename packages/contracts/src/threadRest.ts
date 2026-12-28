@@ -66,7 +66,7 @@ export const ThreadSettledBy = Schema.Literals([
 export type ThreadSettledBy = typeof ThreadSettledBy.Type;
 
 /**
- * The two resting states a Chat, Work, or Code thread can carry beside
+ * The two resting states a text, folder or checkout thread can carry beside
  * archive. Both are optional so a journal written before they existed
  * replays as "in play"; absent means the same.
  *

@@ -25,7 +25,7 @@ export interface WorkspacePresetPickerProps {
 
 /** The words and tool glyph a person knows each pane by, never its raw id. */
 const PANE_FACES: Readonly<Record<WorkspacePreset["panes"][number], PaneFace>> = {
-  "code-overview": { label: "Overview", Icon: Code },
+  thread: { label: "Thread", Icon: Code },
   browser: { label: "Browser", Icon: Globe },
   "side-chat": { label: "Side chat", Icon: MessageCircle },
   files: { label: "Files", Icon: Folder },

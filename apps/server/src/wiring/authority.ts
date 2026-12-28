@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { WaitingAskListener } from "../waitingAsk";
 import {
   isAuthenticatedPairedDeviceSessionCurrent as checkAuthenticatedPairedDeviceSessionCurrent,
@@ -9,11 +10,10 @@ import { ThreadTranscription } from "../speech/transcriptionTool";
 import { createSpeechGates } from "../speech/speechGates";
 import {
   accessWithinProjectLimit,
-  workThreadAccessOf,
+  folderAccessOf,
   threadAccessOf,
 } from "@octant/domain/guardrail-policy";
-import { decodeWorkThreadId } from "@octant/contracts";
-import { decodeCodeThreadId } from "@octant/contracts";
+import { decodeThreadId } from "@octant/contracts";
 import { LOCAL_HOST_ID } from "@octant/contracts";
 import { notifyWindowRevocations, type WindowRevocation } from "../windowRevocations";
 import { createHash, randomUUID } from "node:crypto";
@@ -21,13 +21,12 @@ import { defaultShellSettings } from "@octant/domain";
 import type { ModelRoleNames } from "@octant/domain/model-role-names";
 import {
   type AgentRun,
-  decodeChatThreadId,
   decodeProjectId,
   decodeWindowId,
   MAX_PENDING_IMAGE_GENERATION_OFFERS,
   type ServiceOffer,
   type WindowId,
-  type WorkAccess,
+  type FolderThreadAccess,
 } from "@octant/contracts";
 import {
   boundAgentRunLiveAuthority,
@@ -35,17 +34,17 @@ import {
 } from "../agentRun/authorizeAgentRunCreation";
 import { DurableBindingReceiptStore } from "../bindingReceiptStore";
 import { MachineChangeFeed } from "../machineChangeFeed";
-import { readThreadIdModes } from "../persistence/threadIdentity";
+import { readRoutesForThreadId } from "../persistence/threadIdentity";
 import { ThreadReadPositionService } from "../threadReads/threadReadPositionService";
 import { decodeBrowserThreadId } from "@octant/contracts/browser-automation";
 import { LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
-import { CodeOperationApprovalStore } from "../code/codeOperationApprovalStore";
-import { CodeSessionAuthorityStore } from "../code/codeSessionAuthorityStore";
+import { CodeOperationApprovalStore } from "../checkout/codeOperationApprovalStore";
+import { CodeSessionAuthorityStore } from "../checkout/codeSessionAuthorityStore";
 import {
   type CodeActiveTurns,
   type CodeOperationRuntime,
   threadWithActiveTurnPosture,
-} from "../code/codeOperationRuntime";
+} from "../checkout/codeOperationRuntime";
 import { createRestrictedDeviceScope } from "../hostPersonScope";
 import { ProcessAuthorityClock } from "../processAuthorityClock";
 import {
@@ -95,7 +94,7 @@ import { ImageGenerationOfferService } from "../image/imageGenerationOfferServic
 import type { ServiceOfferAnswer } from "../offers/serviceOfferDecision";
 import { ServiceOfferService } from "../offers/serviceOfferService";
 import {
-  chatThreadStandsInProject,
+  folderlessThreadStandsInProject,
   isDeviceRegistrationCurrent,
   windowReachesPromptThread,
 } from "../extensions/pairedDeviceApprovalAuthority";
@@ -138,7 +137,7 @@ export function readHistoricalDelegatedThreadIds(
 }
 
 /**
- * Where a Code thread's running-turn posture is read from. A runtime the host
+ * Where a checkout thread's running-turn posture is read from. A runtime the host
  * was started with never sees the host's registry, so it answers for its own
  * turns; otherwise the registry is the one the host-built runtime keeps its
  * running turns in. Either way one source answers, so a turn narrowed to Plan
@@ -157,12 +156,12 @@ export function codeParentActiveTurnFrom(
 export type AuthorityDependencies = Pick<ServerStart, "options" | "persistence"> &
   Pick<
     FoundationsWiring,
-    "browserAuthority" | "personDevices" | "workThreadProjection" | "resolveThreadStrict"
+    "browserAuthority" | "personDevices" | "folderThreadProjection" | "resolveThreadStrict"
   > & {
-    /** The level a Work thread's running turn holds; wired later, read per call. */
-    readonly runningWorkTurnAccess: (threadId: string) => WorkAccess | undefined;
+    /** The level a folder thread's running turn holds; wired later, read per call. */
+    readonly runningFolderTurnAccess: (threadId: string) => FolderThreadAccess | undefined;
     /** Whether that turn started with the kept sandbox; wired later, read per call. */
-    readonly runningWorkTurnSandbox: (threadId: string) => boolean | undefined;
+    readonly runningFolderTurnSandbox: (threadId: string) => boolean | undefined;
   };
 
 export function waitingAsksForTurns(codeActiveTurns: CodeActiveTurns) {
@@ -200,7 +199,7 @@ export function scopeActsAsPerson(
 }
 
 export function wireAuthority(deps: AuthorityDependencies) {
-  const { browserAuthority, options, persistence, personDevices, workThreadProjection } = deps;
+  const { browserAuthority, options, persistence, personDevices, folderThreadProjection } = deps;
 
   const bindingReceiptStore = new DurableBindingReceiptStore(persistence.connection);
   const processAuthorityClock = new ProcessAuthorityClock();
@@ -234,7 +233,7 @@ export function wireAuthority(deps: AuthorityDependencies) {
     journal: persistence.journal,
     readPositions: (mode) => persistence.readThreadReadPositions(mode),
     threadExists: (mode, threadId) =>
-      readThreadIdModes(persistence.connection, threadId).includes(mode),
+      readRoutesForThreadId(persistence.connection, threadId).includes(mode),
     uuid: randomUUID,
     clock: () => new Date().toISOString(),
     onFlushed: (modes) =>
@@ -267,11 +266,11 @@ export function wireAuthority(deps: AuthorityDependencies) {
     strictPreferences: (scope) => {
       const code =
         scope.kind === "session"
-          ? persistence.readCodeThread(decodeCodeThreadId(scope.threadId))
+          ? persistence.readThreadWithCheckout(decodeThreadId(scope.threadId))
           : undefined;
       const work =
         scope.kind === "session" && code === undefined
-          ? deps.workThreadProjection.read(decodeWorkThreadId(scope.threadId))
+          ? deps.folderThreadProjection.read(decodeThreadId(scope.threadId))
           : undefined;
       const thread = code ?? work;
       const projectId =
@@ -280,28 +279,30 @@ export function wireAuthority(deps: AuthorityDependencies) {
       const mode =
         scope.kind === "settings"
           ? scope.mode
-          : work !== undefined || project?.type === "work"
-            ? "work"
-            : "code";
-      const codeSettings = persistence.readCodeSettings()?.settings;
-      const workSettings = deps.workThreadProjection.settings();
-      const settings = mode === "work" ? workSettings : codeSettings;
+          : work !== undefined || project?.type === THREAD_ROUTE.folder
+            ? THREAD_ROUTE.folder
+            : THREAD_ROUTE.checkout;
+      const checkoutSettings = persistence.readCheckoutSettings()?.settings;
+      const folderSettings = deps.folderThreadProjection.settings();
+      const settings = mode === THREAD_ROUTE.folder ? folderSettings : checkoutSettings;
       const defaultExecutionPolicy = accessWithinProjectLimit(
-        project?.type !== "chat" && project?.defaultPermissionMode !== undefined
+        project?.type !== THREAD_ROUTE.text && project?.defaultPermissionMode !== undefined
           ? threadAccessOf(project.defaultPermissionMode)
-          : mode === "work"
-            ? workThreadAccessOf(workSettings?.defaultAccess ?? "ask-first")
-            : { executionPolicy: codeSettings?.defaultExecutionPolicy ?? "approval-gated" },
-        project === undefined || project.type === "chat" ? undefined : project.accessLimit,
+          : mode === THREAD_ROUTE.folder
+            ? folderAccessOf(folderSettings?.defaultAccess ?? "ask-first")
+            : { executionPolicy: checkoutSettings?.defaultExecutionPolicy ?? "approval-gated" },
+        project === undefined || project.type === THREAD_ROUTE.text
+          ? undefined
+          : project.accessLimit,
       ).executionPolicy;
       return {
         executionPolicy:
           code?.executionPolicy ??
           (work === undefined
             ? defaultExecutionPolicy
-            : workThreadAccessOf(work.access).executionPolicy),
+            : folderAccessOf(work.access).executionPolicy),
         ...(thread === undefined ? {} : { thread }),
-        ...(project === undefined || project.type === "chat" ? {} : { project }),
+        ...(project === undefined || project.type === THREAD_ROUTE.text ? {} : { project }),
         ...(settings === undefined ? {} : { settings }),
       };
     },
@@ -312,10 +313,13 @@ export function wireAuthority(deps: AuthorityDependencies) {
     actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
     project: (id) => persistence.readProject(decodeProjectId(id)),
     thread: (id) => {
-      const code = persistence.readCodeThread(decodeCodeThreadId(id));
-      if (code !== undefined) return { projectId: String(code.projectId), mode: "code" };
-      const work = deps.workThreadProjection.read(decodeWorkThreadId(id));
-      return work === undefined ? undefined : { projectId: String(work.projectId), mode: "work" };
+      const code = persistence.readThreadWithCheckout(decodeThreadId(id));
+      if (code !== undefined)
+        return { projectId: String(code.projectId), mode: THREAD_ROUTE.checkout };
+      const work = deps.folderThreadProjection.read(decodeThreadId(id));
+      return work === undefined
+        ? undefined
+        : { projectId: String(work.projectId), mode: THREAD_ROUTE.folder };
     },
   });
   configureSandboxRestrictionsAuthority(sandboxRestrictions);
@@ -438,7 +442,7 @@ export function wireAuthority(deps: AuthorityDependencies) {
     }
     return true;
   };
-  // Historical peer-delegated Work threads ran under the host scope for a peer
+  // Historical peer-delegated folder threads ran under the host scope for a peer
   // granted one Project, so host-wide person memory stays withheld from those
   // threads and any subagent they spawn after restart.
   const peerDelegatedThreads = readHistoricalDelegatedThreadIds(persistence.journal);
@@ -467,26 +471,27 @@ export function wireAuthority(deps: AuthorityDependencies) {
     isPairedDeviceScope,
     // The thread must still be active and in the Project the prompt
     // recorded, which is what a paired device's turn was admitted under. A
-    // prompt with no Project is a Chat thread's, which must still have none.
+    // prompt with no Project is a text thread's, which must still have none.
     threadAuthorityIsCurrent: (threadId, projectId) => {
-      const chatThread = () => {
+      const folderlessThread = () => {
         try {
-          return persistence.readChatThread(decodeChatThreadId(threadId));
+          return persistence.readThreadWithoutFolder(decodeThreadId(threadId));
         } catch {
           return undefined;
         }
       };
-      if (projectId === undefined) return chatThreadStandsInProject(chatThread(), undefined);
+      if (projectId === undefined)
+        return folderlessThreadStandsInProject(folderlessThread(), undefined);
       const project = persistence.readProject(decodeProjectId(projectId));
       if (project === undefined || project.lifecycle !== "active") return false;
-      if (project.type !== "work" && project.type !== "code") {
-        return chatThreadStandsInProject(chatThread(), projectId);
+      if (project.type !== THREAD_ROUTE.folder && project.type !== THREAD_ROUTE.checkout) {
+        return folderlessThreadStandsInProject(folderlessThread(), projectId);
       }
       const authority = browserAuthority.resolve(decodeBrowserThreadId(threadId), project.type);
       return authority !== undefined && String(authority.projectId) === String(project.id);
     },
     // A usage-limit resume replays its stopped turn's extension selections as
-    // the host, and a Chat turn the host sends with no window runs its tools
+    // the host, and a folderless turn the host sends with no window runs its tools
     // under this scope, so those prompts go to the windows that may drive the
     // thread, as a routine's browser prompts do.
     isHostScope: isRoutineHostScope,
@@ -494,9 +499,9 @@ export function wireAuthority(deps: AuthorityDependencies) {
       windowReachesPromptThread(
         { threadId, projectId },
         {
-          readChatThread: (id) => {
+          readThreadWithoutFolder: (id) => {
             try {
-              return persistence.readChatThread(decodeChatThreadId(id));
+              return persistence.readThreadWithoutFolder(decodeThreadId(id));
             } catch {
               return undefined;
             }
@@ -515,7 +520,7 @@ export function wireAuthority(deps: AuthorityDependencies) {
       ),
     onChanged: () => machineChangeFeed.publish(["tool-approvals"]),
   });
-  // Routines a Work or Code thread's agent proposed, waiting for the window
+  // Routines a folder or checkout thread's agent proposed, waiting for the window
   // whose turn raised them. A prompt like the tool approvals above, so it
   // rides the same change topic.
   const routineProposalService = new RoutineProposalService({
@@ -610,10 +615,10 @@ export function wireAuthority(deps: AuthorityDependencies) {
       executionWindows: agentRunExecutionWindows,
       codeSessionAuthority,
       windowAuthorityStore,
-      readWorkThread: (threadId) => workThreadProjection.read(threadId),
+      readThreadWithFolderGrant: (threadId) => folderThreadProjection.read(threadId),
       strict: deps.resolveThreadStrict,
-      runningWorkTurnAccess: deps.runningWorkTurnAccess,
-      runningWorkTurnSandbox: deps.runningWorkTurnSandbox,
+      runningFolderTurnAccess: deps.runningFolderTurnAccess,
+      runningFolderTurnSandbox: deps.runningFolderTurnSandbox,
     });
   const browserCaptureStore = new BrowserCaptureStore(persistence.dataDirectory);
   const browserCaptures = new BrowserCaptureService({

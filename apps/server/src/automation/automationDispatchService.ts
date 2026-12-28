@@ -1,9 +1,10 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { automationDispatchPromptText } from "./automationFileContext";
 import {
   automationIsFollowUp,
   automationRunsInThread,
   decodeAutomationCancelRunRequestId,
-  decodeChatThreadId,
+  decodeThreadId,
   decodeProviderInstanceId,
   decodeProviderModelId,
   personalSignInRefusals,
@@ -18,8 +19,6 @@ import {
   type AutomationRuntimeFailureReason,
   type AutomationRuntimeLaunchClaim,
   type AutomationThreadId,
-  type CodeThreadId,
-  type WorkThreadId,
   type UtcTimestamp,
   type WindowId,
 } from "@octant/contracts";
@@ -37,9 +36,9 @@ import type { AutomationProjection } from "./automationProjection";
 import { deterministicAutomationUuid } from "./automationRunIdentity";
 import type {
   AutomationCapacityAdmissionPort,
-  AutomationChatDispatchPort,
-  AutomationCodeDispatchPort,
-  AutomationWorkDispatchPort,
+  AutomationFolderlessDispatchPort,
+  AutomationCheckoutDispatchPort,
+  AutomationFolderDispatchPort,
 } from "./automationModeDispatchPorts";
 import { isRoutineHostScope, ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 
@@ -71,10 +70,10 @@ export interface AutomationDispatchServiceOptions {
     definition: AutomationWorkflowDefinition,
     run: AutomationRun,
   ) => Promise<AutomationWorkflowHandoffPreparation>;
-  readonly code: AutomationCodeDispatchPort;
-  readonly work: AutomationWorkDispatchPort;
+  readonly [THREAD_ROUTE.checkout]: AutomationCheckoutDispatchPort;
+  readonly [THREAD_ROUTE.folder]: AutomationFolderDispatchPort;
   /** Absent, a Chat routine is refused as `unsupported-mode`. */
-  readonly chat?: AutomationChatDispatchPort;
+  readonly [THREAD_ROUTE.text]?: AutomationFolderlessDispatchPort;
   readonly capacity: AutomationCapacityAdmissionPort;
   /**
    * True while the host drains before an update. A run then waits without a
@@ -148,7 +147,7 @@ const DISPATCH_THROWS_BEFORE_FAILING = 3;
 
 /**
  * A4 ordinary-thread dispatcher. Consumes durable scheduler offers, revalidates
- * authority, creates at most one ordinary Work/Code thread per occurrence,
+ * authority, creates at most one ordinary thread per occurrence,
  * journals the immutable creation receipt as a dispatch intent, serializes
  * first-turn launch with a lease-backed claim, and links acceptance to the run.
  * Approval/wait/failure/cancellation/completion after acceptance remain
@@ -158,9 +157,9 @@ export class AutomationDispatchService implements AutomationDispatchPort {
   readonly #store: AutomationDispatchServiceOptions["store"];
   readonly #projection: AutomationProjection;
   readonly #prepareWorkflow: AutomationDispatchServiceOptions["prepareWorkflow"];
-  readonly #code: AutomationCodeDispatchPort;
-  readonly #work: AutomationWorkDispatchPort;
-  readonly #chat: AutomationChatDispatchPort | undefined;
+  readonly #checkoutPort: AutomationCheckoutDispatchPort;
+  readonly #folderPort: AutomationFolderDispatchPort;
+  readonly #textPort: AutomationFolderlessDispatchPort | undefined;
   readonly #capacity: AutomationCapacityAdmissionPort;
   readonly #refusesNewRuns: (() => boolean) | undefined;
   readonly #resolveFacts: AutomationDispatchServiceOptions["resolveFacts"];
@@ -196,9 +195,9 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     this.#store = options.store;
     this.#projection = options.projection;
     this.#prepareWorkflow = options.prepareWorkflow;
-    this.#code = options.code;
-    this.#work = options.work;
-    this.#chat = options.chat;
+    this.#checkoutPort = options[THREAD_ROUTE.checkout];
+    this.#folderPort = options[THREAD_ROUTE.folder];
+    this.#textPort = options[THREAD_ROUTE.text];
     this.#capacity = options.capacity;
     this.#refusesNewRuns = options.refusesNewRuns;
     this.#resolveFacts = options.resolveFacts;
@@ -384,22 +383,22 @@ export class AutomationDispatchService implements AutomationDispatchPort {
         );
         return;
       }
-      if (run.definitionSnapshot.mode === "work" && !this.#work.available) {
+      if (run.definitionSnapshot.mode === THREAD_ROUTE.folder && !this.#folderPort.available) {
         this.#refuse(
           definition,
           run,
           "unsupported-mode",
-          this.#work.unavailableReason ??
-            "Work first-turn runtime is unavailable for Automation dispatch.",
+          this.#folderPort.unavailableReason ??
+            "This host cannot start the automation’s first turn.",
         );
         return;
       }
-      if (run.definitionSnapshot.mode === "chat" && this.#chat === undefined) {
+      if (run.definitionSnapshot.mode === THREAD_ROUTE.text && this.#textPort === undefined) {
         this.#refuse(
           definition,
           run,
           "unsupported-mode",
-          "Chat first-turn runtime is unavailable for Automation dispatch.",
+          "This host cannot start the automation’s first turn.",
         );
         return;
       }
@@ -450,10 +449,10 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     const threadProfile = this.#inThreadProfile(run, run.dispatchIntent.threadId);
     // Check capacity before writing a launch claim so a run waiting on capacity
     // does not hold a 5-minute lease while doing no launch work.
-    // The ordinary Chat turn path admits its own provider capacity, so a Chat
+    // The ordinary folderless turn path admits its own provider capacity, so a Chat
     // run reserving here too would take a second slot for one turn.
     const capacity =
-      run.definitionSnapshot.mode === "chat"
+      run.definitionSnapshot.mode === THREAD_ROUTE.text
         ? ({ kind: "admitted", release: (_launch: unknown) => undefined } as const)
         : this.#capacity.admit({
             reservationId: String(run.firstTurnRequestId),
@@ -813,26 +812,26 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     definition: AutomationThreadDefinition,
     run: AutomationThreadRun,
   ): Promise<AutomationThreadId | undefined> {
-    const threadId = automationThreadIdForOccurrence(String(run.occurrenceKey));
+    const threadId = decodeThreadId(automationThreadIdForOccurrence(String(run.occurrenceKey)));
     const title = automationThreadTitle(definition.displayName);
     const mode = run.definitionSnapshot.mode;
     const outcome =
-      mode === "code"
-        ? await this.#code.createApprovalGatedThread({
+      mode === THREAD_ROUTE.checkout
+        ? await this.#checkoutPort.createApprovalGatedThread({
             run,
-            threadId: threadId as unknown as CodeThreadId,
+            threadId,
             title,
             scopeId: ROUTINE_HOST_SCOPE_ID,
           })
-        : mode === "chat" && this.#chat !== undefined
-          ? await this.#chat.createThread({
+        : mode === THREAD_ROUTE.text && this.#textPort !== undefined
+          ? await this.#textPort.createThread({
               run,
-              threadId: decodeChatThreadId(String(threadId)),
+              threadId,
               title,
             })
-          : await this.#work.createThread({
+          : await this.#folderPort.createThread({
               run,
-              threadId: threadId as unknown as WorkThreadId,
+              threadId,
               title,
               scopeId: ROUTINE_HOST_SCOPE_ID,
             });
@@ -938,27 +937,28 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     if (latest?.cancellationTombstone !== undefined) {
       return { kind: "failed", reason: "cancelled", message: "Automation run was cancelled." };
     }
-    if (run.definitionSnapshot.mode === "code") {
-      return this.#code.startOrRecoverFirstTurn({
+    const threadId = decodeThreadId(intent.threadId);
+    if (run.definitionSnapshot.mode === THREAD_ROUTE.checkout) {
+      return this.#checkoutPort.startOrRecoverFirstTurn({
         run,
-        threadId: intent.threadId as unknown as CodeThreadId,
+        threadId,
         firstTurnRequestId: run.firstTurnRequestId,
         promptDigest: intent.promptDigest,
         scopeId: turnScopeId ?? ROUTINE_HOST_SCOPE_ID,
       });
     }
-    if (run.definitionSnapshot.mode === "chat" && this.#chat !== undefined) {
-      return this.#chat.startOrRecoverFirstTurn({
+    if (run.definitionSnapshot.mode === THREAD_ROUTE.text && this.#textPort !== undefined) {
+      return this.#textPort.startOrRecoverFirstTurn({
         run,
-        threadId: decodeChatThreadId(String(intent.threadId)),
+        threadId,
         firstTurnRequestId: run.firstTurnRequestId,
         promptDigest: intent.promptDigest,
         ...(turnScopeId === undefined ? {} : { windowId: turnScopeId }),
       });
     }
-    return this.#work.startOrRecoverFirstTurn({
+    return this.#folderPort.startOrRecoverFirstTurn({
       run,
-      threadId: intent.threadId as unknown as WorkThreadId,
+      threadId,
       firstTurnRequestId: run.firstTurnRequestId,
       promptDigest: intent.promptDigest,
       scopeId: turnScopeId ?? ROUTINE_HOST_SCOPE_ID,

@@ -56,14 +56,14 @@ describe("journal hydration", () => {
   it("asks the journal for one aggregate so unrelated history does not count", () => {
     const asked: Array<string | undefined> = [];
     hydrateJournalProjection({
-      aggregateType: "work-thread",
+      aggregateType: "thread.folder",
       replay: (cursor) => {
         asked.push(cursor.aggregateType);
         return [];
       },
       apply: () => {},
     });
-    expect(asked).toEqual(["work-thread"]);
+    expect(asked).toEqual(["thread.folder"]);
   });
 
   it("merges a store's aggregate types in journal order and never asks for another type", () => {

@@ -1,11 +1,10 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   LOCAL_HOST_ID,
-  decodeChatThreadId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeHostId,
   decodeProjectId,
   decodeWindowId,
-  decodeWorkThreadId,
   type HostId,
   type ProjectId,
   type ZenElementPayload,
@@ -25,9 +24,9 @@ const lead = project("10");
 const onDesk = project("11");
 const elsewhere = project("12");
 const ids = {
-  code: decodeCodeThreadId("00000000-0000-4000-8000-00000000d020"),
-  work: decodeWorkThreadId("00000000-0000-4000-8000-00000000d021"),
-  chat: decodeChatThreadId("00000000-0000-4000-8000-00000000d022"),
+  code: decodeThreadId("00000000-0000-4000-8000-00000000d020"),
+  work: decodeThreadId("00000000-0000-4000-8000-00000000d021"),
+  chat: decodeThreadId("00000000-0000-4000-8000-00000000d022"),
 };
 
 function card(
@@ -51,14 +50,14 @@ function desk(...elements: ReadonlyArray<ZenElementPayload>): ZenSpace {
   return { ...createZenSpace(windowId, LOCAL_HOST_ID), elements };
 }
 
-/** A window leading with one Code Project, and what stands on its desk. */
+/** A window leading with one checkout Project, and what stands on its desk. */
 function fixture(input: {
   readonly space?: ZenSpace;
   readonly slot?: ZenDeskSlot;
   readonly closed?: boolean;
   readonly savedNothing?: boolean;
   readonly codeProject?: ProjectId;
-  readonly codeLifecycle?: string;
+  readonly checkoutThreadLifecycle?: string;
 }) {
   const workspace = defaultWindowWorkspace(windowId);
   const inFront = vi.fn((id: typeof windowId) =>
@@ -79,13 +78,17 @@ function fixture(input: {
               },
             }
           : undefined,
-      readCodeThread: (id: unknown) =>
+      readThreadWithCheckout: (id: unknown) =>
         id === ids.code
-          ? { projectId: input.codeProject ?? onDesk, lifecycle: input.codeLifecycle ?? "active" }
+          ? {
+              projectId: input.codeProject ?? onDesk,
+              lifecycle: input.checkoutThreadLifecycle ?? "active",
+            }
           : undefined,
-      readChatThread: (id: unknown) => (id === ids.chat ? { lifecycle: "active" } : undefined),
+      readThreadWithoutFolder: (id: unknown) =>
+        id === ids.chat ? { lifecycle: "active" } : undefined,
     } as never,
-    workThreads: {
+    folderThreads: {
       read: (id: unknown) =>
         id === ids.work ? { projectId: onDesk, lifecycle: "active" } : undefined,
     } as never,
@@ -93,7 +96,7 @@ function fixture(input: {
       current: { inFront, isWindowLive: (id) => id === windowId && input.closed !== true },
     },
   });
-  const admits = (mode: "chat" | "work" | "code", projectId: ProjectId | null) => {
+  const admits = (mode: ThreadRoute, projectId: ProjectId | null) => {
     const reach = readWindowReach(windowId);
     return reach !== undefined && windowAdmitsProject(reach, mode, projectId);
   };
@@ -109,7 +112,7 @@ describe("what a window shows", () => {
     expect(admits("work", onDesk)).toBe(false);
   });
 
-  it("counts a Work thread, and a Chat thread outside every Project", () => {
+  it("counts a folder thread, and a text thread outside every Project", () => {
     const bare = fixture({ space: desk() });
     expect(bare.admits("work", onDesk)).toBe(false);
     expect(bare.admits("chat", null)).toBe(false);
@@ -141,10 +144,10 @@ describe("what a window shows", () => {
   });
 
   it("counts no thread that is gone or belongs to another computer", () => {
-    const missing = decodeCodeThreadId("00000000-0000-4000-8000-00000000d029");
+    const missing = decodeThreadId("00000000-0000-4000-8000-00000000d029");
     expect(fixture({ space: desk(card("code", missing)) }).admits("code", onDesk)).toBe(false);
     expect(
-      fixture({ space: desk(card("code", ids.code)), codeLifecycle: "deleted" }).admits(
+      fixture({ space: desk(card("code", ids.code)), checkoutThreadLifecycle: "deleted" }).admits(
         "code",
         onDesk,
       ),
@@ -185,7 +188,7 @@ describe("what a window shows", () => {
   });
 });
 
-describe("a Code thread on the Zen desk", () => {
+describe("a checkout thread on the Zen desk", () => {
   it("can be reached while the desk is in front, and a turn there still reaches only its own Project", () => {
     let space: ZenSpace | undefined = desk(card("code", ids.code));
     const { readWindowReach } = fixture({
@@ -193,7 +196,7 @@ describe("a Code thread on the Zen desk", () => {
     });
     const access = new CodeProjectAccess({
       readWorkspace: readWindowReach,
-      hasActiveCodeProject: () => true,
+      hasActiveCheckoutProject: () => true,
       isWindowLive: () => true,
     });
     expect(access.canAccessProject(windowId, onDesk)).toBe(true);
@@ -212,7 +215,7 @@ describe("a Code thread on the Zen desk", () => {
     const { readWindowReach } = fixture({ space: desk(card("code", ids.code)) });
     const access = new CodeProjectAccess({
       readWorkspace: readWindowReach,
-      hasActiveCodeProject: (id) => id !== onDesk,
+      hasActiveCheckoutProject: (id) => id !== onDesk,
       isWindowLive: () => true,
     });
     expect(access.canAccessProject(windowId, onDesk)).toBe(false);

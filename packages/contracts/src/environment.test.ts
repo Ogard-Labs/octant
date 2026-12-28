@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decodeCodeEnvironmentObservation, decodeThreadWorkingDirectory } from "./environment";
+import { decodeCheckoutEnvironmentObservation, decodeThreadWorkingDirectory } from "./environment";
 
 const ids = {
   project: "11111111-1111-4111-8111-111111111111",
@@ -39,9 +39,9 @@ describe("Code environment observation", () => {
   });
 
   it("decodes named and detached ready observations", () => {
-    expect(decodeCodeEnvironmentObservation(ready)).toEqual(ready);
+    expect(decodeCheckoutEnvironmentObservation(ready)).toEqual(ready);
     expect(
-      decodeCodeEnvironmentObservation({
+      decodeCheckoutEnvironmentObservation({
         ...ready,
         insertions: 84,
         deletions: 61,
@@ -55,20 +55,20 @@ describe("Code environment observation", () => {
       deletions: 234,
       changedFileCount: 12,
     };
-    expect(decodeCodeEnvironmentObservation({ ...ready, branchChanges })).toMatchObject({
+    expect(decodeCheckoutEnvironmentObservation({ ...ready, branchChanges })).toMatchObject({
       branchChanges,
     });
     expect(() =>
-      decodeCodeEnvironmentObservation({
+      decodeCheckoutEnvironmentObservation({
         ...ready,
         branchChanges: { ...branchChanges, baseRef: "" },
       }),
     ).toThrow();
     expect(
-      decodeCodeEnvironmentObservation({ ...ready, insertions: 84, newFilesUncounted: true }),
+      decodeCheckoutEnvironmentObservation({ ...ready, insertions: 84, newFilesUncounted: true }),
     ).toMatchObject({ insertions: 84, newFilesUncounted: true });
     expect(
-      decodeCodeEnvironmentObservation({
+      decodeCheckoutEnvironmentObservation({
         ...ready,
         branch: { kind: "detached", oid: "a".repeat(40) },
         changes: "clean",
@@ -78,7 +78,7 @@ describe("Code environment observation", () => {
 
   it.each(["unavailable", "failed"] as const)("decodes a strict %s observation", (status) => {
     expect(
-      decodeCodeEnvironmentObservation({
+      decodeCheckoutEnvironmentObservation({
         status,
         projectId: ids.project,
         projectName: "Octant",
@@ -92,19 +92,19 @@ describe("Code environment observation", () => {
   });
 
   it("rejects extra properties", () => {
-    expect(() => decodeCodeEnvironmentObservation({ ...ready, extra: true })).toThrow();
+    expect(() => decodeCheckoutEnvironmentObservation({ ...ready, extra: true })).toThrow();
   });
 
   it.each([
     { field: "repositoryRoot", value: "" },
     { field: "worktreeRoot", value: "" },
   ] as const)("rejects an empty $field", ({ field, value }) => {
-    expect(() => decodeCodeEnvironmentObservation({ ...ready, [field]: value })).toThrow();
+    expect(() => decodeCheckoutEnvironmentObservation({ ...ready, [field]: value })).toThrow();
   });
 
   it("rejects an empty named branch", () => {
     expect(() =>
-      decodeCodeEnvironmentObservation({
+      decodeCheckoutEnvironmentObservation({
         ...ready,
         branch: { kind: "named", name: "" },
       }),
@@ -115,7 +115,7 @@ describe("Code environment observation", () => {
     "rejects an invalid detached OID %s",
     (oid) => {
       expect(() =>
-        decodeCodeEnvironmentObservation({
+        decodeCheckoutEnvironmentObservation({
           ...ready,
           branch: { kind: "detached", oid },
         }),
@@ -126,6 +126,6 @@ describe("Code environment observation", () => {
   it("rejects a ready observation without its changes state", () => {
     const { changes: _, ...withoutChanges } = ready;
 
-    expect(() => decodeCodeEnvironmentObservation(withoutChanges)).toThrow();
+    expect(() => decodeCheckoutEnvironmentObservation(withoutChanges)).toThrow();
   });
 });

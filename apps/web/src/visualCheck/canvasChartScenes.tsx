@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { CANVAS_SCHEMA_VERSION, decodeCanvasDefinition } from "@octant/contracts/canvas";
 import {
   CANVAS_SHARE_SCHEMA_VERSION,
@@ -6,7 +7,7 @@ import {
 import { chartExampleBlocks } from "@octant/domain";
 import { CanvasDocument } from "../canvas/CanvasDocument";
 import { SharedSnapshotView } from "../canvas/CanvasSharePanel";
-import { chatProvenance } from "../canvas/test-fixtures";
+import { folderlessProvenance } from "../canvas/test-fixtures";
 import {
   CANVAS_CHANGE_CHARTS_SCENE,
   CANVAS_DATA_STORY_SCENE,
@@ -23,7 +24,7 @@ import { drawn } from "./surfaceScenes";
 const changeCharts = decodeCanvasDefinition({
   schemaVersion: CANVAS_SCHEMA_VERSION,
   title: "Quarter in review",
-  provenance: chatProvenance,
+  provenance: folderlessProvenance,
   sourceManifest: [],
   blocks: chartExampleBlocks().filter(
     (block) =>
@@ -40,7 +41,7 @@ const changeCharts = decodeCanvasDefinition({
 const dataStory = decodeCanvasDefinition({
   schemaVersion: CANVAS_SCHEMA_VERSION,
   title: "Plans in 2026",
-  provenance: chatProvenance,
+  provenance: folderlessProvenance,
   sourceManifest: [],
   blocks: [
     {
@@ -81,7 +82,7 @@ const sharedDashboard = () =>
     provenance: {
       hostId: "local",
       projectId: "66666666-6666-4666-8666-666666666666",
-      mode: "chat",
+      mode: THREAD_ROUTE.text,
       threadId: "13131313-1313-4313-8313-131313131313",
       createdAt: "2026-12-01T08:00:00.000Z",
       providerLabel: "Test Provider",

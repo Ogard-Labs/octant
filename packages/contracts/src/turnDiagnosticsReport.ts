@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { GuidString, NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { UtcTimestamp } from "./events";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { ProviderInstanceId, ProviderModelId, ProviderProcessDiagnostic } from "./providers";
 import {
   TurnFailureFacts,
@@ -141,7 +141,7 @@ export type TurnDiagnosticsFailureGroup = typeof TurnDiagnosticsFailureGroup.Typ
 /** A turn that failed, was cancelled, or had a tool fail, newest first: the drill-in list. */
 export const TurnDiagnosticsTroubledTurn = Schema.Struct({
   threadId: GuidString,
-  mode: OctantMode,
+  mode: ThreadRoute,
   providerInstanceId: ProviderInstanceId,
   modelId: ProviderModelId,
   stopReason: TurnStopReason,
@@ -198,7 +198,7 @@ export const TurnDiagnosticsSamePrompt = Schema.Struct({
   promptDigest: PromptDigest,
   threadId: GuidString,
   /** The newest turn's mode, which says what kind of thread `threadId` is. */
-  mode: OctantMode,
+  mode: ThreadRoute,
   /** When the newest turn that sent the prompt started. */
   lastSentAt: UtcTimestamp,
   /** Most turns first, cut to `MAX_DIAGNOSTICS_SAME_PROMPT_PAIRS`. */

@@ -478,7 +478,7 @@ export const REQUIRED_DARWIN_MANAGED_TOOL_FILES = [
  * scoped implementation. Stable uses its separate Node worker because Code's
  * confinement refuses GUI registration; Nightly retains its fixed app role.
  * The host puts this
- * folder on a Code thread terminal's `PATH` while the terminal holds a Browser
+ * folder on a checkout thread terminal's `PATH` while the terminal holds a Browser
  * grant, so nothing else may be added to it.
  */
 export const REQUIRED_DARWIN_TERMINAL_LAUNCHER_FILES = [
@@ -486,7 +486,7 @@ export const REQUIRED_DARWIN_TERMINAL_LAUNCHER_FILES = [
   `Octant.app/Contents/Resources/${TERMINAL_LAUNCHER_DIRECTORY_NAME}/octant.mjs`,
 ] as const;
 
-/** Nightly's full command-line tool: kept apart from the terminal folder a Code thread gets. */
+/** Nightly's full command-line tool: kept apart from the terminal folder a checkout thread gets. */
 export const NIGHTLY_COMMAND_DIRECTORY_NAME = "command-line" as const;
 
 /** Octant Nightly's `octant-nightly`: a shell launcher and the one-file full command. */
@@ -530,7 +530,7 @@ export const PACKAGED_EXECUTABLE_FILES = [
 export function terminalLauncherScript(identity: DesktopIdentity): string {
   return [
     "#!/bin/sh",
-    "# The Octant app's `octant` for a Code thread terminal that may use the Browser.",
+    "# The Octant app's `octant` for a checkout thread terminal that may use the Browser.",
     "# It runs only the scoped terminal command with the app's own runtime.",
     'launcher_directory=$(dirname -- "$0")',
     ...(identity.flavor === "stable"
@@ -2751,7 +2751,7 @@ if (import.meta.main) {
   } else if (packaged.target.platform === "win32") {
     console.log(`Packaged Windows QA archive: ${packaged.artifactPath}`);
     console.log(
-      "Windows portable QA: Work/Code, installers and signed updates remain separately gated.",
+      "Folder and checkout threads, installers and signed updates still need separate Windows QA.",
     );
   } else {
     // The image is not code-signed. In-app update still refuses unless the

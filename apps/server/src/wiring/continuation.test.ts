@@ -33,8 +33,8 @@ function envelope(version: number, eventName: string, payload: unknown) {
   });
 }
 
-/** A projection holding one run that claimed one Code turn. */
-function projectionWithClaimedCodeTurn(): ScriptedWorkflowProjection {
+/** A projection holding one run that claimed one checkout turn. */
+function projectionWithClaimedCheckoutTurn(): ScriptedWorkflowProjection {
   const projection = new ScriptedWorkflowProjection();
   projection.reloadAggregate(SCRIPTED_WORKFLOW_RUN_AGGREGATE_TYPE, runId, [
     envelope(1, SCRIPTED_WORKFLOW_EVENT_NAMES.runStarted, {
@@ -64,9 +64,9 @@ function projectionWithClaimedCodeTurn(): ScriptedWorkflowProjection {
   return projection;
 }
 
-describe("usage-limit continuation of a workflow's Code turn", () => {
-  it("the person's reset defaults and resume at reset leave a workflow-owned Code turn alone", () => {
-    const projection = projectionWithClaimedCodeTurn();
+describe("usage-limit continuation of a workflow's checkout turn", () => {
+  it("the person's reset defaults and resume at reset leave a workflow-owned checkout turn alone", () => {
+    const projection = projectionWithClaimedCheckoutTurn();
     expect(projection.run(runId)).toBeDefined();
 
     expect(
@@ -79,7 +79,7 @@ describe("usage-limit continuation of a workflow's Code turn", () => {
     expect(
       scriptedWorkflowStopOwnership(projection, { mode: "code", threadId, turnId: uuid(8) }),
     ).toBe("not-owned");
-    // A Code operation id is never read as a Work turn's id.
+    // A Code operation id is never read as a folder turn's id.
     expect(
       scriptedWorkflowStopOwnership(projection, {
         mode: "work",

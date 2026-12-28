@@ -1,22 +1,23 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { pathParent, pathBasename } from "../lib/fileName";
 import type { CodeRelativePath, PreviewTarget } from "@octant/contracts";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
 import { unavailable } from "./moduleState";
-import { ChatCitedFilesViewer } from "../chat/ChatCitedFilesViewer";
-import { WorkFilesPanel } from "../work/WorkFilesPanel";
-import { CodeFileExplorerPanel } from "../code/CodeFileExplorerPanel";
-import { CodeFilesViewer } from "../code/CodeFilesViewer";
-import { filesCloseScope } from "../code/filesCloseGuard";
-import { decodeChatThreadId, decodeCodeThreadId, decodeWorkThreadId } from "@octant/contracts";
+import { FolderlessCitedFilesViewer } from "../folderless/FolderlessCitedFilesViewer";
+import { WorkFilesPanel } from "../folder/WorkFilesPanel";
+import { CodeFileExplorerPanel } from "../checkout/CodeFileExplorerPanel";
+import { CodeFilesViewer } from "../checkout/CodeFilesViewer";
+import { filesCloseScope } from "../checkout/filesCloseGuard";
+import { decodeThreadId } from "@octant/contracts";
 import { Suspense } from "react";
 import { serverCodeProjectFor, useServerCodeProjects } from "../projects/serverProjectEntries";
 
 type Props = Pick<
   ThreadUtilityDockContentProps,
-  | "chatClient"
-  | "codeController"
-  | "codeThreadView"
+  | "folderlessThreadClient"
+  | "checkoutThreadController"
+  | "checkoutThreadView"
   | "hostBridge"
   | "onOpenFile"
   | "onOpenWorkFile"
@@ -32,21 +33,21 @@ type Props = Pick<
 
 export default function FilesModule(props: Props) {
   const server = serverCodeProjectFor(
-    useServerCodeProjects().workProjects,
+    useServerCodeProjects().folderProjects,
     props.subject.projectId,
   );
-  if (props.subject.mode === "chat") {
+  if (props.subject.mode === THREAD_ROUTE.text) {
     return (
-      <ChatCitedFilesViewer
-        chatClient={props.chatClient}
+      <FolderlessCitedFilesViewer
+        folderlessThreadClient={props.folderlessThreadClient}
         {...(props.requestedCitedFile === undefined
           ? {}
           : { requestedFile: props.requestedCitedFile })}
-        threadId={decodeChatThreadId(props.subject.threadId)}
+        threadId={decodeThreadId(props.subject.threadId)}
       />
     );
   }
-  if (props.subject.mode === "work") {
+  if (props.subject.mode === THREAD_ROUTE.folder) {
     return (
       <WorkFilesPanel
         {...(server === undefined ? {} : { serverLocation: server.location })}
@@ -65,26 +66,26 @@ export default function FilesModule(props: Props) {
           ? {}
           : { requestedFile: props.requestedCitedFile })}
         {...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl })}
-        threadId={decodeWorkThreadId(props.subject.threadId)}
+        threadId={decodeThreadId(props.subject.threadId)}
         {...(props.windowCapability === undefined
           ? {}
           : { windowCapability: props.windowCapability })}
       />
     );
   }
-  if (props.subject.mode !== "code") {
-    return unavailable("files", "It opens from a Work or Code thread.");
+  if (props.subject.mode !== THREAD_ROUTE.checkout) {
+    return unavailable("files", "Open a thread with folder access.");
   }
   const explorer = {
     ...(props.subject.checkoutId === undefined ? {} : { checkoutId: props.subject.checkoutId }),
     ...(props.projectExtraFolders === undefined ? {} : { extraFolders: props.projectExtraFolders }),
     ...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl }),
-    threadId: decodeCodeThreadId(props.subject.threadId),
+    threadId: decodeThreadId(props.subject.threadId),
     ...(props.windowCapability === undefined ? {} : { windowCapability: props.windowCapability }),
   };
   // A file opens in this tool, beside the thread. Without the thread's
   // controller (a surface that has none) the tree can only hand the path on.
-  if (props.codeController !== undefined) {
+  if (props.checkoutThreadController !== undefined) {
     const { checkoutId, projectId } = props.subject;
     const resolve = props.previewClient?.codeFile;
     const openDocument = props.onOpenDocument;
@@ -100,7 +101,7 @@ export default function FilesModule(props: Props) {
             if (
               target.kind !== "file" ||
               target.projectId !== projectId ||
-              target.boundCodeThreadId !== explorer.threadId ||
+              target.checkoutThreadId !== explorer.threadId ||
               target.displayName !== pathBasename(relativePath)
             ) {
               throw new Error("The preview did not match the selected file.");
@@ -114,7 +115,7 @@ export default function FilesModule(props: Props) {
     return (
       <Suspense fallback={<OctantEmpty state="loading" title="Loading files" />}>
         <CodeFilesViewer
-          controller={props.codeController}
+          controller={props.checkoutThreadController}
           {...(onOpenDocument === undefined ? {} : { onOpenDocument })}
           explorer={explorer}
           filesCloseScope={filesCloseScope(props.subject.hostId, props.subject.threadId)}
@@ -123,7 +124,7 @@ export default function FilesModule(props: Props) {
           {...(props.requestedCitedFile === undefined
             ? {}
             : { requestedFile: props.requestedCitedFile })}
-          view={props.codeThreadView ?? props.codeController.activeView}
+          view={props.checkoutThreadView ?? props.checkoutThreadController.activeView}
         />
       </Suspense>
     );
@@ -139,7 +140,7 @@ export default function FilesModule(props: Props) {
           : { extraFolders: props.projectExtraFolders })}
         onOpenFile={(entry) => props.onOpenFile(entry.path)}
         {...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl })}
-        threadId={decodeCodeThreadId(props.subject.threadId)}
+        threadId={decodeThreadId(props.subject.threadId)}
         {...(props.windowCapability === undefined
           ? {}
           : { windowCapability: props.windowCapability })}

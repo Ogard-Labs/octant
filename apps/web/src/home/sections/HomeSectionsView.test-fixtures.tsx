@@ -12,7 +12,7 @@ import { decodeActivityView, type ActivityView } from "@octant/contracts/code-ho
 import { buildTurnDiagnosticsReport } from "@octant/domain";
 import { render, screen } from "@testing-library/react";
 import { vi } from "vitest";
-import type { ChatThreadNavigationItem } from "../../shell/navigationModel";
+import type { ThreadNavigationItem } from "../../shell/navigationModel";
 import type { BoardEntry } from "../../threadBoard/readThreadBoard";
 import type { HomeThreadCounts } from "../homeCounts";
 import type { WorkingNowThread } from "../workingNow";
@@ -26,7 +26,7 @@ export const PROJECT_ID = decodeProjectId("10000000-0000-4000-8000-000000000001"
 /** A thread the window lists, last moved `index` minutes ago. */
 export function listedThread(
   index: number,
-  overrides: Partial<ChatThreadNavigationItem> = {},
+  overrides: Partial<ThreadNavigationItem> = {},
   mode: WorkingNowThread["mode"] = "code",
 ): WorkingNowThread {
   return {

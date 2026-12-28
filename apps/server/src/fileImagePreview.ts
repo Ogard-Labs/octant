@@ -4,7 +4,7 @@ import {
   CodeContentStore,
   CodeContentStoreError,
   type CodeContentReference,
-} from "./code/codeContentStore";
+} from "./checkout/codeContentStore";
 
 const MAX_CITED_HOST_CONTENT_ENTRIES = 64;
 const MAX_CITED_HOST_CONTENT_BYTES = 32 * 1024 * 1024;

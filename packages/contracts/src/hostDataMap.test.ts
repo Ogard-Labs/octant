@@ -26,7 +26,7 @@ const populated = {
     ],
     caches: [
       {
-        name: "Chat scratch",
+        name: "Scratch space for text conversations",
         location: { kind: "known", path: "/Users/ada/Library/Application Support/Octant/scratch" },
       },
     ],

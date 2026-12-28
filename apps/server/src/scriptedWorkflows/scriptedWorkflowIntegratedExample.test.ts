@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   AutomationBindingReceipt,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeEventActor,
   decodeProjectId,
   decodeUtcTimestamp,
@@ -22,21 +22,21 @@ import { AutomationCommandService } from "../automation/automationCommandService
 import { AutomationDispatchService } from "../automation/automationDispatchService";
 import { AutomationEventStore } from "../automation/automationEventStore";
 import { AutomationSchedulerService } from "../automation/automationSchedulerService";
-import { unavailableAutomationWorkDispatchPort } from "../automation/automationTestFixtures";
+import { unavailableAutomationFolderDispatchPort } from "../automation/automationTestFixtures";
 import { codeWorktreeReceiptId } from "../automation/threadRoutineDraft";
 import {
   CodeProjectPullRequestSwitchService,
   type PullRequestObservationDemand,
-} from "../code/codeProjectPullRequestSwitchService";
-import type { ForgePullRequestSwitchObservation } from "../code/forgePullRequestPorts";
-import { createManagedWorktreeNodePorts } from "../code/managedWorktreeNodePorts";
-import { PullRequestLinkService } from "../code/pullRequestLinkService";
-import { RepositoryTestProcessPort } from "../code/repositoryTestProcessPort";
-import { deriveExistingWorktreeCheckoutId } from "../code/repositoryIdentity";
+} from "../checkout/codeProjectPullRequestSwitchService";
+import type { ForgePullRequestSwitchObservation } from "../checkout/forgePullRequestPorts";
+import { createManagedWorktreeNodePorts } from "../checkout/managedWorktreeNodePorts";
+import { PullRequestLinkService } from "../checkout/pullRequestLinkService";
+import { RepositoryTestProcessPort } from "../checkout/repositoryTestProcessPort";
+import { deriveExistingWorktreeCheckoutId } from "../checkout/repositoryIdentity";
 import {
   createWorkflowPullRequestObservation,
   type ScriptedWorkflowPullRequestPort,
-} from "../code/workflowPullRequestObservation";
+} from "../checkout/workflowPullRequestObservation";
 import { ScriptedWorkflowBindings } from "./scriptedWorkflowBindings";
 import { createScriptedWorkflowCommandPort } from "./scriptedWorkflowCommandPort";
 import {
@@ -89,7 +89,7 @@ function commandPort(host: RealWorkflowHost) {
   });
   return createScriptedWorkflowCommandPort({
     location: ({ projectId, threadId }) => {
-      if (projectId !== host.codeProjectId || threadId !== undefined) return;
+      if (projectId !== host.checkoutProjectId || threadId !== undefined) return;
       const project = host.boot.persistence.readProject(decodeProjectId(projectId));
       if (project?.type !== "code" || project.lifecycle !== "active") return;
       return {
@@ -138,7 +138,7 @@ function bindScheduler(host: RealWorkflowHost, now: () => ReturnType<typeof deco
       createApprovalGatedThread: async () => unexpectedThreadDispatch(),
       startOrRecoverFirstTurn: async () => unexpectedThreadDispatch(),
     },
-    work: unavailableAutomationWorkDispatchPort(),
+    work: unavailableAutomationFolderDispatchPort(),
     capacity: { admit: unexpectedThreadDispatch },
     resolveFacts: unexpectedThreadDispatch,
     schedule: (work) => {
@@ -317,10 +317,10 @@ withWorker("the weekday workflow recipe", () => {
         release: (key) => port?.release(key),
       };
       await host.start();
-      const projectId = decodeProjectId(host.codeProjectId);
-      host.otherProjectRoots.set(host.codeProjectId, host.codeRoot);
+      const projectId = decodeProjectId(host.checkoutProjectId);
+      host.otherProjectRoots.set(host.checkoutProjectId, host.codeRoot);
       const workflows = host.toolService;
-      workflows.held.add(host.codeProjectId);
+      workflows.held.add(host.checkoutProjectId);
       const { projection, scheduler, dispatches } = bindScheduler(host, now);
       const runsFile = join(host.codeRoot, "weekday-runs.log");
       writeFileSync(
@@ -369,7 +369,7 @@ withWorker("the weekday workflow recipe", () => {
         githubAvailable: () => true,
         supportsPullRequestWait: async () => true,
         connectionRevoked: () => false,
-        readThread: host.boot.persistence.readCodeThread,
+        readThread: host.boot.persistence.readThreadWithCheckout,
         links,
         poller: switches,
       });
@@ -392,7 +392,7 @@ withWorker("the weekday workflow recipe", () => {
             number: PIN.number,
             url: URL,
             pullRequestNodeId: "PR_7",
-            threadIds: [decodeCodeThreadId(thread)],
+            threadIds: [decodeThreadId(thread)],
           });
           return { kind: "text", text: URL };
         }
@@ -401,19 +401,19 @@ withWorker("the weekday workflow recipe", () => {
           : submitOutput({ summary: SUMMARY });
       };
 
-      await workflows.write(NAME, SOURCE, host.codeProjectId);
+      await workflows.write(NAME, SOURCE, host.checkoutProjectId);
       // The credential-free shell fixture runs at Full access without an egress proxy.
       const choices = { ...workflows.choices, level: "full-access" as const };
       const principal = { kind: "local-user" } as const;
       expect(
         await workflows.definitions.validate({
-          projectId: host.codeProjectId,
+          projectId: host.checkoutProjectId,
           name: NAME,
           principal,
           choices,
         }),
       ).toMatchObject({ status: "valid" });
-      const review = await workflows.definitions.review(host.codeProjectId, NAME, {
+      const review = await workflows.definitions.review(host.checkoutProjectId, NAME, {
         principal,
         choices,
       });
@@ -436,7 +436,7 @@ withWorker("the weekday workflow recipe", () => {
         { kind: "weekly-local", weekdays: [1, 2, 3, 4, 5], localTime: "07:00" },
       ]);
       const enabled = await workflows.service.enable(workflows.window, {
-        projectId: host.codeProjectId,
+        projectId: host.checkoutProjectId,
         name: NAME,
         sourceDigest: review.file.digest,
         declarationDigest: review.declaration.digest,
@@ -565,9 +565,9 @@ withWorker("the weekday workflow recipe", () => {
         expect(fix?.workflowLinkedThreadId).toBe(expectedThread);
         expect(publish?.workflowLinkedThreadId).toBe(expectedThread);
         expect(pin).toHaveBeenCalledExactlyOnceWith(projectId, {
-          threadId: decodeCodeThreadId(expectedThread),
+          threadId: decodeThreadId(expectedThread),
         });
-        expect(links.listForThread(decodeCodeThreadId(expectedThread))).toMatchObject([
+        expect(links.listForThread(decodeThreadId(expectedThread))).toMatchObject([
           { number: PIN.number, url: URL },
         ]);
       }

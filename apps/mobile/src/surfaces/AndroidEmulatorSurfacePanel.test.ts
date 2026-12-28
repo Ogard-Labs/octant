@@ -7,7 +7,7 @@ import {
   decodeAndroidEmulatorId,
   decodeAndroidEmulatorRequest,
   decodeCodeCheckoutId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
   decodeProviderInstanceId,
   LOCAL_TOOL_HOST_ID,
@@ -104,7 +104,7 @@ vi.mock("@octant/client-runtime", async () => {
 });
 
 const thread = {
-  id: decodeCodeThreadId("00000000-0000-4000-8000-000000000901"),
+  id: decodeThreadId("00000000-0000-4000-8000-000000000901"),
   checkoutId: decodeCodeCheckoutId("00000000-0000-4000-8000-000000000902"),
   projectId: decodeProjectId("00000000-0000-4000-8000-000000000903"),
   providerInstanceId: decodeProviderInstanceId("00000000-0000-4000-8000-000000000904"),

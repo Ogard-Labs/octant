@@ -15,7 +15,7 @@ const preset = decodeWorkspacePreset({
   displayName: "Design studio",
   summary: "The project, a live preview, and a side conversation.",
   mode: "code",
-  panes: ["code-overview", "browser", "side-chat"],
+  panes: ["thread", "browser", "side-chat"],
   defaultSkills: ["frontend-design", "accessibility-review"],
 });
 
@@ -25,7 +25,7 @@ function threadPane(id: string): WorkspaceLayoutNode {
     nodeId: "30000000-0000-4000-8000-000000000001" as never,
     paneId,
     surface: {
-      kind: "code-overview",
+      kind: "thread",
       id: id as never,
       threadId,
       mode: "code",
@@ -63,7 +63,7 @@ describe("planWorkspacePreset", () => {
         ? [operation.surface.kind]
         : [],
     );
-    expect(surfaces).toEqual(["code-overview", "browser", "side-chat", "code-overview"]);
+    expect(surfaces).toEqual(["thread", "browser", "side-chat", "thread"]);
     // The final open re-activates the lead surface's pane: it is already
     // visible, so nothing new is minted and the lead ends up in front.
     const last = operations.at(-1);

@@ -193,23 +193,23 @@ describe("conversationHandoffRefusalMessage", () => {
     for (const cause of ["switch", "branch"] as const) {
       const messages = reasons
         .filter((reason) => reason !== "invalid-page")
-        .map((reason) => conversationHandoffRefusalMessage(reason, { thread: "Chat", cause }));
+        .map((reason) => conversationHandoffRefusalMessage(reason, cause));
       expect(new Set(messages).size).toBe(messages.length);
     }
   });
 
   it("tells the person how to recover from a refused switch and from a refused branch", () => {
-    expect(
-      conversationHandoffRefusalMessage("source-empty", { thread: "Chat", cause: "switch" }),
-    ).toContain("Switch back to the previous provider or start a new Chat.");
-    expect(
-      conversationHandoffRefusalMessage("source-empty", { thread: "Chat", cause: "branch" }),
-    ).toContain("Send the message from the original conversation instead.");
+    expect(conversationHandoffRefusalMessage("source-empty", "switch")).toContain(
+      "Switch back to the previous provider or start a new thread.",
+    );
+    expect(conversationHandoffRefusalMessage("source-empty", "branch")).toContain(
+      "Send the message from the original conversation instead.",
+    );
   });
 
-  it("speaks of the Work task for Work", () => {
-    expect(
-      conversationHandoffRefusalMessage("source-empty", { thread: "Work task", cause: "switch" }),
-    ).toContain("This Work task has no readable messages");
+  it("names the affected thread without a mode", () => {
+    expect(conversationHandoffRefusalMessage("source-empty", "switch")).toContain(
+      "This thread has no readable messages",
+    );
   });
 });

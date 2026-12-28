@@ -10,7 +10,7 @@ import type { CanvasDocumentRecipe } from "@octant/contracts/canvas-document-rec
 import type { CanvasLibraryTemplateSummary } from "@octant/contracts/canvas-library";
 import type { AgentRunAuthority } from "@octant/contracts/agent-run";
 import type { HostId } from "@octant/contracts/host";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { canvasQuickStart } from "@octant/domain/canvas-quick-starts";
 import { useCallback, useId, useState, type ReactNode } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -28,7 +28,7 @@ import {
 
 export interface CanvasCreationContext {
   readonly hostId: HostId;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly workspace: CanvasWorkspaceScope;
   readonly originThreadId: CanvasOriginThreadId;
   readonly requestedAuthority: AgentRunAuthority;

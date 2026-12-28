@@ -10,6 +10,7 @@
  * removes anything; nothing here touches a folder.
  */
 
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { Project, ProjectLifecycle, ProjectOrigin } from "@octant/contracts/projects";
 import { worktreeReclaimTriggers, type WorktreeCleanupChoices } from "./codeWorktreeCleanupPolicy";
 import { foldersOverlap, projectExtraFolderRoots } from "./projectPolicy";
@@ -116,7 +117,7 @@ export function scratchFolderHeldElsewhere(
   project: Project,
   projects: ReadonlyArray<Project>,
 ): ScratchFolderHeldReason | undefined {
-  if (project.type === "chat") return "relinked";
+  if (project.type === THREAD_ROUTE.text) return "relinked";
   const folder = project.binding.canonicalRoot;
   const made = project.bindingHistory[0];
   if (project.bindingHistory.length !== 1 || made?.currentBinding.canonicalRoot !== folder) {
@@ -125,7 +126,9 @@ export function scratchFolderHeldElsewhere(
   const shared = projects.some((other) => {
     if (String(other.id) === String(project.id)) return false;
     const roots =
-      other.type === "chat" ? [] : [other.binding.canonicalRoot, ...projectExtraFolderRoots(other)];
+      other.type === THREAD_ROUTE.text
+        ? []
+        : [other.binding.canonicalRoot, ...projectExtraFolderRoots(other)];
     return roots.some((root) => foldersOverlap(root, folder));
   });
   return shared ? "shared-folder" : undefined;

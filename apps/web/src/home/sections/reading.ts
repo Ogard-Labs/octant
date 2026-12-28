@@ -1,4 +1,4 @@
-import type { PullRequestIdentity } from "../../code/PullRequestActionsMenu";
+import type { PullRequestIdentity } from "../../checkout/PullRequestActionsMenu";
 import type {
   HomeWidgetFigure,
   HomeWidgetRead,

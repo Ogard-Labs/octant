@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import path from "node:path";
 import {
   CANVAS_DESIGN_ASSET_MAX_BYTES,
@@ -7,7 +8,7 @@ import {
   type CanvasDesignAsset,
   type CanvasDesignAssetResolution,
 } from "@octant/contracts/canvas";
-import type { OctantMode } from "@octant/contracts";
+import type { ThreadRoute } from "@octant/contracts";
 import { decideProfileToolConstraint, isToolAllowedByAllowlist } from "@octant/domain";
 import type {
   PlatformHtmlPreviewOutcome,
@@ -28,9 +29,9 @@ import type { CanvasKeptImageOutcome } from "./canvasKeptImageStore";
 import { sniffGeneratedImageMediaType } from "../image/generatedImageStore";
 import { isProtectedSecretPath } from "../process/secretGuard";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
-import { readConfinedWorkFile } from "../work/workConfinedRead";
-import { liveWorkFilesystem, type WorkFilesystemPort } from "../work/workFilesystemPort";
-import { resolveContainedWorkPath } from "../work/workPathConfinement";
+import { readConfinedWorkFile } from "../folder/workConfinedRead";
+import { liveWorkFilesystem, type WorkFilesystemPort } from "../folder/workFilesystemPort";
+import { resolveContainedWorkPath } from "../folder/workPathConfinement";
 
 export { HTML_VISUAL_TOOL_DEFINITION, HTML_VISUAL_TOOL_NAME, detectHtmlInlineLayoutIssues };
 export type HtmlPreviewOutcome = PlatformHtmlPreviewOutcome;
@@ -62,7 +63,7 @@ export interface HtmlVisualToolDeps {
     | { readonly status: "rendered"; readonly canvasId: string; readonly versionId?: string }
     | { readonly status: "refused"; readonly message: string }
   >;
-  readonly mode?: OctantMode;
+  readonly mode?: ThreadRoute;
   readonly allowed?: () => boolean;
   readonly toolConstraints?: ReadonlyArray<string>;
   readonly profileDisplayName?: string;
@@ -621,7 +622,7 @@ export function createHtmlVisualTools(deps: HtmlVisualToolDeps): AppManagedToolS
   const allowlist = deps.toolConstraints ?? [];
   const port: PlatformToolHostPort = {
     turn: {
-      mode: deps.mode ?? "code",
+      mode: deps.mode ?? THREAD_ROUTE.checkout,
       inPlan: () => false,
       fullAccess: () => true,
       allowed: deps.allowed ?? (() => true),

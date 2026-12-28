@@ -1,8 +1,9 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
-  decodeChatThreadView,
-  decodeChatTurn,
-  type ChatCommandResult,
-} from "@octant/contracts/chat";
+  decodeFolderlessThreadView,
+  decodeFolderlessTurn,
+  type FolderlessThreadCommandResult,
+} from "@octant/contracts/folderless-threads";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
@@ -55,7 +56,7 @@ const userMessageRef = {
   digest: "a".repeat(64),
   byteLength: 11,
 };
-const turn = decodeChatTurn({
+const turn = decodeFolderlessTurn({
   id: "00000000-0000-4000-8000-000000000902",
   threadId: NAVIGATOR_THREAD_ID,
   sequence: 1,
@@ -70,12 +71,14 @@ it("waits for Navigator's model, sends once on Enter and only clears an accepted
   const user = userEvent.setup();
   const opening = Promise.withResolvers<void>();
   controller.open.mockReturnValue(opening.promise);
-  const sending = Promise.withResolvers<ChatCommandResult>();
-  const execute = vi.mocked(conversation.chatClient.execute).mockReturnValue(sending.promise);
+  const sending = Promise.withResolvers<FolderlessThreadCommandResult>();
+  const execute = vi
+    .mocked(conversation.folderlessThreadClient.execute)
+    .mockReturnValue(sending.promise);
   const { rerender } = render(<Panel />);
   expect(screen.getByText("Opening Navigator…")).toBeVisible();
   expect(screen.queryByRole("textbox")).toBeNull();
-  expect(conversation.chatClient.thread).not.toHaveBeenCalled();
+  expect(conversation.folderlessThreadClient.thread).not.toHaveBeenCalled();
   await act(async () => opening.resolve());
   const input = await screen.findByRole("textbox", { name: "Message Navigator" });
   await waitFor(() => expect(input).toHaveFocus());
@@ -87,7 +90,7 @@ it("waits for Navigator's model, sends once on Enter and only clears an accepted
   fireEvent.keyDown(input, { key: "Enter" });
   expect(execute).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: NAVIGATOR_THREAD_ID,
       prompt: "What\nwaits?",
     }),
@@ -110,7 +113,7 @@ it("keeps a refused message and leaves Navigator's decisions for the full window
   const { Panel, conversation, onExpand } = fixture();
   const user = userEvent.setup();
   const execute = vi
-    .mocked(conversation.chatClient.execute)
+    .mocked(conversation.folderlessThreadClient.execute)
     .mockRejectedValue(new Error("Offline"));
   const { rerender } = render(<Panel />);
   const input = await screen.findByRole("textbox");
@@ -128,14 +131,14 @@ it("keeps a refused message and leaves Navigator's decisions for the full window
 
 it("projects a masked, text-only answer while a reply is streaming", async () => {
   const { Panel, conversation } = fixture();
-  const base = await conversation.chatClient.thread(NAVIGATOR_THREAD_ID);
+  const base = await conversation.folderlessThreadClient.thread(NAVIGATOR_THREAD_ID);
   const ref = {
     ...userMessageRef,
     contentId: "00000000-0000-4000-8000-000000000903",
     digest: "b".repeat(64),
   };
-  vi.mocked(conversation.chatClient.thread).mockResolvedValue(
-    decodeChatThreadView({
+  vi.mocked(conversation.folderlessThreadClient.thread).mockResolvedValue(
+    decodeFolderlessThreadView({
       ...base,
       turns: [
         {

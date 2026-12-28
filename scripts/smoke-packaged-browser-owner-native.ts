@@ -98,7 +98,7 @@ export async function waitForStartupControls(
   }
 }
 
-// With no saved Projects, New thread opens the Code composer directly. Chat's
+// With no saved Projects, New thread opens the checkout composer directly. Chat's
 // start can still be on screen with the same picker; only Code's has an access level.
 const noProjectPicker = "Project: No Project";
 export const noProjectPickerReady = (snapshot: string): boolean => {
@@ -340,7 +340,7 @@ async function main(): Promise<void> {
         json_type(payload_json, '$.settings.persistentBrowserOwner') AS preference_type,
         json_extract(payload_json, '$.settings.persistentBrowserOwner') AS preference_value,
         global_sequence FROM event_journal
-        WHERE event_name = 'shell.settings-replaced' AND aggregate_type = 'shell-settings'
+        WHERE event_name = 'shell.settings-replaced' AND stream = 'shell-settings'
           AND aggregate_id = '00000000-0000-4000-8000-000000000001'
         ORDER BY global_sequence DESC LIMIT 1`);
       const row = rows[0];
@@ -1428,7 +1428,7 @@ end run`;
                   json_extract(payload_json, '$.project.name') AS project_name,
                   json_extract(payload_json, '$.project.binding.canonicalRoot') AS root,
                   global_sequence FROM event_journal WHERE event_name = 'project.created@1'
-                  AND aggregate_type = 'project'
+                  AND stream = 'project'
                   ORDER BY global_sequence DESC LIMIT 2`);
               } finally {
                 database.close();

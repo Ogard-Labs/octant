@@ -6,7 +6,7 @@ import {
   CodeSearchResult,
   type CodeSearchScope,
   type CodeRelativePath,
-  type CodeThreadId,
+  type ThreadId,
   decodeHostAnswer,
 } from "@octant/contracts";
 import { bindFetchPort } from "./bindFetchPort";
@@ -20,7 +20,7 @@ export interface CodeFileListingClientOptions {
 }
 
 export interface CodeFileListingQuery {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
   /** Subdirectory relative to the checkout root. Absent lists the root. */
   readonly directory?: CodeRelativePath | undefined;
@@ -29,14 +29,14 @@ export interface CodeFileListingQuery {
 }
 
 export interface CodeSearchRequestQuery {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
   readonly scope: CodeSearchScope;
   readonly query: string;
 }
 
 export interface CodeFileWatchQuery {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
   /** One of the Project's extra folders, by absolute path, in place of the checkout. */
   readonly folder?: string | undefined;
@@ -123,12 +123,12 @@ export function createCodeFileListingClient(
       try {
         response = await read(url, rootOnly, signal);
       } catch {
-        throw new CodeFileListingClientFailure("Code file listing is unavailable.", 0);
+        throw new CodeFileListingClientFailure("File listing is unavailable.", 0);
       }
       const body: unknown = await response.json().catch(() => ({}));
       if (!response.ok) {
         throw new CodeFileListingClientFailure(
-          messageFrom(body, "Code file listing is unavailable."),
+          messageFrom(body, "File listing is unavailable."),
           response.status,
         );
       }
@@ -149,12 +149,12 @@ export function createCodeFileListingClient(
           ...(signal === undefined ? {} : { signal }),
         });
       } catch {
-        throw new CodeFileListingClientFailure("Code search is unavailable.", 0);
+        throw new CodeFileListingClientFailure("Search is unavailable.", 0);
       }
       const body: unknown = await response.json().catch(() => ({}));
       if (!response.ok) {
         throw new CodeFileListingClientFailure(
-          messageFrom(body, "Code search is unavailable."),
+          messageFrom(body, "Search is unavailable."),
           response.status,
         );
       }
@@ -219,7 +219,7 @@ async function* readNoticeStream(
   if (!response.ok) {
     if (REFUSED_WATCH_STATUSES.has(response.status)) {
       throw new CodeFileListingClientFailure(
-        "Code file watching is unauthorized or unavailable.",
+        "File watching is unauthorized or unavailable.",
         response.status,
       );
     }

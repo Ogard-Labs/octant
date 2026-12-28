@@ -5,7 +5,7 @@ export interface RestartNoticeThread {
   readonly mode: HostRestartRecovery["continued"][number]["mode"];
   readonly threadId: string;
   readonly title: string;
-  /** Absent for a Chat thread outside any Project. */
+  /** Absent for a text thread outside any Project. */
   readonly projectId?: string;
 }
 

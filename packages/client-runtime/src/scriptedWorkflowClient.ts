@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { decodeHostAnswer } from "@octant/contracts";
 import {
   ScriptedWorkflowRouteCommandAnswer,
@@ -210,7 +211,7 @@ export function createScriptedWorkflowClient(
     turnOwner: (input, signal) =>
       read(
         "/api/workflows/turn-owner",
-        input.mode === "work"
+        input.mode === THREAD_ROUTE.folder
           ? { mode: input.mode, threadId: input.threadId, turnId: input.turnId }
           : { mode: input.mode, threadId: input.threadId, operationId: input.operationId },
         decodeHostAnswer(ScriptedWorkflowRouteTurnOwnerAnswer),

@@ -13,7 +13,7 @@
 export const DEFAULT_THREAD_WAKEUPS_WAITING = 8;
 export const MAX_THREAD_WAKEUPS_WAITING_SETTING = 64;
 
-/** How many coordinators a Code Project may hold, the planner included. */
+/** How many coordinators a checkout Project may hold, the planner included. */
 export const MAX_COORDINATORS_PER_PROJECT = 4;
 /** The most a person may set; each coordinator is a person's thread and keeps a finite top. */
 export const MAX_COORDINATORS_PER_PROJECT_SETTING = 32;

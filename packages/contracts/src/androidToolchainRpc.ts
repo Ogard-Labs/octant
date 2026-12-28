@@ -10,13 +10,14 @@ import {
   AndroidSdkDiscovery,
   AndroidToolchainFailure,
 } from "./androidToolchain";
-import { CodeCheckoutId, CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
+import { CodeCheckoutId } from "./checkoutThreads";
 import { ToolActionAuthority, ToolActionCancellation } from "./toolActions";
 import { AppleEvidenceReference } from "./appleToolchain";
 
 export const AndroidAuthorityScopeRequest = Schema.Struct({
   authority: ToolActionAuthority,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
 });
 export type AndroidAuthorityScopeRequest = typeof AndroidAuthorityScopeRequest.Type;
@@ -24,7 +25,7 @@ export type AndroidAuthorityScopeRequest = typeof AndroidAuthorityScopeRequest.T
 export const AndroidCancelRequest = Schema.Struct({
   kind: Schema.Literal("android-cancel-request"),
   cancellation: ToolActionCancellation,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
 });
 export type AndroidCancelRequest = typeof AndroidCancelRequest.Type;
@@ -32,7 +33,7 @@ export type AndroidCancelRequest = typeof AndroidCancelRequest.Type;
 export const AndroidSnapshotRequest = Schema.Struct({
   kind: Schema.Literal("android-snapshot-request"),
   authority: ToolActionAuthority,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
 });
 export type AndroidSnapshotRequest = typeof AndroidSnapshotRequest.Type;
@@ -40,7 +41,7 @@ export type AndroidSnapshotRequest = typeof AndroidSnapshotRequest.Type;
 export const AndroidArtifactRequest = Schema.Struct({
   kind: Schema.Literal("android-artifact-request"),
   authority: ToolActionAuthority,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   reference: AppleEvidenceReference,
 });
@@ -49,7 +50,7 @@ export type AndroidArtifactRequest = typeof AndroidArtifactRequest.Type;
 export const AndroidScreenStreamRequest = Schema.Struct({
   kind: Schema.Literal("android-screen-stream-request"),
   authority: ToolActionAuthority,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   emulatorId: AndroidEmulatorId,
 });

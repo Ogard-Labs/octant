@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { describe, expect, it } from "vitest";
 import { resolveSettingsCliCommand, runSettingsCliCommand } from "./settingsCommand";
 import type { LocalControlRequest, OpenedLocalControlSession } from "./localControl";
@@ -91,7 +92,7 @@ describe("settings access", () => {
     expect(code).toBe(0);
     const update = fake.seen.find((request) => request.path === "/api/code/commands");
     expect(update?.body).toEqual({
-      kind: "update-code-settings",
+      kind: THREAD_COMMAND.checkout.updateSettings,
       expectedVersion: 3,
       defaultExecutionPolicy: "full-access",
       defaultPermissionPersistence: "current-session",
@@ -129,7 +130,7 @@ describe("settings access", () => {
     // The stored default model goes back unchanged, so the access change
     // does not clear it.
     expect(update?.body).toEqual({
-      kind: "update-work-settings",
+      kind: THREAD_COMMAND.folder.updateSettings,
       expectedVersion: 2,
       defaultProviderInstanceId: "50000000-0000-4000-8000-000000000001",
       defaultModelId: "loopback-model",
@@ -155,7 +156,7 @@ describe("settings access", () => {
       }),
     ).toBe(0);
     expect(code.seen.find((request) => request.path === "/api/code/commands")?.body).toEqual({
-      kind: "update-code-settings",
+      kind: THREAD_COMMAND.checkout.updateSettings,
       expectedVersion: 3,
       defaultExecutionPolicy: "approval-gated",
       defaultPermissionPersistence: "current-session",
@@ -174,7 +175,7 @@ describe("settings access", () => {
     expect(
       work.seen.find((request) => request.path === "/api/work/threads/commands")?.body,
     ).toEqual({
-      kind: "update-work-settings",
+      kind: THREAD_COMMAND.folder.updateSettings,
       expectedVersion: 2,
       defaultProviderInstanceId: "50000000-0000-4000-8000-000000000001",
       defaultModelId: "loopback-model",

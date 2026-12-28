@@ -164,7 +164,7 @@ jobs:
               src/process/macosSandboxScopeProcess.test.ts \
               src/process/macosSandboxSupervisorProcess.test.ts \
               src/process/sandboxLaunchPolicyProcess.test.ts \
-              src/code/terminalProcessPort.test.ts \
+              src/checkout/terminalProcessPort.test.ts \
               src/process/claudeApprovalProcess.test.ts \
               src/network/providerRuntimeNetwork.hostile.test.ts \
               src/projectHooks/projectHookRunner.process.test.ts \
@@ -178,7 +178,7 @@ jobs:
             cd apps/server
             export OCTANT_DATA_DIR="$RUNNER_TEMP/octant-sandbox-b"
             ../../node_modules/.bin/vitest run --project unit --testTimeout=30000 --maxWorkers=1 \
-              src/environment/personalCodeMoves.integration.test.ts
+              src/environment/personalCheckoutMoves.integration.test.ts
           '
 
           failed=0
@@ -672,7 +672,7 @@ jobs:
           $env:OCTANT_FAKE_PI_EXE = "$env:RUNNER_TEMP/fake-pi/pi.exe"
           $env:OCTANT_FAKE_ACP_EXE = "$env:RUNNER_TEMP/fake-kilo/kilo.exe"
           $env:OCTANT_WINDOWS_CONFINE_EXE = "$env:RUNNER_TEMP/confine-build/Release/octant-windows-confine.exe"
-          bun run test src/process/windowsProcessTree.test.ts src/code/terminalProcessPort.windows.test.ts src/code/repositoryTestProcessPort.windows.test.ts src/code/languageServices.windows.test.ts src/code/terminalShell.test.ts src/harness/windowsFullAccessShell.test.ts src/providers/codexProcess.windows.test.ts src/providers/providerFamilies.windows.test.ts src/process/windowsProviderProgram.test.ts src/process/nodeOwnedProcessReceipt.windows.test.ts src/hostKeepAwake.windows.test.ts src/extensions/windowsExtensionConfinement.windows.test.ts --maxWorkers=1
+          bun run test src/process/windowsProcessTree.test.ts src/checkout/terminalProcessPort.windows.test.ts src/checkout/repositoryTestProcessPort.windows.test.ts src/checkout/languageServices.windows.test.ts src/checkout/terminalShell.test.ts src/harness/windowsFullAccessShell.test.ts src/providers/codexProcess.windows.test.ts src/providers/providerFamilies.windows.test.ts src/process/windowsProviderProgram.test.ts src/process/nodeOwnedProcessReceipt.windows.test.ts src/hostKeepAwake.windows.test.ts src/extensions/windowsExtensionConfinement.windows.test.ts --maxWorkers=1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   # Only share-image.yml can publish, after a commit reaches main.
@@ -1124,13 +1124,13 @@ jobs:
           src/automation/automationFileSources.test.ts
           src/canvas/artifactMirrorFilePort.test.ts
           src/persistence/threadArtifactPurge.test.ts
-          src/code/codeDirectoryPort.test.ts
-          src/work/workFilesystemPort.test.ts
-          src/work/workConfinedWrite.test.ts
-          src/work/workTurnService.test.ts
-          src/code/codeLanguageServiceProcess.test.ts
-          src/code/installedLanguageServersProcess.test.ts
-          src/code/codeDebugServiceProcess.test.ts
+          src/checkout/codeDirectoryPort.test.ts
+          src/folder/workFilesystemPort.test.ts
+          src/folder/workConfinedWrite.test.ts
+          src/folder/folderTurnService.test.ts
+          src/checkout/codeLanguageServiceProcess.test.ts
+          src/checkout/installedLanguageServersProcess.test.ts
+          src/checkout/codeDebugServiceProcess.test.ts
           src/computerUse/desktopDaemonPort.test.ts
           src/process/seatbeltProfile.test.ts
           src/process/sessionEscapeProcess.test.ts

@@ -1,24 +1,24 @@
 import {
   decodeCodeRelativePath,
-  type CodeThreadView,
+  type CheckoutThreadView,
   type ImageGenerationSaveResult,
   type WindowId,
 } from "@octant/contracts";
 import { canonicalizeWorkRelativePath } from "@octant/domain";
-import type { CodeFileRootAuthorityPort } from "../code/codeService";
+import type { CodeFileRootAuthorityPort } from "../checkout/checkoutThreadService";
 import { isProtectedSecretPath } from "../process/secretGuard";
-import { writeConfinedWorkFile } from "../work/workConfinedWrite";
+import { writeConfinedWorkFile } from "../folder/workConfinedWrite";
 import {
   liveWorkFilesystem,
   type WorkFileIdentity,
   type WorkFilesystemPort,
-} from "../work/workFilesystemPort";
-import { WorkResolutionService } from "../work/workResolutionService";
+} from "../folder/workFilesystemPort";
+import { WorkResolutionService } from "../folder/workResolutionService";
 
 export async function saveGeneratedCodeImage(
   input: {
     readonly windowId: WindowId;
-    readonly view: CodeThreadView;
+    readonly view: CheckoutThreadView;
     readonly relativePath: string;
     readonly bytes: Uint8Array;
   },
@@ -36,7 +36,7 @@ export async function saveGeneratedCodeImage(
   }
   const root = await roots.resolve(input.windowId, thread, checkout, relativePath);
   if (root?.current === undefined) {
-    return { status: "refused", reason: "The Code checkout is unavailable." };
+    return { status: "refused", reason: "The checkout is unavailable." };
   }
   return await saveGeneratedImageUnder({
     root: root.rootPath,

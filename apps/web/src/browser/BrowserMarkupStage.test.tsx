@@ -28,7 +28,7 @@ async function renderStage(onKeyDown = vi.fn()) {
     <div onKeyDown={onKeyDown}>
       <BrowserMarkupStage
         dataUrl="data:image/png;base64,iVBORw0KGgo="
-        onAddToChat={vi.fn()}
+        onAddToThread={vi.fn()}
         onClose={vi.fn()}
       />
     </div>,
@@ -80,7 +80,7 @@ describe("the drawing stage", () => {
       <ZenRoot active={false} onExit={() => undefined} onToggle={onToggle} zen={<div>Zen</div>}>
         <BrowserMarkupStage
           dataUrl="data:image/png;base64,iVBORw0KGgo="
-          onAddToChat={vi.fn()}
+          onAddToThread={vi.fn()}
           onClose={vi.fn()}
         />
       </ZenRoot>,
@@ -127,7 +127,7 @@ describe("the drawing stage", () => {
     expect(screen.getByRole("button", { name: "Ink colour: Green" })).toHaveFocus();
   });
 
-  it("marks the chosen tool and width as pressed and keeps Add to chat and Discard as the last two controls", async () => {
+  it("marks the chosen tool and width as pressed and keeps Add to thread and Discard as the last two controls", async () => {
     await renderStage();
     expect(screen.getByRole("button", { name: "Pen" })).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(screen.getByRole("button", { name: "Thick stroke" }));
@@ -141,6 +141,6 @@ describe("the drawing stage", () => {
       Array.from(last?.querySelectorAll("button") ?? []).map(
         (b) => b.textContent?.trim() || b.getAttribute("aria-label"),
       ),
-    ).toEqual(["Add to chat", "Discard drawing"]);
+    ).toEqual(["Add to thread", "Discard drawing"]);
   });
 });

@@ -47,7 +47,7 @@ behind its own approval and confinement rules.
 
 ## What exists today
 
-- **Editor.** `apps/web/src/code/MonacoEditorPane.tsx` and
+- **Editor.** `apps/web/src/checkout/MonacoEditorPane.tsx` and
   `MonacoEditorAdapter.tsx` mount Monaco on `octant-code:` model URIs
   (`monacoRuntime.ts` refuses any other scheme). The pane loads content through
   the Code client (`content`, `save`), keeps drafts in the thread draft store,
@@ -62,7 +62,7 @@ behind its own approval and confinement rules.
   host is intentionally local-host only (`code.open-external-editor` in
   `packages/domain/src/remoteAccessPolicy.ts`; maintainer decision,
   2026-12-11).
-- **Confined children.** Terminals (`apps/server/src/code/terminalProcessPort.ts`),
+- **Confined children.** Terminals (`apps/server/src/checkout/terminalProcessPort.ts`),
   repository tests (`repositoryTestProcessPort.ts`), Git, and provider version
   reads launch through `ProcessConfinementPort`
   (`apps/server/src/process/seatbeltProfile.ts`). That is Seatbelt on macOS and
@@ -83,10 +83,10 @@ behind its own approval and confinement rules.
   `packages/domain/src/debugSessionStartPolicy.ts` and
   `debugLaunchFileImport.ts` decide a start and map a launch file. The rules
   are under [Debugger seam rules](debugger.md#debugger-seam-rules).
-- **Debugger session host (8b).** `apps/server/src/code/codeToolchainRegistry.ts`
+- **Debugger session host (8b).** `apps/server/src/checkout/codeToolchainRegistry.ts`
   detects built-in host PATH presets (Python `debugpy`, Node.js `js-debug`, Go
   `dlv`, LLDB `lldb-dap`) and resolves host-owner custom debug adapters from
-  `CodeSettings.codeToolchains` (configured in **Settings › Editor & terminal**
+  `CheckoutSettings.codeToolchains` (configured in **Settings › Editor & terminal**
   from a local window only), hashing each binary with SHA-256 on every start so
   any binary change invalidates prior confirmations; `debugConfigurationApprovals.ts`
   journals confirmations; `debugAdapterProcess.ts` launches the capsule with
@@ -94,7 +94,7 @@ behind its own approval and confinement rules.
   holds the protocol; `debugSessionResults.ts` turns answers into contracts;
   `debugSessionRecords.ts` journals each session's start and end; and
   `codeDebugService.ts` authorizes every request and ends sessions (including
-  immediately on `code-settings` changes). The local-only routes are
+  immediately on `checkout-settings` changes). The local-only routes are
   `POST /api/code/debug/configurations`, `/approvals`, `/start`, `/attach`,
   `/session`, and read-only `GET /api/code/toolchains`. The rules are under
   [Debugger session rules](debugger.md#debugger-session-rules).
@@ -102,50 +102,49 @@ behind its own approval and confinement rules.
   `octant_debug` definition, its argument schemas, and its bounds;
   `packages/contracts/src/toolCatalog.ts` the `code-debug` and
   `code-debug-evaluate` entries; and
-  `apps/server/src/code/codeDebugAgentTools.ts` the tool, contributed to a
+  `apps/server/src/checkout/codeDebugAgentTools.ts` the tool, contributed to a
   Code turn as the language tool is. The rules are under
   [Agent debug tool rules](debugger.md#agent-debug-tool-rules).
 - **Language seam & host toolchains.** `packages/contracts/src/codeToolchain.ts`
-  and `apps/server/src/code/codeToolchainRegistry.ts` detect built-in host PATH
+  and `apps/server/src/checkout/codeToolchainRegistry.ts` detect built-in host PATH
   language-server presets (`pyright-langserver`, `rust-analyzer`, `gopls`,
   `sourcekit-lsp`) without auto-installing anything and resolve host-owner
   custom language servers configured in **Settings › Editor & terminal**
-  (mutating `CodeSettings.codeToolchains` requires a local window on the host).
+  (mutating `CheckoutSettings.codeToolchains` requires a local window on the host).
   Legacy stored `language-server` extension packages (`octant-language-server.json`)
   are retired: historical journal records decode losslessly and resolve as
   `host-prohibited`. `packages/domain/src/languageServerLaunchPolicy.ts`
   decides a launch; `packages/contracts/src/codeLanguage.ts` holds the read,
   document, and refusal contracts; and `code.language.read` is remote-approvable
   in `remoteAccessPolicy.ts`.
-- **Companion (slice 2).** `apps/server/src/code/codeLanguageService.ts`
+- **Companion (slice 2).** `apps/server/src/checkout/codeLanguageService.ts`
   authorizes each request and runs one server per checkout and component;
   `languageServerProcess.ts` launches it confined and keeps its receipt;
   `languageServerConnection.ts` holds the protocol; and
   `languageServerResults.ts` turns answers into Octant contracts.
   `packages/plugin-host/src/bundledLanguageServers.ts` declares the bundled
-  TypeScript server, and `wiring/codeTooling.ts` resolves its binary from the
+  TypeScript server, and `wiring/checkoutTooling.ts` resolves its binary from the
   pinned `typescript` package. `POST /api/code/language/documents` and
   `POST /api/code/language/read` serve them.
 - **Editor wiring (slice 3).** The Code client's `syncLanguageDocument` and
-  `readLanguage` call those routes. `apps/web/src/code/useCodeLanguageServices.ts`
+  `readLanguage` call those routes. `apps/web/src/checkout/useCodeLanguageServices.ts`
   keeps the editor's file open and reads its diagnostics,
   `codeLanguageEditor.ts` turns Octant contracts into Monaco's shapes and the
   editor's states, `monacoRuntime.ts` shows the markers and answers
-  definitions, and `CodeSettingsView.tsx` holds the Settings › Editor & terminal switch
+  definitions, and `CheckoutSettingsView.tsx` holds the Settings › Editor & terminal switch
   (`bundledLanguageServer` in the Code settings).
-- **User-added servers (slice 5).** `@octant/plugin-api/language-server-package`
-  is the public package document; `apps/server/src/extensions/languageServerPackage.ts`
-  reads a local folder that holds one into the package store, and
-  `apps/server/src/code/installedLanguageServers.ts` offers the installed
-  servers the activation ladder makes effective in Code to the companion.
-- **Repository tooling (slice 6).** `apps/server/src/code/languageServerApprovals.ts`
+- **User-added servers (slice 5).** `apps/server/src/wiring/checkoutTooling.ts`
+  supplies the language service with the bundled servers and the host toolchains
+  available to the checkout. The thread's current access determines which
+  operations it can run.
+- **Repository tooling (slice 6).** `apps/server/src/checkout/languageServerApprovals.ts`
   journals a local window's approval of a `repo-tooling` server for a
   checkout or Project, `POST /api/code/language/approvals` records it,
   `languageServerEgress.ts` gives each start its own `proxied` egress proxy
   under the Project's rules, and the editor offers **Allow in this checkout**
   and **Allow in this Project** when the host answers `approval-required`.
-- **Agent read tool (slice 7).** `apps/server/src/code/codeLanguageAgentTools.ts`
-  offers `octant_code` to a Code turn whose provider carries Octant's tools
+- **Agent read tool (slice 7).** `apps/server/src/checkout/codeLanguageAgentTools.ts`
+  offers `octant_code` to a checkout turn whose provider carries Octant's tools
   when `CodeLanguageService.servesAgentsIn` finds a server an agent may start
   for a file of the checkout (`codeLanguageCoverage.ts` bounds the scan), and
   `CodeLanguageService.readForAgent` answers each operation for the saved file
@@ -345,7 +344,7 @@ design left a choice open.
   window that vanished without closing its documents cannot keep a server
   alive. A server with no open document stops ten minutes after it was last
   used.
-- **Lifecycle stops.** Each committed `code-thread` or `code-checkout` event
+- **Lifecycle stops.** Each committed `thread.checkout` or `code-checkout` event
   runs the stop check at once, and a timed check runs every minute. A server
   stops when its checkout is unavailable, when no active thread is left on its
   checkout, or when its component is no longer effective (drained with
@@ -518,7 +517,7 @@ design left a choice open.
 - **The switch.** Settings › Editor & terminal › Language services is the bundled
   component's own desired switch on the activation ladder, not a second gate.
   It is stored as `bundledLanguageServer` in the Code settings, so changing it
-  is the existing journaled `code.settings-updated@1` event; there is no new
+  is the existing journaled `checkout.settings-updated@1` event; there is no new
   event. A store without the value reads as on (D2). Off, the component
   contributes nothing, the host drains its running servers at once (the
   settings event runs the stop check), and a file only it would read is
@@ -650,7 +649,7 @@ design left a choice open.
   the checkout's `node_modules` (`@typescript/typescript-<platform>-<arch>/lib/tsc`,
   hoisted or beside a linked `typescript` package), named only when the file
   really lies inside the folder the server reads
-  (`apps/server/src/code/projectTypeScriptToolchain.ts`). A checkout that
+  (`apps/server/src/checkout/projectTypeScriptToolchain.ts`). A checkout that
   holds no such copy (an older TypeScript, or another platform's install)
   starts nothing and the editor reads `crashed`; it never falls back to the
   bundled copy. Reason: falling back would let a file in the checkout choose
@@ -663,7 +662,7 @@ design left a choice open.
 
 Slice 6 settled these details, taking the more restrictive option where the
 design left a choice open. The approval store is
-`apps/server/src/code/languageServerApprovals.ts`, the class's network is
+`apps/server/src/checkout/languageServerApprovals.ts`, the class's network is
 `languageServerEgress.ts`, and `languageServerProcess.ts` launches both
 classes.
 
@@ -685,7 +684,7 @@ classes.
   launch decision with the approval granted, so Plan refuses
   (`plan-read-only`) and nothing is recorded for a server the thread could
   not start.
-- **Journal first.** An approval is `code.language-server-approval-granted@1`
+- **Journal first.** An approval is `checkout.language-server-approval-granted@1`
   on the Project's `code-language-server-approval` aggregate, in the
   `shell-commands` approval class, scoped to one checkout or to the Project.
   One that cannot be appended answers `not-recorded` and is not in force. A
@@ -783,7 +782,7 @@ classes.
   no network or an open one.
 - **Audit.** Each start is journaled the way a `proxied` command's launch is,
   with the same payloads and limits, under
-  `code.language-server-egress-launch-started@1`,
+  `checkout.language-server-egress-launch-started@1`,
   `-decisions-recorded@1`, and `-launch-summarized@1` on a
   `code-language-server-egress` aggregate of its own. The launch names the
   Project and the thread whose read started the server. A server's bytes
@@ -929,7 +928,7 @@ design left a choice open.
   or `turned-off`. The offer is not the boundary: each call is still checked
   as it runs, and a file no server reads is still refused.
 - **Transport.** They travel through the provider SDK's ordinary app-managed
-  tool transport (`apps/server/src/code/codeLanguageAgentTools.ts`, added to
+  tool transport (`apps/server/src/checkout/codeLanguageAgentTools.ts`, added to
   every Code turn through the runtime's contributed tools), so every runtime
   that carries Octant's tools carries them. A provider without app-managed
   tools is never offered them and refuses a turn that carries them as
@@ -1002,7 +1001,7 @@ design left a choice open.
   sentence saying what to do next. Slice 7 adds no journal events.
 - **Errors returned with Octant's own edits (maintainer decision, 2026-11-19).**
   After Octant Harness's `write`, `edit`, or `editFiles` writes a file in a
-  Code thread (`apps/server/src/code/codeEditDiagnostics.ts`,
+  Code thread (`apps/server/src/checkout/codeEditDiagnostics.ts`,
   `packages/domain/src/editDiagnosticsPolicy.ts`), the host queries the
   language server for the edited file through `CodeLanguageService.readForAgent`:
   using a server already running for that language in that checkout, or
@@ -1155,9 +1154,9 @@ extension lifecycle and review (`extensionLifecycleService.test.ts`,
 Seatbelt (`codeLanguageServiceProcess.test.ts`,
 `installedLanguageServersProcess.test.ts`), repository-tooling approvals and
 egress (`languageServerApprovals.test.ts`, `nativeHarnessEgress.hostile.test.ts`,
-`codeRoutes.test.ts`), editor wiring (`MonacoEditorPane.test.tsx`,
-`CodeSettingsView.test.tsx`), and `octant_code` provider conformance
-(`chatConformance.test.ts`, `codeOperationRuntime.test.ts`,
+`checkoutThreadRoutes.test.ts`), editor wiring (`MonacoEditorPane.test.tsx`,
+`CheckoutSettingsView.test.tsx`), and `octant_code` provider conformance
+(`threadConformance.test.ts`, `codeOperationRuntime.test.ts`,
 `codeLanguageCoverage.test.ts`, `codeLanguageAgentTools.test.ts`,
 `codeLanguageReferences.test.ts`).
 

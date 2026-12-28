@@ -53,8 +53,8 @@ export function OwnerPosturePanel({ spokes }: { readonly spokes: ReadonlyArray<O
       setTargets(result.targets);
       setMessage(
         result.targets.length === 0
-          ? t("No active Work or Code targets on this host.")
-          : t("Choose a Work or Code target."),
+          ? t("No threads or Projects available on this computer.")
+          : t("Choose a thread or Project."),
       );
     } else setMessage(result.message);
     setBusy(false);
@@ -121,7 +121,7 @@ export function OwnerPosturePanel({ spokes }: { readonly spokes: ReadonlyArray<O
       {targets.map((target) =>
         button(
           `target:${JSON.stringify(target.posture.subject)}`,
-          `${target.posture.subject.kind === "project" ? t("Project") : target.posture.subject.kind === "work-thread" ? t("Work thread") : t("Thread")}: ${target.title}`,
+          `${target.posture.subject.kind === "project" ? t("Project") : t("Thread")}: ${target.title}`,
           () => {
             setSelected(target);
             setRequested(target.posture.posture);
@@ -153,7 +153,7 @@ export function OwnerPosturePanel({ spokes }: { readonly spokes: ReadonlyArray<O
             false,
             requested === selected.posture.posture,
           )}
-          {selected.posture.subject.kind === "code-thread" && host !== undefined ? (
+          {selected.posture.subject.kind === "thread.checkout" && host !== undefined ? (
             <OwnerThreadWakeControls
               key={`${host.memberId}:${String(selected.posture.subject.threadId)}`}
               client={host.client}

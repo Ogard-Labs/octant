@@ -156,7 +156,7 @@ describe("structured extensions on the Generic OpenAI-compatible provider", () =
     const fetch = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
       if (String(url).endsWith("/models")) return Response.json({ data: [{ id: modelId }] });
       requestBodies.push(JSON.parse(String(init?.body)) as unknown);
-      return chatStream("generic provider answer");
+      return folderlessStream("generic provider answer");
     });
     const runtimeRegistry = new ProviderRuntimeRegistry();
     const configuration: OpenAiCompatibleProviderConfiguration = {
@@ -240,7 +240,7 @@ describe("structured extensions on the Generic OpenAI-compatible provider", () =
   });
 });
 
-function chatStream(text: string): Response {
+function folderlessStream(text: string): Response {
   const chunks = [
     {
       id: "chatcmpl_generic",

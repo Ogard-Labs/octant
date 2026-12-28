@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { TURN_DECISION_INSTRUCTIONS, turnDecisionInstructions } from "./turnDecisionInstructions";
 
 describe("turn decision instructions", () => {
-  it("asks Work and Code turns for the closing block, and Chat turns for nothing", () => {
+  it("asks folder and checkout turns for the closing block, and folderless turns for nothing", () => {
     expect(turnDecisionInstructions("work")).toEqual([TURN_DECISION_INSTRUCTIONS]);
     expect(turnDecisionInstructions("code")).toEqual([TURN_DECISION_INSTRUCTIONS]);
     expect(turnDecisionInstructions("chat")).toEqual([]);

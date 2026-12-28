@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { decodeWindowId, type ProjectFailure, type WindowId } from "@octant/contracts";
 import type { BindingReceiptStorePort } from "./bindingReceiptStore";
 import type { ProjectRootPort } from "./projectRootPort";
@@ -224,11 +226,12 @@ function decodeAuthorityRevocation(value: unknown): {
 
 function decodeReceiptRequest(value: unknown): {
   windowId: WindowId;
-  projectType: "work" | "code";
+  projectType: FolderBoundRoute;
   path: string;
 } {
   requireKeys(value, ["windowId", "projectType", "path"]);
-  if (value.projectType !== "work" && value.projectType !== "code") throw new Error("invalid");
+  if (value.projectType !== THREAD_ROUTE.folder && value.projectType !== THREAD_ROUTE.checkout)
+    throw new Error("invalid");
   if (typeof value.path !== "string" || value.path.length === 0) throw new Error("invalid");
   return {
     windowId: decodeWindowId(value.windowId),

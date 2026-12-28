@@ -12,7 +12,7 @@ import {
 import type { CanvasOriginThreadId, CanvasWorkspaceScope } from "@octant/contracts/canvas-cards";
 import type { AgentRunAuthority } from "@octant/contracts/agent-run";
 import type { HostId } from "@octant/contracts/host";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/providers";
 import {
   evaluateCanvasActionAvailability,
@@ -29,7 +29,7 @@ export interface CanvasActionRequestContext {
   readonly canvasId: CanvasId;
   readonly expectedSequence: number;
   readonly hostId: HostId;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly workspace: CanvasWorkspaceScope;
   readonly originThreadId: CanvasOriginThreadId;
   readonly actor: CanvasActor;

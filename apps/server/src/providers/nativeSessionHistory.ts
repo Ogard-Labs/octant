@@ -1,5 +1,5 @@
 /**
- * The earlier conversation of a provider session a Work or Code thread was
+ * The earlier conversation of a provider session a folder or checkout thread was
  * started from, imported into the thread at adoption (maintainer decision,
  * 2026-11-20).
  *
@@ -11,6 +11,7 @@
  * conversation is not dropped when leaving the original session. Replay and
  * thread search read the journaled record.
  */
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import {
   type ImportedSessionHistory,
   type ImportedSessionMessage,
@@ -146,7 +147,7 @@ export async function readImportedSessionHistory(
 /** The journal append that records a thread's imported history; first and only on its aggregate. */
 export function nativeSessionHistoryAppend(input: {
   readonly threadId: string;
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly providerInstanceId: ProviderInstanceId;
   readonly nativeSessionId: string;
   readonly history: ImportedSessionHistory;
@@ -196,7 +197,7 @@ export function readJournaledSessionHistoryRecord(
       | undefined;
   },
   threadId: string,
-  mode: "work" | "code",
+  mode: FolderBoundRoute,
 ): NativeSessionHistoryImported | undefined {
   try {
     const envelope = journal.latestAggregateEvent({
@@ -231,7 +232,7 @@ export function readJournaledSessionHistory(
       | undefined;
   },
   threadId: string,
-  mode: "work" | "code",
+  mode: FolderBoundRoute,
 ): ImportedSessionHistory | undefined {
   return readJournaledSessionHistoryRecord(journal, threadId, mode)?.history;
 }

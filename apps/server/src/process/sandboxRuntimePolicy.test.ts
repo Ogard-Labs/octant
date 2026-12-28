@@ -116,7 +116,7 @@ describe("a terminal admitted under a running turn", () => {
     const ended: string[] = [];
     configureSandboxRestrictionsAuthority({
       validateSelection: () => true,
-      active: (threadId) => (threadId === "work-thread" ? selection : undefined),
+      active: (threadId) => (threadId === "thread.folder" ? selection : undefined),
       beginTurn: (request) => ({
         status: "admitted",
         turn: {
@@ -142,7 +142,7 @@ describe("a terminal admitted under a running turn", () => {
       projectId: "20000000-0000-4000-8000-000000000001",
       mode: "work" as const,
       root: "/project",
-      parentThreadId: "work-thread",
+      parentThreadId: "thread.folder",
     };
     const terminal = beginSandboxTurn({
       ...request,

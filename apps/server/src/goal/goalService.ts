@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeThreadGoalCommand,
   type EventActor,
@@ -82,11 +83,18 @@ export class GoalService {
 
     const current = this.#store.read(command.threadId);
     try {
-      const mode = this.codeFileChangeSequence(command.threadId) === undefined ? "work" : "code";
-      if (source === "window" && mode === "code" && command.kind === "record-thread-goal-check") {
+      const mode =
+        this.codeFileChangeSequence(command.threadId) === undefined
+          ? THREAD_ROUTE.folder
+          : THREAD_ROUTE.checkout;
+      if (
+        source === "window" &&
+        mode === THREAD_ROUTE.checkout &&
+        command.kind === "record-thread-goal-check"
+      ) {
         const criterion = current.goal?.criteria?.find((item) => item.id === command.criterionId);
         if (criterion?.check !== undefined || command.evidence.kind !== "user-confirmation") {
-          throw new GoalServiceError("conflict", "Only the host can record a Code check command.");
+          throw new GoalServiceError("conflict", "Only the host can record a check command.");
         }
       }
       const next = applyThreadGoalCommand(current, command, this.#clock() as UtcTimestamp, mode);

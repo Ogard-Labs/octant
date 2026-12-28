@@ -95,7 +95,7 @@ export const sharedAccountUsageReadings: AccountUsageReadings = new Map();
 
 /**
  * Only a refresh a person asked for waits on the endpoint. Every other caller
- * gets the last reading at once: a Chat turn asks for service limits before
+ * gets the last reading at once: a folderless turn asks for service limits before
  * every prompt, through a path with no timeout, so a live call there would
  * hold the prompt behind the endpoint and spend its rate limit. Those callers
  * start a background read at most once per five minutes, which the limits

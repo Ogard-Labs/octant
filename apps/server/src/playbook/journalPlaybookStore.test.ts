@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { CodeThreadId, ProjectId, UtcTimestamp } from "@octant/contracts";
+import type { ThreadId, ProjectId, UtcTimestamp } from "@octant/contracts";
 import {
   type Playbook,
   type PlaybookId,
@@ -27,8 +27,8 @@ const connections: Array<SqliteConnection> = [];
 
 const ids = {
   project: "7c000000-0000-4000-8000-000000000001" as ProjectId,
-  thread: "7c000000-0000-4000-8000-000000000002" as CodeThreadId,
-  otherThread: "7c000000-0000-4000-8000-000000000003" as CodeThreadId,
+  thread: "7c000000-0000-4000-8000-000000000002" as ThreadId,
+  otherThread: "7c000000-0000-4000-8000-000000000003" as ThreadId,
   playbook: "7c000000-0000-4000-8000-000000000004" as PlaybookId,
   revision: "7c000000-0000-4000-8000-000000000005" as PlaybookRevisionId,
   nextRevision: "7c000000-0000-4000-8000-000000000006" as PlaybookRevisionId,
@@ -108,7 +108,7 @@ function start(
   store: JournalPlaybookStore,
   playbook: Playbook,
   playbookRunId: PlaybookRunId,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
 ): void {
   const outcome = applyPlaybookRunCommand(
     undefined,

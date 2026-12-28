@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   listMobileThreadDirectory,
   loadMobileCodeFilePreview,
@@ -43,7 +44,7 @@ export function canPreviewDownload(
     case "image/gif":
       return extension === "gif";
     case "application/pdf":
-      return scope.mode === "work" && extension === "pdf";
+      return scope.mode === THREAD_ROUTE.folder && extension === "pdf";
     default:
       return false;
   }
@@ -78,7 +79,7 @@ export async function readDownloadPreview(
     path: file.path,
     expectedVersion: { sizeBytes: entry.sizeBytes, sha256: entry.sha256 },
   };
-  if (scope.mode === "code") {
+  if (scope.mode === THREAD_ROUTE.checkout) {
     return loadMobileCodeFilePreview({
       ...options,
       threadId: scope.threadId,

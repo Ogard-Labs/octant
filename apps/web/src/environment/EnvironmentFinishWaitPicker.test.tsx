@@ -62,6 +62,9 @@ describe("EnvironmentFinishWaitPicker", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Wait for thread" })).toBeEnabled(),
     );
+    expect(screen.getByRole("combobox", { name: "Watch thread" })).toHaveTextContent(
+      "Local refactor (working)",
+    );
     expect(screen.queryByRole("combobox", { name: "Computer" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("combobox", { name: "When" }));
     await userEvent.click(await screen.findByRole("option", { name: "It is settled" }));

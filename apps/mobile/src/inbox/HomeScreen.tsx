@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useCallback, useMemo, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
@@ -69,7 +70,7 @@ export function HomeScreen(props: HomeScreenProps) {
     useMobileSession();
   const { loading, refreshIfStale } = useMobileThreads();
   const { rows, selected, status, away, recovery } = useOverviewThreads(props);
-  const { startCodeThreadFromProject } = useNewThread();
+  const { startCheckoutThreadFromProject } = useNewThread();
   const lastContact = useLastContact(selected?.hostId ?? "all");
   const openThreads =
     selected === undefined ? props.onOpenThreads : () => props.onOpenWorkspace(selected.hostId);
@@ -472,8 +473,8 @@ export function HomeScreen(props: HomeScreenProps) {
         startsOn={selected?.hostId}
         onClose={() => setAddingProject(false)}
         onOpen={({ hostId, projectId, mode }) => {
-          if (mode === "code") {
-            startCodeThreadFromProject({ hostId, projectId });
+          if (mode === THREAD_ROUTE.checkout) {
+            startCheckoutThreadFromProject({ hostId, projectId });
             return;
           }
           livePlaceListState.threads.keep({

@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { MAX_SIDE_CHAT_DRAFT_RETURNS, type SideChatDraftReturnReference } from "@octant/contracts";
 
 /** One message, under the id its computer knows it by, whose answer was lost. */
@@ -23,7 +24,7 @@ export interface KeptDraft {
   readonly at: number;
 }
 
-export type DraftMode = "chat" | "work" | "code";
+export type DraftMode = ThreadRoute;
 
 export interface ThreadDrafts {
   readonly read: (thread: string) => string;

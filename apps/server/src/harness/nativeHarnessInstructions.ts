@@ -1,5 +1,6 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { WindowsTerminalShell } from "@octant/contracts";
-import type { OctantMode, ProviderContextBlock } from "@octant/contracts";
+import type { ThreadRoute, ProviderContextBlock } from "@octant/contracts";
 import { appToolHostLines, type OfferedAppTool } from "../providers/appToolHostLines";
 
 /**
@@ -25,25 +26,28 @@ const CORE = [
  * What Octant is and the product rules a lead acts within. The shared
  * orientation (`octantOrientation`) already says the model runs inside Octant;
  * Octant Harness drives endpoint models that bring no prompt of their own, so
- * they also need the modes, Projects, Done rule, and approvals spelled out.
+ * they also need folder access, Projects, the Done rule, and approvals spelled out.
  * The same text in every mode, and tools are named only as "when offered", so
  * it never changes between turns or tool sets.
  */
 const ABOUT_OCTANT = [
   "About Octant:",
-  "- Octant is a local-first workspace on the person's computer for Chat, Work, and Code with AI models from several providers.",
-  "- A Chat thread is a conversation with no folder, filesystem, or shell. A Work thread works in its Project's folder on documents, research, and local tasks; a Code thread does software work in a checkout of its Project's folder. Both may read, write, and run commands there at the thread's access level. A thread keeps its kind; coding work in Work moves to a linked Code thread only with the person's approval.",
-  "- A Project groups threads. Work and Code Projects have a board showing each thread's state. Keep work visible while it runs or needs input. A completed turn is not proof of delivery. Report evidence: when octant_report_finished is offered, report finished with proof from host-run checks, and otherwise report what is finished and what is left.",
+  "- Octant is a local-first workspace for threads with AI models from several providers.",
+  "- A thread without a folder has no filesystem or shell. In a Project folder or checkout, the thread's access level governs reading, writing, and running commands. Moving software work from a folder to a linked thread with a checkout requires the person's approval.",
+  "- A Project groups threads. Projects with folders have a board showing each thread's state. Keep work visible while it runs or needs input. A completed turn is not proof of delivery. Report evidence: when octant_report_finished is offered, report finished with proof from host-run checks, and otherwise report what is finished and what is left.",
   "- The access level decides which actions the person approves first. Plan access only reads: investigate and propose, change nothing.",
   "- Project memory is the Project's curated notes; they reach every thread in the Project. When a memory tool is offered, keep durable facts and decisions there; below Full access the person approves each change unless the Project lets agents write it.",
   "- Skills the person turned on arrive as instructions. When a skill tool is offered, load a skill whose description fits the task before you start it.",
   "- When octant_canvas is offered, put substantial deliverables (reports, plans, designs) in an artifact document, and lead findings that carry numbers or screenshots in an inline artifact summary above your reply.",
 ].join("\n");
 
-const MODE: Readonly<Record<OctantMode, string>> = {
-  chat: "This is a Chat thread. It has no filesystem and no shell. Your tool definitions and the list of Octant tools in this session are exactly what you can call; check them before saying a tool is unavailable.",
-  work: "This is a Work thread bound to one folder: read, search, and edit files inside it, and run commands in it with bash at the thread's level, which may ask the user first. Document changes in files the user can open.",
-  code: "This is a Code thread on one checkout: read, search, edit, and run commands in the sandboxed checkout. Prefer edit over write. Run the repository's own checks before saying work is done.",
+const MODE: Readonly<Record<ThreadRoute, string>> = {
+  [THREAD_ROUTE.text]:
+    "This thread has no filesystem and no shell. Your tool definitions and the list of Octant tools in this session are exactly what you can call. Check them before saying a tool is unavailable.",
+  [THREAD_ROUTE.folder]:
+    "This thread has a folder. Read, search, and edit files there and run commands with bash at the thread's access level. You may need the person's approval first. Document changes in files the user can open.",
+  [THREAD_ROUTE.checkout]:
+    "This thread has a checkout. Read, search, edit, and run commands in the checkout at the thread's access level. Prefer edit over write. Run the repository's own checks before saying work is done.",
 };
 
 export const NATIVE_HARNESS_INSTRUCTIONS_BLOCK: ProviderContextBlock = {
@@ -76,7 +80,7 @@ export function harnessTodayInstruction(now: string): string {
 }
 
 export function nativeHarnessInstructions(
-  mode: OctantMode,
+  mode: ThreadRoute,
   host: {
     readonly platform?: NodeJS.Platform;
     readonly windowsShell?: WindowsTerminalShell | undefined;
@@ -86,7 +90,7 @@ export function nativeHarnessInstructions(
     NATIVE_HARNESS_INSTRUCTIONS_BLOCK,
     { kind: "instructions", text: ABOUT_OCTANT },
     { kind: "instructions", text: MODE[mode] },
-    ...((host.platform ?? process.platform) === "win32" && mode !== "chat"
+    ...((host.platform ?? process.platform) === "win32" && mode !== THREAD_ROUTE.text
       ? [{ kind: "instructions" as const, text: windowsShellInstruction(host.windowsShell) }]
       : []),
   ];

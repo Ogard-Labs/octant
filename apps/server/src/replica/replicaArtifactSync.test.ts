@@ -1141,7 +1141,7 @@ describe("artifact sync", () => {
         .artifact(ids.canvas)
         ?.versions.some((version) => String(version.versionId) === ids.v2a),
     ).toBe(false);
-    studio.threads.push({ ...workThread(ids.thread), projectId: ids.studioProject });
+    studio.threads.push({ ...folderThread(ids.thread), projectId: ids.studioProject });
     expect(studio.sync.publicationPreview(ids.canvas)?.backfill?.restoreAvailable).toBe(true);
     expect(
       await studio.syncedArtifacts.execute({ kind: "restore", canvasId: ids.canvas }),
@@ -1163,7 +1163,7 @@ describe("artifact sync", () => {
       selection: () => ({ status: "selected", store: memory.store }),
     };
     const { studio, laptop } = await pair(shared);
-    studio.threads.push({ ...workThread(ids.thread), projectId: ids.studioProject });
+    studio.threads.push({ ...folderThread(ids.thread), projectId: ids.studioProject });
     await studio.commit(
       canvasVersion({ versionId: ids.v1, sequence: 1, text: "Shared first version" }),
     );
@@ -1802,7 +1802,7 @@ describe("artifact sync", () => {
 });
 
 /** A thread on one computer, compatible with a Work artifact unless told otherwise. */
-function workThread(
+function folderThread(
   threadId: string,
   facts: Partial<SyncedArtifactThread["facts"]> = {},
 ): SyncedArtifactThread {
@@ -1840,11 +1840,11 @@ describe("synced artifacts in the library", () => {
     await studio.commit(canvasVersion({ versionId: ids.v1, sequence: 1, text: "Ship it." }));
     await laptop.sync.pull();
 
-    // Nothing on the laptop can take a Work artifact: an archived Work thread
-    // and a Code thread in Plan mode. The refusal says so, and nothing binds.
+    // Nothing on the laptop can take a Work artifact: an archived folder thread
+    // and a checkout thread in Plan mode. The refusal says so, and nothing binds.
     laptop.threads.push(
-      workThread("40000000-0000-4000-8000-0000000000a1", { active: false }),
-      workThread("40000000-0000-4000-8000-0000000000a2", { mode: "code", readOnly: true }),
+      folderThread("40000000-0000-4000-8000-0000000000a1", { active: false }),
+      folderThread("40000000-0000-4000-8000-0000000000a2", { mode: "code", readOnly: true }),
     );
     const detail = await laptop.syncedArtifacts.execute({ kind: "detail", canvasId: ids.canvas });
     expect(detail).toMatchObject({
@@ -1865,7 +1865,7 @@ describe("synced artifacts in the library", () => {
     expect(laptop.ingested).toEqual([]);
 
     // With a compatible thread, a thread of the wrong mode is still refused.
-    laptop.threads.push(workThread(laptopThread));
+    laptop.threads.push(folderThread(laptopThread));
     expect(
       await laptop.syncedArtifacts.execute({
         kind: "open",
@@ -1911,7 +1911,7 @@ describe("synced artifacts in the library", () => {
     const v1 = canvasVersion({ versionId: ids.v1, sequence: 1, text: "Ship it." });
     await studio.commit(v1);
     await laptop.sync.pull();
-    laptop.threads.push(workThread(laptopThread));
+    laptop.threads.push(folderThread(laptopThread));
     await laptop.syncedArtifacts.execute({
       kind: "open",
       canvasId: ids.canvas,
@@ -1990,12 +1990,12 @@ describe("synced artifacts in the library", () => {
     // take it.
     await studio.sync.sync();
     studio.threads.push({
-      ...workThread(ids.thread, { active: false }),
+      ...folderThread(ids.thread, { active: false }),
       projectId: ids.studioProject,
     });
     expect(studio.syncedArtifacts.catchUp()).toBe(0);
     expect(studio.ingested).toEqual([]);
-    studio.threads.splice(0, 1, { ...workThread(ids.thread), projectId: ids.studioProject });
+    studio.threads.splice(0, 1, { ...folderThread(ids.thread), projectId: ids.studioProject });
     expect(headsOf(studio)).toEqual([{ kind: "version", versionId: laptopHead?.versionId }]);
     studio.syncedArtifacts.catchUp();
     expect(String(studio.canvases.get(String(ids.canvas))?.at(-1)?.versionId)).toBe(
@@ -2028,7 +2028,7 @@ describe("synced artifacts in the library", () => {
     expect(
       await laptop.syncedArtifacts.execute({ kind: "merge", canvasId: ids.canvas }),
     ).toMatchObject({ reason: "no-compatible-thread" });
-    laptop.threads.push(workThread(laptopThread));
+    laptop.threads.push(folderThread(laptopThread));
     expect(
       await laptop.syncedArtifacts.execute({ kind: "merge", canvasId: ids.canvas }),
     ).toMatchObject({ reason: "thread-required" });
@@ -2100,7 +2100,7 @@ describe("synced artifacts in the library", () => {
     const { studio, laptop } = await pair(shared);
     await studio.commit(canvasVersion({ versionId: ids.v1, sequence: 1, text: "Ship it." }));
     await laptop.sync.pull();
-    laptop.threads.push(workThread(laptopThread));
+    laptop.threads.push(folderThread(laptopThread));
     await laptop.syncedArtifacts.execute({
       kind: "open",
       canvasId: ids.canvas,

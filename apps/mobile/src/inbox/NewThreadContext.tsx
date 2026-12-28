@@ -1,3 +1,5 @@
+import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   createContext,
   useCallback,
@@ -10,33 +12,33 @@ import {
   type RefObject,
 } from "react";
 import {
-  createMobileCodeFromPrompt,
+  createMobileCheckoutThreadWithFirstTurn,
   createMobileScratchProject,
-  createMobileWorkFromPrompt,
-  fetchMobileCodeProjects,
-  fetchMobileWorkProjects,
+  createMobileFolderThreadWithFirstTurn,
+  fetchMobileCheckoutProjects,
+  fetchMobileFolderProjects,
   keepDeclaredModelOptionValues,
   encodeMobileModelOptionId,
   mobileAttachmentOffer,
   mobileModeAttachmentOffer,
-  mobileCodeProjectWorkspace,
-  MobileCodeCreationFailure,
+  mobileCheckoutProjectWorkspace,
+  MobileCheckoutCreationFailure,
   MobileInboxFailure,
   RESTRICTED_REMOTE_SESSION,
-  type MobileCodeCreationRetry,
-  type MobileCodeCheckoutFields,
-  type MobileCodeCheckoutProposal,
-  type MobileCodeProjectOption,
+  type MobileCheckoutCreationRetry,
+  type MobileCheckoutFields,
+  type MobileCheckoutProposal,
+  type MobileCheckoutProjectOption,
   type MobileInboxRow,
   type MobileProviderDirectoryEntry,
   type MobileThreadIssue,
-  type MobileWorkProjectOption,
+  type MobileFolderProjectOption,
 } from "@octant/client-runtime";
 import { changeMobileTodos } from "@octant/client-runtime/mobile-todo-client";
 import { typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import {
   MAX_CODE_OPERATION_TEXT_BYTES,
-  type CodeNewThreadWorkspace,
+  type NewThreadWorkspace,
   type ProviderModelOptionValues,
   type ProviderSlashCommand,
   type TerminalSessionImportRequest,
@@ -60,10 +62,9 @@ import { ModelPickerSheet } from "../ui/ModelPickerSheet";
 import { TerminalSessionPickerSheet } from "./TerminalSessionPickerSheet";
 import { useVoiceDictation, type ComposerVoice } from "../voice/useVoiceDictation";
 import { appendTranscript } from "../voice/voiceDictation";
-import { CodeCheckoutSheet } from "./CodeCheckoutSheet";
-import { validateCodeCheckoutFields } from "./codeCheckoutValidation";
+import { CheckoutSheet } from "./CheckoutSheet";
+import { validateCheckoutFields } from "./checkoutValidation";
 import { ISSUES_COPY } from "../issues/issuesCopy";
-import type { MobileCreateMode } from "./createModePresentation";
 import type { KeptPairing } from "./keptThreads";
 import { useMobileThreads } from "./MobileThreadsContext";
 import { ThreadViewsContext } from "./useThreadViews";
@@ -86,8 +87,8 @@ import { leaveUnattachedLabels, useDraftAttachments } from "./useDraftAttachment
 import type { MissingDraftFilesProps } from "./MissingDraftFiles";
 import { t } from "../language/translate";
 
-/** Context passed when starting a Code thread from a pull request. */
-export interface PullRequestCodeThreadSource {
+/** Context passed when starting a checkout thread from a pull request. */
+export interface PullRequestCheckoutThreadSource {
   readonly hostId: string;
   readonly projectId: string;
   readonly repositoryOwner: string;
@@ -101,8 +102,8 @@ export interface PullRequestCodeThreadSource {
   readonly url?: string | undefined;
 }
 
-/** An issue a new Code thread starts from, by the reference its computer reads it with. */
-export interface IssueCodeThreadSource {
+/** An issue a new checkout thread starts from, by the reference its computer reads it with. */
+export interface IssueCheckoutThreadSource {
   readonly hostId: string;
   /** How the prompt and the page name it, such as `acme/octant#41` or `ENG-12`. */
   readonly reference: string;
@@ -116,28 +117,29 @@ export interface IssueCodeThreadSource {
 /** The New thread page, which New opens from every place. */
 export interface NewThread {
   readonly openNewThread: () => void;
-  /** Opens the New thread page in Code mode pre-scoped to one pull request. */
-  readonly startCodeThreadFromProject: (source: {
+  /** Opens New thread with this Project selected. */
+  readonly startCheckoutThreadFromProject: (source: {
     readonly hostId: string;
     readonly projectId: string;
   }) => void;
-  readonly startCodeThreadFromPullRequest: (source: PullRequestCodeThreadSource) => void;
-  /** Opens the New thread page in Code mode on one issue; nothing starts until Send. */
-  readonly startCodeThreadFromIssue: (source: IssueCodeThreadSource) => void;
+  /** Prepares a draft for one pull request and its checkout. */
+  readonly startCheckoutThreadFromPullRequest: (source: PullRequestCheckoutThreadSource) => void;
+  /** Prepares a draft for one issue. The thread starts on Send. */
+  readonly startCheckoutThreadFromIssue: (source: IssueCheckoutThreadSource) => void;
   /** Why this computer takes no new thread from the phone; New is off while it stands. */
   readonly accessReason: string | undefined;
   /** What a new thread waits on besides access: a computer gone stale. */
   readonly staleReason: string | undefined;
 }
 
-/** The checkout a new Code thread uses, chosen before Send. */
-export interface NewCodeCheckout {
-  readonly workspace: CodeNewThreadWorkspace;
+/** The checkout chosen before the first send. */
+export interface NewThreadCheckout {
+  readonly workspace: NewThreadWorkspace;
   /** False for Server Projects, which run directly in their bound folder without local worktrees. */
   readonly allowsWorkspaceChoice: boolean;
   /** The branch and remote are shown for a check before the thread is made. */
   readonly checked: boolean;
-  readonly onSelectWorkspace: (workspace: CodeNewThreadWorkspace) => void;
+  readonly onSelectWorkspace: (workspace: NewThreadWorkspace) => void;
   readonly onSelectChecked: (checked: boolean) => void;
 }
 
@@ -147,7 +149,7 @@ export interface NewCodeCheckout {
  * a fold or a resize swaps the phone's navigation for the workbench's.
  */
 export interface PendingPromptLinkConfirmation {
-  readonly mode: MobileCreateMode;
+  readonly mode: ThreadRoute;
   readonly prompt: string;
   readonly onReplace: () => void;
   readonly onKeep: () => void;
@@ -155,7 +157,7 @@ export interface PendingPromptLinkConfirmation {
 
 export interface RetainedNewThreadDraftSummary {
   readonly id: string;
-  readonly mode: MobileCreateMode;
+  readonly mode: ThreadRoute;
   readonly prompt: string;
   readonly attachmentCount: number;
   readonly onRestore: () => void;
@@ -168,15 +170,15 @@ interface SelectedTerminalSession {
 }
 
 /** Only the in-memory draft owns the host's unanswered first send. */
-interface PendingCodeRetry {
-  readonly retry: MobileCodeCreationRetry;
+interface PendingCheckoutRetry {
+  readonly retry: MobileCheckoutCreationRetry;
   readonly pairing: string;
-  readonly scratch?: MobileCodeProjectOption;
+  readonly scratch?: MobileCheckoutProjectOption;
   readonly projectId: string | undefined;
   readonly attachmentIds: ReadonlyArray<string>;
   readonly modelOptionId: string;
   readonly modelOptionValues: ProviderModelOptionValues;
-  readonly workspace: CodeNewThreadWorkspace | undefined;
+  readonly workspace: NewThreadWorkspace | undefined;
   readonly checked: boolean;
   readonly coordinator: boolean;
   readonly terminalSession: SelectedTerminalSession | undefined;
@@ -190,23 +192,23 @@ function retryPairing(host: KeptPairing | undefined) {
 
 interface RetainedNewThreadDraft {
   readonly id: string;
-  readonly mode: MobileCreateMode;
+  readonly mode: ThreadRoute;
   readonly prompt: string;
   readonly projectId?: string | undefined;
   readonly hostId?: string | undefined;
   readonly attachments: ReadonlyArray<HeldAttachment>;
   readonly missingFiles: ReadonlyArray<string>;
-  readonly codeRetry?: PendingCodeRetry;
+  readonly checkoutRetry?: PendingCheckoutRetry;
   readonly linkedModelOptionId?: string | undefined;
   readonly linkedModelOptionValues?: ProviderModelOptionValues | undefined;
   readonly linkedBranch?: string | undefined;
   readonly todoSource?: { readonly todoId: string; readonly projectId?: string } | undefined;
   readonly pullRequestSource?: { readonly number: number; readonly projectId: string } | undefined;
-  readonly issueSource?: IssueCodeThreadSource | undefined;
+  readonly issueSource?: IssueCheckoutThreadSource | undefined;
 }
 
 interface PendingPromptHints {
-  readonly mode: MobileCreateMode;
+  readonly mode: ThreadRoute;
   /** The computer whose Projects answer the hints; absent takes whichever are read. */
   readonly hostId?: string | undefined;
   readonly projectId?: string | undefined;
@@ -220,7 +222,7 @@ export interface NewThreadPage {
   readonly openInsertRef: RefObject<(() => void) | null>;
   readonly agentMentionScope: AgentMentionScope | undefined;
   readonly providerDirectory: ReadonlyArray<MobileProviderDirectoryEntry>;
-  readonly mode: MobileCreateMode;
+  readonly mode: ThreadRoute;
   readonly prompt: string;
   /** The draft the page holds, which says whose typing a send may claim. */
   readonly typedScope: string;
@@ -267,7 +269,7 @@ export interface NewThreadPage {
   readonly onProjectAdded: (project: {
     readonly hostId: string;
     readonly projectId: string;
-    readonly mode: "code" | "work";
+    readonly mode: FolderBoundRoute;
   }) => void;
   readonly onRefreshHost: () => void;
   readonly onSubmit: () => void;
@@ -280,15 +282,15 @@ export interface NewThreadPage {
     /** Opens the + sheet, which copies a prompt link even where no file is taken. */
     readonly onPressAttach: (() => void) | undefined;
   };
-  /** Where a new Code thread starts. */
-  readonly checkout: NewCodeCheckout | undefined;
-  /** Terminal session handoff for local Work/Code Projects; absent on Server Projects or restricted pairings. */
+  /** Where a new checkout thread starts. */
+  readonly checkout: NewThreadCheckout | undefined;
+  /** Local Projects can take over a terminal session if the pairing allows it. */
   readonly terminalSession?: {
     readonly selectedTitle: string | undefined;
     readonly onOpenPicker: () => void;
     readonly onClear: () => void;
   };
-  /** Start this Code or Work thread as a Coordinator; absent for Chat, scratch Work, or restricted sessions. */
+  /** Offer a Coordinator only for an eligible Project with a folder or checkout. */
   readonly coordinator?: {
     readonly enabled: boolean;
     readonly onToggle: (enabled: boolean) => void;
@@ -297,7 +299,7 @@ export interface NewThreadPage {
   readonly pendingPromptLink?: PendingPromptLinkConfirmation | undefined;
   /** Drafts displaced by confirming a linked prompt, available to restore or discard. */
   readonly savedDrafts: ReadonlyArray<RetainedNewThreadDraftSummary>;
-  /** Explicit Code base branch supplied by a prompt link, shown visibly before sending. */
+  /** Show the base branch supplied by the prompt link before sending. */
   readonly linkedBranch?: string | undefined;
   readonly onClearLinkedBranch?: (() => void) | undefined;
   /**
@@ -321,7 +323,7 @@ export const NO_PROJECT_OPTION_ID = "__octant_no_project__";
 /** For hosts that already offer a folderless start, never serialized as a project. */
 export const WITHOUT_FOLDER_OPTION_ID = "__octant_without_folder__";
 
-function sourceIssueRoute(source: IssueCodeThreadSource): MobileIssueRouteParams {
+function sourceIssueRoute(source: IssueCheckoutThreadSource): MobileIssueRouteParams {
   const issue = source.issue;
   return {
     hostId: source.hostId,
@@ -384,7 +386,7 @@ export function NewThreadProvider(props: {
   readonly todoStart?: Todo | undefined;
   readonly onTodoStartOpened?: (() => void) | undefined;
   /** Monotonic trigger from a Home Screen "New thread" quick action; opens the page without sending. */
-  readonly quickActionNewChatKey?: number | undefined;
+  readonly quickActionNewThreadKey?: number | undefined;
   /** Pre-fills the draft from an `octant://{mode}/new?...` link without auto-sending. */
   readonly promptLinkStart?: MobilePromptLinkTarget | undefined;
   readonly onPromptLinkOpened?: (() => void) | undefined;
@@ -449,12 +451,16 @@ export function NewThreadProvider(props: {
   }, []);
   // A Project keeps its host and kind, even when two computers use the same ID.
   const [selection, setSelection] = useState<{
-    readonly mode: MobileCreateMode;
+    readonly mode: ThreadRoute;
     readonly hostId?: string | undefined;
     readonly projectId?: string | undefined;
   }>();
-  const [workProjects, setWorkProjects] = useState<ReadonlyArray<MobileWorkProjectOption>>([]);
-  const [codeProjects, setCodeProjects] = useState<ReadonlyArray<MobileCodeProjectOption>>([]);
+  const [folderProjects, setFolderProjects] = useState<ReadonlyArray<MobileFolderProjectOption>>(
+    [],
+  );
+  const [checkoutProjects, setCheckoutProjects] = useState<
+    ReadonlyArray<MobileCheckoutProjectOption>
+  >([]);
   // Set once the Projects of the computer new threads go to are read, so a
   // Start picks its Project from them rather than from an empty list.
   // "failed" when either list could not be read: an empty list is then no
@@ -470,22 +476,20 @@ export function NewThreadProvider(props: {
   const [pullRequestSource, setPullRequestSource] = useState<
     { readonly number: number; readonly projectId: string } | undefined
   >();
-  const [issueSource, setIssueSource] = useState<IssueCodeThreadSource | undefined>();
-  const [pendingRetry, setCodeRetry] = useState<PendingCodeRetry>();
-  // The person's choices for the next Code thread; a Project's own habit
+  const [issueSource, setIssueSource] = useState<IssueCheckoutThreadSource | undefined>();
+  const [pendingRetry, setPendingRetry] = useState<PendingCheckoutRetry>();
+  // The person's choices for the next checkout thread; a Project's own habit
   // stands until they choose where it starts.
-  const [codeWorkspace, setCodeWorkspace] = useState<CodeNewThreadWorkspace | undefined>();
-  const [codeChecked, setCodeChecked] = useState(false);
+  const [checkoutWorkspace, setCheckoutWorkspace] = useState<NewThreadWorkspace | undefined>();
+  const [checkoutChecked, setCheckoutChecked] = useState(false);
   const [startAsCoordinator, setStartAsCoordinator] = useState(false);
-  const [checkoutProposal, setCheckoutProposal] = useState<
-    MobileCodeCheckoutProposal | undefined
-  >();
+  const [checkoutProposal, setCheckoutProposal] = useState<MobileCheckoutProposal | undefined>();
   // Asks the computer for its Projects again, after one was added.
   const [projectReads, setProjectReads] = useState(0);
   const projectRequestGuard = useRef(createRequestGuard()).current;
-  const checkoutResolver = useRef<
-    ((fields: MobileCodeCheckoutFields | undefined) => void) | undefined
-  >(undefined);
+  const checkoutResolver = useRef<((fields: MobileCheckoutFields | undefined) => void) | undefined>(
+    undefined,
+  );
 
   const {
     placementTransport,
@@ -503,7 +507,7 @@ export function NewThreadProvider(props: {
     setModelOptionValue,
     selectedModel,
     modelLabel,
-    createChat,
+    createFolderlessThread,
   } = usePlacement({ fallbackToFirstHost: false });
   // While the computer cannot be reached the draft may wait on the phone, on
   // what that computer last said this phone may do. It is asked again then.
@@ -523,7 +527,8 @@ export function NewThreadProvider(props: {
   // The built-in demo can answer a message but has no private folder service.
   const canStartScratch = isOwner && environment.kind !== "mock";
   const hostId = placementTransport?.hostId;
-  const composerMode = selection?.mode ?? (canStartScratch ? "work" : "chat");
+  const composerMode =
+    selection?.mode ?? (canStartScratch ? THREAD_ROUTE.folder : THREAD_ROUTE.text);
   const projectId =
     selection === undefined
       ? canStartScratch
@@ -637,7 +642,7 @@ export function NewThreadProvider(props: {
       : modelLabel;
   const setEffectiveModelOptionValue = useCallback(
     (optionId: string, value: string | undefined) => {
-      setCodeRetry(undefined);
+      setPendingRetry(undefined);
       if (linkedModel !== undefined) {
         setLinkedModelOptionValues((previous) => {
           const rest = Object.fromEntries(
@@ -652,8 +657,8 @@ export function NewThreadProvider(props: {
     [linkedModel, setModelOptionValue],
   );
   const usingScratch =
-    composerMode === "work" && projectId === NO_PROJECT_OPTION_ID && canStartScratch;
-  const attachmentMode = usingScratch ? "code" : composerMode;
+    composerMode === THREAD_ROUTE.folder && projectId === NO_PROJECT_OPTION_ID && canStartScratch;
+  const attachmentMode = usingScratch ? THREAD_ROUTE.checkout : composerMode;
   const attachmentOffer = useMemo(
     () =>
       waits && effectiveSelectedModel === undefined
@@ -679,7 +684,7 @@ export function NewThreadProvider(props: {
   const clearDraftFiles = draftFiles.clear;
   const missingFiles = useRef(draftFiles.missing);
   missingFiles.current = draftFiles.missing;
-  const codeRetry =
+  const checkoutRetry =
     pendingRetry !== undefined &&
     pendingRetry.pairing === pairing &&
     pendingRetry.projectId === retryProjectId &&
@@ -687,16 +692,16 @@ export function NewThreadProvider(props: {
     pendingRetry.attachmentIds.every((id, index) => firstFiles.held[index]?.id === id)
       ? pendingRetry
       : undefined;
-  const terminalForDraft = codeRetry?.terminalSession ?? selectedTerminalSession;
-  const requestCheckoutReview = useCallback((proposal: MobileCodeCheckoutProposal) => {
-    return new Promise<MobileCodeCheckoutFields | undefined>((resolve) => {
+  const terminalForDraft = checkoutRetry?.terminalSession ?? selectedTerminalSession;
+  const requestCheckoutReview = useCallback((proposal: MobileCheckoutProposal) => {
+    return new Promise<MobileCheckoutFields | undefined>((resolve) => {
       checkoutResolver.current?.(undefined);
       checkoutResolver.current = resolve;
       setCheckoutProposal(proposal);
     });
   }, []);
 
-  const finishCheckoutReview = useCallback((fields: MobileCodeCheckoutFields | undefined) => {
+  const finishCheckoutReview = useCallback((fields: MobileCheckoutFields | undefined) => {
     const resolve = checkoutResolver.current;
     checkoutResolver.current = undefined;
     setCheckoutProposal(undefined);
@@ -722,7 +727,7 @@ export function NewThreadProvider(props: {
   const composerEditable = reached || waits;
   const appendToDraft = useCallback((text: string) => {
     setPrompt((draft) => appendTranscript(HOME_TYPED_SCOPE, draft, text));
-    setCodeRetry(undefined);
+    setPendingRetry(undefined);
   }, []);
   const voice = useVoiceDictation({
     transport:
@@ -732,8 +737,8 @@ export function NewThreadProvider(props: {
   });
   useEffect(() => {
     const request = projectRequestGuard.begin();
-    setWorkProjects([]);
-    setCodeProjects([]);
+    setFolderProjects([]);
+    setCheckoutProjects([]);
     setProjectsRead("no");
     if (placementTransport === undefined) {
       return () => projectRequestGuard.invalidate();
@@ -745,14 +750,16 @@ export function NewThreadProvider(props: {
       return [];
     };
     void Promise.all([
-      fetchMobileWorkProjects(placementTransport).catch(unread),
-      fetchMobileCodeProjects(placementTransport).catch(unread),
-    ]).then(([nextWorkRaw, nextCode]) => {
+      fetchMobileFolderProjects(placementTransport).catch(unread),
+      fetchMobileCheckoutProjects(placementTransport).catch(unread),
+    ]).then(([allFolderProjects, allCheckoutProjects]) => {
       if (cancelled || !projectRequestGuard.isCurrent(request)) return;
       // Scratch folders belong to their own threads and stay hidden from Project pickers.
-      const nextWork = nextWorkRaw.filter((project) => project.origin !== "scratch");
-      setWorkProjects(nextWork);
-      setCodeProjects(nextCode.filter((project) => project.origin !== "scratch"));
+      const nextFolderProjects = allFolderProjects.filter(
+        (project) => project.origin !== "scratch",
+      );
+      setFolderProjects(nextFolderProjects);
+      setCheckoutProjects(allCheckoutProjects.filter((project) => project.origin !== "scratch"));
       projectsHost.current = placementTransport.hostId;
       setProjectsRead(failed ? "failed" : "read");
     });
@@ -797,16 +804,16 @@ export function NewThreadProvider(props: {
     )
       return undefined;
     const mode = composerModeRef.current;
-    const retainedProjectId = codeRetry?.projectId ?? projectIdRef.current;
+    const retainedProjectId = checkoutRetry?.projectId ?? projectIdRef.current;
     return {
       id: globalThis.crypto.randomUUID(),
       mode,
-      hostId: codeRetry === undefined ? hostId : retryHostId,
+      hostId: checkoutRetry === undefined ? hostId : retryHostId,
       prompt: currentPrompt,
       ...(retainedProjectId === undefined ? {} : { projectId: retainedProjectId }),
       attachments: currentAttachments,
       missingFiles: missingFiles.current,
-      ...(codeRetry === undefined ? {} : { codeRetry }),
+      ...(checkoutRetry === undefined ? {} : { checkoutRetry }),
       ...(linkedModelOptionIdRef.current === undefined
         ? {}
         : {
@@ -822,7 +829,7 @@ export function NewThreadProvider(props: {
         : { pullRequestSource: pullRequestSourceRef.current }),
       ...(issueSourceRef.current === undefined ? {} : { issueSource: issueSourceRef.current }),
     };
-  }, [takeAll, hostId, codeRetry, retryHostId, clearDraftFiles]);
+  }, [takeAll, hostId, checkoutRetry, retryHostId, clearDraftFiles]);
 
   const retainCurrentDraft = useCallback(() => {
     const saved = captureCurrentDraft();
@@ -830,8 +837,8 @@ export function NewThreadProvider(props: {
   }, [captureCurrentDraft]);
 
   useEffect(() => {
-    // Without a computer for new threads the page still opens, as a Chat that
-    // says why it cannot send; until the paired list is read, the Start waits.
+    // Wait for the paired list before opening the draft. If no computer is available,
+    // open it without a folder and explain why sending is unavailable.
     const ready = projectsRead !== "no" || (placementTransport === undefined && hostsLoaded);
     if (todoStart === undefined || !ready || creatingRef.current) return;
     retainCurrentDraft();
@@ -840,8 +847,8 @@ export function NewThreadProvider(props: {
     setLinkedModelOptionValues({});
     const draft = mobileTodoStartDraft(todoStart, {
       hostId: placementTransport?.hostId ?? "",
-      workProjects,
-      codeProjects,
+      folderProjects,
+      checkoutProjects,
     });
     setPrompt(draft.prompt);
     setSelection({
@@ -859,11 +866,11 @@ export function NewThreadProvider(props: {
     setLinkedBranch(undefined);
     setPendingPromptHints(undefined);
     setComposerError(projectsRead === "failed" ? MOBILE_COPY.todoStartProjectsUnread : undefined);
-    setCodeRetry(undefined);
+    setPendingRetry(undefined);
     openPage();
     onTodoStartOpened?.();
   }, [
-    codeProjects,
+    checkoutProjects,
     hostsLoaded,
     onTodoStartOpened,
     openPage,
@@ -872,15 +879,17 @@ export function NewThreadProvider(props: {
     creating,
     retainCurrentDraft,
     todoStart,
-    workProjects,
+    folderProjects,
   ]);
-  const selectedWorkProject = workProjects.find((project) => project.projectId === projectId);
-  const selectedCodeProject = codeProjects.find((project) => project.projectId === projectId);
-  const requestedWorkspace = codeRetry?.workspace ?? codeWorkspace;
+  const selectedFolderProject = folderProjects.find((project) => project.projectId === projectId);
+  const selectedCheckoutProject = checkoutProjects.find(
+    (project) => project.projectId === projectId,
+  );
+  const requestedWorkspace = checkoutRetry?.workspace ?? checkoutWorkspace;
   const effectiveWorkspace =
-    selectedCodeProject === undefined || selectedCodeProject.onServer === true
+    selectedCheckoutProject === undefined || selectedCheckoutProject.onServer === true
       ? undefined
-      : (requestedWorkspace ?? mobileCodeProjectWorkspace(selectedCodeProject));
+      : (requestedWorkspace ?? mobileCheckoutProjectWorkspace(selectedCheckoutProject));
   // The link is sent once the host answered with the thread, before the person
   // reads it; a list that refuses or cannot be reached leaves the thread as it is.
   const linkTodo = async (todoId: string, row: MobileInboxRow) => {
@@ -902,9 +911,10 @@ export function NewThreadProvider(props: {
   };
 
   /** Keeps the draft, with its files, for the computer to start when it is back. */
-  const keepThread = async (mode: MobileCreateMode) => {
+  const keepThread = async (mode: ThreadRoute) => {
     if (outbox === undefined || placementTransport === undefined) return;
-    const project = mode === "code" ? selectedCodeProject : selectedWorkProject;
+    const project =
+      mode === THREAD_ROUTE.checkout ? selectedCheckoutProject : selectedFolderProject;
     const wanted = newThreadToWait(
       {
         mode,
@@ -919,18 +929,21 @@ export function NewThreadProvider(props: {
         needsComputer: {
           terminal: terminalForDraft !== undefined,
           coordinator: startAsCoordinator,
-          check: mode === "code" && codeChecked,
-          branch: mode === "code" && linkedBranch !== undefined,
+          check: mode === THREAD_ROUTE.checkout && checkoutChecked,
+          branch: mode === THREAD_ROUTE.checkout && linkedBranch !== undefined,
           todo: todoSource !== undefined,
-          issue: mode === "code" && issueSource !== undefined,
-          unanswered: codeRetry !== undefined,
+          issue: mode === THREAD_ROUTE.checkout && issueSource !== undefined,
+          unanswered: checkoutRetry !== undefined,
         },
       },
       () => globalThis.crypto.randomUUID(),
     );
     if (wanted.status === "refused") {
       setComposerError(
-        mode !== "chat" && !usingScratch && project === undefined && projectsRead !== "read"
+        mode !== THREAD_ROUTE.text &&
+          !usingScratch &&
+          project === undefined &&
+          projectsRead !== "read"
           ? WAITING_FILES_COPY.noProjects
           : wanted.why,
       );
@@ -979,7 +992,7 @@ export function NewThreadProvider(props: {
     }
   };
 
-  const createThread = async (mode: MobileCreateMode) => {
+  const createThread = async (mode: ThreadRoute) => {
     if (creatingRef.current || draftFiles.missing.length > 0) return;
     if (waits) {
       await keepThread(mode);
@@ -1025,10 +1038,10 @@ export function NewThreadProvider(props: {
       setComposerError(placementAccessReason);
       return;
     }
-    if (codeRetry !== undefined) {
-      const originalOptions = Object.entries(codeRetry.modelOptionValues);
+    if (checkoutRetry !== undefined) {
+      const originalOptions = Object.entries(checkoutRetry.modelOptionValues);
       if (
-        codeRetry.modelOptionId !== outgoingSelectedModel?.id ||
+        checkoutRetry.modelOptionId !== outgoingSelectedModel?.id ||
         originalOptions.length !== Object.keys(outgoingModelOptionValues).length ||
         originalOptions.some(([id, value]) => outgoingModelOptionValues[id] !== value)
       ) {
@@ -1036,8 +1049,8 @@ export function NewThreadProvider(props: {
         return;
       }
     }
-    // Older hosts may return a Work folder. Upload to the thread the host actually created.
-    const attachFor = (destination: MobileCreateMode) =>
+    // An older host may create a folder without a checkout. Upload to the binding it returned.
+    const attachFor = (destination: ThreadRoute) =>
       outgoingAttachments.length === 0
         ? undefined
         : (threadId: string) =>
@@ -1045,9 +1058,9 @@ export function NewThreadProvider(props: {
     creatingRef.current = true;
     setCreating(true);
     setComposerError(undefined);
-    let scratchCode: MobileCodeProjectOption | undefined;
+    let scratchCheckout: MobileCheckoutProjectOption | undefined;
     try {
-      let targetWorkProject = selectedWorkProject;
+      let targetFolderProject = selectedFolderProject;
       if (usingScratch) {
         const words = outgoingPrompt.trim();
         if (!words || new TextEncoder().encode(words).byteLength > MAX_CODE_OPERATION_TEXT_BYTES) {
@@ -1058,37 +1071,37 @@ export function NewThreadProvider(props: {
           setComposerError(t("Choose a model from your computer before starting a thread."));
           return;
         }
-        if (codeRetry?.scratch !== undefined) {
-          scratchCode = codeRetry.scratch;
+        if (checkoutRetry?.scratch !== undefined) {
+          scratchCheckout = checkoutRetry.scratch;
         } else {
           const created = await createMobileScratchProject(placementTransport, {
             title: outgoingPrompt,
-            projectType: "code",
+            projectType: THREAD_ROUTE.checkout,
           });
           if (created.status === "refused") {
             setComposerError(created.message);
             return;
           }
-          if ("root" in created.project) scratchCode = created.project;
-          else targetWorkProject = created.project;
+          if ("root" in created.project) scratchCheckout = created.project;
+          else targetFolderProject = created.project;
         }
       }
-      if (mode === "code" || scratchCode !== undefined) {
-        const project = scratchCode ?? selectedCodeProject;
+      if (mode === THREAD_ROUTE.checkout || scratchCheckout !== undefined) {
+        const project = scratchCheckout ?? selectedCheckoutProject;
         if (project === undefined) {
-          setComposerError(MOBILE_COPY.codeNoProject);
+          setComposerError(MOBILE_COPY.chooseAvailableProject);
           return;
         }
         if (outgoingSelectedModel === undefined) {
           setComposerError(t("Choose a model from your computer before starting a thread."));
           return;
         }
-        const withLinkedBranch = (proposal: MobileCodeCheckoutProposal) =>
+        const withLinkedBranch = (proposal: MobileCheckoutProposal) =>
           outgoingLinkedBranch === undefined
             ? proposal
             : { ...proposal, proposedBaseBranch: outgoingLinkedBranch };
-        const attach = attachFor("code");
-        const row = await createMobileCodeFromPrompt({
+        const attach = attachFor(THREAD_ROUTE.checkout);
+        const row = await createMobileCheckoutThreadWithFirstTurn({
           transport: placementTransport,
           prompt: outgoingPrompt,
           ...typedClaim,
@@ -1098,23 +1111,23 @@ export function NewThreadProvider(props: {
           ...(Object.keys(outgoingModelOptionValues).length === 0
             ? {}
             : { modelOptionValues: outgoingModelOptionValues }),
-          ...(scratchCode !== undefined || requestedWorkspace === undefined
+          ...(scratchCheckout !== undefined || requestedWorkspace === undefined
             ? {}
             : { workspace: requestedWorkspace }),
           ...(!isOwner ||
-          scratchCode !== undefined ||
+          scratchCheckout !== undefined ||
           terminalForDraft === undefined ||
           project.onServer === true
             ? {}
             : { terminalSession: terminalForDraft.request }),
-          ...(scratchCode === undefined && startAsCoordinator && isOwner
+          ...(scratchCheckout === undefined && startAsCoordinator && isOwner
             ? { coordinator: true }
             : {}),
           reviewCheckout: async (proposal) => {
             const checkout = withLinkedBranch(proposal);
             if (
-              (scratchCode === undefined && codeChecked) ||
-              validateCodeCheckoutFields(checkout) !== undefined
+              (scratchCheckout === undefined && checkoutChecked) ||
+              validateCheckoutFields(checkout) !== undefined
             ) {
               return requestCheckoutReview(checkout);
             }
@@ -1125,18 +1138,18 @@ export function NewThreadProvider(props: {
             : {}),
           onCreated: started,
           ...(attach === undefined ? {} : { attach }),
-          ...(codeRetry === undefined ? {} : { retry: codeRetry.retry }),
+          ...(checkoutRetry === undefined ? {} : { retry: checkoutRetry.retry }),
         });
         sent();
         // A restored draft has no upload record here. Reconciliation can confirm
         // the original turn without calling attach again.
-        if (codeRetry !== undefined) {
+        if (checkoutRetry !== undefined) {
           for (const file of outgoingAttachments) firstFiles.remove(file.id);
         }
         setLinkedModelOptionId(undefined);
         setLinkedModelOptionValues({});
         setLinkedBranch(undefined);
-        setCodeRetry(undefined);
+        setPendingRetry(undefined);
         setStartAsCoordinator(false);
         setSelectedTerminalSession(undefined);
         setPullRequestSource(undefined);
@@ -1145,30 +1158,30 @@ export function NewThreadProvider(props: {
         onOpenThread(row);
         return;
       }
-      if (mode === "work") {
+      if (mode === THREAD_ROUTE.folder) {
         if (outgoingSelectedModel === undefined) {
           setComposerError(t("Choose a model from your computer before starting a thread."));
           return;
         }
-        if (targetWorkProject === undefined) {
-          setComposerError(MOBILE_COPY.workNoProject);
+        if (targetFolderProject === undefined) {
+          setComposerError(MOBILE_COPY.chooseAvailableProject);
           return;
         }
-        const attach = attachFor("work");
-        const row = await createMobileWorkFromPrompt({
+        const attach = attachFor(THREAD_ROUTE.folder);
+        const row = await createMobileFolderThreadWithFirstTurn({
           transport: placementTransport,
           prompt: outgoingPrompt,
           ...typedClaim,
-          projectId: targetWorkProject.projectId,
+          projectId: targetFolderProject.projectId,
           providerInstanceId: outgoingSelectedModel.providerInstanceId,
           modelId: outgoingSelectedModel.modelId,
           ...(Object.keys(outgoingModelOptionValues).length === 0
             ? {}
             : { modelOptionValues: outgoingModelOptionValues }),
-          bindingRevisionId: targetWorkProject.bindingRevisionId,
+          bindingRevisionId: targetFolderProject.bindingRevisionId,
           ...(selectedTerminalSession === undefined ||
           usingScratch ||
-          targetWorkProject.onServer === true
+          targetFolderProject.onServer === true
             ? {}
             : { terminalSession: selectedTerminalSession.request }),
           ...(startAsCoordinator && isOwner && !usingScratch ? { coordinator: true } : {}),
@@ -1185,11 +1198,11 @@ export function NewThreadProvider(props: {
         onOpenThread(row);
         return;
       }
-      const row = await createChat(
+      const row = await createFolderlessThread(
         outgoingPrompt,
         started,
         typedClaim.typedByPerson,
-        attachFor("chat"),
+        attachFor(THREAD_ROUTE.text),
         outgoingLinkedModel === undefined
           ? undefined
           : {
@@ -1208,21 +1221,21 @@ export function NewThreadProvider(props: {
       onOpenThread(row);
     } catch (cause) {
       if (
-        cause instanceof MobileCodeCreationFailure &&
+        cause instanceof MobileCheckoutCreationFailure &&
         pairing !== undefined &&
         outgoingSelectedModel !== undefined &&
         promptRef.current === outgoingPrompt
       ) {
-        setCodeRetry({
+        setPendingRetry({
           retry: cause.retry,
           pairing,
-          ...(scratchCode === undefined ? {} : { scratch: scratchCode }),
+          ...(scratchCheckout === undefined ? {} : { scratch: scratchCheckout }),
           projectId,
           attachmentIds: outgoingAttachments.map((file) => file.id),
           modelOptionId: outgoingSelectedModel.id,
           modelOptionValues: outgoingModelOptionValues,
-          workspace: scratchCode === undefined ? effectiveWorkspace : undefined,
-          checked: codeChecked,
+          workspace: scratchCheckout === undefined ? effectiveWorkspace : undefined,
+          checked: checkoutChecked,
           coordinator: startAsCoordinator,
           terminalSession: terminalForDraft,
         });
@@ -1243,11 +1256,9 @@ export function NewThreadProvider(props: {
     !issueSource &&
     !pullRequestSource &&
     !todoSource;
-  const offeredProjects = [...codeProjects, ...workProjects];
+  const offeredProjects = [...checkoutProjects, ...folderProjects];
   const projectChoices = [
-    ...(canStartScratch
-      ? [{ id: NO_PROJECT_OPTION_ID, label: MOBILE_COPY.workNoProjectOption }]
-      : []),
+    ...(canStartScratch ? [{ id: NO_PROJECT_OPTION_ID, label: MOBILE_COPY.noProjectOption }] : []),
     ...offeredProjects
       .map((project) => {
         const duplicate = offeredProjects.some(
@@ -1266,17 +1277,17 @@ export function NewThreadProvider(props: {
       .sort((a, b) => a.label.localeCompare(b.label)),
   ];
   const chosenProject =
-    composerMode === "code"
-      ? selectedCodeProject
-      : composerMode === "work"
-        ? selectedWorkProject
+    composerMode === THREAD_ROUTE.checkout
+      ? selectedCheckoutProject
+      : composerMode === THREAD_ROUTE.folder
+        ? selectedFolderProject
         : undefined;
   const terminalSessionProjectId =
     isOwner &&
     !usingScratch &&
     chosenProject !== undefined &&
     chosenProject.onServer !== true &&
-    (composerMode === "work" || composerMode === "code")
+    (composerMode === THREAD_ROUTE.folder || composerMode === THREAD_ROUTE.checkout)
       ? chosenProject.projectId
       : undefined;
   const cloudWakeNotice =
@@ -1289,7 +1300,7 @@ export function NewThreadProvider(props: {
     // Back only hid this send. Keep it intact even while its host is reconnecting.
     if (
       creatingRef.current ||
-      codeRetry !== undefined ||
+      checkoutRetry !== undefined ||
       (pendingRetry !== undefined && hostId === undefined)
     ) {
       openPage();
@@ -1297,7 +1308,7 @@ export function NewThreadProvider(props: {
     }
     if (promptNow.current.trim().length === 0 && firstFiles.held.length === 0) {
       setSelection(undefined);
-      setCodeWorkspace(undefined);
+      setCheckoutWorkspace(undefined);
       setSelectedTerminalSession(undefined);
     }
     setStartAsCoordinator(false);
@@ -1310,17 +1321,21 @@ export function NewThreadProvider(props: {
     setComposerError(undefined);
     setDraftNotice(undefined);
     setPendingPromptHints(undefined);
-    setCodeRetry(undefined);
+    setPendingRetry(undefined);
     openPage();
-  }, [codeRetry, firstFiles.held.length, hostId, openPage, pendingRetry]);
-  const startCodeThreadFromProject = useCallback(
+  }, [checkoutRetry, firstFiles.held.length, hostId, openPage, pendingRetry]);
+  const startCheckoutThreadFromProject = useCallback(
     (source: { readonly hostId: string; readonly projectId: string }) => {
       if (creatingRef.current) return;
       retainCurrentDraft();
       setSelectedTerminalSession(undefined);
       setStartAsCoordinator(false);
       setPlacementHostId(source.hostId);
-      setSelection({ mode: "code", hostId: source.hostId, projectId: source.projectId });
+      setSelection({
+        mode: THREAD_ROUTE.checkout,
+        hostId: source.hostId,
+        projectId: source.projectId,
+      });
       // Add and Clone can complete without changing the selected computer.
       setProjectReads((count) => count + 1);
       setTodoSource(undefined);
@@ -1329,17 +1344,17 @@ export function NewThreadProvider(props: {
       setLinkedModelOptionId(undefined);
       setLinkedModelOptionValues({});
       setLinkedBranch(undefined);
-      setCodeWorkspace(undefined);
+      setCheckoutWorkspace(undefined);
       setPendingPromptHints(undefined);
       setPrompt("");
       setComposerError(undefined);
-      setCodeRetry(undefined);
+      setPendingRetry(undefined);
       openPage();
     },
     [openPage, retainCurrentDraft, setPlacementHostId],
   );
-  const startCodeThreadFromPullRequest = useCallback(
-    (source: PullRequestCodeThreadSource) => {
+  const startCheckoutThreadFromPullRequest = useCallback(
+    (source: PullRequestCheckoutThreadSource) => {
       if (creatingRef.current) return;
       retainCurrentDraft();
       setSelectedTerminalSession(undefined);
@@ -1355,7 +1370,11 @@ export function NewThreadProvider(props: {
         t`Branch: ${source.headBranch} → ${source.baseBranch}`,
       ];
       setPlacementHostId(source.hostId);
-      setSelection({ mode: "code", hostId: source.hostId, projectId: source.projectId });
+      setSelection({
+        mode: THREAD_ROUTE.checkout,
+        hostId: source.hostId,
+        projectId: source.projectId,
+      });
       setTodoSource(undefined);
       setPullRequestSource({ number: source.number, projectId: source.projectId });
       setIssueSource(undefined);
@@ -1365,19 +1384,19 @@ export function NewThreadProvider(props: {
       setPendingPromptHints(undefined);
       setPrompt(lines.join("\n"));
       setComposerError(undefined);
-      setCodeRetry(undefined);
+      setPendingRetry(undefined);
       openPage();
     },
     [openPage, retainCurrentDraft, setPlacementHostId],
   );
-  const startCodeThreadFromIssue = useCallback(
-    (source: IssueCodeThreadSource) => {
+  const startCheckoutThreadFromIssue = useCallback(
+    (source: IssueCheckoutThreadSource) => {
       if (creatingRef.current) return;
       retainCurrentDraft();
       setSelectedTerminalSession(undefined);
       setStartAsCoordinator(false);
       setPlacementHostId(source.hostId);
-      setSelection({ mode: "code", hostId: source.hostId, projectId: undefined });
+      setSelection({ mode: THREAD_ROUTE.checkout, hostId: source.hostId, projectId: undefined });
       setTodoSource(undefined);
       setPullRequestSource(undefined);
       setIssueSource(source);
@@ -1388,22 +1407,22 @@ export function NewThreadProvider(props: {
       setPendingPromptHints(
         source.repository === undefined
           ? undefined
-          : { mode: "code", hostId: source.hostId, repo: source.repository },
+          : { mode: THREAD_ROUTE.checkout, hostId: source.hostId, repo: source.repository },
       );
       setPrompt(t`Work on ${source.reference}: ${source.title}`);
       setComposerError(undefined);
-      setCodeRetry(undefined);
+      setPendingRetry(undefined);
       openPage();
     },
     [openPage, retainCurrentDraft, setPlacementHostId],
   );
   const handledQuickActionKey = useRef(0);
   useEffect(() => {
-    const key = props.quickActionNewChatKey ?? 0;
+    const key = props.quickActionNewThreadKey ?? 0;
     if (key === 0 || key === handledQuickActionKey.current) return;
     handledQuickActionKey.current = key;
     openNewThread();
-  }, [openNewThread, props.quickActionNewChatKey]);
+  }, [openNewThread, props.quickActionNewThreadKey]);
 
   const applyPromptLink = useCallback(
     (link: MobilePromptLinkTarget, retainCurrent: boolean) => {
@@ -1420,12 +1439,12 @@ export function NewThreadProvider(props: {
         mode: link.mode,
         hostId,
         projectId:
-          link.mode === "chat"
+          link.mode === THREAD_ROUTE.text
             ? undefined
             : (link.projectId ??
-              (link.mode === "work"
+              (link.mode === THREAD_ROUTE.folder
                 ? NO_PROJECT_OPTION_ID
-                : current?.mode === "code" && current.hostId === hostId
+                : current?.mode === THREAD_ROUTE.checkout && current.hostId === hostId
                   ? current.projectId
                   : undefined)),
       }));
@@ -1438,7 +1457,7 @@ export function NewThreadProvider(props: {
       setLinkedModelOptionId(undefined);
       setLinkedModelOptionValues({});
       setComposerError(undefined);
-      setCodeRetry(undefined);
+      setPendingRetry(undefined);
       const notices: string[] = [];
       if (link.removedHiddenChars > 0) {
         notices.push(
@@ -1447,7 +1466,7 @@ export function NewThreadProvider(props: {
             : t`Removed ${String(link.removedHiddenChars)} hidden characters from the linked prompt.`,
         );
       }
-      if (link.mode === "code" && link.branch !== undefined) {
+      if (link.mode === THREAD_ROUTE.checkout && link.branch !== undefined) {
         if (isValidBranchName(link.branch)) {
           setLinkedBranch(link.branch);
         } else {
@@ -1500,10 +1519,12 @@ export function NewThreadProvider(props: {
       setSelection({ mode: target.mode, hostId: target.hostId, projectId: target.projectId });
       const targetHost = hosts.find((host) => host.hostId === target.hostId);
       const retry =
-        target.codeRetry?.pairing === retryPairing(targetHost) ? target.codeRetry : undefined;
+        target.checkoutRetry?.pairing === retryPairing(targetHost)
+          ? target.checkoutRetry
+          : undefined;
       if (retry !== undefined) {
-        setCodeWorkspace(retry.workspace);
-        setCodeChecked(retry.checked);
+        setCheckoutWorkspace(retry.workspace);
+        setCheckoutChecked(retry.checked);
       }
       setStartAsCoordinator(retry?.coordinator ?? false);
       setPrompt(target.prompt);
@@ -1523,7 +1544,7 @@ export function NewThreadProvider(props: {
       setSelectedTerminalSession(retry?.terminalSession);
       setComposerError(undefined);
       setDraftNotice(undefined);
-      setCodeRetry(retry);
+      setPendingRetry(retry);
     },
     [captureCurrentDraft, drafts, firstFiles, hostId, hosts, setPlacementHostId],
   );
@@ -1540,12 +1561,12 @@ export function NewThreadProvider(props: {
     setPendingPromptHints(undefined);
     if (at !== hostId) setPlacementHostId(at);
     setSelection({
-      mode: start.ownFolder === true ? "work" : mode,
+      mode: start.ownFolder === true ? THREAD_ROUTE.folder : mode,
       hostId: at,
       projectId: start.ownFolder === true ? NO_PROJECT_OPTION_ID : start.projectId,
     });
-    setCodeWorkspace(start.workspace);
-    setCodeChecked(false);
+    setCheckoutWorkspace(start.workspace);
+    setCheckoutChecked(false);
     setStartAsCoordinator(false);
     setPrompt(taken.message.text);
     firstFiles.replaceAll(heldFromWaiting(taken.files));
@@ -1561,7 +1582,7 @@ export function NewThreadProvider(props: {
     setIssueSource(undefined);
     setSelectedTerminalSession(undefined);
     setDraftNotice(undefined);
-    setCodeRetry(undefined);
+    setPendingRetry(undefined);
     setComposerError(
       taken.gone.length === 0 ? undefined : WAITING_FILES_COPY.notBack(taken.gone.join(", ")),
     );
@@ -1617,19 +1638,23 @@ export function NewThreadProvider(props: {
     let changed = false;
 
     if (next.projectId !== undefined || next.repo !== undefined) {
-      if (next.mode === "chat") {
+      if (next.mode === THREAD_ROUTE.text) {
         next = { ...next, projectId: undefined, repo: undefined };
         changed = true;
       } else if (
         projectsRead !== "no" &&
         (next.hostId === undefined || next.hostId === projectsHost.current)
       ) {
-        if (next.projectId === undefined && next.repo !== undefined && next.mode === "code") {
+        if (
+          next.projectId === undefined &&
+          next.repo !== undefined &&
+          next.mode === THREAD_ROUTE.checkout
+        ) {
           const targetIdentity = normalizedRepositoryIdentity(next.repo);
           const matched =
             targetIdentity === undefined
               ? undefined
-              : codeProjects.find(
+              : checkoutProjects.find(
                   (project) =>
                     project.connectedRepository !== undefined &&
                     normalizedRepositoryIdentity(
@@ -1638,8 +1663,8 @@ export function NewThreadProvider(props: {
                     ) === targetIdentity,
                 );
           if (matched !== undefined) {
-            setSelection({ mode: "code", hostId, projectId: matched.projectId });
-          } else if (codeProjects.length > 0) {
+            setSelection({ mode: THREAD_ROUTE.checkout, hostId, projectId: matched.projectId });
+          } else if (checkoutProjects.length > 0) {
             const missingRepo = t(
               "This computer has no Project connected to that repository, so check the selected Project before starting.",
             );
@@ -1693,7 +1718,7 @@ export function NewThreadProvider(props: {
       setPendingPromptHints(hasRemaining ? next : undefined);
     }
   }, [
-    codeProjects,
+    checkoutProjects,
     hostId,
     models.loaded,
     models.loading,
@@ -1704,9 +1729,9 @@ export function NewThreadProvider(props: {
   const value = useMemo<NewThread>(
     () => ({
       openNewThread,
-      startCodeThreadFromProject,
-      startCodeThreadFromPullRequest,
-      startCodeThreadFromIssue,
+      startCheckoutThreadFromProject,
+      startCheckoutThreadFromPullRequest,
+      startCheckoutThreadFromIssue,
       accessReason: placementAccessReason,
       staleReason:
         placementTransport === undefined || staleGate.allowProductMutations || waits
@@ -1718,9 +1743,9 @@ export function NewThreadProvider(props: {
       placementAccessReason,
       placementTransport,
       staleGate,
-      startCodeThreadFromIssue,
-      startCodeThreadFromProject,
-      startCodeThreadFromPullRequest,
+      startCheckoutThreadFromIssue,
+      startCheckoutThreadFromProject,
+      startCheckoutThreadFromPullRequest,
       waits,
     ],
   );
@@ -1730,7 +1755,7 @@ export function NewThreadProvider(props: {
     openInsertRef,
     providerDirectory: models.providerDirectory,
     agentMentionScope:
-      usingScratch || composerMode === "chat"
+      usingScratch || composerMode === THREAD_ROUTE.text
         ? { mode: attachmentMode }
         : chosenProject && !chosenProject.onServer
           ? { mode: composerMode, projectId: chosenProject.projectId }
@@ -1755,7 +1780,7 @@ export function NewThreadProvider(props: {
       ? WAITING_FILES_COPY.newThreadHint(placementLabel ?? MOBILE_COPY.newThreadNoComputer)
       : placementDisabledReason,
     waits,
-    projectLabel: usingScratch ? MOBILE_COPY.workNoProjectOption : chosenProject?.name,
+    projectLabel: usingScratch ? MOBILE_COPY.noProjectOption : chosenProject?.name,
     projects: projectChoices,
     canStartWithoutFolder,
     selectedProjectId: usingScratch ? NO_PROJECT_OPTION_ID : chosenProject?.projectId,
@@ -1768,9 +1793,9 @@ export function NewThreadProvider(props: {
       issueSource &&
       !todoSource &&
       !pullRequestSource &&
-      composerMode === "code" &&
+      composerMode === THREAD_ROUTE.checkout &&
       issueSource.hostId === placementTransport?.hostId &&
-      selectedCodeProject?.onServer !== true
+      selectedCheckoutProject?.onServer !== true
         ? sourceIssueRoute(issueSource)
         : undefined,
     sourceLabel:
@@ -1779,9 +1804,9 @@ export function NewThreadProvider(props: {
         : pullRequestSource !== undefined
           ? MOBILE_COPY.pullRequestSourceLabel(pullRequestSource.number)
           : issueSource !== undefined &&
-              composerMode === "code" &&
+              composerMode === THREAD_ROUTE.checkout &&
               issueSource.hostId === placementTransport?.hostId &&
-              selectedCodeProject?.onServer !== true
+              selectedCheckoutProject?.onServer !== true
             ? ISSUES_COPY.sourceLabel(issueSource.reference)
             : undefined,
     onRemoveSource: () => {
@@ -1790,12 +1815,12 @@ export function NewThreadProvider(props: {
       if (issueSource !== undefined) {
         // The first send named the issue, so what is left is another thread.
         setIssueSource(undefined);
-        setCodeRetry(undefined);
+        setPendingRetry(undefined);
       }
     },
     onChangePrompt: (next) => {
       setPrompt(next);
-      if (next !== prompt) setCodeRetry(undefined);
+      if (next !== prompt) setPendingRetry(undefined);
     },
     attachments: {
       held: firstFiles.held,
@@ -1811,24 +1836,24 @@ export function NewThreadProvider(props: {
       onRemove: (id) => {
         draftFiles.remove(id);
         firstFiles.remove(id);
-        setCodeRetry(undefined);
+        setPendingRetry(undefined);
       },
       onPressAttach: composerEditable ? () => setAttachOpen(true) : undefined,
     },
     checkout:
-      composerMode !== "code" || selectedCodeProject === undefined
+      composerMode !== THREAD_ROUTE.checkout || selectedCheckoutProject === undefined
         ? undefined
         : {
             workspace: effectiveWorkspace ?? "current-checkout",
-            allowsWorkspaceChoice: selectedCodeProject.onServer !== true,
-            checked: codeChecked,
+            allowsWorkspaceChoice: selectedCheckoutProject.onServer !== true,
+            checked: checkoutChecked,
             onSelectWorkspace: (workspace) => {
-              setCodeWorkspace(workspace);
-              setCodeRetry(undefined);
+              setCheckoutWorkspace(workspace);
+              setPendingRetry(undefined);
             },
             onSelectChecked: (checked) => {
-              setCodeChecked(checked);
-              setCodeRetry(undefined);
+              setCheckoutChecked(checked);
+              setPendingRetry(undefined);
             },
           },
     ...(terminalSessionProjectId === undefined
@@ -1839,20 +1864,20 @@ export function NewThreadProvider(props: {
             onOpenPicker: () => setSessionPickerOpen(true),
             onClear: () => {
               setSelectedTerminalSession(undefined);
-              setCodeRetry(undefined);
+              setPendingRetry(undefined);
             },
           },
         }),
     ...(isOwner &&
     !usingScratch &&
     chosenProject !== undefined &&
-    (composerMode === "code" || composerMode === "work")
+    (composerMode === THREAD_ROUTE.checkout || composerMode === THREAD_ROUTE.folder)
       ? {
           coordinator: {
             enabled: startAsCoordinator,
             onToggle: (enabled) => {
               setStartAsCoordinator(enabled);
-              setCodeRetry(undefined);
+              setPendingRetry(undefined);
             },
           },
         }
@@ -1875,13 +1900,13 @@ export function NewThreadProvider(props: {
       onRestore: () => restoreRetainedDraft(entry.id),
       onDiscard: () => discardRetainedDraft(entry.id),
     })),
-    ...(composerMode === "code" && linkedBranch !== undefined
+    ...(composerMode === THREAD_ROUTE.checkout && linkedBranch !== undefined
       ? {
           linkedBranch,
           onClearLinkedBranch: () => {
             if (creatingRef.current) return;
             setLinkedBranch(undefined);
-            setCodeRetry(undefined);
+            setPendingRetry(undefined);
           },
         }
       : {}),
@@ -1891,19 +1916,19 @@ export function NewThreadProvider(props: {
       setPendingPromptHints(undefined);
       setLinkedBranch(undefined);
       setSelectedTerminalSession(undefined);
-      setCodeWorkspace(undefined);
+      setCheckoutWorkspace(undefined);
       setStartAsCoordinator(false);
-      setCodeRetry(undefined);
+      setPendingRetry(undefined);
       setPlacementHostId(nextHostId);
     },
     onSelectProject: (nextProjectId) => {
       if (creatingRef.current || nextProjectId === projectId) return;
       const withoutFolder = canStartWithoutFolder && nextProjectId === WITHOUT_FOLDER_OPTION_ID;
-      if (withoutFolder && composerMode === "chat") return;
-      const isCode = codeProjects.some((project) => project.projectId === nextProjectId);
+      if (withoutFolder && composerMode === THREAD_ROUTE.text) return;
+      const hasCheckout = checkoutProjects.some((project) => project.projectId === nextProjectId);
       if (
-        !isCode &&
-        !workProjects.some((project) => project.projectId === nextProjectId) &&
+        !hasCheckout &&
+        !folderProjects.some((project) => project.projectId === nextProjectId) &&
         !withoutFolder &&
         !(canStartScratch && nextProjectId === NO_PROJECT_OPTION_ID)
       )
@@ -1918,13 +1943,17 @@ export function NewThreadProvider(props: {
       setLinkedBranch(undefined);
       setSelection(
         withoutFolder
-          ? { mode: "chat", hostId, projectId: undefined }
-          : { mode: isCode ? "code" : "work", hostId, projectId: nextProjectId },
+          ? { mode: THREAD_ROUTE.text, hostId, projectId: undefined }
+          : {
+              mode: hasCheckout ? THREAD_ROUTE.checkout : THREAD_ROUTE.folder,
+              hostId,
+              projectId: nextProjectId,
+            },
       );
       setComposerError(undefined);
-      setCodeWorkspace(undefined);
+      setCheckoutWorkspace(undefined);
       if (withoutFolder || nextProjectId === NO_PROJECT_OPTION_ID) setStartAsCoordinator(false);
-      setCodeRetry(undefined);
+      setPendingRetry(undefined);
       setSelectedTerminalSession(undefined);
     },
     onProjectAdded: (project) => {
@@ -1933,8 +1962,8 @@ export function NewThreadProvider(props: {
       setLinkedBranch(undefined);
       setSelection(project);
       setComposerError(undefined);
-      setCodeWorkspace(undefined);
-      setCodeRetry(undefined);
+      setCheckoutWorkspace(undefined);
+      setPendingRetry(undefined);
       setSelectedTerminalSession(undefined);
       if (project.hostId !== hostId) {
         setStartAsCoordinator(false);
@@ -2003,7 +2032,7 @@ export function NewThreadProvider(props: {
           ) {
             setModelOpen(false);
           }
-          setCodeRetry(undefined);
+          setPendingRetry(undefined);
         }}
         options={models.options.map((option) => ({
           id: option.id,
@@ -2018,7 +2047,7 @@ export function NewThreadProvider(props: {
         values={effectiveModelOptionValues}
         visible={modelOpen}
       />
-      <CodeCheckoutSheet
+      <CheckoutSheet
         onClose={() => finishCheckoutReview(undefined)}
         onConfirm={finishCheckoutReview}
         proposal={checkoutProposal}
@@ -2026,7 +2055,7 @@ export function NewThreadProvider(props: {
       <TerminalSessionPickerSheet
         onClose={() => setSessionPickerOpen(false)}
         onSelect={(session: TerminalSessionSummary) => {
-          setCodeRetry(undefined);
+          setPendingRetry(undefined);
           setSelectedTerminalSession({
             request: {
               provider: session.provider,

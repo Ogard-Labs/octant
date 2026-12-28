@@ -1,9 +1,9 @@
 import { SideChatDraftPrepared } from "./sideChatReturn";
 import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { Schema } from "effect";
-import { ChatThreadId } from "./chat";
+import { ThreadId } from "./threadId";
 import { UtcTimestamp } from "./events";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { MAX_THREAD_MENTIONS_PER_TURN, MentionableThreadId } from "./threadMentionIdentity";
 
 export * from "./threadMentionIdentity";
@@ -44,11 +44,11 @@ export type ThreadMentionPlacement = typeof ThreadMentionPlacement.Type;
  */
 export const ThreadMentionCandidate = Schema.Struct({
   threadId: MentionableThreadId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   title: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(400)),
   placement: ThreadMentionPlacement,
   updatedAt: UtcTimestamp,
-  sideChatThreadId: Schema.optional(ChatThreadId),
+  sideChatThreadId: Schema.optional(ThreadId),
 });
 export type ThreadMentionCandidate = typeof ThreadMentionCandidate.Type;
 
@@ -97,7 +97,7 @@ export const MAX_THREAD_MENTION_CANDIDATES = 8;
  */
 export const ResolvedThreadMention = Schema.Struct({
   threadId: MentionableThreadId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   title: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(400)),
   placement: ThreadMentionPlacement,
   transcript: Schema.Array(ThreadMentionTranscriptEntry).check(
@@ -130,8 +130,8 @@ export type UnavailableThreadMention = typeof UnavailableThreadMention.Type;
  */
 export const SideChatSidecar = Schema.Struct({
   sourceThreadId: MentionableThreadId,
-  sourceMode: OctantMode,
-  sidecarThreadId: ChatThreadId,
+  sourceMode: ThreadRoute,
+  sidecarThreadId: ThreadId,
   title: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(400)),
   createdAt: UtcTimestamp,
 });
@@ -165,7 +165,7 @@ export const MAX_SIDE_CHAT_SOURCE_SUBAGENT_RUNS = 5;
 export const MAX_SIDE_CHAT_SOURCE_SUBAGENT_RESULT_CHARACTERS = 1_200;
 
 /**
- * Read-only tools a Side Chat about a Work or Code thread may call on its
+ * Read-only tools a Side Chat about a folder or checkout thread may call on its
  * source's files. There is deliberately no write, shell, or Git tool here: the
  * sidecar reads the source thread and never acts in it.
  */

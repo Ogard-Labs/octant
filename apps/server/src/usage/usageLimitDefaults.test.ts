@@ -242,7 +242,7 @@ describe("usage-limit defaults", () => {
     expect(onError).toHaveBeenCalledTimes(1);
   });
 
-  it("arms the resume for each Chat attempt that stops at the limit, whoever started it", async () => {
+  it("arms the resume for each folderless attempt that stops at the limit, whoever started it", async () => {
     const scheduleResume = vi.fn(async () => undefined);
     const service = new UsageLimitDefaults({
       settings: () => ({ resumeAtReset: true, snoozeUntilReset: false }),
@@ -265,11 +265,11 @@ describe("usage-limit defaults", () => {
     expect(scheduleResume).toHaveBeenCalledTimes(2);
   });
 
-  it("reads a Code turn that stopped at a usage limit while running as a stop", () => {
+  it("reads a checkout turn that stopped at a usage limit while running as a stop", () => {
     const limit = { kind: "exhausted", resetsAt: AHEAD } as const;
     const envelope = (event: Record<string, unknown>) =>
       ({
-        eventName: "code.operation-event-recorded@1",
+        eventName: "thread.checkout.operation-event-recorded@1",
         payload: {
           threadId: THREAD,
           operationId: TURN,
@@ -291,10 +291,10 @@ describe("usage-limit defaults", () => {
     ).toBeUndefined();
   });
 
-  it("reads a waiting usage-limited Work turn update as a stop, and nothing else", () => {
+  it("reads a waiting usage-limited folder turn update as a stop, and nothing else", () => {
     const envelope = (status: string, usageLimit?: ProviderUsageLimit) =>
       ({
-        eventName: "work.turn-updated@1",
+        eventName: "thread.folder.turn-updated@1",
         payload: {
           kind: "turn-updated",
           requestId: "40000000-0000-4000-8000-000000000003",

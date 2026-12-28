@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
@@ -802,8 +803,8 @@ describe("Review flows: where they apply and their limits", () => {
 
     const useIn = await screen.findByRole("combobox", { name: "Use flows in" });
     expect(useIn).toHaveTextContent("Coordinator threads");
-    await chooseSelectFieldOption(user, useIn, "Every Code thread");
-    await waitFor(() => expect(flows.saved().useFlowsIn).toBe("every-code-thread"));
+    await chooseSelectFieldOption(user, useIn, "Every general thread");
+    await waitFor(() => expect(flows.saved().useFlowsIn).toBe(THREAD_PROTOCOL.everyCheckoutThread));
     expect(screen.getByText("Default Coordinator threads")).toBeVisible();
   });
 

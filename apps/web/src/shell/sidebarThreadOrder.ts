@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { sidebarThreadKey } from "../projects/projectThreadGrouping";
 import type { SidebarThreadTarget } from "./navigationModel";
 
@@ -16,7 +17,11 @@ export function readSidebarThreadOrder(
   const seen = new Set<string>();
   for (const row of content.querySelectorAll<HTMLElement>("button[data-thread-id]")) {
     const { threadId, threadMode: mode } = row.dataset;
-    if (threadId === undefined || (mode !== "chat" && mode !== "work" && mode !== "code")) continue;
+    if (
+      threadId === undefined ||
+      (mode !== THREAD_ROUTE.text && mode !== THREAD_ROUTE.folder && mode !== THREAD_ROUTE.checkout)
+    )
+      continue;
     const key = sidebarThreadKey(mode, threadId);
     if (seen.has(key)) continue;
     // A shelf is a place to put threads away, not part of the working order.

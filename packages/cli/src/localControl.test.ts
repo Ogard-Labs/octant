@@ -1,3 +1,5 @@
+import { WIRE_THREAD_COMMAND } from "@octant/contracts/thread-wire";
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -36,6 +38,26 @@ async function withRunningHost<T>(fn: (host: BridgeSecretFileInput) => Promise<T
 }
 
 describe("openLocalControlSession", () => {
+  it("encodes only thread actions on command endpoints", async () => {
+    await withRunningHost(async (host) => {
+      const sent: unknown[] = [];
+      const session = await openLocalControlSession({
+        host,
+        fetch: mockFetch(async (input, init) => {
+          if (new URL(String(input)).pathname === "/api/desktop/window-authorities")
+            return new Response(null, { status: 204 });
+          sent.push(JSON.parse(String(init?.body)));
+          return Response.json({});
+        }),
+      });
+      if (session.kind !== "opened") throw new Error("expected an opened session");
+      const body = { kind: THREAD_COMMAND.folder.startTurn, prompt: THREAD_COMMAND.text.create };
+      await session.send({ path: "/api/work/turns", method: "POST", body });
+      await session.send({ path: "/api/other", method: "POST", body });
+      expect(sent).toEqual([{ ...body, kind: WIRE_THREAD_COMMAND.folder.startTurn }, body]);
+    });
+  });
+
   it("refuses the command when this host is not running Octant", async () => {
     const directory = await mkdtemp(join(await realpath(tmpdir()), "octant-local-control-"));
     try {

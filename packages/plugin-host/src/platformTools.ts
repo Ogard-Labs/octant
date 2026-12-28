@@ -10,10 +10,12 @@
  * persistence, filesystem confinement, git cloning, secret redaction,
  * confirmation prompts, and journaled conversation delivery remain host-owned.
  */
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
+  isThreadRoute,
   decodeProviderProposedPlan,
   MAX_THREAD_PLAN_STEPS,
-  type OctantMode,
+  type ThreadRoute,
   type ProviderToolDefinition,
 } from "@octant/contracts";
 import { CANVAS_DESIGN_DOCUMENT_MAX_HEIGHT } from "@octant/contracts/canvas";
@@ -76,7 +78,11 @@ export const BUILTIN_PLATFORM_TOOL_NAMES = [
   SELECTED_DOCUMENT_TOOL_NAME,
 ] as const;
 
-const ALL_MODES: ReadonlyArray<OctantMode> = ["chat", "work", "code"];
+const ALL_MODES: ReadonlyArray<ThreadRoute> = [
+  THREAD_ROUTE.text,
+  THREAD_ROUTE.folder,
+  THREAD_ROUTE.checkout,
+];
 /** The most bytes one workflows answer may carry, measured on its whole encoded JSON. */
 export const MAX_WORKFLOWS_TOOL_ANSWER_BYTES = 32 * 1024;
 const MAX_PLAN_SUMMARY_CHARACTERS = 2_048;
@@ -108,7 +114,10 @@ export const PROJECTS_TOOL_DEFINITION: ProviderToolDefinition = {
       },
       projectId: { type: "string" },
       title: { type: "string", maxLength: 160 },
-      type: { type: "string", enum: ["code", "work", "chat"] },
+      type: {
+        type: "string",
+        enum: [THREAD_ROUTE.checkout, THREAD_ROUTE.folder, THREAD_ROUTE.text],
+      },
       workspaceRoot: { type: "string", maxLength: 1_024 },
       createWorkspaceRootIfMissing: { type: "boolean" },
       archived: { type: "boolean" },
@@ -351,7 +360,7 @@ export const HTML_VISUAL_TOOL_DEFINITION: ProviderToolDefinition = {
 export const HTML_VISUAL_TOOL_HELP = [
   "preview { html or path, width? (240-1600, default 728; ~390 for mobile), appearance? (dark|light, default dark) }: renders self-contained HTML offline in Octant's themed headless previewer and returns the page as PNGs from the top down, measured contentHeight, console output, and overflow/layout warnings (Plan-safe). Inline styles and scripts. Optional publicAssets lists exact public HTTPS files to request for one preview with approval. Keep the published page self-contained.",
   `render { title, height (pass contentHeight from preview), html or path }: displays the finished HTML visual live and interactive inline in this thread above your final reply, on the thread background. It grows with its content up to ${String(CANVAS_DESIGN_DOCUMENT_MAX_HEIGHT)}px; put more than that behind tabs, filters or <details>. Do not announce or restate its contents.`,
-  "Pictures: in Work and Code, Full access can use workspace image paths in src and url(). Below it, have a short script write the page to an .html file inside this thread's workspace folder with each picture as a base64 data URI in src or url(), then pass path. Shrink screenshots first: a page keeps up to 12 pictures, 3 MB each and 5 MB in all.",
+  "With a folder, Full access can use workspace image paths in src and url(). Below it, have a short script write the page to an .html file inside this thread's workspace folder with each picture as a base64 data URI in src or url(), then pass path. Shrink screenshots first: a page keeps up to 12 pictures, 3 MB each and 5 MB in all.",
   "Layout rules: leave html, body, and outer wrapper with no background color, outer card border, banner title, or side padding (Octant adds an overridable 8px html gutter for focus rings/shadows). Use fluid widths, give boxes needing a card surface 16px padding and var(--radius) corners, give charts fixed pixel heights, and never use vh units or height:100% on html/body.",
   'Scorecard, for an assessment, audit or review of many items: put the whole result on one page, in this order. Two or three totals, now and after the plan. A bar per area with a mark at its target. The telling screenshots, each with a one-line caption. The plan as a table. Then every item in a table: its score, what holds it back, what to do. Color every score and verdict from low to high with <span class="oct-score oct-score--danger">4.5</span>, --warn, --info and --success. For a compact list, give each item one line under its area and the area\'s average instead: name, <span class="oct-change" style="--now:6.5;--after:9"></span> (0 to 10, a dot now and a ring after the plan), 6.5 → 9.0, then the verdict and one short action. Tag a row that rests on old or indirect evidence with an oct-badge. Add filter buttons past 20 rows, and preview at width 390 too. Your reply then gives the conclusion, how sure you are and any decision.',
   "Ready-made classes that follow the theme: oct-metrics of oct-metric (oct-metric__label, oct-metric__value), oct-score, oct-change, oct-badge, oct-table inside oct-table-wrap, oct-grid, oct-card, oct-callout, oct-tabs.",
@@ -445,7 +454,7 @@ export const ORGANIZE_THREADS_TOOL_DEFINITION: ProviderToolDefinition = {
     properties: {
       mode: {
         type: "string",
-        enum: ["chat", "work", "code"],
+        enum: [THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
         description: "Sidebar mode to inspect. Defaults to the current sidebar mode.",
       },
     },
@@ -462,7 +471,7 @@ export const FILE_THREADS_TOOL_DEFINITION: ProviderToolDefinition = {
     properties: {
       mode: {
         type: "string",
-        enum: ["chat", "work", "code"],
+        enum: [THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
         description: "Sidebar mode to organize. Defaults to the current sidebar mode.",
       },
       summary: {
@@ -879,7 +888,9 @@ export const builtinProjectsToolPlugin: PlatformToolPluginDefinition = {
           }
           const title = fields.title.trim();
           const type =
-            fields.type === "work" || fields.type === "chat" ? fields.type : ("code" as const);
+            fields.type === THREAD_ROUTE.folder || fields.type === THREAD_ROUTE.text
+              ? fields.type
+              : THREAD_ROUTE.checkout;
           const workspaceRoot =
             typeof fields.workspaceRoot === "string" && fields.workspaceRoot.trim().length > 0
               ? fields.workspaceRoot.trim()
@@ -1586,7 +1597,7 @@ function playbookAnswer(outcome: PlatformPlaybookOutcome): PlatformToolResult {
 }
 
 /**
- * Coordinator playbooks. The host offers this only to a Code thread that is a
+ * Coordinator playbooks. The host offers this only to a checkout thread that is a
  * coordinator, through its playbook port. Writes follow Octant's own tool
  * rule: Plan refuses, Strict below Full access asks, otherwise no card. `ask`
  * records the author's question without a card at every level; an agent
@@ -1595,7 +1606,7 @@ function playbookAnswer(outcome: PlatformPlaybookOutcome): PlatformToolResult {
 export const builtinPlaybooksToolPlugin: PlatformToolPluginDefinition = {
   kind: PLATFORM_TOOL_CONTRIBUTION_KIND,
   id: "builtin-playbooks",
-  modes: ["code"],
+  modes: [THREAD_ROUTE.checkout],
   createTools(port) {
     const playbooks = port.playbooks;
     if (playbooks === undefined) return undefined;
@@ -1845,7 +1856,7 @@ function workflowsAnswer(outcome: PlatformWorkflowsOutcome): PlatformToolResult 
 }
 
 /**
- * Project workflows. The host offers this only to a Work or Code turn in a
+ * Project workflows. The host offers this only to a folder or checkout turn in a
  * window's scope or for a device paired at Full. It asks nothing itself: under
  * Strict below Full access the service asks inside its own check, ask,
  * check-again sequence, so the card binds the reviewed revision and the exact
@@ -1854,7 +1865,7 @@ function workflowsAnswer(outcome: PlatformWorkflowsOutcome): PlatformToolResult 
 export const builtinWorkflowsToolPlugin: PlatformToolPluginDefinition = {
   kind: PLATFORM_TOOL_CONTRIBUTION_KIND,
   id: "builtin-workflows",
-  modes: ["work", "code"],
+  modes: [THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
   createTools(port) {
     const workflows = port.workflows;
     if (workflows === undefined) return undefined;
@@ -2011,7 +2022,7 @@ function parsePlanProposalInput(
 export const builtinPlanProposalToolPlugin: PlatformToolPluginDefinition = {
   kind: PLATFORM_TOOL_CONTRIBUTION_KIND,
   id: "builtin-plan-proposal",
-  modes: ["code", "work"],
+  modes: [THREAD_ROUTE.checkout, THREAD_ROUTE.folder],
   createTools(port) {
     const planProposal = port.planProposal;
     if (planProposal === undefined) return undefined;
@@ -2105,10 +2116,6 @@ export const builtinPlanProposalToolPlugin: PlatformToolPluginDefinition = {
   },
 };
 
-function isOctantMode(value: unknown): value is OctantMode {
-  return value === "chat" || value === "work" || value === "code";
-}
-
 function isPlainJsonRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -2149,13 +2156,16 @@ export const builtinThreadFoldersToolPlugin: PlatformToolPluginDefinition = {
 
         const record = isPlainJsonRecord(parsed) ? parsed : {};
         const requestedMode = record.mode;
-        if (requestedMode !== undefined && !isOctantMode(requestedMode)) {
+        if (requestedMode !== undefined && !isThreadRoute(requestedMode)) {
           return {
             isError: true,
-            result: { status: "invalid", message: "mode must be chat, work, or code." },
+            result: {
+              status: "invalid",
+              message: "Choose a supported thread filter or omit mode to use the default.",
+            },
           };
         }
-        const mode: OctantMode = requestedMode ?? threadFolders.defaultMode ?? port.turn.mode;
+        const mode: ThreadRoute = requestedMode ?? threadFolders.defaultMode ?? port.turn.mode;
 
         if (name === ORGANIZE_THREADS_TOOL_NAME) {
           const outcome = threadFolders.readOpenThreads(mode);

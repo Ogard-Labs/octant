@@ -1,7 +1,7 @@
 import {
   MAX_THREAD_MESSAGE_QUEUE_PROMPT_CHARACTERS,
   type ProviderExecutionPolicy,
-  type WorkAccess,
+  type FolderThreadAccess,
 } from "@octant/contracts";
 import { useEffect, useId, useRef, useState } from "react";
 import { AskAnswer, AskWell, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
@@ -51,7 +51,7 @@ export interface ProviderApprovalPromptProps {
 }
 
 interface LevelChange {
-  readonly to: ProviderExecutionPolicy | WorkAccess;
+  readonly to: ProviderExecutionPolicy | FolderThreadAccess;
   readonly plan?: string;
   /** The thread keeps its reviewer, so an approval-gated level is Auto. */
   readonly reviewed?: boolean;

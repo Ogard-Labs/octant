@@ -9,7 +9,7 @@ import {
 } from "@octant/contracts";
 
 /**
- * What a finished Work or Code turn asked the person to decide: one short ask
+ * What a finished folder or checkout turn asked the person to decide: one short ask
  * and up to four options, exactly one recommended. An option is the text the
  * thread's next turn would carry; it names no action the host takes.
  */

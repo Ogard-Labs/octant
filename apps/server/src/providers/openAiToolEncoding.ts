@@ -11,7 +11,7 @@ import { MAX_PROVIDER_TOOL_RESULT_BYTES } from "@octant/contracts";
  * The contracts bound tool names to 128 characters; OpenAI-compatible endpoints enforce 64.
  */
 const TOOL_NAME_PATTERN = /^[a-zA-Z0-9_-]{1,64}$/;
-// The harness's seventeen tools and every tool Octant offers a Code thread reach one
+// The harness's seventeen tools and every tool Octant offers a checkout thread reach one
 // request together, past the thirty-two one source of tools may bring; a request over
 // this bound fails the whole turn.
 export const MAX_ENCODED_TOOLS = 64;

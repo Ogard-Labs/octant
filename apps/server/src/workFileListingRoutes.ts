@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeCodeEvidenceContentId,
   decodeCodeTerminalId,
@@ -5,22 +6,22 @@ import {
   decodeWorkCitedFileResultEnvelope,
   decodeWorkFileListingResult,
   decodeWorkFilePrintedPathResult,
-  decodeWorkThreadId,
+  decodeThreadId,
+  type ThreadId,
   MAX_CODE_CITED_FILE_PATH_LENGTH,
   type CodeTerminalId,
   type ProjectId,
   type ProjectWorkingFolderId,
   type WorkCitedFileResult,
   type WorkFileListingResult,
-  type WorkThreadId,
   type WindowId,
 } from "@octant/contracts";
 import { constants } from "node:fs/promises";
 import { homedir } from "node:os";
 import { projectExtraFolderRoots } from "@octant/domain";
 import { approvedWorkingFolderRoot } from "./approvedWorkingFolders";
-import { locateWorkCitedFile, readCitedHostFile } from "./code/citedFile";
-import { MAX_EDITABLE_CODE_FILE_BYTES } from "./code/codeFileService";
+import { locateWorkCitedFile, readCitedHostFile } from "./checkout/citedFile";
+import { MAX_EDITABLE_CODE_FILE_BYTES } from "./checkout/codeFileService";
 import { openConfinedPath } from "./confinedPathOpen";
 import { CitedHostContentStore } from "./fileImagePreview";
 import { secretGuardRefusal } from "./process/secretGuard";
@@ -30,10 +31,10 @@ import { principalActsAsHostPerson } from "./clientPrincipal";
 import { isLoopbackHostname } from "./shellRoutes";
 import { authenticateRouteWindowId, authenticateRoutePrincipal } from "./principalRouteContext";
 import { WindowAuthorityError, type WindowAuthorityStore } from "./windowAuthorityStore";
-import type { WorkFileListingService } from "./work/workFileListingService";
-import type { WorkFilePreviewRefs } from "./work/workFilePreviewRefs";
+import type { WorkFileListingService } from "./folder/workFileListingService";
+import type { WorkFilePreviewRefs } from "./folder/workFilePreviewRefs";
 import type { ServerWorkFileListing } from "./serverProjects/serverWorkFiles";
-import type { ProjectTerminalService } from "./code/projectTerminalService";
+import type { ProjectTerminalService } from "./checkout/projectTerminalService";
 
 const METHODS = "GET, OPTIONS";
 const HEADERS = "content-type, x-octant-window-capability";
@@ -56,8 +57,8 @@ export interface WorkFileListingRouteDependencies {
   readonly homeDirectory?: string;
   /** Where a Project terminal the window reaches started, for its relative paths. */
   readonly projectTerminals?: Pick<ProjectTerminalService, "startedIn">;
-  /** Reads the Work thread a cited-file request names, to confirm Project ownership and working folder. */
-  readonly readThread?: (threadId: WorkThreadId) =>
+  /** Reads the folder thread a cited-file request names, to confirm Project ownership and working folder. */
+  readonly readThread?: (threadId: ThreadId) =>
     | {
         readonly projectId: ProjectId;
         readonly workingFolderId?: ProjectWorkingFolderId | undefined;
@@ -66,7 +67,7 @@ export interface WorkFileListingRouteDependencies {
     | undefined;
   /** Mints path-free preview tokens for cited files inside the Project's main or extra folders. */
   readonly previewRefs?: Pick<WorkFilePreviewRefs, "hostId" | "mint">;
-  /** Strict for the Work thread now; absent fails closed as Strict. */
+  /** Strict for the folder thread now; absent fails closed as Strict. */
   readonly resolveStrict?: (threadId: string) => boolean;
   /** Protected-files refusal policy; defaults to the host's configured secret guard. */
   readonly protectedRefusal?: (path: string) => string | undefined;
@@ -75,7 +76,7 @@ export interface WorkFileListingRouteDependencies {
 }
 
 /**
- * Read-only listing of the folder a Work thread's Project is bound to.
+ * Read-only listing of the folder a folder thread's Project is bound to.
  *
  * The route grants nothing: the canonical root comes from the Project the
  * window can already reach, never from the query, so a client cannot name a
@@ -89,7 +90,7 @@ export function createWorkFileListingRouteHandler(dependencies: WorkFileListingR
     dependencies.protectedRefusal ?? ((path: string) => secretGuardRefusal(path));
   const citedAnswer = (result: WorkCitedFileResult, origin: string | null) =>
     jsonResponse(
-      decodeWorkCitedFileResultEnvelope({ kind: "work-cited-file-result", result }),
+      decodeWorkCitedFileResultEnvelope({ kind: THREAD_PROTOCOL.folderCitedFileResult, result }),
       200,
       origin,
     );
@@ -148,7 +149,7 @@ export function createWorkFileListingRouteHandler(dependencies: WorkFileListingR
     } catch (error) {
       if (error instanceof WindowAuthorityError) {
         return failureResponse(
-          { category: "unauthorized", message: "Work file listing is unauthorized." },
+          { category: "unauthorized", message: "File listing is unauthorized." },
           401,
           origin,
         );
@@ -169,7 +170,7 @@ export function createWorkFileListingRouteHandler(dependencies: WorkFileListingR
     if (citedContentMatch !== null) {
       if (url.search !== "") {
         return failureResponse(
-          { category: "invalid", message: "Work cited file content request is invalid." },
+          { category: "invalid", message: "Thread cited file content request is invalid." },
           400,
           origin,
         );
@@ -196,7 +197,7 @@ export function createWorkFileListingRouteHandler(dependencies: WorkFileListingR
         );
       } catch {
         return failureResponse(
-          { category: "invalid", message: "Work cited file content identity is invalid." },
+          { category: "invalid", message: "Thread cited file content identity is invalid." },
           400,
           origin,
         );
@@ -204,14 +205,14 @@ export function createWorkFileListingRouteHandler(dependencies: WorkFileListingR
       const content = citedHostContent.read(authenticatedWindowId, contentId);
       if (content.status === "unauthorized") {
         return failureResponse(
-          { category: "unauthorized", message: "Work cited file content is unauthorized." },
+          { category: "unauthorized", message: "Cited file content is unauthorized." },
           403,
           origin,
         );
       }
       if (content.status === "unavailable") {
         return failureResponse(
-          { category: "not-found", message: "Work cited file content is unavailable." },
+          { category: "not-found", message: "The cited file is unavailable." },
           404,
           origin,
         );
@@ -242,7 +243,7 @@ export function createWorkFileListingRouteHandler(dependencies: WorkFileListingR
             return failureResponse(
               {
                 category: "unauthorized",
-                message: "Server Work files are read only by the host's own person.",
+                message: "Only the owner can read files on this server.",
               },
               403,
               origin,
@@ -268,10 +269,7 @@ export function createWorkFileListingRouteHandler(dependencies: WorkFileListingR
           dependencies.readThread !== undefined &&
           (thread === undefined || String(thread.projectId) !== String(projectId))
         ) {
-          throw new WorkFileListingRouteRejected(
-            "Work thread is unavailable for this window.",
-            404,
-          );
+          throw new WorkFileListingRouteRejected("Thread is unavailable for this window.", 404);
         }
         const workingRoot =
           thread?.workingFolderId === undefined
@@ -370,7 +368,7 @@ export function createWorkFileListingRouteHandler(dependencies: WorkFileListingR
             const content = citedHostContent.put(authenticatedWindowId, read.bytes);
             if (content === undefined) {
               return failureResponse(
-                { category: "unavailable", message: "Work cited file content is unavailable." },
+                { category: "unavailable", message: "The cited file is unavailable." },
                 503,
                 origin,
               );
@@ -392,7 +390,7 @@ export function createWorkFileListingRouteHandler(dependencies: WorkFileListingR
             const content = citedHostContent.put(authenticatedWindowId, read.bytes);
             if (content === undefined) {
               return failureResponse(
-                { category: "unavailable", message: "Work cited file content is unavailable." },
+                { category: "unavailable", message: "The cited file is unavailable." },
                 503,
                 origin,
               );
@@ -421,7 +419,7 @@ export function createWorkFileListingRouteHandler(dependencies: WorkFileListingR
           );
         }
         return failureResponse(
-          { category: "unavailable", message: "Work cited file resolution is unavailable." },
+          { category: "unavailable", message: "Cited file resolution is unavailable." },
           503,
           origin,
         );
@@ -444,7 +442,7 @@ export function createWorkFileListingRouteHandler(dependencies: WorkFileListingR
             return failureResponse(
               {
                 category: "unauthorized",
-                message: "Server Work files are read only by the host's own person.",
+                message: "Only the owner can read files on this server.",
               },
               403,
               origin,
@@ -485,7 +483,7 @@ export function createWorkFileListingRouteHandler(dependencies: WorkFileListingR
           );
         }
         return failureResponse(
-          { category: "unavailable", message: "Work file listing is unavailable." },
+          { category: "unavailable", message: "File listing is unavailable." },
           503,
           origin,
         );
@@ -507,7 +505,7 @@ export function createWorkFileListingRouteHandler(dependencies: WorkFileListingR
           return failureResponse(
             {
               category: "unauthorized",
-              message: "Server Work files are read only by the host's own person.",
+              message: "Only the owner can read files on this server.",
             },
             403,
             origin,
@@ -550,7 +548,7 @@ export function createWorkFileListingRouteHandler(dependencies: WorkFileListingR
         });
         if (!current())
           return failureResponse(
-            { category: "unauthorized", message: "Work file listing authority changed." },
+            { category: "unauthorized", message: "File listing authority changed." },
             403,
             origin,
           );
@@ -581,7 +579,7 @@ export function createWorkFileListingRouteHandler(dependencies: WorkFileListingR
         );
       }
       return failureResponse(
-        { category: "unavailable", message: "Work file listing is unavailable." },
+        { category: "unavailable", message: "File listing is unavailable." },
         503,
         origin,
       );
@@ -597,19 +595,27 @@ async function loadAccessibleWorkProject(
 ) {
   const bootstrap = await projects.bootstrap(authenticatedWindowId);
   const accessible = bootstrap.active.find((candidate) => candidate.id === projectId);
-  if (accessible === undefined || accessible.type !== "work" || accessible.lifecycle !== "active") {
-    throw new WorkFileListingRouteRejected("Work Project is unavailable for this window.", 404);
+  if (
+    accessible === undefined ||
+    accessible.type !== THREAD_ROUTE.folder ||
+    accessible.lifecycle !== "active"
+  ) {
+    throw new WorkFileListingRouteRejected("Project is unavailable for this window.", 404);
   }
   const project = persistence.readProject(projectId);
-  if (project === undefined || project.type !== "work" || project.lifecycle !== "active") {
-    throw new WorkFileListingRouteRejected("Work Project is unavailable for this window.", 404);
+  if (
+    project === undefined ||
+    project.type !== THREAD_ROUTE.folder ||
+    project.lifecycle !== "active"
+  ) {
+    throw new WorkFileListingRouteRejected("Project is unavailable for this window.", 404);
   }
   return project;
 }
 
 function decodeListingParams(url: URL): {
   readonly projectId: ProjectId;
-  readonly threadId: WorkThreadId;
+  readonly threadId: ThreadId;
   readonly directory: string | undefined;
 } {
   for (const key of url.searchParams.keys()) {
@@ -626,10 +632,10 @@ function decodeListingParams(url: URL): {
     );
   }
   let projectId: ProjectId;
-  let threadId: WorkThreadId;
+  let threadId: ThreadId;
   try {
     projectId = decodeProjectId(projectIdRaw);
-    threadId = decodeWorkThreadId(threadIdRaw);
+    threadId = decodeThreadId(threadIdRaw);
   } catch {
     throw new WorkFileListingRouteRejected("Work file listing identity is invalid.", 400);
   }
@@ -668,12 +674,12 @@ function decodePrintedPathParams(url: URL): {
 
 function decodeWorkCitedFileParams(url: URL): {
   readonly projectId: ProjectId;
-  readonly threadId: WorkThreadId;
+  readonly threadId: ThreadId;
   readonly path: string;
 } {
   for (const key of url.searchParams.keys()) {
     if (key !== "projectId" && key !== "threadId" && key !== "path") {
-      throw new WorkFileListingRouteRejected("Work cited file request is invalid.", 400);
+      throw new WorkFileListingRouteRejected("Thread cited file request is invalid.", 400);
     }
   }
   const projectIdRaw = url.searchParams.get("projectId");
@@ -687,16 +693,16 @@ function decodeWorkCitedFileParams(url: URL): {
     path.includes("\u0000") ||
     path.length > MAX_CODE_CITED_FILE_PATH_LENGTH
   ) {
-    throw new WorkFileListingRouteRejected("Work cited file request is invalid.", 400);
+    throw new WorkFileListingRouteRejected("Thread cited file request is invalid.", 400);
   }
   try {
     return {
       projectId: decodeProjectId(projectIdRaw),
-      threadId: decodeWorkThreadId(threadIdRaw),
+      threadId: decodeThreadId(threadIdRaw),
       path,
     };
   } catch {
-    throw new WorkFileListingRouteRejected("Work cited file identity is invalid.", 400);
+    throw new WorkFileListingRouteRejected("Thread cited file identity is invalid.", 400);
   }
 }
 

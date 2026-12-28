@@ -5,7 +5,7 @@ import { CanvasActor, CanvasBlockId, CanvasId, CanvasSourceId } from "./canvasId
 import { CanvasCardSchemaVersion, CanvasOriginThreadId, CanvasWorkspaceScope } from "./canvasCards";
 import { UtcTimestamp } from "./events";
 import { HostId } from "./host";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { ProviderInstanceId, ProviderModelId } from "./providers";
 import { CanvasActionBlock, CanvasActionReference, CanvasCommandId } from "./canvasActionBlock";
 
@@ -62,7 +62,7 @@ export const CanvasActionRequest = Schema.Struct({
   /** Optimistic head the renderer observed; a stale value fails closed. */
   expectedSequence: PositiveInt,
   hostId: HostId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   workspace: CanvasWorkspaceScope,
   originThreadId: CanvasOriginThreadId,
   actor: CanvasActor,

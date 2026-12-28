@@ -330,7 +330,7 @@ export function RichTextEditor(props: RichTextEditorProps) {
         list_item: (node, itemView, getPos) => new RichTextListItemView(node, itemView, getPos),
       },
       attributes: {
-        class: "rich-text-editor__content chat-rich-text",
+        class: "rich-text-editor__content thread-rich-text",
         role: "textbox",
         "aria-multiline": "true",
         "aria-label": propsRef.current.label,

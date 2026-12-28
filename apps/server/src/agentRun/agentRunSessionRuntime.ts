@@ -1,3 +1,4 @@
+import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   acquireGithubLaunch,
   githubLaunchFailure,
@@ -598,7 +599,8 @@ export function createAgentRunSessionRuntime(
       driver === undefined ||
       options.supportsResume?.(target.providerInstanceId) !== true ||
       previous.binding !== childSessionBinding(run, driver, projectRoot) ||
-      (run.workspaceReceipt.kind === "code-worktree" && previous.workspaceIdentity === undefined) ||
+      (run.workspaceReceipt.kind === THREAD_WORKSPACE.checkout &&
+        previous.workspaceIdentity === undefined) ||
       !validResumeCursor(previous.resumeCursor, {
         driver,
         run,
@@ -670,7 +672,9 @@ export function createAgentRunSessionRuntime(
         ? undefined
         : options.personMemoryBlock?.(run, ownerWindowId);
     const source =
-      run.workspaceReceipt.kind === "code-worktree" ? run.workspaceReceipt.source : undefined;
+      run.workspaceReceipt.kind === THREAD_WORKSPACE.checkout
+        ? run.workspaceReceipt.source
+        : undefined;
     const context: ReadonlyArray<ProviderContextBlock> = [
       ...(personMemoryText === undefined
         ? []
@@ -750,11 +754,11 @@ export function createAgentRunSessionRuntime(
         : decodeSpendCeilingReservationId(options.uuid());
     if (options.spendCeiling !== undefined && spendReservationId !== undefined) {
       const threadType =
-        run.workspaceReceipt.kind === "work-root"
-          ? ("work-thread" as const)
-          : run.workspaceReceipt.kind === "code-worktree"
-            ? ("code-thread" as const)
-            : ("chat-thread" as const);
+        run.workspaceReceipt.kind === THREAD_WORKSPACE.folder
+          ? ("thread.folder" as const)
+          : run.workspaceReceipt.kind === THREAD_WORKSPACE.checkout
+            ? ("thread.checkout" as const)
+            : ("thread.text" as const);
       // A Chat child's workspace names no Project, but its route records the
       // parent thread's: without it a Project ceiling never gated a Chat child.
       const projectId =
@@ -798,7 +802,9 @@ export function createAgentRunSessionRuntime(
 
     const providerSessionId = previous?.sessionId ?? decodeProviderSessionId(options.uuid());
     const retainedReview =
-      run.workspaceReceipt.kind === "code-worktree" ? options.sessionStore?.read(run) : undefined;
+      run.workspaceReceipt.kind === THREAD_WORKSPACE.checkout
+        ? options.sessionStore?.read(run)
+        : undefined;
     const record: AgentRunSessionRecord = {
       ...(previous ?? { sessionId: providerSessionId, binding }),
       ...(retainedReview?.reviewBaseline === undefined
@@ -825,7 +831,7 @@ export function createAgentRunSessionRuntime(
     };
     try {
       if (
-        (run.workspaceReceipt.kind !== "code-worktree" || continuation !== undefined) &&
+        (run.workspaceReceipt.kind !== THREAD_WORKSPACE.checkout || continuation !== undefined) &&
         options.sessionStore !== undefined &&
         !options.sessionStore.write(run, record)
       ) {
@@ -919,7 +925,7 @@ export function createAgentRunSessionRuntime(
       throw error;
     }
     const verifyWorkspace = async (signal: AbortSignal): Promise<string | undefined> => {
-      if (run.workspaceReceipt.kind !== "code-worktree") return undefined;
+      if (run.workspaceReceipt.kind !== THREAD_WORKSPACE.checkout) return undefined;
       const refusal =
         "workspace-unavailable: The child's original managed workspace could not be verified. Restore it or delegate a new child.";
       try {
@@ -1324,7 +1330,7 @@ export function createAgentRunSessionRuntime(
             shutdown.unconfirmed === undefined
               ? await reviewCapture?.finish(AbortSignal.timeout(10_000))
               : undefined;
-          if (run.workspaceReceipt.kind === "code-worktree")
+          if (run.workspaceReceipt.kind === THREAD_WORKSPACE.checkout)
             outcome = {
               ...outcome,
               evidence: {
@@ -1360,7 +1366,7 @@ export function createAgentRunSessionRuntime(
     checkResume: async (run) => {
       try {
         const previous = savedConversation(run);
-        if (run.workspaceReceipt.kind === "code-worktree") {
+        if (run.workspaceReceipt.kind === THREAD_WORKSPACE.checkout) {
           const controller = new AbortController();
           let timer: ReturnType<typeof setTimeout> | undefined;
           try {
@@ -1518,16 +1524,16 @@ function resolveProjectRoot(
   scratchRoot: ((run: AgentRun) => string | undefined) | undefined,
 ): string {
   const workspace = run.workspaceReceipt;
-  if (workspace.kind === "code-worktree") {
+  if (workspace.kind === THREAD_WORKSPACE.checkout) {
     if (!workspace.verified) {
       throw new AgentRunSessionError(
         "workspace-unavailable",
-        "Code AgentRun execution requires a verified isolated worktree.",
+        "The agent needs a verified isolated worktree.",
       );
     }
     return workspace.worktreeRoot;
   }
-  if (workspace.kind === "work-root") return workspace.canonicalRoot;
+  if (workspace.kind === THREAD_WORKSPACE.folder) return workspace.canonicalRoot;
   // Chat children are research-only and own no workspace, but a driver still
   // needs a root to run in. Without a scratch root there is nowhere isolated
   // to put one, and the parent checkout is never an acceptable substitute.
@@ -1535,7 +1541,7 @@ function resolveProjectRoot(
   if (scratch === undefined || scratch.length === 0) {
     throw new AgentRunSessionError(
       "workspace-unavailable",
-      "Chat AgentRun execution requires a scratch root on this host.",
+      "An agent without a folder needs a scratch directory on this host.",
     );
   }
   return scratch;
@@ -1968,16 +1974,16 @@ function runSessionTurn(
         : undefined);
     const sandboxMode = input.run.routingReceipt.mode;
     if (
-      (sandboxMode === "chat" || sandboxProjectId === undefined) &&
+      (sandboxMode === THREAD_ROUTE.text || sandboxProjectId === undefined) &&
       activeSandboxPolicy(String(input.run.parentThreadId)) !== undefined
     )
       return yield* Effect.fail({
         category: "unsupported",
         message:
-          "This helper cannot inherit the parent's sandbox boundary. Delegate to a Work or Code helper in the same Project.",
+          "This helper cannot inherit the parent's sandbox boundary. Delegate to a helper with folder access in the same Project.",
       } satisfies ProviderFailure);
     const sandboxAdmission =
-      sandboxProjectId === undefined || sandboxMode === "chat"
+      sandboxProjectId === undefined || sandboxMode === THREAD_ROUTE.text
         ? undefined
         : beginSandboxTurn({
             threadId: String(input.run.id),
@@ -2004,8 +2010,8 @@ function runSessionTurn(
     // Child runs have their own process scope, including on a continuation.
     // Native commands select at shell launch instead of widening the model's environment.
     const github =
-      sandboxMode === "code" &&
-      input.run.workspaceReceipt.kind === "code-worktree" &&
+      sandboxMode === THREAD_ROUTE.checkout &&
+      input.run.workspaceReceipt.kind === THREAD_WORKSPACE.checkout &&
       !input.strict &&
       !sandboxPolicy &&
       input.driver.conversationOwnership === "provider" &&
@@ -2277,7 +2283,7 @@ function collectSessionEvents(
         ),
         Stream.runForEach((event) =>
           Effect.gen(function* () {
-            // For a Chat or Work thread's tool-call record; a helper keeps none.
+            // For a text or folder thread's tool-call record; a helper keeps none.
             if (event.kind === "tool-call-content") return;
             input.toolEffects?.observe(event, input.appManagedTools);
             if (event.kind === "outside-content-result") {

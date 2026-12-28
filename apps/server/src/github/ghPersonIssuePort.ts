@@ -14,7 +14,7 @@ import {
   validRepository,
   type GhCommandPort,
   type GhCommandResult,
-} from "../code/ghPullRequestPort";
+} from "../checkout/ghPullRequestPort";
 import type { PersonIssueAttempt } from "../issueActions/issueActionService";
 
 type Refused = { readonly status: "refused"; readonly reason: IssueActionRefusal };

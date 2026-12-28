@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   knownOpenInApplications,
   type SidebarCollapsedPresentation,
@@ -13,14 +14,14 @@ import {
   WindowControlsContainer,
   type WindowControlsContainerProps,
 } from "../app/WindowControlsContainer";
-import { CodeDiffPane } from "../code/CodeDiffPane";
-import { CodeTerminalPane } from "../code/CodeTerminalPane";
+import { CodeDiffPane } from "../checkout/CodeDiffPane";
+import { CodeTerminalPane } from "../checkout/CodeTerminalPane";
 import {
   ComposerContextMeterGate,
   ComposerContextMeterProvider,
 } from "../context/composerContextMeterScope";
 import EnvironmentModule from "../dockModules/EnvironmentModule";
-import { CodeThreadEnvironment } from "../environment/CodeThreadEnvironment";
+import { CheckoutEnvironment } from "../environment/CheckoutEnvironment";
 import { InboxView } from "../inbox/InboxView";
 import { ActiveWorkDigest } from "../activeWork/ActiveWorkDigest";
 import { NavigatorSidePanel } from "../navigator/NavigatorSidePanel";
@@ -34,7 +35,7 @@ import { ThreadSnoozeProvider } from "../projects/ThreadSnooze";
 import { ProjectViewsSwitch } from "../projects/ProjectViewsSwitch";
 import {
   ServerCodeProjectsContext,
-  type ServerCodeProjects,
+  type ServerCheckoutProjects,
 } from "../projects/serverProjectEntries";
 import { createFocusedDockTool, FocusedDockToolContext } from "../shell/dockBarControls";
 import { BrowserWorkspace } from "../browser/BrowserWorkspace";
@@ -54,7 +55,7 @@ import { ShellFrame } from "../shell/ShellFrame";
 import { ShellSidebar } from "../shell/ShellSidebar";
 import type { SidebarThreadSearchModel } from "../shell/SidebarThreadSearch";
 import { buildSidebarSearchResults, type ThreadSearchThread } from "../shell/threadSearchViewModel";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import { threadRowState } from "../projects/threadRowState";
 import {
   SidebarRowLayoutContext,
@@ -77,7 +78,7 @@ import {
   createCodeProjectView,
   readProjectViewState,
   writeProjectViewState,
-} from "../code/codeProjectViewModel";
+} from "../checkout/codeProjectViewModel";
 import type { ThreadTaskProgress } from "../transcript/ThreadTasksPanel";
 import { usePublishThreadTaskList } from "../transcript/threadTaskLists";
 import { ThreadActivityPictureInPicture } from "../threadActivity/ThreadActivityPictureInPicture";
@@ -652,7 +653,7 @@ const STORED_SETTINGS = {
 };
 
 const DESTINATIONS = {
-  "new-code-thread": noop,
+  "new-thread": noop,
   inbox: noop,
   todos: noop,
   agents: noop,
@@ -671,7 +672,7 @@ const CHROME_ACTIONS: WindowControlsContainerProps["actions"] = {
 };
 const SEARCH_NOW = Date.parse(VISUAL_NOW);
 const SEARCH_THREADS: ReadonlyArray<ThreadSearchThread> = SHELL_THREADS.map((thread) => ({
-  mode: "code",
+  mode: THREAD_ROUTE.checkout,
   threadId: thread.threadId,
   title: thread.title,
   projectId: thread.projectId,
@@ -696,12 +697,12 @@ function shellSearch(query: string): SidebarThreadSearchModel {
       unfiledLabel: "No Project",
     }),
     contentStatus: query === "" ? "idle" : "ready",
-    openThreadKey: `code:${SHELL_THREAD_ID}`,
+    openThreadKey: `${THREAD_ROUTE.checkout}:${SHELL_THREAD_ID}`,
     onOpen: noop,
     onShowAll: noop,
     now: SEARCH_NOW,
     stateOf: (row) => {
-      const thread: ChatThreadNavigationItem | undefined = SHELL_THREADS.find(
+      const thread: ThreadNavigationItem | undefined = SHELL_THREADS.find(
         (each) => each.threadId === row.threadId,
       );
       if (thread === undefined) return undefined;
@@ -720,17 +721,17 @@ function shellSearch(query: string): SidebarThreadSearchModel {
 
 const PROJECT_NAMES = new Map(SHELL_PROJECTS.map((each) => [String(each.id), each.name] as const));
 
-/** Whether the dock could show a tool for the open Code thread. */
+/** Whether the dock could show a tool for the open thread with a checkout. */
 const resolveTool = (surface: unknown) =>
   resolveRightUtilityDockSurface({
-    activeMode: "code",
+    activeMode: THREAD_ROUTE.checkout,
     activeThreadId: SHELL_THREAD_ID,
     connectionState: "connected",
     presentationAvailability: "available",
     savedSurface: surface,
   });
 
-/** The tools a Code thread with no plan, delivery or document of its own can use. */
+/** Tools for a thread with a checkout and no plan, delivery or document of its own. */
 const THREAD_TOOLS = RIGHT_UTILITY_DOCK_SURFACES.filter(
   (surface) =>
     resolveTool(surface.id).kind === "surface" &&
@@ -748,7 +749,7 @@ const THREAD_TOOLS = RIGHT_UTILITY_DOCK_SURFACES.filter(
 
 /** The thread list as `SidebarContainer` fills it for Code. */
 /** The storefront Project as one bound to a folder on a server. */
-const SHELL_SERVER_PROJECTS: ServerCodeProjects = {
+const SHELL_SERVER_PROJECTS: ServerCheckoutProjects = {
   catalog: "ready",
   projects: [
     {
@@ -758,7 +759,7 @@ const SHELL_SERVER_PROJECTS: ServerCodeProjects = {
       serverName: "studio-linux",
     },
   ],
-  workProjects: [],
+  folderProjects: [],
   refresh: noop,
 };
 
@@ -770,11 +771,11 @@ const PINNED_SHELL_THREADS = SHELL_THREADS.map((thread) =>
 /** The arrangement and views the list reads as it mounts, kept on the device. */
 function useStoredList(arrangement: SidebarThreadArrangement, archived: boolean, resting: boolean) {
   useState(() => {
-    writeThreadArrangement(arrangement, undefined, globalThis, "code");
+    writeThreadArrangement(arrangement, undefined, globalThis, THREAD_ROUTE.checkout);
     writeShowsArchivedThreads(archived);
     // Both start folded, so the ones that stand the other way are open.
     writeSidebarFolds(
-      "code",
+      THREAD_ROUTE.checkout,
       arrangement,
       new Set(resting ? [SNOOZED_GROUP_ID, SETTLED_GROUP_ID] : []),
     );
@@ -783,12 +784,12 @@ function useStoredList(arrangement: SidebarThreadArrangement, archived: boolean,
       { id: "launch", name: "Launch", icon: "rocket", color: "teal" },
     ] as const;
     const none: ReturnType<typeof readProjectViewState> = {
-      ...readProjectViewState("code"),
+      ...readProjectViewState(THREAD_ROUTE.checkout),
       views: [],
       activeViewId: ALL_CODE_PROJECTS_VIEW_ID,
     };
     writeProjectViewState(
-      "code",
+      THREAD_ROUTE.checkout,
       arrangement === "projects"
         ? {
             ...views.reduce<typeof none>(
@@ -817,7 +818,7 @@ const ROW_ACTIONS = {
 /** The same threads as a group holds them, by their kind. */
 const GROUPED_SHELL_THREADS = PINNED_SHELL_THREADS.map((thread) => ({
   ...thread,
-  mode: "code" as const,
+  mode: THREAD_ROUTE.checkout,
 }));
 
 const SHELL_GROUPS: ThreadGroupsSidebarBinding = {
@@ -828,7 +829,7 @@ const SHELL_GROUPS: ThreadGroupsSidebarBinding = {
 };
 
 const ARCHIVED_THREADS: ArchivedThreadsSource = {
-  chatClient: { archivedThreads: async () => SHELL_ARCHIVED_THREADS },
+  folderlessThreadClient: { archivedThreads: async () => SHELL_ARCHIVED_THREADS },
   onOpenThread: noop,
   onRestoreThread: noop,
 };
@@ -843,7 +844,8 @@ function ThreadList(props: {
 }) {
   const { arrangement = "status" } = props;
   // Groups hold threads of every kind, so there a thread is known by both.
-  const openThread = arrangement === "folders" ? `code:${SHELL_THREAD_ID}` : SHELL_THREAD_ID;
+  const openThread =
+    arrangement === "folders" ? `${THREAD_ROUTE.checkout}:${SHELL_THREAD_ID}` : SHELL_THREAD_ID;
   useStoredList(arrangement, props.archived === true, props.resting === true);
   return (
     <ThreadSnoozeProvider>
@@ -853,10 +855,9 @@ function ThreadList(props: {
             activeProjectId={CODE_PROJECT.id}
             // A reader page takes the selection from the thread's row.
             {...(props.reader ? {} : { activeThreadId: openThread })}
-            activityMode="code"
+            activityMode={THREAD_ROUTE.checkout}
             archivedProjects={[]}
             availabilityByProject={new Map()}
-            newThreadVerb="thread"
             now={new Date(VISUAL_NOW)}
             onAddProject={noop}
             onArchive={noop}
@@ -872,7 +873,7 @@ function ThreadList(props: {
             {...(arrangement === "folders" ? { ownGroups: SHELL_GROUPS } : {})}
             projects={SHELL_PROJECTS}
             projectViewsEnabled
-            projectViewsMode="code"
+            projectViewsMode={THREAD_ROUTE.checkout}
             projectViewSwitcherPresentation={STORED_SETTINGS.projectViewSwitcherPresentation}
             rowProperties={STORED_SETTINGS.sidebarRowProperties}
             showThreadProviderIcons={STORED_SETTINGS.showThreadProviderIcons}
@@ -910,7 +911,7 @@ function TerminalTool() {
         client={CLIENTS.terminal}
         createOperationId={() => SURFACE_IDS.operation}
         executionPolicy="full-access"
-        onAddSelectionToChat={noop}
+        onAddSelectionToThread={noop}
         onOpenAnotherTerminal={noop}
         result={TERMINAL_RESULT}
         scope={{ checkoutId: SURFACE_IDS.checkout, threadId: SURFACE_IDS.thread }}
@@ -1074,7 +1075,7 @@ function ShellWindowScene(props: {
   const focusedDockTool = useMemo(() => createFocusedDockTool(), []);
   const drag = useWorkspaceSurfaceDrag({ onDrop: noop });
   const environment = (
-    <CodeThreadEnvironment
+    <CheckoutEnvironment
       {...bridge}
       active
       automationClient={CLIENTS.automations}
@@ -1093,7 +1094,7 @@ function ShellWindowScene(props: {
       {...(PLAN_ACCOUNT === undefined ? {} : { workerProviderInstanceId: PLAN_ACCOUNT })}
     >
       {props.thread}
-    </CodeThreadEnvironment>
+    </CheckoutEnvironment>
   );
 
   // Review draws its own changes, so a split shows two different tools side
@@ -1140,7 +1141,7 @@ function ShellWindowScene(props: {
               accountCurrent={settingsOpen}
               {...(reader ? { activeDestination: "inbox" as const } : {})}
               {...(projectPage ? { activeDestination: "projects" as const } : {})}
-              codeNavigation={{ actions: DESTINATIONS }}
+              navigation={{ actions: DESTINATIONS }}
               home={{ onOpen: noop, active: false }}
               inboxCount={inboxItems.length}
               navigatorAvailable
@@ -1211,7 +1212,6 @@ function ShellWindowScene(props: {
                 : {})}
               threadSearch={shellSearch(props.window.search === true ? SHELL_SEARCH_QUERY : "")}
               todosCount={2}
-              workspace={SHELL_WORKSPACE}
             />
           }
           sidebarCollapsed={sidebarHidden}
@@ -1273,7 +1273,7 @@ function ShellWindowScene(props: {
                     contextProjectId={String(CODE_PROJECT.id)}
                     drag={drag}
                     layout={projectPage ? PROJECT_PAGE_LAYOUT : SHELL_WORKSPACE.layouts.code}
-                    mode="code"
+                    mode={THREAD_ROUTE.checkout}
                     onActivatePane={noop}
                     onClearFocus={noop}
                     onClosePane={noop}

@@ -1,3 +1,5 @@
+import { THREAD_ROUTES } from "./threadProtocol";
+import { ThreadRoute } from "./threadRoute";
 import { Schema } from "effect";
 import {
   GuidString,
@@ -43,8 +45,8 @@ export type AgentScopeId = typeof AgentScopeId.Type;
 export const AgentTicketId = uuid("AgentTicketId");
 export type AgentTicketId = typeof AgentTicketId.Type;
 
-export const AGENT_GRANT_MODES = ["chat", "work", "code"] as const;
-export const AgentGrantMode = Schema.Literals(AGENT_GRANT_MODES);
+export const AGENT_GRANT_MODES = THREAD_ROUTES;
+export const AgentGrantMode = ThreadRoute;
 export type AgentGrantMode = typeof AgentGrantMode.Type;
 
 /**
@@ -260,7 +262,7 @@ export type AgentThreadStartedV1 = typeof AgentThreadStartedV1.Type;
 
 /**
  * A prompt an outside agent sent a thread, keyed by the id its turn record
- * keeps: a Code turn's operation id, a Chat turn's submission id, a Work
+ * keeps: a checkout turn's operation id, a folderless turn's submission id, a Work
  * turn's id. The id is chosen by the sender before the send, so the host can
  * name the turn without waiting for it to exist.
  */

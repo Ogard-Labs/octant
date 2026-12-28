@@ -1,6 +1,6 @@
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import type { StandaloneSkillRecord } from "@octant/contracts/extensions";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { skillReachesAudience } from "@octant/plugin-host/skills";
 import { useEffect, useMemo, useState } from "react";
 import { documentIsVisible, scheduleVisibleInterval } from "../polling/documentVisibility";
@@ -26,7 +26,7 @@ export interface CommandSkillsOptions {
    * Chat. Without it every effective skill is offered.
    */
   readonly audience?: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly projectId: string | null;
     readonly threadId: string | null;
   };

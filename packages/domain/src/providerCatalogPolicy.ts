@@ -1,7 +1,8 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   DiscoveryCandidate,
   DiscoverySnapshot,
-  OctantMode,
+  ThreadRoute,
   ProviderDriverKind,
   ProviderInstance,
   ProviderInstanceId,
@@ -89,7 +90,7 @@ export type ProviderCatalogAgentLoop = "runtime" | "octant-harness" | "none";
 export type ProviderCatalogSandbox = "octant" | "octant-in-plan" | "runtime" | "not-applicable";
 
 export interface ProviderCatalogCapabilities {
-  readonly modes: Readonly<Record<OctantMode, ProviderCatalogModeSupport>>;
+  readonly modes: Readonly<Record<ThreadRoute, ProviderCatalogModeSupport>>;
   readonly agentLoop: ProviderCatalogAgentLoop;
   readonly sandbox: ProviderCatalogSandbox;
 }
@@ -123,20 +124,32 @@ export function providerCatalogCapabilities(
 ): ProviderCatalogCapabilities {
   if (isNativeHarnessDriverKind(driverKind)) {
     return {
-      modes: { chat: "yes", work: "verified-models", code: "verified-models" },
+      modes: {
+        [THREAD_ROUTE.text]: "yes",
+        [THREAD_ROUTE.folder]: "verified-models",
+        [THREAD_ROUTE.checkout]: "verified-models",
+      },
       agentLoop: "octant-harness",
       sandbox: "not-applicable",
     };
   }
   if (isNativeToolRuntimeDriver(driverKind)) {
     return {
-      modes: { chat: "yes", work: "checked-models", code: "checked-models" },
+      modes: {
+        [THREAD_ROUTE.text]: "yes",
+        [THREAD_ROUTE.folder]: "checked-models",
+        [THREAD_ROUTE.checkout]: "checked-models",
+      },
       agentLoop: "runtime",
       sandbox: runtimeSandbox(driverKind),
     };
   }
   return {
-    modes: { chat: "no", work: "no", code: "no" },
+    modes: {
+      [THREAD_ROUTE.text]: "no",
+      [THREAD_ROUTE.folder]: "no",
+      [THREAD_ROUTE.checkout]: "no",
+    },
     agentLoop: "none",
     sandbox: "not-applicable",
   };

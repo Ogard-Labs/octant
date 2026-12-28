@@ -52,7 +52,7 @@ function seededResponse(): UsageQueryResponse {
       {
         reconciliationId: "rec-1" as UsageReconciliationId,
         subject: {
-          aggregateType: "chat-thread" as AggregateType,
+          aggregateType: "thread.text" as AggregateType,
           aggregateId: "thread-1" as AggregateId,
         },
         providerInstanceId: "provider-1" as ProviderInstanceId,
@@ -123,7 +123,7 @@ function seededResponse(): UsageQueryResponse {
     ],
     topConsumers: [
       {
-        subjectType: "chat-thread" as AggregateType,
+        subjectType: "thread.text" as AggregateType,
         subjectId: "thread-1" as AggregateId,
         inputTokens: 100,
         outputTokens: 50,
@@ -330,7 +330,7 @@ describe("UsageDashboard", () => {
     const table = await screen.findByLabelText("Top usage consumers");
     expect(within(table).getByText("thread-1")).toBeInTheDocument();
     expect(within(table).getByText("Text conversation")).toBeInTheDocument();
-    expect(within(table).queryByText("chat-thread")).not.toBeInTheDocument();
+    expect(within(table).queryByText("thread.text")).not.toBeInTheDocument();
   });
 
   it("shows an empty state when no records match", async () => {
@@ -539,7 +539,7 @@ describe("UsageDashboard", () => {
     expect(await screen.findByLabelText("Filter by provider instance id")).toBeInTheDocument();
     expect(screen.getByLabelText("Filter by model id")).toBeInTheDocument();
     expect(screen.getByLabelText("Filter by computer ID")).toBeInTheDocument();
-    expect(screen.getByLabelText("Filter by thread type")).toBeInTheDocument();
+    expect(screen.getByLabelText("Filter by thread scope")).toBeInTheDocument();
     expect(screen.getByLabelText("Filter by project id")).toBeInTheDocument();
     expect(screen.getByLabelText("Filter by thread id")).toBeInTheDocument();
     expect(screen.getByLabelText("Filter by request shape")).toBeInTheDocument();

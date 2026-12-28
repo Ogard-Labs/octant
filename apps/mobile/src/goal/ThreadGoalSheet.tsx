@@ -29,8 +29,8 @@ export interface ThreadGoalSheetProps {
   readonly hostLabel: string | undefined;
   readonly state: ThreadGoalState;
   /**
-   * The Goal and its loop can be changed here: a Work thread, on a phone that
-   * acts as the computer's person and reaches it. A Code thread's lead sets
+   * The Goal and its loop can be changed here: a folder thread, on a phone that
+   * acts as the computer's person and reaches it. A checkout thread's lead sets
    * its Goal, so there it is only read, as on the computer.
    */
   readonly canChange: boolean;

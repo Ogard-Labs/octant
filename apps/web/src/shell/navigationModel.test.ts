@@ -1,11 +1,10 @@
-import type { OctantMode } from "@octant/contracts/modes";
 import type { SidebarDestinationCustomization } from "@octant/contracts/shell";
 import { describe, expect, it } from "vitest";
 import {
   adjacentThread,
   drawnThreadToOpen,
   threadAtPosition,
-  buildChatThreadNavigation,
+  buildFolderlessThreadNavigation,
   buildSidebarAppMenu,
   buildSidebarNavigation,
   layoutSidebarDestinations,
@@ -37,8 +36,7 @@ const availableBaseCapabilities = {
   projects: "available",
 } as const;
 
-const codeCapabilities: SidebarNavigationInput = {
-  activeMode: "code",
+const fullCapabilities: SidebarNavigationInput = {
   createThread: "available",
   inbox: "available",
   projects: "available",
@@ -58,13 +56,12 @@ const untouched = { order: [], visibility: [] } as const;
 describe("layoutSidebarDestinations", () => {
   it("keeps the default rows and menu when nobody has customized the sidebar", () => {
     const layout = layoutSidebarDestinations({
-      activeMode: "code",
-      input: codeCapabilities,
+      input: fullCapabilities,
       moreEnabled: false,
       customization: untouched,
     });
     expect(layout.rows).toEqual([
-      "new-code-thread",
+      "new-thread",
       "inbox",
       "github-issues",
       "pull-requests",
@@ -80,43 +77,38 @@ describe("layoutSidebarDestinations", () => {
     ]);
   });
 
-  it.each(["chat", "work", "code"] as const)(
-    "keeps optional destinations reachable under More in %s until promoted or hidden",
-    (activeMode) => {
-      const input: SidebarNavigationInput = {
-        ...codeCapabilities,
-        activeMode,
-        todos: "available",
-      };
-      const base = { activeMode, input, moreEnabled: true };
-      const layout = layoutSidebarDestinations({ ...base, customization: untouched });
-      const destinations = ["todos", "thread-board"];
-      expect(layout.more.map((row) => row.id).slice(0, 2)).toEqual(destinations);
-      expect(layout.rows.filter((id) => destinations.includes(id))).toEqual([]);
-      const customized = layoutSidebarDestinations({
-        ...base,
-        customization: {
-          order: ["board", "todos", "inbox"],
-          visibility: [
-            { id: "board", visibility: "shown" },
-            { id: "todos", visibility: "shown" },
-          ],
-        },
-      });
-      expect(customized.rows.slice(0, 3)).toEqual(["thread-board", "todos", "inbox"]);
-      expect(customized.more.filter((row) => destinations.includes(row.id))).toEqual([]);
-    },
-  );
+  it("keeps optional destinations reachable under More until promoted or hidden", () => {
+    const input: SidebarNavigationInput = {
+      ...fullCapabilities,
+      todos: "available",
+    };
+    const base = { input, moreEnabled: true };
+    const layout = layoutSidebarDestinations({ ...base, customization: untouched });
+    const destinations = ["todos", "thread-board"];
+    expect(layout.more.map((row) => row.id).slice(0, 2)).toEqual(destinations);
+    expect(layout.rows.filter((id) => destinations.includes(id))).toEqual([]);
+    const customized = layoutSidebarDestinations({
+      ...base,
+      customization: {
+        order: ["board", "todos", "inbox"],
+        visibility: [
+          { id: "board", visibility: "shown" },
+          { id: "todos", visibility: "shown" },
+        ],
+      },
+    });
+    expect(customized.rows.slice(0, 3)).toEqual(["thread-board", "todos", "inbox"]);
+    expect(customized.more.filter((row) => destinations.includes(row.id))).toEqual([]);
+  });
 
   it("removes a hidden destination from rows and menu", () => {
     const layout = layoutSidebarDestinations({
-      activeMode: "code",
-      input: codeCapabilities,
+      input: fullCapabilities,
       moreEnabled: false,
       customization: { order: [], visibility: [{ id: "board", visibility: "hidden" }] },
     });
     expect(layout.rows).toEqual([
-      "new-code-thread",
+      "new-thread",
       "inbox",
       "github-issues",
       "pull-requests",
@@ -128,8 +120,7 @@ describe("layoutSidebarDestinations", () => {
 
   it("keeps Inbox in the rows where an older store hid it, in the place the person moved it to", () => {
     const layout = layoutSidebarDestinations({
-      activeMode: "code",
-      input: codeCapabilities,
+      input: fullCapabilities,
       moreEnabled: false,
       customization: {
         order: ["new-thread", "board", "inbox"],
@@ -140,7 +131,7 @@ describe("layoutSidebarDestinations", () => {
       },
     });
     expect(layout.rows).toEqual([
-      "new-code-thread",
+      "new-thread",
       "thread-board",
       "inbox",
       "github-issues",
@@ -152,8 +143,7 @@ describe("layoutSidebarDestinations", () => {
 
   it("promotes a menu destination to a row and stops repeating it in the menu", () => {
     const layout = layoutSidebarDestinations({
-      activeMode: "code",
-      input: codeCapabilities,
+      input: fullCapabilities,
       moreEnabled: false,
       customization: { order: [], visibility: [{ id: "automations", visibility: "shown" }] },
     });
@@ -163,8 +153,7 @@ describe("layoutSidebarDestinations", () => {
 
   it("orders the rows by the customized order and appends unlisted rows in the default order", () => {
     const layout = layoutSidebarDestinations({
-      activeMode: "code",
-      input: codeCapabilities,
+      input: fullCapabilities,
       moreEnabled: false,
       customization: {
         order: ["board", "inbox"],
@@ -173,7 +162,7 @@ describe("layoutSidebarDestinations", () => {
     });
     expect(layout.rows.slice(0, 2)).toEqual(["thread-board", "inbox"]);
     expect(layout.rows.slice(2)).toEqual([
-      "new-code-thread",
+      "new-thread",
       "github-issues",
       "pull-requests",
       "linear-issues",
@@ -183,8 +172,7 @@ describe("layoutSidebarDestinations", () => {
 
   it("keeps an unavailable destination out of the rows even when it is set to show", () => {
     const layout = layoutSidebarDestinations({
-      activeMode: "code",
-      input: { ...codeCapabilities, plugins: "unavailable", imageLibrary: "unavailable" },
+      input: { ...fullCapabilities, plugins: "unavailable", imageLibrary: "unavailable" },
       moreEnabled: false,
       customization: {
         order: [],
@@ -201,68 +189,46 @@ describe("layoutSidebarDestinations", () => {
 
   it("hides a destination from the menu too, because Hidden means hidden", () => {
     const layout = layoutSidebarDestinations({
-      activeMode: "code",
-      input: codeCapabilities,
+      input: fullCapabilities,
       moreEnabled: false,
       customization: { order: [], visibility: [{ id: "plugins", visibility: "hidden" }] },
     });
     expect(layout.menu.map((descriptor) => descriptor.id)).not.toContain("plugins");
   });
 
-  it("keeps every place, a promoted one among them, whichever kind of thread is in front", () => {
+  it("keeps promoted destinations in the primary list regardless of menu placement", () => {
     for (const moreEnabled of [false, true]) {
-      const layoutIn = (activeMode: "chat" | "work" | "code") =>
-        layoutSidebarDestinations({
-          activeMode,
-          input: { ...codeCapabilities, activeMode },
-          moreEnabled,
-          customization: {
-            order: [],
-            visibility: [
-              { id: "automations", visibility: "shown" },
-              { id: "agents", visibility: "shown" },
-              { id: "artifact-library", visibility: "shown" },
-            ],
-          },
-        });
-      const places = (activeMode: "chat" | "work" | "code") => {
-        const layout = layoutIn(activeMode);
-        return {
-          // New thread names the kind of thread it starts; it is no place.
-          rows: layout.rows.slice(1),
-          more: layout.more.map(({ id }) => id),
-          menu: layout.menu.map(({ id }) => id),
-        };
-      };
-      const onCode = places("code");
-      expect(onCode.rows).toEqual(
+      const layout = layoutSidebarDestinations({
+        input: fullCapabilities,
+        moreEnabled,
+        customization: {
+          order: [],
+          visibility: [
+            { id: "automations", visibility: "shown" },
+            { id: "agents", visibility: "shown" },
+            { id: "artifact-library", visibility: "shown" },
+          ],
+        },
+      });
+      expect(layout.rows).toEqual(
         expect.arrayContaining(["agents", "automations", "artifact-library"]),
       );
-      expect(places("chat")).toEqual(onCode);
-      expect(places("work")).toEqual(onCode);
     }
   });
 
-  it("resolves the mode's thread creator so one destination names every mode's row", () => {
-    for (const [activeMode, descriptor] of [
-      ["chat", "new-chat"],
-      ["work", "new-work-thread"],
-      ["code", "new-code-thread"],
-    ] as const) {
-      const layout = layoutSidebarDestinations({
-        activeMode,
-        input: { ...codeCapabilities, activeMode },
-        moreEnabled: false,
-        customization: untouched,
-      });
-      expect(layout.rows[0]).toBe(descriptor);
-    }
+  it("uses the saved new-thread destination exactly once", () => {
+    const layout = layoutSidebarDestinations({
+      input: fullCapabilities,
+      moreEnabled: false,
+      customization: untouched,
+    });
+    expect(layout.rows[0]).toBe("new-thread");
+    expect(layout.rows.filter((row) => row === "new-thread")).toHaveLength(1);
   });
 
   it("waits with the menu-only destinations under More instead of the account menu", () => {
     const layout = layoutSidebarDestinations({
-      activeMode: "code",
-      input: codeCapabilities,
+      input: fullCapabilities,
       moreEnabled: true,
       customization: untouched,
     });
@@ -278,8 +244,7 @@ describe("layoutSidebarDestinations", () => {
 
   it("keeps an unavailable destination out of More, however it is placed", () => {
     const layout = layoutSidebarDestinations({
-      activeMode: "code",
-      input: { ...codeCapabilities, plugins: "unavailable", imageLibrary: "unavailable" },
+      input: { ...fullCapabilities, plugins: "unavailable", imageLibrary: "unavailable" },
       moreEnabled: true,
       customization: untouched,
     });
@@ -293,18 +258,16 @@ describe("layoutSidebarDestinations", () => {
 
   it("keeps a hidden destination out of More too", () => {
     const layout = layoutSidebarDestinations({
-      activeMode: "code",
-      input: codeCapabilities,
+      input: fullCapabilities,
       moreEnabled: true,
       customization: { order: [], visibility: [{ id: "plugins", visibility: "hidden" }] },
     });
     expect(layout.more.map((descriptor) => descriptor.id)).not.toContain("plugins");
   });
 
-  it("offers Automations under More in Chat as in Work and Code", () => {
+  it("offers Automations under More", () => {
     const layout = layoutSidebarDestinations({
-      activeMode: "chat",
-      input: { ...codeCapabilities, activeMode: "chat" },
+      input: fullCapabilities,
       moreEnabled: true,
       customization: untouched,
     });
@@ -333,31 +296,24 @@ describe("sidebar destination preference helpers", () => {
 
 describe("buildSidebarNavigation", () => {
   it("gives Decisions no place, and still loads an arrangement that names it", () => {
-    for (const activeMode of ["chat", "work", "code"] as const) {
-      const layout = (customization: SidebarDestinationCustomization) =>
-        layoutSidebarDestinations({
-          activeMode,
-          input: { ...codeCapabilities, activeMode },
-          moreEnabled: true,
-          customization,
-        });
-      const saved = {
-        order: ["new-thread", "decisions", "board"],
-        visibility: [{ id: "decisions", visibility: "shown" }],
-      } as const;
-      const { rows, more } = layout(saved);
-      expect([...rows, ...more.map(({ id }) => id)]).not.toContain("decisions");
-      expect(layout(saved)).toEqual(layout({ order: ["new-thread", "board"], visibility: [] }));
-    }
+    const layout = (customization: SidebarDestinationCustomization) =>
+      layoutSidebarDestinations({
+        input: fullCapabilities,
+        moreEnabled: true,
+        customization,
+      });
+    const saved = {
+      order: ["new-thread", "decisions", "board"],
+      visibility: [{ id: "decisions", visibility: "shown" }],
+    } as const;
+    const { rows, more } = layout(saved);
+    expect([...rows, ...more.map(({ id }) => id)]).not.toContain("decisions");
+    expect(layout(saved)).toEqual(layout({ order: ["new-thread", "board"], visibility: [] }));
     expect(SIDEBAR_DESTINATIONS.map((destination) => destination.id)).not.toContain("decisions");
   });
 
-  it.each([
-    ["chat", ["new-chat", "projects"]],
-    ["work", ["new-work-thread", "projects"]],
-    ["code", ["new-code-thread", "projects"]],
-  ] as const)("returns the approved stable ordering for %s", (activeMode, expectedIds) => {
-    expect(descriptorIds({ activeMode, ...availableBaseCapabilities })).toEqual(expectedIds);
+  it("puts New thread first when creation is available", () => {
+    expect(descriptorIds(availableBaseCapabilities)).toEqual(["new-thread", "projects"]);
   });
 
   it("keeps secondary destinations out of primary navigation", () => {
@@ -372,26 +328,18 @@ describe("buildSidebarNavigation", () => {
       artifactLibrary: "unavailable" as const,
     } as const;
 
-    // The places are the same in every mode, so an opened thread moves none.
-    for (const [activeMode, newThread] of [
-      ["chat", "new-chat"],
-      ["work", "new-work-thread"],
-      ["code", "new-code-thread"],
-    ] as const) {
-      expect(descriptorIds({ activeMode, ...capabilities })).toEqual([
-        newThread,
-        "github-issues",
-        "pull-requests",
-        "linear-issues",
-        "projects",
-      ]);
-    }
+    expect(descriptorIds(capabilities)).toEqual([
+      "new-thread",
+      "github-issues",
+      "pull-requests",
+      "linear-issues",
+      "projects",
+    ]);
   });
 
   it("groups capability-backed secondary destinations in the app menu", () => {
     expect(
       buildSidebarAppMenu({
-        activeMode: "code",
         ...availableBaseCapabilities,
         agentsCenterEnabled: true,
         automationsEnabled: true,
@@ -406,8 +354,7 @@ describe("buildSidebarNavigation", () => {
     // may still name it, shown or moved, and loads with the entry skipped.
     for (const moreEnabled of [false, true]) {
       const layout = layoutSidebarDestinations({
-        activeMode: "code",
-        input: codeCapabilities,
+        input: fullCapabilities,
         moreEnabled,
         customization: {
           order: ["image-library", "inbox"],
@@ -429,7 +376,6 @@ describe("buildSidebarNavigation", () => {
     const ids = (imageLibrary: "available" | "unavailable") =>
       buildSidebarAppMenu({
         ...availableBaseCapabilities,
-        activeMode: "code",
         agentsCenterEnabled: false,
         automationsEnabled: false,
         artifactLibrary: "available",
@@ -445,7 +391,6 @@ describe("buildSidebarNavigation", () => {
     (availability) => {
       expect(
         descriptorIds({
-          activeMode: "code",
           createThread: availability,
           inbox: availability,
           projects: availability,
@@ -463,17 +408,12 @@ describe("buildSidebarNavigation", () => {
   );
 
   it.each([
-    ["chat", "createThread", "new-chat"],
-    ["chat", "projects", "projects"],
-    ["work", "createThread", "new-work-thread"],
-    ["work", "projects", "projects"],
-    ["code", "createThread", "new-code-thread"],
-    ["code", "projects", "projects"],
-    ["code", "githubIssues", "github-issues"],
-  ] as const)("gates %s %s independently", (activeMode, capability, expectedId) => {
+    ["createThread", "new-thread"],
+    ["projects", "projects"],
+    ["githubIssues", "github-issues"],
+  ] as const)("gates %s independently", (capability, expectedId) => {
     expect(
       descriptorIds({
-        activeMode,
         ...unavailableCapabilities,
         [capability]: "available",
       }),
@@ -482,9 +422,7 @@ describe("buildSidebarNavigation", () => {
 
   it("offers no flat thread destination, because Projects already nests every thread", () => {
     const ids = new Set<string>(
-      (["chat", "work", "code"] as const).flatMap((activeMode) =>
-        descriptorIds({ activeMode, ...availableBaseCapabilities, plugins: "available" }),
-      ),
+      descriptorIds({ ...availableBaseCapabilities, plugins: "available" }),
     );
 
     expect(ids.has("threads")).toBe(false);
@@ -496,28 +434,23 @@ describe("buildSidebarNavigation", () => {
   it("never exposes secondary destinations in primary navigation", () => {
     expect(
       descriptorIds({
-        activeMode: "chat",
         ...availableBaseCapabilities,
         automationsEnabled: true,
         artifactLibrary: "unavailable" as const,
       }),
-    ).toEqual(["new-chat", "projects"]);
+    ).toEqual(["new-thread", "projects"]);
   });
 
   it("returns Octant-owned labels without fabricating project or thread records", () => {
-    expect(buildSidebarNavigation({ activeMode: "chat", ...availableBaseCapabilities })).toEqual([
-      { id: "new-chat", label: "New thread" },
-      { id: "projects", label: "Projects" },
-    ]);
-    expect(buildSidebarNavigation({ activeMode: "code", ...availableBaseCapabilities })).toEqual([
-      { id: "new-code-thread", label: "New thread" },
+    expect(buildSidebarNavigation(availableBaseCapabilities)).toEqual([
+      { id: "new-thread", label: "New thread" },
       { id: "projects", label: "Projects" },
     ]);
   });
 
   it("carries Tools off only on rows the host restricted", () => {
     const row = { title: "Planning", readSequence: 0 };
-    const [restricted, ordinary] = buildChatThreadNavigation([
+    const [restricted, ordinary] = buildFolderlessThreadNavigation([
       { ...row, threadId: "first", toolsOff: true },
       { ...row, threadId: "second" },
     ]);
@@ -527,7 +460,7 @@ describe("buildSidebarNavigation", () => {
 
   it("keeps session-local unread separate from durable follow-up on thread rows", () => {
     expect(
-      buildChatThreadNavigation([
+      buildFolderlessThreadNavigation([
         {
           followUpOpen: true,
           lastSequence: 4,
@@ -562,7 +495,7 @@ describe("buildSidebarNavigation", () => {
   });
 
   it("marks a row whose agent waits on its own approval as needing the person, not working", () => {
-    const [waiting] = buildChatThreadNavigation([
+    const [waiting] = buildFolderlessThreadNavigation([
       {
         awaitingInput: true,
         liveStep: { kind: "tool", tool: "Command", argument: "bun run test" },
@@ -576,7 +509,7 @@ describe("buildSidebarNavigation", () => {
   });
 
   it("marks a row whose turn waits on a question as needing the person's answer", () => {
-    const [waiting] = buildChatThreadNavigation([
+    const [waiting] = buildFolderlessThreadNavigation([
       {
         awaitingInput: true,
         awaitingKind: "user-input",
@@ -589,7 +522,7 @@ describe("buildSidebarNavigation", () => {
   });
 
   it("carries a running turn's start time and latest step onto the row, and nothing when idle", () => {
-    const [running, idle] = buildChatThreadNavigation([
+    const [running, idle] = buildFolderlessThreadNavigation([
       {
         executing: true,
         liveStep: { kind: "tool", tool: "Command", argument: "bun run test" },
@@ -624,7 +557,7 @@ describe("buildSidebarNavigation", () => {
 
   it("marks a row working while the host projects the thread as executing", () => {
     expect(
-      buildChatThreadNavigation([
+      buildFolderlessThreadNavigation([
         {
           executing: true,
           followUpOpen: true,
@@ -661,7 +594,7 @@ describe("buildSidebarNavigation", () => {
 
   it("forwards last activity when the source includes updatedAt", () => {
     expect(
-      buildChatThreadNavigation([
+      buildFolderlessThreadNavigation([
         {
           readSequence: 0,
           threadId: "00000000-0000-4000-8000-000000000101",
@@ -680,7 +613,7 @@ describe("buildSidebarNavigation", () => {
 
   it("forwards the source provider instance so the shared row can resolve its mark", () => {
     expect(
-      buildChatThreadNavigation([
+      buildFolderlessThreadNavigation([
         {
           providerInstanceId: "00000000-0000-4000-8000-000000000901",
           readSequence: 0,
@@ -699,7 +632,7 @@ describe("buildSidebarNavigation", () => {
 
   it("passes lineageParentThreadId through when the source carries it", () => {
     expect(
-      buildChatThreadNavigation([
+      buildFolderlessThreadNavigation([
         {
           lineageParentThreadId: "00000000-0000-4000-8000-000000000100",
           readSequence: 0,
@@ -718,7 +651,7 @@ describe("buildSidebarNavigation", () => {
 
   it("omits lineageParentThreadId when the source does not carry it", () => {
     expect(
-      buildChatThreadNavigation([
+      buildFolderlessThreadNavigation([
         {
           readSequence: 0,
           threadId: "00000000-0000-4000-8000-000000000101",
@@ -730,7 +663,7 @@ describe("buildSidebarNavigation", () => {
 
   it("omits unread when lastSequence is absent", () => {
     expect(
-      buildChatThreadNavigation([
+      buildFolderlessThreadNavigation([
         {
           readSequence: 0,
           threadId: "00000000-0000-4000-8000-000000000101",
@@ -745,8 +678,7 @@ describe("buildSidebarNavigation", () => {
     ]);
   });
 
-  it("never emits a duplicate destination or another mode's new thread for any supported input", () => {
-    const modes: ReadonlyArray<OctantMode> = ["chat", "work", "code"];
+  it("never duplicates a destination or offers a hidden thread action", () => {
     const availability: ReadonlyArray<NavigationAvailability> = [
       "available",
       "disabled",
@@ -760,13 +692,8 @@ describe("buildSidebarNavigation", () => {
       "linear-issues",
       "projects",
     ] as const;
-    const allowedByMode: Record<OctantMode, ReadonlySet<SidebarNavigationDescriptorId>> = {
-      chat: new Set(["new-chat", ...places]),
-      work: new Set(["new-work-thread", ...places]),
-      code: new Set(["new-code-thread", ...places]),
-    };
-
-    for (const activeMode of modes) {
+    const allowed = new Set<SidebarNavigationDescriptorId>(["new-thread", ...places]);
+    for (const createThread of availability) {
       for (const threadBoard of availability) {
         for (const pullRequests of availability) {
           for (const githubIssues of availability) {
@@ -775,8 +702,7 @@ describe("buildSidebarNavigation", () => {
                 for (const automationsEnabled of [false, true]) {
                   for (const agentsCenterEnabled of [false, true]) {
                     const ids = descriptorIds({
-                      activeMode,
-                      createThread: "available",
+                      createThread,
                       inbox: threadBoard,
                       projects: "available",
                       threadBoard,
@@ -790,8 +716,9 @@ describe("buildSidebarNavigation", () => {
                     });
                     expect(new Set(ids).size).toBe(ids.length);
                     for (const id of ids) {
-                      expect(allowedByMode[activeMode].has(id)).toBe(true);
+                      expect(allowed.has(id)).toBe(true);
                     }
+                    expect(ids.includes("new-thread")).toBe(createThread === "available");
                     expect(ids.includes("artifact-library")).toBe(false);
                     expect(ids.includes("agents")).toBe(false);
                   }
@@ -811,9 +738,9 @@ function descriptorIds(
   return buildSidebarNavigation(input).map((descriptor) => descriptor.id);
 }
 
-describe("a Chat thread stopped on a usage limit", () => {
+describe("a thread without a folder stopped on a usage limit", () => {
   it("carries the host's limit fact onto its sidebar row", () => {
-    const [row] = buildChatThreadNavigation([
+    const [row] = buildFolderlessThreadNavigation([
       { threadId: "thread-a", title: "Planning", readSequence: 0, limited: {} },
     ]);
     expect(row?.limited).toEqual({});
@@ -856,7 +783,7 @@ describe("opening a drawn row from the keyboard", () => {
     code: [{ threadId: "code-1", title: "Code one", projectId: "project-c" }],
   };
 
-  it("opens a Chat row from Work and a Work row from Chat in the row's own mode", () => {
+  it("opens each thread with its own binding when switching between text and folder rows", () => {
     expect(drawnThreadToOpen(lists, { mode: "chat", threadId: "chat-1" })).toEqual({
       threadId: "chat-1",
       title: "Chat one",
@@ -881,7 +808,7 @@ describe("opening a drawn row from the keyboard", () => {
     });
   });
 
-  it("opens a Code row from the same list as existing conversations", () => {
+  it("opens a checkout row from the same list as existing conversations", () => {
     expect(drawnThreadToOpen(lists, { mode: "code", threadId: "code-1" })).toEqual({
       threadId: "code-1",
       title: "Code one",

@@ -118,11 +118,11 @@ describe("thread follow-up suggestions", () => {
       kind: "readable",
       projectId: null,
     }));
-    let chatEnabled = true;
+    let textThreadsEnabled = true;
     const route = createThreadNextMessagesRoutes({
       store,
       authorize,
-      settings: () => ({ enabled: true, modes: chatEnabled ? ["chat", "work"] : ["work"] }),
+      settings: () => ({ enabled: true, modes: textThreadsEnabled ? ["chat", "work"] : ["work"] }),
     });
     const dispatch = createAuthenticatedProductDispatch({ dispatch: route });
     const request = (mode = "chat") =>
@@ -151,9 +151,9 @@ describe("thread follow-up suggestions", () => {
       prediction: { turnId, messages: [reply.nextMessage, ...reply.nextMessageAlternatives] },
     });
     expect(await get("work")).toEqual({ ...empty, mode: "work" });
-    chatEnabled = false;
+    textThreadsEnabled = false;
     expect(await get()).toEqual(empty);
-    chatEnabled = true;
+    textThreadsEnabled = true;
     store.dismiss(threadId, turnId);
     expect(await get()).toEqual(empty);
     store.recordReply({ ...reply, followUps: undefined });
@@ -446,7 +446,7 @@ describe("thread follow-up suggestions", () => {
 
     const refusedCreation = await settle("activate", async () => ({
       kind: "refused",
-      message: "The host did not create the Chat thread.",
+      message: "The host did not create the thread.",
     }));
     expect(refusedCreation).toMatchObject({ status: 409, body: { kind: "follow-up-refused" } });
     expect(store.read(threadId)?.activatedFollowUpIds).toEqual([]);

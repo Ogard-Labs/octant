@@ -2,7 +2,7 @@ import {
   ThreadExternalContentClearOutcome,
   ThreadExternalContentState,
   decodeHostAnswer,
-  type OctantMode,
+  type ThreadRoute,
 } from "@octant/contracts";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
 
@@ -15,7 +15,7 @@ export type { ThreadExternalContentClearOutcome, ThreadExternalContentState };
  */
 export async function readMobileThreadExternalContent(input: {
   readonly transport: MobileRemoteTransport;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   readonly signal?: AbortSignal | undefined;
 }): Promise<ThreadExternalContentState | undefined> {
@@ -45,7 +45,7 @@ export async function readMobileThreadExternalContent(input: {
  */
 export async function clearMobileThreadExternalContent(input: {
   readonly transport: MobileRemoteTransport;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   readonly expectedVersion: number;
   readonly signal?: AbortSignal | undefined;

@@ -227,7 +227,7 @@ export class CommandCredentialBindings {
       (entry) => entry.context.windowId === windowId && entry.operationId === operationId,
     );
     if (replay !== undefined && !this.#visible(replay))
-      return refused("unauthorized", "This request is no longer available to this Code task.");
+      return refused("unauthorized", "This request is no longer available to this thread.");
     if (replay !== undefined)
       return replay.context.threadId === threadId &&
         String(replay.request.binding.bindingId) === bindingId
@@ -246,7 +246,7 @@ export class CommandCredentialBindings {
       String(binding.definition.projectId) !== context.projectId ||
       this.#bindings.get(bindingId) !== binding
     )
-      return refused("unauthorized", "This command is not available to this Code task.");
+      return refused("unauthorized", "This command is not available to this thread.");
     if (!commandCredentialPostureAllowed(context.executionPolicy))
       return refused(
         "posture-unsupported",
@@ -304,7 +304,7 @@ export class CommandCredentialBindings {
     if (entry === undefined || entry.context.windowId !== windowId)
       return refused("unauthorized", "This request is not available to this window.");
     if (!this.#visible(entry))
-      return refused("unauthorized", "This request is no longer available to this Code task.");
+      return refused("unauthorized", "This request is no longer available to this thread.");
     if (entry.state !== "pending")
       return this.#published(entry, entry.receipt ?? (await entry.wait));
     if (!this.#current(entry))
@@ -411,7 +411,7 @@ export class CommandCredentialBindings {
   #published(entry: Pending, receipt: CommandCredentialReceipt): CommandCredentialResult {
     return this.#visible(entry)
       ? receipt
-      : refused("unauthorized", "This request is no longer available to this Code task.");
+      : refused("unauthorized", "This request is no longer available to this thread.");
   }
 
   windowRevoked(windowId: string): void {

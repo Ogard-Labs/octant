@@ -1,5 +1,6 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type { RemoteSessionBridge } from "@octant/client-runtime";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import { decodeMentionableThreadId } from "@octant/contracts";
 import { decodeStableHostId } from "@octant/contracts/remote-access";
 import { decodeProjectSummary } from "@octant/contracts/projects";
@@ -8,17 +9,19 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   chats,
-  codeThreadId,
+  checkoutThreadId,
   codes,
   projectId,
   projects,
   providersWithToolModel,
 } from "../App.test-fixtures";
-import { GuardrailDefaultsContext } from "../code/GuardrailLevelIndicator";
+import { GuardrailDefaultsContext } from "../checkout/GuardrailLevelIndicator";
 import { readyPairedBridge } from "../host/pairedComputerTestBridge.test-support";
 import { createRemoteProductClients } from "../remote/remoteProductClients";
 import { RemoteTodoDraft } from "./RemoteTodoDraft";
-const ports = vi.hoisted(() => ({ clients: {} as { code?: CodeClient; [key: string]: unknown } }));
+const ports = vi.hoisted(() => ({
+  clients: {} as { code?: CheckoutThreadClient; [key: string]: unknown },
+}));
 vi.mock("../remote/remoteProductClients", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../remote/remoteProductClients")>()),
   createRemoteProductClients: vi.fn(
@@ -85,7 +88,7 @@ describe("the ordinary composer on a paired computer", () => {
       const chat = chats();
       const base = codes();
       const settingsRead = Promise.withResolvers<void>();
-      const code: CodeClient = {
+      const code: CheckoutThreadClient = {
         ...base,
         bootstrap: async (...input) => {
           await settingsRead.promise;
@@ -142,15 +145,15 @@ describe("the ordinary composer on a paired computer", () => {
       }
       expect(chat.execute).not.toHaveBeenCalled();
       expect(code.execute).not.toHaveBeenCalledWith(
-        expect.objectContaining({ kind: "create-code-thread" }),
+        expect.objectContaining({ kind: THREAD_COMMAND.checkout.create }),
       );
       expect(code.execute).not.toHaveBeenCalledWith(
-        expect.objectContaining({ kind: "create-managed-code-thread" }),
+        expect.objectContaining({ kind: THREAD_COMMAND.checkout.createManaged }),
       );
     },
   );
 
-  it("renders a destination turn received while polling a linked Code thread", async () => {
+  it("renders a destination turn received while polling a linked checkout thread", async () => {
     vi.clearAllMocks();
     const project = decodeProjectSummary({
       id: String(projectId),
@@ -168,11 +171,11 @@ describe("the ordinary composer on a paired computer", () => {
     });
     const destinationLink = {
       hostId: decodeStableHostId(hostId),
-      threadId: decodeMentionableThreadId(String(codeThreadId)),
+      threadId: decodeMentionableThreadId(String(checkoutThreadId)),
       mode: "code" as const,
     };
     const baseCode = codes();
-    const initialView = await baseCode.thread(codeThreadId);
+    const initialView = await baseCode.thread(checkoutThreadId);
     let received = false;
     let subscriptionCount = 0;
     const updatedThread = {
@@ -181,7 +184,7 @@ describe("the ordinary composer on a paired computer", () => {
       updatedAt: "2026-11-16T10:01:00.000Z" as never,
     };
     const frame = {
-      threadId: codeThreadId,
+      threadId: checkoutThreadId,
       sequence: 1,
       event: { kind: "thread-updated", thread: updatedThread },
     } as never;
@@ -208,7 +211,7 @@ describe("the ordinary composer on a paired computer", () => {
       startedAt: now as never,
       updatedAt: now as never,
     };
-    const readOperationContent: CodeClient["operationContent"] = async (
+    const readOperationContent: CheckoutThreadClient["operationContent"] = async (
       _threadId,
       _operationId,
       contentId,
@@ -218,7 +221,7 @@ describe("the ordinary composer on a paired computer", () => {
           ? "The linked Code thread prompt."
           : "A destination turn arrived.",
       );
-    const code: CodeClient = {
+    const code: CheckoutThreadClient = {
       ...baseCode,
       subscribe: vi.fn(async function* (_threadId, _afterSequence, signal) {
         subscriptionCount += 1;
@@ -238,7 +241,7 @@ describe("the ordinary composer on a paired computer", () => {
       })),
       conversation: vi.fn(async () => ({
         version: 3 as const,
-        threadId: codeThreadId,
+        threadId: checkoutThreadId,
         turns: received ? [destinationTurn] : [],
         nextCursor: received ? 1 : 0,
         hasMore: false,
@@ -283,7 +286,7 @@ describe("the ordinary composer on a paired computer", () => {
     expect(code.subscribe).toHaveBeenCalledTimes(2);
   });
 
-  it("loads thread video clips when opening a linked Code thread at Read only access", async () => {
+  it("loads thread video clips when opening a linked checkout thread at Read only access", async () => {
     vi.clearAllMocks();
     const project = decodeProjectSummary({
       id: projectId,
@@ -302,7 +305,7 @@ describe("the ordinary composer on a paired computer", () => {
     const destinationLink = {
       hostId: decodeStableHostId(hostId),
       mode: "code" as const,
-      threadId: decodeMentionableThreadId(codeThreadId),
+      threadId: decodeMentionableThreadId(checkoutThreadId),
     };
     const sent: URL[] = [];
     const bridge = await readyPairedBridge(sent, {
@@ -353,8 +356,8 @@ describe("the ordinary composer on a paired computer", () => {
 
     await waitFor(() =>
       expect(listVideo).toHaveBeenCalledWith({
-        threadKind: "code-thread",
-        scopeId: codeThreadId,
+        threadKind: "thread.checkout",
+        scopeId: checkoutThreadId,
       }),
     );
   });

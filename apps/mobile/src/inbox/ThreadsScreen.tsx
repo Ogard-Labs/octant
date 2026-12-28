@@ -79,7 +79,7 @@ const THREAD_ROLE_OPTIONS = [
   { id: "coordinators", label: t("Coordinators") },
 ] as const;
 
-/** Chat, Work and Code threads from every paired computer, in one list. */
+/** Text, folder and checkout threads from every paired computer, in one list. */
 export function ThreadsScreen(props: {
   readonly onOpenOverview?: (() => void) | undefined;
   readonly onOpenActivity?: ((viewId?: string) => void) | undefined;
@@ -119,7 +119,7 @@ export function ThreadsScreen(props: {
   const [viewsOpen, setViewsOpen] = useState(false);
   const [addingProject, setAddingProject] = useState(false);
   const projectComputers = useProjectComputers();
-  const { startCodeThreadFromProject } = useNewThread();
+  const { startCheckoutThreadFromProject } = useNewThread();
   const shared = useThreadViews();
   const threadFolders = useThreadFolders();
   const arrangementChoice = useThreadArrangementChoice(props.onSelectArrangement);
@@ -1013,7 +1013,7 @@ export function ThreadsScreen(props: {
             collectionId: undefined,
             project: { hostId, projectId: added },
           });
-          startCodeThreadFromProject({ hostId, projectId: added });
+          startCheckoutThreadFromProject({ hostId, projectId: added });
         }}
         startsOn={inboxHostFilter}
         visible={addingProject}

@@ -35,7 +35,7 @@ function lines(...answers: ReadonlyArray<string>) {
   return async () => queue.shift();
 }
 
-/** A Work turn's Browser call waiting on example.com, as the app's Browser route lists it. */
+/** A folder turn's Browser call waiting on example.com, as the app's Browser route lists it. */
 function workHost(
   decision: { status: number; body: unknown } = { status: 200, body: { accepted: true } },
 ) {
@@ -60,7 +60,7 @@ function workHost(
   });
 }
 
-/** A Code turn's Browser call waiting on example.com, as the host's pending-request list shows it. */
+/** A checkout turn's Browser call waiting on example.com, as the host's pending-request list shows it. */
 function codeHost(result: unknown = { kind: "provider-turn-state", state: "running" }) {
   return session((request) => {
     if (request.path === "/api/pending-requests") {
@@ -133,7 +133,7 @@ describe("site approvals in the terminal", () => {
     });
   });
 
-  it("lists only a Code turn's site asks from the host's pending requests and none for Chat", async () => {
+  it("lists only a checkout turn's site asks from the host's pending requests and none for Chat", async () => {
     const host = codeHost();
     // The provider's own approval to run a command is never offered as a site ask.
     expect(await listAgentSiteApprovals(host, "code", threadId)).toEqual([

@@ -1,12 +1,14 @@
+import { WIRE_THREAD_COMMAND } from "@octant/contracts/thread-wire";
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { describe, expect, it, vi } from "vitest";
 import { AggregateId, decodeHostAnswer } from "@octant/contracts";
 import { decodeStableHostId } from "@octant/contracts/remote-access";
 import { createHostUpdateClient } from "./hostUpdateClient";
-import { createChatClient } from "./chatClient";
-import { createCodeClient } from "./codeClient";
+import { createFolderlessThreadClient } from "./folderlessThreadClient";
+import { createCheckoutThreadClient } from "./checkoutThreadClient";
 import { RemoteConnectionError } from "./remoteConnection";
 import { createSpeechClient } from "./speechClient";
-import { createWorkThreadClient } from "./workThreadClient";
+import { createFolderThreadClient } from "./folderThreadClient";
 import { createInMemoryDeviceKeyStore } from "./remotePairingClient";
 import { createRemoteProductFetch } from "./remoteProductFetch";
 import { createRemoteSessionBridge } from "./remoteSessionBridge";
@@ -213,7 +215,7 @@ describe("remote product fetch", () => {
       fetch: createRemoteProductFetch({ bridge }),
       windowCapability: "",
     };
-    const chat = createChatClient(port);
+    const chat = createFolderlessThreadClient(port);
     await chat.navigation();
     requests.mockResolvedValueOnce(
       Response.json({ kind: "full", cursor: TICKET_ID, value: { threads: [] } }),
@@ -225,15 +227,15 @@ describe("remote product fetch", () => {
       .mockRejectedValueOnce(failure)
       .mockRejectedValueOnce(failure);
     await expect(chat.navigation()).rejects.toMatchObject({
-      name: "ChatClientFailure",
+      name: "FolderlessThreadClientFailure",
       category: "unavailable",
     });
-    await expect(createCodeClient(port).navigation()).rejects.toMatchObject({
-      name: "CodeClientFailure",
+    await expect(createCheckoutThreadClient(port).navigation()).rejects.toMatchObject({
+      name: "CheckoutThreadClientFailure",
       category: "disconnected",
     });
-    await expect(createWorkThreadClient(port).navigation()).rejects.toMatchObject({
-      name: "WorkThreadClientFailure",
+    await expect(createFolderThreadClient(port).navigation()).rejects.toMatchObject({
+      name: "FolderThreadClientFailure",
       status: 0,
     });
     await chat.navigation();
@@ -253,7 +255,7 @@ describe("remote product fetch", () => {
       const connection = bridge.connection();
       if (!connection) throw new Error("Expected the paired connection.");
       const requests = vi.spyOn(connection, "authenticatedFetch");
-      const chat = createChatClient({
+      const chat = createFolderlessThreadClient({
         baseUrl: ORIGIN,
         fetch: createRemoteProductFetch({ bridge }),
         windowCapability: "",
@@ -281,7 +283,7 @@ describe("remote product fetch", () => {
       .mockResolvedValueOnce(Response.json({ kind: "full", cursor: TICKET_ID, value }))
       .mockReturnValueOnce(pending.promise)
       .mockResolvedValueOnce(Response.json(value));
-    const chat = createChatClient({
+    const chat = createFolderlessThreadClient({
       baseUrl: ORIGIN,
       fetch: createRemoteProductFetch({ bridge }),
       windowCapability: "",
@@ -293,7 +295,7 @@ describe("remote product fetch", () => {
     connection.disconnect();
     await connection.reconnect();
     pending.resolve(Response.json(value));
-    await expect(delayed).rejects.toMatchObject({ name: "ChatClientFailure" });
+    await expect(delayed).rejects.toMatchObject({ name: "FolderlessThreadClientFailure" });
     await chat.navigation();
     expect(requests.mock.calls.map(([request]) => request.query)).toEqual([
       undefined,
@@ -340,7 +342,7 @@ describe("remote product fetch", () => {
       }
       return Response.json({ category: "unavailable" }, { status: 404 });
     });
-    const chat = createChatClient({
+    const chat = createFolderlessThreadClient({
       baseUrl: ORIGIN,
       fetch: createRemoteProductFetch({ bridge }),
       windowCapability: "never-sent",
@@ -348,7 +350,7 @@ describe("remote product fetch", () => {
 
     const bootstrap = await chat.bootstrap();
     const created = await chat.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       title: "From the browser",
       projectId: "30000000-0000-4000-8000-000000000001" as never,
     });
@@ -363,7 +365,7 @@ describe("remote product fetch", () => {
     }
     expect(seen[1]?.headers.get("content-type")).toBe("application/json");
     expect(seen[1]?.headers.get("x-octant-command-id")).toMatch(/^[0-9a-f-]{36}$/);
-    expect(seen[1]?.body).toMatchObject({ kind: "create-chat-thread" });
+    expect(seen[1]?.body).toMatchObject({ kind: WIRE_THREAD_COMMAND.text.create });
   });
 
   it("sends to the paired host whatever base URL the client was built with, and only its API", async () => {

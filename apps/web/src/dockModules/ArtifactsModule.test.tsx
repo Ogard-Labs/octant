@@ -167,7 +167,7 @@ it("opens the thread's active artifact directly and switches to the Project list
   expect(await screen.findByRole("button", { name: /Launch plan/ })).toBeVisible();
 });
 
-it("opens a Project-less Chat thread's own artifact without requiring a Project", async () => {
+it("opens a Project-less text thread's own artifact without requiring a Project", async () => {
   const threadId = "11111111-1111-4111-8111-111111111112";
   const canvasClient = {
     threadReferenceCards: vi.fn(async () => ({
@@ -226,7 +226,7 @@ it("opens a Project-less Chat thread's own artifact without requiring a Project"
   expect(screen.queryByText("Artifact is unavailable")).toBeNull();
 });
 
-it("lists a Project-less Chat thread's artifacts by name and opens the one chosen", async () => {
+it("lists a Project-less text thread's artifacts by name and opens the one chosen", async () => {
   const threadId = "11111111-1111-4111-8111-111111111113";
   const card = (suffix: string, title: string) => ({
     schemaVersion: 1 as const,
@@ -439,7 +439,7 @@ it("forwards live agentEditing and live revision updates when the dock thread ru
   expect(bar.getByRole("button", { name: "All artifacts" })).toBeVisible();
 });
 
-it("shows an honest empty state and surfaces createError for a Project-less Chat thread with no artifacts yet", async () => {
+it("shows an honest empty state and surfaces createError for a Project-less text thread with no artifacts yet", async () => {
   const threadId = "11111111-1111-4111-8111-111111111114";
   const create = vi.fn(async () => ({
     kind: "denied" as const,

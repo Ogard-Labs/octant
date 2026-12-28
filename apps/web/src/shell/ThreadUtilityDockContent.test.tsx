@@ -3,7 +3,7 @@ import { buildTarget } from "../preview/previewViewTestModel";
 import { act, configure, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { decodeCodeProjectPullRequestView } from "@octant/contracts";
-import { createCodeClient } from "@octant/client-runtime/code-client";
+import { createCheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import { decodeProjectId } from "@octant/contracts/projects";
 import { describe, expect, it, vi } from "vitest";
 import { ThreadUtilityDockContent } from "./ThreadUtilityDockContent";
@@ -14,7 +14,7 @@ import { decodeBindingRevisionId } from "@octant/contracts/projects";
 // about 750ms for Files on its own, which left the default 1s wait no margin.
 configure({ asyncUtilTimeout: 5000 });
 
-vi.mock("../code/CodeWorkspaceTab", () => ({
+vi.mock("../checkout/CodeWorkspaceTab", () => ({
   default: (props: { readonly tab: { readonly kind: string; readonly projectPath?: string } }) => (
     <p>{`${props.tab.kind}:${props.tab.projectPath ?? "none"}`}</p>
   ),
@@ -31,21 +31,21 @@ vi.mock("../browser/BrowserWorkspace", () => ({
 }));
 
 const threadId = "10000000-0000-4000-8000-000000000001";
-const codeThreadView = {
+const checkoutThreadView = {
   thread: { id: threadId },
   checkout: { id: "20000000-0000-4000-8000-000000000002" },
 } as never;
-const codeController = { activeView: codeThreadView, client: {} } as never;
+const checkoutThreadController = { activeView: checkoutThreadView, client: {} } as never;
 
 function props() {
   return {
     appleProjectPath: "App/App.xcodeproj",
     appleToolchainClient: {} as never,
-    chatClient: {} as never,
-    chatReadCursorStore: { read: vi.fn(), write: vi.fn() } as never,
-    codeClient: {} as never,
-    codeController,
-    codeThreadView,
+    folderlessThreadClient: {} as never,
+    folderlessThreadReadCursorStore: { read: vi.fn(), write: vi.fn() } as never,
+    checkoutThreadClient: {} as never,
+    checkoutThreadController,
+    checkoutThreadView,
     onOpenFile: vi.fn(),
     onSidecarOpened: vi.fn(),
     subject: { mode: "code" as const, threadId },
@@ -92,7 +92,7 @@ describe("thread utility dock content", () => {
       <ServerCodeProjectsContext.Provider
         value={{
           projects: [],
-          workProjects: [
+          folderProjects: [
             {
               projectId,
               name: "Notes",
@@ -255,7 +255,7 @@ describe("thread utility dock content", () => {
     expect(await screen.findByText("iOS Simulator can't open here")).toBeVisible();
   });
 
-  it("renders the read-only cited files viewer when Files is open on a Chat thread", async () => {
+  it("renders the read-only cited files viewer when Files is open on a text thread", async () => {
     render(
       <ThreadUtilityDockContent
         {...props()}
@@ -324,7 +324,7 @@ describe("thread utility dock content", () => {
     render(
       <ThreadUtilityDockContent
         {...props()}
-        codeClient={
+        checkoutThreadClient={
           {
             queryProjectPullRequests: vi.fn(async () => view),
             refreshProjectPullRequests: vi.fn(async () => view),
@@ -354,7 +354,7 @@ describe("thread utility dock content", () => {
   it("includes GitLab in the local dock's Project list and offers Babysit there", async () => {
     const projectId = decodeProjectId("10000000-0000-4000-8000-000000000001");
     const serverUrl = "http://127.0.0.1";
-    const codeClient = createCodeClient({
+    const checkoutThreadClient = createCheckoutThreadClient({
       baseUrl: serverUrl,
       windowCapability: "test",
       fetch: vi.fn(),
@@ -367,7 +367,7 @@ describe("thread utility dock content", () => {
       repositoryName: "app",
     };
     const generatedAt = "2026-09-08T00:00:00.000Z";
-    const query = vi.spyOn(codeClient, "queryProjectPullRequests").mockResolvedValue(
+    const query = vi.spyOn(checkoutThreadClient, "queryProjectPullRequests").mockResolvedValue(
       decodeCodeProjectPullRequestView({
         version: 1,
         query: { version: 1, forges: ["gitlab"] },
@@ -398,7 +398,7 @@ describe("thread utility dock content", () => {
     render(
       <ThreadUtilityDockContent
         {...props()}
-        codeClient={codeClient}
+        checkoutThreadClient={checkoutThreadClient}
         serverUrl={serverUrl}
         windowCapability="test"
         subject={{ mode: "code", threadId, projectId, hostId: "local" }}
@@ -423,7 +423,7 @@ describe("thread utility dock content", () => {
     render(
       <ThreadUtilityDockContent
         {...props()}
-        codeController={{ client: {} } as never}
+        checkoutThreadController={{ client: {} } as never}
         surface="terminal"
       />,
     );
@@ -475,7 +475,7 @@ describe("thread utility dock content", () => {
     expect(stop).not.toHaveBeenCalled();
   });
 
-  it("opens Review for the Code thread without a workspace diff tab", async () => {
+  it("opens Review for the checkout thread without a workspace diff tab", async () => {
     render(<ThreadUtilityDockContent {...props()} surface="review" />);
     expect(await screen.findByRole("alert")).toHaveTextContent("Git status is unavailable");
     expect(screen.queryByText(/code-diff/)).not.toBeInTheDocument();
@@ -502,7 +502,7 @@ describe("thread utility dock content", () => {
     expect(screen.queryByRole("button", { name: "Propose plan" })).not.toBeInTheDocument();
   });
 
-  it("renders the Android emulator pane from a Code thread without an Xcode project", async () => {
+  it("renders the Android emulator pane from a checkout thread without an Xcode project", async () => {
     render(
       <ThreadUtilityDockContent
         {...props()}

@@ -41,7 +41,7 @@ export function chosenReasoningLabel(
  * host replaces the thread's values with what it is sent, so a cleared
  * choice goes as an empty set, not as nothing.
  */
-export function chatSettingsToSend(input: {
+export function folderlessSettingsToSend(input: {
   readonly settings: ReadonlyArray<ProviderModelOption> | undefined;
   /** What the person chose here; absent until they choose. */
   readonly chosen: ProviderModelOptionValues | undefined;

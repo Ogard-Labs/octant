@@ -7,7 +7,7 @@ import {
 } from "@octant/contracts/canvas";
 import { decodeCanvasContextSelection } from "@octant/contracts/canvasContext";
 import { enqueueCanvasCommentTurn } from "../canvasCommentAgentTurn";
-import { chatProvenance } from "../test-fixtures";
+import { folderlessProvenance } from "../test-fixtures";
 import {
   buildDesignStudioHost,
   designStudioDirectionId,
@@ -47,7 +47,7 @@ function canvas(blocks: ReadonlyArray<Record<string, unknown>>): CanvasDefinitio
   return decodeCanvasDefinition({
     schemaVersion: CANVAS_SCHEMA_VERSION,
     title: "Launch / site",
-    provenance: { ...chatProvenance, mode: "work" },
+    provenance: { ...folderlessProvenance, mode: "work" },
     sourceManifest: [],
     blocks,
   });
@@ -650,11 +650,11 @@ describe("Design Studio host", () => {
     ).toBeUndefined();
   });
 
-  it("hands the design to a Code thread draft, sending nothing itself", () => {
-    const startCodeThread = vi.fn();
-    const host = buildDesignStudioHost(hostInput(canvas([design("a")]), { startCodeThread }));
+  it("hands the design to a checkout thread draft, sending nothing itself", () => {
+    const startCheckoutThread = vi.fn();
+    const host = buildDesignStudioHost(hostInput(canvas([design("a")]), { startCheckoutThread }));
     host.buildInCode?.({ blockId: "a", frameIds: ["pricing"] });
-    expect(startCodeThread).toHaveBeenCalledWith(
+    expect(startCheckoutThread).toHaveBeenCalledWith(
       expect.stringContaining('Frames to build: frame "Pricing" (frameId pricing).'),
     );
   });

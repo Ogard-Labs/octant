@@ -62,7 +62,7 @@ export interface ThreadHookInput {
   readonly shown?: boolean;
 }
 
-/** What a re-read of a Work or Code thread found, for the live loop's pace. */
+/** What a re-read of a folder or checkout thread found, for the live loop's pace. */
 export type { LiveRefreshOutcome } from "../threadRefreshPolicy";
 
 export interface RefreshOptions {

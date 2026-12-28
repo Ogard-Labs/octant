@@ -19,45 +19,45 @@ import {
   levelWithinProjectLimit,
   projectAccessLimitName,
   projectLimitRefusal,
-  workAccessWithinProjectLimit,
+  folderThreadAccessWithinProjectLimit,
   isWindowsStrictConfinedTurn,
   windowsProviderLaunch,
   windowsStrictRuntimeRefusal,
   WINDOWS_KEPT_SANDBOX_REFUSAL,
   WINDOWS_SANDBOX_OPERATION_REFUSAL,
-  WINDOWS_STRICT_CHAT_REFUSAL,
+  WINDOWS_STRICT_FOLDERLESS_REFUSAL,
   WINDOWS_STRICT_REFUSAL,
   outsideContentRecordedOnly,
   permissionModeOf,
-  permissionModeOfWorkAccess,
+  permissionModeOfFolderThreadAccess,
   refusesFullAccessSandbox,
   resolveStrict,
-  clampWorkAccess,
+  clampFolderThreadAccess,
   chosenAutoReviewer,
   resolveAutoReviewer,
   resolveGuardrail,
   shieldReviewsPrompts,
   shieldRoutesApprovals,
   threadAccessOf,
-  workAccessOfPermissionMode,
-  workThreadAccessOf,
-  workTurnCapabilityFacts,
+  folderThreadAccessOfPermissionMode,
+  folderAccessOf,
+  folderTurnCapabilityFacts,
   workLevelChangeTarget,
-  workThreadAccessOfMode,
-  workProjectNewThreadAccess,
+  folderAccessOfMode,
+  folderProjectNewThreadAccess,
 } from "./guardrailPolicy";
 
 const claudeOrCodex = { providerReview: true, providerSandbox: true } as const;
 const wrappedRuntime = { providerReview: false, providerSandbox: false } as const;
 
 describe("guardrail levels", () => {
-  it("starts a Work Project's new threads at its own mode, else the saved Work default, else Ask first", () => {
-    expect(workProjectNewThreadAccess({ defaultPermissionMode: "full-access" }, "auto")).toBe(
+  it("starts a folder Project's new threads at its own mode, else the saved Work default, else Ask first", () => {
+    expect(folderProjectNewThreadAccess({ defaultPermissionMode: "full-access" }, "auto")).toBe(
       "full-access",
     );
-    expect(workProjectNewThreadAccess({}, "auto")).toBe("auto");
-    // Settings › Threads never saved: new Work threads start at Ask first.
-    expect(workProjectNewThreadAccess({}, undefined)).toBe("ask-first");
+    expect(folderProjectNewThreadAccess({}, "auto")).toBe("auto");
+    // Settings › Threads never saved: new folder threads start at Ask first.
+    expect(folderProjectNewThreadAccess({}, undefined)).toBe("ask-first");
   });
 
   it("maps every stored posture onto one level, so old journals replay onto the same level", () => {
@@ -469,7 +469,7 @@ describe("levels on a Windows host (Windows Strict, phase 1)", () => {
             strict,
             driverKind: "codex",
           }),
-        ).toEqual({ status: "refused", reason: WINDOWS_STRICT_CHAT_REFUSAL });
+        ).toEqual({ status: "refused", reason: WINDOWS_STRICT_FOLDERLESS_REFUSAL });
       }
       expect(
         windowsProviderLaunch({
@@ -512,34 +512,34 @@ describe("levels on a Windows host (Windows Strict, phase 1)", () => {
 
 describe("Work levels", () => {
   it("stores each Work level as the Code mode of the same name", () => {
-    expect(workThreadAccessOf("ask-first")).toEqual(threadAccessOf("ask-first"));
-    expect(workThreadAccessOf("auto")).toEqual(threadAccessOf("auto"));
-    expect(workThreadAccessOf("auto-accept-edits")).toEqual(threadAccessOf("accept-edits"));
-    expect(workThreadAccessOf("full-access")).toEqual(threadAccessOf("full-access"));
-    expect(workThreadAccessOf("plan")).toEqual(threadAccessOf("plan"));
+    expect(folderAccessOf("ask-first")).toEqual(threadAccessOf("ask-first"));
+    expect(folderAccessOf("auto")).toEqual(threadAccessOf("auto"));
+    expect(folderAccessOf("auto-accept-edits")).toEqual(threadAccessOf("accept-edits"));
+    expect(folderAccessOf("full-access")).toEqual(threadAccessOf("full-access"));
+    expect(folderAccessOf("plan")).toEqual(threadAccessOf("plan"));
     // Plan is a Work default as any other level is (maintainer decision, 2026-11-21).
-    expect(workAccessOfPermissionMode("plan")).toBe("plan");
-    expect(workThreadAccessOfMode("plan")).toBe("plan");
-    expect(workAccessOfPermissionMode("accept-edits")).toBe("auto-accept-edits");
+    expect(folderThreadAccessOfPermissionMode("plan")).toBe("plan");
+    expect(folderAccessOfMode("plan")).toBe("plan");
+    expect(folderThreadAccessOfPermissionMode("accept-edits")).toBe("auto-accept-edits");
   });
 
   it("maps each Work level back to the Code mode that stands for it", () => {
     for (const mode of ["auto", "ask-first", "accept-edits", "plan", "full-access"] as const) {
-      expect(permissionModeOfWorkAccess(workThreadAccessOfMode(mode))).toBe(mode);
+      expect(permissionModeOfFolderThreadAccess(folderAccessOfMode(mode))).toBe(mode);
     }
   });
 
-  it("records shell and Git at the level a Work turn ran with", () => {
-    expect(workTurnCapabilityFacts("ask-first")).toMatchObject({
+  it("records shell and Git at the level a folder turn ran with", () => {
+    expect(folderTurnCapabilityFacts("ask-first")).toMatchObject({
       shell: "guarded",
       git: "guarded",
       confinement: "project-root-confined",
     });
-    expect(workTurnCapabilityFacts("auto")).toMatchObject({
+    expect(folderTurnCapabilityFacts("auto")).toMatchObject({
       shell: "provider-review",
       git: "provider-review",
     });
-    expect(workTurnCapabilityFacts("full-access")).toMatchObject({
+    expect(folderTurnCapabilityFacts("full-access")).toMatchObject({
       shell: "full-access",
       git: "full-access",
       confinement: "unconfined",
@@ -548,19 +548,19 @@ describe("Work levels", () => {
     });
   });
 
-  it("never lets a caller's ceiling widen a Work turn", () => {
-    expect(clampWorkAccess("full-access", "ask-first")).toBe("ask-first");
-    expect(clampWorkAccess("full-access", "auto-accept-edits")).toBe("auto-accept-edits");
-    expect(clampWorkAccess("auto-accept-edits", "full-access")).toBe("auto-accept-edits");
-    expect(clampWorkAccess("auto", "auto-accept-edits")).toBe("ask-first");
-    expect(clampWorkAccess("ask-first", "full-access")).toBe("ask-first");
-    expect(clampWorkAccess("auto", "auto")).toBe("auto");
-    expect(clampWorkAccess("plan", "full-access")).toBe("plan");
-    expect(clampWorkAccess("full-access", "plan")).toBe("plan");
+  it("never lets a caller's ceiling widen a folder turn", () => {
+    expect(clampFolderThreadAccess("full-access", "ask-first")).toBe("ask-first");
+    expect(clampFolderThreadAccess("full-access", "auto-accept-edits")).toBe("auto-accept-edits");
+    expect(clampFolderThreadAccess("auto-accept-edits", "full-access")).toBe("auto-accept-edits");
+    expect(clampFolderThreadAccess("auto", "auto-accept-edits")).toBe("ask-first");
+    expect(clampFolderThreadAccess("ask-first", "full-access")).toBe("ask-first");
+    expect(clampFolderThreadAccess("auto", "auto")).toBe("auto");
+    expect(clampFolderThreadAccess("plan", "full-access")).toBe("plan");
+    expect(clampFolderThreadAccess("full-access", "plan")).toBe("plan");
   });
 
   it("records a Plan turn with neither shell nor Git", () => {
-    expect(workTurnCapabilityFacts("plan")).toMatchObject({
+    expect(folderTurnCapabilityFacts("plan")).toMatchObject({
       shell: "denied",
       git: "denied",
       confinement: "project-root-confined",
@@ -644,11 +644,11 @@ describe("a Project's highest level", () => {
   });
 
   it("holds a Work level the same way", () => {
-    expect(workAccessWithinProjectLimit("full-access", "no-full-access")).toBe("ask-first");
-    expect(workAccessWithinProjectLimit("auto", "no-full-access")).toBe("auto");
-    expect(workAccessWithinProjectLimit("auto", "ask-first")).toBe("ask-first");
-    expect(workAccessWithinProjectLimit("plan", "ask-first")).toBe("plan");
-    expect(workAccessWithinProjectLimit("full-access", undefined)).toBe("full-access");
+    expect(folderThreadAccessWithinProjectLimit("full-access", "no-full-access")).toBe("ask-first");
+    expect(folderThreadAccessWithinProjectLimit("auto", "no-full-access")).toBe("auto");
+    expect(folderThreadAccessWithinProjectLimit("auto", "ask-first")).toBe("ask-first");
+    expect(folderThreadAccessWithinProjectLimit("plan", "ask-first")).toBe("plan");
+    expect(folderThreadAccessWithinProjectLimit("full-access", undefined)).toBe("full-access");
   });
 
   it("holds the level new threads start at, wherever that level comes from", () => {
@@ -674,7 +674,7 @@ describe("a Project's highest level", () => {
         settings: { defaultAccess: "auto" },
       }),
     ).toBe("ask-first");
-    expect(workProjectNewThreadAccess({ accessLimit: "no-full-access" }, "full-access")).toBe(
+    expect(folderProjectNewThreadAccess({ accessLimit: "no-full-access" }, "full-access")).toBe(
       "ask-first",
     );
   });
@@ -797,7 +797,7 @@ describe("who reviews at Auto", () => {
 });
 
 describe("outside content at each level", () => {
-  it("is recorded only for a Work or Code thread at Full access, and gates everywhere else", () => {
+  it("is recorded only for a folder or checkout thread at Full access, and gates everywhere else", () => {
     for (const mode of ["work", "code"] as const) {
       expect(outsideContentRecordedOnly({ mode, executionPolicy: "full-access" })).toBe(true);
       for (const executionPolicy of ["approval-gated", "auto-accept-edits", "plan"] as const) {
@@ -835,7 +835,7 @@ describe("lowering and scope", () => {
     expect(threadAccessRaised("auto", "auto")).toBe(false);
   });
 
-  it("starts a Work thread at its Project's mode, else Work's default, else Ask first", () => {
+  it("starts a folder thread at its Project's mode, else Work's default, else Ask first", () => {
     const settings = { defaultAccess: "auto" } as const;
     expect(
       defaultWorkPermissionModeFor({ project: { defaultPermissionMode: "full-access" }, settings }),

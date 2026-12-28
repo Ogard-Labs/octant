@@ -1,5 +1,6 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { PaneId } from "@octant/contracts/shell";
 import { useCallback, useMemo, useRef, useState } from "react";
@@ -23,7 +24,7 @@ interface DraftSession {
   readonly closeWorkspaceReaders: () => void;
   readonly clearCodeSelection: () => void;
   readonly clearTodoStart: () => void;
-  readonly clearLinkedModel: (mode: OctantMode) => void;
+  readonly clearLinkedModel: (mode: ThreadRoute) => void;
 }
 
 // Project choices and the unsent draft survive a composer unmount. Only the
@@ -60,7 +61,7 @@ export function useNewThreadDraftSession({
    * `takeIn` is a kept draft for the composer that starts over to take in.
    */
   function resetNewTaskDraft(
-    mode: OctantMode,
+    mode: ThreadRoute,
     paneId?: PaneId,
     outcome: "keep" | "sent" | "discarded" = "keep",
     takeIn?: SavedComposerDraft,
@@ -82,7 +83,7 @@ export function useNewThreadDraftSession({
       // that starts over. Handed over at once, it reached the one being left
       // while its words were still being kept, and landed under them.
       setPendingSavedDraft(takeIn);
-      if (mode === "code") clearCodeSelection();
+      if (mode === THREAD_ROUTE.checkout) clearCodeSelection();
       clearLinkedModel(mode);
     };
     if (outcome === "keep") {
@@ -142,7 +143,7 @@ export function useNewThreadDraftSession({
     } else if (!sentDraft) {
       clearTodoStart();
       if (paneId !== undefined) discardNewTaskDraftForPane(newTaskDrafts, mode, String(paneId));
-      if (mode === "code") clearCodeSelection();
+      if (mode === THREAD_ROUTE.checkout) clearCodeSelection();
     }
     return { status: "nothing" };
   }
@@ -156,13 +157,13 @@ export function useNewThreadDraftSession({
    */
   const draftProjectBinding = useRef<Promise<void> | undefined>(undefined);
   const [draftProjectSelection, setDraftProjectSelection] = useState<
-    Partial<Readonly<Record<OctantMode, ProjectId>>>
+    Partial<Readonly<Record<ThreadRoute, ProjectId>>>
   >({});
   const draftProjectSelectionRef = useRef(draftProjectSelection);
   draftProjectSelectionRef.current = draftProjectSelection;
   // New thread's list of Projects, open for this mode.
   const [newThreadProjectList, setNewThreadProjectList] = useState<{
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly coordinator: boolean;
   }>();
   // A Draft row's saved draft, waiting for New thread's composer to take it in.

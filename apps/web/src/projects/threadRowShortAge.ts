@@ -1,4 +1,4 @@
-import type { CodeCheckTarget, CodeCheckWait } from "@octant/contracts/code";
+import type { CodeCheckTarget, CodeCheckWait } from "@octant/contracts/checkout-threads";
 import {
   INDEFINITE_SNOOZE_UNTIL,
   snoozeClockOptions,

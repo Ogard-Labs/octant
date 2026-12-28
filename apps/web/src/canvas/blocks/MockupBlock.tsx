@@ -372,7 +372,7 @@ export function MockupBlock({
                 type="button"
                 variant="ghost"
               >
-                Attach to chat
+                Attach to thread
               </OctantButton>
             )}
             <OctantButton

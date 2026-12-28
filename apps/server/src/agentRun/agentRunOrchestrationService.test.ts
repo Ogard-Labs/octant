@@ -1715,7 +1715,7 @@ describe("managed child waiting for a provider slot", () => {
   });
 
   /**
-   * A provider that takes two requests at once, both held by Chat turns of
+   * A provider that takes two requests at once, both held by folderless turns of
    * other threads (or by the leads of the helpers under test), as an
    * unanswered question in a turn can hold one for a long time. Everything the
    * wait depends on is real: the capacity scheduler, the session runtime and
@@ -1765,7 +1765,7 @@ describe("managed child waiting for a provider slot", () => {
       );
       const submission = scheduler.submit({
         reservationId,
-        subject: decodeContextSubjectRef({ aggregateType: "chat-thread", aggregateId: threadId }),
+        subject: decodeContextSubjectRef({ aggregateType: "thread.text", aggregateId: threadId }),
         providerInstanceId,
         modelId: decodeProviderModelId("gpt-4o"),
         estimatedTokens: 10,
@@ -2210,7 +2210,7 @@ describe("managed child waiting for a provider slot", () => {
       expect(
         service.execute("local-window", {
           kind: "set-spend-ceiling",
-          scope: { kind: "thread", threadType: "chat-thread", threadId: String(ids.thread) },
+          scope: { kind: "thread", threadType: "thread.text", threadId: String(ids.thread) },
           expectedVersion: decodeAggregateVersion(0),
           policy: { turnBudget: 3 },
           window: { kind: "lifetime" },
@@ -2256,7 +2256,7 @@ describe("managed child waiting for a provider slot", () => {
         const submission = provider.scheduler.submit({
           reservationId: personsTurn,
           subject: decodeContextSubjectRef({
-            aggregateType: "chat-thread",
+            aggregateType: "thread.text",
             aggregateId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
           }),
           providerInstanceId: provider.providerInstanceId,

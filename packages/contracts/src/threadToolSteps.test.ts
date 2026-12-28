@@ -15,7 +15,7 @@ describe("the thread tool step contract", () => {
     expect(() => decodeThreadToolStep({ ...step, input: "cat ~/.ssh/id_rsa" })).toThrow();
   });
 
-  it("refuses a summary longer than a Code turn's tool step holds", () => {
+  it("refuses a summary longer than a checkout turn's tool step holds", () => {
     expect(() => decodeThreadToolStep({ ...step, summary: "x".repeat(2_049) })).toThrow();
   });
 

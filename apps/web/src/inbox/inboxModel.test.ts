@@ -41,7 +41,6 @@ describe("buildInboxAttentionItems", () => {
         signal({ threadId: "t3", reason: "question-asked", title: "Asking" }),
       ],
       new Map([["p1", "Octant"]]),
-      "code",
     );
     expect(items.map((item) => item.signal.reason)).toEqual([
       "approval-required",
@@ -59,7 +58,6 @@ describe("buildInboxAttentionItems", () => {
         signal({ threadId: "t1", reason: "question-asked" }),
       ],
       new Map(),
-      "code",
     );
     expect(items).toHaveLength(1);
   });
@@ -71,42 +69,31 @@ describe("buildInboxAttentionItems", () => {
         signal({ source: "work", reason: "question-asked" }),
       ],
       new Map(),
-      "code",
     );
     expect(items).toHaveLength(2);
   });
 
-  it("says where a thread from the other mode lives, and stays quiet for the current mode", () => {
+  it("names the Project without splitting threads by host mode", () => {
     const signals = [
-      signal({ threadId: "c1", source: "code", projectId: "code-project", title: "Code thread" }),
-      signal({ threadId: "w1", source: "work", projectId: "work-project", title: "Work thread" }),
-      signal({ threadId: "h1", source: "chat", projectId: "chat-project", title: "Chat thread" }),
+      signal({ threadId: "c1", source: "code", projectId: "code-project", title: "Release" }),
+      signal({ threadId: "w1", source: "work", projectId: "work-project", title: "Minutes" }),
+      signal({ threadId: "h1", source: "chat", projectId: "chat-project", title: "Brainstorm" }),
     ];
     const projectNames = new Map([
       ["code-project", "Octant"],
       ["work-project", "Notes"],
       ["chat-project", "Ideas"],
     ]);
-    const meta = (currentMode: "work" | "code") =>
-      buildInboxAttentionItems(signals, projectNames, currentMode).map(
-        (item) => `${item.signal.title}: ${inboxAttentionMeta(item)}`,
-      );
-
-    expect(meta("work")).toEqual([
-      "Chat thread: Input · Ideas",
-      "Code thread: Input · Octant · Code",
-      "Work thread: Input · Notes",
-    ]);
-    expect(meta("code")).toEqual([
-      "Chat thread: Input · Ideas · Work",
-      "Code thread: Input · Octant",
-      "Work thread: Input · Notes · Work",
+    expect(buildInboxAttentionItems(signals, projectNames).map(inboxAttentionMeta)).toEqual([
+      "Input · Ideas",
+      "Input · Notes",
+      "Input · Octant",
     ]);
   });
 
-  it("still names the mode of a thread whose Project is not known", () => {
-    const [item] = buildInboxAttentionItems([signal({ source: "code" })], new Map(), "work");
-    expect(item === undefined ? undefined : inboxAttentionMeta(item)).toBe("Input · Code");
+  it("uses just the reason when the Project is not known", () => {
+    const [item] = buildInboxAttentionItems([signal({ source: "code" })], new Map());
+    expect(item === undefined ? undefined : inboxAttentionMeta(item)).toBe("Input");
   });
 });
 
@@ -202,7 +189,6 @@ describe("inbox filters", () => {
         signal({ threadId: "t3", reason: "follow-up-due" }),
       ],
       new Map(),
-      "code",
     ),
     NOW,
   );

@@ -1,12 +1,11 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   decodeAgentRunParentThreadId,
-  decodeChatThreadId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
   decodeWindowId,
   decodeWorkspaceTab,
   decodeWorkspaceTabId,
-  decodeWorkThreadId,
   decodeLayoutNodeId,
   decodePaneId,
   type WindowWorkspace,
@@ -20,8 +19,8 @@ const ids = {
   window: decodeWindowId("00000000-0000-4000-8000-00000000b001"),
   fullDevice: decodeWindowId("00000000-0000-4000-8000-00000000b002"),
   restrictedDevice: decodeWindowId("00000000-0000-4000-8000-00000000b003"),
-  chat: decodeChatThreadId("00000000-0000-4000-8000-00000000b010"),
-  code: decodeCodeThreadId("00000000-0000-4000-8000-00000000b030"),
+  chat: decodeThreadId("00000000-0000-4000-8000-00000000b010"),
+  code: decodeThreadId("00000000-0000-4000-8000-00000000b030"),
   project: decodeProjectId("00000000-0000-4000-8000-00000000b040"),
 };
 
@@ -33,21 +32,17 @@ function authority(input: {
   return createAgentRunRouteAuthority({
     persistence: {
       connection: { prepare: () => ({ get: () => undefined }) },
-      readChatThread: (threadId: unknown) =>
-        String(threadId) === String(ids.chat)
-          ? { id: ids.chat, projectId: undefined, toolsOff: input.toolsOff }
-          : undefined,
-      readCodeThread: (threadId: unknown) =>
-        String(threadId) === String(ids.code)
-          ? { id: ids.code, projectId: ids.project }
-          : undefined,
+      readThread: (id: unknown) => {
+        if (id === ids.chat) return { id, toolsOff: input.toolsOff };
+        if (id === ids.code) return { id, projectId: ids.project, checkoutId: "checkout" };
+        return undefined;
+      },
       readProject: (projectId: unknown) =>
         String(projectId) === String(ids.project)
           ? { id: ids.project, type: "code", lifecycle: input.projectLifecycle ?? "active" }
           : undefined,
     } as never,
     readWindowReach: () => input.workspace,
-    workThreadProjection: { read: () => undefined } as never,
     isPairedDeviceScope: (scopeId) =>
       String(scopeId) === String(ids.fullDevice) ||
       String(scopeId) === String(ids.restrictedDevice),
@@ -63,7 +58,7 @@ function codeRun() {
   } as never;
 }
 
-function chatWorkspaceHoldingTheChat(): WindowWorkspace {
+function folderlessWorkspaceHoldingTheChat(): WindowWorkspace {
   const workspace = defaultWindowWorkspace(ids.window);
   return {
     ...workspace,
@@ -74,7 +69,7 @@ function chatWorkspaceHoldingTheChat(): WindowWorkspace {
         nodeId: decodeLayoutNodeId("00000000-0000-4000-8000-00000000b072"),
         paneId: decodePaneId("00000000-0000-4000-8000-00000000b071"),
         surface: decodeWorkspaceTab({
-          kind: "chat-thread",
+          kind: "thread",
           id: decodeWorkspaceTabId("00000000-0000-4000-8000-00000000b070"),
           threadId: ids.chat,
           mode: "chat",
@@ -87,7 +82,7 @@ function chatWorkspaceHoldingTheChat(): WindowWorkspace {
 
 describe("AgentRun route authority", () => {
   it("keeps a Tools off parent out of agent routes for both its window and a Full device", async () => {
-    const routes = authority({ workspace: chatWorkspaceHoldingTheChat(), toolsOff: true });
+    const routes = authority({ workspace: folderlessWorkspaceHoldingTheChat(), toolsOff: true });
     for (const windowId of [ids.window, ids.fullDevice]) {
       expect(
         await routes.authorizeParentThread({
@@ -189,7 +184,7 @@ describe("AgentRun route authority", () => {
   it("still admits a window only to a thread its own workspace holds", async () => {
     const parentThreadId = decodeAgentRunParentThreadId(String(ids.chat));
     expect(
-      await authority({ workspace: chatWorkspaceHoldingTheChat() }).authorizeParentThread({
+      await authority({ workspace: folderlessWorkspaceHoldingTheChat() }).authorizeParentThread({
         parentThreadId,
         windowId: String(ids.window),
       }),
@@ -207,7 +202,7 @@ describe("AgentRun route authority", () => {
   });
 });
 
-describe("a Chat or Work turn asking its person through the host's card", () => {
+describe("a folderless or folder turn asking its person through the host's card", () => {
   it("files an agent's answer to a helper's question as an answer card and a helper start as a delegation card, each for one use", async () => {
     const filed: Array<{ readonly approvalClass: string; readonly singleUse?: boolean }> = [];
     const asks = agentsHostAsks(
@@ -244,17 +239,17 @@ describe("a Chat or Work turn asking its person through the host's card", () => 
 describe("whether model roles route a thread's helper that names no model", () => {
   const code = {
     ordinary: ids.code,
-    coordinator: decodeCodeThreadId("00000000-0000-4000-8000-00000000b031"),
-    worker: decodeCodeThreadId("00000000-0000-4000-8000-00000000b032"),
-    formerCoordinator: decodeCodeThreadId("00000000-0000-4000-8000-00000000b033"),
-    orphanedWorker: decodeCodeThreadId("00000000-0000-4000-8000-00000000b034"),
+    coordinator: decodeThreadId("00000000-0000-4000-8000-00000000b031"),
+    worker: decodeThreadId("00000000-0000-4000-8000-00000000b032"),
+    formerCoordinator: decodeThreadId("00000000-0000-4000-8000-00000000b033"),
+    orphanedWorker: decodeThreadId("00000000-0000-4000-8000-00000000b034"),
   };
   const work = {
-    ordinary: decodeWorkThreadId("00000000-0000-4000-8000-00000000b050"),
-    coordinator: decodeWorkThreadId("00000000-0000-4000-8000-00000000b051"),
-    worker: decodeWorkThreadId("00000000-0000-4000-8000-00000000b052"),
-    formerCoordinator: decodeWorkThreadId("00000000-0000-4000-8000-00000000b053"),
-    orphanedWorker: decodeWorkThreadId("00000000-0000-4000-8000-00000000b054"),
+    ordinary: decodeThreadId("00000000-0000-4000-8000-00000000b050"),
+    coordinator: decodeThreadId("00000000-0000-4000-8000-00000000b051"),
+    worker: decodeThreadId("00000000-0000-4000-8000-00000000b052"),
+    formerCoordinator: decodeThreadId("00000000-0000-4000-8000-00000000b053"),
+    orphanedWorker: decodeThreadId("00000000-0000-4000-8000-00000000b054"),
   };
   const formerProject = decodeProjectId("00000000-0000-4000-8000-00000000b041");
   // What the host recorded: each worker's lineage, never changed after its
@@ -268,19 +263,19 @@ describe("whether model roles route a thread's helper that names no model", () =
     [String(work.orphanedWorker), work.formerCoordinator],
   ]);
   const follows = (
-    mode: "chat" | "work" | "code",
+    mode: ThreadRoute,
     threadId: unknown,
     helpersOfStartedThreads: "thread-model" | "model-roles" | undefined,
     coordinatorsWired = true,
   ) =>
     helpersFollowModelRoles({
       persistence: {
-        readCodeThread: (id: unknown) =>
+        readThreadWithCheckout: (id: unknown) =>
           Object.values(code).some((known) => String(known) === String(id))
             ? { id, projectId: ids.project, coordinatorThreadId: codeLineage.get(String(id)) }
             : undefined,
       } as never,
-      workThreadProjection: {
+      folderThreadProjection: {
         read: (id: unknown) =>
           Object.values(work).some((known) => String(known) === String(id))
             ? {
@@ -312,7 +307,7 @@ describe("whether model roles route a thread's helper that names no model", () =
       mode,
     });
 
-  it("follows the person's choice in a thread they start, a Chat thread and an unknown one included", () => {
+  it("follows the person's choice in a thread they start, a text thread and an unknown one included", () => {
     for (const [mode, threadId] of [
       ["chat", ids.chat],
       ["work", work.ordinary],

@@ -1,7 +1,7 @@
 /**
  * Pull request reviewer plugin contribution contracts.
  *
- * A pull request reviewer inspects one pushed head of a Code thread's pull
+ * A pull request reviewer inspects one pushed head of a checkout thread's pull
  * request through narrow, host-mediated ports and produces findings for the
  * host's existing `CodeReviewFinding` contract. Reviewers receive no raw
  * filesystem path, shell handle, or forge token, and the seam never exposes
@@ -11,14 +11,14 @@
 import { Schema } from "effect";
 import { NonNegativeInt, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AgentRunId } from "./agentRun";
+import { ThreadId } from "./threadId";
 import {
   CodeCheckoutId,
   CodeDigest,
   CodeFileId,
   CodeRelativePath,
   CodeReviewFindingId,
-  CodeThreadId,
-} from "./code";
+} from "./checkoutThreads";
 import { CodeOperationId, CodeReviewLocation } from "./codeOperations";
 import { AggregateVersion, UtcTimestamp } from "./events";
 import { GithubRepositoryName, GithubRepositoryOwner } from "./githubCatalogue";
@@ -117,7 +117,7 @@ export type PullRequestReviewOptIns = typeof PullRequestReviewOptIns.Type;
 export const PullRequestReviewRequest = Schema.Struct({
   reviewId: PullRequestReviewId,
   target: PullRequestReviewTarget,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   headSha: GitObjectId,
   baseRef: boundedNonEmptyText(512),
@@ -239,8 +239,8 @@ export const PullRequestReviewProjectSettings = Schema.Struct({
 export type PullRequestReviewProjectSettings = typeof PullRequestReviewProjectSettings.Type;
 
 /**
- * Per-Code-thread override for pull request review. `inherit` follows the
- * owning Code Project's setting; `enabled` or `disabled` overrides it for this
+ * Per-thread override for pull request review. `inherit` follows the
+ * owning checkout Project's setting; `enabled` or `disabled` overrides it for this
  * thread only.
  */
 export const PullRequestReviewThreadOverrideMode = Schema.Literals([
@@ -251,7 +251,7 @@ export const PullRequestReviewThreadOverrideMode = Schema.Literals([
 export type PullRequestReviewThreadOverrideMode = typeof PullRequestReviewThreadOverrideMode.Type;
 
 export const PullRequestReviewThreadOverride = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   mode: PullRequestReviewThreadOverrideMode,
   route: Schema.optional(PullRequestReviewRoute),
   version: AggregateVersion,
@@ -273,7 +273,7 @@ export const PullRequestReviewRunRecord = Schema.Struct({
   reviewId: PullRequestReviewId,
   reviewerId: PullRequestReviewerId,
   target: PullRequestReviewTarget,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   headSha: GitObjectId,
   currentHeadSha: Schema.optional(GitObjectId),
   status: Schema.Literals(["running", "completed", "stale", "refused", "cancelled", "failed"]),
@@ -328,12 +328,12 @@ export const PullRequestReviewProjectView = Schema.Struct({
 export type PullRequestReviewProjectView = typeof PullRequestReviewProjectView.Type;
 
 export const PullRequestReviewThreadQuery = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
 });
 export type PullRequestReviewThreadQuery = typeof PullRequestReviewThreadQuery.Type;
 
 export const PullRequestReviewThreadOverrideCommand = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   mode: PullRequestReviewThreadOverrideMode,
   route: Schema.optional(Schema.NullOr(PullRequestReviewRoute)),
 });
@@ -351,7 +351,7 @@ export type PullRequestReviewThreadView = typeof PullRequestReviewThreadView.Typ
 
 export const PullRequestReviewPullRequestQuery = Schema.Struct({
   target: PullRequestReviewTarget,
-  threadId: Schema.optional(CodeThreadId),
+  threadId: Schema.optional(ThreadId),
 });
 export type PullRequestReviewPullRequestQuery = typeof PullRequestReviewPullRequestQuery.Type;
 
@@ -401,7 +401,7 @@ export type PullRequestReviewProjectSettingsEvent =
 
 export const PullRequestReviewThreadOverrideEvent = Schema.Struct({
   kind: Schema.Literal("pull-request-review-thread-override-updated"),
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   mode: PullRequestReviewThreadOverrideMode,
   route: Schema.optional(PullRequestReviewRoute),
 });
@@ -420,7 +420,7 @@ export const PullRequestReviewRunStartedEvent = Schema.Struct({
   reviewId: PullRequestReviewId,
   reviewerId: PullRequestReviewerId,
   target: PullRequestReviewTarget,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   headSha: GitObjectId,
   route: Schema.optional(PullRequestReviewRoute),
   startedAt: UtcTimestamp,
@@ -431,7 +431,7 @@ export const PullRequestReviewPublicationRecordedEvent = Schema.Struct({
   kind: Schema.Literal("pull-request-review-publication-recorded"),
   reviewId: PullRequestReviewId,
   target: PullRequestReviewTarget,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   headSha: GitObjectId,
   action: Schema.Literals(["summary-comment", "worker-hand-back"]),
   phase: Schema.Literals(["intent", "completed", "failed"]),

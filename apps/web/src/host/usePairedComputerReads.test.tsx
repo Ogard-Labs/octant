@@ -5,7 +5,7 @@ import type { HostFederationTransports } from "@octant/client-runtime/host-feder
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { useRemoteTodoProjects } from "../todos/useRemoteTodoProjects";
-import { createPairedComputerCodeClients } from "./pairedComputerCodeClients";
+import { createPairedComputerCheckoutThreadClients } from "./pairedComputerCheckoutThreadClients";
 import { pairedComputerNavigation } from "./pairedComputerNavigation";
 import { createRefreshTicks, usePairedComputerReads } from "./usePairedComputerReads";
 
@@ -160,7 +160,7 @@ it("shares the navigation cursor until reconnect and remembers an older computer
 it("only shares concurrent project discovery reads, keeping command refreshes independent", async () => {
   const host = computer(1);
   const reader = pairedComputerNavigation(host.bridge);
-  const surface = createPairedComputerCodeClients(host.bridge);
+  const surface = createPairedComputerCheckoutThreadClients(host.bridge);
   const bootstrap = vi.spyOn(surface.project, "bootstrap").mockRejectedValue(new Error("offline"));
   const first = reader.listProjects();
   expect(pairedComputerNavigation(host.bridge).listProjects()).toBe(first);
@@ -174,7 +174,7 @@ it("does not reuse a pending Project read after reconnect when only the project 
   vi.useFakeTimers();
   const host = computer(1);
   const transports = { list: () => [host], get: () => host } as unknown as HostFederationTransports;
-  const surface = createPairedComputerCodeClients(host.bridge);
+  const surface = createPairedComputerCheckoutThreadClients(host.bridge);
   const delayed = Promise.withResolvers<Response>();
   host.projects.mockImplementationOnce(() => delayed.promise);
   const { rerender } = renderHook(
@@ -226,7 +226,7 @@ it("the sidebar can join a paired Code read but command refreshes always reach t
   vi.useFakeTimers();
   const host = computer(1);
   const { result } = mount(host);
-  const surface = createPairedComputerCodeClients(host.bridge);
+  const surface = createPairedComputerCheckoutThreadClients(host.bridge);
   await advance(14_000);
   const active = Promise.withResolvers<Response>();
   host.read.mockImplementationOnce(() => active.promise);
@@ -331,7 +331,7 @@ it("recovers from failed surface reads and stale sidebar rows independently", as
   const host = computer(1);
   const { result } = mount(host);
   await advance(14_000);
-  const surface = createPairedComputerCodeClients(host.bridge);
+  const surface = createPairedComputerCheckoutThreadClients(host.bridge);
   host.read.mockRejectedValueOnce(new Error("offline"));
   await expect(surface.code.navigation()).rejects.toThrow();
   await advance(1_000);
@@ -676,7 +676,7 @@ it("uses a newer command refresh that arrives while the sidebar waits for Inbox"
   vi.useFakeTimers();
   const host = computer(1);
   const { result } = mount(host);
-  const surface = createPairedComputerCodeClients(host.bridge);
+  const surface = createPairedComputerCheckoutThreadClients(host.bridge);
   await advance(14_000);
   await surface.code.navigation();
   const delayed = Promise.withResolvers<Response>();

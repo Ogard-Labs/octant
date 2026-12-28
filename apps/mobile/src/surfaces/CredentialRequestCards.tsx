@@ -64,7 +64,7 @@ export interface CredentialRequestCardsProps {
 }
 
 /**
- * One-use credential cards waiting in a Code thread on a host this phone acts
+ * One-use credential cards waiting in a checkout thread on a host this phone acts
  * as the person on. Submitted values are cleared immediately on send or error
  * and never retained in state, logs, or rendered results.
  */
@@ -224,7 +224,7 @@ function PendingOneUseCredentialCard(
         )}
       </View>
       <Text style={caption}>
-        {t`Sent only to ${card.consumer} for this request, then discarded. Not saved or added to chat.`}
+        {t`Sent only to ${card.consumer} for this request, then discarded. Not saved or added to messages.`}
       </Text>
       <ApprovalDecisionButtons
         allowDisabled={!hasValue}
@@ -272,7 +272,7 @@ function isSupersededByPolled(
 }
 
 /**
- * Saved-command credential run requests waiting in a Code thread on a host this
+ * Saved-command credential run requests waiting in a checkout thread on a host this
  * phone acts as the person on. Approving requires biometric confirmation on the
  * phone; secret values never leave the host.
  */

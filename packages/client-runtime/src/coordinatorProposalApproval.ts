@@ -1,16 +1,17 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
-  decodeCodeCommand,
+  decodeCheckoutThreadCommand,
   decodeCodeOperationCommand,
-  type CodeCommand,
-  type CodeCommandResult,
+  type CheckoutThreadCommand,
+  type CheckoutThreadCommandResult,
   type CodeEvidenceReference,
   type CodeOperationCommand,
   type CodeOperationResult,
   type CodePlannerProposalCommand,
   type CodePlannerProposalOutcome,
   type CodePlannerView,
-  type CodeThread,
-  type CodeThreadId,
+  type ThreadWithCheckout,
+  type ThreadId,
   type ProviderExecutionPolicy,
 } from "@octant/contracts";
 import { deriveDeliveryBranch } from "@octant/domain";
@@ -27,14 +28,13 @@ export type CoordinatorProposalEntry = CodePlannerView["proposals"][number];
  * the coordinator's, which would then read as running and refuse its sends.
  */
 export interface CoordinatorProposalDecisionPort {
-  readonly execute: (command: CodeCommand) => Promise<CodeCommandResult | undefined>;
+  readonly execute: (
+    command: CheckoutThreadCommand,
+  ) => Promise<CheckoutThreadCommandResult | undefined>;
   readonly executePlannerProposal: (
     command: CodePlannerProposalCommand,
   ) => Promise<CodePlannerProposalOutcome>;
-  readonly putEvidence: (
-    threadId: CodeThread["id"],
-    text: string,
-  ) => Promise<CodeEvidenceReference>;
+  readonly putEvidence: (threadId: ThreadId, text: string) => Promise<CodeEvidenceReference>;
   readonly executeOperation: (command: CodeOperationCommand) => Promise<CodeOperationResult>;
   /**
    * The branch prefix the person chose in Settings › Worktrees. Without
@@ -49,8 +49,12 @@ export interface CoordinatorProposalDecisionPort {
  * failed, interrupted or lost); the person opens it to retry.
  */
 export type CoordinatorProposalApproval =
-  | { readonly status: "approved"; readonly thread: CodeThread }
-  | { readonly status: "not-started"; readonly thread: CodeThread; readonly message: string }
+  | { readonly status: "approved"; readonly thread: ThreadWithCheckout }
+  | {
+      readonly status: "not-started";
+      readonly thread: ThreadWithCheckout;
+      readonly message: string;
+    }
   | { readonly status: "refused"; readonly message: string };
 
 /**
@@ -78,7 +82,7 @@ export function coordinatorProposalLevel(entry: CoordinatorProposalEntry): Provi
 export async function approveCoordinatorProposal(input: {
   readonly port: CoordinatorProposalDecisionPort;
   readonly entry: CoordinatorProposalEntry;
-  readonly coordinator: CodeThread;
+  readonly coordinator: ThreadWithCheckout;
   readonly uuid?: () => string;
   readonly now?: () => Date;
 }): Promise<CoordinatorProposalApproval> {
@@ -96,7 +100,10 @@ export async function approveCoordinatorProposal(input: {
     };
   }
   const prepared = await input.port.execute(
-    decodeCodeCommand({ kind: "prepare-code-project-checkout", projectId: proposal.projectId }),
+    decodeCheckoutThreadCommand({
+      kind: "prepare-code-project-checkout",
+      projectId: proposal.projectId,
+    }),
   );
   if (prepared?.kind !== "checkout-prepared") {
     return { status: "refused", message: "The host could not prepare the Project's checkout." };
@@ -112,10 +119,10 @@ export async function approveCoordinatorProposal(input: {
       : { providerInstanceId: coordinator.providerInstanceId, modelId: coordinator.modelId };
   const prefix = await input.port.readBranchPrefix?.().catch(() => undefined);
   const existingBranches = await takenBranchNames(input.port.execute, proposal.projectId, prefix);
-  let creation: CodeCommand;
+  let creation: CheckoutThreadCommand;
   try {
-    creation = decodeCodeCommand({
-      kind: "create-managed-code-thread",
+    creation = decodeCheckoutThreadCommand({
+      kind: THREAD_COMMAND.checkout.createManaged,
       threadId,
       projectId: proposal.projectId,
       bindingRevisionId: prepared.bindingRevisionId,
@@ -145,7 +152,7 @@ export async function approveCoordinatorProposal(input: {
   } catch {
     return { status: "refused", message: "The worker could not be described for this host." };
   }
-  if (creation.kind !== "create-managed-code-thread") {
+  if (creation.kind !== THREAD_COMMAND.checkout.createManaged) {
     return { status: "refused", message: "The worker could not be described for this host." };
   }
   const outcome = await input.port.executePlannerProposal({
@@ -222,7 +229,7 @@ export async function declineCoordinatorProposal(input: {
 }
 
 export interface CoordinatorProposalNotStartedWorker {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly title: string;
   readonly message: string;
 }
@@ -244,7 +251,7 @@ export interface CoordinatorProposalBatchOutcome {
 export async function approveCoordinatorProposalBatch(input: {
   readonly port: CoordinatorProposalDecisionPort;
   readonly entries: ReadonlyArray<CoordinatorProposalEntry>;
-  readonly coordinator: CodeThread;
+  readonly coordinator: ThreadWithCheckout;
   readonly uuid?: () => string;
   readonly now?: () => Date;
 }): Promise<CoordinatorProposalBatchOutcome> {

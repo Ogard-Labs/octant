@@ -164,7 +164,7 @@ describe("RoutineProposalPrompt", () => {
 
     const second = renderPrompt(client([proposal({ runLevel: "auto" } as never)]));
     expect(await screen.findByRole("group", { name: "Automation proposal" })).toHaveTextContent(
-      "new Work thread in this Project with this prompt, at Auto.",
+      "new thread in this Project with this prompt, at Auto.",
     );
     expect(screen.getByRole("group", { name: "Automation proposal" })).not.toHaveTextContent(
       "asks before it changes anything",

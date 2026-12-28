@@ -8,7 +8,7 @@ import {
   type PreviewChunkId,
   type PreviewTargetId,
 } from "@octant/contracts/previews";
-import { readWorkZip, writeWorkZip } from "../work/workZipPort";
+import { readWorkZip, writeWorkZip } from "../folder/workZipPort";
 import { computePreviewSourceVersion } from "./previewSourceVersion";
 import {
   computeSlidesBounds,

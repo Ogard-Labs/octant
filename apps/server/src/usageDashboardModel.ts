@@ -671,13 +671,13 @@ function buildDimensionSources(observed: {
       dimension: "mode",
       status: observed.sawModelessSubject ? "partial" : "recorded",
       detail:
-        "Mode is resolved from the subject aggregate type, and from the host's own thread record for a Work or Code thread bound to no Project. A subject that is not a thread has no recorded mode.",
+        "The host determines the thread scope from its records. Usage outside threads has no scope.",
     },
     {
       dimension: "project",
       status: observed.sawUnplacedProject ? "partial" : "recorded",
       detail:
-        "Project is resolved from the host's own ownership records for Chat, Work, and Code threads. A thread filed under no Project, and a subject that is not a thread, has no Project to report.",
+        "The host identifies the Project from the thread's records. Usage outside a Project has no Project to report.",
     },
     {
       dimension: "thread",

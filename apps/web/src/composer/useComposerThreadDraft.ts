@@ -58,7 +58,7 @@ export function useComposerThreadDraft(options: {
   threadIdRef.current = options.threadId;
   // Subscribe to this thread's draft, not the whole store: the store notifies
   // every listener on every keystroke, and each mode's controller holds one of
-  // these, so typing in Chat re-rendered the Code and Work composers too.
+  // these, so typing in Chat re-rendered the checkout and folder composers too.
   const threadId = options.threadId;
   const readDraftVersion = useCallback(
     () => `${String(store.revision(mode, threadId))}:${store.persistError() ?? ""}`,

@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import "../styles/board.css";
 import "../activeWork/active-work.css";
 import type { NavigatorAssistantClient } from "@octant/client-runtime";
@@ -34,7 +35,7 @@ export interface NavigatorFollowingClients {
   readonly activeWork: ActiveWorkClient;
   /** Opens a thread the way one Navigator asked to show opens. */
   readonly openThread: (thread: {
-    readonly mode: "work" | "code";
+    readonly mode: FolderBoundRoute;
     readonly threadId: string;
   }) => void;
 }

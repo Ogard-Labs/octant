@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { storedBrowserProfileOfPartitionFolder } from "@octant/domain";
 import { createDesktopBrowserCredentialFill } from "./desktopBrowserCredentialFill";
 import { configureDesktopProcessErrorNet } from "./desktopProcessErrorNet";
@@ -310,7 +312,7 @@ import {
   decodeCodeOperationApprovalViewDecision,
   type CodeOperationApprovalPalette,
 } from "./codeOperationApprovalView";
-import { parseCodeDeepLink, type CodeDeepLink } from "./codeDeepLinks";
+import { parseDesktopDeepLink, type DesktopDeepLink } from "./desktopDeepLinks";
 import { validateExternalBrowserUrl } from "./externalBrowserUrl";
 import {
   resolveDesktopCredentialBackend,
@@ -484,7 +486,7 @@ import { PairedComputerRelaySigning } from "./pairedComputerRelaySigning";
 import {
   formatHostInteractionMark,
   hostInteractionTraceEnabled,
-  isChatBootstrapRequest,
+  isFolderlessThreadBootstrapRequest,
   markHostInteraction,
   readHostInteractionMark,
 } from "./interactionTrace";
@@ -535,7 +537,7 @@ type ProjectWindowTarget =
   | Readonly<{
       kind: "project-thread";
       projectId: string;
-      mode: "code" | "work";
+      mode: FolderBoundRoute;
       threadId: string;
     }>;
 
@@ -608,7 +610,7 @@ export function validateProjectWindowTarget(value: unknown): ProjectWindowTarget
     target.kind === "project-thread" &&
     Object.keys(target).sort().join("\0") ===
       ["kind", "mode", "projectId", "threadId"].sort().join("\0") &&
-    (target.mode === "code" || target.mode === "work") &&
+    (target.mode === THREAD_ROUTE.checkout || target.mode === THREAD_ROUTE.folder) &&
     typeof target.threadId === "string" &&
     PROVIDER_INSTANCE_ID_PATTERN.test(target.threadId)
   ) {
@@ -1750,7 +1752,7 @@ let activeServerUrl: string | undefined;
 let hostTray: Tray | undefined;
 let lastHostTraySignature: string | undefined;
 let hostStatusPoll: ReturnType<typeof setInterval> | undefined;
-const pendingCodeDeepLinks: CodeDeepLink[] = [];
+const pendingDesktopDeepLinks: DesktopDeepLink[] = [];
 let quitPrepared = false;
 let quitAccepted = false;
 let browserQuitCleanup: Promise<"closed" | "unconfirmed"> | undefined;
@@ -1895,7 +1897,8 @@ function installCodeOperationApprovalViews(): void {
       isWindowDestroyed: (window) => window.isDestroyed(),
     },
     prepare: ({ request, windowCapability }) => {
-      if (activeServerUrl === undefined) throw new Error("Octant Code approval is unavailable.");
+      if (activeServerUrl === undefined)
+        throw new Error("Octant cannot request approval for this action.");
       return prepareCodeOperationApprovalChallengeFromServer({
         serverUrl: activeServerUrl,
         brokerHeaders: {
@@ -1907,7 +1910,8 @@ function installCodeOperationApprovalViews(): void {
       });
     },
     confirm: ({ challengeId, windowCapability }) => {
-      if (activeServerUrl === undefined) throw new Error("Octant Code approval is unavailable.");
+      if (activeServerUrl === undefined)
+        throw new Error("Octant cannot request approval for this action.");
       return confirmCodeOperationApprovalFromServer({
         serverUrl: activeServerUrl,
         brokerHeaders: {
@@ -2049,9 +2053,9 @@ function installTrustedRendererRequestHeaders(): void {
       if (
         context !== undefined &&
         hostInteractionTraceEnabled() &&
-        isChatBootstrapRequest(details.url, context.serverOrigin)
+        isFolderlessThreadBootstrapRequest(details.url, context.serverOrigin)
       ) {
-        markHostInteraction("renderer", "chat-bootstrap-sent");
+        markHostInteraction("renderer", "thread-bootstrap-sent");
       }
       callback({
         requestHeaders: decorateTrustedRendererHeaders({
@@ -2064,25 +2068,28 @@ function installTrustedRendererRequestHeaders(): void {
     },
   );
   if (!hostInteractionTraceEnabled()) return;
-  const chatBootstrapSettled = (
+  const folderlessThreadBootstrapSettled = (
     details: { readonly url: string; readonly webContentsId?: number },
-    name: "chat-bootstrap-answered" | "chat-bootstrap-failed",
+    name: "thread-bootstrap-answered" | "thread-bootstrap-failed",
   ) => {
     const context =
       details.webContentsId === undefined
         ? undefined
         : trustedRendererRequests.get(details.webContentsId);
-    if (context !== undefined && isChatBootstrapRequest(details.url, context.serverOrigin)) {
+    if (
+      context !== undefined &&
+      isFolderlessThreadBootstrapRequest(details.url, context.serverOrigin)
+    ) {
       markHostInteraction("renderer", name);
     }
   };
   session.defaultSession.webRequest.onCompleted(
     { urls: ["http://*/*", "https://*/*"] },
-    (details) => chatBootstrapSettled(details, "chat-bootstrap-answered"),
+    (details) => folderlessThreadBootstrapSettled(details, "thread-bootstrap-answered"),
   );
   session.defaultSession.webRequest.onErrorOccurred(
     { urls: ["http://*/*", "https://*/*"] },
-    (details) => chatBootstrapSettled(details, "chat-bootstrap-failed"),
+    (details) => folderlessThreadBootstrapSettled(details, "thread-bootstrap-failed"),
   );
 }
 
@@ -3420,8 +3427,8 @@ async function createWindow(stillRequested: () => boolean): Promise<void> {
         window.webContents.send(IPC_CHANNELS.resolvedGlassRefusal, resolvedGlassRefusal);
         window.webContents.send(IPC_CHANNELS.windowFullScreen, window.isFullScreen());
         window.webContents.send(IPC_CHANNELS.windowActive, window.isFocused());
-        while (pendingCodeDeepLinks.length > 0) {
-          window.webContents.send(IPC_CHANNELS.codeDeepLink, pendingCodeDeepLinks.shift());
+        while (pendingDesktopDeepLinks.length > 0) {
+          window.webContents.send(IPC_CHANNELS.desktopDeepLink, pendingDesktopDeepLinks.shift());
         }
       };
       window.webContents.on("did-finish-load", publishWindowState);
@@ -4917,11 +4924,11 @@ function installIpcHandlers(): void {
     async (event, request: unknown, requestPresentation: unknown) => {
       const context = ownedWindowContext(event);
       if (activeServerUrl === undefined) {
-        throw new Error("Octant Code approval is unavailable.");
+        throw new Error("Octant cannot request approval for this action.");
       }
       const decoded = decodeCodeOperationApprovalRequest(request);
       if (codeOperationApprovalViews === undefined) {
-        throw new Error("Octant Code approval is unavailable.");
+        throw new Error("Octant cannot request approval for this action.");
       }
       const presentation =
         requestPresentation === undefined
@@ -7335,11 +7342,11 @@ function installApplicationMenu(): void {
   );
 }
 
-function acceptCodeDeepLink(value: string): void {
+function acceptDesktopDeepLink(value: string): void {
   try {
-    const target = parseCodeDeepLink(value, applicationIdentity.scheme);
-    if (mainWindow === undefined || mainWindow.isDestroyed()) pendingCodeDeepLinks.push(target);
-    else mainWindow.webContents.send(IPC_CHANNELS.codeDeepLink, target);
+    const target = parseDesktopDeepLink(value, applicationIdentity.scheme);
+    if (mainWindow === undefined || mainWindow.isDestroyed()) pendingDesktopDeepLinks.push(target);
+    else mainWindow.webContents.send(IPC_CHANNELS.desktopDeepLink, target);
   } catch {
     // Invalid or authority-bearing links are ignored without changing application state.
   }
@@ -7374,7 +7381,7 @@ function startDesktopInstance(): void {
   let windowRequestedBeforeReady = false;
   app.on("open-url", (event, url) => {
     event.preventDefault();
-    if (!pairedWindowsOnly) acceptCodeDeepLink(url);
+    if (!pairedWindowsOnly) acceptDesktopDeepLink(url);
     if (app.isReady()) void requestActiveWindow();
     else windowRequestedBeforeReady = true;
   });
@@ -7390,13 +7397,13 @@ function startDesktopInstance(): void {
       return;
     for (const argument of commandLine)
       if (!pairedWindowsOnly && argument.startsWith(`${applicationIdentity.scheme}://`))
-        acceptCodeDeepLink(argument);
+        acceptDesktopDeepLink(argument);
     if (app.isReady()) void requestActiveWindow();
     else windowRequestedBeforeReady = true;
   });
   for (const argument of process.argv)
     if (!pairedWindowsOnly && argument.startsWith(`${applicationIdentity.scheme}://`))
-      acceptCodeDeepLink(argument);
+      acceptDesktopDeepLink(argument);
   void app
     .whenReady()
     .then(async () => {

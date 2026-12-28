@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { GlobalSequence } from "./events";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 
 const NonNegativeInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
@@ -17,7 +17,7 @@ export const MAX_THREAD_READ_POSITIONS_PER_REQUEST = 200;
 
 /** How far the host's person has read one thread, as a journal position. */
 export const ThreadReadThrough = Schema.Struct({
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadId: GuidString,
   sequence: GlobalSequence,
 });
@@ -25,7 +25,7 @@ export type ThreadReadThrough = typeof ThreadReadThrough.Type;
 
 /** The person asked to see the thread as unread again. */
 export const ThreadMarkedUnread = Schema.Struct({
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadId: GuidString,
 });
 export type ThreadMarkedUnread = typeof ThreadMarkedUnread.Type;
@@ -40,7 +40,7 @@ export const ThreadReadPositionRequest = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("mark-unread"),
-    mode: OctantMode,
+    mode: ThreadRoute,
     threadId: GuidString,
   }),
 ]);

@@ -1,3 +1,4 @@
+import { PROJECT_CREATION, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { redactHostSecrets } from "./process/secretRedaction";
 import { sameGithubProfile, type ProjectGithubAccounts } from "./github/projectGithubAccounts";
 import { isRoutineHostScope } from "./routineHostScope";
@@ -21,7 +22,7 @@ import {
   type ActiveMemoryEntry,
   type AgentAuthoredMemoryProvenance,
   type BoundProject,
-  type CodeProject,
+  type CheckoutProject,
   type ConnectedGitHubRepository,
   type GithubProfileRef,
   type ProjectGithubLogins,
@@ -65,7 +66,7 @@ import {
   changeCodeProjectAutoReviewer,
   changeCodeProjectDesktopRecipe,
   changeWorkProjectDesktopRecipe,
-  changeCodeProjectNewThreadWorkspace,
+  changeProjectNewThreadWorkspace,
   changeCodeProjectGithubProfile,
   changeCodeProjectAgentDefaultBranchPush,
   changeCodeProjectIssueUpdates,
@@ -126,7 +127,7 @@ import { OCTANT_LOCAL_ACTOR_ID } from "./shellService";
 import {
   initializeGitRepository,
   type InitializeGitRepositoryResult,
-} from "./code/initializeGitRepository";
+} from "./checkout/initializeGitRepository";
 import type { ScratchFolderPort } from "./scratchFolders";
 
 const decodeActorId = Schema.decodeUnknownSync(ActorId);
@@ -168,7 +169,7 @@ export interface ProjectServiceApi {
 export type AgentMemoryCommand = Exclude<MemoryCommand, { readonly kind: "transfer-memory-entry" }>;
 
 /**
- * What a Code Project's remotes say about its GitHub repository: the one
+ * What a checkout Project's remotes say about its GitHub repository: the one
  * repository they name, or, when they name several on one host (a fork's
  * `origin` and `upstream`), only that host.
  */
@@ -185,7 +186,7 @@ export interface ProjectServiceOptions {
   readonly uuid: () => string;
   readonly clock: () => string;
   readonly now?: () => number;
-  /** Server-owned, credential-free GitHub identity observation for Code Projects. */
+  /** Server-owned, credential-free GitHub identity observation for checkout Projects. */
   readonly observeCodeProjectRepository?: (
     canonicalRoot: string,
   ) => Promise<CodeProjectRepositoryObservation | undefined>;
@@ -205,7 +206,7 @@ export interface ProjectServiceOptions {
   /** Creates a directory and its parents; a directory that exists is fine. */
   readonly ensureDirectory?: (path: string) => Promise<void>;
   /**
-   * Seeds `STATUS.md` when a Work Project opts into a status file. Runs after
+   * Seeds `STATUS.md` when a folder Project opts into a status file. Runs after
    * the setting is journaled; a folder that refuses the file still has the
    * setting, and the next task seeds again. Octant writes nothing else there.
    */
@@ -293,7 +294,7 @@ export class ProjectService implements ProjectServiceApi {
   readonly #scratchFolders: ScratchFolderPort | undefined;
   readonly #resolveWorkStrictDefault: () => boolean;
   readonly #archiveListeners = new Set<
-    (project: Extract<Project, { readonly type: "work" }>) => void
+    (project: Extract<Project, { readonly type: typeof THREAD_ROUTE.folder }>) => void
   >();
   readonly #accessLimitListeners = new Set<
     (project: BoundProject, actor: EventActor | undefined) => void
@@ -345,13 +346,13 @@ export class ProjectService implements ProjectServiceApi {
   }
 
   /**
-   * Registers a server-internal observer for a Work Project archive. The
+   * Registers a server-internal observer for a folder Project archive. The
    * Project transition has already committed when observers run, so they may
    * reconcile dependent, rebuildable projections without granting renderer
    * authority or mutating the Project transition itself.
    */
   onWorkProjectArchived(
-    listener: (project: Extract<Project, { readonly type: "work" }>) => void,
+    listener: (project: Extract<Project, { readonly type: typeof THREAD_ROUTE.folder }>) => void,
   ): () => void {
     this.#archiveListeners.add(listener);
     return () => this.#archiveListeners.delete(listener);
@@ -383,9 +384,11 @@ export class ProjectService implements ProjectServiceApi {
     if (signal.aborted) return undefined;
     this.#assertReady();
     const project = this.#persistence.readProject(projectId);
-    if (project?.type !== "code" || project.lifecycle !== "active") return undefined;
+    if (project?.type !== THREAD_ROUTE.checkout || project.lifecycle !== "active") return undefined;
     const root = project.binding.canonicalRoot;
-    const binding = await this.#roots.validate("code", root, signal).catch(() => undefined);
+    const binding = await this.#roots
+      .validate(THREAD_ROUTE.checkout, root, signal)
+      .catch(() => undefined);
     return !signal.aborted && binding?.canonicalRoot === root ? root : undefined;
   }
 
@@ -395,18 +398,18 @@ export class ProjectService implements ProjectServiceApi {
     requested?: GithubProfileRef,
   ): Promise<ProjectGithubLogins> {
     this.#assertReady();
-    this.#assertModeEnabled("code");
+    this.#assertModeEnabled(THREAD_ROUTE.checkout);
     const project = this.#persistence.readProject(projectId);
     const root = await this.validatedCodeRoot(projectId, signal);
     if (
-      project?.type !== "code" ||
+      project?.type !== THREAD_ROUTE.checkout ||
       project.origin === "scratch" ||
       !root ||
       !this.#githubAccounts
     ) {
       throw new ProjectServiceError({
         category: "unavailable",
-        message: "This Code Project is unavailable.",
+        message: "This Project is unavailable.",
       });
     }
     const repository = (await this.#observeCodeProjectRepository?.(root))?.connectedRepository;
@@ -442,7 +445,7 @@ export class ProjectService implements ProjectServiceApi {
       const projects = this.#persistence.readProjects();
       const availability = await Promise.all(
         projects
-          .filter((project): project is BoundProject => project.type !== "chat")
+          .filter((project): project is BoundProject => project.type !== THREAD_ROUTE.text)
           .map(async (project) => {
             const observedAt = decodeTimestamp(this.#clock());
             try {
@@ -468,7 +471,7 @@ export class ProjectService implements ProjectServiceApi {
         projects.map(async (project) => {
           const summary = toSummary(project);
           if (
-            project.type !== "code" ||
+            project.type !== THREAD_ROUTE.checkout ||
             project.origin === "scratch" ||
             project.lifecycle !== "active" ||
             this.#observeCodeProjectRepository === undefined
@@ -720,17 +723,17 @@ export class ProjectService implements ProjectServiceApi {
     readonly freshFull: boolean;
   }): Project {
     this.#assertReady();
-    this.#assertModeEnabled("code");
+    this.#assertModeEnabled(THREAD_ROUTE.checkout);
     const current = this.#persistence.readProject(input.projectId);
     this.#assertExpectedVersion(current, input.expectedVersion);
     if (
-      current?.type !== "code" ||
+      current?.type !== THREAD_ROUTE.checkout ||
       current.lifecycle !== "active" ||
       (input.persistence === "project-default" && !input.freshFull)
     ) {
       throw new ProjectServiceError({
         category: "unauthorized",
-        message: "A fresh owner unlock and an active Code Project are required.",
+        message: "A fresh owner unlock and an active Project are required.",
       });
     }
     const project = changeCodeProjectAccess(
@@ -763,7 +766,7 @@ export class ProjectService implements ProjectServiceApi {
                 GUARDRAIL_LEVEL_LOWERED,
                 decodeGuardrailLevelLowered({
                   scope: "project",
-                  surface: "code",
+                  surface: THREAD_ROUTE.checkout,
                   from,
                   to,
                   projectId: current.id,
@@ -863,7 +866,7 @@ export class ProjectService implements ProjectServiceApi {
         });
       }
 
-      if (current?.type === "code" && current.origin === "scratch") {
+      if (current?.type === THREAD_ROUTE.checkout && current.origin === "scratch") {
         // Check before spending a picker receipt. A thread may have its own
         // grants, but only promotion can turn this binding into a shared one.
         if (
@@ -929,11 +932,13 @@ export class ProjectService implements ProjectServiceApi {
           origin: "default-folder" as const,
         };
         project =
-          type === "work" ? createProject({ ...common, type }) : createProject({ ...common, type });
+          type === THREAD_ROUTE.folder
+            ? createProject({ ...common, type })
+            : createProject({ ...common, type });
         kind = "default-project-ensured";
         eventName = "project.created@1";
       } else if (command.kind === "create-scratch-project") {
-        const type = command.projectType ?? "work";
+        const type = command.projectType ?? THREAD_ROUTE.folder;
         // A matching nonzero version must never let a create replace another
         // Project's binding. Check again after asynchronous folder operations.
         this.#assertExpectedVersion(current, 0);
@@ -956,10 +961,10 @@ export class ProjectService implements ProjectServiceApi {
         }
         // Git would resolve the enclosing checkout, outside the private root.
         // Code cannot use that subdirectory as a plain-folder checkout.
-        if (prepared.insideGitRepository && type === "code") {
+        if (prepared.insideGitRepository && type === THREAD_ROUTE.checkout) {
           throw new ProjectServiceError({
             category: "unsupported",
-            message: "Code needs a scratch folder outside an existing Git repository.",
+            message: "Choose a private folder outside an existing Git repository.",
           });
         }
         if (prepared.insideGitRepository && this.#resolveWorkStrictDefault()) {
@@ -1020,32 +1025,35 @@ export class ProjectService implements ProjectServiceApi {
         kind = "scratch-project-created";
         eventName = "project.created@1";
       } else if (
-        command.kind === "create-chat-project" ||
-        command.kind === "create-work-project" ||
-        command.kind === "create-code-project"
+        command.kind === PROJECT_CREATION.createMemory ||
+        command.kind === PROJECT_CREATION.createFolder ||
+        command.kind === PROJECT_CREATION.createCheckout
       ) {
         const type =
-          command.kind === "create-chat-project"
-            ? "chat"
-            : command.kind === "create-work-project"
-              ? "work"
-              : "code";
+          command.kind === PROJECT_CREATION.createMemory
+            ? THREAD_ROUTE.text
+            : command.kind === PROJECT_CREATION.createFolder
+              ? THREAD_ROUTE.folder
+              : THREAD_ROUTE.checkout;
         this.#assertModeEnabled(type);
         const sameLane = this.#persistence
           .readProjects({ type, lifecycle: "active" })
           .filter((candidate) => !candidate.pinned);
         const rank = rankBetween(sameLane.at(-1)?.rank, undefined);
-        if (command.kind === "create-chat-project") {
+        if (command.kind === PROJECT_CREATION.createMemory) {
           project = createProject({
-            type: "chat",
+            type: THREAD_ROUTE.text,
             id: command.projectId,
             name: command.name,
             rank,
             createdAt: timestamp,
           });
-          kind = "chat-project-created";
+          kind = PROJECT_CREATION.memoryCreated;
         } else {
-          const type = command.kind === "create-work-project" ? "work" : "code";
+          const type =
+            command.kind === PROJECT_CREATION.createFolder
+              ? THREAD_ROUTE.folder
+              : THREAD_ROUTE.checkout;
           const binding = this.#receipts.consume({
             receiptId: command.receiptId,
             authenticatedWindowId,
@@ -1053,19 +1061,20 @@ export class ProjectService implements ProjectServiceApi {
             now: this.#now(),
           });
           const skipIfAdded =
-            command.kind === "create-code-project" && command.skipIfAlreadyAProject === true;
+            command.kind === PROJECT_CREATION.createCheckout &&
+            command.skipIfAlreadyAProject === true;
           const alreadyAdded = skipIfAdded
             ? this.#activeCodeProjectAt(binding.canonicalRoot)
             : undefined;
           if (alreadyAdded !== undefined) {
             return decodeProjectCommandResult({
-              kind: "code-project-already-added",
+              kind: PROJECT_CREATION.checkoutAlreadyAdded,
               project: alreadyAdded,
             });
           }
           if (
-            type === "code" &&
-            command.kind === "create-code-project" &&
+            type === THREAD_ROUTE.checkout &&
+            command.kind === PROJECT_CREATION.createCheckout &&
             command.initializeGit === true
           ) {
             const initialized = await this.#initializeGitRepository(binding.canonicalRoot);
@@ -1084,7 +1093,7 @@ export class ProjectService implements ProjectServiceApi {
               : undefined;
             if (addedMeanwhile !== undefined) {
               return decodeProjectCommandResult({
-                kind: "code-project-already-added",
+                kind: PROJECT_CREATION.checkoutAlreadyAdded,
                 project: addedMeanwhile,
               });
             }
@@ -1099,10 +1108,13 @@ export class ProjectService implements ProjectServiceApi {
             actor,
           };
           project =
-            type === "work"
+            type === THREAD_ROUTE.folder
               ? createProject({ ...common, type })
               : createProject({ ...common, type });
-          kind = type === "work" ? "work-project-created" : "code-project-created";
+          kind =
+            type === THREAD_ROUTE.folder
+              ? PROJECT_CREATION.folderCreated
+              : PROJECT_CREATION.checkoutCreated;
         }
         eventName = "project.created@1";
       } else {
@@ -1126,7 +1138,7 @@ export class ProjectService implements ProjectServiceApi {
           // A root replaced by a link must never become an ordinary Project
           // or receive a Git initialization through the old binding.
           const root = project.binding.canonicalRoot;
-          if (project.type === "code" || command.initializeGit === true) {
+          if (project.type === THREAD_ROUTE.checkout || command.initializeGit === true) {
             const still = await this.#roots.validate(project.type, root).then(
               (binding) => binding.canonicalRoot === root,
               () => false,
@@ -1237,11 +1249,7 @@ export class ProjectService implements ProjectServiceApi {
         } else if (command.kind === "change-code-project-new-thread-workspace") {
           // The habit lives on the Project record, not in a local named
           // view, so every window sees the same default after this event.
-          project = changeCodeProjectNewThreadWorkspace(
-            current,
-            command.newThreadWorkspace,
-            timestamp,
-          );
+          project = changeProjectNewThreadWorkspace(current, command.newThreadWorkspace, timestamp);
           kind = "code-project-new-thread-workspace-changed";
           eventName = "project.code-new-thread-workspace-changed@1";
         } else if (command.kind === "change-code-project-pull-request-background-refresh") {
@@ -1292,10 +1300,10 @@ export class ProjectService implements ProjectServiceApi {
           kind = "code-project-actions-changed";
           eventName = "project.code-actions-changed@1";
         } else if (command.kind === "add-project-extra-folder") {
-          if (current.type === "chat") {
+          if (current.type === THREAD_ROUTE.text) {
             throw new ProjectServiceError({
               category: "invalid",
-              message: "Chat Projects have no folders.",
+              message: "This Project has no folder.",
             });
           }
           // The picker resolved the folder's real path when it issued the
@@ -1373,14 +1381,14 @@ export class ProjectService implements ProjectServiceApi {
             });
           }
           if (
-            current.type === "chat" ||
-            (current.type === "work" &&
+            current.type === THREAD_ROUTE.text ||
+            (current.type === THREAD_ROUTE.folder &&
               command.hooks.some((hook) => hook.event === "before-commit"))
           ) {
             throw new ProjectServiceError({
               category: "unsupported",
               message:
-                "After-turn and manual hooks require a Work or Code Project. Before-commit hooks require Code.",
+                "After-turn and manual hooks require a Project with a folder. Before-commit hooks require a Project with checkout support.",
             });
           }
           const workspace = this.#persistence.readWindowWorkspace(authenticatedWindowId)?.workspace;
@@ -1503,7 +1511,9 @@ export class ProjectService implements ProjectServiceApi {
         ) {
           const offered = this.#offeredDesktopProviders();
           const saved =
-            current.type === "code" || current.type === "work" ? current.desktopRecipe : undefined;
+            current.type === THREAD_ROUTE.checkout || current.type === THREAD_ROUTE.folder
+              ? current.desktopRecipe
+              : undefined;
           const recipe = desktopRecipeWithKey(command, saved, offered, () =>
             decodeDesktopCredentialRef(this.#uuid().toLowerCase()),
           );
@@ -1541,10 +1551,10 @@ export class ProjectService implements ProjectServiceApi {
               ? "project.work-desktop-recipe-changed@1"
               : "project.code-desktop-recipe-changed@1";
         } else {
-          if (current.type === "chat")
+          if (current.type === THREAD_ROUTE.text)
             throw new ProjectServiceError({
               category: "invalid",
-              message: "Chat Projects cannot be relinked.",
+              message: "This Project has no folder to relink.",
             });
           const currentRevision = current.bindingHistory.at(-1);
           if (
@@ -1600,7 +1610,10 @@ export class ProjectService implements ProjectServiceApi {
       if (authoritative === undefined || authoritative.version !== project.version) {
         throw this.#unavailable();
       }
-      if (eventName === "project.code-github-profile-changed@1" && authoritative.type === "code") {
+      if (
+        eventName === "project.code-github-profile-changed@1" &&
+        authoritative.type === THREAD_ROUTE.checkout
+      ) {
         // A bootstrap may have started while the CLI was checking the login.
         this.#bootstrapMemo = undefined;
         for (const listener of this.#githubProfileListeners) {
@@ -1611,7 +1624,10 @@ export class ProjectService implements ProjectServiceApi {
           }
         }
       }
-      if (eventName === "project.access-limit-changed@1" && authoritative.type !== "chat") {
+      if (
+        eventName === "project.access-limit-changed@1" &&
+        authoritative.type !== THREAD_ROUTE.text
+      ) {
         for (const listener of this.#accessLimitListeners) {
           try {
             listener(authoritative, eventActor);
@@ -1624,13 +1640,13 @@ export class ProjectService implements ProjectServiceApi {
       if (
         eventName === "project.work-status-file-changed@1" &&
         workProjectKeepsStatusFile(authoritative) &&
-        authoritative.type === "work"
+        authoritative.type === THREAD_ROUTE.folder
       ) {
         const today = timestamp.slice(0, 10);
         // Seed only into a binding bootstrap would call available: a stale root
         // (renamed, or replaced by a symlink) must not receive a write.
         const root = authoritative.binding.canonicalRoot;
-        const available = await this.#roots.validate("work", root).then(
+        const available = await this.#roots.validate(THREAD_ROUTE.folder, root).then(
           (binding) => binding.canonicalRoot === root,
           () => false,
         );
@@ -1643,9 +1659,9 @@ export class ProjectService implements ProjectServiceApi {
         }
       }
       if (
-        current?.type === "work" &&
+        current?.type === THREAD_ROUTE.folder &&
         current.lifecycle === "active" &&
-        authoritative.type === "work" &&
+        authoritative.type === THREAD_ROUTE.folder &&
         authoritative.lifecycle === "archived"
       ) {
         for (const listener of this.#archiveListeners) {
@@ -1718,12 +1734,12 @@ export class ProjectService implements ProjectServiceApi {
   #assertPlainFolderAllowed(type: BoundProject["type"]): void {
     this.#assertModeEnabled(type);
     if (
-      type === "code" &&
-      this.#persistence.readCodeSettings?.()?.settings.requireGitRepository === true
+      type === THREAD_ROUTE.checkout &&
+      this.#persistence.readCheckoutSettings?.()?.settings.requireGitRepository === true
     ) {
       throw new ProjectServiceError({
         category: "unsupported",
-        message: "Code needs a Git repository, so it cannot start without a Project.",
+        message: "The Git requirement is on. Choose a Project with a Git repository.",
       });
     }
   }
@@ -1756,10 +1772,10 @@ export class ProjectService implements ProjectServiceApi {
       return;
     }
     const to = command.permissionMode;
-    if (to === undefined || current === undefined || current.type === "chat") return;
+    if (to === undefined || current === undefined || current.type === THREAD_ROUTE.text) return;
     const from =
       current.defaultPermissionMode ??
-      (current.type === "code" && current.codeAccessPersistence === "project-default"
+      (current.type === THREAD_ROUTE.checkout && current.codeAccessPersistence === "project-default"
         ? "full-access"
         : undefined);
     if (!guardrailLowered(from ?? "ask-first", to)) return;
@@ -1782,12 +1798,13 @@ export class ProjectService implements ProjectServiceApi {
     });
   }
 
-  #activeCodeProjectAt(canonicalRoot: string): CodeProject | undefined {
+  #activeCodeProjectAt(canonicalRoot: string): CheckoutProject | undefined {
     return this.#persistence
-      .readProjects({ type: "code", lifecycle: "active" })
+      .readProjects({ type: THREAD_ROUTE.checkout, lifecycle: "active" })
       .find(
-        (candidate): candidate is CodeProject =>
-          candidate.type === "code" && candidate.binding.canonicalRoot === canonicalRoot,
+        (candidate): candidate is CheckoutProject =>
+          candidate.type === THREAD_ROUTE.checkout &&
+          candidate.binding.canonicalRoot === canonicalRoot,
       );
   }
 
@@ -1895,7 +1912,7 @@ function desktopRecipeWithKey(
 
 /** A stored Project as a Projects read names it, without observing anything. */
 export function toSummary(project: Project): ProjectSummary {
-  if (project.type === "chat") return project;
+  if (project.type === THREAD_ROUTE.text) return project;
   const { bindingHistory, ...summary } = project;
   const bindingRevisionId = bindingHistory.at(-1)?.revisionId;
   if (bindingRevisionId === undefined) {

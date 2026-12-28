@@ -7,7 +7,7 @@ import {
   type MobileInboxRow,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
-import { decodeCodeBootstrap, decodeCodeProjectPullRequestView } from "@octant/contracts";
+import { decodeCheckoutThreadBootstrap, decodeCodeProjectPullRequestView } from "@octant/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Alert, AppState } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -44,8 +44,8 @@ const context = vi.hoisted(() => {
 vi.mock("@octant/client-runtime", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@octant/client-runtime")>()),
   listAllHostsMobileInbox: async () => ({ rows: context.rows, failures: [] }),
-  fetchMobileWorkProjects: async () => [],
-  fetchMobileCodeProjects: async () => [],
+  fetchMobileFolderProjects: async () => [],
+  fetchMobileCheckoutProjects: async () => [],
 }));
 vi.mock("../inbox/MobileThreadsContext", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../inbox/MobileThreadsContext")>();
@@ -129,7 +129,7 @@ vi.mock("../hosts/HostsScreen", () => ({ HostsScreen: () => null }));
 vi.mock("../hosts/expoOwnerUnlockPorts", () => ({ createExpoPhoneUnlockKey: () => undefined }));
 vi.mock("../todos/TodosScreen", () => ({ TodosScreen: () => null }));
 vi.mock("../inbox/ThreadRowActionsSheet", () => ({ ThreadRowActionsSheet: () => null }));
-vi.mock("../inbox/CodeCheckoutSheet", () => ({ CodeCheckoutSheet: () => null }));
+vi.mock("../inbox/CheckoutSheet", () => ({ CheckoutSheet: () => null }));
 vi.mock("../ui/ModelPickerSheet", () => ({ ModelPickerSheet: () => null }));
 vi.mock("../inbox/NewThreadScreen", () => ({ NewThreadScreen: () => null }));
 vi.mock("../inbox/ThreadScreen", () => ({
@@ -624,7 +624,7 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
     const description = seen("mobile-pr-description")?.textContent ?? "";
     expect(description).toContain("☑");
     expect(description).toContain("☐");
-    expect(seen("mobile-pr-start-code-thread")).toBeDefined();
+    expect(seen("mobile-pr-start-thread")).toBeDefined();
 
     await press("mobile-pr-tab-changes");
     expect(seen("mobile-pr-commit-0")).toBeDefined();
@@ -644,8 +644,8 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
         method: "GET",
         path: "/api/code/bootstrap",
       });
-      const codeThread = decodeCodeBootstrap(await response.json()).threads[0];
-      if (!codeThread) throw new Error("Missing sample checkout");
+      const checkoutThread = decodeCheckoutThreadBootstrap(await response.json()).threads[0];
+      if (!checkoutThread) throw new Error("Missing sample checkout");
       await act(async () =>
         root.render(
           createElement(ThemeProvider, {
@@ -655,12 +655,12 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
               activePane: "review",
               hasGitCheckout: true,
               mode: "code",
-              codeThread,
-              threadId: codeThread.id,
+              checkoutThread,
+              threadId: checkoutThread.id,
               transport,
               focusDiff: {
                 requestId: "request",
-                checkoutId: matching ? codeThread.checkoutId : "another",
+                checkoutId: matching ? checkoutThread.checkoutId : "another",
                 path: "apps/mobile/src/inbox/ThreadScreen.tsx",
               },
               views: [],
@@ -685,8 +685,8 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
       method: "GET",
       path: "/api/code/bootstrap",
     });
-    const codeThread = decodeCodeBootstrap(await response.json()).threads[0];
-    if (!codeThread) throw new Error("Missing sample checkout");
+    const checkoutThread = decodeCheckoutThreadBootstrap(await response.json()).threads[0];
+    if (!checkoutThread) throw new Error("Missing sample checkout");
     const offer = vi.fn();
     await act(async () =>
       root.render(
@@ -698,8 +698,8 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
             activePane: "review",
             hasGitCheckout: true,
             mode: "code",
-            codeThread,
-            threadId: codeThread.id,
+            checkoutThread,
+            threadId: checkoutThread.id,
             transport,
             views: [],
             tools: [],
@@ -713,18 +713,21 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
       ),
     );
     await settle();
-    return { codeThread, offer };
+    return { checkoutThread, offer };
   }
 
   it("offers the working-tree file currently on screen to the desktop after moving between diffs", async () => {
     const transport = scenario.transports[0];
     if (!transport) throw new Error("Missing sample computer");
-    const { codeThread, offer } = await showChanges(transport);
+    const { checkoutThread, offer } = await showChanges(transport);
     await press("mobile-pane-review-file-0");
     await press("mobile-pr-file-next");
     await press("mobile-pane-review-continue-on-desktop");
     expect(offer).toHaveBeenCalledWith({
-      diff: { checkoutId: codeThread.checkoutId, path: "apps/mobile/src/inbox/ThreadScreen.tsx" },
+      diff: {
+        checkoutId: checkoutThread.checkoutId,
+        path: "apps/mobile/src/inbox/ThreadScreen.tsx",
+      },
     });
   });
 
@@ -987,13 +990,13 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
     await press("mobile-pr-row-812");
     expect(seen("mobile-pr-host-stale")).toBeDefined();
     expect(seen("mobile-pr-merge-open")).toBeUndefined();
-    expect(seen("mobile-pr-start-code-thread")).toBeUndefined();
+    expect(seen("mobile-pr-start-thread")).toBeUndefined();
 
     rateLimited = false;
     await press("mobile-pr-refresh");
     expect(seen("mobile-pr-host-stale")).toBeUndefined();
     expect(seen("mobile-pr-merge-open")).toBeDefined();
-    expect(seen("mobile-pr-start-code-thread")).toBeDefined();
+    expect(seen("mobile-pr-start-thread")).toBeDefined();
 
     await press("mobile-pr-tab-conversation");
     await press("mobile-pr-action-approve");
@@ -1348,7 +1351,7 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
     await press("mobile-pr-comment-reactions-0-pick-EYES");
     expect(seen("mobile-pr-comment-reactions-0-EYES")?.textContent).toContain("1");
 
-    // 6. Start "Work on this pull request" and navigate straight into the new Code thread.
+    // 6. Start "Work on this pull request" and navigate straight into the new checkout thread.
     await press("mobile-pr-tab-overview");
     await press("mobile-pr-work-on-pr");
     expect(seen("thread")?.textContent).toBe("60000000-0000-4000-8000-000000000812");

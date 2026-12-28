@@ -42,7 +42,7 @@ export type ToolCallLiveFacts = {
   /** Whether Strict is on for the thread now; absent reads as Strict. */
   readonly strict?: boolean;
   /**
-   * Snapshotted profile tool allowlist from the live Code thread. Empty or
+   * Snapshotted profile tool allowlist from the live checkout thread. Empty or
    * absent means no constraint.
    */
   readonly toolConstraints?: ReadonlyArray<string>;

@@ -6,7 +6,7 @@ import {
   trackerMentionMark,
   trackerMentionStateText,
 } from "./trackerMentionPresentation";
-import "../chat/thread-mention-option.css";
+import "../folderless/thread-mention-option.css";
 
 export interface TrackerMentionRowsProps {
   readonly listId: string;

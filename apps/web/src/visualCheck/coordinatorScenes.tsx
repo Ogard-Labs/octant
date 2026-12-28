@@ -1,11 +1,11 @@
 import { decodePlaybooksView } from "@octant/contracts/playbook";
-import CoordinatorPlaybooksPanel from "../code/CoordinatorPlaybooksPanel";
-import { CoordinatorMenu, CoordinatorWorkersToggle } from "../code/CoordinatorWorkersPanel";
-import CoordinatorWorkersPanel from "../code/CoordinatorWorkersSidePanel";
-import type { CoordinatorWorkerRow } from "../code/coordinatorWorkerPanel";
+import CoordinatorPlaybooksPanel from "../checkout/CoordinatorPlaybooksPanel";
+import { CoordinatorMenu, CoordinatorWorkersToggle } from "../checkout/CoordinatorWorkersPanel";
+import CoordinatorWorkersPanel from "../checkout/CoordinatorWorkersSidePanel";
+import type { CoordinatorWorkerRow } from "../checkout/coordinatorWorkerPanel";
 import { VISUAL_NOW } from "./fixtures";
 import { drawn } from "./surfaceScenes";
-import "../code/coordinator-workers.css";
+import "../checkout/coordinator-workers.css";
 
 /**
  * Scenes for a coordinator thread's pane header with its Workers panel, and the

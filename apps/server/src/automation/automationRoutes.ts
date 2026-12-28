@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
 import {
   isAgentGrantSession,
   principalActsAsHostPerson,
@@ -40,7 +42,7 @@ import {
   type AutomationCommandResult,
   type AutomationDefinition,
   type AutomationThreadDefinition,
-  type WorkAccess,
+  type FolderThreadAccess,
   type AutomationFinishWaitRemoteMember,
   type AutomationFinishWaitTargetCandidate,
   type AutomationId,
@@ -140,13 +142,13 @@ export interface AutomationRouteDependencies {
   readonly windowAuthorityStore: WindowAuthorityStore;
   readonly projects: Pick<ProjectService, "bootstrap">;
   /**
-   * The Code and Work Projects on the person's registered servers. They are a
+   * The checkout and folder Projects on the person's registered servers. They are a
    * catalog of their own, so the local bootstrap never lists them, and a
    * routine there is reached only by the host's own person, who reads that catalog.
    */
   readonly serverProjects?: () => ReadonlyArray<{
     readonly id: string;
-    readonly mode: "code" | "work";
+    readonly mode: FolderBoundRoute;
   }>;
   /** The identity of the host that owns every Automation this server holds. */
   readonly hostId: string;
@@ -190,12 +192,12 @@ export interface AutomationRouteDependencies {
   readonly readThreadLevel?: (input: {
     readonly mode: AutomationMode;
     readonly threadId: string;
-  }) => WorkAccess | undefined;
+  }) => FolderThreadAccess | undefined;
   /** The level a Project's new threads start at now; absent where it is not read. */
   readonly readProjectLevel?: (input: {
     readonly mode: AutomationMode;
     readonly projectId: string;
-  }) => WorkAccess | undefined;
+  }) => FolderThreadAccess | undefined;
   /**
    * Reads a local target thread's current finish state (including baseline
    * completed turn id) when arming a `thread-finished` trigger or one-shot wait.
@@ -218,7 +220,7 @@ export interface AutomationRouteDependencies {
   }) => Promise<RemoteFinishWaitTargetRead>;
   /** Lists local (and connected remote) threads the caller can wait on. */
   readonly listFinishWaitTargets?: (input: {
-    readonly accessible: ReadonlyMap<string, "chat" | "work" | "code">;
+    readonly accessible: ReadonlyMap<string, ThreadRoute>;
   }) =>
     | ReadonlyArray<AutomationFinishWaitTargetCandidate>
     | Promise<
@@ -416,7 +418,7 @@ export function createAutomationRouteHandler(dependencies: AutomationRouteDepend
 
 const AUTOMATION_TOTALS_WINDOW_DAYS = 30;
 
-type AccessibleProjects = ReadonlyMap<string, "chat" | "work" | "code">;
+type AccessibleProjects = ReadonlyMap<string, ThreadRoute>;
 
 /** Active Projects the authenticated principal can reach right now. */
 async function accessibleProjects(
@@ -424,7 +426,7 @@ async function accessibleProjects(
   context: PrincipalRouteContext,
 ): Promise<AccessibleProjects> {
   const bootstrap = await dependencies.projects.bootstrap(context.scopeId);
-  const accessible = new Map<string, "chat" | "work" | "code">();
+  const accessible = new Map<string, ThreadRoute>();
   for (const project of bootstrap.active) {
     if (project.lifecycle === "active") accessible.set(String(project.id), project.type);
   }
@@ -457,7 +459,12 @@ async function handleList(
   }
   const includeThreadFinished = readsThreadFinished(url);
   const mode = url.searchParams.get("mode") ?? "all";
-  if (mode !== "all" && mode !== "chat" && mode !== "work" && mode !== "code") {
+  if (
+    mode !== "all" &&
+    mode !== THREAD_ROUTE.text &&
+    mode !== THREAD_ROUTE.folder &&
+    mode !== THREAD_ROUTE.checkout
+  ) {
     return failureResponse("Automation list mode is invalid.", 400, origin);
   }
   let projectId: ProjectId | undefined;
@@ -1629,7 +1636,7 @@ async function handleThreadRoutine(
  */
 async function checkRoutineThreadTarget(
   dependencies: AutomationRouteDependencies,
-  accessible: ReadonlyMap<string, "chat" | "work" | "code">,
+  accessible: ReadonlyMap<string, ThreadRoute>,
   command: AutomationCommand,
 ): Promise<
   | { readonly kind: "verified"; readonly target: AutomationThreadTarget }
@@ -2502,7 +2509,7 @@ function routineRunsAboveDeviceGrant(
   >,
   threadId: string | undefined,
 ): DeviceGrantExcess {
-  if (principalActsAsHostPerson(principal) || routine.mode === "chat") return undefined;
+  if (principalActsAsHostPerson(principal) || routine.mode === THREAD_ROUTE.text) return undefined;
   if (routine.targetPolicy === "workflow-run" || routine.authorityProfile === undefined)
     return undefined;
   const levels = routineRunLevels({

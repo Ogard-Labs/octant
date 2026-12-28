@@ -195,7 +195,7 @@ describe("FirstRunProjectStep provider folder scan", () => {
     expect(screen.getByText(/OpenCode, Pi, Oh My Pi, acme-agent/i)).toBeInTheDocument();
   });
 
-  it("imports only the ticked folders as Code Projects and offers rescan in the ready view", async () => {
+  it("imports only the ticked folders as checkout Projects and offers rescan in the ready view", async () => {
     const user = userEvent.setup();
     const scan = vi.fn(async (): Promise<ProviderFolderScanResult> => ({
       status: "ready",

@@ -1,7 +1,7 @@
 import "../styles/thread-row-info-card.css";
 import {
-  decodeCodeThreadId,
-  type CodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   type ThreadBoardPullRequestSummaries,
 } from "@octant/contracts";
 import { THREAD_STATUS_PRESENTATION } from "@octant/theme/status-presentation";
@@ -9,11 +9,11 @@ import {
   PullRequestContextMenu,
   PullRequestMoreMenu,
   usePullRequestActions,
-} from "../code/PullRequestActionsMenu";
-import { pullRequestStateMark } from "../code/pullRequestState";
+} from "../checkout/PullRequestActionsMenu";
+import { pullRequestStateMark } from "../checkout/pullRequestState";
 import { issueForgeState } from "../ui/forgeState";
 import { StatusGlyph } from "../ui/StatusGlyph";
-import { stackJoin, stackPlaceWords } from "../code/stackPlace";
+import { stackJoin, stackPlaceWords } from "../checkout/stackPlace";
 import {
   touchedIssueKey,
   touchedIssuePlace,
@@ -21,7 +21,7 @@ import {
 } from "../environment/touchedIssues";
 import { liveStepLine } from "../home/liveStepLine";
 import { ProviderGlyph, hasProviderLogo } from "../providers/ProviderGlyph";
-import { threadRowActivity, type ChatThreadNavigationItem } from "../shell/navigationModel";
+import { threadRowActivity, type ThreadNavigationItem } from "../shell/navigationModel";
 import { describePullRequestSummary } from "../threadBoard/ThreadBoardPullRequestSummaries";
 import { pullRequestIdentityIsAddressable } from "../threadBoard/githubPullRequestUrl";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
@@ -59,7 +59,7 @@ import {
  * phrase. A turn that ended unread is not among them: it is the thread's
  * state, drawn as its row draws it (`threadStateFact`).
  */
-function threadRowStates(thread: ChatThreadNavigationItem): ReadonlyArray<string> {
+function threadRowStates(thread: ThreadNavigationItem): ReadonlyArray<string> {
   const states: string[] = [];
   if (thread.followUp === true) states.push("Follow-up");
   if (thread.pinned === true) states.push("Pinned");
@@ -94,7 +94,7 @@ interface ThreadRowFact {
  * that ended unread. A failure or a usage limit carries the same mark as on
  * the row. A snooze's end is a marker of its own above.
  */
-function threadStateFact(thread: ChatThreadNavigationItem):
+function threadStateFact(thread: ThreadNavigationItem):
   | {
       readonly mark: ReactNode;
       readonly status: "working" | "attention" | "unread" | "failed" | "limited";
@@ -151,7 +151,7 @@ function threadStateFact(thread: ChatThreadNavigationItem):
 function threadRowFacts(props: {
   readonly lineageParentTitle?: string;
   readonly projectName: string | undefined;
-  readonly thread: ChatThreadNavigationItem;
+  readonly thread: ThreadNavigationItem;
 }): ReadonlyArray<ThreadRowFact> {
   const facts: ThreadRowFact[] = [];
   if (props.projectName !== undefined) {
@@ -237,19 +237,19 @@ function checksMark(summary: ThreadRowPullRequestSummary): string | undefined {
 function ThreadRowPullRequests(props: {
   readonly actions: ThreadRowActions;
   readonly summaries: ThreadBoardPullRequestSummaries;
-  readonly thread: ChatThreadNavigationItem;
+  readonly thread: ThreadNavigationItem;
   readonly threadInView?: boolean;
 }) {
   const pullRequestActions = usePullRequestActions();
   const openInReview = props.actions.onOpenPullRequest;
   const openOnGithub = props.actions.onOpenPullRequestOnGithub;
-  let codeThreadId: CodeThreadId | undefined;
+  let checkoutThreadId: ThreadId | undefined;
   try {
-    codeThreadId = decodeCodeThreadId(props.thread.threadId);
+    checkoutThreadId = decodeThreadId(props.thread.threadId);
   } catch {
-    codeThreadId = undefined;
+    checkoutThreadId = undefined;
   }
-  const threadInView = props.threadInView === true && codeThreadId !== undefined;
+  const threadInView = props.threadInView === true && checkoutThreadId !== undefined;
   const repositories = new Set(
     props.summaries.items.map(
       (summary) => `${summary.identity.repositoryOwner}/${summary.identity.repositoryName}`,
@@ -359,7 +359,7 @@ function ThreadRowPullRequests(props: {
                 <PullRequestMoreMenu
                   linkedToThread={threadInView}
                   pullRequest={summary.identity}
-                  {...(codeThreadId === undefined ? {} : { threadId: codeThreadId })}
+                  {...(checkoutThreadId === undefined ? {} : { threadId: checkoutThreadId })}
                   title={summary.title}
                   triggerClassName="thread-row-info-card__pr-github"
                   triggerLabel={`More for pull request #${number}`}
@@ -396,7 +396,7 @@ function ThreadRowPullRequests(props: {
               pullRequest={summary.identity}
               render={<span {...spanProps} />}
               stopPropagation
-              {...(codeThreadId === undefined ? {} : { threadId: codeThreadId })}
+              {...(checkoutThreadId === undefined ? {} : { threadId: checkoutThreadId })}
               title={summary.title}
             >
               {rowInner}
@@ -501,7 +501,7 @@ export function ThreadRowInfoCard(props: {
   readonly actions: ThreadRowActions;
   readonly lineageParentTitle?: string;
   readonly projectName: string | undefined;
-  readonly thread: ChatThreadNavigationItem;
+  readonly thread: ThreadNavigationItem;
   readonly threadInView?: boolean;
 }) {
   const live = threadStateFact(props.thread);

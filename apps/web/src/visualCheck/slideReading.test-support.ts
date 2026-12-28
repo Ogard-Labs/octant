@@ -1,12 +1,13 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { resolve } from "node:path";
 import type { Page } from "playwright-core";
 import { expect } from "vitest";
 
 export async function verifySlideReading(page: Page, artifacts: string) {
-  for (const mode of ["work", "code"] as const) {
+  for (const mode of [THREAD_ROUTE.folder, THREAD_ROUTE.checkout] as const) {
     const url = new URL(page.url());
-    url.searchParams.set("scheme", mode === "work" ? "light" : "dark");
-    await page.setViewportSize({ width: mode === "work" ? 390 : 1080, height: 800 });
+    url.searchParams.set("scheme", mode === THREAD_ROUTE.folder ? "light" : "dark");
+    await page.setViewportSize({ width: mode === THREAD_ROUTE.folder ? 390 : 1080, height: 800 });
     await page.goto(url.href);
     await page.waitForSelector("html[data-visual-ready='true']");
     await page.addScriptTag({

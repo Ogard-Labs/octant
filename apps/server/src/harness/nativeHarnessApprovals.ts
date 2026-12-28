@@ -11,7 +11,7 @@ import {
   type NativeHarnessCommandHostChoice,
   type NativeHarnessSlotCandidate,
   type NativeHarnessInteractionSource,
-  type OctantMode,
+  type ThreadRoute,
   type ProjectId,
   type ShieldDecision,
 } from "@octant/contracts";
@@ -53,7 +53,7 @@ export interface NativeHarnessApprovalAnswer {
 
 interface Waiter {
   readonly threadId: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   /** The thread's posture this approval is asked under; re-stamped when it is asked again. */
   askedUnder: string | undefined;
   readonly approvalClass: string;
@@ -72,7 +72,7 @@ interface Waiter {
 
 export interface NativeHarnessApprovalAsk {
   readonly threadId: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly projectId?: ProjectId | undefined;
   readonly lead: NativeHarnessSlotCandidate;
   readonly toolName: NativeHarnessApproval["toolName"];
@@ -117,7 +117,7 @@ export interface NativeHarnessApprovalStoreOptions {
    * one an approval was asked under is refused and the approval asks again.
    * Absent, approvals are not tied to a posture.
    */
-  readonly posture?: (threadId: string, mode: OctantMode) => string | undefined;
+  readonly posture?: (threadId: string, mode: ThreadRoute) => string | undefined;
   /**
    * Whether the thread runs under Strict, which alone caps how many
    * approvals wait. Absent, every thread is held to the cap.
@@ -125,7 +125,7 @@ export interface NativeHarnessApprovalStoreOptions {
   readonly strict?: (threadId: string) => boolean;
   readonly onAsked?: (input: {
     readonly threadId: string;
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly approval: NativeHarnessApproval;
   }) => void;
 }
@@ -151,7 +151,7 @@ export class NativeHarnessApprovalStore {
   readonly #remembered = new Map<string, Map<string, string | undefined>>();
 
   /** The mode each remembering thread was asked in, to read its posture again. */
-  readonly #modes = new Map<string, OctantMode>();
+  readonly #modes = new Map<string, ThreadRoute>();
 
   constructor(options: NativeHarnessApprovalStoreOptions) {
     this.#options = options;

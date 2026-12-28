@@ -1,9 +1,9 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { decodeCodeReviewFindingId, decodeCodeThreadId } from "@octant/contracts";
+import { decodeCodeReviewFindingId, decodeThreadId } from "@octant/contracts";
 import { afterEach, describe, expect, it } from "vitest";
-import { readCodeReviewFinding, readCodeReviewFindings } from "./codeProjection";
+import { readCodeReviewFinding, readCodeReviewFindings } from "./checkoutThreadProjection";
 import { Journal } from "./journal";
 import { applyMigrations, MIGRATIONS } from "./migrations";
 import { rebuildProjection } from "./projection";
@@ -68,7 +68,7 @@ describe("Code review finding projection", () => {
         events: [
           {
             eventId: ids.event,
-            eventName: "code.review-finding-updated@1",
+            eventName: "thread.checkout.review-finding-updated@1",
             eventVersion: 1,
             correlationId: ids.correlation,
             actor: { kind: "local-user", actorId: ids.actor },
@@ -81,13 +81,17 @@ describe("Code review finding projection", () => {
       expect(readCodeReviewFinding(connection, decodeCodeReviewFindingId(ids.finding))).toEqual(
         finding,
       );
-      expect(readCodeReviewFindings(connection, decodeCodeThreadId(ids.thread))).toEqual([finding]);
+      expect(readCodeReviewFindings(connection, decodeThreadId(ids.thread))).toEqual([finding]);
 
-      const expected = connection.prepare("SELECT * FROM code_review_projection").all();
+      const expected = connection.prepare("SELECT * FROM checkout_review_projection").all();
       rebuildProjection({ connection, journal, projection, clock: () => now });
-      expect(connection.prepare("SELECT * FROM code_review_projection").all()).toEqual(expected);
+      expect(connection.prepare("SELECT * FROM checkout_review_projection").all()).toEqual(
+        expected,
+      );
       rebuildProjection({ connection, journal, projection, clock: () => now });
-      expect(connection.prepare("SELECT * FROM code_review_projection").all()).toEqual(expected);
+      expect(connection.prepare("SELECT * FROM checkout_review_projection").all()).toEqual(
+        expected,
+      );
     } finally {
       connection.close();
     }

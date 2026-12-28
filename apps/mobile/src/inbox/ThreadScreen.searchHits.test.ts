@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   act,
   createElement,
@@ -178,8 +179,8 @@ vi.mock("../navigation/ScreenHeader", () => ({
 const stableFixtures = vi.hoisted(() => ({
   transport: { hostId: "h1", authenticatedFetch: vi.fn() },
   standing: { accessLevel: "full" as const, actsAsHostPerson: true },
-  codeThread: {
-    id: "t-code",
+  checkoutThread: {
+    id: "10000000-0000-4000-8000-000000000003",
     projectId: "proj-1",
     checkoutId: "chk-1",
     version: 1,
@@ -308,10 +309,15 @@ vi.mock("./thread/useThreadTurnActions", () => ({
   }),
 }));
 
-vi.mock("./thread/useChatThread", () => ({
-  useChatThread: () => ({
+vi.mock("./thread/useFolderlessThread", () => ({
+  useFolderlessThread: () => ({
     view: {
-      thread: { id: "t-chat", version: 1, providerInstanceId: "p", modelId: "m" },
+      thread: {
+        id: "10000000-0000-4000-8000-000000000001",
+        version: 1,
+        providerInstanceId: "p",
+        modelId: "m",
+      },
       turns: [
         {
           id: "turn-1",
@@ -358,15 +364,15 @@ vi.mock("./thread/useChatThread", () => ({
   }),
 }));
 
-vi.mock("./thread/useWorkThread", () => ({
-  useWorkThread: (input: {
+vi.mock("./thread/useFolderThread", () => ({
+  useFolderThread: (input: {
     readonly fileMentionPaths?: ReadonlyArray<string>;
     readonly setPrompt: (next: string) => void;
     readonly ui: { readonly setUploading?: (uploading: boolean) => void };
   }) => ({
     toolsChanged: harness.toolsChanged,
     thread: {
-      id: "t-work",
+      id: "10000000-0000-4000-8000-000000000002",
       projectId: "proj-1",
       version: 1,
       providerInstanceId: "p",
@@ -404,11 +410,11 @@ vi.mock("./thread/useWorkThread", () => ({
   }),
 }));
 
-vi.mock("./thread/useCodeThread", () => ({
-  useCodeThread: (input: { readonly fileMentionPaths?: ReadonlyArray<string> }) => ({
+vi.mock("./thread/useCheckoutThread", () => ({
+  useCheckoutThread: (input: { readonly fileMentionPaths?: ReadonlyArray<string> }) => ({
     fromMemory: harness.fromMemory,
     policy: "full-access",
-    thread: stableFixtures.codeThread,
+    thread: stableFixtures.checkoutThread,
     checkoutKind: harness.checkoutKind,
     earlier: harness.loadEarlier.mock.calls.length > 0 && harness.hideOldest ? "loading" : "idle",
     loadEarlier: harness.loadEarlier,
@@ -626,28 +632,28 @@ vi.mock("../ui/KeyboardRoom", () => ({
     createElement("div", null, props.children),
 }));
 
-const ROWS: Readonly<Record<"chat" | "work" | "code", MobileInboxRow>> = {
+const ROWS: Readonly<Record<ThreadRoute, MobileInboxRow>> = {
   chat: {
     hostId: "h1",
     mode: "chat",
-    threadId: "t-chat",
-    title: "Chat thread",
+    threadId: "10000000-0000-4000-8000-000000000001",
+    title: "Text example",
     status: "active",
     freshness: "",
   },
   work: {
     hostId: "h1",
     mode: "work",
-    threadId: "t-work",
-    title: "Work thread",
+    threadId: "10000000-0000-4000-8000-000000000002",
+    title: "Folder example",
     status: "active",
     freshness: "",
   },
   code: {
     hostId: "h1",
     mode: "code",
-    threadId: "t-code",
-    title: "Code thread",
+    threadId: "10000000-0000-4000-8000-000000000003",
+    title: "Checkout example",
     status: "active",
     freshness: "",
   },
@@ -696,7 +702,7 @@ beforeEach(() => {
   harness.listRead = true;
   harness.setUploading = undefined;
   harness.reduceMotion = true;
-  stableFixtures.codeThread.executionPolicy = "approval-gated";
+  stableFixtures.checkoutThread.executionPolicy = "approval-gated";
   harness.scrollAnimated = undefined;
   harness.fromMemory = false;
   harness.codeHasLater = false;
@@ -804,7 +810,7 @@ it("explains earlier Code pages and keeps one explicit way to jump to the latest
 });
 
 async function renderThread(props: {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly stageBar?: StageBarControls;
   readonly onOpenThread?: (row: MobileInboxRow) => void;
   readonly focusTurnId?: string;
@@ -1133,7 +1139,7 @@ it("offers Continue with updated tools only between turns", async () => {
   );
 });
 
-it("says what a held Code turn waits for only once the thread list says whether that is the person", async () => {
+it("says what a held checkout turn waits for only once the thread list says whether that is the person", async () => {
   const said = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
   try {
     const asks: MobileInboxRow = {
@@ -1460,7 +1466,7 @@ describe("an open thread's outside-content read", () => {
           })
         : new Response("{}", { status: 404 }),
     );
-    stableFixtures.codeThread.executionPolicy = policy;
+    stableFixtures.checkoutThread.executionPolicy = policy;
     try {
       await renderThread({ mode: "code" });
       expect(externalReads()).toBeGreaterThan(0);

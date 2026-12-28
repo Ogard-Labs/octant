@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { AgentRun, AgentRunAuthority, OctantMode } from "@octant/contracts";
+import type { AgentRun, AgentRunAuthority, ThreadRoute } from "@octant/contracts";
 import {
   AgentRunPolicyRejected,
   allowedAgentRunRolesForMode,
@@ -215,7 +215,7 @@ describe("steer, retry, and resume authorization", () => {
 
 describe("role labels the creation surface may show", () => {
   it("names Research, Implement, and Review without exposing custom in this control flow", () => {
-    const modes: ReadonlyArray<OctantMode> = ["chat", "work", "code"];
+    const modes: ReadonlyArray<ThreadRoute> = ["chat", "work", "code"];
     for (const mode of modes) {
       expect(allowedAgentRunRolesForMode(mode)).not.toContain("custom");
     }

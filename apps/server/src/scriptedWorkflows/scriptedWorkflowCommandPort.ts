@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import { lstatSync, realpathSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
@@ -10,15 +12,15 @@ import {
 } from "@octant/contracts";
 import { scriptedWorkflowJsonBytes } from "@octant/contracts/scripted-workflows";
 import { forgeShellChanges } from "@octant/domain/forge-shell-change-policy";
-import { workThreadAccessOf } from "@octant/domain/guardrail-policy";
+import { folderAccessOf } from "@octant/domain/guardrail-policy";
 import { remoteHostsNamedBy, registeredServerFor } from "@octant/domain/shield-server-policy";
 import { toolEgressRuleLive } from "@octant/domain/tool-egress-policy";
 import { Schema } from "effect";
 import {
   isRepositoryTestEnvironmentName,
   MAX_REPOSITORY_TEST_TIMEOUT_MS,
-} from "../code/repositoryTestProcessPort";
-import type { RepositoryTestProcessResult } from "../code/repositoryTestRunner";
+} from "../checkout/repositoryTestProcessPort";
+import type { RepositoryTestProcessResult } from "../checkout/repositoryTestRunner";
 import type { NativeHarnessCompositionOptions } from "../harness/nativeHarnessComposition";
 import type { ToolEgressRules } from "../harness/nativeHarnessEgressRules";
 import type { ToolEgressProxyEndpointRequest } from "../harness/nativeHarnessEgressProxy";
@@ -50,7 +52,7 @@ import type {
 import { redactScriptedWorkflowText } from "./scriptedWorkflowRedaction";
 
 interface Location {
-  readonly mode: "code" | "work";
+  readonly mode: FolderBoundRoute;
   readonly root: string;
   readonly extraRoots: ReadonlyArray<string>;
   readonly checkoutId?: string;
@@ -136,7 +138,7 @@ function policy(
   const network = materializeHarnessToolNetwork(
     resolveDefaultThreadEgressPolicy({
       mode: location.mode,
-      executionPolicy: workThreadAccessOf(input.level).executionPolicy,
+      executionPolicy: folderAccessOf(input.level).executionPolicy,
       fullAccessSandbox:
         location.strict || location.keepSandbox || turn.strict === true || selection !== undefined,
     }),
@@ -256,12 +258,14 @@ function admit(host: CommandHost, input: ScriptedWorkflowCommandInput) {
   if (
     !location ||
     (input.threadId !== undefined &&
-      (location.mode !== "code" || location.checkoutId === undefined || !location.verifyCheckout))
+      (location.mode !== THREAD_ROUTE.checkout ||
+        location.checkoutId === undefined ||
+        !location.verifyCheckout))
   )
     return;
   const admission = beginSandboxTurn({
     executionRoute: "workflow-command",
-    workflowExecutionPolicy: workThreadAccessOf(input.level).executionPolicy,
+    workflowExecutionPolicy: folderAccessOf(input.level).executionPolicy,
     threadId: input.operationId,
     projectId: input.projectId,
     mode: location.mode,

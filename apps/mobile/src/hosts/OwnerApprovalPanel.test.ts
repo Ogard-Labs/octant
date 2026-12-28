@@ -118,12 +118,12 @@ describe("phone owner file approval recovery", () => {
       const f = fixture(shell);
       mount([f.spoke]);
       await press("Unlock and read approvals");
-      await press(shell ? "Code: Current task — Bash" : "Code: Current task — Write");
+      await press(shell ? "My Project · Current task — Bash" : "My Project · Current task — Write");
       expect(document.body.textContent).toContain(
         shell ? "full-command-through-final-line" : "all content through final line",
       );
       if (shell) expect(document.body.textContent).toContain("Working folder: /fixture");
-      expect(document.body.textContent).toContain("Runs on Home Mac");
+      expect(document.body.textContent).toContain("Runs on Home Mac · My Project · Current task");
       await press("Deny");
       expect(f.answerApproval).toHaveBeenCalledWith(
         expect.objectContaining({ approved: false, actionDigest: target.actionDigest }),
@@ -161,6 +161,6 @@ describe("phone owner file approval recovery", () => {
     await act(async () =>
       pending.resolve({ status: "done", body: { targets: [target], unavailable: 0 } }),
     );
-    expect(buttons("Code: Current task — Write")).toHaveLength(0);
+    expect(buttons("My Project · Current task — Write")).toHaveLength(0);
   });
 });

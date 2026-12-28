@@ -11,7 +11,7 @@
 //
 // Scenarios, in order, each timed:
 //  1. the renderer loads as Octant Nightly;
-//  2. a Chat thread is created and a turn completes against a local fixture
+//  2. a text thread is created and a turn completes against a local fixture
 //     provider;
 //  3. brokered native-main flows: a Project folder pick through the stubbed
 //     native picker, an API key added and listed, and a Code approval
@@ -33,6 +33,11 @@
 // when no Electron is available. Every process it starts is tracked by PID and
 // verified gone before it exits; the throwaway folder is removed.
 
+import {
+  THREAD_COMMAND_PATH,
+  encodeThreadCommandAtPath,
+  THREAD_COMMAND,
+} from "@octant/contracts/thread-protocol";
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createServer as createHttpServer, type Server } from "node:http";
@@ -521,7 +526,7 @@ async function hostRequest(
       });
       return { status: response.status, body: await response.json().catch(() => undefined) };
     },
-    { path, body },
+    { path, body: encodeThreadCommandAtPath(path, body) },
   );
 }
 
@@ -569,8 +574,8 @@ async function createFixtureThread(
     const version = record(record(bootstrap.body).settings).version;
     if (typeof version !== "number" || !Number.isSafeInteger(version) || version < 0)
       throw new Error("Bootstrap returned an invalid Chat settings version.");
-    const settings = await hostRequest(page, "/api/chat/commands", {
-      kind: "update-chat-settings",
+    const settings = await hostRequest(page, THREAD_COMMAND_PATH.text, {
+      kind: THREAD_COMMAND.text.updateSettings,
       expectedVersion: version,
       defaultProviderInstanceId: input.providerInstanceId,
       defaultModelId: FIXTURE_MODEL_ID,
@@ -583,8 +588,8 @@ async function createFixtureThread(
       continue;
     throw new Error(`Settings: ${JSON.stringify(settings)}`);
   }
-  const created = await hostRequest(page, "/api/chat/commands", {
-    kind: "create-chat-thread",
+  const created = await hostRequest(page, THREAD_COMMAND_PATH.text, {
+    kind: THREAD_COMMAND.text.create,
     title: input.title,
   });
   if (created.status !== 200) throw new Error(`Thread: ${JSON.stringify(created)}`);
@@ -721,7 +726,7 @@ try {
   const pickFolder = join(work, "picked-project");
   await mkdir(pickFolder, { recursive: true });
   // The folder the stubbed picker answers is a Git repository on `main` with
-  // one commit, so a Code Project can bind it and prepare a checkout.
+  // one commit, so a checkout Project can bind it and prepare a checkout.
   for (const args of [
     ["init", "-q", "-b", "main"],
     [
@@ -781,8 +786,8 @@ try {
         });
         const view = await hostRequest(page, `/api/chat/threads/${threadId}`);
         const version = record(record(view.body).thread).version;
-        const turn = await hostRequest(page, "/api/chat/commands", {
-          kind: "send-chat-turn",
+        const turn = await hostRequest(page, THREAD_COMMAND_PATH.text, {
+          kind: THREAD_COMMAND.text.sendTurn,
           threadId,
           expectedVersion: version,
           prompt: "Prove the Nightly client.",
@@ -836,7 +841,7 @@ try {
         );
         if (!JSON.stringify(keys).includes("Smoke key"))
           throw new Error(`Keys: ${JSON.stringify(keys)}`);
-        // A real Code thread: a Code Project on the picked Git repository,
+        // A real checkout thread: a checkout Project on the picked Git repository,
         // held by this window, with a prepared checkout.
         const shell = record((await hostRequest(current, "/api/shell/bootstrap")).body);
         const workspace = record(shell.workspace);
@@ -863,7 +868,7 @@ try {
         });
         if (held.status !== 200) throw new Error(`Open Code Project: ${JSON.stringify(held)}`);
         const prepared = await waitFor("A prepared checkout", 20_000, async () => {
-          const answer = await hostRequest(current, "/api/code/commands", {
+          const answer = await hostRequest(current, THREAD_COMMAND_PATH.checkout, {
             kind: "prepare-code-project-checkout",
             projectId,
           });
@@ -875,8 +880,8 @@ try {
         const checkout = record(prepared.checkout);
         const threadId = randomUUID();
         const now = new Date().toISOString();
-        const thread = await hostRequest(current, "/api/code/commands", {
-          kind: "create-code-thread",
+        const thread = await hostRequest(current, THREAD_COMMAND_PATH.checkout, {
+          kind: THREAD_COMMAND.checkout.create,
           thread: {
             id: threadId,
             projectId,
@@ -903,7 +908,7 @@ try {
           },
         });
         if (record(thread.body).kind !== "thread-created")
-          throw new Error(`Code thread: ${JSON.stringify(thread)}`);
+          throw new Error(`checkout thread: ${JSON.stringify(thread)}`);
         // Ask for the real elevation; the native view, not the renderer,
         // would confirm it.
         const approvalMark = nightly.events.mark();
@@ -954,7 +959,7 @@ try {
               ),
             ),
           );
-          return texts.find((text) => String(text).includes("Elevate this Code thread"));
+          return texts.find((text) => String(text).includes("Elevate this thread to full access?"));
         });
         await current.evaluate(() =>
           (

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { act, createElement, useEffect, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { MobileInboxRow, MobileRemoteTransport } from "@octant/client-runtime";
@@ -58,14 +59,10 @@ vi.mock("../../design-system", async () => ({
   ...(await import("../../design-system/tone")),
 }));
 
-const WORK = "50000000-0000-4000-8000-000000000001";
-const CODE = "60000000-0000-4000-8000-000000000001";
+const FOLDER = "50000000-0000-4000-8000-000000000001";
+const CHECKOUT = "60000000-0000-4000-8000-000000000001";
 const LOOSE = "60000000-0000-4000-8000-000000000002";
-const row = (
-  threadId: string,
-  mode: "chat" | "work" | "code",
-  hostId = "studio",
-): MobileInboxRow => ({
+const row = (threadId: string, mode: ThreadRoute, hostId = "studio"): MobileInboxRow => ({
   hostId,
   mode,
   threadId,
@@ -80,7 +77,7 @@ function computer(hostId: string, options: { refuses?: boolean } = {}) {
   const answer = createMockThreadFolders({
     clock: sampleClock(),
     on: () => settings.threadFoldersEnabled,
-    filed: { work: WORK, code: CODE },
+    filed: { folder: FOLDER, checkout: CHECKOUT },
   });
   let version = 1;
   const commands: Array<{ readonly kind: string }> = [];
@@ -163,7 +160,7 @@ afterEach(() => {
 describe("filing threads from the phone", () => {
   it("moves a thread into a folder and out again", async () => {
     await pair(computer("studio"));
-    expect(folders.current.folderOf(row(CODE, "code"))).toBe(launch());
+    expect(folders.current.folderOf(row(CHECKOUT, "code"))).toBe(launch());
     await move([row(LOOSE, "code")]);
     expect(find("mobile-move-out-of-folder")).toBeNull();
     await press(`mobile-move-to-${launch().key}`);
@@ -284,7 +281,7 @@ describe("a folder's own sheet", () => {
     state.confirm = true;
     await press("mobile-folder-delete");
     expect(named()).toEqual([]);
-    expect(folders.current.folderOf(row(CODE, "code"))).toBeUndefined();
+    expect(folders.current.folderOf(row(CHECKOUT, "code"))).toBeUndefined();
   });
 });
 
@@ -304,7 +301,7 @@ it("turns folders off on one computer and leaves the other's", async () => {
 it("keeps a sleeping computer's folders in the list, and drops an unpaired one's", async () => {
   const [studio, laptop] = [computer("studio"), computer("laptop")];
   await pair(studio, laptop);
-  const onLaptop = row(CODE, "code", "laptop");
+  const onLaptop = row(CHECKOUT, "code", "laptop");
   state.own = [studio];
   await show();
   expect(folders.current.folderOf(onLaptop)).toBe(launch());

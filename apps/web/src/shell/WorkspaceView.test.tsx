@@ -11,7 +11,10 @@ import {
   decodeWorkspaceTabId,
   type WorkspaceTab,
 } from "@octant/contracts/shell";
-import { decodeChatBootstrap, decodeChatThreadView } from "@octant/contracts/chat";
+import {
+  decodeFolderlessThreadBootstrap,
+  decodeFolderlessThreadView,
+} from "@octant/contracts/folderless-threads";
 import { decodeCodeBoardView } from "@octant/contracts";
 import { useEffect, useState } from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -24,6 +27,7 @@ import {
   newThreadDraftScope,
 } from "../composer/useNewTaskPrompt";
 import { WorkspaceView, type WorkspaceViewProps } from "./WorkspaceView";
+import { THREAD_MOVE_ASKED_EVENT } from "./environmentCardHost";
 import { buildChunk, buildManifest } from "../preview/previewViewTestModel";
 import { threadUtilityDockKey } from "./rightUtilityDockSelection";
 import type { ThreadBrowserPages } from "./threadBrowserPages";
@@ -31,25 +35,25 @@ import type { ThreadBrowserPages } from "./threadBrowserPages";
 // waits for the cards and never for the module.
 import "../threadActivity/ThreadBrowserCards";
 import { stubSurfaceDragHandle } from "../App.test-fixtures";
-import { createChatReadCursorStore } from "../chat/useChatController";
+import { createFolderlessThreadReadCursorStore } from "../folderless/useFolderlessThreadController";
 import { noticePill } from "../composer/composerNotices.test-support";
-import { createCodeThreadControllers } from "../code/codeThreadControllers";
-import { useCoordinatorWorkersPanel } from "../code/coordinatorWorkersPanelStore";
-import { runningProgramOf } from "../code/terminalRunningPrograms";
-import { publishRunningProgram } from "../code/terminalShellPrograms";
-import { writeTerminalSplits } from "../code/terminalSplits";
-import { busyTerminalPromptSnapshot } from "../code/busyTerminalPrompt";
+import { createCheckoutThreadControllers } from "../checkout/checkoutThreadControllers";
+import { useCoordinatorWorkersPanel } from "../checkout/coordinatorWorkersPanelStore";
+import { runningProgramOf } from "../checkout/terminalRunningPrograms";
+import { publishRunningProgram } from "../checkout/terminalShellPrograms";
+import { writeTerminalSplits } from "../checkout/terminalSplits";
+import { busyTerminalPromptSnapshot } from "../checkout/busyTerminalPrompt";
 import {
   agentBrowserCardContext,
   resetBrowserCardActivityForTests,
   restoreBrowserCard,
 } from "../threadActivity/browserCardActivity";
 import {
-  codeClient,
+  checkoutThreadClient,
   gitObservation,
   ids as codeIds,
   pullRequestReviewNone,
-} from "../code/CodeDeliveryPane.test-fixtures";
+} from "../checkout/CodeDeliveryPane.test-fixtures";
 
 const ids = {
   checkout: "10000000-0000-4000-8000-000000000001",
@@ -63,7 +67,7 @@ const ids = {
 
 /*
  * Each row names what proves the surface itself rendered inside the boundary.
- * Most surfaces state themselves with a heading; a Code thread does not — it is
+ * Most surfaces state themselves with a heading; a checkout thread does not — it is
  * named by the pane that holds it, so the region it publishes is what says the
  * thread and not a fallback is on screen.
  */
@@ -75,7 +79,7 @@ const codeTabs: ReadonlyArray<
     { readonly role: string; readonly name: string },
   ]
 > = [
-  ["code-overview", "Overview", undefined, { role: "region", name: "Thread conversation" }],
+  ["thread", "Overview", undefined, { role: "region", name: "Thread conversation" }],
   ["code-terminal", "Terminal", "xterm", { role: "heading", name: "No terminal attached" }],
   ["code-test", "Tests", undefined, { role: "heading", name: "Tests can't open here" }],
   ["code-git", "Git", undefined, { role: "heading", name: "Git can't open here" }],
@@ -136,10 +140,10 @@ describe("WorkspaceView welcome", () => {
       title: project.name,
       projectId: project.id,
     });
-    const onOpenCodeThread = vi.fn();
+    const onOpenCheckoutThread = vi.fn();
     const createdThreadId = "90000000-0000-4000-8000-000000000010";
     const client = {
-      ...codeClient(),
+      ...checkoutThreadClient(),
       queryBoard: vi.fn(async () =>
         decodeCodeBoardView({
           version: 1,
@@ -173,9 +177,9 @@ describe("WorkspaceView welcome", () => {
       <WorkspaceView
         {...props}
         projects={[project]}
-        onOpenCodeThread={onOpenCodeThread}
-        codeController={{
-          ...props.codeController,
+        onOpenCheckoutThread={onOpenCheckoutThread}
+        checkoutThreadController={{
+          ...props.checkoutThreadController,
           client: client as never,
           navigation: [],
           bootstrap: {
@@ -206,10 +210,10 @@ describe("WorkspaceView welcome", () => {
     await userEvent.click(
       await screen.findByRole("button", { name: "Open created thread" }, { timeout: 10_000 }),
     );
-    expect(onOpenCodeThread).toHaveBeenCalledWith(createdThreadId, "Thread", project.id);
+    expect(onOpenCheckoutThread).toHaveBeenCalledWith(createdThreadId, "Thread", project.id);
   });
 
-  it("uses the shared Code composer when the only Code Project is archived", async () => {
+  it("uses the shared checkout composer when the only checkout Project is archived", async () => {
     render(<WorkspaceView {...propsFor(welcome)} projects={[codeProject("archived")]} />);
     // The composer loads lazily; on a cold run its import alone took longer
     // than the default one second to find the heading in.
@@ -233,7 +237,7 @@ describe("WorkspaceView welcome", () => {
         kind: "draft-thread",
         id,
         mode: "code",
-        title: "New Code thread",
+        title: "New thread",
         projectId: project.id,
       });
     const projects = [first, second];
@@ -282,13 +286,13 @@ describe("WorkspaceView welcome", () => {
     expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue("");
   });
 
-  it("shows the paired computer's Code start screen in place of the local Code draft", () => {
+  it("shows the paired computer's Code start screen in place of the local checkout draft", () => {
     const first = codeProject("active");
     const tab = {
       kind: "draft-thread",
       id: decodeWorkspaceTabId(ids.tab),
       mode: "code",
-      title: "New Code thread",
+      title: "New thread",
       projectId: first.id,
     } as WorkspaceTab;
     render(
@@ -303,13 +307,13 @@ describe("WorkspaceView welcome", () => {
     expect(screen.queryByRole("textbox", { name: "First message" })).toBeNull();
   });
 
-  it("keeps the local Code draft while the picker names this computer", async () => {
+  it("keeps the local checkout draft while the picker names this computer", async () => {
     const first = codeProject("active");
     const tab = {
       kind: "draft-thread",
       id: decodeWorkspaceTabId(ids.tab),
       mode: "code",
-      title: "New Code thread",
+      title: "New thread",
       projectId: first.id,
     } as WorkspaceTab;
     render(
@@ -329,14 +333,14 @@ describe("WorkspaceView welcome", () => {
       kind: "draft-thread",
       id: decodeWorkspaceTabId(ids.tab),
       mode: "code",
-      title: "New Code thread",
+      title: "New thread",
       projectId: first.id,
     });
     const rightTab = {
       kind: "draft-thread",
       id: decodeWorkspaceTabId(codeIds.thread),
       mode: "code",
-      title: "New Code thread",
+      title: "New thread",
       projectId: first.id,
     } as WorkspaceTab;
     const split = {
@@ -387,7 +391,7 @@ describe("WorkspaceView welcome", () => {
       kind: "draft-thread",
       id: decodeWorkspaceTabId(ids.tab),
       mode: "code",
-      title: "New Code thread",
+      title: "New thread",
     } as WorkspaceTab;
     const view = propsFor(tab);
     render(
@@ -406,7 +410,7 @@ describe("WorkspaceView welcome", () => {
     expect(drafts.readImages(newThreadDraftScope("code"))).toHaveLength(1);
   });
 
-  it("keeps a Code draft's attachments when another surface replaces its start screen", async () => {
+  it("keeps a checkout draft's attachments when another surface replaces its start screen", async () => {
     const drafts = createNewTaskDrafts();
     drafts.writeImages(newThreadDraftScope("code"), [
       new File([new Uint8Array([1])], "brief.png", { type: "image/png" }),
@@ -415,11 +419,11 @@ describe("WorkspaceView welcome", () => {
       kind: "draft-thread",
       id: decodeWorkspaceTabId(ids.tab),
       mode: "code",
-      title: "New Code thread",
+      title: "New thread",
     } as WorkspaceTab;
     const thread = {
       id: decodeWorkspaceTabId(ids.tab),
-      kind: "code-overview",
+      kind: "thread",
       mode: "code",
       title: "Opened thread",
       threadId: ids.thread,
@@ -466,8 +470,14 @@ describe("WorkspaceView welcome", () => {
       mode: "chat",
       title: "Welcome to Chat",
     } as WorkspaceTab;
-    const onCreateChat = vi.fn();
-    render(<WorkspaceView {...propsFor(tab)} mode="chat" onCreateChat={onCreateChat} />);
+    const onCreateFolderlessThread = vi.fn();
+    render(
+      <WorkspaceView
+        {...propsFor(tab)}
+        mode="chat"
+        onCreateFolderlessThread={onCreateFolderlessThread}
+      />,
+    );
 
     const welcome = await screen.findByRole("region", { name: "Thread welcome" });
     await user.type(
@@ -476,10 +486,10 @@ describe("WorkspaceView welcome", () => {
     );
     await user.click(within(welcome).getByRole("button", { name: "Create thread" }));
 
-    expect(onCreateChat).toHaveBeenCalledWith("From this pane", undefined, ids.pane);
+    expect(onCreateFolderlessThread).toHaveBeenCalledWith("From this pane", undefined, ids.pane);
   });
 
-  it("keeps the selected Code Project context in the shared composer", async () => {
+  it("keeps the selected checkout Project context in the shared composer", async () => {
     render(
       <WorkspaceView
         {...propsFor(welcome)}
@@ -509,7 +519,7 @@ describe("WorkspaceView New thread", () => {
         id: decodeWorkspaceTabId(ids.tab),
         kind: "draft-thread",
         mode: "code",
-        title: "New Code thread",
+        title: "New thread",
       },
       {
         id: decodeWorkspaceTabId(ids.tab),
@@ -539,7 +549,7 @@ describe("WorkspaceView New thread", () => {
       kind: "draft-thread",
       id: decodeWorkspaceTabId(ids.tab),
       mode: "code",
-      title: "New Code thread",
+      title: "New thread",
     } as WorkspaceTab;
     const consumed = vi.fn();
     function Window() {
@@ -580,7 +590,7 @@ describe("WorkspaceView New thread", () => {
 
 describe("WorkspaceView Code tab registration", () => {
   it("gives an unsplit conversation one title row of its own instead of a window strip", async () => {
-    render(<WorkspaceView {...propsFor(codeTab("code-overview", "Planning"))} />);
+    render(<WorkspaceView {...propsFor(codeTab("thread", "Planning"))} />);
 
     expect(await screen.findByTitle("Drag to move or split")).toHaveTextContent("Planning");
     // Alone in the window there is nothing to close into.
@@ -593,12 +603,9 @@ describe("WorkspaceView Code tab registration", () => {
     async (kind, title, deferredAdapter, expected) => {
       const { container } = render(<WorkspaceView {...propsFor(codeTab(kind, title))} />);
 
-      // The Code pane boundary is intentionally lazy (React.lazy + Suspense), so
-      // the surface appears only after the deferred chunk resolves. Keep a
-      // generous wait budget for loaded CI runners; the assertion itself is
-      // unchanged — the exact surface must render and be visible.
+      // The first checkout pane also loads its deferred renderer on a cold start.
       expect(
-        await screen.findByRole(expected.role, { name: expected.name }, { timeout: 5_000 }),
+        await screen.findByRole(expected.role, { name: expected.name }, { timeout: 10_000 }),
       ).toBeVisible();
       expect(
         screen.queryByRole("heading", { name: "No Code Project open" }),
@@ -635,7 +642,7 @@ describe("WorkspaceView Code tab registration", () => {
     expect(
       await screen.findByRole("region", { name: "Code editor for README.md" }, { timeout: 5_000 }),
     ).toBeVisible();
-    expect(props.codeController.client.openFile).toHaveBeenCalledWith(
+    expect(props.checkoutThreadController.client.openFile).toHaveBeenCalledWith(
       codeIds.thread,
       codeIds.checkout,
       "README.md",
@@ -662,7 +669,7 @@ describe("WorkspaceView Code tab registration", () => {
   });
 
   it("keeps utility launching out of the main thread pane", async () => {
-    const base = propsFor(codeTab("code-overview", "A very long Code thread title"));
+    const base = propsFor(codeTab("thread", "A very long Code thread title"));
     render(<WorkspaceView {...base} />);
     await screen.findByRole("region", { name: "Thread conversation" });
     expect(screen.queryByRole("button", { name: "Open utility" })).toBeNull();
@@ -675,7 +682,7 @@ describe("WorkspaceView Code tab registration", () => {
     const user = userEvent.setup();
     // The cards' own code replaces the plain card as it arrives; have it first.
     await import("../threadActivity/ThreadBrowserCards");
-    const base = propsFor(codeTab("code-overview", "Browser owner"));
+    const base = propsFor(codeTab("thread", "Browser owner"));
     const onRevealBrowserActivity = vi.fn();
     const onOpenSurface = vi.fn();
     const onOpenThreadBrowser = vi.fn();
@@ -752,7 +759,7 @@ describe("WorkspaceView Code tab registration", () => {
 
   it("reveals the live Browser preview immediately when an open Browser tab is minimized after prior dismissal", async () => {
     const user = userEvent.setup();
-    const base = propsFor(codeTab("code-overview", "Browser owner"));
+    const base = propsFor(codeTab("thread", "Browser owner"));
     const inspectThread = vi.fn(async () => ({
       status: "running",
       threadId: codeIds.thread,
@@ -812,7 +819,7 @@ describe("WorkspaceView Code tab registration", () => {
 
   it("gives a page of the thread's Browser its own card, opened by its tab, while the side panel lists it as out of sight", async () => {
     const user = userEvent.setup();
-    const base = propsFor(codeTab("code-overview", "Browser owner"));
+    const base = propsFor(codeTab("thread", "Browser owner"));
     const pageContext = "30000000-0000-4000-8000-000000000011";
     const onOpenThreadBrowserPage = vi.fn();
     const inspect = vi.fn(async () => ({
@@ -877,7 +884,7 @@ describe("WorkspaceView Code tab registration", () => {
   });
 
   it("offers no Browser card while the dock or bottom panel shows this thread's Browser", async () => {
-    const base = propsFor(codeTab("code-overview", "Browser owner"));
+    const base = propsFor(codeTab("thread", "Browser owner"));
     const inspectThread = vi.fn(async () => ({
       status: "running",
       threadId: codeIds.thread,
@@ -915,22 +922,22 @@ describe("WorkspaceView Code tab registration", () => {
   });
 
   it("keeps Code auxiliary probes off when conversation history is unavailable", async () => {
-    const tab = codeTab("code-overview", "Unavailable history");
+    const tab = codeTab("thread", "Unavailable history");
     const base = propsFor(tab);
     const unavailableController = {
-      ...base.codeController,
+      ...base.checkoutThreadController,
       conversationHistory: "unavailable",
     } as never;
-    const codeControllers = createCodeThreadControllers();
-    codeControllers.publish(codeIds.thread as never, unavailableController);
+    const checkoutThreadControllers = createCheckoutThreadControllers();
+    checkoutThreadControllers.publish(codeIds.thread as never, unavailableController);
     const inspectThread = vi.fn();
 
     render(
       <WorkspaceView
         {...base}
         browserAutomationClient={{ inspectThread } as never}
-        codeController={unavailableController}
-        codeControllers={codeControllers}
+        checkoutThreadController={unavailableController}
+        checkoutThreadControllers={checkoutThreadControllers}
       />,
     );
 
@@ -1222,7 +1229,7 @@ function localServersWiring(
     readonly stopFailure?: Error;
   } = {},
 ) {
-  const base = propsFor(codeTab("code-overview", "Local servers owner"));
+  const base = propsFor(codeTab("thread", "Local servers owner"));
   const now = "2026-08-14T08:00:00.000Z";
   const observation = {
     status: "ready",
@@ -1357,8 +1364,8 @@ function localServersWiring(
   } as never;
   const props: WorkspaceViewProps = {
     ...base,
-    codeController: {
-      ...(base.codeController as object),
+    checkoutThreadController: {
+      ...(base.checkoutThreadController as object),
       navigation: [{ threadId: codeIds.thread, projectId: ids.project }],
     } as never,
     projects: [project],
@@ -1370,7 +1377,7 @@ function localServersWiring(
 
 describe("WorkspaceView pane title facts", () => {
   it("names the thread's pull request and its Project as the breadcrumb before the pane title", async () => {
-    const base = propsFor(codeTab("code-overview", "Faster issue validation"));
+    const base = propsFor(codeTab("thread", "Faster issue validation"));
     const project = {
       id: ids.project,
       type: "code",
@@ -1423,7 +1430,9 @@ describe("WorkspaceView pane title facts", () => {
     render(
       <WorkspaceView
         {...base}
-        codeController={{ ...(base.codeController as object), navigation, bootstrap } as never}
+        checkoutThreadController={
+          { ...(base.checkoutThreadController as object), navigation, bootstrap } as never
+        }
         onSelectPullRequest={onSelectPullRequest}
         projects={[project]}
       />,
@@ -1456,11 +1465,11 @@ describe("WorkspaceView pane title facts", () => {
 
 describe("WorkspaceView pull request a thread worked on", () => {
   it("opens one from the Environment as a tab of that thread", async () => {
-    const props = propsFor(codeTab("code-overview", "Composition"));
-    (props.codeControllers as ReturnType<typeof createCodeThreadControllers>).publish(
+    const props = propsFor(codeTab("thread", "Composition"));
+    (props.checkoutThreadControllers as ReturnType<typeof createCheckoutThreadControllers>).publish(
       codeIds.thread as never,
       {
-        ...(props.codeController as object),
+        ...(props.checkoutThreadController as object),
         navigation: [
           {
             threadId: codeIds.thread,
@@ -1513,10 +1522,10 @@ describe("WorkspaceView pull request a thread worked on", () => {
     const tab = { ...codeTab("code-pr", "#917"), pullRequest } as WorkspaceTab;
     const props = propsFor(tab);
     const unlinkPullRequest = vi.fn(async () => ({ status: "ok" }) as const);
-    (props.codeControllers as ReturnType<typeof createCodeThreadControllers>).publish(
+    (props.checkoutThreadControllers as ReturnType<typeof createCheckoutThreadControllers>).publish(
       codeIds.thread as never,
       {
-        ...(props.codeController as object),
+        ...(props.checkoutThreadController as object),
         unlinkPullRequest,
       } as never,
     );
@@ -1538,15 +1547,15 @@ describe("WorkspaceView pull request a thread worked on", () => {
   });
 });
 
-describe("WorkspaceView concurrent Code threads", () => {
-  it("shows each open Code thread its own composition rather than the focused one's", async () => {
+describe("WorkspaceView concurrent checkout threads", () => {
+  it("shows each open checkout thread its own composition rather than the focused one's", async () => {
     const threadBId = "b0000000-0000-4000-8000-000000000002";
     const checkoutBId = "20000000-0000-4000-8000-000000000002";
-    const tabA = codeTab("code-overview", "Thread A");
+    const tabA = codeTab("thread", "Thread A");
     const tabBId = "10000000-0000-4000-8000-000000000024" as WorkspaceTab["id"];
     const tabB = {
       id: tabBId,
-      kind: "code-overview",
+      kind: "thread",
       mode: "code",
       threadId: threadBId,
       title: "Thread B",
@@ -1565,20 +1574,20 @@ describe("WorkspaceView concurrent Code threads", () => {
         surface: tabB,
       },
     } as never as WorkspaceViewProps["layout"];
-    const controllers = createCodeThreadControllers();
-    controllers.publish(codeIds.thread as never, base.codeController);
+    const controllers = createCheckoutThreadControllers();
+    controllers.publish(codeIds.thread as never, base.checkoutThreadController);
     controllers.publish(
       threadBId as never,
       {
-        ...(base.codeController as object),
+        ...(base.checkoutThreadController as object),
         activeView: {
-          ...((base.codeController.activeView ?? {}) as object),
+          ...((base.checkoutThreadController.activeView ?? {}) as object),
           checkout: {
-            ...((base.codeController.activeView?.checkout ?? {}) as object),
+            ...((base.checkoutThreadController.activeView?.checkout ?? {}) as object),
             id: checkoutBId,
           },
           thread: {
-            ...((base.codeController.activeView?.thread ?? {}) as object),
+            ...((base.checkoutThreadController.activeView?.thread ?? {}) as object),
             id: threadBId,
             checkoutId: checkoutBId,
             title: "Second composition",
@@ -1594,7 +1603,7 @@ describe("WorkspaceView concurrent Code threads", () => {
     render(
       <WorkspaceView
         {...base}
-        codeControllers={controllers}
+        checkoutThreadControllers={controllers}
         layout={split}
         workspace={
           { ...base.workspace, layouts: { ...base.workspace.layouts, code: split } } as never
@@ -1619,10 +1628,12 @@ describe("WorkspaceView concurrent Code threads", () => {
     expect(within(paneA).queryByText(waitingNotice)).toBeNull();
   });
 
-  it("waits for a Code thread's own controller instead of borrowing another thread's", async () => {
-    const base = propsFor(codeTab("code-overview", "Thread A"));
+  it("waits for a checkout thread's own controller instead of borrowing another thread's", async () => {
+    const base = propsFor(codeTab("thread", "Thread A"));
 
-    render(<WorkspaceView {...base} codeControllers={createCodeThreadControllers()} />);
+    render(
+      <WorkspaceView {...base} checkoutThreadControllers={createCheckoutThreadControllers()} />,
+    );
 
     expect(
       await screen.findByRole("heading", { name: "Preparing this thread" }, { timeout: 5_000 }),
@@ -1657,12 +1668,12 @@ describe("WorkspaceView subagent tray", () => {
     } as never;
   }
 
-  it("keeps a Chat thread's composer free of a subagent tray", async () => {
+  function chatPane(projectId?: string) {
     const now = "2026-07-28T16:00:00.000Z";
     const providerId = "20000000-0000-4000-8000-000000000001";
     const thread = {
       id: ids.thread,
-      projectId: ids.project,
+      ...(projectId ? { projectId } : {}),
       title: "Release plan",
       lifecycle: "active" as const,
       providerInstanceId: providerId,
@@ -1674,9 +1685,10 @@ describe("WorkspaceView subagent tray", () => {
       createdAt: now,
       updatedAt: now,
     };
-    const chatClient = {
+    const execute = vi.fn();
+    const folderlessThreadClient = {
       bootstrap: vi.fn(async () =>
-        decodeChatBootstrap({
+        decodeFolderlessThreadBootstrap({
           settings: {
             defaultProviderInstanceId: providerId,
             defaultModelId: "model-a",
@@ -1689,11 +1701,11 @@ describe("WorkspaceView subagent tray", () => {
           threads: [thread],
         }),
       ),
-      execute: vi.fn(),
+      execute,
       search: vi.fn(async () => []),
       subscribe: vi.fn(async function* () {}),
       thread: vi.fn(async () =>
-        decodeChatThreadView({
+        decodeFolderlessThreadView({
           thread,
           turns: [],
           lastSequence: 0,
@@ -1710,18 +1722,75 @@ describe("WorkspaceView subagent tray", () => {
     } as never;
     const tab = {
       id: ids.tab,
-      kind: "chat-thread",
+      kind: "thread",
       mode: "chat",
       threadId: ids.thread,
       title: "Release plan",
     } as WorkspaceTab;
+    return { tab, folderlessThreadClient, execute };
+  }
+
+  it("opens the active Chat's move review from the composer without submitting a turn", async () => {
+    const { tab, folderlessThreadClient, execute } = chatPane();
+    const destination = "88888888-8888-4888-8888-888888888888";
+    const name = "Office Mac";
+    const commands: unknown[] = [];
+    vi.stubGlobal("fetch", async (url: RequestInfo | URL, init?: RequestInit) => {
+      if (!String(url).endsWith("/api/thread-move-requests/transfer"))
+        return new Response(null, { status: 404 });
+      const command = JSON.parse(String(init?.body));
+      commands.push(command);
+      if (command.kind === "inspect")
+        return Response.json({ status: "available", computers: [{ memberId: destination, name }] });
+      return Response.json({
+        status: "preview",
+        destination,
+        name,
+        provider: destination,
+        providerName: "My provider",
+        model: "example-model",
+        turns: 3,
+        bytes: 80,
+        review: "a".repeat(64),
+      });
+    });
+    try {
+      const user = userEvent.setup();
+      render(
+        <WorkspaceView
+          {...propsFor(tab)}
+          folderlessThreadClient={folderlessThreadClient}
+          folderlessThreadReadCursorStore={createFolderlessThreadReadCursorStore()}
+          mode="chat"
+          onReviewMove={() => window.dispatchEvent(new Event(THREAD_MOVE_ASKED_EVENT))}
+        />,
+      );
+      const field = await screen.findByRole("textbox", { name: "Message" }, { timeout: 8_000 });
+      await user.click(field);
+      await user.paste('Please continue on @"Office Mac"');
+      expect(field).toHaveValue('Please continue on @"Office Mac"');
+      await user.keyboard("{Enter}");
+      expect(await screen.findByText("Move to Office Mac?")).toBeVisible();
+      expect(screen.getByRole("textbox", { name: "Next message" })).toHaveValue(
+        "Continue from where you left off.",
+      );
+      expect(screen.getByRole("button", { name: "Move and continue" })).toBeDisabled();
+      expect(commands.at(-1)).toEqual({ kind: "preview", threadId: ids.thread, destination });
+      expect(execute).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("keeps a text thread's composer free of a subagent tray", async () => {
+    const { tab, folderlessThreadClient } = chatPane(ids.project);
     const onOpenSubagent = vi.fn();
     render(
       <WorkspaceView
         {...propsFor(tab)}
         agentRunClient={agentRunClient()}
-        chatClient={chatClient}
-        chatReadCursorStore={createChatReadCursorStore()}
+        folderlessThreadClient={folderlessThreadClient}
+        folderlessThreadReadCursorStore={createFolderlessThreadReadCursorStore()}
         mode="chat"
         onOpenSubagent={onOpenSubagent}
       />,
@@ -1734,7 +1803,7 @@ describe("WorkspaceView subagent tray", () => {
     expect(screen.queryByRole("form", { name: "Create subagent" })).not.toBeInTheDocument();
   });
 
-  it("forwards the Browser reveal callback from a Chat thread's live Browser preview", async () => {
+  it("forwards the Browser reveal callback from a text thread's live Browser preview", async () => {
     const user = userEvent.setup();
     const now = "2026-07-28T16:00:00.000Z";
     const providerId = "20000000-0000-4000-8000-000000000001";
@@ -1751,7 +1820,7 @@ describe("WorkspaceView subagent tray", () => {
       createdAt: now,
       updatedAt: now,
     };
-    const view = decodeChatThreadView({
+    const view = decodeFolderlessThreadView({
       thread,
       turns: [],
       lastSequence: 0,
@@ -1762,9 +1831,9 @@ describe("WorkspaceView subagent tray", () => {
       workListVersion: 0,
       followUpVersion: 0,
     });
-    const chatClient = {
+    const folderlessThreadClient = {
       bootstrap: vi.fn(async () =>
-        decodeChatBootstrap({
+        decodeFolderlessThreadBootstrap({
           settings: {
             defaultProviderInstanceId: providerId,
             defaultModelId: "model-a",
@@ -1817,7 +1886,7 @@ describe("WorkspaceView subagent tray", () => {
     const onOpenThreadBrowser = vi.fn();
     const tab = {
       id: ids.tab,
-      kind: "chat-thread",
+      kind: "thread",
       mode: "chat",
       threadId: ids.thread,
       title: "Release plan",
@@ -1826,8 +1895,8 @@ describe("WorkspaceView subagent tray", () => {
       <WorkspaceView
         {...propsFor(tab)}
         browserAutomationClient={{ inspectThread } as never}
-        chatClient={chatClient}
-        chatReadCursorStore={createChatReadCursorStore()}
+        folderlessThreadClient={folderlessThreadClient}
+        folderlessThreadReadCursorStore={createFolderlessThreadReadCursorStore()}
         mode="chat"
         onOpenThreadBrowser={onOpenThreadBrowser}
       />,
@@ -1858,7 +1927,7 @@ describe("WorkspaceView subagent tray", () => {
       createdAt: now,
       updatedAt: now,
     };
-    const view = decodeChatThreadView({
+    const view = decodeFolderlessThreadView({
       thread,
       turns: [],
       lastSequence: 0,
@@ -1869,7 +1938,7 @@ describe("WorkspaceView subagent tray", () => {
       workListVersion: 0,
       followUpVersion: 0,
     });
-    const hitPage = decodeChatThreadView({
+    const hitPage = decodeFolderlessThreadView({
       ...view,
       turns: [
         {
@@ -1903,10 +1972,10 @@ describe("WorkspaceView subagent tray", () => {
       hasLater: request.through !== undefined,
       supersededTurnCount: 0,
     }));
-    const onChatTurnRevealed = vi.fn();
-    const chatClient = {
+    const onFolderlessTurnRevealed = vi.fn();
+    const folderlessThreadClient = {
       bootstrap: vi.fn(async () =>
-        decodeChatBootstrap({
+        decodeFolderlessThreadBootstrap({
           settings: {
             defaultProviderInstanceId: providerId,
             defaultModelId: "model-a",
@@ -1929,7 +1998,7 @@ describe("WorkspaceView subagent tray", () => {
     } as never;
     const tab = {
       id: ids.tab,
-      kind: "chat-thread",
+      kind: "thread",
       mode: "chat",
       threadId: ids.thread,
       title: "Release plan",
@@ -1937,10 +2006,10 @@ describe("WorkspaceView subagent tray", () => {
     render(
       <WorkspaceView
         {...propsFor(tab)}
-        chatClient={chatClient}
-        chatReadCursorStore={createChatReadCursorStore()}
+        folderlessThreadClient={folderlessThreadClient}
+        folderlessThreadReadCursorStore={createFolderlessThreadReadCursorStore()}
         mode="chat"
-        onTurnRevealed={onChatTurnRevealed}
+        onTurnRevealed={onFolderlessTurnRevealed}
         revealTurn={{ mode: "chat", threadId: ids.thread as never, turnId: hitTurnId as never }}
       />,
     );
@@ -1949,13 +2018,13 @@ describe("WorkspaceView subagent tray", () => {
       expect(threadWindow).toHaveBeenCalledWith(ids.thread, { limit: 30, through: hitTurnId }),
     );
     // Once the hit is on screen the jump is spent, so the shell can drop it.
-    await waitFor(() => expect(onChatTurnRevealed).toHaveBeenCalledOnce());
+    await waitFor(() => expect(onFolderlessTurnRevealed).toHaveBeenCalledOnce());
   });
 
-  it("keeps a Work thread's composer free of a subagent tray", async () => {
+  it("keeps a folder thread's composer free of a subagent tray", async () => {
     const tab = {
       id: ids.tab,
-      kind: "work-thread",
+      kind: "thread",
       mode: "work",
       threadId: ids.thread,
       title: "Draft brief",
@@ -1964,7 +2033,7 @@ describe("WorkspaceView subagent tray", () => {
       <WorkspaceView
         {...propsFor(tab)}
         agentRunClient={agentRunClient()}
-        workThreads={[
+        folderThreads={[
           {
             id: ids.thread,
             projectId: ids.project,
@@ -1977,7 +2046,7 @@ describe("WorkspaceView subagent tray", () => {
             updatedAt: "2026-07-26T20:00:00.000Z",
           } as never,
         ]}
-        workThreadClient={
+        folderThreadClient={
           { bootstrap: vi.fn(async () => ({ threads: [] })), execute: vi.fn() } as never
         }
         mode="work"
@@ -1987,10 +2056,10 @@ describe("WorkspaceView subagent tray", () => {
     expect(screen.queryByRole("group", { name: "Agents" })).toBeNull();
   });
 
-  it("shows a Code thread's working subagent in Environment rather than in its composer", async () => {
+  it("shows a checkout thread's working subagent in Environment rather than in its composer", async () => {
     render(
       <WorkspaceView
-        {...propsFor(codeTab("code-overview", "Overview"))}
+        {...propsFor(codeTab("thread", "Overview"))}
         agentRunClient={agentRunClient()}
       />,
     );
@@ -2010,8 +2079,8 @@ function expectAskAboveComposer(card: HTMLElement) {
 describe("WorkspaceView coordinator composer", () => {
   it("opens the Workers panel beside a Project's conversation", async () => {
     const workerId = "40000000-0000-4000-8000-0000000000ab";
-    const base = propsFor(codeTab("code-overview", "Octant"));
-    const controller = base.codeController as unknown as {
+    const base = propsFor(codeTab("thread", "Octant"));
+    const controller = base.checkoutThreadController as unknown as {
       readonly bootstrap?: Record<string, unknown>;
     };
     function OpenWorkers() {
@@ -2028,7 +2097,7 @@ describe("WorkspaceView coordinator composer", () => {
         <WorkspaceView
           {...base}
           projects={[codeProject("active")]}
-          codeController={
+          checkoutThreadController={
             {
               ...controller,
               bootstrap: {
@@ -2086,9 +2155,9 @@ describe("WorkspaceView coordinator composer", () => {
   ) => (
     <WorkspaceView
       {...base}
-      codeController={
+      checkoutThreadController={
         {
-          ...(base.codeController as object),
+          ...(base.checkoutThreadController as object),
           navigation: [
             {
               threadId: codeIds.thread,
@@ -2113,7 +2182,7 @@ describe("WorkspaceView coordinator composer", () => {
   );
 
   it("asks what a worker escalated above the worker's own composer, and in no other thread", async () => {
-    const base = propsFor(codeTab("code-overview", "Tidy the address book"));
+    const base = propsFor(codeTab("thread", "Tidy the address book"));
     const requests = [workerQuestion("escalation-1", "Drop the staging table?")];
     const { rerender } = render(askingWorker(base, requests));
     const card = await screen.findByRole(
@@ -2130,19 +2199,19 @@ describe("WorkspaceView coordinator composer", () => {
   });
 
   it("leaves the worker's running turn to ask its own question once, beside the escalation", async () => {
-    const base = propsFor(codeTab("code-overview", "Tidy the address book"));
-    const codeController = {
-      ...(base.codeController as object),
+    const base = propsFor(codeTab("thread", "Tidy the address book"));
+    const checkoutThreadController = {
+      ...(base.checkoutThreadController as object),
       providerRequests: [
         { kind: "input", requestId: "turn-1", prompt: "Which host?", options: ["One", "Two"] },
       ],
     } as never;
-    (base.codeControllers as ReturnType<typeof createCodeThreadControllers>).publish(
+    (base.checkoutThreadControllers as ReturnType<typeof createCheckoutThreadControllers>).publish(
       codeIds.thread as never,
-      codeController,
+      checkoutThreadController,
     );
     const listed = Promise.withResolvers<ReadonlyArray<ReturnType<typeof workerQuestion>>>();
-    render(askingWorker({ ...base, codeController }, listed.promise));
+    render(askingWorker({ ...base, checkoutThreadController }, listed.promise));
     // The turn's own card is up before the list answers, so a second one can only be the list's.
     await screen.findByText("Which host?", {}, { timeout: 5_000 });
     listed.resolve([
@@ -2156,8 +2225,8 @@ describe("WorkspaceView coordinator composer", () => {
   it("lists a worker's approval above its coordinator's composer and opens that worker", async () => {
     const user = userEvent.setup();
     const workerId = "40000000-0000-4000-8000-0000000000aa";
-    const base = propsFor(codeTab("code-overview", "Release coordinator"));
-    const onOpenCodeThread = vi.fn();
+    const base = propsFor(codeTab("thread", "Release coordinator"));
+    const onOpenCheckoutThread = vi.fn();
     const list = vi.fn(async () => ({
       requests: [
         {
@@ -2176,9 +2245,9 @@ describe("WorkspaceView coordinator composer", () => {
     render(
       <WorkspaceView
         {...base}
-        codeController={
+        checkoutThreadController={
           {
-            ...(base.codeController as object),
+            ...(base.checkoutThreadController as object),
             navigation: [
               {
                 threadId: codeIds.thread,
@@ -2195,7 +2264,7 @@ describe("WorkspaceView coordinator composer", () => {
             ],
           } as never
         }
-        onOpenCodeThread={onOpenCodeThread}
+        onOpenCheckoutThread={onOpenCheckoutThread}
         workerRequestSource={{
           pendingRequestClient: { list } as never,
           answerClients: {} as never,
@@ -2215,7 +2284,7 @@ describe("WorkspaceView coordinator composer", () => {
     expect(region).toHaveTextContent("Fix the parser");
     expect(region).toHaveTextContent("Run: bun run test");
     await user.click(within(region).getByRole("button", { name: "Open worker" }));
-    expect(onOpenCodeThread).toHaveBeenCalledExactlyOnceWith(
+    expect(onOpenCheckoutThread).toHaveBeenCalledExactlyOnceWith(
       workerId,
       "Fix the parser",
       ids.project,
@@ -2269,13 +2338,10 @@ describe("WorkspaceView agent approval card", () => {
     } as never;
   }
 
-  it("shows a Code thread's own pending approval above its composer and decides it there", async () => {
+  it("shows a checkout thread's own pending approval above its composer and decides it there", async () => {
     const client = harnessClient([approval]);
     render(
-      <WorkspaceView
-        {...propsFor(codeTab("code-overview", "Overview"))}
-        nativeHarnessClient={client}
-      />,
+      <WorkspaceView {...propsFor(codeTab("thread", "Overview"))} nativeHarnessClient={client} />,
     );
     const card = await screen.findByRole(
       "group",
@@ -2295,10 +2361,7 @@ describe("WorkspaceView agent approval card", () => {
   it("shows no card for a thread with no approval waiting", async () => {
     const client = harnessClient([]);
     render(
-      <WorkspaceView
-        {...propsFor(codeTab("code-overview", "Overview"))}
-        nativeHarnessClient={client}
-      />,
+      <WorkspaceView {...propsFor(codeTab("thread", "Overview"))} nativeHarnessClient={client} />,
     );
     await waitFor(() => expect((client as { session: unknown }).session).toHaveBeenCalled(), {
       timeout: 5_000,
@@ -2357,10 +2420,10 @@ describe("WorkspaceView agent question card", () => {
     };
   }
 
-  function renderWorkThread(client: ReturnType<typeof harnessClient>) {
+  function renderFolderThread(client: ReturnType<typeof harnessClient>) {
     const tab = {
       id: ids.tab,
-      kind: "work-thread",
+      kind: "thread",
       mode: "work",
       threadId: ids.thread,
       title: "Draft brief",
@@ -2369,7 +2432,7 @@ describe("WorkspaceView agent question card", () => {
       <WorkspaceView
         {...propsFor(tab)}
         nativeHarnessClient={client as never}
-        workThreads={[
+        folderThreads={[
           {
             id: ids.thread,
             projectId: ids.project,
@@ -2382,7 +2445,7 @@ describe("WorkspaceView agent question card", () => {
             updatedAt: "2026-07-26T20:00:00.000Z",
           } as never,
         ]}
-        workThreadClient={
+        folderThreadClient={
           { bootstrap: vi.fn(async () => ({ threads: [] })), execute: vi.fn() } as never
         }
         mode="work"
@@ -2390,9 +2453,9 @@ describe("WorkspaceView agent question card", () => {
     );
   }
 
-  it("reads an opened Work thread's harness session once for the cards above its composer and the notes in it", async () => {
+  it("reads an opened folder thread's harness session once for the cards above its composer and the notes in it", async () => {
     const client = harnessClient("work", ids.thread, false);
-    renderWorkThread(client);
+    renderFolderThread(client);
     await waitFor(() => expect(document.querySelector(".composer")).not.toBeNull(), {
       timeout: 5_000,
     });
@@ -2402,9 +2465,9 @@ describe("WorkspaceView agent question card", () => {
     expect(client.session).toHaveBeenCalledExactlyOnceWith(ids.thread);
   });
 
-  it("shows a Work thread's own pending question above its composer and answers it there", async () => {
+  it("shows a folder thread's own pending question above its composer and answers it there", async () => {
     const client = harnessClient("work", ids.thread);
-    renderWorkThread(client);
+    renderFolderThread(client);
     const card = await screen.findByRole(
       "region",
       { name: "Provider question" },
@@ -2421,11 +2484,11 @@ describe("WorkspaceView agent question card", () => {
     );
   });
 
-  it("leaves a Code thread's question to Code's own inline question", async () => {
+  it("leaves a checkout thread's question to Code's own inline question", async () => {
     const client = harnessClient("code", codeIds.thread);
     render(
       <WorkspaceView
-        {...propsFor(codeTab("code-overview", "Overview"))}
+        {...propsFor(codeTab("thread", "Overview"))}
         nativeHarnessClient={client as never}
       />,
     );
@@ -2436,7 +2499,7 @@ describe("WorkspaceView agent question card", () => {
 
 describe("WorkspaceView's offer about a Project that is not open here", () => {
   it("is said in an existing thread's pill, which can be dismissed", async () => {
-    const base = propsFor(codeTab("code-overview", "Overview"));
+    const base = propsFor(codeTab("thread", "Overview"));
     const onDismiss = vi.fn();
     render(
       <WorkspaceView
@@ -2463,7 +2526,7 @@ describe("WorkspaceView cross-Project notice without a composer", () => {
     stack.className = "toast-stack";
     document.body.append(stack);
     try {
-      const base = propsFor(codeTab("code-overview", "Overview"));
+      const base = propsFor(codeTab("thread", "Overview"));
       const onDismiss = vi.fn();
       const onOpen = vi.fn();
       // No active pane means no composer to stand beside.
@@ -2528,13 +2591,13 @@ describe("WorkspaceView cross-Project notice beside a pane with no composer", ()
   });
 });
 
-describe("WorkspaceView Code draft integrations", () => {
-  it("threads the GitHub onboarding clients into the Code draft composer", async () => {
+describe("WorkspaceView checkout draft integrations", () => {
+  it("threads the GitHub onboarding clients into the checkout draft composer", async () => {
     const tab = {
       id: ids.tab,
       kind: "draft-thread",
       mode: "code",
-      title: "New Code thread",
+      title: "New thread",
     } as WorkspaceTab;
     const githubClient = {
       authenticationSnapshot: vi.fn(),
@@ -2609,7 +2672,7 @@ describe("WorkspaceView preview tab", () => {
         <WorkspaceView {...props} projects={[current]} previewClient={previewClient} />
       );
       const { rerender } = render(view(project));
-      const visiblePage = await screen.findByRole("document");
+      const visiblePage = await screen.findByRole("document", undefined, { timeout: 5_000 });
       expect(visiblePage).toHaveTextContent("Approved brief");
       const renamed = { ...project, name: "Renamed" };
       rerender(view(renamed));
@@ -2814,9 +2877,8 @@ describe("WorkspaceView tab isolation", () => {
     const terminalId = "b0000000-0000-4000-8000-000000000001";
     const secondary = { ...codeTab("code-terminal", "Terminal 2"), terminalId } as WorkspaceTab;
     const secondaryProps = propsFor(secondary);
-    const executeOperation = secondaryProps.codeController.client!.executeOperation as ReturnType<
-      typeof vi.fn
-    >;
+    const executeOperation = secondaryProps.checkoutThreadController.client!
+      .executeOperation as ReturnType<typeof vi.fn>;
     render(<WorkspaceView {...secondaryProps} />);
 
     await closePaneShowing("Terminal 2");
@@ -2835,7 +2897,9 @@ describe("WorkspaceView tab isolation", () => {
     );
 
     const sharedProps = propsFor(codeTab("code-terminal", "Terminal"));
-    const shared = sharedProps.codeController.client!.executeOperation as ReturnType<typeof vi.fn>;
+    const shared = sharedProps.checkoutThreadController.client!.executeOperation as ReturnType<
+      typeof vi.fn
+    >;
     render(<WorkspaceView {...sharedProps} />);
     await closePaneShowing("Terminal");
 
@@ -2855,7 +2919,7 @@ describe("WorkspaceView tab isolation", () => {
       id: "d0000000-0000-4000-8000-000000000009",
     } as WorkspaceTab;
     const base = propsFor(busy);
-    const executeOperation = base.codeController.client!.executeOperation as ReturnType<
+    const executeOperation = base.checkoutThreadController.client!.executeOperation as ReturnType<
       typeof vi.fn
     >;
     const onCloseContentTab = vi.fn();
@@ -2890,7 +2954,7 @@ describe("WorkspaceView tab isolation", () => {
       id: "d0000000-0000-4000-8000-000000000010",
     } as WorkspaceTab;
     const base = propsFor(quiet);
-    const client = base.codeController.client!;
+    const client = base.checkoutThreadController.client!;
     const executeOperation = client.executeOperation as ReturnType<typeof vi.fn>;
     // The tab heard "vim" before it went behind another; the shell is at its prompt now.
     client.watchTerminal = async function* (_request, signal) {
@@ -2946,9 +3010,8 @@ describe("WorkspaceView tab isolation", () => {
     const terminalId = "b0000000-0000-4000-8000-000000000002";
     const secondary = { ...codeTab("code-terminal", "Terminal 3"), terminalId } as WorkspaceTab;
     const secondaryProps = propsFor(secondary);
-    const executeOperation = secondaryProps.codeController.client!.executeOperation as ReturnType<
-      typeof vi.fn
-    >;
+    const executeOperation = secondaryProps.checkoutThreadController.client!
+      .executeOperation as ReturnType<typeof vi.fn>;
     executeOperation.mockImplementation(async (command) =>
       command.kind === "stop-terminal"
         ? {
@@ -2977,9 +3040,8 @@ describe("WorkspaceView tab isolation", () => {
     const terminalId = "b0000000-0000-4000-8000-000000000003";
     const secondary = { ...codeTab("code-terminal", "Terminal 4"), terminalId } as WorkspaceTab;
     const secondaryProps = propsFor(secondary);
-    const executeOperation = secondaryProps.codeController.client!.executeOperation as ReturnType<
-      typeof vi.fn
-    >;
+    const executeOperation = secondaryProps.checkoutThreadController.client!
+      .executeOperation as ReturnType<typeof vi.fn>;
     executeOperation.mockImplementation(async (command) =>
       command.kind === "stop-terminal"
         ? {
@@ -3087,8 +3149,8 @@ describe("WorkspaceView Work overview", () => {
           promotionReload: async () => undefined,
         })}
         availabilityByProject={new Map()}
-        workCreateThreadAvailable
-        onCreateWorkThread={vi.fn(async () => true)}
+        canCreateFolderThread
+        onCreateFolderThread={vi.fn(async () => true)}
       />,
     );
 
@@ -3099,7 +3161,7 @@ describe("WorkspaceView Work overview", () => {
   it("creates from the exact Project tab instead of ambient active Project state", async () => {
     const user = userEvent.setup();
     const projectId = "00000000-0000-4000-8000-000000000901" as never;
-    const onCreateWorkThread = vi.fn(async () => true);
+    const onCreateFolderThread = vi.fn(async () => true);
     render(
       <WorkspaceView
         {...workProjectPropsFor({
@@ -3125,8 +3187,8 @@ describe("WorkspaceView Work overview", () => {
           },
           promotionReload: async () => undefined,
         })}
-        workCreateThreadAvailable
-        onCreateWorkThread={onCreateWorkThread}
+        canCreateFolderThread
+        onCreateFolderThread={onCreateFolderThread}
       />,
     );
 
@@ -3138,7 +3200,7 @@ describe("WorkspaceView Work overview", () => {
     await user.click(within(composer).getByRole("button", { name: "Start thread" }));
 
     await waitFor(() => {
-      expect(onCreateWorkThread).toHaveBeenCalledWith(projectId, "Prepare the brief");
+      expect(onCreateFolderThread).toHaveBeenCalledWith(projectId, "Prepare the brief");
     });
   });
 
@@ -3303,8 +3365,8 @@ describe("WorkspaceView Work overview", () => {
   });
 });
 
-describe("WorkspaceView Work thread tab", () => {
-  it("renders a functional Work thread workspace composer", async () => {
+describe("WorkspaceView folder thread tab", () => {
+  it("renders a functional folder thread workspace composer", async () => {
     const mutate = vi.fn().mockResolvedValue({
       outcome: {
         kind: "created",
@@ -3350,13 +3412,13 @@ describe("WorkspaceView Work thread tab", () => {
       <WorkspaceView
         {...propsFor({
           id: ids.tab as never,
-          kind: "work-thread",
+          kind: "thread",
           mode: "work",
           threadId: ids.thread as never,
           title: "Draft brief",
         })}
         workMutationClient={{ mutate } as never}
-        workThreadClient={threadClient as never}
+        folderThreadClient={threadClient as never}
         projects={[project]}
       />,
     );
@@ -3365,7 +3427,7 @@ describe("WorkspaceView Work thread tab", () => {
     expect(await screen.findByRole("region", { name: "Environment details" })).toBeVisible();
     expect(screen.getByText(/Knowledge Base · work-root/)).toBeVisible();
     expect(screen.queryByRole("button", { name: "Open Environment" })).not.toBeInTheDocument();
-    const composer = screen.getByRole("textbox", { name: "Work prompt" });
+    const composer = screen.getByRole("textbox", { name: "Message" });
     await userEvent.type(composer, "Ship the preview");
     await userEvent.click(screen.getByRole("button", { name: "Create artifact" }));
     await waitFor(() => {
@@ -3418,16 +3480,16 @@ describe("WorkspaceView Work thread tab", () => {
       <WorkspaceView
         {...propsFor({
           id: ids.tab as never,
-          kind: "work-thread",
+          kind: "thread",
           mode: "work",
           threadId: ids.thread as never,
           title: "Draft brief",
         })}
         browserAutomationClient={browserAutomationClient as never}
         mode="work"
-        workThreadClient={{ bootstrap } as never}
-        workThreads={[thread]}
-        workTurnClient={{ transcript: vi.fn(() => transcript) } as never}
+        folderThreadClient={{ bootstrap } as never}
+        folderThreads={[thread]}
+        folderTurnClient={{ transcript: vi.fn(() => transcript) } as never}
       />,
     );
 
@@ -3439,7 +3501,7 @@ describe("WorkspaceView Work thread tab", () => {
     expect(bootstrap).not.toHaveBeenCalled();
   });
 
-  it("renders a live Browser picture-in-picture card on a Work thread only while its Browser tab is hidden", async () => {
+  it("renders a live Browser picture-in-picture card on a folder thread only while its Browser tab is hidden", async () => {
     const thread = {
       id: ids.thread,
       projectId: ids.project,
@@ -3471,16 +3533,16 @@ describe("WorkspaceView Work thread tab", () => {
     const workProps = {
       ...propsFor({
         id: ids.tab as never,
-        kind: "work-thread",
+        kind: "thread",
         mode: "work",
         threadId: ids.thread as never,
         title: "Research brief",
       }),
       browserAutomationClient: { inspectThread } as never,
       mode: "work" as const,
-      workThreadClient: { bootstrap: vi.fn(async () => ({ threads: [thread] })) } as never,
-      workThreads: [thread],
-      workTurnClient: {
+      folderThreadClient: { bootstrap: vi.fn(async () => ({ threads: [thread] })) } as never,
+      folderThreads: [thread],
+      folderTurnClient: {
         transcript: vi.fn(async () => ({ threadId: ids.thread, turns: [], liveCursor: 0 })),
       } as never,
     };
@@ -3515,12 +3577,12 @@ describe("WorkspaceView Chat surfaces", () => {
     render(<WorkspaceView {...props} />);
     // Only the tab's lazy module is needed for the unavailable state.
     await act(async () => {
-      await import("../chat/SideChatWorkspaceTab");
+      await import("../folderless/SideChatWorkspaceTab");
     });
 
     expect(await screen.findByText("Side Chat is not available on this computer.")).toBeVisible();
     expect(screen.queryByRole("region", { name: "Thread conversation" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Chat workspace" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Thread workspace" })).not.toBeInTheDocument();
   });
 
   it("mounts Chat quick start in the existing Project workspace tab", async () => {
@@ -3542,16 +3604,20 @@ describe("WorkspaceView Chat surfaces", () => {
       title: project.name,
       projectId: project.id,
     } as WorkspaceTab;
-    const onCreateChatProjectThread = vi.fn(async () => false);
+    const onCreateMemoryProjectThread = vi.fn(async () => false);
     const base = propsFor(tab);
     render(
       <WorkspaceView
         {...base}
-        chatController={
-          { ...base.chatController, bootstrap: { threads: [] }, status: "ready" } as never
+        folderlessThreadController={
+          {
+            ...base.folderlessThreadController,
+            bootstrap: { threads: [] },
+            status: "ready",
+          } as never
         }
         mode="chat"
-        onCreateChatProjectThread={onCreateChatProjectThread}
+        onCreateMemoryProjectThread={onCreateMemoryProjectThread}
         projects={[project]}
         workspace={{
           ...base.workspace,
@@ -3571,7 +3637,7 @@ describe("WorkspaceView Chat surfaces", () => {
     fireEvent.click(within(quickStart).getByRole("button", { name: "Start thread" }));
 
     await waitFor(() =>
-      expect(onCreateChatProjectThread).toHaveBeenCalledWith(
+      expect(onCreateMemoryProjectThread).toHaveBeenCalledWith(
         project.id,
         "Prepare launch brief",
         undefined,
@@ -3579,10 +3645,10 @@ describe("WorkspaceView Chat surfaces", () => {
     );
   });
 
-  it("discards a Chat Project overview draft when that surface is replaced", async () => {
+  it("discards a memory Project overview draft when that surface is replaced", async () => {
     const drafts = createNewTaskDrafts();
     const projectId = "00000000-0000-4000-8000-000000000918";
-    drafts.write(`chat-overview:${projectId}`, "Abandoned brief");
+    drafts.write(`thread.text:overview:${projectId}`, "Abandoned brief");
     const project = {
       id: projectId,
       type: "chat",
@@ -3613,8 +3679,12 @@ describe("WorkspaceView Chat surfaces", () => {
         <NewTaskDraftsContext.Provider value={drafts}>
           <WorkspaceView
             {...base}
-            chatController={
-              { ...base.chatController, bootstrap: { threads: [] }, status: "ready" } as never
+            folderlessThreadController={
+              {
+                ...base.folderlessThreadController,
+                bootstrap: { threads: [] },
+                status: "ready",
+              } as never
             }
             layout={layout as never}
             mode="chat"
@@ -3641,7 +3711,7 @@ describe("WorkspaceView Chat surfaces", () => {
 
     const rendered = render(view(tab, 1));
     expect(await screen.findByRole("region", { name: "Project quick start" })).toBeVisible();
-    expect(drafts.read(`chat-overview:${projectId}`)).toBe("Abandoned brief");
+    expect(drafts.read(`thread.text:overview:${projectId}`)).toBe("Abandoned brief");
 
     rendered.rerender(
       view(
@@ -3655,13 +3725,13 @@ describe("WorkspaceView Chat surfaces", () => {
       ),
     );
 
-    expect(drafts.read(`chat-overview:${projectId}`)).toBe("");
+    expect(drafts.read(`thread.text:overview:${projectId}`)).toBe("");
   });
 
-  it("keeps a Chat Project overview draft when a replace rolls back", async () => {
+  it("keeps a memory Project overview draft when a replace rolls back", async () => {
     const drafts = createNewTaskDrafts();
     const projectId = "00000000-0000-4000-8000-000000000919";
-    drafts.write(`chat-overview:${projectId}`, "Keep this brief");
+    drafts.write(`thread.text:overview:${projectId}`, "Keep this brief");
     const project = {
       id: projectId,
       type: "chat",
@@ -3698,8 +3768,12 @@ describe("WorkspaceView Chat surfaces", () => {
         <NewTaskDraftsContext.Provider value={drafts}>
           <WorkspaceView
             {...base}
-            chatController={
-              { ...base.chatController, bootstrap: { threads: [] }, status: "ready" } as never
+            folderlessThreadController={
+              {
+                ...base.folderlessThreadController,
+                bootstrap: { threads: [] },
+                status: "ready",
+              } as never
             }
             layout={layout as never}
             mode="chat"
@@ -3728,16 +3802,16 @@ describe("WorkspaceView Chat surfaces", () => {
     expect(await screen.findByRole("region", { name: "Project quick start" })).toBeVisible();
 
     rendered.rerender(view(welcome, 1));
-    expect(drafts.read(`chat-overview:${projectId}`)).toBe("Keep this brief");
+    expect(drafts.read(`thread.text:overview:${projectId}`)).toBe("Keep this brief");
 
     rendered.rerender(view(tab, 1));
-    expect(drafts.read(`chat-overview:${projectId}`)).toBe("Keep this brief");
+    expect(drafts.read(`thread.text:overview:${projectId}`)).toBe("Keep this brief");
   });
 
-  it("keeps a Chat Project overview draft when another pane still shows that Project", async () => {
+  it("keeps a memory Project overview draft when another pane still shows that Project", async () => {
     const drafts = createNewTaskDrafts();
     const projectId = "00000000-0000-4000-8000-000000000920";
-    drafts.write(`chat-overview:${projectId}`, "Shared brief");
+    drafts.write(`thread.text:overview:${projectId}`, "Shared brief");
     const project = {
       id: projectId,
       type: "chat",
@@ -3793,8 +3867,12 @@ describe("WorkspaceView Chat surfaces", () => {
       <NewTaskDraftsContext.Provider value={drafts}>
         <WorkspaceView
           {...base}
-          chatController={
-            { ...base.chatController, bootstrap: { threads: [] }, status: "ready" } as never
+          folderlessThreadController={
+            {
+              ...base.folderlessThreadController,
+              bootstrap: { threads: [] },
+              status: "ready",
+            } as never
           }
           layout={split}
           mode="chat"
@@ -3822,13 +3900,13 @@ describe("WorkspaceView Chat surfaces", () => {
     ).toBeVisible();
     await closePaneShowing("Launch planning");
     expect(base.onClosePane).toHaveBeenCalledWith(ids.pane);
-    expect(drafts.read(`chat-overview:${projectId}`)).toBe("Shared brief");
+    expect(drafts.read(`thread.text:overview:${projectId}`)).toBe("Shared brief");
   });
 
-  it("discards a Chat Project overview draft when its last pane closes", async () => {
+  it("discards a memory Project overview draft when its last pane closes", async () => {
     const drafts = createNewTaskDrafts();
     const projectId = "00000000-0000-4000-8000-000000000921";
-    drafts.write(`chat-overview:${projectId}`, "Last overview");
+    drafts.write(`thread.text:overview:${projectId}`, "Last overview");
     const project = {
       id: projectId,
       type: "chat",
@@ -3883,8 +3961,12 @@ describe("WorkspaceView Chat surfaces", () => {
       <NewTaskDraftsContext.Provider value={drafts}>
         <WorkspaceView
           {...base}
-          chatController={
-            { ...base.chatController, bootstrap: { threads: [] }, status: "ready" } as never
+          folderlessThreadController={
+            {
+              ...base.folderlessThreadController,
+              bootstrap: { threads: [] },
+              status: "ready",
+            } as never
           }
           layout={split}
           mode="chat"
@@ -3912,10 +3994,10 @@ describe("WorkspaceView Chat surfaces", () => {
     ).toBeVisible();
     await closePaneShowing("Solo planning");
     expect(base.onClosePane).toHaveBeenCalledWith(ids.pane);
-    expect(drafts.read(`chat-overview:${projectId}`)).toBe("");
+    expect(drafts.read(`thread.text:overview:${projectId}`)).toBe("");
   });
 
-  it("disables Chat Project quick start for an archived Project", async () => {
+  it("disables memory Project quick start for an archived Project", async () => {
     const project = {
       id: "00000000-0000-4000-8000-000000000913",
       type: "chat",
@@ -3938,11 +4020,15 @@ describe("WorkspaceView Chat surfaces", () => {
     render(
       <WorkspaceView
         {...base}
-        chatController={
-          { ...base.chatController, bootstrap: { threads: [] }, status: "ready" } as never
+        folderlessThreadController={
+          {
+            ...base.folderlessThreadController,
+            bootstrap: { threads: [] },
+            status: "ready",
+          } as never
         }
         mode="chat"
-        onCreateChatProjectThread={vi.fn(async () => true)}
+        onCreateMemoryProjectThread={vi.fn(async () => true)}
         projects={[project]}
       />,
     );
@@ -3985,15 +4071,15 @@ describe("WorkspaceView Chat surfaces", () => {
     render(
       <WorkspaceView
         {...propsFor(tab)}
-        chatController={
+        folderlessThreadController={
           {
-            ...propsFor(tab).chatController,
+            ...propsFor(tab).folderlessThreadController,
             bootstrap: { threads: [archived, deleted] },
             status: "ready",
           } as never
         }
         mode="chat"
-        onOpenChatThread={vi.fn()}
+        onOpenFolderlessThread={vi.fn()}
         projects={[project]}
       />,
     );
@@ -4028,11 +4114,11 @@ describe("WorkspaceView Chat surfaces", () => {
       projectId: project.id,
     } as WorkspaceTab;
     const base = propsFor(tab);
-    const onViewAllChatProjectThreads = vi.fn();
+    const onViewAllMemoryProjectThreads = vi.fn();
     render(
       <WorkspaceView
         {...base}
-        chatClient={
+        folderlessThreadClient={
           {
             thread: vi.fn(async (threadId: string) => ({
               thread: threads.find((candidate) => candidate.id === threadId),
@@ -4041,11 +4127,11 @@ describe("WorkspaceView Chat surfaces", () => {
             })),
           } as never
         }
-        chatController={
-          { ...base.chatController, bootstrap: { threads }, status: "ready" } as never
+        folderlessThreadController={
+          { ...base.folderlessThreadController, bootstrap: { threads }, status: "ready" } as never
         }
         mode="chat"
-        onViewAllChatProjectThreads={onViewAllChatProjectThreads}
+        onViewAllMemoryProjectThreads={onViewAllMemoryProjectThreads}
         projects={[project]}
       />,
     );
@@ -4053,10 +4139,10 @@ describe("WorkspaceView Chat surfaces", () => {
     fireEvent.click(
       (await screen.findAllByRole("button", { name: "View all Project threads" }))[0]!,
     );
-    expect(onViewAllChatProjectThreads).toHaveBeenCalledWith(project.id);
+    expect(onViewAllMemoryProjectThreads).toHaveBeenCalledWith(project.id);
   });
 
-  it("does not expose a Project-thread route for an archived Chat Project", async () => {
+  it("does not expose a Project-thread route for an archived memory Project", async () => {
     const project = {
       id: "00000000-0000-4000-8000-000000000917",
       type: "chat",
@@ -4084,12 +4170,14 @@ describe("WorkspaceView Chat surfaces", () => {
     render(
       <WorkspaceView
         {...base}
-        chatClient={{ thread: vi.fn(async () => ({ attachments: [], workItems: [] })) } as never}
-        chatController={
-          { ...base.chatController, bootstrap: { threads }, status: "ready" } as never
+        folderlessThreadClient={
+          { thread: vi.fn(async () => ({ attachments: [], workItems: [] })) } as never
+        }
+        folderlessThreadController={
+          { ...base.folderlessThreadController, bootstrap: { threads }, status: "ready" } as never
         }
         mode="chat"
-        onViewAllChatProjectThreads={vi.fn()}
+        onViewAllMemoryProjectThreads={vi.fn()}
         projects={[project]}
       />,
     );
@@ -4103,7 +4191,7 @@ describe("WorkspaceView Chat surfaces", () => {
 
 const now = "2026-07-29T12:00:00.000Z";
 
-describe("WorkspaceView Chat thread Environment", () => {
+describe("WorkspaceView text thread Environment", () => {
   it("mounts authoritative Chat context inside the tab without filesystem or approval sections", async () => {
     const user = userEvent.setup();
     const now = "2026-07-28T16:00:00.000Z";
@@ -4133,7 +4221,7 @@ describe("WorkspaceView Chat thread Environment", () => {
       createdAt: now,
       updatedAt: now,
     };
-    const view = decodeChatThreadView({
+    const view = decodeFolderlessThreadView({
       thread,
       turns: [],
       lastSequence: 0,
@@ -4144,9 +4232,9 @@ describe("WorkspaceView Chat thread Environment", () => {
       workListVersion: 0,
       followUpVersion: 0,
     });
-    const chatClient = {
+    const folderlessThreadClient = {
       bootstrap: vi.fn(async () =>
-        decodeChatBootstrap({
+        decodeFolderlessThreadBootstrap({
           settings: {
             defaultProviderInstanceId: providerId,
             defaultModelId: "model-a",
@@ -4177,7 +4265,7 @@ describe("WorkspaceView Chat thread Environment", () => {
     } as never;
     const tab = {
       id: ids.tab,
-      kind: "chat-thread",
+      kind: "thread",
       mode: "chat",
       threadId: ids.thread,
       title: "Release plan",
@@ -4187,8 +4275,8 @@ describe("WorkspaceView Chat thread Environment", () => {
     render(
       <WorkspaceView
         {...base}
-        chatClient={chatClient as never}
-        chatReadCursorStore={createChatReadCursorStore()}
+        folderlessThreadClient={folderlessThreadClient as never}
+        folderlessThreadReadCursorStore={createFolderlessThreadReadCursorStore()}
         canvasClient={canvasClient}
         mode="chat"
         projects={[project]}
@@ -4230,10 +4318,10 @@ describe("WorkspaceView Canvas tab", () => {
     render(
       <WorkspaceView
         {...propsFor(tab)}
-        chatProviderGroups={chatGroups}
-        codeProviderGroups={codeGroups}
+        folderlessProviderGroups={chatGroups}
+        checkoutProviderGroups={codeGroups}
         mode="chat"
-        workProviderGroups={workGroups}
+        folderProviderGroups={workGroups}
       />,
     );
 
@@ -4258,7 +4346,7 @@ function codeTab(kind: WorkspaceTab["kind"], title: string): WorkspaceTab {
 }
 
 function propsFor(tab: WorkspaceTab): WorkspaceViewProps {
-  const client = codeClient();
+  const client = checkoutThreadClient();
   (client.executeOperation as ReturnType<typeof vi.fn>).mockImplementation(async (command) => {
     if (command.kind === "observe-pull-request") return pullRequestReviewNone;
     if (command.kind === "stop-terminal") {
@@ -4278,15 +4366,15 @@ function propsFor(tab: WorkspaceTab): WorkspaceViewProps {
     paneId: ids.pane,
     surface: tab,
   } as const;
-  const codeControllers = createCodeThreadControllers();
+  const checkoutThreadControllers = createCheckoutThreadControllers();
   const props = {
     environmentDockOpen: true,
     availabilityByProject: new Map(),
-    chatClient: {} as never,
-    chatController: {} as never,
-    chatReadCursorStore: {} as never,
-    codeControllers,
-    codeController: {
+    folderlessThreadClient: {} as never,
+    folderlessThreadController: {} as never,
+    folderlessThreadReadCursorStore: {} as never,
+    checkoutThreadControllers,
+    checkoutThreadController: {
       activeView: {
         checkout: {
           id: codeIds.checkout,
@@ -4349,12 +4437,12 @@ function propsFor(tab: WorkspaceTab): WorkspaceViewProps {
     mode: "code",
     onActivatePane: vi.fn(),
     onArchiveProject: vi.fn(),
-    onCreateChat: vi.fn(),
+    onCreateFolderlessThread: vi.fn(),
     onClearFocus: vi.fn(),
     onClosePane: vi.fn(),
     onCommitResize: vi.fn(),
     onFocus: vi.fn(),
-    onOpenCodeThread: vi.fn(),
+    onOpenCheckoutThread: vi.fn(),
     onOpenCodeSurface: vi.fn(),
     onPreviewResize: vi.fn(),
     onRelinkProject: vi.fn(),
@@ -4377,10 +4465,11 @@ function propsFor(tab: WorkspaceTab): WorkspaceViewProps {
     projectServerUrl: "http://localhost:0",
     projectWindowCapability: "test-capability",
   } as WorkspaceViewProps;
-  // At runtime the shell holds one controller per open Code thread; these tests
+  // At runtime the shell holds one controller per open checkout thread; these tests
   // stand in one for the thread the fixture tab is bound to.
-  codeControllers.publish(codeIds.thread as never, props.codeController);
-  if ("threadId" in tab) codeControllers.publish(tab.threadId as never, props.codeController);
+  checkoutThreadControllers.publish(codeIds.thread as never, props.checkoutThreadController);
+  if ("threadId" in tab)
+    checkoutThreadControllers.publish(tab.threadId as never, props.checkoutThreadController);
   return props;
 }
 

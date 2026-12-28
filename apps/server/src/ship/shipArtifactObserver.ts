@@ -8,8 +8,8 @@ import {
   type CodeTestPackageManager,
   type UtcTimestamp,
 } from "@octant/contracts";
-import type { RepositoryTestProcessInput } from "../code/repositoryTestProcessPort";
-import type { RepositoryTestProcessResult } from "../code/repositoryTestRunner";
+import type { RepositoryTestProcessInput } from "../checkout/repositoryTestProcessPort";
+import type { RepositoryTestProcessResult } from "../checkout/repositoryTestRunner";
 
 const MAX_ARTIFACT_FILES = 10_000;
 const MAX_ARTIFACT_BYTES = 128 * 1024 * 1024;

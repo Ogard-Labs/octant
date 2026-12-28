@@ -30,7 +30,7 @@ import type { Journal } from "./persistence/journal";
 import { journalGrowthDays, readJournalGrowth } from "./persistence/journalGrowth";
 import type { SqliteConnection } from "./persistence/sqlitePort";
 import { OCTANT_LOCAL_ACTOR_ID } from "./shellService";
-import { readDebugSessionCounts } from "./code/debugSessionRecords";
+import { readDebugSessionCounts } from "./checkout/debugSessionRecords";
 
 /**
  * The single host-authoritative diagnostics export command. Both the

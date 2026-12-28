@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
@@ -63,7 +64,7 @@ function Composer() {
 function renderComposer(
   target: "same-thread" | "new-thread",
   nextMessage?: string,
-  setting?: { enabled: boolean; modes: ReadonlyArray<"chat" | "work" | "code"> },
+  setting?: { enabled: boolean; modes: ReadonlyArray<ThreadRoute> },
   nextMessageAlternatives?: readonly string[],
 ) {
   let activated: ReadonlyArray<string> = [];

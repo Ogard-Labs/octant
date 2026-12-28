@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { threadMoveHeld } from "../persistence/threadMoveOwnership";
 import { createHash, randomUUID } from "node:crypto";
 import {
@@ -13,7 +14,7 @@ import {
   CodeOperationId,
   WindowId,
   THREAD_RETENTION_EVENT_NAMES,
-  decodeChatDeleted,
+  decodeFolderlessThreadDeleted,
   decodeThreadRetentionThreadPurged,
   decodeThreadMessageQueuePayload,
   decodeThreadMessageQueueScope,
@@ -139,11 +140,15 @@ const activeScopesByConnection = new WeakMap<
 
 export class ThreadMessageQueueProjection implements Projection {
   readonly name = "thread-message-queue";
-  readonly dependencies: ReadonlyArray<string> = ["aggregate-heads", "chat", "thread-retention"];
+  readonly dependencies: ReadonlyArray<string> = [
+    "aggregate-heads",
+    THREAD_ROUTE.text,
+    "thread-retention",
+  ];
   readonly aggregateTypes: ReadonlyArray<string> = [
     "thread-message-queue",
     THREAD_RETENTION_AGGREGATE,
-    "chat-thread",
+    "thread.text",
   ];
   reset(connection: SqliteConnection): void {
     activeScopesByConnection.delete(connection);
@@ -155,12 +160,15 @@ export class ThreadMessageQueueProjection implements Projection {
     if (event.eventVersion !== 1) return;
     if (
       event.eventName === THREAD_RETENTION_EVENT_NAMES.threadPurged ||
-      event.eventName === "chat.deleted@1"
+      event.eventName === "thread.text.deleted@1"
     ) {
       activeScopesByConnection.delete(connection);
       const p =
-        event.eventName === "chat.deleted@1"
-          ? { mode: "chat", threadId: decodeChatDeleted(event.payload).threadId }
+        event.eventName === "thread.text.deleted@1"
+          ? {
+              mode: THREAD_ROUTE.text,
+              threadId: decodeFolderlessThreadDeleted(event.payload).threadId,
+            }
           : decodeThreadRetentionThreadPurged(event.payload);
       const id = queueId(
         Schema.decodeUnknownSync(ThreadMessageQueueScope, { onExcessProperty: "error" })({
@@ -223,9 +231,9 @@ export function isQueuePurged(
   scope: ThreadMessageQueueScope,
 ): boolean {
   return (
-    (scope.mode === "chat" &&
+    (scope.mode === THREAD_ROUTE.text &&
       connection
-        .prepare("SELECT 1 FROM chat_purge_projection WHERE thread_id=? AND state='completed'")
+        .prepare("SELECT 1 FROM text_purge_projection WHERE thread_id=? AND state='completed'")
         .get(scope.threadId) !== undefined) ||
     connection
       .prepare("SELECT 1 FROM thread_message_queue_deleted WHERE queue_id=?")

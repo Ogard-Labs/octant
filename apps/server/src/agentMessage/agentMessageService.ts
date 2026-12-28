@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   AGENT_MESSAGE_AGGREGATE,
   AGENT_MESSAGE_EVENT_NAMES,
@@ -13,7 +14,7 @@ import {
   type AgentMessageStatusSummary,
   type AgentMessageEndpointId,
   type AgentMessageRefuseReason,
-  type OctantMode,
+  type ThreadRoute,
 } from "@octant/contracts";
 import { Schema } from "effect";
 import {
@@ -23,7 +24,7 @@ import {
   decideAgentMessageDeliveryAtRecheck,
 } from "@octant/domain";
 import { frameExternalContentForModel } from "../context/externalContentFraming";
-import { readAggregateVersion } from "../persistence/chatProjection";
+import { readAggregateVersion } from "../persistence/folderlessThreadProjection";
 import type { Journal } from "../persistence/journal";
 import {
   ConcurrencyConflict,
@@ -61,7 +62,7 @@ const MAX_RECIPIENTS_PER_SEND = 4;
 export interface AgentMessageEndpointFacts {
   readonly projectConversation?: true;
   readonly coordinatorThreadId?: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   /** The Project the thread belongs to, when it has one. */
   readonly projectId: string | undefined;
   readonly terminal: boolean;
@@ -152,7 +153,7 @@ export interface AgentMessageServiceOptions {
     input: RecordExternalContentIngestionInput,
   ) => ExternalContentIngestionResult;
   /** Modes the admitting principal's Open scope covers for both endpoints. */
-  readonly openModes: ReadonlyArray<OctantMode>;
+  readonly openModes: ReadonlyArray<ThreadRoute>;
 }
 
 /**
@@ -213,7 +214,7 @@ export class AgentMessageService {
   readonly #bodyStore: AgentMessageBodyStore;
   readonly #resolveEndpoint: AgentMessageEndpointResolver;
   readonly #recordExternalContentIngestion: AgentMessageServiceOptions["recordExternalContentIngestion"];
-  readonly #openModes: ReadonlySet<OctantMode>;
+  readonly #openModes: ReadonlySet<ThreadRoute>;
 
   constructor(options: AgentMessageServiceOptions) {
     this.#journal = options.journal;
@@ -403,10 +404,10 @@ export class AgentMessageService {
 
   #mayReadReceipts(threadId: string): boolean {
     const endpoint = this.#resolveEndpoint(threadId);
-    // Code and Work turns carry messages; a Chat thread neither sends nor receives.
+    // Checkout and folder turns carry messages; a text thread neither sends nor receives.
     return (
       endpoint !== undefined &&
-      (endpoint.mode === "code" || endpoint.mode === "work") &&
+      (endpoint.mode === THREAD_ROUTE.checkout || endpoint.mode === THREAD_ROUTE.folder) &&
       this.#openModes.has(endpoint.mode) &&
       !endpoint.terminal
     );

@@ -77,7 +77,7 @@ describe("AggregateHeadsProjection", () => {
     expect(
       connection
         .prepare(
-          "SELECT aggregate_version, last_sequence FROM aggregate_heads WHERE aggregate_type = ? AND aggregate_id = ?",
+          "SELECT aggregate_version, last_sequence FROM aggregate_heads WHERE stream = ? AND aggregate_id = ?",
         )
         .get("fixture", ids.aggregate),
     ).toEqual({ aggregate_version: 1, last_sequence: 1 });
@@ -214,9 +214,9 @@ describe("AggregateHeadsProjection", () => {
       }
       expect(failure).toBeInstanceOf(JournalWriteFailed);
       expect(failure).toMatchObject({ reason: "disk-full" });
-      expect(
-        persistenceFailureMessage(failure, "Chat persistence is temporarily unavailable."),
-      ).toBe(DISK_FULL_MESSAGE);
+      expect(persistenceFailureMessage(failure, "Thread storage is temporarily unavailable.")).toBe(
+        DISK_FULL_MESSAGE,
+      );
       expect(DISK_FULL_MESSAGE).toContain("disk is full");
       for (const table of [
         "event_journal",

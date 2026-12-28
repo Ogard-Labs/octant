@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   FirstRunComputerUse,
   FirstTaskCapabilities,
@@ -103,7 +104,7 @@ export interface FirstRunOnboardingProps {
   readonly providerClient?: ProviderClient | undefined;
 
   /** Whether Work is offered. Code is always available. */
-  readonly workEnabled: boolean;
+  readonly folderThreadsEnabled: boolean;
   readonly workModelGroups: ReadonlyArray<PickerGroup>;
   readonly codeModelGroups: ReadonlyArray<PickerGroup>;
   /** The model a new task in each mode starts with today, when one was chosen. */
@@ -124,13 +125,13 @@ export interface FirstRunOnboardingProps {
   readonly onSetUpdateChecks?: ((allowed: boolean) => Promise<boolean>) | undefined;
 
   readonly projects: ReadonlyArray<FirstRunHandoffProject>;
-  /** Mirrors the local Code composer's ability to create a private folder on Send. */
+  /** Mirrors the local checkout composer's ability to create a private folder on Send. */
   readonly allowNoProject?: boolean;
   /** Optional host-side read-only scan of folders local providers already used. */
   readonly providerFolderScan?: FirstRunProviderFolderScan | undefined;
   /**
    * Optional, local window only, and absent under Strict: lists and imports
-   * the provider sessions the chosen Code Project already has. Absent hides
+   * the provider sessions the chosen checkout Project already has. Absent hides
    * the step.
    */
   readonly sessionImport?: FirstRunSessionImportClient | undefined;
@@ -194,13 +195,14 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
   // People pick a folder. An existing Project keeps its original binding
   // and model defaults, while a newly added folder uses the usual engine.
   const folders = [
-    ...projectsForMode(props.projects, "code"),
-    ...(props.workEnabled ? projectsForMode(props.projects, "work") : []),
+    ...projectsForMode(props.projects, THREAD_ROUTE.checkout),
+    ...(props.folderThreadsEnabled ? projectsForMode(props.projects, THREAD_ROUTE.folder) : []),
   ];
   const selectedFolder =
     folders.find((project) => project.id === chosenProjectId) ??
     (props.allowNoProject ? undefined : folders[0]);
-  const mode: FirstRunTaskMode = selectedFolder?.type === "work" ? "work" : "code";
+  const mode: FirstRunTaskMode =
+    selectedFolder?.type === THREAD_ROUTE.folder ? THREAD_ROUTE.folder : THREAD_ROUTE.checkout;
 
   // A folder chosen through Project create arrives as a new Project while this
   // surface is concealed. It is the folder the user just picked, so it becomes
@@ -209,7 +211,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
   if (knownProjects !== props.projects) {
     setKnownProjects(props.projects);
     const known = new Set(knownProjects.map((project) => String(project.id)));
-    const added = projectsForMode(props.projects, "code").find(
+    const added = projectsForMode(props.projects, THREAD_ROUTE.checkout).find(
       (project) => !known.has(String(project.id)),
     );
     if (added !== undefined && (selectedStep === "project" || !props.allowNoProject))
@@ -235,8 +237,8 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
   }
 
   const busy = controller.submitting !== undefined || resolving;
-  const modeGroups = mode === "work" ? props.workModelGroups : props.codeModelGroups;
-  const modeModel = mode === "work" ? props.workModel : props.codeModel;
+  const modeGroups = mode === THREAD_ROUTE.folder ? props.workModelGroups : props.codeModelGroups;
+  const modeModel = mode === THREAD_ROUTE.folder ? props.workModel : props.codeModel;
   const handoff = useMemo(
     () =>
       resolveFirstRunHandoff({
@@ -435,7 +437,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
       props.onOpenProviderSettings();
       return;
     }
-    props.onCreateProject("code");
+    props.onCreateProject(THREAD_ROUTE.checkout);
   }
 
   function leaveForProviderSettings() {
@@ -572,7 +574,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
                   />
                 )
               }
-              {...(mode !== "code" ||
+              {...(mode !== THREAD_ROUTE.checkout ||
               handoff.project === undefined ||
               props.sessionImport === undefined
                 ? {}

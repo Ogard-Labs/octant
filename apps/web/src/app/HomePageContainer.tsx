@@ -1,5 +1,6 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { GithubClient } from "@octant/client-runtime/github-client";
-import type { CodeThreadId } from "@octant/contracts";
+import type { ThreadId } from "@octant/contracts";
 import type { ProjectId, ProjectSummary } from "@octant/contracts/projects";
 import type { HomeCardCustomization } from "@octant/contracts/shell";
 import { matchProjectForLinearIssue } from "@octant/domain";
@@ -13,7 +14,7 @@ import { homeOutline, homeChoicesOf } from "../home/homeOutline";
 import { HomePage } from "../home/HomePage";
 import { sharePullRequestRead } from "../home/pullRequests";
 import type { HomeLinearIssueRow } from "../home/useStartListRows";
-import type { GitlabPullRequestReads } from "../code/gitlabPullRequestReads";
+import type { GitlabPullRequestReads } from "../checkout/gitlabPullRequestReads";
 import { boardFactsByThread, threadProvider } from "../home/workingNow";
 import { useHomeBoard } from "../home/useHomeBoard";
 import type { ThreadProviderIdentity } from "../shell/navigationModel";
@@ -35,9 +36,9 @@ export type HomeThreadStart =
       readonly projectId?: ProjectId;
     };
 
-type CodeProject = Extract<ProjectSummary, { readonly type: "code" }>;
+type CheckoutProject = Extract<ProjectSummary, { readonly type: typeof THREAD_ROUTE.checkout }>;
 
-/** What Home's issue and Code thread rows read from and open, beside the window's sources. */
+/** What Home's issue and checkout thread rows read from and open, beside the window's sources. */
 export interface HomePageRows {
   /** Present while GitHub is on. */
   readonly githubClient?: GithubClient | undefined;
@@ -45,10 +46,10 @@ export interface HomePageRows {
   readonly loadOpenLinearIssues?:
     | (() => Promise<{ readonly rows: ReadonlyArray<HomeLinearIssueRow> }>)
     | undefined;
-  /** Code Projects a Linear issue may belong to, by the team or project each is bound to. */
-  readonly codeProjects?: ReadonlyArray<CodeProject> | undefined;
+  /** Checkout Projects a Linear issue may belong to, by the team or project each is bound to. */
+  readonly checkoutProjects?: ReadonlyArray<CheckoutProject> | undefined;
   readonly onOpenThread?:
-    | ((target: { readonly threadId: CodeThreadId; readonly projectId: ProjectId }) => void)
+    | ((target: { readonly threadId: ThreadId; readonly projectId: ProjectId }) => void)
     | undefined;
   readonly onOpenIssues?: (() => void) | undefined;
 }
@@ -77,32 +78,32 @@ export function HomePageContainer({
   onStartThread,
 }: HomePageContainerProps) {
   const {
-    codeNavigationRevision,
+    checkoutThreadNavigationRevision,
     counts,
     loadCodeBoard,
     loadWorkBoard,
-    workNavigationRevision,
+    folderThreadNavigationRevision,
     ...boardSources
   } = sources;
   const board = useHomeBoard({
-    loadCode: loadCodeBoard,
-    loadWork: loadWorkBoard,
-    revision: `${String(codeNavigationRevision)}:${String(workNavigationRevision)}`,
+    loadCheckout: loadCodeBoard,
+    loadFolder: loadWorkBoard,
+    revision: `${String(checkoutThreadNavigationRevision)}:${String(folderThreadNavigationRevision)}`,
   });
   const workingNowModes = useMemo(
     () =>
       enabledModes({
-        chatEnabled: boardSources.settings?.chatEnabled === true,
-        workEnabled: boardSources.settings?.workEnabled === true,
+        textThreadsEnabled: boardSources.settings?.textThreadsEnabled === true,
+        folderThreadsEnabled: boardSources.settings?.folderThreadsEnabled === true,
       }),
-    [boardSources.settings?.chatEnabled, boardSources.settings?.workEnabled],
+    [boardSources.settings?.textThreadsEnabled, boardSources.settings?.folderThreadsEnabled],
   );
-  const { actions, codeClient, workingNowProviders, workingNowThreads } = boardSources;
+  const { actions, checkoutThreadClient, workingNowProviders, workingNowThreads } = boardSources;
   // Pull requests and Failing checks read the same snapshot; sharing the read
   // in flight makes that one host query.
   const loadHomePullRequests = useMemo(
-    () => sharePullRequestRead((query) => codeClient.queryProjectPullRequests(query)),
-    [codeClient],
+    () => sharePullRequestRead((query) => checkoutThreadClient.queryProjectPullRequests(query)),
+    [checkoutThreadClient],
   );
   const gitlabPullRequests = useMemo(() => homeGitlabPullRequests(gitlab), [gitlab]);
   const workingNowBoardFacts = useMemo(
@@ -126,7 +127,7 @@ export function HomePageContainer({
     ({ card }: BoardEntry) => {
       if ("binding" in card) {
         actions.closeWorkspaceReaders();
-        actions.selectWorkThread(String(card.threadId));
+        actions.selectThread(THREAD_ROUTE.folder, String(card.threadId));
         return;
       }
       onOpenThread?.({ threadId: card.threadId, projectId: card.projectId });
@@ -198,7 +199,7 @@ function homeGitlabPullRequests(
 /**
  * Open issues' sources while GitHub or Linear is on. Picking an issue hands
  * it to New thread whole; a Linear issue goes as words with its Create from,
- * in the Code Project bound to its team or project when one is.
+ * in the checkout Project bound to its team or project when one is.
  */
 export function useHomeIssues(
   rows: HomePageRows,
@@ -207,7 +208,7 @@ export function useHomeIssues(
   // Read through a ref, so a page given a new callback keeps its reads.
   const start = useRef(onStartThread);
   start.current = onStartThread;
-  const { codeProjects, githubClient, loadOpenLinearIssues, onOpenIssues } = rows;
+  const { checkoutProjects, githubClient, loadOpenLinearIssues, onOpenIssues } = rows;
   return useMemo(() => {
     if (githubClient === undefined && loadOpenLinearIssues === undefined) return undefined;
     return {
@@ -216,7 +217,7 @@ export function useHomeIssues(
       onPickIssue: (issue) => start.current({ kind: "issue", issue }),
       onPickLinear: (row) => {
         const project = matchProjectForLinearIssue(
-          codeProjects ?? [],
+          checkoutProjects ?? [],
           row,
           row.isLegacyAccount === true && row.accountRef !== undefined
             ? { legacyAccountRef: row.accountRef }
@@ -238,5 +239,5 @@ export function useHomeIssues(
       },
       onOpenAll: onOpenIssues,
     };
-  }, [codeProjects, githubClient, loadOpenLinearIssues, onOpenIssues]);
+  }, [checkoutProjects, githubClient, loadOpenLinearIssues, onOpenIssues]);
 }

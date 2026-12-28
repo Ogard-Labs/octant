@@ -1,12 +1,13 @@
+import { THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeProject,
   decodeWindowId,
-  decodeWorkThread,
+  decodeThreadWithFolderGrant,
   LOCAL_HOST_ID,
 } from "@octant/contracts";
 import { contextKeyForProject, defaultWindowWorkspace } from "@octant/domain";
@@ -16,8 +17,8 @@ import { Persistence, makePersistenceLive } from "../persistence/persistenceServ
 import { startOctantServer } from "../server";
 import type { WindowAuthorityStore } from "../windowAuthorityStore";
 import * as browser from "./browser";
-import * as code from "./codeRuntime";
-import * as work from "./work";
+import * as code from "./checkoutRuntime";
+import * as work from "./folderThreads";
 
 it("composes the real persisted Code and hydrated Work feedback owner through server factories", async () => {
   const directory = mkdtempSync(join(tmpdir(), "octant-feedback-composition-"));
@@ -30,8 +31,8 @@ it("composes the real persisted Code and hydrated Work feedback owner through se
     windows?: WindowAuthorityStore;
   } = {};
   const wireBrowser = browser.wireBrowser;
-  const wireCode = code.wireCodeRuntime;
-  const wireWork = work.wireWork;
+  const wireCheckoutThreads = code.wireCheckoutRuntime;
+  const wireFolderThreads = work.wireFolderThreads;
   const spies = [
     vi.spyOn(browser, "wireBrowser").mockImplementation((deps) =>
       wireBrowser(deps).pipe(
@@ -48,13 +49,13 @@ it("composes the real persisted Code and hydrated Work feedback owner through se
         ),
       ),
     ),
-    vi.spyOn(code, "wireCodeRuntime").mockImplementation((deps) => {
+    vi.spyOn(code, "wireCheckoutRuntime").mockImplementation((deps) => {
       observed.code = deps.resolveFeedbackThread;
-      return wireCode(deps);
+      return wireCheckoutThreads(deps);
     }),
-    vi.spyOn(work, "wireWork").mockImplementation((deps) => {
+    vi.spyOn(work, "wireFolderThreads").mockImplementation((deps) => {
       observed.work = deps.resolveFeedbackThread;
-      return wireWork(deps);
+      return wireFolderThreads(deps);
     }),
   ];
   try {
@@ -124,8 +125,8 @@ it("composes the real persisted Code and hydrated Work feedback owner through se
             };
             const thread =
               mode === "work"
-                ? decodeWorkThread(common)
-                : decodeCodeThread({
+                ? decodeThreadWithFolderGrant(common)
+                : decodeThreadWithCheckout({
                     ...common,
                     repositoryId: `repo_${"a".repeat(64)}`,
                     checkoutId: randomUUID(),
@@ -141,7 +142,7 @@ it("composes the real persisted Code and hydrated Work feedback owner through se
                     },
                   });
             append("project", project.id, "project.created@1", { project });
-            append(`${mode}-thread`, thread.id, `${mode}.thread-created@1`, {
+            append(THREAD_STREAM_BY_ROUTE[mode], thread.id, "thread.created@1", {
               kind: "thread-created",
               thread,
             });

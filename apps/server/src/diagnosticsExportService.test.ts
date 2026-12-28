@@ -14,7 +14,7 @@ import { openSqlite, type SqliteConnection } from "./persistence/sqlitePort";
 import { readDiagnosticsExportReceipt } from "./persistence/diagnosticsExportProjection";
 import { Journal } from "./persistence/journal";
 import { createPhase1RuntimeRegistries } from "./persistence/runtimeRegistry";
-import { DebugSessionRecords } from "./code/debugSessionRecords";
+import { DebugSessionRecords } from "./checkout/debugSessionRecords";
 import { OCTANT_LOCAL_ACTOR_ID } from "./shellService";
 import {
   exportDiagnosticsEvidence,

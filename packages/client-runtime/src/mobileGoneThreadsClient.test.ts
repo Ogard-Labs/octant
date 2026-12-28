@@ -18,11 +18,11 @@ const asked = [
 ] as const;
 
 describe("asking a computer which threads are gone", () => {
-  it("does not count a Work thread of an archived Project, which its list leaves out", async () => {
+  it("does not count a folder thread of an archived Project, which its list leaves out", async () => {
     expect([...(await readMobileGoneThreads(computer([{ type: "work" }]), asked))]).toEqual([]);
   });
 
-  it("counts a missing Work thread as gone, and nothing a failed read was asked about", async () => {
+  it("counts a missing folder thread as gone, and nothing a failed read was asked about", async () => {
     expect([...(await readMobileGoneThreads(computer([{ type: "code" }]), asked))]).toEqual([
       "work:a-work-thread",
     ]);

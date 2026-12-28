@@ -365,7 +365,7 @@ async function handleZenThreadPin(
 }
 
 /**
- * Pin a terminal this window opened for a Code Project. The caller names the
+ * Pin a terminal this window opened for a checkout Project. The caller names the
  * Project and the shell; the server asks the owner and writes the card.
  */
 async function handleZenProjectTerminalPin(
@@ -397,7 +397,7 @@ async function handleZenProjectTerminalPin(
 }
 
 /**
- * Pin a terminal one of this window's Code threads owns.
+ * Pin a terminal one of this window's checkout threads owns.
  *
  * Separate from the generic command route for the same reason thread elements
  * are: the caller names a terminal, and the server writes the card. There is no
@@ -461,7 +461,7 @@ async function handleZenCanvasPin(
 }
 
 /**
- * Dock a research browser onto a Work or Code thread this window may see.
+ * Dock a research browser onto a folder or checkout thread this window may see.
  *
  * Separate from the generic command route for the same reason a pinned terminal
  * is: the caller names a thread and the server resolves the source context, so

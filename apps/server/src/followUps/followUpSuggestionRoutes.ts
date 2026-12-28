@@ -8,7 +8,7 @@ import {
   type NativeHarnessFollowUpActivationResult,
   type NativeHarnessFollowUpCreation,
   type NativeHarnessFollowUpDelivery,
-  type OctantMode,
+  type ThreadRoute,
   type ThreadFollowUpSuggestions,
 } from "@octant/contracts";
 import type { SideTaskHereOutcome } from "../sideTasks/sideTaskStart";
@@ -48,7 +48,7 @@ export interface FollowUpSuggestionActionDependencies {
    */
   readonly sendTurn?: (input: {
     readonly windowId: string;
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly prompt: string;
     /** The suggesting thread, whose agent wrote the prompt the person chose. */
@@ -60,7 +60,7 @@ export interface FollowUpSuggestionActionDependencies {
    */
   readonly continueHere?: (input: {
     readonly windowId: string;
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly prompt: string;
     /** This thread itself, whose agent wrote the prompt the person chose. */

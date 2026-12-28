@@ -1,5 +1,5 @@
-import type { OctantMode } from "@octant/contracts/modes";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import { isWaitingForReview } from "../shell/runningNow";
 
 /**
@@ -8,9 +8,9 @@ import { isWaitingForReview } from "../shell/runningNow";
  * it; the page never converts or widens a thread.
  */
 export interface ReviewEntry {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
-  readonly codeVersion?: ChatThreadNavigationItem["codeVersion"];
+  readonly codeVersion?: ThreadNavigationItem["codeVersion"];
   readonly title: string;
   readonly projectId?: string;
   readonly projectName: string;
@@ -19,8 +19,8 @@ export interface ReviewEntry {
 }
 
 export interface ReviewEntrySource {
-  readonly mode: OctantMode;
-  readonly thread: ChatThreadNavigationItem;
+  readonly mode: ThreadRoute;
+  readonly thread: ThreadNavigationItem;
 }
 
 /**

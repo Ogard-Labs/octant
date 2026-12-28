@@ -40,7 +40,7 @@ import { fileURLToPath } from "node:url";
  * binding is the evidence that a consumer reached for the export.
  *
  * Rule E closes the blind spot Rule B leaves: a path-based edge is not a runtime
- * edge. `import { type CodeThreadProviderChoice } from "./CodeThreadCreateDialog"`
+ * edge. `import { type CheckoutProviderChoice } from "./CheckoutThreadCreateDialog"`
  * makes a React component look mounted when TypeScript erases that import
  * entirely and production never renders the component. A blanket "type imports
  * do not count" rule would be noise — a module that exports only types is
@@ -119,7 +119,7 @@ export const KNOWN_ISLANDS: ReadonlyMap<string, string> = new Map([
   // ── Rule D: re-exported by a package barrel, used by nobody ──
   [
     "packages/provider-sdk/src/conformance.ts",
-    "Provider conformance harness that chatProviderMatrixEvidence.test-support.ts runs against drivers; test scaffolding by intent, and reachable only from tests is its correct state. Remove once a product runner imports it or the matrix evidence is retired.",
+    "Provider conformance harness that folderlessProviderMatrixEvidence.test-support.ts runs against drivers; test scaffolding by intent, and reachable only from tests is its correct state. Remove once a product runner imports it or the matrix evidence is retired.",
   ],
   [
     "packages/provider-sdk/src/contextFactsConformance.ts",
@@ -821,7 +821,7 @@ export function findUncalledEndpoints(
       // An island is unreachable from the running server, so path strings in it
       // cannot be endpoints the host answers. The remote-exit evidence driver is
       // a browser bundle that constructs client paths; counting those as served
-      // invented two uncalled "product" routes the Chat handler never registered.
+      // invented two uncalled "product" routes the folderless handler never registered.
       if (KNOWN_ISLANDS.has(file.path)) continue;
       for (const p of apiPathsIn(file.content, API_PATH_PATTERN)) served.add(p);
       for (const p of apiPathsIn(file.content, PREFIX_GUARD_PATTERN)) prefixes.add(p);

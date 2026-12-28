@@ -1,4 +1,4 @@
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { useContext } from "react";
 import { snoozeRow, threadRowRestState } from "../projects/threadRowRest";
 import { useSnoozeDialog } from "../projects/ThreadSnooze";
@@ -26,7 +26,7 @@ interface RestMenuItem extends OctantMenuItem {
  * row in this window, such as a side chat.
  */
 export function useThreadRestMenu(
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadId: string,
 ): {
   readonly items: ReadonlyArray<OctantMenuItem>;

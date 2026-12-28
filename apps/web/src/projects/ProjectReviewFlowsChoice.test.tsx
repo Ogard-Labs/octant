@@ -6,7 +6,7 @@ import { ProjectReviewFlowsChoice } from "./ProjectReviewFlowsChoice";
 
 const choice = () => screen.getByRole("combobox", { name: "Review flows for this Project" });
 
-describe("a Code Project's Review flows choice", () => {
+describe("a checkout Project's Review flows choice", () => {
   it("uses Settings until the person turns it off, and saves Off", async () => {
     const onChange = vi.fn(async () => true);
     render(<ProjectReviewFlowsChoice off={false} onChange={onChange} />);

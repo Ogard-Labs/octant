@@ -4,7 +4,7 @@ import {
   agentRunCenterThreadTarget,
   agentRunCommandFailureMessage,
   agentRunAuthoritySummary,
-  agentRunModeLabel,
+  agentRunWorkspaceLabel,
   filterAgentsCenterRows,
 } from "./agentsCenterModel";
 
@@ -57,8 +57,10 @@ describe("agentsCenterModel", () => {
     ).toMatch(/^Ask first · /);
   });
 
-  it("names the mode in plain text", () => {
-    expect(agentRunModeLabel("work")).toBe("Work");
+  it("describes the agent's access without requiring a thread type", () => {
+    expect(agentRunWorkspaceLabel("chat-virtual")).toBe("No folder access");
+    expect(agentRunWorkspaceLabel("work-root")).toBe("Project folder");
+    expect(agentRunWorkspaceLabel("code-worktree")).toBe("Agent worktree");
   });
 
   it("filters rows client-side without changing server authority", () => {

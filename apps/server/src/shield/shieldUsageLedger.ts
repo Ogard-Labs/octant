@@ -12,7 +12,7 @@ import {
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { ledgerUsageCost } from "@octant/domain/turn-metrics-display";
 import { Schema } from "effect";
-import { readAggregateVersion } from "../persistence/chatProjection";
+import { readAggregateVersion } from "../persistence/folderlessThreadProjection";
 import type { Journal } from "../persistence/journal";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
@@ -22,7 +22,7 @@ const decodeEventId = Schema.decodeUnknownSync(EventId);
 
 /**
  * Journals what one Octant Shield review's model call spent, so the usage
- * ledger records it under the reviewed Code thread and that thread's and its
+ * ledger records it under the reviewed checkout thread and that thread's and its
  * Project's spend ceilings count it. A review has no context plan, so it
  * reconciles against nothing. It is priced by the rule Chat and Work use, and
  * a call that reported no usage (a timeout, a provider that says nothing) is

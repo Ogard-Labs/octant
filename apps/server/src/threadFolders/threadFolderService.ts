@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   ActorId,
   AggregateVersion,
@@ -6,10 +7,10 @@ import {
   UtcTimestamp,
   type CodeCheckoutIdentity,
   type EventActor,
-  type OctantMode,
+  type ThreadRoute,
   type ShellSettings,
   type WindowId,
-  type WorkThread,
+  type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import {
   decodeThreadFolderId,
@@ -103,7 +104,7 @@ export class ThreadFolderServiceError extends Error {
 export interface OpenThreadFolderSummary {
   readonly threadId: string;
   readonly title: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly projectId?: string;
   readonly projectName?: string;
   readonly branch?: string;
@@ -119,20 +120,20 @@ export interface ThreadFolderServicePersistence extends Pick<
   | "readShellSettings"
   | "readThreadFolderState"
   | "readProjects"
-  | "readChatThreads"
-  | "readCodeThreads"
+  | "readThreadsWithoutFolder"
+  | "readThreadsWithCheckout"
   | "readCodeCheckouts"
 > {}
 
 export type ThreadFolderStatusReader = (
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadIds: ReadonlyArray<string>,
   nowIso: string,
 ) => ReadonlyMap<string, Partial<SidebarThreadStatusInput>>;
 
 export interface ThreadFolderServiceOptions {
   readonly persistence: ThreadFolderServicePersistence;
-  readonly readWorkThreads: () => ReadonlyArray<WorkThread>;
+  readonly readThreadsWithFolderGrant: () => ReadonlyArray<ThreadWithFolderGrant>;
   readonly readThreadStatus?: ThreadFolderStatusReader;
   readonly uuid: () => string;
   readonly clock: () => string;
@@ -140,7 +141,7 @@ export interface ThreadFolderServiceOptions {
 }
 
 export interface CreateFolderProposalInput {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly sourceThreadId?: string;
   readonly summary: string;
   readonly groups: ReadonlyArray<{
@@ -157,7 +158,7 @@ export interface ThreadFolderServiceApi {
   readonly isEnabled: () => boolean;
   readonly isAgentProposalsEnabled: () => boolean;
   readonly isAutoFileEnabled: () => boolean;
-  readonly readState: (mode: OctantMode) => ThreadFolderState;
+  readonly readState: (mode: ThreadRoute) => ThreadFolderState;
   /** `actor` is who asked: a paired device's change names the device. Absent is the local person. */
   readonly execute: (command: ThreadFolderCommand, actor?: EventActor) => ThreadFolderState;
   readonly previewRule: (
@@ -166,14 +167,14 @@ export interface ThreadFolderServiceApi {
   readonly suggestRelated: (
     request: ThreadFolderRelatedSuggestionsRequest,
   ) => ThreadFolderRelatedSuggestionsResponse;
-  readonly listOpenThreads: (mode: OctantMode) => ReadonlyArray<OpenThreadFolderSummary>;
+  readonly listOpenThreads: (mode: ThreadRoute) => ReadonlyArray<OpenThreadFolderSummary>;
   readonly createProposal: (
     windowId: WindowId,
     input: CreateFolderProposalInput,
   ) => ThreadFolderProposal;
   readonly listProposals: (
     windowId: WindowId,
-    mode?: OctantMode,
+    mode?: ThreadRoute,
   ) => ReadonlyArray<ThreadFolderProposal>;
   readonly decideProposal: (
     windowId: WindowId,
@@ -181,7 +182,7 @@ export interface ThreadFolderServiceApi {
   ) => ThreadFolderProposalDecisionResponse;
   readonly undo: (request: ThreadFolderUndoRequest) => ThreadFolderUndoResponse;
   readonly autoFileNewThreads: (
-    mode: OctantMode,
+    mode: ThreadRoute,
     threadIds?: ReadonlyArray<string>,
   ) => ReadonlyArray<string>;
   readonly revokeWindow: (windowId: WindowId) => void;
@@ -197,17 +198,17 @@ function checkoutBranchName(checkout: CodeCheckoutIdentity | undefined): string 
 
 export class ThreadFolderService implements ThreadFolderServiceApi {
   readonly #persistence: ThreadFolderServicePersistence;
-  readonly #readWorkThreads: () => ReadonlyArray<WorkThread>;
+  readonly #readThreadsWithFolderGrant: () => ReadonlyArray<ThreadWithFolderGrant>;
   readonly #readThreadStatus?: ThreadFolderStatusReader;
   readonly #uuid: () => string;
   readonly #clock: () => string;
   readonly #onChanged?: () => void;
   readonly #proposalsByWindow = new Map<string, Array<ThreadFolderProposal>>();
-  readonly #undoByMode = new Map<OctantMode, Array<ThreadFolderUndoSnapshot>>();
+  readonly #undoByMode = new Map<ThreadRoute, Array<ThreadFolderUndoSnapshot>>();
 
   constructor(options: ThreadFolderServiceOptions) {
     this.#persistence = options.persistence;
-    this.#readWorkThreads = options.readWorkThreads;
+    this.#readThreadsWithFolderGrant = options.readThreadsWithFolderGrant;
     if (options.readThreadStatus !== undefined) {
       this.#readThreadStatus = options.readThreadStatus;
     }
@@ -245,7 +246,7 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
     }
   }
 
-  readState(mode: OctantMode): ThreadFolderState {
+  readState(mode: ThreadRoute): ThreadFolderState {
     this.#assertEnabled();
     return this.#persistence.readThreadFolderState(mode);
   }
@@ -386,7 +387,7 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
     };
   }
 
-  listOpenThreads(mode: OctantMode): ReadonlyArray<OpenThreadFolderSummary> {
+  listOpenThreads(mode: ThreadRoute): ReadonlyArray<OpenThreadFolderSummary> {
     this.#assertEnabled();
     const state = this.#persistence.readThreadFolderState(mode);
     const folderById = new Map(state.folders.map((folder) => [String(folder.id), folder]));
@@ -479,7 +480,7 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
     return proposal;
   }
 
-  listProposals(windowId: WindowId, mode?: OctantMode): ReadonlyArray<ThreadFolderProposal> {
+  listProposals(windowId: WindowId, mode?: ThreadRoute): ReadonlyArray<ThreadFolderProposal> {
     if (!this.isEnabled()) return [];
     const proposals = this.#proposalsByWindow.get(String(windowId)) ?? [];
     return mode === undefined
@@ -588,7 +589,7 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
     return { state: committed };
   }
 
-  autoFileNewThreads(mode: OctantMode, threadIds?: ReadonlyArray<string>): ReadonlyArray<string> {
+  autoFileNewThreads(mode: ThreadRoute, threadIds?: ReadonlyArray<string>): ReadonlyArray<string> {
     if (!this.isAutoFileEnabled()) return [];
     const current = this.#persistence.readThreadFolderState(mode);
     const hasEnabledRule = current.folders.some((folder) => folder.rule?.enabled === true);
@@ -685,25 +686,25 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
     }
   }
 
-  #candidateThreads(mode: OctantMode): ReadonlyArray<ThreadFolderCandidateThread> {
+  #candidateThreads(mode: ThreadRoute): ReadonlyArray<ThreadFolderCandidateThread> {
     return this.#candidateThreadsWithMode(mode);
   }
 
   #candidateThreadsWithMode(
-    mode: OctantMode,
-  ): ReadonlyArray<ThreadFolderCandidateThread & { readonly threadMode: OctantMode }> {
+    mode: ThreadRoute,
+  ): ReadonlyArray<ThreadFolderCandidateThread & { readonly threadMode: ThreadRoute }> {
     const projects = new Map(
       this.#persistence.readProjects().map((project) => [String(project.id), project.name]),
     );
     const nowIso = this.#clock();
-    const items: Array<ThreadFolderCandidateThread & { readonly threadMode: OctantMode }> = [];
+    const items: Array<ThreadFolderCandidateThread & { readonly threadMode: ThreadRoute }> = [];
 
-    if (mode === "code") {
+    if (mode === THREAD_ROUTE.checkout) {
       const openThreads = this.#persistence
-        .readCodeThreads()
+        .readThreadsWithCheckout()
         .filter((thread) => thread.lifecycle !== "archived" && thread.completedAt === undefined);
       const runtimeStatuses = this.#readThreadStatus?.(
-        "code",
+        THREAD_ROUTE.checkout,
         openThreads.map((thread) => String(thread.id)),
         nowIso,
       );
@@ -730,7 +731,7 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
           });
         items.push({
           threadId,
-          threadMode: "code",
+          threadMode: THREAD_ROUTE.checkout,
           title: thread.title,
           projectId,
           ...(projectName === undefined ? {} : { projectName }),
@@ -751,16 +752,16 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
       return items;
     }
 
-    const openWorkThreads =
-      mode === "work"
-        ? this.#readWorkThreads().filter(
+    const openFolderThreads =
+      mode === THREAD_ROUTE.folder
+        ? this.#readThreadsWithFolderGrant().filter(
             (thread) => thread.lifecycle === "active" && thread.completedAt === undefined,
           )
         : [];
-    const openChatThreads =
-      mode === "chat" || mode === "work"
+    const openFolderlessThreads =
+      mode === THREAD_ROUTE.text || mode === THREAD_ROUTE.folder
         ? this.#persistence
-            .readChatThreads()
+            .readThreadsWithoutFolder()
             .filter(
               (thread) =>
                 thread.toolsOff !== true &&
@@ -771,13 +772,13 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
     const runtimeStatuses = this.#readThreadStatus?.(
       mode,
       [
-        ...openWorkThreads.map((thread) => String(thread.id)),
-        ...openChatThreads.map((thread) => String(thread.id)),
+        ...openFolderThreads.map((thread) => String(thread.id)),
+        ...openFolderlessThreads.map((thread) => String(thread.id)),
       ],
       nowIso,
     );
 
-    for (const thread of openWorkThreads) {
+    for (const thread of openFolderThreads) {
       const threadId = String(thread.id);
       const projectId = String(thread.projectId);
       const projectName = projects.get(projectId);
@@ -793,7 +794,7 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
         });
       items.push({
         threadId,
-        threadMode: "work",
+        threadMode: THREAD_ROUTE.folder,
         title: thread.title,
         projectId,
         ...(projectName === undefined ? {} : { projectName }),
@@ -811,7 +812,7 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
       });
     }
 
-    for (const thread of openChatThreads) {
+    for (const thread of openFolderlessThreads) {
       const threadId = String(thread.id);
       const projectId = thread.projectId === undefined ? undefined : String(thread.projectId);
       const projectName = projectId === undefined ? undefined : projects.get(projectId);
@@ -827,7 +828,7 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
         });
       items.push({
         threadId,
-        threadMode: "chat",
+        threadMode: THREAD_ROUTE.text,
         title: thread.title,
         ...(projectId === undefined ? {} : { projectId }),
         ...(projectName === undefined ? {} : { projectName }),

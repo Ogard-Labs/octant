@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   ScriptedWorkflowFenceCause,
   ScriptedWorkflowRefusalPhase,
@@ -81,8 +82,12 @@ export type ScriptedWorkflowFenceAnswer =
 export type ScriptedWorkflowTurnOwnership = "owned" | "released" | "not-owned";
 
 export type ScriptedWorkflowTurnIdentityQuery =
-  | { readonly mode: "work"; readonly requestId?: string; readonly turnId?: string }
-  | { readonly mode: "code"; readonly operationId: string };
+  | {
+      readonly mode: typeof THREAD_ROUTE.folder;
+      readonly requestId?: string;
+      readonly turnId?: string;
+    }
+  | { readonly mode: typeof THREAD_ROUTE.checkout; readonly operationId: string };
 
 /** Who owns a turn, with the owning run's id and workflow name when a run does. */
 export type ScriptedWorkflowTurnOwner =
@@ -103,14 +108,14 @@ export function scriptedWorkflowTurnOwner(
   threadId?: string,
 ): ScriptedWorkflowTurnOwner {
   const runId =
-    identity.mode === "code"
-      ? projection.ownerOf(`code-operation:${identity.operationId}`)
+    identity.mode === THREAD_ROUTE.checkout
+      ? projection.ownerOf(`checkout-operation:${identity.operationId}`)
       : ((identity.requestId === undefined
           ? undefined
-          : projection.ownerOf(`work-request:${identity.requestId}`)) ??
+          : projection.ownerOf(`folder-request:${identity.requestId}`)) ??
         (identity.turnId === undefined
           ? undefined
-          : projection.ownerOf(`work-turn:${identity.turnId}`)));
+          : projection.ownerOf(`folder-turn:${identity.turnId}`)));
   if (runId !== undefined) {
     return {
       status: "owned",
@@ -122,9 +127,9 @@ export function scriptedWorkflowTurnOwner(
     const released = projection
       .releasedTurnsOn(threadId)
       .some((turn) =>
-        turn.mode === "code"
-          ? identity.mode === "code" && turn.operationId === identity.operationId
-          : identity.mode === "work" &&
+        turn.mode === THREAD_ROUTE.checkout
+          ? identity.mode === THREAD_ROUTE.checkout && turn.operationId === identity.operationId
+          : identity.mode === THREAD_ROUTE.folder &&
             (turn.requestId === identity.requestId || turn.turnId === identity.turnId),
       );
     if (released) return { status: "released" };
@@ -271,7 +276,7 @@ export class ScriptedWorkflowOwnership {
   /**
    * The fence. Work calls it at admission, before spend admission and its
    * acceptance record, and again in preparation, before its provider request.
-   * A new Code thread calls it at creation as well: before the call to Code
+   * A new checkout thread calls it at creation as well: before the call to Code
    * and at Code's creation boundary, when the thread does not exist yet. So
    * at creation it leaves out the ingestion receipt, and the live facts leave
    * out the thread's plan mode and its changes; admission checks them on the

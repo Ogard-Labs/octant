@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { AgentProfile } from "@octant/contracts/agent-profile";
-import type { CodeBootstrap, CodeThread } from "@octant/contracts/code";
+import type {
+  CheckoutThreadBootstrap,
+  ThreadWithCheckout,
+} from "@octant/contracts/checkout-threads";
 import type { ProjectSummary } from "@octant/contracts/projects";
 import { decodeBindingReceiptId } from "@octant/contracts/projects";
 import {
@@ -65,7 +68,7 @@ function approvalGatedProfile(overrides: Partial<AgentProfile> = {}): AgentProfi
   } as AgentProfile;
 }
 
-function managedCodeBootstrap(): CodeBootstrap {
+function managedCheckoutThreadBootstrap(): CheckoutThreadBootstrap {
   const thread = {
     id: AUTOMATION_UI_TEST_IDS.thread,
     projectId: AUTOMATION_UI_TEST_IDS.otherProject,
@@ -89,7 +92,7 @@ function managedCodeBootstrap(): CodeBootstrap {
     version: 1,
     createdAt: now,
     updatedAt: now,
-  } as CodeThread;
+  } as ThreadWithCheckout;
   return {
     settings: {
       defaultExecutionPolicy: "approval-gated",
@@ -110,7 +113,7 @@ function managedCodeBootstrap(): CodeBootstrap {
       },
     ],
     activity: [],
-  } as unknown as CodeBootstrap;
+  } as unknown as CheckoutThreadBootstrap;
 }
 
 describe("automationEditorCatalog", () => {
@@ -150,7 +153,7 @@ describe("automationEditorCatalog", () => {
     expect(automationAuthorityDigest(authority)).toBe(digest);
   });
 
-  it("includes active Work and Chat Projects, and skips archived ones", () => {
+  it("includes active folder and memory Projects, and skips archived ones", () => {
     const catalog = buildAutomationEditorCatalog({
       hostId: "local",
       hostLabel: "This Mac",
@@ -179,7 +182,7 @@ describe("automationEditorCatalog", () => {
     });
 
     expect(catalog.projects).toHaveLength(2);
-    // A Chat Project holds no folder, so its binding names only the Project.
+    // A memory Project holds no folder, so its binding names only the Project.
     expect(catalog.projects[1]).toMatchObject({
       projectId: AUTOMATION_UI_TEST_IDS.otherProject,
       name: "Chat",
@@ -237,7 +240,7 @@ describe("automationEditorCatalog", () => {
     ).not.toBe(receiptId);
   });
 
-  it("includes Code Projects with complete managed-checkout facts using durable receipt", () => {
+  it("includes checkout Projects with complete managed-checkout facts using durable receipt", () => {
     const withCheckout = buildAutomationEditorCatalog({
       hostId: "local",
       hostLabel: "This Mac",
@@ -245,7 +248,7 @@ describe("automationEditorCatalog", () => {
       projects: [codeProject()],
       profiles: [],
       providerChoicesByMode: { work: [], code: [] },
-      codeBootstrap: managedCodeBootstrap(),
+      checkoutThreadBootstrap: managedCheckoutThreadBootstrap(),
     });
     expect(withCheckout.projects).toHaveLength(1);
     expect(withCheckout.projects[0]?.binding).toMatchObject({
@@ -285,7 +288,7 @@ describe("automationEditorCatalog", () => {
     expect(withoutCheckout.projects).toHaveLength(0);
   });
 
-  it("includes Code Projects from prepared checkout facts without inventing incomplete ones", () => {
+  it("includes checkout Projects from prepared checkout facts without inventing incomplete ones", () => {
     const preparedExisting = {
       projectId: AUTOMATION_UI_TEST_IDS.otherProject as never,
       bindingRevisionId: AUTOMATION_UI_TEST_IDS.bindingRevision as never,
@@ -358,8 +361,8 @@ describe("automationEditorCatalog", () => {
     expect(revisionMismatch.projects).toHaveLength(0);
   });
 
-  it("omits Code Projects whose managed checkout lacks an ownership receipt", () => {
-    const bootstrap = managedCodeBootstrap();
+  it("omits checkout Projects whose managed checkout lacks an ownership receipt", () => {
+    const bootstrap = managedCheckoutThreadBootstrap();
     const catalog = buildAutomationEditorCatalog({
       hostId: "local",
       hostLabel: "This Mac",
@@ -367,7 +370,7 @@ describe("automationEditorCatalog", () => {
       projects: [codeProject()],
       profiles: [],
       providerChoicesByMode: { work: [], code: [] },
-      codeBootstrap: {
+      checkoutThreadBootstrap: {
         ...bootstrap,
         checkouts: [
           {
@@ -380,7 +383,7 @@ describe("automationEditorCatalog", () => {
           },
         ],
         activity: [],
-      } as unknown as CodeBootstrap,
+      } as unknown as CheckoutThreadBootstrap,
     });
     expect(catalog.projects).toHaveLength(0);
     // Workflows read the Project's own folder, not a routine's checkout, so
@@ -390,7 +393,7 @@ describe("automationEditorCatalog", () => {
     ]);
   });
 
-  it("binds a Code Project on a server to the checkout its host derives, and skips one the host did not derive", () => {
+  it("binds a checkout Project on a server to the checkout its host derives, and skips one the host did not derive", () => {
     const derived = {
       bindingRevisionId: AUTOMATION_UI_TEST_IDS.bindingRevision,
       repositoryId: AUTOMATION_UI_TEST_IDS.repository,
@@ -492,7 +495,7 @@ describe("automationEditorCatalog", () => {
     expect(catalog.authorityProfiles[0]?.receipt.effectiveAuthorityDigest).toHaveLength(64);
   });
 
-  it("offers a Chat Project a profile whose authority has no folder, shell, or Git", () => {
+  it("offers a memory Project a profile whose authority has no folder, shell, or Git", () => {
     const catalog = buildAutomationEditorCatalog({
       hostId: "local",
       hostLabel: "This Mac",

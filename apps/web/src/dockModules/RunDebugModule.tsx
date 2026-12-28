@@ -1,5 +1,6 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createCodeDebugClient } from "@octant/client-runtime/code-debug-client";
-import { decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeThreadId } from "@octant/contracts/thread-id";
 import { useMemo } from "react";
 import { RunDebugPanel } from "../debug/RunDebugPanel";
 import { unavailable } from "./moduleState";
@@ -12,8 +13,8 @@ export type RunDebugModuleProps = Pick<
   | "serverUrl"
   | "subject"
   | "windowCapability"
-  | "codeClient"
-  | "codeThreadView"
+  | "checkoutThreadClient"
+  | "checkoutThreadView"
 >;
 
 export default function RunDebugModule(props: RunDebugModuleProps) {
@@ -34,13 +35,13 @@ export default function RunDebugModule(props: RunDebugModuleProps) {
   }, [serverUrl, windowCapability]);
   const threadId = useMemo(() => {
     try {
-      return decodeCodeThreadId(props.subject.threadId);
+      return decodeThreadId(props.subject.threadId);
     } catch {
       return undefined;
     }
   }, [props.subject.threadId]);
   const { checkoutId } = props.subject;
-  const view = props.codeThreadView;
+  const view = props.checkoutThreadView;
   const currentProject =
     view !== undefined &&
     String(view.thread.id) === props.subject.threadId &&
@@ -50,8 +51,8 @@ export default function RunDebugModule(props: RunDebugModuleProps) {
     view.checkout.kind !== "remote-root"
       ? view.thread.projectId
       : undefined;
-  if (props.subject.mode !== "code" || threadId === undefined) {
-    return unavailable("debug", "It opens from a Code thread.");
+  if (props.subject.mode !== THREAD_ROUTE.checkout || threadId === undefined) {
+    return unavailable("debug", "Open a thread with a checkout.");
   }
   if (checkoutId === undefined) {
     return unavailable("debug", "This thread has no checkout to run a program in yet.");
@@ -63,9 +64,9 @@ export default function RunDebugModule(props: RunDebugModuleProps) {
     <RunDebugPanel
       checkoutId={checkoutId}
       client={client}
-      {...(props.codeClient === undefined || currentProject === undefined
+      {...(props.checkoutThreadClient === undefined || currentProject === undefined
         ? {}
-        : { fileClient: props.codeClient, projectId: currentProject })}
+        : { fileClient: props.checkoutThreadClient, projectId: currentProject })}
       key={`${serverUrl}:${String(currentProject)}:${String(threadId)}:${String(checkoutId)}`}
       onOpenFile={props.onOpenFile}
       {...(props.onOpenSettings === undefined

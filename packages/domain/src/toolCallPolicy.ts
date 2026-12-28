@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   ClosedToolCatalogEntry,
   ExtensionCapability,
@@ -223,7 +224,7 @@ export function resolveToolCall(input: ToolCallPolicyInput): ToolCallPolicyDecis
     mode: input.mode,
   });
   const asksNobody =
-    input.mode !== "chat" &&
+    input.mode !== THREAD_ROUTE.text &&
     guardrail.status === "supported" &&
     guardrail.outsideContent === "recorded";
   const outsideContentGates = input.thread.externalContentIngested && !asksNobody;
@@ -305,7 +306,7 @@ export function resolveNetworkEgressPolicy(input: {
 }
 
 /**
- * Profile allowlists name the app-managed tools a Code thread may call
+ * Profile allowlists name the app-managed tools a checkout thread may call
  * (`octant_browser`), not the closed-catalog capability ids those tools
  * authorize through (`browser-automation`). Matching the catalog id denied
  * an allowlisted browser call after the managed-tool gate had already

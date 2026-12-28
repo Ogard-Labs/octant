@@ -1,6 +1,13 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import {
-  CodeThreadUpdated,
-  WorkThreadUpdated,
+  THREAD_COMMAND_PATH_BY_ROUTE,
+  serializeThreadCommand,
+  THREAD_ROUTE,
+  THREAD_COMMAND_BY_ROUTE,
+} from "@octant/contracts/thread-protocol";
+import {
+  CheckoutThreadUpdated,
+  FolderThreadUpdated,
   decodeHostAnswer,
   type ProviderModelOptionValues,
 } from "@octant/contracts";
@@ -19,7 +26,7 @@ const UNCONFIRMED: MobileThreadModelChange = {
 /** A model and its settings are one edit against the version the picker opened on. */
 export async function changeMobileThreadModel(input: {
   readonly transport: MobileRemoteTransport;
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly thread: { readonly id: string; readonly version: number };
   readonly model: Pick<MobileModelOption, "providerInstanceId" | "modelId" | "settings">;
   readonly values: ProviderModelOptionValues;
@@ -29,10 +36,10 @@ export async function changeMobileThreadModel(input: {
   try {
     const response = await transport.authenticatedFetch({
       method: "POST",
-      path: mode === "work" ? "/api/work/threads/commands" : "/api/code/commands",
+      path: THREAD_COMMAND_PATH_BY_ROUTE[mode],
       contentType: "application/json",
-      body: JSON.stringify({
-        kind: mode === "work" ? "change-work-thread-provider" : "change-code-thread-provider",
+      body: serializeThreadCommand({
+        kind: THREAD_COMMAND_BY_ROUTE[mode].changeProvider,
         threadId: thread.id,
         expectedVersion: thread.version,
         providerInstanceId: model.providerInstanceId,
@@ -60,9 +67,9 @@ export async function changeMobileThreadModel(input: {
       };
     if (!response.ok) return UNCONFIRMED;
     const updated =
-      mode === "work"
-        ? decodeHostAnswer(WorkThreadUpdated)(body).thread
-        : decodeHostAnswer(CodeThreadUpdated)(body).thread;
+      mode === THREAD_ROUTE.folder
+        ? decodeHostAnswer(FolderThreadUpdated)(body).thread
+        : decodeHostAnswer(CheckoutThreadUpdated)(body).thread;
     const confirmed = updated.modelOptionValues ?? {};
     return String(updated.id) === thread.id &&
       updated.version > thread.version &&

@@ -3,17 +3,17 @@ import {
   canvasInlineReference,
   canvasInlineReferenceHref,
 } from "@octant/domain/canvas-document-policy";
-import { readCheckoutCandidates, type CheckoutCandidates } from "../code/checkoutCandidates";
+import { readCheckoutCandidates, type CheckoutCandidates } from "../checkout/checkoutCandidates";
 import {
   liveCodeDirectoryPort,
   type CodeDirectoryPort,
   type CodeDirectoryStat,
-} from "../code/codeDirectoryPort";
+} from "../checkout/codeDirectoryPort";
 import {
   joinCodePath,
   readContainedDirectoryNames,
   resolveContainedPath,
-} from "../code/codePathConfinement";
+} from "../checkout/codePathConfinement";
 import { secretGuardRefusal } from "../process/secretGuard";
 
 /** The folders a search never descends into, as a Code search does not. */

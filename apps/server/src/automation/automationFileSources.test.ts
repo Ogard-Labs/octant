@@ -1,4 +1,4 @@
-import { workExternalInputReceipt } from "../work/workExternalInput";
+import { folderExternalInputReceipt } from "../folder/workExternalInput";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, mkdir, realpath, rm, writeFile, rename } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -16,7 +16,7 @@ import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite } from "../persistence/sqlitePort";
-import { liveWorkFilesystem, type WorkFilesystemPort } from "../work/workFilesystemPort";
+import { liveWorkFilesystem, type WorkFilesystemPort } from "../folder/workFilesystemPort";
 import { AutomationEventStore } from "./automationEventStore";
 import { AutomationProjection } from "./automationProjection";
 import { hydrateAutomationProjection } from "./automationProjection";
@@ -43,23 +43,23 @@ import {
   ProviderInstance,
   decodeAutomationId,
   decodeWindowId,
-  decodeWorkThreadId,
+  decodeThreadId,
   type AutomationThreadRun,
 } from "@octant/contracts";
 import {
-  decodeStartWorkThreadTurnCommand,
-  decodeWorkTurnAccepted,
-  decodeWorkTurnUpdated,
-  WORK_TURN_CAPABILITIES,
-} from "@octant/contracts/work-turns";
+  decodeStartFolderThreadTurnCommand,
+  decodeFolderTurnAccepted,
+  decodeFolderTurnUpdated,
+  FOLDER_TURN_CAPABILITIES,
+} from "@octant/contracts/folder-turns";
 import { createAutomationClient } from "../../../../packages/client-runtime/src/automationClient";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
-import { WorkTurnProjection } from "../work/workTurnProjection";
+import { FolderTurnProjection } from "../folder/folderTurnProjection";
 import {
   AutomationDispatchService,
   buildAutomationAuthorityFactsFromHost,
 } from "./automationDispatchService";
-import { createAutomationWorkDispatchPort } from "./automationWorkDispatchPort";
+import { createAutomationFolderDispatchPort } from "./automationFolderDispatchPort";
 import { createAutomationRouteHandler } from "./automationRoutes";
 import { bindPrincipalRouteContext } from "../principalRouteContext";
 
@@ -419,29 +419,29 @@ describe("file input reconciliation on the host routine owner", () => {
       updatedAt: definition.createdAt,
       configuration: { kind: "codex-cli", binaryPath: "/fixture/not-launched" },
     });
-    const turns = new WorkTurnProjection();
+    const turns = new FolderTurnProjection();
     const delivered: string[] = [];
     const marked: string[] = [];
     const current = (run: AutomationThreadRun) =>
       host.projection.getDefinition(run.automationId)?.lifecycle === "enabled" &&
       host.projection.getRun(run.id)?.cancellationTombstone === undefined;
-    const work = createAutomationWorkDispatchPort({
+    const work = createAutomationFolderDispatchPort({
       threads: {
         bootstrap: async () => ({ threads: [] }),
         execute: async (_scope, raw) => {
           if (typeof raw !== "object" || raw === null || !("threadId" in raw))
             throw new Error("Missing ordinary thread creation");
-          return { kind: "thread-created", thread: { id: decodeWorkThreadId(raw.threadId) } };
+          return { kind: "thread-created", thread: { id: decodeThreadId(raw.threadId) } };
         },
       },
       turns: {
         startFirstTurn: async (_scope, raw, options) => {
-          const command = decodeStartWorkThreadTurnCommand(raw);
+          const command = decodeStartFolderThreadTurnCommand(raw);
           expect(options?.admissionCurrent?.()).toBe(true);
           expect(command.prompt).toBe(definition.taskPrompt);
           expect(options?.accessCeiling).toBe("ask-first");
           delivered.push(options?.externalData?.content.text ?? "missing file data");
-          const accepted = decodeWorkTurnAccepted({
+          const accepted = decodeFolderTurnAccepted({
             kind: "turn-accepted",
             requestId: command.requestId,
             threadId: command.threadId,
@@ -450,13 +450,13 @@ describe("file input reconciliation on the host routine owner", () => {
             authority: command.authority,
             ...(options?.externalData === undefined
               ? {}
-              : { externalInput: workExternalInputReceipt(options.externalData) }),
+              : { externalInput: folderExternalInputReceipt(options.externalData) }),
             providerSessionId: command.requestId,
             prompt: command.prompt,
-            capabilities: WORK_TURN_CAPABILITIES,
+            capabilities: FOLDER_TURN_CAPABILITIES,
             acceptedAt: definition.createdAt,
           });
-          const completed = decodeWorkTurnUpdated({
+          const completed = decodeFolderTurnUpdated({
             kind: "turn-updated",
             requestId: command.requestId,
             threadId: command.threadId,
@@ -471,7 +471,9 @@ describe("file input reconciliation on the host routine owner", () => {
             events: [accepted, completed].map((payload) => ({
               eventId: randomUUID(),
               eventName:
-                payload.kind === "turn-accepted" ? "work.turn-accepted@1" : "work.turn-updated@1",
+                payload.kind === "turn-accepted"
+                  ? "thread.folder.turn-accepted@1"
+                  : "thread.folder.turn-updated@1",
               eventVersion: 1,
               correlationId: randomUUID(),
               actor: Schema.decodeUnknownSync(EventActor)({
@@ -546,7 +548,7 @@ describe("file input reconciliation on the host routine owner", () => {
       projection: host.projection,
       dispatch: { offer: () => undefined },
       now: () => definition.createdAt,
-      readWorkTurn: (id) => turns.lookup(id),
+      readFolderTurn: (id) => turns.lookup(id),
     });
     await writeFile(join(host.directory, "Inbox/existing.txt"), "baseline");
     await host.sources.reconcile();

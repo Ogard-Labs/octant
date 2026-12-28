@@ -493,6 +493,7 @@ export async function runDatabaseCli(args: ReadonlyArray<string>): Promise<numbe
         dataDirectory,
         migrations: MIGRATIONS,
         clock,
+        verifyUpgrade: (db) => buildRecoveryInput(db, clock).journal.inspectCompatibility(),
       }).connection;
     } else {
       connection = openSqlite(databasePath);
@@ -680,7 +681,7 @@ function providerInstanceRowsFromJournal(
     .prepare(
       `SELECT aggregate_id, event_name
        FROM event_journal
-       WHERE aggregate_type = 'provider-instance'
+       WHERE stream = 'provider-instance'
        ORDER BY aggregate_id ASC, aggregate_version DESC, global_sequence DESC`,
     )
     .all() as ReadonlyArray<{

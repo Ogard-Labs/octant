@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import {
   WINDOWS_KEPT_SANDBOX_REFUSAL,
   WINDOWS_SANDBOX_MISSING_REASON,
-  WINDOWS_STRICT_CHAT_REFUSAL,
+  WINDOWS_STRICT_FOLDERLESS_REFUSAL,
   WINDOWS_STRICT_NETWORK_REFUSAL,
   WINDOWS_STRICT_REFUSAL,
   WINDOWS_STRICT_SHIM_REFUSAL,
@@ -972,7 +972,7 @@ describe("Codex launch confinement", () => {
     if (prepared.status === "prepared") prepared.launch.release();
   });
 
-  it("launches a Work or Code thread outside Strict as the program itself, in Codex's own sandbox", () => {
+  it("launches a folder or checkout thread outside Strict as the program itself, in Codex's own sandbox", () => {
     for (const mode of ["work", "code"] as const) {
       let wrapped = false;
       const prepared = prepareCodexLaunch({
@@ -1162,7 +1162,7 @@ describe("Codex launch confinement", () => {
     expect(prepare).not.toHaveBeenCalled();
   });
 
-  it("launches a Windows Chat thread outside Strict unwrapped, since Codex there has no execution environment, and refuses it under Strict", () => {
+  it("launches a Windows text thread outside Strict unwrapped, since Codex there has no execution environment, and refuses it under Strict", () => {
     const prepare = vi.fn(() => {
       throw Error("No confinement may be prepared.");
     });
@@ -1188,7 +1188,7 @@ describe("Codex launch confinement", () => {
     for (const strict of [true, undefined])
       expect(launch(strict)).toMatchObject({
         status: "refused",
-        failure: { message: WINDOWS_STRICT_CHAT_REFUSAL },
+        failure: { message: WINDOWS_STRICT_FOLDERLESS_REFUSAL },
       });
     expect(prepare).not.toHaveBeenCalled();
   });

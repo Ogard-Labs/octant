@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   decodeCodeOperationId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeEventActor,
   decodeProviderInstanceId,
   decodeProviderModelId,
@@ -12,8 +12,8 @@ import {
 } from "@octant/contracts";
 import { Effect } from "effect";
 import { afterAll, expect, it } from "vitest";
-import { CodeEvidenceStore } from "../code/codeEvidenceStore";
-import { CodeOperationEventStore } from "../code/codeOperationEventStore";
+import { CodeEvidenceStore } from "../checkout/codeEvidenceStore";
+import { CodeOperationEventStore } from "../checkout/codeOperationEventStore";
 import {
   makePersistenceLive,
   Persistence,
@@ -174,12 +174,12 @@ async function streamTurns(persistence: PersistenceService, times: TransactionTi
   });
   const threads = persistence.connection
     .prepare(
-      "SELECT thread_id FROM code_thread_projection WHERE lifecycle = 'active' ORDER BY thread_id LIMIT ?",
+      "SELECT thread_id FROM thread_projection WHERE stream = 'thread.checkout' AND lifecycle = 'active' ORDER BY thread_id LIMIT ?",
     )
     .all(STREAMS) as ReadonlyArray<{ readonly thread_id: string }>;
   const streams = threads.map((row) => {
     const operation = {
-      threadId: decodeCodeThreadId(row.thread_id),
+      threadId: decodeThreadId(row.thread_id),
       operationId: decodeCodeOperationId(randomUUID()),
     };
     events.append({

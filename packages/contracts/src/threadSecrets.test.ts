@@ -352,7 +352,7 @@ describe("what the journal keeps", () => {
         expect(() => decode({ ...record, [key]: "private" })).toThrow();
   });
 
-  it("refuses a secret recorded for a Chat thread", () => {
+  it("refuses a secret recorded for a text thread", () => {
     expect(() => decode({ ...records[2], mode: "chat" })).toThrow();
   });
 });

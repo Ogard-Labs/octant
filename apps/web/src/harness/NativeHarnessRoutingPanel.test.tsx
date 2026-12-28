@@ -714,7 +714,7 @@ describe("NativeHarnessRoutingPanel fallbacks", () => {
 });
 
 describe("NativeHarnessRoutingPanel model tags", () => {
-  it("says a model reads images and is Chat only, and verifies its tools with one request", async () => {
+  it("shows a model reads images without tools and verifies its tools with one request", async () => {
     const user = userEvent.setup();
     const onVerifyTools = vi.fn(async () => "unsupported" as const);
     renderPanel({
@@ -728,7 +728,7 @@ describe("NativeHarnessRoutingPanel model tags", () => {
 
     const builder = await screen.findByRole("group", { name: "Builder" });
     expect(within(builder).getByText("Reads images")).toBeVisible();
-    expect(within(builder).getByText(/Chat only/)).toBeVisible();
+    expect(within(builder).getByText(/No tools/)).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Verify tools for scribe-2 (1 request)" }));
 
     expect(onVerifyTools).toHaveBeenCalledWith(endpointA, "scribe-2");
@@ -743,7 +743,7 @@ describe("NativeHarnessRoutingPanel model tags", () => {
     });
 
     await screen.findByRole("button", { name: "Builder, main" });
-    expect(screen.queryByText(/Chat only/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/No tools/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Verify tools/ })).not.toBeInTheDocument();
   });
 

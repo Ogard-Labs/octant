@@ -4,7 +4,7 @@ import { eventActorForPrincipal } from "./principalEventActor";
 import {
   decodeSpendCeilingCommand,
   decodeSpendCeilingSnapshot,
-  decodeSpendCeilingThreadType,
+  decodeThreadStream,
   type SpendCeilingCommand,
   type SpendCeilingCommandResult,
   type WindowId,
@@ -75,10 +75,9 @@ export function createSpendCeilingRouteHandler(dependencies: SpendCeilingRouteDe
       const projectId = url.searchParams.get("projectId") ?? undefined;
       let threadType;
       try {
-        threadType =
-          threadTypeParam === null ? undefined : decodeSpendCeilingThreadType(threadTypeParam);
+        threadType = threadTypeParam === null ? undefined : decodeThreadStream(threadTypeParam);
       } catch {
-        return failure("Thread type is invalid.", 400, origin);
+        return failure("Thread scope is invalid.", 400, origin);
       }
       const snapshot = dependencies.service.snapshot({
         principalKind: principalAuthorityKind(principal),

@@ -35,5 +35,5 @@ abstract class OctantTile(private val link: String) : TileService() {
 }
 
 class OctantProjectsTile : OctantTile("octant://projects")
-class OctantDraftTile : OctantTile("octant://new-chat")
+class OctantDraftTile : OctantTile("octant://new-thread")
 class OctantDecisionsTile : OctantTile("octant://activity")

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { AutomationIntegrationEvent } from "./automationEvents";
 import { ScriptedWorkflowTriggerPlan } from "./scriptedWorkflowTriggers";
@@ -45,7 +46,7 @@ export {
 /**
  * Workflows: a host-run script of steps whose state lives in the event
  * journal. The product calls them Workflows; the code says "scripted
- * workflow", because `workflows.ts` already holds the Work thread's internal
+ * workflow", because `workflows.ts` already holds the folder thread's internal
  * workflow. The rules live in `docs/design/workflows.md`.
  *
  * Every size here is in UTF-8 bytes of the value's JSON encoding, never in
@@ -165,7 +166,7 @@ export const ScriptedWorkflowRefusedCause = Schema.Literals([
 export type ScriptedWorkflowRefusedCause = typeof ScriptedWorkflowRefusedCause.Type;
 
 /**
- * `creation`: a new Code thread, before its creation and at its creation
+ * `creation`: a new checkout thread, before its creation and at its creation
  * boundary. `admission`: before the receiver's acceptance record.
  * `preparation`: an accepted turn, before its provider request.
  */
@@ -378,12 +379,12 @@ export type ScriptedWorkflowOutsideContentSource = typeof ScriptedWorkflowOutsid
  */
 export const ScriptedWorkflowLaunchIdentity = Schema.Union([
   Schema.Struct({
-    mode: Schema.Literal("work"),
+    mode: Schema.Literal(THREAD_ROUTE.folder),
     requestId: Schema.String.check(Schema.isGUID()),
     turnId: Schema.String.check(Schema.isGUID()),
   }),
   Schema.Struct({
-    mode: Schema.Literal("code"),
+    mode: Schema.Literal(THREAD_ROUTE.checkout),
     operationId: Schema.String.check(Schema.isGUID()),
     sessionId: Schema.String.check(Schema.isGUID()),
   }),
@@ -393,9 +394,12 @@ export type ScriptedWorkflowLaunchIdentity = typeof ScriptedWorkflowLaunchIdenti
 
 /** What the receiver accepted: Work's turn id, or Code's operation and the session it was asked to use. */
 export const ScriptedWorkflowLaunchReceipt = Schema.Union([
-  Schema.Struct({ mode: Schema.Literal("work"), turnId: Schema.String.check(Schema.isGUID()) }),
   Schema.Struct({
-    mode: Schema.Literal("code"),
+    mode: Schema.Literal(THREAD_ROUTE.folder),
+    turnId: Schema.String.check(Schema.isGUID()),
+  }),
+  Schema.Struct({
+    mode: Schema.Literal(THREAD_ROUTE.checkout),
     operationId: Schema.String.check(Schema.isGUID()),
     requestedSessionId: Schema.String.check(Schema.isGUID()),
   }),
@@ -1042,12 +1046,12 @@ export type ScriptedWorkflowReceiptRecorded = typeof ScriptedWorkflowReceiptReco
 /** A turn identity a purge released on a surviving thread. */
 export const ScriptedWorkflowReleasedTurn = Schema.Union([
   Schema.Struct({
-    mode: Schema.Literal("work"),
+    mode: Schema.Literal(THREAD_ROUTE.folder),
     requestId: Schema.String.check(Schema.isGUID()),
     turnId: Schema.String.check(Schema.isGUID()),
   }),
   Schema.Struct({
-    mode: Schema.Literal("code"),
+    mode: Schema.Literal(THREAD_ROUTE.checkout),
     operationId: Schema.String.check(Schema.isGUID()),
   }),
 ]);

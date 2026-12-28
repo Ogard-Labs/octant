@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   composerTextWasTyped,
   noteTypedComposerText,
@@ -27,7 +28,7 @@ import {
  * first paint does not carry it.
  */
 
-type DraftMode = "chat" | "work" | "code";
+type DraftMode = ThreadRoute;
 
 /** What the window's draft composer needs beyond what any new-task composer has. */
 export interface NewThreadDraftBinding {

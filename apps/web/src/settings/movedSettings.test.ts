@@ -1,10 +1,18 @@
+import { Schema } from "effect";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import type { SettingsSectionId } from "@octant/contracts";
+import {
+  SettingsDeepLink,
+  decodeSettingsDeepLink,
+  type SettingsSectionId,
+} from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import { currentSettingsLink } from "./movedSettings";
 import { octantSettingsRegistry } from "./octantSettingsRegistry";
 import { resolveDeepLink, settingId } from "./registry";
+
+type PublishedSection = (typeof SettingsDeepLink.Encoded)["section"];
+const publishedLink = Schema.encodeSync(SettingsDeepLink);
 
 const capabilities = { nativeBoundsAvailable: true, sidebarVibrancySupported: true };
 
@@ -14,7 +22,7 @@ const capabilities = { nativeBoundsAvailable: true, sidebarVibrancySupported: tr
  * pairs: an empty state, a doc, a paired device on an earlier build.
  */
 const PAGES_BEFORE_THE_REGROUPING: Readonly<
-  Partial<Record<SettingsSectionId, ReadonlyArray<string>>>
+  Partial<Record<PublishedSection, ReadonlyArray<string>>>
 > = {
   chat: [
     "stream-replies",
@@ -362,7 +370,7 @@ const PAGES_BEFORE_THE_SEVEN_GROUPS = {
     browser-page-tools cloud-machine-provisioning hub-public-entrance hub-visitor-links
     hub-webhook-endpoints hub-device-relay claude-code-mode codex-background-compaction
   `,
-} satisfies Partial<Record<SettingsSectionId, string>>;
+} satisfies Partial<Record<PublishedSection, string>>;
 
 /** The settings whose row became part of another, by the row that does the job now. */
 const ROWS_TAKEN_IN: Readonly<Record<string, string>> = {
@@ -389,9 +397,13 @@ describe("a link written for an earlier Settings layout", () => {
         const resolved = resolveDeepLink(
           octantSettingsRegistry,
           everything,
-          currentSettingsLink({ section: page as SettingsSectionId, setting: settingId(setting) }),
+          currentSettingsLink(decodeSettingsDeepLink({ section: page, setting })),
         );
-        if (resolved?.settingId !== (ROWS_TAKEN_IN[setting] ?? setting)) {
+        if (
+          resolved === undefined ||
+          publishedLink({ section: resolved.section.id, setting: resolved.settingId }).setting !==
+            (ROWS_TAKEN_IN[setting] ?? setting)
+        ) {
           lost.push(`${page}/${setting}`);
         }
       }
@@ -401,7 +413,7 @@ describe("a link written for an earlier Settings layout", () => {
 
   it("opens a page of its own, or the page that took it in, for every one of the thirty", () => {
     const opened = Object.keys(PAGES_BEFORE_THE_SEVEN_GROUPS).map((page) => {
-      const link = currentSettingsLink({ section: page as SettingsSectionId });
+      const link = currentSettingsLink(decodeSettingsDeepLink({ section: page }));
       expect(resolveDeepLink(octantSettingsRegistry, everything, link)?.section.id, page).toBe(
         link.section,
       );
@@ -409,6 +421,8 @@ describe("a link written for an earlier Settings layout", () => {
     });
     expect(opened.filter((moved) => moved !== undefined)).toEqual([
       ["background", "appearance"],
+      ["chat-work", "instructions"],
+      ["code", "threads"],
       ["harness", "orchestration"],
       ["sync", "remote-access"],
       ["octant-connect", "remote-access"],
@@ -422,9 +436,14 @@ describe("a link written for an earlier Settings layout", () => {
         const resolved = resolveDeepLink(
           octantSettingsRegistry,
           capabilities,
-          currentSettingsLink({ section: page as SettingsSectionId, setting: settingId(setting) }),
+          currentSettingsLink(decodeSettingsDeepLink({ section: page, setting })),
         );
-        if (resolved?.settingId !== setting) lost.push(`${page}/${setting}`);
+        if (
+          resolved === undefined ||
+          publishedLink({ section: resolved.section.id, setting: resolved.settingId }).setting !==
+            setting
+        )
+          lost.push(`${page}/${setting}`);
       }
     }
     expect(lost).toEqual([]);
@@ -436,8 +455,8 @@ describe("a link written for an earlier Settings layout", () => {
     ["harness", "orchestration", undefined],
     ["coordinators", "orchestration", undefined],
     ["background", "appearance", "app-background"],
-    ["chat", "code", "chat-default-model"],
-    ["work", "code", "work-default-model"],
+    ["chat", "threads", "text-default-model"],
+    ["work", "threads", "folder-default-model"],
     ["octant-connect", "remote-access", "connect-address"],
     ["sync", "remote-access", "sync-store"],
     ["public-entrance", "experimental", "hub-public-entrance"],
@@ -447,7 +466,7 @@ describe("a link written for an earlier Settings layout", () => {
     ["web-search", "integrations", "web-search-policy"],
     ["todos", "data", "todo-list-host"],
   ] as const)("opens what took %s in when it names no setting", (page, holder, part) => {
-    const link = currentSettingsLink({ section: page });
+    const link = currentSettingsLink(decodeSettingsDeepLink({ section: page }));
     expect(link).toEqual({ section: holder, ...(part === undefined ? {} : { setting: part }) });
     const landed = resolveDeepLink(octantSettingsRegistry, everything, link);
     expect(landed?.section.id).toBe(holder);
@@ -466,8 +485,8 @@ describe("a link written for an earlier Settings layout", () => {
     ["general", "resource-pause", "host"],
     ["background", "app-background-photo", "appearance"],
     ["appearance", "appearance.typography.ui.size", "text"],
-    ["appearance", "reply-detail", "code"],
-    ["text", "reply-detail", "code"],
+    ["appearance", "reply-detail", "threads"],
+    ["text", "reply-detail", "threads"],
     ["text", "terminal-scrollback", "editor"],
     ["code", "code-language-services", "editor"],
     ["code", "project-view-switcher", "sidebar"],
@@ -483,18 +502,27 @@ describe("a link written for an earlier Settings layout", () => {
     ["permissions", "shield-servers-list", "remote-access"],
     ["octant-connect", "connect-address", "remote-access"],
     ["sync", "sync-store", "remote-access"],
-    ["chat-work", "chat-default-model", "code"],
-    ["chat", "stream-replies", "code"],
-    ["general", "put-away-when-done", "code"],
+    ["chat-work", "chat-default-model", "threads"],
+    ["chat", "stream-replies", "threads"],
+    ["general", "put-away-when-done", "threads"],
     ["general", "auto-compact-idle", "compaction"],
     ["general", "claude-quiet-compaction", "compaction"],
     ["general", "background-compaction", "compaction"],
     ["providers", "claude-cache-compaction", "compaction"],
   ] as const)("sends %s's %s to the page that holds it now", (page, setting, holder) => {
-    expect(currentSettingsLink({ section: page, setting: settingId(setting) })).toEqual({
+    expect(currentSettingsLink(decodeSettingsDeepLink({ section: page, setting }))).toEqual({
       section: holder,
-      setting,
+      setting: setting === "chat-default-model" ? "text-default-model" : setting,
     });
+  });
+
+  it("opens Integrations for a saved search service link", () => {
+    const link = decodeSettingsDeepLink({ section: "chat", setting: "chat-searxng-url" });
+    expect(currentSettingsLink(link)).toEqual({
+      section: "integrations",
+      setting: "text-searxng-url",
+    });
+    expect(publishedLink(link).setting).toBe("chat-searxng-url");
   });
 
   it("leaves a link to a setting General and Appearance kept where it was", () => {
@@ -516,7 +544,7 @@ describe("a link written for an earlier Settings layout", () => {
     ["remote-access", "hub-public-funnel", "hub-public-entrance"],
     ["remote-access", "remote-pairing-code", "remote-pairing"],
   ] as const)("lands %s's %s on its current page", (page, setting, row) => {
-    const link = currentSettingsLink({ section: page, setting: settingId(setting) });
+    const link = currentSettingsLink(decodeSettingsDeepLink({ section: page, setting }));
     expect(link).toEqual({
       section: row === "remote-pairing" ? "remote-access" : "experimental",
       setting: row,
@@ -533,8 +561,8 @@ describe("a link written for an earlier Settings layout", () => {
     ["general", "host-phone-notifications", "notifications"],
     ["general", "host-automation-notifications", "notifications"],
     ["host", "host-automation-notifications", "notifications"],
-    ["general", "your-instructions", "chat-work"],
-    ["general", "orchestration-instructions", "chat-work"],
+    ["general", "your-instructions", "instructions"],
+    ["general", "orchestration-instructions", "instructions"],
     ["data", "browser-extensions", "browser"],
     ["data", "browser-profiles", "browser"],
     ["data", "browser-accounts", "browser"],
@@ -569,7 +597,7 @@ describe("a link written for an earlier Settings layout", () => {
     ["coordinators", "stalled-turn-limit", "orchestration"],
     ["coordinators", "agent-in-thread-routines-card", "orchestration"],
   ] as const)("lands %s's %s on %s, the page that holds it now", (page, setting, holder) => {
-    const link = currentSettingsLink({ section: page, setting: settingId(setting) });
+    const link = currentSettingsLink(decodeSettingsDeepLink({ section: page, setting }));
     expect(link).toEqual({ section: holder, setting });
     expect(resolveDeepLink(octantSettingsRegistry, capabilities, link)?.settingId).toBe(setting);
   });
@@ -580,8 +608,10 @@ describe("a link written for an earlier Settings layout", () => {
   ] as const)(
     "opens Orchestration for a link to the %s page, and its Computer row",
     (page, setting) => {
-      expect(currentSettingsLink({ section: page })).toEqual({ section: "orchestration" });
-      const computer = currentSettingsLink({ section: page, setting: settingId(setting) });
+      expect(currentSettingsLink(decodeSettingsDeepLink({ section: page }))).toEqual({
+        section: "orchestration",
+      });
+      const computer = currentSettingsLink(decodeSettingsDeepLink({ section: page, setting }));
       expect(computer).toEqual({ section: "orchestration", setting: "orchestration-computer" });
       expect(resolveDeepLink(octantSettingsRegistry, capabilities, computer)?.settingId).toBe(
         "orchestration-computer",
@@ -602,7 +632,7 @@ describe("a link written for an earlier Settings layout", () => {
     "code-worktree-cleanup-inactivity",
     "code-worktree-cleanup-days",
   ])("lands Code's %s on the Worktrees page", (setting) => {
-    const link = currentSettingsLink({ section: "code", setting: settingId(setting) });
+    const link = currentSettingsLink(decodeSettingsDeepLink({ section: "code", setting }));
     expect(link).toEqual({ section: "worktrees", setting });
     expect(resolveDeepLink(octantSettingsRegistry, capabilities, link)?.settingId).toBe(setting);
   });

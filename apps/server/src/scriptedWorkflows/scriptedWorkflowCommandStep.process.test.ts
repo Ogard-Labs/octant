@@ -12,7 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { RepositoryTestProcessPort } from "../code/repositoryTestProcessPort";
+import { RepositoryTestProcessPort } from "../checkout/repositoryTestProcessPort";
 import { holdSecretValue } from "../process/secretRedaction";
 import { createScriptedWorkflowCommandPort } from "./scriptedWorkflowCommandPort";
 import type { ScriptedWorkflowCommandInput } from "./scriptedWorkflowCommandTypes";

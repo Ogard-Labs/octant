@@ -10,10 +10,10 @@ type Props = Pick<
   ThreadUtilityDockContentProps,
   "decisionAccess" | "nativeHarnessClient" | "subject"
 > &
-  Partial<Pick<ThreadUtilityDockContentProps, "chatClient">>;
+  Partial<Pick<ThreadUtilityDockContentProps, "folderlessThreadClient">>;
 
 export default function DecisionsModule({
-  chatClient,
+  folderlessThreadClient,
   decisionAccess,
   nativeHarnessClient,
   subject,
@@ -57,7 +57,7 @@ export default function DecisionsModule({
     <ThreadDecisions
       key={subject.mode + ":" + subject.threadId}
       {...decisionAccess}
-      clients={{ chatClient, nativeHarnessClient }}
+      clients={{ folderlessThreadClient, nativeHarnessClient }}
       decisions={{ ...decisionAccess.decisions, modes: [subject.mode] }}
       subject={subject}
     />

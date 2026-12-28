@@ -534,7 +534,7 @@ open Model roles in Settings:
   its workers read the coordinator's choice for a role first, then the
   Project's, then Settings'. Project policy still applies on top.
 - **Journal and authority.** The choices are fields on the coordinator's own
-  thread record, journaled as `code.thread-updated@1` under the thread's
+  thread record, journaled as `thread.updated@1` under the thread's
   expected version, and changed only by a person at a local window or a device
   the host's own person paired, as the coordinator's bounds are. **Stop
   coordinating** drops them with the role. A new thread's creation command may

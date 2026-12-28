@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { UtcTimestamp } from "@octant/contracts/events";
 import { decodeProjectId } from "@octant/contracts/projects";
-import { decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeThreadId } from "@octant/contracts/thread-id";
 import {
   decodeContentSha256,
   decodePreviewHostId,
@@ -73,8 +73,8 @@ const ids = {
   otherProject: decodeProjectId("33333333-3333-4333-8333-333333333333"),
   host: decodePreviewHostId("44444444-4444-4444-8444-444444444444"),
   otherHost: decodePreviewHostId("66666666-6666-4666-8666-666666666666"),
-  codeThread: decodeCodeThreadId("77777777-7777-4777-8777-777777777777"),
-  otherThread: decodeCodeThreadId("88888888-8888-4888-8888-888888888888"),
+  checkoutThread: decodeThreadId("77777777-7777-4777-8777-777777777777"),
+  otherThread: decodeThreadId("88888888-8888-4888-8888-888888888888"),
 } as const;
 
 const observedAt = "2026-07-22T08:00:00.000Z" as UtcTimestamp;
@@ -108,7 +108,7 @@ const fullCapabilities: PreviewCapabilityFlags = {
 function target(
   overrides: Partial<PreviewTarget> & { kind: PreviewTarget["kind"]; projectId?: string },
 ): PreviewTarget {
-  const { kind, projectId, hostId, boundCodeThreadId, ...rest } = overrides;
+  const { kind, projectId, hostId, checkoutThreadId, ...rest } = overrides;
   return decodePreviewTarget({
     targetId: ids.target,
     projectId: (projectId ?? ids.project) as PreviewTarget["projectId"],
@@ -116,7 +116,7 @@ function target(
     kind,
     opaqueRef: "opaque-ref-token-1",
     displayName: "report.pdf",
-    ...(boundCodeThreadId !== undefined ? { boundCodeThreadId } : {}),
+    ...(checkoutThreadId !== undefined ? { checkoutThreadId } : {}),
     ...rest,
   });
 }
@@ -140,7 +140,7 @@ function manifest(
 }
 
 describe("authorizePreviewTarget", () => {
-  it("allows a Work file target inside the active Work Project", () => {
+  it("allows a Work file target inside the active folder Project", () => {
     expect(
       authorizePreviewTarget({
         mode: "work",
@@ -152,7 +152,7 @@ describe("authorizePreviewTarget", () => {
     ).toBe("allow");
   });
 
-  it("allows a Code repository file target inside the active Code Project", () => {
+  it("allows a Code repository file target inside the active checkout Project", () => {
     expect(
       authorizePreviewTarget({
         mode: "code",
@@ -164,7 +164,7 @@ describe("authorizePreviewTarget", () => {
     ).toBe("allow");
   });
 
-  it("allows a Chat attachment target inside the active Chat Project", () => {
+  it("allows a Chat attachment target inside the active memory Project", () => {
     expect(
       authorizePreviewTarget({
         mode: "chat",
@@ -320,11 +320,11 @@ describe("authorizePreviewHandoff", () => {
         projectType: "code",
         activeProjectId: ids.project,
         activeHostId: ids.host,
-        activeThreadId: ids.codeThread,
+        activeThreadId: ids.checkoutThread,
         target: target({
           kind: "file",
           projectId: ids.project,
-          boundCodeThreadId: ids.otherThread,
+          checkoutThreadId: ids.otherThread,
         }),
         posture: "full",
         principalKind: "local-window",
@@ -339,7 +339,7 @@ describe("authorizePreviewHandoff", () => {
         target: target({
           kind: "file",
           projectId: ids.project,
-          boundCodeThreadId: ids.codeThread,
+          checkoutThreadId: ids.checkoutThread,
         }),
         posture: "full",
         principalKind: "local-window",
@@ -608,7 +608,7 @@ describe("authorizePreviewTarget host identity", () => {
   });
 });
 
-describe("authorizePreviewTarget Code thread scoping", () => {
+describe("authorizePreviewTarget checkout thread scoping", () => {
   it("denies a Code target bound to a different active thread", () => {
     expect(
       authorizePreviewTarget({
@@ -616,8 +616,8 @@ describe("authorizePreviewTarget Code thread scoping", () => {
         projectType: "code",
         activeProjectId: ids.project,
         activeHostId: ids.host,
-        activeThreadId: ids.codeThread,
-        target: target({ kind: "file", boundCodeThreadId: ids.otherThread }),
+        activeThreadId: ids.checkoutThread,
+        target: target({ kind: "file", checkoutThreadId: ids.otherThread }),
       }),
     ).toBe("deny");
   });
@@ -629,8 +629,8 @@ describe("authorizePreviewTarget Code thread scoping", () => {
         projectType: "code",
         activeProjectId: ids.project,
         activeHostId: ids.host,
-        activeThreadId: ids.codeThread,
-        target: target({ kind: "file", boundCodeThreadId: ids.codeThread }),
+        activeThreadId: ids.checkoutThread,
+        target: target({ kind: "file", checkoutThreadId: ids.checkoutThread }),
       }),
     ).toBe("allow");
   });
@@ -777,7 +777,7 @@ describe("validatePreviewSelection missing bounds fail closed", () => {
   });
 });
 
-describe("authorizePreviewTarget Code thread fail-closed", () => {
+describe("authorizePreviewTarget checkout thread fail-closed", () => {
   it("denies a bound Code target when no active thread is supplied", () => {
     expect(
       authorizePreviewTarget({
@@ -785,7 +785,7 @@ describe("authorizePreviewTarget Code thread fail-closed", () => {
         projectType: "code",
         activeProjectId: ids.project,
         activeHostId: ids.host,
-        target: target({ kind: "file", boundCodeThreadId: ids.codeThread }),
+        target: target({ kind: "file", checkoutThreadId: ids.checkoutThread }),
       }),
     ).toBe("deny");
   });

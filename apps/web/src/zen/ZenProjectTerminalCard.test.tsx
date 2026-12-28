@@ -3,10 +3,10 @@ import type {
   ProjectTerminalResult,
 } from "@octant/contracts/project-terminals";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { ProjectFileViewContext } from "../code/projectFileView";
-import { TerminalEditorContext } from "../code/terminalEditor";
+import { ProjectFileViewContext } from "../checkout/projectFileView";
+import { TerminalEditorContext } from "../checkout/terminalEditor";
 import { describe, expect, it, vi } from "vitest";
-import type { XtermAdapterRuntime } from "../code/XtermTerminalAdapter";
+import type { XtermAdapterRuntime } from "../checkout/XtermTerminalAdapter";
 import { ZenProjectTerminalCard } from "./ZenProjectTerminalCard";
 
 const projectId = "00000000-0000-4000-8000-000000000091" as never;
@@ -393,7 +393,7 @@ describe("ZenProjectTerminalCard", () => {
     );
   });
 
-  it("where no editor can be launched, a path in a Work Project terminal opens in Octant's file view", async () => {
+  it("where no editor can be launched, a path in a folder Project terminal opens in Octant's file view", async () => {
     const shell = client((command) => running(command.kind === "attach" ? "% " : ""));
     const fileView = vi.fn(async () => undefined);
     const editor = vi.fn(async () => undefined);

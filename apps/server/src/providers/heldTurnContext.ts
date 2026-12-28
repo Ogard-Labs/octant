@@ -11,7 +11,7 @@ import {
   providerContextIdentity,
   providerTurnContextDelta,
   type ProviderTurnContextDelta,
-} from "@octant/provider-sdk/chat-conformance";
+} from "@octant/provider-sdk/thread-conformance";
 
 /** Standing blocks by identity digest, each with the digest of the version held. */
 type Holding = ReadonlyMap<string, string>;

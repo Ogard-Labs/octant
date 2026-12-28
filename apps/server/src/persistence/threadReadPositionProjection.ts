@@ -1,4 +1,4 @@
-import type { EventEnvelope, OctantMode } from "@octant/contracts";
+import type { EventEnvelope, ThreadRoute } from "@octant/contracts";
 import {
   decodeThreadMarkedUnread,
   decodeThreadReadThrough,
@@ -106,7 +106,7 @@ export class ThreadReadPositionProjection implements Projection {
 
 export function readThreadReadPositions(
   connection: SqliteConnection,
-  mode: OctantMode,
+  mode: ThreadRoute,
 ): ReadonlyMap<string, ThreadReadState> {
   const rows = connection
     .prepare(

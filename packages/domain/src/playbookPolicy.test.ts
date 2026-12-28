@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { CodeThreadId, ProjectId, UtcTimestamp } from "@octant/contracts";
+import type { ThreadId, ProjectId, UtcTimestamp } from "@octant/contracts";
 import {
   decodePlaybookStep,
   type Playbook,
@@ -20,7 +20,7 @@ import {
 const at = (minute: number) =>
   `2026-12-09T10:${String(minute).padStart(2, "0")}:00.000Z` as UtcTimestamp;
 const projectId = "7b000000-0000-4000-8000-000000000001" as ProjectId;
-const threadId = "7b000000-0000-4000-8000-000000000002" as CodeThreadId;
+const threadId = "7b000000-0000-4000-8000-000000000002" as ThreadId;
 const playbookId = "7b000000-0000-4000-8000-000000000003" as PlaybookId;
 const revisionId = "7b000000-0000-4000-8000-000000000004" as PlaybookRevisionId;
 const runOne = "7b000000-0000-4000-8000-000000000005" as PlaybookRunId;

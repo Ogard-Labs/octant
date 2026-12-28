@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AggregateVersion, UtcTimestamp } from "./events";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { ProjectId } from "./projects";
 
 const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>
@@ -10,7 +10,7 @@ const ConfirmedBoolean = Schema.Boolean.check(Schema.makeFilter((value) => value
 const PositiveDays = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 3_650 }));
 
 /**
- * Data-lifecycle retention and purge for Chat, Work, and Code threads.
+ * Data-lifecycle retention and purge for text, folder and checkout threads.
  *
  * Setting a window never deletes. A purge requires `confirm: true` and reports
  * exactly which scopes it removed and which it retained.
@@ -36,7 +36,7 @@ export const RetentionScope = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("thread"),
-    mode: OctantMode,
+    mode: ThreadRoute,
     threadId: ThreadRetentionThreadId,
   }),
 ]);
@@ -51,7 +51,7 @@ export const ThreadRetentionWindowEntry = Schema.Struct({
 export type ThreadRetentionWindowEntry = typeof ThreadRetentionWindowEntry.Type;
 
 export const ThreadPurgeTombstone = Schema.Struct({
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadId: ThreadRetentionThreadId,
   projectId: Schema.optional(ProjectId),
   purgedAt: UtcTimestamp,
@@ -110,7 +110,7 @@ export const ThreadRetentionDelinkedScope = Schema.Literal("usage-records");
 export type ThreadRetentionDelinkedScope = typeof ThreadRetentionDelinkedScope.Type;
 
 export const PurgedThreadRef = Schema.Struct({
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadId: ThreadRetentionThreadId,
   projectId: Schema.optional(ProjectId),
 });
@@ -195,7 +195,7 @@ export type ThreadRetentionWindowSet = typeof ThreadRetentionWindowSet.Type;
 
 export const ThreadRetentionThreadPurged = Schema.Struct({
   kind: Schema.Literal("thread-purged"),
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadId: ThreadRetentionThreadId,
   projectId: Schema.optional(ProjectId),
   purgedAt: UtcTimestamp,

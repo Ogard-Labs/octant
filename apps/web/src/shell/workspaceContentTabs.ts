@@ -1,3 +1,4 @@
+import { THREAD_ROUTES } from "@octant/contracts/thread-protocol";
 import type {
   PaneId,
   WindowWorkspace,
@@ -24,14 +25,13 @@ export function isThreadPullRequestTab(surface: WorkspaceTab): boolean {
 
 function isContent(surface: WorkspaceTab): boolean {
   return (
-    ["chat-thread", "work-thread", "code-overview", "code-file", "preview", "canvas"].includes(
-      surface.kind,
-    ) || isThreadPullRequestTab(surface)
+    ["thread", "code-file", "preview", "canvas"].includes(surface.kind) ||
+    isThreadPullRequestTab(surface)
   );
 }
 
 function isConversation(surface: WorkspaceTab): boolean {
-  return ["chat-thread", "work-thread", "code-overview"].includes(surface.kind);
+  return surface.kind === "thread";
 }
 
 /**
@@ -85,7 +85,7 @@ export function rememberWorkspaceContent(
   next: WindowWorkspace,
 ): WorkspaceContentTabs {
   const result = new Map<PaneId, ReadonlyArray<WorkspaceTab>>();
-  for (const mode of ["chat", "work", "code"] as const) {
+  for (const mode of THREAD_ROUTES) {
     const sameContext =
       JSON.stringify(previous.contextByMode[mode]) === JSON.stringify(next.contextByMode[mode]);
     for (const pane of panes(next.layouts[mode])) {
@@ -118,7 +118,7 @@ export interface ThreadPreview {
 
 function visibleThreads(workspace: WindowWorkspace): ReadonlySet<string> {
   const threads = new Set<string>();
-  for (const mode of ["chat", "work", "code"] as const) {
+  for (const mode of THREAD_ROUTES) {
     for (const pane of panes(workspace.layouts[mode])) {
       const thread = threadIdOf(pane.surface);
       if (thread !== undefined) threads.add(thread);

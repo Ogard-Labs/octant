@@ -12,14 +12,12 @@ import { createHash, randomUUID } from "node:crypto";
 import { lstatSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  decodeChatThread,
-  decodeChatThreadId,
-  decodeCodeThreadId,
+  decodeThreadWithoutFolder,
+  decodeThreadId,
   decodeProjectId,
   decodeWindowId,
-  decodeWorkThreadId,
-  type WorkThread,
-  type WorkTurnState,
+  type ThreadWithFolderGrant,
+  type FolderTurnState,
 } from "@octant/contracts";
 import type { HostExportPage } from "@octant/contracts/host-export";
 import { decodeUtcTimestamp } from "@octant/contracts/events";
@@ -27,7 +25,7 @@ import { decodeHostId } from "@octant/contracts/host";
 import { decodeProviderInstanceId, decodeProviderModelId } from "@octant/contracts/providers";
 import { decodeBrowserThreadId, decodeImageGenerationScopeId } from "@octant/contracts";
 import { decodeThreadRetentionThreadId } from "@octant/contracts/thread-retention";
-import type { CodeConversationPage } from "@octant/contracts/code-operations";
+import type { CheckoutConversationPage } from "@octant/contracts/code-operations";
 import {
   assembleHostExportBundle,
   encodeHostExportPage,
@@ -36,13 +34,16 @@ import {
   THREAD_PURGE_RETAINED_SCOPES,
 } from "@octant/domain";
 import { afterEach, describe, expect, it } from "vitest";
-import { ChatAttachmentStore } from "./chat/chatAttachmentStore";
-import { WorkAttachmentStore } from "./work/workAttachmentStore";
-import { CodeAttachmentStore } from "./code/codeAttachmentStore";
+import { FolderlessAttachmentStore } from "./folderless/folderlessAttachmentStore";
+import { FolderAttachmentStore } from "./folder/folderAttachmentStore";
+import { CheckoutAttachmentStore } from "./checkout/checkoutAttachmentStore";
 import { BrowserCaptureStore } from "./browser/browserCaptureStore";
 import { GeneratedImageStore } from "./image/generatedImageStore";
-import { recognizedManagedWorktreeRoots } from "./code/managedWorktreeService";
-import { readChatThreadView, writeChatContent } from "./persistence/chatProjection";
+import { recognizedManagedWorktreeRoots } from "./checkout/managedWorktreeService";
+import {
+  readFolderlessThreadView,
+  writeFolderlessContent,
+} from "./persistence/folderlessThreadProjection";
 import { Journal } from "./persistence/journal";
 import { readProjectMemory } from "./persistence/projectProjection";
 import { applyMigrations, MIGRATIONS } from "./persistence/migrations";
@@ -114,15 +115,15 @@ describe("data-rights smoke: export, purge, re-export on a throwaway host", () =
       clock: () => now,
     });
 
-    seedChatThread(connection, journal);
-    seedCodeThread(connection);
+    seedFolderlessThread(connection, journal);
+    seedCheckoutThread(connection);
     seedAttachments(store.directory);
     seedUsage(connection);
     seedProjectMemory(journal);
 
-    const workThreads: WorkThread[] = [
+    const folderThreads: ThreadWithFolderGrant[] = [
       {
-        id: decodeWorkThreadId(threads.work.id),
+        id: decodeThreadId(threads.work.id),
         projectId,
         title: threads.work.marker,
         lifecycle: "active",
@@ -131,8 +132,16 @@ describe("data-rights smoke: export, purge, re-export on a throwaway host", () =
         version: 1,
         createdAt: decodeUtcTimestamp(now),
         updatedAt: decodeUtcTimestamp(now),
-      } as unknown as WorkThread,
+      } as unknown as ThreadWithFolderGrant,
     ];
+    connection
+      .prepare(`
+      INSERT INTO thread_projection (
+        stream, thread_id, project_id, lifecycle, schema_version, thread_json,
+        aggregate_version, updated_at, last_sequence
+      ) VALUES ('thread.folder', ?, ?, 'active', 1, '{}', 1, ?, 1)
+    `)
+      .run(threads.work.id, projectId, now);
     const evidence = new Map<string, Uint8Array>([
       [`prompt-${threads.code.id}`, new TextEncoder().encode(threads.code.marker)],
       [`answer-${threads.code.id}`, new TextEncoder().encode("done")],
@@ -143,7 +152,7 @@ describe("data-rights smoke: export, purge, re-export on a throwaway host", () =
       chat: {
         read: (threadId) => {
           try {
-            return readChatThreadView(connection, decodeChatThreadId(threadId));
+            return readFolderlessThreadView(connection, decodeThreadId(threadId));
           } catch {
             return undefined;
           }
@@ -151,7 +160,7 @@ describe("data-rights smoke: export, purge, re-export on a throwaway host", () =
       },
       work: {
         read: async (_windowId, threadId) => {
-          const thread = workThreads.find((entry) => String(entry.id) === threadId);
+          const thread = folderThreads.find((entry) => String(entry.id) === threadId);
           if (thread === undefined) return undefined;
           const turn = {
             requestId: randomUUID(),
@@ -166,7 +175,7 @@ describe("data-rights smoke: export, purge, re-export on a throwaway host", () =
             ],
             acceptedAt: now,
             updatedAt: now,
-          } as unknown as WorkTurnState;
+          } as unknown as FolderTurnState;
           return { thread, turns: [turn] };
         },
       },
@@ -174,7 +183,7 @@ describe("data-rights smoke: export, purge, re-export on a throwaway host", () =
         readThread: async (_windowId, threadId) => {
           const row = connection
             .prepare(
-              `SELECT project_id, updated_at FROM code_thread_projection WHERE thread_id = ?`,
+              `SELECT project_id, updated_at FROM thread_projection WHERE stream = 'thread.checkout' AND thread_id = ?`,
             )
             .get(threadId) as
             | { readonly project_id: string; readonly updated_at: string }
@@ -222,7 +231,7 @@ describe("data-rights smoke: export, purge, re-export on a throwaway host", () =
             ],
             nextCursor: 1,
             hasMore: false,
-          }) as unknown as CodeConversationPage,
+          }) as unknown as CheckoutConversationPage,
         readEvidence: async (_windowId, _threadId, _operationId, contentId) => {
           const bytes = evidence.get(String(contentId));
           if (bytes === undefined) throw new Error(`missing evidence ${contentId}`);
@@ -239,7 +248,6 @@ describe("data-rights smoke: export, purge, re-export on a throwaway host", () =
       clock: () => now,
       threads: threadExports,
       connection,
-      listWorkThreadIds: () => workThreads.map((thread) => String(thread.id)),
       listProjects: () => [{ projectId, name: "Smoke project", type: "chat", lifecycle: "active" }],
       readProjectMemory: (id) => readProjectMemory(connection, decodeProjectId(id)),
       personMemoryEntries: () => [],
@@ -249,7 +257,11 @@ describe("data-rights smoke: export, purge, re-export on a throwaway host", () =
       }),
       projectInstructions: () => [{ projectId, instructions: "Ship from main only." }],
       listCanvases: () => [],
-      readSettings: () => ({ chatEnabled: true, workEnabled: true, themeMode: "dark" }),
+      readSettings: () => ({
+        textThreadsEnabled: true,
+        folderThreadsEnabled: true,
+        themeMode: "dark",
+      }),
       listProjectIds: () => [String(projectId)],
     });
 
@@ -260,11 +272,9 @@ describe("data-rights smoke: export, purge, re-export on a throwaway host", () =
       journal,
       clock: () => now,
       uuid: randomUUID,
-      listWorkThreads: () =>
-        workThreads.map((thread) => ({ id: String(thread.id), projectId, updatedAt: now })),
-      forgetWorkThread: (threadId) => {
-        const index = workThreads.findIndex((thread) => String(thread.id) === threadId);
-        if (index >= 0) workThreads.splice(index, 1);
+      forgetFolderThread: (threadId) => {
+        const index = folderThreads.findIndex((thread) => String(thread.id) === threadId);
+        if (index >= 0) folderThreads.splice(index, 1);
       },
       purgeThreadArtifacts: ({ mode, threadId }) =>
         purgeThreadArtifacts({
@@ -273,20 +283,20 @@ describe("data-rights smoke: export, purge, re-export on a throwaway host", () =
           mode,
           threadId: String(threadId),
           managedWorktreeRootPaths: recognizedManagedWorktreeRoots,
-          purgeChatAttachments: (id) =>
-            new ChatAttachmentStore(join(store.directory, "chat")).purgeThread(
-              decodeChatThreadId(id),
+          purgeFolderlessAttachments: (id) =>
+            new FolderlessAttachmentStore(join(store.directory, "chat")).purgeThread(
+              decodeThreadId(id),
             ),
-          purgeWorkAttachments: (id) =>
-            new WorkAttachmentStore(store.directory).purgeThread(decodeWorkThreadId(id)),
-          purgeCodeAttachments: (id) =>
-            new CodeAttachmentStore(store.directory).purgeThread(decodeCodeThreadId(id)),
+          purgeFolderAttachments: (id) =>
+            new FolderAttachmentStore(store.directory).purgeThread(decodeThreadId(id)),
+          purgeCheckoutAttachments: (id) =>
+            new CheckoutAttachmentStore(store.directory).purgeThread(decodeThreadId(id)),
           purgeGeneratedImages: (id) => {
             let scopeId;
             try {
               scopeId = decodeImageGenerationScopeId(id);
             } catch {
-              // A work or code thread id is not an image scope; nothing to purge.
+              // A folder or checkout thread id is not an image scope; nothing to purge.
               return Promise.resolve();
             }
             return new GeneratedImageStore(store.directory).purgeScope(scopeId);
@@ -363,7 +373,7 @@ describe("data-rights smoke: export, purge, re-export on a throwaway host", () =
     expect([...new Set(pagesNamingThread)].sort()).toEqual(["retention-tombstones"]);
     const usageRows = second.pages.flatMap((page) => (page.kind === "usage" ? page.usage : []));
     expect(usageRows.filter((row) => row.subjectId === null).map((row) => row.subjectType)).toEqual(
-      ["chat-thread"],
+      ["thread.text"],
     );
     expect(usageRows).toHaveLength(Object.keys(threads).length);
     expect(usageRows.reduce((total, row) => total + row.inputTokens, 0)).toBe(9);
@@ -401,21 +411,21 @@ function digest(body: string): string {
   return createHash("sha256").update(body).digest("hex");
 }
 
-function seedChatThread(connection: SqliteConnection, journal: Journal): void {
+function seedFolderlessThread(connection: SqliteConnection, journal: Journal): void {
   journal.append({
-    aggregate: { aggregateType: "chat-thread", aggregateId: threads.chat.id },
+    aggregate: { aggregateType: "thread.text", aggregateId: threads.chat.id },
     expectedVersion: 0,
     events: [
       {
         eventId: randomUUID(),
-        eventName: "chat.thread-created@1",
+        eventName: "thread.created@1",
         eventVersion: 1,
         correlationId: randomUUID(),
         actor: { kind: "system", actorId },
         occurredAt: now,
         payload: {
           kind: "thread-created",
-          thread: decodeChatThread({
+          thread: decodeThreadWithoutFolder({
             id: threads.chat.id,
             title: threads.chat.marker,
             lifecycle: "active",
@@ -432,7 +442,7 @@ function seedChatThread(connection: SqliteConnection, journal: Journal): void {
       },
     ],
   });
-  writeChatContent(connection, {
+  writeFolderlessContent(connection, {
     contentId: randomUUID(),
     threadId: threads.chat.id,
     role: "user",
@@ -442,13 +452,13 @@ function seedChatThread(connection: SqliteConnection, journal: Journal): void {
   });
 }
 
-function seedCodeThread(connection: SqliteConnection): void {
+function seedCheckoutThread(connection: SqliteConnection): void {
   connection
     .prepare(
-      `INSERT INTO code_thread_projection (
-        thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
+      `INSERT INTO thread_projection (
+        stream, thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
         aggregate_version, updated_at, last_sequence
-      ) VALUES (?, ?, ?, 'active', 1, '{}', 1, ?, 1)`,
+      ) VALUES ('thread.checkout', ?, ?, ?, 'active', 1, '{}', 1, ?, 1)`,
     )
     .run(threads.code.id, String(projectId), `checkout-${threads.code.id}`, now);
 }
@@ -504,10 +514,10 @@ function seedUsage(connection: SqliteConnection): void {
   for (const thread of Object.values(threads)) {
     const subjectType =
       thread.mode === "chat"
-        ? "chat-thread"
+        ? "thread.text"
         : thread.mode === "code"
-          ? "code-thread"
-          : "work-thread";
+          ? "thread.checkout"
+          : "thread.folder";
     connection
       .prepare(
         `INSERT INTO usage_record_projection (

@@ -12,8 +12,8 @@ import {
 import {
   journalPullRequestAction,
   type CodeProjectPullRequestActionForge,
-} from "../code/codeProjectPullRequestActionService";
-import type { CodeProjectPullRequestService } from "../code/codeProjectPullRequestService";
+} from "../checkout/codeProjectPullRequestActionService";
+import type { CodeProjectPullRequestService } from "../checkout/codeProjectPullRequestService";
 import type { Journal } from "../persistence/journal";
 import type { DirectComputerLinks } from "./directComputerLinks";
 import { listenerPinFromDigest } from "./hubCrypto";

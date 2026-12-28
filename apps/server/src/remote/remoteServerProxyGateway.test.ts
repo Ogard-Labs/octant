@@ -21,12 +21,12 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   REMOTE_SERVER_GRANT_CLOSED,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeEventActor,
   decodeRemotePortForwardResult,
   decodeRemoteServerGrantResult,
   decodeWindowId,
-  type CodeThread,
+  type ThreadWithCheckout,
   type RemoteServerGrantResult,
 } from "@octant/contracts";
 import {
@@ -99,7 +99,7 @@ const HOSTNAME = "192.168.1.20";
 const PORT = 9443;
 const ORIGIN = `https://${HOSTNAME}:${PORT}`;
 const HOST_HEADER = `${HOSTNAME}:${PORT}`;
-const threadId = decodeCodeThreadId("77777777-7777-4777-8777-777777777777");
+const threadId = decodeThreadId("77777777-7777-4777-8777-777777777777");
 const projectId = "88888888-8888-4888-8888-888888888888";
 const PROXY_COOKIE = "__Secure-octant-server-proxy-session";
 const PRODUCT_COOKIE = "__Secure-octant-remote-session";
@@ -188,7 +188,7 @@ async function setup(
   const readable = new Set<string>([String(threadId)]);
   const holding: Harness["holding"] = { value: "held", asked: 0 };
   const code = { enabled: true };
-  const threads = new Map<string, Pick<CodeThread, "lifecycle" | "executionPolicy">>([
+  const threads = new Map<string, Pick<ThreadWithCheckout, "lifecycle" | "executionPolicy">>([
     [String(threadId), { lifecycle: "active", executionPolicy: "approval-gated" }],
   ]);
   const grants = new RemoteServerGrantService({
@@ -204,7 +204,7 @@ async function setup(
       holding.asked += 1;
       return typeof holding.value === "function" ? await holding.value() : holding.value;
     },
-    isCodeEnabled: () => code.enabled,
+    areCheckoutThreadsEnabled: () => code.enabled,
     journal,
     hostActor: decodeEventActor({
       kind: "system",

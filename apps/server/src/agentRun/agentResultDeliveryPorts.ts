@@ -1,28 +1,27 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   decodeCodeOperationId,
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeProviderSessionId,
-  decodeWorkThreadId,
-  decodeWorkTurnId,
-  decodeWorkTurnRequestId,
+  decodeFolderTurnId,
+  decodeFolderTurnRequestId,
   type AgentRun,
   type AgentRunId,
   type CodeEvidenceReference,
   type CodeOperationCommand,
   type CodeOperationResult,
-  type CodeThread,
-  type CodeThreadId,
+  type ThreadWithCheckout,
   type WindowId,
-  type WorkThread,
-  type WorkThreadId,
-  type WorkTurnLookupResult,
+  type ThreadWithFolderGrant,
+  type FolderTurnLookupResult,
 } from "@octant/contracts";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { Effect } from "effect";
 import type { LiveTurnConnection } from "../liveTurn/liveTurnRegistry";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
-import { CodeServiceError } from "../code/codeService";
-import { WorkTurnServiceError } from "../work/workTurnService";
+import { CheckoutThreadServiceError } from "../checkout/checkoutThreadService";
+import { FolderTurnServiceError } from "../folder/folderTurnService";
 import { agentResultDeliveryReceipt } from "./agentResultDeliveryBatch";
 import {
   agentResultDeliveryBatchPrompt,
@@ -67,41 +66,44 @@ const refusalDetail = (error: unknown): string =>
  * Work being off is waited out rather than failed: turning a mode off never
  * discards its data, and the result lands once Work is back on.
  */
-export function createWorkAgentResultDeliveryPort(
+export function createFolderAgentResultDeliveryPort(
   input: AgentResultDeliveryPortDependencies & {
     readonly isEnabled: () => boolean;
-    readonly readThread: (threadId: WorkThreadId) => WorkThread | undefined;
-    readonly startFirstTurn: (windowId: WindowId, input: unknown) => Promise<WorkTurnLookupResult>;
+    readonly readThread: (threadId: ThreadId) => ThreadWithFolderGrant | undefined;
+    readonly startFirstTurn: (
+      windowId: WindowId,
+      input: unknown,
+    ) => Promise<FolderTurnLookupResult>;
   },
 ): AgentResultDeliveryModePort {
   return {
     inspect: async (run) =>
-      input.readThread(decodeWorkThreadId(String(run.parentThreadId))) === undefined
-        ? { kind: "invalid", detail: "The parent Work thread is gone." }
+      input.readThread(decodeThreadId(String(run.parentThreadId))) === undefined
+        ? { kind: "invalid", detail: "The parent thread is gone." }
         : { kind: "ready" },
     dispatch: async (runs) => {
       const run = runs[0];
       if (run === undefined) return { kind: "refused", detail: "No child results were supplied." };
       const delivery = deliveryMark(runs, run);
       if (!input.isEnabled()) {
-        return { kind: "deferred", detail: "Work is turned off on this host." };
+        return { kind: "deferred", detail: "Folder threads are turned off on this host." };
       }
-      const thread = input.readThread(decodeWorkThreadId(String(run.parentThreadId)));
+      const thread = input.readThread(decodeThreadId(String(run.parentThreadId)));
       if (thread === undefined || thread.bindingRevisionId === undefined) {
-        return { kind: "refused", detail: "The parent Work thread is gone." };
+        return { kind: "refused", detail: "The parent thread is gone." };
       }
       // A parent a person marked Done takes no turn, but the result is still
       // owed: it waits, readable on the child's run, and lands as a turn once
       // the thread is reopened, whose commit wakes this delivery.
       if (thread.completionConfirmed === true) {
-        return { kind: "deferred", detail: "The parent Work thread is marked Done." };
+        return { kind: "deferred", detail: "The parent thread is marked Done." };
       }
       try {
         const result = await input.startFirstTurn(ROUTINE_HOST_SCOPE_ID, {
-          kind: "start-work-thread-turn",
-          requestId: decodeWorkTurnRequestId(input.uuid()),
+          kind: THREAD_COMMAND.folder.startTurn,
+          requestId: decodeFolderTurnRequestId(input.uuid()),
           threadId: thread.id,
-          turnId: decodeWorkTurnId(input.uuid()),
+          turnId: decodeFolderTurnId(input.uuid()),
           prompt: agentResultDeliveryBatchPrompt(runs, input.resultText, input.startedFromSideTask),
           authority: {
             hostId: LOCAL_HOST_ID,
@@ -127,13 +129,13 @@ export function createWorkAgentResultDeliveryPort(
                   : "The delivery was not admitted.",
             };
       } catch (error) {
-        if (error instanceof WorkTurnServiceError && error.failure.category === "stale") {
-          return { kind: "deferred", detail: "The parent Work thread is mid-turn." };
+        if (error instanceof FolderTurnServiceError && error.failure.category === "stale") {
+          return { kind: "deferred", detail: "The parent thread is mid-turn." };
         }
         // Marked Done while the turn was prepared: a refusal here would settle
         // the result as failed, and reopening could no longer deliver it.
         if (input.readThread(thread.id)?.completionConfirmed === true) {
-          return { kind: "deferred", detail: "The parent Work thread is marked Done." };
+          return { kind: "deferred", detail: "The parent thread is marked Done." };
         }
         return { kind: "refused", detail: refusalDetail(error) };
       }
@@ -143,17 +145,17 @@ export function createWorkAgentResultDeliveryPort(
 
 /**
  * A Code parent takes the result as one provider turn. Staging and admission
- * both authorize the host scope through Code Project access, which reaches
- * only an active Code Project, so an inactive one refuses the delivery.
+ * both authorize the host scope through checkout Project access, which reaches
+ * only an active checkout Project, so an inactive one refuses the delivery.
  */
-export function createCodeAgentResultDeliveryPort(
+export function createCheckoutAgentResultDeliveryPort(
   input: AgentResultDeliveryPortDependencies & {
-    readonly readThread: (threadId: CodeThreadId) => CodeThread | undefined;
+    readonly readThread: (threadId: ThreadId) => ThreadWithCheckout | undefined;
     /** Whether the thread's session is being compacted, which holds every new turn. */
-    readonly compacting?: (threadId: CodeThreadId) => boolean;
+    readonly compacting?: (threadId: ThreadId) => boolean;
     readonly stageEvidence?: (
       windowId: WindowId,
-      threadId: CodeThreadId,
+      threadId: ThreadId,
       text: string,
     ) => Promise<CodeEvidenceReference> | CodeEvidenceReference;
     readonly executeOperation?: (
@@ -164,25 +166,25 @@ export function createCodeAgentResultDeliveryPort(
 ): AgentResultDeliveryModePort {
   return {
     inspect: async (run) =>
-      input.readThread(decodeCodeThreadId(String(run.parentThreadId))) === undefined
-        ? { kind: "invalid", detail: "The parent Code thread is gone." }
+      input.readThread(decodeThreadId(String(run.parentThreadId))) === undefined
+        ? { kind: "invalid", detail: "The parent thread is gone." }
         : { kind: "ready" },
     dispatch: async (runs) => {
       const run = runs[0];
       if (run === undefined) return { kind: "refused", detail: "No child results were supplied." };
       const delivery = deliveryMark(runs, run);
-      const thread = input.readThread(decodeCodeThreadId(String(run.parentThreadId)));
+      const thread = input.readThread(decodeThreadId(String(run.parentThreadId)));
       if (
         thread === undefined ||
         input.stageEvidence === undefined ||
         input.executeOperation === undefined
       ) {
-        return { kind: "refused", detail: "The parent Code thread is gone." };
+        return { kind: "refused", detail: "The parent thread is gone." };
       }
       // The result waits the compaction out rather than being spent on a
       // refused turn; it is offered again when the compaction ends.
       if (input.compacting?.(thread.id) === true) {
-        return { kind: "deferred", detail: "The parent Code thread's session is being compacted." };
+        return { kind: "deferred", detail: "The parent thread's session is being compacted." };
       }
       try {
         const prompt = await input.stageEvidence(
@@ -216,7 +218,7 @@ export function createCodeAgentResultDeliveryPort(
         // A compaction that began while the result was being staged refuses
         // the turn as `waiting`, and the result waits it out. The refusal
         // says so itself: by now the compaction may already have ended.
-        if (error instanceof CodeServiceError && error.failure.category === "waiting") {
+        if (error instanceof CheckoutThreadServiceError && error.failure.category === "waiting") {
           return { kind: "deferred", detail: error.failure.message };
         }
         return { kind: "refused", detail: refusalDetail(error) };

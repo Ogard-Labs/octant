@@ -29,19 +29,19 @@ function buildRegistry(): SettingsRegistry {
         id: "general",
         label: "General",
         scope: "app",
-        keywords: "general enabled modes startup chat work",
+        keywords: "general enabled modes startup text folder",
         settings: [
           {
-            id: settingId("enable-chat"),
-            label: "Enable Chat",
+            id: settingId("enable-text-threads"),
+            label: "Enable text threads",
             scope: "app",
-            keywords: "enable chat mode",
+            keywords: "enable text threads",
           },
           {
-            id: settingId("enable-work"),
-            label: "Enable Work",
+            id: settingId("enable-folder-threads"),
+            label: "Enable folder threads",
             scope: "app",
-            keywords: "enable work mode",
+            keywords: "enable folder threads",
           },
         ],
       },
@@ -174,7 +174,7 @@ describe("filterSectionsForNavigator", () => {
       filterSectionsForNavigator(available, ALL_CAPABLE, "translucent").map((s) => s.id),
     ).toEqual(["appearance"]);
     expect(
-      filterSectionsForNavigator(available, ALL_CAPABLE, "enable work").map((s) => s.id),
+      filterSectionsForNavigator(available, ALL_CAPABLE, "enable folder").map((s) => s.id),
     ).toEqual(["general"]);
     expect(
       filterSectionsForNavigator(available, ALL_CAPABLE, "providers").map((s) => s.id),
@@ -462,7 +462,7 @@ describe("findSetting", () => {
   it("finds a setting within a section", () => {
     const registry = buildRegistry();
     const section = findSection(registry, "general")!;
-    expect(findSetting(section, "enable-chat")?.label).toBe("Enable Chat");
+    expect(findSetting(section, "enable-text-threads")?.label).toBe("Enable text threads");
   });
 
   it("returns undefined for an unknown setting", () => {
@@ -476,7 +476,10 @@ describe("createSettingsRegistry", () => {
   it("preserves section and setting order", () => {
     const registry = buildRegistry();
     expect(registry.sections.map((s) => s.id)).toEqual(["general", "appearance", "providers"]);
-    expect(registry.sections[0]!.settings.map((s) => s.id)).toEqual(["enable-chat", "enable-work"]);
+    expect(registry.sections[0]!.settings.map((s) => s.id)).toEqual([
+      "enable-text-threads",
+      "enable-folder-threads",
+    ]);
   });
 
   it("rejects a duplicate section id", () => {
@@ -512,8 +515,18 @@ describe("createSettingsRegistry", () => {
             scope: "app" as SettingsScope,
             keywords: "",
             settings: [
-              { id: settingId("enable-chat"), label: "Enable Chat", scope: "app", keywords: "" },
-              { id: settingId("enable-chat"), label: "Enable Chat 2", scope: "app", keywords: "" },
+              {
+                id: settingId("enable-text-threads"),
+                label: "Enable text threads",
+                scope: "app",
+                keywords: "",
+              },
+              {
+                id: settingId("enable-text-threads"),
+                label: "Enable text threads 2",
+                scope: "app",
+                keywords: "",
+              },
             ],
           },
         ],

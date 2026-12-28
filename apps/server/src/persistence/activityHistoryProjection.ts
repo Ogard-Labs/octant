@@ -1,19 +1,15 @@
-import { Schema } from "effect";
+import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { decodeThreadCreated, decodeThreadUpdated } from "@octant/contracts/thread";
+import { threadRoute } from "@octant/domain/thread-policy";
 import {
   decodeAgentRunRequested,
   decodeAgentRunStatusChanged,
-  decodeChatAttemptUpdated,
-  decodeChatThreadCreated,
-  decodeChatThreadUpdated,
-  decodeCodeThreadCreated,
-  decodeCodeThreadUpdated,
-  decodeWorkTurnUpdated,
-  WorkThreadCreated,
-  WorkThreadUpdated,
+  decodeFolderlessAttemptUpdated,
+  decodeFolderTurnUpdated,
   type ActivityFinish,
   type ActivityKind,
   type ActivityRunSource,
-  type OctantMode,
+  type ThreadRoute,
   type UtcTimestamp,
 } from "@octant/contracts";
 import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
@@ -24,9 +20,6 @@ import {
 import type { EventEnvelope } from "@octant/contracts";
 import type { Projection } from "./projection";
 import type { SqliteConnection } from "./sqlitePort";
-
-const decodeWorkThreadCreated = Schema.decodeUnknownSync(WorkThreadCreated);
-const decodeWorkThreadUpdated = Schema.decodeUnknownSync(WorkThreadUpdated);
 
 // The only Code streaming frames the history reads; anything else is skipped
 // before its payload is decoded, which keeps every streamed token frame out
@@ -84,7 +77,7 @@ export function readActivityFacts(
   const rows = connection
     .prepare(
       `SELECT identity, occurred_at, thread_id, project_id, metadata_json
-       FROM code_home_activity_fact
+       FROM checkout_home_activity_fact
        WHERE kind = ?
          AND (? IS NULL OR occurred_at >= ?)
          AND occurred_at < ?
@@ -112,7 +105,7 @@ interface RunRow {
   readonly execution: string;
   readonly thread_id: string | null;
   readonly project_id: string | null;
-  readonly mode: OctantMode | null;
+  readonly mode: ThreadRoute | null;
   readonly terminal_finish: ActivityFinish | null;
   readonly terminal_at: string | null;
   readonly stop_requested: number;
@@ -138,20 +131,20 @@ export class ActivityHistoryProjection implements Projection {
   readonly dependencies: ReadonlyArray<string> = ["aggregate-heads"];
   readonly derived = true;
   readonly aggregateTypes: ReadonlyArray<string> = [
-    "chat-thread",
-    "code-thread",
-    "work-thread",
-    "work-turn",
-    "code-operation",
+    "thread.text",
+    "thread.checkout",
+    "thread.folder",
+    THREAD_PROTOCOL.folderTurn,
+    THREAD_PROTOCOL.checkoutOperation,
     "agent-run",
     "code-home-activity",
   ];
 
   reset(connection: SqliteConnection): void {
     connection.exec(`
-      DELETE FROM code_home_activity_fact;
-      DELETE FROM code_home_activity_run;
-      DELETE FROM code_home_activity_thread;
+      DELETE FROM checkout_home_activity_fact;
+      DELETE FROM checkout_home_activity_run;
+      DELETE FROM checkout_home_activity_thread;
     `);
   }
 
@@ -160,47 +153,26 @@ export class ActivityHistoryProjection implements Projection {
       case CODE_HOME_DELIVERY_OBSERVED:
         this.#deliveryObserved(connection, decodeActivityDeliveryObserved(event.payload));
         return;
-      case "chat.thread-created@1": {
-        const thread = decodeChatThreadCreated(event.payload).thread;
-        this.#threadSeen(connection, "chat", thread.id, thread.projectId ?? null);
+      case "thread.created@1":
+      case "thread.updated@1": {
+        const { thread } =
+          event.eventName === "thread.created@1"
+            ? decodeThreadCreated(event.payload)
+            : decodeThreadUpdated(event.payload);
+        this.#threadSeen(connection, threadRoute(thread), thread.id, thread.projectId ?? null);
         return;
       }
-      case "chat.thread-updated@1": {
-        const thread = decodeChatThreadUpdated(event.payload).thread;
-        this.#threadSeen(connection, "chat", thread.id, thread.projectId ?? null);
-        return;
-      }
-      case "code.thread-created@1": {
-        const thread = decodeCodeThreadCreated(event.payload).thread;
-        this.#threadSeen(connection, "code", thread.id, thread.projectId);
-        return;
-      }
-      case "code.thread-updated@1": {
-        const thread = decodeCodeThreadUpdated(event.payload).thread;
-        this.#threadSeen(connection, "code", thread.id, thread.projectId);
-        return;
-      }
-      case "work.thread-created@1": {
-        const thread = decodeWorkThreadCreated(event.payload).thread;
-        this.#threadSeen(connection, "work", thread.id, thread.projectId);
-        return;
-      }
-      case "work.thread-updated@1": {
-        const thread = decodeWorkThreadUpdated(event.payload).thread;
-        this.#threadSeen(connection, "work", thread.id, thread.projectId);
-        return;
-      }
-      case "code.operation-event-recorded@1": {
+      case "thread.checkout.operation-event-recorded@1": {
         const kind = codeOperationFrameKind(event.payload);
         if (kind === undefined || !CODE_HISTORY_FRAME_KINDS.has(kind)) return;
         this.#codeOperation(connection, decodeCodeOperationEventFrame(event.payload));
         return;
       }
-      case "chat.attempt-updated@1":
-        this.#chatAttempt(connection, decodeChatAttemptUpdated(event.payload).attempt);
+      case "thread.text.attempt-updated@1":
+        this.#folderlessAttempt(connection, decodeFolderlessAttemptUpdated(event.payload).attempt);
         return;
-      case "work.turn-updated@1":
-        this.#workTurn(connection, decodeWorkTurnUpdated(event.payload));
+      case "thread.folder.turn-updated@1":
+        this.#folderTurn(connection, decodeFolderTurnUpdated(event.payload));
         return;
       case "agent.run-requested@1":
         this.#agentRunRequested(connection, decodeAgentRunRequested(event.payload).run);
@@ -219,13 +191,13 @@ export class ActivityHistoryProjection implements Projection {
 
   #threadSeen(
     connection: SqliteConnection,
-    mode: OctantMode,
+    mode: ThreadRoute,
     threadId: string,
     projectId: string | null,
   ): void {
     connection
       .prepare(
-        `INSERT INTO code_home_activity_thread (mode, thread_id, project_id)
+        `INSERT INTO checkout_home_activity_thread (mode, thread_id, project_id)
          VALUES (?, ?, ?)
          ON CONFLICT (mode, thread_id) DO UPDATE SET project_id = excluded.project_id`,
       )
@@ -234,11 +206,13 @@ export class ActivityHistoryProjection implements Projection {
 
   #threadProject(
     connection: SqliteConnection,
-    mode: OctantMode,
+    mode: ThreadRoute,
     threadId: string,
   ): string | null | undefined {
     const row = connection
-      .prepare("SELECT project_id FROM code_home_activity_thread WHERE mode = ? AND thread_id = ?")
+      .prepare(
+        "SELECT project_id FROM checkout_home_activity_thread WHERE mode = ? AND thread_id = ?",
+      )
       .get(mode, threadId) as { readonly project_id: string | null } | undefined;
     return row?.project_id;
   }
@@ -285,16 +259,16 @@ export class ActivityHistoryProjection implements Projection {
   ): void {
     const runId = frame.operationId;
     if (frame.event.kind === "conversation-turn-started") {
-      const state = this.#run(connection, "code", runId);
+      const state = this.#run(connection, THREAD_ROUTE.checkout, runId);
       if (state !== undefined && state.terminal_finish !== null)
         this.#deleteTerminalFact(connection, state);
       this.#saveRun(connection, {
-        source: "code",
+        source: THREAD_ROUTE.checkout,
         run_id: runId,
         execution: String(frame.cursor),
         thread_id: frame.threadId,
-        project_id: this.#threadProject(connection, "code", frame.threadId) ?? null,
-        mode: "code",
+        project_id: this.#threadProject(connection, THREAD_ROUTE.checkout, frame.threadId) ?? null,
+        mode: THREAD_ROUTE.checkout,
         terminal_finish: null,
         terminal_at: null,
         stop_requested: 0,
@@ -302,12 +276,12 @@ export class ActivityHistoryProjection implements Projection {
       return;
     }
     if (frame.event.kind === "conversation-turn-stop-requested") {
-      const stopped = this.#run(connection, "code", runId);
+      const stopped = this.#run(connection, THREAD_ROUTE.checkout, runId);
       if (stopped !== undefined && stopped.stop_requested !== 1)
         this.#saveRun(connection, { ...stopped, stop_requested: 1 });
       return;
     }
-    const state = this.#run(connection, "code", runId);
+    const state = this.#run(connection, THREAD_ROUTE.checkout, runId);
     if (state === undefined) return; // Not a journaled conversation turn.
     let outcome: "running" | "waiting" | "completed" | "interrupted" | "failed" | undefined;
     if (frame.event.kind === "operation-state") {
@@ -337,33 +311,36 @@ export class ActivityHistoryProjection implements Projection {
     this.#recordTerminal(connection, state, finish, canonical(frame.occurredAt));
   }
 
-  #chatAttempt(
+  #folderlessAttempt(
     connection: SqliteConnection,
-    attempt: ReturnType<typeof decodeChatAttemptUpdated>["attempt"],
+    attempt: ReturnType<typeof decodeFolderlessAttemptUpdated>["attempt"],
   ): void {
     const finish = RUN_FINISHES[attempt.outcome];
     this.#settleRun(connection, {
-      source: "chat",
+      source: THREAD_ROUTE.text,
       runId: attempt.turnId,
       execution: attempt.id,
       threadId: attempt.threadId,
-      projectId: this.#threadProject(connection, "chat", attempt.threadId) ?? null,
-      mode: "chat",
+      projectId: this.#threadProject(connection, THREAD_ROUTE.text, attempt.threadId) ?? null,
+      mode: THREAD_ROUTE.text,
       occurredAt: attempt.updatedAt,
       finish,
     });
   }
 
-  #workTurn(connection: SqliteConnection, update: ReturnType<typeof decodeWorkTurnUpdated>): void {
+  #folderTurn(
+    connection: SqliteConnection,
+    update: ReturnType<typeof decodeFolderTurnUpdated>,
+  ): void {
     if (update.carried === true) return;
     const finish = RUN_FINISHES[update.status];
     this.#settleRun(connection, {
-      source: "work",
+      source: THREAD_ROUTE.folder,
       runId: update.turnId,
       execution: update.requestId,
       threadId: update.threadId,
-      projectId: this.#threadProject(connection, "work", update.threadId) ?? null,
-      mode: "work",
+      projectId: this.#threadProject(connection, THREAD_ROUTE.folder, update.threadId) ?? null,
+      mode: THREAD_ROUTE.folder,
       occurredAt: update.updatedAt,
       finish,
     });
@@ -423,7 +400,7 @@ export class ActivityHistoryProjection implements Projection {
       readonly execution: string;
       readonly threadId?: string;
       readonly projectId?: string | null;
-      readonly mode?: OctantMode;
+      readonly mode?: ThreadRoute;
       readonly occurredAt: string;
       readonly finish: ActivityFinish | undefined;
     },
@@ -462,14 +439,14 @@ export class ActivityHistoryProjection implements Projection {
 
   #run(connection: SqliteConnection, source: ActivityRunSource, runId: string): RunRow | undefined {
     return connection
-      .prepare("SELECT * FROM code_home_activity_run WHERE source = ? AND run_id = ?")
+      .prepare("SELECT * FROM checkout_home_activity_run WHERE source = ? AND run_id = ?")
       .get(source, runId) as RunRow | undefined;
   }
 
   #saveRun(connection: SqliteConnection, row: RunRow): void {
     connection
       .prepare(
-        `INSERT INTO code_home_activity_run
+        `INSERT INTO checkout_home_activity_run
            (source, run_id, execution, thread_id, project_id, mode, terminal_finish, terminal_at, stop_requested)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (source, run_id) DO UPDATE SET
@@ -526,7 +503,7 @@ export class ActivityHistoryProjection implements Projection {
     if (state.terminal_at === null || state.thread_id === null) return;
     connection
       .prepare(
-        `DELETE FROM code_home_activity_fact
+        `DELETE FROM checkout_home_activity_fact
          WHERE kind = 'runs' AND identity = ? AND occurred_at = ? AND thread_id = ?`,
       )
       .run(`${state.source}:${state.run_id}`, state.terminal_at, state.thread_id);
@@ -545,7 +522,7 @@ export class ActivityHistoryProjection implements Projection {
   ): void {
     connection
       .prepare(
-        `INSERT OR IGNORE INTO code_home_activity_fact
+        `INSERT OR IGNORE INTO checkout_home_activity_fact
            (kind, identity, occurred_at, thread_id, project_id, metadata_json)
          VALUES (?, ?, ?, ?, ?, ?)`,
       )

@@ -1,22 +1,23 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   createMobileScratchProject,
-  createMobileWorkFromPrompt,
+  createMobileFolderThreadWithFirstTurn,
   executeMobileGoalLoopCommand,
   executeMobileThreadGoalCommand,
-  loadMobileChatThread,
-  loadMobileWorkThread,
-  loadMobileWorkTurns,
-  mobileChatMessages,
+  loadMobileFolderlessThread,
+  loadMobileFolderThread,
+  loadMobileFolderTurns,
+  mobileTextMessages,
   openMobileSideChat,
   prepareMobileSideChatReply,
   readMobileGoalLoop,
   readMobileThreadGoal,
-  sendMobileChatTurn,
-  sendMobileWorkTurn,
+  sendMobileFolderlessTurn,
+  sendMobileFolderTurn,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
 import { decodeThreadGoalCommand } from "@octant/contracts";
@@ -94,7 +95,7 @@ it(
               // A Side Chat is a Chat, which a computer makes only once it has a
               // default model for one, whoever asks.
               await host.json("/api/chat/commands", "POST", {
-                kind: "update-chat-settings",
+                kind: THREAD_COMMAND.text.updateSettings,
                 expectedVersion: 0,
                 defaultProviderInstanceId: providerInstanceId,
                 defaultModelId: FIXTURE_MODEL,
@@ -104,7 +105,7 @@ it(
               });
               const made = await createMobileScratchProject(phone, { title: "Museum visit" });
               if (made.status !== "created") throw new Error(made.message);
-              const { threadId } = await createMobileWorkFromPrompt({
+              const { threadId } = await createMobileFolderThreadWithFirstTurn({
                 transport: phone,
                 prompt: "Plan the museum visit.",
                 projectId: made.project.projectId,
@@ -115,7 +116,7 @@ it(
               const workFinished = (turns: number) =>
                 vi.waitFor(
                   async () => {
-                    const read = await loadMobileWorkTurns(phone, threadId);
+                    const read = await loadMobileFolderTurns(phone, threadId);
                     expect(read.turns).toHaveLength(turns);
                     expect(read.turns.at(-1)?.status).toBe("completed");
                   },
@@ -171,8 +172,8 @@ it(
               if (opened.status !== "opened") throw new Error(`Side Chat ${opened.status}`);
               expect(await openMobileSideChat(phone, threadId)).toEqual(opened);
               const sidecarThreadId = String(opened.sidecar.sidecarThreadId);
-              const empty = await loadMobileChatThread(phone, sidecarThreadId);
-              await sendMobileChatTurn({
+              const empty = await loadMobileFolderlessThread(phone, sidecarThreadId);
+              await sendMobileFolderlessTurn({
                 transport: phone,
                 threadId: sidecarThreadId,
                 expectedVersion: empty.thread.version,
@@ -180,8 +181,8 @@ it(
               });
               const reply = await vi.waitFor(
                 async () => {
-                  const view = await loadMobileChatThread(phone, sidecarThreadId);
-                  const found = mobileChatMessages(view).find(
+                  const view = await loadMobileFolderlessThread(phone, sidecarThreadId);
+                  const found = mobileTextMessages(view).find(
                     (message) => message.targets?.reply !== undefined,
                   );
                   expect(found?.content.body).toBe("Use the north entrance.");
@@ -198,10 +199,10 @@ it(
               if (prepared.status !== "prepared") throw new Error("The reply was not prepared.");
               expect(prepared.prepared.text).toContain("Use the north entrance.");
               // Preparing sent nothing to the source; the person's own send carries it.
-              expect((await loadMobileWorkTurns(phone, threadId)).turns).toHaveLength(1);
-              await sendMobileWorkTurn({
+              expect((await loadMobileFolderTurns(phone, threadId)).turns).toHaveLength(1);
+              await sendMobileFolderTurn({
                 transport: phone,
-                thread: await loadMobileWorkThread(phone, threadId),
+                thread: await loadMobileFolderThread(phone, threadId),
                 prompt: prepared.prepared.text,
                 sideChatReturns: [prepared.prepared.reference],
               });

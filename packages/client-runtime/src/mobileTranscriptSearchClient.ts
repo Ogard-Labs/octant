@@ -1,19 +1,21 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
-  ChatTranscriptSearch,
-  CodeTranscriptSearch,
-  MAX_CHAT_TRANSCRIPT_SEARCH_QUERY_LENGTH,
+  FolderlessTranscriptSearch,
+  CheckoutTranscriptSearch,
+  MAX_FOLDERLESS_TRANSCRIPT_SEARCH_QUERY_LENGTH,
   ThreadSearch,
   type ThreadSearchField,
-  WorkTranscriptSearch,
+  FolderTranscriptSearch,
   decodeHostAnswer,
 } from "@octant/contracts";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
 
-export type MobileTranscriptMode = "chat" | "work" | "code";
+export type MobileTranscriptMode = ThreadRoute;
 
 /**
  * One match, enough to open its thread at the turn that holds it. `turnId` is
- * the id the mode's transcript keys a turn by: the Chat or Work turn id, or
+ * the id the mode's transcript keys a turn by: the folderless or folder turn id, or
  * the operation of a Code provider turn. A title match names no turn.
  */
 export interface MobileTranscriptHit {
@@ -45,10 +47,14 @@ type ModeSearch =
     }
   | { readonly status: "refused" | "unavailable" };
 
-const MODES: ReadonlyArray<MobileTranscriptMode> = ["chat", "work", "code"];
+const MODES: ReadonlyArray<MobileTranscriptMode> = [
+  THREAD_ROUTE.text,
+  THREAD_ROUTE.folder,
+  THREAD_ROUTE.checkout,
+];
 
 /**
- * Searches one host's Chat, Work, and Code threads at once: titles, messages,
+ * Searches one host's text, folder and checkout threads at once: titles, messages,
  * and tool output, through the host's search across modes, the read the
  * desktop's thread search uses. A host that predates it answers through each
  * mode's message search instead, and each mode answers on its own there: the
@@ -59,7 +65,7 @@ export async function searchMobileTranscripts(
   query: string,
   signal?: AbortSignal,
 ): Promise<MobileTranscriptSearch> {
-  const trimmed = query.trim().slice(0, MAX_CHAT_TRANSCRIPT_SEARCH_QUERY_LENGTH);
+  const trimmed = query.trim().slice(0, MAX_FOLDERLESS_TRANSCRIPT_SEARCH_QUERY_LENGTH);
   if (trimmed.length === 0) return { status: "ready", hits: [], truncated: false };
   const across = await searchAcrossModes(transport, trimmed, signal);
   if (across.status === "ready") {
@@ -118,7 +124,7 @@ async function searchAcrossModes(
       hits: result.hits
         .filter((entry) => entry.lifecycle === "active")
         .map((entry): MobileTranscriptHit => {
-          const turnId = entry.mode === "code" ? entry.operationId : entry.turnId;
+          const turnId = entry.mode === THREAD_ROUTE.checkout ? entry.operationId : entry.turnId;
           return {
             hostId: transport.hostId,
             mode: entry.mode,
@@ -161,8 +167,8 @@ async function searchMode(
     });
     // A phone list shows live threads only; an archived match stays on the
     // desktop's Archived group.
-    if (mode === "code") {
-      const result = decodeHostAnswer(CodeTranscriptSearch)(body);
+    if (mode === THREAD_ROUTE.checkout) {
+      const result = decodeHostAnswer(CheckoutTranscriptSearch)(body);
       return {
         status: "ready",
         truncated: result.truncated,
@@ -172,9 +178,9 @@ async function searchMode(
       };
     }
     const result =
-      mode === "work"
-        ? decodeHostAnswer(WorkTranscriptSearch)(body)
-        : decodeHostAnswer(ChatTranscriptSearch)(body);
+      mode === THREAD_ROUTE.folder
+        ? decodeHostAnswer(FolderTranscriptSearch)(body)
+        : decodeHostAnswer(FolderlessTranscriptSearch)(body);
     return {
       status: "ready",
       truncated: result.truncated,

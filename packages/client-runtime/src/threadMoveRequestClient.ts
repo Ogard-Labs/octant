@@ -1,4 +1,11 @@
 import {
+  THREAD_COMMAND_PATH,
+  serializeThreadCommand,
+  THREAD_ROUTE,
+  THREAD_COMMAND,
+  THREAD_HEADERS,
+} from "@octant/contracts/thread-protocol";
+import {
   CodeEvidenceReference,
   CodeOperationResult,
   decodeCodeOperationCommand,
@@ -14,6 +21,7 @@ import {
   decodeReceivedMoves,
   type ReceivedMoves,
   decodePersonalMoveResult,
+  encodePersonalMoveCommand,
   type PersonalMoveCommand,
   PersonalMoveResult,
   decodeThreadMoveRequestOutcome,
@@ -23,6 +31,12 @@ import {
   type ThreadMoveRequestsRead,
 } from "@octant/contracts/thread-move-requests";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
+import {
+  moveReviewDestination,
+  resolveMoveComputer,
+  type MoveComputer,
+  type ThreadMovePrompt,
+} from "@octant/domain/thread-move-prompt";
 
 const READ_PATH = "/api/thread-move-requests";
 const COMMANDS_PATH = "/api/thread-move-requests/commands";
@@ -155,6 +169,9 @@ function checkedMoveReply(
   command: PersonalMoveCommand,
   reply: PersonalMoveResult,
 ): PersonalMoveResult {
+  const reviewing = moveReviewDestination(reply);
+  if (command.kind === "preview" && reviewing !== undefined && command.destination !== reviewing)
+    return { status: "refused", message: "Check the destination and review the move again." };
   if (
     reply.status === "refused" &&
     reply.setup &&
@@ -169,13 +186,14 @@ function checkedMoveReply(
     const selected = reply.selectedUntracked ?? [];
     const candidates = new Set(reply.untracked);
     if (
-      ((candidates.size || reply.excludedUntracked) && (!reply.code || !reply.selectedUntracked)) ||
+      ((candidates.size || reply.excludedUntracked) &&
+        (!reply.checkout || !reply.selectedUntracked)) ||
       selected.length !== requested.length ||
       selected.some((path, index) => requested[index] !== path || !candidates.has(path)) ||
       (command.selectedUntracked &&
         (command.destination !== reply.destination ||
-          command.projectChoice?.projectId !== reply.code?.project.projectId ||
-          command.projectChoice?.bindingRevisionId !== reply.code?.project.bindingRevisionId ||
+          command.projectChoice?.projectId !== reply.checkout?.project.projectId ||
+          command.projectChoice?.bindingRevisionId !== reply.checkout?.project.bindingRevisionId ||
           command.projectChoice?.projectId !== reply.projectChoice?.projectId ||
           command.projectChoice?.bindingRevisionId !== reply.projectChoice?.bindingRevisionId))
     )
@@ -200,7 +218,7 @@ export async function requestPersonalMove(
         "x-octant-window-capability": options.windowCapability,
         "content-type": "application/json",
       },
-      body: JSON.stringify(command),
+      body: JSON.stringify(encodePersonalMoveCommand(command)),
     });
     if (!response.ok) return unavailable;
     return checkedMoveReply(command, decodePersonalMoveResult(await response.json()));
@@ -219,6 +237,58 @@ export type MobilePersonalMoveAnswer =
   | { readonly kind: "result"; readonly result: PersonalMoveResult }
   | { readonly kind: "update-host" | "not-allowed" | "unconfirmed" };
 
+/** A composer request never goes on the wire. Resolve it against this thread's
+ * current move grants and ask only for the same review the picker would show. */
+export async function previewPromptedMove(
+  threadId: string,
+  target: ThreadMovePrompt["target"],
+  read: (
+    command: Extract<PersonalMoveCommand, { kind: "inspect" | "preview" }>,
+  ) => Promise<MobilePersonalMoveAnswer>,
+): Promise<MobilePersonalMoveAnswer & { readonly refusedAt?: MoveComputer }> {
+  const refused = (message: string): MobilePersonalMoveAnswer => ({
+    kind: "result",
+    result: { status: "refused", message },
+  });
+  const current = await read({ kind: "inspect", threadId });
+  if (current.kind !== "result" || current.result.status !== "available") return current;
+  const computer = resolveMoveComputer(current.result.computers, target);
+  if (!computer)
+    return refused(
+      "Choose one computer from the @ list or check its move permissions in Computers & devices.",
+    );
+  const command = { kind: "preview", threadId, destination: computer.memberId } as const;
+  let answer = await read(command);
+  // An existing @computer chip names a particular Project. Never substitute
+  // another one, even if the receiver offers only one match.
+  if ("projectId" in target && answer.kind === "result") {
+    const mismatch =
+      "That Project can't take this thread. Check the Project on the other computer.";
+    if (answer.result.status === "projects") {
+      const found = answer.result.projects.find((item) => item.projectId === target.projectId);
+      if (!found) return refused(mismatch);
+      const { projectId, bindingRevisionId } = found;
+      answer = await read({ ...command, projectChoice: { projectId, bindingRevisionId } });
+    }
+    if (answer.kind === "result") {
+      const { result } = answer;
+      if (
+        result.status === "projects" ||
+        result.status === "scratch" ||
+        (result.status === "preview" &&
+          (result.checkout ?? result.folder)?.project.projectId !== target.projectId) ||
+        (result.status === "refused" && result.setup)
+      )
+        return refused(mismatch);
+    }
+  }
+  // A separate Git handover is available only after a real destination
+  // refused a preview. Failed lookups and Project mismatches have no target.
+  return answer.kind === "result" && answer.result.status === "refused"
+    ? { ...answer, refusedAt: computer }
+    : answer;
+}
+
 /** A phone the host's person paired directly at Full; the host decides. */
 export async function requestMobilePersonalMove(
   transport: MobileRemoteTransport,
@@ -233,7 +303,7 @@ export async function requestMobilePersonalMove(
     const response = await transport.authenticatedFetch({
       method: "POST",
       path: PERSONAL_MOVE_COMMAND_PATH,
-      body: JSON.stringify(command),
+      body: JSON.stringify(encodePersonalMoveCommand(command)),
       contentType: "application/json",
       ...(signal === undefined ? {} : { signal }),
     });
@@ -250,18 +320,33 @@ export async function requestMobilePersonalMove(
 type MovePreview = Extract<PersonalMoveResult, { status: "preview" }>;
 type MoveComplete = Extract<PersonalMoveResult, { status: "complete" }>;
 
-/** The mode a reviewed move continues in; the preview names Work and Code by their Project. */
-export const movedMode = (
-  preview: Pick<MovePreview, "code" | "work">,
-): MovedThreadReference["mode"] => (preview.code ? "code" : preview.work ? "work" : "chat");
+const CONTINUE_MOVE = {
+  [THREAD_ROUTE.text]: { continueText: true },
+  [THREAD_ROUTE.folder]: { continueFolder: true },
+  [THREAD_ROUTE.checkout]: { continueCheckout: true },
+} as const;
 
-/** The one message a completed move lets its confirmer send, where the reply names exactly one. */
+/** The confirmer asks for exactly one first message on the reviewed route. */
+export function moveContinuation(route: MovedThreadReference["mode"]) {
+  return CONTINUE_MOVE[route];
+}
+
+export type MovedFirstMessage = NonNullable<
+  MoveComplete["nextText" | "nextFolder" | "nextCheckout"]
+>;
+
+/** A conflicting or mismatched reply cannot authorize another submission. */
 export function movedFirstMessage(
-  mode: MovedThreadReference["mode"],
-  { nextChat, nextWork, nextCode }: MoveComplete,
-): MoveComplete["nextChat"] | MoveComplete["nextCode"] {
-  if ([nextChat, nextWork, nextCode].filter(Boolean).length !== 1) return undefined;
-  return mode === "code" ? nextCode : mode === "work" ? nextWork : nextChat;
+  route: MovedThreadReference["mode"],
+  reply: MoveComplete,
+): MovedFirstMessage | undefined {
+  const messages = {
+    [THREAD_ROUTE.text]: reply.nextText,
+    [THREAD_ROUTE.folder]: reply.nextFolder,
+    [THREAD_ROUTE.checkout]: reply.nextCheckout,
+  };
+  if (Object.values(messages).filter(Boolean).length !== 1) return undefined;
+  return messages[route];
 }
 
 /**
@@ -279,10 +364,10 @@ export async function sendMovedMessage(input: {
 }): Promise<boolean> {
   const { preview, threadId, next, instruction, signal } = input;
   const { destination } = preview;
-  if (preview.code)
+  if (preview.checkout)
     return (
       "checkoutId" in next &&
-      submitMovedCodeMessage({
+      submitMovedCheckoutMessage({
         transport: input.transport,
         destination,
         threadId,
@@ -293,39 +378,39 @@ export async function sendMovedMessage(input: {
     );
   const transport = input.transport();
   if (transport?.hostId !== destination || signal.aborted) return false;
-  const { work } = preview;
+  const folder = preview.folder;
   const response = await transport.authenticatedFetch({
     method: "POST",
-    path: work ? "/api/work/turns" : "/api/chat/commands",
+    path: folder ? THREAD_COMMAND_PATH.startFolderTurn : THREAD_COMMAND_PATH.text,
     signal,
     headers: { "content-type": "application/json" },
-    body: JSON.stringify(
-      work
+    body: serializeThreadCommand(
+      folder
         ? {
-            kind: "start-work-thread-turn",
+            kind: THREAD_COMMAND.folder.startTurn,
             threadId,
             requestId: next.submissionId,
             turnId: next.submissionId,
             prompt: instruction,
             expectedFirstTurn: {
               threadVersion: next.expectedVersion,
-              projectVersion: work.project.version,
-              providerVersion: work.project.providerVersion,
+              projectVersion: folder.project.version,
+              providerVersion: folder.project.providerVersion,
             },
             authority: {
               hostId: "local",
-              projectId: work.project.projectId,
-              bindingRevisionId: work.project.bindingRevisionId,
+              projectId: folder.project.projectId,
+              bindingRevisionId: folder.project.bindingRevisionId,
               workingDirectory: ".",
               confinementPosture: "project-root-confined",
               providerInstanceId: preview.provider,
               modelId: preview.model,
             },
           }
-        : { kind: "send-chat-turn", threadId, ...next, prompt: instruction },
+        : { kind: THREAD_COMMAND.text.sendTurn, threadId, ...next, prompt: instruction },
     ),
   });
-  if (!response.ok || !work) return response.ok;
+  if (!response.ok || !folder) return response.ok;
   const receipt: unknown = await response.json();
   if (
     !receipt ||
@@ -351,11 +436,11 @@ export async function sendMovedMessage(input: {
 // Staging the person's message and starting the turn are separate direct
 // requests. A disconnected pairing or an ambiguous reply must never trigger
 // a resend, including a retry with a different command shape.
-export async function submitMovedCodeMessage(input: {
+export async function submitMovedCheckoutMessage(input: {
   readonly transport: () => FederatedRemoteTransport | undefined;
   readonly destination: string;
   readonly threadId: string;
-  readonly next: NonNullable<Extract<PersonalMoveResult, { status: "complete" }>["nextCode"]>;
+  readonly next: NonNullable<MoveComplete["nextCheckout"]>;
   readonly instruction: string;
   readonly signal: AbortSignal;
 }) {
@@ -367,7 +452,7 @@ export async function submitMovedCodeMessage(input: {
   const staged = await target.authenticatedFetch({
     method: "PUT",
     path: "/api/code/evidence",
-    headers: { "x-octant-code-thread-id": threadId },
+    headers: { [THREAD_HEADERS.checkout.threadId]: threadId },
     contentType: "text/plain; charset=utf-8",
     body: instruction,
     signal,
@@ -394,9 +479,9 @@ export async function submitMovedCodeMessage(input: {
   if (signal.aborted || current?.hostId !== destination) return false;
   const response = await current.authenticatedFetch({
     method: "POST",
-    path: "/api/code/commands",
+    path: THREAD_COMMAND_PATH.checkout,
     headers: { "content-type": "application/json" },
-    body: JSON.stringify(command),
+    body: serializeThreadCommand(command),
     signal,
   });
   if (!response.ok) return false;
@@ -413,7 +498,7 @@ export async function submitMovedCodeMessage(input: {
 // Use the same owner-authorized Project command as a new No project
 // thread. Even a cancelled review must not disclose its title.
 export async function createMoveScratchFolder(transport: FederatedRemoteTransport) {
-  const { createMobileScratchProject } = await import("./mobileWorkClient");
+  const { createMobileScratchProject } = await import("./mobileFolderThreadClient");
   const projectId = globalThis.crypto.randomUUID();
   const result = await createMobileScratchProject(transport, {
     projectId,

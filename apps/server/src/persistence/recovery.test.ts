@@ -299,7 +299,7 @@ describe("database recovery", () => {
     connection.prepare("DELETE FROM aggregate_heads").run();
     connection
       .prepare(
-        "INSERT INTO aggregate_heads (aggregate_type, aggregate_id, aggregate_version, last_sequence) VALUES (?, ?, ?, ?)",
+        "INSERT INTO aggregate_heads (stream, aggregate_id, aggregate_version, last_sequence) VALUES (?, ?, ?, ?)",
       )
       .run("orphan", "00000000-0000-4000-8000-000000000799", 3, 2);
 

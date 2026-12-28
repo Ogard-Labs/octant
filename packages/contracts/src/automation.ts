@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "./threadProtocol";
+import { FolderBoundRoute, ThreadRoute } from "./threadRoute";
 import {
   AutomationId,
   AutomationLocalTime,
@@ -35,7 +37,7 @@ import { Schema } from "effect";
 import { AgentProfileId } from "./agentProfile";
 import { AgentRunAuthority } from "./agentRun";
 import { personDecides } from "./hostAnswer";
-import { CodeCheckoutId, CodeRepositoryId, WorktreeReceiptId } from "./code";
+import { CodeCheckoutId, CodeRepositoryId, WorktreeReceiptId } from "./checkoutThreads";
 import { ActorId, AggregateVersion, UtcTimestamp } from "./events";
 import { HostId } from "./host";
 import { BindingReceiptId, BindingRevisionId, ProjectId } from "./projects";
@@ -272,7 +274,7 @@ export type AutomationWeeklyResolution = typeof AutomationWeeklyResolution.Type;
 export const AutomationThreadFinishedTrigger = Schema.Struct({
   kind: Schema.Literal("thread-finished"),
   targetThreadId: AutomationThreadId,
-  targetMode: Schema.Literals(["chat", "work", "code"]),
+  targetMode: ThreadRoute,
   targetProjectId: ProjectId,
   /** Optional hub member owning the target thread; omitted for local waits. */
   targetMemberId: Schema.optional(HostId),
@@ -295,7 +297,7 @@ export type AutomationThreadFinishedTrigger = typeof AutomationThreadFinishedTri
 const AutomationFinishWaitSpecFields = {
   waitId: AutomationFinishWaitId,
   targetThreadId: AutomationThreadId,
-  targetMode: Schema.Literals(["chat", "work", "code"]),
+  targetMode: ThreadRoute,
   targetProjectId: ProjectId,
   targetMemberId: Schema.optional(HostId),
   targetMemberName: Schema.optional(boundedText(128)),
@@ -322,7 +324,7 @@ export type AutomationTrigger = typeof AutomationTrigger.Type;
 
 // ── Authority, principal, and binding receipts ─────────────────────────────
 
-export const AutomationMode = Schema.Literals(["chat", "work", "code"]);
+export const AutomationMode = ThreadRoute;
 export type AutomationMode = typeof AutomationMode.Type;
 
 /**
@@ -331,8 +333,8 @@ export type AutomationMode = typeof AutomationMode.Type;
  * return to a thread of any mode, Chat included (maintainer decision,
  * 2026-11-21), so it takes {@link AutomationMode}.
  */
-export const AutomationThreadMode = Schema.Literals(["work", "code"]);
-export type AutomationThreadMode = typeof AutomationThreadMode.Type;
+export const AutomationThreadRoute = FolderBoundRoute;
+export type AutomationThreadRoute = typeof AutomationThreadRoute.Type;
 
 const AutomationLocalUserPrincipal = Schema.Struct({
   kind: Schema.Literal("local-user"),
@@ -508,16 +510,16 @@ export const AutomationAuthority = AgentRunAuthority;
 export type AutomationAuthority = AgentRunAuthority;
 
 export const AutomationBindingReceipt = Schema.Union([
-  // A Chat Project holds no folder, so its receipt names only the Project
+  // A memory Project holds no folder, so its receipt names only the Project
   // version the person saw.
   Schema.Struct({
-    kind: Schema.Literal("chat"),
+    kind: Schema.Literal(THREAD_ROUTE.text),
     hostId: HostId,
     projectId: ProjectId,
     projectVersion: AggregateVersion,
   }),
   Schema.Struct({
-    kind: Schema.Literal("work"),
+    kind: Schema.Literal(THREAD_ROUTE.folder),
     hostId: HostId,
     projectId: ProjectId,
     projectVersion: AggregateVersion,
@@ -525,7 +527,7 @@ export const AutomationBindingReceipt = Schema.Union([
     bindingReceiptId: BindingReceiptId,
   }),
   Schema.Struct({
-    kind: Schema.Literal("code"),
+    kind: Schema.Literal(THREAD_ROUTE.checkout),
     hostId: HostId,
     projectId: ProjectId,
     projectVersion: AggregateVersion,
@@ -687,8 +689,8 @@ export type AutomationRunFailureReason = typeof AutomationRunFailureReason.Type;
 
 /**
  * A person's per-routine choice to run at the level its Project's new threads
- * start at (the Code Project's mode or Settings › Threads › Access, or
- * Settings › Threads for a Work Project), Full access included, instead of
+ * start at (the checkout Project's mode or Settings › Threads › Access, or
+ * Settings › Threads for a folder Project), Full access included, instead of
  * asking first. Absent asks first, as every routine did before. Only a person
  * at a window on this host sets it; a routine an agent proposed never has it.
  * It is part of the definition, so every change to it is journaled.
@@ -776,7 +778,7 @@ const AutomationWorkflowBinding = Schema.Struct({
 
 const AutomationWorkflowDefinitionFields = {
   ...AutomationDefinitionSharedFields,
-  mode: Schema.Literals(["work", "code"]),
+  mode: FolderBoundRoute,
   targetPolicy: Schema.Literal("workflow-run"),
   workflow: AutomationWorkflowBinding,
   taskPrompt: Schema.optionalKey(Schema.Never),
@@ -817,7 +819,7 @@ function automationProjectBindingMatches(definition: {
   );
 }
 
-function automationAuthorityIsChat(authority: AgentRunAuthority): boolean {
+function automationAuthorityIsFolderless(authority: AgentRunAuthority): boolean {
   return !authority.filesystem && !authority.shell && !authority.git && !authority.subagents;
 }
 
@@ -828,10 +830,10 @@ function automationDefinitionDraftMatchesPolicy(definition: AutomationDefinition
     // Chat has no file or event routines, in a thread or not.
     ((definition.trigger.kind === "file-arrival" ||
       definition.trigger.kind === "integration-event") &&
-      definition.mode === "chat") ||
+      definition.mode === THREAD_ROUTE.text) ||
     (definition.trigger.kind === "thread-finished" &&
       definition.targetPolicy === "new-thread" &&
-      definition.mode === "chat") ||
+      definition.mode === THREAD_ROUTE.text) ||
     definition.executionProfile.hostId !== definition.hostId ||
     definition.executionProfile.mode !== definition.mode ||
     definition.executionProfile.projectId !== definition.projectId ||
@@ -852,18 +854,18 @@ function automationDefinitionDraftMatchesPolicy(definition: AutomationDefinition
     (definition.sessionPolicy !== undefined && !automationRunsInThread(definition)) ||
     // A playbook runs in the coordinator thread that keeps it.
     (definition.playbookName !== undefined &&
-      (definition.targetPolicy !== "same-thread" || definition.mode !== "code")) ||
+      (definition.targetPolicy !== "same-thread" || definition.mode !== THREAD_ROUTE.checkout)) ||
     // One level choice at most: follow the Project's, or name one.
     (definition.projectLevel !== undefined && definition.runLevel !== undefined) ||
     // Chat has no level to pick, and its routine, a follow-up included,
     // keeps Chat's authority: no folder, shell, or Git, and no subagents.
-    (definition.mode === "chat" &&
+    (definition.mode === THREAD_ROUTE.text &&
       (definition.projectLevel !== undefined ||
         definition.runLevel !== undefined ||
         definition.quietWhenNothingToDo !== undefined ||
         definition.agentMerge !== undefined ||
-        !automationAuthorityIsChat(definition.authorityProfile.requested) ||
-        !automationAuthorityIsChat(definition.authorityProfile.effective)))
+        !automationAuthorityIsFolderless(definition.authorityProfile.requested) ||
+        !automationAuthorityIsFolderless(definition.authorityProfile.effective)))
   ) {
     return false;
   }
@@ -1706,21 +1708,21 @@ export type AutomationSummary = typeof AutomationSummary.Type;
 // ── Routine proposals from a thread ────────────────────────────────────────
 
 export const ROUTINE_PROPOSAL_TOOL_NAME = "octant_propose_routine";
-/** The tool a Work or Code thread's agent reads routines with and asks the person to change one. */
+/** The tool a folder or checkout thread's agent reads routines with and asks the person to change one. */
 export const ROUTINES_TOOL_NAME = "octant_routines";
 
 export const RoutineProposalId = brandedUuid("RoutineProposalId");
 export type RoutineProposalId = typeof RoutineProposalId.Type;
 
 /**
- * A routine a Work or Code thread's agent proposed, waiting for the person.
+ * A routine a folder or checkout thread's agent proposed, waiting for the person.
  * It names only what the agent chose; the Project, mode, profile, and
  * authority are the host's, resolved from the thread when the person confirms.
  */
 export const RoutineProposal = Schema.Struct({
   proposalId: RoutineProposalId,
   threadId: AutomationThreadId,
-  /** Chat only for a follow-up a person set up from a Chat thread. */
+  /** Chat only for a follow-up a person set up from a text thread. */
   mode: AutomationMode,
   projectId: ProjectId,
   displayName: boundedText(MAX_AUTOMATION_DISPLAY_NAME_LENGTH),
@@ -1748,7 +1750,7 @@ export const RoutineProposal = Schema.Struct({
 export type RoutineProposal = typeof RoutineProposal.Type;
 
 /**
- * A Work or Code thread's agent asking the person to pause or archive one
+ * A folder or checkout thread's agent asking the person to pause or archive one
  * routine, waiting for the person like a proposal. It changes nothing: only
  * the person's confirmation does, as that person's own pause or archive.
  */
@@ -1756,7 +1758,7 @@ export const RoutineChangeRequest = Schema.Struct({
   kind: Schema.Literal("routine-change-request"),
   proposalId: RoutineProposalId,
   threadId: AutomationThreadId,
-  mode: AutomationThreadMode,
+  mode: AutomationThreadRoute,
   projectId: ProjectId,
   automationId: AutomationId,
   change: Schema.Literals(["pause", "archive"]),
@@ -1897,7 +1899,7 @@ export type AutomationFollowUpRequest = typeof AutomationFollowUpRequest.Type;
 /**
  * A person creating a routine from a thread's Environment. Like a confirmed
  * proposal, the host builds it from the thread's own facts; the body names
- * only the thread and what the person chose. A Chat thread's routine runs in
+ * only the thread and what the person chose. A text thread's routine runs in
  * that thread: a Chat routine that starts a new thread per run is made in
  * Automation Center.
  */
@@ -1919,9 +1921,9 @@ export const AutomationThreadRoutineRequest = Schema.Struct({
 }).check(
   Schema.makeFilter(
     (request) =>
-      request.mode !== "chat" ||
+      request.mode !== THREAD_ROUTE.text ||
       (request.targetPolicy === "same-thread" && request.quietWhenNothingToDo === undefined),
-    { message: "A Chat thread's routine runs in that thread." },
+    { message: "A routine from a text conversation runs in that same thread." },
   ),
 );
 export type AutomationThreadRoutineRequest = typeof AutomationThreadRoutineRequest.Type;
@@ -1930,7 +1932,7 @@ export const AutomationQuery = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("list-automations"),
     hostId: HostId,
-    mode: Schema.Literals(["all", "chat", "work", "code"]),
+    mode: Schema.Literals(["all", THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
     projectId: Schema.optional(ProjectId),
     search: Schema.optional(boundedText(128)),
     limit: Schema.Int.check(

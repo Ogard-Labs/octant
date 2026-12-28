@@ -1,14 +1,16 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   AggregateVersion,
   CoordinatorWorkerChoice,
+  Thread,
   ThreadBoardPullRequestSummaries,
   ThreadLinkedIssue,
   ThreadLiveStep,
   ThreadTouchedIssues,
   ThreadUsageLimited,
 } from "@octant/contracts";
-import type { CodeCheckWait } from "@octant/contracts/code";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { CodeCheckWait } from "@octant/contracts/checkout-threads";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   hasTurnStop,
   threadLimitHolds,
@@ -21,20 +23,9 @@ import type {
 
 export type NavigationAvailability = "available" | "disabled" | "unavailable" | "unauthorized";
 
-/**
- * Destinations the sidebar can offer.
- *
- * Every id here renders somewhere. Three earlier ones did not: `search` is an
- * icon in the mode switcher rather than a list row, and `threads` and
- * `recent-chats` both described flat thread lists that `ProjectSidebarSection`
- * already renders nested under Projects — emitting either would have shown the
- * same threads twice. A model that describes rows the shell refuses to build
- * reads as a missing feature to whoever finds it next.
- */
+/** Thread creation has a single destination. Project rows carry their own resource bindings. */
 export type SidebarNavigationDescriptorId =
-  | "new-chat"
-  | "new-work-thread"
-  | "new-code-thread"
+  | "new-thread"
   | "agents"
   | "automations"
   | "artifact-library"
@@ -63,7 +54,6 @@ export interface SidebarNavigationDescriptor {
 }
 
 export interface SidebarNavigationInput {
-  readonly activeMode: OctantMode;
   readonly createThread: NavigationAvailability;
   /**
    * The Inbox converges what already waits on the user — blocked and finished
@@ -101,7 +91,7 @@ export function sameLiveTurn(a: LiveTurnFacts | undefined, b: LiveTurnFacts | un
   );
 }
 
-export interface ChatThreadNavigationSource {
+export interface FolderlessThreadNavigationSource {
   readonly toolsOff?: true;
   readonly executing?: boolean;
   /**
@@ -137,7 +127,7 @@ export interface ChatThreadNavigationSource {
   readonly updatedAt?: string;
   /** Completed and snoozed rest carried from the host's thread record. */
   readonly completedAt?: string | undefined;
-  readonly snooze?: ChatThreadNavigationItem["snooze"] | undefined;
+  readonly snooze?: ThreadNavigationItem["snooze"] | undefined;
   /** The person pinned the thread to the sidebar; absent when not, and from an older host. */
   readonly pinned?: boolean | undefined;
   /** A person turned off Continue after restart for this thread. */
@@ -181,10 +171,13 @@ export interface ThreadCheckoutChip {
   readonly label: string;
 }
 
-export interface ChatThreadNavigationItem {
+export interface ThreadNavigationItem {
   /** The owning mode when rows from different lists are shown together. */
-  readonly mode?: OctantMode;
+  readonly mode?: ThreadRoute;
   readonly toolsOff?: true;
+  /** Preserve live state when a checkout's attention dot can also mean a follow-up. */
+  readonly lifecycle?: Thread["lifecycle"];
+  readonly awaitingInput?: boolean;
   /** A row read from the host's archive, which can be opened or restored and nothing else. */
   readonly archived?: true;
   /** Absent leaves the row's dot idle rather than inventing a state. */
@@ -208,15 +201,15 @@ export interface ChatThreadNavigationItem {
    */
   readonly latestTurnFailed?: true;
   /**
-   * Which stop the row's failure or usage-limit stop is: the Chat attempt or
-   * the Work turn. A retry or a later turn that stops again names a new one,
+   * Which stop the row's failure or usage-limit stop is: the folderless attempt or
+   * the folder turn. A retry or a later turn that stops again names a new one,
    * so it is announced even when no read saw the thread running between them,
    * and this client announces each one once across window loads. Absent from
    * an older host.
    */
   readonly stopId?: string;
   /**
-   * Between turns the thread waits on something outside it (a Code thread's
+   * Between turns the thread waits on something outside it (a checkout thread's
    * pull request), since this time. Absent while it works or needs the person.
    */
   readonly waitingSince?: string;
@@ -226,7 +219,7 @@ export interface ChatThreadNavigationItem {
   readonly checkoutChip?: ThreadCheckoutChip;
   readonly followUp?: boolean;
   /**
-   * A dated line in a Work Project's `STATUS.md` that has passed or is near,
+   * A dated line in a folder Project's `STATUS.md` that has passed or is near,
    * carried on the Project's newest open thread so the inbox can surface the
    * reminder. Absent on Chat and Code rows.
    */
@@ -237,7 +230,7 @@ export interface ChatThreadNavigationItem {
   };
   /**
    * The visible thread this one was forked or branched from. Absent when the
-   * thread started on its own. Work threads never carry this: they have no
+   * thread started on its own. Folder threads never carry this: they have no
    * fork provenance.
    */
   readonly lineageParentThreadId?: string;
@@ -250,8 +243,8 @@ export interface ChatThreadNavigationItem {
   /**
    * The exact linked pull requests the host joined for a Code row, from its
    * cached snapshot. Absent when there are none, when GitHub authority is
-   * gone, or on Chat and Work rows: a Work thread has no authoritative link to
-   * the Code thread that carries its pull request, so it shows none rather
+   * gone, or on Chat and Work rows: a folder thread has no authoritative link to
+   * the checkout thread that carries its pull request, so it shows none rather
    * than a guess — the same closed door the Work board keeps.
    */
   readonly pullRequests?: ThreadBoardPullRequestSummaries;
@@ -273,12 +266,12 @@ export interface ChatThreadNavigationItem {
   /** When the person completed the thread. Absent while it is in play. */
   readonly completedAt?: string;
   /**
-   * A legacy Done mark on a Code thread.
+   * A legacy Done mark on a checkout thread.
    * Reopen clears it. Absent on Chat and Work rows.
    */
   readonly markedDone?: boolean;
   /**
-   * A person marked this Work thread Done. Reopen clears it, so an Undo of a
+   * A person marked this folder thread Done. Reopen clears it, so an Undo of a
    * reopen marks it Done again. Absent on Chat and Code rows.
    */
   readonly workDone?: boolean;
@@ -343,7 +336,7 @@ export interface ChatThreadNavigationItem {
 }
 
 /** The same activity precedence applies in the Project tree and Activity view. */
-export function threadRowActivity(thread: ChatThreadNavigationItem): ThreadRowActivity {
+export function threadRowActivity(thread: ThreadNavigationItem): ThreadRowActivity {
   const activity =
     thread.activity ??
     (thread.followUp === true ? "attention" : thread.unread === true ? "unread" : "idle");
@@ -363,7 +356,7 @@ export function sidebarThreadStatusInput(row: {
   readonly unread: boolean;
   readonly woke: boolean;
   readonly limited?: ThreadUsageLimited | undefined;
-  readonly shelf?: ChatThreadNavigationItem["shelf"] | undefined;
+  readonly shelf?: ThreadNavigationItem["shelf"] | undefined;
   readonly now?: number | undefined;
   readonly waitingSince?: string | undefined;
   /** The host's own report that the latest turn failed; never inferred. */
@@ -387,7 +380,7 @@ export function sidebarThreadStatusInput(row: {
 
 /** The same facts for a navigation item the sidebar has not drawn yet. */
 export function threadRowStatusInput(
-  thread: ChatThreadNavigationItem,
+  thread: ThreadNavigationItem,
   now: number = Date.now(),
 ): SidebarThreadStatusInput {
   return sidebarThreadStatusInput({
@@ -402,9 +395,9 @@ export function threadRowStatusInput(
   });
 }
 
-export function buildChatThreadNavigation(
-  threads: ReadonlyArray<ChatThreadNavigationSource>,
-): ReadonlyArray<ChatThreadNavigationItem> {
+export function buildFolderlessThreadNavigation(
+  threads: ReadonlyArray<FolderlessThreadNavigationSource>,
+): ReadonlyArray<ThreadNavigationItem> {
   return threads.map((thread) => ({
     ...(thread.toolsOff === true ? { toolsOff: true as const } : {}),
     ...(thread.awaitingInput === true
@@ -448,9 +441,7 @@ export function buildChatThreadNavigation(
 }
 
 const descriptors = {
-  "new-chat": { id: "new-chat", label: "New thread" },
-  "new-work-thread": { id: "new-work-thread", label: "New thread" },
-  "new-code-thread": { id: "new-code-thread", label: "New thread" },
+  "new-thread": { id: "new-thread", label: "New thread" },
   inbox: { id: "inbox", label: "Inbox" },
   todos: { id: "todos", label: "To-dos" },
   automations: { id: "automations", label: "Automations" },
@@ -465,25 +456,12 @@ const descriptors = {
   projects: { id: "projects", label: "Projects" },
 } as const satisfies Record<SidebarNavigationDescriptorId, SidebarNavigationDescriptor>;
 
-/** The new-thread row of the mode in front: the one row that differs between modes. */
-function newThreadRowId(activeMode: OctantMode): SidebarNavigationDescriptorId {
-  return activeMode === "chat"
-    ? "new-chat"
-    : activeMode === "work"
-      ? "new-work-thread"
-      : "new-code-thread";
-}
-
-/**
- * The places are the same whichever kind of thread is in front, so opening a
- * Chat or Work thread moves nothing on the rail (maintainer decision,
- * 2026-12-23). The delivery pages read this host's Projects, never the thread.
- */
+/** The delivery pages read this host's Projects independently of the open thread. */
 export function buildSidebarNavigation(
   input: SidebarNavigationInput,
 ): ReadonlyArray<SidebarNavigationDescriptor> {
   return [
-    ...(input.createThread === "available" ? [descriptors[newThreadRowId(input.activeMode)]] : []),
+    ...(input.createThread === "available" ? [descriptors["new-thread"]] : []),
     ...(input.inbox === "available" ? [descriptors.inbox] : []),
     ...(input.githubIssues === "available" ? [descriptors["github-issues"]] : []),
     ...(input.pullRequests === "available" ? [descriptors["pull-requests"]] : []),
@@ -615,13 +593,10 @@ export interface SidebarDestinationLayout {
   >;
 }
 
-function destinationRowId(
-  id: SidebarDestinationId,
-  activeMode: OctantMode,
-): SidebarNavigationDescriptorId | undefined {
+function destinationRowId(id: SidebarDestinationId): SidebarNavigationDescriptorId | undefined {
   switch (id) {
     case "new-thread":
-      return newThreadRowId(activeMode);
+      return id;
     case "inbox":
       return "inbox";
     // The active thread's side panel and never a place of its own: on the rail
@@ -665,12 +640,10 @@ function destinationRowId(
  * rail under a More row, or in the account menu as they did before it shipped.
  */
 export function layoutSidebarDestinations({
-  activeMode,
   input,
   customization,
   moreEnabled,
 }: {
-  readonly activeMode: OctantMode;
   readonly input: SidebarNavigationInput;
   readonly customization: SidebarDestinationCustomization;
   readonly moreEnabled: boolean;
@@ -687,7 +660,7 @@ export function layoutSidebarDestinations({
   for (const destination of sidebarDestinationOrder(customization)) {
     const visibility = sidebarDestinationVisibility(customization, destination.id);
     if (visibility === "hidden") continue;
-    const rowId = destinationRowId(destination.id, activeMode);
+    const rowId = destinationRowId(destination.id);
     if (rowId === undefined) continue;
     const descriptor = availableMenu.get(rowId);
     if (descriptor !== undefined && visibility === "menu") menuDestinations.push(descriptor);
@@ -697,7 +670,7 @@ export function layoutSidebarDestinations({
 }
 
 export interface SidebarThreadTarget {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
 }
 
@@ -738,16 +711,16 @@ export interface DrawnThread {
 /** Keyboard navigation uses the row's own route, just like a click. */
 export function drawnThreadToOpen(
   lists: {
-    readonly chat: ReadonlyArray<DrawnThread>;
-    readonly work: ReadonlyArray<DrawnThread>;
-    readonly code: ReadonlyArray<DrawnThread>;
+    readonly [THREAD_ROUTE.text]: ReadonlyArray<DrawnThread>;
+    readonly [THREAD_ROUTE.folder]: ReadonlyArray<DrawnThread>;
+    readonly [THREAD_ROUTE.checkout]: ReadonlyArray<DrawnThread>;
   },
   { mode, threadId }: SidebarThreadTarget,
 ):
   | {
       readonly threadId: string;
       readonly title: string;
-      readonly mode: OctantMode;
+      readonly mode: ThreadRoute;
       readonly projectId?: string;
     }
   | undefined {

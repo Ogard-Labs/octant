@@ -1,9 +1,9 @@
 import { StreamRepliesContext } from "./streamReplies";
-import type { ChatMessagePart } from "@octant/contracts/chat";
-import { resolveChatMessageParts } from "@octant/domain/chat-message-parts";
+import type { FolderlessMessagePart } from "@octant/contracts/folderless-threads";
+import { resolveFolderlessMessageParts } from "@octant/domain/folderless-message-parts";
 import { ChevronRight } from "../ui/icons";
 import { memo, useContext, useMemo, type ToggleEvent } from "react";
-import { ChatRichText } from "../chat/ChatRichText";
+import { FolderlessRichText } from "../folderless/FolderlessRichText";
 import { useTranscriptDisplayMask } from "./displayMask";
 import { thinkingPreviewLine, useReplyDisclosures } from "./replyDetail";
 import { SelectionThreadSurface } from "./SelectionThread";
@@ -20,7 +20,7 @@ export const AssistantMessageBody = memo(function AssistantMessageBody(props: {
   // A prefix can look harmless until the rest of a credential arrives.
   const streaming = props.streaming === true;
   const body = useEvenReveal(mask && streaming ? "" : props.body, streaming && !mask);
-  const parts = useMemo(() => resolveChatMessageParts({ role: "assistant", body }), [body]);
+  const parts = useMemo(() => resolveFolderlessMessageParts({ role: "assistant", body }), [body]);
   if (mask && streaming) return null;
   // The parts, not the raw body: the parser leaves out what a person should
   // not read, such as a reply's follow-up suggestion block.
@@ -28,12 +28,12 @@ export const AssistantMessageBody = memo(function AssistantMessageBody(props: {
   if (prose.length === parts.length)
     return hidePartialAnswer ? null : (
       <SelectionThreadSurface>
-        <ChatRichText body={prose.join("\n\n")} />
+        <FolderlessRichText body={prose.join("\n\n")} />
       </SelectionThreadSurface>
     );
   return (
     <SelectionThreadSurface>
-      <div className="chat-transcript__parts">
+      <div className="conversation-transcript__parts">
         {parts.map((part, index) =>
           hidePartialAnswer && part.kind === "markdown" ? null : (
             <AssistantResponsePart key={`${part.kind}:${index}`} part={part} />
@@ -44,7 +44,7 @@ export const AssistantMessageBody = memo(function AssistantMessageBody(props: {
   );
 });
 
-function AssistantResponsePart(props: { readonly part: ChatMessagePart }) {
+function AssistantResponsePart(props: { readonly part: FolderlessMessagePart }) {
   const part = props.part;
   const mask = useTranscriptDisplayMask(part.kind === "reasoning" ? "markdown" : "literal");
   // Hooks run for prose parts too, so a part keeps its hook order if a
@@ -92,9 +92,9 @@ function AssistantResponsePart(props: { readonly part: ChatMessagePart }) {
         </summary>
         {/* Keep plain words for Find when closed. Only the masked scope
             needs to parse them before the disclosure opens. */}
-        <div className="thinking-body">{open ? <ChatRichText body={part.text} /> : text}</div>
+        <div className="thinking-body">{open ? <FolderlessRichText body={part.text} /> : text}</div>
       </details>
     );
   }
-  return <ChatRichText body={part.text} />;
+  return <FolderlessRichText body={part.text} />;
 }

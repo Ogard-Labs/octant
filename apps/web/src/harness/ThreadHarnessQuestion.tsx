@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useRetainQuestionnaireDrafts } from "../transcript/questionnaireDrafts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { HarnessQuestionFile, NativeHarnessSessionView } from "@octant/contracts";
@@ -21,7 +22,7 @@ export function threadLeadQuestion(view: NativeHarnessSessionView | null | undef
   if (
     view === null ||
     view === undefined ||
-    view.session.mode === "chat" ||
+    view.session.mode === THREAD_ROUTE.text ||
     view.session.status === "recovery-required"
   )
     return undefined;
@@ -29,7 +30,7 @@ export function threadLeadQuestion(view: NativeHarnessSessionView | null | undef
     (entry) =>
       entry.status === "pending" &&
       entry.source === undefined &&
-      (view.session.mode === "work" || entry.questionnaire !== undefined),
+      (view.session.mode === THREAD_ROUTE.folder || entry.questionnaire !== undefined),
   );
 }
 
@@ -126,7 +127,7 @@ export function ThreadHarnessAnsweredQuestions(props: {
 }) {
   const { view } = props;
   const submitted =
-    view?.session.mode === "chat"
+    view?.session.mode === THREAD_ROUTE.text
       ? []
       : (view?.questions.filter(
           (entry) =>

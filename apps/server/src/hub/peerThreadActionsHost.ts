@@ -1,18 +1,18 @@
 // The receiving computer's side of another member's agent acting on threads
 // here: it reads a target's mode and level, and runs each action through the
-// same Work and Code thread actions a Work turn uses on a thread in another
+// same folder and checkout thread actions a folder turn uses on a thread in another
 // Project, as the host's own scope with nobody to ask.
 
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
-  decodeCodeThreadId,
-  decodeWorkThreadId,
-  type CodeThread,
+  decodeThreadId,
+  type ThreadWithCheckout,
   type ProjectId,
   type SiblingThreadId,
-  type WorkAccess,
-  type WorkThread,
+  type FolderThreadAccess,
+  type ThreadWithFolderGrant,
 } from "@octant/contracts";
-import { permissionModeOf, workThreadAccessOfMode } from "@octant/domain";
+import { permissionModeOf, folderAccessOfMode } from "@octant/domain";
 import type {
   ExternalContentIngestionResult,
   RecordExternalContentIngestionInput,
@@ -30,13 +30,13 @@ import type { PeerThreadActionsJournal } from "./peerThreadActionsJournal";
 import type { PeerThreadActionsHostPort } from "./peerThreadsService";
 
 export interface PeerThreadActionsHostDependencies {
-  readonly readCodeThread: (threadId: string) => CodeThread | undefined;
-  readonly readWorkThread: (threadId: string) => WorkThread | undefined;
+  readonly readThreadWithCheckout: (threadId: string) => ThreadWithCheckout | undefined;
+  readonly readThreadWithFolderGrant: (threadId: string) => ThreadWithFolderGrant | undefined;
   readonly journal: Pick<PeerThreadActionsJournal, "startedBy" | "recordReceived">;
   /** Code's thread actions, bound once the Code runtime has wired. */
-  readonly code: () => ThreadActionsForCaller | undefined;
+  readonly [THREAD_ROUTE.checkout]: () => ThreadActionsForCaller | undefined;
   /** Work's thread actions and launch host, bound once Work has wired. */
-  readonly work: () =>
+  readonly [THREAD_ROUTE.folder]: () =>
     | {
         readonly actions: ThreadActionsForOutsideCaller;
         readonly launchHost: CrossProjectLaunchHost;
@@ -72,35 +72,35 @@ export function createPeerThreadActionsHost(
 ): PeerThreadActionsHostPort {
   const readThread = (projectId: ProjectId, threadId: SiblingThreadId) => {
     const id = String(threadId);
-    let code: CodeThread | undefined;
-    let work: WorkThread | undefined;
+    let checkoutThread: ThreadWithCheckout | undefined;
+    let folderThread: ThreadWithFolderGrant | undefined;
     try {
-      code = deps.readCodeThread(String(decodeCodeThreadId(id)));
+      checkoutThread = deps.readThreadWithCheckout(String(decodeThreadId(id)));
     } catch {
-      code = undefined;
+      checkoutThread = undefined;
     }
-    if (code === undefined) {
+    if (checkoutThread === undefined) {
       try {
-        work = deps.readWorkThread(String(decodeWorkThreadId(id)));
+        folderThread = deps.readThreadWithFolderGrant(String(decodeThreadId(id)));
       } catch {
-        work = undefined;
+        folderThread = undefined;
       }
     }
-    if (code !== undefined) {
-      return String(code.projectId) === String(projectId)
+    if (checkoutThread !== undefined) {
+      return String(checkoutThread.projectId) === String(projectId)
         ? {
-            mode: "code" as const,
-            level: workThreadAccessOfMode(permissionModeOf(code)),
-            providerInstanceId: code.providerInstanceId,
+            mode: THREAD_ROUTE.checkout,
+            level: folderAccessOfMode(permissionModeOf(checkoutThread)),
+            providerInstanceId: checkoutThread.providerInstanceId,
           }
         : undefined;
     }
-    if (work !== undefined) {
-      return String(work.projectId) === String(projectId)
+    if (folderThread !== undefined) {
+      return String(folderThread.projectId) === String(projectId)
         ? {
-            mode: "work" as const,
-            level: work.access,
-            providerInstanceId: work.providerInstanceId,
+            mode: THREAD_ROUTE.folder,
+            level: folderThread.access,
+            providerInstanceId: folderThread.providerInstanceId,
           }
         : undefined;
     }
@@ -123,10 +123,10 @@ export function createPeerThreadActionsHost(
           ? { projectId: String(input.projectId) }
           : { threadId: String(input.threadId) },
       );
-      const ceiling = (): WorkAccess => input.ceiling;
+      const ceiling = (): FolderThreadAccess => input.ceiling;
 
       if (input.operation === "launch") {
-        const launchHost = deps.work()?.launchHost;
+        const launchHost = deps[THREAD_ROUTE.folder]()?.launchHost;
         if (launchHost === undefined) return unavailable();
         const launch = createCrossProjectLaunch({
           uuid: deps.uuid,
@@ -170,7 +170,9 @@ export function createPeerThreadActionsHost(
         },
       };
       const port =
-        target.mode === "code" ? deps.code()?.(forCaller) : deps.work()?.actions(forCaller);
+        target.mode === THREAD_ROUTE.checkout
+          ? deps[THREAD_ROUTE.checkout]()?.(forCaller)
+          : deps[THREAD_ROUTE.folder]()?.actions(forCaller);
       if (port === undefined) return unavailable();
       const reference = `${String(threadId)}@${String(input.projectId)}`;
 
@@ -198,8 +200,8 @@ export function createPeerThreadActionsHost(
           ...(typeof input.fields.freshContext === "boolean"
             ? { freshContext: input.fields.freshContext }
             : {}),
-          // Carried as a turn here takes it: a Code thread holds its reply to
-          // it, and a Work thread refuses it in its own words.
+          // Carried as a turn here takes it: a checkout thread holds its reply to
+          // it, and a folder thread refuses it in its own words.
           ...(typeof outputSchema === "object" &&
           outputSchema !== null &&
           !Array.isArray(outputSchema)

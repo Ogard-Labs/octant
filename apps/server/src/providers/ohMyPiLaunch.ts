@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { OH_MY_PI_MINIMUM_VERSION } from "@octant/contracts/providers";
@@ -47,7 +48,7 @@ export function checkOhMyPiVersion(
 const reads = ["read", "grep", "glob"];
 export function ohMyPiTools(input: Launch) {
   const nativeTools =
-    input.mode === "chat"
+    input.mode === THREAD_ROUTE.text
       ? []
       : (input.executionPolicy === "plan" ? reads : [...reads, "edit", "write", "bash"]).filter(
           (name) => !input.blockedTools?.includes(name),
@@ -77,7 +78,7 @@ export function ohMyPiLaunch(
     "rpc",
     "--no-extensions",
     "--no-skills",
-    ...(skills && input.mode !== "chat" ? ["--skill", skills] : []),
+    ...(skills && input.mode !== THREAD_ROUTE.text ? ["--skill", skills] : []),
     "--no-lsp",
     "--no-pty",
     "--no-title",
@@ -85,10 +86,10 @@ export function ohMyPiLaunch(
     "--offline",
     // Otherwise OMP silently changes a Chat launched in its managed home to a temporary cwd.
     "--allow-home",
-    ...(input.mode === "chat"
+    ...(input.mode === THREAD_ROUTE.text
       ? []
       : (input.extraFolders ?? []).flatMap((folder) => ["--add-dir", folder])),
-    ...(input.mode === "chat" ? ["--no-rules", "--no-context-files"] : []),
+    ...(input.mode === THREAD_ROUTE.text ? ["--no-rules", "--no-context-files"] : []),
     "--session-dir",
     sessionDirectory,
     ...(input.ohMyPi?.probe

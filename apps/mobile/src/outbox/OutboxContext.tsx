@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   createContext,
   useCallback,
@@ -193,12 +194,12 @@ export function OutboxProvider(props: {
   rowsNow.current = { rows, knownToolsOff };
   const toolsOff = useCallback(
     (message: Pick<WaitingMessage, "hostId" | "mode" | "threadId">) =>
-      message.mode === "chat" &&
+      message.mode === THREAD_ROUTE.text &&
       (rowsNow.current.knownToolsOff(message.hostId, message.threadId) ||
         rowsNow.current.rows.some(
           (row) =>
             row.hostId === message.hostId &&
-            row.mode === "chat" &&
+            row.mode === THREAD_ROUTE.text &&
             row.threadId === message.threadId &&
             row.toolsOff,
         )),

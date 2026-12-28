@@ -16,7 +16,7 @@ afterEach(() => {
 const target = (suffix: string, title = "Current task") => ({
   title,
   posture: {
-    subject: { kind: "code-thread", threadId: `50000000-0000-4000-8000-00000000000${suffix}` },
+    subject: { kind: "thread.checkout", threadId: `50000000-0000-4000-8000-00000000000${suffix}` },
     posture: "approval-gated",
     persistence: "current-session",
     version: suffix.repeat(64),
@@ -87,7 +87,7 @@ async function press(label: string, index = 0) {
 
 describe("phone owner recovery across roster changes", () => {
   it("chooses a Work level, Plan offered among them, without adding a Code persistence grant", async () => {
-    const subject = { kind: "work-thread", threadId: "50000000-0000-4000-8000-000000000001" };
+    const subject = { kind: "thread.folder", threadId: "50000000-0000-4000-8000-000000000001" };
     const work = {
       title: "Work task",
       posture: { subject, posture: "ask-first", version: "b".repeat(64) },
@@ -95,7 +95,7 @@ describe("phone owner recovery across roster changes", () => {
     const { spoke, changePosture } = fixture("host", [work]);
     mount([spoke]);
     await press("Refresh access levels");
-    await press("Work thread: Work task");
+    await press("Thread: Work task");
     expect(buttons("Plan")).toHaveLength(1);
     expect(buttons("Auto")).toHaveLength(1);
     await press("Auto");

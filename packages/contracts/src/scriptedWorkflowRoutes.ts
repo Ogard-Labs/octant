@@ -1,3 +1,5 @@
+import { FolderBoundRoute } from "./threadRoute";
+import { THREAD_ROUTE } from "./threadProtocol";
 import {
   ScriptedWorkflowTriggerChoices,
   ScriptedWorkflowTriggerControl,
@@ -208,15 +210,15 @@ export const decodeScriptedWorkflowRouteCommand = Schema.decodeUnknownSync(
 
 const TurnIdText = Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(128));
 
-/** Asks whether a workflow run owns one turn: a Work thread's turn, or a Code thread's operation. */
+/** Asks whether a workflow run owns one turn: a folder thread's turn, or a checkout thread's operation. */
 export const ScriptedWorkflowRouteTurnOwnerQuery = Schema.Union([
   Schema.Struct({
-    mode: Schema.Literal("work"),
+    mode: Schema.Literal(THREAD_ROUTE.folder),
     threadId: TurnIdText,
     turnId: TurnIdText,
   }),
   Schema.Struct({
-    mode: Schema.Literal("code"),
+    mode: Schema.Literal(THREAD_ROUTE.checkout),
     threadId: TurnIdText,
     operationId: TurnIdText,
   }),
@@ -464,7 +466,7 @@ export const ScriptedWorkflowRouteRunSummary = Schema.Struct({
       until: Schema.optional(Schema.String),
       threadId: Schema.optional(Schema.String),
       /** The mode of `threadId`; an older host sends none and ran only Work steps. */
-      mode: Schema.optional(Schema.Literals(["work", "code"])),
+      mode: Schema.optional(FolderBoundRoute),
     }),
   ),
   /** The buttons the host's command rule admits now. A missing list means none. */
@@ -521,7 +523,10 @@ export const ScriptedWorkflowRouteStepSummary = Schema.Struct({
       position: Schema.Literals(["created", "sent", "running", "ended"]),
       since: Schema.optional(Schema.String),
       thread: Schema.optional(
-        Schema.Struct({ mode: Schema.Literals(["work", "code"]), threadId: Schema.String }),
+        Schema.Struct({
+          mode: FolderBoundRoute,
+          threadId: Schema.String,
+        }),
       ),
     }),
   ),

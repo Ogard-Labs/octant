@@ -59,10 +59,40 @@ async function seed(connection: SqliteConnection) {
     displayName: "Private rehearsal host",
     keyStore: { ensureKey: async () => ({ fingerprint: "a".repeat(64) }) },
   });
+  const values = ["first", "private-rehearsal-payload", "last"];
+  const aggregateId = randomUUID();
+  if (!usesStreamColumn(connection)) {
+    // The simulated previous host writes the schema it actually shipped.
+    // Constructing today's Journal would prepare queries for a missing column.
+    const insert = connection.prepare(`INSERT INTO event_journal (
+      event_id, aggregate_type, aggregate_id, aggregate_version, event_name, event_version,
+      host_id, correlation_id, actor_kind, actor_id, occurred_at, payload_json
+    ) VALUES (?, 'fixture', ?, ?, 'fixture.recorded', 1, ?, ?, 'system', ?, ?, ?)`);
+    connection.transaction(() => {
+      for (const [index, value] of values.entries()) {
+        insert.run(
+          randomUUID(),
+          aggregateId,
+          index + 1,
+          hostId,
+          randomUUID(),
+          randomUUID(),
+          clock(),
+          JSON.stringify({ value }),
+        );
+      }
+      connection
+        .prepare(`INSERT INTO aggregate_heads (aggregate_type, aggregate_id, aggregate_version, last_sequence)
+        SELECT aggregate_type, aggregate_id, aggregate_version, global_sequence
+        FROM event_journal ORDER BY global_sequence DESC LIMIT 1`)
+        .run();
+    })();
+    return;
+  }
   journal(connection).append({
-    aggregate: { aggregateType: "fixture", aggregateId: randomUUID() },
+    aggregate: { aggregateType: "fixture", aggregateId },
     expectedVersion: 0,
-    events: ["first", "private-rehearsal-payload", "last"].map((value) => ({
+    events: values.map((value) => ({
       eventId: randomUUID(),
       eventName: "fixture.recorded",
       eventVersion: 1,
@@ -75,17 +105,43 @@ async function seed(connection: SqliteConnection) {
   });
 }
 
+function usesStreamColumn(connection: SqliteConnection): boolean {
+  return (
+    connection
+      .prepare("SELECT 1 FROM pragma_table_info('event_journal') WHERE name = 'stream'")
+      .get() !== undefined
+  );
+}
+
 function snapshot(connection: SqliteConnection) {
   assert.equal(connection.pragma("integrity_check", { simple: true }), "ok");
   const identity = connection
     .prepare("SELECT * FROM host_identity_projection WHERE identity_key = 'host'")
     .get();
   assert.ok(identity);
-  const events = journal(connection).replay(
-    Schema.decodeUnknownSync(ReplayCursor)({ afterSequence: 0, limit: 100 }),
-  );
+  // Compare every original field across the upgrade and the rollback.
+  const events = connection
+    .prepare(`SELECT global_sequence, event_id, aggregate_type,
+      aggregate_id, aggregate_version, event_name, event_version, host_id, correlation_id,
+      causation_id, actor_kind, actor_id, actor_json, occurred_at, payload_json
+    FROM event_journal ORDER BY global_sequence`)
+    .all();
+  const heads = connection
+    .prepare(`SELECT aggregate_type, aggregate_id, aggregate_version, last_sequence
+    FROM aggregate_heads ORDER BY aggregate_type, aggregate_id`)
+    .all();
   assert.equal(events.length, 3);
-  return { identity, events };
+  assert.equal(heads.length, 1);
+  if (usesStreamColumn(connection)) {
+    const replayed = journal(connection).replay(
+      Schema.decodeUnknownSync(ReplayCursor)({ afterSequence: 0, limit: 100 }),
+    );
+    assert.deepEqual(
+      replayed.map((event) => event.payload),
+      [{ value: "first" }, { value: "private-rehearsal-payload" }, { value: "last" }],
+    );
+  }
+  return { identity, events, heads };
 }
 
 /** Use the real upgrade and persistence paths without sockets or service processes. */

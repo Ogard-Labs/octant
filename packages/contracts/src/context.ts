@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL } from "./threadProtocol";
 import { Schema } from "effect";
 import {
   AutoCompactIdleMinutes,
@@ -499,7 +500,7 @@ export const AGENT_RUN_USAGE_AGGREGATE_TYPE = "agent-run-usage";
 export const SHIELD_REVIEW_REQUEST_SHAPE = "shield-review";
 
 /**
- * The per-thread aggregate a Code thread's Shield reviews are journaled on,
+ * The per-thread aggregate a checkout thread's Shield reviews are journaled on,
  * apart from the thread's own versions. The usage ledger records each under
  * the reviewed thread, so the thread's and its Project's spend ceilings count
  * it.
@@ -515,7 +516,7 @@ export const PROVIDER_CLOUD_TURN_REQUEST_SHAPE = "provider-cloud-turn";
 
 /**
  * The per-thread aggregate a thread's distillation is journaled on. The usage
- * ledger records it under the distilled Chat, Work, or Code thread.
+ * ledger records it under the distilled text, folder or checkout thread.
  */
 export const PERSON_MEMORY_USAGE_AGGREGATE_TYPE = "person-memory-usage";
 
@@ -529,14 +530,14 @@ export const DECISION_REVIEW_USAGE_AGGREGATE_TYPE = "decision-review-usage";
 /**
  * One image described by the Sees images model for a thread whose model
  * cannot read images. Like a second opinion it has no context plan, and it is
- * recorded under the Chat, Work, or Code thread whose image it was.
+ * recorded under the text, folder or checkout thread whose image it was.
  */
 export const IMAGE_DESCRIPTION_REQUEST_SHAPE = "image-description";
 export const IMAGE_DESCRIPTION_USAGE_AGGREGATE_TYPE = "image-description-usage";
 
 /**
  * One branch name a person asked a model to suggest for a new worktree. No
- * thread exists yet, so it is recorded under the Code Project it was for.
+ * thread exists yet, so it is recorded under the checkout Project it was for.
  */
 export const WORKTREE_BRANCH_SUGGESTION_REQUEST_SHAPE = "worktree-branch-suggestion";
 export const WORKTREE_BRANCH_SUGGESTION_USAGE_AGGREGATE_TYPE = "worktree-branch-suggestion-usage";
@@ -548,9 +549,9 @@ export const PROMPT_PREDICTION_USAGE_AGGREGATE_TYPE = "prompt-prediction-usage";
 export const THREAD_TITLE_REQUEST_SHAPE = "thread-title";
 export const THREAD_TITLE_USAGE_AGGREGATE_TYPE = "thread-title-usage";
 
-/** A Tools off exchange has no context plan. Its usage belongs to the Chat thread. */
-export const TOOLS_OFF_CHAT_REQUEST_SHAPE = "tools-off-chat-turn";
-export const TOOLS_OFF_CHAT_USAGE_AGGREGATE_TYPE = "tools-off-chat-usage";
+/** A Tools off exchange has no context plan. Its usage belongs to the text thread. */
+export const TOOLS_OFF_THREAD_REQUEST_SHAPE = THREAD_PROTOCOL.toolsOffTurn;
+export const TOOLS_OFF_THREAD_USAGE_AGGREGATE_TYPE = THREAD_PROTOCOL.toolsOffUsage;
 
 /**
  * A compaction summary a runtime's driver prepared ahead of time on a second
@@ -616,7 +617,7 @@ export const UsageReconciliation = Schema.Struct({
       reconciliation.requestShape === IMAGE_DESCRIPTION_REQUEST_SHAPE ||
       reconciliation.requestShape === PROMPT_PREDICTION_REQUEST_SHAPE ||
       reconciliation.requestShape === THREAD_TITLE_REQUEST_SHAPE ||
-      reconciliation.requestShape === TOOLS_OFF_CHAT_REQUEST_SHAPE ||
+      reconciliation.requestShape === TOOLS_OFF_THREAD_REQUEST_SHAPE ||
       reconciliation.requestShape === BACKGROUND_SUMMARY_REQUEST_SHAPE ||
       reconciliation.requestShape === WORKTREE_BRANCH_SUGGESTION_REQUEST_SHAPE ||
       reconciliation.requestShape === PULL_REQUEST_REVIEW_REQUEST_SHAPE ||

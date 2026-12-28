@@ -14,8 +14,8 @@ import {
   type StatusGlyph as StatusGlyphName,
   type StatusTone,
 } from "@octant/theme/status-presentation";
-import { pullRequestStateMark } from "../code/pullRequestState";
-import { stackPlaceSentence } from "../code/stackPlace";
+import { pullRequestStateMark } from "../checkout/pullRequestState";
+import { stackPlaceSentence } from "../checkout/stackPlace";
 import { Bot, Clock, Layers, Network, Monitor, Terminal, Issue, Devices } from "../ui/icons";
 import { issueForgeState } from "../ui/forgeState";
 import type { ThreadRowIssueKey } from "./threadRowPullRequests";

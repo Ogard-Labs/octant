@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { ProjectId } from "@octant/contracts/projects";
 
-// A display preference for this installation. An existing Work Project keeps
+// A display preference for this installation. An existing folder Project keeps
 // its host setting, which also participates in server policy.
 const changed = "octant:project-developer-controls";
 

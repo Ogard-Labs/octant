@@ -2,14 +2,14 @@ import { Schema } from "effect";
 import { PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ProjectId } from "./projects";
 import { UtcTimestamp } from "./events";
-import { WorkThreadId } from "./workThreads";
+import { ThreadId } from "./threadId";
 
 const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>
   Schema.String.pipe(Schema.check(Schema.isGUID()), Schema.brand<B>(brand));
 
 /**
  * Branded identity for a Work workflow. A workflow represents one bounded
- * unit of active work bound to a single Work thread; its identity is
+ * unit of active work bound to a single folder thread; its identity is
  * independent of the thread so a thread can carry a history of distinct
  * workflow instances (e.g. reopened work after archiving) without ambiguity.
  */
@@ -30,7 +30,7 @@ const WorkflowLabel = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLeng
 
 /**
  * Authoritative Work workflow identity. `relatedThreadId` binds the
- * workflow to exactly one Work thread and `projectId` is that thread's
+ * workflow to exactly one folder thread and `projectId` is that thread's
  * owning Project; both are copied from the journaled thread fact that
  * started the workflow, never invented by a reader. `version` is the
  * workflow's own aggregate version, giving bounded per-workflow ordering; a
@@ -43,7 +43,7 @@ const WorkflowLabel = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLeng
 export const Workflow = Schema.Struct({
   workflowId: WorkflowId,
   projectId: ProjectId,
-  relatedThreadId: WorkThreadId,
+  relatedThreadId: ThreadId,
   label: WorkflowLabel,
   lifecycle: WorkflowLifecycle,
   startedAt: UtcTimestamp,
@@ -58,7 +58,7 @@ export type Workflow = typeof Workflow.Type;
 
 /**
  * Journalable Work workflow frame. The server appends one frame per
- * workflow transition as a versioned `work.workflow-recorded@1` event; the
+ * workflow transition as a versioned `folder.workflow-recorded@1` event; the
  * aggregate is the workflow and the aggregate version is the workflow's own
  * `version`, backing optimistic concurrency and idempotent replay. Each
  * variant's `kind` must agree with the carried workflow's `lifecycle` so a
@@ -85,7 +85,7 @@ export const WorkflowFrame = Schema.Union([
 ]);
 export type WorkflowFrame = typeof WorkflowFrame.Type;
 
-export const WORK_WORKFLOW_EVENT_NAMES = ["work.workflow-recorded@1"] as const;
+export const WORK_WORKFLOW_EVENT_NAMES = ["folder.workflow-recorded@1"] as const;
 export type WorkflowEventName = (typeof WORK_WORKFLOW_EVENT_NAMES)[number];
 
 export const decodeWorkflowId = Schema.decodeUnknownSync(WorkflowId, STRICT_DECODE_OPTIONS);
@@ -97,7 +97,7 @@ export function decodeWorkflowEventPayload(
   payload: unknown,
 ): unknown {
   switch (eventName) {
-    case "work.workflow-recorded@1":
+    case "folder.workflow-recorded@1":
       return decodeWorkflowFrame(payload);
     default:
       throw new Error("Unknown Work workflow persistence event");

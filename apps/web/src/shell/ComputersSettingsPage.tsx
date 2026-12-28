@@ -122,11 +122,11 @@ export default function ComputersSettingsPage(props: {
       }
       servers={{
         cloudMachineProvisioningEnabled: view.settings.cloudMachineProvisioningEnabled,
-        codeProjectId: view.codeProjectId,
-        workProjectId: view.workProjectId,
-        ...(view.workSettings?.settings?.defaultStrict === undefined
+        checkoutProjectId: view.checkoutProjectId,
+        folderProjectId: view.folderProjectId,
+        ...(view.folderSettings?.settings?.defaultStrict === undefined
           ? {}
-          : { workStrict: view.workSettings.settings.defaultStrict }),
+          : { workStrict: view.folderSettings.settings.defaultStrict }),
         ...(view.onOpenServerProject === undefined
           ? {}
           : { onOpenServerProject: view.onOpenServerProject }),

@@ -53,7 +53,7 @@ import {
   type CanvasShareSnapshotRequest,
   type CanvasShareSnapshotRevokeRequest,
   CanvasThreadReferenceCardsOutcome,
-  type OctantMode,
+  type ThreadRoute,
   type ProjectId,
   CanvasDesignRunOutcome,
   CanvasVideoTicketOutcome,
@@ -200,7 +200,7 @@ export interface CanvasClient {
     readonly blockId: string;
   }): Promise<CanvasVideoTicketStart>;
   /**
-   * A single-use page for the snapshot of a page a Work or Code thread
+   * A single-use page for the snapshot of a page a folder or checkout thread
    * published, built by the host from that thread's own journal. A host
    * without the route omits it and such a page says it cannot run here.
    */
@@ -405,7 +405,7 @@ export interface CanvasClient {
    */
   recipes?(): Promise<CanvasDocumentRecipeCatalog>;
   threadReferenceCards(input: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly projectId: ProjectId | null;
   }): Promise<CanvasThreadReferenceCardsOutcome>;
@@ -415,7 +415,7 @@ export interface CanvasClient {
    * omits it, and the command always asks the agent instead.
    */
   threadArtifact?(input: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly projectId: ProjectId | null;
     readonly command: ComposerArtifactCommandName;

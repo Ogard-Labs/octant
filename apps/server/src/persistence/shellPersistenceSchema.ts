@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { isThreadRoute, type ThreadRoute } from "@octant/contracts/thread-route";
 import {
   decodeWorkspaceTab,
   DEFAULT_OPEN_IN_APPLICATIONS,
@@ -10,6 +12,8 @@ import {
   WorkspaceLayoutReplaced,
 } from "@octant/contracts";
 import { copySidebarRowLayout, sidebarRowLayoutHasField } from "@octant/domain";
+import { workspaceWelcomeTitle } from "@octant/domain/shell-policy";
+import { NEW_THREAD_TITLE } from "@octant/domain/thread-scope-labels";
 import { Schema, SchemaGetter } from "effect";
 
 const upcast = <S extends Schema.Top>(target: S, decode: (value: unknown) => unknown) =>
@@ -187,20 +191,32 @@ function sanitizePersistedWorkspaceEvent(value: unknown): unknown {
 function sanitizePersistedWorkspace(value: unknown): unknown {
   if (!isRecord(value) || !isRecord(value.layouts)) return value;
   const layouts = {
-    chat: sanitizeLayout(value.layouts.chat, "chat"),
-    work: sanitizeLayout(value.layouts.work, "work"),
-    code: sanitizeLayout(value.layouts.code, "code"),
+    [THREAD_ROUTE.text]: sanitizeLayout(value.layouts[THREAD_ROUTE.text], THREAD_ROUTE.text),
+    [THREAD_ROUTE.folder]: sanitizeLayout(value.layouts[THREAD_ROUTE.folder], THREAD_ROUTE.folder),
+    [THREAD_ROUTE.checkout]: sanitizeLayout(
+      value.layouts[THREAD_ROUTE.checkout],
+      THREAD_ROUTE.checkout,
+    ),
   };
   const contextByMode = isRecord(value.contextByMode)
     ? {
-        chat: sanitizeContextKey(value.contextByMode.chat, "chat"),
-        work: sanitizeContextKey(value.contextByMode.work, "work"),
-        code: sanitizeContextKey(value.contextByMode.code, "code"),
+        [THREAD_ROUTE.text]: sanitizeContextKey(
+          value.contextByMode[THREAD_ROUTE.text],
+          THREAD_ROUTE.text,
+        ),
+        [THREAD_ROUTE.folder]: sanitizeContextKey(
+          value.contextByMode[THREAD_ROUTE.folder],
+          THREAD_ROUTE.folder,
+        ),
+        [THREAD_ROUTE.checkout]: sanitizeContextKey(
+          value.contextByMode[THREAD_ROUTE.checkout],
+          THREAD_ROUTE.checkout,
+        ),
       }
     : {
-        chat: defaultContextKey("chat"),
-        work: defaultContextKey("work"),
-        code: defaultContextKey("code"),
+        [THREAD_ROUTE.text]: defaultContextKey(THREAD_ROUTE.text),
+        [THREAD_ROUTE.folder]: defaultContextKey(THREAD_ROUTE.folder),
+        [THREAD_ROUTE.checkout]: defaultContextKey(THREAD_ROUTE.checkout),
       };
   // The result is built explicitly rather than spread from the input: the wire
   // schema rejects excess properties, so the legacy tab-group field names must
@@ -212,9 +228,9 @@ function sanitizePersistedWorkspace(value: unknown): unknown {
     contextByMode,
     activePaneIds: value.activePaneIds ??
       value.activeGroupIds ?? {
-        chat: firstPersistedPaneId(layouts.chat),
-        work: firstPersistedPaneId(layouts.work),
-        code: firstPersistedPaneId(layouts.code),
+        [THREAD_ROUTE.text]: firstPersistedPaneId(layouts[THREAD_ROUTE.text]),
+        [THREAD_ROUTE.folder]: firstPersistedPaneId(layouts[THREAD_ROUTE.folder]),
+        [THREAD_ROUTE.checkout]: firstPersistedPaneId(layouts[THREAD_ROUTE.checkout]),
       },
     version: value.version,
   };
@@ -229,7 +245,7 @@ function sanitizePersistedWorkspace(value: unknown): unknown {
 function sanitizeStowedLayout(value: unknown): unknown {
   if (!isRecord(value)) return value;
   const mode =
-    isRecord(value.context) && isPersistedMode(value.context.mode) ? value.context.mode : undefined;
+    isRecord(value.context) && isThreadRoute(value.context.mode) ? value.context.mode : undefined;
   if (mode === undefined) return value;
   const layout = sanitizeLayout(value.layout, mode);
   return {
@@ -239,15 +255,11 @@ function sanitizeStowedLayout(value: unknown): unknown {
   };
 }
 
-function isPersistedMode(value: unknown): value is "chat" | "work" | "code" {
-  return value === "chat" || value === "work" || value === "code";
-}
-
-function defaultContextKey(mode: "chat" | "work" | "code"): unknown {
+function defaultContextKey(mode: ThreadRoute): unknown {
   return { host: "local", mode, projectId: null, boundRoot: null };
 }
 
-function sanitizeContextKey(value: unknown, mode: "chat" | "work" | "code"): unknown {
+function sanitizeContextKey(value: unknown, mode: ThreadRoute): unknown {
   if (!isRecord(value)) return defaultContextKey(mode);
   return {
     host: typeof value.host === "string" && value.host.trim().length > 0 ? value.host : "local",
@@ -264,7 +276,7 @@ function firstPersistedPaneId(value: unknown): unknown {
   return value.kind === "split" ? firstPersistedPaneId(value.first) : undefined;
 }
 
-function sanitizeLayout(value: unknown, mode: "chat" | "work" | "code"): unknown {
+function sanitizeLayout(value: unknown, mode: ThreadRoute): unknown {
   if (!isRecord(value)) return value;
   if (value.kind === "split") {
     return {
@@ -303,37 +315,29 @@ function sanitizeLayout(value: unknown, mode: "chat" | "work" | "code"): unknown
   };
 }
 
-function sanitizeSurface(value: unknown, mode: "chat" | "work" | "code"): unknown {
+function sanitizeSurface(value: unknown, mode: ThreadRoute): unknown {
   if (!isRecord(value) || typeof value.kind !== "string") return value;
   const welcomeInPlace = () => welcomePersistedSurface(mode, value.id);
-  if (value.kind === "draft-thread") {
+  if (value.kind === "thread" || value.kind === "draft-thread") {
     if (value.mode !== mode) return welcomeInPlace();
     return decodeOrWelcome(value, welcomeInPlace);
   }
-  if (value.kind === "work-thread") {
-    if (mode !== "work") return welcomeInPlace();
-    return decodeOrWelcome(value, welcomeInPlace);
-  }
-  if (value.kind === "chat-thread") {
-    if (mode !== "chat") return welcomeInPlace();
-    return decodeOrWelcome(value, welcomeInPlace);
-  }
   if (value.kind.startsWith("code-")) {
-    if (mode !== "code") return welcomeInPlace();
+    if (mode !== THREAD_ROUTE.checkout) return welcomeInPlace();
     // Review now lives in the dock. A restored full-window diff becomes the
     // thread itself so the transcript stays in the pane.
     if (value.kind === "code-diff") {
       const { relativePath: _relativePath, ...rest } = value;
-      return decodeOrWelcome({ ...rest, kind: "code-overview" }, welcomeInPlace);
+      return decodeOrWelcome({ ...rest, kind: "thread" }, welcomeInPlace);
     }
     return decodeOrWelcome(value, welcomeInPlace);
   }
   if (value.kind === "apple-workbench") {
-    if (mode !== "code") return welcomeInPlace();
+    if (mode !== THREAD_ROUTE.checkout) return welcomeInPlace();
     return decodeOrWelcome(value, welcomeInPlace);
   }
   if (value.kind === "browser" || value.kind === "files") {
-    if (mode === "chat") return welcomeInPlace();
+    if (mode === THREAD_ROUTE.text) return welcomeInPlace();
     return decodeOrWelcome(value, welcomeInPlace);
   }
   if (value.kind === "side-chat" || value.kind === "preview" || value.kind === "agent-run") {
@@ -344,6 +348,9 @@ function sanitizeSurface(value: unknown, mode: "chat" | "work" | "code"): unknow
     // pane model has no strip, so the flag is dropped on decode.
     const { pinned: _pinned, ...withoutPin } = value;
     return decodeOrWelcome(withoutPin, welcomeInPlace);
+  }
+  if (value.kind === "welcome" && value.mode === mode && typeof value.title === "string") {
+    return { ...value, title: workspaceWelcomeTitle(mode, value.title) };
   }
   if (["welcome", "settings", "project"].includes(value.kind)) return value;
   // Unknown kinds and the retired `unavailable` placeholder both render the
@@ -360,15 +367,9 @@ function decodeOrWelcome(value: Record<string, unknown>, fallback: () => unknown
 }
 
 // Persistence upcasts operate on untyped JSON before any schema decode, so the
-// welcome surface is built raw here; the copy mirrors the domain's mode titles.
-const WELCOME_TITLES = {
-  chat: "Welcome to Chat",
-  work: "Welcome to Work",
-  code: "New task",
-} as const;
-
-function welcomePersistedSurface(mode: "chat" | "work" | "code", id: unknown): unknown {
-  return { kind: "welcome", id, mode, title: WELCOME_TITLES[mode] };
+// welcome surface is built raw here with its original routing information.
+function welcomePersistedSurface(mode: ThreadRoute, id: unknown): unknown {
+  return { kind: "welcome", id, mode, title: NEW_THREAD_TITLE };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

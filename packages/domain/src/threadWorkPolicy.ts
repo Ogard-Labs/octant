@@ -1,9 +1,10 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import type { ThreadId } from "@octant/contracts/thread-id";
 import type {
-  ChatThreadId,
   ThreadFollowUp,
   ThreadWorkCommand,
   ThreadWorkItem,
-} from "@octant/contracts/chat";
+} from "@octant/contracts/folderless-threads";
 import type { AggregateVersion, UtcTimestamp } from "@octant/contracts/events";
 
 export type ThreadWorkPolicyRejectionCode =
@@ -33,7 +34,7 @@ function reject(code: ThreadWorkPolicyRejectionCode, message: string): never {
 }
 
 export interface ThreadWorkList {
-  readonly threadId: ChatThreadId;
+  readonly threadId: ThreadId;
   readonly version: AggregateVersion;
   readonly items: ReadonlyArray<ThreadWorkItem>;
 }
@@ -71,7 +72,7 @@ function assertExpectedVersion(list: ThreadWorkList, expectedVersion: AggregateV
   }
 }
 
-function assertThreadMatch(list: ThreadWorkList, threadId: ChatThreadId): void {
+function assertThreadMatch(list: ThreadWorkList, threadId: ThreadId): void {
   if (list.threadId !== threadId) {
     reject("thread-mismatch", "Command threadId does not match work list");
   }
@@ -130,7 +131,7 @@ function applyStatusTransition(
 
 function addWorkItem(
   list: ThreadWorkList,
-  command: Extract<ThreadWorkCommand, { kind: "add-chat-work-item" }>,
+  command: Extract<ThreadWorkCommand, { kind: typeof THREAD_COMMAND.text.addWorkItem }>,
   now: UtcTimestamp,
 ): ThreadWorkList {
   assertExpectedVersion(list, command.expectedVersion);
@@ -162,7 +163,7 @@ function addWorkItem(
 
 function editWorkItem(
   list: ThreadWorkList,
-  command: Extract<ThreadWorkCommand, { kind: "edit-chat-work-item" }>,
+  command: Extract<ThreadWorkCommand, { kind: typeof THREAD_COMMAND.text.editWorkItem }>,
   now: UtcTimestamp,
 ): ThreadWorkList {
   assertExpectedVersion(list, command.expectedVersion);
@@ -193,7 +194,7 @@ function editWorkItem(
 
 function completeWorkItem(
   list: ThreadWorkList,
-  command: Extract<ThreadWorkCommand, { kind: "complete-chat-work-item" }>,
+  command: Extract<ThreadWorkCommand, { kind: typeof THREAD_COMMAND.text.completeWorkItem }>,
   now: UtcTimestamp,
 ): ThreadWorkList {
   assertExpectedVersion(list, command.expectedVersion);
@@ -209,7 +210,7 @@ function completeWorkItem(
 
 function cancelWorkItem(
   list: ThreadWorkList,
-  command: Extract<ThreadWorkCommand, { kind: "cancel-chat-work-item" }>,
+  command: Extract<ThreadWorkCommand, { kind: typeof THREAD_COMMAND.text.cancelWorkItem }>,
   now: UtcTimestamp,
 ): ThreadWorkList {
   assertExpectedVersion(list, command.expectedVersion);
@@ -225,7 +226,7 @@ function cancelWorkItem(
 
 function reopenWorkItem(
   list: ThreadWorkList,
-  command: Extract<ThreadWorkCommand, { kind: "reopen-chat-work-item" }>,
+  command: Extract<ThreadWorkCommand, { kind: typeof THREAD_COMMAND.text.reopenWorkItem }>,
   now: UtcTimestamp,
 ): ThreadWorkList {
   assertExpectedVersion(list, command.expectedVersion);
@@ -241,7 +242,7 @@ function reopenWorkItem(
 
 function reorderWorkItems(
   list: ThreadWorkList,
-  command: Extract<ThreadWorkCommand, { kind: "reorder-chat-work-items" }>,
+  command: Extract<ThreadWorkCommand, { kind: typeof THREAD_COMMAND.text.reorderWorkItems }>,
   now: UtcTimestamp,
 ): ThreadWorkList {
   assertExpectedVersion(list, command.expectedVersion);
@@ -302,17 +303,17 @@ export function applyThreadWorkCommand(
   assertThreadMatch(list, command.threadId);
 
   switch (command.kind) {
-    case "add-chat-work-item":
+    case THREAD_COMMAND.text.addWorkItem:
       return addWorkItem(list, command, now);
-    case "edit-chat-work-item":
+    case THREAD_COMMAND.text.editWorkItem:
       return editWorkItem(list, command, now);
-    case "complete-chat-work-item":
+    case THREAD_COMMAND.text.completeWorkItem:
       return completeWorkItem(list, command, now);
-    case "cancel-chat-work-item":
+    case THREAD_COMMAND.text.cancelWorkItem:
       return cancelWorkItem(list, command, now);
-    case "reopen-chat-work-item":
+    case THREAD_COMMAND.text.reopenWorkItem:
       return reopenWorkItem(list, command, now);
-    case "reorder-chat-work-items":
+    case THREAD_COMMAND.text.reorderWorkItems:
       return reorderWorkItems(list, command, now);
     default:
       throw new Error(`Unhandled work command kind: ${(command as { kind: string }).kind}`);
@@ -335,7 +336,7 @@ function normalizeReason(reason: string): string {
 }
 
 export function evaluateFollowUpTrigger(
-  threadId: ChatThreadId,
+  threadId: ThreadId,
   current: ThreadFollowUp | undefined,
   trigger: FollowUpTrigger,
 ): ThreadFollowUp {

@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   decodeProviderInstanceId,
   decodeProviderSessionId,
@@ -18,7 +19,7 @@ import {
   FOUNDRY_POINTER,
   FOUNDRY_TENANT,
   FoundryGrantBroker,
-  chatStream,
+  folderlessStream,
   foundryDirectoryConfiguration,
   foundryEndpoint,
 } from "./foundryDirectory.test-support";
@@ -59,7 +60,7 @@ describe("Azure AI Foundry organization sign-in", () => {
           const body = (await answered.json()) as {
             readonly choices: ReadonlyArray<{ readonly message: { readonly content: string } }>;
           };
-          return chatStream(body.choices[0]?.message.content ?? "");
+          return folderlessStream(body.choices[0]?.message.content ?? "");
         };
         const driver = makeAzureFoundryDriver({
           instanceId,
@@ -155,7 +156,7 @@ describe("Azure AI Foundry organization sign-in", () => {
     ).resolves.toMatchObject({ cancelledRequestInterrupted: true, releasedSessionRefused: true });
   });
 
-  it("runs a Chat, Work, and Code turn with a bearer resolved for each request and no key", async () => {
+  it("runs a folderless, folder, and checkout turn with a bearer resolved for each request and no key", async () => {
     for (const mode of ["chat", "work", "code"] as const) {
       const broker = new FoundryGrantBroker();
       const fetch = foundryEndpoint(broker, { reply: `Answered in ${mode}.` });
@@ -305,7 +306,7 @@ describe("Azure AI Foundry organization sign-in", () => {
 
 async function runTurn(
   driver: ReturnType<typeof runOnNativeHarness>,
-  mode: "chat" | "work" | "code",
+  mode: ThreadRoute,
   sessionId: string,
 ): Promise<ProviderRuntimeEvent[]> {
   const session = decodeProviderSessionId(sessionId);

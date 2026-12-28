@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  chatThreadStandsInProject,
+  folderlessThreadStandsInProject,
   isDeviceRegistrationCurrent,
   windowReachesPromptThread,
 } from "./pairedDeviceApprovalAuthority";
@@ -24,26 +24,32 @@ describe("paired device approval authority", () => {
     expect(isDeviceRegistrationCurrent(undefined, now)).toBe(false);
   });
 
-  it("refuses a Chat thread that was archived, moved to another Project, or is gone", () => {
+  it("refuses a text thread that was archived, moved to another Project, or is gone", () => {
     const projectId = "77000000-0000-4000-8000-000000000001";
-    expect(chatThreadStandsInProject({ lifecycle: "active", projectId }, projectId)).toBe(true);
-    expect(chatThreadStandsInProject({ lifecycle: "active" }, undefined)).toBe(true);
-    expect(chatThreadStandsInProject({ lifecycle: "archived", projectId }, projectId)).toBe(false);
+    expect(folderlessThreadStandsInProject({ lifecycle: "active", projectId }, projectId)).toBe(
+      true,
+    );
+    expect(folderlessThreadStandsInProject({ lifecycle: "active" }, undefined)).toBe(true);
+    expect(folderlessThreadStandsInProject({ lifecycle: "archived", projectId }, projectId)).toBe(
+      false,
+    );
     expect(
-      chatThreadStandsInProject(
+      folderlessThreadStandsInProject(
         { lifecycle: "active", projectId: "77000000-0000-4000-8000-000000000002" },
         projectId,
       ),
     ).toBe(false);
-    expect(chatThreadStandsInProject({ lifecycle: "active", projectId }, undefined)).toBe(false);
-    expect(chatThreadStandsInProject({ lifecycle: "active" }, projectId)).toBe(false);
-    expect(chatThreadStandsInProject(undefined, undefined)).toBe(false);
+    expect(folderlessThreadStandsInProject({ lifecycle: "active", projectId }, undefined)).toBe(
+      false,
+    );
+    expect(folderlessThreadStandsInProject({ lifecycle: "active" }, projectId)).toBe(false);
+    expect(folderlessThreadStandsInProject(undefined, undefined)).toBe(false);
   });
 });
 
 describe("a local window reaching a waiting prompt's thread", () => {
   const threadId = "77000000-0000-4000-8000-0000000000a1";
-  const chatProject = "77000000-0000-4000-8000-0000000000c1";
+  const memoryProject = "77000000-0000-4000-8000-0000000000c1";
   const workProject = "77000000-0000-4000-8000-0000000000c2";
 
   function reach(
@@ -57,9 +63,9 @@ describe("a local window reaching a waiting prompt's thread", () => {
     return windowReachesPromptThread(
       { threadId, projectId },
       {
-        readChatThread: () => facts.chat,
+        readThreadWithoutFolder: () => facts.chat,
         readProject: (id) =>
-          id === chatProject
+          id === memoryProject
             ? { type: "chat", lifecycle: facts.projectLifecycle ?? "active" }
             : id === workProject
               ? { type: "work", lifecycle: "active" }
@@ -70,26 +76,28 @@ describe("a local window reaching a waiting prompt's thread", () => {
     );
   }
 
-  it("reaches a Chat thread, which no window binding holds, while it stands where the prompt recorded it", () => {
+  it("reaches a text thread, which no window binding holds, while it stands where the prompt recorded it", () => {
     expect(reach(undefined, { chat: { lifecycle: "active" } })).toBe(true);
-    expect(reach(chatProject, { chat: { lifecycle: "active", projectId: chatProject } })).toBe(
+    expect(reach(memoryProject, { chat: { lifecycle: "active", projectId: memoryProject } })).toBe(
       true,
     );
     expect(reach(undefined, { chat: { lifecycle: "archived" } })).toBe(false);
-    expect(reach(undefined, { chat: { lifecycle: "active", projectId: chatProject } })).toBe(false);
+    expect(reach(undefined, { chat: { lifecycle: "active", projectId: memoryProject } })).toBe(
+      false,
+    );
     expect(
-      reach(chatProject, {
-        chat: { lifecycle: "active", projectId: chatProject },
+      reach(memoryProject, {
+        chat: { lifecycle: "active", projectId: memoryProject },
         projectLifecycle: "archived",
       }),
     ).toBe(false);
     expect(reach(undefined, {})).toBe(false);
   });
 
-  it("reaches a Work or Code thread only through the window's own Project binding", () => {
+  it("reaches a folder or checkout thread only through the window's own Project binding", () => {
     expect(reach(workProject, { windowDrives: true })).toBe(true);
     expect(reach(workProject, { windowDrives: false })).toBe(false);
-    // A Chat thread that happens to share the id never stands in for it.
+    // A text thread that happens to share the id never stands in for it.
     expect(reach(workProject, { chat: { lifecycle: "active", projectId: workProject } })).toBe(
       false,
     );

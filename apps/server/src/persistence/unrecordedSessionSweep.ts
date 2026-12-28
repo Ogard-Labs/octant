@@ -40,7 +40,7 @@ interface SessionData {
  * Doubt keeps the data. A session is erased only when its id, and for Claude
  * the runtime's own session id a resume is looked up by, appears in no other
  * journal event and in no child run's session record. That is wider than what
- * a purge follows (a Chat attempt's or Work turn's `providerSessionId`, a Code
+ * a purge follows (a folderless attempt's or folder turn's `providerSessionId`, a Code
  * operation's session events, a child run's session record): any mention at
  * all, a fork's source included, keeps the session, as does an id that is not
  * a UUID, which the text match below cannot be sure of. It runs at startup
@@ -81,18 +81,18 @@ function unrecordedSessionAggregates(
   const sessions = new Map<string, SessionData>();
   const rows = connection
     .prepare(
-      `SELECT DISTINCT aggregate_type, aggregate_id FROM event_journal
-       WHERE aggregate_type IN (?, ?)`,
+      `SELECT DISTINCT stream, aggregate_id FROM event_journal
+       WHERE stream IN (?, ?)`,
     )
     .all(
       CLAUDE_RESUME_IDENTITY_AGGREGATE_TYPE,
       NATIVE_HARNESS_TRANSCRIPT_AGGREGATE_TYPE,
-    ) as ReadonlyArray<{ readonly aggregate_type: string; readonly aggregate_id: string }>;
+    ) as ReadonlyArray<{ readonly stream: string; readonly aggregate_id: string }>;
   for (const row of rows) {
     if (!UUID_EXACT.test(row.aggregate_id)) continue;
     const key = row.aggregate_id.toLowerCase();
     const session = sessions.get(key) ?? { aggregates: [], names: new Set([key]) };
-    session.aggregates.push({ aggregateType: row.aggregate_type, aggregateId: row.aggregate_id });
+    session.aggregates.push({ aggregateType: row.stream, aggregateId: row.aggregate_id });
     sessions.set(key, session);
   }
   if (sessions.size === 0) return [];
@@ -101,7 +101,7 @@ function unrecordedSessionAggregates(
   const runtimeIds = connection
     .prepare(
       `SELECT aggregate_id, json_extract(payload_json, '$.sdkSessionId') AS sdk_session_id
-       FROM event_journal WHERE aggregate_type = ?`,
+       FROM event_journal WHERE stream = ?`,
     )
     .all(CLAUDE_RESUME_IDENTITY_AGGREGATE_TYPE) as ReadonlyArray<{
     readonly aggregate_id: string;
@@ -137,13 +137,13 @@ function unrecordedSessionAggregates(
   };
 
   const journalPage = connection.prepare(
-    `SELECT global_sequence, aggregate_type, aggregate_id, payload_json FROM event_journal
+    `SELECT global_sequence, stream, aggregate_id, payload_json FROM event_journal
      WHERE global_sequence > ? ORDER BY global_sequence LIMIT ?`,
   );
   for (let after = 0; ;) {
     const page = journalPage.all(after, SCAN_PAGE_ROWS) as ReadonlyArray<{
       readonly global_sequence: number;
-      readonly aggregate_type: string;
+      readonly stream: string;
       readonly aggregate_id: string;
       readonly payload_json: string;
     }>;
@@ -151,7 +151,7 @@ function unrecordedSessionAggregates(
       after = row.global_sequence;
       keepNamed(
         row.payload_json,
-        SWEPT_AGGREGATE_TYPES.has(row.aggregate_type) ? row.aggregate_id.toLowerCase() : undefined,
+        SWEPT_AGGREGATE_TYPES.has(row.stream) ? row.aggregate_id.toLowerCase() : undefined,
       );
     }
     if (page.length < SCAN_PAGE_ROWS) break;
@@ -198,10 +198,10 @@ function eraseAggregates(
   deleteJournalEvents(connection, aggregates);
   const deleteHead = connection.prepare(
     `DELETE FROM aggregate_heads
-     WHERE aggregate_type = ? AND aggregate_id = ?
+     WHERE stream = ? AND aggregate_id = ?
        AND NOT EXISTS (
          SELECT 1 FROM event_journal
-         WHERE event_journal.aggregate_type = aggregate_heads.aggregate_type
+         WHERE event_journal.stream = aggregate_heads.stream
            AND event_journal.aggregate_id = aggregate_heads.aggregate_id
        )`,
   );

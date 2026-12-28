@@ -2,7 +2,7 @@ import {
   type SpendCeilingCommand,
   SpendCeilingCommandResult,
   SpendCeilingSnapshot,
-  type SpendCeilingThreadType,
+  type ThreadStream,
   decodeHostAnswer,
 } from "@octant/contracts";
 import { bindFetchPort } from "./bindFetchPort";
@@ -25,7 +25,7 @@ export class SpendCeilingClientFailure extends Error {
 export interface SpendCeilingClient {
   snapshot(input: {
     readonly threadId?: string;
-    readonly threadType?: SpendCeilingThreadType;
+    readonly threadType?: ThreadStream;
     readonly projectId?: string;
     readonly signal?: AbortSignal;
   }): Promise<SpendCeilingSnapshot>;

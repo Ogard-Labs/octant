@@ -1,4 +1,4 @@
-import { decodeCodeNavigation } from "@octant/contracts/code";
+import { decodeCheckoutThreadNavigation } from "@octant/contracts/checkout-threads";
 import { decodePendingRequestList } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import { createHostReadModelCache, mergeAllHostsReadModels } from "./hostFederationMergedReads";
@@ -47,7 +47,7 @@ describe("a paired computer's work in this window", () => {
     const turned = "2026-11-23T14:30:00.000Z";
     const items = pairedComputerReadItems({
       hostId: studio,
-      navigation: decodeCodeNavigation({
+      navigation: decodeCheckoutThreadNavigation({
         threads: [thread(working, "Fix login"), thread(waiting, "Bump deps")],
         runtime: [],
         // The first ran a turn three days after it was made; the second was only read.
@@ -67,10 +67,10 @@ describe("a paired computer's work in this window", () => {
     expect(byThread.get(waiting)).toMatchObject({ sortKey: now, payload: { updatedAt: now } });
   });
 
-  it("lists that computer's active Code threads with their live state, and what it holds for the person", () => {
+  it("lists that computer's active checkout threads with their live state, and what it holds for the person", () => {
     const items = pairedComputerReadItems({
       hostId: studio,
-      navigation: decodeCodeNavigation({
+      navigation: decodeCheckoutThreadNavigation({
         threads: [
           thread(working, "Fix login"),
           thread(waiting, "Bump deps"),
@@ -134,7 +134,7 @@ describe("a paired computer's work in this window", () => {
     const cache = createHostReadModelCache();
     const items = pairedComputerReadItems({
       hostId: studio,
-      navigation: decodeCodeNavigation({
+      navigation: decodeCheckoutThreadNavigation({
         threads: [thread(working, "Fix login")],
         plannerThreadIds: [],
       }),
@@ -157,7 +157,7 @@ describe("a paired computer's work in this window", () => {
     expect(only?.readOnly).toBe(true);
   });
 
-  it("lists a Code thread's waiting asks and leaves out Work and Chat ones its Code screen cannot open", () => {
+  it("lists a checkout thread's waiting asks and leaves out Work and Chat ones its Code screen cannot open", () => {
     const ask = (askId: string, mode: "code" | "work", threadTitle: string) => ({
       kind: "browser-approval" as const,
       askId,
@@ -170,7 +170,7 @@ describe("a paired computer's work in this window", () => {
     });
     const items = pairedComputerReadItems({
       hostId: studio,
-      navigation: decodeCodeNavigation({ threads: [], plannerThreadIds: [] }),
+      navigation: decodeCheckoutThreadNavigation({ threads: [], plannerThreadIds: [] }),
       pendingRequests: decodePendingRequestList({
         requests: [],
         truncated: false,

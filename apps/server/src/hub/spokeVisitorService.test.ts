@@ -6,7 +6,7 @@ import type {
   VisitorFetchRequest,
   VisitorLinkId,
 } from "@octant/contracts";
-import { decodeWorkTurnRequestId, VISITOR_PROJECTION_MAX_BYTES } from "@octant/contracts";
+import { decodeFolderTurnRequestId, VISITOR_PROJECTION_MAX_BYTES } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { holdSecretValue, noteIssuedSecret } from "../process/secretRedaction";
 import type { HubState, HubStatePort } from "./hubStateStore";
@@ -35,14 +35,15 @@ vi.mock("node:crypto", async (importOriginal) => {
 
 // What the Chat and Code projections hold, for the reads of a streaming reply.
 const projections = vi.hoisted(() => ({ chat: undefined as unknown, code: undefined as unknown }));
-vi.mock("../persistence/chatProjection", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../persistence/chatProjection")>()),
-  readChatThread: () => (projections.chat as { readonly thread: unknown } | undefined)?.thread,
-  readChatThreadView: () => projections.chat,
+vi.mock("../persistence/folderlessThreadProjection", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../persistence/folderlessThreadProjection")>()),
+  readThreadWithoutFolder: () =>
+    (projections.chat as { readonly thread: unknown } | undefined)?.thread,
+  readFolderlessThreadView: () => projections.chat,
 }));
-vi.mock("../persistence/codeProjection", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../persistence/codeProjection")>()),
-  readCodeThread: () => projections.code,
+vi.mock("../persistence/checkoutThreadProjection", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../persistence/checkoutThreadProjection")>()),
+  readThreadWithCheckout: () => projections.code,
 }));
 
 const SPOKE = "11111111-1111-4111-8111-111111111111" as HubMemberId;
@@ -145,7 +146,7 @@ const fetchOf = (
   ...extra,
 });
 
-describe("a webhook signing secret in a shared Work thread", () => {
+describe("a webhook signing secret in a shared folder thread", () => {
   it("reaches a visitor redacted, in a settled message and a still-streaming reply", async () => {
     const secret = "whsec_5WbX1kEMOo2N8gQk9Ff3LhZtA7cYdRsV";
     const context = setup({
@@ -158,7 +159,7 @@ describe("a webhook signing secret in a shared Work thread", () => {
           thread: () => ({ title: `Check ${secret}`, lifecycle: "active" }),
           turns: () => [
             {
-              requestId: decodeWorkTurnRequestId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
+              requestId: decodeFolderTurnRequestId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
               turnId: "turn-1",
               status: "running",
               transcript: [
@@ -233,7 +234,7 @@ describe("a secret a Work reply is still writing", () => {
           thread: () => ({ title: "Check", lifecycle: "active" }),
           turns: () => [
             {
-              requestId: decodeWorkTurnRequestId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
+              requestId: decodeFolderTurnRequestId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
               turnId: "turn-1",
               status: live === undefined ? "completed" : "running",
               transcript: [
@@ -468,10 +469,10 @@ describe("sharing a thread with a visitor", () => {
   });
 });
 
-describe("sharing a Work thread", () => {
-  it("a Work thread can be shared, and its visitor reads only redacted messages and state", async () => {
+describe("sharing a folder thread", () => {
+  it("a folder thread can be shared, and its visitor reads only redacted messages and state", async () => {
     const turn = {
-      requestId: decodeWorkTurnRequestId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
+      requestId: decodeFolderTurnRequestId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
       turnId: "turn-1",
       status: "waiting",
       failure: { category: "rate-limited", message: "Limit reached.", usageLimit: {} },
@@ -786,7 +787,7 @@ describe("a secret a Chat or Code reply is still writing", () => {
     { executing: true, awaitingInput: false },
     { executing: false, awaitingInput: true },
   ])(
-    "shows a visitor none of it while a Code turn is live (%o), and redacts it whole once settled",
+    "shows a visitor none of it while a checkout turn is live (%o), and redacts it whole once settled",
     async (running) => {
       let activity = running;
       let turnState = "running";
@@ -825,11 +826,11 @@ describe("a secret a Chat or Code reply is still writing", () => {
   );
 });
 
-/** A store whose Code thread has these transcript rows and no message sent into a running turn. */
+/** A store whose checkout thread has these transcript rows and no message sent into a running turn. */
 function codeRows(rows: () => ReadonlyArray<Record<string, unknown>>) {
   return {
     prepare: (sql: string) => ({
-      all: () => (sql.includes("FROM code_transcript_search_projection") ? rows() : []),
+      all: () => (sql.includes("FROM checkout_transcript_search_projection") ? rows() : []),
     }),
   } as never;
 }
@@ -897,7 +898,7 @@ describe("a header or scheme keyword in a reply still being written", () => {
           thread: () => ({ title: "Check", lifecycle: "active" }),
           turns: () => [
             {
-              requestId: decodeWorkTurnRequestId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
+              requestId: decodeFolderTurnRequestId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
               turnId: "turn-1",
               status: "running",
               transcript: [],

@@ -1,5 +1,6 @@
+import { THREAD_COMMAND } from "./threadProtocol";
 import { Schema } from "effect";
-import { decodeChatCommand } from "./chat";
+import { decodeFolderlessThreadCommand } from "./folderlessThreads";
 import { describe, expect, it } from "vitest";
 import {
   AgentRunResultDeliveryMark,
@@ -649,16 +650,16 @@ describe("Agent result delivery marks", () => {
     ])
       expect(() => decode(invalid)).toThrow();
     const command = {
-      kind: "deliver-chat-agent-result",
+      kind: THREAD_COMMAND.text.deliverAgentResult,
       threadId: second,
       expectedVersion: 1,
       runId: first,
       runIds: batch.runIds,
       runGenerations: batch.runGenerations,
     };
-    expect(decodeChatCommand(command)).toEqual(command);
-    expect(() => decodeChatCommand({ ...command, runGenerations: [] })).toThrow();
-    expect(() => decodeChatCommand({ ...command, runIds: [first] })).toThrow();
+    expect(decodeFolderlessThreadCommand(command)).toEqual(command);
+    expect(() => decodeFolderlessThreadCommand({ ...command, runGenerations: [] })).toThrow();
+    expect(() => decodeFolderlessThreadCommand({ ...command, runIds: [first] })).toThrow();
   });
 });
 

@@ -5,7 +5,7 @@ import {
   validRepository,
   type GhCommandPort,
   type GhCommandResult,
-} from "../code/ghPullRequestPort";
+} from "../checkout/ghPullRequestPort";
 
 export interface GhIssueTarget {
   /** The repository's host; absent means github.com. */

@@ -1,9 +1,14 @@
+import {
+  THREAD_COMMAND_PATH,
+  encodeThreadCommandAtPath,
+  THREAD_COMMAND,
+} from "@octant/contracts/thread-protocol";
 import { randomBytes, randomUUID } from "node:crypto";
 
 /**
  * A packaged smoke's stand-in for a desktop window: it registers a window
  * authority with the bridge secret the smoke gave the packaged server, then
- * binds and opens a Code Project the way the desktop shell does, so the
+ * binds and opens a checkout Project the way the desktop shell does, so the
  * smoke's requests carry the same authority a person's window would.
  */
 export interface SmokeWindowAuthority {
@@ -59,7 +64,7 @@ export async function registerWindowAuthority(
       const response = await fetch(`${serverUrl}${path}`, {
         method: "POST",
         headers,
-        body: JSON.stringify(body),
+        body: JSON.stringify(encodeThreadCommandAtPath(path, body)),
         ...(signal === undefined ? {} : { signal }),
       });
       if (!response.ok) {
@@ -71,7 +76,7 @@ export async function registerWindowAuthority(
 }
 
 /** Code commands answer only for the Project the window has open. */
-export async function openCodeProject(
+export async function openCheckoutProject(
   window: SmokeWindowAuthority,
   projectId: string,
 ): Promise<void> {
@@ -96,7 +101,7 @@ export async function openCodeProject(
   );
 }
 
-export async function createCodeProject(input: {
+export async function createCheckoutProject(input: {
   readonly serverUrl: string;
   readonly desktopBridgeSecret: string;
   readonly window: SmokeWindowAuthority;
@@ -133,9 +138,9 @@ export async function createCodeProject(input: {
     },
     "create a Code Project",
   );
-  await openCodeProject(window, projectId);
+  await openCheckoutProject(window, projectId);
   const prepared = await window.send(
-    "/api/code/commands",
+    THREAD_COMMAND_PATH.checkout,
     { kind: "prepare-code-project-checkout", projectId },
     "prepare the checkout",
   );
@@ -153,7 +158,7 @@ export async function createCodeProject(input: {
 }
 
 /**
- * A local compatible provider nothing listens behind, and a Code thread on
+ * A local compatible provider nothing listens behind, and a checkout thread on
  * the Project's checkout that names it. No smoke that uses this starts a turn.
  */
 export async function createUnusedProviderThread(input: {
@@ -186,9 +191,9 @@ export async function createUnusedProviderThread(input: {
   const threadId = randomUUID();
   const now = new Date().toISOString();
   const created = await window.send(
-    "/api/code/commands",
+    THREAD_COMMAND_PATH.checkout,
     {
-      kind: "create-code-thread",
+      kind: THREAD_COMMAND.checkout.create,
       thread: {
         id: threadId,
         projectId: project.projectId,
@@ -214,10 +219,10 @@ export async function createUnusedProviderThread(input: {
         updatedAt: now,
       },
     },
-    "create a Code thread",
+    "create a checkout thread",
   );
   if (!isRecord(created) || created.kind !== "thread-created") {
-    throw new Error("Packaged smoke did not create its Code thread.");
+    throw new Error("Packaged smoke did not create its checkout thread.");
   }
   return threadId;
 }

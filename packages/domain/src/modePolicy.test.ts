@@ -3,12 +3,21 @@ import { enabledModes, resolveAvailableMode } from "./modePolicy";
 
 describe("mode policy", () => {
   it("always retains Code and removes disabled optional surfaces", () => {
-    expect(enabledModes({ chatEnabled: false, workEnabled: false })).toEqual(["code"]);
-    expect(enabledModes({ chatEnabled: true, workEnabled: false })).toEqual(["chat", "code"]);
+    expect(enabledModes({ textThreadsEnabled: false, folderThreadsEnabled: false })).toEqual([
+      "code",
+    ]);
+    expect(enabledModes({ textThreadsEnabled: true, folderThreadsEnabled: false })).toEqual([
+      "chat",
+      "code",
+    ]);
   });
 
   it("falls back to Code when a persisted optional mode is disabled", () => {
-    expect(resolveAvailableMode("chat", { chatEnabled: false, workEnabled: true })).toBe("code");
-    expect(resolveAvailableMode("work", { chatEnabled: true, workEnabled: true })).toBe("work");
+    expect(
+      resolveAvailableMode("chat", { textThreadsEnabled: false, folderThreadsEnabled: true }),
+    ).toBe("code");
+    expect(
+      resolveAvailableMode("work", { textThreadsEnabled: true, folderThreadsEnabled: true }),
+    ).toBe("work");
   });
 });

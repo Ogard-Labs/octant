@@ -88,7 +88,7 @@ describe("a file a Code reply cites, opened from the phone", () => {
     ]);
   });
 
-  it("opens cited files on Work and Chat threads through their mode routes", async () => {
+  it("opens cited files on folder and text threads through their mode routes", async () => {
     const asked: string[] = [];
     const transport: MobileRemoteTransport = {
       hostId: "host-1",

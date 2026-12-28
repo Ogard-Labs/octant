@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { Schema } from "effect";
 import { validateQuestionnaireAnswer } from "@octant/domain";
 import {
@@ -10,7 +11,7 @@ import {
   type NativeHarnessQuestion,
   type Questionnaire,
   type NativeHarnessQuestionId,
-  type OctantMode,
+  type ThreadRoute,
   type ProjectId,
   type NativeHarnessSlotCandidate,
   type NativeHarnessInteractionSource,
@@ -78,7 +79,7 @@ export interface NativeHarnessQuestionStoreOptions {
    */
   readonly onAsked?: (input: {
     readonly threadId: string;
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly question: NativeHarnessQuestion;
   }) => void;
   /**
@@ -105,7 +106,7 @@ export class NativeHarnessQuestionStore {
 
   ask(input: {
     readonly threadId: string;
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly projectId?: ProjectId | undefined;
     readonly lead: NativeHarnessSlotCandidate;
     readonly source?: NativeHarnessInteractionSource;
@@ -142,7 +143,7 @@ export class NativeHarnessQuestionStore {
     const questionId = decodeNativeHarnessQuestionId(this.#options.uuid());
     const askedAt = decodeUtcTimestamp(this.#options.clock());
     const readsImages =
-      input.mode !== "chat" &&
+      input.mode !== THREAD_ROUTE.text &&
       input.source === undefined &&
       input.secret !== true &&
       input.questionnaire?.questions.some((question) => question.allowCustom !== false)

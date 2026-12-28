@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { HostHealth, HostIdentity } from "@octant/contracts/host";
 import { decodeHostId } from "@octant/contracts/host";
 import type { RemoteSessionBridgeState } from "./remoteSessionBridge";
@@ -36,7 +37,7 @@ export function buildRemoteHostObservation(input: {
       hostId: decodeHostId(hostId),
       displayName: input.displayName ?? hostDisplayNameFromState(input.state) ?? "Remote host",
       health: mapBridgeStateToHostHealth(input.state),
-      capabilities: ["chat", "work", "code"],
+      capabilities: [THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
     },
   ];
 }

@@ -7,16 +7,16 @@ import type {
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { readThreadBoard, type BoardEntry } from "../threadBoard/readThreadBoard";
 
-/** The window's own board reads, for the one read Home makes of its Code and Work threads. */
+/** The window's own board reads, for the one read Home makes of its checkout and folder threads. */
 export interface HomeBoardSource {
-  readonly loadCode: (query: CodeBoardQuery) => Promise<CodeBoardView>;
-  /** Absent while the window's Work threads are off. */
-  readonly loadWork?: ((query: WorkBoardQuery) => Promise<WorkBoardView>) | undefined;
+  readonly loadCheckout: (query: CodeBoardQuery) => Promise<CodeBoardView>;
+  /** Absent while the window's folder threads are off. */
+  readonly loadFolder?: ((query: WorkBoardQuery) => Promise<WorkBoardView>) | undefined;
   /** Moves when a thread's facts may have changed; nothing here runs on a timer. */
   readonly revision: string;
 }
 
-/** What the host's board says of the Code and Work threads, latest first. */
+/** What the host's board says of the checkout and folder threads, latest first. */
 export interface HomeBoard {
   /** `failed` keeps whatever entries were read before. */
   readonly status: "loading" | "ready" | "failed";
@@ -42,12 +42,12 @@ function latestFirst(entries: ReadonlyArray<BoardEntry>): ReadonlyArray<BoardEnt
  * board nor a refused one blanks a section.
  */
 export function useHomeBoard(source: HomeBoardSource): HomeBoard {
-  const { loadCode, loadWork, revision } = source;
+  const { loadCheckout, loadFolder, revision } = source;
   const [read, setRead] = useState<BoardRead>(UNREAD);
   const [asked, setAsked] = useState(0);
   useEffect(() => {
     let active = true;
-    readThreadBoard({ version: 1 }, loadCode, loadWork, "any").then(
+    readThreadBoard({ version: 1 }, loadCheckout, loadFolder, "any").then(
       (answer) => {
         if (!active) return;
         setRead((previous) =>
@@ -66,7 +66,7 @@ export function useHomeBoard(source: HomeBoardSource): HomeBoard {
     return () => {
       active = false;
     };
-  }, [asked, loadCode, loadWork, revision]);
+  }, [asked, loadCheckout, loadFolder, revision]);
   const reread = useCallback(() => setAsked((count) => count + 1), []);
   return useMemo(() => ({ ...read, reread }), [read, reread]);
 }

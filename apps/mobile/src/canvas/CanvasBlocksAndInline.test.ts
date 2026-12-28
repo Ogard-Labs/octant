@@ -277,7 +277,6 @@ describe("Canvas block renderers, inline choices, and library creation on mobile
         expectedSequence: 0,
         inline: true,
         onSendInlineChoice,
-        threadLabel: "the Code thread",
         transport,
       }),
     );
@@ -320,7 +319,7 @@ describe("Canvas block renderers, inline choices, and library creation on mobile
       ],
     });
     expect(postedPaths).toEqual([]);
-    expect(container.textContent).toContain("Sent to the Code thread");
+    expect(container.textContent).toContain("Sent to the thread");
   });
 
   it("saves Decision Form edits per question without overwriting another question's note or stale-fingerprint answer", async () => {

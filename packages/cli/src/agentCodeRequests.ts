@@ -1,3 +1,8 @@
+import {
+  THREAD_COMMAND_PATH,
+  THREAD_ROUTE,
+  THREAD_HEADERS,
+} from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { CodeEvidenceReference, decodeHostAnswer } from "@octant/contracts";
 import {
@@ -9,7 +14,7 @@ import { refusalMessage } from "./agentHost";
 
 export type AgentCodeRequest = Extract<
   PendingRequest,
-  { mode: "code"; kind: "approval" | "question" }
+  { mode: typeof THREAD_ROUTE.checkout; kind: "approval" | "question" }
 >;
 export type AgentCodeRequestRead =
   | { readonly kind: "ready"; readonly requests: readonly AgentCodeRequest[] }
@@ -29,7 +34,7 @@ export function codeRequestId(request: AgentCodeRequest): string {
  * person never saw. An approval from a host that names neither subject is
  * treated the same way, as the app's lists treat it.
  */
-export function codeApprovalOpensThread(request: AgentCodeRequest): string | undefined {
+export function checkoutApprovalOpensThread(request: AgentCodeRequest): string | undefined {
   if (request.kind !== "approval" || request.approves === "tool-call") return undefined;
   return request.approves === "level-change"
     ? "This asks to move the thread into or out of Plan. Open this thread in the Octant app to read the plan and the level it moves to, and answer there."
@@ -60,7 +65,7 @@ export async function readCodeRequests(
     const requests = rows.flatMap((row: unknown) => {
       const request = decodeHostAnswer(PendingRequest)(row);
       return request.kind !== "workflow-question" &&
-        request.mode === "code" &&
+        request.mode === THREAD_ROUTE.checkout &&
         String(request.threadId) === threadId &&
         (request.kind === "question" ||
           (request.kind === "approval" && request.browserOrigin === undefined))
@@ -84,7 +89,7 @@ export async function answerCodeRequest(
     checkoutId: request.answer.checkoutId,
   };
   if (request.kind === "approval") {
-    const opensThread = codeApprovalOpensThread(request);
+    const opensThread = checkoutApprovalOpensThread(request);
     if (opensThread !== undefined) return opensThread;
     if (!/^(y|yes|n|no)$/i.test(text)) return "Answer the approval with y or n.";
     body = {
@@ -101,7 +106,7 @@ export async function answerCodeRequest(
       bytes: new TextEncoder().encode(selected ?? text),
       headers: {
         "content-type": "text/plain; charset=utf-8",
-        "x-octant-code-thread-id": String(request.threadId),
+        [THREAD_HEADERS.checkout.threadId]: String(request.threadId),
       },
     });
     if (staged.status !== 200) return refusalMessage(staged, "The answer could not be staged.");
@@ -112,7 +117,7 @@ export async function answerCodeRequest(
       response: decodeHostAnswer(CodeEvidenceReference)(staged.body),
     };
   }
-  const response = await session.send({ path: "/api/code/commands", method: "POST", body });
+  const response = await session.send({ path: THREAD_COMMAND_PATH.checkout, method: "POST", body });
   const result =
     typeof response.body === "object" && response.body !== null ? response.body : undefined;
   const kind =

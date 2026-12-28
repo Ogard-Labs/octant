@@ -33,7 +33,7 @@ export async function loadWorkspacePresetCatalog(
 }
 
 /**
- * Applies one preset to a Code thread this window already has open.
+ * Applies one preset to a checkout thread this window already has open.
  *
  * The request carries a preset's id and nothing about the layout: the host
  * composes every operation from the pinned preset, so this client selects a

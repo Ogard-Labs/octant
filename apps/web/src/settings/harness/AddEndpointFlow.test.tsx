@@ -796,7 +796,7 @@ describe("Add endpoint, step by step", () => {
 
     const checks = await screen.findByRole("list", { name: "Tool checks" });
     expect(await within(checks).findByText("Verified")).toBeVisible();
-    expect(within(checks).getAllByText("Chat only")).toHaveLength(1);
+    expect(within(checks).getAllByText("No tools")).toHaveLength(1);
     expect(within(checks).getByText(/Ollama says it can't use tools/)).toBeVisible();
     expect(
       within(checks).getByRole("button", { name: "Retry the tool check for llama3.2" }),
@@ -828,7 +828,7 @@ describe("Add endpoint, step by step", () => {
     return props;
   }
 
-  it("checks each model's tools, says why one stays Chat only, and retries it", async () => {
+  it("checks each model's tools, says why one can only answer without tools, and retries it", async () => {
     const user = userEvent.setup();
     let chattyCalls = 0;
     const props = await reachVerify(user, async (modelId) => {
@@ -839,7 +839,7 @@ describe("Add endpoint, step by step", () => {
 
     const checks = screen.getByRole("list", { name: "Tool checks" });
     await waitFor(() => expect(within(checks).getByText("Verified")).toBeVisible());
-    expect(within(checks).getByText("Chat only")).toBeVisible();
+    expect(within(checks).getByText("No tools")).toBeVisible();
     expect(
       within(checks).getByText("It answered without calling Octant's test tool."),
     ).toBeVisible();
@@ -873,7 +873,7 @@ describe("Add endpoint, step by step", () => {
     await user.click(screen.getByRole("button", { name: "Continue" }));
     await user.click(screen.getByRole("button", { name: "Finish" }));
     expect(await screen.findByRole("heading", { name: "Added Team gateway" })).toBeVisible();
-    expect(screen.getByText(/2 Chat only/)).toBeVisible();
+    expect(screen.getByText(/2 without tools/)).toBeVisible();
     expect(props.onClose).not.toHaveBeenCalled();
   });
 
@@ -902,7 +902,9 @@ describe("Add endpoint, step by step", () => {
     const chatty = screen.getByRole("checkbox", { name: "Agents can use chatty-model" });
     expect(good).toBeEnabled();
     expect(chatty).toBeDisabled();
-    expect(chatty).toHaveAccessibleDescription(/Chat only models can't take agent work/);
+    expect(chatty).toHaveAccessibleDescription(
+      /Verify tools before assigning a model to an agent job/,
+    );
 
     const main = await screen.findByRole("combobox", { name: "Builder" });
     await user.click(main);
@@ -966,7 +968,7 @@ describe("Add endpoint, step by step", () => {
     expect(screen.getByRole("heading", { name: "Choose what agents use" })).toBeVisible();
   });
 
-  it("says a model stayed Chat only because its endpoint needs a key", async () => {
+  it("says a model could only answer without tools because its endpoint needs a key", async () => {
     const user = userEvent.setup();
     renderFlow({
       credentialManagementAvailable: false,

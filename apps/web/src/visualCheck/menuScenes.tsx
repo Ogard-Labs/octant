@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { OctantCommandProvider } from "../palette/CommandRegistry";
 import { CommandPaletteDialog } from "../palette/CommandPaletteDialog";
 import { buildOctantCommands } from "../palette/buildOctantCommands";
@@ -59,9 +60,9 @@ function AccountMenuScene() {
 
 function MessageMenuScene() {
   return (
-    <section aria-label="Code thread" className="code-thread-workspace">
-      <div className="code-thread-workspace__conversation transcript-scroll">
-        <div className="code-thread-workspace__transcript thread-column">
+    <section aria-label="Thread conversation" className="checkout-workspace">
+      <div className="checkout-workspace__conversation transcript-scroll">
+        <div className="checkout-workspace__transcript thread-column">
           <TurnActionMenu
             actions={[
               { label: "Fork from here", value: "fork" },
@@ -83,7 +84,7 @@ function MessageMenuScene() {
   );
 }
 
-/** Everything a Code thread's + menu can hold, registered as its controls do. */
+/** Everything a checkout thread's + menu can hold, registered as its controls do. */
 const ADD_ACTIONS: ReadonlyArray<ComposerThreadAction> = [
   { icon: <ListChecks size={16} />, label: "Propose plan", onSelect: noop },
   { icon: <Layers size={16} />, label: "Preview comparison…", onSelect: noop },
@@ -107,10 +108,10 @@ const ADD_ACTIONS: ReadonlyArray<ComposerThreadAction> = [
 
 function AddMenuScene() {
   return (
-    <section aria-label="Code thread" className="code-thread-workspace">
-      <div className="code-thread-workspace__conversation transcript-scroll" />
+    <section aria-label="Thread conversation" className="checkout-workspace">
+      <div className="checkout-workspace__conversation transcript-scroll" />
       <ThreadComposer
-        className="thread-composer code-thread-workspace__composer thread-column"
+        className="thread-composer checkout-workspace__composer thread-column"
         input={
           <ComposerInput
             aria-label="Follow-up message"
@@ -132,7 +133,7 @@ function AddMenuScene() {
 
 const PALETTE_THREADS = SIDEBAR_THREADS.filter((thread) => !("shelf" in thread)).map((thread) => ({
   ...thread,
-  mode: "code" as const,
+  mode: THREAD_ROUTE.checkout,
 }));
 
 const PALETTE_COMMANDS = buildOctantCommands({
@@ -157,7 +158,7 @@ const PALETTE_COMMANDS = buildOctantCommands({
   projects: [CODE_PROJECT, STOREFRONT].map((project) => ({
     projectId: String(project.id),
     name: project.name,
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
   })),
   onOpenProject: noop,
   skills: [],

@@ -6,7 +6,7 @@ import {
 } from "@octant/contracts";
 import { decodeThreadWaitCommand, type ThreadWaitCommand } from "@octant/contracts/thread-waits";
 import { principalActsAsHostPerson } from "../clientPrincipal";
-import { allowedOrigin, headers, response } from "../code/codeSessionRoutes";
+import { allowedOrigin, headers, response } from "../checkout/codeSessionRoutes";
 import { eventActorForPrincipal } from "../principalEventActor";
 import { authenticateRoutePrincipal } from "../principalRouteContext";
 import { isLoopbackHostname } from "../shellRoutes";

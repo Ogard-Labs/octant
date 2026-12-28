@@ -57,14 +57,19 @@ function createFixture(migrations = MIGRATIONS) {
   const connection = openSqlite(join(directory, "store.sqlite3"));
   applyMigrations(connection, migrations, () => now);
   const runtime = createPhase1RuntimeRegistries();
-  const journal = new Journal({
-    connection,
-    registry: runtime.events,
-    projections: runtime.projections,
-    clock: () => now,
-  });
+  // Only the current schema can open the live journal. The v27 case
+  // seeds the old tables directly and first asks for a journal after upgrade.
+  let journal: Journal | undefined;
+  const openJournal = () =>
+    (journal ??= new Journal({
+      connection,
+      registry: runtime.events,
+      projections: runtime.projections,
+      clock: () => now,
+    }));
   if (migrations.length >= 28) {
-    journal.append({
+    const current = openJournal();
+    current.append({
       aggregate: { aggregateType: "remote-host", aggregateId: hostId },
       expectedVersion: 0,
       events: [
@@ -85,7 +90,7 @@ function createFixture(migrations = MIGRATIONS) {
         },
       ],
     });
-    journal.append({
+    current.append({
       aggregate: { aggregateType: "remote-device", aggregateId: deviceId },
       expectedVersion: 0,
       events: [
@@ -167,7 +172,13 @@ function createFixture(migrations = MIGRATIONS) {
       Date.parse("2026-08-29T08:00:00.000Z"),
       "d".repeat(64),
     );
-  return { connection, journal, runtime };
+  return {
+    connection,
+    get journal() {
+      return openJournal();
+    },
+    runtime,
+  };
 }
 
 function insertAuthoritativeSession(
@@ -240,12 +251,7 @@ describe("RemoteCredentialLifecycleService", () => {
         .all(),
     ).toEqual([{ name: "operation_digest" }, { name: "operation_kind" }]);
 
-    const journal = new Journal({
-      connection,
-      registry: runtime.events,
-      projections: runtime.projections,
-      clock: () => now,
-    });
+    const journal = fixture.journal;
     const service = new RemoteCredentialLifecycleService({
       connection,
       journal,

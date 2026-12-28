@@ -13,6 +13,13 @@ import {
   createMobileThreadMoveRequestClient,
   createMoveScratchFolder,
 } from "@octant/client-runtime/thread-move-request-client";
+import {
+  movedMessageFits,
+  movedThreadRoute,
+  MOVE_CONTINUATION,
+  moveCanContinue,
+  moveMessageKey,
+} from "@octant/domain/thread-move-prompt";
 import type { MovedThreadReference } from "@octant/contracts";
 import type { MoveProjectChoice, PersonalMoveResult } from "@octant/contracts/thread-move-requests";
 import { radii, space, typography, useTheme } from "../../design-system";
@@ -26,7 +33,7 @@ import { Text, TextInput } from "../ui/Text";
 import { ToolButton } from "../ui/ToolButton";
 import { MOVE_COPY } from "./moveCopy";
 import { moveReview, type MoveReviewEntry } from "./moveReview";
-import { moveCanContinue, movedMessageFits, type MovePreview } from "./moveState";
+import type { MovePreview } from "./moveState";
 import type { MoveAction, ThreadMove } from "./useThreadMove";
 import { tShared } from "../language/translate";
 
@@ -123,6 +130,7 @@ function MoveStep(props: MoveThreadSheetProps) {
   const busy = pending !== undefined;
   const again = (kind: "inspect" | "retry" | "cancel") => () => void run({ kind });
 
+  if (pending === "prompt") return <Waiting text={MOVE_COPY.reviewing} />;
   if (state.uncertain)
     return (
       <Step text={MOVE_COPY.uncertain(host)} testID="mobile-move-uncertain">
@@ -222,18 +230,7 @@ function MoveStep(props: MoveThreadSheetProps) {
       return (
         <>
           {lost}
-          <Review
-            {...props}
-            back={back}
-            // Choosing a file refreshes the review. The draft is kept only
-            // while the checkout, Project and provider are the same.
-            key={
-              result.code === undefined
-                ? result.review
-                : JSON.stringify([result.destination, result.provider, result.model, result.code])
-            }
-            preview={result}
-          />
+          <Review {...props} back={back} key={moveMessageKey(result)} preview={result} />
         </>
       );
     case "pending": {
@@ -293,7 +290,7 @@ function MoveStep(props: MoveThreadSheetProps) {
       return (
         <Step
           text={[
-            result.message,
+            tShared(result.message),
             ...(result.setup === undefined ? [] : [MOVE_COPY.setupProject(result.setup.name)]),
           ].join("\n\n")}
           testID="mobile-move-refused"
@@ -420,18 +417,19 @@ function Review(
   const { preview, host, move, destination } = props;
   const { name } = preview;
   const [summaryOf, setSummaryOf] = useState<string>();
-  const [continuing, setContinuing] = useState(false);
-  const [prompt, setPrompt] = useState("");
+  const requested = move.state.continueAt === preview.destination;
+  const mayContinue = movedThreadRoute(preview) === props.thread.mode && moveCanContinue(preview);
+  const [continuing, setContinuing] = useState(requested && mayContinue);
+  const [prompt, setPrompt] = useState(requested ? tShared(MOVE_CONTINUATION) : "");
   const busy = move.pending !== undefined;
   const review = moveReview(preview, host);
   const canSummarize =
     preview.canSummarize === true &&
     preview.summaryProvider !== undefined &&
     preview.summaryModel !== undefined &&
-    (preview.work !== undefined || preview.code !== undefined);
+    (preview.folder !== undefined || preview.checkout !== undefined);
   // The offer holds for the review it was made with; a changed review asks again.
   const summarize = canSummarize && summaryOf === preview.review;
-  const mayContinue = moveCanContinue(preview);
   const ready = mayContinue && actsThere(destination);
   const instruction = prompt.trim();
   const fits = movedMessageFits(preview, instruction);
@@ -444,10 +442,12 @@ function Review(
       : { selectedUntracked: preview.selectedUntracked }),
   };
   const confirm = () => {
+    if (busy) return;
     if (ask) {
       void move.run({ kind: "preview", ...selection, askPhone: preview.review });
       return;
     }
+    if (continuing && (!ready || !instruction || !fits)) return;
     const action: MoveAction = {
       kind: "confirm",
       ...selection,
@@ -461,21 +461,21 @@ function Review(
     );
   };
   const selectFile = (path: string) => {
-    const { code, untracked } = preview;
-    if (code === undefined || untracked === undefined) return;
+    const { checkout, untracked } = preview;
+    if (checkout === undefined || untracked === undefined) return;
     const chosen = new Set(preview.selectedUntracked);
     if (!chosen.delete(path)) chosen.add(path);
     void move.run({
       kind: "preview",
       destination: preview.destination,
       projectChoice: {
-        projectId: code.project.projectId,
-        bindingRevisionId: code.project.bindingRevisionId,
+        projectId: checkout.project.projectId,
+        bindingRevisionId: checkout.project.bindingRevisionId,
       },
       selectedUntracked: untracked.filter((file) => chosen.has(file)),
     });
   };
-  const newFiles = preview.code === undefined ? [] : (preview.untracked ?? []);
+  const newFiles = preview.checkout === undefined ? [] : (preview.untracked ?? []);
   const model = `${preview.providerName} · ${preview.model}`;
   return (
     <>
@@ -540,9 +540,9 @@ function Review(
               : !ready
                 ? MOVE_COPY.continueLost(name)
                 : !fits
-                  ? preview.code === undefined
+                  ? preview.checkout === undefined
                     ? MOVE_COPY.tooLong
-                    : MOVE_COPY.tooLongCode
+                    : MOVE_COPY.tooLongCheckout
                   : MOVE_COPY.continueCost(name, model)
           }
         >
@@ -571,7 +571,11 @@ function Review(
         </ListSection>
       ) : (
         <Text style={[styles.waits, { color: colors.textSecondary }]}>
-          {mayContinue ? MOVE_COPY.continueNeedsPairing(name) : MOVE_COPY.waits}
+          {mayContinue
+            ? MOVE_COPY.continueNeedsPairing(name)
+            : requested && preview.attachmentReview?.length
+              ? MOVE_COPY.attachmentsPause(name)
+              : MOVE_COPY.waits}
         </Text>
       )}
       <Actions>

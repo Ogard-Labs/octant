@@ -73,7 +73,7 @@ const DENIAL_COPY: Record<CanvasRefreshDenialCode, string> = {
   unavailable: "This artifact cannot be refreshed right now.",
   unauthorized: "Refreshing this artifact is not authorized here.",
   "scope-mismatch": "This artifact belongs to a different workspace.",
-  "mode-mismatch": "This artifact belongs to a different mode.",
+  "mode-mismatch": "This thread cannot refresh this artifact.",
   "origin-thread-mismatch": "This artifact belongs to a different thread.",
   "stale-version": "This artifact changed. Reopen it and refresh again.",
   revoked: "Access to this artifact's sources was withdrawn.",

@@ -1,7 +1,12 @@
 import type { WindowsSqliteStores } from "@octant/host-runtime";
 import { planMigrationBackup } from "@octant/domain";
+import type { JournalCompatibility } from "./journal";
 import { existsSync, rmSync } from "node:fs";
-import { MigrationDowngradeRefused, MigrationInterruptedRestored } from "./dataLifecycleErrors";
+import {
+  MigrationDowngradeRefused,
+  MigrationInterruptedRestored,
+  StoreRestoreFailed,
+} from "./dataLifecycleErrors";
 import {
   DatabaseVersionTooNew,
   MigrationChecksumMismatch,
@@ -29,6 +34,8 @@ export interface MigrateStoreWithBackupInput {
   readonly migrations: ReadonlyArray<Migration>;
   readonly clock: () => string;
   readonly openConnection?: (path: string) => SqliteConnection;
+  /** Run the host's normal journal check while rollback is still possible. */
+  readonly verifyUpgrade?: (connection: SqliteConnection) => JournalCompatibility;
   /** Lets a start show the desktop it is still working through a long upgrade. */
   readonly onProgress?: (phase: "backing-up" | "migrating", done: number, total: number) => void;
 }
@@ -105,21 +112,28 @@ export function migrateStoreWithBackup(
     });
   } catch (error) {
     connection.close();
-    removeQuietly(backupPath, input.windowsFiles);
+    removeBackup(backupPath, input.windowsFiles);
     throw error;
   }
 
-  let status: MigrationStatus;
+  let status: MigrationStatus | undefined;
   try {
+    input.onProgress?.("migrating", 0, plan.pendingVersions.length);
     status = applyMigrations(connection, input.migrations, input.clock, (done, total) =>
       input.onProgress?.("migrating", done, total),
     );
+    if (input.verifyUpgrade && !input.verifyUpgrade(connection).compatible) {
+      throw new Error("Incompatible journal after migration.");
+    }
+    // The snapshot is also the interruption marker. Do not admit new
+    // writes if the next start would roll them back to this snapshot.
+    retireSnapshot(backupPath, input.windowsFiles);
   } catch (error) {
     connection.close();
-    if (refusesWithoutModifying(error)) {
+    if (status === undefined && refusesWithoutModifying(error)) {
       // applyMigrations validates existing history before applying anything, so
       // an incompatible store is refused with the source left untouched.
-      removeQuietly(backupPath, input.windowsFiles);
+      removeBackup(backupPath, input.windowsFiles);
       throw error;
     }
     // A migration failed mid-sequence: roll the store back to its verified
@@ -129,7 +143,7 @@ export function migrateStoreWithBackup(
     // rollback itself failed, the verified pre-migration backup is the only copy
     // of the good store, so it is kept on disk for a later recovery attempt; the
     // next start will detect it and recover before migrating again.
-    if (restored) removeQuietly(backupPath, input.windowsFiles);
+    if (restored) removeBackup(backupPath, input.windowsFiles);
     throw new MigrationInterruptedRestored({
       fromVersion: plan.fromVersion,
       attemptedVersion: plan.toVersion,
@@ -137,7 +151,6 @@ export function migrateStoreWithBackup(
     });
   }
 
-  removeQuietly(backupPath, input.windowsFiles);
   return { connection, status, outcome: "upgraded", backupProtected: true };
 }
 
@@ -156,7 +169,7 @@ function recoverInterruptedMigration(input: MigrateStoreWithBackupInput, backupP
     backupPath,
     ...(input.windowsFiles === undefined ? {} : { windowsFiles: input.windowsFiles }),
   });
-  removeQuietly(backupPath, input.windowsFiles);
+  retireSnapshot(backupPath, input.windowsFiles);
 }
 
 function tryRestore(input: MigrateStoreWithBackupInput, backupPath: string): boolean {
@@ -194,15 +207,20 @@ function readDatabaseVersion(connection: SqliteConnection): number {
   ).value;
 }
 
-function removeQuietly(path: string, files?: WindowsSqliteStores): void {
-  if (
-    (process.platform === "win32" && files === undefined) ||
-    files?.inspect(path).status === "refused"
-  )
-    return;
+function retireSnapshot(path: string, files?: WindowsSqliteStores): void {
+  if (!removeBackup(path, files)) throw new StoreRestoreFailed({ stage: "swap-store" });
+}
+
+function removeBackup(path: string, files?: WindowsSqliteStores): boolean {
   try {
+    if (
+      (process.platform === "win32" && files === undefined) ||
+      files?.inspect(path).status === "refused"
+    )
+      return false;
     rmSync(path, { force: true });
+    return true;
   } catch {
-    // best effort; a leftover backup is retired on the next successful start
+    return false;
   }
 }

@@ -1,5 +1,7 @@
+import { TEXT_WELCOME_KEY } from "../composer/threadDraftScopes";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   createComposerStashStore,
   subscribeSavedComposerDrafts,
@@ -18,7 +20,7 @@ import { SAVED_DRAFTS_GROUP_ID, useSidebarFolds } from "./sidebarFolds";
 import "./sidebarDrafts.css";
 
 export interface SidebarDraftsProps {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   /** The computer whose drafts are listed: this one. */
   readonly host: string;
   /** The window's own drafts, where the open one is typed. */
@@ -33,15 +35,15 @@ export interface SidebarDraftsProps {
   readonly onDiscardOpen: () => void;
 }
 
-/** Chat welcome can attach files that the new Chat composer cannot take.
- * Keep those and provider-bound chips in the compatible composer picker. */
+/** The welcome pane supports attachments that a new text conversation cannot
+ * accept. Keep those drafts and provider-bound chips in the original picker. */
 function opensAsNewThread(entry: SavedComposerDraft): boolean {
   const { source, draft } = entry;
   return (
     isNewThreadDraftSource(source) ||
-    (source.mode === "chat" &&
+    (source.mode === THREAD_ROUTE.text &&
       source.threadId === null &&
-      source.composerId.startsWith("chat-welcome:") &&
+      source.composerId.startsWith(`${TEXT_WELCOME_KEY}:`) &&
       draft.files.length === 0 &&
       draft.context.length === 0)
   );
@@ -53,7 +55,7 @@ function opensAsNewThread(entry: SavedComposerDraft): boolean {
  */
 export function useSavedNewThreadDrafts(
   host: string,
-  mode: OctantMode,
+  mode: ThreadRoute,
 ): ReadonlyArray<SavedComposerDraft> {
   const [entries, setEntries] = useState<ReadonlyArray<SavedComposerDraft>>([]);
   useEffect(() => {

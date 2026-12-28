@@ -5,7 +5,7 @@ import {
   type NativeHarnessRouteDecision,
   type NativeHarnessRouteFailureReason,
   type NativeHarnessSlotCandidate,
-  type OctantMode,
+  type ThreadRoute,
   type ProjectId,
   type ProviderInstanceId,
 } from "@octant/contracts";
@@ -48,7 +48,7 @@ export function createNativeHarnessSecondOpinionPort(
   options: NativeHarnessSecondOpinionOptions,
   scope: {
     readonly threadId: string;
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly projectId?: ProjectId | undefined;
     readonly lead: NativeHarnessSlotCandidate;
   },

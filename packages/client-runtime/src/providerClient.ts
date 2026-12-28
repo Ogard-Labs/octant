@@ -35,11 +35,11 @@ export interface ProviderClient {
   threadNativeSetup?(
     request: Extract<ThreadNativeSetupRequest, { kind: "get" | "set" }>,
   ): Promise<ThreadNativeSetupResult>;
-  /** Whether a Work or Code thread's Project holds untrusted Project code for its provider. */
+  /** Whether a folder or checkout thread's Project holds untrusted Project code for its provider. */
   threadProjectCode?(
     request: Extract<ThreadNativeSetupRequest, { kind: "project-code" }>,
   ): Promise<ThreadProjectCodeResult>;
-  /** Provider skills and plugins available for a Work or Code thread or draft in its bound folder. */
+  /** Provider skills and plugins available for a folder or checkout thread or draft in its bound folder. */
   threadProviderMentions?(
     request: Extract<ThreadNativeSetupRequest, { kind: "mentions" | "draft-mentions" }>,
   ): Promise<ThreadProviderMentionsResult>;

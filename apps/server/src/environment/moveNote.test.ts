@@ -10,7 +10,7 @@ import { buildMoveNote, checkedMoveNote, scrubLocalFolders } from "./moveNote";
 const now = "2026-12-14T08:00:00.000Z";
 const input = {
   sourceName: "Laptop",
-  mode: "code",
+  hasCheckout: true,
   conversation: decodeMovedConversation({
     title: "Finish the chapter",
     turns: ["Old question", "Review the ending"].map((userText) => ({
@@ -42,6 +42,12 @@ describe("portable move notes", () => {
       /## Objective\nFinish the chapter.*Open a pull request.*## Latest instructions\nReview the ending.*## The agent's latest answer\nReady to edit.*## Plan.*Review.*done.*Read the draft.*## Changed files\n- notes.md\n- intro.md.*## Last test result\npassed.*## What stayed behind.*3 new files.*1 Project terminal.*2 schedules.*Sign-ins, memory and tool activity/s,
     );
     expect(note).not.toMatch(/Old question|Private draft|Commit body|model-a/);
+  });
+
+  it("omits checkout details from a thread with only a folder", () => {
+    const note = buildMoveNote({ ...input, hasCheckout: false });
+    expect(note).toContain("Review the ending");
+    expect(note).not.toMatch(/Changed files|notes\.md|Last test result|passed/);
   });
 
   it("replaces local folders and redacts issued secrets before clipping", () => {

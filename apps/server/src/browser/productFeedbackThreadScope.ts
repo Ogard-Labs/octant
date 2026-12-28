@@ -1,22 +1,24 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
-  decodeCodeThreadId,
-  decodeWorkThreadId,
-  type CodeThread,
-  type WorkThread,
+  decodeThreadId,
+  type ThreadWithCheckout,
+  type ThreadWithFolderGrant,
   type Project,
   type ProjectId,
   type WindowId,
+  type ThreadId,
 } from "@octant/contracts";
 
 interface Dependencies {
-  readonly readCodeThread: (id: CodeThread["id"]) => CodeThread | undefined;
-  readonly readWorkThread: (id: WorkThread["id"]) => WorkThread | undefined;
+  readonly readThreadWithCheckout: (id: ThreadId) => ThreadWithCheckout | undefined;
+  readonly readThreadWithFolderGrant: (id: ThreadId) => ThreadWithFolderGrant | undefined;
   readonly readProject: (id: ProjectId) => Project | undefined;
   readonly canUseWindow: (windowId: WindowId) => boolean;
   readonly windowHoldsProject: (
     windowId: WindowId,
     projectId: ProjectId,
-    mode: "work" | "code",
+    mode: FolderBoundRoute,
   ) => boolean;
 }
 
@@ -26,22 +28,22 @@ export function createProductFeedbackThreadScope(deps: Dependencies) {
     const read = () => {
       try {
         if (!deps.canUseWindow(windowId)) return undefined;
-        const code = deps.readCodeThread(decodeCodeThreadId(threadId));
-        const work = deps.readWorkThread(decodeWorkThreadId(threadId));
+        const code = deps.readThreadWithCheckout(decodeThreadId(threadId));
+        const work = deps.readThreadWithFolderGrant(decodeThreadId(threadId));
         if ((code === undefined) === (work === undefined)) return undefined;
         const found =
           code === undefined
             ? work === undefined || work.lifecycle !== "active"
               ? undefined
-              : { mode: "work" as const, thread: work }
+              : { mode: THREAD_ROUTE.folder, thread: work }
             : code.lifecycle === "archived"
               ? undefined
-              : { mode: "code" as const, thread: code };
+              : { mode: THREAD_ROUTE.checkout, thread: code };
         if (found === undefined) return undefined;
         const project = deps.readProject(found.thread.projectId);
         if (
           project === undefined ||
-          project.type === "chat" ||
+          project.type === THREAD_ROUTE.text ||
           project.type !== found.mode ||
           project.lifecycle !== "active" ||
           !deps.windowHoldsProject(windowId, project.id, found.mode)
@@ -53,7 +55,7 @@ export function createProductFeedbackThreadScope(deps: Dependencies) {
             found.thread.id,
             found.thread.projectId,
             found.thread.bindingRevisionId,
-            found.mode === "code"
+            found.mode === THREAD_ROUTE.checkout
               ? [found.thread.checkoutId, found.thread.repositoryId]
               : found.thread.workingDirectory,
             project.binding,

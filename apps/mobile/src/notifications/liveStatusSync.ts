@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { collectionRows, memberView, type ThreadCollection } from "../inbox/threadCollections";
 import { matchesSavedThread } from "../inbox/threadFilters";
@@ -89,7 +90,7 @@ export interface MobileLiveStatusRowPayload {
   readonly turnStartedAt?: string;
   readonly turnProgress?: ThreadTurnProgress;
   readonly threadId: string;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly status: LiveStatusRowState;
   readonly title?: string;
   readonly projectName?: string;
@@ -113,7 +114,7 @@ export interface MobileLiveStatusPayload {
 export interface MobileWidgetRowPayload {
   readonly hostId: string;
   readonly threadId: string;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   /** `recent` is an open thread at rest: only a widget lists one. */
   readonly status: LiveStatusRowState | "recent";
   readonly title?: string;

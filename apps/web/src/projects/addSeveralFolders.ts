@@ -1,3 +1,4 @@
+import { PROJECT_CREATION } from "@octant/contracts/thread-protocol";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import type { AggregateVersion } from "@octant/contracts/events";
 import type { HostId } from "@octant/contracts/host";
@@ -63,8 +64,8 @@ export async function addFoldersInSlots(
 }
 
 /**
- * Makes each receipted folder its own Code Project on `hostId`, named after
- * the folder. The host skips a folder an active Code Project already holds and
+ * Makes each receipted folder its own checkout Project on `hostId`, named after
+ * the folder. The host skips a folder an active checkout Project already holds and
  * names that Project instead, so adding a folder twice changes nothing.
  */
 export function addFoldersAsCodeProjects(
@@ -79,7 +80,7 @@ export function addFoldersAsCodeProjects(
   return addFoldersInSlots(folders, async (folder): Promise<FolderAddOutcome> => {
     try {
       const result = await client.executeProject({
-        kind: "create-code-project",
+        kind: PROJECT_CREATION.createCheckout,
         projectId: decodeProjectId(crypto.randomUUID()),
         expectedVersion: 0 as AggregateVersion,
         name: folder.displayName,
@@ -88,10 +89,10 @@ export function addFoldersAsCodeProjects(
         skipIfAlreadyAProject: true,
         ...(options.initializeGit ? { initializeGit: true } : {}),
       });
-      if (result.kind === "code-project-created") {
+      if (result.kind === PROJECT_CREATION.checkoutCreated) {
         return { status: "added", displayName: folder.displayName, projectId: result.project.id };
       }
-      if (result.kind === "code-project-already-added") {
+      if (result.kind === PROJECT_CREATION.checkoutAlreadyAdded) {
         return {
           status: "already-added",
           displayName: folder.displayName,
@@ -116,7 +117,7 @@ export function describeFolderAdds(outcomes: ReadonlyArray<FolderAddOutcome>): s
   const already = outcomes.filter((outcome) => outcome.status === "already-added").length;
   const failed = outcomes.filter((outcome) => outcome.status === "failed").length;
   const parts = [
-    added === 0 ? undefined : `${countLabel(added, "Code Project")} added`,
+    added === 0 ? undefined : `${countLabel(added, "Project")} added`,
     already === 0 ? undefined : `${String(already)} already a Project`,
     failed === 0 ? undefined : `${String(failed)} could not be added`,
   ].filter((part): part is string => part !== undefined);

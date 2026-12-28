@@ -1,4 +1,4 @@
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { UtcTimestamp } from "@octant/contracts/events";
 import type {
   ProviderDriverKind,
@@ -9,10 +9,10 @@ import type {
 import { hasVerifiedToolAuthority } from "@octant/domain";
 import { describe, expect, it } from "vitest";
 import {
-  readChatProviderMatrixEvidence,
+  readFolderlessProviderMatrixEvidence,
   readProviderConformanceEvidence,
   type RegisteredProviderDriverKind,
-} from "./chatProviderMatrixEvidence.test-support";
+} from "./folderlessProviderMatrixEvidence.test-support";
 
 // Importing these conformance suites populates the shared evidence registry
 // with deterministic fixture-backed evidence for each direct-provider profile.
@@ -90,11 +90,11 @@ const DIRECT_PROVIDER_PROFILES: ReadonlyArray<DirectProviderProfile> = [
   },
 ];
 
-const MODES: ReadonlyArray<OctantMode> = ["chat", "work", "code"];
+const MODES: ReadonlyArray<ThreadRoute> = ["chat", "work", "code"];
 
 function modeOutcome(
   profile: DirectProviderProfile,
-  mode: OctantMode,
+  mode: ThreadRoute,
 ): "complete" | "downgraded" | "unavailable" {
   if (mode === "chat") return profile.chatOutcome;
   if (mode === "work") return profile.workOutcome;
@@ -134,7 +134,7 @@ describe("Direct-provider preview matrix", () => {
         released: true,
       });
 
-      const chatEvidence = readChatProviderMatrixEvidence(driverKind);
+      const chatEvidence = readFolderlessProviderMatrixEvidence(driverKind);
       expect(chatEvidence).toMatchObject({
         providerKind: driverKind,
         streamingOrHonestDegradation: true,
@@ -163,7 +163,7 @@ describe("Direct-provider preview matrix", () => {
           expect(outcome).toBe("complete");
           continue;
         }
-        // Work and Code downgrade direct providers to chat-and-analysis-only
+        // Work and Code downgrade direct providers to without-tools
         // until verified tool authority is recorded per model. The deterministic
         // conformance fixtures do not grant mutating authority, so the preview
         // matrix records downgraded — never unavailable or false-complete.

@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProviderExecutionPolicy } from "@octant/contracts";
 
 /**
@@ -45,7 +47,7 @@ export type EgressProxyEndpoint =
 /** How a harness tool command reaches the network. */
 export type HarnessToolNetwork = "none" | "proxied" | "allow";
 
-export type ThreadEgressMode = "chat" | "work" | "code";
+export type ThreadEgressMode = ThreadRoute;
 export type ThreadExecutionPolicy = ProviderExecutionPolicy;
 
 export interface ResolveDefaultThreadEgressPolicyInput {
@@ -82,7 +84,7 @@ export function resolveDefaultThreadEgressPolicy(
   }
   if (input.executionPolicy === "plan") return "none";
   if (
-    input.mode !== "chat" &&
+    input.mode !== THREAD_ROUTE.text &&
     (input.executionPolicy === "approval-gated" || input.executionPolicy === "auto-accept-edits")
   ) {
     // Auto-accepting edits inside the checkout says nothing about the network,
