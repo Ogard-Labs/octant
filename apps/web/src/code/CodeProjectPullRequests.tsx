@@ -1332,8 +1332,8 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
           )}
           {signedOutProjects.map((project) => (
             <p className="pr-page__soft-note" key={String(project.projectId)} role="note">
-              {project.projectName} cannot use its saved GitHub login. Sign in again with gh or
-              choose another login in More settings.
+              {project.projectName} cannot use its saved GitHub login. Sign in again with gh, or
+              choose another login on the Project's page.
             </p>
           ))}
           {gitlabRefused.map((project) => (

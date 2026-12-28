@@ -1484,6 +1484,19 @@ describe("CodeProjectPullRequests", () => {
     expect(screen.queryByText(command)).toBeNull();
   });
 
+  it("sends a Project whose own login is signed out to the page that chooses it", async () => {
+    const signedOut = view({ freshness: { status: "stale", staleReason: "github-signed-out" } });
+    renderWorkspace({ load: async () => signedOut });
+
+    expect(
+      await screen.findByText(
+        "Octant cannot use its saved GitHub login. Sign in again with gh, or choose another login on the Project's page.",
+      ),
+    ).toBeVisible();
+    // The GitHub CLI's own login is not what is signed out here.
+    expect(screen.queryByText(/gh auth login/)).toBeNull();
+  });
+
   it("dates stale results and retries only the dock's Project even if copying fails", async () => {
     const user = userEvent.setup();
     const stale = view({
