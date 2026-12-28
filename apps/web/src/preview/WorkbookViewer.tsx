@@ -13,6 +13,7 @@ import { indexToColumnLetters } from "@octant/domain";
 import { indexWorkbookMerges } from "@octant/domain/preview-policy";
 import type { PreviewChunk, PreviewManifest, WorkbookCellDetail } from "@octant/contracts/previews";
 import { OctantTabs, OctantTabsList, OctantTabsPanel, OctantTabsTab } from "../ui/base/OctantTabs";
+import { scrollFadeInlineRef } from "../ui/scrollFade";
 import { usePreviewGridCell } from "./usePreviewGridCell";
 import { revealWorkbookCell, useWorkbookPane } from "./useWorkbookPane";
 import { useFileDisplay } from "../privacy/displayMask";
@@ -239,10 +240,28 @@ interface SheetRange {
 /** A bounded rectangle with no file manifest, workbook actions or calculated results. */
 export function SheetRangeGrid(props: SheetRange) {
   const { panelProps, grid, formulaBar } = useSheetGrid(props);
+  const { ref: panel } = panelProps;
+  const fadingPanel = useCallback(
+    (element: HTMLDivElement | null) => {
+      panel.current = element;
+      const unmark = scrollFadeInlineRef(element);
+      return () => {
+        panel.current = null;
+        unmark?.();
+      };
+    },
+    [panel],
+  );
   return (
     <div className="preview-workbook min-w-0">
       {formulaBar}
-      <div {...panelProps}>{grid}</div>
+      <div
+        {...panelProps}
+        className={`${panelProps.className} scroll-fade scroll-fade--inline`}
+        ref={fadingPanel}
+      >
+        {grid}
+      </div>
     </div>
   );
 }

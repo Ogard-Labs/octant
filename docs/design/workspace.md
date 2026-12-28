@@ -1996,22 +1996,23 @@ a placeholder, never as another file.
 
 In an active local Work or Code thread with [cloud document access](connectors.md#operation-authority-and-handoff),
 **Document** offers the connected accounts, each with its service and access on
-one line and the account and its route under them. Choosing one opens its files
-or primary mailbox, and a folder's row ends in an arrow. A search stays with that account and folder. Mail is plain
-text, attachments open read-only and a linked attachment requires separate
-Files access. The reader can open a Google paragraph, cell range or slide shape
-and edit that selection where allowed. **Save** applies one change to the
-original. On conflict, show the current selection beside the proposed change
-when access still permits. **Save a copy…** requires a name and an authorized
-destination that supports the displayed format. **Check result** checks an
-unconfirmed operation without sending it again. Every field keeps a visible
-label, an unavailable **Create copy** or **Create document** names what it
-waits for, and a pane with nothing to list says so in its middle: an empty
-folder or mailbox, a search with no match and its **Clear search**, or a
-listing that could not be loaded. While account names are hidden, each
-account is numbered and its own name is revealed on the line under it.
-Changing the active pane, binding or grant retires the previous view. Cloud
-documents stay out of Canvas, artifacts and replicas.
+one line and the account and whose sign-in reaches it ("Your Google sign-in")
+under them. Choosing one opens its files or primary mailbox, and a folder's row
+ends in an arrow. A search stays with that account and folder. Mail is plain
+text, attachments open read-only and a linked attachment requires separate Files
+access. The reader can open a Google paragraph, cell range or slide shape and
+edit that selection where allowed. **Save** applies one change to the original.
+On conflict, show the current selection beside the proposed change when access
+still permits. **Save a copy…** requires a name and an authorized destination
+that supports the displayed format. **Check result** checks an unconfirmed
+operation without sending it again. Every field keeps a visible label, an
+unavailable **Create copy** or **Create document** names what it waits for, and
+a pane with nothing to list says so in its middle: an empty folder or mailbox, a
+search with no match and its **Clear search**, or a listing that could not be
+loaded. While account names are hidden, each account is numbered and its own
+name is revealed on the line under it. Changing the active pane, binding or
+grant retires the previous view. Cloud documents stay out of Canvas, artifacts
+and replicas.
 
 A Google Doc or Slides file opens as its own text, to read: every paragraph in
 order with its title, headings and list marks, or each slide's texts under the
@@ -2053,10 +2054,14 @@ rectangle (up to 4,096 cells). If the shape is uncertain, explain the limit
 and show the available text without assigning addresses. Show formulas as
 entered. Never calculate them or follow links.
 
-The range's address, that it is read only and that formulas are not calculated
+The range's address, what the table is for and that formulas are not calculated
 stand on one line over the table, which runs from edge to edge of the pane.
-A range edited as text keeps its columns: the mono face, one set of tab stops
-and no wrapping.
+Where the range can be edited the line says "This table is for reading. Edit it
+as text below."; "Read only." is for an account that cannot write, since it
+contradicted the "Read and write" over it (2026-12-28). A range as text, edited
+or read, keeps its columns: the mono face, one set of tab stops and no
+wrapping. A table or text that runs past the right edge fades there while there
+is more to the right.
 
 Use the [workbook controls](workspace-presentation.md#content-tabs)
 for keyboard navigation and reading the full selected value. Keep the table

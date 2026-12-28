@@ -553,6 +553,14 @@ describe("cloud documents in the Document tool", () => {
     await user.click(button(/^Drive/));
     await user.click(await screen.findByRole("button", { name: /Forecast/ }));
     await screen.findByRole("grid", { name: content.anchor });
+    // The account can write, so the table never calls itself read only.
+    expect(screen.getByText(/Your Google sign-in · Read and write$/)).toBeVisible();
+    expect(
+      screen.getByRole("heading", {
+        name: "Costs!C8:D8 · This table is for reading. Edit it as text below. Formulas are not calculated.",
+      }),
+    ).toBeVisible();
+    expect(screen.queryByText(/Read only/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
     await user.click(screen.getByText("Edit as text"));
     const editor = screen.getByRole("textbox", { name: /Formula/ });
