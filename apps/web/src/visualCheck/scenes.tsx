@@ -1815,7 +1815,9 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     id: `${SETTINGS_PAGE_SCENE}${section}`,
     render: () => (
       <SettingsView
+        githubIssuesReadAvailable={false}
         initialDeepLink={{ section }}
+        linearIssuesRead={false}
         nativeBoundsAvailable
         onResetLayout={noop}
         onResetNativeBounds={noop}

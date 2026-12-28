@@ -12900,6 +12900,8 @@ function LaunchedShell(
           controller={controller}
           discoveryController={discoveryController}
           githubClient={githubClient}
+          githubIssuesReadAvailable={githubIssuesReadAvailable}
+          linearIssuesRead={linearIssuesRead}
           {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
           {...(hostFederationLifecycle === undefined ? {} : { hostFederationLifecycle })}
           {...(hostFederationTransports === undefined ? {} : { hostFederationTransports })}

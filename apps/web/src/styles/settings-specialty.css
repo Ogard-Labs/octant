@@ -595,6 +595,18 @@
   overflow-wrap: anywhere;
 }
 
+/* What the row waits for stands by its name, in the row sentence's ink. */
+.settings-view .sidebar-destinations__name:has(+ .sidebar-destinations__wait) {
+  flex: 0 1 auto;
+}
+
+.settings-view .sidebar-destinations__wait {
+  flex: 1;
+  min-width: 0;
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-text-detail);
+}
+
 .settings-view .sidebar-destinations__move {
   display: flex;
   flex: none;

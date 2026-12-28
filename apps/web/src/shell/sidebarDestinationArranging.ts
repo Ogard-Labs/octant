@@ -2,6 +2,7 @@ import type {
   SidebarDestinationCustomization,
   SidebarDestinationId,
 } from "@octant/contracts/shell";
+import type { FirstPartyPluginComponentId } from "./firstPartyPluginCatalog";
 import {
   SIDEBAR_DESTINATIONS,
   sidebarDestinationAlwaysShown,
@@ -23,6 +24,43 @@ import {
  */
 export function sidebarDestinationArrangeable(id: SidebarDestinationId): boolean {
   return id !== "plugins";
+}
+
+/**
+ * What a destination waits for before the sidebar draws it, wherever it is
+ * placed. The places come from features and services a person may not have:
+ * listed as shown with nothing said, Issues and Linear stood in a list the
+ * sidebar did not match. Linear is read only while a Code thread is in front.
+ */
+export function sidebarDestinationWait(
+  id: SidebarDestinationId,
+  sources: {
+    readonly plugins: ReadonlyMap<FirstPartyPluginComponentId, boolean>;
+    /** Whether each service's issues can be read now; absent where this window cannot tell. */
+    readonly githubIssues?: boolean | undefined;
+    readonly linearIssues?: boolean | undefined;
+  },
+): string | undefined {
+  switch (id) {
+    case "board":
+      return sources.plugins.get("board") === false
+        ? "Appears once Thread board is turned on"
+        : undefined;
+    case "github-issues":
+      if (sources.plugins.get("github-integration") === false) {
+        return "Appears once GitHub is turned on";
+      }
+      return sources.githubIssues === false ? "Appears once GitHub is connected" : undefined;
+    case "linear-issues":
+      if (sources.plugins.get("linear-integration") === false) {
+        return "Appears once Linear is turned on";
+      }
+      return sources.linearIssues === false
+        ? "Appears with Code threads once Linear is connected"
+        : undefined;
+    default:
+      return undefined;
+  }
 }
 
 /**

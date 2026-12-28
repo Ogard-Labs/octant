@@ -73,6 +73,9 @@ export interface SettingsContainerProps {
   readonly codeController: CodeController;
   readonly controller: ReturnType<typeof useShellController>;
   readonly discoveryController: ReturnType<typeof useDiscoveryController>;
+  /** Whether the sidebar draws Issues and Linear now, which Settings › Sidebar says. */
+  readonly githubIssuesReadAvailable: boolean;
+  readonly linearIssuesRead: boolean;
   readonly githubClient: NonNullable<Parameters<typeof ShellSettingsSurface>[0]["githubClient"]>;
   readonly hostBridge?: OctantHostBridge;
   readonly hostFederationLifecycle?: HostFederationLifecycle;
@@ -371,6 +374,8 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
       sidebarVibrancySupported={sidebarVibrancySupported}
       themeController={themeController}
       diagnosticsExportClient={diagnosticsExportClient}
+      githubIssuesReadAvailable={props.githubIssuesReadAvailable}
+      linearIssuesRead={props.linearIssuesRead}
       hostControlClient={hostControlClient}
       hostUpdatePort={props.clients.hostUpdatePort}
       {...(props.browserAutomationClient === undefined

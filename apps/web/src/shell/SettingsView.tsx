@@ -92,6 +92,7 @@ import {
 } from "./SettingsNavigation";
 import { useSettingsSaved, type SettingsWriteResult } from "./useSettingsSaved";
 import { SidebarDestinationSettings } from "./SidebarDestinationSettings";
+import { sidebarDestinationWait } from "./sidebarDestinationArranging";
 import { PluginSettingsSection } from "./PluginSettingsSection";
 import { BrowserFlowsSection } from "../browser/BrowserFlowsSection";
 import { BrowserProfilesSection } from "../browser/BrowserProfilesSection";
@@ -371,6 +372,9 @@ export interface SettingsViewProps {
   readonly discoveryController?: DiscoveryController;
   readonly usageClient?: UsageClient;
   readonly codeProjects?: ReadonlyArray<{ readonly id: string; readonly name: string }>;
+  /** Whether the sidebar has Issues and Linear to draw now; absent where nothing can tell. */
+  readonly githubIssuesReadAvailable?: boolean;
+  readonly linearIssuesRead?: boolean;
   readonly providerUsageLimitsClient?: ProviderUsageLimitsClient;
   readonly localUsageHistoryClient?: LocalUsageHistoryClient;
   /** Leaves Settings for a thread a Usage or Diagnostics row names. */
@@ -3375,6 +3379,8 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
     resolvedBackground.kind !== "none" &&
     resolvedBackground.coversSidebar;
   const isAvailable = settingAvailability("sidebar", capabilities);
+  const hostEffectivePlugins = useFirstPartyPluginsEffective();
+  const effectivePlugins = props.effectivePlugins ?? hostEffectivePlugins;
   return (
     <section aria-label="Sidebar" className="settings-section-stack" id="settings-sidebar">
       <SettingsSection title="Layout">
@@ -3412,6 +3418,13 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
               <SidebarDestinationSettings
                 customization={props.settings.sidebarDestinations}
                 moreEnabled={props.settings.sidebarMoreEnabled}
+                waitOf={(id) =>
+                  sidebarDestinationWait(id, {
+                    plugins: effectivePlugins,
+                    githubIssues: props.githubIssuesReadAvailable,
+                    linearIssues: props.linearIssuesRead,
+                  })
+                }
                 onChange={(sidebarDestinations) => props.onSettingsChange({ sidebarDestinations })}
               />
             </SettingRow>

@@ -784,7 +784,9 @@ the page reads as the sidebar will; each row has a handle to drag it by, within
 its place or to another, up and down arrows as the keyboard way to move it, and
 a "…" menu that puts it in another place, and a move is announced with where
 the row landed ("Board moved to Hidden, position 1 of 2"); Inbox cannot be
-hidden, so its row says "Always shown" in the menu's place, and only the
+hidden, so its row says "Always shown" in the menu's place, a row the sidebar cannot draw
+yet says what it waits for beside its name ("Appears once GitHub is connected",
+2026-12-28), and only the
 workspace destinations (Agents, Automations, Artifacts) can wait under More;
 Headings in the thread list, on by default, sidebar background, **Thread groups**
 ([Thread groups](workspace.md#thread-groups), off until the person turns it on or chooses

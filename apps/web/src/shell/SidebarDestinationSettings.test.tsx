@@ -1,9 +1,13 @@
-import type { SidebarDestinationCustomization } from "@octant/contracts/shell";
+import type {
+  SidebarDestinationCustomization,
+  SidebarDestinationId,
+} from "@octant/contracts/shell";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { SidebarDestinationSettings } from "./SidebarDestinationSettings";
+import { sidebarDestinationWait } from "./sidebarDestinationArranging";
 
 const untouched: SidebarDestinationCustomization = { order: [], visibility: [] };
 
@@ -12,12 +16,14 @@ function Editor(props: {
   readonly start?: SidebarDestinationCustomization;
   readonly moreEnabled?: boolean;
   readonly onChange?: (next: SidebarDestinationCustomization) => void;
+  readonly waitOf?: (id: SidebarDestinationId) => string | undefined;
 }) {
   const [customization, setCustomization] = useState(props.start ?? untouched);
   return (
     <SidebarDestinationSettings
       customization={customization}
       moreEnabled={props.moreEnabled !== false}
+      {...(props.waitOf === undefined ? {} : { waitOf: props.waitOf })}
       onChange={(next) => {
         props.onChange?.(next);
         setCustomization(next);
@@ -58,6 +64,27 @@ describe("SidebarDestinationSettings", () => {
     expect(names("Shown")).toEqual(["New thread", "Inbox", "Issues", "Pull requests", "Projects"]);
     expect(names("Under More")).toEqual(["To-dos", "Board", "Agents", "Automations", "Artifacts"]);
     expect(names("Hidden")).toEqual(["Linear"]);
+  });
+
+  it("says on a row what the sidebar waits for, and nothing once the row is hidden", async () => {
+    const user = userEvent.setup();
+    render(
+      <Editor
+        waitOf={(id) =>
+          sidebarDestinationWait(id, {
+            plugins: new Map([["board", false]]),
+            githubIssues: false,
+            linearIssues: false,
+          })
+        }
+      />,
+    );
+    expect(row("Issues")).toHaveTextContent("Appears once GitHub is connected");
+    expect(row("Linear")).toHaveTextContent("Appears with Code threads once Linear is connected");
+    expect(row("Board")).toHaveTextContent("Appears once Thread board is turned on");
+    expect(row("Pull requests")).not.toHaveTextContent("Appears");
+    await choose(user, "Issues", "Hide");
+    expect(row("Issues")).not.toHaveTextContent("Appears");
   });
 
   it("names the account menu as the second place while the sidebar has no More row", () => {
