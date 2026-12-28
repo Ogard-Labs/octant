@@ -2719,12 +2719,16 @@ place is: a paragraph, a sheet cell, or a slide's title, line, table cell or
 notes. After a reload that is certain in two cases. The place keeps its number,
 holds the words it had when it was opened, and nothing was added or removed
 around it. Or those words stand once in the file, then and now, beside what they
-stood beside, and the dialog follows them to their new number. A place that
-already holds the proposal has nothing to save. In every other case (the words
-stand twice, the place is gone, another app reworded it) **Save** is not
-offered. The dialog says that Octant can't tell where the change belongs, or
-that the file no longer has the place, and offers **Copy change**, so the person
-chooses the place again (2026-12-28).
+stood beside, and the dialog follows them to their new number. A value goes by
+what names it. Words that stand twice, such as a status, count only under the
+paragraph they stood under. A sheet row or slide that changed is the same one by
+its other words, and is another one when its label or title stands elsewhere now:
+a sheet that was sorted and refreshed can show the same number in the same cell
+for another row. A place that already holds the proposal has nothing to save. In
+every other case (the words stand twice, the place is gone, another app reworded
+it) **Save** is not offered. The dialog says that Octant can't tell where the
+change belongs, or that the file no longer has the place, and offers
+**Copy change**, so the person chooses the place again (2026-12-28).
 
 The existing source route reads the complete editable text separately
 from the preview. Require the same package digest as the view and match by

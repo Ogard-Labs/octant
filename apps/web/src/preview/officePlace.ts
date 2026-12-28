@@ -44,6 +44,9 @@ function placesOf(parts: readonly string[]): ReadonlyMap<string, number | undefi
 /** A blank line or cell, or a slide with no notes, says nothing about where it stands. */
 const filled = (parts: readonly string[]) => parts.filter((words) => /[\p{L}\p{N}]/u.test(words));
 
+/** The length from which words tell a place by themselves. A number or a status can come up again by chance. */
+const PHRASE = 16;
+
 /**
  * Where a part of a file stands in a newer copy of it: a paragraph, a slide, a
  * row, or a cell in its row. Undefined when that is not certain, so a person's
@@ -79,7 +82,12 @@ export function placeNow(
   if (top < bottom && bottom - top === below - above) {
     const turn = top + at - above;
     // The whole part standing elsewhere means that another one has its turn.
-    return after[turn] === part || !after.includes(part) ? turn : undefined;
+    if (after[turn] !== part) return after.includes(part) ? undefined : turn;
+    // Words that stand twice, as a status does, go by what stands above them.
+    const over = (parts: readonly string[], index: number) => filled(parts.slice(0, index)).at(-1);
+    return cells || landmark(at) !== undefined || over(before, at) === over(after, turn)
+      ? turn
+      : undefined;
   }
   const moved = landmark(at);
   if (moved === undefined) return undefined;
@@ -216,6 +224,25 @@ function times(parts: readonly Part[], text: string): number {
 
 const texts = (part: Part): readonly string[] => part.parts?.().map(({ text }) => text) ?? [];
 
+/**
+ * Whether a row or a slide that changed is still the same one, by its other
+ * words. Those that stand once in both copies tell: they say yes where it kept
+ * them, and no where they stand in another one now, or did before. With none of
+ * them, any word it kept will do. Undefined when it kept no words at all.
+ */
+function stayed(
+  mine: readonly string[],
+  theirs: readonly string[],
+  tells: (words: string) => boolean,
+): boolean | undefined {
+  const [old, now] = [filled(mine), filled(theirs)];
+  const kept = old.filter((words) => now.includes(words));
+  const told = kept.filter(tells).length;
+  const strayed = [...old, ...now].filter(tells).length - told * 2;
+  if (told + strayed > 0) return told > strayed;
+  return kept.length > 0 || undefined;
+}
+
 /** Where the words of a place certainly stand in another copy of the file. */
 function placeOf(
   before: string,
@@ -227,18 +254,31 @@ function placeOf(
   const path = steps(old, { selection, field });
   let from: Part = { text: before, parts: () => old };
   let to: Part = { text: after, parts: () => now };
+  /** The rows or slides that `from` and `to` stand among. */
+  let among: readonly (readonly Part[])[] = [];
   let known = true;
   for (const [depth, at] of path.entries()) {
     const [mine, theirs] = [texts(from), texts(to)];
-    // A row or slide that kept none of its other words may be another one.
-    if (depth > 0 && from.text !== to.text)
-      known &&= filled(mine.filter((_, index) => index !== at)).some((text) =>
-        theirs.includes(text),
-      );
     const index = placeNow(mine, theirs, at, depth > 0 && depth === path.length - 1);
-    const part = from.parts?.()[at];
-    const other = index === undefined ? undefined : to.parts?.()[index];
+    const parts = [from.parts?.() ?? [], to.parts?.() ?? []] as const;
+    const part = parts[0][at];
+    const other = index === undefined ? undefined : parts[1][index];
     if (!part || !other) return undefined;
+    if (depth > 0 && from.text !== to.text) {
+      const once = among.map((rows) => placesOf(rows.flatMap(texts)));
+      const same = stayed(
+        mine.filter((_, place) => place !== at),
+        theirs.filter((_, place) => place !== index),
+        (words) => once.every((places) => places.get(words) !== undefined),
+      );
+      if (same === false) return undefined;
+      // With no other words left, only the place itself can tell: the row's own
+      // label, the slide's own title (its notes come first), or a phrase.
+      const label = filled(mine.slice(selection.kind === "slides" && depth === 1 ? 1 : 0, at));
+      if (!same && label.length > 0 && field.value.length < PHRASE) return undefined;
+      known &&= same === true;
+    }
+    among = parts;
     [from, to] = [part, other];
   }
   const place = to.place?.();

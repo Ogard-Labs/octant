@@ -144,6 +144,37 @@ describe("a change to a value under its label", () => {
     );
   });
 
+  it("never lands on another row or slide after they were sorted and refreshed", () => {
+    const save = (before: string, after: string) =>
+      saved(before, cell(1, 2), undefined, after, "Mine");
+    expect(save("Rent,12\nFood,900", "Food,12\nRent,13")).toBe(unsure);
+    expect(save("Rent,12,Open\nFood,900,Open", "Food,12,Open\nRent,13,Open")).toBe(unsure);
+    // Its own words elsewhere in the row are no sign that the row is the same.
+    expect(save("Rent,12,12", "Food,12,")).toBe(unsure);
+    const deck = "# Goals\n- Yes\n- Kim\n---\n# Costs\n- No\n- Kim";
+    const sorted = "# Costs\n- Yes\n- Kim\n---\n# Goals\n- No\n- Kim";
+    expect(saved(deck, slide(1), "Line 1", sorted, "Mine")).toBe(unsure);
+  });
+
+  it("never lands on a status whose paragraph above is another now", () => {
+    const tasks = "Kim\nOpen\nOla\nOpen";
+    expect(saved(tasks, paragraph(1), undefined, "Eva\nOpen\nOla\nOpen", "Mine")).toBe(unsure);
+    expect(saved(tasks, paragraph(1), undefined, "Kim\nOpen\nEva\nOpen", "Mine")).toBe(
+      "Kim\nMine\nEva\nOpen",
+    );
+  });
+
+  it("knows a label, a title and a phrase though all beside them changed", () => {
+    expect(saved("Rent,12", cell(1, 1), undefined, "Rent,13", "Mine")).toBe("Mine,13");
+    expect(saved("# Budget\n- Costs", slide(1), "Title", "# Budget\n- Travel", "Mine")).toBe(
+      "# Mine\n- Travel",
+    );
+    const phrase = "Ask all three partners";
+    expect(saved(`Rent,${phrase}`, cell(1, 2), undefined, `Fuel,${phrase}`, "Mine")).toBe(
+      "Fuel,Mine",
+    );
+  });
+
   it("follows its row and an added column, and stays when values swap in the row", () => {
     const row = 'Rent,12,"May, June"';
     expect(saved(row, cell(1, 2), undefined, 'Costs\nRent,12,"May, June"', "Mine")).toBe(
