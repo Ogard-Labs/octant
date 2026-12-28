@@ -58,6 +58,7 @@ import {
   useBoardFiltersBar,
   useBoardRefresh,
   cardViewExtras,
+  EMPTY_BOARD_DETAIL,
   ThreadBoardBody,
 } from "../threadBoard/ThreadBoardView";
 import {
@@ -586,11 +587,13 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
         cardsOf={visibleCards}
         copy={{
           eyebrow: "Thread board",
-          emptyTitle: partial ? "No threads to show" : "No threads yet",
+          emptyTitle: partial
+            ? "No threads to show"
+            : combined
+              ? "No open threads in Work or Code"
+              : "No open threads in Code",
           emptyFilteredTitle: "No threads match these filters",
-          emptyDetail: partial
-            ? "Some results are unavailable."
-            : "Create a thread to see it here.",
+          emptyDetail: partial ? "Some results are unavailable." : EMPTY_BOARD_DETAIL,
         }}
         groupCards={(cards) =>
           needsYouColumnOldestFirst(

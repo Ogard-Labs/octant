@@ -1525,6 +1525,11 @@ describe("CodeThreadBoard", () => {
       />,
     );
     const start = await screen.findByRole("button", { name: "New thread" });
+    // The words that say what the board lists stand with the button, not instead of it.
+    expect(start.closest("[role='status']")).toHaveTextContent(
+      "Each one shows here until you settle it",
+    );
+    expect(start.closest(".surface-page-empty")).not.toBeNull();
     start.focus();
     await user.keyboard("{Enter}");
     expect(onStartThread).toHaveBeenCalledOnce();
@@ -1555,11 +1560,13 @@ describe("CodeThreadBoard", () => {
     const loadBoard = vi.fn(async () => view([]));
     render(<CodeThreadBoard loadBoard={loadBoard} projects={projects} storage={memoryStorage()} />);
 
-    const message = await screen.findByText("No threads yet");
+    const message = await screen.findByText("No open threads in Code");
     const empty = message.closest("[role='status']");
     expect(empty).not.toBeNull();
     expect(empty).not.toHaveAttribute("data-slot");
-    expect(empty).toHaveTextContent("Create a thread to see it here.");
+    expect(empty).toHaveTextContent(
+      "Each one shows here until you settle it, and Chats stay in the sidebar.",
+    );
     expect(empty).not.toHaveTextContent("adjust the filters");
     expect(screen.queryByRole("region", { name: /\(\d+\)$/ })).toBeNull();
     expect(document.querySelector(".board-empty-summary")).toBeNull();
@@ -2263,10 +2270,10 @@ describe("CodeThreadBoard waiting cards", () => {
     await waitFor(() => expect(loadBoard).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.queryByText("Refreshing local board state.")).toBeNull());
     expect(screen.getByRole("region", { name: "Needs you (1)" })).toBeVisible();
-    expect(screen.queryByText("No threads yet")).toBeNull();
+    expect(screen.queryByText("No open threads in Code")).toBeNull();
 
     fireEvent.pointerLeave(body, { pointerType: "mouse" });
-    expect(await screen.findByText("No threads yet")).toBeVisible();
+    expect(await screen.findByText("No open threads in Code")).toBeVisible();
   });
 
   it("gives the list layout the same answer buttons", async () => {

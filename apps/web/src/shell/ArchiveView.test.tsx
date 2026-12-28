@@ -135,7 +135,7 @@ describe("ArchiveView", () => {
 
     expect(await screen.findByText("Nothing archived")).toBeVisible();
     expect(
-      screen.getByText(/Threads you archive are kept here.*Restore brings one back/),
+      screen.getByText(/Threads you archive, or leave settled.*until you restore them/),
     ).toBeVisible();
     expect(screen.queryByRole("button", { name: /^Filter/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();

@@ -418,11 +418,13 @@ describe("WorkThreadBoard", () => {
     const loadBoard = vi.fn(async () => view([]));
     render(<WorkThreadBoard loadBoard={loadBoard} projects={projects} storage={memoryStorage()} />);
 
-    const message = await screen.findByText("No threads yet");
+    const message = await screen.findByText("No open threads in Work");
     const empty = message.closest("[role='status']");
     expect(empty).not.toBeNull();
     expect(empty).not.toHaveAttribute("data-slot");
-    expect(empty).toHaveTextContent("Create a thread to see it here.");
+    expect(empty).toHaveTextContent(
+      "Each one shows here until you settle it, and Chats stay in the sidebar.",
+    );
     expect(empty).not.toHaveTextContent("adjust the filters");
     expect(screen.queryByRole("region", { name: /\(\d+\)$/ })).toBeNull();
     expect(screen.queryByText("No threads")).toBeNull();

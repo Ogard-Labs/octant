@@ -664,9 +664,8 @@ search field, by title or Project name, beside its Project filter. Search
 narrows the rows read so far, and while older ones remain the empty line says
 so ("None of the archived threads shown so far match the search.") with
 **Show older** under it. With nothing archived the page says what brings a
-thread here and what takes it back ("Threads you archive are kept here, and
-so are settled threads once the time set in Settings has passed. Restore
-brings one back."). It has no button: nothing is done from an empty archive.
+thread here and what takes it back ("Threads you archive, or leave settled past
+the time set in Settings, stay here until you restore them."). It has no button: nothing is done from an empty archive.
 A tab restored on an archived Code thread reads that thread by id to name it.
 
 **Working** (followed by the threads waiting on pull requests), **Snoozed** and
@@ -4002,7 +4001,10 @@ under the cursor. Only placement is held: each held slot shows the card's newest
 content, a card the host no longer lists keeps its slot with its last content,
 and a newly listed card joins the end of its column. Leaving the board applies
 the host's placement. Touch and keyboard use never hold, because neither hovers.
-An empty Board says “No threads yet” once and draws no lane. A ready, unfiltered Board offers **New thread** when the window can
+An empty Board says “No open threads in Work or Code” once, in the page's one
+empty box, and draws no lane. Its sentence says what the Board lists, since the
+sidebar beside it may list settled threads and Chats: “Each one shows here until
+you settle it, and Chats stay in the sidebar.” (2026-12-28). A ready, unfiltered Board offers **New thread** when the window can
 open the usual draft. It sends nothing. A filtered Board offers **Clear
 filters** instead. Clearing the filters returns focus to **Search threads**.
 **Filter** opens a bar under the toolbar

@@ -413,7 +413,9 @@ describe("the active-work overview", () => {
   it("says when there is no active work and offers to start a thread", async () => {
     const onStartThread = vi.fn();
     render(view([host({ hostId: "studio", client: client(answered([])) })], { onStartThread }));
-    expect(await screen.findByText("No active work")).toBeVisible();
+    const title = await screen.findByText("No active work");
+    // Every page's empty line stands in one box, so it lands at one height.
+    expect(title.closest(".surface-page-empty")).not.toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Start a thread" }));
     expect(onStartThread).toHaveBeenCalled();
   });
