@@ -73,10 +73,13 @@ export function isGroundSample(canvas: HTMLElement): boolean {
  * every part at full strength. A sample has nothing to clear. Behind everything
  * each surface brings its own calm: a thread's and a page's veil, a start
  * screen's wash and the sidebar's colour. Calmed here as well, a ground kept a
- * thirtieth of its ink down the middle of a thread and seemed to be missing.
+ * thirtieth of its ink down the middle of a thread and seemed to be missing. In
+ * a Zen space the cards carry a fill of their own, and nothing else is written
+ * on the ground.
  */
 function isCalmedElsewhere(canvas: HTMLElement): boolean {
-  return isGroundSample(canvas) || canvas.closest('[data-placement="shell"]') !== null;
+  const placement = groundOf(canvas)?.dataset["placement"];
+  return isGroundSample(canvas) || placement === "shell" || placement === "zen";
 }
 
 function groundOf(canvas: HTMLElement): HTMLElement | null {
@@ -86,6 +89,11 @@ function groundOf(canvas: HTMLElement): HTMLElement | null {
 /** Whether a quiet Home, which has no box and no heading in its middle, is over the ground. */
 export function liesUnderHome(canvas: HTMLElement): boolean {
   return groundOf(canvas)?.dataset["over"] !== undefined;
+}
+
+/** Whether a scene keeps its sky empty for a heading: a quiet Home and a Zen space have none there. */
+export function hasHeadingOver(canvas: HTMLElement): boolean {
+  return !liesUnderHome(canvas) && groundOf(canvas)?.dataset["placement"] !== "zen";
 }
 
 /**

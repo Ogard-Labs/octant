@@ -11,8 +11,8 @@ import {
 import {
   columnFloor,
   columnShare,
+  hasHeadingOver,
   isDarkPage,
-  liesUnderHome,
   readContentColumns,
   readSidebarColumns,
   stageOver,
@@ -418,7 +418,7 @@ export function runMovingPrint(
     scene =
       source.scene === undefined
         ? undefined
-        : createScene(source.scene, columns, sceneRows, source.seed, lead, !liesUnderHome(canvas));
+        : createScene(source.scene, columns, sceneRows, source.seed, lead, hasHeadingOver(canvas));
     // A scene is calmed behind the start screen's content column, across its
     // full height; a colour picture keeps every cell.
     shares = new Float32Array(columns);

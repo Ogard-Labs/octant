@@ -68,7 +68,9 @@ everything each surface brings its own calm (a thread's and a page's veil, a sta
 screen's wash, the sidebar's colour), so a scene and the ASCII field are drawn at full
 strength all over. Dimmed there as well, a scene kept a thirtieth of its ink down the
 middle of a thread or a page and less in the sidebar, and seemed to be missing (maintainer
-report, 2026-12-28). A ground whose scope is the start
+report, 2026-12-28). In a Zen space the cards carry a fill of their own, so there too it is
+drawn whole, from edge to edge (2026-12-28; until then a dark band ran down the middle of
+the space). A ground whose scope is the start
 screens is one layer in the window, a level under the sidebar
 and the panes. A picture on a start screen keeps 24% of its strength at the
 centre so its colour shows through the frosted prompt. This ground is shown
@@ -118,8 +120,8 @@ edge and the picture with it: whole behind the rail where it shows behind start
 screens only, and stepped back to the sidebar's share there where it runs behind every page, easing in
 over 24px past the rail. A thread is read on a veil there, and at full strength beside it the picture drew
 a strip of itself down the window's edge. Ridges keeps the sky behind the heading
-and its subtitle empty, so the sun sits low toward a corner and no cell lies under text. An empty Home has no
-heading there, so its sky stays whole. Motion is slow: ridges drift
+and its subtitle empty, so the sun sits low toward a corner and no cell lies under text. A quiet Home and
+a Zen space have no heading there, so their sky stays whole. Motion is slow: ridges drift
 a few cells a second, the sun and the burst breathe, the streaks slide. It runs at
 fifteen frames a second, stops while the document is hidden or the ground is off
 screen, caps its backing store at twice the display ratio, sets up in idle time,

@@ -191,6 +191,49 @@ describe("the pixel ground's lifecycle", () => {
     expect(edge).toBeGreaterThan(160);
   });
 
+  it("draws a scene whole in a Zen space, with no calm down its middle and no hole in its sky", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    const { canvas, putImageData } = stubCanvas();
+    canvas.style.color = "white";
+    const ground = document.createElement("div");
+    ground.className = "app-backdrop";
+    document.body.append(ground);
+    ground.append(canvas);
+    vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue(
+      DOMRect.fromRect({ width: 1200, height: 720 }),
+    );
+    /** The strongest ink of the middle's crests, and all the ink in the sky over it. */
+    const drawn = (placement: "welcome" | "zen") => {
+      ground.dataset["placement"] = placement;
+      const stop = runMovingPrint(
+        canvas,
+        { scene: "ridges" },
+        { kind: "dither", cell: 4, levels: 8 },
+        false,
+      );
+      vi.advanceTimersByTime(600);
+      stop();
+      const image = putImageData.mock.calls.at(-1)?.[0];
+      if (!image) throw new Error("Expected a painted landscape");
+      let crests = 0;
+      let sky = 0;
+      for (let row = 0; row < image.height; row += 1) {
+        for (let column = 110; column < 190; column += 1) {
+          const alpha = image.data[(row * image.width + column) * 4 + 3] ?? 0;
+          if (row >= 90) crests = Math.max(crests, alpha);
+          else if (row >= 65 && row < 80) sky += alpha;
+        }
+      }
+      return { crests, sky };
+    };
+    const newThread = drawn("welcome");
+    const zen = drawn("zen");
+    expect(newThread.crests).toBeLessThanOrEqual(51);
+    expect(newThread.sky).toBe(0);
+    expect(zen.crests).toBeGreaterThan(160);
+    expect(zen.sky).toBeGreaterThan(0);
+  });
+
   it("holds one frame and keeps no timer when motion is off", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
     const { draws, canvas } = stubCanvas();

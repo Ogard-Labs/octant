@@ -247,6 +247,10 @@ describe("character ground", () => {
     if (field === null) throw new Error("The fixture lost its canvas.");
     expect(readContentColumns(field, 1000)).toEqual([]);
     expect(readSidebarColumns(field)).toEqual([]);
+    // In a Zen space the cards carry a fill of their own.
+    field.parentElement?.setAttribute("data-placement", "zen");
+    expect(readContentColumns(field, 1000)).toEqual([]);
+    expect(readSidebarColumns(field)).toEqual([]);
     // Behind start screens alone it still clears the question and the list.
     field.parentElement?.setAttribute("data-placement", "welcome");
     expect(readContentColumns(field, 1000)).not.toEqual([]);
