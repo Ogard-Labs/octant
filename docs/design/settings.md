@@ -1313,7 +1313,8 @@ shows one line saying so.
   Per-account overrides, paths, credentials, permissions, provider choices
   and appearance stay local. With sync on, changes to the checklist take
   effect immediately. Clearing the last group turns sync off. Keep local
-  values when sync stops. Show only the differences in conflicting groups
+  values when sync stops. Show only the differences in conflicting groups,
+  each under the name its row has in Settings (2026-12-28),
   and let the person choose a side while other groups keep syncing. Refresh
   open Settings when the host accepts changes. A pause explains why and
   offers **Try again**. See [Octant Connect](octant-connect.md#thread-settings)
