@@ -236,7 +236,7 @@ export function PairedMergeUnlockSwitch(props: {
     <div className="setgroup">
       <SettingRow
         description="A device that only the hub introduced can't merge here yet, so this changes nothing."
-        more="This window, a device you paired here at Full access and an owner device you don't require an unlock of merge without one. No other device can merge here."
+        more="This window, a device paired here at Full access and an owner device you don't require an unlock of merge without one. No other device can merge here."
         label="Owner unlock before a phone or browser merges"
         scope="host"
         settingId="hub-paired-merge-unlock"

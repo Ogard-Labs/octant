@@ -755,7 +755,7 @@ describe("HubSettingsSection owner unlock before a paired merge", () => {
     );
     expect(
       await screen.findByText(
-        "This window, a device you paired here at Full access and an owner device you don't require an unlock of merge without one. No other device can merge here.",
+        "This window, a device paired here at Full access and an owner device you don't require an unlock of merge without one. No other device can merge here.",
       ),
     ).toBeVisible();
     await user.click(toggle);
@@ -767,7 +767,7 @@ describe("HubSettingsSection owner unlock before a paired merge", () => {
     );
     expect(
       await screen.findByText(
-        "Owner unlock before a phone or browser merges is on. It changes nothing for now: a device that only the hub introduced can't merge here yet, and one you paired here at Full access merges without an unlock.",
+        "Owner unlock before a phone or browser merges is on. It changes nothing for now: a device that only the hub introduced can't merge here yet, and one paired here at Full access merges without an unlock.",
       ),
     ).toBeVisible();
   });
@@ -792,7 +792,7 @@ describe("HubSettingsSection owner unlock before a paired merge", () => {
     );
     expect(
       await screen.findByText(
-        "Owner unlock before a phone or browser merges is off. It changes nothing for now: a device that only the hub introduced can't merge here yet, and one you paired here at Full access merges without an unlock.",
+        "Owner unlock before a phone or browser merges is off. It changes nothing for now: a device that only the hub introduced can't merge here yet, and one paired here at Full access merges without an unlock.",
       ),
     ).toBeVisible();
   });

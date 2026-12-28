@@ -985,7 +985,7 @@ export function HubSettingsSection({
     );
     if (reply !== undefined) {
       setMessage(
-        `Owner unlock before a phone or browser merges is ${enabled ? "on" : "off"}. It changes nothing for now: a device that only the hub introduced can't merge here yet, and one you paired here at Full access merges without an unlock.`,
+        `Owner unlock before a phone or browser merges is ${enabled ? "on" : "off"}. It changes nothing for now: a device that only the hub introduced can't merge here yet, and one paired here at Full access merges without an unlock.`,
       );
     }
     await refresh();
