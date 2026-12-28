@@ -146,7 +146,12 @@ export function IssueDetailScreen(props: {
           maxWidth: 820,
           alignSelf: "center",
         },
-        lead: { paddingHorizontal: space.md + 4, paddingBottom: space.md, gap: 8 },
+        lead: {
+          paddingHorizontal: space.md + 4,
+          paddingBottom: space.md,
+          alignItems: "flex-start",
+          gap: 8,
+        },
         title: {
           color: colors.textStrong,
           fontSize: typography.title.fontSize,

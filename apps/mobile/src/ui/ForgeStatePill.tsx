@@ -25,7 +25,6 @@ const styles = StyleSheet.create({
   pill: {
     flexDirection: "row",
     alignItems: "center",
-    alignSelf: "flex-start",
     maxWidth: "100%",
     minHeight: 24,
     paddingHorizontal: 9,

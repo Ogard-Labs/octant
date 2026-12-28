@@ -87,11 +87,12 @@ export function PullRequestChecksSheet(props: PullRequestChecksSheetProps) {
       ),
     [props.checks],
   );
+  const title = props.failuresOnly ? t("Failed checks") : t("Checks");
   return (
     <BottomSheet
       onClose={props.onClose}
       testID="mobile-pr-checks-sheet"
-      title={`${props.failuresOnly ? t("Failed checks") : t("Checks")} (${String(sorted.length)})`}
+      title={props.truncated ? title : `${title} (${String(sorted.length)})`}
       visible={props.visible}
     >
       <ScrollView contentContainerStyle={styles.body}>
