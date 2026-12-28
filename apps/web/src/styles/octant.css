@@ -220,9 +220,11 @@
 
   /* A line of chrome (a row, a menu option, a button) is as tall as a native
      one: 16px at 13px, a 1.23 leading, and 1.2 at 12px. Reading text keeps its
-     airier leading. Whole pixels, so a row's text lands on the pixel grid. */
-  --oct-line-chrome: round(calc(1.23 * 1em), 1px);
-  --oct-line-chrome-sm: round(calc(1.2 * 1em), 1px);
+     airier leading. Whole and even pixels: rows and controls are an even number
+     of pixels tall, so an odd line left half a pixel over, and the same button
+     drew its words in the middle on one row and a pixel low on the next. */
+  --oct-line-chrome: round(calc(1.23 * 1em), 2px);
+  --oct-line-chrome-sm: round(calc(1.2 * 1em), 2px);
 
   /* ── space and shape ── */
   --oct-space-1: 4px;
@@ -789,8 +791,12 @@ html {
   cursor: pointer;
 }
 
-/* A control's line is the native chrome line, not the reading line. */
-:where(button, [role="button"], [role="menuitem"], [role="option"], [role="tab"]) {
+/* A control's line is the native chrome line, not the reading line. The recipes
+   for one line of words carry the class: `button { font: inherit }` above gives
+   every button its surroundings' line, and a button that holds a whole card or
+   row keeps that. */
+:where([role="button"], [role="menuitem"], [role="option"], [role="tab"]),
+.octant-control-line {
   line-height: var(--oct-line-chrome);
 }
 
@@ -2274,7 +2280,7 @@ html[data-octant-theme-mode="light"] .octant-switch[data-slot="switch"][data-unc
   padding: 0 var(--oct-space-1);
   border: 1px solid var(--oct-border);
   border-radius: var(--oct-radius-sm);
-  line-height: 1.4;
+  line-height: var(--oct-line-meta);
 }
 
 /* The key a person came to read, on the Keybindings page: full ink on a face

@@ -122,7 +122,7 @@
   color: var(--oct-meta);
   font-size: var(--oct-type-meta);
   font-weight: var(--oct-weight-regular);
-  line-height: var(--oct-leading-meta);
+  line-height: var(--oct-line-meta);
 }
 
 /* The second line of a described menu row: Meta in the menu's own words. A row
@@ -131,7 +131,7 @@
   color: var(--oct-meta);
   font-size: var(--oct-type-meta);
   font-weight: var(--oct-weight-regular);
-  line-height: var(--oct-leading-meta);
+  line-height: var(--oct-line-meta);
 }
 
 /* Every pick-list's option: menu, context menu, select, combobox. */
@@ -184,7 +184,7 @@
 .oct-meta {
   color: var(--oct-meta);
   font-size: var(--oct-type-meta);
-  line-height: var(--oct-leading-meta);
+  line-height: var(--oct-line-meta);
 }
 
 /* An identifier: the mono face. Outside a meta line (a pairing code or a key's

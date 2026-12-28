@@ -2604,6 +2604,8 @@ textarea.settings-view__text-input {
   min-width: 6ch;
   color: var(--oct-meta);
   font-size: var(--oct-text-detail);
+  /* The row label's line, so the two stand on one. */
+  line-height: var(--oct-line-label);
   font-variant-numeric: tabular-nums;
   text-align: right;
 }

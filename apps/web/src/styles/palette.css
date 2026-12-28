@@ -160,6 +160,7 @@
   margin: 0;
   color: var(--oct-muted);
   font-size: var(--oct-text-xs);
+  line-height: var(--oct-line-meta);
 }
 
 .command-palette__footer {
@@ -186,6 +187,7 @@
   gap: var(--oct-space-1);
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
+  line-height: var(--oct-line-meta);
 }
 
 /* The navigation group role, as a menu's group label draws it: 12px under the
