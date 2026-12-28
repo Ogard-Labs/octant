@@ -64,16 +64,17 @@ function cell(source: string, selection: Extract<OfficeSelection, { kind: "workb
 
 const maxSlideLines = 128;
 const notePrefix = "\n> ";
+export const slideBreak = "\n---\n";
 
-function slideFields(source: string, slide: number): Field[] {
-  const separator = "\n---\n";
+/** The slide's title, lines, boxes and table cells, and last its notes. */
+export function slideFields(source: string, slide: number): Field[] {
   let start = 0;
   for (let i = 1; i < slide; i++) {
-    const at = source.indexOf(separator, start);
+    const at = source.indexOf(slideBreak, start);
     if (at < 0) return [];
-    start = at + separator.length;
+    start = at + slideBreak.length;
   }
-  const next = source.indexOf(separator, start);
+  const next = source.indexOf(slideBreak, start);
   const end = next < 0 ? source.length : next;
   const content = source.slice(start, end);
   const notes = content.indexOf(notePrefix);
@@ -143,30 +144,9 @@ export function officeFields(source: string, selection: OfficeSelection): Field[
   return [];
 }
 
-/**
- * The same place in a newer copy of the file, or undefined when it is gone. A
- * paragraph goes by its number, and one that still stands, whole and once, at
- * another number is followed there: a line added above it moved it. A slide's
- * box or table cell also goes by the identity the host gave it.
- */
-export function officeFieldAgain(
-  source: string,
-  selection: OfficeSelection,
-  field: Field,
-): { readonly selection: OfficeSelection; readonly field: Field } | undefined {
-  const [same] = officeFields(source, selection).filter(
-    (item) => item.label === field.label && item.identity === field.identity,
-  );
-  if (selection.kind === "document" && same?.value !== field.value && field.value.trim() !== "") {
-    const lines = source.split("\n");
-    const index = lines.indexOf(field.value);
-    if (index >= 0 && lines.lastIndexOf(field.value) === index) {
-      const moved = { ...selection, index };
-      const [there] = officeFields(source, moved);
-      if (there !== undefined) return { selection: moved, field: there };
-    }
-  }
-  return same === undefined ? undefined : { selection, field: same };
+/** The same number, and for a slide's box or table cell the host's identity too. */
+export function sameField(one: Field, other: Field): boolean {
+  return one.label === other.label && one.identity === other.identity;
 }
 
 export function replaceOfficeField(

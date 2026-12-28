@@ -14,6 +14,7 @@ import { drawn } from "./surfaceScenes";
  * A paragraph of a Word file on this computer, edited from the Document tool
  * beside its Work thread and refused at Save because the file changed: the
  * words as they were, as they are now, the proposal and the notice over it.
+ * Reload file then leaves it ready to save, or with its place unknown.
  */
 
 const PARAGRAPHS = [
@@ -21,7 +22,16 @@ const PARAGRAPHS = [
   "Notes for the board",
   "The next review is on 14 October, with every owner and date in the launch checklist.",
 ];
-const CHANGED = "Sales grew 14% in the third quarter, led by the new storefront.";
+/** The file once another app has reworded the paragraph being edited. */
+const REWORDED = [
+  "Sales grew 14% in the third quarter, led by the new storefront.",
+  ...PARAGRAPHS.slice(1),
+];
+/** The file once another app has changed a paragraph further down. */
+const CHANGED_BELOW = [
+  ...PARAGRAPHS.slice(0, 2),
+  "The next review is on 21 October, with every owner and date in the launch checklist.",
+];
 const PROPOSAL = "Sales grew 15% in the third quarter.";
 
 const MANIFEST = buildManifest({
@@ -35,9 +45,10 @@ const SUBJECT = {
   threadId: "10000000-0000-4000-8000-000000000001",
 } as const;
 
-/** A file another app saves between the first read and Save. */
-function changedFileClient(): PreviewClient {
+/** A file another app saves, with `after` in it, between the first read and Save. */
+function changedFileClient(after: readonly string[] = PARAGRAPHS): PreviewClient {
   let changed = false;
+  const paragraphs = () => (changed ? after : PARAGRAPHS);
   /** The version the preview reads: the newer one once the file has changed. */
   const outcome = () => {
     const sourceVersion = changed
@@ -45,22 +56,16 @@ function changedFileClient(): PreviewClient {
       : MANIFEST.sourceVersion;
     return { kind: "limited-fidelity", manifest: { ...MANIFEST, sourceVersion } } as const;
   };
-  const file = (first: string, fileKey: string) => ({
-    kind: "ready" as const,
-    text: [first, ...PARAGRAPHS.slice(1)].join("\n"),
-    revision: "1".repeat(64),
-    fileKey,
-  });
   return {
     open: async () => outcome(),
     readChunks: async () => ({
       kind: "chunks",
-      chunks: PARAGRAPHS.map((text, at) => ({
+      chunks: paragraphs().map((text, at) => ({
         ...buildChunk({
           kind: "document",
           sequence: at,
           descriptor: { kind: "document", blockIndex: at },
-          payload: { kind: "document", text: changed && at === 0 ? CHANGED : text },
+          payload: { kind: "document", text },
           isFinal: at === PARAGRAPHS.length - 1,
         }),
         sourceVersion: outcome().manifest.sourceVersion,
@@ -74,9 +79,12 @@ function changedFileClient(): PreviewClient {
         changed = true;
         return { kind: "conflict" };
       }
-      return changed
-        ? file(CHANGED, "9".repeat(64))
-        : file(PARAGRAPHS[0] ?? "", MANIFEST.sourceVersion.contentSha256);
+      return {
+        kind: "ready",
+        text: paragraphs().join("\n"),
+        revision: "1".repeat(64),
+        fileKey: outcome().manifest.sourceVersion.contentSha256,
+      };
     },
   };
 }
@@ -135,12 +143,15 @@ function useRefusedSave(reload: boolean): void {
 
 /** The same file at rest: its name and actions on one row over its paragraphs. */
 function OfficePreviewScene() {
-  const [client] = useState(changedFileClient);
+  const [client] = useState(() => changedFileClient());
   return <OfficeDocument client={client} />;
 }
 
-function OfficeEditConflictScene(props: { readonly reload?: boolean }) {
-  const [client] = useState(changedFileClient);
+function OfficeEditConflictScene(props: {
+  readonly after: readonly string[];
+  readonly reload?: boolean;
+}) {
+  const [client] = useState(() => changedFileClient(props.after));
   useRefusedSave(props.reload === true);
   return <OfficeDocument client={client} />;
 }
@@ -173,12 +184,17 @@ export const OFFICE_EDIT_RENDERERS = [
   },
   {
     id: "office-edit-conflict",
-    render: () => <OfficeEditConflictScene />,
+    render: () => <OfficeEditConflictScene after={REWORDED} />,
     settled: drawn(".octant-form-dialog .callout"),
   },
   {
     id: "office-edit-reloaded",
-    render: () => <OfficeEditConflictScene reload />,
+    render: () => <OfficeEditConflictScene after={CHANGED_BELOW} reload />,
     settled: drawn('.octant-form-dialog .callout[data-tone="neutral"]'),
+  },
+  {
+    id: "office-edit-misplaced",
+    render: () => <OfficeEditConflictScene after={REWORDED} reload />,
+    settled: drawn(".octant-form-dialog .callout__actions"),
   },
 ];

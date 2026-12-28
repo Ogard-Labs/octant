@@ -2708,12 +2708,23 @@ access clears the proposal. Switching to Plan still allows quoting.
 On a save conflict show the current value at the same position when available.
 Keep the proposal available to copy and never automatically replay a save.
 **Reload file** reads the file again and keeps the proposal, beside the words as
-they opened and as they are now. It is offered after a conflict, after a save
-that could not be confirmed, and when the preview shows a newer file. A
-paragraph that moved whole is followed to its new number; a place that is gone
-leaves the proposal to copy. Reload saves nothing: the person compares and
-presses **Save**, which waits until the preview shows the reloaded version
+they opened and, where they differ, as they are now. It is offered after a
+conflict, after a save that could not be confirmed, and when the preview shows a
+newer file. Reload saves nothing. **Save** waits until the preview shows the
+reloaded version, and with nothing typed the dialog follows the file
 (2026-12-28).
+
+A proposal is only ever saved to the place it was written for, whatever the
+place is: a paragraph, a sheet cell, or a slide's title, line, table cell or
+notes. After a reload that is certain in two cases. The place keeps its number,
+holds the words it had when it was opened, and nothing was added or removed
+around it. Or those words stand once in the file, then and now, beside what they
+stood beside, and the dialog follows them to their new number. A place that
+already holds the proposal has nothing to save. In every other case (the words
+stand twice, the place is gone, another app reworded it) **Save** is not
+offered. The dialog says that Octant can't tell where the change belongs, or
+that the file no longer has the place, and offers **Copy change**, so the person
+chooses the place again (2026-12-28).
 
 The existing source route reads the complete editable text separately
 from the preview. Require the same package digest as the view and match by

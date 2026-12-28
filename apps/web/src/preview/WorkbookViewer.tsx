@@ -20,6 +20,7 @@ import { useFileDisplay } from "../privacy/displayMask";
 import { PreviewFidelityNotice } from "./PreviewFidelityNotice";
 import { DOCUMENT_QUOTE_LIMIT, DocumentQuote, useDocumentQuoteAvailable } from "./DocumentQuote";
 import {
+  cellAddress,
   cellQuote,
   formatCell,
   workbookRangeQuote,
@@ -35,10 +36,6 @@ const WORKBOOK_ROW_ESTIMATE_PX = 32;
 function frozenMarker(index: number, count: number, end = index + 1) {
   if (index >= count) return undefined;
   return end === count ? "edge" : "";
-}
-
-function cellAddress(row: number, column: number) {
-  return indexToColumnLetters(column - 1) + String(row);
 }
 
 function sheetLabel(name: string, number: number, display: ReturnType<typeof useFileDisplay>) {
