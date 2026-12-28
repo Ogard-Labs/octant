@@ -201,7 +201,7 @@ describe("FolderlessWelcome", () => {
     function view() {
       return (
         <NewTaskDraftsContext.Provider value={drafts}>
-          <NewTaskDraftScopeContext.Provider value="chat-welcome:test">
+          <NewTaskDraftScopeContext.Provider value="thread.text:welcome:test">
             <FolderlessWelcome onCreateFolderlessThread={vi.fn()} />
           </NewTaskDraftScopeContext.Provider>
         </NewTaskDraftsContext.Provider>

@@ -1,3 +1,4 @@
+import { defaultDraftScope } from "./threadDraftScopes";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { TodoListHostClient } from "@octant/client-runtime/todo-client";
 import {
@@ -159,7 +160,7 @@ async function reserveDrafts(
       // time for another edit. That revision belongs to the next draft.
       const previous =
         generation !== drafts.generation(scope) ||
-        (scope === mode && originRecord?.location.projectId !== origin.projectId)
+        (scope === defaultDraftScope(mode) && originRecord?.location.projectId !== origin.projectId)
           ? undefined
           : originRecord;
       const matches =

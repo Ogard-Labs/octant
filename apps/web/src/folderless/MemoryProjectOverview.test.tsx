@@ -784,7 +784,7 @@ describe("MemoryProjectOverview", () => {
     function view() {
       return (
         <NewTaskDraftsContext.Provider value={drafts}>
-          <NewTaskDraftScopeContext.Provider value="chat-overview:test">
+          <NewTaskDraftScopeContext.Provider value="thread.text:overview:test">
             <MemoryProjectOverview model={model} onCreateThread={vi.fn()} />
           </NewTaskDraftScopeContext.Provider>
         </NewTaskDraftsContext.Provider>
@@ -809,7 +809,7 @@ describe("MemoryProjectOverview", () => {
     function view() {
       return (
         <NewTaskDraftsContext.Provider value={drafts}>
-          <NewTaskDraftScopeContext.Provider value="chat-overview:test">
+          <NewTaskDraftScopeContext.Provider value="thread.text:overview:test">
             <MemoryProjectOverview
               model={model}
               onCreateThread={async () => {
@@ -843,7 +843,7 @@ describe("MemoryProjectOverview", () => {
     });
     render(
       <NewTaskDraftsContext.Provider value={drafts}>
-        <NewTaskDraftScopeContext.Provider value="chat-overview:shared">
+        <NewTaskDraftScopeContext.Provider value="thread.text:overview:shared">
           <MemoryProjectOverview model={model} onCreateThread={async () => pending} />
           <MemoryProjectOverview model={model} onCreateThread={vi.fn(async () => true)} />
         </NewTaskDraftScopeContext.Provider>

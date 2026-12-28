@@ -393,7 +393,7 @@ describe("FolderComposerAdapter interactions", () => {
     onTestFinished,
   }) => {
     const user = userEvent.setup();
-    const scope = "work:new-thread";
+    const scope = "thread.folder:new-thread";
     const drafts = createNewTaskDrafts();
     const first = new File(["first"], "first.txt");
     const next = new File(["next"], "next.txt");
@@ -515,8 +515,8 @@ describe("FolderComposerAdapter interactions", () => {
     const onCreateThread = vi.fn();
     const drafts = createNewTaskDrafts();
     const threadId = "00000000-0000-4000-8000-000000000101";
-    drafts.write("work:pane", "#[Prior task] continue from there");
-    drafts.writeMentionChips("work:pane", [
+    drafts.write("thread.folder:pane:pane", "#[Prior task] continue from there");
+    drafts.writeMentionChips("thread.folder:pane:pane", [
       {
         threadId,
         title: "Prior task",
@@ -524,7 +524,7 @@ describe("FolderComposerAdapter interactions", () => {
         placementLabel: "Recents",
       },
     ]);
-    drafts.writeExtensionReceipts("work:pane", [
+    drafts.writeExtensionReceipts("thread.folder:pane:pane", [
       {
         reference: "@review",
         label: "Review",
@@ -543,7 +543,7 @@ describe("FolderComposerAdapter interactions", () => {
     ]);
     const view = (
       <NewTaskDraftsContext.Provider value={drafts}>
-        <NewTaskDraftScopeContext.Provider value="work:pane">
+        <NewTaskDraftScopeContext.Provider value="thread.folder:pane:pane">
           <FolderComposerAdapter
             {...baseProps}
             serverUrl="http://127.0.0.1:9"

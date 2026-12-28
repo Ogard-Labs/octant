@@ -2448,7 +2448,7 @@ describe("DraftThreadWorkspace", () => {
     const onCreateThread = vi.fn();
     const view = (
       <NewTaskDraftsContext.Provider value={drafts}>
-        <NewTaskDraftScopeContext.Provider value="chat:pane">
+        <NewTaskDraftScopeContext.Provider value="thread.text:pane:pane">
           <DraftThreadWorkspace
             {...baseProps}
             linearClient={makeLinearClient()}

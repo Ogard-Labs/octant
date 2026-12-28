@@ -1,4 +1,9 @@
-import { overviewDraftScope, welcomeDraftScope } from "./threadDraftScopes";
+import {
+  paneDraftScope,
+  newThreadDraftScope,
+  overviewDraftScope,
+  welcomeDraftScope,
+} from "./threadDraftScopes";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { composerTextReplaced } from "@octant/client-runtime/typed-composer-text";
@@ -312,15 +317,7 @@ function discardNewTaskDraftScope(
   drafts.writeEnvironmentOpen(scope, false);
 }
 
-/**
- * The scope New thread's draft is kept under: one per mode in the window, not
- * one per pane. The draft stays in the window until it is sent or discarded
- * (maintainer decision, 2026-12-05); keyed by its pane, it was dropped as soon
- * as that pane showed a thread, and pressing New thread again started empty.
- */
-export function newThreadDraftScope(mode: ThreadRoute): string {
-  return `${mode}:new-thread`;
-}
+export { newThreadDraftScope };
 
 /** Whether the window's New thread draft in this mode holds anything the person put there. */
 export function newThreadDraftHasContent(
@@ -361,7 +358,7 @@ export function discardNewTaskDraftForPane(
   paneId: string,
 ): void {
   if (drafts === undefined) return;
-  discardNewTaskDraftScope(drafts, `${mode}:${paneId}`);
+  discardNewTaskDraftScope(drafts, paneDraftScope(mode, paneId));
   if (mode === THREAD_ROUTE.text) discardNewTaskDraftScope(drafts, welcomeDraftScope(paneId));
 }
 

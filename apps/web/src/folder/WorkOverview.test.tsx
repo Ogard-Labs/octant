@@ -376,7 +376,7 @@ describe("WorkOverview", () => {
     function view() {
       return (
         <NewTaskDraftsContext.Provider value={drafts}>
-          <NewTaskDraftScopeContext.Provider value="work-overview:test">
+          <NewTaskDraftScopeContext.Provider value="thread.folder:overview:test">
             <WorkOverview model={emptyModel()} onCreateThread={vi.fn(async () => true)} />
           </NewTaskDraftScopeContext.Provider>
         </NewTaskDraftsContext.Provider>
@@ -405,7 +405,7 @@ describe("WorkOverview", () => {
     function view() {
       return (
         <NewTaskDraftsContext.Provider value={drafts}>
-          <NewTaskDraftScopeContext.Provider value="work-overview:test">
+          <NewTaskDraftScopeContext.Provider value="thread.folder:overview:test">
             <WorkOverview
               model={emptyModel()}
               onCreateThread={async () => {
@@ -439,7 +439,7 @@ describe("WorkOverview", () => {
     });
     render(
       <NewTaskDraftsContext.Provider value={drafts}>
-        <NewTaskDraftScopeContext.Provider value="work-overview:shared">
+        <NewTaskDraftScopeContext.Provider value="thread.folder:overview:shared">
           <WorkOverview model={emptyModel()} onCreateThread={async () => pending} />
           <WorkOverview model={emptyModel()} onCreateThread={vi.fn(async () => true)} />
         </NewTaskDraftScopeContext.Provider>
@@ -466,7 +466,7 @@ describe("WorkOverview", () => {
     });
     render(
       <NewTaskDraftsContext.Provider value={drafts}>
-        <NewTaskDraftScopeContext.Provider value="work-overview:shared">
+        <NewTaskDraftScopeContext.Provider value="thread.folder:overview:shared">
           <WorkOverview model={emptyModel()} onCreateThread={async () => pending} />
           <WorkOverview model={emptyModel()} onCreateThread={vi.fn(async () => true)} />
         </NewTaskDraftScopeContext.Provider>

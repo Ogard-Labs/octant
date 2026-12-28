@@ -1,3 +1,5 @@
+import { currentDraftRecordKey } from "./threadDraftMigration";
+import { threadDraftScope } from "@octant/client-runtime/typed-composer-text";
 import { THREAD_ROUTES, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeCodeReviewFindingReferences,
@@ -104,7 +106,7 @@ export function composerDraftRecordKey(
   mode: ComposerDraftMode,
   threadId: string | undefined,
 ): string {
-  return `${mode}:${threadId ?? ""}`;
+  return threadDraftScope(mode, threadId ?? "");
 }
 
 export function clampComposerCaret(caretIndex: number, textLength: number): number {
@@ -612,7 +614,7 @@ export function createComposerThreadDraftStore(
       );
     },
     dropUnknownThreads: (mode, knownThreadIds) => {
-      const prefix = `${mode}:`;
+      const prefix = composerDraftRecordKey(mode, undefined);
       const known = new Set(knownThreadIds);
       const refused = purgeReceipts((scope) => scope.mode !== mode || known.has(scope.threadId));
       if (refused !== undefined) return refused;
@@ -707,8 +709,10 @@ function loadSnapshot(
     for (const [key, value] of Object.entries(parsed)) {
       const draft = decodeDraft(value);
       if (draft === undefined) continue;
-      if (!isDraftKey(key)) continue;
-      next.set(key, draft);
+      const current = currentDraftRecordKey(key);
+      // A previous window may still supply an older copy of the same draft.
+      if (current !== undefined && (current === key || !next.has(current)))
+        next.set(current, draft);
     }
     return next.size === 0 ? EMPTY_SNAPSHOT : next;
   } catch {
@@ -797,15 +801,6 @@ function decodeDraft(value: unknown): ComposerThreadDraft | undefined {
     ...(reviewFindingReferences?.length ? { reviewFindingReferences } : {}),
     ...(invalidReview ? { reviewFindingReferencesInvalid: true } : {}),
   });
-}
-
-function isDraftKey(key: string): boolean {
-  const separator = key.indexOf(":");
-  if (separator < 1) return false;
-  const mode = key.slice(0, separator);
-  return (
-    mode === THREAD_ROUTE.text || mode === THREAD_ROUTE.folder || mode === THREAD_ROUTE.checkout
-  );
 }
 
 function snapshotsEqual(

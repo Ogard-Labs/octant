@@ -1,15 +1,27 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
-import type { ThreadRoute } from "@octant/contracts/thread-route";
+import { THREAD_STREAM_BY_ROUTE, type ThreadRoute } from "@octant/contracts/thread-route";
 
-// A saved draft identifies its composer. Keep the keys used by older windows
-// so a project overview, welcome pane and new thread never share a draft.
-export const TEXT_WELCOME_KEY = `${THREAD_ROUTE.text}-welcome` as const;
-export const TEXT_COMPOSER_SCOPE = `${THREAD_ROUTE.text}-composer` as const;
+// The resource binding is part of the key even when two older threads
+// shared an id. A new thread, a welcome pane and an overview stay separate.
+export const TEXT_WELCOME_KEY = "thread.text:welcome";
+export const TEXT_COMPOSER_SCOPE = "thread.text:composer";
 
 export function welcomeDraftScope(paneId: string): string {
   return `${TEXT_WELCOME_KEY}:${paneId}`;
 }
 
 export function overviewDraftScope(route: ThreadRoute, projectId: string | undefined): string {
-  return `${route}-overview:${projectId}`;
+  return `${THREAD_STREAM_BY_ROUTE[route]}:overview:${projectId}`;
+}
+
+export function defaultDraftScope(route: ThreadRoute): string {
+  return `${THREAD_STREAM_BY_ROUTE[route]}:default`;
+}
+
+export function paneDraftScope(route: ThreadRoute, paneId: string): string {
+  return `${THREAD_STREAM_BY_ROUTE[route]}:pane:${paneId}`;
+}
+
+/** A window keeps one New thread draft per binding while its panes come and go. */
+export function newThreadDraftScope(route: ThreadRoute): string {
+  return `${THREAD_STREAM_BY_ROUTE[route]}:new-thread`;
 }

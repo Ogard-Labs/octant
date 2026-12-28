@@ -216,10 +216,10 @@ describe("starting the generator's thread", () => {
     expect(started.upload).not.toHaveBeenCalled();
     expect(started.actions.resetNewTaskDraft).toHaveBeenCalledWith("code");
     expect(started.drafts.write).toHaveBeenCalledWith(
-      "code:new-thread",
+      "thread.checkout:new-thread",
       "Make a new look for my artifacts.",
     );
-    expect(started.drafts.writeImages).toHaveBeenCalledWith("code:new-thread", pictures);
+    expect(started.drafts.writeImages).toHaveBeenCalledWith("thread.checkout:new-thread", pictures);
     expect(started.projects()).toEqual({ code: projectId });
     expect(started.linked()).toEqual({
       code: { mode: "code", providerInstanceId: "b", modelId: "second" },

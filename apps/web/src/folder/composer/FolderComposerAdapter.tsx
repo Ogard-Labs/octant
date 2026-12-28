@@ -1,3 +1,4 @@
+import { defaultDraftScope } from "../../composer/threadDraftScopes";
 import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   composerTextWasTyped,
@@ -411,7 +412,7 @@ export function FolderComposerAdapter(props: FolderComposerAdapterProps) {
       const staged = images.filesForSend();
       const stays = startsInBackground && how === "stay";
       if (!stays) {
-        const scope = draftScope ?? THREAD_ROUTE.folder;
+        const scope = draftScope ?? defaultDraftScope(THREAD_ROUTE.folder);
         const generation = drafts?.generation(scope);
         const unchanged = () => drafts?.generation(scope) === generation;
         setSubmitting(true);

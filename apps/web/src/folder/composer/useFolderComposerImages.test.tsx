@@ -161,7 +161,7 @@ describe("useFolderComposerImages", () => {
     function view() {
       return (
         <NewTaskDraftsContext.Provider value={drafts}>
-          <NewTaskDraftScopeContext.Provider value="work-overview:test">
+          <NewTaskDraftScopeContext.Provider value="thread.folder:overview:test">
             <Harness />
           </NewTaskDraftScopeContext.Provider>
         </NewTaskDraftsContext.Provider>
@@ -179,14 +179,14 @@ describe("useFolderComposerImages", () => {
 
   it("removes a remounted attachment on the first click under StrictMode", () => {
     const drafts = createNewTaskDrafts();
-    drafts.writeImages("work-overview:test", [
+    drafts.writeImages("thread.folder:overview:test", [
       new File([new Uint8Array([1])], "captured.png", { type: "image/png" }),
     ]);
 
     render(
       <StrictMode>
         <NewTaskDraftsContext.Provider value={drafts}>
-          <NewTaskDraftScopeContext.Provider value="work-overview:test">
+          <NewTaskDraftScopeContext.Provider value="thread.folder:overview:test">
             <Harness />
           </NewTaskDraftScopeContext.Provider>
         </NewTaskDraftsContext.Provider>
@@ -202,7 +202,7 @@ describe("useFolderComposerImages", () => {
     const drafts = createNewTaskDrafts();
     render(
       <NewTaskDraftsContext.Provider value={drafts}>
-        <NewTaskDraftScopeContext.Provider value="work-overview:shared">
+        <NewTaskDraftScopeContext.Provider value="thread.folder:overview:shared">
           <div>
             <section aria-label="pane a">
               <Harness />
@@ -232,8 +232,8 @@ describe("useFolderComposerImages", () => {
     );
     const drafts = createNewTaskDrafts();
     const beta = new File([new Uint8Array([2])], "beta.png", { type: "image/png" });
-    drafts.writeImages("work-overview:b", [beta]);
-    let scope = "work-overview:a";
+    drafts.writeImages("thread.folder:overview:b", [beta]);
+    let scope = "thread.folder:overview:a";
     const { result, rerender } = renderHook(() => useFolderComposerImages(), {
       wrapper: ({ children }: { children: ReactNode }) => (
         <NewTaskDraftsContext.Provider value={drafts}>
@@ -247,7 +247,7 @@ describe("useFolderComposerImages", () => {
     act(() => {
       result.current.attach([screenshot]);
     });
-    scope = "work-overview:b";
+    scope = "thread.folder:overview:b";
     rerender();
 
     const scaled = sized("screenshot.png", MIB);
@@ -256,8 +256,8 @@ describe("useFolderComposerImages", () => {
       await result.current.whenScaled();
     });
 
-    expectSameFiles(drafts.readImages("work-overview:a"), [scaled]);
-    expectSameFiles(drafts.readImages("work-overview:b"), [beta]);
+    expectSameFiles(drafts.readImages("thread.folder:overview:a"), [scaled]);
+    expectSameFiles(drafts.readImages("thread.folder:overview:b"), [beta]);
     expectSameFiles(
       result.current.staged.map((image) => image.file),
       [beta],
@@ -270,7 +270,7 @@ describe("useFolderComposerImages", () => {
       (file) => new Promise((resolve) => finish.set(file.name, resolve)),
     );
     const drafts = createNewTaskDrafts();
-    let scope = "work-overview:a";
+    let scope = "thread.folder:overview:a";
     const { result, rerender } = renderHook(() => useFolderComposerImages(), {
       wrapper: ({ children }: { children: ReactNode }) => (
         <NewTaskDraftsContext.Provider value={drafts}>
@@ -285,7 +285,7 @@ describe("useFolderComposerImages", () => {
     act(() => {
       result.current.attach([kept, huge]);
     });
-    scope = "work-overview:b";
+    scope = "thread.folder:overview:b";
     rerender();
 
     await act(async () => {
@@ -295,7 +295,7 @@ describe("useFolderComposerImages", () => {
       await result.current.whenScaled();
     });
 
-    expectSameFiles(drafts.readImages("work-overview:a"), [kept]);
+    expectSameFiles(drafts.readImages("thread.folder:overview:a"), [kept]);
   });
 
   it("holds a draft left mid-scale to its total, counting its settled files", async () => {
@@ -304,7 +304,7 @@ describe("useFolderComposerImages", () => {
       (file) => new Promise((resolve) => finish.set(file.name, resolve)),
     );
     const drafts = createNewTaskDrafts();
-    let scope = "work-overview:a";
+    let scope = "thread.folder:overview:a";
     const { result, rerender } = renderHook(() => useFolderComposerImages(), {
       wrapper: ({ children }: { children: ReactNode }) => (
         <NewTaskDraftsContext.Provider value={drafts}>
@@ -327,7 +327,7 @@ describe("useFolderComposerImages", () => {
     act(() => {
       result.current.attach([sized("screenshot.png", 25 * MIB)]);
     });
-    scope = "work-overview:b";
+    scope = "thread.folder:overview:b";
     rerender();
 
     await act(async () => {
@@ -336,7 +336,7 @@ describe("useFolderComposerImages", () => {
     });
 
     // 50 MiB settled leaves no room for one more.
-    expectSameFiles(drafts.readImages("work-overview:a"), settled);
+    expectSameFiles(drafts.readImages("thread.folder:overview:a"), settled);
   });
 
   it("leaves a draft as another composer changed it when the one that attached a picture closed mid-scale", async () => {
@@ -349,7 +349,7 @@ describe("useFolderComposerImages", () => {
     const drafts = createNewTaskDrafts();
     const wrapper = ({ children }: { children: ReactNode }) => (
       <NewTaskDraftsContext.Provider value={drafts}>
-        <NewTaskDraftScopeContext.Provider value="work-overview:a">
+        <NewTaskDraftScopeContext.Provider value="thread.folder:overview:a">
           {children}
         </NewTaskDraftScopeContext.Provider>
       </NewTaskDraftsContext.Provider>
@@ -372,7 +372,7 @@ describe("useFolderComposerImages", () => {
       await Promise.resolve();
     });
 
-    expectSameFiles(drafts.readImages("work-overview:a"), [notes]);
+    expectSameFiles(drafts.readImages("thread.folder:overview:a"), [notes]);
   });
 
   it("makes a composer that reopened a draft wait for a picture still being scaled, and send what it became", async () => {
@@ -383,7 +383,7 @@ describe("useFolderComposerImages", () => {
     const drafts = createNewTaskDrafts();
     const wrapper = ({ children }: { children: ReactNode }) => (
       <NewTaskDraftsContext.Provider value={drafts}>
-        <NewTaskDraftScopeContext.Provider value="work-overview:a">
+        <NewTaskDraftScopeContext.Provider value="thread.folder:overview:a">
           {children}
         </NewTaskDraftScopeContext.Provider>
       </NewTaskDraftsContext.Provider>
@@ -412,7 +412,7 @@ describe("useFolderComposerImages", () => {
 
   it("does not keep attachments after the draft scope changes", () => {
     const drafts = createNewTaskDrafts();
-    drafts.writeImages("work-overview:a", [
+    drafts.writeImages("thread.folder:overview:a", [
       new File([new Uint8Array([1])], "alpha.png", { type: "image/png" }),
     ]);
     function view(scope: string) {
@@ -425,9 +425,9 @@ describe("useFolderComposerImages", () => {
       );
     }
 
-    const rendered = render(view("work-overview:a"));
+    const rendered = render(view("thread.folder:overview:a"));
     expect(screen.getByLabelText("images")).toHaveTextContent("alpha.png");
-    rendered.rerender(view("work-overview:b"));
+    rendered.rerender(view("thread.folder:overview:b"));
     expect(screen.getByLabelText("images")).toHaveTextContent("");
   });
 });

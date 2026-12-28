@@ -1,4 +1,5 @@
 import {
+  defaultDraftScope,
   TEXT_WELCOME_KEY,
   overviewDraftScope,
   welcomeDraftScope,
@@ -11312,7 +11313,7 @@ function LaunchedShell(
     const stay = input.stay;
     // An inline Project composer uses the stash's unscoped Code key. It
     // cannot consume a separate draft from the window’s New thread pane.
-    const scope = input.draftScope ?? THREAD_ROUTE.checkout;
+    const scope = input.draftScope ?? defaultDraftScope(THREAD_ROUTE.checkout);
     const source: FirstSendSource = {
       drafts: newTaskDrafts,
       scope,

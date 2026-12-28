@@ -153,7 +153,9 @@ describe("composer thread draft store", () => {
 
   it("clamps a caret that sits past the restored text", () => {
     expect(clampComposerCaret(99, 4)).toBe(4);
-    expect(composerDraftRecordKey("chat", folderlessThread)).toBe(`chat:${folderlessThread}`);
+    expect(composerDraftRecordKey("chat", folderlessThread)).toBe(
+      `thread.text:${folderlessThread}`,
+    );
     const element = { setSelectionRange: (start: number, end: number) => ({ start, end }) };
     applyComposerCaret(element, 99, 4);
   });
@@ -196,8 +198,31 @@ describe("composer thread draft store", () => {
 
     expect(second.read("chat", folderlessThread)?.text).toBe("thread A");
     expect(JSON.parse(storage.getItem(COMPOSER_THREAD_DRAFTS_STORAGE_KEY) ?? "{}")).toEqual({
-      [`chat:${folderlessThread}`]: { text: "thread A", caretIndex: 0 },
-      [`code:${checkoutThread}`]: { text: "thread B", caretIndex: 0 },
+      [`thread.text:${folderlessThread}`]: { text: "thread A", caretIndex: 0 },
+      [`thread.checkout:${checkoutThread}`]: { text: "thread B", caretIndex: 0 },
+    });
+  });
+
+  it("reads older drafts without merging bindings, and saves only current keys", () => {
+    const id = folderlessThread;
+    const storage = memoryStorage({
+      [COMPOSER_THREAD_DRAFTS_STORAGE_KEY]: JSON.stringify({
+        [`chat:${id}`]: { text: "original", caretIndex: 1 },
+        [`thread.folder:${id}`]: { text: "newer", caretIndex: 2 },
+        [`work:${id}`]: { text: "older", caretIndex: 0 },
+        [`code:${id}`]: { text: "checkout", caretIndex: 3 },
+        [`other:${id}`]: { text: "unknown", caretIndex: 0 },
+      }),
+    });
+    const store = createComposerThreadDraftStore(storage);
+    expect(store.read("chat", id)?.text).toBe("original");
+    expect(store.read("work", id)?.text).toBe("newer");
+    expect(store.read("code", id)?.text).toBe("checkout");
+    store.write("chat", id, { text: "changed", caretIndex: 4, stagedDropped: false });
+    expect(JSON.parse(storage.getItem(COMPOSER_THREAD_DRAFTS_STORAGE_KEY) ?? "{}")).toEqual({
+      [`thread.text:${id}`]: { text: "changed", caretIndex: 4 },
+      [`thread.folder:${id}`]: { text: "newer", caretIndex: 2 },
+      [`thread.checkout:${id}`]: { text: "checkout", caretIndex: 3 },
     });
   });
 

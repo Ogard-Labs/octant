@@ -198,7 +198,7 @@ describe("New thread's draft after its composer mounts again", () => {
       host: "local",
       mode: "work",
       projectId,
-      composerId: "work:new-thread",
+      composerId: "thread.folder:new-thread",
       threadId: null,
       windowId: "window-1",
     });
@@ -258,7 +258,7 @@ describe("New thread's draft after its composer mounts again", () => {
       host: "local",
       mode: "work",
       projectId,
-      composerId: "work:new-thread",
+      composerId: "thread.folder:new-thread",
       threadId: null,
       windowId: "window-1",
     });
@@ -315,7 +315,7 @@ describe("New thread's draft from its first words", () => {
       host: "local",
       mode: "chat",
       projectId: null,
-      composerId: "chat:new-thread",
+      composerId: "thread.text:new-thread",
       threadId: null,
       windowId: "window-1",
     };
@@ -366,7 +366,7 @@ describe("New thread's draft from its first words", () => {
       host: "local",
       mode: "chat",
       projectId: null,
-      composerId: "chat:new-thread",
+      composerId: "thread.text:new-thread",
       threadId: null,
       windowId: "window-1",
     };
@@ -416,7 +416,7 @@ describe("New thread's draft from its first words", () => {
       host: "local",
       mode: "chat",
       projectId: null,
-      composerId: "chat:new-thread",
+      composerId: "thread.text:new-thread",
       threadId: null,
       windowId: "window-1",
     };

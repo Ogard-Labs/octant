@@ -1393,7 +1393,7 @@ describe("New thread's drafts", () => {
         host: "local",
         mode: "code",
         projectId: otherProjectId,
-        composerId: "code:new-thread",
+        composerId: "thread.checkout:new-thread",
         threadId: null,
       },
       draft: { text: "Review proposal", caret: 15, files: [], context },

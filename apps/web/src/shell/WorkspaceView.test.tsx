@@ -3648,7 +3648,7 @@ describe("WorkspaceView Chat surfaces", () => {
   it("discards a memory Project overview draft when that surface is replaced", async () => {
     const drafts = createNewTaskDrafts();
     const projectId = "00000000-0000-4000-8000-000000000918";
-    drafts.write(`chat-overview:${projectId}`, "Abandoned brief");
+    drafts.write(`thread.text:overview:${projectId}`, "Abandoned brief");
     const project = {
       id: projectId,
       type: "chat",
@@ -3711,7 +3711,7 @@ describe("WorkspaceView Chat surfaces", () => {
 
     const rendered = render(view(tab, 1));
     expect(await screen.findByRole("region", { name: "Project quick start" })).toBeVisible();
-    expect(drafts.read(`chat-overview:${projectId}`)).toBe("Abandoned brief");
+    expect(drafts.read(`thread.text:overview:${projectId}`)).toBe("Abandoned brief");
 
     rendered.rerender(
       view(
@@ -3725,13 +3725,13 @@ describe("WorkspaceView Chat surfaces", () => {
       ),
     );
 
-    expect(drafts.read(`chat-overview:${projectId}`)).toBe("");
+    expect(drafts.read(`thread.text:overview:${projectId}`)).toBe("");
   });
 
   it("keeps a memory Project overview draft when a replace rolls back", async () => {
     const drafts = createNewTaskDrafts();
     const projectId = "00000000-0000-4000-8000-000000000919";
-    drafts.write(`chat-overview:${projectId}`, "Keep this brief");
+    drafts.write(`thread.text:overview:${projectId}`, "Keep this brief");
     const project = {
       id: projectId,
       type: "chat",
@@ -3802,16 +3802,16 @@ describe("WorkspaceView Chat surfaces", () => {
     expect(await screen.findByRole("region", { name: "Project quick start" })).toBeVisible();
 
     rendered.rerender(view(welcome, 1));
-    expect(drafts.read(`chat-overview:${projectId}`)).toBe("Keep this brief");
+    expect(drafts.read(`thread.text:overview:${projectId}`)).toBe("Keep this brief");
 
     rendered.rerender(view(tab, 1));
-    expect(drafts.read(`chat-overview:${projectId}`)).toBe("Keep this brief");
+    expect(drafts.read(`thread.text:overview:${projectId}`)).toBe("Keep this brief");
   });
 
   it("keeps a memory Project overview draft when another pane still shows that Project", async () => {
     const drafts = createNewTaskDrafts();
     const projectId = "00000000-0000-4000-8000-000000000920";
-    drafts.write(`chat-overview:${projectId}`, "Shared brief");
+    drafts.write(`thread.text:overview:${projectId}`, "Shared brief");
     const project = {
       id: projectId,
       type: "chat",
@@ -3900,13 +3900,13 @@ describe("WorkspaceView Chat surfaces", () => {
     ).toBeVisible();
     await closePaneShowing("Launch planning");
     expect(base.onClosePane).toHaveBeenCalledWith(ids.pane);
-    expect(drafts.read(`chat-overview:${projectId}`)).toBe("Shared brief");
+    expect(drafts.read(`thread.text:overview:${projectId}`)).toBe("Shared brief");
   });
 
   it("discards a memory Project overview draft when its last pane closes", async () => {
     const drafts = createNewTaskDrafts();
     const projectId = "00000000-0000-4000-8000-000000000921";
-    drafts.write(`chat-overview:${projectId}`, "Last overview");
+    drafts.write(`thread.text:overview:${projectId}`, "Last overview");
     const project = {
       id: projectId,
       type: "chat",
@@ -3994,7 +3994,7 @@ describe("WorkspaceView Chat surfaces", () => {
     ).toBeVisible();
     await closePaneShowing("Solo planning");
     expect(base.onClosePane).toHaveBeenCalledWith(ids.pane);
-    expect(drafts.read(`chat-overview:${projectId}`)).toBe("");
+    expect(drafts.read(`thread.text:overview:${projectId}`)).toBe("");
   });
 
   it("disables memory Project quick start for an archived Project", async () => {

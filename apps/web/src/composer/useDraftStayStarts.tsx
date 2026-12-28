@@ -1,3 +1,4 @@
+import { defaultDraftScope } from "./threadDraftScopes";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { composerTextReplaced } from "@octant/client-runtime/typed-composer-text";
 import type { ModelPickerSelection, PickerGroup } from "@octant/domain";
@@ -152,7 +153,7 @@ export function useDraftStayStarts(options: UseDraftStayStartsOptions): DraftSta
             { selection, outcome: { status: "refused", reason } },
           ]);
       };
-      const scope = draftScope ?? submission.mode;
+      const scope = draftScope ?? defaultDraftScope(submission.mode);
       const generation = drafts?.generation(scope);
       let reservation: QueuedFirstSends | undefined;
       if (drafts?.firstSendHost && generation !== undefined) {

@@ -1,3 +1,4 @@
+import { defaultDraftScope } from "../../composer/threadDraftScopes";
 import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useProjectDeveloperControls } from "../../projects/projectDeveloperControls";
 import { useArtifactCommandRequest } from "../../composer/artifactCommands";
@@ -1233,7 +1234,9 @@ export function CheckoutComposerAdapter(props: CheckoutComposerAdapterProps) {
       const staged = images.filesForSend();
       const stays = startsInBackground && (how === "stay" || fanningOut);
       const sentPrompt = sent;
-      const draftGeneration = drafts?.generation(draftScope ?? THREAD_ROUTE.checkout);
+      const draftGeneration = drafts?.generation(
+        draftScope ?? defaultDraftScope(THREAD_ROUTE.checkout),
+      );
       const resolveSemanticBranch = async (): Promise<string> => {
         if (
           (workspace !== "managed-worktree" && !fanningOut) ||
@@ -1323,7 +1326,10 @@ export function CheckoutComposerAdapter(props: CheckoutComposerAdapterProps) {
             const created = await props.onCreateThread(input(threadMentionIds, branchIntent));
             // A refused creation may mean the branch name was taken meanwhile.
             if (created === false) loadBranchNames();
-            else if (draftGeneration === drafts?.generation(draftScope ?? THREAD_ROUTE.checkout))
+            else if (
+              draftGeneration ===
+              drafts?.generation(draftScope ?? defaultDraftScope(THREAD_ROUTE.checkout))
+            )
               images.consume(staged);
             // A new thread starts at Use Settings: the choice leaves with the
             // thread that was started with it.

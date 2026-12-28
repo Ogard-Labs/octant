@@ -136,7 +136,7 @@ describe("CheckoutComposerAdapter", () => {
       onTestFinished(() => fit.mockRestore());
       const user = userEvent.setup();
       const drafts = createNewTaskDrafts();
-      const scope = "code:new-thread";
+      const scope = "thread.checkout:new-thread";
       const onCreateThread = vi.fn((input: CheckoutComposerSubmitInput) => {
         input.stay?.report({ status: "started", threadId: "thread-1" });
         return true;
@@ -373,7 +373,7 @@ describe("CheckoutComposerAdapter", () => {
     const user = userEvent.setup();
     const onCreateThread = vi.fn((_input: CheckoutComposerSubmitInput) => true);
     const drafts = createNewTaskDrafts();
-    drafts.writeExtensionReceipts("code:pane", [
+    drafts.writeExtensionReceipts("thread.checkout:pane:pane", [
       {
         reference: "@review",
         label: "Review",
@@ -392,7 +392,7 @@ describe("CheckoutComposerAdapter", () => {
     ]);
     render(
       <NewTaskDraftsContext.Provider value={drafts}>
-        <NewTaskDraftScopeContext.Provider value="code:pane">
+        <NewTaskDraftScopeContext.Provider value="thread.checkout:pane:pane">
           <CheckoutComposerAdapter
             {...defaultProps}
             onCreateThread={onCreateThread}
@@ -881,7 +881,7 @@ describe("CheckoutComposerAdapter", () => {
     const group = twoModelGroup();
     const composer = (projectId: ProjectId) => (
       <NewTaskDraftsContext.Provider value={drafts}>
-        <NewTaskDraftScopeContext.Provider value="code:new-thread">
+        <NewTaskDraftScopeContext.Provider value="thread.checkout:new-thread">
           <CheckoutComposerAdapter
             {...defaultProps}
             projectId={projectId}
@@ -1029,7 +1029,7 @@ describe("CheckoutComposerAdapter", () => {
     const user = userEvent.setup();
     const group = twoModelGroup();
     const drafts = createNewTaskDrafts();
-    drafts.writeCodeCheckout("code:pane", {
+    drafts.writeCodeCheckout("thread.checkout:pane:pane", {
       projectId: String(defaultProps.projectId),
       baseBranch: "fix/login",
       baseBranchChosen: true,
@@ -1044,7 +1044,7 @@ describe("CheckoutComposerAdapter", () => {
     const execute = vi.fn();
     render(
       <NewTaskDraftsContext.Provider value={drafts}>
-        <NewTaskDraftScopeContext.Provider value="code:pane">
+        <NewTaskDraftScopeContext.Provider value="thread.checkout:pane:pane">
           <CheckoutComposerAdapter
             allowNoProject
             defaultPermissionMode="ask-first"
@@ -1253,7 +1253,7 @@ describe("CheckoutComposerAdapter", () => {
     const secondProject = "00000000-0000-0000-0000-000000000002" as ProjectId;
     const composer = (projectId: ProjectId, baseBranch: string) => (
       <NewTaskDraftsContext.Provider value={drafts}>
-        <NewTaskDraftScopeContext.Provider value="code:new-thread">
+        <NewTaskDraftScopeContext.Provider value="thread.checkout:new-thread">
           <CheckoutComposerAdapter
             {...defaultProps}
             baseBranch={baseBranch}
@@ -1263,11 +1263,13 @@ describe("CheckoutComposerAdapter", () => {
       </NewTaskDraftsContext.Provider>
     );
     const first = render(composer(defaultProps.projectId, "development"));
-    await waitFor(() => expect(drafts.readCodeCheckout("code:new-thread")).toBeDefined());
+    await waitFor(() =>
+      expect(drafts.readCodeCheckout("thread.checkout:new-thread")).toBeDefined(),
+    );
     // The person picks a branch of the first Project.
-    const written = drafts.readCodeCheckout("code:new-thread");
+    const written = drafts.readCodeCheckout("thread.checkout:new-thread");
     if (written === undefined) throw new Error("The composer kept no checkout");
-    drafts.writeCodeCheckout("code:new-thread", {
+    drafts.writeCodeCheckout("thread.checkout:new-thread", {
       ...written,
       baseBranch: "fix/parser",
       baseBranchChosen: true,
@@ -1737,7 +1739,7 @@ describe("CheckoutComposerAdapter", () => {
 
     it("captures the submitted generation before semantic naming while the next edits stay live", async () => {
       const user = userEvent.setup();
-      const scope = "code:new-thread";
+      const scope = "thread.checkout:new-thread";
       const drafts = createNewTaskDrafts();
       let finish: (() => void) | undefined;
       const execute = executeWith((command) =>
@@ -2273,7 +2275,7 @@ describe("CheckoutComposerAdapter interactions", () => {
     const otherProject = "00000000-0000-0000-0000-000000000002" as ProjectId;
     const composer = (props: Partial<ComponentProps<typeof CheckoutComposerAdapter>>) => (
       <NewTaskDraftsContext.Provider value={drafts}>
-        <NewTaskDraftScopeContext.Provider value="code:new-thread">
+        <NewTaskDraftScopeContext.Provider value="thread.checkout:new-thread">
           <CheckoutComposerAdapter {...defaultProps} onCreateThread={onCreateThread} {...props} />
         </NewTaskDraftScopeContext.Provider>
       </NewTaskDraftsContext.Provider>
@@ -2319,7 +2321,7 @@ describe("CheckoutComposerAdapter interactions", () => {
         }}
       >
         <NewTaskDraftsContext.Provider value={drafts}>
-          <NewTaskDraftScopeContext.Provider value="code:new-thread">
+          <NewTaskDraftScopeContext.Provider value="thread.checkout:new-thread">
             <CheckoutComposerAdapter {...defaultProps} onCreateThread={onCreateThread} {...props} />
           </NewTaskDraftScopeContext.Provider>
         </NewTaskDraftsContext.Provider>
@@ -2840,7 +2842,7 @@ describe("CheckoutComposerAdapter interactions", () => {
   it("keeps Code checkout choices after Settings remounts the draft", async () => {
     const user = userEvent.setup();
     const drafts = createNewTaskDrafts();
-    drafts.writeCodeCheckout("code:pane", {
+    drafts.writeCodeCheckout("thread.checkout:pane:pane", {
       projectId: String(defaultProps.projectId),
       baseBranch: "fix/login",
       baseBranchChosen: true,
@@ -2850,7 +2852,7 @@ describe("CheckoutComposerAdapter interactions", () => {
     });
     const view = (
       <NewTaskDraftsContext.Provider value={drafts}>
-        <NewTaskDraftScopeContext.Provider value="code:pane">
+        <NewTaskDraftScopeContext.Provider value="thread.checkout:pane:pane">
           <CheckoutComposerAdapter
             {...defaultProps}
             newThreadWorkspace="current-checkout"
@@ -2890,7 +2892,7 @@ describe("CheckoutComposerAdapter interactions", () => {
     const drafts = createNewTaskDrafts();
     const view = (
       <NewTaskDraftsContext.Provider value={drafts}>
-        <NewTaskDraftScopeContext.Provider value="code:pane">
+        <NewTaskDraftScopeContext.Provider value="thread.checkout:pane:pane">
           <CheckoutComposerAdapter {...defaultProps} defaultPermissionMode="full-access" />
         </NewTaskDraftScopeContext.Provider>
       </NewTaskDraftsContext.Provider>
