@@ -3079,7 +3079,9 @@ meant to be blank opened on a row of settings).
   ([thread view](docs/design/thread-view.md#composer-behavior)). The prompt
   and its placeholder are at the transcript size on a line of 1.4 times it, to the nearest 2px (22px at Medium).
   The empty prompt is one of those lines, two on a start screen, and grows as the
-  person writes, to 180px, then scrolls. When a follow-up
+  person writes, to 180px, then scrolls. While it scrolls, the text fades out
+  over at most 24px at each edge the draft goes on past, and never on the line
+  being written (2026-12-28: a hard cut read as the end of the draft). When a follow-up
   suggestion is shown, its first line stands on the prompt's first line in the
   placeholder's ink, faded to 4.5:1 with its mark and its hint so it cannot be taken for
   a draft (maintainer request, 2026-12-27: in the secondary ink, 8.6:1, it

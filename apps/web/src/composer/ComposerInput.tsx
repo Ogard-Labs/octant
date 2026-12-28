@@ -44,6 +44,7 @@ import {
   QUOTE_HEADER_TAIL,
 } from "./composerQuoteMark";
 import type { ComposerQuoteChipProps } from "./ComposerQuoteChip";
+import { followComposerEdges } from "./composerEdgeFade";
 import { loadComposerMarkdown, loadedComposerMarkdown } from "./composerMarkdownLoader";
 import { useMarkdownAsYouType } from "./composerMarkdownPreference";
 import { useComposerControl } from "./composerControl";
@@ -1528,6 +1529,11 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
         root.removeEventListener("compositionstart", onCompositionStart);
         root.removeEventListener("compositionend", onCompositionEnd);
       };
+    }, []);
+
+    useEffect(() => {
+      const root = rootRef.current;
+      return root === null ? undefined : followComposerEdges(root);
     }, []);
 
     // A `<label>` names a text field, by `for` or by wrapping it, but not an
