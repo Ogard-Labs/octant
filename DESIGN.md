@@ -1328,8 +1328,9 @@ or doubles it; `--octant-focus-ring` is never the indicator.
 - A list, a sheet or lines of text cut by the box they scroll in fade over the
   last 24px at the edge they continue past, and at no edge they have reached
   (`scroll-fade`, `ui/scrollFade.ts`; 2026-12-28). A sheet fades at its right
-  edge alone, since its row numbers stand at the left. Increased contrast and
-  forced colours draw no fade.
+  edge alone, since its row numbers stand at the left. The fade ends before a
+  scrollbar that takes a strip of the box. Increased contrast and forced
+  colours draw no fade.
 - One scrollbar for every product scroller (`styles.css`): a thin thumb in
   `--octant-border-strong`, `--octant-divider-strong` under the pointer, no
   track, forced-colours fallback.

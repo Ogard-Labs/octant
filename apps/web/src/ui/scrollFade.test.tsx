@@ -40,3 +40,20 @@ it("reads the width of a sheet, and reads it again when its content changes", as
   });
   expect(range).toHaveAttribute("data-more", "end");
 });
+
+it("leaves the strip a scrollbar takes out of the fade", () => {
+  render(<pre aria-label="Range" ref={scrollFadeInlineRef} role="region" />);
+  const range = screen.getByRole("region", { name: "Range" });
+  const bars = () =>
+    ["x", "y"].map((side) => range.style.getPropertyValue(`--scroll-fade-bar-${side}`));
+
+  // A hairline on each side of the box, and an 11px scrollbar at its right.
+  size(range, { clientHeight: 98, clientLeft: 1, clientTop: 1, clientWidth: 287 });
+  size(range, { offsetHeight: 100, offsetWidth: 300, scrollWidth: 700 });
+  expect(range).toHaveAttribute("data-more", "end");
+  expect(bars()).toEqual(["11px", "0px"]);
+
+  // Where the system floats its scrollbars, the content keeps the whole box.
+  size(range, { clientWidth: 298 });
+  expect(bars()).toEqual(["0px", "0px"]);
+});

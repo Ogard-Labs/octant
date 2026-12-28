@@ -3,6 +3,15 @@ import "../styles/scroll-fade.css";
 type ScrollFadeAxis = "block" | "inline";
 
 /**
+ * What a scrollbar takes from the box, and nothing where the system floats it
+ * over the content. A pixel or two is the rounding of a box's size.
+ */
+function strip(outer: number, inner: number, border: number): string {
+  const taken = outer - inner - border * 2;
+  return taken > 2 ? `${String(taken)}px` : "0px";
+}
+
+/**
  * Keeps `data-more` on a scroll box: the edges its content continues past,
  * `start`, `end` or `both`, and nothing where it fits, so the box fades there
  * (`styles/scroll-fade.css`). Give it as the box's ref; the answer it returns
@@ -18,6 +27,10 @@ function markScrollFade(box: HTMLElement, axis: ScrollFadeAxis): () => void {
     const end = at + view < whole - 1;
     if (start || end) box.dataset.more = start && end ? "both" : start ? "start" : "end";
     else delete box.dataset.more;
+    // The fade ends before a scrollbar that takes a strip of the box.
+    const { style, clientLeft, clientTop } = box;
+    style.setProperty("--scroll-fade-bar-x", strip(box.offsetWidth, box.clientWidth, clientLeft));
+    style.setProperty("--scroll-fade-bar-y", strip(box.offsetHeight, box.clientHeight, clientTop));
   };
   measure();
   // The box can change size, be scrolled, be typed in, or get other content.

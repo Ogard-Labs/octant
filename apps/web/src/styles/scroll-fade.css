@@ -8,8 +8,12 @@
   --scroll-fade-to: bottom;
   --scroll-fade-start: 0px;
   --scroll-fade-end: 0px;
+  /* The content alone: a scrollbar with a strip of its own stands beside it. */
+  --scroll-fade-content: 0 0 / calc(100% - var(--scroll-fade-bar-x, 0px))
+    calc(100% - var(--scroll-fade-bar-y, 0px)) no-repeat padding-box;
   /* Three layers: the content that fades, and what is left when the inside is
-     taken from the whole, so a border and a focus ring stay complete. */
+     taken from the whole, so a border, a scrollbar and a focus ring stay
+     complete. */
   mask:
     linear-gradient(
         to var(--scroll-fade-to),
@@ -18,9 +22,9 @@
         black calc(100% - var(--scroll-fade-end)),
         transparent
       )
-      padding-box add,
+      var(--scroll-fade-content) add,
     linear-gradient(black, black) border-box no-clip exclude,
-    linear-gradient(black, black) padding-box;
+    linear-gradient(black, black) var(--scroll-fade-content);
 }
 .scroll-fade:is([data-more="start"], [data-more="both"]) {
   --scroll-fade-start: var(--oct-space-6);
