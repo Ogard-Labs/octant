@@ -6,10 +6,12 @@ import {
   decodeNativeHarnessRoutingSettings,
   decodeNativeHarnessSlotCandidate,
   decodeProviderObservedState,
+  decodePullRequestReviewProjectView,
   LOCAL_HOST_ID,
   NATIVE_HARNESS_BUILT_IN_SLOTS,
   type NativeHarnessRoutingSettings,
   type ProviderInstance,
+  type PullRequestReviewProjectView,
 } from "@octant/contracts";
 import type { ReviewFlowsView } from "@octant/contracts/review-flows";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
@@ -444,20 +446,35 @@ async function projectReviewerInView(): Promise<void> {
   document.querySelector(".pr-reviewer-settings")?.scrollIntoView({ block: "center" });
 }
 
-/** What the host answers for a Project whose pull requests live on GitLab. */
-const REVIEWER_ON_GITLAB = {
-  ...pullRequestReviewClient(),
-  queryProject: () =>
-    Promise.reject(
-      Object.assign(new Error("The reviewer does not run on GitLab merge requests yet."), {
-        reason: "unsupported",
-      }),
-    ),
-};
-
-function ProjectReviewerOnGitlabScene() {
-  return <ProjectPageScene pullRequestReviewClient={REVIEWER_ON_GITLAB} />;
+/** What the host answers for a Project whose pull requests live on GitLab, beside what is saved. */
+function reviewerOnGitlab(saved?: PullRequestReviewProjectView) {
+  return {
+    ...pullRequestReviewClient(),
+    queryProject: () =>
+      Promise.reject(
+        Object.assign(new Error("The reviewer does not run on GitLab merge requests yet."), {
+          reason: "unsupported",
+          saved,
+        }),
+      ),
+  };
 }
+
+const REVIEWER_ON_GITLAB = reviewerOnGitlab();
+
+/** The same Project, whose reviewer was turned on before it moved there. */
+const REVIEWER_LEFT_ON_GITLAB = reviewerOnGitlab(
+  decodePullRequestReviewProjectView({
+    settings: {
+      projectId: PROJECT,
+      enabled: true,
+      route: { providerInstanceId: USAGE_LIMIT_ACCOUNTS[2]?.id, modelId: "gpt-5" },
+      postSummaryComment: true,
+      version: 1,
+    },
+    offeredReviewers: [],
+  }),
+);
 
 /** The Project page on a computer with no model roles. */
 function ProjectWorkersScene() {
@@ -534,7 +551,12 @@ export const REVIEW_FLOWS_RENDERERS = [
   },
   {
     id: "project-page-reviewer-gitlab",
-    render: () => <ProjectReviewerOnGitlabScene />,
+    render: () => <ProjectPageScene pullRequestReviewClient={REVIEWER_ON_GITLAB} />,
+    settled: projectReviewerInView,
+  },
+  {
+    id: "project-page-reviewer-gitlab-on",
+    render: () => <ProjectPageScene pullRequestReviewClient={REVIEWER_LEFT_ON_GITLAB} />,
     settled: projectReviewerInView,
   },
 ];

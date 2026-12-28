@@ -1,4 +1,7 @@
-import type { PullRequestReviewClient } from "@octant/client-runtime/pull-request-review-client";
+import type {
+  PullRequestReviewClient,
+  PullRequestReviewClientFailure,
+} from "@octant/client-runtime/pull-request-review-client";
 import type {
   ThreadId,
   ProjectId,
@@ -220,6 +223,11 @@ function notOfferedHere(caught: unknown): string | undefined {
     : undefined;
 }
 
+/** The choice the host saved before the reviewer stopped running here; an older host names none. */
+function savedBeside(caught: unknown): PullRequestReviewProjectView | undefined {
+  return (caught as PullRequestReviewClientFailure).saved;
+}
+
 export interface ProjectPullRequestReviewerSectionProps {
   readonly client: PullRequestReviewClient;
   readonly projectId: ProjectId;
@@ -256,7 +264,10 @@ export function ProjectPullRequestReviewerSection(props: ProjectPullRequestRevie
         if (controller.signal.aborted) return;
         const reason = notOfferedHere(caught);
         setNotOffered(reason);
-        if (reason !== undefined) return;
+        if (reason !== undefined) {
+          setView(savedBeside(caught));
+          return;
+        }
         setError(
           caught instanceof Error
             ? caught.message
@@ -313,7 +324,11 @@ export function ProjectPullRequestReviewerSection(props: ProjectPullRequestRevie
     }
   };
 
-  const disabled = props.disabled === true || pending || settings === undefined;
+  const locked = props.disabled === true || pending || settings === undefined;
+  // Where the reviewer does not run, what is on can only be turned off.
+  const disabled = locked || notOffered !== undefined;
+  const reviewOn = settings?.enabled === true;
+  const commentOn = settings?.postSummaryComment === true;
   const hasRoute = currentRoute !== undefined;
 
   return (
@@ -329,12 +344,12 @@ export function ProjectPullRequestReviewerSection(props: ProjectPullRequestRevie
           </p>
         </div>
         <OctantSwitch
-          checked={settings?.enabled === true}
+          checked={reviewOn}
           describedBy={enabledDescId}
-          disabled={disabled || (!hasRoute && settings?.enabled !== true)}
-          {...(!hasRoute && settings?.enabled !== true
-            ? { disabledReason: notOffered ?? "Pick a reviewer model first." }
-            : {})}
+          disabled={reviewOn ? locked : disabled || !hasRoute}
+          {...(reviewOn || (notOffered === undefined && hasRoute)
+            ? {}
+            : { disabledReason: notOffered ?? "Pick a reviewer model first." })}
           label="Review pushed PR heads"
           onCheckedChange={(checked) => {
             if (settings === undefined) return;
@@ -416,9 +431,9 @@ export function ProjectPullRequestReviewerSection(props: ProjectPullRequestRevie
           </p>
         </div>
         <OctantSwitch
-          checked={settings?.postSummaryComment === true}
+          checked={commentOn}
           describedBy={commentDescId}
-          disabled={disabled}
+          disabled={commentOn ? locked : disabled}
           {...(notOffered === undefined ? {} : { disabledReason: notOffered })}
           label="Post findings as a PR comment"
           onCheckedChange={(checked) => {

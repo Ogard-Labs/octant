@@ -44,7 +44,7 @@ function failure(message: string, status: number, origin: string | null): Respon
   return json({ error: message }, status, origin);
 }
 
-function respondResult<TView>(
+function respondResult<TView extends object>(
   result: PullRequestReviewSettingResult<TView>,
   origin: string | null,
 ): Response {
@@ -53,7 +53,7 @@ function respondResult<TView>(
   }
   const status =
     result.reason === "not-authorized" ? 403 : result.reason === "not-found" ? 404 : 400;
-  return json({ error: result.message, reason: result.reason }, status, origin);
+  return json({ ...result.saved, error: result.message, reason: result.reason }, status, origin);
 }
 
 async function readJsonBody(

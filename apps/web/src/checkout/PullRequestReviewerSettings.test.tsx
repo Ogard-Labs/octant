@@ -379,6 +379,63 @@ describe("second-model pull request reviewer UI", () => {
     expect(client.updateProject).not.toHaveBeenCalled();
   });
 
+  it("shows in a GitLab Project what was turned on before it moved there, and lets it only be turned off", async () => {
+    const reason = "The reviewer does not run on GitLab merge requests yet.";
+    const saved: PullRequestReviewProjectView = {
+      settings: {
+        projectId: PROJECT_ID,
+        enabled: true,
+        route: { providerInstanceId: REVIEWER_PROVIDER, modelId: REVIEWER_MODEL },
+        postSummaryComment: true,
+        version: 1 as never,
+      },
+      offeredReviewers: [{ reviewerId: REVIEWER_ID, displayName: "Second-model PR reviewer" }],
+    };
+    const client = makeClient({ projectView: saved });
+    vi.mocked(client.queryProject).mockRejectedValue(
+      new PullRequestReviewClientFailure(reason, 400, "unsupported", saved),
+    );
+    render(
+      <ProjectPullRequestReviewerSection
+        client={client}
+        projectId={PROJECT_ID}
+        providerSnapshot={SNAPSHOT}
+      />,
+    );
+
+    expect(await screen.findByRole("status")).toHaveTextContent(reason);
+    const switches = ["Review pushed PR heads", "Post findings as a PR comment"].map((name) =>
+      screen.getByRole("switch", { name }),
+    );
+    for (const control of switches) {
+      expect(control).toHaveAttribute("aria-checked", "true");
+      expect(control).not.toHaveAttribute("aria-disabled", "true");
+      expect(control).not.toHaveAttribute("aria-description");
+    }
+    // Everything else about it stands as it was saved.
+    const models = screen.getAllByRole("combobox");
+    expect(models).toHaveLength(3);
+    for (const model of models) expect(model).toBeDisabled();
+    expect(models[0]).toHaveTextContent("Codex · GPT-5.3 Codex");
+
+    for (const [index, choice] of [
+      { enabled: false, postSummaryComment: true },
+      { enabled: false, postSummaryComment: false },
+    ].entries()) {
+      const control = switches[index]!;
+      fireEvent.click(control);
+      await waitFor(() => expect(control).toHaveAttribute("aria-checked", "false"));
+      expect(client.updateProject).toHaveBeenLastCalledWith(expect.objectContaining(choice));
+      // Off, it stands as in any other GitLab Project.
+      expect(control).toHaveAttribute("aria-disabled", "true");
+      expect(control).toHaveAttribute("aria-description", reason);
+      fireEvent.click(control);
+      expect(client.updateProject).toHaveBeenCalledTimes(index + 1);
+    }
+    expect(screen.getByRole("status")).toHaveTextContent(reason);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("renders per-thread override and per-PR blocking-findings hand-back toggle off by default and persists toggles via keyboard", async () => {
     const client = makeClient();
     render(

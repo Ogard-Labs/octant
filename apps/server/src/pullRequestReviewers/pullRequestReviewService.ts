@@ -364,6 +364,8 @@ export type PullRequestReviewSettingResult<TView> =
       readonly status: "refused";
       readonly reason: "not-authorized" | "not-found" | "no-route-configured" | "unsupported";
       readonly message: string;
+      /** The choice saved where the reviewer does not run, so a page can show it and turn it off. */
+      readonly saved?: TView;
     };
 
 interface RunFold {
@@ -841,9 +843,7 @@ export class PullRequestReviewService {
     windowId: WindowId,
     projectId: ProjectId,
   ): Promise<PullRequestReviewSettingResult<PullRequestReviewProjectView>> {
-    if (await this.#onGitlab(windowId, projectId)) {
-      return { status: "refused", reason: "unsupported", message: REVIEWER_NOT_ON_GITLAB };
-    }
+    const onGitlab = await this.#onGitlab(windowId, projectId);
     if (!(await this.#authority.canAccessProject(windowId, projectId))) {
       return {
         status: "refused",
@@ -851,13 +851,13 @@ export class PullRequestReviewService {
         message: "This window cannot access that Project.",
       };
     }
-    return {
-      status: "ok",
-      view: decodePullRequestReviewProjectView({
-        settings: this.#projectSettingsFor(projectId),
-        offeredReviewers: this.#offeredReviewers(),
-      }),
-    };
+    const view = decodePullRequestReviewProjectView({
+      settings: this.#projectSettingsFor(projectId),
+      offeredReviewers: this.#offeredReviewers(),
+    });
+    return onGitlab
+      ? { status: "refused", reason: "unsupported", message: REVIEWER_NOT_ON_GITLAB, saved: view }
+      : { status: "ok", view };
   }
 
   async updateProjectSettings(
@@ -874,9 +874,7 @@ export class PullRequestReviewService {
           "Pull request reviewer settings may only be changed from a local window or a device paired by the host's person.",
       };
     }
-    if (await this.#onGitlab(windowId, command.projectId)) {
-      return { status: "refused", reason: "unsupported", message: REVIEWER_NOT_ON_GITLAB };
-    }
+    const onGitlab = command.enabled && (await this.#onGitlab(windowId, command.projectId));
     if (!(await this.#authority.canAccessProject(windowId, command.projectId))) {
       return {
         status: "refused",
@@ -885,6 +883,10 @@ export class PullRequestReviewService {
       };
     }
     const existing = this.#projectSettingsFor(command.projectId);
+    // What was turned on before the Project moved to GitLab can still be turned off there.
+    if (onGitlab && !existing.enabled) {
+      return { status: "refused", reason: "unsupported", message: REVIEWER_NOT_ON_GITLAB };
+    }
     const route = command.route === null ? undefined : (command.route ?? existing.route);
     // No default model: stays off until a provider and model are picked.
     if (command.enabled && route === undefined) {
@@ -995,9 +997,8 @@ export class PullRequestReviewService {
     if (thread === undefined) {
       return { status: "refused", reason: "not-found", message: "Thread was not found." };
     }
-    if (await this.#onGitlab(windowId, thread.projectId)) {
-      return { status: "refused", reason: "unsupported", message: REVIEWER_NOT_ON_GITLAB };
-    }
+    const onGitlab =
+      command.mode !== "disabled" && (await this.#onGitlab(windowId, thread.projectId));
     if (!(await this.#authority.canAccessProject(windowId, thread.projectId))) {
       return {
         status: "refused",
@@ -1007,6 +1008,13 @@ export class PullRequestReviewService {
     }
     const existing = this.#threadOverrideFor(command.threadId);
     const project = this.#projectSettingsFor(thread.projectId);
+    // A thread that was off turns on too by following a Project whose reviewer is on.
+    const turnsOn =
+      (command.mode === "enabled" && existing.mode !== "enabled") ||
+      (command.mode === "inherit" && existing.mode === "disabled" && project.enabled);
+    if (onGitlab && turnsOn) {
+      return { status: "refused", reason: "unsupported", message: REVIEWER_NOT_ON_GITLAB };
+    }
     const route = command.route === null ? undefined : (command.route ?? existing.route);
     if (command.mode === "enabled" && (route ?? project.route) === undefined) {
       return {

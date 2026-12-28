@@ -514,7 +514,19 @@ describe("second-model pull request reviewer service", () => {
       message: "The reviewer does not run on GitLab merge requests yet.",
     };
 
-    await expect(service.queryProjectSettings(WINDOW_ID, PROJECT_ID)).resolves.toEqual(refusal);
+    // The Project's read says what is saved beside the refusal: nothing was turned on here.
+    await expect(service.queryProjectSettings(WINDOW_ID, PROJECT_ID)).resolves.toEqual({
+      ...refusal,
+      saved: {
+        settings: { projectId: PROJECT_ID, enabled: false, postSummaryComment: false, version: 0 },
+        offeredReviewers: [
+          {
+            reviewerId: SECOND_MODEL_PULL_REQUEST_REVIEWER_ID,
+            displayName: SECOND_MODEL_PULL_REQUEST_REVIEWER_DISPLAY_NAME,
+          },
+        ],
+      },
+    });
     await expect(
       service.updateProjectSettings(
         WINDOW_ID,
@@ -545,8 +557,86 @@ describe("second-model pull request reviewer service", () => {
     expect(h.getTurnCalls()).toBe(0);
   });
 
+  it("a reviewer that was on before its Project moved to GitLab can be turned off there and not on again, for the Project and for one thread", async () => {
+    const h = createHarness();
+    const refusal = {
+      status: "refused",
+      reason: "unsupported",
+      message: "The reviewer does not run on GitLab merge requests yet.",
+    };
+    const saveProject = (
+      service: PullRequestReviewService,
+      choice: { readonly enabled: boolean; readonly postSummaryComment: boolean },
+    ) =>
+      service.updateProjectSettings(
+        WINDOW_ID,
+        { projectId: PROJECT_ID, route: REVIEWER_ROUTE, ...choice },
+        "local-window",
+        LOCAL_ACTOR,
+      );
+    const saveThread = (
+      service: PullRequestReviewService,
+      mode: "inherit" | "enabled" | "disabled",
+    ) =>
+      service.updateThreadOverride(
+        WINDOW_ID,
+        { threadId: THREAD_ID, mode },
+        "local-window",
+        LOCAL_ACTOR,
+      );
+    await saveProject(h.service, { enabled: true, postSummaryComment: true });
+    await saveThread(h.service, "enabled");
+
+    const onGitlab = h.makeService({ projectForge: async () => "gitlab" });
+    await expect(onGitlab.queryProjectSettings(WINDOW_ID, PROJECT_ID)).resolves.toMatchObject({
+      ...refusal,
+      saved: { settings: { enabled: true, postSummaryComment: true, route: REVIEWER_ROUTE } },
+    });
+
+    // Its comment goes off by itself too: the reviewer was on already.
+    await expect(
+      saveProject(onGitlab, { enabled: true, postSummaryComment: false }),
+    ).resolves.toMatchObject({
+      status: "ok",
+      view: { settings: { enabled: true, postSummaryComment: false } },
+    });
+    await expect(saveThread(onGitlab, "disabled")).resolves.toMatchObject({
+      status: "ok",
+      view: { override: { mode: "disabled" }, effective: { enabled: false } },
+    });
+    // Following the Project would turn the thread's reviewer on again while the Project's is on.
+    await expect(saveThread(onGitlab, "inherit")).resolves.toEqual(refusal);
+    await expect(saveThread(onGitlab, "enabled")).resolves.toEqual(refusal);
+
+    await expect(
+      saveProject(onGitlab, { enabled: false, postSummaryComment: false }),
+    ).resolves.toMatchObject({ status: "ok", view: { settings: { enabled: false } } });
+    await expect(
+      saveProject(onGitlab, { enabled: true, postSummaryComment: false }),
+    ).resolves.toEqual(refusal);
+    await expect(saveThread(onGitlab, "inherit")).resolves.toMatchObject({ status: "ok" });
+
+    // Off is saved: back on GitHub after a restart, nothing reviews by itself.
+    const backOnGithub = h.makeService();
+    await expect(backOnGithub.queryProjectSettings(WINDOW_ID, PROJECT_ID)).resolves.toMatchObject({
+      status: "ok",
+      view: { settings: { enabled: false, postSummaryComment: false } },
+    });
+    await expect(backOnGithub.queryThreadSettings(WINDOW_ID, THREAD_ID)).resolves.toMatchObject({
+      status: "ok",
+      view: { override: { mode: "inherit" }, effective: { enabled: false } },
+    });
+  });
+
   it("a window that may not see a GitLab Project gets the reviewer's ordinary refusal, which names no forge", async () => {
     const h = createHarness();
+    await h.service.updateProjectSettings(
+      WINDOW_ID,
+      { projectId: PROJECT_ID, enabled: true, route: REVIEWER_ROUTE, postSummaryComment: true },
+      "local-window",
+      LOCAL_ACTOR,
+    );
+    const appendsBefore = h.journalAppends();
     const projectForge = vi.fn(async () => "gitlab" as const);
     const service = h.makeService({ projectForge, canAccessProject: false });
     const refusal = {
@@ -572,6 +662,29 @@ describe("second-model pull request reviewer service", () => {
         LOCAL_ACTOR,
       ),
     ).resolves.toEqual(refusal);
+    await expect(
+      service.updateProjectSettings(
+        WINDOW_ID,
+        { projectId: PROJECT_ID, enabled: false, postSummaryComment: false },
+        "local-window",
+        LOCAL_ACTOR,
+      ),
+    ).resolves.toEqual({
+      ...refusal,
+      message: "This window cannot access that Code Project.",
+    });
+    await expect(
+      service.updateThreadOverride(
+        WINDOW_ID,
+        { threadId: THREAD_ID, mode: "disabled" },
+        "local-window",
+        LOCAL_ACTOR,
+      ),
+    ).resolves.toEqual({
+      ...refusal,
+      message: "This window cannot access that Code thread's Project.",
+    });
+    expect(h.journalAppends()).toBe(appendsBefore);
     expect(projectForge).not.toHaveBeenCalled();
   });
 

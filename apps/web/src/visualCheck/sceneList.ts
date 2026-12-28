@@ -242,8 +242,9 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   },
   // How its workers start and are reviewed, where no Builder is chosen.
   { id: "project-page-workers", narrow: true },
-  // The reviewer of a Project on GitLab, where it does not run.
+  // The reviewer of a Project on GitLab, where it does not run, and one that was left on there.
   { id: "project-page-reviewer-gitlab" },
+  { id: "project-page-reviewer-gitlab-on" },
   // Which way each computer is reached, and then what one card opens to say.
   { id: "settings-connections-map", narrow: true, waitFor: "path[data-line][d]" },
   {

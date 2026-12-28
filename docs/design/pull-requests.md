@@ -892,9 +892,13 @@ hold for every action in it:
     closed](../architecture.md#hard-lines)). The reviewer: "The reviewer does
     not run on GitLab merge requests yet." (HTTP 400, reason `unsupported`;
     later layer, same line; it never reads a merge request or sends one to a
-    model). The Guide and the reviewer first check that the window may access
-    the Project and only then ask which forge it is on; a window without
-    access gets the ordinary not-authorized answer. The refusals apply to a
+    model). Turning the reviewer off is never refused for this: one that was on
+    before the Project moved to GitLab can be turned off for the Project and
+    for one thread, and the Project's refused read carries the saved settings
+    beside the reason, so that its page can show them (2026-12-28). The Guide
+    and the reviewer first check that the window may access the Project and
+    only then ask which forge it is on; a window without access gets the
+    ordinary not-authorized answer. The refusals apply to a
     Project on an address GitLab's name vouches for, or one a GitLab read has
     resolved since the host started (the memory counts only while the remotes
     are unchanged); GitHub is asked first, so a Project with GitHub remotes is
