@@ -291,7 +291,7 @@ interface Surface {
   readonly layer: HTMLCanvasElement;
   readonly mask: HTMLCanvasElement;
   readonly maskImage: ImageData;
-  /** The content column's dimming per cell, which only the size changes. */
+  /** The content column's dimming per cell, worked out when the field is built. */
   readonly shares: Float32Array;
   ink: string;
 }
