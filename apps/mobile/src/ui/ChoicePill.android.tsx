@@ -1,11 +1,12 @@
 import { useMemo } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "./Text";
-import { MenuView, type MenuAction } from "@expo/ui/community/menu";
+import { MenuView } from "@expo/ui/community/menu";
 import { radii, typography, useTheme } from "../../design-system";
 import type { ChoicePillProps } from "./ChoicePill";
 import { choiceMenuLabel, choicePillLabels } from "./choicePillLabels";
 import { Icon } from "./Icon";
+import { useAndroidMenu } from "./useAndroidMenu";
 
 /** No option is called this, so the menu can tell the action from a choice. */
 const ACTION_ID = "choice-pill:action";
@@ -63,16 +64,26 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
     [colors, on],
   );
 
+  const actions = useAndroidMenu([
+    ...props.options.map((option) => ({
+      id: option.id,
+      label: choiceMenuLabel(option),
+      checked: option.id === props.selected,
+    })),
+    ...(props.action === undefined
+      ? []
+      : [
+          {
+            id: ACTION_ID,
+            label: props.action.label,
+            icon: props.action.icon,
+          },
+        ]),
+  ]);
+
   return (
     <MenuView
-      actions={[
-        ...props.options.map((option): MenuAction => ({
-          id: option.id,
-          title: choiceMenuLabel(option),
-          state: option.id === props.selected ? "on" : "off",
-        })),
-        ...(props.action === undefined ? [] : [{ id: ACTION_ID, title: props.action.label }]),
-      ]}
+      actions={actions}
       colorScheme={scheme}
       onPressAction={({ nativeEvent }) => {
         if (nativeEvent.event === ACTION_ID) {

@@ -52,6 +52,7 @@ const WIDGET_SHARED_SOURCES = [
   "ios/OutsideWords.swift",
 ] as const;
 const WIDGET_EXTENSION_SOURCES = [
+  "status-widget/OctantMark.swift",
   "status-widget/OctantStatusWidget.swift",
   "status-widget/OctantUsageWidget.swift",
 ] as const;

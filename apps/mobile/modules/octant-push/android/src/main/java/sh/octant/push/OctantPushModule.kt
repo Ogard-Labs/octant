@@ -11,6 +11,7 @@ package sh.octant.push
 
 import android.app.NotificationManager
 import android.content.Context
+import android.content.pm.PackageManager
 import androidx.core.app.NotificationManagerCompat
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
@@ -104,11 +105,25 @@ class OctantPushModule : Module() {
       OctantStatusWidget.update(context, removeHost = hostId)
     }
 
+    // Local widgets work even in builds without push credentials.
+    Function("isUsageWidgetSupported") {
+      context.packageManager.hasSystemFeature(PackageManager.FEATURE_APP_WIDGETS)
+    }
+    AsyncFunction("writeUsageWidgetSnapshot") { snapshotJson: String ->
+      OctantUsageWidget.update(context, snapshotJson = snapshotJson)
+    }
+    AsyncFunction("clearUsageWidgetSnapshot") {
+      OctantUsageWidget.update(context, clear = true)
+    }
+
     // The app's words for what Android draws, written at each start. Only a
     // change of language redraws the widget.
     AsyncFunction("setOutsideWords") { json: String ->
       val changed = OctantOutsideWords.save(context, json)
-      if (changed == true) OctantStatusWidget.update(context)
+      if (changed == true) {
+        OctantStatusWidget.update(context)
+        OctantUsageWidget.update(context)
+      }
       changed != null
     }
 

@@ -1,0 +1,48 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@+id/octant_usage"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent"
+  android:background="@drawable/octant_widget_background"
+  android:orientation="vertical"
+  android:paddingHorizontal="14dp"
+  android:paddingBottom="8dp">
+  <LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="32dp"
+    android:paddingTop="6dp"
+    android:gravity="center_vertical">
+    <TextView
+      android:id="@+id/octant_usage_heading"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:fontFamily="sans-serif-medium"
+      android:singleLine="true"
+      android:text="@string/octant_usage_name"
+      android:textColor="@color/octant_widget_ink"
+      android:textSize="14sp" />
+    <TextView
+      android:id="@+id/octant_usage_time"
+      android:layout_width="0dp"
+      android:layout_weight="1"
+      android:layout_height="wrap_content"
+      android:gravity="end"
+      android:layout_marginStart="6dp"
+      android:singleLine="true"
+      android:ellipsize="end"
+      android:textColor="@color/octant_widget_secondary"
+      android:textSize="12sp" />
+  </LinearLayout>
+  <TextView
+    android:id="@+id/octant_usage_empty"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:gravity="center_vertical"
+    android:text="@string/octant_widget_refresh"
+    android:textColor="@color/octant_widget_secondary"
+    android:textSize="13sp" />
+  <LinearLayout
+    android:id="@+id/octant_usage_rows"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical" />
+</LinearLayout>

@@ -51,6 +51,15 @@ enum UsageWidgetSnapshotTestMain {
     let windows = loaded?.computers.first?.accounts.first?.windows ?? []
     let current = UsageWidgetSnapshotStore.currentWindows(windows, now: now).map { $0.name }
 
+    let hiddenComputer = written.replacingOccurrences(of: "Studio Mac", with: "me@studio.example")
+    precondition(UsageWidgetSnapshotStore.decode(Data(hiddenComputer.utf8))?.computers.first?.label == "Your computer")
+
+    let lock = UsageWidgetSnapshotStore.lockScreenUsage(loaded!, now: now)
+    precondition(lock?.provider == "Codex" && lock?.window.share == "42% used")
+    let afterReset = UsageWidgetSnapshotStore.lockScreenUsage(
+      loaded!, now: now.addingTimeInterval(3600))
+    precondition(afterReset?.provider == "Claude Code" && afterReset?.window.share == "10% used")
+
     let removed = UsageWidgetSnapshotStore.remove(fromContainer: tempRoot)
     let existsAfterRemove = FileManager.default.fileExists(atPath: fileURL.path)
     let removedAgain = UsageWidgetSnapshotStore.remove(fromContainer: tempRoot)

@@ -102,7 +102,7 @@ describe("buildUsageWidgetSnapshot", () => {
         updatedAt: new Date("2026-12-14T12:00:00.000Z"),
         computers: [
           {
-            label: "Studio Mac",
+            label: "me@studio.example",
             accounts: accounts(),
             names: new Map([
               ["acct-typed", { displayName: "first.last@corp.example", driverKind: "codex" }],
@@ -113,6 +113,7 @@ describe("buildUsageWidgetSnapshot", () => {
       }),
     );
     expect(json).not.toMatch(/[@＠]/u);
+    expect(json).toContain("Your computer");
     expect(json).not.toContain("acct-");
     expect(json).not.toContain("five-hour");
     expect(json).not.toContain("weekly");
