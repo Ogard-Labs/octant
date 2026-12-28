@@ -96,10 +96,12 @@ it("shows current PR and computer status separately from the visit and opens the
         ),
       ),
     );
+    expect(rootElement.textContent).toBe("Briefing");
+    await press("mobile-briefing-details");
     expect(rootElement.textContent).toContain("1 decision");
     expect(rootElement.textContent).toContain("1 PR ready to merge");
     expect(rootElement.textContent).toContain("1 computer offline");
-    await press("mobile-briefing-details");
+    expect(rootElement.textContent).toContain("Current lists from 1 of 2 computers.");
     await press("mobile-briefing-review");
     expect(onOpenThread).toHaveBeenCalledWith(
       ask,
@@ -111,6 +113,7 @@ it("shows current PR and computer status separately from the visit and opens the
     await press("mobile-briefing-details");
     await press("mobile-briefing-offline-0");
     expect(onOpenComputer).toHaveBeenCalledWith("mini");
+    await press("mobile-briefing-details");
     await press("mobile-briefing-period");
     await press("mobile-briefing-period-week");
     expect(rootElement.textContent).toContain("Last 7 days");

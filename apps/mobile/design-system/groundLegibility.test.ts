@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { contrastRatio } from "@octant/theme/color";
 import { describe, expect, it } from "vitest";
 import {
+  GROUND_VEIL,
   groundLuminance,
   groundRegions,
   hexToRgb,
@@ -95,6 +96,12 @@ function over(page: Rgb, spot: Rgb, amount: number): Rgb {
 }
 
 describe("text over a background", () => {
+  it("keeps long replies as quiet as sidebar rows and preserves a denser accessible option", () => {
+    for (const { stage, sidebar, stageDense } of Object.values(GROUND_VEIL)) {
+      expect(stage).toBeGreaterThanOrEqual(sidebar);
+      expect(stageDense).toBeGreaterThan(stage);
+    }
+  });
   it.each(SCHEMES)("reads on the brightest a background may get, in every %s theme", (scheme) => {
     for (const { name, colors } of themesOverPicture(scheme)) {
       for (const ground of [colors.canvas, colors.sidebar, colors.stageLit, colors.sidebarLit]) {

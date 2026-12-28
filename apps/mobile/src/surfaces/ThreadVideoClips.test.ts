@@ -3,21 +3,23 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
+import { decodeArtifactLibraryListing } from "@octant/contracts/artifact-library";
+import { LibraryVideo } from "../canvas/LibraryVideo.native";
 import { ThemeProvider } from "../../design-system/theme";
-import { ThreadVideoClips } from "./ThreadVideoClips";
+import { ThreadVideoClips, ReadOnlyClip } from "./ThreadVideoClips";
 
 const { cache, remove, pickDirectory, copy, mobile, native, opened } = vi.hoisted(() => ({
   cache: vi.fn(),
   remove: vi.fn(),
   pickDirectory: vi.fn(),
   copy: vi.fn(),
-  mobile: { platform: "android" },
-  native: { pick: vi.fn(), copy: vi.fn(), discard: vi.fn() },
+  mobile: { platform: "android", supportsPicker: true },
+  native: { share: vi.fn(), pick: vi.fn(), copy: vi.fn(), discard: vi.fn() },
   // The players the screen set up, after its own setup ran on each.
   opened: [] as Array<{ status: string; audioMixingMode?: string }>,
 }));
 vi.mock("expo-file-system", () => ({ Directory: { pickDirectoryAsync: pickDirectory } }));
-vi.mock("./videoClipCache", () => ({ cacheVideoClip: cache }));
+vi.mock("./videoClipCache", () => ({ cacheVideoClip: cache, cacheVideoSource: cache }));
 vi.mock("react-native", async () => ({
   ...(await vi.importActual<Record<string, unknown>>("react-native-web")),
   Platform: {
@@ -25,11 +27,12 @@ vi.mock("react-native", async () => ({
       return mobile.platform;
     },
   },
+  Share: { share: native.share },
   AppState: { currentState: "active", addEventListener: () => ({ remove: () => undefined }) },
 }));
 vi.mock("expo", () => ({
   useEvent: () => ({ status: "readyToPlay" }),
-  requireOptionalNativeModule: () => native,
+  requireOptionalNativeModule: () => (mobile.supportsPicker ? native : null),
 }));
 vi.mock("expo-video", () => ({
   useVideoPlayer: (_source: string, setup?: (player: { audioMixingMode?: string }) => void) => {
@@ -38,7 +41,18 @@ vi.mock("expo-video", () => ({
     opened.push(player);
     return player;
   },
-  VideoView: () => createElement("div", { "data-testid": "video-playing" }),
+  VideoView: ({
+    style,
+    fullscreenOptions,
+  }: {
+    style: ReadonlyArray<{ aspectRatio?: number }>;
+    fullscreenOptions: { enable: boolean };
+  }) =>
+    createElement("div", {
+      "data-testid": "video-playing",
+      "data-ratio": style.at(-1)?.aspectRatio,
+      "data-fullscreen": String(fullscreenOptions.enable),
+    }),
 }));
 vi.mock("../../design-system", async () => ({
   ...(await import("../../design-system/theme")),
@@ -46,6 +60,109 @@ vi.mock("../../design-system", async () => ({
 }));
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+it("plays an embedded clip without the save action and removes the temporary copy on close", async () => {
+  vi.clearAllMocks();
+  cache.mockResolvedValue({ uri: "file:///cache/preview.mp4", exists: true, delete: remove, copy });
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  const read = vi.fn(async () => undefined);
+  await act(async () => {
+    root.render(
+      createElement(ThemeProvider, {
+        preference: "light",
+        children: createElement(ReadOnlyClip, { read }),
+      }),
+    );
+  });
+  expect(cache).toHaveBeenCalledWith(expect.any(AbortSignal), read);
+  expect(container.querySelector('[data-testid="video-playing"]')).toBeTruthy();
+  expect(container.querySelector('[aria-label="Save video"]')).toBeNull();
+  await act(async () => root.unmount());
+  expect(remove).toHaveBeenCalledTimes(1);
+  expect(cache.mock.calls[0]?.[0].aborted).toBe(true);
+});
+
+it.each(["ios", "android"])(
+  "shares only supported library videos while authorized on %s",
+  async (platform) => {
+    vi.clearAllMocks();
+    mobile.platform = platform;
+    const item = decodeArtifactLibraryListing({
+      kind: "artifact-library-listing",
+      entries: [],
+      projects: [],
+      matchCount: 0,
+      truncated: false,
+      generatedAt: "2026-11-22T12:00:00.000Z",
+      videos: [
+        {
+          prompt: "Private prompt",
+          jobId: "e4000000-0000-4000-8000-000000000001",
+          threadKind: "work-thread",
+          scopeId: "e4000000-0000-4000-8000-000000000003",
+          size: 2,
+          durationSeconds: 5,
+          resolution: "720p",
+          aspectRatio: "9:16",
+          audio: false,
+          createdAt: "2026-11-22T12:00:00.000Z",
+        },
+      ],
+    }).videos?.[0];
+    if (!item) throw new Error("Missing generated video fixture");
+    const node = document.createElement("div");
+    const root = createRoot(node);
+    const render = (transport: MobileRemoteTransport, canExport: boolean) =>
+      act(async () => {
+        root.render(
+          createElement(ThemeProvider, {
+            preference: "light",
+            children: createElement(LibraryVideo, { transport, item, canExport }),
+          }),
+        );
+      });
+    const old = Promise.withResolvers<never>();
+    const transport = { hostId: "host", authenticatedFetch: vi.fn() };
+    const file = { uri: "file:///cache/clip.mp4", exists: true, delete: remove, copy };
+    cache.mockReturnValueOnce(old.promise).mockResolvedValue(file);
+    try {
+      await render({ ...transport }, true);
+      await render(transport, true);
+      expect(cache.mock.calls[0]?.[1].signal.aborted).toBe(true);
+      await act(async () => old.reject(new Error("old transport")));
+      expect(node.querySelector('[data-testid="video-playing"]')?.getAttribute("data-ratio")).toBe(
+        String(9 / 16),
+      );
+      expect(
+        node.querySelector('[data-testid="video-playing"]')?.getAttribute("data-fullscreen"),
+      ).toBe("true");
+      expect(node.querySelector('[aria-label="Save video"]')).toBeTruthy();
+      const share = node.querySelector<HTMLElement>('[aria-label="Share video"]');
+      if (platform === "ios") {
+        await act(async () => share?.click());
+        expect(native.share).toHaveBeenCalledWith({ url: file.uri, title: "video.mp4" });
+        native.share.mockRejectedValueOnce(new Error("provider error"));
+        await act(async () => share?.click());
+        expect(node.textContent).toContain("Could not share the video.");
+        mobile.supportsPicker = false;
+        await render(transport, true);
+        expect(node.querySelector('[aria-label="Save video"]')).toBeNull();
+        expect(node.querySelector('[aria-label="Share video"]')).toBeTruthy();
+      } else {
+        expect(share).toBeNull();
+      }
+      await render(transport, false);
+      expect(node.querySelector('[aria-label="Save video"]')).toBeNull();
+      expect(node.querySelector('[aria-label="Share video"]')).toBeNull();
+      expect(node.querySelector('[data-testid="video-playing"]')).toBeTruthy();
+    } finally {
+      mobile.supportsPicker = true;
+      await act(async () => root.unmount());
+    }
+    expect(remove).toHaveBeenCalledOnce();
+  },
+);
 
 it.each(["android", "ios"])(
   "keeps playback and refuses to save after access is lost on %s",

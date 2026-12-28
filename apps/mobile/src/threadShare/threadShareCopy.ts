@@ -9,8 +9,10 @@ export const THREAD_SHARE_COPY = {
     t(
       "Octant copies the newest messages of this thread, without files or tool records, into a private artifact and opens it.",
     ),
-    t("Review the copy there."),
-    t`Under Public links, choose ${createLink}.`,
+    t(
+      "Review the copy. The link shares only this snapshot. You can continue the original thread here.",
+    ),
+    t`Under Public links, choose ${createLink} to set an expiry and optional password. Anyone with the link and any required password can read the published copy.`,
   ],
   linkConfirm: t("Make a private copy"),
   linkWorking: t("Making a private copy…"),
@@ -26,8 +28,8 @@ export const THREAD_SHARE_COPY = {
   // Share with visitor: a live, read-only link that ends
   visitorAction: t("Share with visitor…"),
   visitorTitle: t("Share with visitor"),
-  visitorLead: (title: string) =>
-    t`Give someone outside your computers a read-only link to “${title.replace(/[.!?…]+$/u, "")}”. They see its messages and state, never tool output, files or approvals.`,
+  visitorLead: (title: string, host: string) =>
+    t`Anyone with this read-only link to “${title.replace(/[.!?…]+$/u, "")}” sees live messages and status until it expires or you stop sharing. The thread stays on ${host}. Files, tool output and approvals stay private.`,
   ends: t("Link ends after"),
   hour: t("1 hour"),
   day: t("1 day"),

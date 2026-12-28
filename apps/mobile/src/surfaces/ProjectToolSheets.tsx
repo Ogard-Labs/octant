@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, AppState, Image, ScrollView, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "../ui/Text";
 import {
@@ -26,6 +26,7 @@ import { TerminalScreen, type TerminalSnapshot } from "../terminal/terminalScree
 import { TerminalView } from "../terminal/TerminalView";
 import { createTerminalSender, type TerminalSender } from "../terminal/terminalSender";
 import { t, tShared } from "../language/translate";
+import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 
 /**
  * The size a shell starts at before the terminal view has measured how many
@@ -41,6 +42,7 @@ export interface ProjectTerminalSheetProps {
   readonly onClose: () => void;
   readonly transport: MobileRemoteTransport;
   readonly projectId: string;
+  readonly projectName?: string | undefined;
   /** Set when opened from a Work thread so the host binds the thread's folder and posture. */
   readonly workThreadId?: string | undefined;
   /** Optional handler to open a tapped file path from terminal output. */
@@ -67,7 +69,17 @@ type TerminalState =
 /** The shell the sheet shows: a new one, or one the person picked up. */
 type ShellChoice =
   | { readonly kind: "new" }
-  | { readonly kind: "pick-up"; readonly terminalId: CodeTerminalId };
+  | { readonly kind: "pick-up"; readonly terminalId: CodeTerminalId; readonly label: string };
+
+function shellLabel(shell: RunningProjectShell): string {
+  return shell.openedFrom.kind === "here"
+    ? MOBILE_COPY.projectTerminalRunningHere
+    : shell.openedFrom.kind === "window"
+      ? MOBILE_COPY.projectTerminalRunningAtComputer
+      : MOBILE_COPY.projectTerminalRunningOn(formatScreenshotSafeLabel(shell.openedFrom.name));
+}
+
+const terminalNumber = (id: CodeTerminalId) => String(id).slice(-6);
 
 /**
  * A shell in this Project's folder, as the paired browser's Project tools
@@ -96,8 +108,23 @@ export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
   // asked in it was answered long ago, so the screen's replies are dropped
   // until that output is drawn; sent, they would be typed into the shell.
   const drawingRecentOutput = useRef(false);
-  const [choice, setChoice] = useState<ShellChoice>();
   const { transport, projectId, visible, workThreadId } = props;
+  const target = useMemo(
+    () => ({ transport, projectId, workThreadId }),
+    [transport, projectId, workThreadId],
+  );
+  const [selected, select] = useState<{
+    readonly target: typeof target;
+    readonly choice: ShellChoice;
+  }>();
+  const choice = selected?.target === target ? selected.choice : undefined;
+  const [paused, setPaused] = useState<string>();
+  const inputEpoch = useRef(0);
+  const pause = useCallback((why: string) => {
+    inputEpoch.current++;
+    sender.current?.discardPending();
+    setPaused(why);
+  }, []);
 
   // Each time the sheet opens it asks which of the Project's shells are
   // running. With none to pick up (or no answer) it opens a new one at once.
@@ -112,14 +139,15 @@ export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
       .catch((): ReadonlyArray<RunningProjectShell> => [])
       .then((shells) => {
         if (!current) return;
-        if (shells.length === 0) setChoice({ kind: "new" });
+        if (shells.length === 0) select({ target, choice: { kind: "new" } });
         else setState({ kind: "choosing", shells });
       });
     return () => {
       current = false;
-      setChoice(undefined);
+      select(undefined);
+      setState({ kind: "idle" });
     };
-  }, [visible, transport, projectId]);
+  }, [visible, transport, projectId, target]);
 
   useEffect(() => {
     if (!visible || choice === undefined) return;
@@ -141,6 +169,7 @@ export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
       }).catch(() => undefined);
     };
     const opening = createTerminalSender(async (item) => {
+      if (startedFor !== generation.current || running.current !== terminalId) return;
       try {
         const answer = await sendMobileProjectTerminal(
           transport,
@@ -154,13 +183,17 @@ export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
                 rows: item.rows,
               },
         );
-        if (item.kind === "write") {
+        if (item.kind === "write" && startedFor === generation.current) {
+          if (answer.kind === "project-terminal-refused") opening.discardPending();
           setNote(answer.kind === "project-terminal-refused" ? answer.message : undefined);
         }
       } catch {
         // A lost size is resent with the next change; the next read says
         // whether the shell is still there.
-        if (item.kind === "write") setNote(MOBILE_COPY.approvalSendFailed);
+        if (item.kind === "write" && startedFor === generation.current) {
+          setNote(MOBILE_COPY.approvalSendFailed);
+          pause(MOBILE_COPY.approvalReconnecting);
+        }
       }
     });
     sender.current = opening;
@@ -173,6 +206,7 @@ export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
     screen.current = opened;
     setSnapshot(opened.snapshot());
     setNote(undefined);
+    setPaused(undefined);
     offset.current = 0;
     setState({ kind: "starting" });
     void (async () => {
@@ -201,7 +235,12 @@ export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
           setState({ kind: "refused", message: started.message });
           return;
         }
-        if (started.kind !== "project-terminal" || started.terminal.state !== "running") {
+        if (
+          started.kind !== "project-terminal" ||
+          started.terminal.state !== "running" ||
+          started.terminal.terminalId !== terminalId ||
+          started.terminal.projectId !== project
+        ) {
           setState({
             kind: "refused",
             message: pickedUp
@@ -227,24 +266,33 @@ export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
     })();
     return () => {
       generation.current += 1;
+      inputEpoch.current++;
       running.current = undefined;
       opening.close();
       setState({ kind: "idle" });
     };
-  }, [visible, transport, projectId, workThreadId, choice]);
+  }, [visible, transport, projectId, workThreadId, choice, pause]);
 
   const openTerminal = state.kind === "open" ? state.terminalId : undefined;
   const shellSender = state.kind === "open" ? state.sender : undefined;
   const shellRunning = state.kind === "open" && state.view.state === "running";
+  const accepting = shellRunning && paused === undefined && choice !== undefined;
+  const writingAt = inputEpoch.current;
   useEffect(() => {
     if (openTerminal === undefined || !shellRunning) return;
     const project = decodeProjectId(projectId);
     let reading = false;
+    let current = true;
     const read = async () => {
-      if (reading || (AppState?.currentState !== undefined && AppState.currentState !== "active")) {
+      if (
+        !current ||
+        reading ||
+        (AppState?.currentState !== undefined && AppState.currentState !== "active")
+      ) {
         return;
       }
       reading = true;
+      const request = inputEpoch.current;
       try {
         const answer = await sendMobileProjectTerminal(transport, {
           kind: "read-output",
@@ -252,19 +300,31 @@ export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
           terminalId: openTerminal,
           afterCharacters: offset.current,
         });
-        if (running.current !== openTerminal) return;
+        if (!current || running.current !== openTerminal || request !== inputEpoch.current) return;
         if (answer.kind === "project-terminal-refused") {
-          setNote(answer.message);
+          pause(answer.message);
           return;
         }
-        if (answer.kind !== "project-terminal") return;
+        if (
+          answer.kind !== "project-terminal" ||
+          answer.terminal.terminalId !== openTerminal ||
+          answer.terminal.projectId !== project ||
+          answer.terminal.uncertainty !== undefined
+        ) {
+          pause(MOBILE_COPY.approvalReconnecting);
+          return;
+        }
+        setPaused(undefined);
         const received = answer.output;
         const drawn = screen.current;
         if (received !== undefined && drawn !== undefined) {
           offset.current = received.characters;
           // The reader's offset fell out of what the host keeps: start the
           // screen over from the tail it sent.
-          if (received.replace) drawn.reset();
+          if (received.replace) {
+            drawingRecentOutput.current = true;
+            drawn.reset();
+          }
           drawn.write(received.text);
           drawingRecentOutput.current = false;
           setSnapshot(drawn.snapshot());
@@ -275,7 +335,7 @@ export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
             : current,
         );
       } catch {
-        if (running.current === openTerminal) setNote(MOBILE_COPY.approvalReconnecting);
+        if (current && running.current === openTerminal) pause(MOBILE_COPY.approvalReconnecting);
       } finally {
         reading = false;
       }
@@ -286,13 +346,15 @@ export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
       typeof AppState?.addEventListener === "function"
         ? AppState.addEventListener("change", (next) => {
             if (next === "active") void read();
+            else pause(MOBILE_COPY.approvalReconnecting);
           })
         : undefined;
     return () => {
+      current = false;
       clearInterval(timer);
       appStateSub?.remove();
     };
-  }, [openTerminal, shellRunning, transport, projectId, props.pollIntervalMs]);
+  }, [openTerminal, shellRunning, transport, projectId, props.pollIntervalMs, pause]);
 
   const resized = (columns: number, rows: number) => {
     size.current = {
@@ -321,11 +383,37 @@ export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
       visible={props.visible}
     >
       <KeyboardPage style={styles.terminalBody}>
-        <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
-          {state.kind === "open" && state.view.runningProgram !== undefined
-            ? t`Running: ${state.view.runningProgram} · ${MOBILE_COPY.projectToolsLifetime}`
-            : MOBILE_COPY.projectToolsLifetime}
-        </Text>
+        {state.kind === "open" ? (
+          <View style={styles.row} testID="mobile-project-terminal-target">
+            <Text style={[mobileTypography.caption, { color: colors.textPrimary }]}>
+              {t`Session ${terminalNumber(state.terminalId)}`}
+            </Text>
+            <Text
+              numberOfLines={1}
+              style={[mobileTypography.caption, { color: colors.textSecondary, flex: 1 }]}
+            >
+              {[
+                props.projectName ? formatScreenshotSafeLabel(props.projectName) : undefined,
+                choice?.kind === "pick-up" ? choice.label : MOBILE_COPY.projectTerminalRunningHere,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </Text>
+          </View>
+        ) : (
+          <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
+            {MOBILE_COPY.projectToolsLifetime}
+          </Text>
+        )}
+        {paused !== undefined && shellRunning ? (
+          <Text
+            accessibilityLiveRegion="polite"
+            style={[mobileTypography.caption, { color: colors.textSecondary }]}
+            testID="mobile-project-terminal-paused"
+          >
+            {t`${tShared(paused)} Input paused.`}
+          </Text>
+        ) : null}
         {state.kind === "starting" ? <ActivityIndicator color={colors.accent} /> : null}
         {state.kind === "choosing" ? (
           <View style={styles.choices}>
@@ -333,19 +421,28 @@ export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
               <ToolButton
                 key={String(shell.terminalId)}
                 label={
-                  shell.openedFrom.kind === "here"
-                    ? MOBILE_COPY.projectTerminalRunningHere
-                    : shell.openedFrom.kind === "window"
-                      ? MOBILE_COPY.projectTerminalRunningAtComputer
-                      : MOBILE_COPY.projectTerminalRunningOn(shell.openedFrom.name)
+                  state.shells.some(
+                    (other) => other !== shell && shellLabel(other) === shellLabel(shell),
+                  )
+                    ? `${shellLabel(shell)} · ${terminalNumber(shell.terminalId)}`
+                    : shellLabel(shell)
                 }
-                onPress={() => setChoice({ kind: "pick-up", terminalId: shell.terminalId })}
+                onPress={() =>
+                  select({
+                    target,
+                    choice: {
+                      kind: "pick-up",
+                      terminalId: shell.terminalId,
+                      label: shellLabel(shell),
+                    },
+                  })
+                }
                 testID={`mobile-project-terminal-running-${String(shell.terminalId)}`}
               />
             ))}
             <ToolButton
               label={MOBILE_COPY.projectTerminalNew}
-              onPress={() => setChoice({ kind: "new" })}
+              onPress={() => select({ target, choice: { kind: "new" } })}
               primary
               testID="mobile-project-terminal-new"
             />
@@ -362,12 +459,13 @@ export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
         {/* Drawn while the shell starts too, so it starts at the size that fits. */}
         {state.kind === "refused" || state.kind === "choosing" || snapshot === undefined ? null : (
           <TerminalView
-            accepting={shellRunning}
+            accepting={accepting}
             // Bound to the shell drawn now: a paste whose clipboard read
             // outlasts a close and reopen goes to that shell's closed sender,
             // never to the new shell.
             onInput={(data) => {
-              if (openTerminal !== undefined) shellSender?.write(data);
+              if (accepting && openTerminal === running.current && inputEpoch.current === writingAt)
+                shellSender?.write(data);
             }}
             onOpenFile={props.onOpenFile}
             onSize={resized}

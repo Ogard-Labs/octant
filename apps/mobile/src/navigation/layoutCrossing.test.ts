@@ -1,6 +1,6 @@
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { describe, expect, it } from "vitest";
-import { padFromPhone, phoneFromPad } from "./layoutCrossing";
+import { padFromPhone, phoneFromPad, visibleReview } from "./layoutCrossing";
 
 const row = { hostId: "studio", mode: "code", threadId: "a", title: "A" } as MobileInboxRow;
 const pullRequest = {
@@ -24,6 +24,33 @@ describe("crossing the column width", () => {
       thread: { row, focusTurnId: "t1" },
       pages: [{ name: "pullRequest", params: pullRequest }],
     });
+  });
+
+  it("folds only the active list's detail and leaves a new list unselected", () => {
+    const issue = {
+      hostId: "studio",
+      issue: { forge: "github", owner: "acme", name: "octant", number: 412 },
+    } as const;
+    const fold = (list: "issues" | "pulls", chosen = false) =>
+      phoneFromPad({
+        place: "prs",
+        ...visibleReview(list, pullRequest, chosen ? issue : undefined),
+        pages: [],
+      }).routes;
+    expect(fold("issues")).toEqual([{ name: "prsRoot" }]);
+    expect(fold("issues", true)).toEqual([{ name: "prsRoot" }, { name: "issue", params: issue }]);
+    expect(fold("pulls", true)).toEqual([
+      { name: "prsRoot" },
+      { name: "pullRequest", params: pullRequest },
+    ]);
+  });
+
+  it("keeps Overview and an opened artifact's exact block when the layout changes", () => {
+    const focusDesign = { canvasId: "diagram", blockId: "work", requestId: "visit" };
+    for (const page of [{ name: "overview" }, { name: "thread", params: { row, focusDesign } }]) {
+      const wide = padFromPhone({ place: "threads", pages: [page] });
+      expect(phoneFromPad(wide).routes).toEqual([{ name: "threadsRoot" }, page]);
+    }
   });
 
   it("keeps an issue opened from the Pull requests place across a fold and back", () => {

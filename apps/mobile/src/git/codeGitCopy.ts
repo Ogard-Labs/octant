@@ -195,7 +195,9 @@ export const CODE_GIT_COPY = {
       case "branch-moved":
         return t("This thread is on another branch now, so nothing was pushed.");
       case "changed":
-        return t("The checkout changed while pushing, so nothing was pushed. Try again.");
+        return t(
+          "Nothing was pushed. Check the updated branch, destination and revision before pushing again.",
+        );
       case "unconfirmed":
         return t(
           "The push may have reached the remote: the connection ended before Git confirmed it. Check the remote branch before you push again.",

@@ -77,18 +77,21 @@ export async function uploadStagedThreadAttachments(input: {
   readonly threadId: string;
   readonly items: ReadonlyArray<StagedThreadAttachmentUpload>;
   readonly existingCount?: number;
+  readonly onProgress?: (index: number, state: "uploading" | "uploaded" | "failed") => void;
 }): Promise<StagedBatchUploadResult> {
   const limit = TURN_ATTACHMENT_LIMITS[input.mode];
   if (input.items.length + (input.existingCount ?? 0) > limit) {
     return { status: "failed", message: MOBILE_COPY.attachLimit(limit), rejected: true };
   }
   const uploaded: PendingAttachment[] = [];
-  for (const item of input.items) {
+  for (const [index, item] of input.items.entries()) {
+    input.onProgress?.(index, "uploading");
     try {
       uploaded.push(
         await uploadStagedThreadAttachment(input.mode, input.transport, input.threadId, item),
       );
     } catch (cause) {
+      input.onProgress?.(index, "failed");
       return {
         status: "failed",
         message: cause instanceof MobileInboxFailure ? cause.message : MOBILE_COPY.attachFailed,
@@ -96,6 +99,7 @@ export async function uploadStagedThreadAttachments(input: {
         ...(uploaded.length === 0 ? {} : { uploaded }),
       };
     }
+    input.onProgress?.(index, "uploaded");
   }
   return { status: "ok", uploaded };
 }

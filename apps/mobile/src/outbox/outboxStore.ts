@@ -81,6 +81,12 @@ export interface FileToWait {
   readonly onComputer?: boolean;
 }
 
+export interface ReplacementFile {
+  readonly displayName: string;
+  readonly mediaType: string;
+  readonly copy: FileToKeep;
+}
+
 export interface TakenBack {
   readonly message: WaitingMessage;
   readonly files: ReadonlyArray<FileToWait>;
@@ -272,11 +278,80 @@ export class OutboxStore {
     }
   }
 
+  /**
+   * Repairs a blocked message in place. Only a refused message that cannot
+   * already be on its computer may change. A picker can outlive that message,
+   * the session, or the person choosing it. A separate Send again resumes it.
+   */
+  async repairFile(
+    message: WaitingMessage,
+    file: WaitingFile,
+    replacement: ReplacementFile | undefined,
+    stillAllowed: () => boolean,
+  ): Promise<string | undefined> {
+    const { id, files } = message;
+    const generation = this.#generation;
+    const current = () =>
+      this.#attached &&
+      generation === this.#generation &&
+      this.#snapshot.outbox.messages.includes(message) &&
+      stillAllowed();
+    if (
+      message.attempted ||
+      message.refused === undefined ||
+      !files?.includes(file) ||
+      this.#editing.has(id) ||
+      !current()
+    )
+      return WAITING_FILES_COPY.noLongerHeld;
+    this.#editing.add(id);
+    try {
+      let fresh: WaitingFile | undefined;
+      if (replacement !== undefined) {
+        const sealed = this.#ports.files?.sealed;
+        if (sealed === undefined) return WAITING_FILES_COPY.noCopy(replacement.displayName);
+        const { displayName, mediaType, copy } = replacement;
+        const fileId = globalThis.crypto.randomUUID();
+        const kept = await sealed.keep(fileId, copy, MOBILE_ATTACHMENT_MAX_BYTES);
+        if (kept.status !== "kept") return whyNotKept(kept.status, displayName);
+        if (!current()) {
+          sealed.remove(fileId);
+          return WAITING_FILES_COPY.noLongerHeld;
+        }
+        const released = file.key === undefined ? 0 : file.byteLength;
+        if (
+          waitingFileBytes(this.#snapshot.outbox) - released + kept.byteLength >
+          MAX_WAITING_FILE_BYTES
+        ) {
+          sealed.remove(fileId);
+          return WAITING_FILES_COPY.phoneFull(displayName);
+        }
+        this.#kept.add(fileId);
+        fresh = { id: fileId, displayName, mediaType, key: kept.key, byteLength: kept.byteLength };
+      }
+      const remaining = files.flatMap((entry) => (entry !== file ? [entry] : fresh ? [fresh] : []));
+      const { files: _old, ...words } = message;
+      const repaired: WaitingMessage = {
+        ...words,
+        refused: WAITING_FILES_COPY.changed,
+        ...(remaining.length === 0 ? {} : { files: remaining }),
+      };
+      const saved = await this.#change((outbox) => ({
+        messages: outbox.messages.map((entry) => (entry === message ? repaired : entry)),
+      }));
+      return saved ? undefined : MOBILE_COPY.outboxUnsaved;
+    } finally {
+      this.#editing.delete(id);
+      void this.#pump();
+    }
+  }
+
   remove(id: string): void {
     void this.#change((outbox) => removeWaiting(outbox, id)).then(() => this.#pump());
   }
 
   tryAgain(id: string, pairing: Pairing | undefined): void {
+    if (this.#editing.has(id)) return;
     void this.#change((outbox) => tryAgain(outbox, id, this.#ports.now(), pairing)).then(() =>
       this.#pump(),
     );
@@ -308,7 +383,8 @@ export class OutboxStore {
     try {
       await this.#ports.keep(outbox.messages.length === 0 ? undefined : JSON.stringify(outbox));
       if (this.#snapshot.unsaved) this.#publish({ ...this.#snapshot, unsaved: false });
-      this.#letGoOfFiles();
+      // A later edit can have published before this earlier write finished.
+      if (this.#snapshot.outbox === outbox) this.#letGoOfFiles();
       return true;
     } catch {
       if (!this.#snapshot.unsaved) this.#publish({ ...this.#snapshot, unsaved: true });

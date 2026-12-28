@@ -243,7 +243,8 @@ final class OfflineDemoTests: XCTestCase {
         XCTAssertTrue(context.exists)
         XCTAssertTrue(project.exists)
         XCTAssertTrue(host.exists)
-        XCTAssertEqual(project.label, "No working folder")
+        XCTAssertEqual(project.label, "Choose project")
+        XCTAssertTrue(app.staticTexts["Without a folder"].firstMatch.exists)
         // The computer is a menu here, which says what it chooses before the choice.
         XCTAssertTrue(host.label.hasSuffix("Studio Mac"), host.label)
         let contextBounds = context.frame

@@ -108,6 +108,7 @@ export function UsageScreen() {
     void load(false);
     return () => {
       generation.current += 1;
+      lastReads.current = undefined;
     };
   }, [load]);
 

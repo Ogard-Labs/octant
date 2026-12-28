@@ -3,6 +3,7 @@ import { StyleSheet, View } from "react-native";
 import {
   Ground,
   radii,
+  space,
   typography,
   type GroundEffect,
   type GroundPicture,
@@ -10,6 +11,8 @@ import {
   type ThemeScheme,
 } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
+import { threadRowInk } from "../inbox/threadRowPresentation";
+import { t } from "../language/translate";
 import { Text } from "../ui/Text";
 
 const TEXT_SCALE = 1.3;
@@ -24,16 +27,19 @@ export function ThemePreview(props: {
   readonly picture: GroundPicture;
   readonly effect: GroundEffect;
   readonly title: string;
+  readonly wide: boolean;
+  readonly reduceTransparency: boolean;
   readonly testID?: string;
 }) {
-  const { colors, scheme, picture } = props;
+  const { colors, scheme, picture, reduceTransparency } = props;
+  const working = threadRowInk("working", colors);
   const look = useMemo(() => ({ colors, scheme }), [colors, scheme]);
   const pictured = picture !== "plain";
   const styles = useMemo(
     () =>
       StyleSheet.create({
         frame: {
-          height: 176,
+          minHeight: 164,
           borderRadius: radii.md,
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: colors.hairlineStrong,
@@ -45,7 +51,11 @@ export function ThemePreview(props: {
           width: "34%",
           padding: 12,
           gap: 9,
-          backgroundColor: pictured ? colors.sidebarVeil : colors.sidebar,
+          backgroundColor: pictured
+            ? reduceTransparency
+              ? colors.sidebarVeilDense
+              : colors.sidebarVeil
+            : colors.sidebar,
           borderRightWidth: StyleSheet.hairlineWidth,
           borderRightColor: colors.hairline,
         },
@@ -53,8 +63,24 @@ export function ThemePreview(props: {
           flex: 1,
           padding: 12,
           gap: 9,
-          backgroundColor: pictured ? colors.stageVeil : colors.canvas,
+          backgroundColor: pictured
+            ? reduceTransparency
+              ? colors.stageVeilDense
+              : colors.stageVeil
+            : colors.canvas,
         },
+        thread: {
+          padding: space.sm,
+          gap: space.xs,
+          borderRadius: radii.sm,
+          backgroundColor: colors.selection,
+        },
+        subject: { ...typography.rowLabel, flex: 1, color: colors.textStrong },
+        age: { ...typography.detail, color: colors.textTertiary },
+        status: { flexDirection: "row", alignItems: "center", gap: space.xs },
+        dot: { width: 8, height: 8, borderRadius: radii.pill, backgroundColor: working },
+        working: { ...typography.detail, flexShrink: 1, fontWeight: "600", color: working },
+        reply: { ...typography.body, color: colors.textPrimary, paddingHorizontal: space.xs },
         name: {
           color: colors.textStrong,
           fontSize: typography.body.fontSize,
@@ -69,7 +95,7 @@ export function ThemePreview(props: {
           backgroundColor: colors.selection,
         },
         meta: { color: colors.textTertiary, fontSize: typography.meta.fontSize },
-        accent: { color: colors.accent, fontSize: typography.meta.fontSize, fontWeight: "500" },
+        accent: { color: working, fontSize: typography.meta.fontSize, fontWeight: "500" },
         line: { flexDirection: "row", justifyContent: "space-between", gap: 8 },
         card: {
           padding: 10,
@@ -80,7 +106,7 @@ export function ThemePreview(props: {
           backgroundColor: colors.surface,
         },
       }),
-    [colors, pictured],
+    [colors, pictured, reduceTransparency, working],
   );
   const words = (text: string, style: object) => (
     <Text maxFontSizeMultiplier={TEXT_SCALE} numberOfLines={1} style={style}>
@@ -100,25 +126,43 @@ export function ThemePreview(props: {
           <Ground effect={props.effect} look={look} picture={picture} />
         </View>
       ) : null}
-      <View style={styles.app}>
-        <View style={styles.sidebar}>
-          {words(MOBILE_COPY.themePreviewThreads, styles.name)}
-          <View style={styles.chosen}>{words(MOBILE_COPY.themePreviewFirst, styles.row)}</View>
-          {words(MOBILE_COPY.themePreviewSecond, styles.row)}
-          {words(MOBILE_COPY.themePreviewTime, styles.meta)}
-        </View>
-        <View style={styles.stage}>
-          {words(props.title, styles.name)}
-          <View style={styles.line}>
+      {props.wide ? (
+        <View style={styles.app} testID="mobile-theme-preview-wide">
+          <View style={styles.sidebar}>
+            {words(MOBILE_COPY.themePreviewThreads, styles.name)}
+            <View style={styles.chosen}>{words(MOBILE_COPY.themePreviewFirst, styles.row)}</View>
+            {words(MOBILE_COPY.themePreviewSecond, styles.row)}
             {words(MOBILE_COPY.themePreviewTime, styles.meta)}
-            {words(MOBILE_COPY.themePreviewWorking, styles.accent)}
           </View>
-          <View style={styles.card}>
-            {words(MOBILE_COPY.themePreviewCard, styles.row)}
-            {words(MOBILE_COPY.themePreviewCardMeta, styles.meta)}
+          <View style={styles.stage}>
+            {words(props.title, styles.name)}
+            <View style={styles.line}>
+              {words(MOBILE_COPY.themePreviewTime, styles.meta)}
+              {words(MOBILE_COPY.themePreviewWorking, styles.accent)}
+            </View>
+            <View style={styles.card}>
+              {words(MOBILE_COPY.themePreviewCard, styles.row)}
+              {words(MOBILE_COPY.themePreviewCardMeta, styles.meta)}
+            </View>
           </View>
         </View>
-      </View>
+      ) : (
+        <View style={styles.stage} testID="mobile-theme-preview-phone">
+          <View style={styles.thread}>
+            <View style={styles.line}>
+              {words(MOBILE_COPY.themePreviewFirst, styles.subject)}
+              {words(MOBILE_COPY.themePreviewTime, styles.age)}
+            </View>
+            <View style={styles.status}>
+              <View style={styles.dot} />
+              {words(MOBILE_COPY.themePreviewWorking, styles.working)}
+            </View>
+          </View>
+          <Text style={styles.reply} maxFontSizeMultiplier={TEXT_SCALE}>
+            {t("I found three changes. I’ll add them to the release notes.")}
+          </Text>
+        </View>
+      )}
     </View>
   );
 }

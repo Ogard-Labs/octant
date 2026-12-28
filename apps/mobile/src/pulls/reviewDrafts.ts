@@ -31,6 +31,7 @@ const line = {
 };
 const reviewSchema = Schema.Struct({
   headSha: Schema.String,
+  previousHead: Schema.optional(Schema.String),
   total: Schema.Int,
   reviewed: Schema.Array(Schema.String),
   hideReviewed: Schema.Boolean,
@@ -100,6 +101,7 @@ export function reviewOnHead(
   const { path } = review;
   return {
     ...emptyReview(headSha, files.length),
+    previousHead: review.headSha || undefined,
     tab: review.tab,
     path: files.some((file) => file.path === path) ? path : undefined,
     editor: review.editor,

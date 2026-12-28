@@ -18,6 +18,9 @@ import { AskStackContext, type AnswerFocus } from "./AskSlot";
  */
 export function WaitingAsks(props: {
   readonly children: ReactNode;
+  readonly requestId?: string | undefined;
+  readonly reviewId?: string | undefined;
+  readonly review?: "waiting" | "completed" | undefined;
   readonly onWaitingChange?: (waiting: boolean) => void;
   readonly onAnswerFocus?: ((focus: AnswerFocus) => void) | undefined;
 }) {
@@ -48,7 +51,28 @@ export function WaitingAsks(props: {
       }),
     [],
   );
-  const { ids, shown } = waiting;
+  // A review stays on the named request even while a different card loads first.
+  // In an ordinary thread the pager can still explicitly select another card.
+  const [picked, pick] = useState<string>();
+  const requested =
+    props.requestId === undefined ? undefined : JSON.stringify(props.requestId) + ":";
+  const match = requested && waiting.ids.find((id) => id.startsWith(requested));
+  const ids = useMemo(() => {
+    if (props.review === "completed") return [];
+    // Some listed decisions have a journal identity but no answerable card
+    // on this phone. Another prompt in the same thread must not take its place.
+    if (props.review === "waiting" && (requested || props.reviewId !== undefined))
+      return match ? [match] : [];
+    return waiting.ids;
+  }, [match, props.review, props.reviewId, requested, waiting.ids]);
+  const shown =
+    picked && ids.includes(picked)
+      ? picked
+      : match && ids.includes(match)
+        ? match
+        : waiting.shown && ids.includes(waiting.shown)
+          ? waiting.shown
+          : ids[0];
   const { onWaitingChange } = props;
   const pending = ids.length > 0;
   useLayoutEffect(() => {
@@ -61,6 +85,7 @@ export function WaitingAsks(props: {
       const next = ids[to];
       if (next === undefined) return;
       Keyboard.dismiss();
+      pick(next);
       setWaiting((held) => (held.ids.includes(next) ? { ...held, shown: next } : held));
       AccessibilityInfo.announceForAccessibility(MOBILE_COPY.asksWaiting(to + 1, ids.length));
     };

@@ -105,7 +105,7 @@ it("leaves the count to Settle all only where that settles the whole group", () 
     row("watched", { hostId: "watched" }),
     row("tools off", { mode: "chat", toolsOff: true }),
   ]);
-  expect(mixed.textContent).toBe("Finished4Settle all 2");
+  expect(mixed.textContent).toBe("Finished4Settle 2 eligible");
   expect(mixed.querySelector('[aria-label="Finished, 4"]')).not.toBeNull();
 });
 

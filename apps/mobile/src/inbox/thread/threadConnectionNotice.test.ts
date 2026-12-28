@@ -24,7 +24,7 @@ describe("thread connection notice", () => {
 
     expect(failed).toEqual({
       title: "Can't reach Studio",
-      detail: "Saved 1 min ago. What you send waits on this phone.",
+      detail: "Saved 1 min ago. Last loaded page only. What you send waits on this phone.",
       retry: true,
     });
     expect(threadConnectionNotice({ ...lost, health: "connecting" })).toEqual(failed);
@@ -45,10 +45,12 @@ describe("thread connection notice", () => {
 
     expect(threadConnectionNotice(page)).toEqual({
       title: "Can't reach Studio",
-      detail: "Saved 3 min ago. Read-only until it answers.",
+      detail: "Saved 3 min ago. Last loaded page only. Read-only until it answers.",
       retry: false,
     });
-    expect(threadConnectionNotice({ ...page, readOnly: true })?.detail).toBe("Saved 3 min ago.");
+    expect(threadConnectionNotice({ ...page, readOnly: true })?.detail).toBe(
+      "Saved 3 min ago. Last loaded page only.",
+    );
   });
 
   it("waits out a first connection, unless a saved page already stands on screen", () => {
@@ -94,7 +96,7 @@ describe("thread connection notice", () => {
     });
     expect(threadConnectionNotice({ ...open, health: "incompatible", saved: "1 h ago" })).toEqual({
       title: "Studio runs another version of Octant",
-      detail: "Saved 1 h ago. Read-only until both are updated.",
+      detail: "Saved 1 h ago. Last loaded page only. Read-only until both are updated.",
       retry: false,
     });
   });

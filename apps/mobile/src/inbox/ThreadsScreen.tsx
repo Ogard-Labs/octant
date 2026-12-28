@@ -12,6 +12,7 @@ import { NEW_BUTTON_CLEARANCE } from "../navigation/places";
 import { ScreenHeader } from "../navigation/ScreenHeader";
 import { SidebarHeader } from "../navigation/SidebarHeader";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
+import { useLastContact } from "../hosts/useLastContact";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { IconButton } from "../ui/IconButton";
 import {
@@ -37,6 +38,7 @@ import { searchHitsBesideList, threadMatchesQuery } from "./agentsListPresentati
 import { EmptyPlace } from "../ui/EmptyPlace";
 import { useMobileThreadActions, useMobileThreads } from "./MobileThreadsContext";
 import { useFollowThreadList } from "./useFollowThreadList";
+import { useNewThread } from "./NewThreadContext";
 import { useMinute } from "./useMinute";
 import { SearchProgress, useTranscriptSearch } from "./TranscriptSearch";
 import { SearchPill } from "./SearchPill";
@@ -79,6 +81,7 @@ const THREAD_ROLE_OPTIONS = [
 
 /** Chat, Work and Code threads from every paired computer, in one list. */
 export function ThreadsScreen(props: {
+  readonly onOpenOverview?: (() => void) | undefined;
   readonly onOpenActivity?: ((viewId?: string) => void) | undefined;
   readonly onQuickOpen?: (initial?: string) => void;
   readonly searchFocusNonce?: number | undefined;
@@ -87,6 +90,7 @@ export function ThreadsScreen(props: {
   readonly role: ThreadRoleFilter;
   readonly onSelectRole: (role: ThreadRoleFilter) => void;
   /** Opens To-dos from the place's bar; absent where the list has no bar of its own. */
+  readonly onOpenArtifacts?: (() => void) | undefined;
   readonly onOpenTodos?: (() => void) | undefined;
   readonly onOpenAutomations?: (() => void) | undefined;
   /** Opens a thread; a message search hit also names the turn to scroll to. */
@@ -115,6 +119,7 @@ export function ThreadsScreen(props: {
   const [viewsOpen, setViewsOpen] = useState(false);
   const [addingProject, setAddingProject] = useState(false);
   const projectComputers = useProjectComputers();
+  const { startCodeThreadFromProject } = useNewThread();
   const shared = useThreadViews();
   const threadFolders = useThreadFolders();
   const arrangementChoice = useThreadArrangementChoice(props.onSelectArrangement);
@@ -433,7 +438,7 @@ export function ThreadsScreen(props: {
   const waysBack = [
     filtered || props.role !== "all"
       ? {
-          label: MOBILE_COPY.clearFilters,
+          label: t("Show all"),
           onPress: clearNarrowing,
           testID: "mobile-threads-clear-filters",
         }
@@ -470,6 +475,19 @@ export function ThreadsScreen(props: {
     [embedded],
   );
   const selection = useThreadSelection(listItems);
+  const overview =
+    props.onOpenOverview === undefined
+      ? []
+      : [
+          {
+            id: "overview",
+            label: MOBILE_COPY.overviewTitle,
+            icon: "grid-outline" as const,
+            onPress: props.onOpenOverview,
+            testID: "mobile-threads-open-overview",
+            folds: true,
+          },
+        ];
   const archived =
     props.onOpenArchived === undefined
       ? []
@@ -494,6 +512,19 @@ export function ThreadsScreen(props: {
       ...computerOptions.filter((option) => option.id !== "all" && option.id === inboxHostFilter),
       ...THREAD_ROLE_OPTIONS.filter((option) => option.id !== "all" && option.id === props.role),
     ][0]?.label ?? MOBILE_COPY.allThreads;
+  const hostScope = heldProject === "all" ? inboxHostFilter : heldProject.hostId;
+  const contact = useLastContact(hostScope);
+  const filterSummary = [
+    ...(hostScope === "all" || hiddenDetails.get(hostScope)?.includes("computer")
+      ? []
+      : [formatScreenshotSafeLabel(hostLabel(hostScope)), contact]),
+    ...(chosenProject === "all" ? [] : [title]),
+    ...(props.role === "all"
+      ? []
+      : [THREAD_ROLE_OPTIONS.find((item) => item.id === props.role)?.label]),
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const choices = (
     id: string,
     name: string,
@@ -601,6 +632,7 @@ export function ThreadsScreen(props: {
           icon: "checkmark-circle-outline",
           onPress: selection.start,
         },
+        ...overview,
         ...archived,
       ],
     },
@@ -633,10 +665,21 @@ export function ThreadsScreen(props: {
             ...(props.onOpenActivity
               ? [
                   {
-                    label: t("Activity across computers"),
+                    label: t("Activity"),
                     icon: "pulse-outline" as const,
                     onPress: () => props.onOpenActivity?.(),
                     testID: "mobile-open-activity",
+                    folds: true,
+                  },
+                ]
+              : []),
+            ...(props.onOpenArtifacts
+              ? [
+                  {
+                    label: MOBILE_SCREEN_TITLES.artifacts,
+                    icon: "layers-outline" as const,
+                    onPress: props.onOpenArtifacts,
+                    testID: "mobile-threads-open-artifacts",
                     folds: true,
                   },
                 ]
@@ -663,6 +706,7 @@ export function ThreadsScreen(props: {
                   },
                 ]
               : []),
+            ...overview,
             ...archived,
           ]}
           search={{
@@ -847,7 +891,8 @@ export function ThreadsScreen(props: {
             <SearchProgress
               search={search}
               label={(id) =>
-                !hiddenDetails.has(id) || hiddenDetails.get(id)?.includes("computer")
+                !hosts.some((host) => host.hostId === id) ||
+                hiddenDetails.get(id)?.includes("computer")
                   ? t("Computer")
                   : hostLabel(id)
               }
@@ -860,7 +905,7 @@ export function ThreadsScreen(props: {
                   transports.length === 0
                     ? MOBILE_COPY.inboxEmpty
                     : narrowed || olderSettled > 0
-                      ? MOBILE_COPY.searchNone
+                      ? [MOBILE_COPY.searchNone, filterSummary].filter(Boolean).join("\n")
                       : MOBILE_COPY.threadsNone
                 }
               />
@@ -883,7 +928,7 @@ export function ThreadsScreen(props: {
                     ]
                       .filter(Boolean)
                       .join(" · ")}
-                    icon="chatbubble-outline"
+                    icon={hit.field === "canvas" ? "layers-outline" : "chatbubble-outline"}
                     key={`${hit.hostId}:${hit.mode}:${hit.threadId}:${hit.canvasId ?? hit.turnId ?? "title"}`}
                     label={formatScreenshotSafeLabel(hit.title)}
                     last={index === threadHits.length - 1}
@@ -940,6 +985,8 @@ export function ThreadsScreen(props: {
         testID="mobile-home-thread-list"
       />
       <ThreadViewsSheet
+        activeCollection={collectionId}
+        activeFilter={saved}
         visible={viewsOpen}
         shared={shared}
         arrangement={arrangement}
@@ -974,6 +1021,7 @@ export function ThreadsScreen(props: {
             collectionId: undefined,
             project: { hostId, projectId: added },
           });
+          startCodeThreadFromProject({ hostId, projectId: added });
         }}
         startsOn={inboxHostFilter}
         visible={addingProject}

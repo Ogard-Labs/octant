@@ -122,6 +122,11 @@ export function PhoneContinuationNotice({
           >
             {names[offer.destination]} · {formatScreenshotSafeLabel(offer.title)}
           </Text>
+          <Text style={{ color: colors.textSecondary, fontSize: typography.caption.fontSize }}>
+            {t(
+              "Open within one minute of sending. If it expires, offer it again from your computer.",
+            )}
+          </Text>
         </View>
         <View
           style={{

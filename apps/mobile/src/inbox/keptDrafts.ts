@@ -1,5 +1,5 @@
 import { Option, Schema } from "effect";
-import { SideChatDraftReturnReferences } from "@octant/contracts";
+import { MAX_CHAT_TURN_ATTACHMENTS, SideChatDraftReturnReferences } from "@octant/contracts";
 import { redactSecretsInValue } from "@octant/domain/secret-guard-policy";
 import type { KeptPairing } from "./keptThreads";
 import type { DraftMode, KeptDraft } from "./threadDrafts";
@@ -28,6 +28,19 @@ function pairingOf(thread: string, pairings: ReadonlyArray<KeptPairing>): KeptPa
 }
 
 const byteLength = (text: string) => new TextEncoder().encode(text).length;
+
+/** Unknown, path-shaped or private names leave an unnamed placeholder. */
+export function draftAttachmentName(name: unknown): string {
+  if (!isText(name) || name.length > 255 || /[\\/:]/.test(name) || name.trim().length === 0)
+    return "";
+  if (Array.from(name).some((letter) => letter.charCodeAt(0) < 32)) return "";
+  return redactSecretsInValue(name) === name ? name : "";
+}
+
+const safeNames = (names: unknown) =>
+  Array.isArray(names) && names.length > 0
+    ? names.slice(0, MAX_CHAT_TURN_ATTACHMENTS).map(draftAttachmentName)
+    : undefined;
 
 /** Words that hold secret-shaped text: they stay in memory and never reach the file. */
 const holdsSecret = (entry: KeptDraft) =>
@@ -62,12 +75,18 @@ export function keptDraftsText(
     if (pairing === undefined || now - entry.at > KEPT_DRAFT_MAX_AGE_MS) continue;
     if (untraced.get(pairing.hostId)?.has(entry.thread.slice(prefixOf(pairing).length))) continue;
     if (holdsSecret(entry)) continue;
-    const stored: StoredDraft = {
-      ...entry,
+    const { attachmentNames, ...words } = entry;
+    const names = safeNames(attachmentNames);
+    let stored: StoredDraft = {
+      ...words,
+      ...(names === undefined ? {} : { attachmentNames: names }),
       hostId: pairing.hostId,
       fingerprint: pairing.hostKeyFingerprint,
       keyId: pairing.keyId,
     };
+    if (names !== undefined && byteLength(JSON.stringify(stored)) > KEPT_DRAFT_MAX_BYTES) {
+      stored = { ...stored, attachmentNames: names.map(() => "") };
+    }
     if (byteLength(JSON.stringify(stored)) > KEPT_DRAFT_MAX_BYTES) continue;
     drafts.push(stored);
   }
@@ -91,6 +110,7 @@ function asDraft(value: unknown): StoredDraft | undefined {
     return undefined;
   const { fileMentions, sideChatReturns, mode, projectId, unanswered, mayBeSent } = entry;
   const files = Array.isArray(fileMentions) ? fileMentions.filter(isText) : undefined;
+  const names = safeNames(entry.attachmentNames);
   const returns = Option.getOrUndefined(readReturns(sideChatReturns));
   const pending =
     typeof unanswered === "object" && unanswered !== null
@@ -104,6 +124,7 @@ function asDraft(value: unknown): StoredDraft | undefined {
     fingerprint,
     keyId,
     ...(files === undefined || files.length === 0 ? {} : { fileMentions: files }),
+    ...(names === undefined ? {} : { attachmentNames: names }),
     ...(returns === undefined || returns.length === 0 ? {} : { sideChatReturns: returns }),
     ...(MODES.has(mode) ? { mode: mode as DraftMode } : {}),
     ...(isText(projectId) && (mode === "work" || mode === "code") ? { projectId } : {}),

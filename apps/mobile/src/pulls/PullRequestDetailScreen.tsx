@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Alert,
   AppState,
-  Linking,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -11,7 +10,10 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
-import * as Clipboard from "expo-clipboard";
+import { ForgeLinkMenu } from "../ui/ForgeLinkMenu";
+import { MIN_TAP_TARGET } from "../ui/touchTarget";
+import { forgeLink } from "../ui/forgeLink";
+import { Icon } from "../ui/Icon";
 import { Text, TextInput } from "../ui/Text";
 import {
   actOnMobilePullRequest,
@@ -20,6 +22,7 @@ import {
   mobilePullRequestTestSkips,
   parseMobileUnifiedDiff,
   readMobilePullRequestActionContext,
+  readMobileForgeAccounts,
   readMobilePullRequestSwitches,
   rebaseMobilePullRequestStack,
   setMobilePullRequestBabysit,
@@ -113,18 +116,6 @@ import { splitDescriptionWithTasks, toggleDescriptionTaskItem } from "./pullRequ
 import { useTextScale } from "../ui/textSizes";
 import { t, tShared } from "../language/translate";
 
-function externalReviewSite(url: string): string | undefined {
-  try {
-    const { protocol, host } = new URL(url);
-    if (protocol !== "https:" && protocol !== "http:") return undefined;
-    if (host === "github.com") return "GitHub";
-    if (host === "gitlab.com") return "GitLab";
-    return host;
-  } catch {
-    return undefined;
-  }
-}
-
 function withoutAutoMerge(row: CodeProjectPullRequestRow): CodeProjectPullRequestRow {
   const { merging: _merging, ...rest } = row;
   return rest;
@@ -159,10 +150,18 @@ const MERGE_METHODS: ReadonlyArray<{
 const HEAD_CHECK_INTERVAL_MS = 30_000;
 const RUNNING_GUIDE_REFRESH_MS = 3_000;
 
-const DETAIL_TABS: ReadonlyArray<{ readonly id: PullRequestDetailTab; readonly label: string }> = [
+const DETAIL_TABS: ReadonlyArray<{
+  readonly id: PullRequestDetailTab;
+  readonly label: string;
+  readonly spoken?: string;
+}> = [
   { id: "overview", label: MOBILE_COPY.pullRequestTabOverview },
   { id: "changes", label: MOBILE_COPY.pullRequestTabChanges },
-  { id: "conversation", label: MOBILE_COPY.pullRequestTabConversation },
+  {
+    id: "conversation",
+    label: MOBILE_COPY.pullRequestTabConversation,
+    spoken: MOBILE_COPY.pullRequestSectionConversation,
+  },
   { id: "guide", label: MOBILE_COPY.pullRequestTabGuide },
 ];
 
@@ -262,7 +261,9 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
   const gitlab = switchTarget.forge === "gitlab";
   const numberLabel = pullRequestNumber(switchTarget);
   const noun = gitlab ? t("merge request") : t("pull request");
-  const mayAct = !gitlab || hasFullForgeAccess(lastStanding(hostId));
+  const repository = `${switchTarget.repositoryOwner}/${switchTarget.repositoryName}`;
+  const accountAccess = hasFullForgeAccess(lastStanding(hostId));
+  const mayAct = !gitlab || accountAccess;
   const healthStale = transport === undefined || hostHealthIsStale(hostId, health);
   const [snapshotStale, setSnapshotStale] = useState(props.pullRequest.hostStale === true);
   const snapshotStaleRef = useRef(snapshotStale);
@@ -282,6 +283,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
   const [detailError, setDetailError] = useState<string | undefined>();
   const [refreshing, setRefreshing] = useState(false);
   const [pendingNewHeadSha, setPendingNewHeadSha] = useState<string | undefined>();
+  const [fileFocus, setFileFocus] = useState<"withSidebar" | "alone">();
   const [actionContext, setActionContext] = useState<
     MobilePullRequestActionContextRead | undefined
   >();
@@ -330,7 +332,9 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
   const [reviewPreview, setReviewPreview] = useState<{
     readonly kind: ReviewKind;
     readonly headSha: string;
+    readonly actor: string | undefined;
   }>();
+  const [activeLogin, setActiveLogin] = useState<string>();
   const [labelsExpanded, setLabelsExpanded] = useState(false);
 
   const [reviewersExpanded, setReviewersExpanded] = useState(false);
@@ -344,7 +348,6 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
   const [workThreadBusy, setWorkThreadBusy] = useState(false);
   const [workThreadNotice, setWorkThreadNotice] = useState<string | undefined>();
   const [checksSheetOpen, setChecksSheetOpen] = useState(false);
-  const [linkCopied, setLinkCopied] = useState(false);
   const [rebaseBusy, setRebaseBusy] = useState(false);
   const [rebaseNotice, setRebaseNotice] = useState<
     { readonly tone: "done" | "refused"; readonly text: string } | undefined
@@ -517,13 +520,25 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
         }
 
         const effectiveStale = healthStale || nextSnapshotStale;
-        const [switches, contextRead] = await Promise.all([
+        const [switches, contextRead, accounts] = await Promise.all([
           readMobilePullRequestSwitches(transport, switchTarget),
           effectiveStale || !mayAct
             ? Promise.resolve(undefined)
             : readMobilePullRequestActionContext(transport, switchTarget),
+          !accountAccess || effectiveStale ? [] : readMobileForgeAccounts(transport),
         ]);
         if (loadGeneration.current !== run) return;
+        const reviewHost =
+          detailRead.status === "ready" && detailRead.view.detail.state === "observed"
+            ? forgeLink(detailRead.view.detail.url, true)?.host.toLowerCase()
+            : undefined;
+        const matchedAccounts = accounts.filter(
+          (account) =>
+            account.forge === (gitlab ? "gitlab" : "github") &&
+            account.host.toLowerCase() === reviewHost &&
+            reviewHost === props.scope.forgeHost,
+        );
+        setActiveLogin(matchedAccounts.length === 1 ? matchedAccounts[0]?.login : undefined);
         setAutoFix(switches?.autoFix);
         if (switches !== undefined) {
           setMergeWhenReadyRead(switches.mergeWhenReadyOn);
@@ -539,6 +554,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
     },
     [
       acceptsDetail,
+      accountAccess,
       gitlab,
       mayAct,
       healthStale,
@@ -658,7 +674,6 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
   const headBranch = observed?.headBranch ?? row?.headBranch ?? "";
   const baseBranch = observed?.baseBranch ?? row?.baseBranch ?? "";
   const author = observed?.author ?? row?.author ?? "";
-  const externalSite = observed && externalReviewSite(observed.url);
 
   const additions =
     observed !== undefined && observed.files.length > 0
@@ -766,116 +781,129 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
       return;
     }
     const targetBase = stackBottom.baseBranch;
-    Alert.alert(
-      t("Rebase pull request stack?"),
-      t`Rebase ${String(stackLayers.length)} stacked pull requests onto ${targetBase} from #${String(stackBottom.number)} upward and force-push with lease?`,
-      [
-        { text: t("Cancel"), style: "cancel" },
-        {
-          text: t("Rebase stack"),
-          onPress: () => {
-            setRebaseBusy(true);
-            setRebaseNotice(undefined);
-            void (async () => {
-              try {
-                // Re-read fresh head SHAs for every layer in the stack so the host
-                // verifies nothing moved since the person confirmed.
-                const fresh = await Promise.all(
-                  stackLayers.map((layer) =>
-                    loadMobilePullRequestDetail(
-                      transport,
-                      {
-                        projectId: String(layer.projectId),
-                        repositoryOwner: layer.repositoryOwner,
-                        repositoryName: layer.repositoryName,
-                        number: layer.number,
-                      },
-                      { refresh: true },
-                    ),
-                  ),
-                );
-                const items: Array<{ readonly number: number; readonly headSha: string }> = [];
-                for (let index = 0; index < stackLayers.length; index += 1) {
-                  const layer = stackLayers[index];
-                  const read = fresh[index];
-                  if (
-                    layer === undefined ||
-                    read === undefined ||
-                    read.status !== "ready" ||
-                    read.view.detail.state !== "observed" ||
-                    read.view.detail.headSha.length === 0
-                  ) {
-                    setRebaseNotice({
-                      tone: "refused",
-                      text: t(
-                        "Could not confirm the current head commit for every layer in the stack.",
-                      ),
-                    });
-                    return;
-                  }
-                  items.push({ number: layer.number, headSha: read.view.detail.headSha });
-                }
-                const outcome = await rebaseMobilePullRequestStack(transport, {
-                  projectId: decodeProjectId(switchTarget.projectId),
-                  repositoryOwner: switchTarget.repositoryOwner,
-                  repositoryName: switchTarget.repositoryName,
-                  confirmed: true,
-                  baseBranch: targetBase,
-                  items,
-                });
-                if (outcome.status === "rebased") {
-                  const diverged =
-                    outcome.divergedBranches.length > 0
-                      ? t` Local branches diverged: ${outcome.divergedBranches.join(", ")} — pull them before committing.`
-                      : "";
-                  setRebaseNotice({
-                    tone: "done",
-                    text: t`Rebased ${String(outcome.layers.length)} layers onto ${targetBase}.${diverged}`,
-                  });
-                  await loadAll(true);
-                } else if (outcome.status === "up-to-date") {
-                  setRebaseNotice({
-                    tone: "done",
-                    text: t`Stack is already up to date with ${targetBase}.`,
-                  });
-                } else if (outcome.status === "conflict") {
-                  setRebaseNotice({
-                    tone: "refused",
-                    text: t`Conflict rebasing #${String(outcome.number)}${outcome.paths.length > 0 ? ` (${outcome.paths.slice(0, 3).join(", ")})` : ""}. Nothing was pushed; resolve on your computer.`,
-                  });
-                } else if (outcome.status === "push-refused") {
-                  setRebaseNotice({
-                    tone: "refused",
-                    text:
-                      outcome.moved.length > 0
-                        ? t`Push stopped after updating ${outcome.moved.map((n) => `#${String(n)}`).join(", ")}. Check remaining layers on your computer.`
-                        : t("Push was refused by the remote; refresh and retry."),
-                  });
-                } else if (outcome.status === "refused") {
-                  setRebaseNotice({
-                    tone: "refused",
-                    text:
-                      "hostMessage" in outcome && outcome.hostMessage !== undefined
-                        ? outcome.hostMessage
-                        : t`Could not rebase stack (${outcome.reason}).`,
-                  });
-                } else {
-                  setRebaseNotice({
-                    tone: "refused",
-                    text:
-                      "hostMessage" in outcome && outcome.hostMessage !== undefined
-                        ? outcome.hostMessage
-                        : t("Rebase stack is unavailable right now."),
-                  });
-                }
-              } finally {
-                setRebaseBusy(false);
-              }
-            })();
-          },
-        },
-      ],
-    );
+    const run = loadGeneration.current;
+    setRebaseBusy(true);
+    setRebaseNotice(undefined);
+    void (async () => {
+      try {
+        // Confirm the same freshly read branches and heads the host will receive.
+        const fresh = await Promise.all(
+          stackLayers.map((layer) =>
+            loadMobilePullRequestDetail(
+              transport,
+              {
+                projectId: String(layer.projectId),
+                repositoryOwner: layer.repositoryOwner,
+                repositoryName: layer.repositoryName,
+                number: layer.number,
+              },
+              { refresh: true },
+            ),
+          ),
+        );
+        const items: Array<{ readonly number: number; readonly headSha: string }> = [];
+        for (let index = 0; index < stackLayers.length; index += 1) {
+          const layer = stackLayers[index];
+          const read = fresh[index];
+          if (
+            layer === undefined ||
+            read === undefined ||
+            read.status !== "ready" ||
+            read.view.detail.state !== "observed" ||
+            read.view.freshness.status !== "fresh" ||
+            read.view.detail.freshness !== "fresh" ||
+            read.view.detail.ambiguous ||
+            read.view.detail.number !== layer.number ||
+            read.view.detail.baseBranch !== layer.baseBranch ||
+            read.view.detail.headBranch !== layer.headBranch ||
+            read.view.detail.headSha.length === 0
+          ) {
+            setRebaseNotice({
+              tone: "refused",
+              text: t("Could not confirm the current head commit for every layer in the stack."),
+            });
+            return;
+          }
+          items.push({ number: layer.number, headSha: read.view.detail.headSha });
+        }
+        if (run !== loadGeneration.current) return;
+        const scope = items.map(
+          (item, index) =>
+            `#${item.number} ${stackLayers[index]?.headBranch} · ${item.headSha.slice(0, 7)}`,
+        );
+        const accepted = await new Promise<boolean>((resolve) => {
+          Alert.alert(
+            t("Rebase pull request stack?"),
+            [
+              repository,
+              ...scope,
+              t`Rebase ${String(stackLayers.length)} stacked pull requests onto ${targetBase} from #${String(stackBottom.number)} upward and force-push with lease?`,
+            ].join("\n"),
+            [
+              { text: t("Cancel"), style: "cancel", onPress: () => resolve(false) },
+              { text: t("Rebase stack"), onPress: () => resolve(true) },
+            ],
+            { cancelable: true, onDismiss: () => resolve(false) },
+          );
+        });
+        if (!accepted || run !== loadGeneration.current) return;
+        const outcome = await rebaseMobilePullRequestStack(transport, {
+          projectId: decodeProjectId(switchTarget.projectId),
+          repositoryOwner: switchTarget.repositoryOwner,
+          repositoryName: switchTarget.repositoryName,
+          confirmed: true,
+          baseBranch: targetBase,
+          items,
+        });
+        if (outcome.status === "rebased") {
+          const diverged =
+            outcome.divergedBranches.length > 0
+              ? t` Local branches diverged: ${outcome.divergedBranches.join(", ")} — pull them before committing.`
+              : "";
+          setRebaseNotice({
+            tone: "done",
+            text: t`Rebased ${String(outcome.layers.length)} layers onto ${targetBase}.${diverged}`,
+          });
+          await loadAll(true);
+        } else if (outcome.status === "up-to-date") {
+          setRebaseNotice({
+            tone: "done",
+            text: t`Stack is already up to date with ${targetBase}.`,
+          });
+        } else if (outcome.status === "conflict") {
+          setRebaseNotice({
+            tone: "refused",
+            text: t`Conflict rebasing #${String(outcome.number)}${outcome.paths.length > 0 ? ` (${outcome.paths.slice(0, 3).join(", ")})` : ""}. Nothing was pushed; resolve on your computer.`,
+          });
+        } else if (outcome.status === "push-refused") {
+          setRebaseNotice({
+            tone: "refused",
+            text:
+              outcome.moved.length > 0
+                ? t`Push stopped after updating ${outcome.moved.map((n) => `#${String(n)}`).join(", ")}. Check remaining layers on your computer.`
+                : t("Push was refused by the remote; refresh and retry."),
+          });
+        } else if (outcome.status === "refused") {
+          setRebaseNotice({
+            tone: "refused",
+            text:
+              "hostMessage" in outcome && outcome.hostMessage !== undefined
+                ? outcome.hostMessage
+                : t`Could not rebase stack (${outcome.reason}).`,
+          });
+        } else {
+          setRebaseNotice({
+            tone: "refused",
+            text:
+              "hostMessage" in outcome && outcome.hostMessage !== undefined
+                ? outcome.hostMessage
+                : t("Rebase stack is unavailable right now."),
+          });
+        }
+      } finally {
+        setRebaseBusy(false);
+      }
+    })();
   };
 
   const parsedDiffFiles = useMemo<ReadonlyArray<MobileDiffFile>>(() => {
@@ -1291,7 +1319,12 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
           fontWeight: typography.title.fontWeight,
           letterSpacing: typography.title.letterSpacing,
         },
-        titleNumber: { color: colors.textTertiary, fontWeight: "400" },
+        nextReview: {
+          flexDirection: "row",
+          gap: space.sm,
+          alignItems: "center",
+          minHeight: MIN_TAP_TARGET,
+        },
         branches: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 },
         branchChip: {
           paddingHorizontal: 7,
@@ -1416,7 +1449,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
           marginBottom: space.xs,
           paddingHorizontal: space.sm,
           paddingVertical: 6,
-          minHeight: 44,
+          minHeight: MIN_TAP_TARGET,
           flexWrap: "wrap",
           borderRadius: radii.sm,
           backgroundColor: withAlpha(colors.accent, 0.12),
@@ -1442,6 +1475,8 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
   const failing = checks?.failingChecks ?? [];
   const failedChecksButton = (
     <FailedChecksButton
+      total={checks?.meter?.total}
+      reviewUrl={observed?.url}
       checks={
         sortedObservedChecks.length > 0
           ? sortedObservedChecks
@@ -1458,6 +1493,10 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
       : t`${reviewed.size} of ${fileCount} files reviewed`;
   const shownFiles = canReview ? visibleFiles : (observed?.files ?? []);
   const canMark = canReview && !actionBusy && pendingNewHeadSha === undefined;
+  const reviewChanged =
+    draft.previousHead && canReview && reviewedHead && reviewed.size < fileCount
+      ? t`New revision ${draft.previousHead.slice(0, 7)} → ${reviewedHead.slice(0, 7)}. File marks reset. ${progress}.`
+      : undefined;
   // Full-height native UnifiedDiff view when inspecting a single changed file.
   if (openedDiffPath !== undefined) {
     const summaryFile = observed?.files.find((entry) => entry.path === openedDiffPath);
@@ -1475,6 +1514,17 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
       canReview && editingLineTarget !== undefined && editingLineTarget.path === openedDiffPath;
     const saveDraftDisabled =
       lineCommentDraft.trim().length === 0 || selectedLine === undefined || atDraftLimit;
+    const toggleFileFocus = () => {
+      const bar = props.stageBar;
+      if (fileFocus !== undefined) {
+        if (fileFocus === "withSidebar" && bar && !bar.sidebarOpen) bar.onToggleSidebar();
+        setFileFocus(undefined);
+      } else {
+        const hide = bar?.sidebarOpen === true && !bar.onCloseBeside;
+        if (hide) bar.onToggleSidebar();
+        setFileFocus(hide ? "withSidebar" : "alone");
+      }
+    };
     return (
       <View style={styles.fill}>
         {props.stageBar !== undefined ? (
@@ -1510,13 +1560,17 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
           backTestID="mobile-pr-file-diff-back"
           editing={editing}
           files={shownFiles}
-          onBack={() => setOpenedDiffPath(undefined)}
+          focus={{ active: fileFocus !== undefined, toggle: toggleFileFocus }}
+          onBack={() => {
+            if (fileFocus !== undefined) toggleFileFocus();
+            setTab("changes");
+          }}
           onOpen={setOpenedDiffPath}
           path={openedDiffPath}
           style={styles.fill}
           testID="mobile-pr-file-diff"
         >
-          {!editing ? (
+          {!editing && fileFocus === undefined ? (
             <View style={styles.reviewHeader}>
               {canMark && summaryFile ? (
                 <Pressable
@@ -1541,7 +1595,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
               {failedChecksButton}
             </View>
           ) : null}
-          {draftLineComments.length > 0 && !editing && canReview ? (
+          {draftLineComments.length > 0 && !editing && canReview && fileFocus === undefined ? (
             <Pressable
               accessibilityRole="button"
               onPress={() => {
@@ -1692,6 +1746,11 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
       : undefined;
   const mergeability = row !== undefined ? pullRequestMergeability(row) : undefined;
   const badges = shownRow !== undefined ? pullRequestBadges(shownRow) : [];
+  const showStatus =
+    badges.length > 0 || (open && review !== undefined && mergeability !== undefined);
+  const nextFile = shownFiles.find((file) => !reviewed.has(file.path));
+  const resumeDiscussion =
+    editingLineTarget !== undefined || draftLineComments.length > 0 || reviewNote.length > 0;
   const readContext = actionContext?.status === "read" ? actionContext : undefined;
   const appliedLabels = new Set(readContext?.labels ?? []);
   const availableLabels = (readContext?.repositoryLabels ?? []).filter(
@@ -1735,7 +1794,13 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
     editingLineTarget !== undefined ||
     hasStaleDraftLineComments ||
     pendingNewHeadSha !== undefined;
-  const confirmBlocked = reviewBlocked || reviewPreview?.headSha !== reviewedHead;
+  const actor = actionContextCurrent && accountAccess ? activeLogin : undefined;
+  const postsAs =
+    actor === undefined
+      ? MOBILE_COPY.pullRequestPostsUnderYourName
+      : t`Posts as ${actor} · ${props.scope.forgeHost}`;
+  const confirmBlocked =
+    reviewBlocked || reviewPreview?.headSha !== reviewedHead || reviewPreview.actor !== actor;
   const reviewNoteLabel =
     draftLineComments.length === 0
       ? MOBILE_COPY.pullRequestReviewNotePlaceholder
@@ -1763,6 +1828,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
         change({
           ...(current.note === draft.note ? { note: undefined } : {}),
           ...(current.lines === draftLineComments ? { lines: [] } : {}),
+          previousHead: undefined,
           reviewed: [],
           hideReviewed: false,
           scrolls: {},
@@ -1774,6 +1840,15 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
   const reviewForm =
     canReview && tab === "conversation" ? (
       <View style={styles.formBox}>
+        {reviewChanged ? (
+          <ListRow
+            accessibilityLabel={reviewChanged}
+            label={t("Review the new revision")}
+            detail={reviewChanged}
+            onPress={() => setTab("changes")}
+            testID="mobile-pr-review-reset"
+          />
+        ) : null}
         {editingLineTarget ? (
           <ListRow
             label={t("Finish line comment")}
@@ -1879,14 +1954,19 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
           editable={!actionBusy}
           multiline
           onChangeText={(body) =>
-            change({ note: body ? { headSha: reviewedHead, body } : undefined })
+            change({
+              note: body ? { headSha: draft.note?.headSha ?? reviewedHead, body } : undefined,
+            })
           }
           placeholder={reviewNoteLabel}
           placeholderTextColor={colors.textTertiary}
           style={styles.textarea}
           testID="mobile-pr-review-note-input"
-          value={tShared(reviewNote)}
+          value={reviewNote}
         />
+        <Text style={styles.meta} testID="mobile-pr-review-account">
+          {postsAs}
+        </Text>
         <View style={styles.actionBar}>
           {reviewActions.map((kind) => {
             const disabled =
@@ -1900,7 +1980,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                 key={kind}
                 accessibilityRole="button"
                 disabled={disabled}
-                onPress={() => setReviewPreview({ kind, headSha: reviewedHead })}
+                onPress={() => setReviewPreview({ kind, headSha: reviewedHead, actor })}
                 style={[
                   styles.button,
                   changes ? styles.buttonDanger : styles.buttonPrimary,
@@ -1966,7 +2046,12 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
             <ListNote
               icon="time-outline"
               last
-              text={MOBILE_COPY.savedPage(relativeTimeLabel(savedAt))}
+              text={[
+                MOBILE_COPY.savedPage(relativeTimeLabel(savedAt)),
+                parsedDiffFiles.length === 0
+                  ? t("Last loaded details only. No saved diff.")
+                  : t("Last loaded details and diff only."),
+              ].join(" ")}
             />
           </ListSection>
         ) : null}
@@ -1994,10 +2079,19 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                 {MOBILE_COPY.pullRequestStaleBadge}
               </Text>
             ) : null}
+            {observed ? (
+              <View style={{ marginLeft: "auto" }}>
+                <ForgeLinkMenu
+                  allowHttp
+                  reference={`${noun} ${numberLabel}`}
+                  url={observed.url}
+                  testID="mobile-pr-links"
+                />
+              </View>
+            ) : null}
           </View>
-          <Text style={styles.title}>
-            {formatScreenshotSafeLabel(title)}{" "}
-            <Text style={[styles.titleNumber, { color: stateInk }]}>{numberLabel}</Text>
+          <Text accessibilityRole="header" style={styles.title}>
+            {formatScreenshotSafeLabel(title)}
           </Text>
           {headBranch.length > 0 || baseBranch.length > 0 ? (
             <View style={styles.branches}>
@@ -2009,43 +2103,36 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
           {author.length > 0 ? (
             <Text style={styles.meta}>{formatScreenshotSafeLabel(author)}</Text>
           ) : null}
-          {observed && externalSite ? (
-            <View style={styles.actionBar} testID="mobile-pr-external-links">
-              <Pressable
-                accessibilityRole="link"
-                onPress={() => {
-                  Alert.alert(
-                    t`Open on ${externalSite}?`,
-                    t`Open ${noun} ${numberLabel} on ${externalSite} in your browser?`,
-                    [
-                      { text: t("Cancel"), style: "cancel" },
-                      { text: t("Open"), onPress: () => void Linking.openURL(observed.url) },
-                    ],
-                  );
-                }}
-                style={styles.button}
-                testID="mobile-pr-open-external"
+          {tab === "overview" && canReview && pendingNewHeadSha === undefined && fileCount > 0 ? (
+            <Pressable
+              accessibilityRole="button"
+              style={styles.nextReview}
+              testID="mobile-pr-next-review"
+              onPress={() =>
+                resumeDiscussion || !nextFile
+                  ? setTab("conversation")
+                  : setOpenedDiffPath(nextFile.path)
+              }
+            >
+              <Icon
+                color={colors.accent}
+                name={resumeDiscussion || !nextFile ? "reader-outline" : "document-text-outline"}
+                size={18}
+              />
+              <Text
+                style={[styles.meta, { color: colors.accent, flexShrink: 1 }]}
+                numberOfLines={1}
+                ellipsizeMode="middle"
               >
-                <Text style={styles.buttonText}>{t`Open on ${externalSite}`}</Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => {
-                  void Clipboard.setStringAsync(observed.url)
-                    .then(() => {
-                      setLinkCopied(true);
-                      setTimeout(() => setLinkCopied(false), 1_500);
-                    })
-                    .catch(() => undefined);
-                }}
-                style={styles.button}
-                testID="mobile-pr-copy-link"
-              >
-                <Text style={styles.buttonText}>
-                  {linkCopied ? t("Link copied") : t("Copy link")}
-                </Text>
-              </Pressable>
-            </View>
+                {resumeDiscussion
+                  ? t("Review drafts")
+                  : nextFile
+                    ? t`Review ${nextFile.path}`
+                    : t("Finish review")}
+              </Text>
+              <Text style={styles.meta}>{`${reviewed.size}/${fileCount}`}</Text>
+              <Icon color={colors.textTertiary} name="chevron-forward" size={14} />
+            </Pressable>
           ) : null}
         </View>
 
@@ -2271,42 +2358,37 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
               ) : null}
             </ListSection>
 
-            <ListSection title={MOBILE_COPY.pullRequestSectionStatus}>
-              <ListRow
-                icon={STATUS_GLYPH_ICONS[stateMark.glyph]}
-                label={stateChip.label}
-                iconColor={stateInk}
-                labelTone={stateInk}
-                last={!open && badges.length === 0}
-              />
-              {open && review !== undefined && mergeability !== undefined ? (
-                <>
+            {showStatus ? (
+              <ListSection title={MOBILE_COPY.pullRequestSectionStatus}>
+                {open && review !== undefined && mergeability !== undefined ? (
+                  <>
+                    <ListRow
+                      icon="reader-outline"
+                      label={review.label}
+                      iconColor={forgeStatusInk(review.tone, colors)}
+                      labelTone={forgeStatusInk(review.tone, colors)}
+                    />
+                    <ListRow
+                      icon="git-branch-outline"
+                      label={mergeability.label}
+                      iconColor={forgeStatusInk(mergeability.tone, colors)}
+                      labelTone={forgeStatusInk(mergeability.tone, colors)}
+                      last={badges.length === 0}
+                    />
+                  </>
+                ) : null}
+                {badges.map((badge, index) => (
                   <ListRow
-                    icon="reader-outline"
-                    label={review.label}
-                    iconColor={forgeStatusInk(review.tone, colors)}
-                    labelTone={forgeStatusInk(review.tone, colors)}
+                    icon="time-outline"
+                    key={badge.label}
+                    label={badge.label}
+                    iconColor={forgeStatusInk(badge.tone, colors)}
+                    labelTone={forgeStatusInk(badge.tone, colors)}
+                    last={index === badges.length - 1}
                   />
-                  <ListRow
-                    icon="git-branch-outline"
-                    label={mergeability.label}
-                    iconColor={forgeStatusInk(mergeability.tone, colors)}
-                    labelTone={forgeStatusInk(mergeability.tone, colors)}
-                    last={badges.length === 0}
-                  />
-                </>
-              ) : null}
-              {badges.map((badge, index) => (
-                <ListRow
-                  icon="time-outline"
-                  key={badge.label}
-                  label={badge.label}
-                  iconColor={forgeStatusInk(badge.tone, colors)}
-                  labelTone={forgeStatusInk(badge.tone, colors)}
-                  last={index === badges.length - 1}
-                />
-              ))}
-            </ListSection>
+                ))}
+              </ListSection>
+            ) : null}
 
             <ListSection testID="mobile-pr-checks" title={MOBILE_COPY.pullRequestSectionChecks}>
               {sortedObservedChecks.length > 0 ? (
@@ -2428,6 +2510,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                     />
                   ) : merge.step?.kind === "confirm-stack" ? (
                     <>
+                      <ListNote text={repository} />
                       <ListNote
                         text={stackMergeConfirmationCopy(
                           merge.step.stack,
@@ -2440,7 +2523,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                         accessory="none"
                         label={MOBILE_COPY.pullRequestMergeStackConfirm}
                         labelTone={colors.danger}
-                        onPress={() => void merge.confirm()}
+                        onPress={pendingNewHeadSha ? undefined : () => void merge.confirm()}
                         testID="mobile-pr-merge-stack-confirm"
                       />
                       <ListRow
@@ -2798,6 +2881,24 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                 {merge.step?.kind === "confirm" ? (
                   <>
                     <ListNote
+                      text={`${repository} · ${merge.step.branches}`}
+                      testID="mobile-pr-merge-target"
+                    />
+                    {merge.step.state.headSha !== reviewedHead || pendingNewHeadSha ? (
+                      <ListRow
+                        label={t("Review the new revision")}
+                        detail={t(
+                          "New revision. Review the files and checks again before merging.",
+                        )}
+                        onPress={() => {
+                          merge.cancel();
+                          setTab("changes");
+                          void loadAll(true);
+                        }}
+                        testID="mobile-pr-merge-recheck"
+                      />
+                    ) : null}
+                    <ListNote
                       text={mergeConfirmationCopy(
                         merge.step.mode,
                         switchTarget.number,
@@ -2815,7 +2916,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                           : MOBILE_COPY.pullRequestMergeWhenReadyConfirm
                       }
                       labelTone={colors.accent}
-                      onPress={() => void merge.confirm()}
+                      onPress={pendingNewHeadSha ? undefined : () => void merge.confirm()}
                       testID="mobile-pr-merge-confirm"
                     />
                     <ListRow
@@ -2888,6 +2989,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                   : MOBILE_COPY.pullRequestSectionFiles
               }
             >
+              {reviewChanged ? <ListNote text={reviewChanged} tone={colors.textSecondary} /> : null}
               {detailLoading && observed === undefined ? (
                 <View style={{ paddingVertical: space.md }}>
                   <ActivityIndicator color={colors.accent} />
@@ -2967,81 +3069,86 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
             {draftLineComments.length > 0 && reviewForm !== null ? (
               <ListSection title={t("Your review")}>{reviewForm}</ListSection>
             ) : null}
-            <ListSection
-              testID="mobile-pr-conversation"
-              title={MOBILE_COPY.pullRequestSectionConversation}
-            >
-              {detailLoading && observed === undefined ? (
-                <View style={{ paddingVertical: space.md }}>
-                  <ActivityIndicator color={colors.accent} />
-                </View>
-              ) : observed === undefined ||
-                (observed.reviews.length === 0 && observed.comments.length === 0) ? (
-                <ListNote
-                  last
-                  text={MOBILE_COPY.pullRequestNoConversation}
-                  tone={colors.textSecondary}
-                />
-              ) : (
-                <>
-                  {observed.reviews.map((item, index) => (
-                    <View key={`review-${item.author}-${index}`} style={styles.timelineItem}>
-                      <View style={styles.timelineWho}>
-                        <Text style={styles.timelineAuthor}>
-                          {formatScreenshotSafeLabel(
-                            item.author.length === 0 ? t("Unknown reviewer") : item.author,
-                          )}
-                        </Text>
-                        <Text
-                          style={[
-                            styles.timelineState,
-                            { color: forgeStatusInk(pullRequestReviewTone(item.state), colors) },
-                          ]}
-                        >
-                          {REVIEW_WORD[item.state]}
-                        </Text>
+            {observed &&
+            !observed.reviews.length &&
+            !observed.comments.length &&
+            canDiscuss ? null : (
+              <ListSection
+                testID="mobile-pr-conversation"
+                title={MOBILE_COPY.pullRequestSectionConversation}
+              >
+                {detailLoading && observed === undefined ? (
+                  <View style={{ paddingVertical: space.md }}>
+                    <ActivityIndicator color={colors.accent} />
+                  </View>
+                ) : observed === undefined ||
+                  (observed.reviews.length === 0 && observed.comments.length === 0) ? (
+                  <ListNote
+                    last
+                    text={MOBILE_COPY.pullRequestNoConversation}
+                    tone={colors.textSecondary}
+                  />
+                ) : (
+                  <>
+                    {observed.reviews.map((item, index) => (
+                      <View key={`review-${item.author}-${index}`} style={styles.timelineItem}>
+                        <View style={styles.timelineWho}>
+                          <Text style={styles.timelineAuthor}>
+                            {formatScreenshotSafeLabel(
+                              item.author.length === 0 ? t("Unknown reviewer") : item.author,
+                            )}
+                          </Text>
+                          <Text
+                            style={[
+                              styles.timelineState,
+                              { color: forgeStatusInk(pullRequestReviewTone(item.state), colors) },
+                            ]}
+                          >
+                            {REVIEW_WORD[item.state]}
+                          </Text>
+                        </View>
+                        {item.body.trim().length > 0 ? (
+                          <PullRequestMarkdown text={item.body} />
+                        ) : null}
+                        {!gitlab ? (
+                          <PullRequestReactionsRow
+                            disabled={hostStale || actionBusy}
+                            onToggle={toggleReaction}
+                            reactions={item.reactions}
+                            subjectId={item.id}
+                            testID={`mobile-pr-review-reactions-${index}`}
+                          />
+                        ) : null}
                       </View>
-                      {item.body.trim().length > 0 ? (
-                        <PullRequestMarkdown text={item.body} />
-                      ) : null}
-                      {!gitlab ? (
-                        <PullRequestReactionsRow
-                          disabled={hostStale || actionBusy}
-                          onToggle={toggleReaction}
-                          reactions={item.reactions}
-                          subjectId={item.id}
-                          testID={`mobile-pr-review-reactions-${index}`}
-                        />
-                      ) : null}
-                    </View>
-                  ))}
-                  {observed.comments.map((item, index) => (
-                    <View key={`comment-${item.author}-${index}`} style={styles.timelineItem}>
-                      <View style={styles.timelineWho}>
-                        <Text style={styles.timelineAuthor}>
-                          {formatScreenshotSafeLabel(
-                            item.author.length === 0 ? t("Unknown author") : item.author,
-                          )}
-                        </Text>
-                        <Text style={styles.timelineState}>{t("commented")}</Text>
+                    ))}
+                    {observed.comments.map((item, index) => (
+                      <View key={`comment-${item.author}-${index}`} style={styles.timelineItem}>
+                        <View style={styles.timelineWho}>
+                          <Text style={styles.timelineAuthor}>
+                            {formatScreenshotSafeLabel(
+                              item.author.length === 0 ? t("Unknown author") : item.author,
+                            )}
+                          </Text>
+                          <Text style={styles.timelineState}>{t("commented")}</Text>
+                        </View>
+                        {item.body.trim().length > 0 ? (
+                          <PullRequestMarkdown text={item.body} />
+                        ) : null}
+                        {!gitlab ? (
+                          <PullRequestReactionsRow
+                            disabled={hostStale || actionBusy}
+                            onToggle={toggleReaction}
+                            reactions={item.reactions}
+                            subjectId={item.id}
+                            testID={`mobile-pr-comment-reactions-${index}`}
+                          />
+                        ) : null}
                       </View>
-                      {item.body.trim().length > 0 ? (
-                        <PullRequestMarkdown text={item.body} />
-                      ) : null}
-                      {!gitlab ? (
-                        <PullRequestReactionsRow
-                          disabled={hostStale || actionBusy}
-                          onToggle={toggleReaction}
-                          reactions={item.reactions}
-                          subjectId={item.id}
-                          testID={`mobile-pr-comment-reactions-${index}`}
-                        />
-                      ) : null}
-                    </View>
-                  ))}
-                </>
-              )}
-            </ListSection>
+                    ))}
+                  </>
+                )}
+              </ListSection>
+            )}
 
             {orphanReplies.length ? (
               <ListSection title={t("Unsent replies")} testID="mobile-pr-unavailable-replies">
@@ -3163,11 +3270,15 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
               </ListSection>
             ) : null}
 
-            {!hostStale && showLabelsSection && readContext !== undefined ? (
-              <ListSection testID="mobile-pr-labels" title={MOBILE_COPY.pullRequestSectionLabels}>
-                {readContext.labels.length === 0 ? (
-                  <ListNote text={MOBILE_COPY.pullRequestNoLabels} tone={colors.textSecondary} />
-                ) : (
+            {!hostStale &&
+            showLabelsSection &&
+            readContext !== undefined &&
+            (readContext.labels.length > 0 || !merged) ? (
+              <ListSection
+                testID="mobile-pr-labels"
+                title={readContext.labels.length ? MOBILE_COPY.pullRequestSectionLabels : undefined}
+              >
+                {readContext.labels.length === 0 ? null : (
                   <View style={styles.labelsWrap}>
                     {readContext.labels.map((labelName) => (
                       <Pressable
@@ -3273,7 +3384,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                         {MOBILE_COPY.pullRequestPostComment}
                       </Text>
                     </Pressable>
-                    <Text style={styles.meta}>{MOBILE_COPY.pullRequestPostsUnderYourName}</Text>
+                    <Text style={styles.meta}>{postsAs}</Text>
                   </View>
                 </View>
 
@@ -3344,8 +3455,14 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
           <ScrollView contentContainerStyle={styles.formBox}>
             <Text
               style={styles.buttonText}
-            >{`${switchTarget.repositoryOwner}/${switchTarget.repositoryName} ${numberLabel} · ${reviewPreview.headSha.slice(0, 7)}`}</Text>
-            <Text style={styles.meta}>{MOBILE_COPY.pullRequestPostsUnderYourName}</Text>
+            >{`${repository} ${numberLabel} · ${headBranch} → ${baseBranch} · ${reviewPreview.headSha.slice(0, 7)}`}</Text>
+            <Text style={styles.meta}>{postsAs}</Text>
+            {reviewChanged ? <Text style={styles.meta}>{reviewChanged}</Text> : null}
+            {pendingNewHeadSha ? (
+              <Text
+                style={[styles.meta, { color: colors.danger }]}
+              >{t`New revision ${pendingNewHeadSha.slice(0, 7)}. Review the files and check any line comments and notes again.`}</Text>
+            ) : null}
             {reviewNote.trim().length > 0 ? (
               <Text style={styles.buttonText}>{reviewNote.trim()}</Text>
             ) : null}
@@ -3391,6 +3508,8 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
       </BottomSheet>
       <PullRequestChecksSheet
         checks={sortedObservedChecks}
+        total={checks?.meter?.total}
+        reviewUrl={observed?.url}
         onClose={() => setChecksSheetOpen(false)}
         truncated={checksTruncated}
         visible={checksSheetOpen}

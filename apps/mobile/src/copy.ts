@@ -14,6 +14,7 @@ export const MOBILE_SCREEN_TITLES = {
   thread: t("Thread"),
   settings: t("Settings"),
   todos: t("To-dos"),
+  artifacts: t("Artifacts"),
   automations: t("Automations"),
   usage: t("Usage"),
   cloneRepos: t("Clone repositories"),
@@ -353,24 +354,15 @@ export const MOBILE_COPY = {
   pairFailedGeneric: t("Pairing didn't work. Check the pairing link, or scan the QR code again."),
   welcomeReturn: t("Back to start"),
   // The same app runs on an iPad, so the welcome names no device.
-  entryTitle: t("Your workspace, away from your desk"),
-  entryBody: t(
-    "Octant runs on your own computers. This app brings your threads with you. Choose how to connect.",
-  ),
+  entryTitle: t("Connect your workspace"),
   entryDemo: t("Explore offline demo"),
   entryDemoNote: t("Sample data only. The demo never connects to a computer."),
   /** The two ways in, said the same on the first screen and on an empty Home. */
-  startConnectBody: t(
-    "All your computers at once, at home and away. It needs an Octant Connect of your own, or of someone you trust.",
-  ),
+  startConnectBody: t("Find your computers with your Connect address."),
   /** Where Octant comes with an address, so there is a service for everyone. */
-  startConnectHereBody: t(
-    "All your computers at once, at home and away. Sign in with your email address.",
-  ),
+  startConnectHereBody: t("Find the computers in your account."),
   startPair: t("Pair with a code"),
-  startPairBody: t(
-    "One computer, with no account. Scan the code in Octant › Settings › Computers & devices on it.",
-  ),
+  startPairBody: t("Connect one computer with its QR code or link."),
   placementMakeHere: t("Make new threads go here"),
   allHosts: t("All computers"),
   usageLoading: t("Reading plan usage…"),
@@ -396,14 +388,12 @@ export const MOBILE_COPY = {
     "Nothing here yet. Add what you mean to do, and start it from a computer when you are ready.",
   ),
   todosNoComputer: t("Connect to a computer to see your to-dos."),
-  todosUnreachable: t(
-    "The computer that keeps your to-dos can't be reached. The list below is the last one read.",
-  ),
+  todosUnreachable: t("The computer that keeps your to-dos can't be reached."),
   todosUnsaved: t("That change could not be saved. Try again when the computer is reachable."),
   todosSignedOut: t("This computer no longer accepts this phone. Pair it again in Settings."),
   todosTooLong: t("A to-do is at most 280 characters."),
   todosActions: t("To-do actions"),
-  todosStart: t("Start"),
+  todosStart: t("Start thread"),
   todosLink: t("Link"),
   todosNotLinked: t("Thread started, not linked"),
   todoSource: t("From to-do"),
@@ -961,7 +951,7 @@ export const MOBILE_COPY = {
   ),
   pullRequestTabOverview: t("Overview"),
   pullRequestTabChanges: t("Changes"),
-  pullRequestTabConversation: t("Conversation"),
+  pullRequestTabConversation: t("Discuss"),
   pullRequestTabGuide: t("Guide"),
   pullRequestNewCommitsBanner: t("New commits arrived."),
   pullRequestLoadNewCommits: t("Load new commits"),

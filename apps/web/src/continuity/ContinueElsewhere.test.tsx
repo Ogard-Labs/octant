@@ -163,6 +163,58 @@ describe("continuing the same task elsewhere", () => {
     expect(await screen.findByText(/choose Open with draft/)).toBeVisible();
   });
 
+  it("explains the one-minute window before sending and offers a fresh selection without resending", async () => {
+    const user = userEvent.setup();
+    const target = { mode: "work" as const, threadId: id };
+    composerThreadDrafts.write("work", id, {
+      text: "Keep working",
+      caretIndex: 0,
+      stagedDropped: true,
+    });
+    const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async (_url, init) => {
+      const command = JSON.parse(String(init?.body));
+      return command.kind === "phones"
+        ? Response.json([{ deviceId: id, name: "Phone" }])
+        : Response.json({ status: "offered" });
+    });
+    render(
+      <ChoosePhone
+        port={{ baseUrl: "http://127.0.0.1", windowCapability: "window", fetch }}
+        location={target}
+        view="conversation"
+        onClose={vi.fn()}
+      />,
+    );
+    const phone = await screen.findByRole("button", { name: "Phone" });
+    expect(screen.getByText(/unlocked phone.*one minute/)).toBeVisible();
+    await user.click(screen.getByRole("checkbox", { name: "Include draft text" }));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await act(async () => {
+        phone.click();
+      });
+      expect(screen.getByText(/Open Octant on Phone/)).toBeVisible();
+      expect(screen.queryByRole("button", { name: "Offer again" })).toBeNull();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(60_000);
+      });
+      expect(fetch.mock.calls).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+    await user.click(screen.getByRole("button", { name: "Offer again" }));
+    const phoneAgain = await screen.findByRole("button", { name: "Phone" });
+    expect(screen.getByRole("checkbox", { name: "Include draft text" })).not.toBeChecked();
+    expect(fetch.mock.calls).toHaveLength(3);
+    await user.click(phoneAgain);
+    expect(JSON.parse(String(fetch.mock.calls[3]?.[1]?.body))).toEqual({
+      kind: "offer",
+      deviceId: id,
+      target,
+    });
+    expect(composerThreadDrafts.read("work", id)?.text).toBe("Keep working");
+  });
+
   it("sends a design alone, without the thread's draft", async () => {
     const user = userEvent.setup();
     const target = {

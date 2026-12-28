@@ -25,6 +25,8 @@ import { tShared } from "../language/translate";
 export interface ChosenHostFolder {
   readonly receiptId: string;
   readonly displayName: string;
+  /** Two of the computer's own breadcrumb labels, never an absolute path. */
+  readonly trail?: string;
 }
 
 const SEARCH_PAUSE_MS = 300;
@@ -128,9 +130,13 @@ export function HostFolderBrowser(props: {
       setError(outcome.message);
       return;
     }
+    const parentLabel = result?.breadcrumbs
+      .slice(1)
+      .at(candidate === shown.parent ? -2 : -1)?.label;
     props.onSelected({
       receiptId: outcome.value.receiptId,
       displayName: outcome.value.displayName,
+      ...(parentLabel ? { trail: `${parentLabel} / ${outcome.value.displayName}` } : {}),
     });
   };
 

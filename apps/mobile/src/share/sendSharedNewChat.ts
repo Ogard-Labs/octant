@@ -1,18 +1,21 @@
 import {
-  createMobileChatThread,
+  holdMobileThreadAttachment,
   loadMobileChatThread,
   MobileInboxFailure,
-  sendMobileChatTurn,
+  openMobileWaitingThread,
+  queueMobileMessage,
   type MobileInboxRow,
   type MobileRemoteTransport,
   type RemoteSessionStanding,
 } from "@octant/client-runtime";
+import { MAX_THREAD_MESSAGE_QUEUE_PROMPT_CHARACTERS } from "@octant/contracts/thread-message-queue";
 import { MOBILE_COPY } from "../copy";
 import { uploadStagedThreadAttachments } from "../inbox/thread/uploadThreadAttachment";
 import type { MobileHostHealth } from "../session/MobileHostSessionHub";
 import { evaluateShareHost } from "./shareDestinations";
+import type { ShareDelivery } from "./shareDrafts";
 import type { ValidatedStagedAttachment } from "./shareValidation";
-import { t } from "../language/translate";
+import { spokenLocale, t } from "../language/translate";
 
 export type SendSharedNewChatResult =
   | { readonly status: "sent"; readonly row: MobileInboxRow }
@@ -39,7 +42,7 @@ function titleForSharedChat(
 /**
  * Executes New chat from the "Send to…" sheet when the person taps Send.
  * The thread is created only on Send (so discarding never leaves an empty
- * thread), attachments upload through `uploadMobileChatAttachment`, and
+ * thread), uploads and the first message use stable ids across retries, and
  * unmodified shared text is never marked `typedByPerson`.
  *
  * Refuses stale, unreachable, or restricted computers without sending anything
@@ -54,6 +57,10 @@ export async function sendSharedNewChat(input: {
   readonly prompt: string;
   readonly typedByPerson?: true;
   readonly attachments: ReadonlyArray<ValidatedStagedAttachment>;
+  readonly delivery: ShareDelivery;
+  /** Save each reservation before sending anything the user might retry. */
+  readonly remember: (delivery: ShareDelivery) => Promise<void>;
+  readonly stillWanted: () => boolean;
   readonly onCleanupStaged: () => Promise<void>;
 }): Promise<SendSharedNewChatResult> {
   const eligibility = evaluateShareHost({
@@ -62,7 +69,7 @@ export async function sendSharedNewChat(input: {
     transport: input.transport,
     standing: input.standing,
   });
-  if (!eligibility.enabled || input.transport === undefined) {
+  if (!eligibility.enabled || input.transport?.hostId !== input.hostId) {
     return {
       status: "refused",
       message: eligibility.disabledReason ?? MOBILE_COPY.shareComputerUnreachable,
@@ -73,44 +80,87 @@ export async function sendSharedNewChat(input: {
     return { status: "refused", message: t("Add a message before sending.") };
   }
 
-  try {
-    const thread = await createMobileChatThread({
-      transport: input.transport,
-      title: titleForSharedChat(trimmedPrompt, input.attachments),
-    });
-    const threadId = String(thread.id);
-    const uploaded = await uploadStagedThreadAttachments({
-      mode: "chat",
-      transport: input.transport,
-      threadId,
-      items: input.attachments,
-    });
-    if (uploaded.status === "failed") {
-      return {
-        status: "refused",
-        message: uploaded.rejected ? uploaded.message : MOBILE_COPY.attachFailed,
-      };
-    }
-    await sendMobileChatTurn({
-      transport: input.transport,
-      threadId,
-      expectedVersion: thread.version,
+  // Reject local input before creating a thread or freezing an uncertain send.
+  if (trimmedPrompt.length > MAX_THREAD_MESSAGE_QUEUE_PROMPT_CHARACTERS) {
+    const limit = MAX_THREAD_MESSAGE_QUEUE_PROMPT_CHARACTERS.toLocaleString(spokenLocale());
+    return { status: "refused", message: t`Shorten your message to ${limit} characters or fewer.` };
+  }
+  const { delivery, stillWanted } = input;
+  const original = input.transport;
+  // An attachment picker, sheet lock, or removal of this pairing can occur
+  // between the thread lookup and creation, or between automatic retries.
+  const transport: MobileRemoteTransport = {
+    hostId: original.hostId,
+    authenticatedFetch: async (request) => {
+      if (!stillWanted())
+        throw new MobileInboxFailure("unavailable", MOBILE_COPY.shareComputerUnreachable);
+      return original.authenticatedFetch(request);
+    },
+  };
+  const { threadId, messageId, attachmentIds } = delivery;
+  const unavailable = { status: "refused", message: MOBILE_COPY.shareComputerUnreachable } as const;
+  if (!stillWanted() || attachmentIds.length !== input.attachments.length) return unavailable;
+  const attempted = delivery.attempted
+    ? delivery
+    : { ...delivery, attempted: true, typedByPerson: input.typedByPerson === true };
+  const enqueue = () =>
+    queueMobileMessage({
+      transport,
+      scope: { mode: "chat", threadId },
+      messageId,
       prompt: trimmedPrompt,
-      ...(input.typedByPerson === true ? { typedByPerson: true as const } : {}),
-      ...(uploaded.uploaded.length > 0
-        ? { attachmentIds: uploaded.uploaded.map((item) => item.id) }
-        : {}),
+      attachmentIds,
+      typedByPerson: attempted.typedByPerson,
+      timing: "next-turn",
+      stillWanted,
     });
+  try {
+    await input.remember(delivery);
+    if (!stillWanted()) return unavailable;
+    // After an unanswered send the computer may have consumed the files.
+    // Ask for the same message first. Only upload again if it needs them.
+    let result = delivery.attempted ? await enqueue() : undefined;
+    if (
+      result === undefined ||
+      (result.status === "refused" && result.reason === "content-unavailable")
+    ) {
+      if (!delivery.attempted) {
+        const opened = await openMobileWaitingThread({
+          transport,
+          thread: { mode: "chat", threadId },
+          prompt: trimmedPrompt,
+        });
+        if (opened.status !== "open") return opened.status === "refused" ? opened : unavailable;
+      }
+      for (const [index, attachment] of input.attachments.entries()) {
+        const attachmentId = attachmentIds[index];
+        if (!stillWanted() || attachmentId === undefined) return unavailable;
+        const upload = await holdMobileThreadAttachment("chat", {
+          transport,
+          threadId,
+          attachmentId,
+          displayName: attachment.displayName,
+          mediaType: attachment.mediaType,
+          bytes: attachment.bytes,
+        });
+        if (upload.status === "refused") return upload;
+        if (upload.status === "unreachable")
+          return { status: "refused", message: MOBILE_COPY.attachFailed };
+      }
+      if (!stillWanted()) return unavailable;
+      await input.remember(attempted);
+      if (!stillWanted()) return unavailable;
+      result = await enqueue();
+    }
+    if (result.status !== "queued") return result.status === "refused" ? result : unavailable;
     await input.onCleanupStaged().catch(() => undefined);
     let row: MobileInboxRow = {
       hostId: input.transport.hostId,
       mode: "chat",
       threadId,
-      title: thread.title,
+      title: titleForSharedChat(trimmedPrompt, input.attachments),
       status: "active",
-      freshness: thread.updatedAt,
-      version: thread.version,
-      providerInstanceId: String(thread.providerInstanceId),
+      freshness: new Date().toISOString(),
     };
     try {
       const view = await loadMobileChatThread(input.transport, threadId);

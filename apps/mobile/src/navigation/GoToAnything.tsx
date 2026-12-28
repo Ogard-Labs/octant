@@ -36,6 +36,7 @@ import { LiquidGlassSurface } from "../ui/LiquidGlassSurface";
 import { PointerHover } from "../ui/PointerHover";
 import { SearchProgress, useTranscriptSearch } from "../inbox/TranscriptSearch";
 import { useReviewResumes } from "../pulls/useReviewResumes";
+import { ThreadSearchProvider, useThreadSearchActions } from "../panes/threadSearchActions";
 import type { OpenThread, MobilePullRequestRouteParams } from "./routes";
 import { readingKey } from "../inbox/thread/readingPositions";
 import { activityViews, collectionActivityId, collectionRows } from "../inbox/threadCollections";
@@ -65,7 +66,9 @@ export function GoToAnythingProvider({ children }: { readonly children: ReactNod
   const [query, setQuery] = useState<Search>();
   return (
     <ChangeGoToQuery.Provider value={setQuery}>
-      <GoToQuery.Provider value={query}>{children}</GoToQuery.Provider>
+      <GoToQuery.Provider value={query}>
+        <ThreadSearchProvider>{children}</ThreadSearchProvider>
+      </GoToQuery.Provider>
     </ChangeGoToQuery.Provider>
   );
 }
@@ -92,6 +95,7 @@ interface GoToAnythingProps {
   readonly onOpenActivity: (viewId?: string) => void;
   readonly onOpenSettings: () => void;
   readonly onOpenTodos: () => void;
+  readonly onOpenArtifacts: () => void;
   readonly onOpenAutomations: () => void;
   readonly sidebar?: { readonly open: boolean; readonly toggle: () => void };
 }
@@ -134,6 +138,12 @@ function goToActions(props: GoToAnythingProps): ReadonlyArray<GoToAction> {
       label: MOBILE_SCREEN_TITLES.settings,
       icon: "settings-outline",
       onPress: props.onOpenSettings,
+    },
+    {
+      id: "artifacts",
+      label: MOBILE_SCREEN_TITLES.artifacts,
+      icon: "layers-outline",
+      onPress: props.onOpenArtifacts,
     },
     {
       id: "todos",
@@ -219,12 +229,20 @@ function presentHit(hit: GoToHit, hostLabel: (id: string) => string) {
         heading: MOBILE_COPY.searchMessages,
         label: formatScreenshotSafeLabel(hit.hit.title),
         detail: [
+          hit.hit.field === "canvas"
+            ? MOBILE_COPY.searchCanvas
+            : hit.hit.field === "tool"
+              ? MOBILE_COPY.searchToolOutput
+              : t("Message"),
           formatScreenshotSafeLabel(hostLabel(hit.hit.hostId)),
           formatScreenshotSafeLabel(hit.hit.snippet),
         ]
           .filter(Boolean)
           .join(" · "),
-        icon: "chatbubble-outline" as const,
+        icon:
+          hit.hit.field === "canvas"
+            ? ("layers-outline" as const)
+            : ("chatbubble-outline" as const),
       };
     case "project":
       return {
@@ -240,7 +258,7 @@ function presentHit(hit: GoToHit, hostLabel: (id: string) => string) {
         heading: MOBILE_COPY.goToAnythingThreads,
         label: formatScreenshotSafeLabel(hit.row.title),
         detail: formatScreenshotSafeLabel(hostLabel(hit.row.hostId)) || undefined,
-        icon: "chatbubble-outline" as const,
+        icon: "chatbubbles-outline" as const,
       };
   }
 }
@@ -262,6 +280,7 @@ export function GoToAnything(props: GoToAnythingProps) {
     collections,
   } = useThreadViews();
   const reviews = useReviewResumes();
+  const threadActions = useThreadSearchActions(rows, restricted);
   const hostLabel = useCallback(
     (id: string) => (byHost.get(id)?.hidden.activity.includes("computer") ? "" : computerLabel(id)),
     [byHost, computerLabel],
@@ -354,7 +373,7 @@ export function GoToAnything(props: GoToAnythingProps) {
       ? []
       : goToHits({
           query,
-          actions: projectsOnly ? [] : goToActions(props),
+          actions: projectsOnly ? [] : [...threadActions, ...goToActions(props)],
           rows: projectsOnly ? [] : rows,
           projects,
           hostLabel,
@@ -382,6 +401,12 @@ export function GoToAnything(props: GoToAnythingProps) {
     pending.current = undefined;
     if (!hit) return;
     if (hit.kind === "action") {
+      // Thread actions belong to this exact selection and pairing. Never map
+      // a stale choice to a same-named action in a newly opened thread.
+      if (threadActions.includes(hit.action)) {
+        hit.action.onPress();
+        return;
+      }
       goToActions(props)
         .find((action) => action.id === hit.action.id)
         ?.onPress();
@@ -591,7 +616,11 @@ export function GoToAnything(props: GoToAnythingProps) {
           <ScrollView keyboardShouldPersistTaps="handled" style={styles.list}>
             <SearchProgress
               search={overflow ? { ...search, truncated: true } : search}
-              label={(id) => (byHost.has(id) && hostLabel(id)) || t("Computer")}
+              label={(id) =>
+                (hosts.some((host) => host.hostId === id) &&
+                  formatScreenshotSafeLabel(hostLabel(id))) ||
+                t("Computer")
+              }
             />
             {query !== undefined &&
             hits.length === 0 &&

@@ -241,7 +241,7 @@ export function PendingQuestionCards(props: PendingQuestionCardsProps) {
           return null;
         const key = draftKeyOf(props.transport, request);
         return (
-          <AskSlot key={key}>
+          <AskSlot key={key} requestId={String(request.answer.requestId)}>
             <QuestionnaireCard
               ask={
                 request.questionnaire === undefined

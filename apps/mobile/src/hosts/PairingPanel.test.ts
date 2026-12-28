@@ -10,6 +10,7 @@ import { PairingPanel, type PairingPanelProps } from "./PairingPanel";
 
 const pairing = vi.hoisted(() => ({
   finish: vi.fn(async () => true),
+  expired: false,
 }));
 vi.mock("@octant/client-runtime", async () => {
   const actual = await vi.importActual<Record<string, unknown>>("@octant/client-runtime");
@@ -29,9 +30,14 @@ vi.mock("@octant/client-runtime", async () => {
         ticketId: "t",
         origin: "https://computer.example",
         hostDisplayName: "Studio Mac",
+        deviceLabel: "Test phone",
+        expiresAt: "2026-11-12T18:23:00Z",
         hostKeyFingerprint: "fp",
       }),
-      pollPairingStatus: async () => ({ kind: "approved", approval }),
+      pollPairingStatus: async () =>
+        pairing.expired
+          ? { kind: "failed", category: "expired", message: "Expired" }
+          : { kind: "approved", approval },
     }),
   };
 });
@@ -74,6 +80,7 @@ afterEach(() => {
   for (const root of roots.splice(0)) act(() => root.unmount());
   document.body.replaceChildren();
   system.openSettings.mockClear();
+  pairing.expired = false;
   system.permission = { granted: false, canAskAgain: true };
 });
 
@@ -123,6 +130,23 @@ function disabled(host: HTMLElement, testID: string): boolean {
 }
 
 describe("pairing a phone by code or link", () => {
+  it("keeps the computer name after expiry and discards the spent ticket before offering a fresh scan", async () => {
+    pairing.expired = true;
+    const host = show();
+    await press(host, "mobile-pairing-use-link");
+    await type(host, "mobile-pairing-link", "https://computer.example/#ticket");
+    await press(host, "mobile-pairing-start");
+    expect(find(host, "mobile-pairing-scope")?.textContent).toContain(
+      "Test phone · Choose access on the computer · Request expires",
+    );
+    await press(host, "mobile-pairing-poll");
+    expect(find(host, "mobile-pairing-expired")?.textContent).toContain("Studio Mac");
+    expect(find(host, "mobile-pairing-scan")?.textContent).toContain("Scan a new code");
+    expect(find(host, "mobile-pairing-poll")).toBeNull();
+    expect(disabled(host, "mobile-pairing-start")).toBe(true);
+    const field = find(host, "mobile-pairing-link");
+    expect(field instanceof HTMLInputElement && field.value).toBe("");
+  });
   it("keeps Start pairing disabled until the code field has text", async () => {
     const host = show();
     await press(host, "mobile-pairing-enter-code");

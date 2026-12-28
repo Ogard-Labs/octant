@@ -54,7 +54,9 @@ export function NextThreadButton(props: {
   return (
     <LiquidGlassSurface interactive radius={BUTTON_HEIGHT / 2}>
       <Pressable
-        accessibilityLabel={props.answered ? t`Answered. Next: ${title}` : t`Next: ${title}`}
+        accessibilityLabel={
+          props.answered ? t`Answered. Next: ${title}` : t`Open next request · ${title}`
+        }
         accessibilityRole="button"
         onPress={props.onOpen}
         style={({ pressed }) => [styles.button, pressed ? styles.pressed : null]}
@@ -65,7 +67,7 @@ export function NextThreadButton(props: {
           numberOfLines={1}
           style={[styles.word, { color: colors.textPrimary }]}
         >
-          {props.answered ? t`Next: ${title}` : t("Next")}
+          {props.answered ? t`Next: ${title}` : t("Next request")}
         </Text>
         <Icon color={colors.accent} name="arrow-forward" size={15} />
       </Pressable>
@@ -142,6 +144,8 @@ export interface DecisionReviewControl {
   readonly label: string;
   readonly action: string;
   readonly waiting?: boolean;
+  readonly requestId?: string | undefined;
+  readonly reviewId?: string | undefined;
   readonly onPress: () => void;
 }
 

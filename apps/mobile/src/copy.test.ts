@@ -22,6 +22,7 @@ describe("mobile package identity", () => {
       threads: "Threads",
       inbox: "Inbox",
       activity: "Activity",
+      artifacts: "Artifacts",
       pullRequests: "Pull requests",
       thread: "Thread",
       settings: "Settings",

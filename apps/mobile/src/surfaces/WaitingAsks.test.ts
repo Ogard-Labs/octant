@@ -64,6 +64,7 @@ afterEach(async () => {
 const ask = (name: string) =>
   createElement(AskSlot, {
     key: name,
+    requestId: name,
     children: createElement(
       "div",
       { "data-ask": name },
@@ -105,6 +106,29 @@ it("only animates the incoming request and stops immediately for Reduce Motion",
   await press(host, "mobile-thread-asks-next");
   expect(entry).toHaveBeenCalledTimes(2);
   expect(shown(host)).toEqual(["question"]);
+});
+
+it("leaves a listed decision without a matching card to the hint, even with another approval", async () => {
+  const changed = vi.fn();
+  const host = await draw(
+    createElement(WaitingAsks, {
+      children: [ask("approval")],
+      review: "waiting",
+      reviewId: "decision",
+      onWaitingChange: changed,
+    }),
+  );
+  expect(shown(host)).toEqual([]);
+  expect(changed).toHaveBeenLastCalledWith(false);
+});
+
+it("selects the requested card regardless of arrival order and leaves a resolved review empty", async () => {
+  const review = (children: ReactNode, state: "waiting" | "completed" = "waiting") =>
+    draw(createElement(WaitingAsks, { children, requestId: "b", review: state }));
+  expect(shown(await review([ask("a")]))).toEqual([]);
+  expect(shown(await review([ask("a"), ask("b")]))).toEqual(["b"]);
+  expect(shown(await review([ask("a"), ask("c")]))).toEqual([]);
+  expect(shown(await review([ask("a"), ask("b")], "completed"))).toEqual([]);
 });
 
 it("shows the oldest of several asks with its place in the count, and steps to the others", async () => {

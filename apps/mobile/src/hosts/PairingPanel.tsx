@@ -29,6 +29,8 @@ import { mobileRadii, mobileSpacing, mobileTypography } from "../theme/tokens";
 import { finishLiveMobilePairing } from "../session/mobileSessionLifecycle";
 import type { MobileHostRegistry } from "./HostRegistry";
 import { t, tShared } from "../language/translate";
+import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
+import { messageTime } from "../ui/turnTime";
 
 export interface PairedHost {
   readonly hostId: string;
@@ -74,6 +76,7 @@ type PairingPhase =
   | { readonly kind: "idle" }
   | { readonly kind: "working"; readonly message: string }
   | PendingPhase
+  | { readonly kind: "expired"; readonly computer: string }
   | { readonly kind: "approved"; readonly message: string }
   | { readonly kind: "failed"; readonly message: string };
 
@@ -331,6 +334,16 @@ export function PairingPanel(props: PairingPanelProps) {
         return;
       }
       if (status.kind === "failed") {
+        if (status.category === "expired") {
+          // An expired claim cannot be corrected. Keep its display name only.
+          setPairingCode("");
+          setLinkInput("");
+          setPhase({
+            kind: "expired",
+            computer: formatScreenshotSafeLabel(current.claim.hostDisplayName),
+          });
+          return;
+        }
         if (pairingStatusFailureKeepsClaim(status)) {
           keepPending(status.message, status.category === "rate-limited");
           return;
@@ -441,7 +454,9 @@ export function PairingPanel(props: PairingPanelProps) {
         style={styles.button}
         testID="mobile-pairing-scan"
       >
-        <Text style={styles.buttonLabel}>{t("Scan QR code")}</Text>
+        <Text style={styles.buttonLabel}>
+          {phase.kind === "expired" ? t("Scan a new code") : t("Scan QR code")}
+        </Text>
       </Pressable>
       <Pressable
         accessibilityRole="button"
@@ -519,6 +534,13 @@ export function PairingPanel(props: PairingPanelProps) {
       {phase.kind === "pending" ? (
         <View style={styles.statusBox}>
           <Text style={styles.statusTitle}>{MOBILE_COPY.pairApproveTitle}</Text>
+          <Text style={styles.statusBody} testID="mobile-pairing-scope">
+            {[
+              phase.claim.deviceLabel || defaultDeviceLabel,
+              t("Choose access on the computer"),
+              t`Request expires ${messageTime(phase.claim.expiresAt, new Date())}`,
+            ].join(" · ")}
+          </Text>
           <Text style={styles.statusBody}>{MOBILE_COPY.pairCompareHint}</Text>
           <Text style={styles.statusBody}>
             {t`Comparison code ${phase.claim.comparisonCode} · ${phase.claim.hostDisplayName}`}
@@ -572,12 +594,17 @@ export function PairingPanel(props: PairingPanelProps) {
   // starting over. A Try again step that rebuilt the fields used to lose it.
   const body = (
     <>
+      {phase.kind === "expired" ? (
+        <Text accessibilityLiveRegion="polite" style={styles.error} testID="mobile-pairing-expired">
+          {t`The code for ${phase.computer} expired. Create a new one on that computer.`}
+        </Text>
+      ) : null}
       {phase.kind === "failed" ? (
         <Text accessibilityLiveRegion="polite" style={styles.error} testID="mobile-pairing-failed">
           {tShared(phase.message)}
         </Text>
       ) : null}
-      {phase.kind === "idle" || phase.kind === "failed" ? fields : null}
+      {phase.kind === "idle" || phase.kind === "failed" || phase.kind === "expired" ? fields : null}
       {status}
     </>
   );

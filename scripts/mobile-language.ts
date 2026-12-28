@@ -10,45 +10,45 @@
  * as in use while its wording stands in their source.
  */
 import { readdirSync, readFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import { parseSync, Visitor } from "vite";
 import { join, relative, resolve } from "node:path";
-import type * as TypeScript from "typescript";
 
 const repository = resolve(import.meta.dirname, "..");
 const phone = join(repository, "apps/mobile");
-// The phone's own compiler; the repository's newer one has no parser API.
-const ts = createRequire(join(phone, "package.json"))("typescript") as typeof TypeScript;
 
+/** Vite's parser handles the TS and TSX sources even when the compiler is native. */
 export function phrasesIn(source: string, fileName: string): ReadonlyArray<string> {
-  const file = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true);
-  const phrases: Array<string> = [];
-  const visit = (node: TypeScript.Node): void => {
-    if (ts.isCallExpression(node) && node.expression.getText(file) === "t") {
-      const [phrase] = node.arguments;
-      if (phrase !== undefined && ts.isStringLiteralLike(phrase)) phrases.push(phrase.text);
-    } else if (ts.isCallExpression(node) && node.expression.getText(file) === "tSense") {
-      const [word, sense] = node.arguments;
-      if (word !== undefined && sense !== undefined)
-        phrases.push(
-          `${ts.isStringLiteralLike(word) ? word.text : ""} (${ts.isStringLiteralLike(sense) ? sense.text : ""})`,
-        );
-    } else if (
-      ts.isTaggedTemplateExpression(node) &&
-      ["t", "say"].includes(node.tag.getText(file))
-    ) {
-      const { template } = node;
+  const phrases: string[] = [];
+  const parsed = parseSync(fileName, source);
+  const visitor = new Visitor({
+    CallExpression(node) {
+      if (node.callee.type !== "Identifier") return;
+      const words = node.callee.name;
+      if (words !== "t" && words !== "tSense") return;
+      const [word, sense] = node.arguments.map((arg) => {
+        if (arg.type === "Literal" && typeof arg.value === "string") return arg.value;
+        if (arg.type === "TemplateLiteral" && arg.expressions.length === 0)
+          return arg.quasis[0]?.value.cooked;
+        return undefined;
+      });
+      if (word == null) return;
+      if (words === "t") phrases.push(word);
+      else if (sense != null) phrases.push(`${word} (${sense})`);
+    },
+    TaggedTemplateExpression(node) {
+      if (node.tag.type !== "Identifier" || (node.tag.name !== "t" && node.tag.name !== "say"))
+        return;
       phrases.push(
-        ts.isNoSubstitutionTemplateLiteral(template)
-          ? template.text
-          : template.templateSpans.reduce(
-              (phrase, span, index) => `${phrase}{${index}}${span.literal.text}`,
-              template.head.text,
-            ),
+        node.quasi.quasis
+          .map(
+            (part, index) =>
+              (index === 0 ? "" : `{${index - 1}}`) + (part.value.cooked ?? part.value.raw),
+          )
+          .join(""),
       );
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(file);
+    },
+  });
+  visitor.visit(parsed.program);
   return phrases;
 }
 

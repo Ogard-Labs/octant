@@ -1,5 +1,7 @@
 import {
   MAX_MOBILE_SUBAGENT_NOTE_CHARACTERS,
+  mobileWaitingAskLine,
+  type MobileInboxRow,
   type MobileLiveTask,
   type MobileProviderDirectoryEntry,
   type MobileSubagent,
@@ -9,20 +11,24 @@ import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } fro
 import { Text, TextInput } from "../ui/Text";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
+import { GOAL_COPY } from "../goal/goalCopy";
+import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { BottomSheet } from "../ui/BottomSheet";
 import { ComposerSurface } from "../ui/ComposerSurface";
 import { Icon } from "../ui/Icon";
+import { ListRow } from "../ui/NativeChrome";
 import {
-  orderedSubagents,
+  groupSubagents,
   subagentRouteLabel,
   subagentRunTime,
   subagentStatus,
   subagentTitle,
   subagentsPillLabel,
+  workerRequests,
   type SubagentTone,
 } from "./subagentsPresentation";
 import type { ThreadSubagents } from "./useThreadSubagents";
-import { tShared } from "../language/translate";
+import { t, tShared } from "../language/translate";
 
 function useNow(ticking: boolean): number {
   const [now, setNow] = useState(() => Date.now());
@@ -102,6 +108,11 @@ export function SubagentsSheet(props: {
   /** Set until a read has answered, so an empty list is not taken for none. */
   readonly unanswered?: ThreadSubagents["unanswered"];
   readonly providerDirectory: ReadonlyArray<MobileProviderDirectoryEntry>;
+  readonly goal?: { readonly detail: string; readonly onOpen: () => void } | undefined;
+  readonly selectedThread?: MobileInboxRow | undefined;
+  readonly threadRows?: ReadonlyArray<MobileInboxRow> | undefined;
+  readonly onOpenThread?: ((row: MobileInboxRow) => void) | undefined;
+  readonly onOpenRequest?: (() => void) | undefined;
   /** Absent where this device may not stop anything. */
   readonly onStop?: ((subagent: MobileSubagent) => Promise<string | undefined>) | undefined;
   readonly onStopLiveTasks?: (() => Promise<string | undefined>) | undefined;
@@ -113,6 +124,7 @@ export function SubagentsSheet(props: {
   const { colors } = useTheme();
   const toneColour = useToneColour();
   const [openId, setOpenId] = useState<string>();
+  const [showFinished, setShowFinished] = useState(false);
   const [stopping, setStopping] = useState(false);
   const [notice, setNotice] = useState<string>();
   // The unsent note belongs to the subagent that is open and to this sheet's
@@ -120,15 +132,26 @@ export function SubagentsSheet(props: {
   const [note, setNote] = useState("");
   const [noteSending, setNoteSending] = useState(false);
   const [noteSent, setNoteSent] = useState(false);
-  const ordered = useMemo(() => orderedSubagents(props.subagents), [props.subagents]);
-  const open = ordered.find((subagent) => subagent.id === openId);
-  const now = useNow(
-    props.visible && ordered.some((s) => subagentStatus(s.status).tone === "working"),
+  const groups = useMemo(() => groupSubagents(props.subagents), [props.subagents]);
+  const byId = useMemo(
+    () => new Map(props.subagents.map((subagent) => [subagent.id, subagent])),
+    [props.subagents],
   );
+  const workers = useMemo(
+    () =>
+      props.visible && props.onOpenThread !== undefined
+        ? workerRequests(props.selectedThread, props.threadRows)
+        : [],
+    [props.visible, props.onOpenThread, props.selectedThread, props.threadRows],
+  );
+  const foldFinished = props.subagents.length > 4 && groups.finished.length > 0;
+  const open = openId === undefined ? undefined : byId.get(openId);
+  const now = useNow(props.visible && (groups.waiting.length > 0 || groups.working.length > 0));
 
   useEffect(() => {
     if (!props.visible) {
       setOpenId(undefined);
+      setShowFinished(false);
       setNotice(undefined);
     }
   }, [props.visible]);
@@ -172,10 +195,16 @@ export function SubagentsSheet(props: {
       },
     ]);
 
+  const owner = (subagent: MobileSubagent) => {
+    const parent = subagent.parentId === undefined ? undefined : byId.get(subagent.parentId);
+    return parent === undefined ? undefined : t`From ${subagentTitle(parent)}`;
+  };
   const row = (subagent: MobileSubagent) => {
     const status = subagentStatus(subagent.status);
     const route = subagentRouteLabel(subagent, props.providerDirectory);
     const time = subagentRunTime(subagent, now);
+    const latest = subagent.latest ?? subagent.result;
+    const parent = owner(subagent);
     return (
       <Pressable
         accessibilityRole="button"
@@ -194,7 +223,10 @@ export function SubagentsSheet(props: {
         <View style={[styles.dot, { backgroundColor: toneColour(status.tone) }]} />
         <View style={styles.rowBody}>
           <View style={styles.rowHead}>
-            <Text numberOfLines={1} style={[styles.rowTitle, { color: colors.textPrimary }]}>
+            <Text
+              numberOfLines={status.tone === "failed" || subagent.status === "waiting" ? 2 : 1}
+              style={[styles.rowTitle, { color: colors.textPrimary }]}
+            >
               {subagentTitle(subagent)}
             </Text>
             {time.length === 0 ? null : (
@@ -207,9 +239,14 @@ export function SubagentsSheet(props: {
             <Text style={{ color: toneColour(status.tone) }}>{status.label}</Text>
             {route.length === 0 ? "" : ` · ${route}`}
           </Text>
-          {subagent.latest === undefined ? null : (
+          {parent === undefined ? null : (
+            <Text numberOfLines={1} style={[styles.meta, { color: colors.textSecondary }]}>
+              {parent}
+            </Text>
+          )}
+          {latest === undefined ? null : (
             <Text numberOfLines={2} style={[styles.latest, { color: colors.textSecondary }]}>
-              {subagent.latest}
+              {latest}
             </Text>
           )}
         </View>
@@ -221,6 +258,7 @@ export function SubagentsSheet(props: {
     const status = subagentStatus(subagent.status);
     const route = subagentRouteLabel(subagent, props.providerDirectory);
     const time = subagentRunTime(subagent, now);
+    const parent = owner(subagent);
     const onStop = props.onStop;
     const onSteer = props.onSteer;
     const over = note.length - MAX_MOBILE_SUBAGENT_NOTE_CHARACTERS;
@@ -248,6 +286,9 @@ export function SubagentsSheet(props: {
           <Text style={{ color: toneColour(status.tone) }}>{status.label}</Text>
           {[time, route].filter((part) => part.length > 0).map((part) => ` · ${part}`)}
         </Text>
+        {parent === undefined ? null : (
+          <Text style={[styles.meta, { color: colors.textSecondary }]}>{parent}</Text>
+        )}
         {subagent.result === undefined && subagent.latest === undefined ? null : (
           <>
             <Text style={[styles.section, { color: colors.textSecondary }]}>
@@ -346,7 +387,59 @@ export function SubagentsSheet(props: {
           detail(open)
         ) : (
           <>
-            {ordered.length > 0 || props.liveTasks.length > 0 ? null : props.unanswered ===
+            {props.onOpenRequest === undefined ? null : (
+              <ListRow
+                label={t("Review request")}
+                detail={
+                  props.selectedThread?.waitingAsk === undefined
+                    ? undefined
+                    : tShared(mobileWaitingAskLine(props.selectedThread.waitingAsk))
+                }
+                detailLines={2}
+                icon="chatbubble-outline"
+                iconColor={colors.warning}
+                onPress={() => {
+                  props.onClose();
+                  props.onOpenRequest?.();
+                }}
+                testID="mobile-subagents-request"
+              />
+            )}
+            {workers.map((worker) => (
+              <ListRow
+                key={worker.threadId}
+                label={formatScreenshotSafeLabel(worker.title)}
+                detail={
+                  worker.waitingAsk === undefined
+                    ? t("Needs you")
+                    : tShared(mobileWaitingAskLine(worker.waitingAsk))
+                }
+                detailLines={2}
+                icon="people-outline"
+                iconColor={colors.warning}
+                onPress={() => {
+                  props.onClose();
+                  props.onOpenThread?.(worker);
+                }}
+                testID={`mobile-subagents-worker-${worker.threadId}`}
+              />
+            ))}
+            {groups.waiting.map(row)}
+            {groups.failed.map(row)}
+            {props.goal === undefined ? null : (
+              <ListRow
+                label={GOAL_COPY.title}
+                detail={props.goal.detail}
+                detailLines={2}
+                icon="flag-outline"
+                onPress={() => {
+                  props.onClose();
+                  props.goal?.onOpen();
+                }}
+                testID="mobile-subagents-goal"
+              />
+            )}
+            {props.subagents.length > 0 || props.liveTasks.length > 0 ? null : props.unanswered ===
               "reading" ? (
               <ActivityIndicator color={colors.accent} style={{ marginVertical: space.lg }} />
             ) : (
@@ -356,7 +449,26 @@ export function SubagentsSheet(props: {
                   : MOBILE_COPY.subagentsEmpty}
               </Text>
             )}
-            {ordered.map(row)}
+            {groups.working.map(row)}
+            {foldFinished ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ expanded: showFinished }}
+                onPress={() => setShowFinished((previous) => !previous)}
+                style={styles.disclosure}
+                testID="mobile-subagents-finished"
+              >
+                <Text style={[styles.rowTitle, { color: colors.textSecondary }]}>
+                  {t`${groups.finished.length} finished`}
+                </Text>
+                <Icon
+                  color={colors.textSecondary}
+                  name={showFinished ? "chevron-down" : "chevron-forward"}
+                  size={15}
+                />
+              </Pressable>
+            ) : null}
+            {foldFinished && !showFinished ? null : groups.finished.map(row)}
             {props.truncated === true ? (
               <Text
                 style={[typography.caption, { color: colors.textSecondary }]}
@@ -421,6 +533,7 @@ const styles = StyleSheet.create({
   },
   pillText: { fontSize: typography.caption.fontSize, fontWeight: "500" },
   content: { paddingHorizontal: space.md, paddingBottom: space.xl },
+  disclosure: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: space.sm },
   row: {
     flexDirection: "row",
     alignItems: "flex-start",

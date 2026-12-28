@@ -2,6 +2,7 @@ import type { KeptPairing } from "../inbox/keptThreads";
 import { inboxRowFromDeepLinkTarget } from "./deepLinkNavigation";
 import type { CarriedPage, PhoneStack } from "./layoutCrossing";
 import type { MobileStackParams } from "./routes";
+import { t } from "../language/translate";
 
 /** The active place only, in memory for the next unlock of this running app. */
 export interface UnlockLocation {
@@ -70,9 +71,11 @@ export function rememberLocation(
         if (paired(hostId)) pages.push({ name, params: { hostId, automationId } });
         break;
       }
+      case "overview":
       case "newThread":
       case "archived":
       case "todos":
+      case "artifacts":
       case "automations":
       case "usage":
         pages.push({ name });
@@ -97,4 +100,18 @@ export function locationAfterUnlock(
     ),
   );
   return stillPaired ? location.stack : undefined;
+}
+
+/** A different pairing must never inherit a private destination or its title. */
+export function resumeAfterUnlock(
+  saved: UnlockLocation | undefined,
+  hosts: ReadonlyArray<KeptPairing>,
+  pending: boolean,
+  unreadable: boolean,
+) {
+  if (!saved || pending) return undefined;
+  const stack = unreadable ? undefined : locationAfterUnlock(saved, hosts);
+  return stack === undefined
+    ? { notice: t("The previous page is unavailable. Choose where to continue.") }
+    : { stack };
 }

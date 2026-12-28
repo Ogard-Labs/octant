@@ -12,6 +12,7 @@ import {
   type ThemeScheme,
 } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
+import { t } from "../language/translate";
 import { askFirst } from "../ui/askFirst";
 import { BottomSheet } from "../ui/BottomSheet";
 import { Icon } from "../ui/Icon";
@@ -65,11 +66,12 @@ const NAME_MAX = 32;
 
 /** Where a person makes a theme of their own, with the result in sight all the way. */
 export function ThemeBuilderSheet(props: ThemeBuilderSheetProps) {
-  const { colors, increasedContrast, scheme } = useTheme();
+  const { colors, increasedContrast, reduceTransparency, scheme } = useTheme();
   const { height } = useWindowDimensions();
   const [start] = useState(props.start);
   const [draft, setDraft] = useState(props.draft ?? props.start);
   const [previewScheme, setPreviewScheme] = useState<ThemeScheme>(scheme);
+  const [previewWide, setPreviewWide] = useState(false);
   const { onChange } = props;
   useEffect(() => onChange?.(draft), [draft, onChange]);
   const change = (part: Partial<MobileCustomTheme>) =>
@@ -86,7 +88,15 @@ export function ThemeBuilderSheet(props: ThemeBuilderSheetProps) {
       StyleSheet.create({
         page: { flex: 1 },
         top: { paddingHorizontal: space.md, paddingBottom: space.md, gap: 12 },
-        controls: { flexDirection: "row", alignItems: "center", gap: 12 },
+        controls: { flexDirection: "row", alignItems: "center", gap: space.sm },
+        previewSize: {
+          width: 44,
+          height: 44,
+          alignItems: "center",
+          justifyContent: "center",
+          borderRadius: radii.pill,
+          backgroundColor: colors.control,
+        },
         mode: { flex: 1 },
         surprise: {
           minHeight: 44,
@@ -186,9 +196,11 @@ export function ThemeBuilderSheet(props: ThemeBuilderSheetProps) {
         colors={preview}
         effect={draft.effect}
         picture={increasedContrast ? "plain" : draft.picture}
+        reduceTransparency={reduceTransparency}
         scheme={previewScheme}
         testID="mobile-theme-builder-preview"
         title={name}
+        wide={previewWide}
       />
       <View style={styles.controls}>
         <View style={styles.mode}>
@@ -200,6 +212,19 @@ export function ThemeBuilderSheet(props: ThemeBuilderSheetProps) {
             testID="mobile-theme-builder-preview-mode"
           />
         </View>
+        <Pressable
+          accessibilityLabel={previewWide ? t("Show phone preview") : t("Show wide preview")}
+          accessibilityRole="button"
+          onPress={() => setPreviewWide((wide) => !wide)}
+          style={({ pressed }) => [styles.previewSize, pressed ? styles.pressed : null]}
+          testID="mobile-theme-builder-preview-size"
+        >
+          <Icon
+            color={colors.textPrimary}
+            name={previewWide ? "phone-portrait-outline" : "desktop-outline"}
+            size={20}
+          />
+        </Pressable>
         <Pressable
           accessibilityHint={MOBILE_COPY.themeBuilderShuffleHint}
           accessibilityLabel={MOBILE_COPY.themeBuilderShuffle}

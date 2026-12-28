@@ -182,7 +182,7 @@ function VisitorShare(props: Parameters<typeof VisitorShareSheet>[0]) {
   return (
     <ScrollView contentContainerStyle={styles.content}>
       <Text style={[styles.lead, { color: colors.textSecondary }]}>
-        {THREAD_SHARE_COPY.visitorLead(props.title)}
+        {THREAD_SHARE_COPY.visitorLead(props.title, host)}
       </Text>
       {setup === undefined || setup === "ready" ? null : (
         <ListSection testID={`mobile-visitor-${setup}`}>

@@ -169,6 +169,16 @@ it("names every place on an iPad's floating bar, which speaks a tab's title and 
   ]);
 });
 
+it("expands the bar on return to a short root list", async () => {
+  await render(vi.fn(), { active: "inbox", atRoot: true });
+  expect(native.host).toMatchObject({ ios: { tabBarMinimizeBehavior: "never" } });
+});
+
+it("lets a long list minimize while scrolling away from the top", async () => {
+  await render(vi.fn(), { active: "threads", atRoot: true, rootScrolled: true });
+  expect(native.host).toMatchObject({ ios: { tabBarMinimizeBehavior: "onScrollDown" } });
+});
+
 it("keeps a phone's bar to icons, each place named only to VoiceOver", async () => {
   await render(vi.fn());
   const { lightColors } = await import("../../design-system/tokens");

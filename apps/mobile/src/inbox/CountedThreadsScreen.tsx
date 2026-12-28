@@ -9,7 +9,7 @@ import { ScreenHeader } from "../navigation/ScreenHeader";
 import { inboxCountedRows } from "./inboxWorkPresentation";
 import { EmptyPlace } from "../ui/EmptyPlace";
 import type { MobileIconName } from "../ui/symbols";
-import { useThreadViews } from "./useThreadViews";
+import { useOverviewThreads } from "./useOverviewThreads";
 import { useMobileThreads } from "./MobileThreadsContext";
 import { useFollowThreadList } from "./useFollowThreadList";
 import { useMinute } from "./useMinute";
@@ -51,7 +51,7 @@ export function CountedThreadsScreen(props: {
   readonly onOpenThread: (row: MobileInboxRow) => void;
 }) {
   const { loading, refreshIfStale } = useMobileThreads();
-  const { rows } = useThreadViews().focus;
+  const { rows, selected } = useOverviewThreads();
   useFollowThreadList();
   useFocusEffect(
     useCallback(() => {
@@ -74,7 +74,11 @@ export function CountedThreadsScreen(props: {
   const selection = useThreadSelection(items);
   return (
     <ScreenBody style={{ flex: 1 }} testID="mobile-counted-threads">
-      <ScreenHeader selection={selection} title={COUNTED[props.view].title} />
+      <ScreenHeader
+        selection={selection}
+        subtitle={selected?.label}
+        title={COUNTED[props.view].title}
+      />
       <ThreadList
         selection={selection}
         contentContainerStyle={styles.content}

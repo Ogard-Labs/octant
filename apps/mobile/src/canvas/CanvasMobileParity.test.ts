@@ -13,6 +13,9 @@ import {
 } from "@octant/contracts";
 import { onboardingWorkshopWhiteboardExample } from "@octant/domain";
 import { ThemeProvider } from "../../design-system/theme";
+import { darkColors } from "../../design-system/tokens";
+import { canvasDrawing } from "./canvasDrawing";
+import { readingAnchor } from "./canvasReadingPlace";
 import {
   addBoardCard,
   addBoardColumn,
@@ -23,12 +26,19 @@ import {
   removeBoardColumn,
   renameBoardColumn,
 } from "./canvasBoardEdits";
+import { OnWorkbenchStage } from "../navigation/stageBar";
+import { NEW_BUTTON_CLEARANCE } from "../navigation/places";
+import { artifactPreviewImage } from "./ArtifactRows";
+import { ArtifactScroll, OnArtifactPage } from "./ArtifactScroll";
 import { CanvasDetailView } from "./CanvasDetailView";
 import { CanvasWhiteboardView } from "./CanvasWhiteboardView";
 import { formatCanvasSnapshot } from "./canvasSnapshot";
 
 vi.mock("react-native", () => vi.importActual("react-native-web"));
 vi.mock("expo-blur", () => ({ BlurView: () => null }));
+vi.mock("react-native-safe-area-context", async () => ({
+  SafeAreaView: (await import("react-native")).View,
+}));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 const clipboardMock = vi.hoisted(() => ({
   copied: [] as string[],
@@ -272,7 +282,556 @@ describe("Canvas board edit helpers and snapshot formatting", () => {
   });
 });
 
+describe("artifact reading on a paired phone", () => {
+  function versionWith(blocks: ReadonlyArray<Record<string, unknown>>) {
+    const version = sampleVersion(2);
+    return decodeCanvasVersion({
+      ...version,
+      definition: {
+        ...version.definition,
+        blocks: blocks.map((block) => ({ schemaVersion: CANVAS_SCHEMA_VERSION, ...block })),
+      },
+    });
+  }
+  function reader(
+    version: ReturnType<typeof sampleVersion>,
+    respond?: (path: string, body?: string) => Response | undefined,
+  ) {
+    const requests: string[] = [];
+    const transport: MobileRemoteTransport = {
+      hostId: "11111111-1111-4111-8111-111111111111",
+      authenticatedFetch: async ({ path, body }) => {
+        requests.push(path);
+        const specific = respond?.(path, typeof body === "string" ? body : undefined);
+        if (specific) return specific;
+        if (path.startsWith("/api/canvas/get?")) return Response.json({ kind: "ready", version });
+        return new Response(null, { status: 403 });
+      },
+    };
+    const open = (offlineDemo = false) =>
+      renderView(
+        createElement(CanvasDetailView, {
+          transport,
+          canvasId,
+          offlineDemo,
+          origin: "https://host.example",
+          actsAsHostPerson: false,
+          watchingOnly: true,
+          stale: false,
+          initialTags: [],
+        }),
+      );
+    return { transport, requests, open };
+  }
+
+  it("keeps decision forms read-only if answers cannot be read on this connection", async () => {
+    const version = versionWith([
+      {
+        kind: "choice",
+        blockId: "plan",
+        prompt: "Plan",
+        questions: [
+          {
+            id: "scope",
+            prompt: "How far?",
+            selection: "single",
+            options: [
+              { id: "one", label: "One" },
+              { id: "many", label: "Many" },
+            ],
+          },
+        ],
+      },
+    ]);
+    const { transport, requests } = reader(version, (path) =>
+      path.startsWith("/api/canvas/choice-answers?")
+        ? Response.json({ kind: "unauthorized", canvasId })
+        : undefined,
+    );
+    await renderView(
+      createElement(CanvasDetailView, {
+        transport,
+        canvasId,
+        initialTags: [],
+        actsAsHostPerson: true,
+        watchingOnly: false,
+        stale: false,
+      }),
+    );
+    expect(query("mobile-canvas-answers-unavailable")).not.toBeNull();
+    expect(query("mobile-canvas-choice-submit-plan")).toBeNull();
+    expect(document.body.textContent).toContain("Read only");
+    expect(requests.some((path) => path.includes("answers-revise"))).toBe(false);
+  });
+
+  it("keeps versions separate and read only, compares their actual blocks, and never posts choices or approvals", async () => {
+    const version = sampleVersion(2);
+    const latency = {
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blockId: "ops-latency",
+      kind: "metric",
+      label: "p95 latency",
+      value: 212,
+      unit: "ms",
+    };
+    const current = decodeCanvasVersion({
+      ...version,
+      definition: { ...version.definition, blocks: [...version.definition.blocks, latency] },
+    });
+    const earlierId = "20000000-0000-4000-8000-000000000605";
+    const earlier = decodeCanvasVersion({
+      ...current,
+      sequence: 1,
+      versionId: earlierId,
+      definition: {
+        ...current.definition,
+        title: "Earlier brief",
+        blocks: [...current.definition.blocks.slice(0, 1), { ...latency, value: 230 }],
+      },
+    });
+    const { open, requests } = reader(current, (path) => {
+      if (path.startsWith("/api/canvas/history?"))
+        return Response.json({
+          kind: "ready",
+          history: {
+            canvasId,
+            currentVersionId: versionId,
+            entries: [
+              {
+                versionId: earlierId,
+                sequence: 1,
+                schemaVersion: CANVAS_SCHEMA_VERSION,
+                title: earlier.definition.title,
+                createdAt: now,
+                createdBy: current.createdBy,
+                providerInstanceId: current.definition.provenance.providerInstanceId,
+                modelId: "gpt-5",
+              },
+            ],
+          },
+        });
+      if (path.includes("versionId=" + earlierId))
+        return Response.json({ kind: "ready", version: earlier });
+    });
+    await open();
+    expect(requests.some((path) => path.includes("history"))).toBe(false);
+    await press("mobile-canvas-open-history");
+    await press("mobile-canvas-version-1");
+    const view = byTestId("mobile-canvas-full-view");
+    expect(view.textContent).toContain("Version 1 · Read only");
+    expect(view.textContent).toContain("What changed");
+    expect(view.textContent).toContain("p95 latency · 230 ms → 212 ms");
+    expect(view.textContent).not.toContain("ops-latency");
+    expect(view.textContent).toContain("Release overview");
+    expect(view.textContent).toContain("Earlier brief");
+    expect(view.textContent).toContain("Draft announcement");
+    expect(
+      view.querySelector('[data-testid="mobile-canvas-board-rename-column-phase-1"]'),
+    ).toBeNull();
+    expect(view.querySelector('[data-testid="mobile-canvas-public-links-section"]')).toBeNull();
+    await press("mobile-canvas-all-versions");
+    await press("mobile-canvas-close-full");
+    expect(byTestId("mobile-canvas-title").textContent).toBe("Release overview");
+    expect(requests.every((path) => !path.includes("revise") && !path.includes("export-"))).toBe(
+      true,
+    );
+  });
+
+  it("places each dashboard panel once, respects percentages and suppresses offline link requests", async () => {
+    const version = versionWith([
+      { kind: "metric", blockId: "err", label: "Error rate", format: "percent", value: 0.004 },
+      {
+        kind: "dashboard",
+        blockId: "service",
+        title: "Service",
+        cells: [{ blockId: "api" }, { blockId: "err" }],
+      },
+      { kind: "status", blockId: "api", label: "Gateway", tone: "success", value: "Healthy" },
+    ]);
+    const { open, requests } = reader(version);
+    await open(true);
+    const content = byTestId("mobile-canvas-blocks").textContent ?? "";
+    expect(content).toMatch(/Service · 2 panels.*Gateway.*Healthy.*Error rate.*0.4%/u);
+    expect(content.match(/Error rate/g)).toHaveLength(1);
+    expect(content).not.toContain("no mobile preview");
+    expect(query("mobile-canvas-tags-section")).toBeNull();
+    expect(query("mobile-canvas-public-links-section")).toBeNull();
+    expect(requests.some((path) => path.includes("/public-shares"))).toBe(false);
+  });
+
+  it("restores a selected slide on the same connection and forgets it for another connection", async () => {
+    const version = versionWith([
+      { kind: "metric", blockId: "cost", label: "Cost", value: 57 },
+      { kind: "metric", blockId: "visits", label: "Visits", value: 224 },
+      {
+        kind: "deck",
+        blockId: "results",
+        title: "Numbers",
+        slides: [
+          { slideId: "first", blockId: "cost" },
+          { slideId: "second", blockId: "visits" },
+        ],
+      },
+    ]);
+    const { open } = reader(version);
+    const first = await open();
+    await press("mobile-canvas-deck-next-results");
+    expect(byTestId("mobile-canvas-deck-position-results").textContent).toBe("Slide 2 of 2");
+    await act(async () => first.render(null));
+    const second = await open();
+    expect(byTestId("mobile-canvas-deck-position-results").textContent).toBe("Slide 2 of 2");
+    await act(async () => second.render(null));
+    await reader(version).open();
+    expect(byTestId("mobile-canvas-deck-position-results").textContent).toBe("Slide 1 of 2");
+  });
+
+  it("places a single inert thumbnail image over measured rows and leaves private or absent previews as icons", () => {
+    const card = (label: string) => ({
+      preview: {
+        format: "svg" as const,
+        markup: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" width="320" height="200"><text x="8" y="24">${label}</text></svg>`,
+      },
+    });
+    const entries = [card("First"), {}, card("/Users/reader/private/file"), card("Last")];
+    expect(artifactPreviewImage(entries, [24])).toBeUndefined();
+    const image = artifactPreviewImage(entries, [24, 76, 142, 205]);
+    expect(image?.height).toBe(220);
+    expect(image?.uri).toMatch(/^data:image\/svg\+xml;charset=utf-8,/);
+    const svg = decodeURIComponent(image!.uri);
+    expect(svg).toContain('<svg y="9" width="48" height="30"');
+    expect(svg).toContain('<svg y="190" width="48" height="30"');
+    expect(svg).toContain("First");
+    expect(svg).toContain("Last");
+    expect(svg).not.toContain("/Users/reader");
+    expect(artifactPreviewImage([{}, card("/Users/reader/private")], [19, 68])).toBeUndefined();
+  });
+
+  it.each([
+    { page: true, stage: false, bottom: NEW_BUTTON_CLEARANCE },
+    { page: true, stage: true, bottom: 12 },
+    { page: false, stage: false, bottom: 12 },
+  ])(
+    "clears the floating tabs only on the phone page ($page, $stage)",
+    async ({ page, stage, bottom }) => {
+      await renderView(
+        createElement(
+          OnWorkbenchStage.Provider,
+          { value: stage },
+          createElement(
+            OnArtifactPage.Provider,
+            { value: page },
+            createElement(ArtifactScroll, {
+              testID: "reading",
+              contentContainerStyle: { paddingBottom: 12 },
+            }),
+          ),
+        ),
+      );
+      const content = byTestId("reading").firstElementChild;
+      expect(content && getComputedStyle(content).paddingBottom).toBe(`${bottom}px`);
+    },
+  );
+
+  it("handles refused history without changing the current document", async () => {
+    await reader(sampleVersion(2)).open();
+    await press("mobile-canvas-open-history");
+    expect(byTestId("mobile-canvas-full-view").textContent).toContain(
+      "Version history isn’t available",
+    );
+    expect(byTestId("mobile-canvas-title").textContent).toBe("Release overview");
+    expect(byTestId("mobile-canvas-full-view").textContent).not.toContain(
+      "Open an earlier version",
+    );
+  });
+
+  it("pages beyond the first 25 rows with column labels and reopens on the same page", async () => {
+    const version = versionWith([
+      {
+        kind: "table",
+        blockId: "inventory",
+        columns: [
+          { id: "fruit", label: "Fruit", type: "text" },
+          { id: "count", label: "Available", type: "number" },
+        ],
+        rows: Array.from({ length: 26 }, (_, index) => ({
+          id: "row-" + index,
+          cells: ["Batch " + (index + 1), 100 - index],
+        })),
+      },
+    ]);
+    const { open } = reader(version);
+    await open();
+    await press("mobile-canvas-table-open-inventory");
+    const view = () => byTestId("mobile-canvas-full-view");
+    expect(view().textContent).toContain("Batch 25");
+    expect(view().textContent).not.toContain("Batch 26");
+    await press("mobile-canvas-next-page");
+    expect(view().textContent).toContain("Row 26 of 26");
+    expect(view().textContent).toContain("Batch 26");
+    expect(view().textContent).toContain("Fruit");
+    expect(view().querySelector('[aria-label="Row 26, Available, 75"]')).not.toBeNull();
+    await press("mobile-canvas-close-full");
+    await press("mobile-canvas-table-open-inventory");
+    expect(view().textContent).toContain("Batch 26");
+    await press("mobile-canvas-previous-page");
+    expect(view().textContent).toContain("Batch 1");
+  });
+
+  it("switches worksheets and shows only stored values, declared errors or inert expressions", async () => {
+    const version = versionWith([
+      {
+        kind: "spreadsheet",
+        blockId: "sales",
+        title: "Orders",
+        sheets: [
+          {
+            sheetId: "first",
+            name: "First",
+            columns: [{ id: "a", label: "Estimate", type: "number" }],
+            rows: [{ id: "row-a", cells: [{ formula: "=5+5", cached: 93 }] }],
+          },
+          {
+            sheetId: "next",
+            name: "Next",
+            columns: [{ id: "b", label: "Target", type: "text" }],
+            rows: [{ id: "row-b", cells: [{ formula: '=HYPERLINK("https://example.test")' }] }],
+          },
+        ],
+      },
+    ]);
+    const { open, requests } = reader(version);
+    await open();
+    expect(document.body.textContent).toContain("93");
+    await press("mobile-canvas-sheet-next");
+    expect(document.body.textContent).toContain('=HYPERLINK("https://example.test")');
+    expect(document.querySelector("a[href]")).toBeNull();
+    expect(requests.some((path) => path.includes("example.test"))).toBe(false);
+  });
+
+  it("offers each visual with its real data and draws local routes and labels as text", async () => {
+    const version = versionWith([
+      {
+        kind: "chart",
+        blockId: "chart",
+        chartType: "line",
+        series: [
+          {
+            seriesId: "units",
+            label: "Output",
+            points: [
+              { x: "Mar", y: 3.45678 },
+              { x: "Apr", y: 30 },
+            ],
+          },
+        ],
+      },
+      {
+        kind: "diagram",
+        blockId: "flow",
+        nodes: [
+          { nodeId: "client", label: "<b>A</b>" },
+          { nodeId: "store", label: "Store" },
+        ],
+        edges: [
+          { edgeId: "e", source: "client", target: "store", style: "arrow", label: "Writes" },
+        ],
+      },
+      {
+        kind: "map",
+        blockId: "map",
+        markers: [
+          { markerId: "a", lat: 59.9, lng: 10.7, label: "Oslo" },
+          { markerId: "b", lat: 59.3, lng: 18.1, label: "Stockholm" },
+        ],
+        routes: [{ routeId: "r", markerIds: ["a", "b"] }],
+      },
+    ]);
+    const { open, requests } = reader(version);
+    await open();
+    for (const block of version.definition.blocks) {
+      if (block.kind !== "chart" && block.kind !== "diagram" && block.kind !== "map")
+        throw new Error("Expected visual");
+      const picture = canvasDrawing(block, darkColors, "dark");
+      const svg = decodeURIComponent(picture?.uri ?? "");
+      expect(svg).toContain("data:image/svg+xml");
+      if (block.kind === "chart") expect(svg).toContain("Mar");
+      if (block.kind === "diagram") expect(svg).toContain("&lt;b&gt;A&lt;/b&gt;");
+      if (block.kind === "map") {
+        expect(svg).toContain("<polyline");
+        expect(svg).toContain("Stockholm");
+      }
+      expect(svg).not.toContain("<b>");
+      expect(byTestId("mobile-canvas-picture-" + block.blockId)).toBeTruthy();
+    }
+    await press("mobile-canvas-table-open-chart");
+    expect(byTestId("mobile-canvas-full-view").textContent).toContain("3.45678");
+    await press("mobile-canvas-close-full");
+    await press("mobile-canvas-table-open-flow");
+    expect(byTestId("mobile-canvas-full-view").textContent).toContain("Writes");
+    await press("mobile-canvas-close-full");
+    await press("mobile-canvas-picture-map");
+    await press("mobile-canvas-zoom-in");
+    expect(byTestId("mobile-canvas-full-view").textContent).toContain("200%");
+    await press("mobile-canvas-close-full");
+    await press("mobile-canvas-picture-map");
+    expect(byTestId("mobile-canvas-full-view").textContent).toContain("200%");
+    expect(requests.every((path) => path.startsWith("/api/"))).toBe(true);
+  });
+
+  it("loads only recorded images and leaves embedded clips closed until requested", async () => {
+    const version = versionWith([
+      {
+        kind: "image",
+        blockId: "hero",
+        generatedImageId: "20000000-0000-4000-8000-000000000606",
+        alt: "Sunset",
+      },
+      {
+        kind: "image",
+        blockId: "source",
+        sourceId: "20000000-0000-4000-8000-000000000608",
+        alt: "A cited image",
+      },
+      {
+        kind: "video",
+        blockId: "clip",
+        generatedVideoJobId: "20000000-0000-4000-8000-000000000607",
+        alt: "Flight",
+      },
+    ]);
+    const { open, requests } = reader(version, (path) =>
+      path.startsWith("/api/canvas/design-assets?")
+        ? Response.json({
+            kind: "ready",
+            canvasId,
+            versionId,
+            blockId: "hero",
+            assets: [
+              { status: "resolved", assetId: "image", mediaType: "image/png", data: "AQID" },
+            ],
+          })
+        : undefined,
+    );
+    await open();
+    expect(byTestId("mobile-canvas-image-hero")).toBeTruthy();
+    await press("mobile-canvas-image-hero");
+    await press("mobile-canvas-zoom-in");
+    expect(byTestId("mobile-canvas-full-view").textContent).toContain("200%");
+    await press("mobile-canvas-close-full");
+    expect(document.body.textContent).toContain("A cited image");
+    expect(requests.filter((path) => path.includes("design-assets"))).toHaveLength(1);
+    expect(requests.some((path) => path.includes("video-ticket"))).toBe(false);
+    expect(query("mobile-canvas-video-clip")).toBeNull();
+    expect(document.body.textContent).toContain("Open this video in the mobile app");
+  });
+
+  it("reopens the selected frame without spending another run ticket", async () => {
+    const version = versionWith([
+      {
+        kind: "design",
+        blockId: "design",
+        title: "Views",
+        size: "phone",
+        frames: [
+          { frameId: "first", title: "Start", html: "<p>First</p>" },
+          { frameId: "next", title: "Finish", html: "<p>Next</p>" },
+        ],
+      },
+    ]);
+    const asked: unknown[] = [];
+    const { open } = reader(version, (path, body) => {
+      if (path !== "/api/canvas/design-run") return;
+      asked.push(JSON.parse(body ?? "{}"));
+      return Response.json({ kind: "unauthorized", canvasId });
+    });
+    const root = await open();
+    await press("mobile-canvas-design-select-next");
+    expect(asked).toHaveLength(0);
+    await act(async () => root.render(null));
+    await open();
+    await press("mobile-canvas-visual-run-design");
+    expect(asked).toEqual([
+      expect.objectContaining({ canvasId, versionId, blockId: "design", frameId: "next" }),
+    ]);
+  });
+
+  it("restores the leading block by id and relative offset regardless of event order", () => {
+    const tops = new Map([
+      ["later", 320],
+      ["first", 10],
+      ["middle", 80],
+    ]);
+    expect(readingAnchor(-10, tops)).toBeUndefined();
+    expect(readingAnchor(170, tops)).toEqual({ blockId: "middle", offset: 90 });
+    expect(readingAnchor(320, tops)).toEqual({ blockId: "later", offset: 0 });
+  });
+});
+
 describe("mobile Canvas detail parity", () => {
+  it("discards a replaced reader's response and stops after denied access", async () => {
+    const late = Promise.withResolvers<Response>();
+    const onTitle = vi.fn();
+    const old = vi.fn<MobileRemoteTransport["authenticatedFetch"]>(async () => late.promise);
+    const sameComputer = "11111111-1111-4111-8111-111111111111";
+    const detail = (authenticatedFetch: MobileRemoteTransport["authenticatedFetch"]) =>
+      createElement(CanvasDetailView, {
+        transport: { hostId: sameComputer, authenticatedFetch },
+        canvasId,
+        actsAsHostPerson: false,
+        watchingOnly: true,
+        stale: false,
+        onTitle,
+      });
+    const root = await renderView(detail(old));
+    const denied = vi.fn<MobileRemoteTransport["authenticatedFetch"]>(async () =>
+      Response.json({ kind: "unauthorized", canvasId }),
+    );
+    await act(async () =>
+      root.render(
+        createElement(ThemeProvider, {
+          preference: "light",
+          surfaceStyle: "flat",
+          children: detail(denied),
+        }),
+      ),
+    );
+    expect(old.mock.calls[0]?.[0].signal?.aborted).toBe(true);
+    await act(async () =>
+      late.resolve(Response.json({ kind: "ready", version: sampleVersion(1) })),
+    );
+    expect(query("mobile-canvas-blocks")).toBeNull();
+    expect(query("mobile-canvas-retry")).not.toBeNull();
+    expect(onTitle).not.toHaveBeenCalled();
+    expect(denied).toHaveBeenCalledOnce();
+    await press("mobile-canvas-retry");
+    expect(denied).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows the document while optional host features are still loading", async () => {
+    const pending = Promise.withResolvers<Response>();
+    const transport: MobileRemoteTransport = {
+      hostId: "host",
+      authenticatedFetch: async ({ path }) =>
+        path.startsWith("/api/canvas/get")
+          ? Response.json({ kind: "ready", version: sampleVersion(1) })
+          : pending.promise,
+    };
+    await renderView(
+      createElement(CanvasDetailView, {
+        transport,
+        canvasId,
+        actsAsHostPerson: false,
+        watchingOnly: true,
+        stale: false,
+        initialTags: [],
+      }),
+    );
+    expect(query("mobile-canvas-blocks")).not.toBeNull();
+    await act(async () => pending.resolve(new Response(null, { status: 404 })));
+    expect(query("mobile-canvas-blocks")).not.toBeNull();
+    expect(query("mobile-canvas-public-link-create")).toBeNull();
+  });
+
   it("supports board edits, tags, snapshot copy, public links, and design network toggle for a host-person session", async () => {
     let currentVersion = sampleVersion(1);
     let tags: ReadonlyArray<string> = ["release"];
@@ -468,6 +1027,16 @@ describe("mobile Canvas detail parity", () => {
 
     await press("mobile-canvas-public-link-create");
     expect(byTestId("mobile-canvas-public-link-approval")).toBeTruthy();
+    const review = byTestId("mobile-canvas-public-review");
+    expect(review.textContent).toContain("Version " + currentVersion.sequence);
+    expect(review.textContent).toContain("https://share.example.test");
+    expect(review.textContent).toContain("Anyone with the link can view");
+    expect(calls.some((call) => call.path === "/api/canvas/export-decide")).toBe(false);
+    await press("mobile-canvas-review-content");
+    expect(byTestId("mobile-canvas-full-view").textContent).toContain(
+      '{"title":"Release overview"}',
+    );
+    await press("mobile-canvas-close-full");
     await press("mobile-canvas-public-link-approve");
     expect(calls.some((call) => call.path === "/api/canvas/export-decide")).toBe(true);
 

@@ -220,6 +220,11 @@ export function NewDevicesPanel(props: NewDevicesPanelProps) {
         <View key={row.key} style={styles.box} testID="mobile-new-device">
           <Text style={styles.boxTitle}>{row.title}</Text>
           {row.detail.length === 0 ? null : <Text style={styles.body}>{tShared(row.detail)}</Text>}
+          <Text style={styles.help}>
+            {row.kind === "paired-device"
+              ? t("This alert doesn’t include access level or expiry.")
+              : t("This alert doesn’t include an expiry.")}
+          </Text>
           <Text style={styles.mono} selectable>
             {row.fingerprint}
           </Text>
