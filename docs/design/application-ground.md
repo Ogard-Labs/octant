@@ -101,7 +101,9 @@ in a light window drew the row as a white band across itself.
 In the opaque material a start screen's ground also runs on under the sidebar, as
 the same picture: a scene is composed for the
 stage and continues to the left, so no seam and no second composition shows at the
-sidebar's edge. The rail and the list stand on the sidebar's
+sidebar's edge. There the picture stands still when a person goes from New thread to
+Home and back, and when the sidebar opens or closes over it; only its calm follows the
+words (2026-12-28). The rail and the list stand on the sidebar's
 bare ground, so a picture that started at the rail drew
 that edge through the rows; it runs from every edge of the window, and the sidebar's
 own colour lies over it at 90% up to the stage, so it is a whisper behind the

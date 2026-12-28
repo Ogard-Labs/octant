@@ -240,6 +240,96 @@ describe("the pixel ground's lifecycle", () => {
     expect(late).toEqual(soon);
   });
 
+  it("keeps a scene in its place under Home and an opening sidebar, and moves its calm with the words", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    const { canvas, putImageData } = stubCanvas();
+    canvas.style.color = "white";
+    let resized: () => void = () => undefined;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        #watched = new Set<Element>();
+        constructor(callback: () => void) {
+          resized = () => {
+            if ([...this.#watched].some((part) => part.matches(".workspace-layer"))) callback();
+          };
+        }
+        observe(element: Element) {
+          this.#watched.add(element);
+        }
+        disconnect() {
+          this.#watched.clear();
+        }
+      },
+    );
+    document.body.innerHTML = `
+      <div class="shell-frame">
+        <div class="app-backdrop" data-placement="welcome"></div>
+        <div class="workspace-layer">
+          <main class="workspace"><div class="welcome-stage"><div class="welcome"></div></div></main>
+        </div>
+      </div>`;
+    const ground = document.querySelector<HTMLElement>(".app-backdrop")!;
+    const newThread = document.querySelector("main")!;
+    ground.append(canvas);
+    // The window is 1440px wide and opaque, so the ground runs under the sidebar.
+    let sidebar = 332;
+    const words = 680;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      if (this === canvas) return new DOMRect(0, 0, 1440, 720);
+      if (this.closest("[hidden]") !== null) return new DOMRect(0, 0, 0, 0);
+      if (this.matches(".welcome"))
+        return new DOMRect(sidebar + (1440 - sidebar - words) / 2, 200, words, 300);
+      return new DOMRect(sidebar, 0, 1440 - sidebar, 720);
+    });
+    const stop = runMovingPrint(
+      canvas,
+      { scene: "ridges" },
+      { kind: "dither", cell: 4, levels: 8 },
+      false,
+    );
+    /** The strongest ink of the last picture between two window columns. */
+    const inkOf = (left: number, right: number) => {
+      const image = putImageData.mock.calls.at(-1)?.[0];
+      if (!image) throw new Error("Expected a painted landscape");
+      const strip: number[] = [];
+      for (let row = 0; row < image.height; row += 1) {
+        for (let column = left / 4; column < right / 4; column += 1) {
+          strip.push(image.data[(row * image.width + column) * 4 + 3] ?? 0);
+        }
+      }
+      return strip;
+    };
+    const beside = () => inkOf(1392, 1440);
+    vi.advanceTimersByTime(600);
+    const onNewThread = beside();
+    expect(Math.max(...onNewThread)).toBeGreaterThan(160);
+    expect(Math.max(...inkOf(400, 412))).toBeGreaterThan(160);
+
+    // A quiet Home comes over it, and New thread again.
+    newThread.hidden = true;
+    ground.dataset["over"] = "home";
+    await Promise.resolve();
+    expect(putImageData).toHaveBeenCalledTimes(2);
+    expect(beside()).toEqual(onNewThread);
+    newThread.hidden = false;
+    delete ground.dataset["over"];
+    await Promise.resolve();
+    expect(beside()).toEqual(onNewThread);
+
+    // The sidebar closes: the stage grows to the left, and the words move with it.
+    sidebar = 52;
+    resized();
+    vi.advanceTimersByTime(200);
+    expect(putImageData).toHaveBeenCalledTimes(4);
+    expect(beside()).toEqual(onNewThread);
+    expect(Math.max(...inkOf(408, 412))).toBeLessThan(80);
+    stop();
+    vi.unstubAllGlobals();
+  });
+
   it("stops drawing while the document is hidden and resumes when it returns", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
     const { draws, canvas } = stubCanvas();

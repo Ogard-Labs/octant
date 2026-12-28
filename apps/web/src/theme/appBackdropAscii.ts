@@ -15,6 +15,7 @@ import {
   columnShare,
   readContentColumns,
   readSidebarColumns,
+  stageOver,
   watchScreenOver,
   type ContentColumn,
 } from "./appBackdropColumn";
@@ -734,6 +735,8 @@ export function runAsciiField(
   const resizeObserver =
     typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(resize);
   resizeObserver?.observe(canvas);
+  const stage = stageOver(canvas);
+  if (stage !== null) resizeObserver?.observe(stage);
   const stopPixelRatio = watchDisplayPixelRatio(resize);
   const stopScreenOver = watchScreenOver(canvas, resize);
 

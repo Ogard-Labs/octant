@@ -101,12 +101,16 @@ export function watchScreenOver(canvas: HTMLElement, onChange: () => void): () =
   return () => observer.disconnect();
 }
 
-/** Where the start screen's stage begins, in window pixels; undefined with no stage to compose for. */
-export function readStageStart(canvas: HTMLElement): number | undefined {
-  if (isGroundSample(canvas)) return undefined;
-  return document
-    .querySelector("main.workspace:not([hidden]) .welcome-stage")
-    ?.getBoundingClientRect().left;
+/**
+ * The part of the window beside the sidebar, which New thread and Home both
+ * fill, for a ground shown behind them; null for a ground that is composed for
+ * its own whole width. With the window opaque such a ground runs on under the
+ * sidebar, so it keeps its size when the sidebar moves the stage.
+ */
+export function stageOver(canvas: HTMLElement): HTMLElement | null {
+  const ground = groundOf(canvas);
+  if (ground?.dataset["placement"] !== "welcome") return null;
+  return ground.parentElement?.querySelector<HTMLElement>(":scope > .workspace-layer") ?? null;
 }
 
 /** The start screen's content column, which the ground at `canvas` lies behind. */
