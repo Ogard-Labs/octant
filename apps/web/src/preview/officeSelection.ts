@@ -26,7 +26,7 @@ export function selectionLabel(selection: OfficeSelection): string {
   }
 }
 
-export interface Field {
+interface Field {
   readonly label: string;
   readonly identity?: string;
   readonly tableCell?: { readonly table: number; readonly row: number; readonly column: number };
@@ -64,17 +64,16 @@ function cell(source: string, selection: Extract<OfficeSelection, { kind: "workb
 
 const maxSlideLines = 128;
 const notePrefix = "\n> ";
-export const slideBreak = "\n---\n";
 
-/** The slide's title, lines, boxes and table cells, and last its notes. */
 function slideFields(source: string, slide: number): Field[] {
+  const separator = "\n---\n";
   let start = 0;
   for (let i = 1; i < slide; i++) {
-    const at = source.indexOf(slideBreak, start);
+    const at = source.indexOf(separator, start);
     if (at < 0) return [];
-    start = at + slideBreak.length;
+    start = at + separator.length;
   }
-  const next = source.indexOf(slideBreak, start);
+  const next = source.indexOf(separator, start);
   const end = next < 0 ? source.length : next;
   const content = source.slice(start, end);
   const notes = content.indexOf(notePrefix);
@@ -142,11 +141,6 @@ export function officeFields(source: string, selection: OfficeSelection): Field[
     start = end + 1;
   }
   return [];
-}
-
-/** The same number, and for a slide's box or table cell the host's identity too. */
-export function sameField(one: Field, other: Field): boolean {
-  return one.label === other.label && one.identity === other.identity;
 }
 
 export function replaceOfficeField(

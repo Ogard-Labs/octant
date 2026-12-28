@@ -2707,32 +2707,21 @@ dialog after a retryable failure. Leaving the file or thread or losing edit
 access clears the proposal. Switching to Plan still allows quoting.
 On a save conflict show the current value at the same position when available.
 Keep the proposal available to copy and never automatically replay a save.
-**Reload file** reads the file again and keeps the proposal, beside the words as
-they opened and, where they differ, as they are now. It is offered after a
-conflict, after a save that could not be confirmed, and when the preview shows a
-newer file. Reload saves nothing. **Save** waits until the preview shows the
-reloaded version. With nothing typed the dialog shows the words the place has
-now, new ones too, when everything around it is as it was. Otherwise it asks the
-person to choose the place again (2026-12-28).
 
-A proposal is only ever saved to the place it was written for: a paragraph, a
-sheet cell, or a slide's title, line, table cell or notes. The place keeps its
-number. After a reload **Save** is offered only when the file reads word for word
-as it did, from its start to the end of the place's row or slide, apart from the
-place itself, which must hold the words the proposal was made to. A place that
-already holds the proposal has nothing to save. A paragraph counts with the 62
-after it, because a row of a Word table has at most 63 cells and the text the
-window gets shows no tables. What changed further down does not matter.
+A proposal is only ever saved to the version of the file it was written in. Once
+the file has changed, or a save could not be confirmed, **Save** stays off, the
+preview behind the dialog reads the file again, and **Copy change** takes the
+proposal to the clipboard, so the person chooses the place again and pastes it
+there. When the clipboard refuses, the proposal is selected to be copied by hand.
+With nothing typed the dialog only asks for the place again (2026-12-28: the
+person was told to copy the text, cancel and refresh by hand).
 
-Octant does not follow words to a new number or know a row again by them. What
-names a place, such as a column heading, a label or a slide's title, can stand
-anywhere above it or beside it, and nobody would see a save land in the wrong
-row. The cost is a few clicks. After any change above the place, even one row put
-in, the dialog says that the file changed, or that the file no longer has the
-place, and offers **Copy change**, so the person chooses the place again
-(2026-12-28). Only the text the window gets is compared. Two slides that differ
-in a grouped shape alone, whose words that text leaves out, still count as the
-same slide when they change places.
+Octant never carries a proposal over to the new version, however alike the two
+read. What names a place can stand anywhere: a column heading, a label, the
+picture over a comment, or a total under the rows. Some of it is not in the text
+the window gets, such as pictures, charts and grouped shapes. Nobody would see a
+save land in another row or on another slide, and choosing the place again costs
+a few clicks.
 
 The existing source route reads the complete editable text separately
 from the preview. Require the same package digest as the view and match by

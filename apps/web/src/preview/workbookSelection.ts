@@ -3,7 +3,6 @@ import type {
   WorkbookCellValue,
   WorkbookMergedRange,
 } from "@octant/contracts/previews";
-import { indexToColumnLetters } from "@octant/domain";
 import type { WorkbookViewModel } from "./previewChunkModel";
 
 interface Cell {
@@ -15,11 +14,6 @@ export interface WorkbookExtension {
   readonly anchor: Cell;
   // Keep the point of entry into a merge so reversing direction retraces the same row or column.
   readonly end: Cell;
-}
-
-/** One-based, as Excel names it: B2. */
-export function cellAddress(row: number, column: number): string {
-  return indexToColumnLetters(column - 1) + String(row);
 }
 
 /** One-based, inclusive. A merge caught at an edge can bring another into the rectangle. */

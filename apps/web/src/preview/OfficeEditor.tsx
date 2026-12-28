@@ -18,14 +18,11 @@ import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogP
 import { OctantField, OctantFieldDescription, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
-import { officePlaceAt, officePlaceNow, type OfficePlace } from "./officePlace";
 import {
   matchesSlideCell,
   officeFields,
   replaceOfficeField,
-  sameField,
   selectionLabel,
-  type Field,
   type OfficeSelection,
 } from "./officeSelection";
 import "../ui/base/octant-form-dialog.css";
@@ -38,14 +35,6 @@ interface Notice {
   readonly text: string;
 }
 const warning = (text: string): Notice => ({ tone: "warning", text });
-const unconfirmed = warning(
-  "Couldn't confirm the save. Reload the file to see whether it holds your change.",
-);
-const unreadable = warning("Couldn't reload the file. Your proposed change is still here.");
-const reloaded: Notice = {
-  tone: "neutral",
-  text: "The file is reloaded. This is its text now.",
-};
 const EditContext = createContext<((edit: Edit) => void) | undefined>(undefined);
 const extensions = { document: /\.docx$/i, workbook: /\.xlsx$/i, slides: /\.pptx$/i };
 
@@ -53,36 +42,6 @@ function sourceRequest(target: PreviewManifest["target"], selection: OfficeSelec
   return {
     target,
     ...(selection.kind === "workbook" && { workbookCell: selection.workbookCell }),
-  };
-}
-
-/** The file as it is now, unless the host could not read it or no longer opens this place. */
-type Again =
-  | { readonly kind: "unread" | "closed" }
-  | {
-      readonly kind: "read";
-      readonly source: Source;
-      /** Where the change certainly belongs. */
-      readonly place: OfficePlace | undefined;
-      /** What has its number now, which may be another text. */
-      readonly there: OfficePlace | undefined;
-    };
-
-function readAgain(
-  source: PreviewTextReply | undefined,
-  before: string,
-  edited: OfficePlace,
-  change: string,
-): Again {
-  // The host opens no sheet for a cell that is empty now or holds a formula.
-  if (edited.selection.kind === "workbook" && source?.kind === "unsupported")
-    return { kind: "closed" };
-  if (source?.kind !== "ready") return { kind: "unread" };
-  return {
-    kind: "read",
-    source,
-    place: officePlaceNow(before, source.text, edited, change),
-    there: officePlaceAt(source.text, edited),
   };
 }
 
@@ -269,8 +228,8 @@ function CopyChange(props: { readonly change: string; readonly refused: () => vo
 
 function ReviewOfficeEdit({
   manifest,
-  selection: opened,
-  source: first,
+  selection,
+  source,
   text,
   shown,
   refresh,
@@ -294,35 +253,18 @@ function ReviewOfficeEdit({
   const partId = useId();
   const display = useFileDisplay();
   const fieldRef = useRef<HTMLTextAreaElement>(null);
-  // What the change is made against: the file as it opened, or as last reloaded.
-  const [base, setBase] = useState(() => ({
-    source: first,
-    selection: opened,
-    fields: officeFields(first.text, opened).filter((entry) => matchesSlideCell(opened, entry)),
-    /** The words this place had when it opened, once the file was reloaded. */
-    earlier: undefined as string | undefined,
-    /** The version the preview showed at the reload. */
-    before: undefined as string | undefined,
-  }));
-  const { source, selection, fields } = base;
-  // A refresh the reload asked for may show the version before it a while.
-  const waiting = shown === undefined || (shown === base.before && shown !== source.fileKey);
-  const changed = shown !== source.fileKey;
+  const [fields] = useState(() =>
+    officeFields(source.text, selection).filter((entry) => matchesSlideCell(selection, entry)),
+  );
   const [index, setIndex] = useState(0);
   const field = fields[index];
   const [draft, setDraft] = useState(field?.value ?? "");
   const [notice, setNotice] = useState<Notice>();
-  const [conflict, setConflict] = useState(false);
-  /** Set once a reload could not tell where the change belongs. */
-  const [lost, setLost] = useState<"gone" | "unsure">();
-  /** The words at this place in the last copy read, and the version the preview showed then. */
-  const [latest, setLatest] = useState<{
-    readonly text: string;
-    readonly fileKey: string;
-    readonly beside: string | undefined;
-  }>();
+  /** Set once Save is over for good: the host had another file, or its answer never came. */
+  const [stopped, setStopped] = useState<"changed" | "unconfirmed">();
+  /** The words the file had at this place when it was read after that. */
+  const [latest, setLatest] = useState<{ readonly text: string; readonly fileKey: string }>();
   const [saving, setSaving] = useState(false);
-  const [reloading, setReloading] = useState(false);
   const live = useRef(true);
   useLayoutEffect(() => {
     live.current = true;
@@ -332,6 +274,9 @@ function ReviewOfficeEdit({
   }, []);
   // Keep the proposal in memory, with no editable or hidden source in the DOM.
   if (display.enabled) return null;
+  const waiting = shown === undefined;
+  const changed = shown !== source.fileKey;
+  const over = stopped !== undefined || (changed && !waiting);
   const dirty = field !== undefined && draft !== field.value;
   const matches =
     field &&
@@ -347,8 +292,7 @@ function ReviewOfficeEdit({
     !matches ||
     !dirty ||
     saving ||
-    reloading ||
-    conflict ||
+    stopped !== undefined ||
     changed ||
     reconnecting ||
     multiline ||
@@ -360,68 +304,25 @@ function ReviewOfficeEdit({
     if (!dirty) close();
     else setNotice(warning("Choose Cancel to discard your proposed change."));
   };
-  /** Reads the file as it is now and shows the words it has at this place. */
-  const readNow = async (edited: Field): Promise<Again> => {
-    const again = readAgain(
-      await text(sourceRequest(manifest.target, selection)).catch(() => undefined),
-      source.text,
-      { selection, field: edited },
-      draft,
-    );
-    const now = again.kind === "read" ? again.there : undefined;
-    if (live.current)
-      setLatest(
-        again.kind === "read" && now
-          ? { text: now.field.value, fileKey: again.source.fileKey, beside: shown }
-          : undefined,
-      );
-    return again;
-  };
+  const request = sourceRequest(manifest.target, selection);
   /**
-   * Puts the proposal beside the file as it is now. Nothing is saved: Save is
-   * the person's, and it is offered only where the change certainly belongs.
+   * Ends Save, and shows the file as it is now: its words at this place, and the
+   * whole of it behind the dialog. A changed file may read the same here and be
+   * another row, slide or picture, and nobody would see a save land there. So
+   * Save never follows the change to the new version; the person chooses the
+   * place again.
    */
-  const reload = async () => {
-    if (!field || saving || reloading || reconnecting) return;
-    setReloading(true);
-    setNotice(undefined);
-    const again = await readNow(field);
-    if (!live.current) return;
-    setReloading(false);
+  const stop = async (why: "changed" | "unconfirmed") => {
+    setStopped(why);
+    // Save is off from here on, and may have held the focus.
     fieldRef.current?.focus();
-    if (again.kind === "unread") {
-      setConflict(true);
-      setNotice(unreadable);
-      return;
-    }
-    const newer = again.kind === "read" ? again : undefined;
-    // Save waits until the preview behind the dialog shows this version too.
-    if (shown !== newer?.source.fileKey) refresh();
-    const now = newer?.place;
-    if (!newer || !now) {
-      setConflict(true);
-      setLost(newer && !newer.there ? "gone" : "unsure");
-      return;
-    }
-    const choices = dirty
-      ? [now.field]
-      : officeFields(newer.source.text, now.selection).filter(
-          (entry) => sameField(entry, now.field) || matchesSlideCell(now.selection, entry),
-        );
-    setBase({
-      source: newer.source,
-      selection: now.selection,
-      fields: choices,
-      earlier: dirty ? (base.earlier ?? field.value) : undefined,
-      before: shown,
-    });
-    setIndex(choices.findIndex((entry) => sameField(entry, now.field)));
-    setConflict(false);
-    setLost(undefined);
-    if (!dirty) {
-      setDraft(now.field.value);
-      setNotice(reloaded);
-    }
+    refresh();
+    const now = await text(request).catch(() => undefined);
+    if (!live.current || now?.kind !== "ready") return;
+    const there = officeFields(now.text, selection).find(
+      (item) => item.label === field?.label && item.identity === field.identity,
+    );
+    if (there) setLatest({ text: there.value, fileKey: now.fileKey });
   };
   const save = async () => {
     if (!field || blocked) return;
@@ -432,16 +333,14 @@ function ReviewOfficeEdit({
         revision: source.revision,
         text: replaceOfficeField(source.text, selection, field, draft),
       };
-      const answer = await text({ ...sourceRequest(manifest.target, selection), change });
+      const answer = await text({ ...request, change });
       if (!live.current) return;
       if (answer.kind === "saved") {
         saved();
         return;
       }
       if (answer.kind === "conflict") {
-        setConflict(true);
-        setLatest(undefined);
-        await readNow(field);
+        void stop("changed");
       } else if (answer.kind === "unsupported") {
         setNotice({
           tone: "danger",
@@ -450,56 +349,36 @@ function ReviewOfficeEdit({
       } else if (answer.kind === "too-large") {
         setNotice({ tone: "danger", text: "The edit exceeds the file size limit." });
       } else {
-        setConflict(true);
-        setLatest(undefined);
-        setNotice(unconfirmed);
+        void stop("unconfirmed");
       }
     } catch {
-      if (live.current) {
-        setConflict(true);
-        setLatest(undefined);
-        setNotice(unconfirmed);
-      }
+      if (live.current) void stop("unconfirmed");
     } finally {
       if (live.current) setSaving(false);
     }
   };
-  const original = base.earlier ?? field?.value;
-  // The words of the file as last read, while no newer version is known, and
-  // only where they differ from the original above them.
+  // Read words count only while the preview knows of no newer version.
   const current =
-    latest &&
-    latest.text !== original &&
-    (shown === undefined || shown === latest.fileKey || shown === latest.beside)
-      ? latest.text
-      : undefined;
-  const misplaced =
-    lost &&
-    warning(
-      lost === "gone"
-        ? dirty
-          ? "The file no longer has this place. Copy your change, then choose where it belongs."
-          : "The file no longer has this place. Choose another in the file."
-        : dirty
-          ? "The file changed, so Octant can't tell where your change belongs now. Copy it, then choose the place again in the file."
-          : "The file changed. Choose the place again in the file.",
-    );
-  const standing: Notice | undefined =
+    latest && (waiting || shown === latest.fileKey || !changed) ? latest.text : undefined;
+  const standing =
     notice ??
-    misplaced ??
-    (reconnecting
-      ? warning("Reconnecting to the thread. Save is unavailable.")
-      : waiting && !conflict
-        ? warning(
-            retry
-              ? "The preview couldn't load. Retry to check the file before saving."
-              : "Save is unavailable until the preview is ready.",
-          )
-        : changed || conflict
+    (over
+      ? warning(
+          stopped === "unconfirmed"
+            ? dirty
+              ? "Couldn't confirm the save. Copy your change, then check the file before trying again."
+              : "Couldn't confirm the save. Check the file before trying again."
+            : dirty
+              ? "The file changed. Copy your change, then choose the place again in the file."
+              : "The file changed. Choose the place again in the file.",
+        )
+      : reconnecting
+        ? warning("Reconnecting to the thread. Save is unavailable.")
+        : waiting
           ? warning(
-              dirty
-                ? "The file changed. Reload it to see whether your change still fits."
-                : "The file changed. Reload it to see its text now.",
+              retry
+                ? "The preview couldn't load. Retry to check the file before saving."
+                : "Save is unavailable until the preview is ready.",
             )
           : blankLine
             ? warning("Remove blank lines from speaker notes.")
@@ -511,16 +390,7 @@ function ReviewOfficeEdit({
                 )
               : multiline
                 ? warning("Keep the text on one line.")
-                : base.earlier === undefined
-                  ? undefined
-                  : {
-                      tone: "neutral",
-                      text: !dirty
-                        ? "The file already has this text. There is nothing to save."
-                        : field.value === original
-                          ? "The file is reloaded. It still has the original text here, so you can save your change."
-                          : "The file is reloaded. Save replaces the text it has here now.",
-                    });
+                : undefined);
   return (
     <OctantDialog
       className="octant-form-dialog"
@@ -548,7 +418,7 @@ function ReviewOfficeEdit({
                 <OctantSelectField
                   id={partId}
                   value={String(index)}
-                  disabled={dirty || saving || changed || conflict}
+                  disabled={dirty || saving || changed || over}
                   options={fields.map((entry, i) => ({ label: entry.label, id: String(i) }))}
                   onValueChange={(value) => {
                     setIndex(Number(value));
@@ -557,7 +427,7 @@ function ReviewOfficeEdit({
                 />
               </OctantField>
             )}
-            <FileText label="Original" text={original ?? ""} />
+            <FileText label="Original" text={field.value} />
             {current !== undefined && <FileText label="Current file" text={current} />}
             <OctantField>
               <OctantFieldLabel htmlFor={fieldId}>Proposed change</OctantFieldLabel>
@@ -568,11 +438,11 @@ function ReviewOfficeEdit({
                 id={fieldId}
                 ref={fieldRef}
                 rows={4}
-                readOnly={saving || reloading}
+                readOnly={saving}
                 value={draft}
                 onChange={(event) => {
                   setDraft(event.target.value);
-                  if (!conflict || lost) setNotice(undefined);
+                  setNotice(undefined);
                 }}
                 onKeyDown={(event) => {
                   if (
@@ -595,7 +465,7 @@ function ReviewOfficeEdit({
             {standing === undefined ? null : (
               <OctantAlert
                 action={
-                  lost && dirty ? (
+                  over && dirty ? (
                     <CopyChange
                       change={draft}
                       refused={() => {
@@ -615,29 +485,17 @@ function ReviewOfficeEdit({
         )}
       </div>
       <OctantDialogFooter>
-        {waiting && retry && !conflict && (
+        {waiting && retry && !over && (
           <OctantButton type="button" variant="secondary" disabled={saving} onClick={retry}>
             Retry preview
-          </OctantButton>
-        )}
-        {field && (conflict || (changed && shown !== undefined) || reloading) && (
-          <OctantButton
-            type="button"
-            variant="secondary"
-            disabled={saving || reloading || reconnecting}
-            onClick={() => void reload()}
-          >
-            {reloading ? "Reloading…" : "Reload file"}
           </OctantButton>
         )}
         <OctantButton type="button" variant="outline" disabled={saving} onClick={close}>
           Cancel
         </OctantButton>
-        {lost === undefined && (
-          <OctantButton type="button" disabled={blocked} onClick={() => void save()}>
-            {saving ? "Saving…" : "Save"}
-          </OctantButton>
-        )}
+        <OctantButton type="button" disabled={blocked} onClick={() => void save()}>
+          {saving ? "Saving…" : "Save"}
+        </OctantButton>
       </OctantDialogFooter>
     </OctantDialog>
   );
