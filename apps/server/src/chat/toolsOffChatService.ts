@@ -7,13 +7,13 @@ import {
   decodeChatAttempt,
   decodeChatAttemptId,
   decodeChatThread,
-  decodeChatThreadId,
   decodeChatTurnId,
   decodeContextManifestId,
   decodeContextSubjectRef,
   decodeDiagnosticFailureCode,
   decodeProviderSessionId,
   decodeSpendCeilingReservationId,
+  decodeThreadId,
   decodeToolsOffChatCreation,
   decodeToolsOffChatMessage,
   decodeUtcTimestamp,
@@ -25,6 +25,7 @@ import {
   type ChatThreadView,
   type ChatTurn,
 } from "@octant/contracts";
+import { createThread } from "@octant/domain/thread-lifecycle";
 import { beginToolsOffChatTurn, defaultShellSettings, transitionChatAttempt } from "@octant/domain";
 import { makeUnobservedProviderCapacityFacts } from "../context/contextRuntime";
 import type { ProviderCapacityScheduler } from "../context/providerCapacityScheduler";
@@ -119,20 +120,19 @@ export class ToolsOffChatService {
     }
     const { persistence, clock, uuid } = this.#options;
     const now = decodeUtcTimestamp(clock());
-    const thread = decodeChatThread({
-      ...creation,
-      ...(endpoint.digest === undefined ? {} : { toolsOffEndpointDigest: endpoint.digest }),
-      id: decodeChatThreadId(uuid()),
-      lifecycle: "active",
-      researchEnabled: false,
-      researchRouting: "automatic",
-      restartContinuationOff: true,
-      // Required by Chat's stored shape. No instructions are sent.
-      personalityInstructions: "Be calm, direct, and useful.",
-      version: 1,
-      createdAt: now,
-      updatedAt: now,
-    });
+    const thread = decodeChatThread(
+      createThread({
+        ...creation,
+        ...(endpoint.digest === undefined ? {} : { toolsOffEndpointDigest: endpoint.digest }),
+        id: decodeThreadId(uuid()),
+        researchEnabled: false,
+        researchRouting: "automatic",
+        restartContinuationOff: true,
+        // The existing wire format requires this field. No instructions are sent.
+        personalityInstructions: "Be calm, direct, and useful.",
+        createdAt: now,
+      }),
+    );
     this.#authorize(thread.id);
     persistence.journal.append({
       aggregate: { aggregateType: "chat-thread", aggregateId: thread.id },
@@ -192,7 +192,7 @@ export class ToolsOffChatService {
       createdAt,
     });
     const first = turn.attempts[0];
-    if (first === undefined) throw new Error("A new Chat turn requires an attempt.");
+    if (first === undefined) throw new Error("A new turn requires an attempt.");
     const attempt = transitionChatAttempt(first, { outcome: "streaming", updatedAt: createdAt });
     const aggregate = { aggregateType: "chat-thread", aggregateId: threadId };
     this.#authorize(threadId);

@@ -27,6 +27,7 @@ import type {
   ProviderSessionId,
   ProviderUsageLimit,
 } from "@octant/contracts/providers";
+import { createThread, editThread } from "./threadLifecycle";
 
 export type ChatPolicyRejectionCode =
   | "tools-off"
@@ -117,28 +118,28 @@ export function createChatThread(input: CreateChatThreadInput): ChatThread {
   const title = normalizeTitle(input.title);
   const instructions = normalizeInstructions(input.personalityInstructions);
 
-  return decodeChatThread({
-    id: input.id,
-    ...(input.projectId !== undefined ? { projectId: input.projectId } : {}),
-    title,
-    lifecycle: "active",
-    providerInstanceId: input.providerInstanceId,
-    modelId: input.modelId,
-    researchEnabled: input.researchEnabled,
-    researchRouting: input.researchRouting,
-    personalityInstructions: instructions,
-    ...(input.modelOptionValues === undefined || Object.keys(input.modelOptionValues).length === 0
-      ? {}
-      : { modelOptionValues: input.modelOptionValues }),
-    ...(input.branchedFrom === undefined ? {} : { branchedFrom: input.branchedFrom }),
-    ...(input.offeredExtensionIds === undefined || input.offeredExtensionIds.length === 0
-      ? {}
-      : { offeredExtensionIds: input.offeredExtensionIds }),
-    ...(input.helperModel === undefined ? {} : { helperModel: input.helperModel }),
-    version: 1 as AggregateVersion,
-    createdAt: input.createdAt,
-    updatedAt: input.createdAt,
-  });
+  return decodeChatThread(
+    createThread({
+      id: input.id,
+      ...(input.projectId !== undefined ? { projectId: input.projectId } : {}),
+      title,
+      providerInstanceId: input.providerInstanceId,
+      modelId: input.modelId,
+      researchEnabled: input.researchEnabled,
+      researchRouting: input.researchRouting,
+      personalityInstructions: instructions,
+      modelOptionValues:
+        input.modelOptionValues !== undefined && Object.keys(input.modelOptionValues).length > 0
+          ? input.modelOptionValues
+          : undefined,
+      ...(input.branchedFrom === undefined ? {} : { branchedFrom: input.branchedFrom }),
+      ...(input.offeredExtensionIds === undefined || input.offeredExtensionIds.length === 0
+        ? {}
+        : { offeredExtensionIds: input.offeredExtensionIds }),
+      helperModel: input.helperModel,
+      createdAt: input.createdAt,
+    }),
+  );
 }
 
 export interface ChangeChatProviderInput {
@@ -828,12 +829,7 @@ export function archiveChatThread(thread: ChatThread, input: ArchiveChatThreadIn
   }
   assertExpectedVersion(thread, input.expectedVersion);
 
-  return decodeChatThread({
-    ...thread,
-    lifecycle: "archived",
-    version: nextVersion(thread.version),
-    updatedAt: input.updatedAt,
-  });
+  return decodeChatThread(editThread(thread, { kind: "archive" }, input.updatedAt));
 }
 
 export interface RequestChatThreadDeletionInput {

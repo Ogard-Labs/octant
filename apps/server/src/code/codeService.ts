@@ -253,7 +253,13 @@ import {
   snoozeRaisedHand,
 } from "@octant/domain/thread-completion-policy";
 import { snoozeActivity } from "../inactiveThreadActivity";
-import { quietUpdate, reopenUpdate, settledFrom } from "../threadQuietUpdate";
+import {
+  createThread,
+  editThread,
+  nextThreadRevision,
+  withoutThreadRest,
+} from "@octant/domain/thread-lifecycle";
+import { decodeThreadId, type Thread } from "@octant/contracts/thread";
 import type { InactiveSettleInput, InactiveSettleOutcome } from "../inactiveThreadSettleSweep";
 import { THREAD_MOVE_REFUSALS, decideThreadMove } from "@octant/domain/thread-project-move-policy";
 import {
@@ -1495,12 +1501,6 @@ function listingDirectory(
   return directory === undefined ? {} : { directory };
 }
 
-/** One thread with its pin removed, so unpinning erases the field entirely. */
-function withoutPinned(thread: CodeThread): Omit<CodeThread, "pinned"> {
-  const { pinned: _pinned, ...rest } = thread;
-  return rest;
-}
-
 /** Drop the flag rather than storing `false`, so a pre-flag journal and an opt-out replay the same. */
 /** A thread without the two choices a mode change states afresh. */
 function withoutAccessChoices(
@@ -1548,21 +1548,6 @@ function readWaitingSince(
   }
 }
 
-function withoutRest<
-  T extends Pick<CodeThread, "completedAt" | "snooze" | "settledBy" | "settledFrom">,
->(thread: T): Omit<T, "completedAt" | "snooze" | "settledBy" | "settledFrom"> {
-  // The cause and the time an Undo puts back go with the settle they belong
-  // to; Never is a standing choice, so it stays.
-  const {
-    completedAt: _completedAt,
-    snooze: _snooze,
-    settledBy: _settledBy,
-    settledFrom: _settledFrom,
-    ...rest
-  } = thread;
-  return rest;
-}
-
 /** A check snooze cannot follow a thread into a new Project, binding or lifecycle. */
 function withoutCheckSnooze(thread: CodeThread): CodeThread {
   if (!thread.snooze?.checkWaitGeneration) return thread;
@@ -1570,15 +1555,6 @@ function withoutCheckSnooze(thread: CodeThread): CodeThread {
   return rest;
 }
 
-/** The thread without its Never choice, as the person lifts it. */
-function withoutAutoSettle<T extends Pick<CodeThread, "autoSettle">>(
-  thread: T,
-): Omit<T, "autoSettle"> {
-  const { autoSettle: _autoSettle, ...rest } = thread;
-  return rest;
-}
-
-/** The thread without a person's Done mark, as if it had never been marked. */
 /**
  * The thread's unlinked pull requests with this one added, or its time
  * renewed: one entry per pull request, the newest kept within the bound.
@@ -1601,17 +1577,6 @@ function withUnlinkedPullRequest(
       unlinkedAt,
     },
   ].slice(-MAX_CODE_THREAD_UNLINKED_PULL_REQUESTS);
-}
-
-function withoutDoneMark<T extends Pick<CodeThread, "markedDoneAt" | "completionReceiptId">>(
-  thread: T,
-): Omit<T, "markedDoneAt" | "completionReceiptId"> {
-  const {
-    markedDoneAt: _markedDoneAt,
-    completionReceiptId: _completionReceiptId,
-    ...unmarked
-  } = thread;
-  return unmarked;
 }
 
 const CODE_MOVE_REFUSALS = {
@@ -2684,9 +2649,7 @@ export class CodeService {
       const thread = decodeCodeThread({
         ...current,
         snooze: { ...current.snooze, until: updatedAt },
-        ...quietUpdate(current, updatedAt),
-        version: current.version + 1,
-        updatedAt,
+        ...nextThreadRevision(current, updatedAt, "preserve"),
       });
       this.#append(
         CHECK_WAIT_STREAM,
@@ -3326,39 +3289,36 @@ export class CodeService {
       throw this.#failure("unavailable", "The Project checkout is unavailable.");
     const head = prepared.checkout.head;
     const base = head.kind === "branch" ? head.name : head.kind === "detached" ? head.oid : "HEAD";
-    const timestamp = this.#clock();
+    const timestamp = decodeTimestamp(this.#clock());
     const posture = threadAccessOf(
       input.permissionMode ?? defaultPermissionModeFor({ project, settings }),
     );
     return {
       kind: "create-code-thread",
-      thread: decodeCodeThread({
-        id: this.#uuid(),
-        projectId: project.id,
-        title: input.title,
-        ...input.model,
-        ...(input.modelOptionValues === undefined
-          ? {}
-          : { modelOptionValues: input.modelOptionValues }),
-        bindingRevisionId: prepared.bindingRevisionId,
-        repositoryId: prepared.checkout.repositoryId,
-        checkoutId: prepared.checkout.id,
-        lifecycle: "active",
-        executionPolicy: posture.executionPolicy,
-        ...(posture.autoApprove ? { autoApprove: true } : {}),
-        permissionPersistence: settings.defaultPermissionPersistence,
-        deliveryTarget: {
-          branchIntent: head.kind === "detached" ? "HEAD" : base,
-          proposedBaseBranch: base,
-          remoteName: "origin",
-          proposedBaseRepository: `local/${project.name}`,
-          outcomeKind: "local-implementation",
-          confirmedAt: timestamp,
-        },
-        version: 1,
-        createdAt: timestamp,
-        updatedAt: timestamp,
-      }),
+      thread: decodeCodeThread(
+        createThread({
+          id: decodeThreadId(this.#uuid()),
+          projectId: project.id,
+          title: input.title,
+          ...input.model,
+          modelOptionValues: input.modelOptionValues,
+          bindingRevisionId: prepared.bindingRevisionId,
+          repositoryId: prepared.checkout.repositoryId,
+          checkoutId: prepared.checkout.id,
+          executionPolicy: posture.executionPolicy,
+          ...(posture.autoApprove ? { autoApprove: true } : {}),
+          permissionPersistence: settings.defaultPermissionPersistence,
+          deliveryTarget: {
+            branchIntent: head.kind === "detached" ? "HEAD" : base,
+            proposedBaseBranch: base,
+            remoteName: "origin",
+            proposedBaseRepository: `local/${project.name}`,
+            outcomeKind: "local-implementation",
+            confirmedAt: timestamp,
+          },
+          createdAt: timestamp,
+        }),
+      ),
     };
   }
 
@@ -3518,7 +3478,7 @@ export class CodeService {
         "This session's linked worktree is no longer available in this repository.",
       );
     }
-    const timestamp = this.#clock();
+    const timestamp = decodeTimestamp(this.#clock());
     const checkoutId = deriveExistingWorktreeCheckoutId({
       projectId: project.id,
       bindingRevisionId: revision.revisionId,
@@ -3546,30 +3506,29 @@ export class CodeService {
     const posture = threadAccessOf(defaultPermissionModeFor({ project, settings }));
     const head = matched.head;
     const base = head.kind === "branch" ? head.name : head.kind === "detached" ? head.oid : "HEAD";
-    const threadId = decodeCodeThread({
-      id: this.#uuid(),
-      projectId: project.id,
-      title: input.title,
-      ...input.model,
-      bindingRevisionId: revision.revisionId,
-      repositoryId: matched.repositoryId,
-      checkoutId,
-      lifecycle: "active",
-      executionPolicy: posture.executionPolicy,
-      ...(posture.autoApprove ? { autoApprove: true } : {}),
-      permissionPersistence: settings.defaultPermissionPersistence,
-      deliveryTarget: {
-        branchIntent: head.kind === "detached" ? "HEAD" : base,
-        proposedBaseBranch: base,
-        remoteName: "origin",
-        proposedBaseRepository: `local/${project.name}`,
-        outcomeKind: "local-implementation",
-        confirmedAt: timestamp,
-      },
-      version: 1,
-      createdAt: timestamp,
-      updatedAt: timestamp,
-    });
+    const threadId = decodeCodeThread(
+      createThread({
+        id: decodeThreadId(this.#uuid()),
+        projectId: project.id,
+        title: input.title,
+        ...input.model,
+        bindingRevisionId: revision.revisionId,
+        repositoryId: matched.repositoryId,
+        checkoutId,
+        executionPolicy: posture.executionPolicy,
+        ...(posture.autoApprove ? { autoApprove: true } : {}),
+        permissionPersistence: settings.defaultPermissionPersistence,
+        deliveryTarget: {
+          branchIntent: head.kind === "detached" ? "HEAD" : base,
+          proposedBaseBranch: base,
+          remoteName: "origin",
+          proposedBaseRepository: `local/${project.name}`,
+          outcomeKind: "local-implementation",
+          confirmedAt: timestamp,
+        },
+        createdAt: timestamp,
+      }),
+    );
     const stamped = this.#withOfferedAtCreation(
       this.#withGuardrailStamp(this.#withDefaultFullAccessSandbox(threadId)),
     );
@@ -4235,16 +4194,14 @@ export class CodeService {
       throw this.#failure("invalid", "An archived thread cannot change how it delivers documents.");
     }
 
-    const requestedNext = decodeCodeThread({
-      ...this.#applyThreadEdit(current, command, {
+    const requestedNext = decodeCodeThread(
+      this.#applyThreadEdit(current, command, {
         updatedAt,
         executionContext,
         checkWait,
         releasedStopId,
       }),
-      version: command.expectedVersion + 1,
-      updatedAt,
-    });
+    );
     const next =
       command.kind === "change-code-thread-access"
         ? this.#withGuardrailStamp(requestedNext)
@@ -4335,19 +4292,20 @@ export class CodeService {
       readonly checkWait: CodeCheckWaitRecorded | undefined;
       readonly releasedStopId: string | undefined;
     },
-  ): CodeThread {
+  ): Thread {
     switch (command.kind) {
       case "rename-code-thread":
-        return { ...current, title: command.title, ...quietUpdate(current, updatedAt) };
+        return editThread(current, { kind: "rename", title: command.title }, updatedAt);
       case "pin-code-thread":
-        // Omit the field on unpin so the record matches a never-pinned thread.
-        return {
-          ...withoutPinned(current),
-          ...(command.pinned ? { pinned: true } : {}),
-          ...quietUpdate(current, updatedAt),
-        };
+        return editThread(current, { kind: "pin", pinned: command.pinned }, updatedAt);
       case "change-code-thread-lifecycle":
-        return { ...withoutCheckSnooze(current), lifecycle: command.lifecycle };
+        return editThread(
+          current,
+          { kind: command.lifecycle === "archived" ? "archive" : "restore" },
+          updatedAt,
+        );
+      case "set-code-thread-auto-settle":
+        return editThread(current, { kind: "auto-settle", choice: command.autoSettle }, updatedAt);
       case "complete-code-thread": {
         // Use host activity so settling cannot hide work still in progress.
         const restSignals = boardRuntimeActivityFromWorks(
@@ -4367,22 +4325,20 @@ export class CodeService {
               : COMPLETE_REFUSALS[decision.reason],
           );
         }
-        return {
-          ...withoutPinned(withoutRest(current)),
-          completedAt: updatedAt,
-          settledBy: executionContext?.settledBy ?? "person",
-          ...settledFrom(current, updatedAt),
-        };
+        return editThread(
+          current,
+          { kind: "settle", by: executionContext?.settledBy ?? "person" },
+          updatedAt,
+        );
       }
       case "reopen-code-thread":
-        return {
-          ...withoutRest(withoutDoneMark(current)),
-          unsettledAt: updatedAt,
-          ...reopenUpdate(current, updatedAt, command.undoesSettle),
-        };
+        return editThread(
+          current,
+          { kind: "reopen", undoesSettle: command.undoesSettle },
+          updatedAt,
+        );
       case "wake-code-thread":
-        // Waking a snooze leaves the person's Done mark in place.
-        return { ...withoutRest(current), unsettledAt: updatedAt };
+        return editThread(current, { kind: "wake" }, updatedAt);
       case "snooze-code-thread":
       case "snooze-code-thread-until-checks":
       case "snooze-code-thread-at-usage-reset": {
@@ -4411,30 +4367,34 @@ export class CodeService {
         if (decision.status === "refused") {
           throw this.#failure("invalid", SNOOZE_REFUSALS[decision.reason]);
         }
-        return {
-          ...withoutRest(current),
-          snooze: {
-            until: snoozeUntil,
-            at: updatedAt,
-            ...(checkWait && { checkWaitGeneration: checkWait.generation }),
-            ...snoozeActivity(this.#persistence.readCodeThreadActivityTime(current.id)),
-            // The resume service lifts only limit-owned snoozes. The end of a
-            // running turn wakes a snooze set by the person during that turn.
-            ...(command.kind === "snooze-code-thread-at-usage-reset"
-              ? { origin: "usage-limit" as const }
-              : restSignals.executing
-                ? { duringTurn: true }
-                : {}),
+        return editThread(
+          current,
+          {
+            kind: "snooze",
+            snooze: {
+              until: snoozeUntil,
+              ...(checkWait && { checkWaitGeneration: checkWait.generation }),
+              ...snoozeActivity(this.#persistence.readCodeThreadActivityTime(current.id)),
+              // A resume service can lift only a limit-owned snooze.
+              ...(command.kind === "snooze-code-thread-at-usage-reset"
+                ? { origin: "usage-limit" }
+                : restSignals.executing
+                  ? { duringTurn: true }
+                  : {}),
+            },
           },
-          ...quietUpdate(current, updatedAt),
-        };
+          updatedAt,
+        );
       }
+    }
+    const revision = { ...current, ...nextThreadRevision(current, updatedAt) };
+    switch (command.kind) {
       case "change-code-thread-access": {
         const planReturnPolicy =
           command.planReturnPolicy ??
           (current.executionPolicy === "plan" ? current.planReturnPolicy : undefined);
         return {
-          ...withoutAccessChoices(current),
+          ...withoutAccessChoices(revision),
           executionPolicy: command.executionPolicy,
           permissionPersistence: command.permissionPersistence,
           ...(command.executionPolicy === "plan" && planReturnPolicy !== undefined
@@ -4455,7 +4415,7 @@ export class CodeService {
         const modelOptionValues =
           command.modelOptionValues ?? (sameModel ? current.modelOptionValues : undefined);
         const updated = {
-          ...withoutModelOptionValues(current),
+          ...withoutModelOptionValues(revision),
           providerInstanceId: command.providerInstanceId,
           modelId: command.modelId,
           ...(modelOptionValues === undefined ? {} : { modelOptionValues }),
@@ -4489,12 +4449,12 @@ export class CodeService {
         };
       }
       case "change-code-thread-document-delivery":
-        return { ...current, documentDelivery: command.documentDelivery };
+        return { ...revision, documentDelivery: command.documentDelivery };
       case "change-code-thread-browser-profile":
-        return { ...current, browserTaskProfile: command.browserTaskProfile };
+        return { ...revision, browserTaskProfile: command.browserTaskProfile };
       case "unlink-code-thread-pull-request":
         return {
-          ...current,
+          ...revision,
           unlinkedPullRequests: withUnlinkedPullRequest(
             current.unlinkedPullRequests,
             command,
@@ -4514,23 +4474,15 @@ export class CodeService {
           this.#holdsSettle(current) === undefined;
         return {
           ...(putAway
-            ? {
-                ...withoutPinned(withoutRest(current)),
-                completedAt: updatedAt,
-                settledBy: "marked-done" as const,
-              }
-            : withoutCheckSnooze(current)),
+            ? editThread(current, { kind: "settle", by: "marked-done" }, updatedAt)
+            : withoutCheckSnooze(revision)),
           markedDoneAt: updatedAt,
           ...(completionReceiptId === undefined ? {} : { completionReceiptId }),
         };
       }
-      case "set-code-thread-auto-settle":
-        return command.autoSettle === "never"
-          ? { ...current, autoSettle: "never" }
-          : withoutAutoSettle(current);
       case "change-code-thread-working-directory":
         return {
-          ...current,
+          ...revision,
           ...(command.workingFolderId === undefined
             ? {}
             : { workingFolderId: command.workingFolderId }),
@@ -5210,51 +5162,48 @@ export class CodeService {
       const thread = this.#withOfferedAtCreation(
         this.#withGuardrailStamp(
           this.#withDefaultFullAccessSandbox(
-            decodeCodeThread({
-              id: command.threadId,
-              projectId: command.projectId,
-              bindingRevisionId: command.bindingRevisionId,
-              repositoryId: preparation.repositoryId,
-              checkoutId: preparation.checkoutId,
-              ...(linkedCheckouts === undefined ? {} : { linkedCheckouts }),
-              ...(command.workingFolderId === undefined
-                ? {}
-                : { workingFolderId: command.workingFolderId }),
-              ...(command.workingDirectory === undefined
-                ? {}
-                : { workingDirectory: command.workingDirectory }),
-              title: command.title,
-              lifecycle: "active",
-              providerInstanceId: command.providerInstanceId,
-              modelId: command.modelId,
-              ...(command.modelOptionValues === undefined
-                ? {}
-                : { modelOptionValues: command.modelOptionValues }),
-              ...(executionContext?.commitPersonalMove ? { strict: true } : {}),
-              executionPolicy: managedAuthority.executionPolicy,
-              permissionPersistence: managedAuthority.permissionPersistence,
-              ...(command.autoApprove === true ? { autoApprove: true } : {}),
-              deliveryTarget: command.deliveryTarget,
-              ...(command.forkedFrom === undefined ? {} : { forkedFrom: command.forkedFrom }),
-              ...(command.profileId === undefined ? {} : { profileId: command.profileId }),
-              ...(command.helperModel === undefined ? {} : { helperModel: command.helperModel }),
-              ...profileToolSnapshot(managedAuthority),
-              ...profileContextSnapshot(managedAuthority),
-              ...(executionContext?.coordinatorThreadId === undefined
-                ? {}
-                : { coordinatorThreadId: executionContext.coordinatorThreadId }),
-              ...(executionContext?.coordinatorThreadId === undefined ||
-              executionContext.coordinatorChoice === undefined
-                ? {}
-                : { coordinatorChoice: executionContext.coordinatorChoice }),
-              ...(executionContext?.coordinatorThreadId === undefined ||
-              executionContext.coordinatorFlow === undefined
-                ? {}
-                : { coordinatorFlow: executionContext.coordinatorFlow }),
-              version: 1,
-              createdAt: timestamp,
-              updatedAt: timestamp,
-            }),
+            decodeCodeThread(
+              createThread({
+                id: command.threadId,
+                projectId: command.projectId,
+                bindingRevisionId: command.bindingRevisionId,
+                repositoryId: preparation.repositoryId,
+                checkoutId: preparation.checkoutId,
+                ...(linkedCheckouts === undefined ? {} : { linkedCheckouts }),
+                ...(command.workingFolderId === undefined
+                  ? {}
+                  : { workingFolderId: command.workingFolderId }),
+                ...(command.workingDirectory === undefined
+                  ? {}
+                  : { workingDirectory: command.workingDirectory }),
+                title: command.title,
+                providerInstanceId: command.providerInstanceId,
+                modelId: command.modelId,
+                modelOptionValues: command.modelOptionValues,
+                ...(executionContext?.commitPersonalMove ? { strict: true } : {}),
+                executionPolicy: managedAuthority.executionPolicy,
+                permissionPersistence: managedAuthority.permissionPersistence,
+                ...(command.autoApprove === true ? { autoApprove: true } : {}),
+                deliveryTarget: command.deliveryTarget,
+                ...(command.forkedFrom === undefined ? {} : { forkedFrom: command.forkedFrom }),
+                ...(command.profileId === undefined ? {} : { profileId: command.profileId }),
+                helperModel: command.helperModel,
+                ...profileToolSnapshot(managedAuthority),
+                ...profileContextSnapshot(managedAuthority),
+                ...(executionContext?.coordinatorThreadId === undefined
+                  ? {}
+                  : { coordinatorThreadId: executionContext.coordinatorThreadId }),
+                ...(executionContext?.coordinatorThreadId === undefined ||
+                executionContext.coordinatorChoice === undefined
+                  ? {}
+                  : { coordinatorChoice: executionContext.coordinatorChoice }),
+                ...(executionContext?.coordinatorThreadId === undefined ||
+                executionContext.coordinatorFlow === undefined
+                  ? {}
+                  : { coordinatorFlow: executionContext.coordinatorFlow }),
+                createdAt: timestamp,
+              }),
+            ),
           ),
         ),
       );
@@ -6122,7 +6071,7 @@ export class CodeService {
    * the neutral reset, and never on a turn the thread did not ask for.
    */
   noteProviderTurnRequested(threadId: CodeThreadId): void {
-    this.#changeRest(threadId, (thread) => withoutRest(thread));
+    this.#changeRest(threadId, withoutThreadRest);
   }
 
   /**
@@ -6224,12 +6173,7 @@ export class CodeService {
       return { status: "skipped", reason: "not-due" };
     }
     const updatedAt = decodeTimestamp(this.#clock());
-    const next = decodeCodeThread({
-      ...current,
-      lifecycle: "archived",
-      version: current.version + 1,
-      updatedAt,
-    });
+    const next = decodeCodeThread(editThread(current, { kind: "archive" }, updatedAt));
     this.#append(
       "code-thread",
       current.id,
@@ -6279,14 +6223,17 @@ export class CodeService {
     const updatedAt = decodeTimestamp(this.#clock());
     const next = decodeCodeThread({
       ...(alreadyPutAway
-        ? current
-        : {
-            ...withoutPinned(withoutRest(current)),
-            completedAt: updatedAt,
-            settledBy: unrecorded.some((pullRequest) => pullRequest.outcome === undefined)
-              ? ("pull-request-merged" as const)
-              : ("pull-request-closed" as const),
-          }),
+        ? { ...current, ...nextThreadRevision(current, updatedAt) }
+        : editThread(
+            current,
+            {
+              kind: "settle",
+              by: unrecorded.some((pullRequest) => pullRequest.outcome === undefined)
+                ? "pull-request-merged"
+                : "pull-request-closed",
+            },
+            updatedAt,
+          )),
       // Merges still visible come first and are never the ones dropped at the
       // bound, so a full record does not evict a merge it would then read as
       // new on the next pass.
@@ -6303,8 +6250,6 @@ export class CodeService {
           number: merge.number,
           ...(merge.outcome === undefined ? {} : { outcome: merge.outcome }),
         })),
-      version: current.version + 1,
-      updatedAt,
     });
     this.#append(
       "code-thread",
@@ -6368,13 +6313,9 @@ export class CodeService {
 
   #settleAsHost(current: CodeThread, settledBy: "inactivity" | "quiet-automation"): void {
     const updatedAt = decodeTimestamp(this.#clock());
-    const next = decodeCodeThread({
-      ...withoutPinned(withoutRest(current)),
-      completedAt: updatedAt,
-      settledBy,
-      version: current.version + 1,
-      updatedAt,
-    });
+    const next = decodeCodeThread(
+      editThread(current, { kind: "settle", by: settledBy }, updatedAt),
+    );
     this.#append(
       "code-thread",
       current.id,
@@ -9306,9 +9247,7 @@ export class CodeService {
       const updatedAt = decodeTimestamp(this.#clock());
       const next = decodeCodeThread({
         ...held,
-        ...quietUpdate(current, updatedAt),
-        version: current.version + 1,
-        updatedAt,
+        ...nextThreadRevision(current, updatedAt, "preserve"),
       });
       try {
         this.#inUnit(() => {

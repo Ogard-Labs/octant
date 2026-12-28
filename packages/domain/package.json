@@ -165,6 +165,8 @@
     "./event-policy": "./src/eventPolicy.ts",
     "./thread-retention-policy": "./src/threadRetentionPolicy.ts",
     "./thread-read-policy": "./src/threadReadPolicy.ts",
+    "./thread-policy": "./src/threadPolicy.ts",
+    "./thread-lifecycle": "./src/threadLifecycle.ts",
     "./thread-completion-policy": "./src/threadCompletionPolicy.ts",
     "./custom-snooze-time": "./src/customSnoozeTime.ts",
     "./finished-receipt-policy": "./src/finishedReceiptPolicy.ts",

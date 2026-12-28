@@ -148,6 +148,8 @@ export * from "./workResearchPolicy";
 export * from "./workTurnPolicy";
 export * from "./dataLifecyclePolicy";
 export * from "./threadRetentionPolicy";
+export * from "./threadPolicy";
+export * from "./threadLifecycle";
 export * from "./threadCompletionPolicy";
 export * from "./finishedReceiptPolicy";
 export * from "./replayableRunCasePolicy";

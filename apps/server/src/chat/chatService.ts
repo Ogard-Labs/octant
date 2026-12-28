@@ -92,6 +92,7 @@ import {
   decodeChatRewindId,
   decodeChatSubmissionId,
   decodeChatThreadId,
+  decodeThreadId,
   decodeChatThread,
   decodeChatTurn,
   type ChatAttachment,
@@ -241,11 +242,9 @@ import {
   unfinishedWorkRefusal,
   type ThreadUnfinishedWork,
   decideSnoozeThread,
-  withThreadPin,
-  withoutThreadPin,
 } from "@octant/domain/thread-completion-policy";
 import { readChatThreadActivityTime, snoozeActivity } from "../inactiveThreadActivity";
-import { quietUpdate, reopenUpdate, settledFrom } from "../threadQuietUpdate";
+import { editThread, withoutThreadRest } from "@octant/domain/thread-lifecycle";
 import type { InactiveSettleInput, InactiveSettleOutcome } from "../inactiveThreadSettleSweep";
 import type {
   CompletedThreadArchiveInput,
@@ -1458,26 +1457,6 @@ const CHAT_SNOOZE_REFUSALS = {
   "awaiting-input": "This thread is waiting on you; answer it before snoozing it.",
   "wake-time-not-in-future": "Pick a wake time that is still ahead.",
 } as const;
-
-/**
- * A thread back in play carries neither rest: completion and snooze are
- * dropped rather than stored as "not any more", so a thread that was never
- * put away and one that came back are the same record.
- */
-function withoutThreadRest<
-  T extends Pick<ChatThread, "completedAt" | "snooze" | "settledBy" | "settledFrom">,
->(thread: T): Omit<T, "completedAt" | "snooze" | "settledBy" | "settledFrom"> {
-  // The cause and the time an Undo puts back go with the settle they belong
-  // to; Never is a standing choice, so it stays.
-  const {
-    completedAt: _completedAt,
-    snooze: _snooze,
-    settledBy: _settledBy,
-    settledFrom: _settledFrom,
-    ...rest
-  } = thread;
-  return rest;
-}
 
 function hasAttemptInFlight(view: ChatThreadView | undefined): boolean {
   return (
@@ -3274,7 +3253,7 @@ export class ChatService {
     const settings = this.#requireChatSettings();
     const timestamp = decodeTimestamp(this.#clock());
     const thread = createChatThread({
-      id: command.threadId ?? decodeChatThreadId(this.#uuid()),
+      id: command.threadId ?? decodeThreadId(this.#uuid()),
       title: command.title,
       ...(command.projectId === undefined ? {} : { projectId: command.projectId }),
       providerInstanceId: settings.defaultProviderInstanceId,
@@ -3616,20 +3595,13 @@ export class ChatService {
     let next = current;
     if (command.kind === "pin-chat-thread") {
       if (current.projectId !== undefined) this.#assertActiveChatProject(current.projectId);
-      next = {
-        ...withThreadPin(current, command.pinned),
-        ...quietUpdate(current, timestamp),
-        version: (command.expectedVersion + 1) as AggregateVersion,
-        updatedAt: timestamp,
-      };
+      next = decodeChatThread(
+        editThread(current, { kind: "pin", pinned: command.pinned }, timestamp),
+      );
     } else if (command.kind === "rename-chat-thread") {
-      next = {
-        ...current,
-        title: command.title,
-        ...quietUpdate(current, timestamp),
-        version: (command.expectedVersion + 1) as AggregateVersion,
-        updatedAt: timestamp,
-      };
+      next = decodeChatThread(
+        editThread(current, { kind: "rename", title: command.title }, timestamp),
+      );
     } else if (command.kind === "set-chat-thread-restart-continuation") {
       const off = !command.continueAfterRestart;
       if ((current.restartContinuationOff === true) === off) {
@@ -3677,12 +3649,7 @@ export class ChatService {
               expectedVersion: command.expectedVersion,
               updatedAt: timestamp,
             })
-          : {
-              ...current,
-              lifecycle: command.lifecycle,
-              version: (command.expectedVersion + 1) as AggregateVersion,
-              updatedAt: timestamp,
-            };
+          : decodeChatThread(editThread(current, { kind: "restore" }, timestamp));
     } else if (command.kind === "complete-chat-thread") {
       // Completing hides the row, so a running answer must finish first.
       // Chat's durable follow-up is the person's own mark as often as the
@@ -3702,36 +3669,21 @@ export class ChatService {
               : CHAT_COMPLETE_REFUSALS[decision.reason],
         });
       }
-      next = {
-        // Settling drops the pin, as it drops a snooze.
-        ...withoutThreadPin(withoutThreadRest(current)),
-        completedAt: timestamp,
-        settledBy: "person",
-        ...settledFrom(current, timestamp),
-        version: (command.expectedVersion + 1) as AggregateVersion,
-        updatedAt: timestamp,
-      };
+      next = decodeChatThread(editThread(current, { kind: "settle", by: "person" }, timestamp));
     } else if (command.kind === "set-chat-thread-auto-settle") {
-      const { autoSettle: _lifted, ...withoutChoice } = current;
-      next = {
-        ...(command.autoSettle === "never"
-          ? { ...current, autoSettle: "never" as const }
-          : withoutChoice),
-        version: (command.expectedVersion + 1) as AggregateVersion,
-        updatedAt: timestamp,
-      };
+      next = decodeChatThread(
+        editThread(current, { kind: "auto-settle", choice: command.autoSettle }, timestamp),
+      );
     } else if (command.kind === "reopen-chat-thread" || command.kind === "wake-chat-thread") {
-      next = {
-        ...withoutThreadRest(current),
-        // The inactivity window restarts from the person's return.
-        unsettledAt: timestamp,
-        // An Undo of the Settle just made leaves the row where it was.
-        ...(command.kind === "reopen-chat-thread"
-          ? reopenUpdate(current, timestamp, command.undoesSettle)
-          : {}),
-        version: (command.expectedVersion + 1) as AggregateVersion,
-        updatedAt: timestamp,
-      };
+      next = decodeChatThread(
+        editThread(
+          current,
+          command.kind === "reopen-chat-thread"
+            ? { kind: "reopen", undoesSettle: command.undoesSettle }
+            : { kind: "wake" },
+          timestamp,
+        ),
+      );
     } else if (command.kind === "snooze-chat-thread") {
       const executing = this.isTurnActive(current.id);
       const decision = decideSnoozeThread({
@@ -3746,20 +3698,22 @@ export class ChatService {
           message: CHAT_SNOOZE_REFUSALS[decision.reason],
         });
       }
-      next = {
-        ...withoutThreadRest(current),
-        snooze: {
-          until: command.until,
-          at: timestamp,
-          ...snoozeActivity(readChatThreadActivityTime(this.#persistence.connection, current.id)),
-          // An answer running now is what "something happened" means later:
-          // its end wakes the thread early.
-          ...(executing ? { duringTurn: true } : {}),
-        },
-        ...quietUpdate(current, timestamp),
-        version: (command.expectedVersion + 1) as AggregateVersion,
-        updatedAt: timestamp,
-      };
+      next = decodeChatThread(
+        editThread(
+          current,
+          {
+            kind: "snooze",
+            snooze: {
+              until: command.until,
+              ...snoozeActivity(
+                readChatThreadActivityTime(this.#persistence.connection, current.id),
+              ),
+              ...(executing ? { duringTurn: true } : {}),
+            },
+          },
+          timestamp,
+        ),
+      );
     } else if (command.kind === "change-chat-provider") {
       const providerInstanceId = decodeProviderInstanceId(command.providerInstanceId);
       const targetProbe = await this.#probeProviderForChange(
@@ -4494,7 +4448,7 @@ export class ChatService {
         throw error;
       }
       const attempt = turn.attempts[0];
-      if (attempt === undefined) throw new Error("A Chat delivery turn must have an attempt.");
+      if (attempt === undefined) throw new Error("A delivery turn must have an attempt.");
       return {
         kind: "accepted" as const,
         thread: updatedThread,
@@ -4762,7 +4716,7 @@ export class ChatService {
         throw error;
       }
       const attempt = turn.attempts[0];
-      if (attempt === undefined) throw new Error("A Chat delivery turn must have an attempt.");
+      if (attempt === undefined) throw new Error("A delivery turn must have an attempt.");
       return {
         kind: "accepted" as const,
         thread: updatedThread,
@@ -4930,7 +4884,7 @@ export class ChatService {
         message: "Turn is not part of the active conversation.",
       });
     }
-    const branchThreadId = command.branchThreadId ?? decodeChatThreadId(this.#uuid());
+    const branchThreadId = command.branchThreadId ?? decodeThreadId(this.#uuid());
     this.#assertThreadIdFree(branchThreadId);
 
     const contentById = new Map(
@@ -5897,18 +5851,20 @@ export class ChatService {
     // manual snooze rewrites and preserves the others — an armed resume stays
     // armed. The origin marks this snooze as limit-owned: the resume service
     // lifts it when it dispatches and nothing else may touch it.
-    const updatedThread = {
-      ...withoutThreadRest(thread),
-      snooze: {
-        until: resetsAt,
-        at: timestamp,
-        ...snoozeActivity(readChatThreadActivityTime(this.#persistence.connection, thread.id)),
-        origin: "usage-limit" as const,
-      },
-      ...quietUpdate(thread, timestamp),
-      version: (command.expectedVersion + 1) as AggregateVersion,
-      updatedAt: timestamp,
-    };
+    const updatedThread = decodeChatThread(
+      editThread(
+        thread,
+        {
+          kind: "snooze",
+          snooze: {
+            until: resetsAt,
+            ...snoozeActivity(readChatThreadActivityTime(this.#persistence.connection, thread.id)),
+            origin: "usage-limit",
+          },
+        },
+        timestamp,
+      ),
+    );
     this.#persistence.journal.append({
       aggregate: { aggregateType: "chat-thread", aggregateId: thread.id },
       expectedVersion: command.expectedVersion,
@@ -10379,13 +10335,9 @@ export class ChatService {
     }
     const current = this.#withAggregateHeadVersion(thread);
     const updatedAt = decodeTimestamp(this.#clock());
-    const next = decodeChatThread({
-      ...withoutThreadPin(withoutThreadRest(current)),
-      completedAt: updatedAt,
-      settledBy: "inactivity",
-      version: (current.version + 1) as AggregateVersion,
-      updatedAt,
-    });
+    const next = decodeChatThread(
+      editThread(current, { kind: "settle", by: "inactivity" }, updatedAt),
+    );
     this.#persistence.journal.append({
       aggregate: { aggregateType: "chat-thread", aggregateId: threadId },
       expectedVersion: current.version,

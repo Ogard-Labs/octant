@@ -15,7 +15,7 @@ import {
   UtcTimestamp,
   decodeWorkThread,
   decodeWorkThreadBootstrap,
-  decodeWorkThreadId,
+  decodeThreadId,
   WORK_PROJECT_CONVERSATION_AGGREGATE_TYPE,
   WORK_PROJECT_CONVERSATION_BOUND_EVENT,
   GlobalSequence,
@@ -88,7 +88,6 @@ import {
   permissionModeOf,
   projectLimitRefusal,
   threadAccessRaised,
-  workAccessOfPermissionMode,
   workAccessWithinProjectLimit,
   workLevelChangeTarget,
   workProjectNewThreadAccess,
@@ -139,11 +138,15 @@ import {
   unfinishedWorkRefusal,
   type ThreadUnfinishedWork,
   decideSnoozeThread,
-  withThreadPin,
-  withoutThreadPin,
 } from "@octant/domain/thread-completion-policy";
 import { snoozeActivity } from "../inactiveThreadActivity";
-import { quietUpdate, reopenUpdate, settledFrom } from "../threadQuietUpdate";
+import {
+  createThread,
+  editThread,
+  nextThreadRevision,
+  withoutThreadRest,
+  type ThreadLifecycleEdit,
+} from "@octant/domain/thread-lifecycle";
 import type { InactiveSettleInput, InactiveSettleOutcome } from "../inactiveThreadSettleSweep";
 import type { SidebarThreadStatusInput } from "@octant/domain/sidebar-thread-status-policy";
 import {
@@ -1393,13 +1396,9 @@ export class WorkThreadService {
 
   #settleAsHost(latest: WorkThread, settledBy: "inactivity" | "quiet-automation"): void {
     const updatedAt = decodeTimestamp(this.#clock());
-    const settled = decodeWorkThread({
-      ...withoutThreadPin(withoutThreadRest(latest)),
-      completedAt: updatedAt,
-      settledBy,
-      version: latest.version + 1,
-      updatedAt,
-    });
+    const settled = decodeWorkThread(
+      editThread(latest, { kind: "settle", by: settledBy }, updatedAt),
+    );
     this.#append(
       latest.id,
       latest.version,
@@ -1659,46 +1658,42 @@ export class WorkThreadService {
           if (prepared.status === "refused") throw this.#failure("invalid", prepared.message);
           terminalSession = prepared.prepared;
         }
-        const requested = decodeWorkThread({
-          id: command.threadId,
-          projectId: command.projectId,
-          title: command.title,
-          lifecycle: "active",
-          providerInstanceId: command.providerInstanceId,
-          modelId: command.modelId,
-          ...(command.modelOptionValues === undefined
-            ? {}
-            : { modelOptionValues: command.modelOptionValues }),
-          ...(command.strict === undefined ? {} : { strict: command.strict }),
-          bindingRevisionId: command.bindingRevisionId,
-          workingDirectory,
-          ...(command.workingFolderId === undefined
-            ? {}
-            : { workingFolderId: command.workingFolderId }),
-          // Explicit access uses the same route admission as a later change.
-          // Otherwise keep the Project and Settings defaults.
-          access,
-          // The opt-in sandbox only rides along when the resolved access is
-          // Full access: the request's choice, else the Project's, else Settings'.
-          ...(access === "full-access" &&
-          (command.strict ??
-            command.fullAccessSandbox ??
-            defaultFullAccessSandboxFor({ project, settings }))
-            ? { fullAccessSandbox: true }
-            : {}),
-          ...(command.fullAccessRunFlag === true ? { fullAccessRunFlag: true } : {}),
-          // Strict is stored only when the request chose; otherwise the
-          // thread follows its Project and Settings at each launch.
-          ...(command.strict === undefined ? {} : { strict: command.strict }),
-          ...(executionContext?.coordinatorThreadId === undefined
-            ? {}
-            : { coordinatorThreadId: executionContext.coordinatorThreadId }),
-          ...(command.helperModel === undefined ? {} : { helperModel: command.helperModel }),
-          ...this.#offeredAtCreation(),
-          version: 1,
-          createdAt: decodeTimestamp(this.#clock()),
-          updatedAt: decodeTimestamp(this.#clock()),
-        });
+        const requested = decodeWorkThread(
+          createThread({
+            id: command.threadId,
+            projectId: command.projectId,
+            title: command.title,
+            providerInstanceId: command.providerInstanceId,
+            modelId: command.modelId,
+            modelOptionValues: command.modelOptionValues,
+            bindingRevisionId: command.bindingRevisionId,
+            workingDirectory,
+            ...(command.workingFolderId === undefined
+              ? {}
+              : { workingFolderId: command.workingFolderId }),
+            // Explicit access uses the same route admission as a later change.
+            // Otherwise keep the Project and Settings defaults.
+            access,
+            // The opt-in sandbox only rides along when the resolved access is
+            // Full access: the request's choice, else the Project's, else Settings'.
+            ...(access === "full-access" &&
+            (command.strict ??
+              command.fullAccessSandbox ??
+              defaultFullAccessSandboxFor({ project, settings }))
+              ? { fullAccessSandbox: true }
+              : {}),
+            ...(command.fullAccessRunFlag === true ? { fullAccessRunFlag: true } : {}),
+            // Strict is stored only when the request chose; otherwise the
+            // thread follows its Project and Settings at each launch.
+            ...(command.strict === undefined ? {} : { strict: command.strict }),
+            ...(executionContext?.coordinatorThreadId === undefined
+              ? {}
+              : { coordinatorThreadId: executionContext.coordinatorThreadId }),
+            helperModel: command.helperModel,
+            ...this.#offeredAtCreation(),
+            createdAt: decodeTimestamp(this.#clock()),
+          }),
+        );
         const created = this.#heldToProjectLimit(requested);
         this.#requireInitialSandbox(created);
         // A follow-up from a marked thread carries text an agent wrote there,
@@ -1879,12 +1874,8 @@ export class WorkThreadService {
           }).status !== "refused";
         const confirmed = decodeWorkThread({
           ...(putAway
-            ? {
-                ...withoutThreadPin(withoutThreadRest(current)),
-                completedAt: markedAt,
-                settledBy: "marked-done" as const,
-              }
-            : current),
+            ? editThread(current, { kind: "settle", by: "marked-done" }, markedAt)
+            : { ...current, ...nextThreadRevision(current, markedAt) }),
           completionConfirmed: true,
           markedDoneAt: markedAt,
           ...(command.satisfactionEvidence === undefined
@@ -1896,8 +1887,6 @@ export class WorkThreadService {
                 },
               }),
           ...(completionReceiptId === undefined ? {} : { completionReceiptId }),
-          version: command.expectedVersion + 1,
-          updatedAt: markedAt,
         });
         this.#append(
           current.id,
@@ -2389,178 +2378,120 @@ export class WorkThreadService {
       ) {
         throw this.#failure("invalid", "Thread already has that lifecycle.");
       }
-      // Completing or snoozing hides the row, so the host decides from the
-      // runtime it observes — never from what the renderer believed a moment
-      // ago — whether hiding it would hide work in flight.
-      const restSignals =
-        command.kind === "complete-work-thread" ||
-        command.kind === "snooze-work-thread" ||
-        command.kind === "snooze-work-thread-at-usage-reset"
-          ? await this.#restSignals(current.id)
-          : undefined;
-      const updatedAt = decodeTimestamp(this.#clock());
-      if (command.kind === "complete-work-thread" && restSignals !== undefined) {
-        const decision = decideCompleteThread({
-          lifecycle: current.lifecycle,
-          ...restSignals,
-          unfinishedWork: this.#unfinishedWork?.(String(current.id)),
-        });
-        if (decision.status === "refused") {
-          throw this.#failure(
-            "invalid",
-            decision.reason === "unfinished-work"
-              ? unfinishedWorkRefusal(decision.work)
-              : WORK_COMPLETE_REFUSALS[decision.reason],
+      // The host observes live work and the current binding before applying a shared edit.
+      const edit = (change: ThreadLifecycleEdit, at = decodeTimestamp(this.#clock())) =>
+        decodeWorkThread(editThread(current, change, at));
+      let updated: WorkThread;
+      switch (command.kind) {
+        case "rename-work-thread":
+          updated = edit({ kind: "rename", title: command.title });
+          break;
+        case "pin-work-thread":
+          updated = edit({ kind: "pin", pinned: command.pinned });
+          break;
+        case "change-work-thread-lifecycle":
+          updated = edit({ kind: command.lifecycle === "archived" ? "archive" : "restore" });
+          break;
+        case "complete-work-thread": {
+          const restSignals = await this.#restSignals(current.id);
+          const decision = decideCompleteThread({
+            lifecycle: current.lifecycle,
+            ...restSignals,
+            unfinishedWork: this.#unfinishedWork?.(String(current.id)),
+          });
+          if (decision.status === "refused") {
+            throw this.#failure(
+              "invalid",
+              decision.reason === "unfinished-work"
+                ? unfinishedWorkRefusal(decision.work)
+                : WORK_COMPLETE_REFUSALS[decision.reason],
+            );
+          }
+          updated = edit({ kind: "settle", by: executionContext?.settledBy ?? "person" });
+          break;
+        }
+        case "reopen-work-thread":
+          updated = edit({ kind: "reopen", undoesSettle: command.undoesSettle });
+          break;
+        case "wake-work-thread":
+          updated = edit({ kind: "wake" });
+          break;
+        case "snooze-work-thread":
+        case "snooze-work-thread-at-usage-reset": {
+          const restSignals = await this.#restSignals(current.id);
+          const updatedAt = decodeTimestamp(this.#clock());
+          // Only the journaled stop can supply a limit wake time. Its wait
+          // belongs to the provider, so there is no question for the person.
+          const limited = command.kind === "snooze-work-thread-at-usage-reset";
+          const until = limited ? this.#usageResetUntil(command) : command.until;
+          const decision = decideSnoozeThread({
+            lifecycle: current.lifecycle,
+            awaitingInput: limited ? false : restSignals.awaitingInput,
+            until,
+            now: updatedAt,
+          });
+          if (decision.status === "refused") {
+            throw this.#failure("invalid", WORK_SNOOZE_REFUSALS[decision.reason]);
+          }
+          updated = edit(
+            {
+              kind: "snooze",
+              snooze: {
+                until,
+                ...snoozeActivity(this.#latestTurn(current.id)?.updatedAt),
+                ...(limited
+                  ? { origin: "usage-limit" }
+                  : restSignals.executing
+                    ? { duringTurn: true }
+                    : {}),
+              },
+            },
+            updatedAt,
           );
+          break;
         }
-      }
-      // The wake time of a limit-owned snooze comes from the journaled limit
-      // fact on the current stop, never from the command: the host refuses
-      // when there is no such stop or its reset is unknown or already past.
-      const snoozeUntil: UtcTimestamp | undefined =
-        command.kind === "snooze-work-thread"
-          ? command.until
-          : command.kind === "snooze-work-thread-at-usage-reset"
-            ? this.#usageResetUntil(command)
-            : undefined;
-      if (snoozeUntil !== undefined && restSignals !== undefined) {
-        const decision = decideSnoozeThread({
-          lifecycle: current.lifecycle,
-          // A limit-owned snooze only exists once the tail stop is verified as
-          // the provider's usage limit — that waiting is the provider's, never
-          // the person's, so it cannot be awaiting input.
-          awaitingInput:
-            command.kind === "snooze-work-thread-at-usage-reset"
-              ? false
-              : restSignals.awaitingInput,
-          until: snoozeUntil,
-          now: updatedAt,
-        });
-        if (decision.status === "refused") {
-          throw this.#failure("invalid", WORK_SNOOZE_REFUSALS[decision.reason]);
+        case "set-work-thread-auto-settle":
+          updated = edit({ kind: "auto-settle", choice: command.autoSettle });
+          break;
+        case "change-work-thread-provider": {
+          const updatedAt = decodeTimestamp(this.#clock());
+          const { modelOptionValues: _previousModelOptions, ...withoutModelOptions } = current;
+          updated = decodeWorkThread({
+            ...withoutModelOptions,
+            ...(command.modelOptionValues === undefined
+              ? {}
+              : { modelOptionValues: command.modelOptionValues }),
+            providerInstanceId: command.providerInstanceId,
+            modelId: command.modelId,
+            ...(String(command.providerInstanceId) === String(current.providerInstanceId) &&
+            String(command.modelId) === String(current.modelId)
+              ? {}
+              : {
+                  providerHandoff: {
+                    previousProviderInstanceId: current.providerInstanceId,
+                    previousModelId: current.modelId,
+                    nextProviderInstanceId: command.providerInstanceId,
+                    nextModelId: command.modelId,
+                    changedAt: updatedAt,
+                    ...(releasedStopId === undefined ? {} : { releasedStopId }),
+                  },
+                }),
+            ...nextThreadRevision(current, updatedAt),
+          });
+          break;
         }
+        case "change-work-thread-working-directory":
+          updated = decodeWorkThread({
+            ...current,
+            workingDirectory: command.workingDirectory,
+            ...(command.workingFolderId === undefined
+              ? {}
+              : { workingFolderId: command.workingFolderId }),
+            bindingRevisionId: bindingRevision?.revisionId,
+            ...nextThreadRevision(current, decodeTimestamp(this.#clock())),
+          });
+          break;
       }
-      const { modelOptionValues: _previousModelOptions, ...withoutModelOptions } = current;
-      const updated = decodeWorkThread(
-        command.kind === "rename-work-thread"
-          ? {
-              ...current,
-              title: command.title,
-              ...quietUpdate(current, updatedAt),
-              version: command.expectedVersion + 1,
-              updatedAt,
-            }
-          : command.kind === "pin-work-thread"
-            ? {
-                ...withThreadPin(current, command.pinned),
-                ...quietUpdate(current, updatedAt),
-                version: command.expectedVersion + 1,
-                updatedAt,
-              }
-            : command.kind === "change-work-thread-lifecycle"
-              ? {
-                  ...lifecycleUpdate(current, command.lifecycle),
-                  lifecycle: command.lifecycle,
-                  version: command.expectedVersion + 1,
-                  updatedAt,
-                }
-              : command.kind === "complete-work-thread"
-                ? // Completing is "I'm done here": any snooze would keep the row
-                  // out of the Put away shelf, so it goes, and the pin with it.
-                  {
-                    ...withoutThreadPin(withoutThreadRest(current)),
-                    completedAt: updatedAt,
-                    settledBy: executionContext?.settledBy ?? "person",
-                    ...settledFrom(current, updatedAt),
-                    version: command.expectedVersion + 1,
-                    updatedAt,
-                  }
-                : command.kind === "reopen-work-thread" || command.kind === "wake-work-thread"
-                  ? {
-                      // Reopen undoes both ways a person closed the thread: put
-                      // away, and marked Done. A wake leaves the mark alone.
-                      ...withoutThreadRest(
-                        command.kind === "reopen-work-thread" ? withoutDoneMark(current) : current,
-                      ),
-                      // The inactivity window restarts from the person's return.
-                      unsettledAt: updatedAt,
-                      // An Undo of the Settle just made leaves the row where it was.
-                      ...(command.kind === "reopen-work-thread"
-                        ? reopenUpdate(current, updatedAt, command.undoesSettle)
-                        : {}),
-                      version: command.expectedVersion + 1,
-                      updatedAt,
-                    }
-                  : command.kind === "snooze-work-thread" ||
-                      command.kind === "snooze-work-thread-at-usage-reset"
-                    ? {
-                        ...withoutThreadRest(current),
-                        snooze: {
-                          until:
-                            command.kind === "snooze-work-thread"
-                              ? command.until
-                              : this.#usageResetUntil(command),
-                          at: updatedAt,
-                          ...snoozeActivity(this.#latestTurn(current.id)?.updatedAt),
-                          // A limit-owned snooze is what lets the resume service
-                          // lift it when it dispatches without touching a snooze
-                          // the person set. For a person's own snooze, a turn
-                          // running now is what "something happened" means
-                          // later: its end wakes the thread early.
-                          ...(command.kind === "snooze-work-thread-at-usage-reset"
-                            ? { origin: "usage-limit" as const }
-                            : restSignals?.executing === true
-                              ? { duringTurn: true }
-                              : {}),
-                        },
-                        ...quietUpdate(current, updatedAt),
-                        version: command.expectedVersion + 1,
-                        updatedAt,
-                      }
-                    : command.kind === "change-work-thread-provider"
-                      ? {
-                          ...withoutModelOptions,
-                          ...(command.modelOptionValues === undefined
-                            ? {}
-                            : { modelOptionValues: command.modelOptionValues }),
-                          providerInstanceId: command.providerInstanceId,
-                          modelId: command.modelId,
-                          ...(String(command.providerInstanceId) ===
-                            String(current.providerInstanceId) &&
-                          String(command.modelId) === String(current.modelId)
-                            ? {}
-                            : {
-                                providerHandoff: {
-                                  previousProviderInstanceId: current.providerInstanceId,
-                                  previousModelId: current.modelId,
-                                  nextProviderInstanceId: command.providerInstanceId,
-                                  nextModelId: command.modelId,
-                                  changedAt: updatedAt,
-                                  ...(releasedStopId === undefined ? {} : { releasedStopId }),
-                                },
-                              }),
-                          version: command.expectedVersion + 1,
-                          updatedAt,
-                        }
-                      : command.kind === "set-work-thread-auto-settle"
-                        ? {
-                            ...(command.autoSettle === "never"
-                              ? { ...current, autoSettle: "never" as const }
-                              : withoutAutoSettle(current)),
-                            version: command.expectedVersion + 1,
-                            updatedAt,
-                          }
-                        : {
-                            ...current,
-                            workingDirectory: command.workingDirectory,
-                            ...(command.workingFolderId === undefined
-                              ? {}
-                              : { workingFolderId: command.workingFolderId }),
-                            bindingRevisionId: bindingRevision?.revisionId,
-                            version: command.expectedVersion + 1,
-                            updatedAt,
-                          },
-      );
       this.#append(
         current.id,
         command.expectedVersion,
@@ -2749,9 +2680,7 @@ export class WorkThreadService {
       const updatedAt = decodeTimestamp(this.#clock());
       const updated = decodeWorkThread({
         ...held,
-        ...quietUpdate(current, updatedAt),
-        version: current.version + 1,
-        updatedAt,
+        ...nextThreadRevision(current, updatedAt, "preserve"),
       });
       try {
         this.#appendWithLevelChange(current, updated, actor ?? localPerson());
@@ -2822,33 +2751,29 @@ export class WorkThreadService {
     if (this.#projection.read(command.threadId) !== undefined) {
       throw this.#failure("invalid", "Thread already exists.");
     }
-    const created = decodeWorkThread({
-      id: command.threadId,
-      projectId: command.projectId,
-      title: command.title,
-      lifecycle: "active",
-      providerInstanceId: command.providerInstanceId,
-      modelId: command.modelId,
-      ...(command.modelOptionValues === undefined
-        ? {}
-        : { modelOptionValues: command.modelOptionValues }),
-      bindingRevisionId,
-      workingDirectory: ".",
-      ...(command.strict === undefined ? {} : { strict: command.strict }),
-      access,
-      ...(access === "full-access" &&
-      (command.strict ?? command.fullAccessSandbox ?? defaultFullAccessSandboxFor({ settings }))
-        ? { fullAccessSandbox: true }
-        : {}),
-      ...(command.fullAccessRunFlag === true ? { fullAccessRunFlag: true } : {}),
-      ...(command.strict === undefined ? {} : { strict: command.strict }),
-      ...(command.helperModel === undefined ? {} : { helperModel: command.helperModel }),
-      // A server thread's turns place only the hosted connectors among these.
-      ...this.#offeredAtCreation(),
-      version: 1,
-      createdAt: decodeTimestamp(this.#clock()),
-      updatedAt: decodeTimestamp(this.#clock()),
-    });
+    const created = decodeWorkThread(
+      createThread({
+        id: command.threadId,
+        projectId: command.projectId,
+        title: command.title,
+        providerInstanceId: command.providerInstanceId,
+        modelId: command.modelId,
+        modelOptionValues: command.modelOptionValues,
+        bindingRevisionId,
+        workingDirectory: decodeThreadWorkingDirectory("."),
+        access,
+        ...(access === "full-access" &&
+        (command.strict ?? command.fullAccessSandbox ?? defaultFullAccessSandboxFor({ settings }))
+          ? { fullAccessSandbox: true }
+          : {}),
+        ...(command.fullAccessRunFlag === true ? { fullAccessRunFlag: true } : {}),
+        ...(command.strict === undefined ? {} : { strict: command.strict }),
+        helperModel: command.helperModel,
+        // A server thread's turns place only the hosted connectors among these.
+        ...this.#offeredAtCreation(),
+        createdAt: decodeTimestamp(this.#clock()),
+      }),
+    );
     this.#requireInitialSandbox(created);
     const journaled = journalWithInheritedMark({
       journal: this.#persistence.journal,
@@ -3367,12 +3292,9 @@ export class WorkThreadService {
     ) {
       return { status: "skipped", reason: "not-due" };
     }
-    const updated = decodeWorkThread({
-      ...current,
-      lifecycle: "archived",
-      version: current.version + 1,
-      updatedAt: decodeTimestamp(this.#clock()),
-    });
+    const updated = decodeWorkThread(
+      editThread(current, { kind: "archive" }, decodeTimestamp(this.#clock())),
+    );
     this.#append(
       current.id,
       current.version,
@@ -3506,35 +3428,31 @@ export class WorkThreadService {
     );
     const access = workProjectNewThreadAccess(project, settings.defaultAccess);
     const timestamp = decodeTimestamp(this.#clock());
-    const requested = decodeWorkThread({
-      id: decodeWorkThreadId(this.#uuid()),
-      projectId: project.id,
-      title: project.name,
-      lifecycle: "active",
-      providerInstanceId: model.providerInstanceId,
-      modelId: model.modelId,
-      bindingRevisionId: latestBinding.revisionId,
-      workingDirectory,
-      access,
-      autoSettle: "never",
-      messageWake: true,
-      ...(access === "full-access" && defaultFullAccessSandboxFor({ project, settings })
-        ? { fullAccessSandbox: true }
-        : {}),
-      ...this.#offeredAtCreation(),
-      version: 1,
-      createdAt: timestamp,
-      updatedAt: timestamp,
-    });
+    const requested = decodeWorkThread(
+      createThread({
+        id: decodeThreadId(this.#uuid()),
+        projectId: project.id,
+        title: project.name,
+        providerInstanceId: model.providerInstanceId,
+        modelId: model.modelId,
+        bindingRevisionId: latestBinding.revisionId,
+        workingDirectory,
+        access,
+        autoSettle: "never",
+        messageWake: true,
+        ...(access === "full-access" && defaultFullAccessSandboxFor({ project, settings })
+          ? { fullAccessSandbox: true }
+          : {}),
+        ...this.#offeredAtCreation(),
+        createdAt: timestamp,
+      }),
+    );
     const created = this.#heldToProjectLimit(requested);
     this.#requireInitialSandbox(created);
     // Called on the journal itself, whose transaction reads the journal's own state.
     const journal = this.#persistence.journal;
     if (journal.transaction === undefined || journal.replayAggregate === undefined) {
-      throw this.#failure(
-        "unavailable",
-        "The Work Project conversation needs transactional storage.",
-      );
+      throw this.#failure("unavailable", "The Project conversation needs transactional storage.");
     }
     try {
       journal.transaction(() => {
@@ -3650,32 +3568,31 @@ export class WorkThreadService {
       throw this.#failure("stale", "The Project folder changed. Reload and try again.");
     }
     const now = decodeTimestamp(this.#clock());
-    const fork = decodeWorkThread({
-      id: command.threadId,
-      projectId: source.projectId,
-      title: command.title,
-      lifecycle: "active",
-      providerInstanceId: source.providerInstanceId,
-      modelId: source.modelId,
-      ...(source.modelOptionValues === undefined
-        ? {}
-        : { modelOptionValues: source.modelOptionValues }),
-      bindingRevisionId: latestBinding.revisionId,
-      workingDirectory: source.workingDirectory ?? ("." as ThreadWorkingDirectory),
-      ...(source.workingFolderId === undefined ? {} : { workingFolderId: source.workingFolderId }),
-      access: DEFAULT_WORK_ACCESS,
-      forkedFrom: {
-        threadId: source.id,
-        throughRequestId: command.throughRequestId,
-        carriedTurnCount: carried.length,
-      },
-      // The fork starts a provider session of its own, so it takes the marks
-      // as they stand now, as any new thread does.
-      ...this.#offeredAtCreation(),
-      version: 1,
-      createdAt: now,
-      updatedAt: now,
-    });
+    const fork = decodeWorkThread(
+      createThread({
+        id: command.threadId,
+        projectId: source.projectId,
+        title: command.title,
+        providerInstanceId: source.providerInstanceId,
+        modelId: source.modelId,
+        modelOptionValues: source.modelOptionValues,
+        bindingRevisionId: latestBinding.revisionId,
+        workingDirectory: source.workingDirectory ?? ("." as ThreadWorkingDirectory),
+        ...(source.workingFolderId === undefined
+          ? {}
+          : { workingFolderId: source.workingFolderId }),
+        access: DEFAULT_WORK_ACCESS,
+        forkedFrom: {
+          threadId: source.id,
+          throughRequestId: command.throughRequestId,
+          carriedTurnCount: carried.length,
+        },
+        // The fork starts a provider session of its own, so it takes the marks
+        // as they stand now, as any new thread does.
+        ...this.#offeredAtCreation(),
+        createdAt: now,
+      }),
+    );
     const copies = carried.map((turn) => {
       const requestId = decodeWorkTurnRequestId(this.#uuid());
       const turnId = decodeWorkTurnId(this.#uuid());
@@ -3972,57 +3889,6 @@ const WORK_SNOOZE_REFUSALS = {
   "awaiting-input": "This thread is waiting on you; answer it before snoozing it.",
   "wake-time-not-in-future": "Pick a wake time that is still ahead.",
 } as const;
-
-/**
- * A thread back in play carries neither rest: completion and snooze are
- * dropped rather than stored as "not any more", so a thread that was never
- * put away and one that came back are the same record.
- */
-function withoutThreadRest<
-  T extends Pick<WorkThread, "completedAt" | "snooze" | "settledBy" | "settledFrom">,
->(thread: T): Omit<T, "completedAt" | "snooze" | "settledBy" | "settledFrom"> {
-  // The cause and the time an Undo puts back go with the settle they belong
-  // to; Never is a standing choice, so it stays.
-  const {
-    completedAt: _completedAt,
-    snooze: _snooze,
-    settledBy: _settledBy,
-    settledFrom: _settledFrom,
-    ...rest
-  } = thread;
-  return rest;
-}
-
-/** The thread without its Never choice, as the person lifts it. */
-function withoutAutoSettle<T extends Pick<WorkThread, "autoSettle">>(
-  thread: T,
-): Omit<T, "autoSettle"> {
-  const { autoSettle: _autoSettle, ...rest } = thread;
-  return rest;
-}
-
-function lifecycleUpdate(
-  current: WorkThread,
-  lifecycle: Extract<
-    WorkThreadCommand,
-    { readonly kind: "change-work-thread-lifecycle" }
-  >["lifecycle"],
-): WorkThread {
-  if (current.lifecycle !== "archived" || lifecycle !== "active") return current;
-  return withoutDoneMark(current);
-}
-
-/** The thread as it was before a person marked it Done, note included. */
-function withoutDoneMark(current: WorkThread): WorkThread {
-  const {
-    completionConfirmed: _completionConfirmed,
-    completionEvidence: _completionEvidence,
-    completionReceiptId: _completionReceiptId,
-    markedDoneAt: _markedDoneAt,
-    ...unmarked
-  } = current;
-  return unmarked as WorkThread;
-}
 
 /**
  * The thread at `access`. In Plan it remembers the guarded level an approved
