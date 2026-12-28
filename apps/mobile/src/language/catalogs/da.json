@@ -2013,7 +2013,7 @@
   "Missed runs": "Mistede kørsler",
   "Missed wake-up": "Misset vækning",
   "Missed {0}": "Missede {0}",
-  "Missed: {0} finished past the lateness window. Choose Run now or Cancel wait.": "Misset: {0} blev færdig efter fristen. Vælg Kør nu eller Annuller ventning.",
+  "Missed: {0} finished past the lateness window. Choose Run now or Cancel wait.": "Misset: {0} blev færdig efter fristen. Vælg Kør nu eller Stop med at vente.",
   "Mock data · {0}": "Testdata · {0}",
   "Mock mode does not connect to hosts.": "Testtilstand opretter ikke forbindelse til computere.",
   "Mode": "Tilstand",
