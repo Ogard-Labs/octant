@@ -1092,13 +1092,15 @@ function WorktreeSettingsControls(
             </SettingsFold>
             {/* The check acts on the rules above, so it is the Cleanup group's
                 last row: as a group of its own under no heading it read as a
-                section that had lost its name. */}
+                section that had lost its name. The archive rule runs when a
+                thread is archived, never in a check, so the sentence names the
+                rules that do. */}
             {runCleanupNow === undefined ? null : (
               <SettingRow
                 description={
                   anyAutomaticCleanup
                     ? "Uses each Project's own rules."
-                    : "Turn on a cleanup rule above first."
+                    : "Turn on cleanup for merged, inactive, settled or unchanged worktrees first."
                 }
                 focused={props.focusedSetting === "code-worktree-cleanup-run-now"}
                 label="Check every worktree now"

@@ -454,7 +454,16 @@ describe("CodeWorktreeSettingsSection", () => {
     );
     const user = userEvent.setup();
 
+    // The archive rule is on, but a check never runs it: the row names the rules it needs.
+    expect(
+      screen.getByRole("switch", { name: "Clean up when a thread is archived" }),
+    ).toHaveAttribute("aria-checked", "true");
     expect(screen.getByRole("button", { name: "Run cleanup now" })).toBeDisabled();
+    expect(
+      screen.getByText(
+        "Turn on cleanup for merged, inactive, settled or unchanged worktrees first.",
+      ),
+    ).toBeVisible();
 
     await openLocation(user);
     await user.click(screen.getByRole("button", { name: "Browse…" }));

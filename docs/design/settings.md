@@ -2075,7 +2075,9 @@ while keeping uncommitted edits and untracked files, disclosing that `.env`
 and build caches such as `node_modules` are deleted), and on local hosts the
 group's last row, **Check every worktree now** with **Run cleanup now**, that
 runs a sweep immediately and refreshes the lists below (a group of its own
-under no heading, it read as a section that had lost its name). Each control saves as it changes. **Worktrees kept after archiving** follows it, listing the managed worktrees archived threads still keep, largest first: the thread's title, then
+under no heading, it read as a section that had lost its name). Archiving runs its
+own rule, so while none of the other four is on the button is held back and the row
+names them (2026-12-28). Each control saves as it changes. **Worktrees kept after archiving** follows it, listing the managed worktrees archived threads still keep, largest first: the thread's title, then
 a line of Project, branch in mono, and size ("more than" when the count stopped
 early), then the folder in mono. Each row's secondary **Remove…** opens
 `OctantConfirmDialog` in the destructive role ("Remove this worktree?", Cancel
