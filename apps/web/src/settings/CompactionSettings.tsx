@@ -247,8 +247,8 @@ export function CompactionSettings(props: CompactionSettingsProps) {
       >
         <div className="setgroup">
           <SettingRow
-            description="Summarizes a thread that runs on Octant's own agent once it is this full."
-            more="These are threads whose model is reached with an API key or runs on your own computer."
+            description="When a thread that runs on Octant's own agent is summarized."
+            more="These are threads on a provider listed under Model endpoints, whether it uses a key, a plan or a cloud sign-in, or runs on your own computer."
             focused={focusedSetting === settingId("auto-compact-octant")}
             label="Compact threads on Octant's agent"
             scope="host"
@@ -263,7 +263,7 @@ export function CompactionSettings(props: CompactionSettingsProps) {
             />
           </SettingRow>
           <SettingRow
-            description="Summarizes threads in Claude Code, Codex and similar once they are this full."
+            description="When threads in Claude Code, Codex and similar are summarized."
             more={
               runtimeDefaults === undefined
                 ? RUNTIME_COMPACTION_MORE
@@ -287,8 +287,8 @@ export function CompactionSettings(props: CompactionSettingsProps) {
       <SettingsSection title="When a thread goes quiet">
         <div className="setgroup">
           <SettingRow
-            description="Summarizes a thread once when nothing has happened in it for this long."
-            more="Short threads are left alone."
+            description="How long a thread is quiet before it is summarized."
+            more="It happens once each time a thread goes quiet. Short threads are left alone."
             focused={focusedSetting === settingId("auto-compact-idle")}
             label="Compact quiet threads"
             scope="host"
@@ -342,7 +342,7 @@ export function CompactionSettings(props: CompactionSettingsProps) {
       <SettingsSection title="Other rules">
         <div className="setgroup">
           <SettingRow
-            description="Summarizes a thread near a usage limit, so another account can go on."
+            description="When a thread near a usage limit is summarized, so another account can go on."
             focused={focusedSetting === settingId("auto-compact-limit")}
             label="Compact near a usage limit"
             more="It counts your provider's 5-hour and weekly limits. The summary itself uses a little of them."

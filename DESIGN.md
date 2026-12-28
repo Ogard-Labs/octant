@@ -3495,7 +3495,7 @@ The kit is `settings/primitives.tsx`; contents are in
   how many own choices it keeps at the row's end; opening one shows one row per
   rule that applies to its runtime, its sentence naming the default it follows
   ("Default: Never.") and its select led by "Use default" (named in the select,
-  "Use default (Runtime decides)" needed a 288px select beside the page's 180). A grid of every account by every rule is not used, and a
+  "Use default (Provider decides)" needed a 288px select beside the page's 180). A grid of every account by every rule is not used, and a
   filled pill per account read as a second fold look.
 - **Review flows**: a flow is one block of the section's group at the rows'
   own inset, 12px above and below, divided from the next by the group's hairline: its name at
@@ -3669,8 +3669,8 @@ it, a search field leads, a picture fills it):
   on the person, and Send applies it. When the compaction is refused or fails,
   the pill turns warning, "Not compacted", and says why and that the message
   went with the full history. Its rules and the Settings row that
-  turns it off (Compaction → **Claude threads after the cache
-  expires**, also per account) are in [Automatic compaction](docs/design/automatic-compaction.md#claude-prompt-cache).
+  turns it off (Compaction → **Compact Claude threads after a
+  break**, also per account) are in [Automatic compaction](docs/design/automatic-compaction.md#claude-prompt-cache).
 - **Questions about the whole app**, such as the quit confirmation, are an
   `OctantConfirmDialog` centred in the window the person is using, never a
   native sheet (maintainer request, 2026-12-10). The native dialog is only the
