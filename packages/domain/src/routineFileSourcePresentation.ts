@@ -47,7 +47,8 @@ export function routineFileSourceReason(
 /**
  * What follows once the person clears this automation's activity history. That
  * gives no review: held files, an edit, a changed folder and a used-up count of
- * runs still wait for one. A paused automation is looked at when it is resumed.
+ * runs still wait for one. For an edit behind a full history the held digest is
+ * what tells. A paused automation is looked at when it is resumed.
  */
 export function routineFileSourceAfterClear(
   source: AutomationFileSourceSummary,

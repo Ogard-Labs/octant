@@ -564,7 +564,9 @@ export class AutomationCommandService {
         );
       const { reason: _reason, ...unreasoned } = base;
       checkpoint =
-        previous.phase === "held"
+        previous.phase === "held" ||
+        previous.reason === "source-changed" ||
+        previous.reason === "authority-changed"
           ? { ...base, activityWindow: [] }
           : {
               ...unreasoned,
@@ -927,10 +929,9 @@ export class AutomationCommandService {
             sourceIdentity: source.checkpoint.sourceIdentity,
             observationRevision: previousSource.observationRevision + 1,
             phase: "needs-rearm",
-            reason:
-              previousSource.reason === "activity-history-limit"
-                ? "activity-history-limit"
-                : "definition-changed",
+            ...(previousSource.reason === "activity-history-limit"
+              ? { reason: "activity-history-limit" as const, busyChangeObserved: true }
+              : { reason: "definition-changed" as const }),
             observedAt: now,
           }
         : {

@@ -71,6 +71,28 @@ export function automationFileSourceAfterLook(
     : next;
 }
 
+/** Why the setup itself waits for the person's review, whatever its folder or its history does. */
+export function automationFileSourceSetupReview(source: AutomationFileSourceCheckpoint) {
+  return source.reason === "definition-changed" ||
+    source.reason === "source-changed" ||
+    source.reason === "authority-changed"
+    ? source.reason
+    : undefined;
+}
+
+/** One run more than the history holds. A review the setup waits for stays due behind that. */
+export function automationFileSourceAtFullHistory(
+  source: AutomationFileSourceCheckpoint,
+): AutomationFileSourceCheckpoint {
+  return {
+    ...source,
+    phase: "needs-rearm",
+    reason: "activity-history-limit",
+    busyChangeObserved:
+      source.busyChangeObserved || automationFileSourceSetupReview(source) !== undefined,
+  };
+}
+
 export function changedAutomationSourceFiles(
   before: AutomationSourceSnapshot,
   after: AutomationSourceSnapshot,

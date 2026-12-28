@@ -148,6 +148,11 @@ describe("file input status and person review", () => {
     ],
     ["with held files", { phase: "held" as const }, "It still waits for your review."],
     [
+      "with an edit behind a full history",
+      { phase: "needs-rearm" as const, reason: "activity-history-limit" as const },
+      "It still waits for your review.",
+    ],
+    [
       "out of runs",
       {
         phase: "needs-rearm" as const,

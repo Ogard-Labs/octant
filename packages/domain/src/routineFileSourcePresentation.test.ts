@@ -89,6 +89,15 @@ describe("a file automation's input in words", () => {
       "watches",
     ],
     [
+      "a history that is full with an edit behind it",
+      {
+        phase: "needs-rearm",
+        reason: "activity-history-limit",
+        heldDigest: "b".repeat(64) as never,
+      },
+      "needs-review",
+    ],
+    [
       "a run that has not moved a file",
       { phase: "needs-rearm", reason: "known-activity" },
       "watches",
@@ -111,6 +120,11 @@ describe("a file automation's input in words", () => {
     ],
     ["an edit", { phase: "needs-rearm", reason: "definition-changed" }, "needs-review"],
     ["a folder that changed", { phase: "needs-rearm", reason: "source-changed" }, "needs-review"],
+    [
+      "an access that changed",
+      { phase: "needs-rearm", reason: "authority-changed" },
+      "needs-review",
+    ],
     ["a pause with held files", { phase: "paused", heldDigest: "b".repeat(64) as never }, "paused"],
     ["a pause with no runs left", { phase: "paused", remainingStarts: 0 }, "paused"],
   ])("knows what follows a cleared activity history after %s", (_state, change, follows) => {

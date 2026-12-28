@@ -464,7 +464,8 @@ host that could miss the handoff evidence.
   current run, is active, and returns the input to arming, so it needs one
   quiet check before an arrival counts again; a held batch stays held, a
   routine out of automatic starts stops for its review at that check, and the
-  review an edit asks for stays due (2026-12-28). Code completion is observed from the
+  review that an edit, another folder or another Project access asks for stays
+  due, also behind a full history (2026-12-28). Code completion is observed from the
   exact recorded operation, session, prompt, checkout and provider, never from
   the thread's latest unrelated turn. Pause, restart, quiet time and ordinary Save reset no budget.
   Re-arm is this document's word. The computer, the phone and the host's own answers say

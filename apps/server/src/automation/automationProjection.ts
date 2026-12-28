@@ -52,6 +52,7 @@ import {
 import { Schema } from "effect";
 import {
   automationFileSourceAfterLook,
+  automationFileSourceAtFullHistory,
   automationFileSourceAtPause,
   validateAutomationFileCheckpoint,
 } from "./automationFileSourceState";
@@ -723,7 +724,10 @@ export class AutomationProjection implements Projection {
                     activityWindowRuns: source.activityWindow.length,
                     activityWindowLimit: automationFileActivityWindowLimit(source),
                   }),
-              ...(source?.held === undefined ? {} : { heldDigest: source.held.digest }),
+              // An edit behind a full history waits for its review with nothing held yet.
+              ...(source?.held === undefined && source?.busyChangeObserved !== true
+                ? {}
+                : { heldDigest: source.held?.digest ?? source.baselineDigest }),
             },
           }),
       ...(latest === undefined ? {} : { latestRunLifecycle: latest.lifecycle }),
@@ -851,7 +855,7 @@ export class AutomationProjection implements Projection {
         this.#fileSources.set(
           payload.automationId,
           source.activityWindow.length >= automationFileActivityWindowLimit(source)
-            ? { ...source, phase: "needs-rearm", reason: "activity-history-limit" }
+            ? automationFileSourceAtFullHistory(source)
             : { ...source, activityWindow: [...source.activityWindow, payload.runId] },
         );
     }
@@ -940,7 +944,7 @@ export class AutomationProjection implements Projection {
       this.#fileSources.set(
         run.automationId,
         source.activityWindow.length >= automationFileActivityWindowLimit(source)
-          ? { ...source, phase: "needs-rearm", reason: "activity-history-limit" }
+          ? automationFileSourceAtFullHistory(source)
           : { ...source, activityWindow: [...source.activityWindow, run.id] },
       );
     }

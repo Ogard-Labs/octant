@@ -19,6 +19,7 @@ import {
 } from "./automationFileSourceScan";
 import {
   automationFileSourceAfterLook,
+  automationFileSourceSetupReview,
   reconcileAutomationFileObservation,
 } from "./automationFileSourceState";
 import type { AutomationFileSourceRearmPreparation } from "./automationFileSourceAuthority";
@@ -496,12 +497,7 @@ export class AutomationFileSources {
     source.quietSince = undefined;
     // Availability does not discharge a previously required person decision.
     // Keep the existing durable review reason beside the unavailable phase.
-    const reviewReason =
-      previous.reason === "definition-changed" ||
-      previous.reason === "source-changed" ||
-      previous.reason === "authority-changed"
-        ? previous.reason
-        : undefined;
+    const reviewReason = automationFileSourceSetupReview(previous);
     const retainedReason =
       previous.reason === "activity-history-limit"
         ? previous.reason
