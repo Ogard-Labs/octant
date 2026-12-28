@@ -546,26 +546,31 @@ const NAMED_SECRETS: ReadonlyArray<readonly [RegExp, string]> = [
 ];
 
 /**
- * What the card asks for, in one word the person uses for it. The request only
- * tells an account password from everything else, so the rest is read from the
- * labels, and what they do not say is a secret.
+ * What the card keeps out of the chat, in one word the person uses for it. The
+ * request only tells an account password from everything else, so the rest is
+ * read from the labels, and what they do not say is a secret. A field that
+ * shows what is typed is never named: if a command prints it, the chat shows it.
  */
-function askedFor(card: Card): string {
+function keptOut(card: Card): string | undefined {
   if (card.kind === "account-password") return "Account password";
-  const named = card.fields.map(
-    ({ label }) => NAMED_SECRETS.find(([words]) => words.test(label))?.[1],
-  );
-  if (named.length > 1) return named.includes("Password") ? "Sign-in" : "What you enter is";
-  return named[0] ?? "Secret";
+  const named = card.fields
+    .filter((field) => field.secret)
+    .map(({ label }) => NAMED_SECRETS.find(([words]) => words.test(label))?.[1] ?? "Secret");
+  if (named.length < 2) return named[0];
+  if (named.length < card.fields.length) return "Secrets";
+  return named.includes("Password") ? "Sign-in" : "What you enter is";
 }
 
-/** What the agent asked for, in Octant's words: its kind, who can use it, and for how long. */
+/** What the agent asked for, in Octant's words: what is hidden, who can use it, and for how long. */
 function privacyNote(card: Card, lifetime: ThreadSecretLifetime): string {
-  const kind = askedFor(card);
+  const kept = keptOut(card);
+  const it = kept === "Secrets" ? "them" : "it";
   const { until } = LIFETIMES[lifetime];
-  if (card.delivery === "handle")
-    return `${kind} kept out of chat. Only an Octant tool can use it, ${until}.`;
-  if (card.delivery === "environment")
-    return `${kind} kept out of chat. Octant passes it only as a variable to commands in this thread ${until}, with no file on disk.`;
-  return `${kind} kept out of chat. Commands in this thread can read it ${until}.`;
+  const use =
+    card.delivery === "handle"
+      ? `Only an Octant tool can use ${it}, ${until}.`
+      : card.delivery === "environment"
+        ? `Octant passes ${it} only as a variable to commands in this thread ${until}, with no file on disk.`
+        : `Commands in this thread can read ${it} ${until}.`;
+  return kept === undefined ? use : `${kept} kept out of chat. ${use}`;
 }

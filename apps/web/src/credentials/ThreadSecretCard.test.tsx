@@ -258,27 +258,33 @@ describe("the secret card", () => {
     expect(screen.getByText(/^Account password kept out of chat/)).toBeInTheDocument();
   });
 
-  it("names what it asks for, and never calls a password a token", () => {
-    const one = (label: string) => ({ fields: [{ name: "ANSWER", label, secret: true }] });
-    for (const [asked, words] of [
-      [fields, "Sign-in kept out of chat."],
-      [one("Deploy token"), "Token kept out of chat."],
-      [one("Database password"), "Password kept out of chat."],
-      [one("API key"), "Key kept out of chat."],
-      [one("One-time code"), "Code kept out of chat."],
-      [one("Client secret"), "Secret kept out of chat."],
+  it("names only what is hidden, and never calls a password a token", () => {
+    const asked = (...labels: ReadonlyArray<readonly [label: string, secret: boolean]>) => ({
+      fields: labels.map(([label, secret], index) => ({ name: `FIELD_${index}`, label, secret })),
+    });
+    const reads = "Commands in this thread can read it for 24 hours.";
+    for (const [card, words] of [
+      [asked(["Deploy token", true]), `Token kept out of chat. ${reads}`],
+      [asked(["Database password", true]), `Password kept out of chat. ${reads}`],
+      [asked(["API key", true]), `Key kept out of chat. ${reads}`],
+      [asked(["One-time code", true]), `Code kept out of chat. ${reads}`],
+      [asked(["Client secret", true]), `Secret kept out of chat. ${reads}`],
+      // What is typed into a field that shows it can come up in the chat.
+      [asked(["Email", false], ["Password", true]), `Password kept out of chat. ${reads}`],
+      [asked(["Client ID", false], ["Client secret", true]), `Secret kept out of chat. ${reads}`],
       [
-        {
-          fields: [
-            { name: "ID", label: "Client ID", secret: false },
-            { name: "SECRET", label: "Client secret", secret: true },
-          ],
-        },
-        "What you enter is kept out of chat.",
+        asked(["Region", false], ["Access key", true], ["Session token", true]),
+        "Secrets kept out of chat. Commands in this thread can read them for 24 hours.",
+      ],
+      [asked(["Region", false]), reads],
+      [asked(["Username", true], ["Password", true]), `Sign-in kept out of chat. ${reads}`],
+      [
+        asked(["Client ID", true], ["Client secret", true]),
+        `What you enter is kept out of chat. ${reads}`,
       ],
     ] as const) {
-      const { view } = setup(asked);
-      expect(view.container).toHaveTextContent(words);
+      const { view } = setup(card);
+      expect(screen.getByText(words)).toBeInTheDocument();
       view.unmount();
     }
   });

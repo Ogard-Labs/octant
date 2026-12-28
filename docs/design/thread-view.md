@@ -3049,9 +3049,12 @@ which a paired phone says of “the computer”;
 for `webhook-signing-secret`, the webhook endpoint). The foot holds, at its
 start, a quiet line with a shield that says what can read the secret and for how
 long (for `environment` delivery, that Octant passes it only as a variable to
-commands with no file on disk), and the **Keep for** picker. It names the secret
-as its labels do (2026-12-28): a **Sign-in** for several fields with a password
-among them, else a **Token**, **Password**, **Key**, **Code** or **Secret**; at its end
+commands with no file on disk), and the **Keep for** picker. The line names only
+what is kept out of chat, the hidden fields, since a command can print a value its
+field showed (2026-12-28): a **Token**, **Password**, **Key**, **Code** or **Secret** as
+the label says, or **Secrets** for several beside a shown one. Several that are all
+hidden are a **Sign-in** with a password among them, else **What you enter**. With
+nothing hidden it promises nothing. At its end the foot holds
 **Decline**, then **Save securely** in the ink, never inside a field's row. An
 account password adds a warning that it unlocks
 the whole computer and that Octant cannot fill in a system dialog. The source
