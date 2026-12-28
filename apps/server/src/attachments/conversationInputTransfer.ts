@@ -10,12 +10,12 @@ import {
   type ConversationInputReceipt,
   type ConversationInputReference,
 } from "@octant/contracts/conversation-inputs";
+import { THREAD_SCOPE_DIRECTORIES } from "./threadAttachmentPaths";
 import { ManagedAttachmentStore } from "./managedAttachmentStore";
 import { prepareConversationInputs } from "./conversationInputs";
 
 const uuid = Schema.decodeUnknownSync(Schema.String.check(Schema.isGUID()));
 const SNAPSHOT_PREFIX = "continuation-";
-const directories = { chat: "threads", work: "work-threads", code: "code-threads" } as const;
 export interface ConversationInputOwner {
   readonly mode: "chat" | "work" | "code";
   readonly threadId: string;
@@ -66,7 +66,7 @@ export class ConversationInputTransfer {
     this.#options = options;
     const store = (mode: ConversationInputOwner["mode"]) =>
       new ManagedAttachmentStore(options.dataDirectory, {
-        scopesDirectory: directories[mode],
+        scopesDirectory: THREAD_SCOPE_DIRECTORIES[mode],
         maxBytes: 131072,
         decodeScopeId: uuid,
         // Ordinary attachment recovery skips this namespace; whole-thread purge

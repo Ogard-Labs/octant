@@ -1,3 +1,4 @@
+import { THREAD_SCOPE_DIRECTORIES } from "../attachments/threadAttachmentPaths";
 import {
   decodeChatAttachmentId,
   decodeThreadId,
@@ -71,7 +72,7 @@ export interface ChatAttachmentRecoveryOptions {
 
 function chatManagedStore(dataDirectory: string): ManagedAttachmentStore {
   return new ManagedAttachmentStore(dataDirectory, {
-    scopesDirectory: "threads",
+    scopesDirectory: THREAD_SCOPE_DIRECTORIES.chat,
     maxBytes: MAX_CHAT_ATTACHMENT_BYTES,
     decodeScopeId: (value) => String(decodeThreadId(value)),
     decodeAttachmentId: (value) => String(decodeChatAttachmentId(value)),

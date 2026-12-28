@@ -1,3 +1,4 @@
+import { THREAD_SCOPE_DIRECTORIES } from "../attachments/threadAttachmentPaths";
 import {
   MAX_CODE_ATTACHMENT_BYTES,
   MAX_CODE_ATTACHMENT_DISPLAY_NAME_LENGTH,
@@ -50,7 +51,7 @@ export class CodeAttachmentStore extends TurnAttachmentStore<
 > {
   constructor(dataDirectory: string) {
     super(dataDirectory, {
-      scopesDirectory: "code-threads",
+      scopesDirectory: THREAD_SCOPE_DIRECTORIES.code,
       maxBytes: MAX_CODE_ATTACHMENT_BYTES,
       maxTurnAttachments: MAX_CODE_TURN_ATTACHMENTS,
       decodeThreadId,

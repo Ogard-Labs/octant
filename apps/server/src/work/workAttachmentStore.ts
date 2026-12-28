@@ -1,3 +1,4 @@
+import { THREAD_SCOPE_DIRECTORIES } from "../attachments/threadAttachmentPaths";
 import {
   MAX_WORK_ATTACHMENT_BYTES,
   MAX_WORK_ATTACHMENT_DISPLAY_NAME_LENGTH,
@@ -50,7 +51,7 @@ export class WorkAttachmentStore extends TurnAttachmentStore<
 > {
   constructor(dataDirectory: string) {
     super(dataDirectory, {
-      scopesDirectory: "work-threads",
+      scopesDirectory: THREAD_SCOPE_DIRECTORIES.work,
       maxBytes: MAX_WORK_ATTACHMENT_BYTES,
       maxTurnAttachments: MAX_WORK_TURN_ATTACHMENTS,
       decodeThreadId,

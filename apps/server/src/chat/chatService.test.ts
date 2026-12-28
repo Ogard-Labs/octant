@@ -63,6 +63,8 @@ import {
   MAX_RESTART_CONTINUATIONS_CUT_OFF,
 } from "../code/codeRestartContinuation";
 import { ConversationInputTransfer } from "../attachments/conversationInputTransfer";
+import { conversationInputSource } from "../wiring/conversationInputs";
+import { FolderThreadProjection } from "../work/folderThreadProjection";
 import { SideChatSidecarStore } from "./sideChatSidecarStore";
 import { createHash } from "node:crypto";
 import {
@@ -367,6 +369,7 @@ function searxngResearchProbe(): ProviderProbeResult {
 
 function openFixture(options?: {
   readonly reopenDirectory?: string;
+  readonly attachmentSubdirectory?: string;
   readonly nativeHarness?: ChatServiceOptions["nativeHarness"];
   readonly runtimeScratch?: ChatServiceOptions["runtimeScratch"];
   readonly toolRequest?: { readonly name: string; readonly inputJson: string };
@@ -879,7 +882,9 @@ function openFixture(options?: {
     clock: () => now,
   });
 
-  const attachmentStore = new ChatAttachmentStore(dataDirectory);
+  const attachmentStore = new ChatAttachmentStore(
+    join(dataDirectory, options?.attachmentSubdirectory ?? ""),
+  );
   const ingestions = new ExternalContentIngestionStore({
     journal,
     connection,
@@ -15700,6 +15705,34 @@ describe("handing a Chat conversation to a new provider session", () => {
     if (sent.kind !== "turn-created") throw new Error("Expected turn-created result.");
     return created.thread.id;
   }
+
+  it("reads the original attachment from the saved host layout after reopening a thread", async () => {
+    const first = openMoving({ attachmentSubdirectory: "chat" });
+    const bytes = new TextEncoder().encode("Original saved document");
+    const threadId = await answeredThread(first, { originalDocument: bytes });
+    first.connection.close();
+
+    const reopened = openMoving({
+      reopenDirectory: first.dataDirectory,
+      attachmentSubdirectory: "chat",
+    });
+    try {
+      const source = conversationInputSource(reopened.persistence, new FolderThreadProjection());
+      const [attachment] = reopened.service.read(threadId).attachments;
+      if (attachment?.status !== "finalized") throw new Error("Expected a saved attachment.");
+      const reference = {
+        source: { mode: "chat", threadId, attachmentId: attachment.id },
+        mediaType: attachment.mediaType,
+        displayName: attachment.displayName,
+        byteLength: attachment.byteLength,
+        digest: attachment.digest,
+      } as const;
+      expect(source.size(reference)).toBe(bytes.byteLength);
+      expect(await source.read(reference)).toEqual(bytes);
+    } finally {
+      reopened.connection.close();
+    }
+  });
 
   async function moveTo(
     fixture: ReturnType<typeof openFixture>,

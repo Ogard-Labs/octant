@@ -11,6 +11,7 @@ import {
 } from "@octant/contracts";
 import type { ConversationInputReference } from "@octant/contracts/conversation-inputs";
 import { attachmentMediaTypeToModality } from "@octant/provider-sdk/chat-conformance";
+import { textStorageDirectory } from "../attachments/threadAttachmentPaths";
 import { ChatAttachmentStore } from "../chat/chatAttachmentStore";
 import { readFolderlessThreadView } from "../chat/chatService";
 import { CodeAttachmentStore } from "../code/codeAttachmentStore";
@@ -66,7 +67,7 @@ export function conversationInputSource(
   persistence: PersistenceService,
   folderThreads: FolderThreadProjection,
 ) {
-  const chat = new ChatAttachmentStore(persistence.dataDirectory);
+  const chat = new ChatAttachmentStore(textStorageDirectory(persistence.dataDirectory));
   const work = new WorkAttachmentStore(persistence.dataDirectory);
   const code = new CodeAttachmentStore(persistence.dataDirectory);
   const ownerCurrent = (source: {

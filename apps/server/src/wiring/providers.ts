@@ -345,6 +345,7 @@ import {
   providerOwnSearchOrigin,
   resolveModelContextWindow,
 } from "@octant/domain";
+import { textStorageDirectory } from "../attachments/threadAttachmentPaths";
 import { ChatAttachmentStore } from "../chat/chatAttachmentStore";
 import { MAX_JSON_REQUEST_BODY_SIZE, type ServerStart, ServerStartupFailed } from "./serverShape";
 import type { HarnessStateWiring } from "./harnessState";
@@ -2720,7 +2721,7 @@ export function wireProviders(deps: ProvidersDependencies) {
         return { instanceId: result.instance.id };
       },
     });
-    const chatDataDirectory = join(providerDataDirectory, "chat");
+    const chatDataDirectory = textStorageDirectory(providerDataDirectory);
     const chatAttachmentStore = new ChatAttachmentStore(chatDataDirectory);
     const openUsageCache: typeof openSqlite = (path) => {
       if (options.usageCacheFile === undefined) {

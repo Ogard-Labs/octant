@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { decodeProjectId } from "@octant/contracts";
 import { CLAUDE_ACCOUNT_PROFILE, CODEX_ACCOUNT_PROFILE } from "@octant/domain";
 import { keychainServicePrefix, type KeychainServiceFamily } from "@octant/host-runtime";
+import { THREAD_ATTACHMENT_DIRECTORIES } from "./attachments/threadAttachmentPaths";
 import { localHostDisplayName } from "./localHostDisplayName";
 import type {
   HostDataMap,
@@ -44,9 +45,9 @@ const CACHE_DIRECTORIES: ReadonlyArray<{ readonly name: string; readonly relativ
   { name: "Provider plan usage", relative: "providers/plan-usage.json" },
   { name: "Provider usage readings", relative: "providers/usage-readings.json" },
   { name: "Scratch space for text conversations", relative: "chat/scratch" },
-  { name: "Attachments in text conversations", relative: "chat/threads" },
-  { name: "Attachments in folder threads", relative: "work-threads" },
-  { name: "Attachments in general threads", relative: "code-threads" },
+  { name: "Attachments in text conversations", relative: THREAD_ATTACHMENT_DIRECTORIES.chat },
+  { name: "Attachments in folder threads", relative: THREAD_ATTACHMENT_DIRECTORIES.work },
+  { name: "Attachments in general threads", relative: THREAD_ATTACHMENT_DIRECTORIES.code },
   // V8 code the host and desktop compiled, reused so the next launch starts faster.
   { name: "Compiled code cache", relative: "compile-cache" },
   { name: "Generated images", relative: "generated-images" },
