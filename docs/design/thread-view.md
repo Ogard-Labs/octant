@@ -1247,7 +1247,10 @@ are drawn as this line.
   words (maintainer decision, 2026-12-25; on the phone the words still go
   first). A name cut there is whole in the tooltip and the button's name. The
   mark, what the host answered, the glyph and the chevron never give way, at any
-  width and at any Reply detail. More actions stands after the line.
+  width and at any Reply detail. More actions stands after the line. The first
+  words leave out the message's Markdown marks and keep what only looks like
+  one, such as `snake_case` or 2 * 3 (2026-12-28); opened, the message is
+  whole.
 - **The name** is the sending thread's title as the window's own thread list
   has it now, so a renamed thread reads by its new title. It carries the
   thread's Project where that differs from the reader's. A thread that is gone
@@ -1297,8 +1300,8 @@ are drawn as this line.
   of its turn, one line for each message: "Sent to <title>", how it begins, and
   what the host answered: "Delivered", "Left for its next turn", "Sent", or
   "Refused" with the reason under a name that begins "Not sent to". A thread
-this window cannot name is "another thread" in both: why it cannot be opened is
-not known here, and the reason says it when the host does (2026-12-28). It comes
+  this window cannot name is "another thread" in both: why it cannot be opened is
+  not known here, and the reason says it when the host does (2026-12-28). It comes
   from the receipt on the tool step. It does not fold into the turn's finished
   steps and shows at every Reply detail.
 - **What reads the person's own prompts leaves these out.** ArrowUp does not

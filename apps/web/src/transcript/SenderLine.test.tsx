@@ -102,7 +102,7 @@ describe("a message somebody else wrote", () => {
   it("is one button that says who, that an agent wrote it, and how it begins", () => {
     draw(<SenderLine at={undefined} prompt={framed} sender={fromThread} />);
     const line = screen.getByRole("button", {
-      name: "Message from Budget numbers, written by an agent. Outside content. Use the **rounded** totals. - the docs say so",
+      name: "Message from Budget numbers, written by an agent. Outside content. Use the rounded totals. the docs say so",
     });
     expect(line).toHaveAttribute("aria-expanded", "false");
     expect(screen.getByTitle("Outside content: written by an agent, not by you")).toBeVisible();
@@ -148,7 +148,7 @@ describe("a message somebody else wrote", () => {
       "Write the page about limits in the API guide. Ask the thread that went through the endpoints which numbers to use.";
     draw(<SenderLine prompt={framed} sender={fromThread} />, { title });
     const line = screen.getByRole("button", { name: new RegExp(`^Message from ${title},`) });
-    expect(within(line).getByTitle(title)).toHaveTextContent("Use the **rounded** totals.");
+    expect(within(line).getByTitle(title)).toHaveTextContent("Use the rounded totals.");
   });
 
   it("goes by the thread's title now", () => {

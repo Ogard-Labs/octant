@@ -1,5 +1,6 @@
 import { messageSenderFrom } from "@octant/client-runtime/message-sender-words";
 import type { MessageSender } from "@octant/contracts/message-sender";
+import { markdownWords } from "@octant/domain/markdown-words";
 import {
   useEffect,
   useId,
@@ -239,20 +240,16 @@ export function TranscriptOutline(props: TranscriptOutlineProps) {
 
 /**
  * Plain text for a preview: a reply's Markdown reads as words, not syntax.
- * Code blocks and images are dropped, a link keeps its text, and marks of
- * emphasis go. Underscores stay, since in a reply they are mostly names
- * (`user_id`), not emphasis.
+ * Code blocks and images are dropped as well, since neither says much in two
+ * lines.
  */
 export function outlineExcerpt(text: string, limit: number): string {
   // A streamed reply can run long; only its start can reach the card.
-  const plain = text
-    .slice(0, limit * 8)
-    .replace(/```[\s\S]*?(```|$)/g, " ")
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/^[ \t]{0,3}(#{1,6}|>|[-*+]|\d+[.)])[ \t]+/gm, "")
-    .replace(/(\*+|`+|~~)/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
+  const plain = markdownWords(
+    text
+      .slice(0, limit * 8)
+      .replace(/```[\s\S]*?(```|$)/g, "\n")
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, " "),
+  );
   return plain.length <= limit ? plain : `${plain.slice(0, limit - 1).trimEnd()}…`;
 }
