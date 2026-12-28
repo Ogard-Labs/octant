@@ -530,8 +530,8 @@ export function ProjectOverview(props: ProjectOverviewProps) {
           // the page's own inks, read as a second title above the name.
           <OctantAlert className="project-overview__warning" role="status" tone="warning">
             <div className="project-overview__warning-copy">
-              <strong>Stale Project snapshot</strong>
-              <p>Mutations are disabled until the remote session reconnects.</p>
+              <strong>This Project may be out of date</strong>
+              <p>You can change it again when Octant reaches its computer.</p>
             </div>
           </OctantAlert>
         ) : null}
@@ -1384,8 +1384,8 @@ function AgentMemoryWritesSetting(props: {
         <div>
           <h3>Agent memory writes</h3>
           <p title={AGENT_MEMORY_WRITES_COPY}>
-            Write Project memory without asking below Full access; entries are marked as
-            agent-written.
+            Agents save to this Project&apos;s memory without asking you. Each entry says an agent
+            wrote it.
           </p>
           <span className="sr-only" id={descriptionId}>
             {AGENT_MEMORY_WRITES_COPY}
@@ -1424,8 +1424,8 @@ function OwnToolchainSetting(props: {
         <div>
           <h3>Language services toolchain</h3>
           <p title={OWN_TOOLCHAIN_COPY}>
-            Use this Project&apos;s installed TypeScript for diagnostics and navigation; asks per
-            checkout.
+            Type errors and go to definition use the TypeScript this Project installs. Octant asks
+            you first in each checkout.
           </p>
           <span className="sr-only" id={descriptionId}>
             {OWN_TOOLCHAIN_COPY}
@@ -1480,9 +1480,7 @@ function LinkedIssueSettings(props: {
       <div className="project-overview-inspector__row">
         <div>
           <h3>Agents may update linked issues</h3>
-          <p id={agentsId}>
-            Allow agents below Full access to move or comment on linked issues without asking.
-          </p>
+          <p id={agentsId}>Agents move linked issues and comment on them without asking you.</p>
         </div>
         <OctantSwitch
           checked={props.agentsMayUpdate}
@@ -1562,7 +1560,7 @@ function reasonBeyondTitle(title: string, reason: string): string | undefined {
 
 function authorityCopy(type: ProjectSummary["type"]): string {
   if (type === "chat")
-    return "A virtual organization with approved memory. No automatic access to this computer.";
+    return "Chats here share what this Project remembers. They get no access to this computer by themselves.";
   if (type === "work") return "Stays inside the Project's folders.";
   return "Each thread’s access setting controls file changes and commands.";
 }

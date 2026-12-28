@@ -48,8 +48,8 @@ export function ProjectAccessLimitSection(props: ProjectAccessLimitSectionProps)
         value={props.project.accessLimit ?? NO_LIMIT}
       />
       <span className="text-xs text-muted-foreground" id={detailId}>
-        Holds every thread and automation here. Threads above it move to Ask first, and stay there
-        if you raise it.
+        No thread or automation here gets more access than this. Threads above it move to Ask first,
+        and stay there if you raise it.
       </span>
     </>
   );

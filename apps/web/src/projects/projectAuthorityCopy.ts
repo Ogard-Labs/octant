@@ -3,7 +3,7 @@
  * and a browser the host's own person paired tell the person the same thing.
  */
 export const AGENT_MEMORY_WRITES_COPY =
-  "Below Full access, agents write memory without asking. Each entry is marked as written by an agent. Full access never asks. Plan never writes.";
+  "Agents save to Project memory without asking you. Each entry says an agent wrote it. With Full access they never ask, and with Plan access they never save.";
 
 export const OWN_TOOLCHAIN_COPY =
   "Type errors and go to definition use the TypeScript this Project installs instead of the one bundled with Octant. That runs code from the repository, so each checkout asks you to allow it first, it never runs with Plan access, and it can write the checkout and reach the hosts this Project's network rules allow. Only this computer, or a browser you paired yourself, can change this.";

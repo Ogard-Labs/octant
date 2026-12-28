@@ -43,8 +43,8 @@ export function KeptGenerationChoice(props: KeptGenerationChoiceProps) {
           <h3>{label}</h3>
           <p>
             Agents in this Project generate {output} with {props.modelId} without asking, in
-            routines too. Each {unit} is billed to your {props.media} provider. Plan never
-            generates.
+            automations too. Each {unit} is billed to your {props.media} provider. Threads with Plan
+            access never generate.
           </p>
         </div>
         <OctantButton

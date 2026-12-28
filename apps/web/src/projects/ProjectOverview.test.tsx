@@ -293,7 +293,7 @@ describe("ProjectOverview", () => {
       name: "Agents may write Project memory without asking",
     });
     expect(toggle).toBeChecked();
-    expect(toggle).toHaveAccessibleDescription(/Full access never asks/);
+    expect(toggle).toHaveAccessibleDescription(/With Full access they never ask/);
     await user.click(toggle);
     expect(onAgentMemoryWritesChange).toHaveBeenCalledWith(chatProject.id, false);
 
@@ -1100,7 +1100,7 @@ describe("ProjectOverview", () => {
 
     // The notice carries its tone in the shared notice's mark, not in a colour
     // of its words, and stays a status: nothing in it is urgent.
-    const notice = screen.getByText(/Stale Project snapshot/i).closest(".callout");
+    const notice = screen.getByText("This Project may be out of date").closest(".callout");
     expect(notice).toHaveAttribute("data-tone", "warning");
     expect(notice).toHaveAttribute("role", "status");
     expect(notice?.querySelector("svg")).not.toBeNull();

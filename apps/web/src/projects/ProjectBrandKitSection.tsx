@@ -106,7 +106,7 @@ export function ProjectBrandKitSection(props: ProjectBrandKitSectionProps) {
           <h2 id={`brand-kit-${props.project.id}`}>Brand kit</h2>
           <p>
             Set your colours and fonts once. Designs in this Project can use them with the brand
-            theme. Fonts are system faces or generic families; nothing is downloaded.
+            theme. Fonts are the ones already on the computer; Octant downloads none.
             {props.project.type === "chat"
               ? null
               : " A design system (DESIGN.md) with tokens takes the place of this kit."}

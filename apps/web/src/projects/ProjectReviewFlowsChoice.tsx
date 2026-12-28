@@ -48,7 +48,7 @@ export function ProjectReviewFlowsChoice(props: ProjectReviewFlowsChoiceProps) {
               Review flows
             </span>
             <span className="model-role__meaning">
-              Off sends this Project's threads no review flows.
+              The review flows in Settings apply to threads here. Choose Off to leave them out.
             </span>
           </div>
           <div className="model-role__head-action">

@@ -188,8 +188,8 @@ export function ProjectActionsSection(props: ProjectActionsSectionProps) {
           <h2 id={headingId}>Actions</h2>
           <p>
             Named commands like Run, Test, or Dev. Each shows as a button in this Project's header
-            and in the command palette. Review its folder and branch before starting a dedicated run
-            with output, exit status and Stop beside the thread.
+            and in the command palette. Octant shows you the folder and branch before one runs, then
+            its output and a Stop button beside the thread.
           </p>
         </div>
       </div>
