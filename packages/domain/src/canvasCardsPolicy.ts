@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   decodeCanvasCreateReceipt,
@@ -63,11 +63,11 @@ function decodeOrReject<T>(
 
 function scopeMode(scope: CanvasWorkspaceScope): ThreadRoute {
   switch (scope.kind) {
-    case "chat-virtual":
+    case THREAD_WORKSPACE.text:
       return THREAD_ROUTE.text;
-    case "work-root":
+    case THREAD_WORKSPACE.folder:
       return THREAD_ROUTE.folder;
-    case "code-worktree":
+    case THREAD_WORKSPACE.checkout:
       return THREAD_ROUTE.checkout;
   }
 }
@@ -96,7 +96,7 @@ export function clampCanvasAuthority(input: {
   const authority = input.requestedAuthority;
   const workspace = input.scope;
   if (
-    workspace.kind === "chat-virtual" &&
+    workspace.kind === THREAD_WORKSPACE.text &&
     (authority.filesystem || authority.shell || authority.git)
   ) {
     reject(
@@ -104,13 +104,13 @@ export function clampCanvasAuthority(input: {
       "An artifact in a text conversation cannot inherit filesystem, shell or Git access.",
     );
   }
-  if (workspace.kind === "work-root" && (authority.shell || authority.git)) {
+  if (workspace.kind === THREAD_WORKSPACE.folder && (authority.shell || authority.git)) {
     reject(
       "work-implicit-authority",
       "This artifact cannot inherit shell or Git access outside its folder.",
     );
   }
-  if (workspace.kind === "code-worktree" && workspace.verified !== true) {
+  if (workspace.kind === THREAD_WORKSPACE.checkout && workspace.verified !== true) {
     reject("code-worktree-unverified", "This artifact needs a verified worktree.");
   }
   return authority;
@@ -362,15 +362,15 @@ export function projectThreadReferenceCardFromVersion(input: {
   const workspace =
     input.workspace ??
     (provenance.mode === THREAD_ROUTE.text
-      ? { kind: "chat-virtual" as const, projectId: provenance.projectId }
+      ? { kind: THREAD_WORKSPACE.text, projectId: provenance.projectId }
       : provenance.mode === THREAD_ROUTE.folder
         ? {
-            kind: "work-root" as const,
+            kind: THREAD_WORKSPACE.folder,
             projectId: provenance.projectId,
             rootId: provenance.threadId,
           }
         : {
-            kind: "code-worktree" as const,
+            kind: THREAD_WORKSPACE.checkout,
             projectId: provenance.projectId,
             repositoryId: `repo_${"0".repeat(64)}` as never,
             bindingRevisionId: "00000000-0000-4000-8000-000000000001" as never,

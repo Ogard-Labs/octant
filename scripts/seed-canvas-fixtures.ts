@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_WORKSPACE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import {
   chmodSync,
@@ -695,7 +695,10 @@ async function seedInto(input: {
     if (outcome !== "completed") throw new Error(`The seeded turn ended as ${outcome}.`);
 
     const threadId = String(threadKey);
-    const workspace = { kind: "chat-virtual", projectId: decodeProjectId(projectId) } as const;
+    const workspace = {
+      kind: THREAD_WORKSPACE.text,
+      projectId: decodeProjectId(projectId),
+    } as const;
     const result = canvases.create(
       {
         schemaVersion: 1,

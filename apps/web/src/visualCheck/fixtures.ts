@@ -1,4 +1,4 @@
-import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
+import { THREAD_WORKSPACE, THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import type { AutomationClient } from "@octant/client-runtime";
 import type { ProviderUsageLimitsClient } from "@octant/client-runtime/provider-usage-limits-client";
@@ -107,7 +107,7 @@ function agentRun(
       executionPolicy: "plan",
       permissionPersistence: "current-session",
     },
-    workspaceKind: "chat-virtual",
+    workspaceKind: THREAD_WORKSPACE.text,
     usageQuality: "provider-reported",
     route: {
       requestedProviderInstanceId: "44444444-4444-4444-8444-444444444444",

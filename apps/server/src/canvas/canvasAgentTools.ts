@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
 import {
   CanvasBlock,
@@ -453,7 +453,7 @@ type ResolvedCanvasTarget =
       /** Echoed into the request, which the service decodes and reauthorizes. */
       readonly workspace:
         | CanvasWorkspaceScope
-        | { readonly kind: "chat-virtual"; readonly projectId: string };
+        | { readonly kind: typeof THREAD_WORKSPACE.text; readonly projectId: string };
       readonly context: {
         readonly mode: ThreadRoute;
         /** Null for a Canvas owned by a text thread outside a memory Project. */
@@ -531,7 +531,7 @@ async function resolveCanvasTarget(
     return {
       kind: "ready",
       mode: THREAD_ROUTE.text,
-      workspace: { kind: "chat-virtual", projectId: null },
+      workspace: { kind: THREAD_WORKSPACE.text, projectId: null },
       context: { mode: THREAD_ROUTE.text, projectId: null, originThreadId: owner.thread.id },
       project: undefined,
     };
@@ -555,7 +555,7 @@ async function resolveCanvasTarget(
     return {
       kind: "ready",
       mode: THREAD_ROUTE.text,
-      workspace: { kind: "chat-virtual", projectId: active.projectId },
+      workspace: { kind: THREAD_WORKSPACE.text, projectId: active.projectId },
       // The thread names itself so a Canvas it owned before it was moved
       // into this Project still answers to it, and to no other thread.
       context: {
@@ -609,7 +609,7 @@ async function resolveHostRunFolderlessCanvasTarget(
     return {
       kind: "ready",
       mode: THREAD_ROUTE.text,
-      workspace: { kind: "chat-virtual", projectId: null },
+      workspace: { kind: THREAD_WORKSPACE.text, projectId: null },
       context: { mode: THREAD_ROUTE.text, projectId: null, originThreadId: owner.thread.id },
       project: undefined,
     };
@@ -625,7 +625,7 @@ async function resolveHostRunFolderlessCanvasTarget(
   return {
     kind: "ready",
     mode: THREAD_ROUTE.text,
-    workspace: { kind: "chat-virtual", projectId },
+    workspace: { kind: THREAD_WORKSPACE.text, projectId },
     context: { mode: THREAD_ROUTE.text, projectId, originThreadId: owner.thread.id },
     project: { id: project.id, type: THREAD_ROUTE.text, lifecycle: "active" },
   };

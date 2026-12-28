@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeProjectId,
   decodeProviderInstanceId,
@@ -111,26 +111,30 @@ function workspaceKindFor(
   mode: ThreadRoute,
   role: AgentRunRole,
 ): AgentRunControlResolvedFacts["workspaceKind"] {
-  if (mode === THREAD_ROUTE.text) return "chat-virtual";
-  if (mode === THREAD_ROUTE.folder) return "work-root";
+  if (mode === THREAD_ROUTE.text) return THREAD_WORKSPACE.text;
+  if (mode === THREAD_ROUTE.folder) return THREAD_WORKSPACE.folder;
   if (role !== "implementation" && role !== "review") {
     throw new AgentRunControlRefused(
       "unsupported",
       "Subagents in this thread can only implement or review changes.",
     );
   }
-  return "code-worktree";
+  return THREAD_WORKSPACE.checkout;
 }
 
 function handleToRequestedWorkspace(handle: AgentRunWorkspaceHandle): AgentRunCreationWorkspace {
-  if (handle.kind === "chat-virtual") {
-    return { kind: "chat-virtual", mode: THREAD_ROUTE.text, receiptId: handle.receiptId };
+  if (handle.kind === THREAD_WORKSPACE.text) {
+    return { kind: THREAD_WORKSPACE.text, mode: THREAD_ROUTE.text, receiptId: handle.receiptId };
   }
-  if (handle.kind === "work-root") {
-    return { kind: "work-root", mode: THREAD_ROUTE.folder, receiptId: handle.receiptId };
+  if (handle.kind === THREAD_WORKSPACE.folder) {
+    return {
+      kind: THREAD_WORKSPACE.folder,
+      mode: THREAD_ROUTE.folder,
+      receiptId: handle.receiptId,
+    };
   }
   return {
-    kind: "code-worktree",
+    kind: THREAD_WORKSPACE.checkout,
     mode: THREAD_ROUTE.checkout,
     worktreeReceiptId: handle.worktreeReceiptId,
   };
@@ -212,7 +216,7 @@ export async function prepareAdmittedControlWorkspace(input: {
   });
   if (prepared.status === "refused") return prepared;
   let handle = prepared.workspace;
-  if (handle.kind === "code-worktree" && handle.confirmation !== "confirmed") {
+  if (handle.kind === THREAD_WORKSPACE.checkout && handle.confirmation !== "confirmed") {
     const confirmed = await input.workspace.confirm({
       requestId: input.requestId,
       windowId: input.windowId,
@@ -234,18 +238,18 @@ export async function prepareAdmittedControlWorkspace(input: {
 const PLACEHOLDER_RECEIPT_ID = "00000000-0000-4000-8000-000000000000";
 
 export function requestWorkspaceFor(admitted: AgentRunWorkspaceReceipt): AgentRunCreationWorkspace {
-  if (admitted.kind === "chat-virtual") {
-    return { kind: "chat-virtual", mode: THREAD_ROUTE.text };
+  if (admitted.kind === THREAD_WORKSPACE.text) {
+    return { kind: THREAD_WORKSPACE.text, mode: THREAD_ROUTE.text };
   }
-  if (admitted.kind === "work-root") {
+  if (admitted.kind === THREAD_WORKSPACE.folder) {
     return {
-      kind: "work-root",
+      kind: THREAD_WORKSPACE.folder,
       mode: THREAD_ROUTE.folder,
       receiptId: PLACEHOLDER_RECEIPT_ID as never,
     };
   }
   return {
-    kind: "code-worktree",
+    kind: THREAD_WORKSPACE.checkout,
     mode: THREAD_ROUTE.checkout,
     worktreeReceiptId: PLACEHOLDER_RECEIPT_ID as never,
   };

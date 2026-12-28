@@ -1,3 +1,4 @@
+import { THREAD_WORKSPACE } from "@octant/contracts/thread-protocol";
 import type { AgentObservedChild, AgentRunResultPacket } from "@octant/contracts";
 import {
   decodeAgentRunId,
@@ -44,7 +45,7 @@ export function resultPacketFixture(
     providerInstanceId: decodeProviderInstanceId("55555555-5555-4555-8555-555555555555"),
     executionKind: "octant-managed",
     workspace: decodeAgentRunWorkspaceReceipt({
-      kind: "code-worktree",
+      kind: THREAD_WORKSPACE.checkout,
       mode: "code",
       projectId: "44444444-4444-4444-8444-444444444444",
       checkoutRoot: "/workspace",

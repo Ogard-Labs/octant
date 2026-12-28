@@ -15,6 +15,26 @@ export const THREAD_ROUTES = [
   THREAD_ROUTE.checkout,
 ] as const;
 
+// These exact values identify the workspace on already signed receipts,
+// saved Canvases and requests from paired clients.
+export const THREAD_WORKSPACE = {
+  text: "chat-virtual",
+  folder: "work-root",
+  checkout: "code-worktree",
+} as const;
+
+export const THREAD_WORKSPACES = [
+  THREAD_WORKSPACE.text,
+  THREAD_WORKSPACE.folder,
+  THREAD_WORKSPACE.checkout,
+] as const;
+
+export const THREAD_WORKSPACE_BY_ROUTE = {
+  [THREAD_ROUTE.text]: THREAD_WORKSPACE.text,
+  [THREAD_ROUTE.folder]: THREAD_WORKSPACE.folder,
+  [THREAD_ROUTE.checkout]: THREAD_WORKSPACE.checkout,
+} as const;
+
 // Routes remain stable for installed browsers, phones and command-line clients.
 export const THREAD_COMMAND_PATH = {
   text: "/api/chat/commands",

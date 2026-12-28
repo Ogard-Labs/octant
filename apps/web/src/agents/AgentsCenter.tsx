@@ -1,3 +1,4 @@
+import { THREAD_WORKSPACE } from "@octant/contracts/thread-protocol";
 import { THREAD_SCOPE_OPTIONS } from "../shell/threadScopeLabels";
 import "../styles/agents-center.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
@@ -844,8 +845,8 @@ function AgentsCenterDetail(props: {
           <dt>Workspace</dt>
           <dd>
             {agentRunWorkspaceLabel(props.summary.workspaceKind)}
-            {props.summary.workspaceKind !== "code-worktree" ? null : props.summary.source ===
-              undefined ? (
+            {props.summary.workspaceKind !== THREAD_WORKSPACE.checkout ? null : props.summary
+                .source === undefined ? (
               <p>Committed revision</p>
             ) : (
               <p>

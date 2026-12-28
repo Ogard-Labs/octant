@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import { decodeCanvasId, type CanvasId } from "@octant/contracts/canvas-identity";
 import type { ProjectId } from "@octant/contracts";
@@ -18,15 +18,15 @@ export interface CanvasOpenRequest {
   readonly mode: ThreadRoute;
   readonly title: string;
   readonly canvasId: CanvasId;
-  /** The Canvas's Project, or null for a Chat Canvas owned by its thread. */
+  /** The Canvas's Project, or null when only the thread owns it. */
   readonly projectId: ProjectId | null;
 }
 
 const CLOSED: CanvasInlineReferenceTarget = { kind: "closed" };
 const SCOPE_MODE = {
-  "chat-virtual": THREAD_ROUTE.text,
-  "work-root": THREAD_ROUTE.folder,
-  "code-worktree": THREAD_ROUTE.checkout,
+  [THREAD_WORKSPACE.text]: THREAD_ROUTE.text,
+  [THREAD_WORKSPACE.folder]: THREAD_ROUTE.folder,
+  [THREAD_WORKSPACE.checkout]: THREAD_ROUTE.checkout,
 } as const satisfies Record<string, ThreadRoute>;
 const MATCHES_PER_KIND = 6;
 

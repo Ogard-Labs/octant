@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { readAgentThread } from "../threadReadAuthority";
 import { projectGithubLaunch, ProjectGithubLoginUnavailable } from "../github/projectGithubLaunch";
 import type { ProjectGithubAccounts } from "../github/projectGithubAccounts";
@@ -284,7 +284,7 @@ export function authorizeAgentRunCancellation(input: {
     return false;
   }
   if (
-    input.run.workspaceReceipt.kind !== "chat-virtual" &&
+    input.run.workspaceReceipt.kind !== THREAD_WORKSPACE.text &&
     String(input.run.workspaceReceipt.projectId) !== String(threadProjectId)
   ) {
     return false;
@@ -405,7 +405,7 @@ export function createAgentRunRouteAuthority(input: {
         String(run.routingReceipt.hostId) === String(LOCAL_HOST_ID) &&
         (run.routingReceipt.projectId === undefined ||
           String(run.routingReceipt.projectId) === String(parent.projectId)) &&
-        (run.workspaceReceipt.kind === "chat-virtual" ||
+        (run.workspaceReceipt.kind === THREAD_WORKSPACE.text ||
           String(run.workspaceReceipt.projectId) === String(parent.projectId))
       );
     },
@@ -446,7 +446,7 @@ function resolveAgentRunCenterContext(input: {
       : undefined;
   const childThreadId =
     thread !== undefined &&
-    input.workspaceReceipt.kind === "code-worktree" &&
+    input.workspaceReceipt.kind === THREAD_WORKSPACE.checkout &&
     String(thread.projectId) === String(input.workspaceReceipt.projectId)
       ? resolveAgentRunChildWorktreeThreadId({
           parentThreadId: threadId,
@@ -1342,7 +1342,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       const workspace = host.run.workspaceReceipt;
       const project = persistence.readProject(parent.projectId);
       if (
-        workspace.kind !== "code-worktree" ||
+        workspace.kind !== THREAD_WORKSPACE.checkout ||
         project?.type !== THREAD_ROUTE.checkout ||
         project.lifecycle !== "active" ||
         project.binding.canonicalRoot !== workspace.checkoutRoot ||
@@ -1361,7 +1361,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
   });
   const boundCheckoutProject = (run: AgentRun) => {
     const workspace = run.workspaceReceipt;
-    if (workspace.kind !== "code-worktree") return undefined;
+    if (workspace.kind !== THREAD_WORKSPACE.checkout) return undefined;
     const thread = persistence.readThreadWithCheckout(decodeThreadId(String(run.parentThreadId)));
     const project = thread && persistence.readProject(thread.projectId);
     if (
@@ -1446,7 +1446,10 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
           status: "refused",
           reason: "The helper’s managed workspace is unavailable or its parent’s folder changed.",
         } as const;
-        if (workspace.kind !== "code-worktree" || agentRunChildWorktree.current === undefined)
+        if (
+          workspace.kind !== THREAD_WORKSPACE.checkout ||
+          agentRunChildWorktree.current === undefined
+        )
           return refused;
         if (!boundCheckoutProject(run)) return refused;
         const { code } = await resolveAgentRunPrepareCode(
@@ -1517,7 +1520,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       // A Work or Code child answers to the Project its workspace recorded; a
       // missing or retyped Project fails closed rather than lifting the policy.
       isTargetAllowedByProjectPolicy: ({ run, providerInstanceId, modelId }) => {
-        if (run.workspaceReceipt.kind === "chat-virtual") return true;
+        if (run.workspaceReceipt.kind === THREAD_WORKSPACE.text) return true;
         const project = persistence.readProject(run.workspaceReceipt.projectId);
         if (project?.type !== run.workspaceReceipt.mode) return false;
         return isProjectPolicyTargetAllowed(project, providerInstanceId, modelId);

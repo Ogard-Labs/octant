@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   MAX_CONVERSATION_INPUTS,
   MAX_CONVERSATION_INPUT_SELECTIONS,
@@ -497,7 +497,7 @@ function resolveWorkspaceReceipt(
       assertAgentRunSandboxEqualOrNarrower({ childWorkspace: input.admittedWorkspace });
     } catch {
       throw new AgentRunCreationRejected(
-        input.admittedWorkspace.kind === "code-worktree"
+        input.admittedWorkspace.kind === THREAD_WORKSPACE.checkout
           ? "code-worktree-unverified"
           : "wider-than-parent",
         "The admitted child workspace is not equal-or-narrower than its parent.",
@@ -506,11 +506,14 @@ function resolveWorkspaceReceipt(
     return input.admittedWorkspace;
   }
   const { request } = input;
-  if (request.mode === THREAD_ROUTE.text && request.workspace.kind === "chat-virtual") {
-    return { kind: "chat-virtual", mode: THREAD_ROUTE.text };
+  if (request.mode === THREAD_ROUTE.text && request.workspace.kind === THREAD_WORKSPACE.text) {
+    return { kind: THREAD_WORKSPACE.text, mode: THREAD_ROUTE.text };
   }
 
-  if (request.mode === THREAD_ROUTE.checkout && request.workspace.kind === "code-worktree") {
+  if (
+    request.mode === THREAD_ROUTE.checkout &&
+    request.workspace.kind === THREAD_WORKSPACE.checkout
+  ) {
     if (input.worktreeReceipts === undefined) {
       throw new AgentRunCreationRejected(
         "code-worktree-unsupported",
@@ -528,7 +531,7 @@ function resolveWorkspaceReceipt(
       );
     }
     const workspaceReceipt: AgentRunWorkspaceReceipt = {
-      kind: "code-worktree",
+      kind: THREAD_WORKSPACE.checkout,
       mode: THREAD_ROUTE.checkout,
       projectId: decodeProjectId(resolved.projectId),
       checkoutRoot: resolved.checkoutRoot,

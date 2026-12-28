@@ -1,4 +1,9 @@
-import { THREAD_ROUTE } from "./threadProtocol";
+import {
+  THREAD_WORKSPACE,
+  THREAD_WORKSPACES,
+  THREAD_WORKSPACE_BY_ROUTE,
+  THREAD_ROUTE,
+} from "./threadProtocol";
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ConversationInputPolicy } from "./conversationInputs";
@@ -32,17 +37,17 @@ import { ProviderInstanceId, ProviderModelId, ProviderModelOptionValues } from "
  */
 export const AgentRunCreationWorkspace = Schema.Union([
   Schema.Struct({
-    kind: Schema.Literal("chat-virtual"),
+    kind: Schema.Literal(THREAD_WORKSPACE.text),
     mode: Schema.Literal(THREAD_ROUTE.text),
     receiptId: Schema.optional(AgentRunWorkspaceReceiptId),
   }),
   Schema.Struct({
-    kind: Schema.Literal("work-root"),
+    kind: Schema.Literal(THREAD_WORKSPACE.folder),
     mode: Schema.Literal(THREAD_ROUTE.folder),
     receiptId: AgentRunWorkspaceReceiptId,
   }),
   Schema.Struct({
-    kind: Schema.Literal("code-worktree"),
+    kind: Schema.Literal(THREAD_WORKSPACE.checkout),
     mode: Schema.Literal(THREAD_ROUTE.checkout),
     worktreeReceiptId: WorktreeReceiptId,
   }),
@@ -56,19 +61,19 @@ export type AgentRunCreationWorkspace = typeof AgentRunCreationWorkspace.Type;
  */
 export const AgentRunWorkspaceHandle = Schema.Union([
   Schema.Struct({
-    kind: Schema.Literal("chat-virtual"),
+    kind: Schema.Literal(THREAD_WORKSPACE.text),
     mode: Schema.Literal(THREAD_ROUTE.text),
     receiptId: AgentRunWorkspaceReceiptId,
   }),
   Schema.Struct({
-    kind: Schema.Literal("work-root"),
+    kind: Schema.Literal(THREAD_WORKSPACE.folder),
     mode: Schema.Literal(THREAD_ROUTE.folder),
     receiptId: AgentRunWorkspaceReceiptId,
     projectId: ProjectId,
     bindingRevisionId: BindingRevisionId,
   }),
   Schema.Struct({
-    kind: Schema.Literal("code-worktree"),
+    kind: Schema.Literal(THREAD_WORKSPACE.checkout),
     mode: Schema.Literal(THREAD_ROUTE.checkout),
     worktreeReceiptId: WorktreeReceiptId,
     confirmation: Schema.Literals(["prepared", "confirmed"]),
@@ -145,21 +150,11 @@ export const AgentRunCreationRequest = Schema.Struct({
   includeParentContext: Schema.optional(Schema.Boolean),
   contextInputPolicy: Schema.optional(ConversationInputPolicy),
 }).check(
-  Schema.makeFilter((request) => {
-    if (request.mode === THREAD_ROUTE.text) {
-      return (
-        request.workspace.kind === "chat-virtual" && request.workspace.mode === THREAD_ROUTE.text
-      );
-    }
-    if (request.mode === THREAD_ROUTE.folder) {
-      return (
-        request.workspace.kind === "work-root" && request.workspace.mode === THREAD_ROUTE.folder
-      );
-    }
-    return (
-      request.workspace.kind === "code-worktree" && request.workspace.mode === THREAD_ROUTE.checkout
-    );
-  }),
+  Schema.makeFilter(
+    (request) =>
+      request.mode === request.workspace.mode &&
+      request.workspace.kind === THREAD_WORKSPACE_BY_ROUTE[request.mode],
+  ),
 );
 export type AgentRunCreationRequest = typeof AgentRunCreationRequest.Type;
 
@@ -198,7 +193,7 @@ export const AgentRunControlResolvedFacts = Schema.Struct({
   modelId: ProviderModelId,
   reasoning: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128))),
   modelOptionValues: Schema.optional(ProviderModelOptionValues),
-  workspaceKind: Schema.Literals(["chat-virtual", "work-root", "code-worktree"]),
+  workspaceKind: Schema.Literals(THREAD_WORKSPACES),
   authority: AgentRunAuthority,
   executionKind: AgentRunExecutionKind,
   attemptedExecutionKind: AgentRunExecutionKind,

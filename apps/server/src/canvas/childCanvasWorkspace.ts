@@ -1,5 +1,5 @@
 import type { FolderBoundRoute } from "@octant/contracts/thread-route";
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { Schema } from "effect";
 import {
   decodeBindingRevisionId,
@@ -95,8 +95,8 @@ export async function loadChildCanvasWorkspace(
   const run = host.readRun(runId);
   if (run === undefined) return refused("unresolved");
   const receipt = run.workspaceReceipt;
-  if (receipt.kind === "chat-virtual") return refused("unresolved");
-  if (receipt.kind === "work-root") {
+  if (receipt.kind === THREAD_WORKSPACE.text) return refused("unresolved");
+  if (receipt.kind === THREAD_WORKSPACE.folder) {
     return resolveWork(host, receipt);
   }
   return resolveCode(host, run, receipt);
@@ -104,7 +104,7 @@ export async function loadChildCanvasWorkspace(
 
 function resolveWork(
   host: ChildCanvasWorkspaceHost,
-  receipt: Extract<AgentRun["workspaceReceipt"], { readonly kind: "work-root" }>,
+  receipt: Extract<AgentRun["workspaceReceipt"], { readonly kind: typeof THREAD_WORKSPACE.folder }>,
 ): ChildCanvasWorkspaceResolution {
   const project = host.readProject(String(receipt.projectId));
   if (project === undefined || String(project.id) !== String(receipt.projectId)) {
@@ -133,7 +133,7 @@ function resolveWork(
       mode: THREAD_ROUTE.folder,
       projectId: String(receipt.projectId),
       workspace: {
-        kind: "work-root",
+        kind: THREAD_WORKSPACE.folder,
         projectId: receipt.projectId,
         rootId,
       },
@@ -145,7 +145,10 @@ function resolveWork(
 async function resolveCode(
   host: ChildCanvasWorkspaceHost,
   run: AgentRun,
-  receipt: Extract<AgentRun["workspaceReceipt"], { readonly kind: "code-worktree" }>,
+  receipt: Extract<
+    AgentRun["workspaceReceipt"],
+    { readonly kind: typeof THREAD_WORKSPACE.checkout }
+  >,
 ): Promise<ChildCanvasWorkspaceResolution> {
   if (!receipt.verified || receipt.worktreeRoot === receipt.checkoutRoot) {
     return refused("unresolved");
@@ -229,7 +232,7 @@ async function resolveCode(
       mode: THREAD_ROUTE.checkout,
       projectId: String(receipt.projectId),
       workspace: {
-        kind: "code-worktree",
+        kind: THREAD_WORKSPACE.checkout,
         projectId: receipt.projectId,
         repositoryId: decodeCodeRepositoryId(repositoryId),
         bindingRevisionId: decodeBindingRevisionId(String(thread.bindingRevisionId)),

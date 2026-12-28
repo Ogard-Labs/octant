@@ -1,3 +1,4 @@
+import { THREAD_WORKSPACE } from "@octant/contracts/thread-protocol";
 import {
   decodeAgentRunCanvasSnapshotResult,
   decodeCanvasCreateRequestId,
@@ -162,6 +163,6 @@ function projectIdForSnapshot(
   if (workspace.projectId !== null && workspace.projectId !== undefined) {
     return String(workspace.projectId);
   }
-  if (workspace.kind !== "chat-virtual") return undefined;
+  if (workspace.kind !== THREAD_WORKSPACE.text) return undefined;
   return readMemoryProjectId(parentThreadId);
 }

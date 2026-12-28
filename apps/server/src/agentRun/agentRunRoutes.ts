@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ConversationInputManifest } from "@octant/contracts/conversation-inputs";
 import { Effect } from "effect";
 import { observedChildren } from "./agentObservedChildren";
@@ -1098,7 +1098,8 @@ function serializeCenterSummary(
     executionKind: run.executionKind,
     authority: run.authority,
     workspaceKind: workspaceKindForRun(run),
-    ...(run.workspaceReceipt.kind !== "code-worktree" || run.workspaceReceipt.source === undefined
+    ...(run.workspaceReceipt.kind !== THREAD_WORKSPACE.checkout ||
+    run.workspaceReceipt.source === undefined
       ? {}
       : { source: run.workspaceReceipt.source }),
     usageQuality: run.routingReceipt.usageQuality,

@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "./threadProtocol";
+import { THREAD_WORKSPACE, THREAD_WORKSPACES, THREAD_ROUTE } from "./threadProtocol";
 import { ChildWorktreeSnapshot } from "./childWorktreeSources";
 import {
   GuidString,
@@ -163,18 +163,18 @@ export type AgentRunAuthority = typeof AgentRunAuthority.Type;
 
 export const AgentRunWorkspaceReceipt = Schema.Union([
   Schema.Struct({
-    kind: Schema.Literal("chat-virtual"),
+    kind: Schema.Literal(THREAD_WORKSPACE.text),
     mode: Schema.Literal(THREAD_ROUTE.text),
   }),
   Schema.Struct({
-    kind: Schema.Literal("work-root"),
+    kind: Schema.Literal(THREAD_WORKSPACE.folder),
     mode: Schema.Literal(THREAD_ROUTE.folder),
     projectId: ProjectId,
     bindingRevisionId: BindingRevisionId,
     canonicalRoot: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(4096)),
   }),
   Schema.Struct({
-    kind: Schema.Literal("code-worktree"),
+    kind: Schema.Literal(THREAD_WORKSPACE.checkout),
     mode: Schema.Literal(THREAD_ROUTE.checkout),
     projectId: ProjectId,
     checkoutRoot: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(4096)),
@@ -852,11 +852,7 @@ export const MAX_AGENT_RUN_CENTER_QUERY_CURSOR_LENGTH = 256;
 export const AgentRunCenterStatusFilter = Schema.Literals(["all", "active", "history"]);
 export type AgentRunCenterStatusFilter = typeof AgentRunCenterStatusFilter.Type;
 
-export const AgentRunCenterWorkspaceKind = Schema.Literals([
-  "chat-virtual",
-  "work-root",
-  "code-worktree",
-]);
+export const AgentRunCenterWorkspaceKind = Schema.Literals(THREAD_WORKSPACES);
 export type AgentRunCenterWorkspaceKind = typeof AgentRunCenterWorkspaceKind.Type;
 
 export const AgentRunCenterRoute = Schema.Struct({

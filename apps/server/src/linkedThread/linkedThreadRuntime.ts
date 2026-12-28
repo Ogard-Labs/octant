@@ -1,4 +1,4 @@
-import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_WORKSPACE, THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type {
   AgentRunAuthority,
   ThreadWithoutFolder,
@@ -47,8 +47,8 @@ function sourceThreadFor(
   if (
     command.sourceScope.hostId !== LOCAL_HOST_ID ||
     command.targetScope.hostId !== LOCAL_HOST_ID ||
-    command.sourceScope.workspace.kind !== "chat-virtual" ||
-    command.targetScope.workspace.kind !== "chat-virtual"
+    command.sourceScope.workspace.kind !== THREAD_WORKSPACE.text ||
+    command.targetScope.workspace.kind !== THREAD_WORKSPACE.text
   ) {
     return undefined;
   }
@@ -101,7 +101,7 @@ export function createLinkedThreadRuntime(
           }));
         }
         const projectId =
-          preview.targetScope.workspace.kind === "chat-virtual"
+          preview.targetScope.workspace.kind === THREAD_WORKSPACE.text
             ? (preview.targetScope.workspace.projectId ?? undefined)
             : undefined;
         const results = [];

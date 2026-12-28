@@ -1,3 +1,4 @@
+import { THREAD_WORKSPACE } from "@octant/contracts/thread-protocol";
 import {
   MAX_AGENT_RESULT_SUMMARY_CHARACTERS,
   MAX_AGENT_RESULT_PACKETS,
@@ -317,7 +318,7 @@ export class AgentRunPersistenceService {
     // previous waiting snapshot as this generation's final comparison.
     const evidence =
       (command.kind === "complete-agent-run" ? command.resultEvidence : resultEvidence) ??
-      (next.workspaceReceipt.kind === "code-worktree"
+      (next.workspaceReceipt.kind === THREAD_WORKSPACE.checkout
         ? {
             files: { status: "unavailable" as const, items: [] },
             checks: { status: "unavailable" as const, items: [] },

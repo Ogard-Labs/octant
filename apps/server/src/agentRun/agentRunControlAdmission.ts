@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   type AgentRun,
   type AgentRunAuthority,
@@ -182,7 +182,7 @@ export async function admitAgentRunControlRequest(
       return { kind: "refused", reason: admitted.reason, status: 400 };
     admittedWorkspace = admitted.workspace;
   } else if (creationAuthority.parentMode === THREAD_ROUTE.text) {
-    admittedWorkspace = { kind: "chat-virtual", mode: THREAD_ROUTE.text };
+    admittedWorkspace = { kind: THREAD_WORKSPACE.text, mode: THREAD_ROUTE.text };
   } else {
     return { kind: "refused", reason: "unavailable", status: 400 };
   }

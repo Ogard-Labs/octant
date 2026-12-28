@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { LinkedThreadPromptPreviewCommand } from "@octant/contracts";
 import type { ThreadWithoutFolder } from "@octant/contracts/folderless-threads";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
@@ -27,7 +27,7 @@ export async function buildReviewInParallelPreviewCommand(input: {
     hostId: LOCAL_HOST_ID,
     mode: THREAD_ROUTE.text,
     workspace: {
-      kind: "chat-virtual" as const,
+      kind: THREAD_WORKSPACE.text,
       projectId: input.thread.projectId ?? null,
     },
   };

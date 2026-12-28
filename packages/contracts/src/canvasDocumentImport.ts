@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "./threadProtocol";
+import { THREAD_WORKSPACE_BY_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { AgentRunAuthority } from "./agentRun";
 import {
@@ -36,15 +36,6 @@ export const CANVAS_DOCUMENT_IMPORT_MAX_CHARS = 28 * 1024 * 1024;
 const boundedNonEmptyText = (maxLength: number) =>
   Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(maxLength));
 
-function modeMatchesWorkspace(
-  mode: ThreadRoute,
-  workspaceKind: CanvasWorkspaceScope["kind"],
-): boolean {
-  if (mode === THREAD_ROUTE.text) return workspaceKind === "chat-virtual";
-  if (mode === THREAD_ROUTE.folder) return workspaceKind === "work-root";
-  return workspaceKind === "code-worktree";
-}
-
 export const CanvasDocumentImportRequest = Schema.Struct({
   schemaVersion: CanvasCardSchemaVersion,
   kind: Schema.Literal("canvas-document-import"),
@@ -64,7 +55,9 @@ export const CanvasDocumentImportRequest = Schema.Struct({
    */
   content: Schema.String,
 }).check(
-  Schema.makeFilter((request) => modeMatchesWorkspace(request.mode, request.workspace.kind)),
+  Schema.makeFilter(
+    (request) => request.workspace.kind === THREAD_WORKSPACE_BY_ROUTE[request.mode],
+  ),
 );
 export type CanvasDocumentImportRequest = typeof CanvasDocumentImportRequest.Type;
 

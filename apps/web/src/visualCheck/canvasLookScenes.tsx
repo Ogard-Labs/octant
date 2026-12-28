@@ -1,3 +1,4 @@
+import { THREAD_WORKSPACE } from "@octant/contracts/thread-protocol";
 import {
   CANVAS_BRAND_SCHEMES,
   CANVAS_LOOK_IDS,
@@ -669,7 +670,7 @@ const SHEET_READING_BLOCKS: ReadonlyArray<unknown> = [
 const CREATE_CONTEXT: CanvasCreationContext = {
   hostId: "local" as HostId,
   mode: "chat",
-  workspace: { kind: "chat-virtual", projectId: null },
+  workspace: { kind: THREAD_WORKSPACE.text, projectId: null },
   originThreadId: "11111111-1111-4111-8111-111111111111" as CanvasOriginThreadId,
   requestedAuthority: {
     filesystem: false,
@@ -1276,7 +1277,7 @@ const TAB_DEFINITION = decodeCanvasDefinition({
 const TAB_ROUTES: Pick<CanvasClient, "get" | "history" | "comments" | "comment"> = {
   get: async () => ({
     kind: "ready",
-    workspace: { kind: "chat-virtual", projectId: null },
+    workspace: { kind: THREAD_WORKSPACE.text, projectId: null },
     version: {
       schemaVersion: CANVAS_SCHEMA_VERSION,
       canvasId: TAB_CANVAS_ID,

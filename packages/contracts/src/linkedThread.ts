@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "./threadProtocol";
+import { THREAD_WORKSPACE, THREAD_WORKSPACE_BY_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ExecutionResolutionReceipt } from "./agentProfile";
@@ -51,16 +51,16 @@ const BoundedByteLength = Schema.Int.check(
 
 export const LinkedThreadWorkspaceScope = Schema.Union([
   Schema.Struct({
-    kind: Schema.Literal("chat-virtual"),
+    kind: Schema.Literal(THREAD_WORKSPACE.text),
     projectId: Schema.NullOr(ProjectId),
   }),
   Schema.Struct({
-    kind: Schema.Literal("work-root"),
+    kind: Schema.Literal(THREAD_WORKSPACE.folder),
     projectId: ProjectId,
     rootId: ThreadCreationRootId,
   }),
   Schema.Struct({
-    kind: Schema.Literal("code-worktree"),
+    kind: Schema.Literal(THREAD_WORKSPACE.checkout),
     projectId: ProjectId,
     repositoryId: CodeRepositoryId,
     bindingRevisionId: BindingRevisionId,
@@ -75,11 +75,7 @@ export const LinkedThreadScope = Schema.Struct({
   mode: ThreadRoute,
   workspace: LinkedThreadWorkspaceScope,
 }).check(
-  Schema.makeFilter((scope) => {
-    if (scope.mode === THREAD_ROUTE.text) return scope.workspace.kind === "chat-virtual";
-    if (scope.mode === THREAD_ROUTE.folder) return scope.workspace.kind === "work-root";
-    return scope.workspace.kind === "code-worktree";
-  }),
+  Schema.makeFilter((scope) => scope.workspace.kind === THREAD_WORKSPACE_BY_ROUTE[scope.mode]),
 );
 export type LinkedThreadScope = typeof LinkedThreadScope.Type;
 

@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { type FolderBoundRoute, type ThreadStream } from "@octant/contracts/thread-route";
 import { isDeepStrictEqual } from "node:util";
 import { activeSandboxPolicy } from "../process/sandboxRuntimePolicy";
@@ -1335,7 +1335,9 @@ export function createNativeHarnessComposition(
     const runId = String(run.id);
     const parentThreadId = String(run.parentThreadId);
     const projectId =
-      run.workspaceReceipt.kind === "chat-virtual" ? undefined : run.workspaceReceipt.projectId;
+      run.workspaceReceipt.kind === THREAD_WORKSPACE.text
+        ? undefined
+        : run.workspaceReceipt.projectId;
     // A child's authority is the run's own clamped grant, not a thread's
     // posture: the run record is what admission decided, so it is what
     // every tool call is judged against.

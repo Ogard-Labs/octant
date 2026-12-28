@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeAgentRunWorkspaceReceiptId,
   decodeBindingRevisionId,
@@ -146,7 +146,7 @@ export class AgentRunWorkspaceService {
       return {
         status: "prepared",
         workspace: {
-          kind: "chat-virtual",
+          kind: THREAD_WORKSPACE.text,
           mode: THREAD_ROUTE.text,
           receiptId: decodeAgentRunWorkspaceReceiptId(issued.receiptId),
         },
@@ -185,7 +185,7 @@ export class AgentRunWorkspaceService {
       return {
         status: "prepared",
         workspace: {
-          kind: "work-root",
+          kind: THREAD_WORKSPACE.folder,
           mode: THREAD_ROUTE.folder,
           receiptId: decodeAgentRunWorkspaceReceiptId(issued.receiptId),
           projectId: decodeProjectId(input.parent.projectId),
@@ -275,18 +275,18 @@ export class AgentRunWorkspaceService {
   }): Promise<AgentRunWorkspaceAdmissionResult> {
     const now = this.#now();
     const receiptId =
-      input.requested.kind === "chat-virtual"
+      input.requested.kind === THREAD_WORKSPACE.text
         ? input.requested.receiptId === undefined
           ? undefined
           : String(input.requested.receiptId)
-        : input.requested.kind === "work-root"
+        : input.requested.kind === THREAD_WORKSPACE.folder
           ? String(input.requested.receiptId)
           : String(input.requested.worktreeReceiptId);
     const issued = receiptId === undefined ? undefined : await this.#loadGrant(receiptId, now);
     if (issued !== undefined && issued.windowId !== input.windowId) {
       return refused("unauthorized");
     }
-    if (input.requested.kind === "code-worktree") {
+    if (input.requested.kind === THREAD_WORKSPACE.checkout) {
       const confirmed = await this.confirm({
         requestId: input.requestId,
         windowId: input.windowId,
@@ -300,7 +300,7 @@ export class AgentRunWorkspaceService {
       role: input.role,
       parent: input.parent,
       issued:
-        input.requested.kind === "code-worktree" && receiptId !== undefined
+        input.requested.kind === THREAD_WORKSPACE.checkout && receiptId !== undefined
           ? await this.#receipts.load(receiptId)
           : issued,
       now,
@@ -414,14 +414,14 @@ function toHandle(grant: {
 }): AgentRunWorkspaceHandle {
   if (grant.mode === THREAD_ROUTE.text) {
     return {
-      kind: "chat-virtual",
+      kind: THREAD_WORKSPACE.text,
       mode: THREAD_ROUTE.text,
       receiptId: decodeAgentRunWorkspaceReceiptId(grant.receiptId),
     };
   }
   if (grant.mode === THREAD_ROUTE.folder) {
     return {
-      kind: "work-root",
+      kind: THREAD_WORKSPACE.folder,
       mode: THREAD_ROUTE.folder,
       receiptId: decodeAgentRunWorkspaceReceiptId(grant.receiptId),
       projectId: decodeProjectId(grant.projectId ?? ""),
@@ -429,7 +429,7 @@ function toHandle(grant: {
     };
   }
   return {
-    kind: "code-worktree",
+    kind: THREAD_WORKSPACE.checkout,
     mode: THREAD_ROUTE.checkout,
     worktreeReceiptId: decodeWorktreeReceiptId(grant.worktreeReceiptId ?? grant.receiptId),
     confirmation: grant.confirmed ? "confirmed" : "prepared",

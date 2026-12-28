@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { hostAttachmentPicturesUnder } from "../image/attachmentPicture";
 import { CodeBranchesToPushService } from "../checkout/codeBranchesToPushService";
 import { projectConversationId } from "../checkout/projectConversationBinding";
@@ -635,7 +635,7 @@ export function wireCheckoutTooling(deps: CheckoutToolingDependencies) {
                 if (
                   run === undefined ||
                   String(run.parentThreadId) !== String(thread.id) ||
-                  run.workspaceReceipt.kind !== "code-worktree" ||
+                  run.workspaceReceipt.kind !== THREAD_WORKSPACE.checkout ||
                   run.workspaceReceipt.worktreeRoot !== receipt.canonicalWorktreePath
                 )
                   return undefined;

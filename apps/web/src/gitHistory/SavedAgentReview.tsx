@@ -1,3 +1,4 @@
+import { THREAD_WORKSPACE } from "@octant/contracts/thread-protocol";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
@@ -38,7 +39,7 @@ export function SavedAgentReview(props: {
     review !== undefined &&
     packet.review !== undefined &&
     packet.files.reviewStatus === "available" &&
-    packet.workspace.kind === "code-worktree" &&
+    packet.workspace.kind === THREAD_WORKSPACE.checkout &&
     String(packet.parentThreadId) === props.parentThreadId;
   useEffect(() => {
     if (!canRead || review === undefined) return;

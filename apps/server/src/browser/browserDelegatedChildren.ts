@@ -1,3 +1,4 @@
+import { THREAD_WORKSPACE } from "@octant/contracts/thread-protocol";
 import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import type { BrowserDownloadPermissions } from "./browserDownloadPermissions";
 import type { BrowserDownloadRecorder } from "./browserDownloadJournal";
@@ -682,11 +683,11 @@ export function currentManagedChildBrowserTarget(
     run.executionKind !== "octant-managed" ||
     String(run.routingReceipt.executionResolution.hostId) !== String(LOCAL_HOST_ID) ||
     !run.authority.tools ||
-    run.workspaceReceipt.kind === "chat-virtual" ||
+    run.workspaceReceipt.kind === THREAD_WORKSPACE.text ||
     !input.canReview(run)
   )
     return undefined;
-  if (run.workspaceReceipt.kind === "code-worktree" && !run.workspaceReceipt.verified)
+  if (run.workspaceReceipt.kind === THREAD_WORKSPACE.checkout && !run.workspaceReceipt.verified)
     return undefined;
   const parent = decodeBrowserThreadId(String(run.parentThreadId));
   const mode = run.workspaceReceipt.mode;

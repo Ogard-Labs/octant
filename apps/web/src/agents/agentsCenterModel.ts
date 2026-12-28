@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   AgentRunCenterSummary,
   AgentRunCenterStatusFilter,
@@ -49,8 +49,8 @@ export function agentRunAuthoritySummary(authority: AgentRunCenterSummary["autho
 }
 
 export function agentRunWorkspaceLabel(kind: AgentRunCenterSummary["workspaceKind"]): string {
-  if (kind === "chat-virtual") return "No folder access";
-  if (kind === "work-root") return "Project folder";
+  if (kind === THREAD_WORKSPACE.text) return "No folder access";
+  if (kind === THREAD_WORKSPACE.folder) return "Project folder";
   return "Agent worktree";
 }
 

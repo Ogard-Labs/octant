@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -255,7 +255,7 @@ function resolveDenial(row: EscapeSuiteCaseRow): string {
       try {
         validateWorkspaceReceipt({
           workspaceReceipt: {
-            kind: "code-worktree",
+            kind: THREAD_WORKSPACE.checkout,
             mode: THREAD_ROUTE.checkout,
             projectId: ids.project as never,
             checkoutRoot: "foreign-project",

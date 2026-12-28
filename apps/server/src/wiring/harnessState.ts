@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { readToolEnabledThreadWithoutFolder } from "../folderless/folderlessToolAuthority";
 import { randomUUID } from "node:crypto";
 import { decodeThreadId } from "@octant/contracts";
@@ -155,7 +155,7 @@ export function wireHarnessState(deps: HarnessStateDependencies) {
             ? folderThreadProjection.read(decodeThreadId(id))
             : persistence.readThreadWithCheckout(decodeThreadId(id));
       const expectedProject =
-        run.workspaceReceipt.kind === "chat-virtual"
+        run.workspaceReceipt.kind === THREAD_WORKSPACE.text
           ? run.routingReceipt.projectId
           : run.workspaceReceipt.projectId;
       return parent?.lifecycle === "active" &&

@@ -1,5 +1,5 @@
 import type { FolderBoundRoute } from "@octant/contracts/thread-route";
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { WindowReach } from "@octant/domain/shell-policy";
 import { Schema } from "effect";
 import { validateQuestionnaireAnswer } from "@octant/domain";
@@ -202,7 +202,7 @@ export async function listChildPendingRequests(
         decodeThreadPendingRequest({
           mode: run.routingReceipt.mode,
           kind: wait.kind === "approval" ? "child-approval" : "child-question",
-          ...(run.workspaceReceipt.kind === "chat-virtual"
+          ...(run.workspaceReceipt.kind === THREAD_WORKSPACE.text
             ? {}
             : { projectId: run.workspaceReceipt.projectId }),
           threadId: wait.threadId,

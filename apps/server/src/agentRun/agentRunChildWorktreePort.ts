@@ -1,3 +1,4 @@
+import { THREAD_WORKSPACE } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import {
   decodeBindingRevisionId,
@@ -214,7 +215,7 @@ export function resolveAgentRunChildWorktreeThreadId(input: {
   readonly workspace: AgentRunWorkspaceReceipt;
 }): ThreadId | undefined {
   const workspace = input.workspace;
-  if (workspace.kind !== "code-worktree" || !workspace.verified) return undefined;
+  if (workspace.kind !== THREAD_WORKSPACE.checkout || !workspace.verified) return undefined;
   // Legacy runs also have request ids. Only the recorded workspace distinguishes
   // their parent-owned checkout from the checkout allocated for one request.
   for (const requestId of [input.requestId, undefined]) {

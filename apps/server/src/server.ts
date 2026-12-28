@@ -1,5 +1,6 @@
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
+  THREAD_WORKSPACE,
   THREAD_ROUTE,
   THREAD_NAVIGATION_TOPIC,
   THREAD_COMMAND,
@@ -2078,7 +2079,10 @@ export function startOctantServer(
           }
           const workspace =
             input.mode === THREAD_ROUTE.text && input.projectId !== null
-              ? ({ kind: "chat-virtual", projectId: decodeProjectId(input.projectId) } as const)
+              ? ({
+                  kind: THREAD_WORKSPACE.text,
+                  projectId: decodeProjectId(input.projectId),
+                } as const)
               : resolvedWorkspace;
           if (
             signal?.aborted ||

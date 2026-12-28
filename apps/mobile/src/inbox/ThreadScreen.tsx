@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { type ThreadRoute, THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
 import {
   useContext,
@@ -5022,7 +5022,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
               workspace:
                 selected.mode === THREAD_ROUTE.checkout && checkoutState.thread !== undefined
                   ? {
-                      kind: "code-worktree",
+                      kind: THREAD_WORKSPACE.checkout,
                       projectId: checkoutState.thread.projectId,
                       repositoryId: checkoutState.thread.repositoryId,
                       bindingRevisionId: checkoutState.thread.bindingRevisionId,
@@ -5032,7 +5032,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                   : selected.mode === THREAD_ROUTE.folder && folderState.thread !== undefined
                     ? Option.getOrUndefined(
                         Schema.decodeUnknownOption(CanvasWorkspaceScope)({
-                          kind: "work-root",
+                          kind: THREAD_WORKSPACE.folder,
                           projectId: folderState.thread.projectId,
                           rootId: folderState.thread.id,
                         }),

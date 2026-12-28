@@ -1,5 +1,5 @@
 import type { FolderBoundRoute } from "@octant/contracts/thread-route";
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import "../styles/canvas-forms.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { useDockBarControls, useDockBarPlacement } from "../shell/dockBarControls";
@@ -2777,7 +2777,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     props.tab.mode === THREAD_ROUTE.checkout &&
     definition.provenance.mode === THREAD_ROUTE.checkout &&
     definition.provenance.projectId === props.tab.projectId &&
-    workspace?.kind === "code-worktree" &&
+    workspace?.kind === THREAD_WORKSPACE.checkout &&
     workspace.verified &&
     workspace.projectId === props.tab.projectId &&
     selectedVersionId !== undefined

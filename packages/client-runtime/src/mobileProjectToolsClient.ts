@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   CanvasHtmlImportResult,
   decodeCanvasHtmlImportRequest,
@@ -109,7 +109,7 @@ export function mobileFolderlessCanvasHtmlImport(input: {
     requestId: input.requestId,
     hostId: LOCAL_HOST_ID,
     mode: THREAD_ROUTE.text,
-    workspace: { kind: "chat-virtual", projectId: input.projectId ?? null },
+    workspace: { kind: THREAD_WORKSPACE.text, projectId: input.projectId ?? null },
     originThreadId: input.threadId,
     requestedAuthority: CANVAS_IMPORT_AUTHORITY,
     source: input.source,

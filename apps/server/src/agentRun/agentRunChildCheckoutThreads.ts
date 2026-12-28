@@ -1,3 +1,4 @@
+import { THREAD_WORKSPACE } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import { lstat, realpath } from "node:fs/promises";
 import {
@@ -67,7 +68,7 @@ export class AgentRunChildCheckoutThreads {
 
   /** The child's thread now; undefined outside Code, or once its grant or its parent is gone. */
   read(host: AgentRunChildToolHost): AgentRunChildCheckoutThread | undefined {
-    if (host.run.workspaceReceipt.kind !== "code-worktree" || host.folder === undefined)
+    if (host.run.workspaceReceipt.kind !== THREAD_WORKSPACE.checkout || host.folder === undefined)
       return undefined;
     const parent = this.#options.readThread(decodeThreadId(host.parentThreadId));
     const checkout =

@@ -1,3 +1,4 @@
+import { THREAD_WORKSPACE } from "@octant/contracts/thread-protocol";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import {
   THREAD_VISITOR_LINK_SHARE_PATH,
@@ -52,7 +53,7 @@ export function createMockThreadSharing(input: {
       scope: {
         hostId: "local",
         mode: "chat",
-        workspace: { kind: "chat-virtual", projectId: null },
+        workspace: { kind: THREAD_WORKSPACE.text, projectId: null },
       },
       title: "Thread copy",
       createdAt: clock.stamp(),

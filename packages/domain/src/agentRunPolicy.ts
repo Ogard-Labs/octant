@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   AgentRun,
   AgentRunAuthority,
@@ -388,10 +388,10 @@ export function assertAgentRunSandboxEqualOrNarrower(input: {
   readonly childWorkspace: AgentRun["workspaceReceipt"];
 }): void {
   const workspace = input.childWorkspace;
-  if (workspace.kind === "chat-virtual" || workspace.kind === "work-root") {
+  if (workspace.kind === THREAD_WORKSPACE.text || workspace.kind === THREAD_WORKSPACE.folder) {
     return;
   }
-  if (workspace.kind !== "code-worktree") {
+  if (workspace.kind !== THREAD_WORKSPACE.checkout) {
     reject("invalid-workspace", "Unsupported AgentRun workspace sandbox.");
   }
   if (!workspace.verified) {
@@ -557,13 +557,13 @@ export function validateWorkspaceReceipt(
   if (workspace.mode !== mode) {
     reject("invalid-workspace", "Workspace receipt mode must match routing mode.");
   }
-  if (workspace.kind === "chat-virtual" && mode !== THREAD_ROUTE.text) {
+  if (workspace.kind === THREAD_WORKSPACE.text && mode !== THREAD_ROUTE.text) {
     reject("invalid-workspace", "A virtual workspace requires a thread without a folder.");
   }
-  if (workspace.kind === "work-root" && mode !== THREAD_ROUTE.folder) {
+  if (workspace.kind === THREAD_WORKSPACE.folder && mode !== THREAD_ROUTE.folder) {
     reject("invalid-workspace", "A root workspace requires a folder grant.");
   }
-  if (workspace.kind === "code-worktree") {
+  if (workspace.kind === THREAD_WORKSPACE.checkout) {
     if (mode !== THREAD_ROUTE.checkout) {
       reject("invalid-workspace", "A worktree requires a checkout.");
     }

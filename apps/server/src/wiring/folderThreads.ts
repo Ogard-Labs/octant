@@ -1,4 +1,5 @@
 import {
+  THREAD_WORKSPACE,
   THREAD_PROTOCOL,
   THREAD_ROUTE,
   THREAD_NAVIGATION_TOPIC,
@@ -3110,7 +3111,8 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
           message: "The thread's workspace is unavailable.",
         };
       }
-      const workspace = resolved.kind === "chat-virtual" ? { ...resolved, projectId } : resolved;
+      const workspace =
+        resolved.kind === THREAD_WORKSPACE.text ? { ...resolved, projectId } : resolved;
       return canvasService.create(
         {
           schemaVersion: 1,

@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { type FolderBoundRoute, type ThreadStream } from "@octant/contracts/thread-route";
 import { readToolEnabledThreadWithoutFolder } from "../folderless/folderlessToolAuthority";
 import { resolveCodeCheckoutRoot } from "../checkout/codeCheckoutRootResolver";
@@ -358,7 +358,7 @@ export function wireCanvas(deps: CanvasDependencies) {
     if (provenance.mode === THREAD_ROUTE.text) {
       const thread = readToolEnabledThreadWithoutFolder(persistence, provenance.threadId as never);
       if (thread === undefined || thread.lifecycle !== "active") return undefined;
-      return { kind: "chat-virtual", projectId: null };
+      return { kind: THREAD_WORKSPACE.text, projectId: null };
     }
     if (provenance.mode === THREAD_ROUTE.folder) {
       const thread = folderThreadProjection.read(provenance.threadId as never);
@@ -374,7 +374,7 @@ export function wireCanvas(deps: CanvasDependencies) {
         return undefined;
       }
       return {
-        kind: "work-root",
+        kind: THREAD_WORKSPACE.folder,
         projectId: thread.projectId,
         rootId: Schema.decodeUnknownSync(ThreadCreationRootId)(revision.revisionId),
       };
@@ -396,7 +396,7 @@ export function wireCanvas(deps: CanvasDependencies) {
       return undefined;
     }
     return {
-      kind: "code-worktree",
+      kind: THREAD_WORKSPACE.checkout,
       projectId: thread.projectId,
       repositoryId: thread.repositoryId,
       bindingRevisionId: thread.bindingRevisionId,
@@ -431,10 +431,13 @@ export function wireCanvas(deps: CanvasDependencies) {
   }): Promise<string | undefined> => {
     const { mode, projectId, threadId } = input;
     const workspace = resolveCanvasWorkspace({ mode, threadId });
-    if (workspace?.kind === "code-worktree" && String(workspace.projectId) === projectId) {
+    if (
+      workspace?.kind === THREAD_WORKSPACE.checkout &&
+      String(workspace.projectId) === projectId
+    ) {
       return threadCheckoutRoot(threadId, projectId);
     }
-    if (workspace?.kind === "work-root" && String(workspace.projectId) === projectId) {
+    if (workspace?.kind === THREAD_WORKSPACE.folder && String(workspace.projectId) === projectId) {
       const project = persistence.readProject(workspace.projectId);
       if (project?.type === THREAD_ROUTE.folder && project.lifecycle === "active") {
         return project.binding.canonicalRoot;

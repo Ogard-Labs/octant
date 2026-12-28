@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { inflateRawSync } from "node:zlib";
 import type { CanvasDocumentRecipe } from "@octant/contracts/canvas-document-recipe";
@@ -2797,7 +2797,7 @@ export class CanvasService {
           version: entry.currentVersion,
           cardId: entry.currentVersion.versionId,
           visualTurnId: entry.visualTurnId,
-          ...(workspace?.kind === "code-worktree" &&
+          ...(workspace?.kind === THREAD_WORKSPACE.checkout &&
           workspace.verified &&
           workspace.projectId === entry.currentVersion.definition.provenance.projectId
             ? { workspace }

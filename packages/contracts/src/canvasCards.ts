@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "./threadProtocol";
+import { THREAD_WORKSPACE, THREAD_WORKSPACE_BY_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { GuidString, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AgentRunAuthority } from "./agentRun";
@@ -54,31 +54,20 @@ export type CanvasOriginThreadId = typeof CanvasOriginThreadId.Type;
 export const CanvasIntentKind = Schema.Literals(["blank", "template", "prompt"]);
 export type CanvasIntentKind = typeof CanvasIntentKind.Type;
 
-function modeMatchesWorkspace(
-  mode: ThreadRoute,
-  workspaceKind: "chat-virtual" | "work-root" | "code-worktree",
-): boolean {
-  if (mode === THREAD_ROUTE.text) return workspaceKind === "chat-virtual";
-  if (mode === THREAD_ROUTE.folder) return workspaceKind === "work-root";
-  return workspaceKind === "code-worktree";
-}
-
-// The creation/card workspace is the mode-specific bounded scope the Canvas
-// may never leave implicitly. Chat canvases stay in virtual memory; Work
-// canvases stay inside the confined root; Code canvases stay in the chosen
-// worktree.
+// A Canvas stays within the memory, folder or checkout that originally
+// authorized it. Only an explicit transfer can change that scope.
 export const CanvasWorkspaceScope = Schema.Union([
   Schema.Struct({
-    kind: Schema.Literal("chat-virtual"),
+    kind: Schema.Literal(THREAD_WORKSPACE.text),
     projectId: Schema.NullOr(ProjectId),
   }),
   Schema.Struct({
-    kind: Schema.Literal("work-root"),
+    kind: Schema.Literal(THREAD_WORKSPACE.folder),
     projectId: ProjectId,
     rootId: ThreadCreationRootId,
   }),
   Schema.Struct({
-    kind: Schema.Literal("code-worktree"),
+    kind: Schema.Literal(THREAD_WORKSPACE.checkout),
     projectId: ProjectId,
     repositoryId: CodeRepositoryId,
     bindingRevisionId: BindingRevisionId,
@@ -93,11 +82,7 @@ export const CanvasScope = Schema.Struct({
   mode: ThreadRoute,
   workspace: CanvasWorkspaceScope,
 }).check(
-  Schema.makeFilter((scope) => {
-    if (scope.mode === THREAD_ROUTE.text) return scope.workspace.kind === "chat-virtual";
-    if (scope.mode === THREAD_ROUTE.folder) return scope.workspace.kind === "work-root";
-    return scope.workspace.kind === "code-worktree";
-  }),
+  Schema.makeFilter((scope) => scope.workspace.kind === THREAD_WORKSPACE_BY_ROUTE[scope.mode]),
 );
 export type CanvasScope = typeof CanvasScope.Type;
 
@@ -154,7 +139,9 @@ export const CanvasCreateRequest = Schema.Struct({
   sourceManifest: CanvasSourceManifest,
   requestedAuthority: AgentRunAuthority,
 }).check(
-  Schema.makeFilter((request) => modeMatchesWorkspace(request.mode, request.workspace.kind)),
+  Schema.makeFilter(
+    (request) => request.workspace.kind === THREAD_WORKSPACE_BY_ROUTE[request.mode],
+  ),
   Schema.makeFilter((request) => {
     if (request.intent === "prompt" && request.prompt === undefined) return false;
     if (request.intent !== "prompt" && request.prompt !== undefined) return false;
@@ -258,7 +245,9 @@ export const CanvasHtmlImportRequest = Schema.Struct({
   /** Bounded by the host in bytes, so an oversized page is refused as too large, not malformed. */
   html: Schema.String,
 }).check(
-  Schema.makeFilter((request) => modeMatchesWorkspace(request.mode, request.workspace.kind)),
+  Schema.makeFilter(
+    (request) => request.workspace.kind === THREAD_WORKSPACE_BY_ROUTE[request.mode],
+  ),
 );
 export type CanvasHtmlImportRequest = typeof CanvasHtmlImportRequest.Type;
 

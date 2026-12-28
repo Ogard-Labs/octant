@@ -1,3 +1,4 @@
+import { THREAD_WORKSPACE } from "@octant/contracts/thread-protocol";
 import type {
   AgentRun,
   AgentRunAuthority,
@@ -131,11 +132,13 @@ export function createAgentRunChildToolHosts(
       mode: run.routingReceipt.mode,
       parentThreadId: String(run.parentThreadId),
       projectId:
-        workspace.kind === "chat-virtual" ? run.routingReceipt.projectId : workspace.projectId,
+        workspace.kind === THREAD_WORKSPACE.text
+          ? run.routingReceipt.projectId
+          : workspace.projectId,
       target,
       authority,
       executionPolicy,
-      folder: workspace.kind === "chat-virtual" ? undefined : projectRoot,
+      folder: workspace.kind === THREAD_WORKSPACE.text ? undefined : projectRoot,
       window,
       current: () => deps.isCurrent(run) && parentOffers(),
       attended,

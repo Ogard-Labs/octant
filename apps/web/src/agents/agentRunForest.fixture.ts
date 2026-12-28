@@ -1,3 +1,4 @@
+import { THREAD_WORKSPACE } from "@octant/contracts/thread-protocol";
 import { decodeAgentRunCenterSummary, type AgentRunCenterSummary } from "@octant/contracts";
 
 const PROVIDER = "44444444-4444-4444-8444-444444444444";
@@ -33,7 +34,7 @@ export function forestRun(overrides: {
       executionPolicy: "plan",
       permissionPersistence: "current-session",
     },
-    workspaceKind: "chat-virtual",
+    workspaceKind: THREAD_WORKSPACE.text,
     usageQuality: "provider-reported",
     route: {
       requestedProviderInstanceId: PROVIDER,

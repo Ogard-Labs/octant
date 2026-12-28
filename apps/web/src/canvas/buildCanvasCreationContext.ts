@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { AgentRunAuthority } from "@octant/contracts/agent-run";
 import type { CanvasCreationContext } from "./CreateCanvasDraft";
 import type { CanvasOriginThreadId, CanvasWorkspaceScope } from "@octant/contracts/canvas-cards";
@@ -33,15 +33,15 @@ export function buildCanvasCreationContext(input: {
     workspace:
       input.workspace ??
       (input.mode === THREAD_ROUTE.text
-        ? { kind: "chat-virtual", projectId: input.projectId }
+        ? { kind: THREAD_WORKSPACE.text, projectId: input.projectId }
         : input.mode === THREAD_ROUTE.folder
           ? {
-              kind: "work-root",
+              kind: THREAD_WORKSPACE.folder,
               projectId: input.projectId as ProjectId,
               rootId: input.originThreadId as never,
             }
           : {
-              kind: "code-worktree",
+              kind: THREAD_WORKSPACE.checkout,
               projectId: input.projectId as ProjectId,
               repositoryId: `repo_${"0".repeat(64)}` as never,
               bindingRevisionId: input.originThreadId as never,

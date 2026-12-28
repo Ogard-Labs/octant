@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "./threadProtocol";
+import { THREAD_WORKSPACE_BY_ROUTE } from "./threadProtocol";
 import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { Schema } from "effect";
 import { AgentRunAuthority } from "./agentRun";
@@ -37,15 +37,6 @@ export const CanvasReviseRequestId = brandedUuid("CanvasReviseRequestId");
 export type CanvasReviseRequestId = typeof CanvasReviseRequestId.Type;
 export const CanvasReviseReceiptId = brandedUuid("CanvasReviseReceiptId");
 export type CanvasReviseReceiptId = typeof CanvasReviseReceiptId.Type;
-
-function modeMatchesWorkspace(
-  mode: ThreadRoute,
-  workspaceKind: "chat-virtual" | "work-root" | "code-worktree",
-): boolean {
-  if (mode === THREAD_ROUTE.text) return workspaceKind === "chat-virtual";
-  if (mode === THREAD_ROUTE.folder) return workspaceKind === "work-root";
-  return workspaceKind === "code-worktree";
-}
 
 export const CanvasReviseDenialCode = Schema.Literals([
   "mode-mismatch",
@@ -89,7 +80,9 @@ export const CanvasReviseRequest = Schema.Struct({
 })
 
   .check(
-    Schema.makeFilter((request) => modeMatchesWorkspace(request.mode, request.workspace.kind)),
+    Schema.makeFilter(
+      (request) => request.workspace.kind === THREAD_WORKSPACE_BY_ROUTE[request.mode],
+    ),
   );
 export type CanvasReviseRequest = typeof CanvasReviseRequest.Type;
 
