@@ -366,11 +366,12 @@ search results appear only while [Workflows](workflows.md#settings) is on.
 While off, links to any of its four limits open the switch in Experimental. **Data & storage** opens on
 **Your data**, one section of four rows: **Data folder**, **Backup** (its
 sentence names the newest backup's date and size once there is one, read from
-the backups on the computer and not from the last button press; a label
-field, 180px as every Settings field, its placeholder the form a label takes
-("before-upgrade") and no spelling marks, with **Create backup** beside it, and
-a label the host would refuse said in red under the field, whose edge stays red while
-the person types in it: a label is lowercase letters, digits and dashes and starts with a
+the backups on the computer and not from the last button press; a field
+labelled **Name (optional)** on its line, 180px as every Settings field, its placeholder the form a name takes
+("before-upgrade") and no spelling marks, with **Create backup** beside it (named by
+its placeholder alone, the field read as filled in, 2026-12-28), and
+a name the host would refuse said in red under the field, whose edge stays red while
+the person types in it: a name is lowercase letters, digits and dashes and starts with a
 letter or a digit, since it becomes part of a file's name), **Restore** and **Export
 my data** (its button says Export). As four sections of one row each they cost
 a screen, and the export was named three ways (section, row and button). **Data folder**, in

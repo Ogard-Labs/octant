@@ -1016,6 +1016,15 @@
   gap: var(--oct-space-2);
 }
 
+/* The name of a field the row's own title does not name. */
+.settings-view .setadd__line > label {
+  width: auto;
+  flex: 0 0 auto;
+  color: var(--oct-muted);
+  font-size: var(--oct-text-sm);
+  font-weight: 400;
+}
+
 .settings-view .setadd__line > input {
   width: var(--oct-settings-control);
   flex: 0 0 auto;

@@ -739,8 +739,8 @@ describe("HostSettingsSection", () => {
     }));
     render(<HostDataSettingsSection client={makeClient({ backup })} />);
 
-    await screen.findByLabelText("Backup label");
-    fireEvent.change(screen.getByLabelText("Backup label"), {
+    await screen.findByLabelText("Name (optional)");
+    fireEvent.change(screen.getByLabelText("Name (optional)"), {
       target: { value: "pre-upgrade" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Create backup" }));
@@ -782,8 +782,10 @@ describe("HostSettingsSection", () => {
     const backup = vi.fn();
     render(<HostDataSettingsSection client={makeClient({ backup })} />);
 
-    const label = await screen.findByLabelText("Backup label");
-    // The field shows the form a label takes and underlines no word as misspelt.
+    const label = await screen.findByLabelText("Name (optional)");
+    // It is named on the page, not by its placeholder, which goes once a name is typed.
+    expect(screen.getByText("Name (optional)")).toBeVisible();
+    // The field shows the form a name takes and underlines no word as misspelt.
     expect(label).toHaveAttribute("placeholder", "before-upgrade");
     expect(label).toHaveAttribute("spellcheck", "false");
     fireEvent.change(label, { target: { value: "Before Upgrade" } });
@@ -805,7 +807,7 @@ describe("HostSettingsSection", () => {
     }));
     render(<HostDataSettingsSection client={makeClient({ backup })} />);
 
-    await screen.findByLabelText("Backup label");
+    await screen.findByLabelText("Name (optional)");
     fireEvent.click(screen.getByRole("button", { name: "Create backup" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("The backup was not created");
@@ -814,7 +816,7 @@ describe("HostSettingsSection", () => {
   it("shows the honest online-restore refusal with offline guidance", async () => {
     render(<HostDataSettingsSection client={makeClient()} />);
 
-    await screen.findByLabelText("Backup label");
+    await screen.findByLabelText("Name (optional)");
     fireEvent.click(screen.getByRole("button", { name: "Restore from backup" }));
 
     await waitFor(() => {
@@ -836,7 +838,7 @@ describe("HostSettingsSection", () => {
         </>,
       );
       await screen.findByText("Managed service");
-      await screen.findByLabelText("Backup label");
+      await screen.findByLabelText("Name (optional)");
 
       fireEvent.click(screen.getByRole("button", { name: "Refresh status" }));
       fireEvent.click(screen.getByRole("button", { name: "Restart service" }));
@@ -869,7 +871,7 @@ describe("HostSettingsSection", () => {
     }
 
     render(<HostDataSettingsSection client={makeClient()} />);
-    const backupLabel = await screen.findByLabelText("Backup label");
+    const backupLabel = await screen.findByLabelText("Name (optional)");
     backupLabel.focus();
     expect(backupLabel).toHaveFocus();
     await user.tab();
@@ -889,7 +891,7 @@ describe("HostSettingsSection", () => {
       </>,
     );
     await screen.findByText("Managed service");
-    await screen.findByLabelText("Backup label");
+    await screen.findByLabelText("Name (optional)");
 
     for (const name of [
       "Refresh status",
@@ -902,7 +904,7 @@ describe("HostSettingsSection", () => {
       expect(control.tagName).toBe("BUTTON");
       expect(control).not.toHaveAttribute("tabindex", "-1");
     }
-    expect(screen.getByLabelText("Backup label").tagName).toBe("INPUT");
+    expect(screen.getByLabelText("Name (optional)").tagName).toBe("INPUT");
   });
 
   it("asks before it purges, says what it erases, and erases nothing when I cancel", async () => {

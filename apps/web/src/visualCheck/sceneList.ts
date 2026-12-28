@@ -207,6 +207,8 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   },
   { id: "settings-workflows", narrow: true },
   { id: "settings-workflow-limits", narrow: true },
+  // Data & storage on the computer itself: the backup's name field and its button.
+  { id: "settings-data", narrow: true, waitFor: '[data-setting-id="host-backup"]' },
   // Orchestration scrolled to its review flows: the four example flows as
   // strips, with the last flow's last stage pressed open under its strip.
   {

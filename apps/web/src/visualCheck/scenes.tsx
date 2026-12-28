@@ -1315,6 +1315,34 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
       />
     ),
   },
+  {
+    id: "settings-data",
+    render: () => (
+      <SettingsView
+        hostControlClient={
+          {
+            status: async () => ({
+              lastBackup: { at: "2026-08-17T21:30:00.000Z", byteLength: 48_234_496 },
+            }),
+            readDataMap: async () => {
+              throw new Error("This computer's data map is unreachable.");
+            },
+            readThreadRetention: async () => ({ windows: [], tombstones: [] }),
+          } as never
+        }
+        initialDeepLink={{ section: "data" }}
+        nativeBoundsAvailable
+        onResetLayout={noop}
+        onResetNativeBounds={noop}
+        onSearchChange={noop}
+        onSettingsChange={noop}
+        search=""
+        settings={defaultShellSettings()}
+        sidebarVibrancySupported
+        themeController={themeController()}
+      />
+    ),
+  },
   { id: "settings-connections-map", render: () => <ConnectionsMapScene /> },
   { id: "settings-connections-map-details", render: () => <ConnectionsMapScene /> },
   {
