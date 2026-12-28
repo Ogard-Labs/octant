@@ -1,4 +1,5 @@
 import type { PreviewClient } from "@octant/client-runtime/preview-client";
+import { decodeContentSha256 } from "@octant/contracts/previews";
 import { useEffect, useRef, useState } from "react";
 import DocumentModule from "../dockModules/DocumentModule";
 import {
@@ -40,7 +41,7 @@ function changedFileClient(): PreviewClient {
   /** The version the preview reads: the newer one once the file has changed. */
   const outcome = () => {
     const sourceVersion = changed
-      ? { ...MANIFEST.sourceVersion, contentSha256: "9".repeat(64) }
+      ? { ...MANIFEST.sourceVersion, contentSha256: decodeContentSha256("9".repeat(64)) }
       : MANIFEST.sourceVersion;
     return { kind: "limited-fidelity", manifest: { ...MANIFEST, sourceVersion } } as const;
   };
