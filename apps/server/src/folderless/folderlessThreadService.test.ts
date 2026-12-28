@@ -17760,7 +17760,7 @@ describe("continuing a Chat answer a restart cut off", () => {
     const recovery = await continueFolderlessTurns({
       cutOff,
       quitByPerson: false,
-      chat: fixture.service,
+      service: fixture.service,
       enabled: () => true,
       connection: fixture.persistence.connection,
       liftHarnessRecovery: async () => ({ kind: "none" as const }),
@@ -17810,7 +17810,7 @@ describe("continuing a Chat answer a restart cut off", () => {
     await continueFolderlessTurns({
       cutOff: first.cutOff,
       quitByPerson: false,
-      chat: fixture.service,
+      service: fixture.service,
       enabled: () => true,
       connection: fixture.persistence.connection,
       liftHarnessRecovery: async () => ({ kind: "none" }),

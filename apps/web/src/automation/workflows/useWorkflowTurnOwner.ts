@@ -11,8 +11,8 @@ const LOADING: WorkflowTurnOwnerRead = { status: "loading" };
 
 const identityKey = (turn: WorkflowTurnIdentity): string =>
   turn.mode === THREAD_ROUTE.folder
-    ? `work:${turn.threadId}:${turn.turnId}`
-    : `code:${turn.threadId}:${turn.operationId}`;
+    ? `thread.folder:${turn.threadId}:${turn.turnId}`
+    : `thread.checkout:${turn.threadId}:${turn.operationId}`;
 
 /**
  * Whether a workflow run owns the turn a thread shows. It reads once per turn

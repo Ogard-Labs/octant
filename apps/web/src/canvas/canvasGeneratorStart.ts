@@ -1,5 +1,5 @@
 import type { FolderBoundRoute } from "@octant/contracts/thread-route";
-import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type { AggregateVersion } from "@octant/contracts/events";
 import type { ThreadId } from "@octant/contracts/thread-id";
 import { decodeFolderlessAttachmentId } from "@octant/contracts/folderless-threads";
@@ -15,7 +15,7 @@ import type { CanvasGeneratorRequest } from "./CanvasGeneratorDialog";
 
 /** What starting the generator's thread needs from the window. */
 export interface CanvasGeneratorStartPort {
-  readonly [THREAD_ROUTE.text]: Pick<
+  readonly textClient: Pick<
     FolderlessThreadController,
     "execute" | "lastExecuteError" | "reportError" | "upload" | "discard"
   >;
@@ -49,12 +49,10 @@ export interface CanvasGeneratorDraftPort {
 }
 
 /**
- * Start the generator's thread. In Chat it is an ordinary text thread, in the
- * memory Project on screen if there is one, with the chosen model and a first
- * message, with the chosen pictures, that sends the agent to the Canvas
- * tool's guide. In a folder or checkout Project it is that Project's New thread
- * draft, holding the message, the pictures, and the model, which the person
- * sends: a checkout thread starts only on what they confirm in its composer.
+ * Start a text thread in the current memory Project if there is one. The
+ * first message includes the selected pictures and points the chosen model
+ * to the Canvas guide. In a folder or checkout Project, prepare a draft
+ * with the same message, pictures and model for the person to confirm.
  * Resolves to why it could not start, or undefined once it has. The window
  * loads this only when the person starts one.
  */
@@ -77,20 +75,20 @@ export async function startCanvasGeneratorThread(
     return undefined;
   }
 
-  const { chat, memoryProjectId } = port;
+  const { textClient, memoryProjectId } = port;
   const { prompt } = request;
-  const created = await chat.execute({
+  const created = await textClient.execute({
     kind: THREAD_COMMAND.text.create,
     title: request.title,
     ...(memoryProjectId === undefined ? {} : { projectId: memoryProjectId }),
   });
   if (created?.kind !== "thread-created") {
-    return chat.lastExecuteError.current ?? "The thread could not be created.";
+    return textClient.lastExecuteError.current ?? "The thread could not be created.";
   }
   let thread = created.thread;
   const { providerInstanceId, modelId } = request.selection;
   if (thread.providerInstanceId !== providerInstanceId || thread.modelId !== modelId) {
-    const changed = await chat.execute({
+    const changed = await textClient.execute({
       kind: THREAD_COMMAND.text.changeProvider,
       threadId: thread.id,
       expectedVersion: thread.version,
@@ -100,7 +98,7 @@ export async function startCanvasGeneratorThread(
     if (changed?.kind !== "thread-updated") {
       // The thread exists; open it with the message ready, as a draft does.
       if (await port.openThread(thread.id, thread.title, prompt)) {
-        chat.reportError(
+        textClient.reportError(
           "The chosen model could not be applied. Choose it in the open thread and send.",
         );
         port.seedDraft(String(thread.id), prompt, pictures.length > 0);
@@ -111,12 +109,12 @@ export async function startCanvasGeneratorThread(
   }
   // The pictures are the thread's own attachments, staged before the first
   // message names them.
-  const attachmentIds = await uploadPictures(chat, thread.id, pictures);
+  const attachmentIds = await uploadPictures(textClient, thread.id, pictures);
   port.closeDialog();
   if (!(await port.openThread(thread.id, thread.title, prompt))) return undefined;
   if (attachmentIds === undefined) {
     port.seedDraft(String(thread.id), prompt, true);
-    chat.reportError(
+    textClient.reportError(
       "The pictures could not be attached. Attach them in the open thread, then send.",
     );
     return undefined;
@@ -130,7 +128,7 @@ export async function startCanvasGeneratorThread(
   const sent =
     expectedVersion === undefined
       ? undefined
-      : await chat
+      : await textClient
           .execute({
             kind: THREAD_COMMAND.text.sendTurn,
             threadId: thread.id,
@@ -141,13 +139,13 @@ export async function startCanvasGeneratorThread(
           .catch(() => undefined);
   if (sent === undefined) {
     port.seedDraft(String(thread.id), prompt, attachmentIds.length > 0);
-    chat.reportError("The first message could not be sent. Retry from the open thread.");
+    textClient.reportError("The first message could not be sent. Retry from the open thread.");
   }
   return undefined;
 }
 
 async function uploadPictures(
-  textClient: CanvasGeneratorStartPort[typeof THREAD_ROUTE.text],
+  textClient: CanvasGeneratorStartPort["textClient"],
   threadId: ThreadId,
   pictures: ReadonlyArray<File>,
 ): Promise<ReadonlyArray<ReturnType<typeof decodeFolderlessAttachmentId>> | undefined> {

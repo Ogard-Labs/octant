@@ -935,7 +935,7 @@ function startRestartContinuation(deps: ContinuationDependencies): {
       continueFolderlessTurns({
         cutOff: deps.folderlessAttemptsCutOffByRestart,
         quitByPerson,
-        [THREAD_ROUTE.text]: deps.folderlessThreadService,
+        service: deps.folderlessThreadService,
         enabled: () =>
           deps.persistence.readFolderlessSettings()?.settings.restartContinuation !== false,
         connection: deps.persistence.connection,
@@ -1067,7 +1067,7 @@ export interface FolderlessThreadRestartContinuationDependencies {
   readonly cutOff: ReadonlyArray<FolderlessAttemptCutOffByRestart>;
   /** The previous host stopped because a person quit it (personQuit.ts). */
   readonly quitByPerson: boolean;
-  readonly [THREAD_ROUTE.text]: Pick<
+  readonly service: Pick<
     FolderlessThreadService,
     "read" | "execute" | "restartContinuationReadiness"
   >;
@@ -1082,9 +1082,9 @@ export interface FolderlessThreadRestartContinuationDependencies {
   readonly releaseQueue: (threadId: string) => Promise<void>;
 }
 
-/** Continues the Chat answers this start interrupted (docs/design/journal-and-replay.md, Chat restart recovery). */
+/** Continues text replies interrupted by a host restart. */
 export function continueFolderlessTurns(deps: FolderlessThreadRestartContinuationDependencies) {
-  const { chat, cutOff } = deps;
+  const { service, cutOff } = deps;
   const byAttempt = new Map(cutOff.map((cut) => [String(cut.attemptId), cut] as const));
   return continueThreadTurnsCutOffByRestart({
     mode: THREAD_ROUTE.text,
@@ -1095,7 +1095,7 @@ export function continueFolderlessTurns(deps: FolderlessThreadRestartContinuatio
     })),
     readiness: (turn) => {
       const cut = byAttempt.get(turn.turnId);
-      return cut === undefined ? { kind: "settled" } : chat.restartContinuationReadiness(cut);
+      return cut === undefined ? { kind: "settled" } : service.restartContinuationReadiness(cut);
     },
     enabled: deps.enabled,
     attempts: createCheckoutThreadRestartContinuationAttempts(deps.connection),
@@ -1109,12 +1109,12 @@ export function continueFolderlessTurns(deps: FolderlessThreadRestartContinuatio
         const refused = (detail: string) => resolve({ kind: "refused", detail });
         let thread;
         try {
-          thread = chat.read(decodeThreadId(turn.threadId)).thread;
+          thread = service.read(decodeThreadId(turn.threadId)).thread;
         } catch {
           refused("The thread is unavailable.");
           return;
         }
-        chat
+        service
           .execute(
             {
               kind: THREAD_COMMAND.text.sendTurn,

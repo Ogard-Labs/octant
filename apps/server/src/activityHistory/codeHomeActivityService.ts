@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTES, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { Schema } from "effect";
 import {
   decodeThreadId,
@@ -29,7 +29,7 @@ const scopeKey = (scope: ReadonlyArray<string>): string =>
 
 const SNAPSHOT_TTL_MS = 5 * 60 * 1_000;
 const MAX_SNAPSHOTS = 64;
-const RUN_IDENTITY = /^(code|chat|work|agent-run):/;
+const RUN_IDENTITY = new RegExp(`^(${THREAD_ROUTES.join("|")}|agent-run):`);
 
 const decodeDeliveryFactMetadata = Schema.decodeUnknownSync(
   Schema.Union([

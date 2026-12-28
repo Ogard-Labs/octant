@@ -1,3 +1,4 @@
+import { isThreadRoute } from "@octant/contracts/thread-route";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeProjectId,
@@ -105,13 +106,14 @@ export function createThreadSearchRouteHandler(dependencies: ThreadSearchRouteDe
     if (parsed.status === "refused") return failure("invalid", parsed.message, 400, origin);
     // Constrain both global search and find before querying the index. Even
     // a hit limit or an empty query must not disclose a private conversation.
-    const { chat } = dependencies.sources;
+    const textThreads = dependencies.sources[THREAD_ROUTE.text];
     const sources =
-      chat === undefined || boundPrincipalIsThePerson(request)
+      textThreads === undefined || boundPrincipalIsThePerson(request)
         ? dependencies.sources
         : {
             ...dependencies.sources,
-            [THREAD_ROUTE.text]: (id: WindowId) => chat(id).filter((thread) => !thread.toolsOff),
+            [THREAD_ROUTE.text]: (id: WindowId) =>
+              textThreads(id).filter((thread) => !thread.toolsOff),
           };
     if (parsed.thread !== undefined) {
       const found = await findInThread(sources, windowId, parsed, parsed.thread);
@@ -149,11 +151,12 @@ function parseSearchRequest(url: URL): ParsedSearch {
   }
   const threads = url.searchParams.getAll("thread");
   if (threads.length > 0) {
-    const thread = /^(chat|work|code):([0-9a-f-]{36})$/.exec(threads[0] ?? "");
+    const thread = /^([^:]+):([0-9a-f-]{36})$/.exec(threads[0] ?? "");
     const query = (url.searchParams.get("q") ?? "").trim();
     if (
       threads.length > 1 ||
       thread === null ||
+      !isThreadRoute(thread[1]) ||
       url.searchParams.has("scope") ||
       url.searchParams.has("project") ||
       url.searchParams.getAll("q").length !== 1 ||
@@ -161,7 +164,7 @@ function parseSearchRequest(url: URL): ParsedSearch {
     ) {
       return { status: "refused", message: "Search request is invalid." };
     }
-    const mode = thread[1] as ThreadSearchMode;
+    const mode = thread[1];
     return {
       status: "parsed",
       query,

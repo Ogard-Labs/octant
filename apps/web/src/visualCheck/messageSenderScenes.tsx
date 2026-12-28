@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { decodeUtcTimestamp } from "@octant/contracts";
 import type { MessageSender } from "@octant/contracts/message-sender";
 import { SteeredMessages } from "../messageQueue/SteeredMessages";
@@ -11,12 +12,12 @@ import { drawn } from "./surfaceScenes";
 const BUDGET = "22222222-2222-4222-8222-222222222222";
 const READING = "44444444-4444-4444-8444-444444444444";
 const LISTS = {
-  chat: [],
-  work: [
+  [THREAD_ROUTE.text]: [],
+  [THREAD_ROUTE.folder]: [
     { threadId: BUDGET, title: "Budget numbers", status: "", projectId: "project-1" },
     { threadId: READING, title: "Release notes", status: "", projectId: "project-1" },
   ],
-  code: [],
+  [THREAD_ROUTE.checkout]: [],
   projects: [{ id: "project-1", name: "Website" }],
   withProviderMark: <Thread,>(thread: Thread) => thread,
   onOpen: () => undefined,

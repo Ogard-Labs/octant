@@ -164,14 +164,20 @@ function watchComputers(
     computer.navigation = controller;
     const read = (mode: TodoThreadLink["mode"]) =>
       linkedRows(clients, mode, links, controller.signal).catch(() => []);
-    const [chat, code, work] = await Promise.all([
+    const [textThreads, checkouts, folders] = await Promise.all([
       read(THREAD_ROUTE.text),
       read(THREAD_ROUTE.checkout),
       read(THREAD_ROUTE.folder),
     ]);
     if (controller.signal.aborted || !current(computer)) return;
     computer.navigation = undefined;
-    const rows = { hostId, bridge, chat, code, work };
+    const rows = {
+      hostId,
+      bridge,
+      [THREAD_ROUTE.text]: textThreads,
+      [THREAD_ROUTE.checkout]: checkouts,
+      [THREAD_ROUTE.folder]: folders,
+    };
     if (samePollingData(rows, computer.rows)) return;
     computer.rows = rows;
     update();

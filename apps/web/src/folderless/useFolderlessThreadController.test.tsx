@@ -2354,7 +2354,7 @@ describe("useFolderlessThreadController", () => {
 
   it("records a sent quote's source against the host's accepted turn identity", async () => {
     const accepted = "90000000-0000-4000-8000-000000000001";
-    const scope = `chat:${threadId}`;
+    const scope = `thread.text:${threadId}`;
     const quote = { source: "a subagent result", text: "Accepted excerpt", comment: "" };
     const draft = appendComposerQuote("   Send this", quote, {
       threadId: scope,

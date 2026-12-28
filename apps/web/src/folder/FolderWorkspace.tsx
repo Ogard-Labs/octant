@@ -4281,7 +4281,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                   <p className="oct-row-detail">{row.text}</p>
                 );
               }}
-              restoreKey={`work:${String(props.threadId)}`}
+              restoreKey={typedScope}
               role="log"
               trail={
                 <>

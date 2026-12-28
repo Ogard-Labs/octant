@@ -107,7 +107,7 @@ function renderFolderlessTranscript(
   document.body.append(host);
   const root = createRoot(host);
   roots.push(root);
-  const chat: ThreadTranscriptProps["chat"] = {
+  const textState: ThreadTranscriptProps["textState"] = {
     view,
     fromMemory: false,
     activeAttempt: undefined,
@@ -148,7 +148,7 @@ function renderFolderlessTranscript(
         createElement(ThreadTranscript, {
           folderTurns: undefined,
           checkoutConversation: undefined,
-          chat,
+          textState,
           allowProductMutations: false,
           turnActionsFor: () => [],
           replyDetail: "low",
@@ -428,22 +428,22 @@ describe("TranscriptHandoffDivider on the phone", () => {
       .filter(
         (id) =>
           /^mobile-message-[0-9a-f-]{36}$/.test(id) ||
-          /^mobile-chat-handoff-(?:after-)?[0-9a-f-]{36}(?:-\d+)?$/.test(id),
+          /^mobile-text-handoff-(?:after-)?[0-9a-f-]{36}(?:-\d+)?$/.test(id),
       );
     expect(renderedIds).toEqual([
       `mobile-message-${user1Id}`,
       `mobile-message-${reply1aId}`,
-      `mobile-chat-handoff-${reply1bId}`,
+      `mobile-text-handoff-${reply1bId}`,
       `mobile-message-${reply1bId}`,
-      `mobile-chat-handoff-${user2Id}`,
+      `mobile-text-handoff-${user2Id}`,
       `mobile-message-${user2Id}`,
       `mobile-message-${reply2Id}`,
     ]);
-    const retryDivider = host.querySelector(`[data-testid="mobile-chat-handoff-${reply1bId}"]`);
+    const retryDivider = host.querySelector(`[data-testid="mobile-text-handoff-${reply1bId}"]`);
     expect(retryDivider?.textContent).toContain("Context handoff");
     expect(retryDivider?.textContent).toContain("GPT-5.3");
     expect(retryDivider?.textContent).toContain("Sonnet 4");
-    const turnDivider = host.querySelector(`[data-testid="mobile-chat-handoff-${user2Id}"]`);
+    const turnDivider = host.querySelector(`[data-testid="mobile-text-handoff-${user2Id}"]`);
     expect(turnDivider?.textContent).toContain("Model switch");
     expect(turnDivider?.textContent).toContain("Sonnet 4");
     expect(turnDivider?.textContent).toContain("Opus 4");
@@ -472,7 +472,7 @@ describe("TranscriptHandoffDivider on the phone", () => {
     const host = renderFolderlessTranscript(steeredView);
 
     const steered = host.querySelector(
-      `[data-testid="mobile-chat-steered-${reply1bId}-0-00000000-0000-4000-8000-000000000901"]`,
+      `[data-testid="mobile-text-steered-${reply1bId}-0-00000000-0000-4000-8000-000000000901"]`,
     );
     expect(steered?.textContent).toContain("Sent while the turn ran");
     expect(steered?.textContent).toContain("Keep it short");
@@ -480,7 +480,7 @@ describe("TranscriptHandoffDivider on the phone", () => {
       (element) => element.getAttribute("data-testid") ?? "",
     );
     expect(rendered.indexOf(`mobile-message-${reply1bId}`)).toBeLessThan(
-      rendered.findIndex((id) => id.startsWith("mobile-chat-steered-")),
+      rendered.findIndex((id) => id.startsWith("mobile-text-steered-")),
     );
   });
 
@@ -565,7 +565,7 @@ describe("TranscriptHandoffDivider on the phone", () => {
     expect(entry?.disclosure).toContain("Retired Codex — GPT-5.2");
   });
 
-  it("keeps recorded handoffs for consecutive replyless Chat retries in attempt order", () => {
+  it("keeps recorded handoffs for consecutive retries without a reply in attempt order", () => {
     const now = "2026-11-24T12:00:00.000Z";
     const threadId = "00000000-0000-4000-8000-000000000901";
     const turnId = "00000000-0000-4000-8000-000000000902";
@@ -682,20 +682,20 @@ describe("TranscriptHandoffDivider on the phone", () => {
       .filter(
         (id) =>
           /^mobile-message-[0-9a-f-]{36}$/.test(id) ||
-          /^mobile-chat-handoff-(?:after-)?[0-9a-f-]{36}(?:-\d+)?$/.test(id),
+          /^mobile-text-handoff-(?:after-)?[0-9a-f-]{36}(?:-\d+)?$/.test(id),
       );
     // Each stands above what became of the attempt it handed the turn to.
     expect(renderedIds).toEqual([
       `mobile-message-${userId}`,
-      "mobile-chat-handoff-10000000-0000-4000-8000-000000000922",
-      "mobile-chat-handoff-10000000-0000-4000-8000-000000000923",
+      "mobile-text-handoff-10000000-0000-4000-8000-000000000922",
+      "mobile-text-handoff-10000000-0000-4000-8000-000000000923",
     ]);
     expect(host.textContent).toMatch(/Interrupted.*Context handoff.*Failed.*Context handoff/s);
     const firstDivider = host.querySelector(
-      '[data-testid="mobile-chat-handoff-10000000-0000-4000-8000-000000000922"]',
+      '[data-testid="mobile-text-handoff-10000000-0000-4000-8000-000000000922"]',
     );
     const secondDivider = host.querySelector(
-      '[data-testid="mobile-chat-handoff-10000000-0000-4000-8000-000000000923"]',
+      '[data-testid="mobile-text-handoff-10000000-0000-4000-8000-000000000923"]',
     );
     expect(firstDivider?.textContent).toContain("GPT-5.3");
     expect(firstDivider?.textContent).toContain("Sonnet 4");
@@ -820,13 +820,13 @@ describe("TranscriptHandoffDivider on the phone", () => {
       .filter(
         (id) =>
           /^mobile-message-[0-9a-f-]{36}$/.test(id) ||
-          /^mobile-chat-handoff-(?:after-)?[0-9a-f-]{36}(?:-\d+)?$/.test(id),
+          /^mobile-text-handoff-(?:after-)?[0-9a-f-]{36}(?:-\d+)?$/.test(id),
       );
 
     expect(renderedIds).toEqual([
       `mobile-message-${userId}`,
-      "mobile-chat-handoff-10000000-0000-4000-8000-000000000962",
-      `mobile-chat-handoff-${replyId}`,
+      "mobile-text-handoff-10000000-0000-4000-8000-000000000962",
+      `mobile-text-handoff-${replyId}`,
       `mobile-message-${replyId}`,
     ]);
     const text = host.textContent ?? "";
@@ -948,12 +948,12 @@ describe("TranscriptHandoffDivider on the phone", () => {
       .filter(
         (id) =>
           /^mobile-message-[0-9a-f-]{36}$/.test(id) ||
-          id.startsWith("mobile-chat-described-images-"),
+          id.startsWith("mobile-text-described-images-"),
       );
 
     expect(renderedIds).toEqual([
       `mobile-message-${user1Id}`,
-      `mobile-chat-described-images-${reply1Id}-0`,
+      `mobile-text-described-images-${reply1Id}-0`,
       `mobile-message-${reply1Id}`,
       `mobile-message-${user2Id}`,
       `mobile-message-${reply2Id}`,
@@ -962,7 +962,7 @@ describe("TranscriptHandoffDivider on the phone", () => {
     expect(host.textContent).not.toContain("INTERNAL SEES IMAGES TEXT");
   });
 
-  it("keeps a Chat answer's accepted file with the attempt that asked for it", () => {
+  it("keeps an answer's accepted file with the attempt that asked for it", () => {
     const base = twoTurnView();
     const view = decodeFolderlessThreadView({
       ...base,
@@ -1012,7 +1012,7 @@ describe("TranscriptHandoffDivider on the phone", () => {
     });
     const host = renderFolderlessTranscript(view);
     expect(
-      host.querySelector(`[data-testid="mobile-chat-question-file-${reply1aId}-0"]`)?.textContent,
+      host.querySelector(`[data-testid="mobile-text-question-file-${reply1aId}-0"]`)?.textContent,
     ).toContain("Which layout? · received.png");
   });
 
@@ -1126,14 +1126,14 @@ describe("TranscriptHandoffDivider on the phone", () => {
       .filter(
         (id) =>
           /^mobile-message-[0-9a-f-]{36}$/.test(id) ||
-          /^mobile-chat-handoff-(?:after-)?[0-9a-f-]{36}(?:-\d+)?$/.test(id) ||
-          id.startsWith("mobile-chat-described-images-"),
+          /^mobile-text-handoff-(?:after-)?[0-9a-f-]{36}(?:-\d+)?$/.test(id) ||
+          id.startsWith("mobile-text-described-images-"),
       );
 
     expect(renderedIds).toEqual([
       `mobile-message-${userId}`,
-      "mobile-chat-described-images-10000000-0000-4000-8000-000000000996-0",
-      "mobile-chat-handoff-10000000-0000-4000-8000-000000000997",
+      "mobile-text-described-images-10000000-0000-4000-8000-000000000996-0",
+      "mobile-text-handoff-10000000-0000-4000-8000-000000000997",
     ]);
   });
 

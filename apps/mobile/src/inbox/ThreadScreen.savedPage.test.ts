@@ -482,7 +482,7 @@ it("keeps Tools off history at Full without a composer or thread actions", async
     expect(context.shortcuts.stopTurn).toBeUndefined();
     expect(context.shortcuts.toggleInspector).toBeUndefined();
     const transcript = transcriptCalls.at(-1);
-    expect(transcript?.chat).toMatchObject({ view: toolsOffView });
+    expect(transcript?.textState).toMatchObject({ view: toolsOffView });
     expect(transcript?.earlier).toMatchObject({ state: "idle" });
     expect(transcript?.allowProductMutations).toBe(false);
     expect(transcript?.onContinueOnDesktop).toBeUndefined();
@@ -494,7 +494,7 @@ it("keeps Tools off history at Full without a composer or thread actions", async
     await reach("ready");
     expect(node.textContent).toContain("This conversation is unavailable.");
     expect(node.textContent).not.toContain("fixed-model");
-    expect(transcriptCalls.at(-1)?.chat).toMatchObject({ view: undefined });
+    expect(transcriptCalls.at(-1)?.textState).toMatchObject({ view: undefined });
     expect(transcriptCalls.at(-1)?.earlier).toBeUndefined();
   } finally {
     act(() => root.unmount());
@@ -509,7 +509,7 @@ it("keeps a saved Tools off page out of the offline composer even with an older 
   });
   const { node, root } = await openScreen(undefined, { selected: textThreadRow });
   try {
-    expect(transcriptCalls.at(-1)?.chat).toMatchObject({ view: toolsOffView });
+    expect(transcriptCalls.at(-1)?.textState).toMatchObject({ view: toolsOffView });
     expect(context.noteToolsOff).toHaveBeenCalledWith(hostId, threadId);
     expect(node.textContent).toContain("Tools off");
     expect(node.textContent).not.toContain("Read-only until");
@@ -989,8 +989,8 @@ it("offers no earlier Chat page after a refused reopen", async () => {
   );
   const { root, node } = await openScreen(transport, { selected: textThreadRow });
   try {
-    expect(transcriptCalls[0]?.chat).toMatchObject({ view: toolsOffView });
-    expect(transcriptCalls.at(-1)?.chat).toMatchObject({ view: undefined });
+    expect(transcriptCalls[0]?.textState).toMatchObject({ view: toolsOffView });
+    expect(transcriptCalls.at(-1)?.textState).toMatchObject({ view: undefined });
     expect(transcriptCalls.at(-1)?.earlier).toBeUndefined();
     expect(node.textContent).toContain("Access refused.");
   } finally {

@@ -24,7 +24,11 @@
 // when the direct connection failed before sending anything. Main runs the relay and its TLS, held to the same pin; the window
 // signs the relay's admission, and nothing else, with its device key.
 
-import { THREAD_COMMAND_PATH, THREAD_HEADERS } from "@octant/contracts/thread-protocol";
+import {
+  THREAD_ROUTES,
+  THREAD_COMMAND_PATH,
+  THREAD_HEADERS,
+} from "@octant/contracts/thread-protocol";
 import type { KeptListenerConnections } from "@octant/client-runtime/kept-listener-connections";
 import type { ListenerConnection } from "@octant/client-runtime/pinned-listener-exchange";
 import {
@@ -385,6 +389,9 @@ const PAIRING_PATHS: ReadonlySet<string> = new Set([
 ]);
 
 /** The headers a signed request carries; every other name is refused, not dropped. */
+const THREAD_ATTACHMENT_PATH = new RegExp(
+  `^/api/(${THREAD_ROUTES.join("|")})/attachments(?:/[^/]+)?$`,
+);
 const ALLOWED_REQUEST_HEADERS: ReadonlySet<string> = new Set([
   "accept",
   "content-type",
@@ -810,7 +817,7 @@ function decodeHeaders(
     ) {
       return undefined;
     }
-    const attachment = /^\/api\/(chat|code|work)\/attachments(?:\/[^/]+)?$/.exec(path)?.[1];
+    const attachment = THREAD_ATTACHMENT_PATH.exec(path)?.[1];
     const browserFileHeader =
       path === "/api/browser/remote-control/file" &&
       /^x-octant-browser-(lease-id|chooser-id|file-name)$/.test(name);

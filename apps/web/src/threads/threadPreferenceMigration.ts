@@ -56,3 +56,8 @@ export function forgetThreadPreference(
   if (previous !== undefined) storage?.removeItem(previous);
   storage?.removeItem(key);
 }
+
+/** The window and its workspace context precede the transcript key. */
+export function currentTranscriptViewKey(key: string): string {
+  return key.replace(/(^|:)transcript:work:([^:]+)$/, "$1transcript:thread.folder:$2");
+}

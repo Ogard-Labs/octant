@@ -1138,7 +1138,7 @@ function OrdinaryFolderlessWorkspace(
       }
     })();
   };
-  const canvasPanelId = `chat-canvas-panel-${thread.id}`;
+  const canvasPanelId = `text-canvas-panel-${thread.id}`;
   const pendingExtensionSelections = props.pendingExtensionSelections ?? extensionDraft.receipts;
   const removeExtensionSelection = props.onRemoveExtensionSelection ?? extensionDraft.remove;
   const pendingBrowserApproval = browserApprovals[0];

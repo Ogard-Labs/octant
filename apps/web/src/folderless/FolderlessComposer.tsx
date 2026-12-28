@@ -819,7 +819,7 @@ export function FolderlessComposer(props: FolderlessComposerProps) {
           align="end"
           disabled={settingsLocked}
           icon={<SlidersHorizontal aria-hidden="true" size={16} />}
-          menuKey="chat-model-options"
+          menuKey="text-model-options"
           onOpenChange={setModelOptionsOpen}
           open={modelOptionsOpen}
           panelClassName="folderless-composer__model-options-panel"
@@ -1090,7 +1090,7 @@ function FolderlessResearchControl(props: {
   readonly routing: FolderlessComposerResearchRouting;
   readonly onChange: FolderlessComposerProps["onResearchChange"];
 }) {
-  useRegisterComposerMenuAction("chat-web-research", {
+  useRegisterComposerMenuAction("text-web-research", {
     disabled: props.disabled,
     icon: <Globe size={16} />,
     label: "Web research",

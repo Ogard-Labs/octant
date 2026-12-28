@@ -1154,19 +1154,19 @@ export function ThreadScreen(props: ThreadScreenProps) {
   });
   const conversationRefreshKey =
     selected?.mode === THREAD_ROUTE.text
-      ? `chat:${String(textState.view?.lastSequence ?? 0)}`
+      ? `thread.text:${String(textState.view?.lastSequence ?? 0)}`
       : selected?.mode === THREAD_ROUTE.folder
-        ? `work:${String(folderState.thread?.version ?? 0)}:${String(folderState.turns?.length ?? 0)}:${folderState.turns?.at(-1)?.status ?? ""}`
+        ? `thread.folder:${String(folderState.thread?.version ?? 0)}:${String(folderState.turns?.length ?? 0)}:${folderState.turns?.at(-1)?.status ?? ""}`
         : selected?.mode === THREAD_ROUTE.checkout
-          ? `code:${String(checkoutState.thread?.version ?? 0)}:${String(checkoutState.conversation?.turns.length ?? 0)}:${checkoutState.conversation?.turns.at(-1)?.status ?? ""}`
+          ? `thread.checkout:${String(checkoutState.thread?.version ?? 0)}:${String(checkoutState.conversation?.turns.length ?? 0)}:${checkoutState.conversation?.turns.at(-1)?.status ?? ""}`
           : undefined;
-  // What a turn makes is listed again as an attempt starts or ends. A Chat's
+  // What a turn makes is listed again as an attempt starts or ends. A text thread's
   // sequence moves with every streamed frame, and each move would drop the
   // read under way and ask again.
   const newestFolderlessAttempt = textState.view?.turns.at(-1)?.attempts.at(-1);
   const turnRefreshKey =
     selected?.mode === THREAD_ROUTE.text
-      ? `chat:${String(textState.view?.turns.length ?? 0)}:${String(newestFolderlessAttempt?.id ?? "")}:${newestFolderlessAttempt?.outcome ?? ""}`
+      ? `thread.text:${String(textState.view?.turns.length ?? 0)}:${String(newestFolderlessAttempt?.id ?? "")}:${newestFolderlessAttempt?.outcome ?? ""}`
       : conversationRefreshKey;
   const moveAndShare = useThreadMoveAndShare({
     transport:
@@ -2086,7 +2086,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     // A saved page is read: nothing on it can be acted on.
     allowProductMutations:
       !historyOnly && saved.shown === undefined && staleGate.allowProductMutations,
-    [THREAD_ROUTE.text]: { ...textState, view: unavailable ? undefined : shownFolderlessThread },
+    textState: { ...textState, view: unavailable ? undefined : shownFolderlessThread },
     earlier,
     checkoutConversation:
       saved.shown?.mode === THREAD_ROUTE.checkout
@@ -4403,7 +4403,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
               String(textState.view.thread.providerInstanceId) ? (
               <Text
                 style={[styles.connectionStatus, styles.composerNotice]}
-                testID="mobile-chat-pending-handoff"
+                testID="mobile-text-pending-handoff"
               >
                 {t`Next turn hands off to ${selectedModel.label} (${tShared(selectedModel.detail)}).`}
               </Text>

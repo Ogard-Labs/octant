@@ -1,6 +1,7 @@
-import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import {
+  type ThreadRoute,
   decodeCodeOperationId,
   decodeThreadId,
   type ThreadId,
@@ -45,10 +46,10 @@ export const SCALE_FIXTURE: ScaleFixtureOptions = {
 export interface ScaleFixtureSummary {
   readonly journalHead: number;
   readonly projects: number;
-  readonly threads: { readonly chat: number; readonly work: number; readonly code: number };
+  readonly threads: Readonly<Record<ThreadRoute, number>>;
   readonly archived: number;
   readonly liveRuns: number;
-  readonly firstThreadIds: { readonly work: string; readonly code: string; readonly chat: string };
+  readonly firstThreadIds: Readonly<Record<ThreadRoute, string>>;
   /** A live checkout turn: its thread and open operation. */
   readonly liveCode: { readonly threadId: string; readonly operationId: string };
   readonly liveCheckoutTurns: ReadonlyArray<{
@@ -249,7 +250,7 @@ export function seedScaleStore(
   const liveFolderThreadIds: ThreadId[] = [];
   const liveCheckoutTurns: Array<ScaleFixtureSummary["liveCheckoutTurns"][number]> = [];
   let sampledCode: ScaleFixtureSummary["sampledCode"] | undefined;
-  const firstThreadIds: { work?: string; code?: string; chat?: string } = {};
+  const firstThreadIds: Partial<Record<ThreadRoute, string>> = {};
 
   // Chat, then Work, then Code, each in transactions of 500 aggregates.
   const inBatches = (count: number, seedOne: (index: number) => void) => {
@@ -268,7 +269,7 @@ export function seedScaleStore(
 
   inBatches(options.threadsPerMode, (index) => {
     const id = uuid();
-    firstThreadIds.chat ??= id;
+    firstThreadIds[THREAD_ROUTE.text] ??= id;
     if (isArchived(index)) archived += 1;
     append(
       "thread.text",
@@ -333,7 +334,7 @@ export function seedScaleStore(
 
   inBatches(options.threadsPerMode, (index) => {
     const id = decodeThreadId(uuid());
-    firstThreadIds.work ??= String(id);
+    firstThreadIds[THREAD_ROUTE.folder] ??= String(id);
     const projectId = folderProjects[index % folderProjects.length] ?? "";
     if (isArchived(index)) archived += 1;
     append(
@@ -406,7 +407,7 @@ export function seedScaleStore(
 
   inBatches(options.threadsPerMode, (index) => {
     const id = decodeThreadId(uuid());
-    firstThreadIds.code ??= String(id);
+    firstThreadIds[THREAD_ROUTE.checkout] ??= String(id);
     const projectId = checkoutProjects[index % checkoutProjects.length] ?? "";
     if (isArchived(index)) archived += 1;
     append(
@@ -474,11 +475,16 @@ export function seedScaleStore(
     if (turns > 1 && !isArchived(index)) sampledCode ??= { threadId: String(id), turns };
   });
 
+  const {
+    [THREAD_ROUTE.text]: firstText,
+    [THREAD_ROUTE.folder]: firstFolder,
+    [THREAD_ROUTE.checkout]: firstCheckout,
+  } = firstThreadIds;
   const [liveCode] = liveCheckoutTurns;
   if (
-    firstThreadIds.chat === undefined ||
-    firstThreadIds.work === undefined ||
-    firstThreadIds.code === undefined ||
+    firstText === undefined ||
+    firstFolder === undefined ||
+    firstCheckout === undefined ||
     liveCode === undefined ||
     sampledCode === undefined
   ) {
@@ -488,18 +494,18 @@ export function seedScaleStore(
     journalHead: persistence.journal.headSequence(),
     projects: folderProjects.length + checkoutProjects.length,
     threads: {
-      chat: options.threadsPerMode,
-      work: options.threadsPerMode,
-      code: options.threadsPerMode,
+      [THREAD_ROUTE.text]: options.threadsPerMode,
+      [THREAD_ROUTE.folder]: options.threadsPerMode,
+      [THREAD_ROUTE.checkout]: options.threadsPerMode,
     },
     archived,
     liveRuns: liveCheckoutTurns.length + liveFolderThreadIds.length,
     liveCheckoutTurns,
     liveFolderThreadIds,
     firstThreadIds: {
-      chat: firstThreadIds.chat,
-      work: firstThreadIds.work,
-      code: firstThreadIds.code,
+      [THREAD_ROUTE.text]: firstText,
+      [THREAD_ROUTE.folder]: firstFolder,
+      [THREAD_ROUTE.checkout]: firstCheckout,
     },
     liveCode,
     sampledCode,

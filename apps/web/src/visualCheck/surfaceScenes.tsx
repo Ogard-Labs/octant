@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createCheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import {
   AUTO_FIX_OFFER,
@@ -348,9 +349,9 @@ const REFERENCES_PROJECT_ID = CODE_PROJECT.id;
 
 /** A thread the window lists, named in the person's message. */
 const REFERENCED_THREAD_LISTS: ThreadReferenceLists = {
-  chat: [],
-  work: [],
-  code: [
+  [THREAD_ROUTE.text]: [],
+  [THREAD_ROUTE.folder]: [],
+  [THREAD_ROUTE.checkout]: [
     {
       threadId: "33333333-3333-4333-8333-333333333331",
       title: "Composer focus",

@@ -86,7 +86,7 @@ function port(
     openDraftThread: vi.fn(async () => undefined),
   };
   const value = {
-    chat: { execute, upload, discard, reportError, lastExecuteError: { current: undefined } },
+    textClient: { execute, upload, discard, reportError, lastExecuteError: { current: undefined } },
     memoryProjectId: undefined,
     openThread: vi.fn(async () => true),
     readThreadVersion,

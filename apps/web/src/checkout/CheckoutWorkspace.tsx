@@ -3957,7 +3957,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                       key={request.requestId}
                       className="checkout-workspace__provider-request"
                       draftIdentity={{
-                        scope: `code:${String(thread.id)}`,
+                        scope: threadDraftScope(THREAD_ROUTE.checkout, String(thread.id)),
                         requestId: request.requestId,
                       }}
                       questionnaire={request.questionnaire}

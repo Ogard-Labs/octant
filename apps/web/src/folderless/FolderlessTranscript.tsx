@@ -1,3 +1,4 @@
+import { threadDraftScope } from "@octant/client-runtime/typed-composer-text";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { ContinuedMessageContext } from "../continuity/PhoneContinuation";
 import type { ResultQuoteSource } from "../composer/resultQuoteDraft";
@@ -256,7 +257,7 @@ export function FolderlessTranscript(props: FolderlessTranscriptProps) {
   const continuedMessage = useContext(ContinuedMessageContext);
   const replyElement = useRef<HTMLElement | null>(null);
   useRetainQuestionnaireDrafts(
-    `chat:${String(props.view.thread.id)}`,
+    threadDraftScope(THREAD_ROUTE.text, String(props.view.thread.id)),
     activeFolderlessTurns(props.view.turns).flatMap((turn) =>
       turn.attempts.flatMap((attempt) =>
         attempt.pendingQuestion === undefined ? [] : [folderlessQuestionDraftRequestId(attempt)],
@@ -1164,7 +1165,7 @@ export function FolderlessPendingQuestions(props: FolderlessPendingQuestionsProp
     ),
   );
   if (waiting.length === 0) return null;
-  const scope = `chat:${String(props.view.thread.id)}`;
+  const scope = threadDraftScope(THREAD_ROUTE.text, String(props.view.thread.id));
   // The cards stand in the thread's one stack of asks, which the workspace
   // draws round them with its other cards that ask.
   return (
@@ -1570,7 +1571,7 @@ function AssistantResponse(props: {
   readonly onQuoteSelection: FolderlessTranscriptProps["onQuoteSelection"];
   readonly responseBody: string;
 }) {
-  const rootId = `chat-quote-${String(props.attempt.id)}`;
+  const rootId = `text-quote-${String(props.attempt.id)}`;
   const rendered = (
     <AssistantMessageBody
       body={props.responseBody}

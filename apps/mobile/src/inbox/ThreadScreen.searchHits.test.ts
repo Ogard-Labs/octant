@@ -175,7 +175,7 @@ const stableFixtures = vi.hoisted(() => ({
   transport: { hostId: "h1", authenticatedFetch: vi.fn() },
   standing: { accessLevel: "full" as const, actsAsHostPerson: true },
   checkoutThread: {
-    id: "t-code",
+    id: "10000000-0000-4000-8000-000000000003",
     projectId: "proj-1",
     checkoutId: "chk-1",
     version: 1,
@@ -307,7 +307,12 @@ vi.mock("./thread/useThreadTurnActions", () => ({
 vi.mock("./thread/useFolderlessThread", () => ({
   useFolderlessThread: () => ({
     view: {
-      thread: { id: "t-chat", version: 1, providerInstanceId: "p", modelId: "m" },
+      thread: {
+        id: "10000000-0000-4000-8000-000000000001",
+        version: 1,
+        providerInstanceId: "p",
+        modelId: "m",
+      },
       turns: [
         {
           id: "turn-1",
@@ -362,7 +367,7 @@ vi.mock("./thread/useFolderThread", () => ({
   }) => ({
     toolsChanged: harness.toolsChanged,
     thread: {
-      id: "t-work",
+      id: "10000000-0000-4000-8000-000000000002",
       projectId: "proj-1",
       version: 1,
       providerInstanceId: "p",
@@ -624,24 +629,24 @@ const ROWS: Readonly<Record<ThreadRoute, MobileInboxRow>> = {
   chat: {
     hostId: "h1",
     mode: "chat",
-    threadId: "t-chat",
-    title: "Chat thread",
+    threadId: "10000000-0000-4000-8000-000000000001",
+    title: "Text example",
     status: "active",
     freshness: "",
   },
   work: {
     hostId: "h1",
     mode: "work",
-    threadId: "t-work",
-    title: "Work thread",
+    threadId: "10000000-0000-4000-8000-000000000002",
+    title: "Folder example",
     status: "active",
     freshness: "",
   },
   code: {
     hostId: "h1",
     mode: "code",
-    threadId: "t-code",
-    title: "Code thread",
+    threadId: "10000000-0000-4000-8000-000000000003",
+    title: "Checkout example",
     status: "active",
     freshness: "",
   },

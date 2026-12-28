@@ -295,7 +295,7 @@ function isProviderFailure(error: unknown): error is ProviderFailure {
 // Chat failures share categories such as unavailable with provider failures.
 // A structural check would record a journal error as a provider incident, so
 // only a failure that left a provider call is stamped here.
-const providerFailureProvenance: unique symbol = Symbol("octant.chat.providerFailure");
+const providerFailureProvenance: unique symbol = Symbol("octant.thread.providerFailure");
 
 function markProviderFailure(failure: ProviderFailure): ProviderFailure {
   const marked: ProviderFailure = { ...failure };

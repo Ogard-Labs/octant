@@ -1,3 +1,4 @@
+import { currentTranscriptViewKey } from "../threads/threadPreferenceMigration";
 import { Schema } from "effect";
 import { createContext, useEffect, useMemo } from "react";
 
@@ -54,8 +55,11 @@ export function createWorkspaceViewStore(namespace: string) {
   try {
     const saved = globalThis.localStorage.getItem(key);
     if (saved !== null && saved.length <= MAX_BYTES)
-      for (const entry of Schema.decodeUnknownSync(Saved)(JSON.parse(saved)))
-        entries.set(entry.key, entry.value);
+      for (const entry of Schema.decodeUnknownSync(Saved)(JSON.parse(saved))) {
+        const current =
+          entry.value.kind === "transcript" ? currentTranscriptViewKey(entry.key) : entry.key;
+        if (current === entry.key || !entries.has(current)) entries.set(current, entry.value);
+      }
   } catch {
     /* Unavailable or invalid local state is a fresh view. */
   }

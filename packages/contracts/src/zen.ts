@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "./threadProtocol";
+import { THREAD_ROUTES, THREAD_ROUTE } from "./threadProtocol";
 import { Effect, Schema } from "effect";
 import { NonEmptyTrimmedString, NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AggregateVersion, UtcTimestamp } from "./events";
@@ -64,7 +64,10 @@ export type ZenSourceContext = typeof ZenSourceContext.Type;
 export const ZenThreadCatalogRef = Schema.String.pipe(
   Schema.check(
     Schema.isPattern(
-      /^(chat|work|code):[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+      new RegExp(
+        `^(${THREAD_ROUTES.join("|")}):[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`,
+        "i",
+      ),
     ),
   ),
   Schema.brand("ZenThreadCatalogRef"),

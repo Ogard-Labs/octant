@@ -8277,14 +8277,14 @@ function LaunchedShell(
       [THREAD_ROUTE.folder]: folderThreadNavigation.navigation,
     },
     wakeIfDue: {
-      chat(threadId) {
+      [THREAD_ROUTE.text](threadId) {
         if (
           navigationModel.markedFolderlessThreadNavigation.find((row) => row.threadId === threadId)
             ?.woke
         )
           void folderlessThreadController.wakeThread(decodeThreadId(threadId));
       },
-      code(threadId) {
+      [THREAD_ROUTE.checkout](threadId) {
         if (navigationModel.checkoutProjectThreads.find((row) => row.threadId === threadId)?.woke)
           void checkoutThreadController.wakeThread(decodeThreadId(threadId));
       },
@@ -10807,7 +10807,7 @@ function LaunchedShell(
     const { startCanvasGeneratorThread } = await import("./canvas/canvasGeneratorStart");
     return startCanvasGeneratorThread(request, {
       projectDraft: { actions, drafts: newTaskDrafts, setLinkedModels },
-      [THREAD_ROUTE.text]: folderlessThreadController,
+      textClient: folderlessThreadController,
       memoryProjectId: projectController.projects.some(
         (project) =>
           project.id === candidate &&
