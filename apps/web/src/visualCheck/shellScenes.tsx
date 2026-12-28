@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   knownOpenInApplications,
   type SidebarCollapsedPresentation,
@@ -671,7 +672,7 @@ const CHROME_ACTIONS: WindowControlsContainerProps["actions"] = {
 };
 const SEARCH_NOW = Date.parse(VISUAL_NOW);
 const SEARCH_THREADS: ReadonlyArray<ThreadSearchThread> = SHELL_THREADS.map((thread) => ({
-  mode: "code",
+  mode: THREAD_ROUTE.checkout,
   threadId: thread.threadId,
   title: thread.title,
   projectId: thread.projectId,
@@ -723,7 +724,7 @@ const PROJECT_NAMES = new Map(SHELL_PROJECTS.map((each) => [String(each.id), eac
 /** Whether the dock could show a tool for the open thread with a checkout. */
 const resolveTool = (surface: unknown) =>
   resolveRightUtilityDockSurface({
-    activeMode: "code",
+    activeMode: THREAD_ROUTE.checkout,
     activeThreadId: SHELL_THREAD_ID,
     connectionState: "connected",
     presentationAvailability: "available",
@@ -770,11 +771,11 @@ const PINNED_SHELL_THREADS = SHELL_THREADS.map((thread) =>
 /** The arrangement and views the list reads as it mounts, kept on the device. */
 function useStoredList(arrangement: SidebarThreadArrangement, archived: boolean, resting: boolean) {
   useState(() => {
-    writeThreadArrangement(arrangement, undefined, globalThis, "code");
+    writeThreadArrangement(arrangement, undefined, globalThis, THREAD_ROUTE.checkout);
     writeShowsArchivedThreads(archived);
     // Both start folded, so the ones that stand the other way are open.
     writeSidebarFolds(
-      "code",
+      THREAD_ROUTE.checkout,
       arrangement,
       new Set(resting ? [SNOOZED_GROUP_ID, SETTLED_GROUP_ID] : []),
     );
@@ -783,12 +784,12 @@ function useStoredList(arrangement: SidebarThreadArrangement, archived: boolean,
       { id: "launch", name: "Launch", icon: "rocket", color: "teal" },
     ] as const;
     const none: ReturnType<typeof readProjectViewState> = {
-      ...readProjectViewState("code"),
+      ...readProjectViewState(THREAD_ROUTE.checkout),
       views: [],
       activeViewId: ALL_CODE_PROJECTS_VIEW_ID,
     };
     writeProjectViewState(
-      "code",
+      THREAD_ROUTE.checkout,
       arrangement === "projects"
         ? {
             ...views.reduce<typeof none>(
@@ -817,7 +818,7 @@ const ROW_ACTIONS = {
 /** The same threads as a group holds them, by their kind. */
 const GROUPED_SHELL_THREADS = PINNED_SHELL_THREADS.map((thread) => ({
   ...thread,
-  mode: "code" as const,
+  mode: THREAD_ROUTE.checkout,
 }));
 
 const SHELL_GROUPS: ThreadGroupsSidebarBinding = {
@@ -853,7 +854,7 @@ function ThreadList(props: {
             activeProjectId={CODE_PROJECT.id}
             // A reader page takes the selection from the thread's row.
             {...(props.reader ? {} : { activeThreadId: openThread })}
-            activityMode="code"
+            activityMode={THREAD_ROUTE.checkout}
             archivedProjects={[]}
             availabilityByProject={new Map()}
             now={new Date(VISUAL_NOW)}
@@ -871,7 +872,7 @@ function ThreadList(props: {
             {...(arrangement === "folders" ? { ownGroups: SHELL_GROUPS } : {})}
             projects={SHELL_PROJECTS}
             projectViewsEnabled
-            projectViewsMode="code"
+            projectViewsMode={THREAD_ROUTE.checkout}
             projectViewSwitcherPresentation={STORED_SETTINGS.projectViewSwitcherPresentation}
             rowProperties={STORED_SETTINGS.sidebarRowProperties}
             showThreadProviderIcons={STORED_SETTINGS.showThreadProviderIcons}
@@ -1271,7 +1272,7 @@ function ShellWindowScene(props: {
                     contextProjectId={String(CODE_PROJECT.id)}
                     drag={drag}
                     layout={projectPage ? PROJECT_PAGE_LAYOUT : SHELL_WORKSPACE.layouts.code}
-                    mode="code"
+                    mode={THREAD_ROUTE.checkout}
                     onActivatePane={noop}
                     onClearFocus={noop}
                     onClosePane={noop}

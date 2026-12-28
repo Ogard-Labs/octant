@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   AgentRunClient,
   AgentRunParentSummaryResponse,
@@ -105,7 +106,7 @@ const TRACKER_TOKEN: CredentialRequest = {
 const MEMORY_PROPOSAL = decodeProjectMemoryProposal({
   proposalId: "00000000-0000-4000-8000-000000000a04",
   projectId: "00000000-0000-4000-8000-000000000101",
-  mode: "code",
+  mode: THREAD_ROUTE.checkout,
   threadId: THREAD_ID,
   change: {
     kind: "create",
@@ -136,7 +137,7 @@ const HARNESS_VIEW: NativeHarnessSessionView = decodeNativeHarnessSessionView({
   session: {
     id: "00000000-0000-4000-8000-000000000a10",
     threadId: THREAD_ID,
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     leadSlotId: "default",
     lead: {
       hostId: "00000000-0000-4000-8000-0000000000aa",
@@ -293,7 +294,7 @@ function helperRequestsView(waiting: boolean): NativeHarnessSessionView {
     session: {
       id: "00000000-0000-4000-8000-000000000b03",
       threadId: HELPER_PARENT_ID,
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       leadSlotId: "default",
       lead: {
         hostId: "00000000-0000-4000-8000-0000000000aa",

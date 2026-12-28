@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   CloudDocumentClient,
   CloudDocumentSetupClient,
@@ -20,7 +21,7 @@ const noop = (): void => undefined;
 const never = async () => await new Promise<never>(() => {});
 const REVISION = "30000000-0000-4000-8000-000000000003";
 const FOLDER_THREAD = {
-  mode: "work",
+  mode: THREAD_ROUTE.folder,
   projectId: decodeProjectId("10000000-0000-4000-8000-000000000001"),
   threadId: "cloud-documents",
 } as const;

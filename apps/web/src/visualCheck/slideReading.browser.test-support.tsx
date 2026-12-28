@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { PreviewClient } from "@octant/client-runtime/preview-client";
 import { decodeThreadId } from "@octant/contracts/thread-id";
 import { decodeCodeCheckoutId, decodeCodeRelativePath } from "@octant/contracts/checkout-threads";
@@ -15,7 +16,7 @@ const root = createRoot(host);
 
 declare global {
   interface Window {
-    showSlideBoxes: (mode: "work" | "code") => void;
+    showSlideBoxes: (mode: typeof THREAD_ROUTE.folder | typeof THREAD_ROUTE.checkout) => void;
   }
 }
 
@@ -23,7 +24,9 @@ window.showSlideBoxes = (mode) => {
   const base = buildManifest({ kind: "slides", displayName: "Review.pptx", bounds: { slides: 1 } });
   const threadId = decodeThreadId("20000000-0000-4000-8000-000000000002");
   const checkoutId =
-    mode === "code" ? decodeCodeCheckoutId("30000000-0000-4000-8000-000000000003") : undefined;
+    mode === THREAD_ROUTE.checkout
+      ? decodeCodeCheckoutId("30000000-0000-4000-8000-000000000003")
+      : undefined;
   const target = { ...base.target, ...(checkoutId && { checkoutThreadId: threadId }) };
   const subject = {
     mode,

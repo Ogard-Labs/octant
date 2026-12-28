@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ReplicaStoreSettingsClient } from "@octant/client-runtime/replica-store-settings-client";
 import { decodeReplicaStoreSettingsView } from "@octant/contracts/replica-store-settings";
 import { settingId } from "../settings/registry";
@@ -250,7 +251,7 @@ const NO_STORE: ReplicaStoreSettingsClient = {
       syncOn: false,
       version: 0,
       hostId: "local",
-      mode: "work",
+      mode: THREAD_ROUTE.folder,
       credentialStore: "available",
       replicaMember: false,
     }),

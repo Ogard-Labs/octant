@@ -1,5 +1,6 @@
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
+  THREAD_ROUTE,
   THREAD_COMMAND_PATH,
   readThreadCommandKind,
   THREAD_COMMAND,
@@ -90,7 +91,7 @@ const SAMPLE_MODELS = [
   { id: "thorough", displayName: "Thorough" },
 ] as const;
 const PROJECT_ID = "20000000-0000-4000-8000-000000000001";
-const CODE_PROJECT_ID = "20000000-0000-4000-8000-000000000002";
+const CHECKOUT_PROJECT_ID = "20000000-0000-4000-8000-000000000002";
 const BINDING_ID = "30000000-0000-4000-8000-000000000001";
 const STUDIO_HOST_ID = "11111111-1111-4111-8111-111111111111";
 const MACBOOK_HOST_ID = "22222222-2222-4222-8222-222222222222";
@@ -99,17 +100,17 @@ const FOLDERLESS_THREAD_ID = "40000000-0000-4000-8000-000000000001";
 const FOLDERLESS_WAITING_ID = "40000000-0000-4000-8000-000000000002";
 const FOLDER_THREAD_ID = "50000000-0000-4000-8000-000000000001";
 const CHECKOUT_THREAD_ID = "60000000-0000-4000-8000-000000000001";
-const CODE_RESUME_THREAD_ID = "60000000-0000-4000-8000-000000000002";
+const CHECKOUT_RESUME_THREAD_ID = "60000000-0000-4000-8000-000000000002";
 const FOLDERLESS_EARLIER_ID = "40000000-0000-4000-8000-000000000003";
-const WORK_WEEK_ID = "50000000-0000-4000-8000-000000000002";
+const FOLDER_WEEK_ID = "50000000-0000-4000-8000-000000000002";
 /**
  * How many earlier turns the review checkout thread holds before its newest one:
  * more than the phone's first page, so a message search hit in an old turn
  * opens an earlier page with Jump to latest.
  */
-const CODE_EARLIER_TURNS = 24;
+const CHECKOUT_EARLIER_TURNS = 24;
 /** The old checkout turn the preview's search finds ("keychain"). */
-const CODE_SEARCHABLE_TURN = 3;
+const CHECKOUT_SEARCHABLE_TURN = 3;
 const CHECKOUT_ID = "70000000-0000-4000-8000-000000000001";
 const REPOSITORY_ID = `repo_${"a".repeat(64)}`;
 const SAMPLE_REPOSITORY = "acme/octant";
@@ -136,7 +137,7 @@ const SAMPLE_DELIVERIES: Readonly<
     checks: "passing",
     review: "approved",
   },
-  [CODE_RESUME_THREAD_ID]: {
+  [CHECKOUT_RESUME_THREAD_ID]: {
     number: 815,
     branch: SYNC_BRANCH,
     checks: "failing",
@@ -493,7 +494,7 @@ function createCheckoutThread(
   const id = input.id ?? CHECKOUT_THREAD_ID;
   return {
     id,
-    projectId: CODE_PROJECT_ID,
+    projectId: CHECKOUT_PROJECT_ID,
     bindingRevisionId: BINDING_ID,
     repositoryId: REPOSITORY_ID,
     checkoutId: CHECKOUT_ID,
@@ -739,7 +740,7 @@ function projectBootstrap(clock: SampleClock) {
       {
         id: PROJECT_ID,
         name: "Octant Mobile",
-        type: "work",
+        type: THREAD_ROUTE.folder,
         lifecycle: "active",
         pinned: true,
         rank: "0/1",
@@ -750,9 +751,9 @@ function projectBootstrap(clock: SampleClock) {
         updatedAt: clock.now,
       },
       {
-        id: CODE_PROJECT_ID,
+        id: CHECKOUT_PROJECT_ID,
         name: "Octant",
-        type: "code",
+        type: THREAD_ROUTE.checkout,
         lifecycle: "active",
         pinned: true,
         rank: "1/1",
@@ -768,7 +769,7 @@ function projectBootstrap(clock: SampleClock) {
     archived: [],
     availability: [
       { projectId: PROJECT_ID, status: "available", observedAt: clock.now },
-      { projectId: CODE_PROJECT_ID, status: "available", observedAt: clock.now },
+      { projectId: CHECKOUT_PROJECT_ID, status: "available", observedAt: clock.now },
     ],
     memory: [],
   });
@@ -902,7 +903,7 @@ function subagentSummary(threadId: string) {
         kind: "observed",
         observationId: "mock-observed-1",
         parentThreadId: threadId,
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         control: "stop",
         providerInstanceId: PROVIDER_ID,
         sessionId: "73000000-0000-4000-8000-000000000001",
@@ -939,7 +940,7 @@ function samplePendingRequest(
   threads: ReadonlyArray<ThreadWithFolderGrant>,
 ) {
   const shared = {
-    mode: "work",
+    mode: THREAD_ROUTE.folder,
     projectId: request.projectId,
     threadId: request.threadId,
     threadTitle:
@@ -1390,14 +1391,14 @@ function createMockTransport(input: {
       codeEvidence.set(piece.contentId, { ...piece, text });
       return piece;
     });
-    const earlierTurns = Array.from({ length: CODE_EARLIER_TURNS }, (_, index) => {
+    const earlierTurns = Array.from({ length: CHECKOUT_EARLIER_TURNS }, (_, index) => {
       const step = index + 1;
       const earlierPrompt =
-        step === CODE_SEARCHABLE_TURN
+        step === CHECKOUT_SEARCHABLE_TURN
           ? "Move the session keys behind the keychain migration before the device pass."
           : sampleCodeStep(step).prompt;
       const earlierReply =
-        step === CODE_SEARCHABLE_TURN
+        step === CHECKOUT_SEARCHABLE_TURN
           ? "Session keys now read through the keychain migration; nothing stays in plain storage."
           : sampleCodeStep(step).reply;
       const earlierPromptId = mockUuid(0x85, step * 2);
@@ -1431,8 +1432,8 @@ function createMockTransport(input: {
           },
         ],
         status: "completed",
-        startedAt: clock.ago(24 * 60 + (CODE_EARLIER_TURNS - step) * 30),
-        updatedAt: clock.ago(24 * 60 + (CODE_EARLIER_TURNS - step) * 30 - 5),
+        startedAt: clock.ago(24 * 60 + (CHECKOUT_EARLIER_TURNS - step) * 30),
+        updatedAt: clock.ago(24 * 60 + (CHECKOUT_EARLIER_TURNS - step) * 30 - 5),
       };
     });
     checkoutTurns.set(CHECKOUT_THREAD_ID, [
@@ -1463,7 +1464,7 @@ function createMockTransport(input: {
   }
   // The sync thread's provider stopped at a usage limit and is waiting, so the
   // thread offers Resume when it resets above its composer.
-  if (checkoutThreads.some((thread) => String(thread.id) === CODE_RESUME_THREAD_ID)) {
+  if (checkoutThreads.some((thread) => String(thread.id) === CHECKOUT_RESUME_THREAD_ID)) {
     const prompt = "Profile the sync worker and cut its cold start in half.";
     const reply = "The first pass found two blocking reads; I stopped at the usage limit.";
     const promptId = "87000000-0000-4000-8000-000000000001";
@@ -1480,7 +1481,7 @@ function createMockTransport(input: {
         text,
       });
     }
-    checkoutTurns.set(CODE_RESUME_THREAD_ID, [
+    checkoutTurns.set(CHECKOUT_RESUME_THREAD_ID, [
       {
         operationId: "87000000-0000-4000-8000-000000000003",
         providerInstanceId: PROVIDER_ID,
@@ -1514,16 +1515,16 @@ function createMockTransport(input: {
     {
       studioHostId: STUDIO_HOST_ID,
       travelHostId: MACBOOK_HOST_ID,
-      checkoutProjectId: CODE_PROJECT_ID,
+      checkoutProjectId: CHECKOUT_PROJECT_ID,
       checkoutThreadId: CHECKOUT_THREAD_ID,
-      resumeThreadId: CODE_RESUME_THREAD_ID,
+      resumeThreadId: CHECKOUT_RESUME_THREAD_ID,
       reviewBranch: REVIEW_BRANCH,
     },
     clock,
   );
 
   const messageQueue = createMockMessageQueue({
-    mode: "work",
+    mode: THREAD_ROUTE.folder,
     threadId: FOLDER_THREAD_ID,
     clock,
     onSteered: (message) => {
@@ -1558,7 +1559,7 @@ function createMockTransport(input: {
     checkoutThreadIds: new Set(input.checkoutThreads.map((thread) => String(thread.id))),
     folderThreadIds: new Set(input.folderThreads.map((thread) => String(thread.id))),
     provider: { id: PROVIDER_ID, name: "Studio provider", model: "Balanced" },
-    project: { projectId: CODE_PROJECT_ID, bindingRevisionId: BINDING_ID },
+    project: { projectId: CHECKOUT_PROJECT_ID, bindingRevisionId: BINDING_ID },
   });
   const answerSharing = createMockThreadSharing({
     clock,
@@ -1577,9 +1578,9 @@ function createMockTransport(input: {
           : { mode, title: thread.title, version: thread.version };
       };
       return (
-        held("chat", folderlessThreads) ??
-        held("work", folderThreads) ??
-        held("code", checkoutThreads)
+        held(THREAD_ROUTE.text, folderlessThreads) ??
+        held(THREAD_ROUTE.folder, folderThreads) ??
+        held(THREAD_ROUTE.checkout, checkoutThreads)
       );
     },
     createConversation(id, title) {
@@ -1602,7 +1603,7 @@ function createMockTransport(input: {
   const answerFolders = createMockThreadFolders({
     clock,
     on: () => shellSettings.settings.threadFoldersEnabled,
-    filed: { work: FOLDER_THREAD_ID, code: CHECKOUT_THREAD_ID },
+    filed: { folder: FOLDER_THREAD_ID, checkout: CHECKOUT_THREAD_ID },
   });
 
   return {
@@ -1637,7 +1638,7 @@ function createMockTransport(input: {
         const mode = query.get("mode");
         const threadId = query.get("threadId");
         const beta =
-          mode === "chat" &&
+          mode === THREAD_ROUTE.text &&
           threadId === FOLDERLESS_THREAD_ID &&
           folderlessThreadViews.get(threadId)?.turns.length === 1;
         return mockJsonResponse({
@@ -1890,7 +1891,8 @@ function createMockTransport(input: {
         };
         const view = {
           projectId: command.projectId,
-          mode: command.projectId === CODE_PROJECT_ID ? "code" : "work",
+          mode:
+            command.projectId === CHECKOUT_PROJECT_ID ? THREAD_ROUTE.checkout : THREAD_ROUTE.folder,
           subjectId: "85000000-0000-4000-8000-000000000002",
         };
         if (command.kind !== "open" || command.url === undefined) {
@@ -1946,7 +1948,7 @@ function createMockTransport(input: {
           canvasId: "85000000-0000-4000-8000-000000000004",
           versionId: "85000000-0000-4000-8000-000000000005",
           originThreadId: command.originThreadId,
-          scope: { hostId: "local", mode: "chat", workspace: command.workspace },
+          scope: { hostId: "local", mode: THREAD_ROUTE.text, workspace: command.workspace },
           title,
           createdAt: clock.stamp(),
         };
@@ -2221,7 +2223,7 @@ function createMockTransport(input: {
         if (command.kind === "get-worktree-remote-facts") {
           return mockJsonResponse({
             kind: "worktree-remote-facts-retrieved",
-            projectId: CODE_PROJECT_ID,
+            projectId: CHECKOUT_PROJECT_ID,
             facts: { remotes: ["origin"], defaultRemote: "origin" },
           });
         }
@@ -2604,11 +2606,11 @@ function createMockTransport(input: {
       }
       const attachmentMode =
         request.method === "POST" && request.path === "/api/chat/attachments"
-          ? "chat"
+          ? THREAD_ROUTE.text
           : request.method === "PUT" && request.path === "/api/work/attachments"
-            ? "work"
+            ? THREAD_ROUTE.folder
             : request.method === "PUT" && request.path === "/api/code/attachments"
-              ? "code"
+              ? THREAD_ROUTE.checkout
               : undefined;
       if (attachmentMode !== undefined) {
         // The mock keeps no bytes: it answers with what the host would record.
@@ -2622,7 +2624,7 @@ function createMockTransport(input: {
           digest: "0".repeat(64),
         };
         return mockJsonResponse(
-          attachmentMode === "chat"
+          attachmentMode === THREAD_ROUTE.text
             ? {
                 ...fields,
                 id: header("attachment-id"),
@@ -2635,13 +2637,13 @@ function createMockTransport(input: {
       }
       if (
         request.method === "GET" &&
-        request.path === `/api/projects/${CODE_PROJECT_ID}/environment`
+        request.path === `/api/projects/${CHECKOUT_PROJECT_ID}/environment`
       ) {
         const threadId =
           new URLSearchParams(request.query ?? "").get("threadId") ?? CHECKOUT_THREAD_ID;
         return mockJsonResponse({
           ...mockCheckoutEnvironment({
-            projectId: CODE_PROJECT_ID,
+            projectId: CHECKOUT_PROJECT_ID,
             threadId,
             checkoutId: CHECKOUT_ID,
           }),
@@ -2656,7 +2658,7 @@ function createMockTransport(input: {
         return mockJsonResponse(
           mockLocalServers({
             requestId: body.requestId ?? "",
-            projectId: CODE_PROJECT_ID,
+            projectId: CHECKOUT_PROJECT_ID,
             threadId: body.threadId ?? CHECKOUT_THREAD_ID,
           }),
         );
@@ -2744,7 +2746,7 @@ function mockReplyDetail() {
     threadReplyDetail:
       threadLevel === undefined
         ? []
-        : [{ mode: "chat" as const, threadId: FOLDERLESS_THREAD_ID, level: threadLevel }],
+        : [{ mode: THREAD_ROUTE.text, threadId: FOLDERLESS_THREAD_ID, level: threadLevel }],
   };
 }
 
@@ -2811,7 +2813,7 @@ export function createMobileMockScenario(
   });
   const work = createFolderThread(clock, { updatedAt: hoursAgo(1) });
   const weekWork = createFolderThread(clock, {
-    id: WORK_WEEK_ID,
+    id: FOLDER_WEEK_ID,
     title: "Vendor contract review",
     updatedAt: hoursAgo(24 * 3),
   });
@@ -2819,7 +2821,7 @@ export function createMobileMockScenario(
     updatedAt: hoursAgo(0.5),
   });
   const resumeCode = createCheckoutThread(clock, "waiting", {
-    id: CODE_RESUME_THREAD_ID,
+    id: CHECKOUT_RESUME_THREAD_ID,
     title: "Speed up the sync worker",
     updatedAt: hoursAgo(30),
     // The one sample thread whose Git steps need no confirmation on the phone.

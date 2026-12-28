@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { PreviewClient } from "@octant/client-runtime/preview-client";
 import { decodeThreadId } from "@octant/contracts/thread-id";
 import { decodeWorkspaceTabId } from "@octant/contracts/shell";
@@ -17,7 +18,7 @@ const root = createRoot(host);
 
 declare global {
   interface Window {
-    showWordLists: (mode: "work" | "code") => void;
+    showWordLists: (mode: typeof THREAD_ROUTE.folder | typeof THREAD_ROUTE.checkout) => void;
   }
 }
 
@@ -26,7 +27,7 @@ window.showWordLists = (mode) => {
   const threadId = decodeThreadId("20000000-0000-4000-8000-000000000002");
   const target = {
     ...manifest.target,
-    ...(mode === "code" ? { checkoutThreadId: threadId } : {}),
+    ...(mode === THREAD_ROUTE.checkout ? { checkoutThreadId: threadId } : {}),
   };
   const outcome = { kind: "limited-fidelity", manifest: { ...manifest, target } } as const;
   const client: PreviewClient = {
@@ -41,7 +42,7 @@ window.showWordLists = (mode) => {
   };
   root.render(
     <IconDefaults>
-      {mode === "work" ? (
+      {mode === THREAD_ROUTE.folder ? (
         <DocumentComposerContext
           value={{
             mode,

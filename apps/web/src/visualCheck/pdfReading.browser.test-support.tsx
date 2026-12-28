@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { PreviewClient } from "@octant/client-runtime/preview-client";
 import { decodeThreadId } from "@octant/contracts/thread-id";
 import { decodePreviewSourceVersion } from "@octant/contracts/previews";
@@ -36,14 +37,17 @@ const root = createRoot(host);
 
 declare global {
   interface Window {
-    showPdf: (mode: "work" | "code") => void;
+    showPdf: (mode: typeof THREAD_ROUTE.folder | typeof THREAD_ROUTE.checkout) => void;
   }
 }
 
 // The real reader and PDF.js worker, using an in-memory answer from the
 // same three-page document as the attachment check. No host is needed.
 window.showPdf = (mode) => {
-  const target = { ...base.target, ...(mode === "code" ? { checkoutThreadId: threadId } : {}) };
+  const target = {
+    ...base.target,
+    ...(mode === THREAD_ROUTE.checkout ? { checkoutThreadId: threadId } : {}),
+  };
   let current = original;
   let opened = false;
   const manifest = () => ({
@@ -88,7 +92,7 @@ window.showPdf = (mode) => {
   };
   root.render(
     <IconDefaults>
-      {mode === "work" ? (
+      {mode === THREAD_ROUTE.folder ? (
         <DocumentModule
           subject={{ mode, threadId, projectId: target.projectId }}
           previewClient={client}

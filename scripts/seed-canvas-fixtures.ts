@@ -1,4 +1,9 @@
-import { THREAD_WORKSPACE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import {
+  THREAD_ROUTE,
+  PROJECT_CREATION,
+  THREAD_WORKSPACE,
+  THREAD_COMMAND,
+} from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import {
   chmodSync,
@@ -583,12 +588,12 @@ async function seedInto(input: {
     clock,
   });
   let projectId = persistence
-    .readProjects({ type: "chat", lifecycle: "active" })
+    .readProjects({ type: THREAD_ROUTE.text, lifecycle: "active" })
     .find((project) => project.name === PROJECT_NAME)?.id;
   if (projectId === undefined) {
     const created = uuid();
     await projects.executeProject(decodeWindowId(uuid()), {
-      kind: "create-chat-project",
+      kind: PROJECT_CREATION.createMemory,
       projectId: created,
       expectedVersion: 0,
       name: PROJECT_NAME,
@@ -609,7 +614,7 @@ async function seedInto(input: {
       );
   const hasCanvas = (threadId: string): boolean =>
     persistence.canvasProjection.byThread({
-      mode: "chat",
+      mode: THREAD_ROUTE.text,
       threadId,
       projectId: seededProjectId,
     }).length > 0;
@@ -623,7 +628,7 @@ async function seedInto(input: {
   let reply = "";
   const driver = scriptedDriver({ reply: () => reply, clock });
   const contextHarness = new ContextHarnessService({ persistence, uuid, clock });
-  const chat = new FolderlessThreadService({
+  const textThreads = new FolderlessThreadService({
     persistence,
     dataDirectory: input.dataDirectory,
     uuid,
@@ -672,7 +677,7 @@ async function seedInto(input: {
     // thread with the same title.
     let thread = existingThread(name);
     if (thread === undefined) {
-      const created = await chat.execute({
+      const created = await textThreads.execute({
         kind: THREAD_COMMAND.text.create,
         hostId: "local",
         title: fixture.title,
@@ -682,16 +687,16 @@ async function seedInto(input: {
       thread = created.thread;
     }
     const threadKey = thread.id;
-    if (chat.read(threadKey).turns.length === 0) {
+    if (textThreads.read(threadKey).turns.length === 0) {
       reply = fixture.reply;
-      await chat.execute({
+      await textThreads.execute({
         kind: THREAD_COMMAND.text.sendTurn,
         threadId: threadKey,
         expectedVersion: thread.version,
         prompt: fixture.prompt,
       });
     }
-    const outcome = await settled(() => chat.read(threadKey).turns[0]?.attempts[0]?.outcome);
+    const outcome = await settled(() => textThreads.read(threadKey).turns[0]?.attempts[0]?.outcome);
     if (outcome !== "completed") throw new Error(`The seeded turn ended as ${outcome}.`);
 
     const threadId = String(threadKey);
@@ -706,15 +711,15 @@ async function seedInto(input: {
         requestId: uuid(),
         intent: "blank",
         hostId: "local",
-        mode: "chat",
+        mode: THREAD_ROUTE.text,
         workspace,
         originThreadId: threadId,
         title: fixture.title,
         sourceManifest: [],
         requestedAuthority: noAuthority,
       },
-      { mode: "chat", projectId, hostId: "local", workspace, originThreadId: threadId },
-      { id: projectId, type: "chat", lifecycle: "active" },
+      { mode: THREAD_ROUTE.text, projectId, hostId: "local", workspace, originThreadId: threadId },
+      { id: projectId, type: THREAD_ROUTE.text, lifecycle: "active" },
       fixture.blocks,
       decodeCanvasActor({ kind: "agent", actorId: uuid() }),
       fixture.presentation,

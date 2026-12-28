@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { decodeProjectId } from "@octant/contracts";
 import { decodeFolderlessArchivedThreads } from "@octant/contracts/folderless-threads";
 import { decodeStableHostId } from "@octant/contracts/remote-access";
@@ -43,7 +44,10 @@ function todo(
     projects:
       project === undefined ? [] : [{ hostId: HOST, projectId: project.id, name: project.name }],
     tags: more.tags ?? [],
-    threads: more.thread === true ? [{ hostId: HOST, threadId: threadId(n), mode: "code" }] : [],
+    threads:
+      more.thread === true
+        ? [{ hostId: HOST, threadId: threadId(n), mode: THREAD_ROUTE.checkout }]
+        : [],
     rank: n,
     version: 1,
     createdAt: "2026-11-14T10:00:00.000Z",

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 /*
  * The mock host's answers for the reads behind the phone's thread panes
  * (Environment, Review, Context & usage, Agents), so a web preview draws each
@@ -149,7 +150,7 @@ export function mockUsageQuery(input: {
 }) {
   const turn = (startedAt: string, endedAt: string, input_: number, output: number) => ({
     threadId: input.threadId,
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     providerInstanceId: input.providerInstanceId,
     modelId: input.modelId,
     stopReason: "end-of-turn",

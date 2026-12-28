@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { ToolsOffStartContext, toolsOffGroups } from "../composer/toolsOffStart";
 import {
   ComposerArtifactHostContext,
@@ -323,12 +324,17 @@ const SLASH_COMMANDS: ReadonlyArray<OctantCommand> = [
 
 /** The computers a new thread may start on, so the page names the one it will. */
 const NEW_THREAD_HOSTS: ReadonlyArray<HostIdentity> = [
-  { hostId: LOCAL_HOST_ID, displayName: "Studio", health: "healthy", capabilities: ["code"] },
+  {
+    hostId: LOCAL_HOST_ID,
+    displayName: "Studio",
+    health: "healthy",
+    capabilities: [THREAD_ROUTE.checkout],
+  },
   {
     hostId: "00000000-0000-4000-8000-000000000631" as HostId,
     displayName: "Mac mini",
     health: "healthy",
-    capabilities: ["code"],
+    capabilities: [THREAD_ROUTE.checkout],
   },
 ];
 
@@ -352,7 +358,7 @@ function NewThreadScene(props: {
       <DraftThreadWorkspace
         branchName="feature/settings-setup-guides"
         hosts={NEW_THREAD_HOSTS}
-        mode="code"
+        mode={THREAD_ROUTE.checkout}
         onCancel={noop}
         onCoordinate={noop}
         onCreateCheckoutThread={noop}
@@ -388,19 +394,22 @@ function FolderlessDraftScene(props: { readonly toolsOff?: boolean }) {
     const store = createNewTaskDrafts();
     if (props.toolsOff === true) {
       const selection = firstSelectableProviderSelection(toolsOffGroups(groups));
-      store.writeToolsOff(newThreadDraftScope("code"), selection ? { selection } : {});
+      store.writeToolsOff(
+        newThreadDraftScope(THREAD_ROUTE.checkout),
+        selection ? { selection } : {},
+      );
     }
     return store;
   });
   return (
     <NewTaskDraftsContext.Provider value={drafts}>
-      <NewTaskDraftScopeContext.Provider value={newThreadDraftScope("code")}>
+      <NewTaskDraftScopeContext.Provider value={newThreadDraftScope(THREAD_ROUTE.checkout)}>
         <ToolsOffStartContext.Provider
           value={{ groups: toolsOffGroups(groups), onCreate: async () => false }}
         >
           <DraftThreadWorkspace
             codeScratchFolders
-            mode="code"
+            mode={THREAD_ROUTE.checkout}
             projects={[CODE_PROJECT]}
             providerGroups={groups}
             onCancel={noop}
@@ -461,7 +470,7 @@ const DRAFT_LAYOUT = decodeWorkspaceLayoutNode({
   surface: {
     kind: "draft-thread",
     id: "00000000-0000-4000-8000-000000000623",
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     title: "New thread",
     projectId: String(CODE_PROJECT.id),
   },
@@ -483,7 +492,7 @@ function NewThreadEnvironmentScene() {
           contextLabel={CODE_PROJECT.name}
           drag={drag}
           layout={DRAFT_LAYOUT}
-          mode="code"
+          mode={THREAD_ROUTE.checkout}
           onActivatePane={noop}
           onClearFocus={noop}
           onClosePane={noop}
@@ -984,7 +993,7 @@ function RailBesideScene() {
             onOpenSettings={noop}
             projectSection={
               <ProjectSidebarSection
-                activityMode="code"
+                activityMode={THREAD_ROUTE.checkout}
                 archivedProjects={[]}
                 availabilityByProject={new Map()}
                 now={new Date(VISUAL_NOW)}
@@ -996,7 +1005,7 @@ function RailBesideScene() {
                 onSelectThread={noop}
                 projects={[CODE_PROJECT]}
                 projectViewsEnabled
-                projectViewsMode="code"
+                projectViewsMode={THREAD_ROUTE.checkout}
                 threads={SIDEBAR_THREADS}
               />
             }
@@ -1143,7 +1152,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     id: "code-side-panel",
     render: () => {
       const pullRequestActions: PullRequestActions = {
-        activeMode: "code",
+        activeMode: THREAD_ROUTE.checkout,
         openInSidePanel: noop,
         openAsTab: noop,
         openInBrowser: noop,
@@ -1234,7 +1243,10 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
         search=""
         settings={{
           ...defaultShellSettings(),
-          nextMessageSuggestions: { enabled: false, modes: ["chat", "code"] },
+          nextMessageSuggestions: {
+            enabled: false,
+            modes: [THREAD_ROUTE.text, THREAD_ROUTE.checkout],
+          },
         }}
         sidebarVibrancySupported
         themeController={themeController()}

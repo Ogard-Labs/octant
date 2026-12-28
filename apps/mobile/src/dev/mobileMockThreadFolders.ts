@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts";
 import {
   decodeThreadFolderCommand,
@@ -32,7 +33,7 @@ function json(value: unknown, status = 200): Response {
 export function createMockThreadFolders(input: {
   readonly clock: SampleClock;
   readonly on: () => boolean;
-  readonly filed: { readonly work: string; readonly code: string };
+  readonly filed: { readonly folder: string; readonly checkout: string };
 }) {
   const { clock } = input;
   let made = 0;
@@ -59,8 +60,8 @@ export function createMockThreadFolders(input: {
     });
   };
   const lists = new Map<ThreadRoute, ThreadFolderState>([
-    ["work", sample("work", input.filed.work)],
-    ["code", sample("code", input.filed.code)],
+    [THREAD_ROUTE.folder, sample(THREAD_ROUTE.folder, input.filed.folder)],
+    [THREAD_ROUTE.checkout, sample(THREAD_ROUTE.checkout, input.filed.checkout)],
   ]);
 
   const refuse = (status: number, category: string, message: string) =>

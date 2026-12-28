@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { Outbox, WaitingFile, WaitingMessage } from "../outbox/outbox";
 import type { FileReader, FileShelf, FileWriter, SealedFiles } from "../outbox/sealedFiles";
 import { WAITING_FILES_COPY } from "../outbox/waitingFilesCopy";
@@ -98,7 +99,7 @@ export async function createMockWaiting(sealed: SealedFiles, now: Date): Promise
     messages: [
       message(TRAVEL, {
         id: "sample-waiting-start",
-        mode: "chat",
+        mode: THREAD_ROUTE.text,
         threadId: "sample-waiting-thread",
         text: "Compare the two venue quotes and tell me which one leaves room for the workshop.",
         writtenAt: ago(12),
@@ -114,7 +115,7 @@ export async function createMockWaiting(sealed: SealedFiles, now: Date): Promise
       }),
       message(STUDIO, {
         id: "sample-waiting-refused",
-        mode: "chat",
+        mode: THREAD_ROUTE.text,
         threadId: "40000000-0000-4000-8000-000000000002",
         text: "Here is the test bench. Is anything missing from the list?",
         writtenAt: ago(34),

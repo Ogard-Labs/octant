@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   DEFAULT_ZEN_APPEARANCE,
@@ -51,35 +52,35 @@ const SHOP = { id: String(STOREFRONT.id), name: STOREFRONT.name };
 const THREADS: ReadonlyArray<DeskThread> = [
   {
     title: "Round the order total once",
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     project: SHOP,
     modelId: "claude-opus-5-6",
     minutesAgo: 0,
   },
   {
     title: "Move the queue to a worker",
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     project: OCTANT,
     modelId: "gpt-6.3",
     minutesAgo: 4,
   },
   {
     title: "Release notes for the order page",
-    mode: "work",
+    mode: THREAD_ROUTE.folder,
     project: SHOP,
     modelId: "claude-sonnet-5-6",
     minutesAgo: 26,
   },
   {
     title: "What a customer sees when a card is declined",
-    mode: "chat",
+    mode: THREAD_ROUTE.text,
     project: undefined,
     modelId: "claude-opus-5-6",
     minutesAgo: 190,
   },
   {
     title: "Speed up the product search",
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     project: SHOP,
     modelId: "gpt-6.3",
     minutesAgo: 1_500,

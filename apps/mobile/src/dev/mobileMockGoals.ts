@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeGoalLoop,
   decodeGoalLoopCommand,
@@ -118,7 +119,7 @@ export function createMockGoals(
         goals.get(threadId) ?? NO_GOAL,
         asked,
         clock.stamp() as Parameters<typeof applyThreadGoalCommand>[2],
-        threadId === threads.checkoutThreadId ? "code" : "work",
+        threadId === threads.checkoutThreadId ? THREAD_ROUTE.checkout : THREAD_ROUTE.folder,
       );
       goals.set(threadId, next);
       return json(next);

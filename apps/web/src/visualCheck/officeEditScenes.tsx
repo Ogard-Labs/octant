@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { PreviewClient } from "@octant/client-runtime/preview-client";
 import { useEffect, useRef, useState } from "react";
 import DocumentModule from "../dockModules/DocumentModule";
@@ -29,7 +30,7 @@ const MANIFEST = buildManifest({
   bounds: { blocks: PARAGRAPHS.length },
 });
 const SUBJECT = {
-  mode: "work",
+  mode: THREAD_ROUTE.folder,
   projectId: MANIFEST.target.projectId,
   threadId: "10000000-0000-4000-8000-000000000001",
 } as const;

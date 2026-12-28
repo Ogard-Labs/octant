@@ -1,4 +1,4 @@
-import { THREAD_WORKSPACE } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_WORKSPACE } from "@octant/contracts/thread-protocol";
 import { decodeAgentRunCenterSummary, type AgentRunCenterSummary } from "@octant/contracts";
 
 const PROVIDER = "44444444-4444-4444-8444-444444444444";
@@ -19,7 +19,7 @@ export function forestRun(overrides: {
     parentThreadId: overrides.parentThreadId ?? "33333333-3333-4333-8333-333333333333",
     parentThreadTitle: overrides.parentThreadTitle ?? "Design chat",
     ...(overrides.parentRunId === undefined ? {} : { parentRunId: overrides.parentRunId }),
-    mode: "chat",
+    mode: THREAD_ROUTE.text,
     role: overrides.role ?? "research",
     task: overrides.task,
     lifecycleStatus: overrides.lifecycleStatus ?? "running",

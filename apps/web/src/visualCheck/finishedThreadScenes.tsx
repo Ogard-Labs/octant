@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { decodeActiveWorkRow, type ActiveWorkRow } from "@octant/contracts/active-work";
 import {
   decodeCodeBoardCard,
@@ -173,7 +174,7 @@ const NOTHING_ASKED: InboxDecisionSource = {
   feedRevision: 0,
   settings: undefined,
   workspace: undefined,
-  modes: ["code", "work"],
+  modes: [THREAD_ROUTE.checkout, THREAD_ROUTE.folder],
   now: Date.parse(VISUAL_NOW),
   projectNames: new Map(SCENE_PROJECTS.map((project) => [String(project.id), project.name])),
   onOpenThread: noop,
@@ -182,7 +183,7 @@ const NOTHING_ASKED: InboxDecisionSource = {
 const activeRow = (tail: number, title: string, minutes: number, row: Record<string, unknown>) =>
   decodeActiveWorkRow({
     kind: "thread",
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     threadId: id(tail),
     title,
     board: { status: "waiting", reason: "delivery-waiting" },
@@ -231,7 +232,7 @@ export const ACTIVE_WORK_COMPUTERS = [
     }),
     activeRow(15, "What changed since the last release", 65, {
       ...inProject(RELEASE_NOTES),
-      mode: "work",
+      mode: THREAD_ROUTE.folder,
     }),
   ]),
   computer("mini", "mini", [

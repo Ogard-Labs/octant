@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { resolve } from "node:path";
 import type { Locator, Page } from "playwright-core";
 import { expect } from "vitest";
@@ -107,8 +108,8 @@ export async function verifyCloudDocumentReading(page: Page, artifacts: string) 
     const probe = page.locator("[data-cloud-probe]");
     const body = probe.locator(".cloud-document-body");
     const back = probe.getByRole("button", { name: "Back" });
-    for (const mode of ["work", "code"] as const) {
-      const width = mode === "work" ? 390 : 1080;
+    for (const mode of [THREAD_ROUTE.folder, THREAD_ROUTE.checkout] as const) {
+      const width = mode === THREAD_ROUTE.folder ? 390 : 1080;
       await page.setViewportSize({ width, height: 800 });
       for (const { id, title, content } of samples) {
         await page.evaluate(

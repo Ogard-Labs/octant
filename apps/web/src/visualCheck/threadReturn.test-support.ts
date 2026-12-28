@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { resolve } from "node:path";
 import type { Page } from "playwright-core";
 import { expect } from "vitest";
@@ -195,7 +196,9 @@ async function verifyInterruptedFirstSend(page: Page, artifacts: string) {
   await load(page);
   const reopened = await read();
   expect(reopened).toMatchObject({
-    receipts: [{ ...attempt, mode: "code", hostId: "original-computer", phase: "sending" }],
+    receipts: [
+      { ...attempt, mode: THREAD_ROUTE.checkout, hostId: "original-computer", phase: "sending" },
+    ],
     hostCalls: 0,
     records: 1,
     saved: 0,

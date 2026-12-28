@@ -1,4 +1,4 @@
-import { THREAD_WORKSPACE, THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_WORKSPACE, THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import type { AutomationClient } from "@octant/client-runtime";
 import type { ProviderUsageLimitsClient } from "@octant/client-runtime/provider-usage-limits-client";
@@ -92,7 +92,7 @@ function agentRun(
     requestId: `${hex}-2222-4222-8222-222222222222`,
     parentThreadId: `${hex}-3333-4333-8333-333333333333`,
     parentThreadTitle: fields.parent,
-    mode: "chat",
+    mode: THREAD_ROUTE.text,
     role: "research",
     task: fields.task,
     lifecycleStatus: fields.lifecycleStatus,
@@ -222,7 +222,7 @@ export function automationClient(): AutomationClient {
     automationSummaryFixture({
       id: AUTOMATION_IDS[1],
       displayName: "Nightly build check",
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       projectId: AUTOMATION_UI_TEST_IDS.otherProject,
       lifecycle: "paused",
       nextDueAt: null,
@@ -239,7 +239,7 @@ export function automationClient(): AutomationClient {
     automationSummaryFixture({
       id: AUTOMATION_IDS[3],
       displayName: "Dependency audit",
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       projectId: AUTOMATION_UI_TEST_IDS.otherProject,
       trigger: { kind: "weekly-local", weekdays: [2], localTime: "07:00", timeZone: "UTC" },
       nextDueAt: "2026-08-25T07:00:00.000Z",
@@ -353,7 +353,7 @@ export function automationCatalog(): AutomationEditorCatalog {
       {
         projectId: draft.projectId,
         name: "Docs Project",
-        mode: "work",
+        mode: THREAD_ROUTE.folder,
         projectVersion: draft.projectVersion,
         binding: draft.binding,
       },
@@ -373,7 +373,7 @@ export const ARTIFACT_LISTING = {
       canvasId: "10000000-0000-4000-8000-00000000000a",
       projectId: STOREFRONT_ID,
       projectName: "Storefront",
-      mode: "work",
+      mode: THREAD_ROUTE.folder,
       kind: "chart",
       title: "Launch plan",
       versionCount: 3,
@@ -387,7 +387,7 @@ export const ARTIFACT_LISTING = {
       canvasId: "10000000-0000-4000-8000-00000000000b",
       projectId: CODE_PROJECT_ID,
       projectName: "Octant",
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       kind: "diagram",
       title: "Schema map",
       versionCount: 1,
@@ -400,7 +400,7 @@ export const ARTIFACT_LISTING = {
       canvasId: "10000000-0000-4000-8000-00000000000c",
       projectId: STOREFRONT_ID,
       projectName: "Storefront",
-      mode: "work",
+      mode: THREAD_ROUTE.folder,
       kind: "document",
       title: "Q3 report",
       versionCount: 5,
@@ -414,7 +414,7 @@ export const ARTIFACT_LISTING = {
       canvasId: "10000000-0000-4000-8000-00000000000d",
       projectId: CODE_PROJECT_ID,
       projectName: "Octant",
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       kind: "chart",
       title: "Build times by week",
       versionCount: 2,
@@ -427,7 +427,7 @@ export const ARTIFACT_LISTING = {
       canvasId: "10000000-0000-4000-8000-00000000000e",
       projectId: STOREFRONT_ID,
       projectName: "Storefront",
-      mode: "work",
+      mode: THREAD_ROUTE.folder,
       kind: "diagram",
       title: "Checkout flow",
       versionCount: 1,
@@ -441,13 +441,13 @@ export const ARTIFACT_LISTING = {
     {
       projectId: CODE_PROJECT_ID,
       name: "Octant",
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       artifactCount: 2,
     },
     {
       projectId: STOREFRONT_ID,
       name: "Storefront",
-      mode: "work",
+      mode: THREAD_ROUTE.folder,
       artifactCount: 3,
     },
   ],
@@ -464,18 +464,23 @@ export const ARTIFACT_LISTING = {
 
 const CHECKOUT_THREAD_ID = decodeThreadId("00000000-0000-4000-8000-000000000701");
 
-export const CODE_TAB: Extract<WorkspaceTab, { readonly kind: "thread"; readonly mode: "code" }> =
-  decodeWorkspaceTab({
-    kind: "thread",
-    id: decodeWorkspaceTabId("30000000-0000-4000-8000-00000000000a"),
-    threadId: CHECKOUT_THREAD_ID,
-    mode: "code",
-    title: "Issue 204",
-  }) as Extract<WorkspaceTab, { readonly kind: "thread"; readonly mode: "code" }>;
+export const CODE_TAB: Extract<
+  WorkspaceTab,
+  { readonly kind: "thread"; readonly mode: typeof THREAD_ROUTE.checkout }
+> = decodeWorkspaceTab({
+  kind: "thread",
+  id: decodeWorkspaceTabId("30000000-0000-4000-8000-00000000000a"),
+  threadId: CHECKOUT_THREAD_ID,
+  mode: THREAD_ROUTE.checkout,
+  title: "Issue 204",
+}) as Extract<
+  WorkspaceTab,
+  { readonly kind: "thread"; readonly mode: typeof THREAD_ROUTE.checkout }
+>;
 
 export const CODE_PROJECT = {
   id: CODE_PROJECT_ID,
-  type: "code",
+  type: THREAD_ROUTE.checkout,
   name: "Octant",
   lifecycle: "active",
   pinned: true,
@@ -491,7 +496,7 @@ function otherProject(
   id: ProjectSummary["id"],
   name: string,
   canonicalRoot: string,
-  type: "code" | "work" = "code",
+  type: typeof THREAD_ROUTE.checkout | typeof THREAD_ROUTE.folder = THREAD_ROUTE.checkout,
 ): ProjectSummary {
   return {
     ...CODE_PROJECT,
@@ -518,19 +523,19 @@ export const NOTES = otherProject(
   decodeProjectId("00000000-0000-4000-8000-000000000904"),
   "Notes",
   "/Users/example/Documents/Notes",
-  "work",
+  THREAD_ROUTE.folder,
 );
 export const FIELD_NOTES = otherProject(
   decodeProjectId("00000000-0000-4000-8000-000000000905"),
   "Field notes",
   "/Users/example/Documents/field-notes",
-  "work",
+  THREAD_ROUTE.folder,
 );
 export const RELEASE_NOTES = otherProject(
   decodeProjectId("00000000-0000-4000-8000-000000000906"),
   "Release notes",
   "/Users/example/Documents/Release notes",
-  "work",
+  THREAD_ROUTE.folder,
 );
 
 /**
@@ -1544,7 +1549,7 @@ export function modelPickerCatalog(
       ...claudes.map((claude) => observed(claude, claudeModels)),
       ...(codex === undefined ? [] : [observed(codex, codexModels)]),
     ]),
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
   });
 }
 
@@ -1583,5 +1588,5 @@ export function providersWithModels() {
 /** Those providers as the composer's model picker lists them. */
 export function modelPickerGroups() {
   const { instances, observedByInstance } = providersWithModels();
-  return buildModelPickerGroups({ instances, observedByInstance, mode: "code" });
+  return buildModelPickerGroups({ instances, observedByInstance, mode: THREAD_ROUTE.checkout });
 }

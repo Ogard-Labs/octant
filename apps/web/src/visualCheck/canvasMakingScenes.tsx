@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { ArtifactLibraryImageEntry } from "@octant/contracts/artifact-library";
 import {
   CANVAS_SCHEMA_VERSION,
@@ -98,7 +99,7 @@ function GeneratorScene() {
       onStart={async () => undefined}
       pictures={{ list: async () => PICTURES, read: pictureBytes }}
       project={{
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         projectId: decodeProjectId("00000000-0000-4000-8000-000000000101"),
         name: "Storefront",
         groups,

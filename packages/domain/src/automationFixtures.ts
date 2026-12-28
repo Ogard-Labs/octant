@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeAutomationThreadDefinition,
   decodeAutomationRun,
@@ -66,11 +67,11 @@ export function automationFolderDraftFixture(
     displayName: "Weekly summary",
     taskPrompt: "Summarize the Project's open work.",
     hostId: "local",
-    mode: "work",
+    mode: THREAD_ROUTE.folder,
     projectId: AUTOMATION_UI_TEST_IDS.project,
     projectVersion: 1,
     binding: {
-      kind: "work",
+      kind: THREAD_ROUTE.folder,
       hostId: "local",
       projectId: AUTOMATION_UI_TEST_IDS.project,
       projectVersion: 1,
@@ -81,7 +82,7 @@ export function automationFolderDraftFixture(
       profileId: AUTOMATION_UI_TEST_IDS.executionProfile,
       profileVersion: 1,
       hostId: "local",
-      mode: "work",
+      mode: THREAD_ROUTE.folder,
       projectId: AUTOMATION_UI_TEST_IDS.project,
       providerInstanceId: AUTOMATION_UI_TEST_IDS.providerInstance,
       modelId: "approved-model",
@@ -98,7 +99,7 @@ export function automationFolderDraftFixture(
     deliveryTarget: {
       revisionId: AUTOMATION_UI_TEST_IDS.deliveryTargetRevision,
       revision: 1,
-      mode: "work",
+      mode: THREAD_ROUTE.folder,
       summary: "A confirmed weekly summary document exists in the Project.",
       confirmed: true,
       confirmedBy: AUTOMATION_UI_TEST_IDS.actor,
@@ -117,10 +118,10 @@ export function automationCheckoutDraftFixture(
   const work = automationFolderDraftFixture();
   return automationFolderDraftFixture({
     displayName: "Nightly build check",
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     projectId: AUTOMATION_UI_TEST_IDS.otherProject,
     binding: {
-      kind: "code",
+      kind: THREAD_ROUTE.checkout,
       hostId: "local",
       projectId: AUTOMATION_UI_TEST_IDS.otherProject,
       projectVersion: 1,
@@ -132,7 +133,7 @@ export function automationCheckoutDraftFixture(
     executionProfile: {
       ...work.executionProfile,
       profileId: AUTOMATION_UI_TEST_IDS.codeExecutionProfile,
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       projectId: AUTOMATION_UI_TEST_IDS.otherProject,
     },
     authorityProfile: {
@@ -143,7 +144,7 @@ export function automationCheckoutDraftFixture(
     },
     deliveryTarget: {
       ...work.deliveryTarget,
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       summary: "A green build report exists on the checkout.",
     },
     ...overrides,
@@ -167,10 +168,10 @@ export function automationFolderlessDraftFixture(
   const work = automationFolderDraftFixture();
   return automationFolderDraftFixture({
     displayName: "Morning briefing",
-    mode: "chat",
+    mode: THREAD_ROUTE.text,
     projectId: AUTOMATION_UI_TEST_IDS.memoryProject,
     binding: {
-      kind: "chat",
+      kind: THREAD_ROUTE.text,
       hostId: "local",
       projectId: AUTOMATION_UI_TEST_IDS.memoryProject,
       projectVersion: 1,
@@ -178,7 +179,7 @@ export function automationFolderlessDraftFixture(
     executionProfile: {
       ...work.executionProfile,
       profileId: AUTOMATION_UI_TEST_IDS.textExecutionProfile,
-      mode: "chat",
+      mode: THREAD_ROUTE.text,
       projectId: AUTOMATION_UI_TEST_IDS.memoryProject,
     },
     authorityProfile: {
@@ -189,7 +190,7 @@ export function automationFolderlessDraftFixture(
     },
     deliveryTarget: {
       ...work.deliveryTarget,
-      mode: "chat",
+      mode: THREAD_ROUTE.text,
       summary: "A short briefing is in the thread.",
     },
     ...overrides,
@@ -221,7 +222,7 @@ export function automationSummaryFixture(
     id: AUTOMATION_UI_TEST_IDS.automation,
     displayName: "Weekly summary",
     hostId: "local",
-    mode: "work",
+    mode: THREAD_ROUTE.folder,
     projectId: AUTOMATION_UI_TEST_IDS.project,
     lifecycle: "enabled",
     definitionRevision: 1,

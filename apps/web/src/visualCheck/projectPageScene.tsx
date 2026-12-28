@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ComponentProps } from "react";
 import { CodeOverview } from "../checkout/CodeOverview";
 import { ProjectOverview } from "../projects/ProjectOverview";
@@ -21,7 +22,7 @@ export function ProjectPageScene(
     "modelRoles" | "providerSnapshot" | "reviewFlowsSettings"
   >,
 ) {
-  if (CODE_PROJECT.type !== "code") return null;
+  if (CODE_PROJECT.type !== THREAD_ROUTE.checkout) return null;
   return (
     <ProjectOverview
       availability={PROJECT_PAGE_AVAILABILITY}

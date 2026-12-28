@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { OctantCommandProvider } from "../palette/CommandRegistry";
 import { CommandPaletteDialog } from "../palette/CommandPaletteDialog";
 import { buildOctantCommands } from "../palette/buildOctantCommands";
@@ -132,7 +133,7 @@ function AddMenuScene() {
 
 const PALETTE_THREADS = SIDEBAR_THREADS.filter((thread) => !("shelf" in thread)).map((thread) => ({
   ...thread,
-  mode: "code" as const,
+  mode: THREAD_ROUTE.checkout,
 }));
 
 const PALETTE_COMMANDS = buildOctantCommands({
@@ -157,7 +158,7 @@ const PALETTE_COMMANDS = buildOctantCommands({
   projects: [CODE_PROJECT, STOREFRONT].map((project) => ({
     projectId: String(project.id),
     name: project.name,
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
   })),
   onOpenProject: noop,
   skills: [],

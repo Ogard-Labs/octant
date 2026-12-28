@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeAppBackground,
   DEFAULT_THEME_SETTINGS,
@@ -453,7 +454,7 @@ function Sidebar(props: { readonly coveredByWorkspace: boolean }) {
       onOpenSettings={noop}
       projectSection={
         <ProjectSidebarSection
-          activityMode="code"
+          activityMode={THREAD_ROUTE.checkout}
           archivedProjects={[]}
           availabilityByProject={new Map()}
           now={new Date(VISUAL_NOW)}
@@ -465,7 +466,7 @@ function Sidebar(props: { readonly coveredByWorkspace: boolean }) {
           onSelectThread={noop}
           projects={[CODE_PROJECT]}
           projectViewsEnabled
-          projectViewsMode="code"
+          projectViewsMode={THREAD_ROUTE.checkout}
           threads={SIDEBAR_THREADS}
         />
       }

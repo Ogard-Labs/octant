@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   type WorkflowQuestionPendingRequest,
   WorkflowQuestionPendingRequest as WorkflowQuestionSchema,
@@ -173,7 +174,7 @@ export function workflowRunFixture(
                 agent: {
                   position: "running",
                   since: "2026-12-14T11:00:00.000Z",
-                  thread: { mode: "work", threadId: THREAD_ID },
+                  thread: { mode: THREAD_ROUTE.folder, threadId: THREAD_ID },
                 },
               },
             ],
@@ -354,7 +355,7 @@ export function workflowQuestionFixture(
       attempt: 1,
       workflow: "triage",
       projectId: IDS.project,
-      mode: "work",
+      mode: THREAD_ROUTE.folder,
       step: "approve",
       title: "Send the reply?",
       detail: "The draft is ready.",

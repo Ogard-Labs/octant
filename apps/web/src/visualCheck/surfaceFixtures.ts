@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
 import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { CodeFileListingClient } from "@octant/client-runtime/code-file-listing-client";
@@ -394,7 +395,7 @@ function livePage(threadId: string, contextId: string) {
       correlationId: "80000000-0000-4000-8000-000000000031",
       authority: {
         hostId: "20000000-0000-4000-8000-000000000031",
-        mode: "work",
+        mode: THREAD_ROUTE.folder,
         projectId: "30000000-0000-4000-8000-000000000031",
         rootId: "40000000-0000-4000-8000-000000000031",
         providerInstanceId: "50000000-0000-4000-8000-000000000031",
@@ -603,7 +604,7 @@ export function browserPanelHostBridge(agentOn: string): OctantHostBridge {
 export const BROWSER_TAB = {
   kind: "browser",
   id: SURFACE_IDS.browserTab,
-  mode: "work",
+  mode: THREAD_ROUTE.folder,
   title: "Browser",
   threadId: SURFACE_IDS.thread,
 } as unknown as Extract<WorkspaceTab, { readonly kind: "browser" }>;

@@ -1,4 +1,4 @@
-import { THREAD_WORKSPACE } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_WORKSPACE } from "@octant/contracts/thread-protocol";
 import {
   CANVAS_BRAND_SCHEMES,
   CANVAS_LOOK_IDS,
@@ -669,7 +669,7 @@ const SHEET_READING_BLOCKS: ReadonlyArray<unknown> = [
 /** Where the create scenes stand: a text thread with no Project. */
 const CREATE_CONTEXT: CanvasCreationContext = {
   hostId: "local" as HostId,
-  mode: "chat",
+  mode: THREAD_ROUTE.text,
   workspace: { kind: THREAD_WORKSPACE.text, projectId: null },
   originThreadId: "11111111-1111-4111-8111-111111111111" as CanvasOriginThreadId,
   requestedAuthority: {
@@ -1359,7 +1359,7 @@ function CanvasTabScene() {
         tab={{
           kind: "canvas",
           id: "55555555-5555-4555-8555-555555555555" as never,
-          mode: "chat",
+          mode: THREAD_ROUTE.text,
           title: TAB_DEFINITION.title,
           canvasId: TAB_CANVAS_ID,
           projectId: "22222222-2222-4222-8222-222222222222" as never,

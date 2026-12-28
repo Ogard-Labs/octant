@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { decodeUtcTimestamp } from "@octant/contracts";
 import type { ReactNode } from "react";
 import type { PendingRequestAnswerClients } from "../pendingRequests/pendingRequests";
@@ -35,7 +36,7 @@ const INBOX_SOURCE: InboxDecisionSource = {
   feedRevision: 0,
   settings: undefined,
   workspace: undefined,
-  modes: ["work"],
+  modes: [THREAD_ROUTE.folder],
   now: Date.parse(VISUAL_NOW),
   projectNames: new Map([[String(QUESTION.projectId), "Mail triage"]]),
   onOpenThread: noop,

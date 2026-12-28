@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { resolve } from "node:path";
 import type { Page } from "playwright-core";
 import { expect } from "vitest";
@@ -15,8 +16,8 @@ export async function verifyPdfReading(page: Page, artifacts: string) {
     });
     await page.waitForFunction(() => typeof window.showPdf === "function");
     const probe = page.locator("[data-pdf-probe]");
-    for (const mode of ["work", "code"] as const) {
-      const width = mode === "work" ? 390 : 1080;
+    for (const mode of [THREAD_ROUTE.folder, THREAD_ROUTE.checkout] as const) {
+      const width = mode === THREAD_ROUTE.folder ? 390 : 1080;
       await page.setViewportSize({ width, height: 800 });
       await page.evaluate((mode) => window.showPdf(mode), mode);
       const first = probe.getByRole("document", { name: "Page 1 of 3" });

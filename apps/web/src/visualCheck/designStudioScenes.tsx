@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   CANVAS_DESIGN_BRIDGE_CHANNEL,
   CANVAS_SCHEMA_VERSION,
@@ -815,7 +816,7 @@ export const DESIGN_STUDIO_RENDERERS = [
     render: () => (
       <ChoosePhone
         location={{
-          mode: "work",
+          mode: THREAD_ROUTE.folder,
           threadId: "00000000-0000-4000-8000-000000000901",
           canvas: { canvasId: "00000000-0000-4000-8000-000000000911", blockId: "trip-site" },
         }}

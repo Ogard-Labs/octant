@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { CANVAS_SCHEMA_VERSION, decodeCanvasDefinition } from "@octant/contracts/canvas";
 import {
   CANVAS_SHARE_SCHEMA_VERSION,
@@ -81,7 +82,7 @@ const sharedDashboard = () =>
     provenance: {
       hostId: "local",
       projectId: "66666666-6666-4666-8666-666666666666",
-      mode: "chat",
+      mode: THREAD_ROUTE.text,
       threadId: "13131313-1313-4313-8313-131313131313",
       createdAt: "2026-12-01T08:00:00.000Z",
       providerLabel: "Test Provider",

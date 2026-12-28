@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { FolderlessThreadClient } from "@octant/client-runtime/folderless-thread-client";
 import {
   decodeFolderlessArchivedThreads,
@@ -65,7 +66,7 @@ export const SHELL_WORKSPACE: WindowWorkspace = (() => {
   const workspace = defaultWindowWorkspace(decodeWindowId("00000000-0000-4000-8000-000000000301"));
   return {
     ...workspace,
-    activeMode: "code",
+    activeMode: THREAD_ROUTE.checkout,
     layouts: {
       ...workspace.layouts,
       code: decodeWorkspaceLayoutNode({
@@ -229,12 +230,12 @@ const GROUPS = joinThreadFolders([
     hostId: "local",
     lists: [
       decodeThreadFolderState({
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         version: 5,
         folders: [
           {
             id: "00000000-0000-4000-8000-000000000621",
-            mode: "code",
+            mode: THREAD_ROUTE.checkout,
             name: "Release 2.4",
             icon: { kind: "icon", name: "rocket" },
             colour: "purple",
@@ -245,7 +246,7 @@ const GROUPS = joinThreadFolders([
           },
           {
             id: "00000000-0000-4000-8000-000000000622",
-            mode: "code",
+            mode: THREAD_ROUTE.checkout,
             name: "New group",
             icon: { kind: "icon", name: "folder" },
             colour: "blue",
@@ -355,7 +356,7 @@ function searchLine(snippet: string): Pick<ThreadSearchContentHit, "snippet" | "
  */
 export const SHELL_SEARCH_HITS: ReadonlyArray<ThreadSearchContentHit> = [
   {
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     threadId: "shell-archived-focus",
     title: "Focus rings in Settings",
     projectId: String(CODE_PROJECT.id),
@@ -365,7 +366,7 @@ export const SHELL_SEARCH_HITS: ReadonlyArray<ThreadSearchContentHit> = [
     updatedAt: "2026-08-02T10:00:00.000Z",
   },
   {
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     threadId: SHELL_THREAD_ID,
     title: SHELL_THREAD.title,
     projectId: String(CODE_PROJECT.id),
@@ -376,7 +377,7 @@ export const SHELL_SEARCH_HITS: ReadonlyArray<ThreadSearchContentHit> = [
     updatedAt: "2026-08-18T08:58:00.000Z",
   },
   {
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     threadId: SHELL_THREAD_ID,
     title: SHELL_THREAD.title,
     projectId: String(CODE_PROJECT.id),
@@ -387,7 +388,7 @@ export const SHELL_SEARCH_HITS: ReadonlyArray<ThreadSearchContentHit> = [
     updatedAt: "2026-08-18T08:58:00.000Z",
   },
   {
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     threadId: "sidebar-working",
     title: "Fix the export of wide tables",
     projectId: String(CODE_PROJECT.id),
@@ -398,7 +399,7 @@ export const SHELL_SEARCH_HITS: ReadonlyArray<ThreadSearchContentHit> = [
     updatedAt: "2026-08-18T08:55:00.000Z",
   },
   {
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     threadId: SHELL_THREAD_ID,
     title: SHELL_THREAD.title,
     projectId: String(CODE_PROJECT.id),
@@ -409,7 +410,7 @@ export const SHELL_SEARCH_HITS: ReadonlyArray<ThreadSearchContentHit> = [
     updatedAt: "2026-08-18T08:58:00.000Z",
   },
   {
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     threadId: "shell-storefront",
     title: "Round prices on the order page",
     projectId: String(STOREFRONT.id),
@@ -490,21 +491,21 @@ export const SHELL_INBOX_ITEMS = buildInboxAttentionItems(
       threadId: SHELL_THREAD_ID,
       reason: "approval-required",
       title: SHELL_THREAD.title,
-      source: "code",
+      source: THREAD_ROUTE.checkout,
       projectId: String(CODE_PROJECT.id),
     },
     {
       threadId: "sidebar-counted",
       reason: "question-asked",
       title: "Move the phone app to the new SDK",
-      source: "code",
+      source: THREAD_ROUTE.checkout,
       projectId: String(CODE_PROJECT.id),
     },
     {
       threadId: "shell-storefront",
       reason: "follow-up-due",
       title: "Round prices on the order page",
-      source: "code",
+      source: THREAD_ROUTE.checkout,
       projectId: String(STOREFRONT.id),
     },
   ],
@@ -539,7 +540,7 @@ export const SHELL_LONG_INBOX_ITEMS = buildInboxAttentionItems(
       threadId: `shell-inbox-${String(index)}`,
       reason: index % 3 === 0 ? "approval-required" : "question-asked",
       title,
-      source: "code",
+      source: THREAD_ROUTE.checkout,
       projectId: String(project.id),
     } as const;
   }),

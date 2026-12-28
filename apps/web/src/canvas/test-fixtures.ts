@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   CANVAS_SCHEMA_VERSION,
   decodeCanvasBlockId,
@@ -26,7 +27,7 @@ const ids = {
 } as const;
 
 const provenance = {
-  mode: "chat",
+  mode: THREAD_ROUTE.text,
   hostId: "local",
   projectId: ids.project,
   threadId: ids.thread,

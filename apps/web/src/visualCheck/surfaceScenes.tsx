@@ -237,7 +237,7 @@ const FINISHED_RECEIPT: ThreadFinishedReceipt = {
   receipt: {
     receiptId: decodeFinishedReceiptId("11111111-1111-4111-8111-111111111111"),
     threadId: "22222222-2222-4222-8222-222222222222",
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     projectId: decodeProjectId("00000000-0000-4000-8000-000000000101"),
     turnId: "turn-1",
     summary: "The composer keeps focus after a send, and its tests prove it.",
@@ -458,7 +458,7 @@ function ReadingReferencesScene() {
 /** A queue the host holds: three messages wait, one of them long, and nothing sends. */
 const HELD_QUEUE: QueueState = {
   snapshot: decodeThreadMessageQueueSnapshot({
-    scope: { mode: "code", threadId: SURFACE_IDS.thread },
+    scope: { mode: THREAD_ROUTE.checkout, threadId: SURFACE_IDS.thread },
     version: 3,
     paused: false,
     holdReason: "binding-changed",
@@ -471,7 +471,7 @@ const HELD_QUEUE: QueueState = {
       status: "queued",
       revision: 0,
       createdAt: beforeNow(30 - index * 10),
-      payload: { mode: "code", prompt },
+      payload: { mode: THREAD_ROUTE.checkout, prompt },
       ...(index === 2 ? { waitsForNextTurn: true } : {}),
     })),
   }),
@@ -606,7 +606,7 @@ const PILL_TASKS: ThreadTaskProgress = {
 const QUEUED_MESSAGES: QueueState = {
   ...HELD_QUEUE,
   snapshot: decodeThreadMessageQueueSnapshot({
-    scope: { mode: "code", threadId: SURFACE_IDS.thread },
+    scope: { mode: THREAD_ROUTE.checkout, threadId: SURFACE_IDS.thread },
     version: 4,
     paused: false,
     items: ["Then open a pull request.", "And tell me what you left out."].map((prompt, index) => ({
@@ -614,7 +614,7 @@ const QUEUED_MESSAGES: QueueState = {
       status: "queued",
       revision: 0,
       createdAt: beforeNow(30 - index * 10),
-      payload: { mode: "code", prompt },
+      payload: { mode: THREAD_ROUTE.checkout, prompt },
     })),
   }),
 };
@@ -668,7 +668,7 @@ const FOLLOW_UP_OFFERS: ComposerOffers = {
     suggestions: async () =>
       decodeThreadFollowUpSuggestions({
         threadId: SURFACE_IDS.thread,
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         projectId: CODE_PROJECT.id,
         suggestedBy: {
           providerInstanceId: "66000000-0000-4000-8000-000000000001",
@@ -699,7 +699,7 @@ const FOLLOW_UP_OFFERS: ComposerOffers = {
     dismiss: async () => await new Promise<never>(noop),
   },
   threadId: SURFACE_IDS.thread,
-  mode: "code",
+  mode: THREAD_ROUTE.checkout,
   onCreated: noop,
 };
 
@@ -827,7 +827,7 @@ async function homeTurnsRead(): Promise<TurnDiagnosticsReport> {
       ended.setHours(hour, minute, 0, 0);
       return decodeTurnMetricsRecord({
         threadId: "66000000-0000-4000-8000-0000000000c1",
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         providerInstanceId: "66000000-0000-4000-8000-000000000001",
         modelId: "model-fast",
         stopReason,
@@ -848,7 +848,7 @@ function homeThread(
   activity: "working" | "idle",
 ): WorkingNowThread {
   return {
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     thread: {
       threadId: id,
       title,
@@ -912,7 +912,7 @@ const HOME_LINEAR_ISSUES = [
 
 /** One approval waiting on the person, as the host lists it. */
 const HOME_APPROVAL = {
-  mode: "code",
+  mode: THREAD_ROUTE.checkout,
   kind: "approval",
   projectId: String(CI_PROJECT),
   threadId: "thread-release",
@@ -1019,7 +1019,7 @@ function homeSources(): HomeReadSources {
     onOpenAll: noop,
   } as const;
   return {
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     now,
     needsYou: {
       pendingRequestClient: {
@@ -1029,7 +1029,7 @@ function homeSources(): HomeReadSources {
       feedRevision: 0,
       settings: {},
       workspace: {},
-      modes: ["code"],
+      modes: [THREAD_ROUTE.checkout],
       projectNames: HOME_PROJECT_NAMES,
       threadProviders: new Map(),
       now,
@@ -1043,7 +1043,7 @@ function homeSources(): HomeReadSources {
       onOpenRow: noop,
       onOpenRunning: noop,
       threads: HOME_THREADS,
-      modes: ["code"],
+      modes: [THREAD_ROUTE.checkout],
       projectNames: HOME_PROJECT_NAMES,
       providers: new Map(),
       boardFacts: new Map(),
@@ -1051,7 +1051,7 @@ function homeSources(): HomeReadSources {
     board: { status: "ready", entries: HOME_FINISHED, reread: noop, onOpenEntry: noop },
     finished: {
       threads: HOME_FINISHED.map(({ card }) => ({
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         thread: {
           threadId: String(card.threadId),
           title: card.title,
@@ -1379,7 +1379,7 @@ const HOME_ROUTINES_DUE_TODAY: ReadonlyArray<AutomationSummary> = [
     id: "33333333-3333-4333-8333-333333333301",
     displayName: "Morning PR triage",
     hostId: LOCAL_HOST_ID,
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     projectId: CI_PROJECT,
     lifecycle: "enabled",
     definitionRevision: 1,
@@ -1398,7 +1398,7 @@ const HOME_ROUTINES_DUE_TODAY: ReadonlyArray<AutomationSummary> = [
     id: "33333333-3333-4333-8333-333333333302",
     displayName: "Dependency audit",
     hostId: LOCAL_HOST_ID,
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     projectId: CI_PROJECT,
     lifecycle: "enabled",
     definitionRevision: 1,
@@ -1626,7 +1626,7 @@ const SCENE_PULL_REQUEST_DETAIL_VIEW = decodeCodeProjectPullRequestDetailView({
 });
 
 const SCENE_PULL_REQUEST_ACTIONS: PullRequestActions = {
-  activeMode: "code",
+  activeMode: THREAD_ROUTE.checkout,
   openInSidePanel: noop,
   openAsTab: noop,
   openInBrowser: noop,
@@ -1873,7 +1873,7 @@ const CONNECTOR_APP_TURN: ConnectorAppTurn = {
     runConnectorApp: async (request) =>
       request.run ? { ...CONNECTOR_APP, page: CONNECTOR_APP_PAGE } : CONNECTOR_APP,
   },
-  mode: "work",
+  mode: THREAD_ROUTE.folder,
   threadId: String(SURFACE_IDS.thread),
   turnId: "request-1",
 };
@@ -2364,7 +2364,7 @@ const INBOX_OTHER_COMPUTERS: DecisionAccess = {
     feedRevision: 0,
     settings: undefined,
     workspace: undefined,
-    modes: ["code"],
+    modes: [THREAD_ROUTE.checkout],
     now: Date.parse(VISUAL_NOW),
     projectNames: new Map(),
     onOpenThread: noop,

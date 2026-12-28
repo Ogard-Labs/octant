@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeAutomationDefinition,
   decodeAutomationThreadDefinition,
@@ -80,11 +81,11 @@ export function automationDefinitionDraftFixture(
     displayName: "Weekly summary",
     taskPrompt: "Summarize the Project's open work.",
     hostId: "local",
-    mode: "work",
+    mode: THREAD_ROUTE.folder,
     projectId: AUTOMATION_TEST_IDS.project,
     projectVersion: 1,
     binding: {
-      kind: "work",
+      kind: THREAD_ROUTE.folder,
       hostId: "local",
       projectId: AUTOMATION_TEST_IDS.project,
       projectVersion: 1,
@@ -95,7 +96,7 @@ export function automationDefinitionDraftFixture(
       profileId: AUTOMATION_TEST_IDS.executionProfile,
       profileVersion: 1,
       hostId: "local",
-      mode: "work",
+      mode: THREAD_ROUTE.folder,
       projectId: AUTOMATION_TEST_IDS.project,
       providerInstanceId: AUTOMATION_TEST_IDS.providerInstance,
       modelId: "approved-model",
@@ -112,7 +113,7 @@ export function automationDefinitionDraftFixture(
     deliveryTarget: {
       revisionId: AUTOMATION_TEST_IDS.deliveryTargetRevision,
       revision: 1,
-      mode: "work",
+      mode: THREAD_ROUTE.folder,
       summary: "A confirmed weekly summary document exists in the Project.",
       confirmed: true,
       confirmedBy: AUTOMATION_TEST_IDS.actor,
@@ -134,7 +135,7 @@ export function automationWorkflowDraftFixture(): Extract<
   return {
     displayName,
     hostId,
-    mode: "work",
+    mode: THREAD_ROUTE.folder,
     projectId,
     projectVersion,
     binding,

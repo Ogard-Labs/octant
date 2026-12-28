@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { CodeBoardCard, CodeBoardView, CodePlannerView } from "@octant/contracts";
 import type { ProjectAvailability, ProjectSummary } from "@octant/contracts/projects";
 import { decodeWorkspaceLayoutNode, decodeWorkspaceTab } from "@octant/contracts/shell";
@@ -22,7 +23,7 @@ export const PROJECT_PAGE_LAYOUT = decodeWorkspaceLayoutNode({
     kind: "project",
     id: "30000000-0000-4000-8000-00000000000c",
     projectId: String(CODE_PROJECT.id),
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     title: CODE_PROJECT.name,
   }),
 });

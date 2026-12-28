@@ -138,8 +138,8 @@ export function seedScaleStore(
   const checkoutByProject = new Map<string, string>();
   persistence.journal.transaction(() => {
     for (const [type, ids] of [
-      ["work", folderProjects],
-      ["code", checkoutProjects],
+      [THREAD_ROUTE.folder, folderProjects],
+      [THREAD_ROUTE.checkout, checkoutProjects],
     ] as const) {
       for (let index = 0; index < options.projectsPerType; index += 1) {
         const projectId = uuid();
@@ -160,7 +160,9 @@ export function seedScaleStore(
               version: 1,
               createdAt: at(0),
               updatedAt: at(0),
-              ...(type === "code" ? { codeAccessPersistence: "project-default" } : {}),
+              ...(type === THREAD_ROUTE.checkout
+                ? { codeAccessPersistence: "project-default" }
+                : {}),
               binding,
               bindingHistory: [
                 {
@@ -175,7 +177,7 @@ export function seedScaleStore(
           },
           at(0),
         );
-        if (type === "code") {
+        if (type === THREAD_ROUTE.checkout) {
           const checkoutId = uuid();
           checkoutByProject.set(projectId, checkoutId);
           append(
