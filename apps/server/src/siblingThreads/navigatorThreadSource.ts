@@ -80,6 +80,8 @@ export function navigatorThreadTools(deps: {
   readonly readsPerTurn: () => number;
   readonly waitsPerTurn: () => number;
   readonly waitLimitMs: () => number;
+  /** How many messages the person wrote to a thread since its running turn began. */
+  readonly personMessages: (threadId: string) => number;
   readonly clock: () => string;
 }): (windowId: WindowId, thread: ThreadWithoutFolder) => AppManagedToolSet | undefined {
   return (windowId, thread) => {
@@ -109,6 +111,7 @@ export function navigatorThreadTools(deps: {
       readsPerTurn: deps.readsPerTurn,
       waitsPerTurn: deps.waitsPerTurn,
       waitLimitMs: deps.waitLimitMs,
+      personMessages: () => deps.personMessages(String(thread.id)),
     });
   };
 }

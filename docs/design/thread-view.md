@@ -522,8 +522,8 @@ hairline message surface across Chat, Work, and Code. What the composer has to
 say is one pill 8px above the box
 ([Draft continuity and the composer's pill](#draft-continuity-and-the-composers-pill));
 with nothing to say it takes no space. What the thread has in hand stands there too,
-one short pill for each kind, side by side: its working agents, its task list, what
-an idle thread waits on and the message queue
+one short pill for each kind, side by side: a coordinator's workers, its working
+agents, its task list, what an idle thread waits on and the message queue
 ([DESIGN.md: The composer's pill](../../DESIGN.md#the-composers-pill)). If a conversation link
 cannot open in Octant's Browser, the warning says the link went to the
 external browser and offers **Open in browser** again, with a cross. The access
@@ -1269,7 +1269,16 @@ are drawn as this line.
 | An outside agent                      | "<agent name> · outside agent"                         |
 | A mailbox message that woke it        | "Octant woke this thread · <title> left a message"     |
 | A wake-up it asked for                | "Octant woke this thread · it asked to be woken"       |
+| A change in one of its workers        | "Octant woke this thread · <title> finished its turn"  |
 
+- **A coordinator's wake** names the worker and what it did (maintainer
+  decision, 2026-12-28): "finished its turn", "stopped with an error", "needs
+  you", "was settled", "asked a question" or "moved to another model". One on
+  another computer reads "<title> on <computer>", and one this window does not
+  list "a worker" or "a worker on <computer>". When more workers changed before
+  the wake, the line ends with how many: "· 2 more". It shows no first words,
+  because the name says what Octant's sentence to the agent would repeat.
+  Opened, the line shows that sentence and **Open thread** opens the worker.
 - **Opened**, in place, it shows the whole message behind a rule at its leading
   edge. An agent's words are read as Markdown, as in any reply; a routine's are
   what the person typed and stay as they typed them. What the host asked for

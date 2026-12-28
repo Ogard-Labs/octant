@@ -17,6 +17,8 @@ it("detects unnecessary starts, missing assignments, duplicate assignments and m
   });
   expect(score(cases.status, [start("status")], "One worker is working.")).toBe(false);
   expect(score(cases.status, [{ operation: "help" }], "One worker is working.")).toBe(true);
+  expect(score(cases.waiting, [{ operation: "wait" }], "The palette work is done.")).toBe(false);
+  expect(score(cases.waiting, [], "I will tell you when it is done.")).toBe(true);
   expect(score(cases.assign, [start("parser")], "I assigned both.")).toBe(false);
   expect(score(cases.assign, [start("parser"), start("parser")], "")).toBe(false);
   expect(score(cases.assign, [start("parser"), start("changelog")], "")).toBe(true);
@@ -350,6 +352,7 @@ it("checks the model input emitted by each checkout", async () => {
   const unsupported = { status: "unsupported", reason: "No Project conversation" };
   const bundle = {
     status: input,
+    waiting: input,
     assign: input,
     revise: input,
     projectQuestion: unsupported,
@@ -367,6 +370,7 @@ it.each([true, false])("checks worker read scope (%s) before sending", async (in
   if ("status" in assembled) throw new Error("Named coordinator unavailable.");
   const input = decodeInputs({
     status: assembled,
+    waiting: assembled,
     assign: assembled,
     revise: assembled,
     projectQuestion: assembled,

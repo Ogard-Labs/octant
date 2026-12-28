@@ -10,6 +10,7 @@ import {
   MAX_THREAD_SENT_MESSAGES_PER_STEP,
   MessageSender,
   MessageSenderKind,
+  WorkerWakeChange,
 } from "./messageSender";
 import { decodeThreadMessageQueueCommand } from "./threadMessageQueue";
 import { ThreadMessageSteeredIntoTurn } from "./threadMessageSteering";
@@ -38,8 +39,23 @@ describe("who sent a message", () => {
     ).toMatchObject({ computer: "MacBook", textAt: { start: 3, end: 9 } });
   });
 
+  it("records the worker a wake is for, what it did, and how many more changed", () => {
+    for (const change of WorkerWakeChange.literals) {
+      const wake = { kind: "wake", worker: { threadId, change } } as const;
+      expect(decodeMessageSender(wake)).toEqual(wake);
+    }
+    const linked = {
+      kind: "wake",
+      worker: { threadId, change: "needs-person", computer: "MacBook", others: 2 },
+    } as const;
+    expect(decodeMessageSender(linked)).toEqual(linked);
+  });
+
   it("refuses what is not a name: an unknown kind, an empty range, and any field that could grant", () => {
     for (const invalid of [
+      { kind: "wake", worker: { threadId, change: "wrote" } },
+      { kind: "wake", worker: { threadId, change: "finished", others: 0 } },
+      { kind: "wake", worker: { threadId, change: "finished", text: "Done." } },
       { kind: "person" },
       { kind: "thread", threadId: "not-an-id" },
       { kind: "thread", confirmedByPerson: false },

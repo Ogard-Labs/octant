@@ -126,6 +126,37 @@ describe("a message waking a folder thread", () => {
     );
   });
 
+  it("says whether a worker notice woke the coordinator, so one held back can be tried again", async () => {
+    const h = harness();
+    const notice = { coordinatorThreadId: B, workerThreadId: A, state: "idle" } as const;
+    h.threads.set(B, idle({ messageWake: false }));
+    expect(await h.wake.wakeForWorkerNotice(notice)).toBe(false);
+    h.threads.set(B, idle());
+    h.busy.add(B);
+    expect(await h.wake.wakeForWorkerNotice(notice)).toBe(false);
+    h.busy.delete(B);
+    expect(await h.wake.wakeForWorkerNotice(notice)).toBe(true);
+    expect(h.started).toHaveLength(1);
+  });
+
+  it("names the worker a coordinator was woken for, and how many more changed", async () => {
+    const h = harness();
+    h.threads.set(B, idle());
+    const notice = { coordinatorThreadId: B, workerThreadId: A, state: "idle" } as const;
+    await h.wake.wakeForWorkerNotice({ ...notice, latestTurnFailed: true });
+    await h.wake.wakeForWorkerNotice({ ...notice, linked: { computer: "MacBook" }, others: 2 });
+    // Its id names no thread here, and without the computer nothing says where it is.
+    await h.wake.wakeForWorkerNotice({ ...notice, linked: {} });
+    expect(h.started.map(({ sender }) => sender)).toEqual([
+      { kind: "wake", worker: { threadId: A, change: "failed" } },
+      {
+        kind: "wake",
+        worker: { threadId: A, change: "finished", computer: "MacBook", others: 2 },
+      },
+      { kind: "wake" },
+    ]);
+  });
+
   it("counts linked worker notices in the coordinator's rounds even when their ids change", async () => {
     const h = harness();
     h.threads.set(B, idle());
@@ -134,7 +165,7 @@ describe("a message waking a folder thread", () => {
         coordinatorThreadId: B,
         workerThreadId: String(round),
         state: "idle",
-        linked: true,
+        linked: {},
       });
     }
     expect(h.started).toHaveLength(10);

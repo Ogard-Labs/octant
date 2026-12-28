@@ -10,6 +10,7 @@ import { decideMessageWake, type MessageWakeDefaults } from "@octant/domain";
 import { agentThreadMessageWakePrompt } from "@octant/domain/agent-thread-message";
 import type { CoordinatorCounts } from "../coordinator/coordinatorCountStore";
 import { describeWorkerOutcome, type WorkerOutcome } from "../coordinator/workerOutcome";
+import { workerWake } from "../messageSender/messageSender";
 
 const HOUR_MS = 60 * 60_000;
 
@@ -98,17 +99,21 @@ export class WorkMessageWake {
   /**
    * Wakes an idle Work coordinator when one of its workers settles, waits for
    * the person, or finishes, under the exact same wake bounds and hop tracking.
+   * Says whether it did, so the caller can try again for a coordinator that was
+   * busy or past a bound.
    */
   async wakeForWorkerNotice(
     input: WorkerOutcome & {
       readonly coordinatorThreadId: string;
       readonly workerThreadId: string;
-      readonly linked?: true;
+      readonly linked?: { readonly computer?: string };
       readonly state: CoordinatorWorkerState;
+      /** How many more workers changed before this wake. */
+      readonly others?: number;
     },
-  ): Promise<void> {
+  ): Promise<boolean> {
     const recipient = this.#ports.readThread(input.coordinatorThreadId);
-    if (recipient === undefined) return;
+    if (recipient === undefined) return false;
     const now = this.#ports.now();
     // The last turn in a linked exchange that this host can verify is its coordinator's.
     const hop = this.#hopFrom(input.linked ? input.coordinatorThreadId : input.workerThreadId);
@@ -129,12 +134,14 @@ export class WorkMessageWake {
       wakeTurnsInLastHour: this.#ports.counts.wakesSince(input.coordinatorThreadId, now - HOUR_MS),
       defaults: this.#ports.messageWakeDefaults?.(),
     });
-    if (decision.status !== "wake") return;
+    if (decision.status !== "wake") return false;
+    const { workerThreadId: threadId, others = 0 } = input;
+    const worker = workerWake({ ...input, threadId, others });
     this.#ports.counts.recordWake(input.coordinatorThreadId, now);
     const turn = await this.#ports.startHostTurn(
       input.coordinatorThreadId,
       `Octant started this turn because worker thread ${input.workerThreadId} became ${input.state}${describeWorkerOutcome(input)}.`,
-      { kind: "wake" },
+      { kind: "wake", ...(worker === undefined ? {} : { worker }) },
     );
     if (turn.status === "started") {
       this.#ports.counts.recordHostTurn(input.coordinatorThreadId, {
@@ -142,6 +149,7 @@ export class WorkMessageWake {
         hop,
       });
     }
+    return true;
   }
 
   async #maybeWake(recipientId: string, senderId: string): Promise<void> {

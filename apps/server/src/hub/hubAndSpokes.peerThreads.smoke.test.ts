@@ -2067,12 +2067,14 @@ describe("another computer's agents starting and steering threads here", () => {
     expect(restarted.openCount(callerThreadId)).toBe(2);
     expect(restarted.openCount(String(unknownThreadId))).toBe(0);
     state.current = { state: "waiting" };
-    expect(await restarted.refresh(callerThreadId)).toMatchObject({ state: "waiting-for-person" });
-    expect(await restarted.refresh(callerThreadId)).toBeUndefined();
+    const changes = async () =>
+      (await restarted.refresh(callerThreadId)).map((it) => `${it.computer}: ${it.state}`).sort();
+    expect(await changes()).toEqual(["Desktop: waiting-for-person", "Laptop: waiting-for-person"]);
+    expect(await changes()).toEqual([]);
     state.current = { state: "idle", lastCompletedTurnId: completedTurnId };
-    expect(await restarted.refresh(callerThreadId)).toBeUndefined();
+    expect(await changes()).toEqual([]);
     now += 15_000;
-    expect(await restarted.refresh(callerThreadId)).toMatchObject({ state: "idle" });
+    expect(await changes()).toEqual(["Desktop: idle", "Laptop: idle"]);
     expect(restarted.roster(callerThreadId).join(" ")).toContain("idle");
     expect(restarted.roster(callerThreadId).join(" ")).not.toContain(start.prompt);
     expect(restarted.openCount(callerThreadId)).toBe(0);

@@ -28,7 +28,7 @@ const now = "2026-11-10T12:00:00.000Z";
 
 export async function assembleCase(fixture: EvaluationCase, orchestration: string) {
   const threads = [
-    { id: coordinatorId, title: "Coordinator", coordinator: true },
+    { id: coordinatorId, title: "Coordinator", coordinator: true, messageWake: true },
     ...fixture.workers.map(({ id, title }) => ({ id, title, coordinatorThreadId: coordinatorId })),
   ].map((thread) =>
     decodeThreadWithCheckout({

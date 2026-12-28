@@ -2442,6 +2442,78 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
     expect(oversized.isError).toBe(true);
   });
 
+  it("stops waiting for a thread's output when the person writes", async () => {
+    const targetRef = `${String(siblingThreadId)}@${String(projectId)}`;
+    const { service, close } = createTestSiblingService();
+    const idle = async () => ({ result: {}, isError: false });
+    let written = 0;
+    try {
+      const tools = createThreadsTools({
+        mode: "code",
+        windowId,
+        service,
+        source: {
+          thread: (id) => ({
+            threadId: id,
+            projectId,
+            mode: "code",
+            closed: false,
+            title: "Worker",
+            state: String(id) === String(siblingThreadId) ? "idle" : "working",
+            stateChangedAt: "2026-11-01T00:00:00.000Z",
+          }),
+          projectThreads: () => [],
+          readTranscript: async () => [],
+        },
+        callerThreadId: String(threadId),
+        toolConstraints: [],
+        profileDisplayName: "Default",
+        readPosture: () => "full-access",
+        personMessages: () => written,
+        lifecycle: {
+          search: idle,
+          readPaginated: idle,
+          launch: idle,
+          sendDirect: idle,
+          interrupt: idle,
+          organize: idle,
+          update: idle,
+          configure: idle,
+          transfer: idle,
+          queue: idle,
+          pendingRequests: idle,
+          attach: idle,
+          worktreeStatus: idle,
+          worktreeList: idle,
+          waitForOutput: async (_input, signal) => {
+            written = 1;
+            await new Promise<void>((resolve) => {
+              signal?.addEventListener("abort", () => resolve(), { once: true });
+            });
+            return { submitted: false };
+          },
+        },
+      });
+
+      const waited = await tools.execute({
+        name: SIBLING_THREADS_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "wait",
+          reference: targetRef,
+          timeoutMs: 60_000,
+          untilOutput: true,
+        }),
+      });
+
+      expect(waited).toMatchObject({
+        isError: false,
+        result: { status: "waited", state: "idle", endedBy: "person-message" },
+      });
+    } finally {
+      close();
+    }
+  });
+
   it("gives wait untilOutput the whole of the person's wait limit when it is above the default", async () => {
     const waitTimeoutsSeen: number[] = [];
     const targetRef = `${String(siblingThreadId)}@${String(projectId)}`;

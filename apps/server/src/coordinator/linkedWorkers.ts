@@ -18,7 +18,7 @@ import type { AskOnCallerThread } from "../siblingThreads/threadsToolCaller";
 type PollTime = { readonly at: number; readonly reserved: boolean };
 
 export const LINKED_WORKER_GUIDANCE =
-  "For work on another computer, list workerProjects. Start with member and projectId for a named computer or targets for automatic placement. Start independent assignments before waiting. Read each reply and report its reference.";
+  "For work on another computer, list workerProjects. Start with member and projectId for a named computer or targets for automatic placement. Start independent assignments together. Read each reply and report its reference.";
 
 export const WorkerTargets = Schema.Array(
   Schema.Struct({ member: HubMemberId, projectId: ProjectId }),
@@ -70,9 +70,16 @@ const launchAnswer = (entry: RecordOfStart): Answer =>
         },
       };
 
+/** What a linked worker did, and the computer it runs on while that is linked. */
+export interface LinkedWorkerChange {
+  readonly threadId: string;
+  readonly state: CoordinatorWorkerState;
+  readonly computer?: string;
+}
+
 export type LinkedWorkerPort = Pick<
   LinkedWorkers,
-  "start" | "replay" | "openCount" | "roster" | "refresh"
+  "start" | "replay" | "openCount" | "roster" | "refresh" | "hasComputers"
 >;
 
 /** The coordinator host owns each assignment. The selected computer owns its thread and transcript. */
@@ -101,6 +108,11 @@ export class LinkedWorkers {
 
   openCount(caller: string): number {
     return this.#journal.workers(caller).filter(active).length;
+  }
+
+  /** Whether any computer is linked now, so a worker could start on another one. */
+  hasComputers(): boolean {
+    return this.#remote.members().length > 0;
   }
 
   roster(caller: string): ReadonlyArray<string> {
@@ -294,12 +306,10 @@ export class LinkedWorkers {
   }
 
   /** Poll only unfinished turns. A new send resumes observation. A lost connection never means finished. */
-  async refresh(
-    caller: string,
-  ): Promise<{ readonly threadId: string; readonly state: CoordinatorWorkerState } | undefined> {
+  async refresh(caller: string): Promise<ReadonlyArray<LinkedWorkerChange>> {
     const entries = this.#journal.workers(caller).filter(active);
     const changes = await Promise.all(
-      entries.map(async (entry) => {
+      entries.map(async (entry): Promise<LinkedWorkerChange | undefined> => {
         if (entry.targetThreadId === undefined || entry.worker === undefined) return undefined;
         if (!this.#due(entry.memberId, entry.worker.assignmentId)) return undefined;
         const threadId = decodeSiblingThreadId(entry.targetThreadId);
@@ -330,9 +340,12 @@ export class LinkedWorkers {
           worker: { assignmentId: entry.worker.assignmentId, state },
         });
         if (state === "working" || state === "unavailable") return undefined;
-        return { threadId, state } as const;
+        const computer = this.#remote
+          .members()
+          .find(({ memberId }) => memberId === entry.memberId)?.name;
+        return { threadId, state, ...(computer === undefined ? {} : { computer }) };
       }),
     );
-    return changes.find((change) => change !== undefined);
+    return changes.filter((change) => change !== undefined);
   }
 }

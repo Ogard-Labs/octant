@@ -3801,6 +3801,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         waitLimitMs: () =>
           (persistence.readShellSettings()?.settings ?? defaultShellSettings())
             .siblingThreadWaitLimitSeconds * 1_000,
+        personMessages: () => liveTurns.personMessages(String(thread.id)),
       });
     };
     if (deps.folderThreadActionsSlot !== undefined)
@@ -4569,9 +4570,10 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
     }, 5_000);
     workCoordinatorSweepTimer.unref();
     yield* Effect.addFinalizer(() => Effect.sync(() => clearInterval(workCoordinatorSweepTimer)));
-    const unsubscribeWorkMessageWake = persistence.journal.subscribeCommitted((append) =>
-      workMessageWake.onCommittedEvents(append.events),
-    );
+    const unsubscribeWorkMessageWake = persistence.journal.subscribeCommitted((append) => {
+      workMessageWake.onCommittedEvents(append.events);
+      workCoordinatorService.onCommittedEvents(append.events);
+    });
     yield* Effect.addFinalizer(() => Effect.sync(() => unsubscribeWorkMessageWake()));
     const messageQueueTimer = setInterval(advanceMessageQueue, 1000);
     const stopEventLoopLagDetector = startEventLoopLagDetector();
@@ -4596,6 +4598,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       service: threadMessageQueue,
       windowAuthorityStore,
       onMessageSent: closeSecretCards,
+      onPersonWrote: (scope) => liveTurns.personWrote(String(scope.threadId)),
     });
     // A wake-up is read and cancelled where its thread can be opened: a
     // window holding the folder Project, or reaching the checkout Project. A device

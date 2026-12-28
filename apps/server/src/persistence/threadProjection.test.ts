@@ -323,7 +323,7 @@ describe("one thread projection", () => {
       expect(startup).toMatchObject({
         outcome: "upgraded",
         backupProtected: true,
-        status: { appliedVersions: [150, 151] },
+        status: { appliedVersions: [150, 151, 152] },
       });
       expect(journalMetadata(live)).toEqual(original);
       expect(

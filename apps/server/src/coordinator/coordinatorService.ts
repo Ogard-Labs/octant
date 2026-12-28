@@ -32,6 +32,7 @@ import {
   type ProviderModelOption,
   type ProviderModelOptionValues,
   type WindowId,
+  type WorkerWake,
 } from "@octant/contracts";
 import type { PlaybookRun } from "@octant/contracts/playbook";
 import type { ReviewFlow, ReviewFlowsDocument } from "@octant/contracts/review-flows";
@@ -89,17 +90,20 @@ import {
   reviewFlowStartUnavailable,
 } from "@octant/domain/review-flows-policy";
 import type { EventEnvelope } from "@octant/contracts";
-import { coordinatorSender } from "../messageSender/messageSender";
+import { coordinatorSender, workerWake } from "../messageSender/messageSender";
 import type { InheritedExternalContentMark } from "../context/inheritedExternalContentMark";
 import { CODE_OPERATION_EVENT_RECORDED } from "../checkout/codeOperationEventStore";
 import { THREAD_MESSAGE_QUEUE_CHANGED } from "../messageQueue/threadMessageQueuePersistence";
 import { THREAD_MESSAGE_STEERED } from "../messageQueue/threadMessageSteeredRecord";
 import {
   LINKED_WORKER_GUIDANCE,
-  type LinkedWorkerPort,
   type LinkedPlacement,
+  type LinkedWorkerChange,
+  type LinkedWorkerPort,
 } from "./linkedWorkers";
 import type { CoordinatorCounts } from "./coordinatorCountStore";
+import { END_TURN_GUIDANCE } from "./coordinatorGuidance";
+import { OwedWakes } from "./owedWakes";
 import type {
   CoordinatorEscalations,
   CoordinatorEscalationSettled,
@@ -364,6 +368,15 @@ type ToolAnswer = { readonly result: unknown; readonly isError: boolean };
 
 type PendingNotice = NonNullable<OpenCoordinatorWake["notice"]>;
 
+/** A change a coordinator is to be woken for; a linked worker's has no notice. */
+interface OwedWorkerWake {
+  readonly worker: string;
+  /** The hop count of the turn that caused the change. */
+  readonly hop: number;
+  readonly notice?: PendingNotice;
+  readonly linked?: LinkedWorkerChange;
+}
+
 function isLocalWorker(
   thread: ThreadWithCheckout | undefined,
   coordinator: ThreadWithCheckout,
@@ -530,7 +543,7 @@ export class CoordinatorService {
   readonly #lastState = new Map<string, CoordinatorWorkerState>();
   readonly #lastTurn = new Map<string, string | undefined>();
   readonly #notices = new Map<string, Map<string, PendingNotice>>();
-  readonly #noticeHops = new Map<string, number>();
+  readonly #owedWakes = new OwedWakes<OwedWorkerWake>();
   readonly #firstTurns = new Map<string, WatchedFirstTurn>();
   /** Stopped turns a fallback was already decided for, so one stop moves a worker once. */
   readonly #continuedStops = new Set<string>();
@@ -1057,14 +1070,21 @@ export class CoordinatorService {
       this.#ports.onAnswerMoved?.();
   }
 
-  /** A coordinator that reads its worker's transcript in the middle of a turn has seen the request. */
+  /**
+   * A coordinator that reads or waits for its worker in the middle of a turn
+   * knows the state it was told, and one that reads it has seen its request.
+   */
   #onThreadObserved(payload: unknown): void {
     const { threadId, targetThreadId, action } = (payload ?? {}) as {
       readonly threadId?: string;
       readonly targetThreadId?: string;
       readonly action?: string;
     };
-    if (action !== "read" || targetThreadId === undefined) return;
+    if (threadId === undefined || targetThreadId === undefined) return;
+    const worker = this.#ports.readThread(targetThreadId);
+    if (worker?.coordinatorThreadId !== undefined && worker.coordinatorThreadId === threadId)
+      this.#owedWakes.saw(threadId, targetThreadId, this.#workerActivity(worker));
+    if (action !== "read") return;
     for (const escalation of this.#ports.escalations?.openFor(targetThreadId) ?? []) {
       if (escalation.coordinatorThreadId === threadId)
         this.#escalationsRead.add(escalation.escalationId);
@@ -2110,9 +2130,11 @@ export class CoordinatorService {
     const otherProjectRows = isProjectConv
       ? this.#formatOtherProjectWork(coordinator, otherProjectThreads, evidenceById)
       : [];
-    const linked = this.#ports.linkedWorkers?.()?.roster(threadId) ?? [];
+    const linkedWorkers = this.#ports.linkedWorkers?.();
+    const linked = linkedWorkers?.roster(threadId) ?? [];
     const notices = this.#notices.get(threadId);
     this.#notices.delete(threadId);
+    this.#owedWakes.settle(threadId);
     // The worker may have moved while the coordinator was busy.
     const changes = [...(notices?.values() ?? [])]
       .filter((notice) => isLocalWorker(this.#ports.readThread(notice.workerThreadId), coordinator))
@@ -2161,7 +2183,12 @@ export class CoordinatorService {
       ...(this.#isPlanner(coordinator)
         ? ["You are this Project's planner: every start becomes a proposal a person approves."]
         : []),
-      LINKED_WORKER_GUIDANCE,
+      ...(coordinator.messageWake === true && coordinator.executionPolicy !== "plan"
+        ? [END_TURN_GUIDANCE]
+        : []),
+      ...(linked.length > 0 || linkedWorkers?.hasComputers() === true
+        ? [LINKED_WORKER_GUIDANCE]
+        : []),
       workers.length === 0
         ? linked.length === 0
           ? "You have no workers yet."
@@ -2323,7 +2350,8 @@ export class CoordinatorService {
   /**
    * Looks at every coordinator's open workers, queues a notice for a worker
    * that finished, started waiting for a person, or became Done, and wakes an
-   * idle coordinator for it under the wake bounds.
+   * idle coordinator for it under the wake bounds. A coordinator that was
+   * working when the change came is woken by the first sweep that finds it idle.
    */
   async sweep(): Promise<void> {
     if (this.#sweeping) return;
@@ -2337,17 +2365,25 @@ export class CoordinatorService {
 
   async #runSweep(): Promise<void> {
     await this.#watchFirstTurns();
+    this.#owedWakes.keepOnly((id) => {
+      const thread = this.#ports.readThread(id);
+      return (
+        thread !== undefined && thread.completedAt === undefined && this.#readsAsCoordinator(thread)
+      );
+    });
     const threads = this.#ports.readThreads();
     for (const coordinator of threads) {
       // Workers never coordinate. Avoid a planner lookup for every past start.
       if (coordinator.coordinatorThreadId !== undefined || !this.#readsAsCoordinator(coordinator))
         continue;
+      const coordinatorId = String(coordinator.id);
       const changes: PendingNotice[] = [];
       for (const worker of threads) {
         if (!isLocalWorker(worker, coordinator)) continue;
         const key = String(worker.id);
         const { state: next, turnId, outcome } = this.#workerActivity(worker);
         if (next === undefined) continue;
+        const known = this.#owedWakes.knows(key, { state: next, turnId });
         const previous = this.#lastState.get(key);
         this.#lastState.set(key, next);
         // A turn can start and finish between two sweeps, so both see the
@@ -2361,8 +2397,7 @@ export class CoordinatorService {
           turnId !== undefined &&
           turnId !== previousTurn;
         if (!coordinatorNoticeFor(previous, next) && !finishedUnseen) continue;
-        const pending =
-          this.#notices.get(String(coordinator.id)) ?? new Map<string, PendingNotice>();
+        const pending = this.#notices.get(coordinatorId) ?? new Map<string, PendingNotice>();
         const notice: PendingNotice = {
           workerThreadId: key,
           state: next,
@@ -2370,45 +2405,47 @@ export class CoordinatorService {
           ...outcome,
         };
         pending.set(key, notice);
-        this.#notices.set(String(coordinator.id), pending);
+        this.#notices.set(coordinatorId, pending);
+        if (!known)
+          this.#owedWakes.owe(coordinatorId, key, { worker: key, hop: this.#hopFrom(key), notice });
         changes.push(notice);
       }
       const linked = this.#idle(coordinator)
-        ? await this.#ports.linkedWorkers?.()?.refresh(String(coordinator.id))
+        ? await this.#ports.linkedWorkers?.()?.refresh(coordinatorId)
         : undefined;
-      if (!changes.length && !linked) continue;
-      const current = this.#ports.readThread(String(coordinator.id));
+      for (const change of linked ?? []) {
+        this.#owedWakes.owe(coordinatorId, change.threadId, {
+          worker: change.threadId,
+          hop: this.#hopFrom(coordinatorId),
+          linked: change,
+        });
+      }
+      const owed = this.#owedWakes.owedTo(coordinatorId);
+      if (changes.length === 0 && owed.length === 0) continue;
+      const current = this.#ports.readThread(coordinatorId);
       if (!current || !this.#readsAsCoordinator(current)) continue;
-      // Refresh can take long enough for a worker to move. A stale local
-      // change must not displace a valid linked or other local wake.
-      let noticed:
-        | { readonly worker: string; readonly hop: number; readonly notice?: PendingNotice }
-        | undefined;
-      for (const notice of changes) {
-        const worker = notice.workerThreadId;
-        const liveWorker = this.#ports.readThread(worker);
-        if (!isLocalWorker(liveWorker, current)) continue;
-        const hop = this.#hopFrom(worker);
-        if (!noticed || hop < noticed.hop) noticed = { worker, hop, notice };
+      for (const { workerThreadId, state } of changes) {
         if (
-          liveWorker !== undefined &&
-          (notice.state === "idle" || notice.state === "done") &&
-          !this.#autoReviewedWorkers.has(worker)
+          (state === "idle" || state === "done") &&
+          !this.#autoReviewedWorkers.has(workerThreadId) &&
+          isLocalWorker(this.#ports.readThread(workerThreadId), current)
         ) {
-          this.#pendingAutoReviewWorkers.add(worker);
+          this.#pendingAutoReviewWorkers.add(workerThreadId);
         }
       }
-      if (linked !== undefined && noticed === undefined) {
-        noticed = { worker: linked.threadId, hop: this.#hopFrom(String(coordinator.id)) };
+      // A worker may have moved while the coordinator worked or the refresh
+      // ran. Its change must not displace a valid linked or other local wake.
+      let wake: OwedWorkerWake | undefined;
+      for (const candidate of owed) {
+        if (candidate.notice === undefined) {
+          wake ??= candidate;
+        } else if (!isLocalWorker(this.#ports.readThread(candidate.worker), current)) {
+          this.#owedWakes.forget(coordinatorId, candidate.worker);
+        } else if (wake?.notice === undefined || candidate.hop < wake.hop) {
+          wake = candidate;
+        }
       }
-      if (noticed !== undefined) {
-        this.#noticeHops.set(String(coordinator.id), noticed.hop);
-        const { notice } = noticed;
-        await this.#maybeWake(String(coordinator.id), noticed.worker, noticed.hop, {
-          kind: "notice",
-          ...(notice === undefined ? {} : { notice }),
-        }).catch((error: unknown) => this.#ports.onError?.("A wake turn failed to start.", error));
-      }
+      if (wake !== undefined) await this.#wakeForWorker(coordinatorId, wake);
     }
     await this.#reviewEscalations();
     await this.#processPendingAutoReviews();
@@ -3038,12 +3075,31 @@ export class CoordinatorService {
     };
     pending.set(continuedNoticeKey(workerId), notice);
     this.#notices.set(coordinatorId, pending);
-    const hop = this.#hopFrom(workerId);
-    this.#noticeHops.set(coordinatorId, hop);
-    await this.#maybeWake(coordinatorId, workerId, hop, { kind: "notice", notice }).catch(
-      (error: unknown) => this.#ports.onError?.("A wake turn failed to start.", error),
-    );
+    const wake = { worker: workerId, hop: this.#hopFrom(workerId), notice };
+    this.#owedWakes.owe(coordinatorId, workerId, wake);
+    await this.#wakeForWorker(coordinatorId, wake);
     return "continued";
+  }
+
+  /** Wakes a coordinator for a worker's change; one that cannot be woken now is still owed the wake. */
+  async #wakeForWorker(coordinatorId: string, wake: OwedWorkerWake): Promise<void> {
+    const { worker, hop, ...change } = wake;
+    await this.#maybeWake(coordinatorId, worker, hop, { kind: "notice", ...change }, () =>
+      this.#owedWakes.settle(coordinatorId),
+    ).catch((error: unknown) => this.#ports.onError?.("A wake turn failed to start.", error));
+  }
+
+  /** The worker a wake's line in the transcript names, and how many more the turn also hears of. */
+  #wokenBy(
+    coordinatorId: string,
+    threadId: string,
+    { notice, linked }: Pick<OwedWorkerWake, "notice" | "linked">,
+  ): WorkerWake | undefined {
+    const others = this.#owedWakes
+      .owedTo(coordinatorId)
+      .filter(({ worker }) => worker !== threadId).length;
+    if (notice !== undefined) return workerWake({ threadId, ...notice, others });
+    return linked && workerWake({ ...linked, linked, others });
   }
 
   async #maybeWake(
@@ -3052,7 +3108,10 @@ export class CoordinatorService {
     hop: number,
     cause:
       | { readonly kind: "message" }
-      | { readonly kind: "notice"; readonly notice?: PendingNotice; readonly playbook?: true }
+      | (Pick<OwedWorkerWake, "notice" | "linked"> & {
+          readonly kind: "notice";
+          readonly playbook?: true;
+        })
       | { readonly kind: "done-when"; readonly unmet: ReadonlyArray<string> },
     onWake?: () => void,
   ): Promise<void> {
@@ -3090,6 +3149,8 @@ export class CoordinatorService {
       defaults: this.#ports.messageWakeDefaults?.(),
     });
     if (decision.status !== "wake") return;
+    const worker =
+      cause.kind === "notice" ? this.#wokenBy(recipientId, senderId, cause) : undefined;
     this.#waking.add(recipientId);
     onWake?.();
     try {
@@ -3105,14 +3166,10 @@ export class CoordinatorService {
         ...(cause.kind === "notice" && cause.notice !== undefined ? { notice: cause.notice } : {}),
         ...(cause.kind === "done-when" && cause.unmet.length > 0 ? { unmet: cause.unmet } : {}),
       });
-      await this.#startWakeTurn(
-        recipient.id,
-        wakeId,
-        senderId,
-        hop,
-        cause.kind,
-        cause.kind === "done-when" ? cause.unmet : undefined,
-      );
+      await this.#startWakeTurn(recipient.id, wakeId, senderId, hop, cause.kind, {
+        unmet: cause.kind === "done-when" ? cause.unmet : undefined,
+        worker,
+      });
     } finally {
       this.#waking.delete(recipientId);
     }
@@ -3124,7 +3181,10 @@ export class CoordinatorService {
     senderId: string,
     hop: number,
     cause: "message" | "notice" | "done-when",
-    unmet?: ReadonlyArray<string>,
+    about: {
+      readonly unmet?: ReadonlyArray<string> | undefined;
+      readonly worker?: WorkerWake | undefined;
+    },
   ): Promise<
     { readonly status: "started" } | { readonly status: "refused"; readonly message: string }
   > {
@@ -3132,9 +3192,9 @@ export class CoordinatorService {
       cause === "message"
         ? agentThreadMessageWakePrompt(senderId)
         : cause === "done-when"
-          ? coordinatorDoneWhenWakePrompt(unmet ?? [])
+          ? coordinatorDoneWhenWakePrompt(about.unmet ?? [])
           : String(recipientId) === senderId
-            ? `Octant started this turn because one of your playbook runs changed; the run states in this turn's context say which.`
+            ? `Octant started this turn because one of your playbook runs or staged starts changed; this turn's context says which.`
             : `Octant started this turn because one of your workers changed state; the roster in this turn's context says which.`;
     let turn: Awaited<ReturnType<CoordinatorServicePorts["startHostTurn"]>>;
     try {
@@ -3143,7 +3203,7 @@ export class CoordinatorService {
         prompt,
         cause === "message"
           ? { kind: "wake", threadId: senderId, textNotKept: true }
-          : { kind: "wake" },
+          : { kind: "wake", ...(about.worker === undefined ? {} : { worker: about.worker }) },
       );
     } catch (error) {
       this.#ports.wakes?.settled(String(recipientId), { wakeId, outcome: "dropped" });
@@ -3284,7 +3344,12 @@ export class CoordinatorService {
       wake.senderThreadId,
       wake.hop,
       wake.cause,
-      unmetForTurn,
+      {
+        unmet: unmetForTurn,
+        worker:
+          wake.notice &&
+          workerWake({ threadId: wake.notice.workerThreadId, ...wake.notice, others: 0 }),
+      },
     );
     return turn.status === "started"
       ? { kind: "dispatched" }

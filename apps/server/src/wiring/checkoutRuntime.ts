@@ -4745,6 +4745,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         waitLimitMs: () =>
           (persistence.readShellSettings()?.settings ?? defaultShellSettings())
             .siblingThreadWaitLimitSeconds * 1_000,
+        personMessages: () => liveTurns.personMessages(String(thread.id)),
       });
     };
     coordinatorWorkersHolder.read = (threadId) => coordinatorService.workersOf(threadId);

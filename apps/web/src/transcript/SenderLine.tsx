@@ -6,12 +6,13 @@ import {
   messageSenderLabel,
   messageSenderMeta,
   messageSenderText,
-  messageSenderThreadId,
+  messageSenderThread,
   OUTSIDE_CONTENT_SENTENCE,
   SENDER_TEXT_NOT_KEPT,
   sentMessageState,
   sentMessageTitle,
   steeredMessageSender,
+  type MessageThread,
 } from "@octant/client-runtime/message-sender-words";
 import type { ThreadMessageSteeredIntoTurn } from "@octant/contracts";
 import type {
@@ -45,7 +46,6 @@ import {
   ReadingThreadContext,
   senderPlace,
   useMessageSenderTitle,
-  type MessageThread,
 } from "./messageSenders";
 import { RevealHiddenStepsContext } from "./revealHiddenSteps";
 import type { SenderMessageProps, SentMessageLinesProps } from "./SenderMessage";
@@ -145,11 +145,6 @@ function Line(props: {
   );
 }
 
-/** The thread a received message came from; a routine, an outside agent and Navigator are none. */
-function senderThread(sender: MessageSender): MessageThread {
-  return { kind: sender.kind, threadId: messageSenderThreadId(sender) };
-}
-
 /** What stands under an opened message: who wrote it and when, Copy, and Open thread. */
 function Foot(props: {
   readonly meta: string;
@@ -191,7 +186,7 @@ export function SenderLine(props: SenderMessageProps) {
   return (
     <Line
       label={props.arrived === undefined ? label : `${label} Sent ${props.arrived}.`}
-      mark={<LineMark from={senderThread(sender)} icon={KIND_ICONS[sender.kind]} />}
+      mark={<LineMark from={messageSenderThread(sender)} icon={KIND_ICONS[sender.kind]} />}
       name={title}
       outside={messageSenderIsAgent(sender)}
       words={words}
@@ -226,7 +221,7 @@ export function SenderLine(props: SenderMessageProps) {
       <Foot
         copy={display?.source ?? text}
         meta={props.arrived === undefined ? meta : `${meta} · Sent ${props.arrived}`}
-        from={senderThread(sender)}
+        from={messageSenderThread(sender)}
       />
     </Line>
   );
@@ -246,7 +241,7 @@ export function SenderRun(props: {
   return (
     <Line
       label={outside ? `${name}, written by an agent. Outside content.` : name}
-      mark={<LineMark from={senderThread(sender)} icon={KIND_ICONS[sender.kind]} />}
+      mark={<LineMark from={messageSenderThread(sender)} icon={KIND_ICONS[sender.kind]} />}
       name={name}
       outside={outside}
       words={undefined}

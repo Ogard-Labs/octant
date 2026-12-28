@@ -128,6 +128,8 @@ interface HarnessOptions {
   readonly readsPerTurn?: () => number;
   readonly waitsPerTurn?: () => number;
   readonly waitLimitMs?: () => number;
+  /** How many messages the person has written to the caller since its turn began. */
+  readonly personMessages?: () => number;
   readonly worktreeMove?: Parameters<typeof createThreadsTools>[0]["worktreeMove"];
   readonly readPosture?: Parameters<typeof createThreadsTools>[0]["readPosture"];
   readonly workReads?: Parameters<typeof createThreadsTools>[0]["workReads"];
@@ -274,6 +276,7 @@ function harness(options: HarnessOptions = {}) {
       ...(options.readsPerTurn === undefined ? {} : { readsPerTurn: options.readsPerTurn }),
       ...(options.waitsPerTurn === undefined ? {} : { waitsPerTurn: options.waitsPerTurn }),
       ...(options.waitLimitMs === undefined ? {} : { waitLimitMs: options.waitLimitMs }),
+      ...(options.personMessages === undefined ? {} : { personMessages: options.personMessages }),
       ...(options.worktreeMove === undefined ? {} : { worktreeMove: options.worktreeMove }),
       ...(options.readPosture === undefined ? {} : { readPosture: options.readPosture }),
       ...(options.workReads === undefined ? {} : { workReads: options.workReads }),
@@ -764,6 +767,133 @@ describe("the sibling threads tool", () => {
       state: "working",
     });
     expect(slept.reduce((total, ms) => total + ms, 0)).toBe(45_000);
+  });
+
+  it("ends a wait as soon as the person writes, says so, and leaves the reader unmarked", async () => {
+    let written = 0;
+    const { call, marks, observations, setOnSleep, slept } = harness({
+      personMessages: () => written,
+    });
+    setOnSleep(() => {
+      if (slept.length === 2) written = 1;
+    });
+    const wait = { operation: "wait", reference: referenceTo(ids.working), timeoutMs: 60_000 };
+
+    const { result, isError } = await call(wait);
+
+    expect(isError).toBe(false);
+    expect(result).toEqual({
+      status: "waited",
+      reference: referenceTo(ids.working),
+      state: "working",
+      endedBy: "person-message",
+      note: expect.stringContaining("The person wrote to you"),
+    });
+    expect(slept).toHaveLength(2);
+    expect(marks()).toEqual([]);
+    expect(observations()).toHaveLength(1);
+
+    // The agent knows of that message now, so the next wait runs its time.
+    slept.length = 0;
+    expect((await call({ ...wait, timeoutMs: 5_000 })).result).toEqual({
+      status: "waited",
+      reference: referenceTo(ids.working),
+      state: "working",
+    });
+    expect(slept.reduce((total, ms) => total + ms, 0)).toBe(5_000);
+  });
+
+  it("ends a wait at once for a message the person wrote just before it, while the turn ran", async () => {
+    let written = 0;
+    const { call, slept } = harness({ personMessages: () => written });
+    written = 1;
+
+    const { result } = await call({ operation: "wait", reference: referenceTo(ids.working) });
+
+    expect(result).toMatchObject({ state: "working", endedBy: "person-message" });
+    expect(slept).toEqual([]);
+  });
+
+  it("ends every wait a turn has open when the person writes, not only the first", async () => {
+    let written = 0;
+    const { call, setOnSleep, slept, threads } = harness({ personMessages: () => written });
+    threads.set(String(ids.idle), snapshot(ids.idle, { state: "working" }));
+    setOnSleep(() => {
+      if (slept.length === 4) written = 1;
+    });
+
+    const answers = await Promise.all(
+      [ids.working, ids.idle].map((id) =>
+        call({ operation: "wait", reference: referenceTo(id), timeoutMs: 60_000 }),
+      ),
+    );
+
+    expect(answers.map(({ result }) => result)).toEqual([
+      expect.objectContaining({ state: "working", endedBy: "person-message" }),
+      expect.objectContaining({ state: "working", endedBy: "person-message" }),
+    ]);
+  });
+
+  it("names the thread's new state, not the person, when the thread had stopped anyway", async () => {
+    let written = 0;
+    const { call, setOnSleep, slept, threads } = harness({ personMessages: () => written });
+    setOnSleep(() => {
+      if (slept.length !== 1) return;
+      written = 1;
+      threads.set(String(ids.working), snapshot(ids.working, { state: "idle" }));
+    });
+
+    expect((await call({ operation: "wait", reference: referenceTo(ids.working) })).result).toEqual(
+      { status: "waited", reference: referenceTo(ids.working), state: "idle" },
+    );
+  });
+
+  it("ends a wait on another computer's thread between two looks at that computer", async () => {
+    const desk = "d0000000-0000-4000-8000-000000000001";
+    let written = 0;
+    let looks = 0;
+    const { call, setOnSleep, slept } = harness({
+      personMessages: () => written,
+      remote: {
+        members: () => [{ memberId: desk as never, name: "Desk" }],
+        reachable: async () => true,
+        captureLink: () => () => true,
+        grant: async () => ({ status: "refused", kind: "unreachable" }),
+        list: async () => ({ status: "refused", kind: "unreachable" }),
+        read: async () => ({ status: "refused", kind: "unavailable" }),
+        state: async () => {
+          looks += 1;
+          return { status: "state", response: { state: "working" } as never };
+        },
+        act: async () => ({ status: "refused", kind: "unreachable" }),
+      },
+    });
+    setOnSleep(() => {
+      if (slept.length === 2) written = 1;
+    });
+    const reference = `${referenceTo(ids.working)}@${desk}`;
+
+    const { result } = await call({ operation: "wait", reference, timeoutMs: 60_000 });
+
+    expect(result).toMatchObject({ reference, state: "working", endedBy: "person-message" });
+    expect(slept.reduce((total, ms) => total + ms, 0)).toBe(500);
+    // One look before the pause, one to answer with the state as it is now.
+    expect(looks).toBe(2);
+  });
+
+  it("keeps a helper waiting when the person writes to the thread it stands for", async () => {
+    const { call, slept } = harness({ helper: true, personMessages: () => 1 });
+
+    expect(
+      (
+        await call({
+          operation: "wait",
+          reference: referenceTo(ids.working),
+          timeoutMs: 5_000,
+        })
+      ).result,
+    ).toEqual({ status: "waited", reference: referenceTo(ids.working), state: "working" });
+    expect(slept.reduce((total, ms) => total + ms, 0)).toBe(5_000);
   });
 
   it("refuses a listed thread once it is completed, archived, deleted, or moved", async () => {

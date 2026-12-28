@@ -3,6 +3,7 @@ import {
   messageSenderFrom,
   messageSenderOf,
   messageSenderText,
+  messageSenderThread,
   messageSenderTitle,
 } from "@octant/client-runtime/message-sender-words";
 import type { MobileProviderDirectoryEntry } from "@octant/client-runtime";
@@ -263,7 +264,7 @@ export function QueuedMessages(props: {
                   <Text style={styles.state}>
                     {messageSenderFrom(
                       sender,
-                      messageSenderTitle(sender, props.senderPlace(sender), t),
+                      messageSenderTitle(sender, props.senderPlace(messageSenderThread(sender)), t),
                       t,
                     )}
                   </Text>

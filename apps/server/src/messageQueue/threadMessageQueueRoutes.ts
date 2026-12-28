@@ -132,13 +132,13 @@ export function createThreadMessageQueueRouteHandler(deps: ThreadMessageQueueRou
     } catch {
       return response({ error: "Queue could not be updated." }, 503, origin);
     }
-    // Any message a person writes, now or for a later turn, cancels a move
-    // the thread's agent asked for that still waits for the turn to end.
+    // Any message a person writes, now or for a later turn, ends a wait the
+    // thread's agent is in, so the turn gets to them.
     if (personWrote(decoded, outcome) && !boundPrincipalIsAgent(request)) {
       try {
         deps.onPersonWrote?.(decoded.scope);
       } catch {
-        // What a written message cancels never decides whether it was taken.
+        // What a written message ends never decides whether it was taken.
       }
     }
     if (sentNow(decoded, outcome) && !boundPrincipalIsAgent(request)) {

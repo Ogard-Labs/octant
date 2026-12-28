@@ -319,6 +319,8 @@ const REMOTE_UNAVAILABLE = "That computer is unreachable right now.";
 const REMOTE_NO_ANSWER =
   "That computer gave no answer in time, and the action may have run there. List its threads before trying again.";
 const REMOTE_RATE_LIMITED = "Too many requests to that computer; wait a moment and try again.";
+const PERSON_WROTE_NOTE =
+  "The person wrote to you, so the wait ended early. Answer them before you wait again. If you cannot see their message yet, end your turn: it starts your next one.";
 
 /**
  * The host side of the threads tool's reads: `list`, `read`, and `wait` over
@@ -362,6 +364,8 @@ export class SiblingThreadsService {
     readonly call: SiblingThreadsToolInput;
     readonly connectorHistory?: SiblingConnectorSharing;
     readonly signal?: AbortSignal;
+    /** Whether the person wrote to the caller's thread, which ends a `wait`. */
+    readonly personWrote?: () => boolean;
   }): Promise<SiblingThreadOutcome> {
     if (input.call.operation === "list") {
       if (input.signal?.aborted === true) return refused("policy", CANCELLED);
@@ -383,6 +387,7 @@ export class SiblingThreadsService {
       reference: input.call.reference,
       connectorHistory: input.connectorHistory,
       signal: input.signal,
+      personWrote: input.personWrote,
     };
     return input.call.operation === "read"
       ? await this.#read(call)
@@ -712,7 +717,9 @@ export class SiblingThreadsService {
       if (decided.status === "refused") return decided.outcome;
       const { caller, target } = decided;
       const remaining = deadline - this.#now();
-      if (target.state !== "working" || remaining <= 0) {
+      const working = target.state === "working";
+      const personWrote = working && call.personWrote?.() === true;
+      if (!working || personWrote || remaining <= 0) {
         // A closed set of states carries no text another thread wrote, so
         // `wait` leaves the reader unmarked.
         const answer = decodeSiblingThreadsToolResult({
@@ -720,12 +727,24 @@ export class SiblingThreadsService {
           reference: referenceOf(target),
           state: target.state,
         });
-        return await this.#journaled(caller, target.threadId, "wait", {
-          answer,
-          providerResult: answer,
-        });
+        const outcome = { answer, providerResult: answer };
+        return await this.#journaled(
+          caller,
+          target.threadId,
+          "wait",
+          personWrote ? endedByPerson(outcome) : outcome,
+        );
       }
-      await this.#sleep(Math.min(WAIT_POLL_MS, remaining), call.signal);
+      await this.#pause(Math.min(WAIT_POLL_MS, remaining), call);
+    }
+  }
+
+  /** Sleeps between two looks, in short steps where the person's message ends the pause. */
+  async #pause(ms: number, call: TargetCall): Promise<void> {
+    const step = call.personWrote === undefined ? ms : WAIT_POLL_MS;
+    for (let left = ms; left > 0; left -= step) {
+      await this.#sleep(Math.min(step, left), call.signal);
+      if (call.signal?.aborted === true || call.personWrote?.() === true) return;
     }
   }
 
@@ -759,18 +778,24 @@ export class SiblingThreadsService {
       const state: SiblingThreadState =
         fetched.response.state === "waiting" ? "waiting-for-person" : fetched.response.state;
       const remaining = deadline - this.#now();
-      if (state !== "working" || remaining <= 0) {
+      const working = state === "working";
+      const personWrote = working && call.personWrote?.() === true;
+      if (!working || personWrote || remaining <= 0) {
         const answer = decodeSiblingThreadsToolResult({
           status: "waited",
           reference,
           state,
         });
-        return await this.#journaledRemote(liveCaller, memberId, threadId, "wait", {
-          answer,
-          providerResult: answer,
-        });
+        const outcome = { answer, providerResult: answer };
+        return await this.#journaledRemote(
+          liveCaller,
+          memberId,
+          threadId,
+          "wait",
+          personWrote ? endedByPerson(outcome) : outcome,
+        );
       }
-      await this.#sleep(Math.min(this.#remoteWaitPollMs, remaining), call.signal);
+      await this.#pause(Math.min(this.#remoteWaitPollMs, remaining), call);
     }
   }
 
@@ -1032,7 +1057,7 @@ export class SiblingThreadsService {
 
 /** The person's wait limit is in the line, so a model asks for no more than it will get. */
 const waitHelpLine = (waitLimitMs: number): string =>
-  `wait blocks until a thread stops working or timeoutMs passes (default ${String(Math.min(DEFAULT_SIBLING_THREAD_WAIT_MS, waitLimitMs) / 1_000)}s, max ${String(waitLimitMs / 1_000)}s; pass untilOutput to also wait for octant_submit_output), returning state only; working means timed out. Under Strict, capped by Settings (default ${String(MAX_SIBLING_THREAD_WAITS_PER_TURN)}).`;
+  `wait blocks until a thread stops, the person writes, or timeoutMs passes (default ${String(Math.min(DEFAULT_SIBLING_THREAD_WAIT_MS, waitLimitMs) / 1_000)}s, max ${String(waitLimitMs / 1_000)}s; untilOutput also awaits octant_submit_output), returning state only; working means timed out. Under Strict, Settings caps it (default ${String(MAX_SIBLING_THREAD_WAITS_PER_TURN)}).`;
 
 const HELP_LINES: Readonly<Record<ThreadsToolOperation, string>> = {
   help: "help returns this text.",
@@ -1630,6 +1655,11 @@ export function createThreadsTools(input: {
   /** The longest one `wait` blocks, in milliseconds, from Settings; absent uses the default (120 s). */
   readonly waitLimitMs?: () => number;
   /**
+   * How many messages the person wrote to the caller's thread since this turn
+   * began. A new one ends a `wait`; absent, only the thread and the time do.
+   */
+  readonly personMessages?: () => number;
+  /**
    * Schedules the move of this thread into a worktree of its own after the
    * turn. Present only for a checkout turn on a checkout the thread shares with
    * its Project; the host asks the person only under Strict below Full access.
@@ -1690,6 +1720,10 @@ export function createThreadsTools(input: {
   const callerThreadId = decodeSiblingThreadId(input.callerThreadId);
   let readsThisTurn = 0;
   let waitsThisTurn = 0;
+  // A helper's wait is its own: what the person writes goes to the thread.
+  const personMessages = () => (input.helper === true ? 0 : (input.personMessages?.() ?? 0));
+  /** The person's messages a wait of this turn has already told the agent of. */
+  let personMessagesTold = 0;
   const allows = (entry: string) => isToolAllowedByAllowlist(input.toolConstraints, entry);
   const profileRefusal = (entry: string) => {
     const decision = decideProfileToolConstraint({
@@ -2917,6 +2951,14 @@ export function createThreadsTools(input: {
       // without that limit would cut a longer wait back to the default.
       const waitDeadlineMs =
         call.operation === "wait" ? Date.now() + (call.timeoutMs ?? 0) : undefined;
+      // Held from the start of the call, so one message ends every wait that is open.
+      const told = personMessagesTold;
+      const personWrote = () => personMessages() > told;
+      const answeredWait = (outcome: SiblingThreadOutcome) => {
+        if (outcome.answer.status === "waited" && outcome.answer.endedBy !== undefined)
+          personMessagesTold = Math.max(personMessagesTold, personMessages());
+        return answered(outcome);
+      };
       try {
         const outcome = await input.service.answer({
           callerThreadId,
@@ -2926,23 +2968,31 @@ export function createThreadsTools(input: {
             ? {}
             : { connectorHistory: input.connectorHistory }),
           ...(signal === undefined ? {} : { signal }),
+          personWrote,
         });
         if (
           call.operation === "wait" &&
           wantsUntilOutput &&
           waitForOutput !== undefined &&
           preAdmittedOutputRead !== undefined &&
-          outcome.answer.status !== "refused"
+          outcome.answer.status === "waited" &&
+          outcome.answer.endedBy === undefined
         ) {
           const remainingMs =
             waitDeadlineMs === undefined ? 0 : Math.max(0, waitDeadlineMs - Date.now());
+          const forPerson = new AbortController();
+          const looking = setInterval(() => {
+            if (personWrote()) forPerson.abort();
+          }, WAIT_POLL_MS);
           const out = await waitForOutput(
             {
               reference: call.reference,
               timeoutMs: remainingMs,
             },
-            signal,
-          );
+            signal === undefined ? forPerson.signal : AbortSignal.any([signal, forPerson.signal]),
+          ).finally(() => clearInterval(looking));
+          if (!out.submitted && forPerson.signal.aborted)
+            return answeredWait(endedByPerson(outcome));
           if (out.submitted) {
             // Re-verify text-read admission after waiting in case Project policy
             // changed while the caller was waiting for structured output.
@@ -2986,7 +3036,7 @@ export function createThreadsTools(input: {
             });
           }
         }
-        return answered(outcome);
+        return answeredWait(outcome);
       } catch {
         // A host fact that does not fit the contract is the host's failure,
         // and it is answered as one rather than thrown at the provider.
@@ -3087,6 +3137,13 @@ interface TargetCall {
   readonly reference: string;
   readonly connectorHistory: SiblingConnectorSharing | undefined;
   readonly signal: AbortSignal | undefined;
+  readonly personWrote?: (() => boolean) | undefined;
+}
+
+/** A `wait` answer as it reads when the person's message ended the wait. */
+function endedByPerson(outcome: SiblingThreadOutcome): SiblingThreadOutcome {
+  const answer = decodeSiblingThreadsToolResult({ ...outcome.answer, endedBy: "person-message" });
+  return { answer, providerResult: { ...answer, note: PERSON_WROTE_NOTE } };
 }
 
 /**

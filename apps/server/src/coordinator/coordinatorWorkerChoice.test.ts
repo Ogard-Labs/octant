@@ -4,6 +4,7 @@ import {
   decodeWindowId,
   type CheckoutThreadCommand,
   type CheckoutSettings,
+  type MessageSender,
   type ThreadWithCheckout,
   type NativeHarnessSlot,
   type NativeHarnessSlotCandidate,
@@ -115,7 +116,11 @@ function harness(
   ]);
   const executed: Array<{ readonly command: CheckoutThreadCommand; readonly context: unknown }> =
     [];
-  const hostTurns: Array<{ readonly threadId: string; readonly prompt: string }> = [];
+  const hostTurns: Array<{
+    readonly threadId: string;
+    readonly prompt: string;
+    readonly worker?: MessageSender["worker"];
+  }> = [];
   const proposals: Array<{ readonly workerOptions: Record<string, unknown> }> = [];
   const downMarks: string[] = [];
   const moves: Array<{
@@ -172,13 +177,13 @@ function harness(
       }
       throw new Error("unexpected command");
     },
-    startHostTurn: async (threadId, prompt) => {
+    startHostTurn: async (threadId, prompt, { worker }) => {
       if (self.refuseHostTurns !== undefined) {
         hostTurns.push({ threadId: String(threadId), prompt });
         return { status: "refused", message: self.refuseHostTurns };
       }
       turnCount += 1;
-      hostTurns.push({ threadId: String(threadId), prompt });
+      hostTurns.push({ threadId: String(threadId), prompt, worker });
       const operationId = `turn-${String(turnCount)}`;
       self.latest.set(String(threadId), operationId);
       return { status: "started", operationId };
@@ -1074,7 +1079,10 @@ describe("continuing a running worker on its role's fallback", () => {
     expect(context).not.toContain("A title an agent wrote");
     expect(h.marked.size).toBe(0);
     // The notice woke the idle coordinator under the ordinary wake bounds.
-    expect(h.hostTurns.some((turn) => turn.threadId === COORDINATOR)).toBe(true);
+    expect(h.hostTurns.find((turn) => turn.threadId === COORDINATOR)?.worker).toEqual({
+      threadId: WORKER,
+      change: "changed-model",
+    });
   });
 
   it("treats a refused continuing turn as an ordinary refusal: moved, told, and no turn", async () => {
