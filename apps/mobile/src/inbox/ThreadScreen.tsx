@@ -755,13 +755,13 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const toolsOff = listedToolsOff || confirmedToolsOff;
   // A search hit or older list can lack the flag. Wait for the thread itself,
   // including a saved page, before offering a composer or accepting a share.
-  const checkingChat =
+  const checkingFolderlessThread =
     mode === THREAD_ROUTE.text &&
     !toolsOff &&
     !offlineDemo &&
     !shownFolderlessThread &&
     (!unreachable || saved.checking);
-  const historyOnly = toolsOff || checkingChat || awaitingLiveRead;
+  const historyOnly = toolsOff || checkingFolderlessThread || awaitingLiveRead;
   const fullView = !historyOnly && activeSurface !== "conversation" && !viewFloating;
   const reader = unreachable ? lastStanding : standing;
   const unavailable =
@@ -1069,7 +1069,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const receiveStagedAttachments = threadAttachments.receiveStagedAttachments;
   useEffect(() => {
     void handoffVersion;
-    if (selected === undefined || checkingChat || fromMemory || reopenRefused) return;
+    if (selected === undefined || checkingFolderlessThread || fromMemory || reopenRefused) return;
     const handoff = takeThreadHandoff({
       hostId: selected.hostId,
       mode: selected.mode,
@@ -1093,7 +1093,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
       receiveStagedAttachments(handoff.attachments);
     }
   }, [
-    checkingChat,
+    checkingFolderlessThread,
     fromMemory,
     handoffVersion,
     reopenRefused,
@@ -2442,7 +2442,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
               ? { kind: "details" }
               : undefined,
     restore: (sheet) => {
-      if (historyOnly) return (checkingChat || fromMemory) && !error ? "pending" : undefined;
+      if (historyOnly)
+        return (checkingFolderlessThread || fromMemory) && !error ? "pending" : undefined;
       if (sheet.kind === "details") {
         setDetailsOpen(true);
         return;
@@ -3457,7 +3458,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
   // Why this page only reads, once the computer has said so. Until then the
   // strip speaks for the connection.
   const accessReason =
-    toolsOff || (hostHealth === "ready" && !standing.checking && !accessHeld && !checkingChat)
+    toolsOff ||
+    (hostHealth === "ready" && !standing.checking && !accessHeld && !checkingFolderlessThread)
       ? composerAccess.reason
       : undefined;
   const runningSince =

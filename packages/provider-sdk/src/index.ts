@@ -1,4 +1,4 @@
-export * from "./chatConformance";
+export * from "./threadConformance";
 export * from "./conformance";
 export * from "./contextFacts";
 export * from "./contextFactsConformance";

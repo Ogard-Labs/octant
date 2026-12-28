@@ -1403,7 +1403,7 @@ export async function createMobileFolderlessThread(input: {
  * Apply a host-advertised provider/model to an existing text thread before the
  * next turn. Returns the updated thread (version bumped).
  */
-export async function changeMobileChatProvider(input: {
+export async function changeMobileFolderlessProvider(input: {
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;
   readonly expectedVersion: number;
@@ -1490,7 +1490,7 @@ export async function createMobileTextThreadWithFirstTurn(input: {
       thread.modelId !== input.modelId ||
       input.modelOptionValues !== undefined)
   ) {
-    thread = await changeMobileChatProvider({
+    thread = await changeMobileFolderlessProvider({
       transport: input.transport,
       threadId: thread.id,
       expectedVersion: thread.version,
@@ -1544,7 +1544,7 @@ export async function sendMobileFolderlessTurn(input: {
   }
   let expectedVersion = input.expectedVersion;
   if (input.providerInstanceId !== undefined && input.modelId !== undefined) {
-    const updated = await changeMobileChatProvider({
+    const updated = await changeMobileFolderlessProvider({
       transport: input.transport,
       threadId: input.threadId,
       expectedVersion,

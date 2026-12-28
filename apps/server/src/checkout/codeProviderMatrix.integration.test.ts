@@ -1,6 +1,6 @@
 import type { ProviderDriverKind } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
-import { readProviderConformanceEvidence } from "../providers/chatProviderMatrixEvidence.test-support";
+import { readProviderConformanceEvidence } from "../providers/folderlessProviderMatrixEvidence.test-support";
 
 import "../providers/acpConformance.test";
 import "../providers/amazonBedrockConformance.test";

@@ -45,7 +45,7 @@ export interface NavigatorAssistantThreadFacts {
  * maps onto a Chat command a user could have issued, and Chat keeps its own
  * server-side authority, capacity, and provider checks on every one of them.
  */
-export interface NavigatorAssistantChatPort {
+export interface NavigatorAssistantThreadPort {
   /**
    * Create the conversation at the id the durable binding already claims.
    * Navigator owns the id so the claim can be journaled before anything is
@@ -71,7 +71,7 @@ export interface NavigatorAssistantServiceDependencies {
   /** The persisted Navigator settings section, read fresh on every request. */
   readonly readSettings: () => NavigatorAssistantSettings;
   readonly bindings: NavigatorAssistantBindingStore;
-  readonly [THREAD_ROUTE.text]: NavigatorAssistantChatPort;
+  readonly [THREAD_ROUTE.text]: NavigatorAssistantThreadPort;
   /**
    * The host's observed facts for one model, or `undefined` when the model has
    * not been observed. Unobserved normalizes to `unknown`, never to supported.

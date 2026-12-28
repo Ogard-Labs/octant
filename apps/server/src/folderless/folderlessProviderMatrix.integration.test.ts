@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  readChatProviderMatrixEvidence,
+  readFolderlessProviderMatrixEvidence,
   type RegisteredProviderDriverKind,
-} from "../providers/chatProviderMatrixEvidence.test-support";
+} from "../providers/folderlessProviderMatrixEvidence.test-support";
 
 import "../providers/acpConformance.test";
 import "../providers/amazonBedrockConformance.test";
@@ -103,7 +103,7 @@ describe("Chat provider matrix", () => {
 
     for (const driverKind of registeredProviderDriverKinds) {
       if (CHAT_OUTCOMES[driverKind] === "unavailable") continue;
-      expect(readChatProviderMatrixEvidence(driverKind)).toMatchObject({
+      expect(readFolderlessProviderMatrixEvidence(driverKind)).toMatchObject({
         providerKind: driverKind,
         streamingOrHonestDegradation: true,
         attachmentCapabilityHonest: true,

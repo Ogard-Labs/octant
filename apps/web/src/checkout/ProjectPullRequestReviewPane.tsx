@@ -65,7 +65,10 @@ export interface ProjectPullRequestReviewPaneProps {
   readonly freshness: CodeProjectPullRequestFreshness;
   readonly linkedThreads: ReadonlyArray<CodeProjectPullRequestLinkedThread>;
   readonly onOpenLinkedThread?: (thread: CodeProjectPullRequestLinkedThread) => void;
-  readonly onOpenChat?: (detail: CodeProjectPullRequestDetailObserved, question?: string) => void;
+  readonly onOpenReviewThread?: (
+    detail: CodeProjectPullRequestDetailObserved,
+    question?: string,
+  ) => void;
   readonly onMerge?: (
     method: CodeProjectPullRequestMergeMethod,
     headSha: string,
@@ -380,9 +383,9 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
           </p>
         </div>
         <div className="code-pr-review__actions">
-          {props.onOpenChat === undefined ? null : (
+          {props.onOpenReviewThread === undefined ? null : (
             <OctantButton
-              onClick={() => props.onOpenChat?.(detail)}
+              onClick={() => props.onOpenReviewThread?.(detail)}
               size="sm"
               type="button"
               variant="secondary"

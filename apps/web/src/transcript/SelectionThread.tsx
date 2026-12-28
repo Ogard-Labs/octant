@@ -53,14 +53,14 @@ export function SelectionThreadScope(props: {
   readonly mode: FolderBoundRoute;
   readonly projectId: ProjectId | undefined;
   /** Adds selected reply text to this thread's own composer as a quote chip. */
-  readonly onAddToChat?: ((text: string, source?: ResultQuoteSource) => void) | undefined;
+  readonly onAddToThread?: ((text: string, source?: ResultQuoteSource) => void) | undefined;
   readonly children: ReactNode;
 }) {
   const start = useContext(SelectionThreadStarterContext);
-  const { mode, projectId, onAddToChat } = props;
+  const { mode, projectId, onAddToThread } = props;
   const quote = useMemo(
     () => [
-      ...(onAddToChat === undefined ? [] : [{ label: "Add to thread", run: onAddToChat }]),
+      ...(onAddToThread === undefined ? [] : [{ label: "Add to thread", run: onAddToThread }]),
       ...(start === undefined || projectId === undefined
         ? []
         : [
@@ -71,7 +71,7 @@ export function SelectionThreadScope(props: {
             },
           ]),
     ],
-    [mode, projectId, start, onAddToChat],
+    [mode, projectId, start, onAddToThread],
   );
   return (
     <QuoteSelectionContext.Provider value={quote}>{props.children}</QuoteSelectionContext.Provider>
@@ -100,14 +100,14 @@ export function SelectionThreadSurface(props: {
 }) {
   const actions = useContext(QuoteSelectionContext);
   const { resultSource, onResultQuote } = props;
-  const addToChat =
+  const addToThread =
     onResultQuote ?? actions.find((action) => action.label === "Add to thread")?.run;
   const quote =
     resultSource === undefined
       ? actions
-      : addToChat === undefined
+      : addToThread === undefined
         ? []
-        : [{ label: "Add to thread", run: (text: string) => addToChat(text, resultSource) }];
+        : [{ label: "Add to thread", run: (text: string) => addToThread(text, resultSource) }];
   const containerRef = useRef<HTMLDivElement>(null);
   const offerRef = useRef<HTMLDivElement>(null);
   const [offer, setOffer] = useState("");

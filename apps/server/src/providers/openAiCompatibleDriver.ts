@@ -22,9 +22,9 @@ import {
   type UtcTimestamp,
 } from "@octant/contracts";
 import {
-  unsupportedChatCapabilities,
+  unsupportedThreadCapabilities,
   validateFolderlessTurnInput,
-} from "@octant/provider-sdk/chat-conformance";
+} from "@octant/provider-sdk/thread-conformance";
 import type {
   HarnessEndpointDriver,
   HarnessEndpointRequest,
@@ -138,7 +138,7 @@ const initialCapabilities: ProviderCapabilities = {
   // A rewound checkout thread continues a copy of its own transcript cut back at
   // the last kept turn, so the removed turns never reach the model.
   sessionRollback: "supported",
-  ...unsupportedChatCapabilities,
+  ...unsupportedThreadCapabilities,
 };
 
 export interface OpenAiCompatibleDriverProfile {

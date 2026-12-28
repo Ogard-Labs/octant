@@ -644,7 +644,7 @@ const followUpGoal = {
   version: 1,
 };
 let activatedFollowUps = 0;
-const sentChatPrompts: Array<{ readonly threadId?: unknown; readonly prompt?: unknown }> = [];
+const sentThreadPrompts: Array<{ readonly threadId?: unknown; readonly prompt?: unknown }> = [];
 const followUpSession = {
   ...session,
   send: async (request: { path: string; body?: unknown }) => {
@@ -680,7 +680,7 @@ const followUpSession = {
       return { status: 200, body: { goal: followUpGoal, history: [] } };
     if (request.path === THREAD_COMMAND_PATH.text) {
       const body = request.body as { readonly threadId?: unknown; readonly prompt?: unknown };
-      sentChatPrompts.push({ threadId: body.threadId, prompt: body.prompt });
+      sentThreadPrompts.push({ threadId: body.threadId, prompt: body.prompt });
       return { status: 200, body: { kind: "chat-turn-accepted" } };
     }
     return session.send(request);
@@ -711,17 +711,17 @@ try {
       const expectedPrompts = prompt === "yes" ? 2 : 1;
       await followUpRender.waitFor(
         () =>
-          sentChatPrompts.length === expectedPrompts ||
+          sentThreadPrompts.length === expectedPrompts ||
           followUpRender.captureCharFrame().includes("Left as a suggestion."),
       );
-      if (sentChatPrompts.length !== expectedPrompts)
+      if (sentThreadPrompts.length !== expectedPrompts)
         throw new Error("A follow-up preview consumed a prompt after /goal.");
     }
     if (
-      sentChatPrompts[0]?.threadId !== threadId ||
-      sentChatPrompts[0]?.prompt !== "Summarize what remains" ||
-      sentChatPrompts[1]?.threadId !== threadId ||
-      sentChatPrompts[1]?.prompt !== "yes" ||
+      sentThreadPrompts[0]?.threadId !== threadId ||
+      sentThreadPrompts[0]?.prompt !== "Summarize what remains" ||
+      sentThreadPrompts[1]?.threadId !== threadId ||
+      sentThreadPrompts[1]?.prompt !== "yes" ||
       activatedFollowUps !== 0
     )
       throw new Error("A dismissed follow-up preview consumed an ordinary prompt.");

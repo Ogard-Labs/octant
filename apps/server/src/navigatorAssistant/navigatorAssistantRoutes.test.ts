@@ -18,7 +18,7 @@ import type { NavigatorAssistantBindingStore } from "./navigatorAssistantBinding
 import { createNavigatorAssistantRouteHandler } from "./navigatorAssistantRoutes";
 import {
   NavigatorAssistantService,
-  type NavigatorAssistantChatPort,
+  type NavigatorAssistantThreadPort,
 } from "./navigatorAssistantService";
 
 const capability = { "x-octant-window-capability": "C".repeat(43) };
@@ -49,7 +49,7 @@ function bindingStore(): NavigatorAssistantBindingStore {
   };
 }
 
-function folderlessThreadPort(): NavigatorAssistantChatPort {
+function folderlessThreadPort(): NavigatorAssistantThreadPort {
   let created: ThreadId | undefined;
   let version = 1;
   let providerInstanceId = configured.providerInstanceId;

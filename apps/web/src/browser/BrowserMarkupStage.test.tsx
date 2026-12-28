@@ -28,7 +28,7 @@ async function renderStage(onKeyDown = vi.fn()) {
     <div onKeyDown={onKeyDown}>
       <BrowserMarkupStage
         dataUrl="data:image/png;base64,iVBORw0KGgo="
-        onAddToChat={vi.fn()}
+        onAddToThread={vi.fn()}
         onClose={vi.fn()}
       />
     </div>,
@@ -80,7 +80,7 @@ describe("the drawing stage", () => {
       <ZenRoot active={false} onExit={() => undefined} onToggle={onToggle} zen={<div>Zen</div>}>
         <BrowserMarkupStage
           dataUrl="data:image/png;base64,iVBORw0KGgo="
-          onAddToChat={vi.fn()}
+          onAddToThread={vi.fn()}
           onClose={vi.fn()}
         />
       </ZenRoot>,

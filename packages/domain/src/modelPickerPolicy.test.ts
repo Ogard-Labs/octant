@@ -502,7 +502,7 @@ describe("model picker policy", () => {
       expect(groups[0]!.readiness).toBe("degraded");
     });
 
-    it("sections Work/Code into tool-capable and chat-and-analysis-only", () => {
+    it("sections Work/Code into tool-capable and without-tools", () => {
       const instance = openAiInstance({
         id: "00000000-0000-4000-8000-000000000101",
         displayName: "G",
@@ -522,10 +522,10 @@ describe("model picker policy", () => {
       );
       const sections = groups[0]!.sections.map((s) => s.id);
       expect(sections).toContain("tool-capable");
-      expect(sections).toContain("chat-and-analysis-only");
+      expect(sections).toContain("without-tools");
       const toolSection = groups[0]!.sections.find((s) => s.id === "tool-capable")!;
       expect(toolSection.models.map((m) => String(m.model.id))).toEqual(["tool"]);
-      const chatSection = groups[0]!.sections.find((s) => s.id === "chat-and-analysis-only")!;
+      const chatSection = groups[0]!.sections.find((s) => s.id === "without-tools")!;
       expect(chatSection.models.map((m) => String(m.model.id))).toEqual(["chat"]);
       expect(chatSection.models[0]!.unavailableReason).toBeDefined();
     });
@@ -619,13 +619,11 @@ describe("model picker policy", () => {
         expect.objectContaining({ model: verified, toolCapable: true }),
       ]);
       expect(toolSection?.models[0]!.toolsVerifiable).toBeUndefined();
-      const chatOnly = groups[0]!.sections.find(
-        (section) => section.id === "chat-and-analysis-only",
-      );
-      expect(chatOnly?.models).toEqual([
+      const withoutTools = groups[0]!.sections.find((section) => section.id === "without-tools");
+      expect(withoutTools?.models).toEqual([
         expect.objectContaining({ model: unverified, toolCapable: false, toolsVerifiable: true }),
       ]);
-      expect(chatOnly?.models[0]!.unavailableReason).toMatch(/verify tools/i);
+      expect(withoutTools?.models[0]!.unavailableReason).toMatch(/verify tools/i);
     });
 
     it("does not offer tool verification for a runtime that supplies its own tools", () => {
@@ -1182,19 +1180,23 @@ describe("draft selection selectability", () => {
       displayName: "Tool model",
       capabilityEvidence: toolEvidence("supported"),
     });
-    const chatOnly = model({ id: "chat-only", displayName: "Chat only" });
+    const withoutTools = model({ id: "chat-only", displayName: "Chat only" });
     const codeGroups = buildModelPickerGroups(
       input({
         mode: "code",
         instances: [gateway],
-        observedByInstance: new Map([[gateway.id, observed(gateway.id, [toolModel, chatOnly])]]),
+        observedByInstance: new Map([
+          [gateway.id, observed(gateway.id, [toolModel, withoutTools])],
+        ]),
       }),
     );
     const chatGroups = buildModelPickerGroups(
       input({
         mode: "chat",
         instances: [gateway],
-        observedByInstance: new Map([[gateway.id, observed(gateway.id, [toolModel, chatOnly])]]),
+        observedByInstance: new Map([
+          [gateway.id, observed(gateway.id, [toolModel, withoutTools])],
+        ]),
       }),
     );
     const selection = (modelId: string) => ({

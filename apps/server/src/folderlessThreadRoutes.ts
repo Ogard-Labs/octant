@@ -294,7 +294,7 @@ export function createFolderlessThreadRouteHandler(
 
     let authenticated: PrincipalRouteContext;
     try {
-      authenticated = authenticateChatRequest({
+      authenticated = authenticateFolderlessRequest({
         request,
         store: dependencies.windowAuthorityStore,
         now: now(),
@@ -1185,7 +1185,7 @@ class FolderlessThreadRouteRejected extends Error {
   }
 }
 
-function authenticateChatRequest(input: {
+function authenticateFolderlessRequest(input: {
   readonly request: Request;
   readonly store: WindowAuthorityStore;
   readonly now: number;

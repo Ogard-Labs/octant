@@ -1,15 +1,15 @@
 import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 import {
-  assertNoOwnedPackagedChatProcesses,
+  assertNoOwnedPackagedThreadProcesses,
   completedAssistantText,
-  createPackagedChatSmokeDirectories,
-  findOwnedPackagedChatProcesses,
+  createPackagedThreadSmokeDirectories,
+  findOwnedPackagedThreadProcesses,
   isFinalizedPackagedAttachment,
   packagedFolderlessThreadEnvironment,
-  startPackagedChatProviderFixture,
+  startPackagedThreadProviderFixture,
   withPackagedFolderlessThreadLifecycle,
-  type PackagedChatProcess,
+  type PackagedThreadProcess,
 } from "./smoke-packaged-chat";
 
 const root = "/tmp/octant-packaged-chat.abc";
@@ -42,7 +42,7 @@ describe("packaged Chat smoke isolation", () => {
   });
 
   it("serves deterministic streamed provider evidence only on loopback", async () => {
-    const fixture = await startPackagedChatProviderFixture();
+    const fixture = await startPackagedThreadProviderFixture();
     try {
       expect(new URL(fixture.baseUrl).hostname).toBe("127.0.0.1");
       await expect(
@@ -64,7 +64,7 @@ describe("packaged Chat smoke isolation", () => {
 
   it("sends the finalized image attachment through the native Ollama modality", async () => {
     const source = await readFile(new URL("./smoke-packaged-chat.ts", import.meta.url), "utf8");
-    const fixture = await startPackagedChatProviderFixture();
+    const fixture = await startPackagedThreadProviderFixture();
     try {
       expect(source).toMatch(/smokeFolderlessTurn\(capability,\s*threadId,\s*attachmentId/);
       expect(source).toContain("attachmentIds: [attachmentId]");
@@ -214,7 +214,7 @@ describe("packaged Chat smoke isolation", () => {
   });
 
   it("owns separate data, config, scratch, and attachment directories", () => {
-    expect(createPackagedChatSmokeDirectories(root)).toEqual({
+    expect(createPackagedThreadSmokeDirectories(root)).toEqual({
       root,
       dataDirectory: `${root}/data`,
       configDirectory: `${root}/config`,
@@ -224,7 +224,7 @@ describe("packaged Chat smoke isolation", () => {
   });
 
   it("launches with only its isolated filesystem environment", () => {
-    const directories = createPackagedChatSmokeDirectories(root);
+    const directories = createPackagedThreadSmokeDirectories(root);
 
     expect(
       packagedFolderlessThreadEnvironment(
@@ -246,7 +246,7 @@ describe("packaged Chat smoke isolation", () => {
 });
 
 describe("packaged Chat process attribution", () => {
-  const baseline: readonly PackagedChatProcess[] = [
+  const baseline: readonly PackagedThreadProcess[] = [
     { pid: 10, ppid: 1, pgid: 10, command: "/older/Octant" },
     { pid: 11, ppid: 10, pgid: 10, command: "/older/apps/server/dist/main.mjs" },
   ];
@@ -259,14 +259,14 @@ describe("packaged Chat process attribution", () => {
       pgid: app.pgid,
       command: "/package/app/apps/server/dist/main.mjs",
     };
-    const identities = findOwnedPackagedChatProcesses([...baseline, app, server], {
+    const identities = findOwnedPackagedThreadProcesses([...baseline, app, server], {
       appPid: app.pid,
       serverEntry: "/package/app/apps/server/dist/main.mjs",
     });
 
     expect(identities).toEqual({ app, server });
     expect(() =>
-      assertNoOwnedPackagedChatProcesses([...baseline], {
+      assertNoOwnedPackagedThreadProcesses([...baseline], {
         appPid: app.pid,
         processGroup: app.pgid,
         ownedServerPid: server.pid,
@@ -276,7 +276,7 @@ describe("packaged Chat process attribution", () => {
 
   it("rejects a server with only a matching command but no smoke parent identity", () => {
     expect(() =>
-      findOwnedPackagedChatProcesses(
+      findOwnedPackagedThreadProcesses(
         [
           ...baseline,
           { pid: 22, ppid: 1, pgid: 22, command: "/package/app/apps/server/dist/main.mjs" },

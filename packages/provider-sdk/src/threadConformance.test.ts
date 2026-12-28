@@ -12,7 +12,7 @@ import type {
   ProviderSessionId,
   UtcTimestamp,
 } from "@octant/contracts";
-import { validateFolderlessTurnInput } from "./chatConformance";
+import { validateFolderlessTurnInput } from "./threadConformance";
 import { Effect, Stream } from "effect";
 import { describe, expect, it } from "vitest";
 import {
@@ -21,8 +21,8 @@ import {
   providerContextIdentity,
   providerTurnContextDelta,
   renderProviderTurnPrompt,
-  runProviderChatConformance,
-  type ProviderChatConformanceFixture,
+  runProviderThreadConformance,
+  type ProviderThreadConformanceFixture,
   type ProviderConnection,
   type ProviderSessionStart,
   type ProviderTurnInput,
@@ -233,7 +233,7 @@ function makeChatFixture(options?: {
   };
   /** The tool the provider asks for; the offered research tool by default. */
   readonly toolRequest?: { readonly toolName: string; readonly inputJson: string };
-}): ProviderChatConformanceFixture {
+}): ProviderThreadConformanceFixture {
   let acquired = false;
   let released = false;
   const toolRequestId = "tool-request-1";
@@ -425,7 +425,7 @@ function makeChatFixture(options?: {
   };
 }
 
-describe("runProviderChatConformance", () => {
+describe("runProviderThreadConformance", () => {
   it("accepts a known video container only for models that take video", () => {
     const movie = {
       ...folderlessTurn,
@@ -446,7 +446,7 @@ describe("runProviderChatConformance", () => {
   });
 
   it("proves honest supported attachment, tool, and citation behavior", async () => {
-    const evidence = await runProviderChatConformance(makeChatFixture());
+    const evidence = await runProviderThreadConformance(makeChatFixture());
 
     expect(evidence.nativeAttachmentHonest).toBe(true);
     expect(evidence.appManagedToolRoundTrip).toBe(true);
@@ -455,7 +455,7 @@ describe("runProviderChatConformance", () => {
   });
 
   it("answers a tool request before waiting for the provider terminal event", async () => {
-    const result = runProviderChatConformance(
+    const result = runProviderThreadConformance(
       makeChatFixture({ waitForToolAnswerBeforeTerminal: true }),
     );
     const timeout = new Promise<never>((_, reject) => {
@@ -472,7 +472,7 @@ describe("runProviderChatConformance", () => {
   });
 
   it("proves explicit unsupported native attachments before sending", async () => {
-    const evidence = await runProviderChatConformance(
+    const evidence = await runProviderThreadConformance(
       makeChatFixture({
         capabilities: { nativeAttachments: "unsupported" },
         sendFailure: failure("unsupported", "Native attachments are unsupported."),
@@ -484,7 +484,7 @@ describe("runProviderChatConformance", () => {
   });
 
   it("proves explicit unsupported app-managed tools before sending", async () => {
-    const evidence = await runProviderChatConformance(
+    const evidence = await runProviderThreadConformance(
       makeChatFixture({
         capabilities: { appManagedTools: "unsupported" },
         sendFailure: failure("unsupported", "App-managed tools are unsupported."),
@@ -497,19 +497,19 @@ describe("runProviderChatConformance", () => {
 
   it("rejects citation events when citations are unsupported", async () => {
     await expect(
-      runProviderChatConformance(makeChatFixture({ capabilities: { citations: "unsupported" } })),
+      runProviderThreadConformance(makeChatFixture({ capabilities: { citations: "unsupported" } })),
     ).rejects.toThrow(/citations.*unsupported/i);
   });
 
   it("requires a complete native research lifecycle when support is claimed", async () => {
     await expect(
-      runProviderChatConformance(makeChatFixture({ omitResearchCompleted: true })),
+      runProviderThreadConformance(makeChatFixture({ omitResearchCompleted: true })),
     ).rejects.toThrow(/nativeWebResearch.*research-completed/i);
   });
 
   it("does not claim attachment honesty from an ambiguous mixed failure", async () => {
     await expect(
-      runProviderChatConformance(
+      runProviderThreadConformance(
         makeChatFixture({
           capabilities: { appManagedTools: "unsupported" },
           sendFailure: failure("unsupported", "App-managed tools are unsupported."),
@@ -520,7 +520,7 @@ describe("runProviderChatConformance", () => {
 
   it("refuses a provider that asks for a tool the turn did not offer", async () => {
     await expect(
-      runProviderChatConformance(
+      runProviderThreadConformance(
         makeChatFixture({
           toolRequest: { toolName: "octant_unoffered", inputJson: "{}" },
         }),
@@ -550,7 +550,7 @@ describe("runProviderChatConformance", () => {
 
   it("carries the Code language reads to a Plan session and answers one", async () => {
     await expect(
-      runProviderChatConformance(
+      runProviderThreadConformance(
         makeChatFixture({
           checkoutTurn: languageReads,
           toolRequest: {
@@ -564,7 +564,7 @@ describe("runProviderChatConformance", () => {
 
   it("proves a provider without app-managed tools refuses the Code language reads before sending", async () => {
     await expect(
-      runProviderChatConformance(
+      runProviderThreadConformance(
         makeChatFixture({
           capabilities: { appManagedTools: "unsupported" },
           sendFailure: failure("unsupported", "App-managed tools are unsupported."),
@@ -576,7 +576,7 @@ describe("runProviderChatConformance", () => {
 
   it("rejects non-increasing normalized event sequences", async () => {
     await expect(
-      runProviderChatConformance(makeChatFixture({ duplicateTerminalSequence: true })),
+      runProviderThreadConformance(makeChatFixture({ duplicateTerminalSequence: true })),
     ).rejects.toThrow(/event sequence/i);
   });
 });

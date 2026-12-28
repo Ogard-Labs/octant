@@ -49,7 +49,7 @@ describe("CodeTerminalPane", () => {
   });
 
   it("puts the terminal canvas directly under the tool tabs and groups secondary actions", async () => {
-    const onAddSelectionToChat = vi.fn();
+    const onAddSelectionToThread = vi.fn();
     const onOpenAnotherTerminal = vi.fn();
     render(
       <CodeTerminalPane
@@ -57,7 +57,7 @@ describe("CodeTerminalPane", () => {
         createOperationId={() => ids.operation as never}
         executionPolicy="full-access"
         loadRuntime={xtermRuntime("selected output").loadRuntime}
-        onAddSelectionToChat={onAddSelectionToChat}
+        onAddSelectionToThread={onAddSelectionToThread}
         onOpenAnotherTerminal={onOpenAnotherTerminal}
         result={terminalResult}
         scope={scope}
@@ -1566,7 +1566,7 @@ describe("CodeTerminalPane", () => {
   });
 
   it("adds the text selected in the terminal to the chat, fenced", async () => {
-    const onAddSelectionToChat = vi.fn();
+    const onAddSelectionToThread = vi.fn();
     const runtime = xtermRuntime("error: missing token\n");
     render(
       <CodeTerminalPane
@@ -1574,7 +1574,7 @@ describe("CodeTerminalPane", () => {
         createOperationId={() => ids.operation as never}
         executionPolicy="full-access"
         loadRuntime={runtime.loadRuntime}
-        onAddSelectionToChat={onAddSelectionToChat}
+        onAddSelectionToThread={onAddSelectionToThread}
         result={terminalResult}
         scope={scope}
       />,
@@ -1584,11 +1584,11 @@ describe("CodeTerminalPane", () => {
     fireEvent.contextMenu(screen.getByRole("region", { name: "Terminal pane" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Add selection to thread" }));
 
-    expect(onAddSelectionToChat).toHaveBeenCalledWith("error: missing token\n");
+    expect(onAddSelectionToThread).toHaveBeenCalledWith("error: missing token\n");
   });
 
   it("says nothing is selected instead of adding an empty block to the chat", async () => {
-    const onAddSelectionToChat = vi.fn();
+    const onAddSelectionToThread = vi.fn();
     const runtime = xtermRuntime("   ");
     render(
       <CodeTerminalPane
@@ -1596,7 +1596,7 @@ describe("CodeTerminalPane", () => {
         createOperationId={() => ids.operation as never}
         executionPolicy="full-access"
         loadRuntime={runtime.loadRuntime}
-        onAddSelectionToChat={onAddSelectionToChat}
+        onAddSelectionToThread={onAddSelectionToThread}
         result={terminalResult}
         scope={scope}
       />,
@@ -1606,7 +1606,7 @@ describe("CodeTerminalPane", () => {
     fireEvent.contextMenu(screen.getByRole("region", { name: "Terminal pane" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Add selection to thread" }));
 
-    expect(onAddSelectionToChat).not.toHaveBeenCalled();
+    expect(onAddSelectionToThread).not.toHaveBeenCalled();
     expect(await screen.findByText(/Select terminal output first/i)).toBeVisible();
   });
 

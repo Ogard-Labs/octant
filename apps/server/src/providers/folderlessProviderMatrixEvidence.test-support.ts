@@ -1,10 +1,10 @@
 import type { ProviderInstance } from "@octant/contracts";
-import type { ProviderChatConformanceEvidence } from "@octant/provider-sdk/chat-conformance";
+import type { ProviderThreadConformanceEvidence } from "@octant/provider-sdk/thread-conformance";
 import type { ProviderConformanceEvidence } from "@octant/provider-sdk/conformance";
 
 export type RegisteredProviderDriverKind = ProviderInstance["driverKind"];
 
-export interface ChatProviderMatrixEvidence {
+export interface FolderlessProviderMatrixEvidence {
   readonly providerKind: RegisteredProviderDriverKind;
   readonly streamingOrHonestDegradation: boolean;
   readonly attachmentCapabilityHonest: boolean;
@@ -23,7 +23,7 @@ export interface ChatProviderMatrixEvidence {
 
 interface ProviderEvidenceParts {
   provider?: ProviderConformanceEvidence;
-  chat?: ProviderChatConformanceEvidence;
+  thread?: ProviderThreadConformanceEvidence;
 }
 
 const evidenceByProviderKind = new Map<RegisteredProviderDriverKind, ProviderEvidenceParts>();
@@ -38,36 +38,36 @@ export function recordProviderConformanceEvidence(
   });
 }
 
-export function recordProviderChatConformanceEvidence(
+export function recordProviderThreadConformanceEvidence(
   providerKind: RegisteredProviderDriverKind,
-  chat: ProviderChatConformanceEvidence,
+  thread: ProviderThreadConformanceEvidence,
 ): void {
   evidenceByProviderKind.set(providerKind, {
     ...evidenceByProviderKind.get(providerKind),
-    chat,
+    thread,
   });
 }
 
-export function readChatProviderMatrixEvidence(
+export function readFolderlessProviderMatrixEvidence(
   providerKind: RegisteredProviderDriverKind,
-): ChatProviderMatrixEvidence | undefined {
+): FolderlessProviderMatrixEvidence | undefined {
   const parts = evidenceByProviderKind.get(providerKind);
-  if (parts?.provider === undefined || parts.chat === undefined) return undefined;
+  if (parts?.provider === undefined || parts.thread === undefined) return undefined;
 
   return {
     providerKind,
     streamingOrHonestDegradation: parts.provider.streamedInOrder,
-    attachmentCapabilityHonest: parts.chat.nativeAttachmentHonest,
+    attachmentCapabilityHonest: parts.thread.nativeAttachmentHonest,
     researchCapabilityHonest: parts.provider.researchCapabilityHonest,
     normalizedOutcomes: {
       usageCapabilityHonest: parts.provider.usageCapabilityHonest,
       citationsCapabilityHonest: parts.provider.citationsCapabilityHonest,
-      citationsNormalized: parts.chat.citationsNormalized,
-      appManagedToolRoundTrip: parts.chat.appManagedToolRoundTrip,
+      citationsNormalized: parts.thread.citationsNormalized,
+      appManagedToolRoundTrip: parts.thread.appManagedToolRoundTrip,
       interrupted: parts.provider.interrupted,
       resumed: parts.provider.resumed,
       failureClassified: parts.provider.failureClassified,
-      released: parts.provider.released && parts.chat.released,
+      released: parts.provider.released && parts.thread.released,
     },
   };
 }

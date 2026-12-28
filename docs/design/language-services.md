@@ -1156,7 +1156,7 @@ Seatbelt (`codeLanguageServiceProcess.test.ts`,
 egress (`languageServerApprovals.test.ts`, `nativeHarnessEgress.hostile.test.ts`,
 `checkoutThreadRoutes.test.ts`), editor wiring (`MonacoEditorPane.test.tsx`,
 `CheckoutSettingsView.test.tsx`), and `octant_code` provider conformance
-(`chatConformance.test.ts`, `codeOperationRuntime.test.ts`,
+(`threadConformance.test.ts`, `codeOperationRuntime.test.ts`,
 `codeLanguageCoverage.test.ts`, `codeLanguageAgentTools.test.ts`,
 `codeLanguageReferences.test.ts`).
 

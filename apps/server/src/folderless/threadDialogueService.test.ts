@@ -17,12 +17,15 @@ const targetTurnId = "40000000-0000-4000-8000-000000000001";
 
 describe("ThreadDialogueService", () => {
   it("sends to an explicitly mentioned Chat and returns its completed reply", async () => {
-    const executeChat = vi.fn(async () => ({ kind: "turn-created", turn: { id: targetTurnId } }));
+    const executeFolderless = vi.fn(async () => ({
+      kind: "turn-created",
+      turn: { id: targetTurnId },
+    }));
     const service = new ThreadDialogueService({
       resolveFolderlessTargets: async () => [{ threadId: targetThreadId, title: "Target Chat" }],
       readThreadWithoutFolder: () => targetView(),
       isThreadWithoutFolder: (threadId) => threadId === String(targetFolderlessThreadId),
-      executeChat,
+      executeFolderless,
     });
     const tools = service.forThread({
       windowId,
@@ -42,7 +45,7 @@ describe("ThreadDialogueService", () => {
       targetTitle: "Target Chat",
       response: "The parser is using the old token.",
     });
-    expect(executeChat).toHaveBeenCalledWith(
+    expect(executeFolderless).toHaveBeenCalledWith(
       expect.objectContaining({
         kind: THREAD_COMMAND.text.sendTurn,
         threadId: targetThreadId,
@@ -58,12 +61,15 @@ describe("ThreadDialogueService", () => {
   });
 
   it("never offers a Side Chat a way to message the thread it is about", () => {
-    const executeChat = vi.fn(async () => ({ kind: "turn-created", turn: { id: targetTurnId } }));
+    const executeFolderless = vi.fn(async () => ({
+      kind: "turn-created",
+      turn: { id: targetTurnId },
+    }));
     const service = new ThreadDialogueService({
       resolveFolderlessTargets: async () => [{ threadId: targetThreadId, title: "Target Chat" }],
       readThreadWithoutFolder: () => targetView(),
       isThreadWithoutFolder: (threadId) => threadId === String(targetFolderlessThreadId),
-      executeChat,
+      executeFolderless,
       isSideChat: (threadId) => threadId === String(sourceThreadId),
     });
 
@@ -75,16 +81,19 @@ describe("ThreadDialogueService", () => {
     });
 
     expect(tools).toBeUndefined();
-    expect(executeChat).not.toHaveBeenCalled();
+    expect(executeFolderless).not.toHaveBeenCalled();
   });
 
   it("refuses to start a turn in a Side Chat even when it was mentioned", async () => {
-    const executeChat = vi.fn(async () => ({ kind: "turn-created", turn: { id: targetTurnId } }));
+    const executeFolderless = vi.fn(async () => ({
+      kind: "turn-created",
+      turn: { id: targetTurnId },
+    }));
     const service = new ThreadDialogueService({
       resolveFolderlessTargets: async () => [{ threadId: targetThreadId, title: "Target Chat" }],
       readThreadWithoutFolder: () => targetView(),
       isThreadWithoutFolder: (threadId) => threadId === String(targetFolderlessThreadId),
-      executeChat,
+      executeFolderless,
       isSideChat: (threadId) => threadId === String(targetThreadId),
     });
     const tools = service.forThread({
@@ -100,16 +109,19 @@ describe("ThreadDialogueService", () => {
     });
 
     expect(result).toMatchObject({ isError: true, result: { status: "refused" } });
-    expect(executeChat).not.toHaveBeenCalled();
+    expect(executeFolderless).not.toHaveBeenCalled();
   });
 
   it("refuses a target that was not explicitly mentioned", async () => {
-    const executeChat = vi.fn(async () => ({ kind: "turn-created", turn: { id: targetTurnId } }));
+    const executeFolderless = vi.fn(async () => ({
+      kind: "turn-created",
+      turn: { id: targetTurnId },
+    }));
     const service = new ThreadDialogueService({
       resolveFolderlessTargets: async () => [],
       readThreadWithoutFolder: () => targetView(),
       isThreadWithoutFolder: (threadId) => threadId === String(targetFolderlessThreadId),
-      executeChat,
+      executeFolderless,
     });
     const tools = service.forThread({
       windowId,
@@ -125,7 +137,7 @@ describe("ThreadDialogueService", () => {
 
     expect(result?.isError).toBe(true);
     expect(result?.result).toMatchObject({ status: "refused" });
-    expect(executeChat).not.toHaveBeenCalled();
+    expect(executeFolderless).not.toHaveBeenCalled();
   });
 
   it("is offered as octant_ask_thread only when the turn mentions a text thread", async () => {
@@ -137,7 +149,7 @@ describe("ThreadDialogueService", () => {
       resolveFolderlessTargets,
       readThreadWithoutFolder: () => targetView(),
       isThreadWithoutFolder: (threadId) => threadId === String(targetFolderlessThreadId),
-      executeChat: vi.fn(),
+      executeFolderless: vi.fn(),
     });
     const offered = (targetThreadIds: ReadonlyArray<typeof targetThreadId>) =>
       service.forThread({ windowId, sourceThreadId, sourceTitle: "Source Chat", targetThreadIds });
@@ -160,7 +172,7 @@ describe("ThreadDialogueService", () => {
       resolveFolderlessTargets: async () => [],
       readThreadWithoutFolder: () => targetView(),
       isThreadWithoutFolder: (threadId) => threadId === String(targetFolderlessThreadId),
-      executeChat: vi.fn(),
+      executeFolderless: vi.fn(),
     });
 
     expect(
@@ -175,7 +187,7 @@ describe("ThreadDialogueService", () => {
   });
 
   it("returns waiting instead of interrupting an active target Chat", async () => {
-    const executeChat = vi.fn(async () => {
+    const executeFolderless = vi.fn(async () => {
       const error = Object.assign(new Error("A Chat response is already running."), {
         failure: { category: "waiting" },
       });
@@ -185,7 +197,7 @@ describe("ThreadDialogueService", () => {
       resolveFolderlessTargets: async () => [{ threadId: targetThreadId, title: "Target Chat" }],
       readThreadWithoutFolder: () => targetView(),
       isThreadWithoutFolder: (threadId) => threadId === String(targetFolderlessThreadId),
-      executeChat,
+      executeFolderless,
     });
     const tools = service.forThread({
       windowId,
@@ -208,12 +220,15 @@ describe("ThreadDialogueService", () => {
   });
 
   it("imposes no per-turn ask cap outside Strict", async () => {
-    const executeChat = vi.fn(async () => ({ kind: "turn-created", turn: { id: targetTurnId } }));
+    const executeFolderless = vi.fn(async () => ({
+      kind: "turn-created",
+      turn: { id: targetTurnId },
+    }));
     const service = new ThreadDialogueService({
       resolveFolderlessTargets: async () => [{ threadId: targetThreadId, title: "Target Chat" }],
       readThreadWithoutFolder: () => targetView(),
       isThreadWithoutFolder: (threadId) => threadId === String(targetFolderlessThreadId),
-      executeChat,
+      executeFolderless,
       messagesPerTurn: () => 2,
       strict: () => false,
     });
@@ -232,17 +247,20 @@ describe("ThreadDialogueService", () => {
       expect(result?.isError).toBeUndefined();
       expect(result?.result).toMatchObject({ status: "completed" });
     }
-    expect(executeChat).toHaveBeenCalledTimes(5);
+    expect(executeFolderless).toHaveBeenCalledTimes(5);
   });
 
   it("enforces the default three asks and custom configured asks under Strict", async () => {
-    const executeChat = vi.fn(async () => ({ kind: "turn-created", turn: { id: targetTurnId } }));
+    const executeFolderless = vi.fn(async () => ({
+      kind: "turn-created",
+      turn: { id: targetTurnId },
+    }));
     let limit: number | undefined;
     const service = new ThreadDialogueService({
       resolveFolderlessTargets: async () => [{ threadId: targetThreadId, title: "Target Chat" }],
       readThreadWithoutFolder: () => targetView(),
       isThreadWithoutFolder: (threadId) => threadId === String(targetFolderlessThreadId),
-      executeChat,
+      executeFolderless,
       ...(limit === undefined ? {} : { messagesPerTurn: () => limit ?? 3 }),
       strict: () => true,
     });
@@ -275,7 +293,7 @@ describe("ThreadDialogueService", () => {
       resolveFolderlessTargets: async () => [{ threadId: targetThreadId, title: "Target Chat" }],
       readThreadWithoutFolder: () => targetView(),
       isThreadWithoutFolder: (threadId) => threadId === String(targetFolderlessThreadId),
-      executeChat,
+      executeFolderless,
       messagesPerTurn: () => 5,
       strict: () => true,
     });

@@ -1175,9 +1175,7 @@ describe("ComposerModelPicker", () => {
       ]),
       mode: "code",
     });
-    expect(codeGroups[0]?.sections.some((section) => section.id === "chat-and-analysis-only")).toBe(
-      true,
-    );
+    expect(codeGroups[0]?.sections.some((section) => section.id === "without-tools")).toBe(true);
 
     render(<ComposerModelPicker groups={codeGroups} onSelect={vi.fn()} />);
     await user.click(screen.getByRole("button", { name: "Provider and model" }));

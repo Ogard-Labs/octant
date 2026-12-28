@@ -31,7 +31,7 @@ export interface ThreadDialogueServiceOptions {
    * refuse; the call still re-resolves its target on the window's authority.
    */
   readonly isThreadWithoutFolder: (threadId: string) => boolean;
-  readonly executeChat: (
+  readonly executeFolderless: (
     command: unknown,
     context: {
       readonly windowId: WindowId;
@@ -151,7 +151,7 @@ export class ThreadDialogueService {
         const targetThreadId = decodeThreadId(String(target.threadId));
         const targetView = this.#options.readThreadWithoutFolder(targetThreadId);
         const prompt = `Message from thread "${input.sourceTitle}":\n\n${request.message}`;
-        const result = await this.#options.executeChat(
+        const result = await this.#options.executeFolderless(
           {
             kind: THREAD_COMMAND.text.sendTurn,
             threadId: targetThreadId,

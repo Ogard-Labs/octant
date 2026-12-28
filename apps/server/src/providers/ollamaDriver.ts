@@ -8,7 +8,7 @@ import {
   type ProviderTurnInput,
   type UtcTimestamp,
 } from "@octant/contracts";
-import { validateFolderlessTurnInput } from "@octant/provider-sdk/chat-conformance";
+import { validateFolderlessTurnInput } from "@octant/provider-sdk/thread-conformance";
 import type {
   HarnessEndpointDriver,
   HarnessEndpointRequest,

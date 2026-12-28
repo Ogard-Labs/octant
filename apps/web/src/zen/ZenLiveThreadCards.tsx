@@ -110,7 +110,7 @@ function buildCardSurface(
     if (folderlessThreadClient === undefined || folderlessThreadReadCursorStore === undefined)
       return undefined;
     return (
-      <ZenChatCardSurface
+      <ZenFolderlessCardSurface
         folderlessThreadClient={folderlessThreadClient}
         folderlessThreadReadCursorStore={folderlessThreadReadCursorStore}
         {...(clients.providerController === undefined
@@ -174,7 +174,7 @@ function buildCardSurface(
  * The controller is built from this card's thread id, so the card streams its
  * own conversation regardless of what the workspace behind Zen has open.
  */
-function ZenChatCardSurface(props: {
+function ZenFolderlessCardSurface(props: {
   readonly folderlessThreadClient: FolderlessThreadClient;
   readonly folderlessThreadReadCursorStore: FolderlessThreadReadCursorStore;
   readonly providerController?: ZenCardProviderView;

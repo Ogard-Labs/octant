@@ -9,16 +9,16 @@ import {
   runProviderConformance,
   runSessionCompactionConformance,
 } from "@octant/provider-sdk/conformance";
-import { runProviderChatConformance } from "@octant/provider-sdk/chat-conformance";
+import { runProviderThreadConformance } from "@octant/provider-sdk/thread-conformance";
 import { runHarnessEndpointConformance } from "@octant/provider-sdk/harness-endpoint-conformance";
 import { describe, expect, it } from "vitest";
 import type { CompatibleFetch } from "./openAiCompatibleEndpoint";
 import { runOnNativeHarness } from "../harness/nativeHarnessEndpointDriver";
 import { makeOpenAiCompatibleDriver } from "./openAiCompatibleDriver";
 import {
-  recordProviderChatConformanceEvidence,
+  recordProviderThreadConformanceEvidence,
   recordProviderConformanceEvidence,
-} from "./chatProviderMatrixEvidence.test-support";
+} from "./folderlessProviderMatrixEvidence.test-support";
 import { ProviderRuntimeRegistry } from "./providerRuntimeRegistry";
 
 const instanceId = decodeProviderInstanceId("80000000-0000-4000-8000-000000000511");
@@ -125,7 +125,7 @@ describe("OpenAI-compatible provider conformance", () => {
       },
       isReleased: () => released,
     });
-    const chatEvidence = await runProviderChatConformance({
+    const chatEvidence = await runProviderThreadConformance({
       driver,
       probeInput: { instanceId },
       acquireInput: { instanceId, projectRoot: "/tmp/octant-compatible-conformance", mode: "chat" },
@@ -146,7 +146,7 @@ describe("OpenAI-compatible provider conformance", () => {
       isReleased: () => released,
     });
     recordProviderConformanceEvidence("openai-compatible", evidence);
-    recordProviderChatConformanceEvidence("openai-compatible", chatEvidence);
+    recordProviderThreadConformanceEvidence("openai-compatible", chatEvidence);
 
     expect(evidence).toMatchObject({
       capabilityHonest: true,

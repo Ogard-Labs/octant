@@ -36,7 +36,7 @@ import {
   renderContextBesideRequest,
   renderOctantInstructions,
   renderProviderTurnPrompt,
-} from "@octant/provider-sdk/chat-conformance";
+} from "@octant/provider-sdk/thread-conformance";
 import { Schema } from "effect";
 import { agentsToolDefinition } from "../agentRun/agentRunManagedTools";
 import {

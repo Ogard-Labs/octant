@@ -23,7 +23,7 @@ import {
 import { shareMobileThreadSnapshot } from "@octant/client-runtime/thread-export-client";
 import { createMobileThreadVisitorLinksClient } from "@octant/client-runtime/thread-visitor-links-client";
 import {
-  changeMobileChatProvider,
+  changeMobileFolderlessProvider,
   createLocalUsageHistoryClient,
   createMobileTextThreadWithFirstTurn,
   createMobileCodeFromPrompt,
@@ -464,7 +464,7 @@ describe("the sample workspace a store reviewer browses", () => {
     const transport = createMobileMockScenario("full").transports[0]!;
     const before = await loadMobileFolderlessThread(transport, SAMPLE_CHAT_ID);
 
-    const changed = await changeMobileChatProvider({
+    const changed = await changeMobileFolderlessProvider({
       transport,
       threadId: SAMPLE_CHAT_ID,
       expectedVersion: before.thread.version,

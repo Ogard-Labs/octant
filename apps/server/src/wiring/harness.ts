@@ -579,7 +579,8 @@ export function wireHarness(deps: HarnessDependencies) {
     journal: persistence.journal,
     clock: () => new Date().toISOString(),
     uuid: randomUUID,
-    readChatSearxngBaseUrl: () => persistence.readFolderlessSettings()?.settings.searxngBaseUrl,
+    readFolderlessSearxngBaseUrl: () =>
+      persistence.readFolderlessSettings()?.settings.searxngBaseUrl,
     // Search keys sit in the broker's own namespace; a host with no broker
     // has none, and keyed vendors read as Needs key.
     ...(options.credentialBrokerUrl === undefined || options.credentialBrokerToken === undefined

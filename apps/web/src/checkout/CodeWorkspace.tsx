@@ -520,7 +520,7 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
                 : "Project folder"
           }
           {...draftStoreProp(editorDraftsOf(props.controller))}
-          onAddSelectionToChat={(prompt) =>
+          onAddSelectionToThread={(prompt) =>
             props.controller.setPendingDraft(
               appendToResultQuoteDraft(
                 threadDraftScope(THREAD_ROUTE.checkout, String(props.tab.threadId)),
@@ -2102,7 +2102,7 @@ function TerminalWorkspaceSurface(
         {...(providerTab && props.providerProgramName !== undefined
           ? { providerProgramName: props.providerProgramName }
           : {})}
-        onAddSelectionToChat={(selection) =>
+        onAddSelectionToThread={(selection) =>
           props.controller.setPendingDraft(
             appendTerminalSelection(
               props.controller.pendingDraft,

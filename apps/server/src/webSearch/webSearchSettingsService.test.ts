@@ -53,7 +53,7 @@ function openHarness(
     journal,
     clock,
     uuid: randomUUID,
-    readChatSearxngBaseUrl: () => chatAddress.value,
+    readFolderlessSearxngBaseUrl: () => chatAddress.value,
     ...(extra.keys === undefined ? {} : { keys: extra.keys }),
     ...(extra.fetch === undefined ? {} : { fetch: extra.fetch }),
     ...(extra.log === undefined ? {} : { log: extra.log }),
@@ -92,7 +92,7 @@ describe("a provider's own search under an EU only policy", () => {
     const input = {
       researchEnabled: true,
       routing: "automatic" as const,
-      webSearchReady: service.readyWithChatAddress(undefined),
+      webSearchReady: service.readyWithFolderlessAddress(undefined),
       appManagedTools: "supported" as const,
     };
     expect(input.webSearchReady).toBe(true);
@@ -188,7 +188,7 @@ describe("web search settings", async () => {
       source: "migrated",
     });
     expect(service.eligible()).toEqual([]);
-    expect(service.readyWithChatAddress(undefined)).toBe(false);
+    expect(service.readyWithFolderlessAddress(undefined)).toBe(false);
   });
 
   it("journals who changed the list, with the list before and after, and stops reading Chat's address", async () => {
@@ -223,7 +223,7 @@ describe("web search settings", async () => {
     expect(service.eligible().map((entry) => entry.address)).toEqual([
       "https://eu.search.example/",
     ]);
-    expect(service.readyWithChatAddress(undefined)).toBe(true);
+    expect(service.readyWithFolderlessAddress(undefined)).toBe(true);
   });
 
   it("records nothing when the saved list is saved again unchanged", async () => {
@@ -462,7 +462,7 @@ describe("web search keys", () => {
       journal,
       clock,
       uuid: randomUUID,
-      readChatSearxngBaseUrl: () => undefined,
+      readFolderlessSearxngBaseUrl: () => undefined,
       keys,
     });
     await restarted.view();

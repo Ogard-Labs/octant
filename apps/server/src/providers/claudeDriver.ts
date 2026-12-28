@@ -70,9 +70,9 @@ import {
   renderContextBesideRequest,
   renderOctantInstructions,
   renderProviderTurnPrompt,
-  unsupportedChatCapabilities,
+  unsupportedThreadCapabilities,
   validateFolderlessTurnInput,
-} from "@octant/provider-sdk/chat-conformance";
+} from "@octant/provider-sdk/thread-conformance";
 import { Cause, Effect, Exit, Fiber, Option, PubSub, Scope, Stream } from "effect";
 import { claudeOffersTool, isSanitizedFailure, permissionMode } from "./claudeAgentSdkDecoder";
 
@@ -1610,7 +1610,7 @@ const availableCapabilities: ProviderCapabilities = {
   // carries Octant's tools, approvals and hooks inside it, so the process can
   // run on a server Project's server over SSH (`claudeServerProcess.ts`).
   serverPlacement: "supported",
-  ...unsupportedChatCapabilities,
+  ...unsupportedThreadCapabilities,
   appManagedTools: "supported",
 };
 
@@ -1628,7 +1628,7 @@ const unavailableCapabilities: ProviderCapabilities = {
   taskProgress: "unavailable",
   nativeChildAgents: "unsupported",
   harnessAutoReview: "unsupported",
-  ...unsupportedChatCapabilities,
+  ...unsupportedThreadCapabilities,
 };
 
 type ClaudeEnvironmentFactory = (

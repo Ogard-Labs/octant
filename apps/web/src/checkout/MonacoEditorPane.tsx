@@ -127,7 +127,7 @@ export type CodeEditorFileProjection = CodeEditorFileFields &
 export interface MonacoEditorPaneProps {
   readonly checkoutLabel?: string;
   readonly agentResponse?: string;
-  readonly onAddSelectionToChat?: (prompt: string) => void;
+  readonly onAddSelectionToThread?: (prompt: string) => void;
   readonly debugProjectId?: ProjectId;
   /**
    * The language methods are optional: without them the editor keeps
@@ -969,7 +969,7 @@ function AvailableEditor(
     ...(props.client.readLanguage === undefined
       ? []
       : [{ id: "outline", label: "Outline", disabled: !editorReady }]),
-    ...(props.onAddSelectionToChat === undefined
+    ...(props.onAddSelectionToThread === undefined
       ? []
       : [{ id: "send-selection", label: "Send selection to agent", disabled: !editorReady }]),
     { id: "settings", label: "Editor settings", disabled: !editorReady },
@@ -1463,12 +1463,12 @@ function AvailableEditor(
             controlsRef={editorControls}
             toolbar={false}
             ariaLabel={`Editor for ${shownPath}`}
-            {...(props.onAddSelectionToChat === undefined
+            {...(props.onAddSelectionToThread === undefined
               ? {}
               : {
-                  onAddSelectionToChat: (selection: MonacoTextSelection) => {
+                  onAddSelectionToThread: (selection: MonacoTextSelection) => {
                     setAgentSelection({ selection, baseline: draftRef.current });
-                    props.onAddSelectionToChat?.(selectionPrompt(props.file.path, selection));
+                    props.onAddSelectionToThread?.(selectionPrompt(props.file.path, selection));
                   },
                 })}
             viewState={savedView?.kind === "editor" ? savedView : undefined}

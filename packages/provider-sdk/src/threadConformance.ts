@@ -20,7 +20,7 @@ import type {
   ProviderSessionStart,
 } from "./driver";
 
-export interface ProviderChatConformanceFixture {
+export interface ProviderThreadConformanceFixture {
   readonly driver: ProviderDriver;
   readonly probeInput: ProviderProbeInput;
   readonly acquireInput: ProviderAcquireInput;
@@ -30,7 +30,7 @@ export interface ProviderChatConformanceFixture {
   readonly isReleased: () => boolean;
 }
 
-export interface ProviderChatConformanceEvidence {
+export interface ProviderThreadConformanceEvidence {
   readonly nativeAttachmentHonest: boolean;
   readonly appManagedToolRoundTrip: boolean;
   readonly citationsNormalized: boolean;
@@ -51,17 +51,17 @@ const failureCategories = new Set<ProviderFailureCategory>([
   "rate-limited",
 ]);
 
-type ChatCapability = "nativeAttachments" | "nativeWebResearch" | "appManagedTools" | "citations";
+type ThreadCapability = "nativeAttachments" | "nativeWebResearch" | "appManagedTools" | "citations";
 
 const folderlessThreadEventKindsByCapability: ReadonlyArray<
-  readonly [ChatCapability, ReadonlyArray<ProviderRuntimeEvent["kind"]>]
+  readonly [ThreadCapability, ReadonlyArray<ProviderRuntimeEvent["kind"]>]
 > = [
   ["nativeWebResearch", ["research-started", "research-completed"]],
   ["appManagedTools", ["tool-request"]],
   ["citations", ["citation"]],
 ];
 
-export const unsupportedChatCapabilities = {
+export const unsupportedThreadCapabilities = {
   nativeAttachments: "unsupported",
   nativeWebResearch: "unsupported",
   appManagedTools: "unsupported",
@@ -322,7 +322,7 @@ export function unsupportedAnswerTool(
 }
 
 function assertConformance(condition: boolean, message: string): asserts condition {
-  if (!condition) throw new Error(`Provider chat conformance failed: ${message}`);
+  if (!condition) throw new Error(`Provider thread conformance failed: ${message}`);
 }
 
 function failureFromExit<A>(
@@ -365,7 +365,7 @@ function assertSupportedOperation<A>(
       `${operation} is claimed as supported but failed as ${failure.category}`,
     );
     throw new Error(
-      `Provider chat conformance failed: ${operation} is claimed as supported but failed as ${failure.category}`,
+      `Provider thread conformance failed: ${operation} is claimed as supported but failed as ${failure.category}`,
     );
   }
 
@@ -375,7 +375,7 @@ function assertSupportedOperation<A>(
   }
 
   throw new Error(
-    `Provider chat conformance failed: ${operation} reported unknown support ${support}`,
+    `Provider thread conformance failed: ${operation} reported unknown support ${support}`,
   );
 }
 
@@ -465,9 +465,9 @@ function assertFolderlessThreadEventSequence(events: ReadonlyArray<ProviderRunti
   }
 }
 
-export async function runProviderChatConformance(
-  fixture: ProviderChatConformanceFixture,
-): Promise<ProviderChatConformanceEvidence> {
+export async function runProviderThreadConformance(
+  fixture: ProviderThreadConformanceFixture,
+): Promise<ProviderThreadConformanceEvidence> {
   const turn = decodeProviderTurnInput(fixture.turn);
   const evidence = await Effect.runPromise(
     Effect.scoped(

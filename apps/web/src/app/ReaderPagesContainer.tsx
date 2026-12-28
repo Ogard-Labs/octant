@@ -115,7 +115,7 @@ export interface ReaderPagesContainerProps {
     | "openDraftThread"
     | "openInbox"
     | "openLinkedProjectPullRequestThread"
-    | "openProjectPullRequestChat"
+    | "openProjectPullRequestThread"
     | "openProject"
     | "openProjectCreate"
     | "openProjects"
@@ -924,7 +924,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
                 confirmed: true,
               })
         }
-        onOpenChat={actions.openProjectPullRequestChat}
+        onOpenReviewThread={actions.openProjectPullRequestThread}
         onOpenLinkedThread={(thread) =>
           actions.openLinkedProjectPullRequestThread(thread, row.projectId)
         }

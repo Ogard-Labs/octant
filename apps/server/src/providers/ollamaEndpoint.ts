@@ -12,7 +12,7 @@ import {
   type ProviderToolDefinition,
 } from "@octant/contracts";
 import { normalizeOllamaBaseUrl } from "@octant/domain";
-import { unsupportedChatCapabilities } from "@octant/provider-sdk/chat-conformance";
+import { unsupportedThreadCapabilities } from "@octant/provider-sdk/thread-conformance";
 import type { HarnessEndpointMessage } from "@octant/provider-sdk/harness-endpoint";
 import { encodeChatCompletionsTools } from "./openAiToolEncoding";
 
@@ -259,7 +259,7 @@ export async function probeOllama(endpoint: OllamaEndpoint): Promise<OllamaProbe
       ...unsupportedCapabilities,
       // appManagedTools stays "unsupported" for the whole endpoint, as on every
       // harness endpoint: tools follow each model's own Verify tools result.
-      ...unsupportedChatCapabilities,
+      ...unsupportedThreadCapabilities,
       nativeAttachments: vision ? "supported" : "unsupported",
       reasoning: available ? (reasoning ? "unavailable" : "unsupported") : "unavailable",
       usage: "unavailable",

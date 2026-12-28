@@ -572,7 +572,7 @@ function ActiveFile(props: {
         debugProjectId={view.thread.projectId}
         {...draftStoreProp(editorDraftsOf(controller))}
         file={file}
-        onAddSelectionToChat={(prompt) =>
+        onAddSelectionToThread={(prompt) =>
           controller.setPendingDraft(
             appendToResultQuoteDraft(
               threadDraftScope(THREAD_ROUTE.checkout, String(view.thread.id)),

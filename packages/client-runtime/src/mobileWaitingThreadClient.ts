@@ -4,7 +4,7 @@ import type { NewThreadWorkspace, ProviderModelOptionValues } from "@octant/cont
 import { fetchMobileCheckoutProjects, openMobileCheckoutThread } from "./mobileCodeCreateClient";
 import { isPendingThreadCreationReply } from "@octant/contracts/thread-responses";
 import {
-  changeMobileChatProvider,
+  changeMobileFolderlessProvider,
   createMobileFolderlessThread,
   loadMobileFolderlessThread,
   MobileInboxFailure,
@@ -72,7 +72,7 @@ export async function openMobileWaitingThread(input: {
   try {
     const found = await threadExists(transport, thread);
     if (found !== undefined) {
-      if (found === THREAD_ROUTE.text) await chooseChatModel(transport, thread);
+      if (found === THREAD_ROUTE.text) await chooseFolderlessModel(transport, thread);
       return { status: "open", mode: found };
     }
     return { status: "open", mode: await makeThread(transport, thread, input.prompt) };
@@ -132,7 +132,7 @@ async function makeThread(
       threadId: thread.threadId,
       title: threadTitle(prompt),
     });
-    await chooseChatModel(transport, thread);
+    await chooseFolderlessModel(transport, thread);
     return THREAD_ROUTE.text;
   }
   const { projectId } = thread;
@@ -206,7 +206,7 @@ async function modelFor(
 }
 
 /** A thread without a folder starts on the computer's default model. Set the chosen one before any turn. */
-async function chooseChatModel(
+async function chooseFolderlessModel(
   transport: MobileRemoteTransport,
   wanted: MobileWaitingThread,
 ): Promise<void> {
@@ -221,7 +221,7 @@ async function chooseChatModel(
     wanted.modelOptionValues === undefined
   )
     return;
-  await changeMobileChatProvider({
+  await changeMobileFolderlessProvider({
     transport,
     threadId: wanted.threadId,
     expectedVersion: thread.version,

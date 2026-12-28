@@ -79,7 +79,7 @@ describe("SelectionThreadSurface", () => {
       return (
         <SelectionThreadScope
           mode="work"
-          onAddToChat={(text) =>
+          onAddToThread={(text) =>
             setDraft((current) =>
               appendComposerQuote(current, { source: REPLY_QUOTE_SOURCE, text, comment: "" }),
             )

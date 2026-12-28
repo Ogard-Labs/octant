@@ -6,7 +6,7 @@ import type {
   ProviderReadiness,
 } from "@octant/contracts/providers";
 
-export type ChatProviderCapabilityName = keyof ProviderCapabilities;
+export type FolderlessProviderCapabilityName = keyof ProviderCapabilities;
 
 /**
  * What a turn needs from the provider instance it is about to run on.
@@ -22,7 +22,7 @@ export interface FolderlessProviderTurnFacts {
 
 export interface FolderlessProviderTurnRequirements {
   readonly modelId: ProviderModelId;
-  readonly requiredCapabilities: ReadonlyArray<ChatProviderCapabilityName>;
+  readonly requiredCapabilities: ReadonlyArray<FolderlessProviderCapabilityName>;
 }
 
 export type FolderlessProviderTurnRefusal =
@@ -68,7 +68,7 @@ export interface FolderlessProviderFallbackInput {
    */
   readonly preference: FolderlessProviderFallback | undefined;
   readonly activeProviderInstanceId: ProviderInstanceId;
-  readonly requiredCapabilities: ReadonlyArray<ChatProviderCapabilityName>;
+  readonly requiredCapabilities: ReadonlyArray<FolderlessProviderCapabilityName>;
   /** The fallback instance's own observed facts, absent when it could not be observed. */
   readonly candidate: FolderlessProviderTurnFacts | undefined;
 }

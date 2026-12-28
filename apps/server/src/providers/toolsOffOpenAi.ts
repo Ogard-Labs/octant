@@ -1,6 +1,6 @@
 import type { TurnUsage } from "@octant/contracts";
 import { readChatCompletionsUsage } from "./openAiChatCompletions";
-import type { ToolsOffMessage } from "./toolsOffChatEndpoint";
+import type { ToolsOffMessage } from "./toolsOffThreadEndpoint";
 
 type Protocol = "responses" | "chat-completions";
 type Fields = Readonly<Record<string, unknown>>;

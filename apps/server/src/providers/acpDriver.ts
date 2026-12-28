@@ -97,8 +97,8 @@ import {
   renderProviderContextSections,
   renderProviderTurnPrompt,
   textOnlyInputModalities,
-  unsupportedChatCapabilities,
-} from "@octant/provider-sdk/chat-conformance";
+  unsupportedThreadCapabilities,
+} from "@octant/provider-sdk/thread-conformance";
 import { Cause, Effect, Exit, Option, PubSub, Scope, Stream } from "effect";
 import {
   mapAcpNotification,
@@ -417,7 +417,7 @@ function baseCapabilities(
     // Only an agent whose own mode answers its prompts (Mistral Vibe's
     // auto-approve) can be Reviewed's reviewer.
     harnessAutoReview: profile.ownReviewer === true ? "supported" : "unsupported",
-    ...unsupportedChatCapabilities,
+    ...unsupportedThreadCapabilities,
     appManagedTools,
     acpClientCapabilities: "supported",
     nativeSetup: profile.nativeSetupSupport ?? NO_NATIVE_SETUP,

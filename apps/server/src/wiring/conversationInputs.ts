@@ -12,7 +12,7 @@ import {
   type ProviderObservedState,
 } from "@octant/contracts";
 import type { ConversationInputReference } from "@octant/contracts/conversation-inputs";
-import { attachmentMediaTypeToModality } from "@octant/provider-sdk/chat-conformance";
+import { attachmentMediaTypeToModality } from "@octant/provider-sdk/thread-conformance";
 import { textStorageDirectory } from "../attachments/threadAttachmentPaths";
 import { FolderlessAttachmentStore } from "../folderless/folderlessAttachmentStore";
 import { readFolderlessThreadView } from "../folderless/folderlessThreadService";

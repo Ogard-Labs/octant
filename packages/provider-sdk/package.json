@@ -7,7 +7,7 @@
     "./conformance": "./src/conformance.ts",
     "./context-facts": "./src/contextFacts.ts",
     "./context-facts-conformance": "./src/contextFactsConformance.ts",
-    "./chat-conformance": "./src/chatConformance.ts",
+    "./thread-conformance": "./src/threadConformance.ts",
     "./discovery": "./src/discovery.ts",
     "./child-observations": "./src/childObservations.ts",
     "./driver": "./src/driver.ts",

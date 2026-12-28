@@ -1,6 +1,6 @@
 import { OctantButton } from "../ui/base/OctantButton";
 
-export interface ChatOnlyVerifyProps {
+export interface VerifyModelToolsProps {
   /** What the button verifies, for its accessible name: a model, or a whole endpoint. */
   readonly subject: string;
   readonly verifying: boolean;
@@ -14,16 +14,16 @@ export interface ChatOnlyVerifyProps {
  * pickers and Add endpoint name the state and its way out the same way. The
  * check sends one request, which the service may bill.
  */
-export function ChatOnlyVerify(props: ChatOnlyVerifyProps) {
+export function VerifyModelTools(props: VerifyModelToolsProps) {
   return (
-    <span className="chat-only-verify">
+    <span className="verify-model-tools">
       <span
-        className="chat-only-verify__label"
+        className="verify-model-tools__label"
         title="Octant hasn't seen this model call a tool, so it answers without Octant's tools."
       >
         No tools
       </span>
-      <span aria-hidden="true" className="chat-only-verify__separator">
+      <span aria-hidden="true" className="verify-model-tools__separator">
         ·
       </span>
       <OctantButton

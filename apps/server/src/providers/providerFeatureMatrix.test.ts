@@ -8,7 +8,7 @@ import {
   isRetiredProviderDriverKind,
 } from "@octant/contracts";
 import { isMediaProfileDriverKind, providerCatalogCapabilities } from "@octant/domain";
-import { unsupportedChatCapabilities } from "@octant/provider-sdk/chat-conformance";
+import { unsupportedThreadCapabilities } from "@octant/provider-sdk/thread-conformance";
 import { describe, expect, it } from "vitest";
 
 /**
@@ -141,9 +141,9 @@ function declaredCapabilities(
     if (entry.startsWith("...")) {
       const name = entry.slice(3).trim();
       const spread =
-        name === "unsupportedChatCapabilities"
+        name === "unsupportedThreadCapabilities"
           ? new Map<string, Declaration>(
-              Object.entries(unsupportedChatCapabilities).map(([key, value]) => [key, value]),
+              Object.entries(unsupportedThreadCapabilities).map(([key, value]) => [key, value]),
             )
           : declaredCapabilities(file, [`const ${name} = {`]);
       for (const [key, value] of spread) values.set(key, value);

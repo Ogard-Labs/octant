@@ -6,16 +6,16 @@ import {
   type ProviderRuntimeEvent,
 } from "@octant/contracts";
 import { runProviderConformance } from "@octant/provider-sdk/conformance";
-import { runProviderChatConformance } from "@octant/provider-sdk/chat-conformance";
+import { runProviderThreadConformance } from "@octant/provider-sdk/thread-conformance";
 import { runHarnessEndpointConformance } from "@octant/provider-sdk/harness-endpoint-conformance";
 import { Effect, Fiber, Stream } from "effect";
 import { describe, expect, it } from "vitest";
 import { runOnNativeHarness } from "../harness/nativeHarnessEndpointDriver";
 import { makeOllamaDriver } from "./ollamaDriver";
 import {
-  recordProviderChatConformanceEvidence,
+  recordProviderThreadConformanceEvidence,
   recordProviderConformanceEvidence,
-} from "./chatProviderMatrixEvidence.test-support";
+} from "./folderlessProviderMatrixEvidence.test-support";
 import type { OllamaFetch } from "./ollamaEndpoint";
 import { ProviderRuntimeRegistry } from "./providerRuntimeRegistry";
 
@@ -124,7 +124,7 @@ describe("Ollama provider conformance", () => {
       },
       isReleased: () => registry.activeSessionCount(instanceId) === 0,
     });
-    const chatEvidence = await runProviderChatConformance({
+    const chatEvidence = await runProviderThreadConformance({
       driver,
       probeInput: { instanceId },
       acquireInput: {
@@ -149,7 +149,7 @@ describe("Ollama provider conformance", () => {
       isReleased: () => registry.activeSessionCount(instanceId) === 0,
     });
     recordProviderConformanceEvidence("ollama", evidence);
-    recordProviderChatConformanceEvidence("ollama", chatEvidence);
+    recordProviderThreadConformanceEvidence("ollama", chatEvidence);
 
     expect(evidence).toEqual({
       probed: true,

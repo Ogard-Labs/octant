@@ -223,7 +223,7 @@ export function wireZen(deps: ZenDependencies) {
     localHostId: LOCAL_HOST_ID,
     threadCatalog: zenThreadCatalog,
     uuid: randomUUID,
-    assistantChat: {
+    assistantThread: {
       // Zen's assistant is a front on the host's one Navigator conversation,
       // not a conversation of its own. Opening runs through Navigator's own
       // `open-conversation` command so an unconfigured Navigator refuses

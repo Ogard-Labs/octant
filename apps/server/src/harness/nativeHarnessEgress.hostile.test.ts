@@ -102,7 +102,7 @@ import {
 } from "./nativeHarnessWebFetch";
 import { harnessWebSearch } from "./nativeHarnessWebSearch";
 import { searchWebSearchBackends } from "../webSearch/webSearchBackends";
-import { webSearchSettingsFromChatAddress } from "@octant/domain";
+import { webSearchSettingsFromFolderlessAddress } from "@octant/domain";
 import { MIGRATED_SEARXNG_ENTRY_ID } from "../webSearch/webSearchSettingsService";
 import { createNativeHarnessShell } from "./nativeHarnessShell";
 
@@ -405,13 +405,13 @@ async function hostileCodeLead(options: {
     resolveWebSearch: () =>
       harnessWebSearch({
         readEligible: () =>
-          webSearchSettingsFromChatAddress(
+          webSearchSettingsFromFolderlessAddress(
             `http://127.0.0.1:${search.port}/`,
             MIGRATED_SEARXNG_ENTRY_ID,
           ).backends,
         search: (input) =>
           searchWebSearchBackends({
-            backends: webSearchSettingsFromChatAddress(
+            backends: webSearchSettingsFromFolderlessAddress(
               `http://127.0.0.1:${search.port}/`,
               MIGRATED_SEARXNG_ENTRY_ID,
             ).backends,

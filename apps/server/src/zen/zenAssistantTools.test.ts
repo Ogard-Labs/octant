@@ -127,7 +127,7 @@ async function boundAssistantFixture() {
     } as never,
     localHostId: LOCAL_HOST_ID,
     uuid: () => "00000000-0000-4000-8000-000000000035",
-    assistantChat: {
+    assistantThread: {
       create: async () => conversation,
       read: (id) =>
         String(id) === String(conversation.id)

@@ -30,7 +30,7 @@ import {
   createOwnOpenCodeProfile,
   createPrivateOpenCodeProfile,
   makeOpenCodeProcessLive,
-  OPENCODE_CHAT_PLAN_REFUSAL,
+  OPENCODE_FOLDERLESS_PLAN_REFUSAL,
   OPENCODE_UPGRADE_MESSAGE,
   openCodeServerArgs,
   projectOpenCodeRuntimeConfig,
@@ -1094,7 +1094,7 @@ describe("OpenCodeProcessPort", () => {
       );
       expect(refused).toMatchObject({
         category: "unsupported",
-        message: OPENCODE_CHAT_PLAN_REFUSAL,
+        message: OPENCODE_FOLDERLESS_PLAN_REFUSAL,
       });
       expect(servePrepared).toBe(false);
     }

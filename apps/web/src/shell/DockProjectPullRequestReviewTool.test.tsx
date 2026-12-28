@@ -143,20 +143,20 @@ describe("DockProjectPullRequestReviewTool", () => {
   });
 
   it("offers to continue the review in a text thread", async () => {
-    const onOpenChat = vi.fn();
+    const onOpenReviewThread = vi.fn();
     render(
       <DockProjectPullRequestReviewTool
-        onOpenChat={onOpenChat}
+        onOpenReviewThread={onOpenReviewThread}
         load={async () => detailView()}
         query={query}
         refresh={async () => detailView()}
       />,
     );
 
-    await waitFor(() => expect(onOpenChat).not.toHaveBeenCalled());
+    await waitFor(() => expect(onOpenReviewThread).not.toHaveBeenCalled());
     await screen.findByText("Adds manual refresh.", { selector: "p" });
     screen.getByRole("button", { name: "Open thread" }).click();
-    expect(onOpenChat).toHaveBeenCalledOnce();
+    expect(onOpenReviewThread).toHaveBeenCalledOnce();
   });
 
   it("requires confirmation before merging a fresh mergeable pull request", async () => {
@@ -872,7 +872,7 @@ describe("a GitLab merge request in the review", () => {
       }),
     );
     const onMerge = vi.fn();
-    const onOpenChat = vi.fn();
+    const onOpenReviewThread = vi.fn();
     const loadSwitches = vi.fn();
     render(
       <DockProjectPullRequestReviewTool
@@ -882,7 +882,7 @@ describe("a GitLab merge request in the review", () => {
         loadActionContext={loadActionContext}
         loadSwitches={loadSwitches}
         onMerge={onMerge}
-        onOpenChat={onOpenChat}
+        onOpenReviewThread={onOpenReviewThread}
         onSendLineNotes={vi.fn()}
         onUnlinkFromThread={vi.fn()}
         pullRequestReviewClient={pullRequestReviewClient}

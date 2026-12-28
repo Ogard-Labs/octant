@@ -12,7 +12,7 @@ import {
   type ProviderFailure,
 } from "@octant/contracts";
 import { amazonBedrockSigningScope } from "@octant/domain";
-import { runProviderChatConformance } from "@octant/provider-sdk/chat-conformance";
+import { runProviderThreadConformance } from "@octant/provider-sdk/thread-conformance";
 import {
   encodeCloudIamCredential,
   type CloudIamHost,
@@ -28,9 +28,9 @@ import { makeAmazonBedrockDriver } from "./amazonBedrockDriver";
 import type { BedrockFetch } from "./bedrockConverse";
 import { converseStreamResponse, textReply } from "./bedrockConverse.test-support";
 import {
-  recordProviderChatConformanceEvidence,
+  recordProviderThreadConformanceEvidence,
   recordProviderConformanceEvidence,
-} from "./chatProviderMatrixEvidence.test-support";
+} from "./folderlessProviderMatrixEvidence.test-support";
 import { ProviderRuntimeRegistry } from "./providerRuntimeRegistry";
 
 const instanceId = decodeProviderInstanceId("80000000-0000-4000-8000-000000000a21");
@@ -171,7 +171,7 @@ describe("Amazon Bedrock provider conformance", () => {
       },
       isReleased: () => released,
     });
-    const chatEvidence = await runProviderChatConformance({
+    const chatEvidence = await runProviderThreadConformance({
       driver,
       probeInput: { instanceId },
       acquireInput: { instanceId, projectRoot: "/tmp/octant-bedrock-conformance", mode: "chat" },
@@ -192,7 +192,7 @@ describe("Amazon Bedrock provider conformance", () => {
       isReleased: () => released,
     });
     recordProviderConformanceEvidence("amazon-bedrock", evidence);
-    recordProviderChatConformanceEvidence("amazon-bedrock", chatEvidence);
+    recordProviderThreadConformanceEvidence("amazon-bedrock", chatEvidence);
 
     expect(evidence).toMatchObject({
       capabilityHonest: true,

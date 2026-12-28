@@ -259,7 +259,7 @@ import type {
 import {
   folderlessProviderServesTurn,
   selectFolderlessProviderFallback,
-  type ChatProviderCapabilityName,
+  type FolderlessProviderCapabilityName,
   type FolderlessProviderTurnFacts,
 } from "@octant/domain/folderless-provider-fallback-policy";
 import {
@@ -316,7 +316,7 @@ import {
 import {
   attachmentMediaTypeToModality,
   validateFolderlessTurnInput,
-} from "@octant/provider-sdk/chat-conformance";
+} from "@octant/provider-sdk/thread-conformance";
 import {
   contextSourceKey,
   ContextHarnessError,
@@ -608,7 +608,7 @@ function providerTurnFacts(
  * — including `automatic`, which may land on either — so the route decision is
  * the single check a candidate has to pass.
  */
-const FOLDERLESS_TURN_REQUIRED_CAPABILITIES: ReadonlyArray<ChatProviderCapabilityName> = [
+const FOLDERLESS_TURN_REQUIRED_CAPABILITIES: ReadonlyArray<FolderlessProviderCapabilityName> = [
   "streaming",
 ];
 
@@ -965,7 +965,7 @@ export interface FolderlessThreadServiceOptions {
    * the SearXNG address Chat settings hold or are saving. Absent, the address
    * alone decides, as the list reads before its person saves one.
    */
-  readonly webSearchReady?: (chatSearxngBaseUrl: string | undefined) => boolean;
+  readonly webSearchReady?: (folderlessSearxngBaseUrl: string | undefined) => boolean;
   readonly threadWork: ThreadWorkService;
   readonly turnTimeoutMs?: number;
   /**
@@ -1574,7 +1574,7 @@ export class FolderlessThreadService {
   readonly #awaitsHarnessApproval?: (threadId: string) => boolean;
   readonly #unfinishedWork: FolderlessThreadServiceOptions["unfinishedWork"];
   readonly #researchRouter: ResearchRouter;
-  readonly #webSearchReady: (chatSearxngBaseUrl: string | undefined) => boolean;
+  readonly #webSearchReady: (folderlessSearxngBaseUrl: string | undefined) => boolean;
   readonly #contextMaintenanceTimeoutMs?: number;
   readonly #contextMaintenanceShutdownTimeoutMs?: number;
   readonly #providerChangeProbeSettleMs: number;
@@ -8123,7 +8123,7 @@ export class FolderlessThreadService {
   #mapProviderProbeFailure(error: unknown): FolderlessThreadServiceError {
     if (error instanceof FolderlessThreadServiceError) return error;
     if (this.#isProviderFailure(error)) {
-      return new FolderlessThreadServiceError(this.#mapProviderFailureToChat(error));
+      return new FolderlessThreadServiceError(this.#mapProviderFailureToFolderless(error));
     }
     return this.#unavailable();
   }
@@ -8552,11 +8552,11 @@ export class FolderlessThreadService {
       model,
     );
     if (rejected !== undefined) {
-      throw new FolderlessThreadServiceError(this.#mapProviderFailureToChat(rejected));
+      throw new FolderlessThreadServiceError(this.#mapProviderFailureToFolderless(rejected));
     }
   }
 
-  #mapProviderFailureToChat(failure: ProviderFailure): FolderlessThreadFailure {
+  #mapProviderFailureToFolderless(failure: ProviderFailure): FolderlessThreadFailure {
     const category =
       failure.category === "interrupted"
         ? "interrupted"

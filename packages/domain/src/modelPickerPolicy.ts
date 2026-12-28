@@ -217,7 +217,7 @@ export function pickerCatalogs(group: PickerGroup): ReadonlyArray<string> {
   return [...seen].sort((a, b) => a.localeCompare(b));
 }
 
-export type PickerSectionId = "tool-capable" | "chat-and-analysis-only" | "all-models";
+export type PickerSectionId = "tool-capable" | "without-tools" | "all-models";
 
 export interface PickerSection {
   readonly id: PickerSectionId;
@@ -518,15 +518,15 @@ function sectionModels(
     return allModels.length === 0 ? [] : [{ id: "all-models", label: "Models", models: allModels }];
   }
   const toolCapable: PickerModel[] = [];
-  const chatOnly: PickerModel[] = [];
+  const withoutTools: PickerModel[] = [];
   for (const model of models) {
     const picker = toPickerModel(model, driverKind, verifiedToolModelIds, false);
     if (picker.toolCapable) {
       toolCapable.push(picker);
     } else {
-      chatOnly.push({
+      withoutTools.push({
         ...picker,
-        unavailableReason: chatOnlyReason(model, picker.toolsVerifiable === true),
+        unavailableReason: toolsUnavailableReason(model, picker.toolsVerifiable === true),
       });
     }
   }
@@ -534,11 +534,11 @@ function sectionModels(
   if (toolCapable.length > 0) {
     sections.push({ id: "tool-capable", label: "Tool-capable", models: toolCapable });
   }
-  if (chatOnly.length > 0) {
+  if (withoutTools.length > 0) {
     sections.push({
-      id: "chat-and-analysis-only",
+      id: "without-tools",
       label: "Conversation and analysis only",
-      models: chatOnly,
+      models: withoutTools,
     });
   }
   return sections;
@@ -563,7 +563,7 @@ function toPickerModel(
   };
 }
 
-function chatOnlyReason(model: ProviderModel, verifiable: boolean): string {
+function toolsUnavailableReason(model: ProviderModel, verifiable: boolean): string {
   const toolSupport = resolveCapabilitySupport(
     (model.capabilityEvidence ?? []).filter(({ capability }) => capability === "tool-calling"),
   );

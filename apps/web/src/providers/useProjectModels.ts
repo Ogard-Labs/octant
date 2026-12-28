@@ -38,7 +38,7 @@ export function withProjectModels(
       }));
     if (rows.length === 0) return group;
     const first = group.sections[0];
-    if (first === undefined || first.id === "chat-and-analysis-only") return group;
+    if (first === undefined || first.id === "without-tools") return group;
     return {
       ...group,
       sections: [{ ...first, models: [...rows, ...first.models] }, ...group.sections.slice(1)],

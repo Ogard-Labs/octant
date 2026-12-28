@@ -968,7 +968,7 @@ describe("ZenService Navigator", () => {
       eventStore: { append: vi.fn(), isConcurrencyConflict: () => false } as never,
       localHostId: LOCAL_HOST_ID,
       uuid: () => "00000000-0000-4000-8000-000000000099",
-      assistantChat: { create: vi.fn(), read: () => view },
+      assistantThread: { create: vi.fn(), read: () => view },
       assistantProviderState: () => ({
         providerInstanceId: ids.provider,
         providerLabel: "Local provider",
@@ -1006,7 +1006,7 @@ describe("ZenService Navigator", () => {
         eventStore: { append: vi.fn(), isConcurrencyConflict: () => false } as never,
         localHostId: LOCAL_HOST_ID,
         uuid: () => "00000000-0000-4000-8000-000000000099",
-        assistantChat: { create: vi.fn(), read: () => view },
+        assistantThread: { create: vi.fn(), read: () => view },
         assistantProviderState: () => ({
           providerInstanceId: ids.provider,
           providerLabel: "Local provider",
@@ -1100,7 +1100,7 @@ describe("ZenService Navigator", () => {
       loadSpaceByWindow: () => current,
       eventStore: { append, isConcurrencyConflict: () => false } as never,
       localHostId: LOCAL_HOST_ID,
-      assistantChat: { create, read },
+      assistantThread: { create, read },
       assistantProviderState: () => ({
         providerInstanceId: ids.provider,
         providerLabel: "Local provider",
@@ -1146,7 +1146,7 @@ describe("ZenService Navigator", () => {
       loadSpaceByWindow: () => current,
       eventStore: { append, isConcurrencyConflict: () => false } as never,
       localHostId: LOCAL_HOST_ID,
-      assistantChat: {
+      assistantThread: {
         create,
         read: () => ({ thread, turns: [], contents: [] }) as unknown as FolderlessThreadView,
       },
@@ -1179,7 +1179,7 @@ describe("ZenService Navigator", () => {
         isConcurrencyConflict: () => false,
       } as never,
       localHostId: LOCAL_HOST_ID,
-      assistantChat: { create: vi.fn(), read: () => undefined },
+      assistantThread: { create: vi.fn(), read: () => undefined },
     });
 
     await expect(service.assistantSnapshot(ids.window)).resolves.toMatchObject({
@@ -1211,7 +1211,7 @@ describe("ZenService Navigator", () => {
         isConcurrencyConflict: () => false,
       } as never,
       localHostId: LOCAL_HOST_ID,
-      assistantChat: {
+      assistantThread: {
         create: async () => conversation,
         read: () =>
           ({ thread: conversation, turns: [], contents: [] }) as unknown as FolderlessThreadView,

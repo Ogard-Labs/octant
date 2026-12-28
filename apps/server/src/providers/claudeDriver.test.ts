@@ -23,7 +23,7 @@ import {
 import {
   renderProviderContextSections,
   renderProviderTurnPrompt,
-} from "@octant/provider-sdk/chat-conformance";
+} from "@octant/provider-sdk/thread-conformance";
 import type {
   ProviderBackgroundWork,
   ProviderServerPlacement,

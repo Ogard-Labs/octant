@@ -174,7 +174,7 @@ describe("ModelPicker", () => {
     expect(option).toHaveAccessibleName(/128K context/);
   });
 
-  it("sections Work/Code into tool-capable and chat-and-analysis-only with a reason", () => {
+  it("sections Work/Code into tool-capable and without-tools with a reason", () => {
     const a = openAiInstance("10000000-0000-4000-8000-000000000001", "G");
     const tool = model({
       id: "tool",

@@ -16,9 +16,9 @@ import {
 import { amazonBedrockRuntimeHost, amazonBedrockSigningScope } from "@octant/domain";
 import { resolveModelInputModalities } from "@octant/domain/model-context-window";
 import {
-  unsupportedChatCapabilities,
+  unsupportedThreadCapabilities,
   validateFolderlessTurnInput,
-} from "@octant/provider-sdk/chat-conformance";
+} from "@octant/provider-sdk/thread-conformance";
 import {
   cloudIamFailure,
   readCloudIamCredential,
@@ -80,7 +80,7 @@ const initialCapabilities: ProviderCapabilities = {
   // A rewound checkout thread continues a copy of its own transcript cut back at
   // the last kept turn, so the removed turns never reach the model.
   sessionRollback: "supported",
-  ...unsupportedChatCapabilities,
+  ...unsupportedThreadCapabilities,
 };
 
 // The error types Bedrock answers credentials it will not accept with: an

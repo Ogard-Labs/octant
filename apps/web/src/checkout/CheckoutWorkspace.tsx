@@ -2884,7 +2884,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
               {...(readOnly
                 ? {}
                 : {
-                    onAddToChat: (text, source) => {
+                    onAddToThread: (text, source) => {
                       void loadComposerQuoteTools().then(({ appendComposerQuote }) => {
                         // The prompt as it stands once the quote code has loaded.
                         const next = appendComposerQuote(

@@ -14,7 +14,7 @@ import type { NavigatorAssistantBindingStore } from "./navigatorAssistantBinding
 import {
   NavigatorAssistantService,
   NavigatorAssistantServiceError,
-  type NavigatorAssistantChatPort,
+  type NavigatorAssistantThreadPort,
   type NavigatorAssistantThreadFacts,
 } from "./navigatorAssistantService";
 
@@ -66,7 +66,7 @@ function flakyBindingStore(failures: number): NavigatorAssistantBindingStore {
 }
 
 interface ChatRecorder {
-  readonly port: NavigatorAssistantChatPort;
+  readonly port: NavigatorAssistantThreadPort;
   readonly created: Array<{ readonly threadId: string; readonly title: string }>;
   readonly selected: Array<{ providerInstanceId: string; modelId: string }>;
   thread: NavigatorAssistantThreadFacts | undefined;
@@ -140,7 +140,7 @@ function textRecorder(options?: {
 
 function service(input: {
   readonly settings: NavigatorAssistantSettings | (() => NavigatorAssistantSettings);
-  readonly chat: NavigatorAssistantChatPort;
+  readonly chat: NavigatorAssistantThreadPort;
   readonly bindings?: NavigatorAssistantBindingStore;
   readonly imageFacts?: { readonly imageInput?: ImageInputCapability };
 }): NavigatorAssistantService {

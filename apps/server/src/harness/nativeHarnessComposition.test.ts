@@ -33,7 +33,7 @@ import { createNativeHarnessComposition } from "./nativeHarnessComposition";
 import { MemoryNativeHarnessTranscriptStore } from "./nativeHarnessTranscriptStore";
 import { harnessWebSearch } from "./nativeHarnessWebSearch";
 import { searchWebSearchBackends } from "../webSearch/webSearchBackends";
-import { webSearchSettingsFromChatAddress } from "@octant/domain";
+import { webSearchSettingsFromFolderlessAddress } from "@octant/domain";
 import { MIGRATED_SEARXNG_ENTRY_ID } from "../webSearch/webSearchSettingsService";
 
 const authority = {
@@ -331,12 +331,15 @@ describe("native harness composition", () => {
       resolveWebSearch: () =>
         harnessWebSearch({
           readEligible: () =>
-            webSearchSettingsFromChatAddress(searxngBaseUrl, MIGRATED_SEARXNG_ENTRY_ID).backends,
+            webSearchSettingsFromFolderlessAddress(searxngBaseUrl, MIGRATED_SEARXNG_ENTRY_ID)
+              .backends,
           search: (input) => {
             asked.push(input);
             return searchWebSearchBackends({
-              backends: webSearchSettingsFromChatAddress(searxngBaseUrl, MIGRATED_SEARXNG_ENTRY_ID)
-                .backends,
+              backends: webSearchSettingsFromFolderlessAddress(
+                searxngBaseUrl,
+                MIGRATED_SEARXNG_ENTRY_ID,
+              ).backends,
               search: input,
               fetch,
             });

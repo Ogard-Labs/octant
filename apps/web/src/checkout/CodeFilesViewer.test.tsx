@@ -48,7 +48,7 @@ vi.mock("./MonacoEditorPane", () => ({
   MonacoEditorPane: (props: {
     readonly file: { readonly path: string };
     readonly onDirtyChange?: (dirty: boolean) => void;
-    readonly onAddSelectionToChat?: (prompt: string) => void;
+    readonly onAddSelectionToThread?: (prompt: string) => void;
     readonly onOpenInMainArea?: () => void;
     readonly onOpenInDefaultApp?: () => Promise<void>;
     readonly readOnly?: boolean;
@@ -72,7 +72,7 @@ vi.mock("./MonacoEditorPane", () => ({
       >
         Edit {props.file.path}
       </button>
-      <button onClick={() => props.onAddSelectionToChat?.("Selected file text")} type="button">
+      <button onClick={() => props.onAddSelectionToThread?.("Selected file text")} type="button">
         Send selection to agent
       </button>
       <button onClick={props.onOpenInMainArea} type="button">
@@ -586,7 +586,7 @@ describe("CodeFilesViewer", () => {
 
   it("keeps a result quote's original delivery when inserting an editor selection", async () => {
     const user = userEvent.setup();
-    const scope = `code:${threadId}`;
+    const scope = `thread.checkout:${threadId}`;
     const quote = { source: "a subagent result", text: "Relevant finding", comment: "" };
     const pendingDraft = appendComposerQuote("", quote, {
       threadId: scope,

@@ -61,9 +61,9 @@ import type {
 import {
   renderProviderContextSections,
   renderProviderTurnPrompt,
-  unsupportedChatCapabilities,
+  unsupportedThreadCapabilities,
   validateFolderlessTurnInput,
-} from "@octant/provider-sdk/chat-conformance";
+} from "@octant/provider-sdk/thread-conformance";
 import type { createOpencodeClient } from "@opencode-ai/sdk/v2/client";
 import type { PermissionV2Rule, PermissionV2Ruleset, Provider } from "@opencode-ai/sdk/v2/types";
 import { Cause, Effect, Exit, Option, PubSub, Scope, Stream } from "effect";
@@ -84,7 +84,7 @@ import {
 } from "./openCodeNativeSessions";
 import type { OpenCodeManagedToolsBridge } from "./openCodeManagedTools";
 import {
-  openCodeChatPlanJailStartsProcesses,
+  openCodeFolderlessPlanJailStartsProcesses,
   openCodeServesGoals,
   openCodeServesBackgroundCompaction,
   openCodeServesNativeRoutes,
@@ -684,7 +684,7 @@ const capabilities = {
   sessionRollback: "supported",
   // One server process serves every thread, so killing it ends them all.
   forceStop: "unsupported",
-  ...unsupportedChatCapabilities,
+  ...unsupportedThreadCapabilities,
   appManagedTools: "unsupported",
   nativeSetup: {
     // Its `task` children run as sessions of their own; the driver follows
@@ -736,7 +736,7 @@ export interface OpenCodeToolProof {
   readonly privateConfiguration?: boolean;
 }
 
-function openCodeChatCapabilities(
+function openCodeThreadCapabilities(
   models: ReadonlyArray<{ readonly inputModalities: readonly ProviderInputModality[] }>,
   tools: OpenCodeToolProof,
 ): ProviderCapabilities {
@@ -774,8 +774,8 @@ function openCodeChatCapabilities(
  * admit the git stand-in inside their Chat/Plan jails, and Windows runs both
  * unconfined outside Strict with OpenCode's own permission rules.
  */
-function openCodeChatPlanAdmitted(platform: NodeJS.Platform): boolean {
-  return openCodeChatPlanJailStartsProcesses(platform) || platform === "win32";
+function openCodeFolderlessPlanAdmitted(platform: NodeJS.Platform): boolean {
+  return openCodeFolderlessPlanJailStartsProcesses(platform) || platform === "win32";
 }
 
 /**
@@ -815,7 +815,7 @@ function openCodeCapabilities(
     appManagedTools: reported.appManagedTools,
     // On a host whose Chat and Plan jail starts no process the launch refuses
     // both (`openCodeRefusesTurnHere`).
-    ...(openCodeChatPlanAdmitted(platform)
+    ...(openCodeFolderlessPlanAdmitted(platform)
       ? {}
       : {
           turnModes: {
@@ -857,7 +857,7 @@ const LISTING_ONLY_CAPABILITIES = {
   nativeChildAgents: "unsupported",
   harnessAutoReview: "unsupported",
   modelSwitch: "unsupported",
-  ...unsupportedChatCapabilities,
+  ...unsupportedThreadCapabilities,
 } as const satisfies ProviderCapabilities;
 
 /**
@@ -2152,7 +2152,7 @@ export function makeOpenCodeDriver(options: OpenCodeDriverOptions): ProviderDriv
   // forking OpenCode's own sessions there: the readiness check's launch,
   // leased per folder so its confinement binds that folder.
   const withSessionClient: OpenCodeSessionClient = async (projectRoot, use) => {
-    const probesTurnJail = !openCodeChatPlanAdmitted(platform);
+    const probesTurnJail = !openCodeFolderlessPlanAdmitted(platform);
     const result = await Effect.runPromise(
       Effect.result(
         Effect.scoped(
@@ -2307,7 +2307,7 @@ export function makeOpenCodeDriver(options: OpenCodeDriverOptions): ProviderDriv
             // under Code confinement would pass even without it. Elsewhere a
             // Chat or Plan launch is refused, so the probe attests the
             // jail turns do run in there: Work and Code at Ask first.
-            const probesTurnJail = !openCodeChatPlanAdmitted(platform);
+            const probesTurnJail = !openCodeFolderlessPlanAdmitted(platform);
             const runtime = yield* acquireRuntime(
               options,
               projectRoot,
@@ -2569,7 +2569,7 @@ function makeConnection(
 ): Effect.Effect<ProviderConnection, never, Scope.Scope> {
   return Effect.gen(function* () {
     const platform = options.platform ?? process.platform;
-    const windowsChatDenyAll = mode === THREAD_ROUTE.text && platform === "win32";
+    const windowsFolderlessDenyAll = mode === THREAD_ROUTE.text && platform === "win32";
     const events = yield* PubSub.unbounded<ProviderRuntimeEvent>();
     const sessionsBySource = new Map<string, SessionState>();
     /**
@@ -3254,8 +3254,8 @@ function makeConnection(
                   ...(ownChannels === undefined
                     ? {}
                     : { ownChannels: launchOwnChannels(strict, ownChannels) }),
-                  ...(!windowsChatDenyAll && ownSkills ? { ownSkills: true as const } : {}),
-                  ...(windowsChatDenyAll ||
+                  ...(!windowsFolderlessDenyAll && ownSkills ? { ownSkills: true as const } : {}),
+                  ...(windowsFolderlessDenyAll ||
                   ownSetup === undefined ||
                   (!ownSetup.toolServers && ownSetup.planServers.length === 0)
                     ? {}
@@ -3265,17 +3265,17 @@ function makeConnection(
                   // those servers off; a policy of theirs that allows one
                   // outranks it, and that launch keeps the private
                   // configuration, which names no server of theirs.
-                  ...(!windowsChatDenyAll &&
+                  ...(!windowsFolderlessDenyAll &&
                   ownSetup !== undefined &&
                   !ownSetup.toolServers &&
                   ownSetup.planServers.length === 0 &&
                   ownSetup.allowsToolServerByPolicy !== true
                     ? { ownToolServersOff: true as const }
                     : {}),
-                  ...(!windowsChatDenyAll && ownSetup?.projectConfig === true
+                  ...(!windowsFolderlessDenyAll && ownSetup?.projectConfig === true
                     ? { projectConfig: true as const }
                     : {}),
-                  ...(!windowsChatDenyAll && ownSetup !== undefined
+                  ...(!windowsFolderlessDenyAll && ownSetup !== undefined
                     ? { runsAsItself: true as const }
                     : {}),
                   permissions: sessionPermissionRules(
@@ -5723,15 +5723,19 @@ export function sessionPermissionRules(
   strict = true,
 ): PermissionV2Ruleset {
   if (mode === THREAD_ROUTE.text && platform === "win32") {
-    const chatRules: PermissionV2Ruleset = [
+    const folderlessRules: PermissionV2Ruleset = [
       { action: "*", resource: "*", effect: "deny" },
       { action: "question", resource: "*", effect: "allow" },
     ];
     if (managedToolServerName !== undefined) {
-      chatRules.push({ action: `${managedToolServerName}_*`, resource: "*", effect: "allow" });
+      folderlessRules.push({
+        action: `${managedToolServerName}_*`,
+        resource: "*",
+        effect: "allow",
+      });
     }
-    chatRules.push(...blockedToolDenials(own));
-    return chatRules;
+    folderlessRules.push(...blockedToolDenials(own));
+    return folderlessRules;
   }
   const rules: PermissionV2Ruleset = [
     ...agentPermissionRules(
@@ -5866,7 +5870,7 @@ export function normalizeOpenCodeProbe(
     processState: "running",
     detectedVersion: health.version,
     models,
-    capabilities: openCodeChatCapabilities(models, tools),
+    capabilities: openCodeThreadCapabilities(models, tools),
     ...(models.length === 0 ? { message: "Authenticate OpenCode with a provider." } : {}),
     ...(models.length > 0 ? { lastSuccessfulProbeAt: observedAt as UtcTimestamp } : {}),
     observedAt: observedAt as UtcTimestamp,

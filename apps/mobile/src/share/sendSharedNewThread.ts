@@ -19,7 +19,7 @@ export type SendSharedNewThreadResult =
   | { readonly status: "sent"; readonly row: MobileInboxRow }
   | { readonly status: "refused"; readonly message: string };
 
-function titleForSharedChat(
+function titleForSharedThread(
   prompt: string,
   attachments: ReadonlyArray<ValidatedStagedAttachment>,
 ): string {
@@ -77,7 +77,7 @@ export async function sendSharedNewThread(input: {
   try {
     const thread = await createMobileFolderlessThread({
       transport: input.transport,
-      title: titleForSharedChat(trimmedPrompt, input.attachments),
+      title: titleForSharedThread(trimmedPrompt, input.attachments),
     });
     const threadId = String(thread.id);
     const uploaded = await uploadStagedThreadAttachments({

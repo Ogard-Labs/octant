@@ -178,13 +178,13 @@ export interface ZenServiceDependencies {
    */
   readonly canvases?: ZenCanvasPort;
   readonly uuid?: () => string;
-  readonly assistantChat?: ZenAssistantChatPort;
+  readonly assistantThread?: ZenAssistantThreadPort;
   readonly assistantProviderState?: (thread: ThreadWithoutFolder) => ZenAssistantProviderState;
   readonly timerClock?: () => ZenTimerClockSample;
   readonly scheduleTimer?: (delayMs: number, callback: () => void) => () => void;
 }
 
-export interface ZenAssistantChatPort {
+export interface ZenAssistantThreadPort {
   /**
    * The one conversation Zen's assistant is a front on, created on first use.
    *
@@ -808,14 +808,14 @@ export class ZenService {
   }
 
   async #bindAssistantConversation(windowId: WindowId): Promise<ZenAssistantSnapshot> {
-    if (this.deps.assistantChat === undefined) {
+    if (this.deps.assistantThread === undefined) {
       throw new ZenError({ reason: "missing-capability" });
     }
     // A window with no Zen space has no assistant surface to open, and asking
     // first keeps opening the host's conversation behind that check rather than
     // as a side effect of a request that cannot succeed.
     this.spaceForWindow(windowId);
-    const thread = await this.deps.assistantChat.create(windowId);
+    const thread = await this.deps.assistantThread.create(windowId);
     const space = this.spaceForWindow(windowId);
     if (thread.lifecycle !== "active") {
       throw new ZenError({ reason: "unavailable-source", spaceId: space.spaceId });
@@ -867,7 +867,7 @@ export class ZenService {
         manualControls: ["threads", "widgets", "add", "placement", "appearance"],
       });
     }
-    const view = this.deps.assistantChat?.read(space.assistant.threadId);
+    const view = this.deps.assistantThread?.read(space.assistant.threadId);
     if (view === undefined || view.thread.lifecycle !== "active") {
       return decodeZenAssistantSnapshot({
         status: "unavailable",

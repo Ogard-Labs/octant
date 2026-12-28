@@ -45,7 +45,7 @@ export interface BrowserMarkupBarProps {
   readonly onRedo: () => void;
   readonly onDelete: () => void;
   readonly busy: boolean;
-  readonly onAddToChat: () => void;
+  readonly onAddToThread: () => void;
   readonly onClose: () => void;
 }
 
@@ -182,7 +182,7 @@ export function BrowserMarkupBar(props: BrowserMarkupBarProps) {
       <div className="browser-markup__group browser-markup__group--trailing">
         <OctantButton
           disabled={props.busy}
-          onClick={props.onAddToChat}
+          onClick={props.onAddToThread}
           size="sm"
           title="Put the marked-up picture in this thread's message"
           type="button"

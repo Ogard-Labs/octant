@@ -48,7 +48,7 @@ export type ToolsOffEndpoint =
     };
 
 // Eligibility uses only saved facts. No runtime launch, model probe or key access.
-export function toolsOffChatEndpoint(
+export function toolsOffThreadEndpoint(
   input: ToolsOffTransport & {
     readonly providerInstanceId: ProviderInstanceId;
     readonly modelId: ProviderModelId;

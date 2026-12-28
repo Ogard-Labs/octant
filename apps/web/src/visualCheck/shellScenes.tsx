@@ -909,7 +909,7 @@ function TerminalTool() {
         client={CLIENTS.terminal}
         createOperationId={() => SURFACE_IDS.operation}
         executionPolicy="full-access"
-        onAddSelectionToChat={noop}
+        onAddSelectionToThread={noop}
         onOpenAnotherTerminal={noop}
         result={TERMINAL_RESULT}
         scope={{ checkoutId: SURFACE_IDS.checkout, threadId: SURFACE_IDS.thread }}

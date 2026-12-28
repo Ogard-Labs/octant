@@ -424,7 +424,7 @@ export class ThreadExportService {
     }
     const readable =
       request.mode === THREAD_ROUTE.text
-        ? this.#assembleChat(request.threadId as ThreadExportId, false) !== undefined
+        ? this.#assembleFolderless(request.threadId as ThreadExportId, false) !== undefined
         : (await this.#folderPort.read(windowId, request.threadId)) !== undefined;
     if (!readable) return notFound();
     return decodeThreadToolCallRecordsResult({
@@ -441,14 +441,14 @@ export class ThreadExportService {
     write: WriteMessage,
   ): Promise<ThreadExportSource | undefined> {
     if (request.mode === THREAD_ROUTE.text)
-      return this.#assembleChat(request.threadId, withCaptures, hostExportScope, write);
+      return this.#assembleFolderless(request.threadId, withCaptures, hostExportScope, write);
     if (request.mode === THREAD_ROUTE.folder) {
       return this.#assembleWork(windowId, request.threadId, withCaptures, hostExportScope, write);
     }
     return this.#assembleCode(windowId, request.threadId, withCaptures, hostExportScope, write);
   }
 
-  #assembleChat(
+  #assembleFolderless(
     threadId: ThreadExportId,
     withCaptures: boolean,
     hostExportScope = false,

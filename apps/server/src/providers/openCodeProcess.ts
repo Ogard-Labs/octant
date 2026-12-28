@@ -480,7 +480,7 @@ const GIT_STANDIN_TARGET = "/usr/bin/false";
  * 2026-11-16); elsewhere the jail those modes need can start no process, and
  * 2.x has to start `git` to serve a work tree.
  */
-export const OPENCODE_CHAT_PLAN_REFUSAL =
+export const OPENCODE_FOLDERLESS_PLAN_REFUSAL =
   "OpenCode 2 needs to start a process to serve a Git working tree. Use a thread with folder access at Ask first or above, or choose another provider.";
 
 /**
@@ -494,7 +494,7 @@ export function openCodeRefusesTurnHere(input: {
   readonly executionPolicy: ProviderExecutionPolicy;
 }): boolean {
   return (
-    !openCodeChatPlanJailStartsProcesses(input.platform) &&
+    !openCodeFolderlessPlanJailStartsProcesses(input.platform) &&
     (input.mode === THREAD_ROUTE.text || input.executionPolicy === "plan")
   );
 }
@@ -504,7 +504,7 @@ export function openCodeRefusesTurnHere(input: {
  * macOS through the git stand-in's single exec grant, Linux because its read-only
  * Chat and Plan jail admits processes.
  */
-export function openCodeChatPlanJailStartsProcesses(platform: NodeJS.Platform): boolean {
+export function openCodeFolderlessPlanJailStartsProcesses(platform: NodeJS.Platform): boolean {
   return platform === "darwin" || platform === "linux";
 }
 
@@ -1048,7 +1048,7 @@ export function createPrivateOpenCodeProfile(
   ownSkills = false,
   ownToolServers?: Readonly<Record<string, Readonly<Record<string, unknown>>>>,
   projectConfig = false,
-  chatDenyAll = false,
+  folderlessDenyAll = false,
   selfUpdate = false,
   backgroundPreparationOff = false,
 ): PrivateOpenCodeProfile {
@@ -1119,14 +1119,18 @@ export function createPrivateOpenCodeProfile(
     // permission ruleset of its own rather than an Octant sandbox.
     const ownedConfig: Record<string, unknown> = {
       ...projected,
-      permission: chatDenyAll
+      permission: folderlessDenyAll
         ? { "*": "deny" }
         : {
             ...(ownSkills ? {} : { skill: { "*": "deny" } }),
             ...(ownToolServers === undefined ? { "*_*": "deny" } : {}),
           },
     };
-    if (!chatDenyAll && ownToolServers !== undefined && Object.keys(ownToolServers).length > 0) {
+    if (
+      !folderlessDenyAll &&
+      ownToolServers !== undefined &&
+      Object.keys(ownToolServers).length > 0
+    ) {
       ownedConfig.mcp = ownToolServers;
     }
     // OpenCode appends configured `permissions` after every agent's built-in
@@ -1610,7 +1614,7 @@ function prepareOpenCodeLaunch(
   const args = openCodeServerArgs(port);
   if (platform === "win32") return prepareWindowsOpenCodeLaunch(input, profile, args);
   if (openCodeRefusesTurnHere({ platform, mode, executionPolicy })) {
-    return Effect.fail(failure("unsupported", OPENCODE_CHAT_PLAN_REFUSAL));
+    return Effect.fail(failure("unsupported", OPENCODE_FOLDERLESS_PLAN_REFUSAL));
   }
   return Effect.try({
     try: () => {
@@ -1686,7 +1690,7 @@ function prepareOpenCodeLaunch(
       // Chat and Plan have no shell; an in-process provider shell emits no
       // permission request, so the jail itself must refuse to spawn it. Work
       // launches exactly as Code does at the same level.
-      const chatOrPlan = executionPolicy === "plan" || mode === THREAD_ROUTE.text;
+      const folderlessOrPlan = executionPolicy === "plan" || mode === THREAD_ROUTE.text;
       // OpenCode 2 runs `git rev-parse` at startup to resolve its project.
       // Under a jail that starts nothing that spawn fails with EPERM and the
       // server answers 500 for every route in a work tree, so a Chat or
@@ -1699,9 +1703,9 @@ function prepareOpenCodeLaunch(
       // runtime's own state folders, the launch's network rule, and
       // Bubblewrap's no-new-privileges (maintainer decision, 2026-11-16).
       // Its permission rules still deny the shell and delegation.
-      const linuxReadOnlyJailStartsProcesses = chatOrPlan && platform === "linux";
-      const jailDeniesProcess = chatOrPlan && !linuxReadOnlyJailStartsProcesses;
-      const gitStandin = chatOrPlan && openCodeChatPlanJailStartsProcesses(platform);
+      const linuxReadOnlyJailStartsProcesses = folderlessOrPlan && platform === "linux";
+      const jailDeniesProcess = folderlessOrPlan && !linuxReadOnlyJailStartsProcesses;
+      const gitStandin = folderlessOrPlan && openCodeFolderlessPlanJailStartsProcesses(platform);
       if (gitStandin) {
         const standinBin = prepareGitStandinDirectory(profile);
         const existingPath = profile.environment.PATH;
@@ -1752,7 +1756,7 @@ function prepareOpenCodeLaunch(
         ...(platform === "linux" && typeof networkEgress === "object" && loopbackPorts.length > 0
           ? { loopbackRelayPorts: loopbackPorts }
           : {}),
-        writeBoundRoot: !chatOrPlan,
+        writeBoundRoot: !folderlessOrPlan,
         // Outside Strict OpenCode's own tools may use the protected files
         // inside its folders, other providers' sign-ins excepted.
         ...(input.strict === false &&
@@ -1981,7 +1985,7 @@ function acquireOpenCodeServer(
       catch: () => failure("unavailable", "OpenCode loopback port could not be reserved."),
     });
     return yield* Effect.callback<ManagedOpenCodeServer, ProviderFailure>((resume) => {
-      const windowsChatDenyAll =
+      const windowsFolderlessDenyAll =
         options.platform === "win32" &&
         input.mode === THREAD_ROUTE.text &&
         input.purpose !== "probe";
@@ -2022,10 +2026,10 @@ function acquireOpenCodeServer(
             hostEnvironment,
             tmpdir,
             input.permissions ?? DENY_ALL,
-            windowsChatDenyAll ? false : input.ownSkills === true,
-            windowsChatDenyAll ? undefined : input.ownToolServers,
-            windowsChatDenyAll ? false : launchLoadsProjectConfig(input),
-            windowsChatDenyAll,
+            windowsFolderlessDenyAll ? false : input.ownSkills === true,
+            windowsFolderlessDenyAll ? undefined : input.ownToolServers,
+            windowsFolderlessDenyAll ? false : launchLoadsProjectConfig(input),
+            windowsFolderlessDenyAll,
             selfUpdate,
             backgroundPreparationOff,
           );

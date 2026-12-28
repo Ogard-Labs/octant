@@ -292,7 +292,7 @@ export function ModelRoleModels(props: ModelRoleModelsProps) {
           {candidates.map((candidate, index) => {
             const rank = index === 0 ? "Main" : `Fallback ${index}`;
             const name = nameOf(candidate);
-            const chatOnly = pickerOf(candidate)?.toolsVerifiable === true;
+            const withoutTools = pickerOf(candidate)?.toolsVerifiable === true;
             return (
               <li className="model-role__chip" key={nativeHarnessSlotCandidateKey(candidate)}>
                 <span className="model-role__rank">{rank}</span>
@@ -309,7 +309,7 @@ export function ModelRoleModels(props: ModelRoleModelsProps) {
                       {tag.text}
                     </span>
                   ))}
-                  {chatOnly ? (
+                  {withoutTools ? (
                     <span className="model-role__tag">
                       No tools
                       {props.onVerifyTools === undefined ? null : (

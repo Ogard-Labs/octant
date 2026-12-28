@@ -211,7 +211,7 @@ export interface MonacoEditorAdapterProps {
   readonly onLineAttributionHover?: (line: MonacoHoveredLine | undefined) => void;
   readonly onSave?: () => void | Promise<void>;
   readonly onReadySave?: (save: (() => Promise<void>) | undefined) => void;
-  readonly onAddSelectionToChat?: (selection: MonacoTextSelection) => void;
+  readonly onAddSelectionToThread?: (selection: MonacoTextSelection) => void;
   readonly debugDecorations?: MonacoDebugDecorations;
   readonly onToggleBreakpoint?: (lineNumber: number) => void;
   readonly readOnly: boolean;
@@ -314,7 +314,7 @@ export function MonacoEditorAdapter(props: MonacoEditorAdapterProps) {
     const selected = session.current?.selection?.();
     if (selected === undefined) setNotice("Select some text in the editor first.");
     else {
-      props.onAddSelectionToChat?.(selected);
+      props.onAddSelectionToThread?.(selected);
       setNotice(
         "Selection added to the conversation draft. Send it from the conversation to ask the agent.",
       );
@@ -501,7 +501,7 @@ export function MonacoEditorAdapter(props: MonacoEditorAdapterProps) {
               Outline
             </OctantButton>
           )}
-          {props.onAddSelectionToChat === undefined ? null : (
+          {props.onAddSelectionToThread === undefined ? null : (
             <OctantButton
               size="sm"
               variant="ghost"
@@ -509,7 +509,7 @@ export function MonacoEditorAdapter(props: MonacoEditorAdapterProps) {
                 const selected = session.current?.selection?.();
                 if (selected === undefined) setNotice("Select some text in the editor first.");
                 else {
-                  props.onAddSelectionToChat?.(selected);
+                  props.onAddSelectionToThread?.(selected);
                   setNotice(
                     "Selection added to the conversation draft. Send it from the conversation to ask the agent.",
                   );

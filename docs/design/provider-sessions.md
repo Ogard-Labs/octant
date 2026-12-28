@@ -884,7 +884,7 @@ prompt is therefore built to be appended, never rewritten:
   stale copy never stands alone. The review flows block names roles and never
   models, so a change to a role's models sends nothing. The rule is
   `providerTurnContextDelta` in
-  `@octant/provider-sdk/chat-conformance`.
+  `@octant/provider-sdk/thread-conformance`.
 - **Orientation and order.** Every mode on every provider opens Octant's
   instructions with one fixed orientation block per mode
   (`apps/server/src/orientation/octantOrientation.ts`). It says the model runs

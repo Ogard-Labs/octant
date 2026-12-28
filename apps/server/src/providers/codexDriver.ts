@@ -67,9 +67,9 @@ import {
   renderOctantInstructions,
   renderProviderContextSections,
   renderProviderTurnPrompt,
-  unsupportedChatCapabilities,
+  unsupportedThreadCapabilities,
   validateFolderlessTurnInput,
-} from "@octant/provider-sdk/chat-conformance";
+} from "@octant/provider-sdk/thread-conformance";
 import { Cause, Effect, Exit, Option, Queue, Scope, Stream } from "effect";
 import {
   APP_DECLINED,
@@ -309,7 +309,7 @@ const CODEX_SHELL_OFF_CONFIG = {
  * replacing it, so each server the effective config names is switched off by
  * name (see `codexFolderlessThreadConfig`).
  */
-const CODEX_CHAT_CONFIG = {
+const CODEX_FOLDERLESS_CONFIG = {
   ...CODEX_SHELL_OFF_CONFIG,
   "features.view_image": false,
   "features.plugins": false,
@@ -323,7 +323,7 @@ const CODEX_CHAT_CONFIG = {
  * own reach, which Chat's no-filesystem rule does not cover, and the switch
  * says so.
  */
-const CODEX_CHAT_OWN_TOOL_SERVERS_CONFIG = {
+const CODEX_FOLDERLESS_OWN_TOOL_SERVERS_CONFIG = {
   ...CODEX_SHELL_OFF_CONFIG,
   "features.view_image": false,
 } as const satisfies CodexThreadConfig;
@@ -359,7 +359,7 @@ function codexRunsOwnSubagents(input: {
 }
 
 /**
- * A text thread's overrides: `CODEX_CHAT_CONFIG` plus every MCP server in the
+ * A text thread's overrides: `CODEX_FOLDERLESS_CONFIG` plus every MCP server in the
  * effective config at `cwd`, switched off by name. The names go in a nested
  * table rather than dotted keys, which would split a server named with a dot.
  * A text thread whose servers cannot be listed does not start.
@@ -370,7 +370,7 @@ function codexFolderlessThreadConfig(
 ): Effect.Effect<CodexThreadConfig, ProviderFailure> {
   return request(() => client.configRead({ cwd })).pipe(
     Effect.map((result) => ({
-      ...CODEX_CHAT_CONFIG,
+      ...CODEX_FOLDERLESS_CONFIG,
       mcp_servers: Object.fromEntries(
         Object.keys(result.config.mcp_servers ?? {}).map((name) => [
           name,
@@ -386,7 +386,7 @@ function codexFolderlessThreadConfig(
  * `cwd` switched off by name, except the ones the person marked "Read-only —
  * allowed with Plan access" (`planReadOnlyToolServers`). Plan leaves the account's
  * tool servers off because their tools can write, and Codex has no setting
- * that switches every server off at once (see `CODEX_CHAT_CONFIG`). A Plan
+ * that switches every server off at once (see `CODEX_FOLDERLESS_CONFIG`). A Plan
  * thread whose servers cannot be listed does not start.
  */
 function codexPlanThreadConfig(
@@ -948,7 +948,7 @@ const capabilities = {
   // Its app-server speaks over standard streams and carries Octant's tools in
   // its own protocol, so it runs on a server Project's server over SSH.
   serverPlacement: "supported",
-  ...unsupportedChatCapabilities,
+  ...unsupportedThreadCapabilities,
   appManagedTools: "supported",
   nativeSetup: {
     // A subagent's requests reach the parent's approval path at every level.
@@ -968,7 +968,7 @@ const capabilities = {
   },
 } as const;
 
-function codexChatCapabilities(
+function codexThreadCapabilities(
   models: ReadonlyArray<{ readonly inputModalities: ReadonlyArray<"text" | "image"> }>,
   version: string,
 ): ProviderCapabilities {
@@ -2813,7 +2813,7 @@ function normalizeProbe(
     processState: "running",
     detectedVersion: version,
     models,
-    capabilities: codexChatCapabilities(models, version),
+    capabilities: codexThreadCapabilities(models, version),
     commands: [CODEX_REVIEW_COMMAND],
     ...(ready
       ? { lastSuccessfulProbeAt: observedAt as UtcTimestamp }
@@ -3014,7 +3014,7 @@ function makeConnection(
         const modeConfig =
           mode === THREAD_ROUTE.text
             ? nativeSetup?.toolServers === true
-              ? CODEX_CHAT_OWN_TOOL_SERVERS_CONFIG
+              ? CODEX_FOLDERLESS_OWN_TOOL_SERVERS_CONFIG
               : yield* codexFolderlessThreadConfig(client, projectRoot)
             : executionPolicy === "plan"
               ? yield* codexPlanThreadConfig(

@@ -32,7 +32,7 @@ import type {
 } from "@octant/provider-sdk/driver";
 import { preparesInBackground } from "@octant/domain/context-compaction";
 import { estimateTurnCostUsd } from "@octant/domain/turn-metrics-display";
-import { renderProviderTurnPrompt } from "@octant/provider-sdk/chat-conformance";
+import { renderProviderTurnPrompt } from "@octant/provider-sdk/thread-conformance";
 import { Effect, Option, PubSub, Schema, Stream, type Scope } from "effect";
 import { PREDICT_NEXT_MESSAGE } from "../followUps/nativePromptPrediction";
 import { isContextOverflowFailure } from "../providers/contextOverflowRefusal";

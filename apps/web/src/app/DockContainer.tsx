@@ -118,7 +118,7 @@ export interface DockContainerProps {
     | "openLinkedProjectPullRequestThread"
     | "openPreview"
     | "openProject"
-    | "openProjectPullRequestChat"
+    | "openProjectPullRequestThread"
     | "openSettings"
     | "openSubagentInAgents"
     | "persistBottomPanelPresentation"
@@ -877,7 +877,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
                 repositoryHost={projectRepositoryHost(props.projects ?? [], pullRequest.projectId)}
                 onSendLineNotes={actions.sendPullRequestLineNotes}
                 pullRequestReviewClient={pullRequestReviewClient}
-                onOpenChat={actions.openProjectPullRequestChat}
+                onOpenReviewThread={actions.openProjectPullRequestThread}
                 onOpenLinkedThread={(thread) =>
                   actions.openLinkedProjectPullRequestThread(thread, pullRequest.projectId)
                 }

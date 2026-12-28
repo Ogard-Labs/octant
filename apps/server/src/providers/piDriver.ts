@@ -39,8 +39,8 @@ import {
   rejectUnsupportedFolderlessTurn,
   renderProviderTurnPrompt,
   textOnlyInputModalities,
-  unsupportedChatCapabilities,
-} from "@octant/provider-sdk/chat-conformance";
+  unsupportedThreadCapabilities,
+} from "@octant/provider-sdk/thread-conformance";
 import { Effect, Exit, PubSub, Scope, Stream } from "effect";
 import {
   PI_BRIDGE_FILE_NAME,
@@ -232,7 +232,7 @@ const capabilities = {
   taskProgress: "unavailable",
   nativeChildAgents: "unsupported",
   harnessAutoReview: "unsupported",
-  ...unsupportedChatCapabilities,
+  ...unsupportedThreadCapabilities,
   // Pi's RPC `compact` compacts the session it holds in every mode, outside a
   // turn (Pi's RPC command reference).
   sessionCompaction: {

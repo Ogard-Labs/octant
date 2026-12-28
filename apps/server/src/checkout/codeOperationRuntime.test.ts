@@ -119,7 +119,7 @@ import {
   decodeReviewFlowsDocument,
   type ReviewFlowsByProject,
 } from "@octant/contracts/review-flows";
-import { PROVIDER_CONTEXT_RESTATED } from "@octant/provider-sdk/chat-conformance";
+import { PROVIDER_CONTEXT_RESTATED } from "@octant/provider-sdk/thread-conformance";
 import {
   REVIEW_FLOWS_CONTEXT_KEY,
   reviewFlowsBlockFor,

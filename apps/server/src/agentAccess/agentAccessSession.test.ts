@@ -550,7 +550,7 @@ describe("managing a thread's lifecycle and model", () => {
     }
   });
 
-  const chooseChatModel = (
+  const chooseFolderlessModel = (
     threadId: string,
     expectedVersion: number,
     overrides: Partial<AgentGrantScope> = {},
@@ -571,17 +571,21 @@ describe("managing a thread's lifecycle and model", () => {
     );
 
   it("start_work in Chat with a model works for a grant without set_thread_model", () => {
-    expect(chooseChatModel(ownFolderlessThread, 1)).toBe("allowed");
-    expect(chooseChatModel(ownFolderlessThread, 1, { models: ["fake-model"] })).toBe("allowed");
-    expect(chooseChatModel(ownFolderlessThread, 1, { models: ["other-model"] })).toBe("refused");
+    expect(chooseFolderlessModel(ownFolderlessThread, 1)).toBe("allowed");
+    expect(chooseFolderlessModel(ownFolderlessThread, 1, { models: ["fake-model"] })).toBe(
+      "allowed",
+    );
+    expect(chooseFolderlessModel(ownFolderlessThread, 1, { models: ["other-model"] })).toBe(
+      "refused",
+    );
   });
 
   it("changing an existing thread's model still needs set_thread_model", () => {
     // Anything after creation, a turn included, moves the thread past its first version.
-    expect(chooseChatModel(ownFolderlessThread, 2)).toBe("refused");
-    expect(chooseChatModel(folderlessThread, 1, { threads: "project" })).toBe("refused");
+    expect(chooseFolderlessModel(ownFolderlessThread, 2)).toBe("refused");
+    expect(chooseFolderlessModel(folderlessThread, 1, { threads: "project" })).toBe("refused");
     expect(setModel("fake-model", { tools: ["start_work"] })).toBe("refused");
-    expect(chooseChatModel(ownFolderlessThread, 2, { tools: ["set_thread_model"] })).toBe(
+    expect(chooseFolderlessModel(ownFolderlessThread, 2, { tools: ["set_thread_model"] })).toBe(
       "allowed",
     );
   });

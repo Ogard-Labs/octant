@@ -3394,7 +3394,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
               dataUrl={markupPicture}
               initialTool={markupTool}
               notice={markupNotice}
-              onAddToChat={addMarkupToMessage}
+              onAddToThread={addMarkupToMessage}
               onClose={closeMarkup}
             />
           )}
@@ -3416,7 +3416,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             dataUrl={markupPicture}
             initialTool={markupTool}
             notice={markupNotice}
-            onAddToChat={addMarkupToMessage}
+            onAddToThread={addMarkupToMessage}
             onClose={closeMarkup}
           />
         </div>

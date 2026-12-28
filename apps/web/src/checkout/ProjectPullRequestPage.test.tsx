@@ -641,7 +641,7 @@ describe("the pull-request reading pane", () => {
 
   it("keeps the toolbar to Open thread and one menu that opens, copies and refreshes", async () => {
     const user = userEvent.setup();
-    renderPage({ onOpenChat: vi.fn() });
+    renderPage({ onOpenReviewThread: vi.fn() });
     const toolBar = await screen.findByRole("group", { name: "Pull request actions" });
     expect(
       within(toolBar)
@@ -1885,9 +1885,9 @@ describe("a pull request that is a layer of a stack", () => {
     expect(screen.queryByRole("region", { name: "Stack" })).toBeNull();
   });
 
-  it("submits a question from the floating ask bar through onOpenChat", async () => {
+  it("submits a question from the floating ask bar through onOpenReviewThread", async () => {
     const user = userEvent.setup();
-    const onOpenChat = vi.fn();
+    const onOpenReviewThread = vi.fn();
     const { detail } = detailView();
     if (detail.state !== "observed") throw new Error("The sample detail is observed.");
     render(
@@ -1899,13 +1899,13 @@ describe("a pull request that is a layer of a stack", () => {
         }}
         layout="page"
         linkedThreads={[]}
-        onOpenChat={onOpenChat}
+        onOpenReviewThread={onOpenReviewThread}
       />,
     );
 
     const input = screen.getByRole("textbox", { name: "Ask about this pull request" });
     await user.type(input, "Does this touch auth middleware?{Enter}");
-    expect(onOpenChat).toHaveBeenCalledWith(detail, "Does this touch auth middleware?");
+    expect(onOpenReviewThread).toHaveBeenCalledWith(detail, "Does this touch auth middleware?");
     expect(input).toHaveValue("");
   });
 });

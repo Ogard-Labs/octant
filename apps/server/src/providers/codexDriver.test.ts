@@ -21,7 +21,7 @@ import {
   PROVIDER_CONTEXT_RESTATED,
   renderProviderContextSections,
   renderProviderTurnPrompt,
-} from "@octant/provider-sdk/chat-conformance";
+} from "@octant/provider-sdk/thread-conformance";
 import { runApprovalAnswerConformance } from "@octant/provider-sdk/conformance";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import {

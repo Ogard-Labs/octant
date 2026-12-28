@@ -302,7 +302,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
   }
 
   const activityCount = detail.reviews.length + detail.comments.length;
-  const showAskBar = !sidePanel && props.onOpenChat !== undefined;
+  const showAskBar = !sidePanel && props.onOpenReviewThread !== undefined;
   const galleryImages = useMemo(() => {
     const seen = new Set<string>();
     const collected: PullRequestImageRef[] = [];
@@ -323,8 +323,8 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
   const submitAsk = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const question = askDraft.trim();
-    if (question.length === 0 || props.onOpenChat === undefined) return;
-    props.onOpenChat(detail, question);
+    if (question.length === 0 || props.onOpenReviewThread === undefined) return;
+    props.onOpenReviewThread(detail, question);
     setAskDraft("");
   };
 
@@ -491,10 +491,10 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
               {tab === "summary" ? null : checkSummary}
             </div>
             <div aria-label="Pull request actions" className="pr-detail__tools" role="group">
-              {props.onOpenChat === undefined ? null : (
+              {props.onOpenReviewThread === undefined ? null : (
                 <OctantButton
                   aria-label="Open thread"
-                  onClick={() => props.onOpenChat?.(detail)}
+                  onClick={() => props.onOpenReviewThread?.(detail)}
                   type="button"
                   variant="secondary"
                 >

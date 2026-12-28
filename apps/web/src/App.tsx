@@ -7823,7 +7823,7 @@ function LaunchedShell(
     openReviewForThread(String(thread.threadId));
   }
 
-  function openProjectPullRequestChat(
+  function openProjectPullRequestThread(
     detail: CodeProjectPullRequestDetailObserved,
     question?: string,
   ): void {
@@ -8552,7 +8552,7 @@ function LaunchedShell(
     openProject: controller.openProject,
     openProjectContextHealth,
     openProjectCreate,
-    openProjectPullRequestChat,
+    openProjectPullRequestThread,
     openProjects,
     openPullRequests,
     openReview,
@@ -11895,7 +11895,7 @@ function LaunchedShell(
           discardNewTaskDraftForPane(newTaskDrafts, THREAD_ROUTE.text, String(paneToReset));
         }
         let refused = false;
-        const chatExecuteOptions = {
+        const folderlessExecuteOptions = {
           silent: stay !== undefined,
           onFailure: (category: string) => {
             refused = ["invalid", "unsupported", "stale", "tools-changed"].includes(category);
@@ -11913,7 +11913,7 @@ function LaunchedShell(
             ...(linearIssueContext === undefined ? {} : { linearIssueContext }),
             ...(helperModel === undefined ? {} : { helperModel }),
           },
-          chatExecuteOptions,
+          folderlessExecuteOptions,
         );
         if (result?.kind !== "thread-created") {
           if (refused) await attempt.notCreated();
@@ -11955,7 +11955,7 @@ function LaunchedShell(
               modelId: draftSelection.modelId,
               ...(modelOptionValues === undefined ? {} : { modelOptionValues }),
             },
-            chatExecuteOptions,
+            folderlessExecuteOptions,
           );
           if (changed?.kind !== "thread-updated") {
             showDraftError(
@@ -12011,7 +12011,7 @@ function LaunchedShell(
               prompt,
               ...typedClaim,
             },
-            chatExecuteOptions,
+            folderlessExecuteOptions,
           );
           if (
             sent?.kind !== "turn-created" ||

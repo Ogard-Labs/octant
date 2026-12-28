@@ -12,7 +12,7 @@ export interface HostPullRequestReviewProps extends Pick<
   DockProjectPullRequestReviewToolProps,
   | "layout"
   | "onMerge"
-  | "onOpenChat"
+  | "onOpenReviewThread"
   | "onOpenLinkedThread"
   | "onUnlinkFromThread"
   | "query"

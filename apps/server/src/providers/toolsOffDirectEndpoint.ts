@@ -25,7 +25,7 @@ import {
   type CompatibleFetch,
 } from "./openAiCompatibleEndpoint";
 import { readToolsOffAnthropicReply, toolsOffAnthropicBody } from "./toolsOffAnthropic";
-import type { ToolsOffEndpoint, ToolsOffTransport } from "./toolsOffChatEndpoint";
+import type { ToolsOffEndpoint, ToolsOffTransport } from "./toolsOffThreadEndpoint";
 import { readToolsOffOpenAiReply, toolsOffOpenAiBody } from "./toolsOffOpenAi";
 
 type DirectAccount = OpenAiCompatibleProviderInstance | AnthropicCompatibleProviderInstance;

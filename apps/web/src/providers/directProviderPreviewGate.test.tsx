@@ -237,7 +237,7 @@ describe("Direct-provider preview gate web coverage", () => {
     expect(openAiLabels).toHaveLength(2);
   });
 
-  it("sections Work and Code into chat-and-analysis-only for unverified direct-provider models", () => {
+  it("sections Work and Code into without-tools for unverified direct-provider models", () => {
     const openai = openAiInstance("10000000-0000-4000-8000-000000000001", "Direct API");
     const unverified = model({
       id: "chat-only",

@@ -19,7 +19,7 @@ import {
   loadMobileEarlierFolderlessTurns,
   mobileRowsFromThreadList,
   normalizeMobileInbox,
-  changeMobileChatProvider,
+  changeMobileFolderlessProvider,
   createMobileFolderlessThread,
   createMobileTextThreadWithFirstTurn,
   interruptMobileFolderlessTurn,
@@ -1359,7 +1359,7 @@ describe("mobileInboxClient", () => {
       WIRE_THREAD_COMMAND.text.sendTurn,
     ]);
 
-    const changed = await changeMobileChatProvider({
+    const changed = await changeMobileFolderlessProvider({
       transport,
       threadId: folderlessThread.id,
       expectedVersion: 1,

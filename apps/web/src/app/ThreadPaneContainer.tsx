@@ -171,7 +171,7 @@ export interface ThreadPaneContainerProps {
       | "resetNewTaskDraft"
       | "selectProjectPullRequestIdentity"
       | "openLinkedProjectPullRequestThread"
-      | "openProjectPullRequestChat"
+      | "openProjectPullRequestThread"
       | "sendPullRequestLineNotes"
       | "setNewThreadWorkspace"
       | "setCodePullRequestsOpen"
@@ -476,7 +476,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     revealBrowserActivity,
     selectProjectPullRequestIdentity,
     openLinkedProjectPullRequestThread,
-    openProjectPullRequestChat,
+    openProjectPullRequestThread,
     sendPullRequestLineNotes,
     setNewThreadWorkspace,
     setCodePullRequestsOpen,
@@ -1246,7 +1246,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                         <HostPullRequestReviewModule
                           checkoutThreadClient={checkoutThreadClient}
                           layout="page"
-                          onOpenChat={openProjectPullRequestChat}
+                          onOpenReviewThread={openProjectPullRequestThread}
                           onOpenLinkedThread={(thread) =>
                             openLinkedProjectPullRequestThread(thread, pullRequest.projectId)
                           }

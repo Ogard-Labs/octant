@@ -725,7 +725,8 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
       contextHarness,
       capacityScheduler,
       researchRouter,
-      webSearchReady: (searxngBaseUrl) => webSearchSettings.readyWithChatAddress(searxngBaseUrl),
+      webSearchReady: (searxngBaseUrl) =>
+        webSearchSettings.readyWithFolderlessAddress(searxngBaseUrl),
       threadWork,
       providerRuntimeRegistry: providerRuntimeRegistry,
       nativeHarness: nativeHarnessHooks,
@@ -1152,7 +1153,7 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
       readThreadWithoutFolder: (threadId) => folderlessThreadService.readForTools(threadId),
       isThreadWithoutFolder: (threadId) =>
         readToolEnabledThreadWithoutFolder(persistence, decodeThreadId(threadId)) !== undefined,
-      executeChat: (command, context) => folderlessThreadService.execute(command, context),
+      executeFolderless: (command, context) => folderlessThreadService.execute(command, context),
       // Unfinished claims count as sidecars too: the thread they name is
       // already a Side Chat, even before its selection is confirmed.
       isSideChat: (threadId) => sideChatSidecars.hiddenThreadIds().has(threadId),

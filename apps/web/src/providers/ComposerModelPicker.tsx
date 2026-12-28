@@ -40,7 +40,7 @@ import {
 import { useComposerContextMeterScope } from "../context/composerContextMeterScope";
 import { OctantBadge } from "../ui/base/OctantBadge";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
-import { ChatOnlyVerify } from "./ChatOnlyVerify";
+import { VerifyModelTools } from "./VerifyModelTools";
 import { modelName, resolvedModelName } from "./providerModelLabel";
 import { OctantKbd } from "../ui/base/OctantKbd";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -1011,7 +1011,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
               <span>{verifyNote}</span>
             ) : (
               <>
-                <ChatOnlyVerify
+                <VerifyModelTools
                   disabled={verifyingTools !== undefined}
                   onVerify={() => {
                     setVerifyingTools(verifyKey);

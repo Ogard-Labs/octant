@@ -65,7 +65,10 @@ export interface DockProjectPullRequestReviewToolProps {
   readonly repositoryHost?: string | undefined;
   readonly updatedAt?: string;
   readonly onOpenLinkedThread?: (thread: CodeProjectPullRequestLinkedThread) => void;
-  readonly onOpenChat?: (detail: CodeProjectPullRequestDetailObserved, question?: string) => void;
+  readonly onOpenReviewThread?: (
+    detail: CodeProjectPullRequestDetailObserved,
+    question?: string,
+  ) => void;
   readonly onMerge?: (
     method: CodeProjectPullRequestMergeMethod,
     headSha: string,
@@ -815,7 +818,9 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
         {...(props.onOpenLinkedThread === undefined
           ? {}
           : { onOpenLinkedThread: props.onOpenLinkedThread })}
-        {...(props.onOpenChat === undefined ? {} : { onOpenChat: props.onOpenChat })}
+        {...(props.onOpenReviewThread === undefined
+          ? {}
+          : { onOpenReviewThread: props.onOpenReviewThread })}
         {...(props.onMerge === undefined ? {} : { onMerge: props.onMerge })}
         {...(switches === undefined ? {} : { switches })}
         {...(props.setMergeWhenReady === undefined

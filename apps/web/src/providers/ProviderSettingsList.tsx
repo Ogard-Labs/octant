@@ -920,7 +920,7 @@ function latestVersionProp(
 
 function ProviderRow(props: ProviderRowProps) {
   const hostPlatform = useHostPlatform();
-  const windowsChatNotice = windowsFolderlessThreadBoundaryLabel(
+  const windowsFolderlessNotice = windowsFolderlessThreadBoundaryLabel(
     props.instance.driverKind,
     hostPlatform,
   );
@@ -2273,8 +2273,8 @@ function ProviderRow(props: ProviderRowProps) {
                   Project” does not extend provider authority.
                 </p>
               ) : null}
-              {props.observed === undefined && windowsChatNotice !== undefined ? (
-                <p className="provider-card__authority-note">{windowsChatNotice}</p>
+              {props.observed === undefined && windowsFolderlessNotice !== undefined ? (
+                <p className="provider-card__authority-note">{windowsFolderlessNotice}</p>
               ) : null}
             </div>
           </SettingsFold>
@@ -2309,10 +2309,10 @@ function ProviderRow(props: ProviderRowProps) {
                       <dd>{turnModesLabel(props.observed.capabilities)}</dd>
                     </div>
                   )}
-                  {windowsChatNotice === undefined ? null : (
+                  {windowsFolderlessNotice === undefined ? null : (
                     <div>
                       <dt>Text conversations on Windows</dt>
-                      <dd>{windowsChatNotice}</dd>
+                      <dd>{windowsFolderlessNotice}</dd>
                     </div>
                   )}
                   {ownReviewerLabel(props.instance.driverKind, props.observed.capabilities) ===

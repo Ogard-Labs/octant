@@ -1,7 +1,7 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   LOCAL_HOST_ID,
-  TOOLS_OFF_CHAT_REQUEST_SHAPE,
+  TOOLS_OFF_THREAD_REQUEST_SHAPE,
   TOOLS_OFF_THREAD_USAGE_AGGREGATE_TYPE,
   decodeAggregateVersion,
   decodeCapacityReservationId,
@@ -43,10 +43,10 @@ import type { PersistenceService } from "../persistence/persistenceService";
 import { readSpendCeiling } from "../persistence/spendCeilingProjection";
 import { threadMoveHeld } from "../persistence/threadMoveOwnership";
 import {
-  toolsOffChatEndpoint,
+  toolsOffThreadEndpoint,
   type ToolsOffMessage,
   type ToolsOffTransport,
-} from "../providers/toolsOffChatEndpoint";
+} from "../providers/toolsOffThreadEndpoint";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { recordOneShotUsage } from "../shield/shieldUsageLedger";
 import type { SpendCeilingService } from "../spendCeilingService";
@@ -83,7 +83,7 @@ export function createToolsOffFolderlessHost(
       recordUsage: (thread, usage) =>
         recordOneShotUsage(ledger, {
           aggregateType: TOOLS_OFF_THREAD_USAGE_AGGREGATE_TYPE,
-          requestShape: TOOLS_OFF_CHAT_REQUEST_SHAPE,
+          requestShape: TOOLS_OFF_THREAD_REQUEST_SHAPE,
           threadId: thread.id,
           providerInstanceId: thread.providerInstanceId,
           modelId: thread.modelId,
@@ -373,7 +373,7 @@ export class ToolsOffThreadService {
   #endpoint(selection: ThreadWithoutFolder | ReturnType<typeof decodeToolsOffThreadCreation>) {
     const { persistence, fetch, credentialResolver, admittedDriverKinds } = this.#options;
     const { providerInstanceId, modelId } = selection;
-    const endpoint = toolsOffChatEndpoint({
+    const endpoint = toolsOffThreadEndpoint({
       providerInstanceId,
       modelId,
       instance: persistence.readProviderInstance(providerInstanceId),

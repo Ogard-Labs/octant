@@ -4,16 +4,16 @@ import {
   type ProviderModelId,
 } from "@octant/contracts";
 import { runProviderConformance } from "@octant/provider-sdk/conformance";
-import { runProviderChatConformance } from "@octant/provider-sdk/chat-conformance";
+import { runProviderThreadConformance } from "@octant/provider-sdk/thread-conformance";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 import { makeAcpDriver, type AcpClientPort } from "./acpDriver";
 import type { AcpConnection, AcpProcessPort } from "./acpProcess";
 import { acpProviderProfiles, type AcpProviderProfile } from "./acpProfiles";
 import {
-  recordProviderChatConformanceEvidence,
+  recordProviderThreadConformanceEvidence,
   recordProviderConformanceEvidence,
-} from "./chatProviderMatrixEvidence.test-support";
+} from "./folderlessProviderMatrixEvidence.test-support";
 import {
   createProviderRuntimeLifecyclePort,
   ProviderRuntimeRegistry,
@@ -147,7 +147,7 @@ describe.each(Object.values(acpProviderProfiles))(
 
     it("passes chat conformance with explicit unsupported native attachments", async () => {
       const fixture = createFixture(profile);
-      const evidence = await runProviderChatConformance({
+      const evidence = await runProviderThreadConformance({
         driver: fixture.driver,
         probeInput: { instanceId },
         acquireInput: { instanceId, projectRoot, mode: "code" },
@@ -167,7 +167,7 @@ describe.each(Object.values(acpProviderProfiles))(
         },
         isReleased: () => fixture.active() === 0 && fixture.released() >= 1,
       });
-      recordProviderChatConformanceEvidence(profile.kind, evidence);
+      recordProviderThreadConformanceEvidence(profile.kind, evidence);
       expect(evidence).toMatchObject({ nativeAttachmentHonest: true, released: true });
     });
   },

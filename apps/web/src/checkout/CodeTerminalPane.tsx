@@ -57,7 +57,7 @@ export interface CodeTerminalPaneProps {
    * when no composer is reachable, which hides the affordance rather than
    * offering a button that would drop what the user selected.
    */
-  readonly onAddSelectionToChat?: (selection: string) => void;
+  readonly onAddSelectionToThread?: (selection: string) => void;
   /**
    * Offers to restart this checkout thread terminal with its Browser grant on.
    * Only a thread terminal this surface can restart offers it; the host still
@@ -846,14 +846,14 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
     }
   };
 
-  const addSelectionToChat = () => {
+  const addSelectionToThread = () => {
     const selected = readSelection.current?.() ?? "";
     if (selected.trim() === "") {
       setNotice("Select terminal output first, then add it to the thread.");
       return;
     }
     setNotice(undefined);
-    props.onAddSelectionToChat?.(selected);
+    props.onAddSelectionToThread?.(selected);
   };
 
   const copySelection = async () => {
@@ -889,7 +889,7 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
     { value: "copy", label: "Copy" },
     ...(interactive ? [{ value: "paste", label: "Paste" }] : []),
     { value: "clear", label: "Clear" },
-    ...(props.onAddSelectionToChat === undefined
+    ...(props.onAddSelectionToThread === undefined
       ? []
       : [{ value: "add-selection", label: "Add selection to thread" }]),
     ...(props.onPinTerminal === undefined ? [] : [{ value: "pin", label: "Pin to Zen desk" }]),
@@ -928,7 +928,7 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
     if (value === "copy") void copySelection();
     else if (value === "paste") void pasteClipboard();
     else if (value === "clear") clearOutput();
-    else if (value === "add-selection") addSelectionToChat();
+    else if (value === "add-selection") addSelectionToThread();
     else if (value === "pin") props.onPinTerminal?.();
     else if (value === "new") props.onOpenAnotherTerminal?.();
     else if (value === "split-right") runCommand("terminal-split-right");

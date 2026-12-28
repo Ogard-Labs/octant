@@ -19,7 +19,7 @@ import {
   PROMPT_PREDICTION_USAGE_AGGREGATE_TYPE,
   THREAD_TITLE_REQUEST_SHAPE,
   THREAD_TITLE_USAGE_AGGREGATE_TYPE,
-  TOOLS_OFF_CHAT_REQUEST_SHAPE,
+  TOOLS_OFF_THREAD_REQUEST_SHAPE,
   TOOLS_OFF_THREAD_USAGE_AGGREGATE_TYPE,
   BACKGROUND_SUMMARY_REQUEST_SHAPE,
   BACKGROUND_SUMMARY_USAGE_AGGREGATE_TYPE,
@@ -259,7 +259,7 @@ export class UsageProjection implements Projection {
           reconciliation.requestShape === IMAGE_DESCRIPTION_REQUEST_SHAPE ||
           reconciliation.requestShape === PROMPT_PREDICTION_REQUEST_SHAPE ||
           reconciliation.requestShape === THREAD_TITLE_REQUEST_SHAPE ||
-          reconciliation.requestShape === TOOLS_OFF_CHAT_REQUEST_SHAPE ||
+          reconciliation.requestShape === TOOLS_OFF_THREAD_REQUEST_SHAPE ||
           reconciliation.requestShape === BACKGROUND_SUMMARY_REQUEST_SHAPE ||
           reconciliation.requestShape === WORKTREE_BRANCH_SUGGESTION_REQUEST_SHAPE ||
           reconciliation.requestShape === PULL_REQUEST_REVIEW_REQUEST_SHAPE

@@ -1099,7 +1099,7 @@ describe("MonacoEditorPane", () => {
         client={client()}
         file={textFile()}
         loadRuntime={fixture.loadRuntime}
-        onAddSelectionToChat={vi.fn()}
+        onAddSelectionToThread={vi.fn()}
         onOpenExternalEditor={vi.fn(async () => undefined)}
         onOpenInMainArea={vi.fn()}
       />,
