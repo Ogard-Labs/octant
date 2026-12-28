@@ -9,8 +9,8 @@ import {
 } from "@octant/contracts";
 import type { ProviderConnection } from "@octant/provider-sdk/driver";
 import { OutlivingSessions } from "../providers/outlivingSessions";
-import { stopKeptSessionsOfChangedFolderThreads } from "./workKeptSessions";
-import { workSessionKey, workSessionTerms } from "./folderTurnRuntime";
+import { stopKeptSessionsOfChangedFolderThreads } from "./folderKeptSessions";
+import { folderSessionKey, folderSessionTerms } from "./folderTurnRuntime";
 
 const sessionId = decodeProviderSessionId("97000000-0000-4000-8000-000000000001");
 const now = "2026-11-15T12:00:00.000Z";
@@ -30,7 +30,7 @@ const idle: ThreadWithFolderGrant = decodeThreadWithFolderGrant({
   createdAt: now,
   updatedAt: now,
 });
-const key = workSessionKey(idle.id);
+const key = folderSessionKey(idle.id);
 const actor = { kind: "local-user", actorId: "97000000-0000-4000-8000-000000000006" };
 
 function workProject(overrides: Record<string, unknown> = {}): Project {
@@ -85,7 +85,7 @@ async function keptSession() {
     answerTool: () => Effect.void,
     backgroundWork: () => ({ current: () => work, watch: () => () => undefined }),
   };
-  const stale = workSessionTerms(idle, workProject());
+  const stale = folderSessionTerms(idle, workProject());
   expect(stale).toBeDefined();
   const keeper = new OutlivingSessions({
     idleLimitMs: () => null,
@@ -132,7 +132,11 @@ const projectChanged = (eventName: string) => ({
   events: [{ aggregateType: "project", aggregateId: projectId, eventName, payload: {} }],
 });
 
-describe("a kept Work session when its thread changes", () => {
+it("finds provider sessions kept under the published folder key", () => {
+  expect(key).toBe(`work:${idle.id}`);
+});
+
+describe("a kept folder session when its thread changes", () => {
   it.each([
     ["the person lowers its level", { access: "ask-first" }],
     ["its provider changes", { providerInstanceId: "97000000-0000-4000-8000-000000000009" }],
@@ -199,7 +203,7 @@ describe("a kept Work session when its thread changes", () => {
   });
 });
 
-describe("a kept Work session when its Project's folders change", () => {
+describe("a kept folder session when its Project's folders change", () => {
   it.each([
     [
       "an extra folder is removed",

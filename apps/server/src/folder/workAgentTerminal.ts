@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import type { ProviderExecutionPolicy } from "@octant/contracts";
 import { createAgentTerminal, type AgentTerminalLaunch } from "../checkout/agentTerminal";
@@ -158,7 +159,7 @@ export function createWorkTerminalTools(input: {
         admit: () => stale() === undefined,
         shell: input.shell(),
         cwd: folder,
-        stateScope: `work:${input.threadId}`,
+        stateScope: `${THREAD_PROTOCOL.folderSessionPrefix}${input.threadId}`,
         executionPolicy,
         ...protections,
         // Windows has no sandbox to hold Strict to, as for a checkout thread's terminal.

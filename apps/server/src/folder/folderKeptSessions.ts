@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeThreadWithFolderGrant,
   decodeThreadId,
@@ -9,7 +9,7 @@ import {
   type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import type { OutlivingSessions } from "../providers/outlivingSessions";
-import { workSessionKey, workSessionTerms } from "./folderTurnRuntime";
+import { folderSessionKey, folderSessionTerms } from "./folderTurnRuntime";
 
 interface CommittedEvent {
   readonly aggregateType: string;
@@ -18,7 +18,7 @@ interface CommittedEvent {
   readonly payload: unknown;
 }
 
-export interface WorkKeptSessionReads {
+export interface FolderKeptSessionReads {
   readonly keeper: Pick<OutlivingSessions, "stopThreadIfChanged" | "keptKeys">;
   /** The folder thread projection, which a committed thread change has not reached yet. */
   readonly readThread: (threadId: ThreadId) => ThreadWithFolderGrant | undefined;
@@ -30,11 +30,11 @@ export interface WorkKeptSessionReads {
 }
 
 /**
- * Stops each kept Work session whose thread or Project a committed append
+ * Stops each kept folder session whose thread or Project a committed append
  * changed so that it would now start a session on other terms, reach a folder
  * the Project no longer grants, or run no turn at all.
  *
- * A thread's terms come from the committed change itself, never from the Work
+ * A thread's terms come from the committed change itself, never from the folder
  * thread projection: the journal tells its listeners of an append
  * synchronously, before the folder thread service applies it to that
  * projection, so a read of the projection here saw the thread as it was before
@@ -51,7 +51,7 @@ export interface WorkKeptSessionReads {
  */
 export async function stopKeptSessionsOfChangedFolderThreads(
   append: { readonly events: ReadonlyArray<CommittedEvent> },
-  reads: WorkKeptSessionReads,
+  reads: FolderKeptSessionReads,
 ): Promise<void> {
   // The last change in the append is the thread as it now stands.
   const changed = new Map<string, string | undefined>();
@@ -63,7 +63,7 @@ export async function stopKeptSessionsOfChangedFolderThreads(
         event.aggregateId,
         thread === undefined
           ? undefined
-          : workSessionTerms(thread, reads.readProject(thread.projectId)),
+          : folderSessionTerms(thread, reads.readProject(thread.projectId)),
       );
     } else if (event.aggregateType === "project") {
       changedProjects.add(event.aggregateId);
@@ -75,8 +75,8 @@ export async function stopKeptSessionsOfChangedFolderThreads(
   }
   if (changedProjects.size > 0) {
     for (const key of reads.keeper.keptKeys()) {
-      if (!key.startsWith("work:")) continue;
-      const threadId = key.slice("work:".length);
+      if (!key.startsWith(THREAD_PROTOCOL.folderSessionPrefix)) continue;
+      const threadId = key.slice(THREAD_PROTOCOL.folderSessionPrefix.length);
       if (changed.has(threadId)) continue;
       let thread: ThreadWithFolderGrant | undefined;
       try {
@@ -89,14 +89,14 @@ export async function stopKeptSessionsOfChangedFolderThreads(
         threadId,
         thread === undefined
           ? undefined
-          : workSessionTerms(thread, reads.readProject(thread.projectId)),
+          : folderSessionTerms(thread, reads.readProject(thread.projectId)),
       );
     }
   }
   for (const [threadId, terms] of changed) {
     let key: string;
     try {
-      key = workSessionKey(decodeThreadId(threadId));
+      key = folderSessionKey(decodeThreadId(threadId));
     } catch {
       continue;
     }

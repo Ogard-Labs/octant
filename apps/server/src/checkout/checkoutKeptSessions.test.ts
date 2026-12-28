@@ -9,8 +9,8 @@ import {
 } from "@octant/contracts";
 import type { ProviderConnection } from "@octant/provider-sdk/driver";
 import { OutlivingSessions } from "../providers/outlivingSessions";
-import { stopKeptSessionsOfChangedCheckoutThreads } from "./codeKeptSessions";
-import { codeSessionKey, codeSessionTerms } from "./codeOperationRuntime";
+import { stopKeptSessionsOfChangedCheckoutThreads } from "./checkoutKeptSessions";
+import { checkoutSessionKey, checkoutSessionTerms } from "./codeOperationRuntime";
 
 const sessionId = decodeProviderSessionId("98000000-0000-4000-8000-000000000001");
 const now = "2026-11-15T12:00:00.000Z";
@@ -41,7 +41,7 @@ const idle: ThreadWithCheckout = decodeThreadWithCheckout({
   createdAt: now,
   updatedAt: now,
 });
-const key = codeSessionKey(idle.id);
+const key = checkoutSessionKey(idle.id);
 
 function codeProject(overrides: Record<string, unknown> = {}): Project {
   return {
@@ -90,7 +90,7 @@ async function keptSession() {
     answerTool: () => Effect.void,
     backgroundWork: () => ({ current: () => work, watch: () => () => undefined }),
   };
-  const terms = codeSessionTerms(idle, codeProject());
+  const terms = checkoutSessionTerms(idle, codeProject());
   expect(terms).toBeDefined();
   const keeper = new OutlivingSessions({
     idleLimitMs: () => null,
@@ -125,7 +125,11 @@ const projectChanged = (eventName: string, aggregateId = projectId) => ({
   events: [{ aggregateType: "project", aggregateId, eventName, payload: {} }],
 });
 
-describe("a kept Code session when its Project's folders change", () => {
+it("finds provider sessions kept under the published checkout key", () => {
+  expect(key).toBe(`code:${idle.id}`);
+});
+
+describe("a kept checkout session when its Project's folders change", () => {
   it.each([
     [
       "an extra folder is removed",
@@ -235,17 +239,21 @@ describe("a kept Code session when its Project's folders change", () => {
       backgroundWork: () => ({ current: () => work, watch: () => () => undefined }),
     };
 
-    const initialTerms = codeSessionTerms(idle, currentProject, await resolveExtraFolders(idle));
+    const initialTerms = checkoutSessionTerms(
+      idle,
+      currentProject,
+      await resolveExtraFolders(idle),
+    );
     expect(initialTerms).toBeDefined();
     // Sanity check: resolved worktree-set terms differ from raw Project extra folders.
-    expect(initialTerms).not.toBe(codeSessionTerms(idle, currentProject));
+    expect(initialTerms).not.toBe(checkoutSessionTerms(idle, currentProject));
 
     const keeper = new OutlivingSessions({
       idleLimitMs: () => null,
       startRuntimeTurn: async () => ({ status: "busy" }),
       currentTerms: async (sessionKey) =>
         sessionKey === key
-          ? codeSessionTerms(idle, currentProject, await resolveExtraFolders(idle))
+          ? checkoutSessionTerms(idle, currentProject, await resolveExtraFolders(idle))
           : undefined,
     });
     const scope = Effect.runSync(Scope.make());

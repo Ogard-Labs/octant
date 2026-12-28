@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { NativePromptPrediction } from "../followUps/nativePromptPrediction";
 import { beginSandboxTurn } from "../process/sandboxRuntimePolicy";
 import { readConnectorAppNotes } from "../persistence/threadConnectorAppNoteStore";
@@ -175,7 +175,7 @@ export interface FolderTurnRuntimePort {
     readonly runtimeTurn?: true;
     /**
      * The thread's terms when the turn was admitted (see
-     * {@link workSessionTerms}); a kept session is stopped once the thread's
+     * {@link folderSessionTerms}); a kept session is stopped once the thread's
      * terms differ.
      */
     readonly sessionTerms?: string;
@@ -301,8 +301,8 @@ export interface FolderTurnRuntimeOptions {
 }
 
 /** The key a folder thread's kept provider session is held under. */
-export function workSessionKey(threadId: ThreadId): string {
-  return `work:${String(threadId)}`;
+export function folderSessionKey(threadId: ThreadId): string {
+  return `${THREAD_PROTOCOL.folderSessionPrefix}${String(threadId)}`;
 }
 
 /**
@@ -315,7 +315,7 @@ export function workSessionKey(threadId: ThreadId): string {
  * archived or Done, or its Project is gone, archived or no longer grants its
  * working folder.
  */
-export function workSessionTerms(
+export function folderSessionTerms(
   thread: ThreadWithFolderGrant,
   project: Project | undefined,
 ): string | undefined {
@@ -641,7 +641,7 @@ export class FolderTurnRuntime implements FolderTurnRuntimePort {
       const connection = yield* keeper === undefined
         ? acquire
         : keeper.acquire(
-            workSessionKey(input.command.threadId),
+            folderSessionKey(input.command.threadId),
             JSON.stringify([
               String(input.command.authority.providerInstanceId),
               input.projectRoot,

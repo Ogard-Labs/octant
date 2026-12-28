@@ -258,6 +258,9 @@ export const THREAD_PROTOCOL = {
   textTurn: `${THREAD_ROUTE.text}-turn`,
   folderTurn: `${THREAD_ROUTE.folder}-turn`,
   checkoutOperation: `${THREAD_ROUTE.checkout}-operation`,
+  // A provider session can outlive the turn that created it.
+  folderSessionPrefix: `${THREAD_ROUTE.folder}:`,
+  checkoutSessionPrefix: `${THREAD_ROUTE.checkout}:`,
   checkoutRuntime: `${THREAD_ROUTE.checkout}-runtime`,
   waitsSegment,
   waits,

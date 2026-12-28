@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeThreadId,
   type ThreadId,
@@ -8,7 +8,7 @@ import {
   type ProjectId,
 } from "@octant/contracts";
 import type { OutlivingSessions } from "../providers/outlivingSessions";
-import { codeSessionKey, codeSessionTerms } from "./codeOperationRuntime";
+import { checkoutSessionKey, checkoutSessionTerms } from "./codeOperationRuntime";
 
 interface CommittedEvent {
   readonly aggregateType: string;
@@ -17,9 +17,9 @@ interface CommittedEvent {
   readonly payload: unknown;
 }
 
-export interface CodeKeptSessionReads {
+export interface CheckoutKeptSessionReads {
   readonly keeper: Pick<OutlivingSessions, "stopThreadIfChanged" | "keptKeys">;
-  /** The checkout thread as committed: the Code projection is applied inside the append. */
+  /** The checkout thread as committed: the checkout projection is applied inside the append. */
   readonly readThread: (threadId: ThreadId) => ThreadWithCheckout | undefined;
   /** The Project as committed: the Project projection is applied inside the append. */
   readonly readProject: (projectId: ProjectId) => Project | undefined;
@@ -30,11 +30,11 @@ export interface CodeKeptSessionReads {
 }
 
 /**
- * Stops each kept Code session whose thread or Project a committed append
+ * Stops each kept checkout session whose thread or Project a committed append
  * changed so that it would now start a session on other terms, reach a folder
  * the Project no longer grants, or run no turn at all.
  *
- * Both reads are current when the journal tells its listeners: the Code and
+ * Both reads are current when the journal tells its listeners: the checkout and
  * Project projections are registered with the journal and applied inside the
  * append's transaction. A Project change (an extra folder removed, a relink,
  * an archive) touches no thread, so every kept session of that Project is
@@ -44,7 +44,7 @@ export interface CodeKeptSessionReads {
  */
 export async function stopKeptSessionsOfChangedCheckoutThreads(
   append: { readonly events: ReadonlyArray<CommittedEvent> },
-  reads: CodeKeptSessionReads,
+  reads: CheckoutKeptSessionReads,
 ): Promise<void> {
   const threadIds = new Set<string>();
   const purged = new Set<string>();
@@ -60,7 +60,8 @@ export async function stopKeptSessionsOfChangedCheckoutThreads(
   }
   if (changedProjects.size > 0) {
     for (const key of reads.keeper.keptKeys()) {
-      if (key.startsWith("code:")) threadIds.add(key.slice("code:".length));
+      if (key.startsWith(THREAD_PROTOCOL.checkoutSessionPrefix))
+        threadIds.add(key.slice(THREAD_PROTOCOL.checkoutSessionPrefix.length));
     }
   }
   for (const threadId of new Set([...threadIds, ...purged])) {
@@ -86,11 +87,11 @@ export async function stopKeptSessionsOfChangedCheckoutThreads(
       thread === undefined || reads.resolveExtraFolders === undefined
         ? undefined
         : await reads.resolveExtraFolders(thread);
-    await reads.keeper.stopThreadIfChanged(codeSessionKey(id), {
+    await reads.keeper.stopThreadIfChanged(checkoutSessionKey(id), {
       terms:
         thread === undefined
           ? undefined
-          : codeSessionTerms(thread, reads.readProject(thread.projectId), resolvedExtraFolders),
+          : checkoutSessionTerms(thread, reads.readProject(thread.projectId), resolvedExtraFolders),
     });
   }
 }

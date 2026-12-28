@@ -955,7 +955,7 @@ function startRestartContinuation(deps: ContinuationDependencies): {
       continueFolderTurns({
         cutOff: deps.folderTurnsCutOffByRestart,
         quitByPerson,
-        work: deps.folderTurnService,
+        folderTurns: deps.folderTurnService,
         goalLoops: deps.goalLoopService,
         readThread: (threadId) => deps.folderThreadProjection.read(threadId),
         // A released turn's cut-off is recorded and offered to the person;
@@ -1148,7 +1148,7 @@ export interface FolderThreadRestartContinuationDependencies {
   readonly cutOff: ReadonlyArray<FolderTurnCutOffByRestart>;
   /** The previous host stopped because a person quit it (personQuit.ts). */
   readonly quitByPerson: boolean;
-  readonly work: Pick<FolderTurnService, "startFirstTurn" | "restartContinuationReadiness">;
+  readonly folderTurns: Pick<FolderTurnService, "startFirstTurn" | "restartContinuationReadiness">;
   /** The goal loops replayed from the journal; a loop the restart found running follows its thread. */
   readonly goalLoops: Pick<
     GoalLoopService,
@@ -1265,7 +1265,7 @@ const LOOP_CRASH_LOOP_DETAIL =
   "Octant stopped during this thread's goal loop rounds three times in a row. Check it before resuming the loop.";
 
 function continueCutOffFolderTurns(deps: FolderThreadRestartContinuationDependencies) {
-  const { cutOff, work } = deps;
+  const { cutOff, folderTurns } = deps;
   const byRequest = new Map(cutOff.map((cut) => [String(cut.requestId), cut] as const));
   return continueThreadTurnsCutOffByRestart({
     mode: THREAD_ROUTE.folder,
@@ -1278,7 +1278,10 @@ function continueCutOffFolderTurns(deps: FolderThreadRestartContinuationDependen
       const cut = byRequest.get(turn.turnId);
       return cut === undefined
         ? { kind: "settled" }
-        : work.restartContinuationReadiness(deps.readThread(decodeThreadId(turn.threadId)), cut);
+        : folderTurns.restartContinuationReadiness(
+            deps.readThread(decodeThreadId(turn.threadId)),
+            cut,
+          );
     },
     enabled: deps.enabled,
     attempts: createCheckoutThreadRestartContinuationAttempts(deps.connection),
@@ -1293,7 +1296,7 @@ function continueCutOffFolderTurns(deps: FolderThreadRestartContinuationDependen
         return { kind: "refused", detail: "The thread has no bound project revision." };
       const continuedTurnId = decodeFolderTurnId(restartContinuationId(`turn:${continuation}`));
       try {
-        const result = await work.startFirstTurn(
+        const result = await folderTurns.startFirstTurn(
           ROUTINE_HOST_SCOPE_ID,
           {
             kind: THREAD_COMMAND.folder.startTurn,

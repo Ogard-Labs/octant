@@ -651,7 +651,7 @@ export interface CodeOperationRuntimeOptions {
   /**
    * The thread's Project, read when a kept session is taken so the session
    * is held to the folder authority the Project grants (see
-   * {@link codeSessionTerms}).
+   * {@link checkoutSessionTerms}).
    */
   readonly readProject?: (projectId: ThreadWithCheckout["projectId"]) => Project | undefined;
   /** The live selection revision while this thread grants its agent repository tools. */
@@ -3576,7 +3576,7 @@ export function createCodeOperationRuntime(
             serverPlacement = bound.placement;
           }
         }
-        await options.outlivingSessions?.stopThread(codeSessionKey(stored.id));
+        await options.outlivingSessions?.stopThread(checkoutSessionKey(stored.id));
         if (ownership.turnUnderWay(key)) return undefined;
         return {
           acquire: {
@@ -5901,7 +5901,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     // while the turn starts is still in the session, and terms read later
     // would match the narrower Project and keep that session past its turn.
     const projectAtStart = this.#options.readProject?.(input.thread.projectId);
-    const sessionTerms = codeSessionTerms(input.thread, projectAtStart, threadExtraFolders);
+    const sessionTerms = checkoutSessionTerms(input.thread, projectAtStart, threadExtraFolders);
     // Read before the final admission check, which must not yield before the
     // turn is owned. A server Project's folder is on another machine, so its
     // design system is the runtime's to read there.
@@ -5952,7 +5952,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       }
       // An ordinary session may still be stopping after the grant changed.
       try {
-        await this.#options.outlivingSessions.stopThread(codeSessionKey(input.thread.id));
+        await this.#options.outlivingSessions.stopThread(checkoutSessionKey(input.thread.id));
       } catch {
         await serverTools?.close?.().catch(() => undefined);
         return refuseRevokedAdmission();
@@ -9049,7 +9049,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       // work may: Stop ends it and every task in it.
       if (
         input.turnOperationId === undefined &&
-        (await this.#options.outlivingSessions?.stopThread(codeSessionKey(input.thread.id))) ===
+        (await this.#options.outlivingSessions?.stopThread(checkoutSessionKey(input.thread.id))) ===
           true
       )
         return turnState("interrupted");
@@ -10176,7 +10176,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
               return keeper === undefined
                 ? open
                 : keeper.acquire(
-                    codeSessionKey(active.thread.id),
+                    checkoutSessionKey(active.thread.id),
                     JSON.stringify([
                       String(active.thread.providerInstanceId),
                       acquireInput.projectRoot,
@@ -11728,8 +11728,8 @@ function adoptionBinding(thread: ThreadWithCheckout): string {
 }
 
 /** The key a checkout thread's kept provider session is held under. */
-export function codeSessionKey(threadId: ThreadId): string {
-  return `code:${String(threadId)}`;
+export function checkoutSessionKey(threadId: ThreadId): string {
+  return `${THREAD_PROTOCOL.checkoutSessionPrefix}${String(threadId)}`;
 }
 
 /**
@@ -11745,7 +11745,7 @@ export function codeSessionKey(threadId: ThreadId): string {
  * folder the Project no longer grants. A thread whose Project is not a local
  * active checkout Project can run no turn here.
  */
-export function codeSessionTerms(
+export function checkoutSessionTerms(
   thread: ThreadWithCheckout,
   project: Project | undefined,
   resolvedExtraFolders?: ReadonlyArray<string>,

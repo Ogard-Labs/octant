@@ -101,7 +101,7 @@ import { OutlivingSessions, type RuntimeTurnStarter } from "../providers/outlivi
 import { createRestartCutOffTasks } from "../providers/restartCutOffTasks";
 import { readJournaledSessionHistory } from "../providers/nativeSessionHistory";
 import { createWorkSessionRouteHandler } from "../folder/workSessionRoutes";
-import { stopKeptSessionsOfChangedFolderThreads } from "../folder/workKeptSessions";
+import { stopKeptSessionsOfChangedFolderThreads } from "../folder/folderKeptSessions";
 import { checkoutThreadTurns } from "../checkout/codeForkPoint";
 import { SERVER_WORK_RUNTIME_NOT_HARNESS } from "../serverProjects/serverProjectThreads";
 import {
@@ -138,7 +138,11 @@ import {
   folderTurnFailed,
 } from "../folder/folderThreadService";
 import { WorkCoordinatorService } from "../folder/workCoordinatorService";
-import { FolderTurnRuntime, workSessionKey, workSessionTerms } from "../folder/folderTurnRuntime";
+import {
+  FolderTurnRuntime,
+  folderSessionKey,
+  folderSessionTerms,
+} from "../folder/folderTurnRuntime";
 import { FolderTurnService, wakeupTurnOutcome } from "../folder/folderTurnService";
 import { withWorkflowLifecycle } from "../folder/folderThreadWorkflowHook";
 import { WorkflowEventStore } from "../folder/workflowEventStore";
@@ -658,19 +662,21 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       () => new Date().toISOString(),
     );
     restartCutOffWorkTasks.markCutOffAtStart();
-    const outlivingWorkSessions = new OutlivingSessions({
+    const outlivingFolderSessions = new OutlivingSessions({
       idleLimitMs: () =>
         backgroundSessionIdleLimitMs(
           persistence.readShellSettings()?.settings ?? defaultShellSettings(),
         ),
       startRuntimeTurn: (key) => startFolderRuntimeTurn(key),
       currentTerms: (key) => {
-        if (!key.startsWith("work:")) return undefined;
+        if (!key.startsWith(THREAD_PROTOCOL.folderSessionPrefix)) return undefined;
         try {
-          const thread = folderThreadProjection.read(decodeThreadId(key.slice("work:".length)));
+          const thread = folderThreadProjection.read(
+            decodeThreadId(key.slice(THREAD_PROTOCOL.folderSessionPrefix.length)),
+          );
           return thread === undefined
             ? undefined
-            : workSessionTerms(thread, persistence.readProject(thread.projectId));
+            : folderSessionTerms(thread, persistence.readProject(thread.projectId));
         } catch {
           return undefined;
         }
@@ -678,7 +684,9 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       launchCredentials: (key, posture) => {
         let driverKind: string | undefined;
         try {
-          const thread = folderThreadProjection.read(decodeThreadId(key.slice("work:".length)));
+          const thread = folderThreadProjection.read(
+            decodeThreadId(key.slice(THREAD_PROTOCOL.folderSessionPrefix.length)),
+          );
           driverKind =
             thread === undefined
               ? undefined
@@ -689,11 +697,11 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         return launchCredentialsKey(persistence.readShellSettings()?.settings, driverKind, posture);
       },
       onChanged: (key) => {
-        if (key.startsWith("work:")) {
+        if (key.startsWith(THREAD_PROTOCOL.folderSessionPrefix)) {
           try {
             restartCutOffWorkTasks.record(
-              key.slice("work:".length),
-              outlivingWorkSessions.liveTasks(key),
+              key.slice(THREAD_PROTOCOL.folderSessionPrefix.length),
+              outlivingFolderSessions.liveTasks(key),
             );
           } catch (error) {
             // A lost row only loses the note a restart would leave.
@@ -712,14 +720,14 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
     // rather than the Work projection it has not reached yet.
     const unsubscribeKeptWorkSessionTerms = persistence.journal.subscribeCommitted((append) => {
       void stopKeptSessionsOfChangedFolderThreads(append, {
-        keeper: outlivingWorkSessions,
+        keeper: outlivingFolderSessions,
         readThread: (threadId) => folderThreadProjection.read(threadId),
         readProject: (projectId) => persistence.readProject(projectId),
       }).catch((error: unknown) =>
         console.error("[live tasks] A changed thread's session did not stop.", error),
       );
       if (append.events.some((event) => event.eventName === "shell.settings-replaced")) {
-        void outlivingWorkSessions
+        void outlivingFolderSessions
           .stopSessionsWithChangedCredentials()
           .catch((error: unknown) =>
             console.error("[live tasks] A session with changed credentials did not stop.", error),
@@ -802,7 +810,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         unsubscribeFolderThreadActivity();
         // A quit leaves the rows as a crash would; the next start marks them.
         restartCutOffWorkTasks.holdForShutdown();
-        await outlivingWorkSessions.close();
+        await outlivingFolderSessions.close();
       }),
     );
     const folderTurnUsageStore = new FolderTurnUsageStore();
@@ -1439,9 +1447,9 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
           },
         }),
       // A compaction stops the session kept past the thread's last turn.
-      stopKeptSession: (threadId) => outlivingWorkSessions.stopThread(workSessionKey(threadId)),
+      stopKeptSession: (threadId) => outlivingFolderSessions.stopThread(folderSessionKey(threadId)),
       turnRuntime: new FolderTurnRuntime({
-        outlivingSessions: outlivingWorkSessions,
+        outlivingSessions: outlivingFolderSessions,
         connectorAppNotes: (threadId) =>
           connectorAppNotesContext(
             persistence.connection,
@@ -4290,7 +4298,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
     // never sent, it records why the turn exists. A thread with a turn
     // starting or running is busy, and the keeper asks again shortly.
     startFolderRuntimeTurn = async (key) => {
-      if (!key.startsWith("work:"))
+      if (!key.startsWith(THREAD_PROTOCOL.folderSessionPrefix))
         return { status: "refused", message: "That provider session belongs to another thread." };
       if (
         !enabledModes(persistence.readShellSettings()?.settings ?? defaultShellSettings()).includes(
@@ -4300,7 +4308,9 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         return { status: "refused", message: "Folder threads are turned off on this host." };
       let thread: ReturnType<typeof folderThreadProjection.read>;
       try {
-        thread = folderThreadProjection.read(decodeThreadId(key.slice("work:".length)));
+        thread = folderThreadProjection.read(
+          decodeThreadId(key.slice(THREAD_PROTOCOL.folderSessionPrefix.length)),
+        );
       } catch {
         thread = undefined;
       }
@@ -4361,8 +4371,8 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
           return false;
         }
       },
-      liveTasks: (threadId) => outlivingWorkSessions.liveTasks(workSessionKey(threadId)),
-      stopLiveTasks: (threadId) => outlivingWorkSessions.stopThread(workSessionKey(threadId)),
+      liveTasks: (threadId) => outlivingFolderSessions.liveTasks(folderSessionKey(threadId)),
+      stopLiveTasks: (threadId) => outlivingFolderSessions.stopThread(folderSessionKey(threadId)),
       isPerson: (windowId) => !isRoutineHostScope(windowId) && !isRestrictedDeviceScope(windowId),
       nativeSessions: (windowId, threadId) => folderTurnService.nativeSessions(windowId, threadId),
       adoptNativeSession: (windowId, threadId, nativeSessionId, actor) =>
@@ -4473,7 +4483,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       startHostTurn: startWorkHostTurn,
       counts: workCoordinatorCounts,
       now: () => Date.now(),
-      onError: (message, error) => console.error(`[work-wake] ${message}`, error),
+      onError: (message, error) => console.error(`[folder-wake] ${message}`, error),
     });
     const workCoordinatorService = new WorkCoordinatorService({
       linkedWorkers: () => deps.hostSiblingThreadsSlot?.currentRemoteActions()?.linkedWorkers,
@@ -4554,7 +4564,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
     });
     const workCoordinatorSweepTimer = setInterval(() => {
       void workCoordinatorService.sweep().catch((error: unknown) => {
-        console.error("[work-coordinator] Sweep failed.", error);
+        console.error("[folder-coordinator] Sweep failed.", error);
       });
     }, 5_000);
     workCoordinatorSweepTimer.unref();
@@ -4627,7 +4637,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       fileMentionRoutes,
       fileMentionService,
       goalLoopRoutes,
-      outlivingWorkSessions,
+      outlivingFolderSessions,
       goalLoopService,
       threadExportRoutes,
       threadExportService,

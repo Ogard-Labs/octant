@@ -31,7 +31,7 @@ import { OutlivingSessions } from "../providers/outlivingSessions";
 import { launchCredentialsKey } from "../providers/providerOwnChannels";
 import { configureSandboxRestrictionsAuthority } from "../process/sandboxRuntimePolicy";
 import { heldTurnContext } from "../providers/heldTurnContext";
-import { FolderTurnRuntime, workSessionKey } from "./folderTurnRuntime";
+import { FolderTurnRuntime, folderSessionKey } from "./folderTurnRuntime";
 
 const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
 const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
@@ -2427,7 +2427,7 @@ describe("FolderTurnRuntime", () => {
         expect(first).toMatchObject({ kind: "completed" });
         expect(calls.outlivesTurn).toEqual([true]);
         expect(calls.stop).not.toHaveBeenCalled();
-        expect(keeper.liveTasks(workSessionKey(ids.thread))?.tasks).toEqual([
+        expect(keeper.liveTasks(folderSessionKey(ids.thread))?.tasks).toEqual([
           expect.objectContaining({ taskId: "task-1", description: "npm run dev" }),
         ]);
 

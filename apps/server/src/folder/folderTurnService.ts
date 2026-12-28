@@ -244,7 +244,7 @@ import type { FolderTurnCutOffByRestart, FolderTurnProjection } from "./folderTu
 import type { RestartContinuationReadiness } from "../harness/threadRestartContinuation";
 import {
   FolderTurnRuntime,
-  workSessionTerms,
+  folderSessionTerms,
   type FolderTurnRuntimeOutcome,
   type FolderTurnRuntimePort,
 } from "./folderTurnRuntime";
@@ -3527,7 +3527,7 @@ export class FolderTurnService {
           throw error;
         })
         .catch((error: unknown) => {
-          console.error("[work-turns] A turn's settlement did not finish.", error);
+          console.error("[folder-turns] A turn's settlement did not finish.", error);
         });
       toolsLaunched = true;
       return decodeFolderTurnLookupResult({ kind: "accepted", turn: this.#withLive(accepted) });
@@ -5868,12 +5868,12 @@ function adoptionFolderAuthority(
   ]);
 }
 
-/** The thread's terms a kept session is held to; see {@link workSessionTerms}. */
+/** The thread's terms a kept session is held to; see {@link folderSessionTerms}. */
 function sessionTermsOption(
   thread: ThreadWithFolderGrant | undefined,
   project: Project | undefined,
 ): { readonly sessionTerms?: string } {
-  const terms = thread === undefined ? undefined : workSessionTerms(thread, project);
+  const terms = thread === undefined ? undefined : folderSessionTerms(thread, project);
   return terms === undefined ? {} : { sessionTerms: terms };
 }
 

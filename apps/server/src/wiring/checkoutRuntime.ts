@@ -1,4 +1,5 @@
 import {
+  THREAD_PROTOCOL,
   THREAD_ROUTE,
   THREAD_NAVIGATION_TOPIC,
   THREAD_COMMAND,
@@ -338,11 +339,11 @@ import { createRestartCutOffTasks } from "../providers/restartCutOffTasks";
 import { createCodePullRequestWaitRouteHandler } from "../checkout/codePullRequestWaitRoutes";
 import { createCodeSessionRouteHandler } from "../checkout/codeSessionRoutes";
 import {
-  codeSessionKey,
-  codeSessionTerms,
+  checkoutSessionKey,
+  checkoutSessionTerms,
   type FirstRunSessionSource,
 } from "../checkout/codeOperationRuntime";
-import { stopKeptSessionsOfChangedCheckoutThreads } from "../checkout/codeKeptSessions";
+import { stopKeptSessionsOfChangedCheckoutThreads } from "../checkout/checkoutKeptSessions";
 
 /** The providers whose own sessions first run may bring in. */
 const FIRST_RUN_SESSION_DRIVER_KINDS: ReadonlySet<string> = new Set([
@@ -1071,21 +1072,25 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
       () => new Date().toISOString(),
     );
     restartCutOffCodeTasks.markCutOffAtStart();
-    const outlivingCodeSessions = new OutlivingSessions({
+    const outlivingCheckoutSessions = new OutlivingSessions({
       idleLimitMs: () =>
         backgroundSessionIdleLimitMs(
           persistence.readShellSettings()?.settings ?? defaultShellSettings(),
         ),
       startRuntimeTurn: (key) => startCheckoutRuntimeTurn(key),
       currentTerms: async (key) => {
-        if (!key.startsWith("code:")) return undefined;
+        if (!key.startsWith(THREAD_PROTOCOL.checkoutSessionPrefix)) return undefined;
         try {
           const thread = persistence.readThreadWithCheckout(
-            decodeThreadId(key.slice("code:".length)),
+            decodeThreadId(key.slice(THREAD_PROTOCOL.checkoutSessionPrefix.length)),
           );
           if (thread === undefined) return undefined;
           const extraFolders = await deps.resolveThreadExtraFolders(thread);
-          return codeSessionTerms(thread, persistence.readProject(thread.projectId), extraFolders);
+          return checkoutSessionTerms(
+            thread,
+            persistence.readProject(thread.projectId),
+            extraFolders,
+          );
         } catch {
           return undefined;
         }
@@ -1094,7 +1099,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         let driverKind: string | undefined;
         try {
           const thread = persistence.readThreadWithCheckout(
-            decodeThreadId(key.slice("code:".length)),
+            decodeThreadId(key.slice(THREAD_PROTOCOL.checkoutSessionPrefix.length)),
           );
           driverKind =
             thread === undefined
@@ -1106,11 +1111,11 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         return launchCredentialsKey(persistence.readShellSettings()?.settings, driverKind, posture);
       },
       onChanged: (key) => {
-        if (key.startsWith("code:")) {
+        if (key.startsWith(THREAD_PROTOCOL.checkoutSessionPrefix)) {
           try {
             restartCutOffCodeTasks.record(
-              key.slice("code:".length),
-              outlivingCodeSessions.liveTasks(key),
+              key.slice(THREAD_PROTOCOL.checkoutSessionPrefix.length),
+              outlivingCheckoutSessions.liveTasks(key),
             );
           } catch (error) {
             // A lost row only loses the note a restart would leave.
@@ -1129,7 +1134,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
     // inside the append, so they already hold the change.
     const unsubscribeKeptSessionTerms = persistence.journal.subscribeCommitted((append) => {
       void stopKeptSessionsOfChangedCheckoutThreads(append, {
-        keeper: outlivingCodeSessions,
+        keeper: outlivingCheckoutSessions,
         readThread: (threadId) => persistence.readThreadWithCheckout(threadId),
         readProject: (projectId) => persistence.readProject(projectId),
         resolveExtraFolders: deps.resolveThreadExtraFolders,
@@ -1137,7 +1142,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         console.error("[live tasks] A changed thread's session did not stop.", error),
       );
       if (append.events.some((event) => event.eventName === "shell.settings-replaced")) {
-        void outlivingCodeSessions
+        void outlivingCheckoutSessions
           .stopSessionsWithChangedCredentials()
           .catch((error: unknown) =>
             console.error("[live tasks] A session with changed credentials did not stop.", error),
@@ -1149,7 +1154,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         unsubscribeKeptSessionTerms();
         // A quit leaves the rows as a crash would; the next start marks them.
         restartCutOffCodeTasks.holdForShutdown();
-        await outlivingCodeSessions.close();
+        await outlivingCheckoutSessions.close();
       }),
     );
     let pullRequestWatchService: PullRequestWatchPort | undefined;
@@ -3472,7 +3477,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         // A Code session hands its runtime's wake-ups to the host's schedule.
         resolveThreadWakeups: (thread) =>
           threadWakeups.service?.forSession(THREAD_ROUTE.checkout, String(thread.id)),
-        outlivingSessions: outlivingCodeSessions,
+        outlivingSessions: outlivingCheckoutSessions,
         isRuntimeStartedTurn: (operationId) => runtimeStartedCheckoutTurns.delete(operationId),
         resolveProviderNativeSetup: (thread) =>
           sessionNativeSetup(
@@ -4563,7 +4568,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
       void mergedThreadPutAway
         ?.recheck(threadId)
         .catch((error: unknown) =>
-          console.error("[code-settle] A merged thread could not be looked at again.", error),
+          console.error("[checkout-settle] A merged thread could not be looked at again.", error),
         );
     });
     /**
@@ -4874,11 +4879,11 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
     // The runtime's own turn runs at the thread's level as the host, like a
     // wake-up's; its prompt is never sent, it records why the turn exists.
     startCheckoutRuntimeTurn = async (key) => {
-      if (!key.startsWith("code:")) {
+      if (!key.startsWith(THREAD_PROTOCOL.checkoutSessionPrefix)) {
         return { status: "refused", message: "That provider session belongs to another thread." };
       }
       const outcome = await startHostCheckoutTurn(
-        key.slice("code:".length),
+        key.slice(THREAD_PROTOCOL.checkoutSessionPrefix.length),
         RUNTIME_STARTED_TURN_PROMPT,
         "runtime",
       );
@@ -5596,8 +5601,9 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
     const codeSessionRoutes = createCodeSessionRouteHandler({
       windowAuthorityStore: deps.windowAuthorityStore,
       canOpenThread: canOpenCheckoutThread,
-      liveTasks: (threadId) => outlivingCodeSessions.liveTasks(codeSessionKey(threadId)),
-      stopLiveTasks: (threadId) => outlivingCodeSessions.stopThread(codeSessionKey(threadId)),
+      liveTasks: (threadId) => outlivingCheckoutSessions.liveTasks(checkoutSessionKey(threadId)),
+      stopLiveTasks: (threadId) =>
+        outlivingCheckoutSessions.stopThread(checkoutSessionKey(threadId)),
       isPerson: isCodePerson,
       isStrict: resolveHostStrict,
       nativeSessions: () => codeOperationRuntime?.nativeSessions,
@@ -5890,7 +5896,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
       codePullRequestWaitRoutes,
       workflowPullRequestObservation,
       codeSessionRoutes,
-      outlivingCodeSessions,
+      outlivingCheckoutSessions,
       checkoutCompletedThreadSource,
       checkoutInactiveThreadSource,
       // The person's Keep threads that have an open pull request choice, for

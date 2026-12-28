@@ -236,7 +236,7 @@ import {
 import {
   beginUnconfirmedStepSettlement,
   type CodeActiveTurns,
-  codeSessionTerms,
+  checkoutSessionTerms,
   createCodeOperationRuntime,
   type CodeOperationRuntime,
   importedThreadTitle,
@@ -4998,8 +4998,8 @@ describe("CodeOperationRuntime", () => {
       await vi.waitFor(() => expect(provider.send).toHaveBeenCalledOnce());
       // The session holds the removed folder, so its terms name it: the
       // Project's terms now differ and the session is not kept past its turn.
-      expect(kept).toEqual([codeSessionTerms(thread(), taken)]);
-      expect(kept[0]).not.toEqual(codeSessionTerms(thread(), project([])));
+      expect(kept).toEqual([checkoutSessionTerms(thread(), taken)]);
+      expect(kept[0]).not.toEqual(checkoutSessionTerms(thread(), project([])));
     } finally {
       fixture.close();
     }

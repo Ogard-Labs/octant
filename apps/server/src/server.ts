@@ -1,5 +1,6 @@
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
+  THREAD_PROTOCOL,
   THREAD_WORKSPACE,
   THREAD_ROUTE,
   THREAD_NAVIGATION_TOPIC,
@@ -88,14 +89,14 @@ import type { ThreadFolderStatusReader } from "./threadFolders/threadFolderServi
 import type { SidebarThreadStatusInput } from "@octant/domain/sidebar-thread-status-policy";
 import { threadShelf, threadWoke } from "@octant/domain/thread-completion-policy";
 import { FolderTurnService } from "./folder/folderTurnService";
-import { workSessionKey } from "./folder/folderTurnRuntime";
+import { folderSessionKey } from "./folder/folderTurnRuntime";
 import { CheckoutThreadService } from "./checkout/checkoutThreadService";
 import { ProjectHookService } from "./projectHooks/projectHookService";
 import { createProjectHookRunner } from "./projectHooks/projectHookRunner";
 import { createProjectHookRoutes } from "./projectHooks/projectHookRoutes";
 import { threadWorkingDirectoryCurrent } from "./threadWorkingDirectoryAuthority";
 import { createProjectHookJournal } from "./projectHooks/projectHookJournal";
-import { codeSessionKey } from "./checkout/codeOperationRuntime";
+import { checkoutSessionKey } from "./checkout/codeOperationRuntime";
 import { isRoutineHostScope } from "./routineHostScope";
 import { lowerScriptedWorkflowLevel } from "@octant/domain/scripted-workflow-policy";
 import type { ScriptedWorkflowLevel } from "@octant/contracts/scripted-workflows";
@@ -1508,7 +1509,7 @@ export function startOctantServer(
       codePullRequestWaitRoutes,
       workflowPullRequestObservation,
       codeSessionRoutes,
-      outlivingCodeSessions,
+      outlivingCheckoutSessions,
       pullRequestReviewRoutes,
       checkoutCompletedThreadSource,
       checkoutInactiveThreadSource,
@@ -2119,7 +2120,7 @@ export function startOctantServer(
       fileMentionService,
       goalLoopRoutes,
       goalLoopService,
-      outlivingWorkSessions,
+      outlivingFolderSessions,
       threadExportRoutes,
       threadExportService,
       threadHandOffProvider,
@@ -2345,8 +2346,8 @@ export function startOctantServer(
         read: (mode, threadId) => {
           try {
             return mode === THREAD_ROUTE.checkout
-              ? outlivingCodeSessions.liveTasks(codeSessionKey(decodeThreadId(threadId)))
-              : outlivingWorkSessions.liveTasks(workSessionKey(decodeThreadId(threadId)));
+              ? outlivingCheckoutSessions.liveTasks(checkoutSessionKey(decodeThreadId(threadId)))
+              : outlivingFolderSessions.liveTasks(folderSessionKey(decodeThreadId(threadId)));
           } catch {
             return undefined;
           }
@@ -2354,8 +2355,12 @@ export function startOctantServer(
         stopAll: async (mode, threadId) => {
           try {
             return mode === THREAD_ROUTE.checkout
-              ? await outlivingCodeSessions.stopThread(codeSessionKey(decodeThreadId(threadId)))
-              : await outlivingWorkSessions.stopThread(workSessionKey(decodeThreadId(threadId)));
+              ? await outlivingCheckoutSessions.stopThread(
+                  checkoutSessionKey(decodeThreadId(threadId)),
+                )
+              : await outlivingFolderSessions.stopThread(
+                  folderSessionKey(decodeThreadId(threadId)),
+                );
           } catch {
             return false;
           }
@@ -2363,12 +2368,12 @@ export function startOctantServer(
         stopOne: async (mode, threadId, taskId) => {
           try {
             return mode === THREAD_ROUTE.checkout
-              ? await outlivingCodeSessions.stopTask(
-                  codeSessionKey(decodeThreadId(threadId)),
+              ? await outlivingCheckoutSessions.stopTask(
+                  checkoutSessionKey(decodeThreadId(threadId)),
                   taskId,
                 )
-              : await outlivingWorkSessions.stopTask(
-                  workSessionKey(decodeThreadId(threadId)),
+              : await outlivingFolderSessions.stopTask(
+                  folderSessionKey(decodeThreadId(threadId)),
                   taskId,
                 );
           } catch {
@@ -2377,8 +2382,8 @@ export function startOctantServer(
         },
         threadsWaitingSince: (mode) =>
           mode === THREAD_ROUTE.checkout
-            ? outlivingCodeSessions.threadsWaitingSince("code:")
-            : outlivingWorkSessions.threadsWaitingSince("work:"),
+            ? outlivingCheckoutSessions.threadsWaitingSince(THREAD_PROTOCOL.checkoutSessionPrefix)
+            : outlivingFolderSessions.threadsWaitingSince(THREAD_PROTOCOL.folderSessionPrefix),
       },
       pullRequests: codePullRequestWaitPort,
       wakeups: () => threadWakeups.service,
@@ -4167,9 +4172,9 @@ export function startOctantServer(
           : folderThreadProjection.read(decodeThreadId(threadId));
         const projectId = checkoutThread?.projectId ?? folderThread?.projectId;
         const live = checkoutThread
-          ? outlivingCodeSessions.liveTasks(codeSessionKey(checkoutThread.id))
+          ? outlivingCheckoutSessions.liveTasks(checkoutSessionKey(checkoutThread.id))
           : folderThread
-            ? outlivingWorkSessions.liveTasks(workSessionKey(folderThread.id))
+            ? outlivingFolderSessions.liveTasks(folderSessionKey(folderThread.id))
             : undefined;
         const threadTerminal = checkoutThread
           ? codeOperationRuntime?.terminalRunning?.(threadId) === true

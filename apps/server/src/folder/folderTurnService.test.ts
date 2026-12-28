@@ -142,7 +142,7 @@ import {
 import { WorkProjectStatusFiles } from "./workProjectStatusFiles";
 import {
   FolderTurnRuntime,
-  workSessionTerms,
+  folderSessionTerms,
   type FolderTurnRuntimePort,
 } from "./folderTurnRuntime";
 import { prepareAutomationFileDefinition } from "../automation/automationFileSourceAuthority";
@@ -3502,10 +3502,10 @@ describe("FolderTurnService", () => {
     await fixture.waitForIdle();
     const thread = await fixture.threads.read();
     expect(seen).toEqual([
-      { terms: workSessionTerms(thread, taken), extraFolders: ["/private/tmp/assets"] },
+      { terms: folderSessionTerms(thread, taken), extraFolders: ["/private/tmp/assets"] },
     ]);
     // The Project's terms now differ, so the session is not kept past its turn.
-    expect(seen[0]?.terms).not.toEqual(workSessionTerms(thread, narrowed));
+    expect(seen[0]?.terms).not.toEqual(folderSessionTerms(thread, narrowed));
   });
 
   it("stops the thread's kept session before a compaction resumes it, and refuses while a turn runs", async () => {
@@ -9548,7 +9548,7 @@ describe("continuing a folder turn a restart cut off", () => {
     const recovery = await continueFolderTurns({
       cutOff,
       quitByPerson: false,
-      work: host.service,
+      folderTurns: host.service,
       goalLoops: noGoalLoops,
       readThread: () => thread(),
       enabled: () => true,
@@ -9839,7 +9839,7 @@ describe("continuing a folder turn a restart cut off", () => {
       cutOff: [ownedCut, otherCut],
       quitByPerson: false,
       ownsTurn: (cut) => cut.threadId === ids.thread,
-      work: {
+      folderTurns: {
         startFirstTurn,
         restartContinuationReadiness: (_thread, cut) => ({
           kind: "owed",
