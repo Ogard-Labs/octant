@@ -324,6 +324,7 @@ that image's bytes ([Stored shares](#stored-shares)). The service serves each ca
   refuses an expiry later than 365 days from the request. An expired link
   answers 410. Where the person's account on [Octant Connect](#beside-octant-connect) has a
   limit, the card offers no more days than that and does not offer no expiry.
+  The receipt says when the link ends.
 - **Password.** Optional, 8 to 256 characters. It travels in the request body
   over TLS, the service stores only its hash (`Bun.password`, argon2id), and
   it never appears in a URL, the journal, or the host's records. A viewer

@@ -39,6 +39,7 @@ import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogP
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
+import { publicLinkEnds } from "./publicLinkEnds";
 import type { CanvasExportFolderState } from "./useCanvasExportFolder";
 import "../styles/canvas.css";
 
@@ -497,7 +498,9 @@ function ExportForm(props: CanvasExportPanelProps) {
           recover(result.kind === "unrecorded" ? "unrecorded" : "conflict");
           return;
         } else if (outcome.receipt.kind === "link") {
-          const details = `Version ${sequence} · ${reviewedFormat(card)} · ${card.destinationLabel}`;
+          const { expiresAt } = outcome.receipt;
+          const ends = expiresAt === undefined ? "" : ` · ${publicLinkEnds(expiresAt)}`;
+          const details = `Version ${sequence} · ${reviewedFormat(card)} · ${card.destinationLabel}${ends}`;
           setPublishedLink({
             description:
               result.kind === "exported"

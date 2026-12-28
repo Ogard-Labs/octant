@@ -6343,11 +6343,14 @@ withhold the result and ask the person to check the destination. History
 lacks the digest, frame IDs and link and cannot resolve a contradiction.
 
 A verified link receipt shows the approved version, format, destination and
-address. **Copy link** copies only that address, on request, without opening
-it or changing access. If copying fails, keep the address selectable and let
-the person try copying again. The result stays with the approved version even
-if a newer version arrives during delivery. A different Canvas, link update
-or frame selection cannot inherit the receipt or late clipboard feedback.
+address. For a public link it also says when that ends, or that it never does,
+as the service answered it, since that can be [sooner than what was
+chosen](connect-allowances.md#when-a-number-is-reached). **Copy link** copies
+only that address, on request, without opening it or changing access. If
+copying fails, keep the address selectable and let the person try copying
+again. The result stays with the approved version even if a newer version
+arrives during delivery. A different Canvas, link update or frame selection
+cannot inherit the receipt or late clipboard feedback.
 An unrecorded reply carries no record to verify. Show the destination’s
 reported link or refusal with the recording warning, without **Copy link**.
 Never show a conflicting link. Neither copying nor checking a result repeats

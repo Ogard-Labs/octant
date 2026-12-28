@@ -404,6 +404,8 @@ export const CanvasExportReceipt = Schema.Union([
      * one. A gist's URL and id are one receipt, not two.
      */
     remoteId: Schema.optional(exportRemoteId),
+    /** When the link ends, or `null` for never, where the destination says so. */
+    expiresAt: Schema.optional(Schema.NullOr(UtcTimestamp)),
   }),
   Schema.Struct({
     kind: Schema.Literal("path"),

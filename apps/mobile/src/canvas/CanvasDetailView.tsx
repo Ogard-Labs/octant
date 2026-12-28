@@ -105,6 +105,10 @@ function expiryValues(defaultDays: number, mostDays: number | undefined): Readon
   return [...days.map(String), ...(never ? [NEVER_EXPIRES] : [])];
 }
 
+function publicLinkEnds(expiresAt: string | null): string {
+  return expiresAt === null ? t("Never expires") : t`Expires ${expiresAt.slice(0, 10)}`;
+}
+
 function expiryLabel(days: number): string {
   return days === 1 ? t("1 day") : t`${days} days`;
 }
@@ -454,7 +458,13 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
               : receipt.kind === "path"
                 ? receipt.path
                 : receipt.remoteId;
-          setPublicLinkNotice(t`Published ${receiptLocation}`);
+          const expiresAt = receipt.kind === "link" ? receipt.expiresAt : undefined;
+          setPublicLinkNotice(
+            [
+              t`Published ${receiptLocation}`,
+              ...(expiresAt === undefined ? [] : [publicLinkEnds(expiresAt)]),
+            ].join(" · "),
+          );
         } else {
           setPublicLinkNotice(outcome.message);
         }
@@ -780,9 +790,7 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
                         <Text style={[styles.meta, { color: colors.textSecondary }]}>
                           {[
                             SHARE_STATUS_LABEL[share.status],
-                            share.expiresAt === null
-                              ? t("Never expires")
-                              : t`Expires ${share.expiresAt.slice(0, 10)}`,
+                            publicLinkEnds(share.expiresAt),
                             share.passwordProtected ? t("Password") : undefined,
                           ]
                             .filter((part) => part !== undefined)

@@ -507,7 +507,12 @@ describe("public links", () => {
       if (decided.kind !== "exported") throw new Error("Expected a recorded export.");
       expect(decided.record.outcome).toEqual({
         kind: "receipt",
-        receipt: { kind: "link", href: url, ...(first === "A" ? { remoteId: publicShareId } : {}) },
+        receipt: {
+          kind: "link",
+          href: url,
+          expiresAt: null,
+          ...(first === "A" ? { remoteId: publicShareId } : {}),
+        },
       });
       expect(JSON.parse(h.journalText())).toContainEqual(
         expect.objectContaining({ eventName: "canvas.export@1", payload: decided.record }),
@@ -653,7 +658,11 @@ describe("public links", () => {
   it("updates the reviewed link with the chosen expiry and keeps its existing password", async () => {
     const h = harness();
     h.turnOn();
-    await publish(h, { expiry: { kind: "days", days: 30 }, password: "original password" });
+    const terms = { expiry: { kind: "days", days: 30 }, password: "original password" } as const;
+    // As the service has it, which may be sooner than what the person chose.
+    expect((await publish(h, terms)).decided).toMatchObject({
+      record: { outcome: { kind: "receipt", receipt: { expiresAt } } },
+    });
     const { card, decided } = await publish(h, { expiry: { kind: "never" } });
     expect(card.destinationLinkTerms?.updatesLink).toBe(
       `https://canvas.octant.sh/s/${h.service.shareId}`,
@@ -662,7 +671,10 @@ describe("public links", () => {
     expect(decided).toMatchObject({
       kind: "exported",
       record: {
-        outcome: { kind: "receipt", receipt: { href: card.destinationLinkTerms?.updatesLink } },
+        outcome: {
+          kind: "receipt",
+          receipt: { href: card.destinationLinkTerms?.updatesLink, expiresAt: null },
+        },
       },
     });
     expect(h.service.calls.map((call) => call.kind)).toEqual(["create", "update"]);

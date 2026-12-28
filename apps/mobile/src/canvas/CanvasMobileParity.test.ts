@@ -503,6 +503,16 @@ describe("mobile Canvas detail parity", () => {
     await press("mobile-canvas-public-link-create");
     await press("mobile-canvas-public-link-approve");
     expect(notice()).toBe("Published https://share.example.test/s/new");
+    for (const [expiresAt, ends] of [
+      ["2027-01-27T10:00:00.000Z", "Expires 2027-01-27"],
+      [null, "Never expires"],
+    ] as const) {
+      const href = "https://share.example.test/s/new";
+      published = { kind: "receipt", receipt: { kind: "link", href, expiresAt } };
+      await press("mobile-canvas-public-link-create");
+      await press("mobile-canvas-public-link-approve");
+      expect(notice()).toBe(`Published ${href} · ${ends}`);
+    }
 
     await press(`mobile-canvas-public-link-revoke-${shareId}`);
     await press(`mobile-canvas-public-link-revoke-confirm-${shareId}`);
