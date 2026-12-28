@@ -93,7 +93,9 @@ These rules hold for every phase and are not reopened by any slice:
   [Octant Connect](octant-connect.md#where-it-appears): the address and email
   address typed there stay in memory until the phone is signed in, never the
   code. Never replay a prompt, approval or pairing flow. A link, quick action
-  or share takes precedence.
+  or share takes precedence. If the active pairing was removed or replaced,
+  explain that the page is unavailable without displaying its name or the
+  previous computer. Overview can be reopened without an active pairing.
 - **The filter line.** A list's filters are words in one line, each with its
   chevron, 16pt apart on the list's edge, as New thread names its choices: no
   fill, no border, no capsule (maintainer request, 2026-12-27). A filter that
@@ -103,7 +105,9 @@ These rules hold for every phase and are not reopened by any slice:
   with an accent rule under the chosen word (`FilterChips`), drawn alike on
   both systems. The menu a word opens is the system's. In Threads the sliders
   stay at the line's end, their glyph under the rows' ages.
-- **Thread views.** The sliders at the filter line's end open List,
+- **Thread views.** Lead with the active collection and saved filters.
+  Show the computer beside repeated Project names. Keep density, widget
+  guidance and arrangement under View options. The arrangements are List,
   Projects and, while a computer of the person's can keep them, Groups;
   choosing it turns [thread groups](workspace.md#thread-groups) on there
   (maintainer decision, 2026-12-27). The device remembers its arrangement, and one that had stored
@@ -151,9 +155,17 @@ These rules hold for every phase and are not reopened by any slice:
   bar holds Close, the count, actions and More. Done, Close, Back or leaving
   the list ends selection. The phone offers only the
   [actions all selected rows allow](workspace.md#thread-visibility-and-completion).
-  Archived and Pull requests keep their own lists.
+  Archived and Pull requests keep their own lists. Keep Archive in the menu
+  and search its loaded rows in the selected computer scope. Distinguish an
+  empty result from a missing or disconnected computer. When only some idle
+  threads qualify for Settle, name the eligible count and show skipped rows
+  and reasons before confirmation. Recheck the current selection at action time.
 - **New thread.** The phone and tablet offer one start. Pick a computer
-  and an available Project. Its binding determines how the host starts the
+  and an available Project. Show the destination above the keyboard and keep
+  the checkout visible while secondary choices sit in Options. Adding or
+  cloning a Project refreshes the destination list even on the same computer.
+  Preserve the displaced draft and send nothing until requested.
+  The Project binding determines how the host starts the
   thread. A writable pairing that acts as the host person can also choose
   **No Project**. On Send the host creates a private Code folder even when
   the first message includes files. Only an older host that rejects the
@@ -168,7 +180,7 @@ These rules hold for every phase and are not reopened by any slice:
   request starts a new operation. The retry state stays in memory.
   Older folderless drafts, explicit links and the share sheet keep their
   original routes. A session without a private folder option can still use
-  **No working folder** where the host allows a Chat. This does not turn
+  **Without a folder** where the host allows a Chat. This does not turn
   tools off. That choice remains local to the desktop. When the host shares
   a Tools off conversation, the phone shows the history read-only and
   directs the person to the desktop to reply. The bounded list carries
@@ -200,6 +212,12 @@ These rules hold for every phase and are not reopened by any slice:
   report partial coverage and allow individual retries. Drop obsolete
   results when the query, transport or eligible computers change. Remove
   out-of-scope matches before showing snippets or opening the matched turn.
+- **Find in thread.** Match each occurrence in the displayed message text.
+  Previous and Next move within the results. Older pages load on explicit
+  request. Limit the result list to 500 and invite a narrower query when full.
+  Closing Find restores the original reading position without replacing a
+  reply draft. A fork can return to a listed source of the same kind on that
+  computer. The title reveals the full name and destination.
 - **Resume a pull request review.** Preserve the selected file, review
   tab, scroll position, comments, replies, inline drafts and reviewed paths
   across navigation, resizing and restart. Use separate sealed phone storage
@@ -210,6 +228,13 @@ These rules hold for every phase and are not reopened by any slice:
   A changed head clears progress and scroll and requires explicit review of
   old notes and new anchors for line drafts. Never restore a submission,
   preview or authority to post. Limit Resume to visible reviews under Focus.
+  Show filters and their count together with a reset, and separate the state
+  of a pull request from its checks. Offer the next file, file focus and the
+  available run links. Identify the posting account before submission. A new
+  revision invalidates file marks and requires another review. Before pushing
+  or opening a pull request, verify the checkout, branch and revision. Keep
+  the draft if they changed. A completed push remains completed when creation
+  needs another attempt.
 - **System shortcuts.** On iOS, Siri and Shortcuts open Projects, start
   an unsent Chat draft or open Activity for decisions. Android offers
   these destinations as Quick Settings tiles. Queue an iOS launch request
@@ -221,15 +246,24 @@ These rules hold for every phase and are not reopened by any slice:
   including after folding, and never searches transcripts. All destinations
   pass through the normal unlock and pairing checks.
 - **Navigation.** In Settings, Navigation independently orders and hides
-  the phone tabs (one to four) and right rail, including Activity, To-dos
-  and Automations. More keeps hidden destinations reachable, including
-  Settings itself. When More takes the fifth tab, New floats where space
-  permits. Drag the sidebar grip, a short bar at the end of the sidebar's
+  the phone tabs (one to four) and right rail, including Activity, To-dos,
+  Automations and Artifacts. Choose a new destination first. If all four
+  phone slots are full, preview each replacement and move the displaced
+  place to More. On return to a short root list expand the phone bar. A long
+  list allows minimization when scrolled. Overview is also in the thread
+  menu. More keeps hidden destinations reachable, including Settings itself.
+  When More takes the fifth tab, New floats where space permits. Drag the sidebar grip, a short bar at the end of the sidebar's
   header, or use its accessibility actions to set
   a local preference of 300–480 points. Reserve 360 points for the stage,
   or 48 points of dismissible space beside an overlay. Reset returns to
   automatic width. More → Conversation only hides the surrounding workbench
   while keeping the main conversation mounted. Exit or fold to restore it.
+- **Settings and diagnostics.** Search by purpose as well as by setting name.
+  Show the last known contact and next step for an unavailable computer.
+  Keep notification permission, Focus and the computer's notification profile
+  and quiet hours together. Label the computer's local clock. For usage, show
+  the reporting coverage and the chosen day. Preserve unknown amounts.
+  When speaking or dictating, identify the source or the reason it cannot run.
 - **A computer's page.** In Settings it opens on whether the computer answers,
   in one row, with Reconnect or Pair again when it does not. Then a row opens
   each part this phone may use now: Notifications, Updates, Connector sign-ins,
@@ -333,6 +367,12 @@ These rules hold for every phase and are not reopened by any slice:
   before restoring. Dropping an ineligible choice sends nothing. Show the
   account, model and reasoning with Apply. A fixed model explains why, and
   a reader on an earlier Code page can jump to the latest page.
+  Keep each list's query and selection separate. Pull requests and Issues
+  resume their own details, including unsent writing. The hidden side has
+  no active header actions. A response arriving there ends the pending action
+  without announcing it over the other page. Unpairing or losing access
+  removes the issue list, content and controls. Reopen a file or design on
+  its own thread after a change of width.
 - **Motion.** The outer action grows toward a full swipe. A newly visible
   request fades and rises into place. Changing steps within a question set
   keeps it still. Reduce Motion suppresses both effects. The composer follows
@@ -354,6 +394,9 @@ These rules hold for every phase and are not reopened by any slice:
   are kept and come back with Default or any theme that brings none. A photo
   stays on the phone, offered under Background, until the person removes or
   replaces it.
+- **Theme preview.** Start with a thread row, running status and reply at
+  phone scale. Offer a wide example separately. Keep the protected reading
+  area quiet behind a conversation.
 - **Reading over a background.** Text, status marks and links keep 4.5:1 over
   every background, effect and theme, saved ones included. The renderer holds
   the background inside the limit the colours were chosen for
@@ -399,7 +442,8 @@ These rules hold for every phase and are not reopened by any slice:
   Transparency forces flat solid controls and deepens background veils; system
   Increase Contrast turns background pictures off, switches to high-contrast
   Mono inks, and strengthens borders.
-- **Insert into a draft.** The bookmark opens a picker in an editable
+- **Insert into a draft.** The bookmark and Attach → Insert reference
+  open the same picker in an editable
   thread or New thread. Insert at the caret or replace the selection without
   sending. Reuse at most five distinct prompts from the displayed live
   transcript, excluding sensitive text. Store only explicitly saved snippets
@@ -431,6 +475,14 @@ These rules hold for every phase and are not reopened by any slice:
   the order the host records its fragments. Keep the same row as text arrives.
   A link to any fragment focuses that reply. Keep internal follow-up blocks
   out of the displayed, copied and spoken answer, even across fragment boundaries.
+  When a reply needs a person's input, name the pending action, take the
+  person to it or say why it is unavailable. Never imply work continues on
+  a plan step waiting for an answer.
+- **Requests and failures.** Activity shows the first request near the counts
+  and keeps incomplete coverage visible. Expand briefing and Focus on demand.
+  Put waiting and failed workers first. Collapse finished workers in long lists.
+  An automation identifies its schedule's zone and distinguishes retrying a
+  failed run from starting a new one. Keep Archive in its menu.
 - **Briefing and Project overview.** Activity compares changes since the
   last visit in memory, even after dismissal of the recap. Today and Last
   7 days use local calendar dates and the latest visible active thread
@@ -538,8 +590,11 @@ These rules hold for every phase and are not reopened by any slice:
   still waits. Refresh from the current list on each computer. Skip leaves
   the decision pending. Next goes past unavailable or already answered
   threads. Newly waiting threads join the next review. An included
-  thread opens at the latest requests, ahead of a saved reading position.
-  Show its ordinary cards when available. Otherwise explain a sample,
+  thread opens at the selected request, ahead of a saved reading position.
+  Carry the original request identity where the computer supplies it. Never
+  replace it with a later card in the same thread. A card that loads late
+  may take its place. A changed or answered request waits for the person's
+  next action. If the original card cannot be shown, explain a sample,
   disconnected or read-only decision, a requested change or a missing
   request. Returning to Activity keeps the
   original filters. The queue cannot grant an approval.
@@ -556,7 +611,9 @@ These rules hold for every phase and are not reopened by any slice:
   must be unlocked and in front to receive it. Open rechecks the exact
   target on that computer. Dismiss leaves the screen unchanged. Follow
   [remote client authority](remote-client-authority.md) for pairing,
-  delivery and validation. No push or queued action.
+  delivery and validation. No push or queued action. Show the recipient and
+  acceptance window before sending. A fresh offer after expiry requires a
+  new choice of device and a new decision about including draft text.
 - **Drafts and history between screens.** In either direction, Include draft
   copies only unsent text for one offer. Open with draft accepts it once
   into an empty composer. Keep the original and never replace another draft
@@ -746,7 +803,10 @@ These rules hold for every phase and are not reopened by any slice:
   held, refused and unconfirmed messages distinguished from unsaved changes.
   Editing opens the original thread. Only a refused first message in a
   ready, writable thread offers individual retry with the original ID.
-  Warn before deleting an attempted message.
+  Warn before deleting an attempted message. Open at the first blocked
+  entry. Offer Replace and Remove for files in a refused message that
+  has never been attempted. Preserve the message identity, computer,
+  text and position. Keep it blocked until the person sends it again.
 - **The thread list outlives a restart** (maintainer decision, 2026-11-25), so
   a message can still wait after the app was closed. For each paired computer
   the phone keeps its newest 500 threads, their Project names and what that
@@ -765,7 +825,10 @@ These rules hold for every phase and are not reopened by any slice:
   message with its mode, one per computer, are sealed under a key of their own
   in the phone's secure storage (`apps/mobile/src/inbox/keptDrafts.ts`). They
   are written about a second after the last change and when the app leaves the
-  front. Staged attachments are not kept until Send keeps the message. The words a send left without a clear
+  front. Keep safe display names for missing attachments under the same
+  retention rules, even before the first word is typed. Keep no upload
+  identifier, file path or bytes in the draft. Reattach or explicitly remove
+  each missing file before sending. The words a send left without a clear
   answer are kept with the draft, so a Send after a restart is still taken
   once. The phone keeps at most 100 drafts of up to 32 KB each, the most
   recently changed first; a longer one stays only while the app runs. Each
@@ -831,7 +894,29 @@ These rules hold for every phase and are not reopened by any slice:
   it. A saved page is read back through its contract schema, and one that no
   longer decodes after an app update is dropped. After
   a restart, Pull requests lists a computer out of reach with the pull requests
-  whose pages were kept. The demo keeps none.
+  whose pages were kept. Say which page or diff is saved. The demo keeps none.
+  A library result gives no permission to retain an artifact or its media
+  offline. Load content from the original paired computer when it is reachable.
+- **Artifacts.** The same library works as a place and from a thread.
+  Keep the computer visible and hold that selection through connection
+  changes. Use the host's search, type, tag and truncation information.
+  List authorized images and clips with a date. The selected item opens
+  directly. Keep documents and inert previews separate from file downloads,
+  export and publishing. A desktop-only result explains where to open it.
+  Reading a version is read-only. Show changes against the current document
+  and restore the reader's position. Render charts, diagrams, coordinates,
+  tables, saved spreadsheet values, decks, designs and boards with a text
+  or data alternative where available. Zooming and inspecting content never
+  grants edit rights. Copying a snapshot creates no link. Before publishing
+  show the version, destination, audience and any known import removals.
+  Recheck the version before accepting a publication. A changed document
+  requires a fresh review.
+- **Remote tools.** Keep the selected pane and file with the thread when it
+  changes width. Search offers the available tools in that context. Keep the
+  active terminal or remote device visible. Drop pending input when its
+  session or control state changes. Browser downloads show the location
+  reported by the computer or the reason it refused the file. Opening a
+  receipt leaves the page in place.
 - Sensors (camera, microphone, photo library, files) are touched only on an
   explicit, visible user act, never in the background, and their permission
   strings name each use.
@@ -884,7 +969,7 @@ These rules hold for every phase and are not reopened by any slice:
 | Languages | The app's own words come in nine languages, chosen on the phone ([Languages](#languages)): `apps/mobile/src/language/`. |
 | Goals and Side Chat | A thread's goal opens from its panes, and its Side Chat from its menu, on a phone that acts as the host's person ([Goals and Side Chat](#goals-and-side-chat)): `apps/mobile/src/goal/`, `apps/mobile/src/sideChat/`, `packages/client-runtime/src/mobileGoalClient.ts` and `mobileSideChatClient.ts` |
 | Hardening ports | On Android, screenshot privacy is the secure-window flag and key storage is reported (`deviceProtection.native.ts`). On iOS the same module covers the app in the app switcher and while the screen is captured, and reports whether a Secure Enclave protects the Keychain; secure storage keeps its items on that phone only (`hosts/expoSecureStorage.ts`), as [iOS capture and key storage rules](#ios-capture-and-key-storage-rules) describes. Device integrity is an unavailable stub (`deviceIntegrityPort.ts`) on both. Each unavailable port is disclosed in Settings |
-| Canvas, Project actions, and scratch folders | From any thread's Views & panes or Details sheet (`apps/mobile/src/canvas/`), the phone opens a Canvas & Artifact library sheet (`CanvasLibrarySheet.tsx`, `CanvasDetailView.tsx`, `CanvasBoardEditor.tsx`, `packages/client-runtime/src/mobileCanvasClient.ts`) supporting full Canvas block rendering, inline visuals and interactive quick-reply choices in the transcript (`ThreadInlineCanvases.tsx`, `InlineCanvasBlock.tsx`, `InlineChoiceQuickReply.tsx`), clipboard snapshot copy and Copy for Claude (`expo-clipboard`) for any readable Canvas, plus host-person-only New Canvas creation, board column/card editing (`POST /api/canvas/document-revise`), Artifact tag add/remove (`POST /api/artifacts/tag`), public-link view/create/copy/revoke (`GET /api/canvas/public-shares`, `POST /api/canvas/export-prepare`, `POST /api/canvas/export-decide`, `POST /api/canvas/public-share-revoke`), and per-design `Allow network` toggle (`GET`/`POST /api/canvas/network-access`). Saved Project terminal actions (`ProjectActionsSheet.tsx`) are exposed from the Project view (`ThreadsScreen.tsx`) and Work/Code thread tools (`ThreadPanesSheet.tsx`) for host-person sessions via `POST /api/code/project-terminals` (`preview-action`, `start-action`, `read-output`, `stop`). A writable host-person session can choose **No Project** (`NO_PROJECT_OPTION_ID`, `create-scratch-project`). Group both Code and Work scratch threads under **No Project** and omit their folders from Project pickers. Offer **Turn into project** (`PromoteScratchProjectSheet.tsx`, `promote-scratch-project`) in row actions and Thread details. Restricted, watching, hub-introduced and stale sessions have no mutation controls. The host refuses unauthorized requests with `403`. |
+| Canvas, Project actions, and scratch folders | From Artifacts or a thread’s Views & panes or Details sheet (`apps/mobile/src/canvas/`), the phone opens a Canvas & Artifact library sheet (`CanvasLibrarySheet.tsx`, `CanvasDetailView.tsx`, `CanvasBoardEditor.tsx`, `packages/client-runtime/src/mobileCanvasClient.ts`) supporting full Canvas block rendering, inline visuals and interactive quick-reply choices in the transcript (`ThreadInlineCanvases.tsx`, `InlineCanvasBlock.tsx`, `InlineChoiceQuickReply.tsx`), clipboard snapshot copy and Copy for Claude (`expo-clipboard`) for any readable Canvas, plus host-person-only New Canvas creation, board column/card editing (`POST /api/canvas/document-revise`), Artifact tag add/remove (`POST /api/artifacts/tag`), public-link view/create/copy/revoke (`GET /api/canvas/public-shares`, `POST /api/canvas/export-prepare`, `POST /api/canvas/export-decide`, `POST /api/canvas/public-share-revoke`), and per-design `Allow network` toggle (`GET`/`POST /api/canvas/network-access`). Saved Project terminal actions (`ProjectActionsSheet.tsx`) are exposed from the Project view (`ThreadsScreen.tsx`) and Work/Code thread tools (`ThreadPanesSheet.tsx`) for host-person sessions via `POST /api/code/project-terminals` (`preview-action`, `start-action`, `read-output`, `stop`). A writable host-person session can choose **No Project** (`NO_PROJECT_OPTION_ID`, `create-scratch-project`). Group both Code and Work scratch threads under **No Project** and omit their folders from Project pickers. Offer **Turn into project** (`PromoteScratchProjectSheet.tsx`, `promote-scratch-project`) in row actions and Thread details. Restricted, watching, hub-introduced and stale sessions have no mutation controls. The host refuses unauthorized requests with `403`. |
 
 ## Languages
 
@@ -1970,9 +2055,14 @@ added.
   composer; nothing is sent automatically, shared text is never marked typed by
   the person unless edited by them, and shared items never wait in the offline
   outbox on their own. The share sheet’s New thread names the chosen computer
-  and creates a folderless Chat only on Send (`createMobileChatThread`, upload via
-  `uploadMobileChatAttachment`, then `sendMobileChatTurn`), so discarding
-  leaves no empty thread. Existing threads upload via `useThreadAttachments.ts`
+  and starts a folderless Chat only on Send. Keep, Discard and Cancel are
+  separate choices. A sealed companion to the staged share can keep eligible
+  edited words, the pairing, the original thread, message and attachment IDs
+  and whether delivery was attempted. It holds no file bytes or paths. Expire
+  with the original one-day share. Validate the prompt before opening a
+  thread. Reuse the same delivery identities for creation, upload and queue
+  retry. If acceptance was uncertain, check the same message first and do
+  not replace its text or destination. Existing threads upload via their composer
   and the mode's existing attachment route. Older hosts that refuse a file type
   with 403 or 415 keep the items for Retry or Discard.
 
