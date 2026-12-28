@@ -74,6 +74,16 @@ describe("sandbox restrictions settings", () => {
     for (const row of rows) expect(row.parentElement).toHaveClass("setgroup");
   });
 
+  // Strict is off to begin with, and then nothing confines an agent this way.
+  it.each(["Allowed folders", "Blocked actions", "Personal files and credentials"])(
+    "says that %s hold with Strict on",
+    async (label) => {
+      render(<SandboxRestrictionsSettings client={fixture()} />);
+      const row = await screen.findByRole("group", { name: `${label} setting` });
+      expect(within(row).getByText(/^With Strict on, /)).toBeVisible();
+    },
+  );
+
   it("says what Strict is for new threads and leads to where it is chosen", async () => {
     const user = userEvent.setup();
     const onOpenStrict = vi.fn();
@@ -259,10 +269,10 @@ describe("sandbox restrictions settings", () => {
     await user.type(input, "shared/../library");
     await user.click(screen.getByRole("button", { name: "Add" }));
     expect(input).toHaveAttribute("aria-invalid", "true");
-    expect(input).toHaveAccessibleDescription(/Use an absolute folder path/);
+    expect(input).toHaveAccessibleDescription(/Type the full folder path/);
     await user.type(input, "x");
     expect(input).toHaveAttribute("aria-invalid", "false");
-    expect(screen.queryByText(/Use an absolute folder path/)).toBeNull();
+    expect(screen.queryByText(/Type the full folder path/)).toBeNull();
   });
 
   it("opens the requested session, explains immutable turns and shows an exact exception before granting", async () => {
@@ -324,7 +334,9 @@ describe("sandbox restrictions settings", () => {
     render(<SandboxRestrictionsSettings client={client} />);
     const input = await screen.findByRole("textbox", { name: "Allowed folder path" });
     await user.type(input, "/shared/new-folder");
+    expect(screen.getByText("0 extra folders")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Add" }));
+    expect(screen.getByText("1 extra folder")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Save sandbox restrictions" }));
     expect(
       await screen.findByText(

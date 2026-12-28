@@ -222,7 +222,7 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
       setPath("");
       setFolderProblem(undefined);
     } catch {
-      setFolderProblem("Use an absolute folder path without . or .. segments.");
+      setFolderProblem("Type the full folder path, without . or .. in it.");
     }
   };
   const addService = () => {
@@ -313,7 +313,7 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                 ? "Octant could not read whether Strict is on."
                 : strictForNewThreads(general.snapshot, folder.snapshot)
             }
-            more="When an agent asks you first is another choice. Each thread's Access decides that."
+            more="Each thread's Access decides when an agent asks you first. Strict adds a few more questions, such as before an agent makes a picture."
           >
             {props.onOpenStrict === undefined ? null : (
               <OctantButton
@@ -353,7 +353,7 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                 focused={props.focusedSetting === "sandbox-restrictions"}
                 label="Applies to"
                 description="Which threads these protections are for."
-                more="A thread's own choice counts first, then its Project's, then the one for new threads."
+                more="A thread's own choice counts first, then its Project's, then the one for General threads or Folder threads."
               >
                 <OctantSelectField
                   aria-label="Sandbox policy scope"
@@ -433,10 +433,12 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                     settingId="sandbox-policy-folders"
                     scope={rowScope}
                     label="Allowed folders"
-                    description="Folders agents may use besides the Project's own."
-                    more="The Project's own folder stays writable."
+                    description="With Strict on, the folders agents may use besides the Project's own."
+                    more="The Project's own folder stays writable, except with Plan access."
                   >
-                    <span className="oct-meta">{folders.length} extra folders</span>
+                    <span className="oct-meta">
+                      {folders.length} extra {folders.length === 1 ? "folder" : "folders"}
+                    </span>
                   </SettingRow>
                   {folders.map(({ root, field, label }) => (
                     <SettingsCompactRow
@@ -513,7 +515,7 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                     settingId="sandbox-policy-blocked-actions"
                     scope={rowScope}
                     label="Blocked actions"
-                    description="Agents cannot write outside the allowed folders or manage Octant itself."
+                    description="With Strict on, agents cannot write outside the allowed folders or manage Octant."
                   >
                     <span className="oct-meta">
                       {snapshot.strict === true ? "Strict boundary" : "Saved for Strict"}
@@ -583,7 +585,7 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                     scope={rowScope}
                     label="Local service exceptions"
                     description="The address and port of a service agents may still use."
-                    more="All other local services stay blocked. Agents can do whatever that service can do, also outside the Project."
+                    more="Adding one blocks all other local services while Strict is on. Agents can do whatever that service can do, also outside the Project."
                   >
                     {/* The address field and Add end the row like every other
                       control; the endpoints already let through are rows of
@@ -650,7 +652,7 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                     settingId="sandbox-policy-credentials"
                     scope={rowScope}
                     label="Personal files and credentials"
-                    description="The files listed under Protected files stay protected."
+                    description="With Strict on, the files listed under Protected files stay protected."
                     more="Each provider still signs in its own way. A saved credential command still asks you to approve each run, and the account it uses, in Secret stores."
                   >
                     <span className="oct-meta">
