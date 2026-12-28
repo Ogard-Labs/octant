@@ -592,6 +592,7 @@ function keptOut(card: Card, hidden: ReadonlyArray<HiddenAnswer>): string | unde
  * What becomes of the answer, in Octant's words: whether it is hidden, who can
  * use it, and for how long. The warning for one too short to hide takes the
  * promise's place and is as long, so the card holds still while the person types.
+ * A one-time code or a PIN has no promise for it to replace, so there it adds a line.
  */
 function privacyNote(
   card: Card,

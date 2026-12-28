@@ -3060,7 +3060,8 @@ all hidden are a **Sign-in** with a password among them, else **What you enter**
 promises nothing for a field that shows what is typed, for a one-time code or a PIN,
 or for an answer from 1Password or a remembered one, which the card cannot see.
 While a typed value is too short to hide, **Token too short to hide** takes the
-promise's place, about as long, so that typing does not move the card. At its end the foot holds
+promise's place, about as long, so that typing does not move the card. A one-time code
+or a PIN has no promise to replace, so there the warning adds a line. At its end the foot holds
 **Decline**, then **Save securely** in the ink, never inside a field's row. An
 account password adds a warning that it unlocks
 the whole computer and that Octant cannot fill in a system dialog. The source
