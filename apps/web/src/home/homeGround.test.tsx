@@ -14,7 +14,7 @@ function Home(props: { readonly quiet: boolean; readonly side: boolean }) {
         <HomeColumns
           empty={
             <div className="surface-empty">
-              <p>Nothing here yet</p>
+              <p>Nothing new right now</p>
             </div>
           }
           main={[]}

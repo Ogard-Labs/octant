@@ -376,11 +376,6 @@ export interface HomeReadSources {
   readonly mode: OctantMode;
   /** The clock ages read, advanced once a minute by the shell. */
   readonly now: number;
-  /**
-   * Whether the person has no thread yet: every list of this window has been
-   * read, those of the other computers too, and none holds one.
-   */
-  readonly noThreadsYet: boolean;
   /** Absent where this window cannot ask its host what waits on the person. */
   readonly needsYou: WaitingRequestsReadSource | undefined;
   readonly workingNow: WorkingThreadsReadSource;

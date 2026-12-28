@@ -1017,7 +1017,6 @@ function homeSources(): HomeReadSources {
   return {
     mode: "code",
     now,
-    noThreadsYet: false,
     needsYou: {
       pendingRequestClient: {
         list: async () => ({ requests: [HOME_APPROVAL], truncated: false }),
@@ -1211,7 +1210,7 @@ function homeEmptySources(): HomeReadSources {
 }
 
 /** Home when nothing waits, works or has finished, with whatever limits the window reads. */
-export function QuietHome(props: { readonly noThreadsYet?: boolean }) {
+export function QuietHome() {
   return (
     <HomePage
       counts={{ needYou: 0, working: 0, finished: 0 }}
@@ -1219,16 +1218,16 @@ export function QuietHome(props: { readonly noThreadsYet?: boolean }) {
       displayName="Grace"
       onCustomizationChange={noop}
       onNewThread={noop}
-      sources={{ ...homeEmptySources(), noThreadsYet: props.noThreadsYet === true }}
+      sources={homeEmptySources()}
     />
   );
 }
 
 /** A quiet Home with no plan limit either: its title and what an empty Home says. */
-export function EmptyHome(props: { readonly noThreadsYet?: boolean }) {
+export function EmptyHome() {
   return (
     <PlanUsageProvider client={planUsageClient()} instances={[]}>
-      <QuietHome {...props} />
+      <QuietHome />
     </PlanUsageProvider>
   );
 }
@@ -1236,7 +1235,7 @@ export function EmptyHome(props: { readonly noThreadsYet?: boolean }) {
 function HomeEmptyScene() {
   return (
     <div className="visual-check__pane">
-      <EmptyHome noThreadsYet />
+      <EmptyHome />
     </div>
   );
 }

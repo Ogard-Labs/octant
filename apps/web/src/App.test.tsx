@@ -7180,10 +7180,7 @@ describe("App", () => {
     expect(screen.queryByRole("region", { name: "Home" })).toBeNull();
   });
 
-  it.each([
-    { title: "Nothing here yet", has: "no thread" },
-    { title: "Nothing new right now", has: "threads" },
-  ])("says “$title” on an empty Home beside an open sidebar with $has", async ({ title, has }) => {
+  it.each(["no thread", "threads"])("gives an empty Home the same title with %s", async (has) => {
     const chatApi = chats();
     const codeApi = codes();
     if (has === "no thread") {
@@ -7219,7 +7216,7 @@ describe("App", () => {
       fireEvent.click(screen.getByRole("button", { name: "Home" }));
     }
     const page = await screen.findByRole("region", { name: "Home" });
-    expect(await within(page).findByText(title)).toBeVisible();
+    expect(await within(page).findByText("Nothing new right now")).toBeVisible();
     expect(screen.getByRole("button", { name: "Hide sidebar" })).toBeVisible();
   });
 

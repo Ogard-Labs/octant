@@ -544,7 +544,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   // Home while its page's code loads: the composer's box, and a place held
   // only for what the window counts.
   { id: "home-board-outline", narrow: true },
-  // Home for a person with no thread yet: its title and what it will show.
+  // Home with nothing on it: its title and what it will show.
   { id: "home-empty", narrow: true },
   // Home while the person arranges it: the same page, with a grip and Hide on
   // each section and the empty ones saying what they would hold.

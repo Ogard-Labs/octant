@@ -11,7 +11,12 @@ describe("HomeColumns", () => {
   ])("opens a quiet Home with %s to the background, and not under Settings", (_, side) => {
     const page = (settingsOpen: boolean) => (
       <BehindSettings covered={settingsOpen}>
-        <HomeColumns empty="Nothing here yet" main={[]} side={side} watchGround={watchHomeGround} />
+        <HomeColumns
+          empty="Nothing new right now"
+          main={[]}
+          side={side}
+          watchGround={watchHomeGround}
+        />
       </BehindSettings>
     );
     const { container, rerender } = render(page(false));
