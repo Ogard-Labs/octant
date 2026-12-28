@@ -1312,17 +1312,19 @@ describe("artifact sync", () => {
     for (const version of [first, second, other]) await studio.commit(version);
     expect(studio.artifactProjection.state().queue).toHaveLength(3);
 
-    studio.sync.withdraw(ids.canvas);
+    const notes = ["90000000-0000-4000-8000-000000000001", "90000000-0000-4000-8000-000000000002"];
+    studio.sync.withdraw(ids.canvas, notes);
     const queuedIn = (host: Computer) =>
       host.artifactProjection.state().queue.map(({ artifact }) => artifact.canvasId);
     expect(queuedIn(studio)).toEqual([ids.second]);
-    expect(studio.artifactProjection.state().withdrawnAt(ids.canvas)).toBe(ids.v2a);
-    expect(studio.artifactProjection.state().withdrawnAt(ids.second)).toBeUndefined();
+    const withdrawn = { canvasId: ids.canvas, versionId: ids.v2a, notes };
+    expect(studio.artifactProjection.state().withdrawn(ids.canvas)).toEqual(withdrawn);
+    expect(studio.artifactProjection.state().withdrawn(ids.second)).toBeUndefined();
 
     const restarted = computer(studio.name, shared, { disk: studio.disk });
     restarted.canvases.set(String(ids.canvas), [first, second]);
     expect(queuedIn(restarted)).toEqual([ids.second]);
-    expect(restarted.artifactProjection.state().withdrawnAt(ids.canvas)).toBe(ids.v2a);
+    expect(restarted.artifactProjection.state().withdrawn(ids.canvas)).toEqual(withdrawn);
     memory.state.offline = false;
     await restarted.sync.drain();
     await laptop.sync.pull();
@@ -1342,6 +1344,32 @@ describe("artifact sync", () => {
         .artifact(ids.canvas)
         ?.versions.map(({ versionId }) => versionId),
     ).toEqual([later.versionId]);
+  });
+
+  it("names the version before the one it publishes, and once it was deleted some before that too", async () => {
+    const { store } = memoryStore();
+    const { studio, laptop } = await pair({
+      kind: "direct",
+      selection: () => ({ status: "selected", store }),
+    });
+    const id = (at: number) => `20000000-0000-4000-8000-0000000001${String(at).padStart(2, "0")}`;
+    const change = (at: number) =>
+      studio.commit(canvasVersion({ versionId: id(at), sequence: at, text: `Change ${at}` }));
+    const named = () =>
+      studio.artifactProjection
+        .state()
+        .artifact(ids.canvas)
+        ?.versions.map(({ parentVersionIds }) => parentVersionIds);
+    for (const at of [1, 2, 3]) await change(at);
+    expect(named()).toEqual([[], [id(1)], [id(2)]]);
+
+    studio.sync.withdraw(ids.canvas, []);
+    for (let at = 4; at <= 18; at += 1) await change(at);
+    expect(named()?.slice(3, 5)).toEqual([[3, 2, 1].map(id), [4, 3, 2, 1].map(id)]);
+    const most = Array.from({ length: 16 }, (_, at) => id(17 - at));
+    expect(named()?.at(-1)).toEqual(most);
+    await laptop.sync.pull();
+    expect(laptop.artifactProjection.state().artifact(ids.canvas)?.versions).toHaveLength(18);
   });
 
   it("stops sending the history of an artifact that was withdrawn, until the person starts it again", async () => {
@@ -1369,7 +1397,7 @@ describe("artifact sync", () => {
     await studio.sync.drain();
     const before = memory.files.size;
 
-    studio.sync.withdraw(ids.canvas);
+    studio.sync.withdraw(ids.canvas, []);
     memory.state.offline = false;
     const restarted = computer(studio.name, shared, { disk: studio.disk });
     restarted.canvases.set(String(ids.canvas), versions);
@@ -1403,8 +1431,8 @@ describe("artifact sync", () => {
         text: "Withdrawn too",
       }),
     );
-    studio.sync.withdraw(ids.canvas);
-    studio.sync.withdraw(ids.second);
+    studio.sync.withdraw(ids.canvas, []);
+    studio.sync.withdraw(ids.second, []);
     erasePurgedProjectData({
       connection: studio.connection,
       projectId: ids.studioProject,
@@ -1413,8 +1441,8 @@ describe("artifact sync", () => {
     studio.artifactProjection.evict([ids.canvas]);
     const restarted = computer(studio.name, shared, { disk: studio.disk });
     for (const host of [studio, restarted]) {
-      expect(host.artifactProjection.state().withdrawnAt(ids.canvas)).toBeUndefined();
-      expect(host.artifactProjection.state().withdrawnAt(ids.second)).toBe(ids.v2a);
+      expect(host.artifactProjection.state().withdrawn(ids.canvas)).toBeUndefined();
+      expect(host.artifactProjection.state().withdrawn(ids.second)?.versionId).toBe(ids.v2a);
       expect(eventsNamed(host, REPLICA_ARTIFACT_EVENT_NAMES.withdrawn)).toHaveLength(1);
     }
   });
@@ -2219,6 +2247,35 @@ describe("synced artifacts in the library", () => {
     expect(
       await laptop.syncedArtifacts.execute({ kind: "restore", canvasId: ids.canvas }),
     ).toMatchObject({ reason: "not-deleted" });
+  });
+
+  it("resolves and deletes more versions beside each other than one entry has room for", async () => {
+    const shared: SharedStore = { kind: "folder", folder: scratch(homedir()) };
+    const { studio, laptop } = await pair(shared);
+    await studio.commit(canvasVersion({ versionId: ids.v1, sequence: 1, text: "Ship it." }));
+    for (let at = 1; at <= 20; at += 1) {
+      const versionId = numbered("2", 1, at);
+      await studio.commit(canvasVersion({ versionId, sequence: 2, text: `Ship on day ${at}.` }));
+    }
+    await laptop.sync.pull();
+    const standing = (host: Computer) =>
+      headsOf(host).flatMap((head) => (head.kind === "version" ? [head.versionId] : []));
+    expect(standing(laptop)).toHaveLength(20);
+
+    // The first of these leaves four, and the version that was made of the others.
+    for (const left of [5, 1]) {
+      const [versionId] = standing(laptop);
+      if (versionId === undefined) throw new Error("None of them stands.");
+      expect(
+        await laptop.syncedArtifacts.execute({ kind: "keep", canvasId: ids.canvas, versionId }),
+      ).toMatchObject({ kind: "artifact-synced-published", published: true });
+      expect(standing(laptop)).toHaveLength(left);
+    }
+
+    expect(standing(studio)).toHaveLength(20);
+    await studio.sync.artifactDeleted(ids.canvas);
+    expect(standing(studio)).toEqual([]);
+    expect(headsOf(studio)).toHaveLength(2);
   });
 
   it("refuses to resolve two versions open here with sync off, rather than leave the choice behind", async () => {

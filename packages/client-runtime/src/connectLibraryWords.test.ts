@@ -217,7 +217,7 @@ describe("room on Octant Connect", () => {
     const { detail, title } = connectLibraryDeletionAsks(launch);
     expect(title).toBe("Delete “Launch review” from Octant Connect?");
     expect(detail).toBe(
-      "All 3 versions there go, with their comments and what they show, which makes 14.2 MB of room. Your computers keep what they have and show it as deleted. Restoring or changing it sends it again. Backups of Octant Connect may keep it, still locked, for another 14 days.",
+      "All 3 versions there go, with their comments and what they show, which makes 14.2 MB of room. Your computers keep what they have and show it as deleted. Restoring or changing it sends it again. Backups of Octant Connect may keep it a while longer, still locked.",
     );
     const { title: _, ...unnamed } = launch;
     const last = connectLibraryDeletionAsks({ ...unnamed, isPurged: true, versions: 1 });
@@ -265,6 +265,7 @@ describe("room on Octant Connect", () => {
     const all = connectLibraryOtherRoom({ ...room, ...some, others });
     expect(all.map(({ bytes }) => bytes)).toEqual([4096, 1, 2, 3, 24 * 1024]);
     expect(all[0]?.label).toBe("1 smaller artifact");
+    expect(all[1]?.label).toBe("Deleted, but still there");
     expect(all[2]?.label).toContain("only the computer that sent it");
     const many = connectLibraryOtherRoom({ ...room, others: { ...others, artifacts: 1_204 } });
     expect(many[0]?.label).toBe("1,204 smaller artifacts");

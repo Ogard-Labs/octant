@@ -43,7 +43,11 @@ import {
   type ReplicaBindingThread,
 } from "@octant/domain/replica-entry-policy";
 import { renderArtifactThumbnail } from "../canvas/artifactRender";
-import type { ReplicaArtifactState, ReplicaSyncedArtifact } from "./replicaArtifactProjection";
+import {
+  replicaVersionsBefore,
+  type ReplicaArtifactState,
+  type ReplicaSyncedArtifact,
+} from "./replicaArtifactProjection";
 import {
   replicaArtifactsWithQueued,
   replicaDeletionShown,
@@ -589,7 +593,7 @@ export class SyncedArtifactService {
     if (chosen === undefined) {
       return refused("unknown-version", "That is not one of the two versions.");
     }
-    return this.#resolve(state, chosen, state.standing.candidates);
+    return this.#resolve(state, chosen, [chosen.versionId, ...state.standing.candidates]);
   }
 
   async #restore(canvasId: CanvasId): Promise<ArtifactSyncedResult> {
@@ -603,11 +607,14 @@ export class SyncedArtifactService {
     ) {
       return refused("not-deleted", "It has not been deleted.");
     }
-    const parents = state.artifact.tombstones.flatMap((deletion) =>
-      deletion.parentVersionIds.map(String),
-    );
+    // What was deleted last first, since an entry may not have room for all of them. Then what
+    // came before that, by which a computer knows it that was away for the rest.
+    const parents = state.artifact.tombstones
+      .toReversed()
+      .flatMap((deletion) => deletion.parentVersionIds.map(String));
     const current = state.local?.currentVersion;
     if (current !== undefined) {
+      const earlier = state.local?.versions.map(({ versionId }) => String(versionId)) ?? [];
       return this.#resolve(
         state,
         {
@@ -616,7 +623,7 @@ export class SyncedArtifactService {
           computerName: this.#localName(),
           thisComputer: true,
         },
-        [...parents, String(current.versionId)],
+        [String(current.versionId), ...parents, ...earlier.toReversed()],
         true,
       );
     }
@@ -624,15 +631,17 @@ export class SyncedArtifactService {
     if (deletion === undefined) {
       return refused("not-found", "Nothing synced is known for this artifact here.");
     }
+    const versionId = String(deletion.bundle.octant.versionId);
+    const earlier = replicaVersionsBefore(this.#ports.artifacts(), canvasId, versionId);
     return this.#resolve(
       state,
       {
-        versionId: String(deletion.bundle.octant.versionId),
+        versionId,
         definition: deletion.bundle.definition,
         computerName: deletion.writtenBy.displayName,
         thisComputer: false,
       },
-      parents,
+      [versionId, ...parents, ...earlier],
       true,
     );
   }

@@ -58,6 +58,7 @@ import {
   decodeReplicaRestoreStarted,
   type ReplicaArtifactPublishFailure,
   type ReplicaArtifactQueued,
+  type ReplicaArtifactWithdrawn,
   type ReplicaBackfillStarted,
   type ReplicaChoiceAnswerQueued,
   type ReplicaCommentQueued,
@@ -167,8 +168,8 @@ export interface ReplicaArtifactState {
   ) => ReadonlyArray<ReplicaChoiceAnswerRecord>;
   /** The restore of this identity, once one started. */
   readonly restore: (instanceId: ReplicaInstanceId) => ReplicaRestoreState | undefined;
-  /** The version that stood here when the person last deleted this Canvas from the library. */
-  readonly withdrawnAt: (canvasId: CanvasId) => CanvasVersionId | undefined;
+  /** What stood here when the person last deleted this Canvas from the library, and which notes say so. */
+  readonly withdrawn: (canvasId: CanvasId) => ReplicaArtifactWithdrawn | undefined;
 }
 
 /** Every version that one was made from, through any chain of them, nearest first. */
@@ -260,8 +261,8 @@ export class ReplicaArtifactProjection implements Projection {
       readonly restoring?: ReplicaBackfillRestoring;
     }
   >();
-  /** By Canvas: the version that stood here when it was last deleted from the library. */
-  readonly #withdrawn = new Map<string, CanvasVersionId | undefined>();
+  /** By Canvas: the last time that it was deleted from the library. */
+  readonly #withdrawn = new Map<string, ReplicaArtifactWithdrawn>();
   #state: ReplicaArtifactState | undefined;
 
   reset(_connection: SqliteConnection): void {
@@ -297,8 +298,9 @@ export class ReplicaArtifactProjection implements Projection {
         this.#backfills.clear();
         break;
       case names.withdrawn: {
-        const { canvasId, versionId } = decodeReplicaArtifactWithdrawn(event.payload);
-        this.#withdrawn.set(String(canvasId), versionId);
+        const withdrawn = decodeReplicaArtifactWithdrawn(event.payload);
+        const { canvasId } = withdrawn;
+        this.#withdrawn.set(String(canvasId), withdrawn);
         for (const [queueId, { artifact }] of this.#queued) {
           if (String(artifact.canvasId) === String(canvasId)) this.#queued.delete(queueId);
         }
@@ -723,7 +725,7 @@ export class ReplicaArtifactProjection implements Projection {
         return queued.length === 0 ? held : [...held, ...queued];
       },
       restore: (instanceId) => restores.get(String(instanceId)),
-      withdrawnAt: (canvasId) => withdrawn.get(String(canvasId)),
+      withdrawn: (canvasId) => withdrawn.get(String(canvasId)),
       artifacts,
       artifact: (canvasId) => byId.get(String(canvasId)),
       applied: [...this.#applied.values()],

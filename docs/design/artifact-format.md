@@ -602,7 +602,9 @@ Entries about a Canvas:
   to 256 units.
 - `parents` is at most 16 objects of one key, `versionId`, each named once:
   the versions this one revises, none for a first version and two or more for
-  a merge. A tombstone's parents are the version heads its writer knew.
+  a merge. One made after the artifact was deleted also names some from before
+  those. A tombstone's parents are the version heads its writer knew, and with
+  more than 16 of them its writer makes several tombstones.
 - `bundle` is the artifact bundle, nested. A tombstone carries the bundle of a
   version its writer held for the artifact. The host publishes a deletion from
   its library alone, and takes the version it came to hold last, counting each
@@ -1249,7 +1251,7 @@ written and never by a language's collation.
   beside it.
 - With two or more version heads, however many, it is `two-versions` until a
   person keeps one or merges them, and the result is a new version with every
-  head as a parent.
+  head as a parent, or 16 of them where there are more.
 - With no version head and at least one tombstone it is `deleted`. A later
   version brings it back, and the tombstone stays in the log.
 - With no version head and no tombstone, which takes versions that name

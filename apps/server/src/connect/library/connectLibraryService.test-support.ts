@@ -14,10 +14,12 @@ import {
   type CanvasId,
   type CanvasVersion,
 } from "@octant/contracts/canvas";
+import { decodeCanvasCommentEvent } from "@octant/contracts/canvas-board";
 import type {
   ConnectLibraryHostAnswer,
   ConnectLibraryHostCommand,
 } from "@octant/contracts/connect-library-host";
+import type { UtcTimestamp } from "@octant/contracts/events";
 import type { ConnectHostRefusalKind } from "@octant/contracts/octant-connect";
 import type { ReplicaInstanceId } from "@octant/contracts/replica-entry";
 import { canvasVideoName } from "@octant/domain/canvas-enclosures";
@@ -47,11 +49,12 @@ import {
   type ReplicaMembershipState,
 } from "../../replica/replicaMembershipProjection";
 import { ConnectLibraryService, type ConnectLibraryHost } from "./connectLibraryService";
-import { localArtifactSyncFacts } from "../../replica/syncedArtifactService";
+import { localArtifactSyncFacts, SyncedArtifactService } from "../../replica/syncedArtifactService";
 import { LibraryStore } from "./connectLibraryStore";
 import { TestComputer, TestService } from "./connectLibrarySync.test-support";
 
 const PROJECT = "30000000-0000-4000-8000-000000000001";
+const THREAD = "40000000-0000-4000-8000-000000000001";
 const ACTOR = "88888888-8888-4888-8888-888888888888";
 
 const hosts: TestHost[] = [];
@@ -204,7 +207,7 @@ export class TestHost {
         countHeld: (input) => sync.countHeld(input),
         queueHeld: (input) => sync.queueHeld(input),
         standsHere: (canvasId) => this.canvases.get(canvasId)?.at(-1)?.versionId,
-        withdraw: (canvasId) => sync.withdraw(canvasId as CanvasId),
+        withdraw: (canvasId, notes) => sync.withdraw(canvasId as CanvasId, notes),
       },
       now: () => this.#clock(),
       ...(service === undefined
@@ -371,7 +374,7 @@ export class TestHost {
           modelId: "octant-test-model",
           createdAt: at,
           mode: "work",
-          threadId: "40000000-0000-4000-8000-000000000001",
+          threadId: THREAD,
         },
         sourceManifest: [],
         blocks: [
@@ -393,6 +396,76 @@ export class TestHost {
     });
     await syncing;
     return version;
+  }
+
+  /** Says something about an artifact, on its first block. */
+  async comment(canvasId: string, body: string): Promise<void> {
+    this.#passes(1);
+    const comment = {
+      commentId: randomUUID(),
+      anchor: { kind: "block", blockId: "t1" },
+      author: { kind: "system", actorId: ACTOR },
+      body,
+      createdAt: this.now(),
+    };
+    const event = decodeCanvasCommentEvent({
+      kind: "added",
+      event: { canvasId, sequence: 1, comment },
+    });
+    await this.sync.commentCommitted({ canvasId: canvasId as CanvasId, event });
+  }
+
+  /** Restores an artifact that was deleted, and says what came of it. */
+  async restore(canvasId: string): Promise<string> {
+    const localCanvas = (id: string) => {
+      const versions = this.canvases.get(id);
+      const currentVersion = versions?.at(-1);
+      if (versions === undefined || currentVersion === undefined) return undefined;
+      return { currentVersion, versions, projectName: "Launch" };
+    };
+    const thread = {
+      threadId: THREAD,
+      title: "Launch",
+      updatedAt: this.now(),
+      projectId: PROJECT,
+      projectName: "Launch",
+      facts: {
+        mode: "work" as const,
+        active: true,
+        projectActive: true,
+        readOnly: this.isPlan,
+        workspaceResolved: true,
+      },
+    };
+    const synced = new SyncedArtifactService({
+      artifacts: () => this.artifacts.state(),
+      membership: this.#sharing,
+      sync: this.sync,
+      localCanvas: (id) => localCanvas(String(id)),
+      threads: () => [thread],
+      ingest: () => true,
+      adopt: ({ content, createdAt, versionId }) => {
+        const before = this.canvases.get(canvasId) ?? [];
+        const version = decodeCanvasVersion({
+          schemaVersion: content.schemaVersion,
+          canvasId,
+          versionId,
+          sequence: before.length + 1,
+          definition: content,
+          createdBy: { kind: "system", actorId: ACTOR },
+          createdAt,
+        });
+        this.canvases.set(canvasId, [...before, version]);
+        void this.sync.versionCommitted(version);
+        return { kind: "committed", version };
+      },
+      revise: () => ({ kind: "denied", message: "Nobody asks for that here." }),
+      entry: () => undefined,
+      uuid: randomUUID,
+      clock: () => this.now() as UtcTimestamp,
+    });
+    this.#passes(1);
+    return (await synced.execute({ kind: "restore", canvasId: canvasId as CanvasId })).kind;
   }
 
   /** Deletes an artifact on this computer for good. */

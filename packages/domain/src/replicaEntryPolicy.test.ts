@@ -20,6 +20,7 @@ import {
   reconcileReplicaEntry,
   replicaArtifactHeads,
   replicaArtifactStanding,
+  replicaParentsFor,
   resolveReplicaChoiceAnswer,
   type ReplicaAppliedEntry,
   type ReplicaArtifactRecord,
@@ -1117,6 +1118,43 @@ describe("where a synced artifact stands", () => {
     expect(replicaArtifactHeads(restored)).toContainEqual(
       expect.objectContaining({ kind: "tombstone" }),
     );
+  });
+});
+
+describe("what a version that resolves others names", () => {
+  const id = (at: number) => `${String(at).padStart(8, "0")}-0000-4000-8000-000000000000`;
+  const ids = (from: number, to: number) =>
+    Array.from({ length: to - from + 1 }, (_, at) => id(from + at));
+  const madeFrom = (at: number, ...parents: ReadonlyArray<number>) => ({
+    versionId: id(at) as CanvasVersionId,
+    contentHash: hashA,
+    parentVersionIds: parents.map(id),
+  });
+  // Twenty after one another, and three beside each other that were made from the last.
+  const chain = Array.from({ length: 20 }, (_, at) => madeFrom(at + 1, ...(at === 0 ? [] : [at])));
+  const versions = [...chain, madeFrom(21, 20), madeFrom(22, 20), madeFrom(23, 20)];
+
+  it("is all of them in that order, each once, while an entry has room", () => {
+    expect(replicaParentsFor(versions, [...ids(5, 20), id(7)])).toEqual(ids(5, 20));
+    expect(replicaParentsFor(versions, [])).toEqual([]);
+  });
+
+  it("is the first of them, then those that no other was made from, and then the rest", () => {
+    expect(replicaParentsFor(versions, [id(4), ...ids(1, 23)])).toEqual([
+      ...[4, 21, 22, 23].map(id),
+      ...ids(1, 3),
+      ...ids(5, 13),
+    ]);
+  });
+
+  it("knows what one was made from through others that are not among them", () => {
+    const some = [23, 22, 21].map(id);
+    expect(replicaParentsFor(versions, [...some, ...ids(1, 14)])).toEqual([...some, ...ids(1, 13)]);
+  });
+
+  it("comes to an end where versions say that they were made from each other", () => {
+    const round = ids(1, 20).map((_, at) => madeFrom(at + 1, at === 0 ? 20 : at));
+    expect(replicaParentsFor(round, ids(1, 20))).toEqual(ids(1, 16));
   });
 });
 

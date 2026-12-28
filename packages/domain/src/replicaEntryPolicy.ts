@@ -19,6 +19,7 @@
  */
 
 import {
+  REPLICA_MAX_PARENTS,
   replicaEntryBundleAgrees,
   type ReplicaArtifactEntry,
   type ReplicaCanvasEntry,
@@ -570,6 +571,36 @@ function revisesVersion(
     pending.push(...(parents.get(next)?.parentVersionIds.map(String) ?? []));
   }
   return false;
+}
+
+/**
+ * What a version that resolves all of `versionIds` names as its parents. When
+ * an entry has no room for them all, the first of them goes in first, then
+ * those that no other of them was made from. Whatever is left out stands
+ * beside the version until a person resolves that too.
+ */
+export function replicaParentsFor(
+  versions: ReadonlyArray<ReplicaKnownVersion>,
+  versionIds: ReadonlyArray<string>,
+): ReadonlyArray<string> {
+  const all = [...new Set(versionIds)];
+  if (all.length <= REPLICA_MAX_PARENTS) return all;
+  const madeFrom = new Map(
+    versions.map((version) => [String(version.versionId), version.parentVersionIds]),
+  );
+  const before = new Set<string>();
+  const pending = [...all];
+  for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+    for (const parent of madeFrom.get(next) ?? []) {
+      if (before.has(String(parent))) continue;
+      before.add(String(parent));
+      pending.push(String(parent));
+    }
+  }
+  const [first, others] = [all.slice(0, 1), all.slice(1)];
+  const standing = others.filter((versionId) => !before.has(versionId));
+  const earlier = others.filter((versionId) => before.has(versionId));
+  return [...first, ...standing, ...earlier].slice(0, REPLICA_MAX_PARENTS);
 }
 
 export function replicaArtifactStanding(

@@ -98,11 +98,15 @@ export const ReplicaBackfillQueued = Schema.Struct({
  * The person deleted an artifact from the library that sync keeps it in. What
  * was queued of it before this does not go out, and what is made of it later
  * does. `versionId` is the version that stood in a thread here then: that one
- * is deleted, and one that takes its place is not.
+ * is deleted once a note that says so is in the library, and one that takes its
+ * place is not. `notes` are the names that those notes were asked for by.
  */
 export const ReplicaArtifactWithdrawn = Schema.Struct({
   canvasId: CanvasId,
   versionId: Schema.optional(CanvasVersionId),
+  notes: Schema.Array(Schema.String.check(Schema.isGUID())).pipe(
+    Schema.check(Schema.isMaxLength(1_000)),
+  ),
 });
 export type ReplicaArtifactWithdrawn = typeof ReplicaArtifactWithdrawn.Type;
 

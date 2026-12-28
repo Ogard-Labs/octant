@@ -193,7 +193,7 @@ export function wireReplica(deps: ReplicaDependencies) {
       queueHeld: (input) => artifactSyncService.queueHeld(input),
       standsHere: (canvasId) =>
         persistence.canvasProjection.getById(decodeCanvasId(canvasId))?.currentVersion.versionId,
-      withdraw: (canvasId) => artifactSyncService.withdraw(decodeCanvasId(canvasId)),
+      withdraw: (canvasId, notes) => artifactSyncService.withdraw(decodeCanvasId(canvasId), notes),
     },
     enclosures: { store: canvasEnclosures, collector: canvasEnclosureCollector },
   });

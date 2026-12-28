@@ -44,6 +44,7 @@ import type { CanvasCommentEvent } from "@octant/contracts/canvas-board";
 import type { CanvasChoiceAnswerEvent } from "@octant/contracts/canvas-choice-answer";
 import {
   REPLICA_ENTRY_FORMAT,
+  REPLICA_MAX_PARENTS,
   decodeReplicaArtifactEntry,
   decodeReplicaChoiceAnswerEntry,
   decodeReplicaCommentEntry,
@@ -69,6 +70,7 @@ import {
   reconcileReplicaEntry,
   replicaArtifactHeads,
   replicaArtifactStanding,
+  replicaParentsFor,
   resolveReplicaChoiceAnswer,
   type ReplicaArtifactRecord,
   type ReplicaInstanceMembership,
@@ -790,8 +792,7 @@ export class ReplicaArtifactSyncService {
       if (same(batch.canvasId, canvasId) && batch.state === "running")
         this.controlBackfill(canvasId, batch.backfillId, false);
     }
-    const result = this.#queue({ kind: "artifact-tombstone", canvasId, version: bundle, parents });
-    if (result.status === "refused")
+    if (!this.#queueDeletion(canvasId, bundle, parents))
       return {
         status: "refused",
         reason: "sync-off",
@@ -1066,19 +1067,24 @@ export class ReplicaArtifactSyncService {
       // A version another computer wrote, now open in a thread here, is
       // already in the store under its writer's slot; it is not published
       // again under this computer's.
-      const synced = this.#ports.artifactState().artifact(version.canvasId);
+      const state = this.#ports.artifactState();
+      const synced = state.artifact(version.canvasId);
       if (synced?.versions.some((held) => same(held.versionId, version.versionId)) === true) {
         return;
       }
-      const versions = this.#ports.canvas(version.canvasId)?.versions ?? [];
-      const parent = versions
+      const earlier = (this.#ports.canvas(version.canvasId)?.versions ?? [])
         .filter((candidate) => candidate.sequence < version.sequence)
-        .sort((left, right) => right.sequence - left.sequence)[0];
+        .sort((left, right) => right.sequence - left.sequence)
+        .map(({ versionId }) => String(versionId));
+      // Once it was deleted, the one that this was made from may be gone for good. A computer
+      // that was away then knows it by one from before that.
+      const wasDeleted =
+        state.withdrawn(version.canvasId) !== undefined || (synced?.tombstones.length ?? 0) > 0;
       this.#queue({
         kind: "artifact-version",
         canvasId: version.canvasId,
         version,
-        parents: resolving ?? (parent === undefined ? [] : [String(parent.versionId)]),
+        parents: resolving ?? earlier.slice(0, wasDeleted ? REPLICA_MAX_PARENTS : 1),
       });
       await this.drain();
     } catch {
@@ -1095,11 +1101,17 @@ export class ReplicaArtifactSyncService {
    */
   resolveNext(canvasId: CanvasId, parents: ReadonlyArray<string>): () => void {
     const key = String(canvasId);
-    const sorted = [...new Set(parents.map(String))].sort();
-    this.#resolving.set(key, sorted);
+    const resolved = this.#parentsFor(canvasId, parents);
+    this.#resolving.set(key, resolved);
     return () => {
-      if (this.#resolving.get(key) === sorted) this.#resolving.delete(key);
+      if (this.#resolving.get(key) === resolved) this.#resolving.delete(key);
     };
+  }
+
+  /** What a version that resolves all of these can name, the first of them for certain. */
+  #parentsFor(canvasId: CanvasId, parents: ReadonlyArray<string>): ReadonlyArray<string> {
+    const versions = this.#ports.artifactState().artifact(canvasId)?.versions ?? [];
+    return replicaParentsFor(versions, parents.map(String));
   }
 
   /**
@@ -1120,7 +1132,7 @@ export class ReplicaArtifactSyncService {
       kind: "artifact-version",
       canvasId: input.canvasId,
       version: input.bundle,
-      parents: [...new Set(input.parents.map(String))].sort(),
+      parents: this.#parentsFor(input.canvasId, input.parents),
     });
     if (queued.status === "refused") return queued;
     await this.drain().catch(() => undefined);
@@ -1138,13 +1150,13 @@ export class ReplicaArtifactSyncService {
   /**
    * The person deletes an artifact from the library that sync keeps it in.
    * What is queued of it does not go out any more. A version, a comment or an
-   * answer made later is queued as always.
+   * answer made later is queued as always. `notes` name what tells the others.
    */
-  withdraw(canvasId: CanvasId): void {
+  withdraw(canvasId: CanvasId, notes: ReadonlyArray<string>): void {
     const versionId = this.#ports.canvas(canvasId)?.currentVersion.versionId;
     this.#ports.journal.append({
       eventName: REPLICA_ARTIFACT_EVENT_NAMES.withdrawn,
-      payload: { canvasId, ...(versionId === undefined ? {} : { versionId }) },
+      payload: { canvasId, ...(versionId === undefined ? {} : { versionId }), notes },
     });
   }
 
@@ -1169,7 +1181,7 @@ export class ReplicaArtifactSyncService {
       const bundleOf =
         local ?? synced?.versions.find((version) => same(version.versionId, parents[0]))?.bundle;
       if (bundleOf === undefined) return;
-      this.#queue({ kind: "artifact-tombstone", canvasId, version: bundleOf, parents });
+      this.#queueDeletion(canvasId, bundleOf, parents);
       await this.drain();
     } catch {
       // As for a version: the deletion stands locally whatever the store does.
@@ -1595,6 +1607,21 @@ export class ReplicaArtifactSyncService {
     if (this.#ports.store().status !== "selected") return false;
     const state = this.#ports.membershipState();
     return state.local !== undefined && !state.localFinished;
+  }
+
+  /** Several where one has no room for all the versions that it is of. */
+  #queueDeletion(
+    canvasId: CanvasId,
+    version: CanvasVersion | ArtifactBundle,
+    parents: ReadonlyArray<string>,
+  ): boolean {
+    for (let from = 0; from === 0 || from < parents.length; from += REPLICA_MAX_PARENTS) {
+      const some = parents.slice(from, from + REPLICA_MAX_PARENTS);
+      const kind = "artifact-tombstone";
+      const { status } = this.#queue({ kind, canvasId, version, parents: some });
+      if (status === "refused") return false;
+    }
+    return true;
   }
 
   /** Only a member in good standing publishes; anything else stays queued. */

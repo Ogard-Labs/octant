@@ -987,13 +987,14 @@ export class LibrarySync {
    * Deletes these files of an artifact for good. What does not get there now
    * goes with a later look, and what is sent of the artifact later stays. From
    * the moment that it is `certain` it goes on by itself, after a restart too.
+   * That is told what its notes are asked for by, before any of them is written.
    * `isPart` when the service keeps some, which this computer has no right to.
    * Answers only why where that was before it began.
    */
   async delete(
     artifact: ConnectLibraryNote["artifact"],
     points: ReadonlyArray<LibraryFilePoint>,
-    certain: () => void = () => undefined,
+    certain: (notes: ReadonlyArray<string>) => void = () => undefined,
   ): Promise<LibraryStop | { readonly why: LibraryStop | undefined; readonly isPart: boolean }> {
     const files: LibraryGoneFile[] = [];
     for (const [at, point] of points.entries()) {
@@ -1005,14 +1006,14 @@ export class LibrarySync {
       if (typeof read === "string") return read;
       if (read !== undefined) files.push({ ...point, previous, text: read.text });
     }
-    const going = [...this.#going];
+    const going: Going[] = [];
     for (let from = 0; from < files.length; from += CONNECT_LIBRARY_MAX_GONE) {
       const some = files.slice(from, from + CONNECT_LIBRARY_MAX_GONE);
       going.push({ id: crypto.randomUUID(), artifact, files: some });
     }
     // Before the rest, since this computer may stop in between: what waited would go out after it.
-    certain();
-    this.#setGoing(going);
+    certain(going.map(({ id }) => id));
+    this.#setGoing([...this.#going, ...going]);
     const why = await this.#letGo();
     const isPart = this.kept.some((each) => each.artifact.canvasId === artifact.canvasId);
     return { why, isPart };
@@ -1053,13 +1054,21 @@ export class LibrarySync {
     this.#store.write(NAMES.undeleted, [since, isDue ? now : asked]);
     if (!isDue) return;
     const known = new Set(this.#going.flatMap(({ files }) => files.map(placeOf)));
-    const again = this.#computer.notes().flatMap(({ isOwn, number, row }): Going[] => {
-      const said = isOwn ? this.#computer.noteAt({ row, number }) : undefined;
+    // The newest first: where the service did not go by an earlier one, that was written for it.
+    const isNow = ({ row }: LibraryPlace) => Number(row === this.#computer.row);
+    const own = this.#computer
+      .notes()
+      .filter(({ isOwn }) => isOwn)
+      .sort((one, other) => isNow(other) - isNow(one) || other.number - one.number);
+    const again: Going[] = [];
+    for (const { number, row } of own) {
+      const said = this.#computer.noteAt({ row, number });
       const files = said?.files.filter((file) => !known.has(placeOf(file))) ?? [];
-      if (said === undefined || files.length === 0) return [];
+      if (said === undefined || files.length === 0) continue;
+      for (const file of files) known.add(placeOf(file));
       const { artifact } = said;
-      return [{ id: crypto.randomUUID(), artifact, files, note: { row, number } }];
-    });
+      again.push({ id: crypto.randomUUID(), artifact, files, note: { row, number } });
+    }
     this.#setGoing([...this.#going, ...again]);
   }
 
@@ -1130,10 +1139,10 @@ export class LibrarySync {
   }
 
   /**
-   * Answers what the service does not let go of by that note. Asked for each
-   * row by itself, since one that this computer has no right to has all of them
-   * refused. Whatever else it may answer, or something that stands before it,
-   * says nothing of that.
+   * Answers what the service does not let go of by that note, or by one that it
+   * has no more. Asked for each row by itself, since one that this computer has
+   * no right to has all of them refused. Whatever else it may answer, or
+   * something that stands before it, says nothing of that.
    */
   async #drop(
     note: LibraryPlace,
@@ -1147,9 +1156,12 @@ export class LibrarySync {
       if (some.length === 0) continue;
       const places = some.map(({ number }) => ({ row, number }));
       const reply = await this.#client.drop({ note, files: places });
-      if (reply.status === "refused" && reply.kind === "not-allowed") left.push(...some);
-      else if (reply.status === "refused" && reply.kind === "not-found") return "no-note";
-      else if (reply.status === "refused" || reply.value !== "done") return "later";
+      const answer = reply.status === "refused" ? reply.kind : reply.value;
+      // Nobody may be able to hand back one that was in an earlier row of this computer.
+      const isGone = answer === "not-found" && note.row !== this.#computer.row;
+      if (answer === "not-allowed" || isGone) left.push(...some);
+      else if (answer === "not-found") return "no-note";
+      else if (answer !== "done") return "later";
     }
     return left;
   }

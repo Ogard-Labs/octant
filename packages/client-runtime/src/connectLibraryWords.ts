@@ -273,7 +273,7 @@ export function connectLibraryDeletionAsks(artifact: RoomOfArtifact): {
     title: `Delete ${title === undefined ? "this artifact" : `“${title}”`} from Octant Connect?`,
     detail: `${what}${makes}. ${
       title === undefined ? "It is not on this computer. Your other" : "Your"
-    } computers keep what they have and show it as deleted. Restoring or changing it sends it again. Backups of Octant Connect may keep it, still locked, for another 14 days.`,
+    } computers keep what they have and show it as deleted. Restoring or changing it sends it again. Backups of Octant Connect may keep it a while longer, still locked.`,
   };
 }
 
@@ -325,7 +325,7 @@ export function connectLibraryOtherRoom({
           : `${(others?.artifacts ?? 0).toLocaleString("en-US")} smaller artifacts`,
       bytes: others?.bytes ?? 0,
     },
-    { label: "Deleted, and still to go", bytes: goingBytes },
+    { label: "Deleted, but still there", bytes: goingBytes },
     { label: "Deleted, but only the computer that sent it can remove it", bytes: keptBytes },
     { label: "This computer cannot read", bytes: shutBytes },
     { label: "Keys, and notes about what was deleted", bytes: ownBytes },

@@ -248,6 +248,7 @@ export class TestService {
       found = { list: list.id, entry, statement: said, files: new Map(), newest: 0 };
       this.rows.set(row, found);
     }
+    if (found.entry !== own && this.keepsApart.has(row)) return refused("not-allowed");
     if (found.entry === own && number > found.newest + 1) return ok("not-next");
     if (found.files.has(number)) return ok("taken");
     this.#turns += 1;

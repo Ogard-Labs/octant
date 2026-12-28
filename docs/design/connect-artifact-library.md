@@ -690,19 +690,26 @@ computer is not named, and stands beside the deletion.
   pass off a loss as the person's wish. The computers that had read the file keep it, and hand
   back what the service lost. What it was told to drop it does not take back, since that place
   counts as filled.
-- **The computer that deletes takes in every version first**, one that waits for an earlier file
-  included, so Restore has all of them there as well.
+- **The computer that deletes takes in all of it first**: versions, comments and answers, also what
+  waits for an earlier file, so Restore has them there as well. What it cannot take in goes too, and
+  is then only on the computer that made it: a version that sync
+  [refuses](artifact-replica-sync.md#artifact-sync-publish-and-pull), such as one with a password in
+  it, or that is nearly as long as an entry may be.
 - **Every computer shows the artifact as deleted**, the one it was deleted on included: it reads
   **Deleted on** that computer, with **Restore**. Each works that out for itself from the versions
   that it holds and the note names, and records it as a [synchronized
   deletion](artifact-replica-sync.md#artifact-sync-publish-and-pull) from there. It goes by the
   files, whatever the note says that it is about: each artifact that one names versions of shows as
   deleted, and at once. It does so only once the note is at the service, since one that is not may
-  still be taken back.
+  still be taken back. The version that stood in a thread on the computer it was deleted on counts
+  as deleted by the notes of that deletion alone, sent or not. One from an earlier deletion says
+  nothing of it.
 - **What a computer holds stays** until it is deleted there for good. Restoring the artifact, or
-  changing it, sends it anew. A computer that turns the library on later with **Everything already
-  here too** sends the versions that it has, and those show as deleted until somebody restores or
-  changes the artifact.
+  changing it, sends it anew. Such a version names up to sixteen earlier ones, so a computer that
+  was away meanwhile goes on from the one it has. It shows two versions only where that one is from
+  before all of those. A computer that turns the library on later with **Everything already here
+  too** sends the versions that it has, and those show as deleted until somebody restores or changes
+  the artifact.
 - **What waits to be sent of it is withdrawn** on the computer that it was deleted on, before
   anything else, so that no version, comment or answer from before goes out after it. That is
   [written down](artifact-replica-sync.md#artifact-sync-publish-and-pull) too, and holds after a
@@ -710,12 +717,14 @@ computer is not named, and stands beside the deletion.
 - **It goes on by itself** once the person has said yes, after a restart too. While the service is
   away the note waits. While the library is off on that computer none goes out, and it goes on once
   it is on again. A note that the service lost is handed back first, and no other deletion waits for
-  that.
+  that. One from an earlier row of this computer is written anew, since it may be that nobody can
+  hand that back.
 - **After [a restore](#backup-and-restore) that brought the files back,** the computer that wrote
   the note asks again, in each row that it ever had. It does so once the service has had more files
   than it should for an hour, since until then another computer may still be at it, and then once a
-  day until they are gone. Nobody else asks for it. When that computer is gone too, the files take up
-  room until everything is deleted.
+  day until they are gone. For each file it goes by the newest note that it wrote, and writes one
+  more only when the service does not go by that. Nobody else asks for it. When that computer is
+  gone too, the files take up room until everything is deleted.
 - **It is refused** on a computer that waits for another's keys, since it cannot tell what those
   files are of. What it cannot read for good, as from an earlier list, may be of the artifact as well.
   That stays, and is listed as what this computer cannot read. It is not refused for an artifact whose
@@ -1067,16 +1076,15 @@ the library.
   back is waited for, and one that could not be set is not. All of this is tried with
   artifacts deleted for good in every row. Two computers that read the same rows and
   list in any order reach the same library, also after the list was started over.
-- **A stolen computer that is still in** says whatever it can sign: other files, ends
-  and readings for every row, more of the list than there is, names, codes and keys by
-  the thousand, and notes about files it never had. The others lose nothing that they
-  had read by it. They go on, and take it off with an end in each of its rows. What the
-  one who sets that end had read is in it. Notes that are not true hide no loss and take
-  nothing along. One that says to be about one artifact and names another's versions shows both as
-  deleted. Neither does a file of its own row that names another before it, or a
-  key file that names one that was deleted or never was a key file, whether the row is
-  ended, its computer goes itself or nobody sets an end. A row of tens of thousands of
-  files that contradict each other is read in a moment.
+- **A stolen computer that is still in** says whatever it can sign: other files, ends and readings
+  for every row, more of the list than there is, names, codes and keys by the thousand, and notes
+  about files it never had. The others lose nothing that they had read by it. They go on, and take
+  it off with an end in each of its rows. What the one who sets that end had read is in it. Notes
+  that are not true hide no loss and take nothing along. Neither does a file of its own row that
+  names another before it, or a key file that names one that was deleted or never was a key file,
+  whether the row is ended, its computer goes itself or nobody sets an end. A note that says to be
+  about one artifact and names another's versions shows both as deleted. A row of tens of thousands
+  of files that contradict each other is read in a moment.
 - **A recovery code** that was replaced, used, or at hand on a computer that is off is
   sealed to no more. Typed after another computer has said that it was replaced, or went
   with a computer that is off, it gives no right.

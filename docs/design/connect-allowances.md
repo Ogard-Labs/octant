@@ -137,13 +137,16 @@ octant-connect allowance ben@example.org links standard     # take its own numbe
 
 ## Making room
 
-**What takes room…** lists artifacts by size, with how many versions each has and with what
-they show. The computer works the list out, since the service knows no names. Fifty are shown at
-a time, at most a thousand by themselves, and a search finds one by its name. Under the list
-stand the sums that are of no one artifact there: smaller ones, what was deleted on any computer
-and is still to go, what was deleted and only the computer that sent it can remove, what this
-computer cannot read, and keys with the notes about what was deleted. Together they are what the
-service counts.
+**What takes room…** lists artifacts by size, with how many versions each has and with what they
+show. A version that is on its way there counts among them, and so does one that the service lost
+and gets back, since those go with the rest. The computer works the list out, since the service
+knows no names. Fifty are shown at a time, at most a thousand by themselves, and a search finds one
+by its name. Under the list stand the sums that are of no one artifact there: smaller ones, what was
+deleted on any computer and is still there, what was deleted and only the computer that sent it can
+remove, what this computer cannot read, and keys with the notes about what was deleted. Together
+they are what the service counts. They are more only while the service lacks a file that others in
+its row follow: it says how many it lacks and not which, so that one counts until a computer hands
+it back.
 
 **Delete from Octant Connect…** beside an artifact deletes [all of it from the
 library](connect-artifact-library.md#deleting-one-artifact) once the person has said yes. The
@@ -239,11 +242,14 @@ be able to end their account.
   a deletion and while one waits.
 - Little room is said once on each computer, again after a restart until the person has answered,
   and again after there was room.
-- Deleting one artifact: with the service away, after a restart, while another computer writes
-  the next version, after one did since the list was read, on a computer that lacks another's keys,
+- Deleting one artifact: with the service away, after a restart, while another computer writes the
+  next version, after one did since the list was read, on a computer that lacks another's keys,
   after the service was restored to before it, while sync is off, and with a service that answers
-  something odd, has lost the note or keeps some of the files. No other artifact loses anything, and
-  every version that went is still on the computer that deleted it.
+  something odd, has lost the note or keeps some of the files. The same with more versions beside
+  each other than an entry has room for, over and over, and with a computer that was away until the
+  artifact was restored or changed. No other artifact loses anything, and whatever of it that
+  computer can take in is still there: every version, comment and answer. What keeps standing on the
+  service does not make a note each day.
 - Leaving: from the only computer, from one of three, without a computer, by somebody who
   started the list over from the person's mail, also when the person was only given shares and
   owns nothing, stopped within the seven days, and with the

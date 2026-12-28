@@ -120,8 +120,8 @@ export interface ConnectLibraryArtifacts {
   }) => number;
   /** The version of an artifact that stands in a thread here. */
   readonly standsHere: (canvasId: string) => string | undefined;
-  /** Nothing goes out any more of what is queued of an artifact now. */
-  readonly withdraw: (canvasId: string) => void;
+  /** Nothing goes out any more of what is queued of an artifact now, which these notes delete. */
+  readonly withdraw: (canvasId: string, notes: ReadonlyArray<string>) => void;
 }
 
 export interface ConnectLibraryServiceOptions {
@@ -747,9 +747,8 @@ export class ConnectLibraryService {
   }
 
   /**
-   * All that is there of an artifact, before it goes. Nobody but the computer
-   * that wrote them would have versions that are not taken in here by then, so
-   * they do not wait for what is missing before them.
+   * All that is there of an artifact, before it goes. What is not taken in here
+   * by then never is, so nothing of it waits for what is missing before it.
    */
   async #takeInAllOf(canvasId: string): Promise<void> {
     await this.#takeIn();
@@ -760,10 +759,9 @@ export class ConnectLibraryService {
       const kept = store.file(instanceId, sequence);
       return kept?.kind === "locked" && kept.about?.canvasId === canvasId;
     });
-    const { listed } = this.#shownNow(view);
     for (let from = 0; from < left.length; from += READS_AT_ONCE) {
       const reads = libraryReads(store, left.slice(from, from + READS_AT_ONCE));
-      this.#options.artifacts.reconciler.reconcile({ reads, listed, restoring: true });
+      this.#options.artifacts.reconciler.reconcile({ reads, listed: reads, restoring: true });
       await turnOver();
     }
   }
@@ -1273,7 +1271,9 @@ export class ConnectLibraryService {
       hostId: known?.originHostId ?? row,
       projectName: known?.projectName ?? "Project",
     } as ConnectLibraryNote["artifact"];
-    const done = await engine.sync.delete(artifact, files, () => artifacts.withdraw(canvasId));
+    const done = await engine.sync.delete(artifact, files, (notes) =>
+      artifacts.withdraw(canvasId, notes),
+    );
     if (typeof done === "string") return refusalOf(done);
     const { isPart, why } = done;
     this.#heard(opened, engine, why, row);
