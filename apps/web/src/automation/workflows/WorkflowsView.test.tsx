@@ -543,6 +543,11 @@ describe("the Workflows page", () => {
     expect(props.onOpenSettings).toHaveBeenCalledWith("workflows-switch");
     const list = await screen.findByRole("list", { name: "Workflow runs" });
     expect(within(list).getByText("Suspended")).toBeTruthy();
+    // The open run says why it waits and has the way to the setting, once.
+    await user.click(within(list).getByRole("button", { name: /triage/ }));
+    expect(await screen.findByRole("heading", { name: "Workflows is off" })).toBeVisible();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Open Settings" })).toHaveLength(1);
 
     await user.click(screen.getByRole("tab", { name: "Definitions" }));
     const row = await screen.findByRole("listitem", { name: "triage" });
@@ -556,7 +561,7 @@ describe("the Workflows page", () => {
       name: "triage",
     });
     await user.click(screen.getByRole("tab", { name: "Runs" }));
-    expect(await screen.findByText("Revoked")).toBeTruthy();
+    expect(await screen.findAllByText("Revoked")).not.toHaveLength(0);
   });
 
   it("an empty page while Workflows is off offers Open Settings as its one way on", async () => {

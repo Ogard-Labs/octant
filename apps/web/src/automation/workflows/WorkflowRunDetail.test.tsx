@@ -32,6 +32,7 @@ function renderDetail(answer: WorkflowFoundRun, overrides: Partial<WorkflowRunDe
     onAnswer: vi.fn(done),
     onOpenThread: vi.fn<WorkflowRunDetailProps["onOpenThread"]>(),
     onOpenLimits: vi.fn<() => void>(),
+    onOpenSwitch: vi.fn<() => void>(),
     ...overrides,
   };
   render(<WorkflowRunDetail {...props} />);
@@ -147,18 +148,22 @@ describe("the workflow run detail", () => {
   });
 
   it.each(SCRIPTED_WORKFLOW_PAUSE_REASONS)(
-    "a %s pause fills one button, the first the pause offers, and never Stop run",
+    "a %s pause fills one button, the step that comes first, and never Stop run",
     (reason) => {
       const answer = workflowPausedRunFixture(reason, { validReset: true });
       renderDetail(answer);
-      const group = screen.getByRole("group", { name: "Run actions" });
-      const filled = within(group)
+      const filled = screen
         .getAllByRole("button")
         .filter((button) => button.className.includes("octant-button-ink"))
         .map((button) => button.textContent);
       const first = (answer.run.admits ?? []).find((button) => button !== "cancel");
+      // At a limit the setting comes first: nothing goes on until it is raised.
       expect(filled).toEqual(
-        first === undefined ? [] : [workflowButtonLabel(first, answer.run.pause)],
+        reason === "limit"
+          ? ["Open Limits in Settings"]
+          : first === undefined
+            ? []
+            : [workflowButtonLabel(first, answer.run.pause)],
       );
     },
   );
@@ -292,6 +297,15 @@ describe("the workflow run detail", () => {
     expect(buttonNames()).toEqual(["Continue", "Stop run…"]);
     await user.click(screen.getByRole("button", { name: "Open Limits in Settings" }));
     expect(first.onOpenLimits).toHaveBeenCalledOnce();
+    // Raising the limit comes first, so Continue is not the filled button.
+    expect(screen.getByRole("button", { name: "Open Limits in Settings" })).toHaveAttribute(
+      "data-variant",
+      "default",
+    );
+    expect(screen.getByRole("button", { name: "Continue" })).toHaveAttribute(
+      "data-variant",
+      "outline",
+    );
   });
 
   it("a limit pause at its maximum offers Stop run alone and no link", () => {
@@ -301,14 +315,34 @@ describe("the workflow run detail", () => {
     expect(screen.getByText(/only Stop run is left/i)).toBeTruthy();
   });
 
-  it("a suspended run keeps its pause underneath and a revoked run offers Reauthorize", () => {
-    const { unmount } = render(
-      <WorkflowRunDetail {...baseProps(workflowRunFixture("suspended"))} />,
-    );
+  it("a suspended run says once why it waits and offers the setting that lets it go on", async () => {
+    const user = userEvent.setup();
+    const props = renderDetail(workflowRunFixture("suspended"));
     expect(screen.getByText("Suspended")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Workflows is off" })).toBeTruthy();
-    expect(screen.getByText(WORKFLOW_PAUSE_WORDS["cut-off"].explanation)).toBeTruthy();
-    unmount();
+    expect(
+      screen.getByText(
+        "Turn Workflows on again in Settings. You then choose here how the run goes on.",
+      ),
+    ).toBeVisible();
+    // The pause it had stays underneath, with its buttons, until Workflows is on.
+    expect(screen.queryByRole("heading", { name: "Interrupted" })).toBeNull();
+    expect(screen.queryByText(WORKFLOW_PAUSE_WORDS["cut-off"].explanation)).toBeNull();
+    expect(buttonNames()).toEqual(["Open Settings", "Stop run…"]);
+    const settings = screen.getByRole("button", { name: "Open Settings" });
+    expect(settings).toHaveAttribute("data-variant", "default");
+    await user.click(settings);
+    expect(props.onOpenSwitch).toHaveBeenCalledOnce();
+  });
+
+  it("a cut-off run does not repeat the host's own line under why it stopped", () => {
+    const answer = workflowPausedRunFixture("cut-off");
+    renderDetail(answer);
+    expect(screen.getByText(WORKFLOW_PAUSE_WORDS["cut-off"].explanation)).toBeVisible();
+    expect(screen.queryByText(answer.run.pause?.message ?? "")).toBeNull();
+  });
+
+  it("a revoked run offers Reauthorize", () => {
     render(<WorkflowRunDetail {...baseProps(workflowRunFixture("revoked"))} />);
     expect(screen.getByText("Revoked")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Needs permission again" })).toBeTruthy();
@@ -327,7 +361,9 @@ describe("the workflow run detail", () => {
     expect(screen.getByText("Send the reply?")).toBeTruthy();
     const hold = screen.getByRole("button", { name: "Hold" });
     expect((hold as HTMLButtonElement).disabled).toBe(true);
-    await user.type(screen.getByRole("textbox", { name: "Reason" }), "Not yet");
+    expect(hold).toHaveAccessibleDescription("Reason, needed for “Hold”");
+    expect(screen.getByRole("button", { name: "Send" })).not.toHaveAccessibleDescription();
+    await user.type(screen.getByRole("textbox", { name: "Reason, needed for “Hold”" }), "Not yet");
     expect((hold as HTMLButtonElement).disabled).toBe(false);
     await user.click(screen.getByRole("button", { name: "Send" }));
     const question = onAnswer.mock.calls[0]?.[0] as ScriptedWorkflowRouteQuestion;
@@ -725,5 +761,6 @@ function baseProps(answer: WorkflowFoundRun): WorkflowRunDetailProps {
     onSignal: vi.fn(done),
     onOpenThread: vi.fn(),
     onOpenLimits: vi.fn(),
+    onOpenSwitch: vi.fn(),
   };
 }

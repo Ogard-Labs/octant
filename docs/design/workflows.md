@@ -1037,8 +1037,9 @@ its lookup as `read-failed`.
 
 No launch that was accepted, or may have been, is sent again without a person's
 button. Revoked and Suspended are states over a run, not pauses: a pause the run
-had stays underneath with its reason and frozen time. A Suspended run keeps the
-buttons that answer that pause; a Revoked run's return when it is reauthorized.
+had stays underneath with its reason and frozen time. On a Suspended run the host
+still admits the commands that answer that pause; the page draws them again when
+Workflows is on. A Revoked run's return when it is reauthorized.
 The button for Cancel reads **Stop run…**, as a playbook's and
 an agent run's do, because each asks first; the command and its journal records
 keep the name `cancel`. Run again, and Retry after a cut-off turn, end in the
@@ -1871,7 +1872,11 @@ workflow client over `/api/workflows`.
   one block under a heading of five: "Needs your answer", "Needs permission
   again", "Hit a limit", "Interrupted" and "A step failed". A Revoked run says
   its own reason under "Needs permission again", and a Suspended one under
-  "Workflows is off". The state beside the
+  "Workflows is off"; a pause that lies under either is not said beside it. The
+  one step on a Suspended run is **Open Settings**, its filled button, with Stop
+  run after it: nothing else could start before Workflows is on, and a filled
+  Continue there did nothing a person could see (2026-12-28). While that run is
+  open the page's own "Workflows is off" line is not drawn above it. The state beside the
   name then adds no reason, a host message that only repeats the heading is left
   out, and a button has a line of its own only when it does something its name
   does not say (a retry that may repeat work). Buttons are drawn only from the run's
@@ -1882,12 +1887,16 @@ workflow client over `/api/workflows`.
   run?", "Ends the run. Nothing more of it runs.", with a destructive **Stop run**
   and **Cancel**. Reauthorize opens the sheet below. A paused run fills
   exactly one button, the first action the table above lists for its reason
-  (Continue where it is offered), and outlines the rest. On a run that only goes on,
+  (Continue where it is offered), and outlines the rest; at a limit that is
+  **Open Limits in Settings**, since the limit has to be raised first
+  (2026-12-28). On a run that only goes on,
   or waits for its question, Stop run is an outlined button at the head's end,
   and the run has no row of buttons; on a paused run it stands last,
   apart from them and a `ghost`, whatever order the host lists; it is never
   filled, so a pause that offers it alone fills none. An open question is answered in place with one of its
-  choices, and the first choice is the filled one; a choice that needs a reason asks for it. An open signal wait
+  choices, and the first choice is the filled one; a choice that needs a reason is off until
+  it has one, and the field says which choice it is for ("Reason, needed for
+  “Hold”"). An open signal wait
   takes a JSON value; a send whose answer was lost reads the run again and
   resends under the same `signalId`, and a wait past its deadline reads Expired.
   A thread step links to its thread. A pull-request wait names its condition and

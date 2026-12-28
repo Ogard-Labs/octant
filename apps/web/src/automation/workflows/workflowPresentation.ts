@@ -107,7 +107,7 @@ const OVERLAY_HEADINGS = {
  * started it cannot be reauthorized itself, so the host offers no such button.
  */
 export function workflowOverlayWords(
-  run: Pick<ScriptedWorkflowRouteRunSummary, "overlay" | "admits">,
+  run: Pick<ScriptedWorkflowRouteRunSummary, "overlay" | "admits" | "pause">,
 ): { readonly heading: string; readonly explanation: string } | undefined {
   switch (run.overlay) {
     case "none":
@@ -124,10 +124,17 @@ export function workflowOverlayWords(
     case "suspended":
       return {
         heading: OVERLAY_HEADINGS.suspended,
-        explanation: "The run goes on when you turn Workflows on again in Settings.",
+        explanation:
+          run.pause === undefined
+            ? "The run goes on when you turn Workflows on again in Settings."
+            : "Turn Workflows on again in Settings. You then choose here how the run goes on.",
       };
   }
 }
+
+/** What the host records for every cut-off turn that says nothing of its own. */
+const CUT_OFF_MESSAGE =
+  "A host restart cut off the step's turn; it may have done part of its work.";
 
 /**
  * What the host added to a pause, when it says more than the explanation above
@@ -137,7 +144,7 @@ export function workflowPauseMessage(
   pause: NonNullable<ScriptedWorkflowRouteRunSummary["pause"]>,
 ): string | undefined {
   const { message, reason } = pause;
-  if (message === undefined || reason === "limit") return undefined;
+  if (message === undefined || reason === "limit" || message === CUT_OFF_MESSAGE) return undefined;
   const { heading, explanation } = WORKFLOW_PAUSE_WORDS[reason];
   const said = significantWords(`${heading} ${explanation}`);
   return [...significantWords(message)].every((word) => said.has(word)) ? undefined : message;

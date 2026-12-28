@@ -33,6 +33,7 @@ function detail(answer: WorkflowFoundRun, awaiting: ReadonlySet<string> = none):
       onExpandStep={noop}
       onLoadMoreSteps={noop}
       onOpenLimits={noop}
+      onOpenSwitch={noop}
       onOpenThread={noop}
       onSignal={done}
       steps={new Map()}
