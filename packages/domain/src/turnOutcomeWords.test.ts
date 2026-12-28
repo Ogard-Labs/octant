@@ -89,6 +89,10 @@ describe("What the person stopped", () => {
   });
 
   it.each([
+    "Turn was cancelled.",
+    "Turn was cancelled before provider launch.",
+    "Turn was cancelled during provider acquisition.",
+    "Turn was cancelled before provider send.",
     "Code turn was cancelled.",
     "Code turn was cancelled before provider launch.",
     "Code turn was cancelled during provider acquisition.",

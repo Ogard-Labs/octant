@@ -13820,7 +13820,7 @@ describe("pinning a text thread to the sidebar", () => {
         pinned: true,
       }),
     ).rejects.toMatchObject({
-      failure: { category: "invalid", message: "Chat thread was not found." },
+      failure: { category: "invalid", message: "Thread was not found." },
     });
     textThreadsEnabled.current = false;
     await expect(

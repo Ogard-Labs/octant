@@ -21,7 +21,7 @@ import {
 } from "@octant/contracts/code-operations";
 import { createProjectHookClient, type ProjectHookClient } from "./projectHookClient";
 import { sendWithTypedClaim } from "./typedClaim";
-import { threadFailureWords } from "./threadFailureWords";
+import { threadFailureWords } from "@octant/contracts/thread-responses";
 import type {
   CodeProviderFileReviewRead,
   CodeProviderFileReviewDecisionRequest,

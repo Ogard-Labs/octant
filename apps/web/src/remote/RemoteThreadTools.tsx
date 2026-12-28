@@ -1,6 +1,6 @@
 import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
-import { THREAD_RESPONSE_MESSAGES } from "@octant/contracts/thread-responses";
+import { terminalHeldElsewhere } from "@octant/contracts/thread-responses";
 import type { AppleToolchainClient } from "@octant/client-runtime/apple-toolchain-client";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
 import type { ServerProjectsClient } from "@octant/client-runtime/server-projects-client";
@@ -591,7 +591,7 @@ export function RemoteCodeTerminal(props: { readonly controller: CheckoutThreadC
         if (
           attached.kind === "operation-failed" &&
           attached.failure.category === "unauthorized" &&
-          attached.failure.message === THREAD_RESPONSE_MESSAGES.terminalElsewhere
+          terminalHeldElsewhere(attached.failure.message)
         ) {
           if (executionPolicy === "plan") {
             setLoading(false);

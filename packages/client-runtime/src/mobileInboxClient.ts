@@ -8,7 +8,7 @@ import {
 import { threadRoute } from "@octant/domain/thread-policy";
 import { NEW_THREAD_TITLE } from "@octant/domain/thread-scope-labels";
 import { postWithTypedClaim } from "./typedClaim";
-import { threadFailureWords } from "./threadFailureWords";
+import { threadFailureWords } from "@octant/contracts/thread-responses";
 import {
   type FolderlessThreadEventFrame,
   type ThreadWithoutFolder,

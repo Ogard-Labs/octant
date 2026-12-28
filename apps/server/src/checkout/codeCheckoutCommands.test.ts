@@ -195,7 +195,7 @@ describe("Code checkout commands", () => {
     answerScoped({
       kind: "operation-failed",
       operationId: denied.operationId,
-      failure: { category: "unauthorized", message: "Terminal belongs to another code thread." },
+      failure: { category: "unauthorized", message: "Terminal belongs to another thread." },
     });
     answerScoped({ ...exited, operationId: attach.operationId });
     await commands.execute(service, windowId, start);

@@ -1,3 +1,4 @@
+import { encodeFolderlessFailure } from "@octant/contracts/thread-responses";
 import {
   THREAD_COMMAND_PATH,
   THREAD_ROUTE,
@@ -1330,7 +1331,11 @@ function failureResponse(
               ? 503
               : 400;
   const origin = typeof statusOrOrigin === "number" ? (maybeOrigin ?? null) : statusOrOrigin;
-  return jsonResponse(decodeFolderlessThreadFailure(failure), status, origin);
+  return jsonResponse(
+    encodeFolderlessFailure(decodeFolderlessThreadFailure(failure)),
+    status,
+    origin,
+  );
 }
 
 function jsonResponse(

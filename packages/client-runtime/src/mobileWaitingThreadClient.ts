@@ -2,7 +2,7 @@ import { THREAD_COMMAND_PATH, THREAD_ROUTE } from "@octant/contracts/thread-prot
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { NewThreadWorkspace, ProviderModelOptionValues } from "@octant/contracts";
 import { fetchMobileCheckoutProjects, openMobileCheckoutThread } from "./mobileCodeCreateClient";
-import { THREAD_RESPONSE_MESSAGES } from "@octant/contracts/thread-responses";
+import { isPendingThreadCreationReply } from "@octant/contracts/thread-responses";
 import {
   changeMobileChatProvider,
   createMobileFolderlessThread,
@@ -97,7 +97,7 @@ async function saysBeingMade(response: Response): Promise<boolean> {
     typeof body === "object" &&
     body !== null &&
     "message" in body &&
-    body.message === THREAD_RESPONSE_MESSAGES.alreadyExists
+    isPendingThreadCreationReply(body.message)
   );
 }
 

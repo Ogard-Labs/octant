@@ -2477,7 +2477,7 @@ describe("CodeOperationRuntime", () => {
       const [turn] = (await fixture.runtime.conversation(windowId, threadId, 0, 10)).turns;
       const text = turn?.failure?.message ?? "";
       expect(turn?.status).toBe("interrupted");
-      expect(text).toBe(theirs ? "Code turn was cancelled." : STOPPED_BY_ANOTHER);
+      expect(text).toBe(theirs ? "Turn was cancelled." : STOPPED_BY_ANOTHER);
       expect(stoppedByPerson({ ...turn, text })).toBe(theirs);
     } finally {
       await fixture.runtime.close();
@@ -21120,7 +21120,7 @@ describe("an accepted checkout turn that never reaches its provider", () => {
       expect(journaledEvents(fixture, operationId(61)).at(-1)).toMatchObject({
         kind: "operation-state",
         state: "interrupted",
-        failure: { category: "interrupted", message: "Code turn was cancelled." },
+        failure: { category: "interrupted", message: "Turn was cancelled." },
       });
     } finally {
       await fixture.runtime.close();

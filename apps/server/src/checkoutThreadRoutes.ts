@@ -1,3 +1,4 @@
+import { encodeCheckoutFailure } from "@octant/contracts/thread-responses";
 import {
   THREAD_COMMAND_PATH,
   THREAD_ROUTE,
@@ -1802,7 +1803,13 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
           if (operationResult.operationId !== operation.operationId) {
             throw new CheckoutThreadRouteRejected("Operation response is unavailable.", 503);
           }
-          return jsonResponse(operationResult, 200, origin);
+          return jsonResponse(
+            operationResult.kind === "operation-failed"
+              ? { ...operationResult, failure: encodeCheckoutFailure(operationResult.failure) }
+              : operationResult,
+            200,
+            origin,
+          );
         }
         case "project-terminals": {
           requireMethodAndEmptyQuery(request, url, "POST");
@@ -5042,7 +5049,7 @@ function failureResponse(
               ? 502
               : 400;
   const origin = typeof statusOrOrigin === "number" ? (maybeOrigin ?? null) : statusOrOrigin;
-  return jsonResponse(decodeCheckoutThreadFailure(failure), status, origin);
+  return jsonResponse(encodeCheckoutFailure(decodeCheckoutThreadFailure(failure)), status, origin);
 }
 
 function jsonResponse(

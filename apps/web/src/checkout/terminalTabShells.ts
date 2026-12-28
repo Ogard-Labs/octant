@@ -1,4 +1,4 @@
-import { THREAD_RESPONSE_MESSAGES } from "@octant/contracts/thread-responses";
+import { terminalHeldElsewhere, threadFailureWords } from "@octant/contracts/thread-responses";
 import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { ProjectTerminalClient } from "@octant/client-runtime/project-terminal-client";
 import type { ThreadId } from "@octant/contracts/thread-id";
@@ -41,8 +41,6 @@ export type TabShellsStop =
  * them apart.
  */
 const SHELL_ABSENT = "Terminal is unavailable.";
-/** The shell is held for another window, or for a checkout the thread left. */
-const SHELL_HELD_ELSEWHERE = THREAD_RESPONSE_MESSAGES.terminalElsewhere;
 
 /**
  * The shells each Terminal tab started in this window, by the tab's own shell
@@ -131,7 +129,7 @@ async function stopShell(
     return { status: "stopped" };
   }
   // Plan refuses every shell operation; a close after Plan gets past it.
-  if (failure.category === "unauthorized" && failure.message !== SHELL_HELD_ELSEWHERE) {
+  if (failure.category === "unauthorized" && !terminalHeldElsewhere(failure.message)) {
     return { status: "refused-for-now", reason: failure.message };
   }
   return { status: "out-of-reach", reason: failure.message };
@@ -275,7 +273,7 @@ export async function closeTerminalTab(input: {
       (stopped?.kind === "operation-failed" &&
         (stopped.failure.category === "unavailable" ||
           (stopped.failure.category === "unauthorized" &&
-            stopped.failure.message === SHELL_HELD_ELSEWHERE)));
+            terminalHeldElsewhere(stopped.failure.message))));
     if (!cleaned) return false;
   }
   // Each split ran a shell of its own, which only this tab reached; a shell
@@ -335,11 +333,7 @@ export async function closeDockTerminal(input: {
   }
   const stop = await stopTabShells(ends);
   if (stop.status === "stopped") return stop;
-  // The host's exact reply identifies a shell held elsewhere. Only change the displayed notice.
-  const reason =
-    stop.reason === SHELL_HELD_ELSEWHERE
-      ? "Terminal belongs to another thread"
-      : stop.reason.replace(/\.$/, "");
+  const reason = threadFailureWords(stop.reason).replace(/\.$/, "");
   // A tab that came back on a refusal no close can get past could never be
   // closed, so only Plan's, or this computer out of reach, brings it back.
   return stop.status === "out-of-reach"

@@ -5,7 +5,7 @@ import {
   THREAD_HEADERS,
 } from "@octant/contracts/thread-protocol";
 import { sendWithTypedClaim } from "./typedClaim";
-import { threadFailureWords } from "./threadFailureWords";
+import { threadFailureWords } from "@octant/contracts/thread-responses";
 import {
   HARNESS_QUESTION_FILES_MEDIA_TYPE,
   decodeFolderlessCitedFileRequest,

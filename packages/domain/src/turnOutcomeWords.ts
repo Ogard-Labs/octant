@@ -1,4 +1,4 @@
-import { THREAD_STOP_MESSAGES } from "@octant/contracts/thread-responses";
+import { personStopPrefix } from "@octant/contracts/thread-responses";
 import type { FolderlessAttemptFailure, ReviewDecision } from "@octant/contracts";
 
 /** "12s", "1m 5s", "2h 3m": how long a turn has run, from whole seconds. */
@@ -90,12 +90,6 @@ export function folderlessAttemptFailureSentence(failure: FolderlessAttemptFailu
     FOLDERLESS_FAILURE_SENTENCES[String(failure.code)] ??
     "The turn failed."
   );
-}
-
-/** The host's sentence for a turn the person stopped, with Stop or Stop by force. */
-const personStops = Object.values(THREAD_STOP_MESSAGES);
-function personStopPrefix(text: string): string | undefined {
-  return personStops.find((message) => text.startsWith(message));
 }
 
 /**

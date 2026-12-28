@@ -1,5 +1,5 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
-import { THREAD_RESPONSE_MESSAGES } from "@octant/contracts/thread-responses";
+import { terminalHeldElsewhere } from "@octant/contracts/thread-responses";
 import { appendToResultQuoteDraft } from "../composer/resultQuoteDraft";
 import { threadDraftScope } from "@octant/client-runtime/typed-composer-text";
 import { cleanedUpWorktreeSentence } from "@octant/domain";
@@ -1933,7 +1933,7 @@ function TerminalWorkspaceSurface(
         if (
           result.kind === "operation-failed" &&
           result.failure.category === "unauthorized" &&
-          result.failure.message === THREAD_RESPONSE_MESSAGES.terminalElsewhere
+          terminalHeldElsewhere(result.failure.message)
         ) {
           const replacementTerminalId = props.nextUuid() as unknown as CodeTerminalId;
           setTerminalId(replacementTerminalId);
